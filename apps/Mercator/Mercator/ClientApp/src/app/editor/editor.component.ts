@@ -248,7 +248,7 @@ export default class EditorComponent {
   /** The drawing's sketches (§5.56), once it has opened. */
   private readonly sketches = computed<readonly Sketch[]>(() => {
     const viewer = this.viewer();
-    return viewer === undefined ? [] : sketchesOf(viewer.layouts(), viewer.modelName());
+    return viewer === undefined ? [] : sketchesOf(viewer.layouts(), (layout) => viewer.layoutName(layout));
   });
   /** The pane the drawing opens on when the browser keeps nothing for it. */
   private readonly opening = computed(() => openingPane(this.sketches(), this.drawingKind() === 'PcbDesign'));

@@ -1,6 +1,7 @@
 import {
   AttributeDefinition,
   addEntitiesCommand,
+  boardAsked,
   currentLayer,
   Insert,
   newEntitiesCommand,
@@ -14,6 +15,7 @@ import {
   type CadDocument,
   type Command,
   type Entity,
+  type PcbBoard,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
@@ -129,6 +131,8 @@ export function annotationFacts(view: Opened): AnnotationFacts {
 export async function answerAnnotation(host: StylesHost, request: AnnotationRequest): Promise<void> {
   const view = host.view;
   const { query } = request;
+  // The board a question about one is about: the page's, or the design's first.
+  const boardOf = (document: CadDocument): PcbBoard | null => (isPcbDesign(document) ? boardAsked(document, null, request.board) : null);
   const answer = async (): Promise<AnnotationAnswer> => {
     if (query.kind === 'definition') {
       const [found] = await host.readShapes(await locate(host, query.handle), false);
@@ -166,26 +170,27 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       return { kind: 'pcbPins', total: pins.length, off: pinsOffGrid(pins) };
     }
     if (query.kind === 'pcbErc') {
-      // §5.6 B7: one check, ERC and DRC together; a design without a board item has no DRC markers.
+      // §5.6 B7: one check, ERC and DRC together, over every board; a board with nothing on it has no DRC markers.
       const document = host.view.builder.entities([]).document;
       // #896: a footprint drawing runs the footprint-level checks instead.
       if (document.header.pcb?.kind === 'Footprint') return { kind: 'pcbErc', markers: await pcbFootprintCheck(host, document) };
       const design = isPcbDesign(document) ? document.header.pcb : null;
-      const board = design === null ? [] : await pcbDrc(host, document, design);
-      return { kind: 'pcbErc', markers: [...(await pcbCheck(host)), ...board] };
+      const markers = await pcbCheck(host);
+      for (const board of design?.boards ?? []) markers.push(...(await pcbDrc(host, document, design!, board)));
+      return { kind: 'pcbErc', markers };
     }
     if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
     if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };
     if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
-    if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host) };
-    if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, query.part, query.placed) };
+    if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host, boardOf(host.view.builder.entities([]).document)) };
+    if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, boardOf(host.view.builder.entities([]).document), query.part, query.placed) };
     if (query.kind === 'pcbArrange') {
       // Command UI PRD D45: Place all's parts and the board round them.
       const document = host.view.builder.entities([]).document;
-      const design = document.header.pcb;
-      return { kind: 'pcbArrange', facts: design === null || !isPcbDesign(document) ? null : await arrangeFacts(host, document, design, query.selected) };
+      const board = boardOf(document);
+      return { kind: 'pcbArrange', facts: board === null ? null : await arrangeFacts(host, document, document.header.pcb!, board, query.selected) };
     }
-    if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: await pcbAdvancedAnswer(host, query.ask) };
+    if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: await pcbAdvancedAnswer(host, boardOf(host.view.builder.entities([]).document), query.ask) };
     // §5.10 T6: BODY3D's form opens with the footprint's body as it is.
     if (query.kind === 'pcbBody3d') {
       const pcb = host.view.builder.entities([]).document.header.pcb;
@@ -193,16 +198,17 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     }
     if (query.kind === 'pcbStack') {
       const document = host.view.builder.entities([]).document;
-      const design = document.header.pcb;
-      return { kind: 'pcbStack', stack: design === null || !isPcbDesign(document) ? null : await boardStack(host, document, design) };
+      const board = boardOf(document);
+      return { kind: 'pcbStack', stack: board === null ? null : await boardStack(host, document, board) };
     }
     if (query.kind === 'pcbBoardView' || query.kind === 'pcbRouteBoard' || query.kind === 'pcbProbe' || query.kind === 'pcbRules') {
       const document = host.view.builder.entities([]).document;
       const design = isPcbDesign(document) ? document.header.pcb : null;
-      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design, query.layer) };
-      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null ? null : await pcbRouteBoard(host, document, design, query.ratsnest === true, query.layer) };
-      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null ? null : pcbRulesFacts(document, design, query.layer) };
-      const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
+      const board = boardOf(document);
+      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design, board, query.layer) };
+      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null || board === null ? null : await pcbRouteBoard(host, document, design, board, query.ratsnest === true, query.layer) };
+      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null || board === null ? null : pcbRulesFacts(document, design, board, query.layer) };
+      const probe = design === null ? { boards: [], sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles, query.net);
       return { kind: 'pcbProbe', probe };
     }
     if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbKicad') {
@@ -210,7 +216,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }
     if (query.kind === 'links') return { kind: 'links', links: await linksNow(host) };
-    if (query.kind === 'enclosure') return { kind: 'enclosure', facts: await enclosureFacts(host, query.design, query.enclosure, query.records) };
+    if (query.kind === 'enclosure') return { kind: 'enclosure', facts: await enclosureFacts(host, request.board, query.design, query.enclosure, query.records) };
     if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);

@@ -551,6 +551,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   the 3D on their own phone (S8), and print the first case (M5).
 - **Every milestone ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, and a check by hand
   on a desktop and at 390 px. Tests run once, at the end.
+- **Before each pull request is queued, its scenarios are gone through in the running app with the browser** (owner, 2026-12-19). What turns up is fixed first, and
+  what could not be checked is named.
 
 ## 8. Plan
 

@@ -105,7 +105,7 @@
           <app-layer-list
             class="layers-window"
             [class.board]="v.layerSpace() === 'board'"
-            [layers]="v.layers()"
+            [layers]="v.layersHere()"
             [space]="v.layerSpace()"
             [current]="v.toolLayer()?.name ?? null"
             [dim]="v.dimOtherLayers()"

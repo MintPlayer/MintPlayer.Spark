@@ -66,6 +66,7 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
     return {
       code: marker.code,
       severity: marker.severity === ErcSeverity.Error ? 'error' : 'warning',
+      board: null,
       sheet: anchor === undefined ? sheet : (sheets.find((candidate) => hex(candidate.associatedBlock!.handle) === anchor.owner)?.name ?? ''),
       owner: layout !== undefined ? hex(layout.associatedBlock!.handle) : (anchor?.owner ?? null),
       x: anchor?.x ?? marker.x,

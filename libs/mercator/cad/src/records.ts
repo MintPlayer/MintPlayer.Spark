@@ -41,9 +41,11 @@ import { CadDocument } from './generated/document';
 import { CadHeader } from './generated/header/cadheader';
 import { Entity } from './generated/entities/entity';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
+import { PcbLayerRole, type PcbDesign } from './generated/pcb/pcb';
+import { DESIGN_PIECE_MEMBERS, designPieceMember, designWithBoards, isDesignPiece, splitDesignHead } from './pcb-records';
 
 /** The records' schema; see the migrations below. */
-export const recordSchema = 4;
+export const recordSchema = 5;
 
 /** A JSON value in a record. */
 export type RecordValue = null | boolean | number | string | RecordValue[] | { [key: string]: RecordValue };
@@ -174,6 +176,17 @@ const migrations: ((records: CadRecords) => void)[] = [
     strip(records.document);
     for (const [, record] of records.records) strip(record);
   },
+  // 4 → 5 (docs/mercator_multi_board_PRD.md D2): a design has boards. What it held of its only board goes to that board. The head is
+  // enough: a design's layers are in it, and they say how many copper layers the board has.
+  (records) => {
+    const design = (records.document['header'] as RecordObject | undefined)?.['pcb'];
+    if (design === null || typeof design !== 'object' || Array.isArray(design)) return;
+    let copper = 0;
+    for (const record of records.records.values()) {
+      if (record.$t === 'Layer' && (record['pcb'] as RecordObject | null | undefined)?.['role'] === PcbLayerRole.Copper) copper++;
+    }
+    designWithBoards(design, copper, (type) => ({ $t: type }));
+  },
 ];
 
 // The handle a stored dictionary holds under a name, if it holds one.
@@ -293,15 +306,17 @@ export interface EncodedRecords {
  */
 export function encodeRecords(document: CadDocument, shapes?: RecordShapes): EncodedRecords {
   const context = new Encoding(true, shapes);
-  const head = context.encode(document) as RecordObject;
+  const whole = context.encode(document) as RecordObject;
+  const design = splitDesignHead(whole);
   function* records(): Generator<[string, RecordObject]> {
+    if (design !== null) yield* design.pieces;
     // The queue grows while it is walked: an object's members reach further objects.
     for (let i = 0; i < context.queue.length; i++) {
       const object = context.queue[i];
       yield [handleKey(object.handle), context.encodeObject(object, true)];
     }
   }
-  return { schema: recordSchema, document: head, records: records() };
+  return { schema: recordSchema, document: design?.document ?? whole, records: records() };
 }
 
 /** The document the records hold. Records of an older schema are upgraded first, in place. */
@@ -337,21 +352,39 @@ export class PartialDocument {
   private readonly sorterPlaces = new WeakMap<Sorter, number>();
   private readonly decoding = new Decoding(this.objects, this.stubs);
   private loadedDocument: CadDocument | null = null;
+  // A PCB design's nets, components, implementations and boards, by the key of their record (pcb-records.ts).
+  private readonly pieces = new Map<string, object>();
 
   private constructor() {}
 
   /**
    * Opens the head: the document's own members and the records that travel with no entity (or every record, which is
-   * a whole load). An older schema is upgraded first, which needs every record.
+   * a whole load). An older schema is upgraded first, which needs every record. A PCB design's items that stand in the header, as they
+   * did before they were records (multi-board PRD D40), become records of `head` here, so whoever keeps `head` sees one form.
    */
   static open(head: CadRecords): PartialDocument {
     upgrade(head);
+    const design = splitDesignHead(head.document);
+    if (design !== null) {
+      head.document = design.document;
+      for (const [key, record] of design.pieces) head.records.set(key, record);
+    }
     const partial = new PartialDocument();
     partial.load(head.records);
     const document = partial.decoding.decode(head.document);
     if (!(document instanceof CadDocument)) throw new Error('The records\' head is not a document.');
     partial.loadedDocument = document;
+    if (partial.pieces.size > 0) partial.foldDesign();
     return partial;
+  }
+
+  // A design's lists made again from their records, each in the order of its ids.
+  private foldDesign(): void {
+    const design = this.loadedDocument?.header.pcb as (PcbDesign & Record<string, unknown>) | null | undefined;
+    if (design === null || design === undefined) return;
+    const lists = new Map<string, [string, object][]>(DESIGN_PIECE_MEMBERS.map((member) => [member, []]));
+    for (const piece of this.pieces) lists.get(designPieceMember(piece[0]))!.push(piece);
+    for (const [member, items] of lists) (design as Record<string, unknown>)[member] = items.sort(([a], [b]) => (a < b ? -1 : 1)).map(([, item]) => item);
   }
 
   get document(): CadDocument {
@@ -361,7 +394,14 @@ export class PartialDocument {
   /** Loads records of the current schema: a cell's, say. A record already loaded throws. */
   load(records: Iterable<[handle: string, record: RecordObject]>): void {
     const loaded: [CadObject, RecordObject][] = [];
+    let designChanged = false;
     for (const [key, record] of records) {
+      // Put again, it takes the place of the one there.
+      if (isDesignPiece(key)) {
+        this.pieces.set(key, this.decoding.decode(record) as object);
+        designChanged = true;
+        continue;
+      }
       const stored = storedClassNamed(record.$t);
       if (!stored.isObject) throw new Error(`Record ${key} is a ${stored.name}, which has no handle.`);
       let object = this.objects.get(key);
@@ -376,6 +416,7 @@ export class PartialDocument {
       }
       loaded.push([object, record]);
     }
+    if (designChanged) this.foldDesign();
     for (const [object, record] of loaded) this.decoding.fill(object, record, true);
     const tables = new Set<CadObject>();
     for (const [object] of loaded) {
@@ -522,6 +563,7 @@ export class PartialDocument {
     for (const member of Object.keys(set)) header[member] = decoded[member];
     const defaults = new CadHeader() as unknown as Record<string, unknown>;
     for (const member of unset) header[member] = defaults[member];
+    if ('pcb' in set) this.foldDesign();
   }
 
   /** Whether the handle's record has loaded. */
@@ -551,7 +593,9 @@ export class PartialDocument {
    */
   remove(handles: Iterable<string>): void {
     const leaving = new Map<BlockRecord, Set<CadObject>>();
+    let designChanged = false;
     for (const key of handles) {
+      if (this.pieces.delete(key)) designChanged = true;
       const object = this.objects.get(key);
       if (object === undefined) continue;
       this.objects.delete(key);
@@ -564,6 +608,7 @@ export class PartialDocument {
         left.add(object);
       }
     }
+    if (designChanged) this.foldDesign();
     for (const [block, left] of leaving) {
       block.entities = block.entities.filter((entity) => !left.has(entity));
       const table = drawOrderOf(block);
@@ -826,17 +871,19 @@ export class PartEncoder {
       travelled: (table) => this.claimed.get(table) ?? nothingTravelled,
       outside: () => undefined,
     });
-    const head = context.encode(document) as RecordObject;
+    const whole = context.encode(document) as RecordObject;
+    const design = splitDesignHead(whole);
     // Checked again: an entity may have referred to an object before the object's owner, an entity met later, was
     // built (an extension dictionary takes its owner from the entity's build).
     for (const object of this.reached.values()) if (inHead(object)) context.root(object);
     function* records(): Generator<[string, RecordObject]> {
+      if (design !== null) yield* design.pieces;
       for (let i = 0; i < context.queue.length; i++) {
         const object = context.queue[i];
         yield [handleKey(object.handle), context.encodeObject(object, true)];
       }
     }
-    return { schema: recordSchema, document: head, records: records() };
+    return { schema: recordSchema, document: design?.document ?? whole, records: records() };
   }
 }
 

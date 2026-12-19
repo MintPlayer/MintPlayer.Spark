@@ -7,6 +7,7 @@ import {
   EditHistory,
   fromRecords,
   HandleSeed,
+  headerWith,
   Layer,
   LineType,
   referenceKey,
@@ -21,6 +22,7 @@ import { hexOf, type StylesHost } from '../styles/styles-host';
 import { initStyles, notePrepared } from '../styles/styles-notes';
 import type { ViewResponse } from '../view.protocol';
 import type { Opened } from '../view.worker';
+import { designInRecords, designState, noteDesign } from '../worker/pcb-design-records';
 import { DrawingPoints } from './drawing-points';
 
 /** The handle of the model space of `surveyHost`'s drawing. */
@@ -130,7 +132,8 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
   const styles = initStyles(head, document, root);
   const numbers = [...cells].map(([cell, records]) => ({ cell, entities: records.length, primitives: records.length, box: null }));
   const view = {
-    contentHead: head,
+    contentHead: { schema: head.schema, document: head.document },
+    design: designState(head, new Set(head.records.keys())),
     // No font is read in a spec: a text is as wide as the estimate says.
     fonts: {},
     // The undo history, as the worker keeps it: `recorded` writes to it, and a step joined of several commands (`oneStep`) is one entry.
@@ -161,7 +164,9 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
   const posted: ViewResponse[] = [];
   const note = (operations: readonly Operation[]): void => {
     notePrepared(view, operations);
+    noteDesign(view, operations);
     for (const operation of operations) {
+      if (operation.op === 'header') view.contentHead = { ...view.contentHead, document: headerWith(view.contentHead.document, operation) };
       if (operation.op === 'remove') view.linkRecords.delete(operation.handle);
       if (operation.op !== 'put') continue;
       const { handle, record } = operation;
@@ -173,7 +178,8 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
     view,
     applied,
     posted,
-    recorded: (command) => {
+    recorded: (given) => {
+      const command = designInRecords(view, given);
       applied.push(command);
       view.history.record(command);
       return command;

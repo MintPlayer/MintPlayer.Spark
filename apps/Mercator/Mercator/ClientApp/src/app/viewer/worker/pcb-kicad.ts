@@ -19,6 +19,7 @@ import {
   XYZ,
   type CadDocument,
   type Entity,
+  type PcbBoard,
   type PcbComponent,
   type PcbDesign,
   type PcbPart,
@@ -362,25 +363,25 @@ const CONNECTIONS: Record<PcbZoneConnection, string> = {
   [PcbZoneConnection.None]: 'none',
 };
 
-/** The copper layers of a stack-up, or the board's own count when the design has no stack-up of its own. */
-function stackFacts(design: PcbDesign, copperCount: number): { copperCount: number; thickness: number } {
-  const own = design.stackup;
-  if (own === null) return { copperCount, thickness: design.rules.boardThickness };
+/** The copper layers of a stack-up, or the board's own count when it has no stack-up of its own. */
+function stackFacts({ rules, stackup: own }: PcbBoard, copperCount: number): { copperCount: number; thickness: number } {
+  if (own === null) return { copperCount, thickness: rules.boardThickness };
   const copper = own.layers.filter((layer) => layer.kind === PcbStackKind.Copper).length;
   const thickness = own.layers.filter((layer) => layer.kind !== PcbStackKind.Silkscreen && layer.kind !== PcbStackKind.SolderMask).reduce((sum, layer) => sum + layer.thickness, 0);
-  return { copperCount: Math.max(copper, copperCount), thickness: thickness > 0 ? thickness : design.rules.boardThickness };
+  return { copperCount: Math.max(copper, copperCount), thickness: thickness > 0 ? thickness : rules.boardThickness };
 }
 
 function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesign, footprints: Map<string, PackFootprint>): KicadOutBoard {
-  const { copperCount, thickness } = stackFacts(design, model.copperCount);
+  const { rules } = model.board;
+  const { copperCount, thickness } = stackFacts(model.board, model.copperCount);
   const board = assign(new KicadOutBoard(), {
     copperCount,
     thickness,
-    minClearance: design.rules.minClearance,
-    minTrackWidth: design.rules.minTrackWidth,
-    minDrill: design.rules.minDrill,
-    copperToEdge: design.rules.copperToEdge,
-    minHoleToHole: design.rules.minHoleToHole,
+    minClearance: rules.minClearance,
+    minTrackWidth: rules.minTrackWidth,
+    minDrill: rules.minDrill,
+    copperToEdge: rules.copperToEdge,
+    minHoleToHole: rules.minHoleToHole,
   });
   const classOf = new Map(design.netClasses.map((netClass) => [netClass.id, netClass.name]));
   for (const net of design.nets) board.nets.push(assign(new KicadOutNet(), { id: net.id, name: net.name }));
@@ -481,8 +482,8 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
 // ---------------------------------------------------------------------------------------------------------------------------
 // The project.
 
-/** The design as the files of a KiCad 8 project, their names relative to the project's folder (`<name>.kicad_pro`). */
-export async function pcbKicadProject(host: StylesHost, document: CadDocument, design: PcbDesign, name: string): Promise<{ name: string; text: string }[]> {
+/** The design with one of its boards, as a KiCad project has one, as the files of a KiCad 8 project, their names relative to the project's folder (`<name>.kicad_pro`). */
+export async function pcbKicadProject(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string): Promise<{ name: string; text: string }[]> {
   const out = assign(new KicadOutDesign(), { name });
   const g: Gathering = { document, design, symbols: new Map() };
 
@@ -529,7 +530,7 @@ export async function pcbKicadProject(host: StylesHost, document: CadDocument, d
   out.paper = paper.name;
   out.sheets = sheets;
 
-  const model = await readBoard(host, document);
+  const model = await readBoard(host, document, board);
   const footprints = new Map<string, PackFootprint>();
   out.board = readBoardOut(model, document, design, footprints);
   // The components of the design that no gate of a sheet placed still have their symbols in the library, and their footprints.

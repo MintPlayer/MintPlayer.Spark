@@ -108,6 +108,8 @@ export * from './generated/io/dxf/dxfwriter';
 export * from './records';
 export * from './sheet-viewports';
 export * from './edits';
+export * from './pcb-records';
+export * from './pcb-boards';
 export * from './groups';
 export * from './layer-add';
 export * from './table-add';

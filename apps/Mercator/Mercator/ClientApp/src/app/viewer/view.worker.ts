@@ -254,6 +254,7 @@ import { handleImportInto } from './worker/import-into-worker';
 import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
 import { remoteOperations, type RecordOperation } from './worker/remote-save';
+import { designInRecords, designState, saveConverted, type DesignState } from './worker/pcb-design-records';
 // D17, S9 (image and icon export PRD, M7): the animation's clips, keys and frame (./worker/animation-worker.ts).
 import { handleAnimation, heldClips, keyedCommand, keyedEditOf, noteAnimation, openAnimation, posedShapes, refreshAnimation, type AnimationHost, type HeldShape } from './worker/animation-worker';
 import { blockTableRecord, createBlocks } from './worker/paste-blocks';
@@ -339,6 +340,8 @@ export interface Opened {
   contentHead: ContentHead;
   /** The layouts' block records, by handle. */
   layoutOwners: string[];
+  /** Those that are paper: not model space, and no layout a board stands in (multi-board PRD D2). */
+  sheetOwners: ReadonlySet<string>;
   /** Each cell's content version, by its server name: the index's, moved by the saves since (§5.36). */
   cellVersions: Map<string, number>;
   /** The redraws after the saves, one after another: what the saves since the last one changed, and whether one waits to start. */
@@ -380,6 +383,8 @@ export interface Opened {
   crs: string;
   /** Styles PRD D29, D31: the drawing's scale, the tables style commands change, the print-size symbols' instances. */
   styles: StylesState;
+  /** A PCB design's nets, components, boards and implementations, as the records have them (multi-board PRD D40). */
+  design: DesignState;
   /** The survey points, read when something first needs them (surveying PRD D3). */
   points: DrawingPoints;
   /** Whether the page shows them, and so wants to know each change (surveying PRD D4). */
@@ -500,14 +505,13 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
 
   at = performance.now();
   const head = recordsFromContent(index);
+  const storedHandles = new Set(head.records.keys());
   const document = PartialDocument.open(head).document;
   const model = document.modelSpace();
   if (model === null) throw new Error('The drawing has no model space.');
   const modelOwner = model.handle.toString(16).toUpperCase();
   const layouts = new Set(document.blockRecords.entries().filter(isLayout).map((r) => r.handle.toString(16).toUpperCase()));
-  // The tabs (§5.23): a drawing without a model layout (an R12 DXF) still has model space's.
-  const tabs: LayoutTab[] = layoutTabsOf(document.layouts(), document.blockRecords.entries());
-  if (!tabs.some((tab) => tab.model)) tabs.unshift({ name: 'Model', owner: modelOwner, model: true });
+  const tabs = tabsOf(document, modelOwner);
   const modelViews = namedViewsOf(document);
   const paperViews = namedViewsOf(document, 'paper');
   const context = new DrawContext(document);
@@ -520,7 +524,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   const generation = index.generation;
   if (cache !== null) await cache.removeWhere((name) => name.startsWith(`${key}~`) && !name.startsWith(`${key}~${generation}~`));
 
-  const opened: OpenedLayout[] = tabs.map((tab) => ({ ...tab, firstCell: 0, cells: [], rasters: [], views: tab.model ? modelViews : paperViews }));
+  const opened: OpenedLayout[] = tabs.map((tab) => ({ ...tab, firstCell: 0, cells: [], rasters: [], views: tab.owner === modelOwner ? modelViews : tab.model ? [] : paperViews }));
   const byOwner = new Map(opened.map((layout) => [layout.owner, layout]));
   const layoutCells = new Map<string, DrawingIndex['cells']>();
   const blocks: DrawingIndex['cells'] = [];
@@ -596,7 +600,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     fonts,
     textCells: new Set(),
     factsSent: '',
-    tabsSent: JSON.stringify(opened.map((layout) => [layout.name, layout.owner, layout.model])),
+    tabsSent: JSON.stringify(tabs),
     replacedSent: 0,
     cache,
     history: new EditHistory(),
@@ -606,8 +610,10 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
       { version: index.version, cells: index.cells.map((c) => ({ cell: c.cell, entities: c.entities, primitives: c.primitives, box: c.box })) },
       document.header.handleSeed,
     ),
-    contentHead: index.head,
+    // A design of before its nets and boards were records (multi-board PRD D40) is saved in the form opening it made.
+    contentHead: head.document === index.head.document ? index.head : { ...index.head, schema: head.schema, document: head.document },
     layoutOwners: opened.map((layout) => layout.owner),
+    sheetOwners: sheetOwnersOf(opened),
     cellVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
     redraws: Promise.resolve(),
     undrawn: null,
@@ -630,6 +636,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     styleRecords: new Map([...head.records].filter(([handle, record]) => handle === lineTypesHandle || handle === textStylesHandle || record.$t === 'LineType' || record.$t === 'TextStyle')),
     crs: index.crs ?? '',
     styles: initStyles(head, document, rootHandle),
+    design: designState(head, storedHandles),
     points: new DrawingPoints({
       appIds: () => opening.styles.appIds,
       cells: () => [...opening.cellVersions].filter(([cell]) => opening.layoutOwners.includes(cell.split(':')[0])),
@@ -760,19 +767,26 @@ function postReplaced(view: Opened): void {
   post({ type: 'fonts', replaced: [...replaced] });
 }
 
-/** What the page's dialogs and commands know of the drawing: posted when it changed. */
+/** The tabs (§5.23), model space first: a drawing without a model layout (an R12 DXF) still has model space's. */
+function tabsOf(document: CadDocument, modelOwner: string): LayoutTab[] {
+  const tabs = layoutTabsOf(document.layouts(), document.blockRecords.entries(), document.header.pcb);
+  if (tabs[0]?.owner !== modelOwner && !tabs.some((tab) => tab.owner === modelOwner)) tabs.unshift({ name: 'Model', owner: modelOwner, model: true, board: null });
+  return tabs;
+}
+
+const sheetOwnersOf = (tabs: readonly LayoutTab[]): Set<string> => new Set(tabs.filter((tab) => !tab.model).map((tab) => tab.owner));
+
 /**
  * The layout tabs as the document has them now (annotation PRD D9): after a command, an undo or a redo that made, renamed, moved or
  * deleted a sheet, the page is told, with the layouts' owners the worker draws edit layers for. A new paper block has no stored cells.
  */
 function postLayouts(view: Opened): void {
-  const document = view.builder.entities([]).document;
-  const tabs: LayoutTab[] = layoutTabsOf(document.layouts(), document.blockRecords.entries());
-  if (!tabs.some((tab) => tab.model)) tabs.unshift({ name: 'Model', owner: view.layoutOwners[0], model: true });
-  const signature = JSON.stringify(tabs.map((tab) => [tab.name, tab.owner, tab.model]));
+  const tabs = tabsOf(view.builder.entities([]).document, view.layoutOwners[0]);
+  const signature = JSON.stringify(tabs);
   if (signature === view.tabsSent) return;
   view.tabsSent = signature;
   view.layoutOwners = tabs.map((tab) => tab.owner);
+  view.sheetOwners = sheetOwnersOf(tabs);
   post({ type: 'layouts', tabs });
 }
 
@@ -786,6 +800,7 @@ function postExternalReferences(document: CadDocument): void {
   if (count > 0) post({ type: 'said', message: `xrefsNotShown:${count}` });
 }
 
+/** What the page's dialogs and commands know of the drawing: posted when it changed. */
 function postFacts(view: Opened): void {
   const facts = annotationFacts(view);
   const signature = JSON.stringify(facts);
@@ -975,7 +990,7 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     inCurrentStyle(entities, current, tables, layer);
     // Print spaces round: a line on a sheet with a print-size line style gets the linetype scale that draws it at the sheet's size.
-    if (request.owner !== view.layoutOwners[0]) {
+    if (view.sheetOwners.has(request.owner)) {
       const sheetPrint = await printScaleOfOwner(stylesHost(view), request.owner);
       for (const entity of entities) settleLineTypeScale(entity, sheetLineTypeFactor(sheetPrint, modelPrintScaleOf(view)));
     }
@@ -1363,7 +1378,8 @@ async function withAssociates(view: Opened, owner: string, command: Command): Pr
  * Records an edit command in the history (§5.45): entities it removes (an erase, a kernel tool's) also leave the groups
  * that hold them, in the same command, so one undo restores both.
  */
-function recorded(view: Opened, command: Command): Command {
+function recorded(view: Opened, given: Command): Command {
+  const command = designInRecords(view, given);
   const net = new Map<string, boolean>();
   for (const operation of command.operations) if (operation.op !== 'header') net.set(operation.handle, operation.op === 'remove');
   const removed = new Set([...net].filter(([, gone]) => gone).map(([handle]) => handle));
@@ -1575,7 +1591,7 @@ async function changeEntities(
   };
   // Print spaces round: a hatch takes the print scale of the layout it is in, and a line on a sheet with a print-size line style its linetype scale.
   const printScale = await printScaleOfOwner(stylesHost(view), owner);
-  const onSheet = owner !== view.layoutOwners[0];
+  const onSheet = view.sheetOwners.has(owner);
   const lineFactor = sheetLineTypeFactor(printScale, modelPrintScaleOf(view));
   let matched: PropertyChange[] = [];
   if (change.kind === 'match') {
@@ -3092,6 +3108,7 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
 async function takeSave(view: Opened): Promise<void> {
+  saveConverted(view);
   const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
   view.tightened = batch === null ? [] : await tightenCells(view, batch);
   // PCB PRD §5.8 J2: the links the drawing holds go with each save, so the server knows them without reading the content (D32).

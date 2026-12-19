@@ -1,4 +1,4 @@
-import { referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { isDesignPiece, referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import {
   addViewPlan,
   changeImagePlan,
@@ -77,6 +77,8 @@ export function placeOperations(host: StylesHost, operations: readonly Operation
     if (operation.op === 'remove' && Number.parseInt(operation.handle, 16) < seed && view.saves.cellOf(operation.handle) === undefined) view.saves.loaded(operation.handle, HEAD_PLACE);
     if (operation.op !== 'put') continue;
     const { handle, record } = operation;
+    // A PCB design's nets, parts and boards have keys of their own, and no handle (`StylesHost.recorded` places them).
+    if (isDesignPiece(handle)) continue;
     // Placed already (by what the plan was joined with, the fields of the inserts): it stays where it is.
     if (view.saves.cellOf(handle) !== undefined) continue;
     const fresh = Number.parseInt(handle, 16) >= seed;

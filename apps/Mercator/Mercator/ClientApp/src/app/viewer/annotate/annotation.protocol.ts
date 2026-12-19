@@ -241,6 +241,8 @@ export type LinkConflict =
 /** A link the drawing holds (§5.8), as the Links window lists it. */
 export interface LinkFacts {
   readonly kind: LinkKind;
+  /** The board whose edge it is (`PcbBoard.id`); null for a reference. */
+  readonly board: number | null;
   readonly sourceId: string;
   readonly sourceName: string;
   /** When the source was last changed as the copy has it (ISO 8601). */
@@ -325,10 +327,45 @@ export interface PcbTrayPart {
   readonly designator: string;
   readonly component: string;
   readonly footprint: string;
+  /** It was sent to this board; otherwise nobody sent it to any, and every board offers it (multi-board PRD D3). */
+  readonly sent: boolean;
 }
 
-/** The board's state for the page (§5.6 B2, D4): whether the sync is frozen, how many changes wait, and the tray. */
+/** One of a design's boards (multi-board PRD D2), as the page lists it. */
+export interface PcbBoardRow {
+  readonly id: number;
+  /** Empty: the page numbers it. */
+  readonly name: string;
+  /** The layout it stands in; empty for model space. */
+  readonly layout: string;
+  /** Its space's block record, by handle. */
+  readonly owner: string;
+  /** What its parts are marked with on the sheets, as #rrggbb; empty takes one of the page's. */
+  readonly color: string;
+  /** Its copper layers from the top, by name. */
+  readonly layers: readonly string[];
+  readonly frozen: boolean;
+  /** How many changes of the schematic wait while it is frozen. */
+  readonly pending: number;
+  /** The footprints on it, and the parts sent to it that have no place yet. */
+  readonly parts: number;
+  readonly waiting: number;
+}
+
+/** One way to build the design (D42): its boards, and the sheets whose parts share one. */
+export interface PcbImplementationRow {
+  readonly id: number;
+  readonly name: string;
+  readonly boards: readonly number[];
+  readonly sheets: readonly { readonly sheet: string; readonly board: number }[];
+}
+
+/** The design's boards for the page, and the state of one (§5.6 B2, D4): whether its sync is frozen, how many changes wait, and its tray. */
 export interface PcbBoardState {
+  /** The board the rest is about; null when the drawing is no design. */
+  readonly board: number | null;
+  readonly boards: readonly PcbBoardRow[];
+  readonly implementations: readonly PcbImplementationRow[];
   readonly frozen: boolean;
   readonly pending: number;
   readonly unplaced: readonly PcbTrayPart[];
@@ -340,6 +377,9 @@ export interface PcbBoardState {
 
 /** The board's overlay (§5.6 B4, B6): the ratsnest's links (x0, y0, x1, y1 runs) and each pour's fill as loops, by copper layer. */
 export interface PcbBoardView {
+  /** The board it is of, and its space's block record by handle; null and empty when the drawing is no design. */
+  readonly board: number | null;
+  readonly owner: string;
   readonly copperCount: number;
   /** Whether the board has an outline, and how many footprints stand on it (docs/mercator_command_ui_PRD.md D7). */
   readonly outlined: boolean;
@@ -378,9 +418,9 @@ export interface PcbProbeMarks {
   readonly dots: readonly number[];
 }
 
-/** A cross-probe (§5.6 B3): the parts and nets a selection names, drawn on the board and on each sheet (by its layout block). */
+/** A cross-probe (§5.6 B3): the parts and nets a selection names, drawn on each board and each sheet (by its layout block). */
 export interface PcbProbe {
-  readonly board: PcbProbeMarks;
+  readonly boards: readonly (PcbProbeMarks & { readonly owner: string })[];
   readonly sheets: readonly (PcbProbeMarks & { readonly owner: string })[];
   readonly parts: readonly number[];
   readonly nets: readonly string[];
@@ -412,6 +452,8 @@ export interface PcbMarker {
   readonly severity: 'error' | 'warning';
   /** The sheet's name; empty for a marker on no sheet (a part with no pins). */
   readonly sheet: string;
+  /** The board it is on (`PcbBoard.id`); null for one of the schematic, and of a footprint's drawing. */
+  readonly board: number | null;
   /** The sheet's layout block, by handle. */
   readonly owner: string | null;
   readonly x: number;
@@ -465,7 +507,8 @@ export type AnnotationAnswer =
   | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] }
   | { readonly kind: 'enclosure'; readonly facts: EnclosureFacts | null };
 
-export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
+/** `board`: the board a PCB question is about (`PcbBoard.id`, multi-board PRD D2), the one the page shows; the design's first without it. */
+export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery; readonly board?: number };
 
 /** A cell or an edit layer drawn again, because a font arrived (D2). */
 export interface RelaidCell {

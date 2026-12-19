@@ -12,7 +12,7 @@
     (dragleave)="fileOver.set(null)"
     (drop)="dropFile($event, sketch)"
     [appSketchPane]="sketch"
-    [attr.data-sketch]="sketch.model ? 'model' : sketch.layout.owner"
+    [attr.data-sketch]="sketch.kind === 'model' ? 'model' : sketch.layout?.owner"
     [attr.data-sketch-active]="sketch === activeSketch() ? '' : null"
   >
     <!-- Focusable, so Shift+F10 and the menu key open a shape's menu (§5.54). -->
@@ -307,7 +307,7 @@
   }
   @if (outlineHint(); as hint) {
     <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7), or with one that does not close (D37): what to do first. -->
-    <app-pcb-outline-hint [class.beside]="hint !== 'empty'" [looseEnds]="pcbOverlay.view()?.openEnds?.length ?? 0" (showEnd)="showOpenEnd()" [enclosure]="enclosures.drawings().length > 0" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" (fromEnclosure)="outlineFromEnclosure()" [attr.data-pcb-outline-hint]="hint" />
+    <app-pcb-outline-hint [class.beside]="hint !== 'empty'" [looseEnds]="looseEnds()" (showEnd)="showOpenEnd()" [enclosure]="enclosures.drawings().length > 0" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" (fromEnclosure)="outlineFromEnclosure()" [attr.data-pcb-outline-hint]="hint" />
   }
   @if (snapMenu(); as m) {
     <!-- Shift + right click (§5.39): the object snap for the next point only. -->
@@ -732,7 +732,7 @@
           @if (layout.model && isDesign()) {
             <spark-icon name="tool-pcbBoardExport" />
           }
-          {{ layout.model ? modelName() : layout.name }}
+          {{ layoutName(layout) }}
         </button>
       }
       @if (isDesign() && barsOutside()) {
@@ -776,7 +776,7 @@
               [attr.data-open]="openSketches().has(layout.owner)"
             >
               <spark-icon [name]="openSketches().has(layout.owner) ? 'check2-square' : 'square'" />
-              {{ layout.model ? modelName() : layout.name }}
+              {{ layoutName(layout) }}
             </bs-dropdown-item>
           }
         </bs-dropdown-menu>
@@ -921,7 +921,7 @@
 <app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFile()" (imported)="pointsImported($event)" />
 <app-layers-panel
   [(open)]="layersOpen"
-  [layers]="layers()"
+  [layers]="layersHere()"
   [space]="layerSpace()"
   [current]="toolLayer()?.name ?? null"
   [(dim)]="dimOtherLayers"

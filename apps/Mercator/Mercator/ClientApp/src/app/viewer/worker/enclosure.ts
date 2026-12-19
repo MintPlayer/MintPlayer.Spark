@@ -1,4 +1,4 @@
-import { Arc, Color, fromRecords, Insert, Line, XYZ, type CadDocument, type CadRecords, type Entity, type Similarity } from '@mintplayer/mercator-cad';
+import { Arc, boardAsked, Color, fromRecords, Insert, Line, XYZ, type CadDocument, type CadRecords, type Entity, type Similarity } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { buildScene, DrawContext, drawEntity, invert, type DrawSink } from '@mintplayer/mercator-render';
 import { isPcbDesign, referencePlacement, shownReferences, tiedPlaces, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
@@ -82,16 +82,16 @@ function entityOf(line: EnclosureLine): Entity {
 }
 
 /** What the board needs of one of its enclosures: its lines, and where its ties put the connectors. Null for a drawing that is no design. */
-export async function enclosureFacts(host: StylesHost, designId: string, enclosureId: string, records: CadRecords): Promise<EnclosureFacts | null> {
+export async function enclosureFacts(host: StylesHost, asked: number | undefined, designId: string, enclosureId: string, records: CadRecords): Promise<EnclosureFacts | null> {
   const document = host.view.builder.entities([]).document;
-  const design = isPcbDesign(document) ? document.header.pcb : null;
-  if (design === null) return null;
+  const board = isPcbDesign(document) ? boardAsked(document, null, asked) : null;
+  if (board === null) return null;
   const enclosure = fromRecords(records);
   const unitsPerMetre = unitsPerMetreOfDocument(document);
-  const placement = enclosurePlacement(enclosure, designId, unitsPerMetre, design.links.some((link) => link.sourceId === enclosureId));
+  const placement = enclosurePlacement(enclosure, designId, unitsPerMetre, board.links.some((link) => link.sourceId === enclosureId));
   const lines = enclosureLines(enclosure, designId, placement);
   const places = tiedPlaces(enclosure, designId, unitsPerMetre, drawnBox(enclosure));
-  const at = places.length === 0 ? new Map() : new Map(boardParts(document, await readBoard(host, document)).map((part) => [part.name, part]));
+  const at = places.length === 0 ? new Map() : new Map(boardParts(document, await readBoard(host, document, board)).map((part) => [part.name, part]));
   return {
     tiles: lines.length === 0 ? [] : buildScene(document, { glyphs: host.view.atlas, text: host.view.fonts.engine, layers: 'all' }, lines.map(entityOf)).tiles,
     runs: enclosureRuns(lines),

@@ -1,4 +1,4 @@
-import { Insert, PcbLayerRole, PcbPadKind, PcbPadShape, writeDocumentDwg, writeDocumentDxf, type CadDocument, type Entity, type PcbDesign } from '@mintplayer/mercator-cad';
+import { boardAsked, Insert, PcbLayerRole, PcbPadKind, PcbPadShape, writeDocumentDwg, writeDocumentDxf, type CadDocument, type Entity, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import {
   BOARD_LAYER_NAMES,
   boardDocument,
@@ -20,8 +20,9 @@ import { isPcbDesign, partValue } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
-import { placedParts } from './pcb-board';
+import { boardFootprints, placedParts } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
+import { copperThicknessOf } from './pcb-board-setup';
 import { arcPoints } from './pcb-drawn';
 import { board3dFacts } from './pcb-board-3d';
 import { pcbKicadProject } from './pcb-kicad';
@@ -49,27 +50,26 @@ export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuer
   query.kind === 'pcbBoard3d' ||
   query.kind === 'pcbKicad';
 
-/** The board's manufacturing outputs and the BOM, from the session as it is now. */
+/** A board's manufacturing outputs and the design's BOM, from the session as it is now. */
 export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequest, query: PcbOutputQuery): Promise<void> {
   const document = host.view.builder.entities([]).document;
   const design = isPcbDesign(document) ? document.header.pcb : null;
+  const board = boardAsked(document, null, request.board);
   const answer = async (): Promise<AnnotationAnswer> => {
-    if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null ? null : await pcbFabFacts(host, document, design) };
-    if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null ? [] : await pcbFab(host, document, design, query.request) };
+    if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null || board === null ? null : await pcbFabFacts(host, document, design, board) };
+    if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null || board === null ? [] : await pcbFab(host, document, design, board, query.request) };
     if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null ? [] : await pcbBom(host, document, design) };
     // §5.10 T7: the board in 3D, from the same board the fab files take.
     if (query.kind === 'pcbBoard3d') {
-      if (design === null) return { kind: 'pcbBoard3d', board: null, models: [], maskColor: '', silkColor: '' };
-      return { kind: 'pcbBoard3d', ...(await board3dFacts(host, document, design, await pcbFabBoard(host, document, design, ''))) };
+      if (design === null || board === null) return { kind: 'pcbBoard3d', board: null, models: [], maskColor: '', silkColor: '' };
+      return { kind: 'pcbBoard3d', ...(await board3dFacts(host, document, design, board, await pcbFabBoard(host, document, design, board, ''))) };
     }
     // §5.11 I1: the design as a KiCad project.
-    if (query.kind === 'pcbKicad') return { kind: 'pcbKicad', files: design === null ? [] : await pcbKicadProject(host, document, design, query.name) };
-    return { kind: 'pcbBoardExport', parts: design === null ? null : await pcbBoardExport(host, document, design, query.format, query.layers) };
+    if (query.kind === 'pcbKicad') return { kind: 'pcbKicad', files: design === null || board === null ? [] : await pcbKicadProject(host, document, design, board, query.name) };
+    return { kind: 'pcbBoardExport', parts: design === null || board === null ? null : await pcbBoardExport(host, document, design, board, query.format, query.layers) };
   };
   host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
 }
-
-const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /** 1 oz of copper per square foot, in mm (pcb-stack.ts's OUNCE_MM). */
 const OUNCE_MM = 0.035;
@@ -209,22 +209,17 @@ export function fabGraphics(entities: Iterable<Entity>, document: CadDocument, m
   return { strokes, fills };
 }
 
-/** The board of the design as the fab files take it (§5.7 F3), from the session as it is now. */
-export async function pcbFabBoard(host: StylesHost, document: CadDocument, design: PcbDesign, name: string): Promise<FabBoard> {
-  const { model, fills } = await boardWithFills(host, document, design);
+/** A board as the fab files take it (§5.7 F3), from the session as it is now. */
+export async function pcbFabBoard(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string): Promise<FabBoard> {
+  const { model, fills } = await boardWithFills(host, document, design, board);
   const nets = new Map(design.nets.map((net) => [net.id, net.name]));
   const netName = (net: number): string => (net === 0 ? '' : (nets.get(net) ?? ''));
   const components = new Map(design.components.map((component) => [component.id, component]));
-  const rules = design.rules;
+  const { rules } = board;
 
-  const copper = document.layers
-    .entries()
-    .filter((layer) => layer.pcb?.role === PcbLayerRole.Copper)
-    .sort((a, b) => a.pcb!.copper - b.pcb!.copper);
   const ounces = (thickness: number | undefined, preset: number): number => (thickness !== undefined && thickness > 0 ? Math.round((thickness / OUNCE_MM) * 100) / 100 : preset);
 
-  const board = document.modelSpace();
-  const entities = board === null ? [] : [...(await ownerEntities(host, hex(board.handle))).values()].map(({ entity }) => entity);
+  const entities = model.owner === '' ? [] : [...(await ownerEntities(host, model.owner)).values()].map(({ entity }) => entity);
   const { strokes, fills: graphicFills } = fabGraphics(entities, document, rules.minSilkWidth);
   // §5.9 A10: a part the active variant leaves off is crossed on its side's fabrication layer (the assembly drawing).
   const context = new DrawContext(document, textOptions());
@@ -262,8 +257,8 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     name,
     copperCount: model.copperCount,
     thickness: rules.boardThickness,
-    outerCopperOz: ounces(copper[0]?.pcb?.copperThickness, 1),
-    innerCopperOz: ounces(copper.length > 2 ? copper[1].pcb?.copperThickness : undefined, 0.5),
+    outerCopperOz: ounces(copperThicknessOf(board, model.layers[0], 0), 1),
+    innerCopperOz: ounces(model.layers.length > 2 ? copperThicknessOf(board, model.layers[1], 1) : undefined, 0.5),
     finish: rules.surfaceFinish,
     clearance: rules.minClearance,
     trackWidth: rules.minTrackWidth,
@@ -289,12 +284,12 @@ const SOFTWARE = 'Mercator';
 const PAGE_MARGIN = 5;
 
 /** What FAB's form starts from (§5.7 F4). The board is read without its pours, which the form does not need. */
-export async function pcbFabFacts(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<PcbFabFacts> {
-  const model = await readBoard(host, document);
+export async function pcbFabFacts(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<PcbFabFacts> {
+  const model = await readBoard(host, document, board);
   const footprints = [...new Set(model.footprints.map(({ part, block }) => (part.footprint !== '' ? part.footprint : block)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const count = Math.max(1, model.copperCount);
   return {
-    fab: design.fab,
+    fab: board.fab,
     rotationOffsets: design.rotationOffsets.map((offset) => ({ footprint: offset.footprint, degrees: offset.degrees })),
     footprints,
     parts: model.footprints.length,
@@ -304,9 +299,9 @@ export async function pcbFabFacts(host: StylesHost, document: CadDocument, desig
 }
 
 /** The fab files of the board (§5.7 F4), for the fab and the files asked for. */
-export async function pcbFab(host: StylesHost, document: CadDocument, design: PcbDesign, request: PcbFabRequest): Promise<FabFile[]> {
-  const board = await pcbFabBoard(host, document, design, request.name);
-  return fabFiles(board, {
+export async function pcbFab(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, request: PcbFabRequest): Promise<FabFile[]> {
+  const made = await pcbFabBoard(host, document, design, board, request.name);
+  return fabFiles(made, {
     fab: request.fab,
     date: request.date,
     software: SOFTWARE,
@@ -318,20 +313,21 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
     gerberX3: request.gerberX3,
     ipc2581: request.ipc2581,
     rotationOffsets: request.rotationOffsets,
-    // §5.9 A4: the job file's MaterialStackup, the design's own or the generic one.
-    stackup: boardStackup(design, board.copperCount),
+    // §5.9 A4: the job file's MaterialStackup, the board's own or the generic one.
+    stackup: boardStackup(board, made.copperCount),
   });
 }
 
 /**
- * The design's parts for the BOM editor (§5.7 F5): each part once, by its id, from every copy (its gates on the sheets, its footprint
- * on the board). A part's own parameters are the same on every copy (the editor sets them on all); the component's are the defaults.
+ * The design's parts for the BOM editor (§5.7 F5): each part once, by its id, from every copy (its gates on the sheets, its footprints
+ * on the boards). A part's own parameters are the same on every copy (the editor sets them on all); the component's are the defaults.
  */
 export async function pcbBom(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<PcbBomPart[]> {
   const components = new Map(design.components.map((component) => [component.id, component]));
-  const board = new Set((await readBoard(host, document)).footprints.map(({ part }) => part.id));
+  const placed = await placedParts(host);
+  const onBoards = new Set(boardFootprints(document, placed).map(({ entity }) => entity.pcb!.part!.id));
   const parts = new Map<number, PcbBomPart>();
-  for (const { entity } of await placedParts(host)) {
+  for (const { entity } of placed) {
     const part = entity.pcb?.part;
     if (part === null || part === undefined) continue;
     const known = parts.get(part.id);
@@ -342,7 +338,7 @@ export async function pcbBom(host: StylesHost, document: CadDocument, design: Pc
       designator: part.designator,
       component: component?.name ?? '',
       footprint,
-      placed: board.has(part.id),
+      placed: onBoards.has(part.id),
       parameters: known?.parameters ?? Object.fromEntries(part.parameters.map((parameter) => [parameter.name, parameter.value])),
       defaults: Object.fromEntries((component?.parameters ?? []).map((parameter) => [parameter.name, parameter.value])),
     });
@@ -354,11 +350,11 @@ export async function pcbBom(host: StylesHost, document: CadDocument, design: Pc
  * The board as a drawing (§5.7 F6): DXF or DWG with every layer, KiCad's names, in mm; or a PDF of the layers named, the board at its
  * real size on a page as large as it with a white border. Null when the board is empty (no outline and no copper).
  */
-export async function pcbBoardExport(host: StylesHost, document: CadDocument, design: PcbDesign, format: PcbBoardFormat, layers: readonly string[] | null): Promise<(Blob | Uint8Array)[] | null> {
-  const board = await pcbFabBoard(host, document, design, 'board');
-  const points = [...board.outlines.flat(), ...board.pads.flatMap((pad) => [pad.x, pad.y]), ...board.tracks.flatMap((track) => track.points)];
+export async function pcbBoardExport(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, format: PcbBoardFormat, layers: readonly string[] | null): Promise<(Blob | Uint8Array)[] | null> {
+  const made = await pcbFabBoard(host, document, design, board, 'board');
+  const points = [...made.outlines.flat(), ...made.pads.flatMap((pad) => [pad.x, pad.y]), ...made.tracks.flatMap((track) => track.points)];
   if (points.length < 2) return null;
-  const drawing = boardDocument(board, layers === null ? {} : { layers: new Set(layers) });
+  const drawing = boardDocument(made, layers === null ? {} : { layers: new Set(layers) });
   if (format === 'dxf') return [writeDocumentDxf(drawing).data];
   if (format === 'dwg') return [writeDocumentDwg(drawing).data];
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];

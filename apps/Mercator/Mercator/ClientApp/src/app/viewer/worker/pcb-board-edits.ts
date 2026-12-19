@@ -1,5 +1,7 @@
 import {
   addEntitiesCommand,
+  boardCopperLayers,
+  boardSpace,
   composeSimilarity,
   currentLayer,
   eraseCommand,
@@ -29,6 +31,7 @@ import {
   type Command,
   type Entity,
   type Layer,
+  type PcbBoard,
   type PcbDesign,
 } from '@mintplayer/mercator-cad';
 import {
@@ -52,6 +55,7 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
+import { onBoard } from './pcb-board';
 import { isCurve, readBoard, settleTexts } from './pcb-board-items';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
@@ -59,17 +63,17 @@ import { isCurve, readBoard, settleTexts } from './pcb-board-items';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** The copper layer at a place from the top, or the current layer when the drawing has none there. */
-export const copperLayer = (document: CadDocument, copper: number): Layer | null => layerOfRole(document, PcbLayerRole.Copper, copper) ?? currentLayer(document);
+/** The copper layer at a place from a board's top, or the current layer when the board has none there. */
+export const copperLayer = (document: CadDocument, board: PcbBoard, copper: number): Layer | null => boardCopperLayers(document, board)[copper] ?? currentLayer(document);
 
-/** New entities on the board, each on its layer, as one command. */
-export function addToBoard(host: StylesHost, document: CadDocument, name: string, placed: readonly { entity: Entity; layer: Layer | null }[]): Command {
-  const board = document.modelSpace();
-  if (board === null || placed.length === 0) return emptyCommand(name);
-  for (const { entity, layer } of placed) addEntitiesCommand(name, [entity], board, layer, host.view.seed);
+/** New entities on a board, each on its layer, as one command. */
+export function addToBoard(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, placed: readonly { entity: Entity; layer: Layer | null }[]): Command {
+  const space = boardSpace(document, board);
+  if (space === null || placed.length === 0) return emptyCommand(name);
+  for (const { entity, layer } of placed) addEntitiesCommand(name, [entity], space, layer, host.view.seed);
   const entities = placed.map(({ entity }) => entity);
   const added = newEntitiesCommand(name, entities);
-  host.placeNew(hex(board.handle), document, entities, added.operations);
+  host.placeNew(hex(space.handle), document, entities, added.operations);
   return added;
 }
 
@@ -80,7 +84,7 @@ export async function copiesOf(host: StylesHost, entities: readonly SelectedEnti
 }
 
 /** ROUTE and DRAG (B5): the route's new tracks and vias on the net, and the shoved tracks' new points. */
-export async function routeCommand(host: StylesHost, document: CadDocument, name: string, net: number, tracks: readonly RouteTrack[], vias: readonly RouteViaPlace[], moved: readonly RouteMoved[]): Promise<Command> {
+export async function routeCommand(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, net: number, tracks: readonly RouteTrack[], vias: readonly RouteViaPlace[], moved: readonly RouteMoved[]): Promise<Command> {
   const placed: { entity: Entity; layer: Layer | null }[] = [];
   for (const track of tracks) {
     const line = new LwPolyline();
@@ -88,22 +92,24 @@ export async function routeCommand(host: StylesHost, document: CadDocument, name
     line.constantWidth = track.width;
     // §5.9 A8: a pair's route, and AUTOROUTE's, carry more nets than one.
     line.pcb = Object.assign(new PcbShape(), { net: track.net ?? net });
-    placed.push({ entity: line, layer: copperLayer(document, track.copper) });
+    placed.push({ entity: line, layer: copperLayer(document, board, track.copper) });
   }
+  const bottom = boardCopperLayers(document, board).length - 1;
   for (const via of vias) {
     const entity = new PcbVia();
     entity.location = new XYZ(via.at[0], via.at[1], 0);
     entity.diameter = via.diameter;
     entity.drill = via.drill;
     entity.fromCopper = via.from;
-    entity.toCopper = via.to;
+    // Down to the bottom, whatever copper layers the board gets or the board it is sent to has.
+    entity.toCopper = via.to >= bottom ? -1 : via.to;
     entity.micro = via.micro === true;
     entity.pcb = Object.assign(new PcbShape(), { net: via.net ?? net });
-    placed.push({ entity, layer: copperLayer(document, via.from) });
+    placed.push({ entity, layer: copperLayer(document, board, via.from) });
   }
-  let command = addToBoard(host, document, name, placed);
+  let command = addToBoard(host, document, board, name, placed);
   if (moved.length > 0) {
-    const { cellOf } = await readBoard(host, document);
+    const { cellOf } = await readBoard(host, document, board);
     const copies = await copiesOf(
       host,
       moved.map(({ handle }) => ({ handle, cell: cellOf.get(handle) ?? null })),
@@ -134,10 +140,11 @@ function repoint(copies: readonly PlacedCopy[], moved: readonly RouteMoved[]): v
 export async function movePartsCommand(
   host: StylesHost,
   document: CadDocument,
+  board: PcbBoard,
   name: string,
   { parts, matrix, tracks, lost }: Extract<PcbOp, { op: 'moveParts' }>,
 ): Promise<{ command: Command; moved: number }> {
-  const model = await readBoard(host, document);
+  const model = await readBoard(host, document, board);
   const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
   const footprints = (await read(parts)).filter(({ entity }) => isBoardPart(document, entity));
   if (footprints.length === 0) return { command: emptyCommand(name), moved: 0 };
@@ -160,9 +167,9 @@ export async function movePartsCommand(
   return { command: gone.length === 0 ? command : joined(command, eraseCommand(name, gone.map(({ records }) => records))), moved: footprints.length };
 }
 
-/** Whether an entity is a footprint on the board. */
+/** Whether an entity is a footprint on a board. */
 const isBoardPart = (document: CadDocument, entity: Entity): boolean =>
-  entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined && entity.owner?.handle === document.modelSpace()?.handle;
+  entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined && onBoard(document, entity);
 
 /** A footprint on the other side of the board, mirrored where it is (D9): its part, its layer and its texts follow. */
 function flipInsert(host: StylesHost, document: CadDocument, insert: Insert): void {
@@ -178,7 +185,7 @@ function flipInsert(host: StylesHost, document: CadDocument, insert: Insert): vo
 }
 
 /** ZONE (B6, D12): the pour, a solid hatch on its copper layer with its net and rules; its fill is the worker's, never stored. */
-export function zoneCommand(host: StylesHost, document: CadDocument, name: string, vertices: readonly Vec2[], settings: ZoneSettings): Command {
+export function zoneCommand(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, vertices: readonly Vec2[], settings: ZoneSettings): Command {
   const hatch = fillEntity({ kind: 'fill', rings: [vertices.map(([x, y]) => [x, y] as const)] });
   const zone = Object.assign(new PcbZone(), {
     priority: settings.priority,
@@ -188,7 +195,7 @@ export function zoneCommand(host: StylesHost, document: CadDocument, name: strin
     removeIslands: settings.removeIslands,
   });
   hatch.pcb = Object.assign(new PcbShape(), { net: settings.net, zone });
-  return addToBoard(host, document, name, [{ entity: hatch, layer: copperLayer(document, settings.copper) }]);
+  return addToBoard(host, document, board, name, [{ entity: hatch, layer: copperLayer(document, board, settings.copper) }]);
 }
 
 /**
@@ -225,11 +232,12 @@ export function ripupHandles(
 export async function ripupCommand(
   host: StylesHost,
   document: CadDocument,
+  board: PcbBoard,
   name: string,
   scope: 'all' | 'nets' | 'picked',
   picked: readonly SelectedEntity[],
 ): Promise<{ command: Command; removed: number }> {
-  const model = await readBoard(host, document);
+  const model = await readBoard(host, document, board);
   // A logo, a letter or a footprint's own copper is no routing, and its handle may be the whole footprint's.
   const routing = [...model.tracks.filter((track) => track.kind !== 'drawing'), ...model.vias];
   const handles = ripupHandles(routing, [...routing, ...model.zones], scope, new Set(picked.map((entity) => entity.handle)));
@@ -243,7 +251,7 @@ export async function ripupCommand(
  */
 export async function outlineShapesCommand(host: StylesHost, document: CadDocument, name: string, picked: readonly SelectedEntity[]): Promise<{ command: Command; taken: number }> {
   const layer = layerOfRole(document, PcbLayerRole.Outline);
-  const copies = layer === null ? [] : (await copiesOf(host, picked)).filter(({ entity }) => isCurve(entity) && entity.owner?.handle === document.modelSpace()?.handle);
+  const copies = layer === null ? [] : (await copiesOf(host, picked)).filter(({ entity }) => isCurve(entity) && onBoard(document, entity));
   for (const { entity } of copies) {
     entity.layer = layer;
     entity.pcb = null;
@@ -253,7 +261,7 @@ export async function outlineShapesCommand(host: StylesHost, document: CadDocume
 }
 
 /** HOLE (B8): a mounting hole, a round pad of the board's own without copper or net, on the outline layer. */
-export function holeCommand(host: StylesHost, document: CadDocument, name: string, at: Vec2, drill: number): Command {
+export function holeCommand(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, at: Vec2, drill: number): Command {
   const pad = new PcbPad();
   pad.kind = PcbPadKind.Hole;
   pad.shape = PcbPadShape.Round;
@@ -262,12 +270,11 @@ export function holeCommand(host: StylesHost, document: CadDocument, name: strin
   pad.sizeY = drill;
   pad.drill = drill;
   const layer = layerOfRole(document, PcbLayerRole.Outline) ?? currentLayer(document);
-  return addToBoard(host, document, name, [{ entity: pad, layer }]);
+  return addToBoard(host, document, board, name, [{ entity: pad, layer }]);
 }
 
-/** RULES (B7, D13): the board's minimums and preset, the net classes as the dialog has them, and each net's class. */
-export function applyRules(design: PcbDesign, settings: PcbRulesSettings): void {
-  const rules = design.rules;
+/** RULES (B7, D13): the board's minimums and preset, the design's net classes as the dialog has them, and each net's class. */
+export function applyRules(design: PcbDesign, { rules }: PcbBoard, settings: PcbRulesSettings): void {
   rules.preset = settings.preset;
   rules.presetChecked = settings.presetChecked;
   for (const [key, value] of Object.entries(settings.minimums) as [keyof typeof settings.minimums, number][]) {
@@ -320,8 +327,8 @@ function shapeHole(pad: PcbPad, shape: LinkShape): void {
  * OUTLINE's Drawing option (§5.8 J6, D22): each picked shape copied to the board's outline layer, and the link that names the drawing,
  * each shape and its copy. A drawing linked again adds its new shapes to the link it has. The caller stores the design.
  */
-export function outlineLinkCommand(host: StylesHost, document: CadDocument, design: PcbDesign, name: string, source: LinkSource, picks: readonly LinkedShapePick[]): Command {
-  const link = design.links.find((candidate) => candidate.sourceId === source.id) ?? Object.assign(new PcbOutlineLink(), { sourceId: source.id });
+export function outlineLinkCommand(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, source: LinkSource, picks: readonly LinkedShapePick[]): Command {
+  const link = board.links.find((candidate) => candidate.sourceId === source.id) ?? Object.assign(new PcbOutlineLink(), { sourceId: source.id });
   const linked = new Set(link.shapes.map((shape) => shape.source));
   const made = picks.flatMap((pick) => {
     const entity = linked.has(pick.shape.handle) ? null : linkedCopy(pick.shape, pick.role);
@@ -333,13 +340,14 @@ export function outlineLinkCommand(host: StylesHost, document: CadDocument, desi
   const command = addToBoard(
     host,
     document,
+    board,
     name,
     made.map(({ pick, entity }) => ({ entity, layer: pick.role === 'keepOut' ? keepOut : outline })),
   );
   link.sourceName = source.name;
   link.modified = source.modified;
   for (const { pick, entity } of made) link.shapes.push(Object.assign(new PcbLinkedShape(), { source: pick.shape.handle, role: pick.role, copy: hex(entity.handle), gone: false }));
-  if (!design.links.includes(link)) design.links.push(link);
+  if (!board.links.includes(link)) board.links.push(link);
   return command;
 }
 
@@ -348,15 +356,15 @@ export function outlineLinkCommand(host: StylesHost, document: CadDocument, desi
  * keeps its copy and is marked gone (a conflict, J7). A frozen link takes nothing. The caller stores the design, whose link now has
  * the drawing's `modified` time.
  */
-export async function outlineUpdateCommand(host: StylesHost, document: CadDocument, design: PcbDesign, name: string, sourceId: string, modified: string, shapes: readonly LinkedShapeNow[]): Promise<Command> {
-  const link = design.links.find((candidate) => candidate.sourceId === sourceId);
+export async function outlineUpdateCommand(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, sourceId: string, modified: string, shapes: readonly LinkedShapeNow[]): Promise<Command> {
+  const link = board.links.find((candidate) => candidate.sourceId === sourceId);
   if (link === undefined || link.frozen) return emptyCommand(name);
   const now = new Map(shapes.map(({ handle, shape }) => [handle, shape]));
   for (const linked of link.shapes) if (now.has(linked.source)) linked.gone = now.get(linked.source) === null;
   link.modified = modified;
   const byCopy = new Map(link.shapes.filter((linked) => now.get(linked.source) != null).map((linked) => [linked.copy, linked]));
   if (byCopy.size === 0) return emptyCommand(name);
-  const { cellOf } = await readBoard(host, document);
+  const { cellOf } = await readBoard(host, document, board);
   const copies = await copiesOf(
     host,
     [...byCopy.keys()].filter((copy) => cellOf.has(copy)).map((handle) => ({ handle, cell: cellOf.get(handle) ?? null })),

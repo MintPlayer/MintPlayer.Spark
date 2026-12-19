@@ -22,6 +22,9 @@ export interface StageStyle {
   readonly height: string;
 }
 
+/** What a sketch shows: model space, a board in a layout of its own (multi-board PRD D2), which is drawn as model space is, or a sheet. */
+export type SketchKind = 'model' | 'board' | 'sheet';
+
 /**
  * A sketch as its pane shows it (PRD §5.56, D87): a layout, model space or a paper one, with its tiles, the camera on it
  * and what describes that view. The viewer draws it, and holds everything there is one of: the worker, the renderer, the
@@ -63,9 +66,14 @@ export class SketchView implements ViewHolder {
 
   /** `shown` is told when its pane's content is on the page, and what it answers is called when that goes. */
   constructor(
-    readonly model: boolean,
+    readonly kind: SketchKind,
     private readonly shown: (sketch: SketchView, elements: SketchElements) => () => void,
-  ) {}
+  ) {
+    this.model = kind !== 'sheet';
+  }
+
+  /** Drawn as model space is, dark and without paper: model space itself, or a board. */
+  readonly model: boolean;
 
   attach(elements: SketchElements): () => void {
     this.elements = elements;
@@ -107,9 +115,9 @@ export class SketchView implements ViewHolder {
     if (layout !== null) this.tiled ??= new TiledView(viewIndexOf(layout.cells, this.model ? layout.rasters : []), evictor, VIEW_BUDGETS, `${layout.owner}/`);
   }
 
-  /** A paper layout off the screen holds no tiles (D90); its camera stays. Model space's are the viewports' too. */
+  /** A layout off the screen holds no tiles (D90); its camera stays. Model space's are the viewports' too. */
   release(): void {
-    if (this.model) return;
+    if (this.kind === 'model') return;
     this.tiled?.release();
     this.tiled = null;
     this.viewports = null;

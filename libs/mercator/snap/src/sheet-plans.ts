@@ -3,12 +3,14 @@ import {
   addViewport,
   copyLayout,
   deleteLayout,
+  isBoardLayout,
   layoutModelName,
   moveLayout,
   PaperMargin,
   PlotFlags,
   PlotRotation,
   renameLayout,
+  sendSheet,
   XY,
   XYZ,
   type CadDocument,
@@ -129,16 +131,19 @@ function layoutParts(setup: PageSetup): { name: string; width: number; height: n
   return { name: paperName(setup.paper, short, long), width: short, height: long, rotation, margin: storedMargins(setup.margins, rotation) };
 }
 
-/** The sheets of the document in tab order (the model tab is not one). */
-export function sheetsOf(document: CadDocument): Layout[] {
-  return document
+/** The layouts of the document that are not the model tab, in tab order: its sheets, and a PCB design's boards that have one. */
+const paperLayouts = (document: CadDocument): Layout[] =>
+  document
     .layouts()
     .filter((layout) => layout.isPaperSpace())
     .sort((a, b) => a.tabOrder - b.tabOrder);
-}
 
+/** The sheets of the document in tab order: the model tab is not one, nor is the layout a board of a design stands in (multi-board PRD D2). */
+export const sheetsOf = (document: CadDocument): Layout[] => paperLayouts(document).filter((layout) => !isBoardLayout(document, layout));
+
+/** The sheet, or the board's layout, of a name: two layouts can't share one. */
 export function sheetByName(document: CadDocument, name: string): Layout | null {
-  return sheetsOf(document).find((layout) => layout.name.toUpperCase() === name.toUpperCase()) ?? null;
+  return paperLayouts(document).find((layout) => layout.name.toUpperCase() === name.toUpperCase()) ?? null;
 }
 
 /** Why a name cannot be a sheet's, or null: 'empty', 'model' (the model tab's), 'taken' (another sheet has it), 'invalid' (the characters a layout name has no place for). */
@@ -210,7 +215,15 @@ export function renameSheetPlan(document: CadDocument, name: string, to: string)
   if (layout === null) return { refused: 'unknown' };
   const refusal = sheetNameRefusal(document, to, layout);
   if (refusal !== null) return { refused: refusal };
-  return editDocument('RenameSheet', document, () => (renameLayout(document, layout, to.trim()) ? null : { refused: 'taken' }));
+  return editDocument('RenameSheet', document, () => {
+    const was = layout.name;
+    if (!renameLayout(document, layout, to.trim())) return { refused: 'taken' };
+    // A design's implementations name a sheet whose parts share a board (multi-board PRD D3).
+    for (const implementation of document.header.pcb?.implementations ?? []) {
+      for (const choice of implementation.sheets) if (choice.sheet.toUpperCase() === was.toUpperCase()) choice.sheet = layout.name;
+    }
+    return null;
+  });
 }
 
 /**
@@ -239,7 +252,11 @@ export function deleteSheetPlan(document: CadDocument, name: string): Command | 
   const layout = sheetByName(document, name);
   if (layout === null) return { refused: 'unknown' };
   if (sheetsOf(document).length <= 1) return { refused: 'last' };
-  return editDocument('DeleteSheet', document, () => (deleteLayout(document, layout) ? null : { refused: 'unknown' }));
+  return editDocument('DeleteSheet', document, () => {
+    if (!deleteLayout(document, layout)) return { refused: 'unknown' };
+    for (const implementation of document.header.pcb?.implementations ?? []) sendSheet(implementation, name, null);
+    return null;
+  });
 }
 
 /** Changes the page setup of a sheet; only what is given changes. */

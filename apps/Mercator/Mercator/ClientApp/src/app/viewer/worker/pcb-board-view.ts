@@ -1,4 +1,4 @@
-import { layerOfRole, PcbLayerRole, PcbZoneConnection, Transparency, type CadDocument, type Hatch, type PcbDesign } from '@mintplayer/mercator-cad';
+import { PcbZoneConnection, Transparency, type CadDocument, type Hatch, type Layer, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import {
   Board,
   BoardCourtyard,
@@ -40,18 +40,16 @@ import { unfittedCrosses } from './pcb-variant';
 // fills, and the design rule check. The fill is derived, never stored (D12): it is worked out here from the zones' outlines and rules
 // and the copper around them, and kept per zone while that input stays the same, so an edit refills only the zones it meets.
 
-const hex = (handle: number): string => handle.toString(16).toUpperCase();
-
 /** The rules a net follows: its class's, or the board's. */
 interface NetRules {
   readonly clearance: number;
   readonly width: number;
 }
 
-function netRules(design: PcbDesign): (net: number) => NetRules {
+function netRules(design: PcbDesign, board: PcbBoard): (net: number) => NetRules {
   const classes = new Map(design.netClasses.map((netClass) => [netClass.id, netClass]));
   const classOf = new Map(design.nets.map((net) => [net.id, classes.get(net.netClass)]));
-  const fallback = { clearance: Math.max(design.rules.minClearance, 0.2), width: Math.max(design.rules.minTrackWidth, 0.25) };
+  const fallback = { clearance: Math.max(board.rules.minClearance, 0.2), width: Math.max(board.rules.minTrackWidth, 0.25) };
   return (net) => {
     const netClass = classOf.get(net) ?? classes.get(0);
     return netClass === undefined ? fallback : { clearance: netClass.clearance, width: netClass.trackWidth };
@@ -66,7 +64,7 @@ const CONNECTIONS: Record<number, PourConnection> = {
 
 /** The pours' input: each zone with its rules made whole, the copper by layer, and the board's edge. */
 export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
-  const rulesOf = netRules(design);
+  const rulesOf = netRules(design, model.board);
   const layers: Record<string, PourObstacles> = {};
   for (let copper = 0; copper < model.copperCount; copper++) {
     const bit = 1 << copper;
@@ -88,7 +86,7 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
       polygons: [...model.teardrops, ...model.areas].filter((drop) => drop.layer === copper).map((drop) => ({ net: drop.net, outline: pairs(drop.points) })),
     };
   }
-  const zones = model.zones.map((zone) => zoneInput(zone, rulesOf(zone.net), design));
+  const zones = model.zones.map((zone) => zoneInput(zone, rulesOf(zone.net), model.board));
   // The board's edge is its largest outline; the others are cut-outs, which the zones' own outlines keep clear of.
   const edge = [...model.outlines].sort((a, b) => extentOf(b.points) - extentOf(a.points))[0];
   const outline = edge === undefined ? null : pairs(edge.points);
@@ -100,10 +98,10 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
       layers: Array.from({ length: model.copperCount }, (_, copper) => copper).filter((copper) => (keepOut.layers & (1 << copper)) !== 0).map(String),
       noPours: true,
     }));
-  return { zones, keepOuts, layers, board: { outline, edgeClearance: design.rules.copperToEdge } };
+  return { zones, keepOuts, layers, board: { outline, edgeClearance: model.board.rules.copperToEdge } };
 }
 
-function zoneInput(zone: BoardZoneItem, rules: NetRules, design: PcbDesign): PourZoneInput {
+function zoneInput(zone: BoardZoneItem, rules: NetRules, board: PcbBoard): PourZoneInput {
   const clearance = zone.zone.clearance > 0 ? zone.zone.clearance : rules.clearance;
   return {
     id: String(zone.id),
@@ -112,7 +110,7 @@ function zoneInput(zone: BoardZoneItem, rules: NetRules, design: PcbDesign): Pou
     outline: zone.outline.map(([x, y]) => [x, y] as const),
     priority: zone.zone.priority,
     clearance,
-    minWidth: zone.zone.minWidth > 0 ? zone.zone.minWidth : Math.max(design.rules.minTrackWidth, 0.2),
+    minWidth: zone.zone.minWidth > 0 ? zone.zone.minWidth : Math.max(board.rules.minTrackWidth, 0.2),
     connection: CONNECTIONS[zone.zone.connection] ?? 'thermal',
     spokeWidth: zone.zone.spokeWidth > 0 ? zone.zone.spokeWidth : rules.width,
     thermalGap: zone.zone.thermalGap > 0 ? zone.zone.thermalGap : clearance,
@@ -192,14 +190,17 @@ export class PourCache {
   }
 }
 
-const caches = new WeakMap<StylesHost, PourCache>();
+// Each open drawing's pours, by board: a host is made for one request, so it can't hold them.
+const caches = new WeakMap<object, Map<number, PourCache>>();
 
-/** The board's model and its pours' fills, from the session as it is now. */
-export async function boardWithFills(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<{ model: BoardModel; fills: Map<string, PourPolygon[]> }> {
-  const model = await readBoard(host, document);
+/** A board's model and its pours' fills, from the session as it is now. */
+export async function boardWithFills(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<{ model: BoardModel; fills: Map<string, PourPolygon[]> }> {
+  const model = await readBoard(host, document, board);
   const input = pourInput(model, design);
-  let cache = caches.get(host);
-  if (cache === undefined) caches.set(host, (cache = new PourCache()));
+  const boards = caches.get(host.view) ?? new Map<number, PourCache>();
+  caches.set(host.view, boards);
+  const cache = boards.get(board.id) ?? new PourCache();
+  boards.set(board.id, cache);
   const handles = new Map(model.zones.map((zone) => [String(zone.id), zone.handle]));
   return { model, fills: cache.fills(input, handles) };
 }
@@ -218,10 +219,10 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
   return connectivity;
 }
 
-/** The ratsnest and the fills; an empty view when the drawing is no design. */
-export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null, layer?: string): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, outlined: false, openEnds: [], parts: [], ratsnest: [], ratsnestNets: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
-  const { model, fills } = await boardWithFills(host, document, design);
+/** A board's ratsnest and fills; an empty view when the drawing is no design. */
+export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null, board: PcbBoard | null, layer?: string): Promise<PcbBoardView> {
+  if (design === null || board === null) return { board: null, owner: '', copperCount: 0, outlined: false, openEnds: [], parts: [], ratsnest: [], ratsnestNets: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
+  const { model, fills } = await boardWithFills(host, document, design, board);
   const connectivity = connectivityOf(model, fills);
   const netNames = new Map(design.nets.map((net) => [net.id, net.name]));
   const nets = new Set<number>();
@@ -236,6 +237,8 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
   }
   const drawn = model.zones.flatMap((zone) => (fills.get(String(zone.id)) ?? []).map((polygon) => ({ copper: zone.layer, net: zone.net, loops: loopsOf(polygon) })));
   return {
+    board: board.id,
+    owner: model.owner,
     copperCount: model.copperCount,
     outlined: model.outlines.length > 0,
     openEnds: model.openEnds,
@@ -246,7 +249,7 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
       .filter(({ layers }) => layers !== 0)
       .map(({ x, y, w, h, round, polygon, net, designator, number }) => ({ x, y, w, h, round, polygon: [...polygon], net, netName: netNames.get(net) ?? '', name: `${designator}-${number}` })),
     fills: drawn,
-    fillTiles: fillTiles(host, document, drawn, layer),
+    fillTiles: fillTiles(host, document, model.layers, drawn, layer),
     unfitted: await unfittedMarks(host, document, design),
   };
 }
@@ -256,16 +259,16 @@ const FILL_TRANSPARENCY = 55;
 
 /**
  * The fills as tiles the page lays under the board's vectors (followups PRD D20, #894), each polygon a solid hatch on its zone's copper
- * layer, so it takes that layer's colour and is hidden with it: the current layer's (the page's, or the drawing's own) in `active`, drawn last,
- * the others in `below`.
+ * layer, one of the board's `layers` from its top, so it takes that layer's colour and is hidden with it: the current layer's (the page's, or
+ * the drawing's own) in `active`, drawn last, the others in `below`.
  */
-export function fillTiles(host: StylesHost, document: CadDocument, fills: PcbBoardView['fills'], layer?: string): PcbBoardView['fillTiles'] {
+export function fillTiles(host: StylesHost, document: CadDocument, layers: readonly Layer[], fills: PcbBoardView['fills'], layer?: string): PcbBoardView['fillTiles'] {
   const current = (layer ?? document.header.currentLayerName).toUpperCase();
   const below: Hatch[] = [];
   const active: Hatch[] = [];
   for (const { copper, loops } of fills) {
-    const layer = layerOfRole(document, PcbLayerRole.Copper, copper);
-    if (!layer) continue;
+    const layer = layers[copper];
+    if (layer === undefined) continue;
     const hatch = fillEntity({ kind: 'fill', rings: loops.map((loop) => Array.from({ length: loop.length / 2 }, (_, i) => [loop[i * 2], loop[i * 2 + 1]] as const)) });
     hatch.layer = layer;
     hatch.transparency = Transparency.of(FILL_TRANSPARENCY);
@@ -300,7 +303,7 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
     }
   }
   // §5.9 A6: a via's span counts in a net's length by its height through the stack-up.
-  const stackup = boardStackup(design, model.copperCount);
+  const stackup = boardStackup(model.board, model.copperCount);
   for (const via of model.vias) {
     board.vias.push(
       Object.assign(new BoardVia(), {
@@ -321,7 +324,7 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
   for (const drop of model.teardrops) board.zones.push(Object.assign(new BoardZoneFill(), { id: drop.id, net: drop.net, layer: drop.layer, points: [...drop.points], teardrop: true }));
   for (const pair of design.diffPairs) {
     const netClass = design.netClasses.find((candidate) => candidate.id === design.nets.find((net) => net.id === pair.positive)?.netClass);
-    const gap = pair.gap > 0 ? pair.gap : netClass !== undefined && netClass.diffGap > 0 ? netClass.diffGap : (netClass?.clearance ?? design.rules.minClearance);
+    const gap = pair.gap > 0 ? pair.gap : netClass !== undefined && netClass.diffGap > 0 ? netClass.diffGap : (netClass?.clearance ?? model.board.rules.minClearance);
     board.pairs.push(Object.assign(new DrcPair(), { positive: pair.positive, negative: pair.negative, gap, maxSkew: pair.maxSkew }));
   }
   for (const group of design.lengthGroups) board.lengthGroups.push(Object.assign(new DrcLengthGroup(), { nets: [...group.nets], target: group.target, tolerance: group.tolerance }));
@@ -355,9 +358,8 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
   return board;
 }
 
-/** DRC's rules from the design's: the board's minimums and the net classes. */
-export function drcRules(design: PcbDesign): DrcRules {
-  const rules = design.rules;
+/** DRC's rules: the board's minimums, and the design's net classes. */
+export function drcRules(design: PcbDesign, { rules }: PcbBoard): DrcRules {
   const out = Object.assign(new DrcRules(), {
     minClearance: rules.minClearance,
     minTrackWidth: rules.minTrackWidth,
@@ -382,15 +384,14 @@ export function drcRules(design: PcbDesign): DrcRules {
   return out;
 }
 
-/** The design rule check of the board, its markers on model space, each with its shapes and its exclusion. */
-export async function pcbDrc(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<PcbMarker[]> {
-  const board = document.modelSpace();
-  if (board === null) return [];
+/** The design rule check of a board, its markers in its space, each with its shapes and its exclusion. */
+export async function pcbDrc(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<PcbMarker[]> {
   // Every zone is filled before the check (D12): the cache refills what changed.
-  const { model, fills } = await boardWithFills(host, document, design);
-  const excluded = new Map(design.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
-  const owner = hex(board.handle);
-  // A board's marker names no sheet; its owner is model space, where "Show" goes.
+  const { model, fills } = await boardWithFills(host, document, design, board);
+  const { owner } = model;
+  if (owner === '') return [];
+  const excluded = new Map(board.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
+  // A board's marker names no sheet; its owner is the board's space, where "Show" goes.
   const sheet = '';
   const found = (code: string, severity: PcbMarker['severity'], x: number, y: number, args: string[], items: readonly number[]): PcbMarker => {
     const key = markerKey(code, sheet, x, y, args);
@@ -398,6 +399,7 @@ export async function pcbDrc(host: StylesHost, document: CadDocument, design: Pc
       code,
       severity,
       sheet,
+      board: board.id,
       owner,
       x,
       y,
@@ -410,7 +412,7 @@ export async function pcbDrc(host: StylesHost, document: CadDocument, design: Pc
   return [
     // D37 of the command UI PRD: what does not close is not cut. Without any edge there is no board; beside one it is a line too many.
     ...model.openEnds.map(([x, y]) => found('outlineOpen', model.outlines.length === 0 ? 'error' : 'warning', x, y, [], [])),
-    ...drc(drcBoard(model, fills, design), drcRules(design)).map((marker) =>
+    ...drc(drcBoard(model, fills, design), drcRules(design, board)).map((marker) =>
       found(marker.code, marker.severity === DrcSeverity.Error ? 'error' : 'warning', marker.x, marker.y, [...marker.args], marker.items),
     ),
   ];

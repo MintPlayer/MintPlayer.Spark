@@ -404,7 +404,7 @@ export type PcbOp =
   | { readonly op: 'component'; readonly source: ComponentSource }
   | PcbPlaceOp
   | { readonly op: 'annotate'; readonly all: boolean }
-  | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null }
+  | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null; readonly ofBoard: boolean }
   /** C9: the copies made the library's version again, their placed gates on the new blocks: one undoable step for them all. */
   | { readonly op: 'update'; readonly sources: readonly ComponentSource[] }
   /** C9: the copy was written back to the library, which was changed then. */
@@ -558,6 +558,8 @@ export type PcbRuleName = 'minClearance' | 'minTrackWidth' | 'minDrill' | 'minAn
 export interface PcbChange {
   readonly kind: 'pcb';
   readonly op: PcbOp;
+  /** The board it is about (`PcbBoard.id`, multi-board PRD D2), as the page shows it; the one the command runs on, or the first, without it. */
+  readonly board?: number;
 }
 
 const option = (key: string, alias: string): CommandOption => ({ key, alias });

@@ -1,27 +1,50 @@
-import { Circle, LwPolyline, LwPolylineFlags, PlotFlags, PlotType, VIEW_APP, ViewportStatusFlags, readKeyValues, type BlockRecord, type Entity, type Layout, type Viewport } from '@mintplayer/mercator-cad';
+import { Circle, LwPolyline, LwPolylineFlags, PlotFlags, PlotType, VIEW_APP, ViewportStatusFlags, implementationOf, readKeyValues, type BlockRecord, type Entity, type Layout, type PcbDesign, type Viewport } from '@mintplayer/mercator-cad';
 import { paperSizeOf } from './paper-size';
 import type { TiledPass, View } from './renderer';
 import type { ViewRect } from './view-tiles';
+
+/** A board of a PCB design, as its tab shows it (docs/mercator_multi_board_PRD.md D2, D42). */
+export interface BoardTab {
+  /** PcbBoard.id, and the id of the implementation it is of. */
+  id: number;
+  implementation: number;
+  /** The board's own name; empty: the page numbers it. */
+  name: string;
+}
 
 /** A layout's tab (PRD §5.23): its name, and its block record's handle, as the server names its cells and rasters. */
 export interface LayoutTab {
   name: string;
   owner: string;
+  /** Drawn as model space is, dark and without paper: model space, and a layout a board stands in. */
   model: boolean;
+  /** The board whose space it is; null for none. */
+  board: BoardTab | null;
 }
 
 /**
- * The layouts as AutoCAD's tabs: model space first, then the paper layouts by their tab order. A layout's block is its
- * `associatedBlock`, or else the block record whose `layoutHandle` names it: a DXF's layouts keep none (§5.23, measured
- * on the kept DXF). A layout with neither has no tab.
+ * The layouts as AutoCAD's tabs: model space first, then a PCB design's boards in layouts of their own, then the paper layouts by their
+ * tab order. A layout's block is its `associatedBlock`, or else the block record whose `layoutHandle` names it: a DXF's layouts keep
+ * none (§5.23, measured on the kept DXF). A layout with neither has no tab.
  */
-export function layoutTabsOf(layouts: readonly Layout[], blocks: readonly BlockRecord[]): LayoutTab[] {
+export function layoutTabsOf(layouts: readonly Layout[], blocks: readonly BlockRecord[], design: PcbDesign | null = null): LayoutTab[] {
   const byLayout = new Map(blocks.filter((block) => block.layoutHandle !== 0).map((block) => [block.layoutHandle, block]));
+  const boards = design?.kind === 'Design' ? design.boards : [];
   return layouts
-    .map((layout) => ({ layout, block: layout.associatedBlock ?? byLayout.get(layout.handle) ?? null, model: !layout.isPaperSpace() }))
-    .filter((tab): tab is { layout: Layout; block: BlockRecord; model: boolean } => tab.block !== null)
-    .sort((a, b) => Number(b.model) - Number(a.model) || a.layout.tabOrder - b.layout.tabOrder)
-    .map(({ layout, block, model }) => ({ name: layout.name, owner: block.handle.toString(16).toUpperCase(), model }));
+    .map((layout) => {
+      const paper = layout.isPaperSpace();
+      const name = paper ? layout.name.toUpperCase() : '';
+      const board = boards.find((candidate) => candidate.layout.toUpperCase() === name) ?? null;
+      return { layout, block: layout.associatedBlock ?? byLayout.get(layout.handle) ?? null, paper, board };
+    })
+    .filter((tab): tab is typeof tab & { block: BlockRecord } => tab.block !== null)
+    .sort((a, b) => Number(a.paper) - Number(b.paper) || Number(a.board === null) - Number(b.board === null) || (a.board !== null && b.board !== null ? a.board.id - b.board.id : a.layout.tabOrder - b.layout.tabOrder))
+    .map(({ layout, block, paper, board }) => ({
+      name: layout.name,
+      owner: block.handle.toString(16).toUpperCase(),
+      model: !paper || board !== null,
+      board: board === null ? null : { id: board.id, implementation: implementationOf(design!, board)?.id ?? 0, name: board.name },
+    }));
 }
 
 /** What a viewport shows (§5.23): its rectangle on paper, and the model view in it. */
