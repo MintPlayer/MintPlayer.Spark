@@ -1,4 +1,4 @@
-schema 5
+schema 6
 AcdbPlaceHolder
   handle = 0
   owner = null
@@ -1965,10 +1965,12 @@ PcbBoard
   name = ""
   layout = ""
   copperLayers = 0
+  copperBottom = false
   copperThickness = []
   rules = {"$t":"PcbRules"}
   stackup = null
-  fab = "jlcpcb"
+  fab = ""
+  bottomParts = ""
   frozen = false
   links = []
   exclusions = []
@@ -2237,6 +2239,7 @@ PcbPad
   cornerRatio = 0.25
   outline = []
   drill = 0
+  plated = false
   slotLength = 0
   bottom = false
   maskExpansion = 0
@@ -2327,17 +2330,32 @@ PcbPlug
   designator = ""
   placed = false
 PcbRotationOffset
+  fab = ""
   footprint = ""
   degrees = 0
 PcbRules
-  preset = ""
-  presetChecked = ""
+  maker = ""
+  makerName = ""
+  makerChecked = ""
+  platesHoles = false
+  viaDrills = []
+  maxThickness = 0
+  maxCopper = 0
+  fileNames = "generic"
+  bottomParts = ""
+  clearance = 0.2
+  trackWidth = 0.25
+  viaDiameter = 0.6
+  viaDrill = 0.3
   minClearance = 0.127
   minTrackWidth = 0.127
   minDrill = 0.3
   minAnnularRing = 0.13
+  minViaDrill = 0.3
+  minViaAnnularRing = 0.13
   minHoleToHole = 0.5
   copperToEdge = 0.3
+  copperToHole = 0.2
   silkToPad = 0.15
   minSilkWidth = 0.15
   boardThickness = 1.6
@@ -2442,6 +2460,7 @@ PcbVia
   fromCopper = 0
   toCopper = -1
   micro = false
+  tented = true
 PcbZone
   priority = 0
   clearance = 0

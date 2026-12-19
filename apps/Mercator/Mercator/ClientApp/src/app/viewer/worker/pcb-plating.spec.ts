@@ -3,7 +3,7 @@ import { makerOf, sizesOf, type PcbMakerCopy } from '@mintplayer/mercator-snap';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import type { BoardPadItem } from './pcb-board-items';
-import { pcbCheck } from './pcb-check';
+import { pcbDrc } from './pcb-board-view';
 import { CHAIN, LEADED, OpenDesign } from './pcb-design-test-kit';
 
 // A hole with a component's lead in it (docs/mercator_pcb_quality_PRD.md §4.3): plated or not, the copper it has, what the check says of a track on the
@@ -38,7 +38,7 @@ const copperOf = async (open: OpenDesign, name: string): Promise<[layers: number
   return [layers, plated];
 };
 const netOf = (open: OpenDesign, name: string): number => open.design.nets.find((net) => net.name === name)!.id;
-const markersOf = async (open: OpenDesign, code: string): Promise<PcbMarker[]> => (await pcbCheck(open.host)).filter((marker) => marker.code === code);
+const markersOf = async (open: OpenDesign, code: string): Promise<PcbMarker[]> => (await pcbDrc(open.host, open.document, open.design, open.board(''))).filter((marker) => marker.code === code);
 const trackLayers = async (open: OpenDesign, net: number): Promise<number[]> => (await open.read('')).tracks.filter((track) => track.net === net).map(({ layer }) => layer);
 
 /** The net between the two parts, A, as one track on a copper layer. */

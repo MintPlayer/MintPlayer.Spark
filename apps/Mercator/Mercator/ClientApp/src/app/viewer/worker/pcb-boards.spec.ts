@@ -506,17 +506,17 @@ describe('an implementation copied from another', () => {
     const { pads } = await open.read(from);
     const net = open.design.nets.find(({ name }) => name === 'B')!.id;
     const [r2, j1] = ['R2', 'J1'].map((designator) => pads.find((pad) => pad.designator === designator && pad.net === net)!);
-    // Down to the other side and up again on the way.
-    const stops = [0, 1 / 3, 2 / 3, 1].map((part): [number, number] => [r2.x + (j1.x - r2.x) * part, r2.y + (j1.y - r2.y) * part]);
-    const tracks = [0, 1, 2].map((at) => ({ copper: at % 2, width: 0.25, points: [...stops[at], ...stops[at + 1]] }));
-    const vias = [stops[1], stops[2]].map((at) => ({ at, diameter: 0.6, drill: 0.3, from: 0, to: 1 }));
+    // Down to the other side, up again and down on the way: the connector's pin is soldered on the bottom.
+    const stops = [0, 1 / 4, 1 / 2, 3 / 4, 1].map((part): [number, number] => [r2.x + (j1.x - r2.x) * part, r2.y + (j1.y - r2.y) * part]);
+    const tracks = [0, 1, 2, 3].map((at) => ({ copper: at % 2, width: 0.25, points: [...stops[at], ...stops[at + 1]] }));
+    const vias = [stops[1], stops[2], stops[3]].map((at) => ({ at, diameter: 0.6, drill: 0.3, from: 0, to: 1 }));
     await open.change({ op: 'route', net, tracks, vias, moved: [] }, from);
     const copper = async (board: PcbBoard): Promise<string[][]> => {
       const model = await open.read(board);
       return [model.tracks.map((track) => [track.net, track.layer, ...track.points.map(rounded)].join()).sort(), model.vias.map((via) => [via.net, via.diameter, ...[via.x, via.y].map(rounded)].join()).sort()];
     };
     const drawn = await copper(from);
-    expect(drawn.map(({ length }) => length)).toEqual([3, 2]);
+    expect(drawn.map(({ length }) => length)).toEqual([4, 3]);
     expect(await copper(to)).toEqual([[], []]);
     await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to);
     expect(await copper(to)).toEqual(drawn);

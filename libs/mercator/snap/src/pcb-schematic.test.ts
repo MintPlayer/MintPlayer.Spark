@@ -165,6 +165,7 @@ describe('WIRE routes', () => {
       'pcbBom',
       'pcbBoardExport',
       'pcbBoard3d',
+      'pcbBelow',
       'pcbKicadExport',
       'pcbConnections',
     ]);

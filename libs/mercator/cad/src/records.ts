@@ -45,7 +45,7 @@ import { PcbLayerRole, type PcbDesign } from './generated/pcb/pcb';
 import { DESIGN_PIECE_MEMBERS, designPieceMember, designWithBoards, isDesignPiece, splitDesignHead } from './pcb-records';
 
 /** The records' schema; see the migrations below. */
-export const recordSchema = 5;
+export const recordSchema = 6;
 
 /** A JSON value in a record. */
 export type RecordValue = null | boolean | number | string | RecordValue[] | { [key: string]: RecordValue };
@@ -186,6 +186,26 @@ const migrations: ((records: CadRecords) => void)[] = [
       if (record.$t === 'Layer' && (record['pcb'] as RecordObject | null | undefined)?.['role'] === PcbLayerRole.Copper) copper++;
     }
     designWithBoards(design, copper, (type) => ({ $t: type }));
+  },
+  // 5 → 6 (docs/mercator_pcb_quality_PRD.md Q-D21): a board's rules name its maker, a document, where they named a preset of the program. The
+  // preset goes, and the board has no maker until somebody chooses one. A board that never said which fab its files were for took JLCPCB, and
+  // takes its maker's now.
+  (records) => {
+    const strip = (value: RecordValue): void => {
+      if (Array.isArray(value)) {
+        for (const item of value) strip(item);
+        return;
+      }
+      if (value === null || typeof value !== 'object') return;
+      const members = value as { [key: string]: RecordValue };
+      if (members['$t'] === 'PcbRules') {
+        delete members['preset'];
+        delete members['presetChecked'];
+      }
+      for (const member of Object.values(members)) strip(member);
+    };
+    strip(records.document);
+    for (const [, record] of records.records) strip(record);
   },
 ];
 
