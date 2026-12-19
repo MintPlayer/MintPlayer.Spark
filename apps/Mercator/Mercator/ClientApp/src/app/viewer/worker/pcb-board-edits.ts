@@ -38,7 +38,6 @@ import {
 } from '@mintplayer/mercator-cad';
 import {
   fillEntity,
-  fillNewInsert,
   type LinkedShapeNow,
   type LinkedShapePick,
   type LinkShape,
@@ -66,7 +65,7 @@ import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
 import { onBoard } from './pcb-board';
-import { isCurve, readBoard, settleTexts, type BoardModel, type BoardTrackItem, type BoardViaItem } from './pcb-board-items';
+import { fillFootprint, footprintValues, isCurve, readBoard, settleTexts, type BoardModel, type BoardTrackItem, type BoardViaItem } from './pcb-board-items';
 import { connectorParts } from './pcb-wiring';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
@@ -164,14 +163,7 @@ export async function movePartsCommand(
   const connectors = mirrored ? connectorParts(document.header.pcb, PcbConnectionKind.Stacked) : new Set<number>();
   const footprints = (await read(parts)).filter(({ entity }) => isBoardPart(document, entity) && !connectors.has(entity.pcb!.part!.id));
   if (footprints.length === 0) return { command: emptyCommand(name), moved: 0 };
-  for (const { entity } of footprints) {
-    const insert = entity as Insert;
-    const { x, y } = insert.insertPoint;
-    if (mirrored) flipInsert(host, document, insert);
-    // A flip is the mirror about the part's own upright axis; what is left of the move is a turn and a shift.
-    transformEntity(insert, mirrored ? composeSimilarity(matrix, mirrorAcross([x, y], [x, y + 1])) : matrix);
-    settleTexts(document, insert);
-  }
+  for (const { entity } of footprints) moveFootprint(host, document, entity as Insert, matrix);
   const { followed, gone } = await followedTracks(host, model, new Set(parts), tracks, lost);
   const vias = await movedVias(host, model, footprints.map(({ records }) => records[0][0]), () => matrix);
   const command = replaceCommand(name, [...footprints, ...vias, ...followed]);
@@ -218,16 +210,26 @@ function turnOver(via: PcbVia, bottom: number): void {
 const isBoardPart = (document: CadDocument, entity: Entity): boolean =>
   entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined && onBoard(document, entity);
 
+/** A footprint where `matrix` puts it, on the other side of the board when that mirrors; its texts as they are read there. */
+export function moveFootprint(host: StylesHost, document: CadDocument, insert: Insert, matrix: Similarity): void {
+  const { x, y } = insert.insertPoint;
+  const mirrored = matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0;
+  if (mirrored) flipInsert(host, document, insert);
+  // A flip is the mirror about the part's own upright axis; what is left of the move is a turn and a shift.
+  transformEntity(insert, mirrored ? composeSimilarity(matrix, mirrorAcross([x, y], [x, y + 1])) : matrix);
+  settleTexts(document, insert);
+}
+
 /** A footprint on the other side of the board, mirrored where it is (D9): its part, its layer and its texts follow. */
 function flipInsert(host: StylesHost, document: CadDocument, insert: Insert): void {
   const part = insert.pcb!.part!;
-  const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+  const values = footprintValues(insert);
   insert.xScale = -insert.xScale;
   insert.rotation = -insert.rotation;
   part.bottom = !part.bottom;
   const fab = layerOfRole(document, part.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop);
   if (fab !== null) insert.layer = fab;
-  fillNewInsert(insert, (style) => document.textStyles.get(style) ?? null, values);
+  fillFootprint(document, insert, values);
   numberInsert(insert, () => host.view.seed.take());
 }
 
@@ -261,10 +263,7 @@ export async function flipCommand(host: StylesHost, document: CadDocument, board
     return [records[0][0], mirrorAcross([x, y], [x, y + 1])] as const;
   }));
   const vias = copies.length === 0 ? [] : await movedVias(host, await readBoard(host, document, board), mirrors.keys(), (footprint) => mirrors.get(footprint)!);
-  for (const { entity } of copies) {
-    flipInsert(host, document, entity as Insert);
-    settleTexts(document, entity as Insert);
-  }
+  for (const { entity } of copies) flipInsert(host, document, entity as Insert);
   const stay = parts.filter(isFixed).map(({ entity }) => entity.pcb!.part!.designator);
   return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, [...copies, ...vias]), flipped: copies.length, stay };
 }
@@ -345,7 +344,7 @@ export function holeCommand(host: StylesHost, document: CadDocument, board: PcbB
  * net class that is too fine for it gets what it can make, and none gets finer (Q-D1). Nothing that is drawn changes. Gives how many classes were raised.
  */
 export function applyMaker(design: PcbDesign, board: PcbBoard, maker: PcbMakerCopy, sizes: PcbSizes): number {
-  if (board.rules.maker !== maker.id) board.fab = '';
+  if (board.rules.maker !== maker.id) Object.assign(board, { fab: '', bottomParts: '' });
   takeMaker(board.rules, maker, sizes);
   let raised = 0;
   for (const netClass of design.netClasses) {
@@ -359,7 +358,7 @@ export function applyMaker(design: PcbDesign, board: PcbBoard, maker: PcbMakerCo
 
 /** RULES (B7, D13): the board's maker with the minimums as the form has them, its sizes, the design's net classes, and each net's class. */
 export function applyRules(design: PcbDesign, board: PcbBoard, settings: PcbRulesSettings): void {
-  if (board.rules.maker !== settings.maker.id) board.fab = '';
+  if (board.rules.maker !== settings.maker.id) Object.assign(board, { fab: '', bottomParts: '' });
   takeMaker(board.rules, settings.maker, settings.sizes);
   // A class keeps what the form does not show: its impedance, and its pairs' gap.
   const before = new Map(design.netClasses.map((netClass) => [netClass.id, netClass]));

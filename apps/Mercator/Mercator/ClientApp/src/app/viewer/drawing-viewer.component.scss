@@ -57,6 +57,16 @@
   }
 }
 
+// A board seen from below (docs/mercator_pcb_quality_PRD.md Q-D24): what says so, and turns it back.
+.seen-below {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 4;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
 // The renderer's canvas (D85): as large as the largest sketch on screen, and this pane shows its bottom-left part. The
 // frame sets its width and height. The pane's own canvas, over it, takes the pointer.
 canvas.stage {

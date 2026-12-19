@@ -2278,6 +2278,21 @@
       "fr": "pistes automatiques, tout router",
       "nl": "automatische sporen, alles routeren, autorouter"
     },
+    "cmdPcbBelow": {
+      "en": "Seen from below",
+      "fr": "Vue de dessous",
+      "nl": "Van onderaf gezien"
+    },
+    "cmdPcbBelowTitle": {
+      "en": "Turn the board over like a page: what is on its bottom then reads as it will on the made board, and every tool keeps working (FLIPVIEW)",
+      "fr": "Retourner la carte comme une page : ce qui est dessous se lit alors comme sur la carte fabriquée, et tous les outils restent utilisables (FLIPVIEW)",
+      "nl": "De printplaat omdraaien als een blad: wat onderaan zit leest dan zoals op de gemaakte print, en elk gereedschap blijft werken (FLIPVIEW)"
+    },
+    "cmdPcbBelowWords": {
+      "en": "flip board view, mirror view, bottom view, back side",
+      "fr": "retourner la vue, vue miroir, face inférieure, dessous",
+      "nl": "weergave omdraaien, gespiegeld, onderkant, achterkant"
+    },
     "cmdPcbBoard3d": {
       "en": "Board in 3D",
       "fr": "Carte en 3D",
@@ -10605,6 +10620,21 @@
       "fr": "Les {0} broches se terminent sur la grille de 50 mil.",
       "nl": "Alle {0} pinnen eindigen op het 50 mil-raster."
     },
+    "messagePcbPlaceAllBottom": {
+      "en": "The parts go on the bottom of the board.",
+      "fr": "Les composants vont sous la carte.",
+      "nl": "De onderdelen komen onderaan op de printplaat."
+    },
+    "messagePcbPlaceAllOther": {
+      "en": "Each part goes on the other side: from the top to the bottom, and the other way round.",
+      "fr": "Chaque composant passe de l'autre côté : du dessus au dessous, et inversement.",
+      "nl": "Elk onderdeel gaat naar de andere kant: van boven naar onder, en omgekeerd."
+    },
+    "messagePcbPlaceAllTop": {
+      "en": "The parts go on the top of the board.",
+      "fr": "Les composants vont sur le dessus de la carte.",
+      "nl": "De onderdelen komen bovenaan op de printplaat."
+    },
     "messagePcbPlaceNoFootprint": {
       "en": "This component has no footprint, so it cannot go on the board. Give one of its packages a footprint on the Components page, or place it on a sheet.",
       "fr": "Ce composant n’a pas d’empreinte : il ne peut pas aller sur la carte. Donnez une empreinte à l’un de ses boîtiers sur la page Composants, ou placez-le sur une feuille.",
@@ -10679,6 +10709,16 @@
       "en": "Click where the via goes.",
       "fr": "Cliquez là où placer le via.",
       "nl": "Klik waar de via komt."
+    },
+    "messagePcbSeenAbove": {
+      "en": "The board is seen from above again.",
+      "fr": "La carte est de nouveau vue de dessus.",
+      "nl": "De printplaat is weer van bovenaf gezien."
+    },
+    "messagePcbSeenBelow": {
+      "en": "The board is seen from below: left and right have changed places.",
+      "fr": "La carte est vue de dessous : la gauche et la droite sont inversées.",
+      "nl": "De printplaat is van onderaf gezien: links en rechts zijn verwisseld."
     },
     "messagePcbSendBeside": {
       "en": "They did not fit where they stood, so they are beside the board.",
@@ -11699,6 +11739,11 @@
       "en": "On the board",
       "fr": "Sur la carte",
       "nl": "Op de printplaat"
+    },
+    "optionOtherSide": {
+      "en": "On the other side",
+      "fr": "De l'autre côté",
+      "nl": "Aan de andere kant"
     },
     "optionOwnSlopes": {
       "en": "Own slopes",
@@ -12990,6 +13035,16 @@
       "fr": "référence de tension",
       "nl": "spanningsreferentie"
     },
+    "pcbBelowBack": {
+      "en": "Turn the board back, to see it from above",
+      "fr": "Retourner la carte pour la voir de dessus",
+      "nl": "De printplaat terugdraaien, om ze van bovenaf te zien"
+    },
+    "pcbBelowNow": {
+      "en": "Seen from below",
+      "fr": "Vue de dessous",
+      "nl": "Van onderaf gezien"
+    },
     "pcbBoard3dFitTitle": {
       "en": "Frame the whole board",
       "fr": "Cadrer toute la carte",
@@ -14040,6 +14095,31 @@
       "fr": "Les composants groupés par valeur et empreinte, dans les colonnes du fabricant",
       "nl": "De onderdelen gegroepeerd per waarde en footprint, in de kolommen van de fabrikant"
     },
+    "pcbFabBottom": {
+      "en": "Parts on the bottom",
+      "fr": "Composants du dessous",
+      "nl": "Onderdelen onderaan"
+    },
+    "pcbFabBottomAbove": {
+      "en": "Turned as seen from above",
+      "fr": "Tournés comme vus de dessus",
+      "nl": "Gedraaid zoals van bovenaf gezien"
+    },
+    "pcbFabBottomBelow": {
+      "en": "Turned as seen from below",
+      "fr": "Tournés comme vus de dessous",
+      "nl": "Gedraaid zoals van onderaf gezien"
+    },
+    "pcbFabBottomTitle": {
+      "en": "How the pick-and-place file gives the turn of a part on the bottom of the board",
+      "fr": "Comment le fichier de placement donne la rotation d'un composant sous la carte",
+      "nl": "Hoe het pick-and-place-bestand de draaiing van een onderdeel onderaan op de printplaat geeft"
+    },
+    "pcbFabBottomUnchecked": {
+      "en": "Nobody has checked yet which of the two this maker takes. Compare the parts on the bottom in its viewer before you order.",
+      "fr": "Personne n'a encore vérifié laquelle des deux ce fabricant prend. Comparez les composants du dessous dans son aperçu avant de commander.",
+      "nl": "Niemand heeft al nagekeken welke van de twee deze fabrikant neemt. Vergelijk de onderdelen onderaan in zijn voorbeeld voor u bestelt."
+    },
     "pcbFabChecksFound": {
       "en": "The checks found errors and warnings; the files were made all the same",
       "fr": "Les contrôles ont trouvé des erreurs et des avertissements ; les fichiers ont été faits quand même",
@@ -14159,6 +14239,11 @@
       "en": "A fab's reels can hold a package turned from the footprint's zero: give the degrees its machine adds (counter-clockwise), per footprint. They stay in the design.",
       "fr": "Les bobines d'un fabricant peuvent tenir un boîtier tourné par rapport au zéro de l'empreinte : donnez les degrés que sa machine ajoute (sens antihoraire), par empreinte. Ils restent dans la conception.",
       "nl": "De rollen van een fabrikant kunnen een behuizing gedraaid ten opzichte van de nul van de footprint bevatten: geef de graden die de machine erbij telt (tegen de klok in), per footprint. Ze blijven in het ontwerp."
+    },
+    "pcbFabUnplated": {
+      "en": "Holes for parts that are not plated, while this maker can plate them:",
+      "fr": "Trous de composants non métallisés, alors que ce fabricant peut les métalliser :",
+      "nl": "Gaten voor onderdelen die niet doorgemetalliseerd zijn, terwijl deze fabrikant dat wel kan:"
     },
     "pcbFamilyChip": {
       "en": "Chip (R, C, L, LED)",

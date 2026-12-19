@@ -49,6 +49,9 @@ export class PcbBoardPanelComponent {
   /** Whether the lines of the design's enclosure are drawn (docs/mercator_command_ui_PRD.md D58); null when it has none. */
   readonly enclosure = input<boolean | null>(null);
   readonly enclosureChange = output<boolean>();
+  /** Whether the board is seen from below (docs/mercator_pcb_quality_PRD.md Q-D24). */
+  readonly below = input(false);
+  readonly belowChange = output<boolean>();
 
   /** The design's boards (multi-board PRD D2, D42). */
   readonly boards = input.required<PcbBoardsPage>();

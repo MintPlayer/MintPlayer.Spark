@@ -58,6 +58,13 @@
         </bs-dropdown-menu>
       </ng-template>
     </canvas>
+    @if (sketch.below()) {
+      <!-- A board seen from below (docs/mercator_pcb_quality_PRD.md Q-D24): said where it is seen, with the way back. -->
+      <button type="button" class="seen-below" [color]="colors.warning" [title]="'app.pcbBelowBack' | t" (click)="turnBoard(false, sketch)" data-viewer-below>
+        <spark-icon name="tool-pcbBelow" />
+        {{ 'app.pcbBelowNow' | t }}
+      </button>
+    }
     @if (sketch.axes(); as axes) {
       <!-- The axes of the active system drawn on the drawing (D38), labelled X and Y. -->
       <svg class="axes-overlay" data-viewer-axes-overlay>

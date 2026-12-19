@@ -130,6 +130,9 @@
         }
       </bs-select>
     </bs-form>
+    <bs-form>
+      <bs-checkbox [checked]="below()" (checkedChange)="belowChange.emit($event === true)" [title]="'app.cmdPcbBelowTitle' | t" data-pcb-board-below>{{ 'app.cmdPcbBelow' | t }}</bs-checkbox>
+    </bs-form>
     @if (enclosure() !== null) {
       <bs-form>
         <bs-checkbox [checked]="enclosure() === true" (checkedChange)="enclosureChange.emit($event === true)" [title]="'app.pcbBoardEnclosureTitle' | t" data-pcb-board-enclosure>{{ 'app.pcbBoardEnclosure' | t }}</bs-checkbox>

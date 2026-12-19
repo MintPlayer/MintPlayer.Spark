@@ -1,4 +1,4 @@
-import type { Board3D, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -358,6 +358,8 @@ export interface PcbFabRequest {
   readonly gerberX3: boolean;
   readonly ipc2581: boolean;
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the pick-and-place file turns a part on the bottom (docs/mercator_pcb_quality_PRD.md Q-D25); '' when nobody knows what the maker takes. */
+  readonly bottomParts: '' | BottomParts;
 }
 
 /** What FAB's form shows (§5.7 F4). */
@@ -367,6 +369,11 @@ export interface PcbFabFacts {
   /** The footprints the board's parts use, in order, for the turns' table. */
   readonly footprints: readonly string[];
   readonly parts: number;
+  /** How many of them are on the bottom, and how the file turned them last, or how the maker takes them; '' when nobody checked it. */
+  readonly below: number;
+  readonly bottomParts: '' | BottomParts;
+  /** How many holes for leads are not plated, on a board whose maker can plate them. */
+  readonly unplated: number;
   /** The board has an outline: without one there is no board to make. */
   readonly outlined: boolean;
   /** The board's layers as a drawing names them (KiCad's names), for BOARDEXPORT. */

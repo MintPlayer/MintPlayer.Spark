@@ -422,6 +422,25 @@ describe('writeKicadProject', () => {
     expect(text.child('effects')!.child('justify')!.has('mirror')).toBe(true);
   });
 
+  it('writes a part on the bottom, a quarter turn round, so that each pad is where the board has it', () => {
+    const turned = design();
+    Object.assign(turned.board!.footprints[1], { rotation: 90 });
+    const written = rootOf(fileOf(writeKicadProject(turned), 'demo.kicad_pcb')).children('footprint')[1];
+    const numbers = (at: SExpr): number[] => [1, 2, 3].map((index) => at.number(index, 0));
+    const [x, y, angle] = numbers(written.child('at')!);
+    const a = (angle * Math.PI) / 180;
+    const pads = written.children('pad').map((item) => {
+      const [px, py] = numbers(item.child('at')!);
+      // KiCad's y runs down, and its angles go counter-clockwise on the screen.
+      return [x + px * Math.cos(a) + py * Math.sin(a), -(y - px * Math.sin(a) + py * Math.cos(a))];
+    });
+    // Mirrored about its upright axis, then turned: (px, py) of the footprint goes to (-py, -px) from its place (40, 30).
+    odd().pads.forEach((drawn, at) => {
+      near(pads[at][0], 40 - drawn.y);
+      near(pads[at][1], 30 - drawn.x);
+    });
+  });
+
   it('writes the library tables that point at the project\'s own library', () => {
     expect(fileOf(files, 'sym-lib-table')).toContain('${KIPRJMOD}/demo.kicad_sym');
     expect(fileOf(files, 'fp-lib-table')).toContain('${KIPRJMOD}/demo.pretty');

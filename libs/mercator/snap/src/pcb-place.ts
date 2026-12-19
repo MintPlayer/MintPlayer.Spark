@@ -500,7 +500,7 @@ export type PcbOp =
   /** Multi-board PRD F1: the outline that lies beside the board's edge becomes a board of its own, `name`, with everything in it; one step. */
   | { readonly op: 'splitOutline'; readonly name: string }
   // §5.7 F4: the fab the files are made for, for each of `boards` (`PcbBoard.id`), and the pick-and-place file's turn per footprint.
-  | { readonly op: 'fab'; readonly fab: string; readonly boards: readonly number[]; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] }
+  | { readonly op: 'fab'; readonly fab: string; readonly boards: readonly number[]; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[]; readonly bottomParts: '' | 'above' | 'below' }
   // §5.8 J6 (D22): the board's edge, cut-outs and holes copied from a drawing's shapes, and the link that keeps them so, as one step.
   | { readonly op: 'outlineLink'; readonly source: LinkSource; readonly shapes: readonly LinkedShapePick[] }
   // §5.8 J6: the linked shapes as their drawing has them now (`shape` null: gone from it), at the drawing's `modified` time.
@@ -792,6 +792,8 @@ export interface TrayChoice {
   readonly waiting: number;
   /** The board's grid in mm, which the part's origin goes on. */
   readonly grid: number;
+  /** It goes on the bottom until F says otherwise: a surface part on a board whose only copper is there. */
+  readonly bottom?: boolean;
   /** This one only, as a part dragged to the board is: the next that waits is not asked for. */
   readonly once?: boolean;
 }
@@ -814,7 +816,7 @@ export const placeBoardCommand: CommandRun = async (io) => {
 /** One part of the tray put on the board; false when the user ended instead. */
 async function placeWaiting(io: CommandIo, choice: TrayChoice): Promise<boolean> {
   let rotation = 0;
-  let bottom = false;
+  let bottom = choice.bottom === true;
   for (;;) {
     const answer = await io.point({
       prompt: choice.waiting === 0 ? 'pcbPlaceBoardAtLast' : choice.waiting === 1 ? 'pcbPlaceBoardAtOne' : 'pcbPlaceBoardAt',

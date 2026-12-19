@@ -161,6 +161,7 @@ import {
   type SendAnswer,
   PCB_LENGTHS_DIALOG,
   PCB_BODY3D_DIALOG,
+  PCB_BELOW,
   PCB_BOARD3D,
   PCB_CONNECTIONS,
   type PcbQuery,
@@ -316,7 +317,7 @@ import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.compo
 import { CurrentLayer } from './pcb/current-layer';
 import { DesignBoards } from './pcb/design-boards';
 import { PcbBoardOverlay, pcbFillSets } from './pcb/pcb-board-overlay';
-import { copperOf, dimmedLayers, layerOfTool, layerTitle, layersOfBoard, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
+import { copperOf, dimmedLayers, layerOfSide, layerOfTool, layerTitle, layersOfBoard, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
@@ -1343,6 +1344,7 @@ export class DrawingViewerComponent implements PartsHost {
       sizeMode: this.stylesPage.sizeMode(),
       // PCB PRD F7: a PCB drawing greys out the commands it refuses.
       pcb: isPcbKind(this.styles.kind()),
+      below: this.boardBelow(),
     } satisfies ToolState;
   });
   /**
@@ -1943,6 +1945,23 @@ export class DrawingViewerComponent implements PartsHost {
     this.renderer?.setLayers(this.drawnLayers());
     this.schedule();
   });
+  /** Whether the board in view is seen from below (docs/mercator_pcb_quality_PRD.md Q-D24). */
+  readonly boardBelow = computed(() => this.activeSketch().below());
+
+  /**
+   * Turns a board's pane over, as the made board is turned over like a page (Q-D24): its left and right change places, so what is on its bottom
+   * reads as it will. The layer new shapes go on follows to the side now seen, unless a command is working on one.
+   */
+  turnBoard(below: boolean, sketch = this.sketch): void {
+    if (!this.pcbDesign || !sketch.model || sketch.below() === below) return;
+    sketch.below.set(below);
+    const current = this.currentLayer.state();
+    const layer = sketch !== this.sketch || this.tool !== undefined || current === null ? null : layerOfSide(this.layersHere(), current, below);
+    if (layer !== null) this.setCurrentLayer(layer.name);
+    this.log(this.lang.t(below ? 'app.messagePcbSeenBelow' : 'app.messagePcbSeenAbove'));
+    this.schedule(sketch);
+  }
+
   /** The Board window, the layers and the hints are about the board in view: another one has another state. */
   private readonly boardState = effect(() => {
     const board = this.boards.active()?.id;
@@ -4376,6 +4395,9 @@ export class DrawingViewerComponent implements PartsHost {
         // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.
         this.board3dRequested.emit();
         return;
+      case PCB_BELOW:
+        this.turnBoard(!this.boardBelow());
+        return;
       case PCB_CONNECTIONS:
         this.connectionsRequested.emit();
         return;
@@ -5803,6 +5825,7 @@ export class DrawingViewerComponent implements PartsHost {
       hidden: this.hiddenLayers(),
       snapHidden: this.snapHiddenLayers(),
       edits: this.sketch.layout?.owner,
+      ...(this.sketch.below() ? { mirrored: true } : {}),
       input: {
         settings: this.snapSettings(),
         acquired: this.acquisition.points,
@@ -6480,6 +6503,7 @@ export class DrawingViewerComponent implements PartsHost {
         view.y,
         view.pixel,
         view.rotation ?? 0,
+        view.mirror === true,
         canvas.width,
         canvas.height,
         devicePixelRatio,

@@ -1,6 +1,6 @@
 # Mercator: boards that can be made — bottom parts, vias, plated holes and the autorouter — PRD and plan
 
-**Status (2026-12-19):** investigated and grilled; nothing is built. Every question of §5 is answered. The decisions in §4 marked "owner" are the owner's;
+**Status (2026-12-19):** investigated and grilled; Q1 to Q3 of §7 are built, Q4 (the autorouter) is not. Every question of §5 is answered. The decisions in §4 marked "owner" are the owner's;
 the others are Claude's, open to the owner's override.
 
 This file is both the PRD and the plan. It comes before M3 of `docs/mercator_multi_board_PRD.md` ("MB" below), by the owner's word of 2026-12-19.
@@ -8,8 +8,9 @@ It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PR
 
 ## 0. Resume here
 
-- **NOW:** Q1, on the branch `feat/mercator-boards-that-can-be-made`. SP1, SP3 and SP5 are answered (§6.1). Done: the pour keeps its clearance, and the
-  check's new findings (`libs/mercator/pcb`). Next: the routers and the pours keep clear of the edge, the keep-outs and the holes (Q-D6).
+- **NOW:** Q1, Q2 and Q3 are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. Left for that pull request: the check by hand
+  in the browser (Q1 to Q3, the open question of SP1, and SP6's view from below), SP4 with the owner signed in at JLCPCB, and the two E2E classes of §8.2.
+- **NEXT:** Q4, the autorouter, on a fresh branch (SP7 and SP8 first, then §4.5's bench).
 - #910 (M1 and M2 of MB) is merged, so the work starts on a fresh branch from master; this file goes in with the first milestone, not in a pull request of
   its own.
 - The five investigators' reports and the screenshots of the hand checks are in the git-ignored `tmp/pcb-quality/` (`1-mirroring.md`, `2-vias.md`,
@@ -233,14 +234,47 @@ step, not a matter of more computing or tuning.
   not to line-up". So its preset has a wide smallest ring for a via, and the check holds every via to it.
 - **Left out:** a hint for pads under a connector's plastic. With plated holes nothing is wrong with them.
 
+**Decided while building** (Claude's, 2026-12-19):
+
+- **Where the question stands.** "How do you make your boards?" is a card at the top of the Board window, not a dialog over the drawing. When the board
+  has no maker and the account has one, the page applies it once per board and session, as a step that can be undone, and says so. The account's maker is
+  empty until somebody answered, and "doesn't know" is an answer of its own. The first maker chosen also becomes the account's; after that a button "Use for
+  my new boards" does it.
+- **A typed minimum keeps the maker.** The board then differs from it, and "Take them over" brings its numbers back. "No maker" keeps the numbers and only
+  clears whose they are.
+- **Net class 0 is the board's own sizes,** the first row of RULES' table. Choosing the same maker again raises what fell below; another maker starts with
+  the sizes used last with it, else its own.
+- **The side of one copper layer** is `PcbBoard.copperBottom`. The layers keep their numbers, and the drawing keeps both copper layers, so nothing is
+  renumbered (SP2).
+- **A component's pad without copper** (a surface pad on the side that has none) is an error of its own, `padNoCopper`.
+- **The names of the files** are the maker's unless another fab is chosen in FAB; that choice goes when the maker changes. Without either they are the
+  plain X2 names; they were JLCPCB's.
+- **An imported board** sets its sizes from the rules it came with, and counts as one whose maker plates holes when any of its footprints has a plated one.
+- **The repairs** (Q-D18) are offered only where they help: "Other side" is refused when errors stay or others come, "Plate the holes" is there only with a
+  maker that can. Each is one undo step, and the check runs again.
+
 ### 4.4 The bottom side
 
 - **Q-D22. Every way of placing a part ends in one function** that also settles its texts, so B2 cannot come back.
-- **Q-D23. "Place all" and the tray can place on the bottom,** with the choice in the same place as for one part.
+  That is `fillFootprint` (W `pcb-board-items.ts`); a footprint that only moves goes through `moveFootprint` (W `pcb-board-edits.ts`).
+- **Q-D23. "Place all" and the tray can place on the bottom,** with the choice in the same place as for one part: F, "On the other side".
+  - A part starts on the top, except on a board with one copper layer: there it starts on the side where its pads reach the copper. A surface part goes on
+    the copper's side, one with leads opposite it, and one with both where the most of its pads have copper.
+  - F turns all parts over, those that are on the board too, and what is on the other side alone is then out of their way. A connector of a stack stays on
+    the side that its board's place in the stack asks.
 - **Q-D24. The board seen from below:** a switch beside the board's other view switches mirrors the 2D view, so a bottom part and its text read as they
   will on the made board. Every tool keeps working in it. In 3D, "Bottom" turns the board over its short edge, so the text reads upright.
+  - It is the tool PCBBELOW (FLIPVIEW), a switch in the Board window and a badge on the pane that also turns the board back. It belongs to the pane, so
+    another zoom or layer leaves it on.
+  - Turning over also takes the current layer to the same kind of layer on the side that is now in front, unless a command is at work.
+  - A window is told from a crossing by its direction on the screen, as the user draws it.
 - **Q-D25. The pick-and-place file states its convention,** and FAB has a choice for parts on the bottom: "as seen from above" (as now) or "as seen from
-  below", remembered per fab. Which one JLCPCB takes is SP4; until it is known, the file's form says that it is not checked.
+  below", remembered per board, with the maker's as the first. Which one JLCPCB takes is SP4; until it is known, the file's form says that it is not checked.
+  - **As seen from above:** the turn on the board, 0 being the footprint mirrored about its upright axis. **As seen from below:** the turn that somebody sees
+    who turned the board over like a page, 0 being the footprint as it is drawn; it is the other with its sign turned round.
+  - The turn per footprint in FAB's table says how the part lies in the reel, so on the bottom it works the other way round. It was added there as on the
+    top, which was wrong.
+  - FAB also says how many holes of components are not plated on a board whose maker can plate them.
 
 ### 4.5 The autorouter
 
@@ -312,10 +346,16 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
   compared without any allowance for rounding, so 0.19999 mm was an error too, shown as "0.2 mm apart; the rule asks 0.2 mm". On 144 pads, tracks and vias:
   141 to 144 false errors under each of three sets of rules, at every minimum width tried. The pour now inflates by the arc tolerance as well, and the check
   allows 0.001 mm: none left. **Open:** in the browser none were seen with the board's own rules, which this does not explain; to look at by hand.
+- **SP2 (2026-12-19, in the code).** Yes: the board says it (`PcbBoard.copperBottom`). Its one layer has index 0 as before; what needs a side asks
+  `copperOnSide` and `sideOfCopper` (P `src/fab-board.ts`), and what needs the layer of the drawing `boardCopperLayers`.
 - **SP3 (2026-12-19, by reading).** Everything after the board's reader goes by a pad's `layers`, `drill` and `plated`. The files and the 3D view need
   nothing: a drill that is not plated goes to the file for those, and copper and mask follow the layers. One place took "not plated" for "no copper": the
   check (`drc.pg` `hasCopper`); it goes by the layers now. What was missing is the hole itself as an obstacle, on the layers where its pad has no copper:
   the pour, the routers and the autorouter each have a way to say "copper of no net", and take it so.
+- **SP6 (2026-12-19, in the code; by hand still to do).** The camera. The view has a `mirror` beside its turn, in the one place where the render library
+  goes from the drawing to the screen and back (`view-math.ts`), so drawing, picking, snapping, the grid and the gestures follow without knowing it. A
+  mirrored copy of the drawing would have asked each tool to translate its points. Only what goes by left and right by itself had to learn of it: the window
+  selection, and the field that a text is typed in.
 - **SP5 (2026-12-19).** From the fabs' own pages. "Ring" is the copper beside the hole.
 
   | | Via: drill, ring | Component hole: drill, ring | Copper to an unplated hole | Other |
@@ -328,7 +368,8 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
 
   Pages: jlcpcb.com/capabilities/pcb-capabilities; pcbway.com/capabilities.html; Eurocircuits' classification table of 07/05/2024; Aisler's community pages
   3735 and 3733. Aisler's numbers differ per number of layers, so its two services are two makers. PCBWay says that a bottom part's turn is "from a top point
-  of view", which is what we write today; JLCPCB says nothing of it (SP4).
+  of view", which is what we write today; JLCPCB says nothing of it (SP4). KiCad 8 has one choice for the solder mask of all vias of a board, so a via that
+  is open by itself does not survive a KiCad export.
 
 ## 7. Milestones
 
@@ -402,16 +443,19 @@ The makers and the sizes (all new, so there is nothing to fail today):
 
 | File | What it asserts | |
 |---|---|---|
-| W a new `pcb-flip.spec.ts` | FLIP and a mirroring move of a part with four different pads, at 0° and 90°: each pad's place, turn and layer; FLIP twice gives back the same | |
-| W `pcb-arrange.spec.ts` | Turning a part on the bottom keeps it on the bottom and its pads right | |
-| W `pcb-board-first` and `pcb-boards.spec.ts` | The name and value of a bottom part are mirrored after `placeFirst` and after "Take layout" onto another footprint | F |
+| W a new `pcb-flip.spec.ts` | FLIP and a mirroring move of a part with four different pads, at 0°, 30° and 90°: each pad's place, turn and layer; FLIP twice gives back the same; the same from an EAGLE board, and when placed there | |
+| the same | The name of a bottom part is upright and reads from below, for every way that a part comes there, `placeFirst` among them | F |
+| the same | The side a part goes on of itself, for surface parts and parts with leads, with copper on both sides, on the top and on the bottom alone | F |
+| W `pcb-boards.spec.ts` | The texts of a bottom part are mirrored after another footprint was chosen and after "Take layout" onto another footprint | F |
 | P `fab.test.ts` | The pick-and-place row of a bottom part, in both conventions | F |
 | P `board-3d.test.ts` | Body and leads of a bottom part: under the board, the leads through the right holes | |
 | P `kicadwrite.test.ts` | A bottom part at 90° | |
-| P `eagle.test.ts`, `librepcb.test.ts` | A mirrored part comes in on the bottom | |
-| P `drc.test.ts` | Two parts at one place, one on each side: no courtyard error | |
-| S `pcb-arrange.test.ts` | "Place all" on the bottom | F |
-| render | From below: a point on the screen and back, and text that reads upright | F |
+| P `eagle.test.ts` | A mirrored part comes in on the bottom (it was there; LibrePCB's files are libraries, without a board) | |
+| P `drc.test.ts` | Two parts at one place, one on each side: no courtyard error (it was there) | |
+| S `pcb-stack.test.ts` | The side a part goes on, from its pads | F |
+| S `pcb-arrange.test.ts` | "Place all" on the bottom: what it places, what it moves, and what is in its way | F |
+| S `selection.test.ts` | Seen from below, a window and a fence go by their direction on the screen | F |
+| render `view-math.test.ts`, `gestures.test.ts`; `view3d`'s camera | From below: a point on the screen and back, zoom and drag, and "Bottom" in 3D | F |
 
 ### 8.4 The autorouter (Q4)
 
@@ -447,3 +491,7 @@ The whole bench is too long for every run of CI; the tests take the two boards t
 - **2026-12-19:** five investigations (the bottom side, vias, the autorouter, through-hole pads, other programs), and a check by hand that found V2 and V3,
   confirmed V1 and V5, and showed the flipped part to be right. This file written. The owner then answered the questions of §5; from that came the rule that a
   hole is a via or a component's, the makers as Spark documents, and the sizes that are remembered.
+- **2026-12-19, Q1:** the pour's clearance and the check's new findings; then tracks, vias and pours that keep off holes, keep-outs and the edge.
+- **2026-12-19, Q2:** the makers as documents, their reports, the maker of a board and of an account, the sizes used last, and plating by footprint and maker.
+- **2026-12-19, Q3:** one function that fills a footprint's texts, "Place all" on either side, the board from below, and the turn of bottom parts in the
+  pick-and-place file. Found on the way: the turn per footprint had the wrong sign on the bottom.

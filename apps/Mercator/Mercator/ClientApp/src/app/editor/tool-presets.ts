@@ -124,6 +124,7 @@ const OUTPUTS = group(
   'app.toolGroupPcbOutputs',
   [
     'pcbBoard3d',
+    'pcbBelow',
     'pcbBom',
     'pcbFab',
     flyout('boardExport', 'pcbBoardExport', 'pcbKicadExport'),

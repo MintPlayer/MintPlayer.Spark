@@ -59,7 +59,7 @@ import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
-import { arrangeCommand as arrangeEdit, placeOnBoard } from './pcb-arrange';
+import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
 import { joinOnSheets } from './pcb-sheet-join';
 import { otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
@@ -220,23 +220,17 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const block = footprint === undefined ? null : document.blockRecords.get(footprint);
     if (component === undefined || footprint === undefined || block === null) return nothing('pcbPlaceNoFootprint');
     const used = new Set([...(await placedParts(host)).map(({ entity }) => entity.pcb?.part?.designator), ...connectorNames(design)]);
-    const shape = newPart(design, component, '');
-    Object.assign(shape.part!, {
-      designator: nextDesignator(component.prefix, used),
+    const part = Object.assign(newPart(design, component, '').part!, { designator: nextDesignator(component.prefix, used) });
+    const insert = newFootprint(host, document, space, name, {
+      component,
+      part,
+      block,
+      at: [op.at[0], op.at[1]],
+      rotation: op.rotation,
       bottom: op.bottom,
-      boardFirst: true,
       padNets: padNetsOf([...new Set(padNumbers(block))].sort((a, b) => naturalOrder.compare(a, b)).map((pad) => [pad, 0] as const)),
     });
-    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: shape.part!.designator, [VALUE_TAG]: componentValue(component) };
-    const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
-    if (op.bottom) {
-      insert.xScale = -1;
-      fillNewInsert(insert, stylesOf(view), new Map(Object.entries(values)));
-    }
-    insert.pcb = shape;
-    const layer = layerOfRole(document, op.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
-    addEntitiesCommand(name, [insert], space, layer, view.seed);
-    numberInsert(insert, () => view.seed.take());
+    insert.pcb!.part!.boardFirst = true;
     const added = newEntitiesCommand(name, [insert]);
     host.placeNew(hex(space.handle), document, [insert], added.operations);
     return finish(host, request, joined(added, designCommand(name, header, design)), started, said);
@@ -534,12 +528,14 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       .filter((offset) => offset.footprint !== '' && Number.isFinite(offset.degrees) && offset.degrees % 360 !== 0)
       .map((offset) => Object.assign(new PcbRotationOffset(), { footprint: offset.footprint, degrees: ((offset.degrees % 360) + 360) % 360 }));
     const made = design.boards.filter(({ id }) => op.boards.includes(id));
+    // What the maker takes is no choice of the board's.
+    const turned = ({ rules }: PcbBoard): string => (op.bottomParts === rules.bottomParts ? '' : op.bottomParts);
     const same =
-      made.every(({ fab }) => fab === op.fab) &&
+      made.every((each) => each.fab === op.fab && each.bottomParts === turned(each)) &&
       design.rotationOffsets.length === offsets.length &&
       design.rotationOffsets.every((offset, at) => offset.footprint === offsets[at].footprint && offset.degrees === offsets[at].degrees);
     if (same) return nothing();
-    for (const each of made) each.fab = op.fab;
+    for (const each of made) Object.assign(each, { fab: op.fab, bottomParts: turned(each) });
     design.rotationOffsets = offsets;
     return finish(host, request, designCommand(name, header, design), started, said);
   }

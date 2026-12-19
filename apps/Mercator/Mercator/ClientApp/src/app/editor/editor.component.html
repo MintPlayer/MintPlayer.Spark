@@ -158,6 +158,8 @@
           (units)="v.setBoardUnits($event)"
           [enclosure]="v.enclosures.drawings().length > 0 ? v.enclosures.shown() : null"
           (enclosureChange)="v.enclosures.setShown($event)"
+          [below]="v.boardBelow()"
+          (belowChange)="v.turnBoard($event)"
           [boards]="v.pcbBoards"
           [maker]="v.pcbMaker"
           (form)="v.boardForm($event)"

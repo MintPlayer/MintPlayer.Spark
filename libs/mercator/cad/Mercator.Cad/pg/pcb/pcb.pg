@@ -474,6 +474,8 @@ class PcbBoard {
   var stackup: PcbStackup? = null
   // The fab whose file names the files were last made with (PCB PRD §5.7 F4); empty takes the maker's (PcbRules.fileNames).
   var fab: string = ""
+  // How the pick-and-place file was last told to turn a part on the bottom: above or below; empty takes the maker's (PcbRules.bottomParts).
+  var bottomParts: string = ""
   // The sync from the schematic is stopped (PCB PRD D4): the board keeps its netlist, and the changes wait.
   var frozen: bool = false
   // The drawings its edge is linked to (PCB PRD §5.8 J6, D22).

@@ -37,7 +37,6 @@ import {
   deleteBoardPlan,
   deleteImplementationPlan,
   divideCopper,
-  fillNewInsert,
   newBoardPlan,
   newImplementationPlan,
   renameBoardPlan,
@@ -55,7 +54,7 @@ import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { designSchematic, padNetsOf, padNumbers } from './pcb-board';
 import { addToBoard, copiesOf } from './pcb-board-edits';
-import { ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
+import { fillFootprint, footprintValues, ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { stackCommand } from './pcb-board-setup';
 import { connectorParts } from './pcb-wiring';
 import { documentFor, oneStep, store } from './sheet-modify';
@@ -390,7 +389,6 @@ function exchangedCopper({ from, to }: TwoLayouts, alike: readonly { readonly fr
  */
 async function takeLayoutCommand(host: StylesHost, document: CadDocument, design: PcbDesign, from: PcbBoard, to: PcbBoard, name: string, taken: TakenLayout, said: string[]): Promise<Command> {
   const layouts = await twoLayouts(host, document, from, to);
-  const styles = (style: string) => document.textStyles.get(style) ?? null;
   const sources = new Map((await read(host, layouts.from, layouts.both.map((each) => each.from))).map(({ records, entity }) => [records[0][0], entity as Insert]));
   const targets = await read(host, layouts.to, layouts.both.map((each) => each.to));
   const pairOf = new Map(layouts.both.map((each) => [each.to, each]));
@@ -402,7 +400,7 @@ async function takeLayoutCommand(host: StylesHost, document: CadDocument, design
     const same = source.block === insert.block;
     if (same) alike.add(copy.records[0][0]);
     if (stanceOf(source) === stanceOf(insert)) continue;
-    const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+    const values = footprintValues(insert);
     Object.assign(insert, { insertPoint: source.insertPoint, rotation: source.rotation, xScale: source.xScale, yScale: source.yScale, layer: source.layer });
     const part = insert.pcb!.part!;
     part.bottom = source.pcb!.part!.bottom;
@@ -410,7 +408,7 @@ async function takeLayoutCommand(host: StylesHost, document: CadDocument, design
       // Its texts too stand where they were put there, with the values this part has here.
       insert.attributes = (cloneEntity(source) as Insert).attributes;
       for (const attribute of insert.attributes) attribute.value = values.get(attribute.tagName.toUpperCase()) ?? attribute.value;
-    } else fillNewInsert(insert, styles, values);
+    } else fillFootprint(document, insert, values);
     part.padNets = padNetsOf(part.padNets.map(({ pad, net }) => [pad, net] as const).filter(([pad]) => insert.block === null || padNumbers(insert.block).includes(pad)));
     numberInsert(insert, () => host.view.seed.take());
     changed.push(copy);

@@ -1,4 +1,4 @@
-import { boardSpace, PcbConnectionKind, PcbLayerRole, readDxf, Viewport, type PcbBoard } from '@mintplayer/mercator-cad';
+import { boardSpace, Insert, PcbConnectionKind, PcbLayerRole, readDxf, TextMirrorFlag, Viewport, type PcbBoard } from '@mintplayer/mercator-cad';
 import { connectorFootprint, footprintToDrawing, partTemplate } from '@mintplayer/mercator-pcb';
 import { partBlockPayload } from '@mintplayer/mercator-snap';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { boardRef } from '../pcb/board-refs';
 import { ON_NO_BOARD } from '../pcb/design-boards';
 import { hexOf } from '../styles/styles-host';
 import { designPlan, pcbBoardState } from './pcb-board';
+import { copiesOf } from './pcb-board-edits';
 import { pcbCheck } from './pcb-check';
 import { netAbout } from './pcb-connection-state';
 import { CHAIN, LADDER, NAMED, OpenDesign } from './pcb-design-test-kit';
@@ -450,6 +451,38 @@ describe('an implementation copied from another', () => {
     expect([await blockOf(second), open.document.blockRecords.get('R_Axial')]).toEqual([before[0], null]);
   });
 
+  it('keeps the texts of a part on the bottom readable from there, when it gets another footprint and when a layout is taken over onto it', async () => {
+    const open = await copied();
+    const drawing = footprintToDrawing(partTemplate(readDxf(newDrawingBytes()).document, 'Footprint'), connectorFootprint({ family: 'p254', rows: 1, pins: 2, mount: 'pins' }), { source: 'mercator' });
+    const library = { block: 'R_Axial', pinPads: ['1', '2'].map((pin) => ({ gate: 'G$1', pin, pads: [pin] })), body: null, payload: partBlockPayload(drawing, 'R_Axial', 'axial') };
+    const [first, second] = [boardsOfIt(open, 0)[0], boardsOfIt(open, 1)[0]];
+    const r1Of = async (board: PcbBoard) => {
+      const { footprints, cellOf } = await open.read(board);
+      const { handle, block, part } = footprints.find((footprint) => footprint.part.designator === 'R1')!;
+      const [{ entity }] = await copiesOf(open.host, [{ handle, cell: cellOf.get(handle) ?? null }]);
+      const texts = (entity as Insert).attributes.filter(({ value }) => value !== '');
+      return { handle, block, bottom: part.bottom, backward: texts.map(({ mirror }) => (mirror & TextMirrorFlag.Backward) !== 0) };
+    };
+    const flip = async (board: PcbBoard): Promise<void> => {
+      const { handle } = await r1Of(board);
+      await open.change({ op: 'flip', handles: [handle] }, board, [handle]);
+    };
+    await flip(second);
+    await open.boards({ do: 'footprint', parts: await open.ids('R1'), footprint: 'R_Axial', library }, second);
+    const swapped = await r1Of(second);
+    expect([swapped.block, swapped.bottom]).toEqual(['R_Axial', true]);
+    expect(swapped.backward.length).toBeGreaterThan(0);
+    expect(swapped.backward).not.toContain(false);
+    // Back to the top there, on the bottom in the first, and that layout taken over.
+    await flip(second);
+    expect((await r1Of(second)).backward).not.toContain(true);
+    await flip(first);
+    await open.boards({ do: 'takeLayout', from: first.id, copper: false, outline: false, rules: false }, second);
+    const taken = await r1Of(second);
+    expect([taken.block, taken.bottom]).toEqual(['R_Axial', true]);
+    expect(taken.backward).not.toContain(false);
+  });
+
   it('takes the layout of the other over: what moved there, and no more', async () => {
     const open = await copied();
     const [[from], [to]] = [boardsOfIt(open, 0), boardsOfIt(open, 1)];
@@ -533,7 +566,7 @@ describe('a second outline beside the board', () => {
 describe('the files of one board', () => {
   it('have its own parts only', async () => {
     const open = await divided();
-    const choice = { fab: 'jlcpcb' as const, name: 'Test', date: '2026-12-19T10:00:00Z', version: '1', job: false, bom: true, cpl: true, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {} };
+    const choice = { fab: 'jlcpcb' as const, name: 'Test', date: '2026-12-19T10:00:00Z', version: '1', job: false, bom: true, cpl: true, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {}, bottomParts: '' as const };
     const files = await pcbFab(open.host, open.document, open.design, open.board('Display'), choice);
     const bom = files.find(({ name }) => /bom/i.test(name))!.text;
     expect(['R1', 'R2', 'R3', 'R4', 'J1', 'J2'].filter((designator) => bom.includes(designator))).toEqual(['R3', 'R4', 'J2']);

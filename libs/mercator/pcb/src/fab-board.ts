@@ -156,6 +156,9 @@ export function hasCopperOf(board: Pick<FabBoard, 'copperCount' | 'copperBottom'
 /** The fabs whose file names fab.ts knows (§5.7 F2), and plain X2 names for any other. */
 export type FabHouse = 'jlcpcb' | 'pcbway' | 'eurocircuits' | 'aisler' | 'generic';
 
+/** Whose eye a bottom part's turn is for: somebody above the board, as the rest of the file, or somebody who turned it over. */
+export type BottomParts = 'above' | 'below';
+
 export interface FabOptions {
   readonly fab: FabHouse;
   /** The Gerber's `.CreationDate` and the job's: an ISO 8601 time, given by the caller so a test is stable. */
@@ -173,6 +176,8 @@ export interface FabOptions {
   readonly ipc2581: boolean;
   /** Degrees added to a part's rotation in the CPL, by footprint name (a fab's reel orientation differs from the footprint's). */
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the CPL turns a part on the bottom (docs/mercator_pcb_quality_PRD.md Q-D25); as seen from above without a word. */
+  readonly bottomParts?: BottomParts;
   /** The board's stack-up, for the job file's `MaterialStackup`; without it the job file has none. */
   readonly stackup?: Stackup;
 }

@@ -506,8 +506,46 @@ describe('fab set: job file, BOM and CPL', () => {
     expect(by('R2')).toEqual(['R2', '10', '10', 'Top', '170']); // 350 + 180 = 530 -> 170
     expect(by('R10')[4]).toBe('180');
     expect(by('R1')[4]).toBe('270');
-    expect(by('U1')).toEqual(['U1', '20', '10', 'Bottom', '180']); // 270 - 90
+    expect(by('U1')).toEqual(['U1', '20', '10', 'Bottom', '0']); // 270 + 90: on the bottom the offset turns it the other way round
     expect(fabCplRotation(boardOf(2).parts[4], { C_0402: 0 })).toBe(270); // -90 -> 270
+  });
+
+  // docs/mercator_pcb_quality_PRD.md Q-D25: what a part on the bottom looks like, worked out from its pad 1 and not from the formula.
+  it.each([
+    [0, 0],
+    [90, 0],
+    [180, 0],
+    [270, 0],
+    [0, 90],
+    [90, 90],
+    [30, -45],
+  ])('turns a part of %i° on the bottom, its reel at %i°, so that its first pad is where the board has it, for both ways to look', (rotation, offset) => {
+    const part: FabPart = { ...boardOf(2).parts[4], rotation, side: 1 };
+    const offsets = { [part.footprint]: offset };
+    const turned = ([x, y]: readonly [number, number], degrees: number): [number, number] => {
+      const a = (degrees * Math.PI) / 180;
+      return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+    };
+    const over = ([x, y]: readonly [number, number]): [number, number] => [-x, y];
+    // The reel's part turned by its offset is the footprint. Pad 1 off both axes tells every turn and every mirror apart.
+    const reel = [3, 1] as const;
+    const onBoard = turned(over(turned(reel, offset)), rotation);
+    const above = turned(over(reel), fabCplRotation(part, offsets, 'above'));
+    const below = turned(reel, fabCplRotation(part, offsets, 'below'));
+    for (const axis of [0, 1]) {
+      expect(above[axis]).toBeCloseTo(onBoard[axis], 9);
+      // Whoever turned the board over sees left as right.
+      expect(below[axis]).toBeCloseTo(over(onBoard)[axis], 9);
+    }
+  });
+
+  it('writes the turn of the bottom parts as the maker reads it, and leaves the top alone', () => {
+    const turns = (bottomParts?: 'above' | 'below') => {
+      const made = fabFiles(boardOf(2), optionsFor('jlcpcb', { rotationOffsets: {}, bottomParts }));
+      return Object.fromEntries(csvRows(byName(made, 'Test_board-CPL.csv').text).slice(1).map((row) => [row[0], row[4]]));
+    };
+    expect([turns()['U1'], turns('above')['U1'], turns('below')['U1']]).toEqual(['270', '270', '90']);
+    expect(turns('below')['R2']).toBe(turns('above')['R2']);
   });
 
   it('other fabs get the older CPL columns, and a field with a comma or a quote is escaped', () => {

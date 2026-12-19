@@ -3,7 +3,7 @@ import { GerberWriter } from './generated/gerber';
 import { ExcellonWriter } from './generated/excellon';
 import { BomLine, CplRow, JobWriter, bomCsv, cplCsv } from './generated/fabjob';
 import { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
-import { copperOnSide, sideOfCopper, type FabBoard, type FabFile, type FabOptions, type FabPad, type FabPart, type FabVia } from './fab-board';
+import { copperOnSide, sideOfCopper, type BottomParts, type FabBoard, type FabFile, type FabOptions, type FabPad, type FabPart, type FabVia } from './fab-board';
 
 // The fab set (docs/mercator_pcb_PRD.md §5.7 F2, D15): a FabBoard becomes the files of each layer, named as the chosen fab expects.
 // The formats themselves (Gerber X2, Excellon, the job file, the CSVs) are Polyglot (generated/gerber, excellon, fabjob); this file
@@ -371,14 +371,20 @@ const bomStyle = (fab: FabOptions['fab']): 'jlcpcb' | 'generic' => (fab === 'jlc
 /** The parts list of `parts` as a file of its own: the total of several boards (docs/mercator_multi_board_PRD.md D32). */
 export const fabBomFile = (name: string, parts: readonly FabPart[], fab: FabOptions['fab']): FabFile => ({ name: `${stemOf(name)}-BOM.csv`, text: bomCsv(fabBomLines(parts), bomStyle(fab)) });
 
-/** A part's rotation in the CPL: its own plus its footprint's offset, in [0, 360). */
-export function fabCplRotation(part: FabPart, offsets: Readonly<Record<string, number>>): number {
-  const r = (part.rotation + (offsets[part.footprint] ?? 0)) % 360;
-  return r < 0 ? r + 360 : r;
+/**
+ * A part's rotation in the CPL, counter-clockwise in [0, 360): its own, and its footprint's offset, which is how the part lies in the reel. On the
+ * bottom a part is mirrored about its upright axis, so from above its offset turns it the other way round; and whoever looks from below sees the
+ * part as its footprint is drawn, turned the other way round as a whole (docs/mercator_pcb_quality_PRD.md Q-D25).
+ */
+export function fabCplRotation(part: FabPart, offsets: Readonly<Record<string, number>>, bottomParts: BottomParts = 'above'): number {
+  const offset = offsets[part.footprint] ?? 0;
+  const turn = part.side !== 1 ? part.rotation + offset : bottomParts === 'above' ? part.rotation - offset : offset - part.rotation;
+  // `+ 0` so that no -0 is written.
+  return (((turn % 360) + 360) % 360) + 0;
 }
 
 /** The pick-and-place rows: one per part that is populated. */
-export function fabCplRows(parts: readonly FabPart[], offsets: Readonly<Record<string, number>>): CplRow[] {
+export function fabCplRows(parts: readonly FabPart[], offsets: Readonly<Record<string, number>>, bottomParts: BottomParts = 'above'): CplRow[] {
   const rows: CplRow[] = [];
   for (const p of parts) {
     if (p.dnp) continue;
@@ -388,7 +394,7 @@ export function fabCplRows(parts: readonly FabPart[], offsets: Readonly<Record<s
     row.footprint = p.footprint;
     row.x = p.x;
     row.y = p.y;
-    row.rotation = fabCplRotation(p, offsets);
+    row.rotation = fabCplRotation(p, offsets, bottomParts);
     row.bottom = p.side === 1;
     rows.push(row);
   }
@@ -491,6 +497,6 @@ export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
   if (options.job) files.push({ name: `${stem}.gbrjob`, text: job.text() });
   const style = bomStyle(options.fab);
   if (options.bom) files.push(fabBomFile(board.name, board.parts, options.fab));
-  if (options.cpl) files.push({ name: `${stem}-CPL.csv`, text: cplCsv(fabCplRows(board.parts, options.rotationOffsets), style) });
+  if (options.cpl) files.push({ name: `${stem}-CPL.csv`, text: cplCsv(fabCplRows(board.parts, options.rotationOffsets, options.bottomParts), style) });
   return files;
 }

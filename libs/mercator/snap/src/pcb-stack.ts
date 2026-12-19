@@ -35,6 +35,18 @@ export function oneLayerOnBottom(parts: readonly { readonly bottom: boolean; rea
   return leaded.length > 0 ? leaded.some(({ bottom }) => !bottom) : parts.every(({ bottom }) => bottom);
 }
 
+/**
+ * Whether a part goes on the bottom of itself (docs/mercator_pcb_quality_PRD.md Q-D23). That is only so on a board with one copper layer, where its
+ * pads must reach the copper: a surface part is on the copper's side, and one with leads opposite it, as its leads are soldered where they come out.
+ * One with both goes where the most of its pads have copper. `copperBottom` is the side of the one layer, null for a board with more.
+ */
+export function partGoesBelow(copperBottom: boolean | null, pads: readonly { readonly leads: boolean; readonly plated: boolean }[]): boolean {
+  if (copperBottom === null) return false;
+  const surface = pads.filter(({ leads }) => !leads).length;
+  const leaded = pads.filter(({ leads, plated }) => leads && !plated).length;
+  return copperBottom ? surface > 0 && surface >= leaded : leaded > surface;
+}
+
 /** A copper layer as the design has it: its handle, name, place from the top, and whether anything is on it. */
 export interface CopperLayerFacts {
   readonly handle: string;

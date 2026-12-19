@@ -41,6 +41,18 @@ describe('SketchView (PRD §5.56)', () => {
     expect(sketch.fitting).toBe(false);
   });
 
+  it('stays seen from below through every view put in it, until it is turned back (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+    const sketch = new SketchView('board', () => () => undefined);
+    sketch.place({ x: 1, y: 2, pixel: 3 });
+    sketch.below.set(true);
+    expect(sketch.getView()).toEqual({ x: 1, y: 2, pixel: 3, mirror: true });
+    sketch.place({ x: 4, y: 5, pixel: 6 });
+    expect(sketch.getView()).toEqual({ x: 4, y: 5, pixel: 6, mirror: true });
+    sketch.setView(sketch.getView());
+    sketch.below.set(false);
+    expect(sketch.getView()).toEqual({ x: 4, y: 5, pixel: 6 });
+  });
+
   it('knows the box of what this session drew beside what the drawing opened with', () => {
     const sketch = new SketchView('model', () => () => undefined);
     expect(sketch.extent()).toBeNull();

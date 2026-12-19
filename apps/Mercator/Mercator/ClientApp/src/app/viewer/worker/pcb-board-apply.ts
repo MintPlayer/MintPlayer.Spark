@@ -1,10 +1,10 @@
 import { eraseCommand, headerCommand, Insert, recordValueOf, replaceCommand, type CadDocument, type Command, type PcbDesign, type RecordObject } from '@mintplayer/mercator-cad';
-import { DESIGNATOR_TAG, fillNewInsert, footprintPadNets } from '@mintplayer/mercator-snap';
+import { DESIGNATOR_TAG, footprintPadNets } from '@mintplayer/mercator-snap';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
 import { boardOwner, padNetsOf, padNumbers, type DesignPlan, type Overlay } from './pcb-board';
-import { ownerEntities } from './pcb-board-items';
+import { fillFootprint, footprintValues, ownerEntities } from './pcb-board-items';
 import { applyConnectors, connectorBlocks } from './pcb-connect';
 
 /**
@@ -26,7 +26,6 @@ export async function applyDesignPlan(
   const { nets, implementations } = all;
   const erased: PlacedCopy[] = [];
   const changed = new Map<string, PlacedCopy>();
-  const styles = (style: string) => document.textStyles.get(style) ?? null;
   // The ids the plan gave are taken from here on.
   design.nextId = Math.max(design.nextId, all.nextId);
   const { command: blocks, made } = await connectorBlocks(host, document, design, all, name);
@@ -42,10 +41,10 @@ export async function applyDesignPlan(
       if (copy === undefined || block === null || !(copy.entity instanceof Insert)) continue;
       const insert = copy.entity;
       const part = insert.pcb!.part!;
-      const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+      const values = footprintValues(insert);
       if (!values.has(DESIGNATOR_TAG)) values.set(DESIGNATOR_TAG, part.designator);
       insert.block = block;
-      fillNewInsert(insert, styles, values);
+      fillFootprint(document, insert, values);
       numberInsert(insert, () => host.view.seed.take());
       part.footprint = footprint;
       part.padNets = padNetsOf(footprintPadNets(plan, part.id, padNumbers(block)));

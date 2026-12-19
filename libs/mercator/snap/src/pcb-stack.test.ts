@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copperFor, copperLayerNames, mmToOunces, oneLayerOnBottom, ouncesToMm, stackPlan, type CopperLayerFacts } from './pcb-stack';
+import { copperFor, copperLayerNames, mmToOunces, oneLayerOnBottom, ouncesToMm, partGoesBelow, stackPlan, type CopperLayerFacts } from './pcb-stack';
 
 const layer = (handle: string, name: string, copper: number, used = false): CopperLayerFacts => ({ handle, name, copper, used });
 
@@ -52,6 +52,20 @@ describe('the board stack (PCB PRD §5.6 B1, D9)', () => {
     expect(oneLayerOnBottom([leaded(true)])).toBe(false);
     expect(oneLayerOnBottom([surface(false), surface(false)])).toBe(false);
     expect(oneLayerOnBottom([surface(true)])).toBe(true);
+  });
+
+  it('puts a part where its pads reach the one copper layer (docs/mercator_pcb_quality_PRD.md Q-D23)', () => {
+    const surface = { leads: false, plated: false };
+    const lead = { leads: true, plated: false };
+    const [onTop, onBottom] = [false, true];
+    // More than one layer: the top, whatever it is.
+    expect([partGoesBelow(null, [surface]), partGoesBelow(null, [lead])]).toEqual([false, false]);
+    expect([partGoesBelow(onBottom, [surface, surface]), partGoesBelow(onTop, [surface, surface])]).toEqual([true, false]);
+    // Leads are soldered on the side they come out of.
+    expect([partGoesBelow(onBottom, [lead, lead]), partGoesBelow(onTop, [lead, lead])]).toEqual([false, true]);
+    // A socket with two pegs is a surface part; plated holes have copper on both sides, and ask for neither.
+    expect([partGoesBelow(onBottom, [surface, surface, surface, lead]), partGoesBelow(onTop, [surface, surface, lead])]).toEqual([true, false]);
+    expect([partGoesBelow(onBottom, [{ ...lead, plated: true }]), partGoesBelow(onTop, [{ ...lead, plated: true }]), partGoesBelow(onBottom, [])]).toEqual([false, false, false]);
   });
 
   it('keeps a side that has something on it, when one layer is asked for', () => {

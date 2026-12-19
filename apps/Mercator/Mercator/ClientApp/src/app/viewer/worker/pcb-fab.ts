@@ -327,6 +327,12 @@ const SOFTWARE = 'Mercator';
 /** The white border round the board on BOARDEXPORT's PDF page, in mm. */
 const PAGE_MARGIN = 5;
 
+/** How the board's pick-and-place file turns a part on the bottom: as it was last made, else as its maker takes it; '' when nobody checked that. */
+function bottomPartsOf({ bottomParts, rules }: PcbBoard): PcbFabFacts['bottomParts'] {
+  const said = bottomParts !== '' ? bottomParts : rules.bottomParts;
+  return said === 'above' || said === 'below' ? said : '';
+}
+
 /** What FAB's form starts from (§5.7 F4). The board is read without its pours, which the form does not need. */
 export async function pcbFabFacts(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<PcbFabFacts> {
   const model = await readBoard(host, document, board);
@@ -337,6 +343,9 @@ export async function pcbFabFacts(host: StylesHost, document: CadDocument, desig
     rotationOffsets: design.rotationOffsets.map((offset) => ({ footprint: offset.footprint, degrees: offset.degrees })),
     footprints,
     parts: model.footprints.length,
+    below: model.footprints.filter(({ part }) => part.bottom).length,
+    bottomParts: bottomPartsOf(board),
+    unplated: board.rules.platesHoles ? model.pads.filter(({ kind, drill, plated }) => kind === PcbPadKind.ThroughHole && drill > 0 && !plated).length : 0,
     outlined: model.outlines.length > 0,
     layers: [...Array.from({ length: count }, (_, k) => copperLayerName(k, count, model.copperBottom)), ...BOARD_LAYER_NAMES],
   };
@@ -357,6 +366,7 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
     gerberX3: request.gerberX3,
     ipc2581: request.ipc2581,
     rotationOffsets: request.rotationOffsets,
+    ...(request.bottomParts === '' ? {} : { bottomParts: request.bottomParts }),
     // §5.9 A4: the job file's MaterialStackup, the board's own or the generic one.
     stackup: boardStackup(board, made.copperCount),
   });

@@ -33,7 +33,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import { copperOnSide, netsByTouch, outlineLoops, type CopperPiece, type OutlinePath } from '@mintplayer/mercator-pcb';
 import { BoundsSink, DrawContext, entityBounds, hatchLoops } from '@mintplayer/mercator-render';
-import { insertSimilarity, type BoardPart } from '@mintplayer/mercator-snap';
+import { fillNewInsert, insertSimilarity, type BoardPart } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { DrawnShapes } from './pcb-drawn';
 
@@ -215,6 +215,18 @@ export function settleTexts(document: CadDocument, insert: Insert): void {
     if (box !== null) transformEntity(text, rotationAbout([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], Math.PI));
   }
 }
+
+/**
+ * A footprint's texts made from its block again where the insert stands now, with `values`, and settled. Every way a footprint comes on a board,
+ * changes its side or gets another block goes through here, or a text on the bottom would read mirrored (docs/mercator_pcb_quality_PRD.md Q-D22).
+ */
+export function fillFootprint(document: CadDocument, insert: Insert, values: ReadonlyMap<string, string>): void {
+  fillNewInsert(insert, (style) => document.textStyles.get(style) ?? null, values);
+  settleTexts(document, insert);
+}
+
+/** What a footprint's texts say now, by their tag. */
+export const footprintValues = (insert: Insert): Map<string, string> => new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
 
 /** The box of some shapes of a block where `m` puts it; null when there is nothing of them. */
 function boxIn(context: DrawContext, entities: readonly Entity[]): (m?: Similarity) => [number, number, number, number] | null {

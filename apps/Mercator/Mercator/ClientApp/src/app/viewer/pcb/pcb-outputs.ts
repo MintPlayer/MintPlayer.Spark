@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { Modification } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardFormat, PcbBomPart, PcbFabFacts } from '../annotate/annotation.protocol';
@@ -29,6 +29,8 @@ export interface FabChoice {
   readonly ipc2581: boolean;
   /** Degrees per footprint; a footprint with 0 has none. */
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the pick-and-place file turns a part on the bottom; '' until somebody said it, which is as seen from above. */
+  readonly bottomParts: '' | BottomParts;
 }
 
 /** What DRC found before the files were made: said, not stopping them (F4). */
@@ -128,7 +130,15 @@ export const fileStem = (name: string): string => name.replace(/\.(dwg|dxf)$/i, 
 function joinedFacts(all: readonly PcbFabFacts[]): PcbFabFacts | null {
   if (all.length < 2) return all[0] ?? null;
   const footprints = [...new Set(all.flatMap((facts) => facts.footprints))].sort(naturally);
-  return { ...all[0], footprints, parts: all.reduce((sum, facts) => sum + facts.parts, 0), outlined: all.every((facts) => facts.outlined) };
+  const total = (of: (facts: PcbFabFacts) => number): number => all.reduce((sum, facts) => sum + of(facts), 0);
+  return {
+    ...all[0],
+    footprints,
+    parts: total(({ parts }) => parts),
+    below: total(({ below }) => below),
+    unplated: total(({ unplated }) => unplated),
+    outlined: all.every((facts) => facts.outlined),
+  };
 }
 
 export class PcbOutputs {
@@ -221,6 +231,7 @@ export class PcbOutputs {
               gerberX3: choice.gerberX3,
               ipc2581: choice.ipc2581,
               rotationOffsets: choice.rotationOffsets,
+              bottomParts: choice.bottomParts,
             },
           },
           board.id,
@@ -241,7 +252,7 @@ export class PcbOutputs {
       this.host.say('pcbFabMade', files.length, name);
       if (this.host.editing()) {
         const rotationOffsets = Object.entries(choice.rotationOffsets).map(([footprint, degrees]) => ({ footprint, degrees }));
-        this.host.modify('pcbFab', [], { kind: 'pcb', board: boards[0].id, op: { op: 'fab', fab: choice.fab, boards: [...ids], rotationOffsets } });
+        this.host.modify('pcbFab', [], { kind: 'pcb', board: boards[0].id, op: { op: 'fab', fab: choice.fab, boards: [...ids], rotationOffsets, bottomParts: choice.bottomParts } });
       }
       this.fabOpen.set(false);
       return files;

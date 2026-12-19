@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { FabHouse } from '@mintplayer/mercator-pcb';
+import type { BottomParts, FabHouse } from '@mintplayer/mercator-pcb';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -84,6 +84,8 @@ export class PcbFabDialogComponent {
   protected readonly ipcD356 = signal(false);
   protected readonly gerberX3 = signal(false);
   protected readonly ipc2581 = signal(false);
+  /** How the pick-and-place file turns a part on the bottom; '' until somebody says it. */
+  protected readonly bottomParts = signal<'' | BottomParts>('');
   /** The turns as typed, by footprint. */
   protected readonly offsets = signal<Readonly<Record<string, string>>>({});
   protected readonly valid = computed(() => Object.values(this.offsets()).every((text) => text.trim() === '' || Number.isFinite(typedLength(text))));
@@ -95,6 +97,7 @@ export class PcbFabDialogComponent {
       if (facts === null) return;
       untracked(() => {
         this.fab.set(FAB_HOUSES.includes(facts.fab as FabHouse) ? (facts.fab as FabHouse) : 'generic');
+        this.bottomParts.set(facts.bottomParts);
         const kept = new Map(facts.rotationOffsets.map((offset) => [offset.footprint, offset.degrees]));
         this.offsets.set(Object.fromEntries(facts.footprints.map((footprint) => [footprint, kept.has(footprint) ? String(kept.get(footprint)) : ''])));
       });
@@ -115,6 +118,7 @@ export class PcbFabDialogComponent {
       ipcD356: this.ipcD356(),
       gerberX3: this.gerberX3(),
       ipc2581: this.ipc2581(),
+      bottomParts: this.bottomParts(),
       // The turns of footprints that are not in this list, those of another board, stay as they are.
       rotationOffsets: { ...Object.fromEntries((this.facts()?.rotationOffsets ?? []).filter(({ footprint }) => !(footprint in this.offsets())).map(({ footprint, degrees }) => [footprint, degrees])), ...typedOffsets(this.offsets()) },
     });
