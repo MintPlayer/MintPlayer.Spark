@@ -12,8 +12,8 @@ come in.
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D46, and Q2 (D11). Open: Q4, Q5, Q7 and Q8, when sharing
-  (#849) comes, and where enclosures stand in the project's 3D view.
+- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D46, and Q2 (D11). Sharing (#849) comes after this work.
+  Open: Q5, Q4, Q7 and Q8, and where enclosures stand in the project's 3D view.
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -492,14 +492,16 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | | What | Spikes | Size |
 |---|---|---|---|
 | **M0** | The spikes S1–S4, S11 and S12. Revise §4 from their answers | | M |
-| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42–D44. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | S15 | L |
+| **M1a** | **Several boards.** The new storage (the first half of D40), D1–D8, D32, D38, D39, D42–D44. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | S15 | L |
+| **M1b** | **Working at the same time.** The second half of D40: a lock per part, the sync in the tab that holds the board, requests to the schematic | S11 | L |
 | **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
 | **M3** | **Connections.** D9–D17, D37, D41, D45, D46; ribbon and stacked boards first | S5, S6, S13, S14 | L |
 | **M4** | **The enclosure and the project in 3D.** D20–D25, D36 | S7, S8 | L |
 | **M5** | **Suggest a split.** D18, D19 | S10 | M |
 | **M6** | **More.** JST, wires and flat cable; cable drawing; the same board several times; panels (D33–D35) | | M |
 
-- **The order:** M1 carries everything. M2 comes next because it makes M1 visible and is small. M4 doesn't need M3 and can go before it. M5 needs M1, and is
+- **The order:** M1a carries everything. M1b follows at once (the owner: "we'll do everything now anyway"), although sharing (#849) comes later and not soon: until then it is tested, and
+  used, with two tabs of one account. M2 comes next because it makes the boards visible and is small. M4 doesn't need M3 and can go before it. M5 needs M1a, and is
   worth most with M3.
 - **Every milestone ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, and a check by hand
   on a desktop and at 390 px. Tests run once, at the end.
@@ -510,7 +512,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - [x] This file.
 - [ ] The owner's answers (§5).
 - [ ] M0: S1, S2, S3, S4, S11, S12.
-- [ ] M1: several boards.
+- [ ] M1a: several boards.
+- [ ] M1b: working at the same time.
 - [ ] M2: projects.
 - [ ] M3: connections.
 - [ ] M4: the enclosure in 3D.
@@ -551,6 +554,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Who places the symbols:** Mercator suggests, the user accepts (D44).
   - **A full header:** it grows by itself, also on a routed board, and the conflicts go to the board's check (D11). Claude proposed to wait on routed boards. **The same
     rule** holds for a header that moves and for another stack order ("Q8: A": D37, D41).
+  - **Sharing (#849) comes after several boards,** as its own pull request: "B - but sharing may not be in the near future". Claude proposed to build only the
+    storage before that; the owner chose all of D40 now: "we'll do everything now anyway".
   - **Two notes of the owner:** a net lights up as a whole when pointed at (D45), and unrouted lines lead to the header (D46).
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
