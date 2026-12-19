@@ -7,13 +7,13 @@ This file is both the PRD and the plan. It builds on:
 - `docs/mercator_pcb_PRD.md` ("PCB" below): the design, its board and the live sync (PCB D4), projects (PCB D21), links (PCB D22);
 - `docs/mercator_command_ui_PRD.md` ("UI" below): the design's tabs and the enclosure (UI D55–D59), Place all (UI D45, S7).
 
-It extends PCB D4 (one document, kept in step) to several boards. PCB §6 leaves panelisation out of scope; Q8 asks whether a panel of different boards may
-come in.
+It extends PCB D4 (one document, kept in step) to several boards. PCB §6 left panelisation out of scope; a panel of
+different boards now comes in (D34).
 
 ## 0. Resume here
 
 - **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D46, and Q2 (D11). Sharing (#849) comes after this work.
-  Open: Q8 (panels) and Q7 (pull requests).
+  Open: Q7 (pull requests, and their order).
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -421,8 +421,14 @@ On the owner's regulator design, its enclosure and its project, with a second te
   list and the cables. Printing has a pin table per connection.
 - **D33 — The same board several times:** a number on the board, for four equal sensor boards. It counts in the parts list and can be placed several times in
   an enclosure. Connections to each copy come later.
-- **D34 — Different boards on one panel** (Q8): boards side by side with breakaway tabs or V-cuts and a frame. The panel shows how many designs the fab will count, because
-  JLCPCB charges for different designs that can be separated.
+- **D34 (owner, 2026-12-19: "Good idea. B") — Several boards on one panel.** "One euro-card with everything on it. You receive the fabricated PCB, then cut it in 4 yourself." The details are
+  Claude's:
+  - **The user picks** boards of an implementation and how many of each, and a size: a eurocard (100 × 160 mm), 100 × 100 mm, another, or as small as fits. Mercator arranges them; they can be dragged.
+  - **Three ways to part them:** a printed line to saw along, with room for the saw; V-cuts, only straight across the whole panel; or tabs with small holes, to break.
+  - **What it costs at the fab:** JLCPCB charges extra for different designs that come apart, and counts boards in one outline with only printed lines as one design (its help page, 2026-12-19). It doesn't publish
+    the amount, so Mercator shows the number of designs and not a price.
+  - **Only boards that can be made together:** the same number of layers, thickness, copper, finish and colours. Mercator names the one that doesn't fit.
+  - **The panel follows its boards.** It is made from them each time its files are made, and holds only their places.
 - **D35 — A cable drawing** from a connection: both plugs, pin 1, the length, the wires.
 
 **Ideas left for later**, best first: a front panel made as a board; vents, text and light guides in the case; a system
@@ -451,7 +457,7 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
   - A: later; copying the design does it meanwhile, without the sync. **Recommended**.
   - B: now. The same part then stands on more than one board, which every check and parts list must understand.
 - **Q7 — One pull request, or one per milestone?** **Recommended:** one per milestone, as for the PCB stages (PCB D23). Each is useful by itself.
-- **Q8 — Panels with different boards?** PCB §6 left panels to the fabs. They do that for copies of one board, but a mix of boards is yours to make.
+- **Q8 — Panels with different boards?** **Answered: yes, as the last milestone** (D34). PCB §6 left panels to the fabs. They do that for copies of one board, but a mix of boards is yours to make.
   **Recommended:** yes, as the last milestone.
 
 ## 6. Spikes
@@ -564,6 +570,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Sharing (#849) comes after several boards,** as its own pull request: "B - but sharing may not be in the near future". Claude proposed to build only the
     storage before that; the owner chose all of D40 now: "we'll do everything now anyway".
   - **The case:** made by Mercator and, after that, a bought one from a STEP file (D47).
+  - **Several boards on one panel:** yes, in the last milestone, also to saw apart by hand (D34).
   - **Two notes of the owner:** a net lights up as a whole when pointed at (D45), and unrouted lines lead to the header (D46).
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
