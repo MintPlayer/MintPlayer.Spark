@@ -60,7 +60,7 @@ export class Enclosure3dPanelComponent {
   protected readonly boards = computed(() => (this.unit()?.boards ?? []).map((board) => ({ ...board, label: this.labelOf(board) })));
   protected readonly problems = computed(() => {
     const nameOf = boardNames(this.boards());
-    const said = new Map((this.enclosure()?.problems ?? []).map((problem) => [problemKey(problem), problemText((key) => this.language.t(key), this.language.language(), problem, nameOf)]));
+    const said = new Map((this.unit()?.problems ?? []).map((problem) => [problemKey(problem), problemText((key) => this.language.t(key), this.language.language(), problem, nameOf)]));
     return [...said].map(([key, text]) => ({ key, text }));
   });
   protected readonly size = computed(() => {

@@ -413,6 +413,21 @@
       "fr": "Sommet",
       "nl": "Hoekpunt"
     },
+    "assemblyCase": {
+      "en": "Case",
+      "fr": "Boîtier",
+      "nl": "Behuizing"
+    },
+    "assemblyEmpty": {
+      "en": "No board stands here yet.",
+      "fr": "Aucune carte ne s’y trouve encore.",
+      "nl": "Hier staat nog geen print."
+    },
+    "assemblyPhysical": {
+      "en": "Physical conflicts",
+      "fr": "Conflits physiques",
+      "nl": "Fysieke conflicten"
+    },
     "attributeApply": {
       "en": "OK",
       "fr": "OK",
@@ -14515,11 +14530,6 @@
       "fr": "Sur la carte, vu du dessus",
       "nl": "Op de printplaat, van boven gezien"
     },
-    "pcbChecksAgain": {
-      "en": "Check again",
-      "fr": "Vérifier à nouveau",
-      "nl": "Opnieuw controleren"
-    },
     "pcbChecksChecking": {
       "en": "Checking…",
       "fr": "Vérification…",
@@ -14589,16 +14599,6 @@
       "en": "Reason",
       "fr": "Raison",
       "nl": "Reden"
-    },
-    "pcbChecksRun": {
-      "en": "Check",
-      "fr": "Vérifier",
-      "nl": "Controleren"
-    },
-    "pcbChecksRunTitle": {
-      "en": "Run the electrical rules check over every sheet",
-      "fr": "Lancer la vérification des règles électriques sur toutes les feuilles",
-      "nl": "De controle van de elektrische regels over alle bladen uitvoeren"
     },
     "pcbChecksShowExcluded": {
       "en": "Show excluded",
@@ -18366,14 +18366,14 @@
       "nl": "Nog niet gecontroleerd"
     },
     "pcbTodoCheckButton": {
-      "en": "Check",
-      "fr": "Vérifier",
-      "nl": "Controleren"
+      "en": "Show",
+      "fr": "Afficher",
+      "nl": "Tonen"
     },
     "pcbTodoCheckButtonTitle": {
-      "en": "Check the board against its rules",
-      "fr": "Vérifier la carte selon ses règles",
-      "nl": "De print met zijn regels vergelijken"
+      "en": "Show what the checks found",
+      "fr": "Afficher ce que les vérifications ont trouvé",
+      "nl": "Tonen wat de controles gevonden hebben"
     },
     "pcbTodoCheckDone": {
       "en": "Checked: nothing wrong",
@@ -27311,6 +27311,11 @@
       "en": "Annotate",
       "fr": "Annoter",
       "nl": "Annoteren"
+    },
+    "windowAssembly": {
+      "en": "Assembly",
+      "fr": "Assemblage",
+      "nl": "Samenstelling"
     },
     "windowBoard": {
       "en": "Board",

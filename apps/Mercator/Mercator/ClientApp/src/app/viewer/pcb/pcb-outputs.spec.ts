@@ -92,7 +92,7 @@ function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly Output
         if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: factsOf(board!) };
         asked.push({ ...query, board });
         if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: found };
-        if (query.kind === 'pcbErc') return { kind: 'pcbErc', markers };
+        if (query.kind === 'pcbErc') return { kind: 'pcbErc', markers, drc: [] };
         if (query.kind === 'pcbCable') return { kind: 'pcbCable', parts: [new Uint8Array([1])] };
         if (query.kind === 'pcbTotalBom') return { kind: 'pcbTotalBom', file: { name: 'Amp-BOM.csv', text: '' } };
         return { kind: 'pcbFab', files: [{ name: 'Amp-F_Cu.gbr', text: 'G04*' }, { name: 'Amp-PTH.drl', text: 'M48' }] };

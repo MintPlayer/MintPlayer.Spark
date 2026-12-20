@@ -75,7 +75,7 @@ import { currentBlocks } from '../styles/block-records';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { appIdAdd, placeBlock } from '../styles/styles-apply';
 import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
-import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue, LinkFacts } from '../annotate/annotation.protocol';
+import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue, LinkFacts, PcbBoardChecked } from '../annotate/annotation.protocol';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { pcbCheck, pcbDangling } from './pcb-check';
@@ -174,11 +174,15 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       // §5.6 B7: one check, ERC and DRC together, over every board; a board with nothing on it has no DRC markers.
       const document = host.view.builder.entities([]).document;
       // #896: a footprint drawing runs the footprint-level checks instead.
-      if (document.header.pcb?.kind === 'Footprint') return { kind: 'pcbErc', markers: await pcbFootprintCheck(host, document) };
+      if (document.header.pcb?.kind === 'Footprint') return { kind: 'pcbErc', markers: await pcbFootprintCheck(host, document), drc: [] };
       const design = isPcbDesign(document) ? document.header.pcb : null;
       const markers = await pcbCheck(host);
-      for (const board of design?.boards ?? []) markers.push(...(await pcbDrc(host, document, design!, board)));
-      return { kind: 'pcbErc', markers };
+      const drc: PcbBoardChecked[] = [];
+      for (const board of design?.boards ?? []) {
+        const asked = query.boards === undefined || query.boards.includes(board.id);
+        drc.push({ board: board.id, markers: asked ? await pcbDrc(host, document, design!, board) : null });
+      }
+      return { kind: 'pcbErc', markers, drc };
     }
     if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
     if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };

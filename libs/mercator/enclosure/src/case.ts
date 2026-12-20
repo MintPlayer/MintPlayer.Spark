@@ -34,6 +34,12 @@ export type CaseProblemKind =
   | 'touches-board'
   | 'touches-post';
 
+/**
+ * Whether a problem is an error or a warning (docs/mercator_multi_board_PRD.md D50): what can't be made or put together is an error; a case without the
+ * shape it should take, which is a box meanwhile, and a connector that stays behind its opening are warnings.
+ */
+export const problemSeverity = (kind: CaseProblemKind): 'error' | 'warning' => (kind === 'shape' || kind === 'reach' ? 'warning' : 'error');
+
 export interface CaseProblem {
   readonly kind: CaseProblemKind;
   readonly board?: BoardName;

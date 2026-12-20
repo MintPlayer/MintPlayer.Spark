@@ -9,7 +9,7 @@ import type { AssembledBoard, AssembledCase, AssembledUnit, Assembly } from './a
 const turned = mat4Multiply(mat4Translate(10, 20, 30), mat4RotateX(Math.PI));
 const boardOf = (designKey: string, board: number, matrix = turned): AssembledBoard => ({ designKey, board, matrix: [...matrix] }) as unknown as AssembledBoard;
 const enclosureOf = (over: Partial<AssembledCase> = {}): AssembledCase => ({ case: box([0, 0, 0], [100, 60, 25]), lid: box([0, 0, 25], [100, 60, 27]), ...over }) as unknown as AssembledCase;
-const assemblyOf = (...units: Partial<AssembledUnit>[]): Assembly => ({ units: units.map((unit) => ({ key: 'u', name: 'U', box: [0, 0, 1, 1], enclosure: null, boards: [], ...unit })), cables: [], looks: new Map() });
+const assemblyOf = (...units: Partial<AssembledUnit>[]): Assembly => ({ units: units.map((unit) => ({ key: 'u', name: 'U', box: [0, 0, 1, 1], enclosure: null, boards: [], problems: [], ...unit })), cables: [], looks: new Map() });
 
 describe('caseRound', () => {
   it('has the case and its lid where they are for the board', () => {

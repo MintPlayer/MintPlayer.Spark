@@ -43,7 +43,8 @@ export function wishOf({ members, links }: ProjectOverview, chosen: ReadonlyMap<
       return shown === undefined ? [] : [[key, shown]];
     }),
   );
-  return { enclosures: enclosures.map(named), designs: designs.map(named), others: designs.map(({ key }) => key), implementations, lit: {}, open: null };
+  // D50: the project's Assembly tree lists what each design's checks find, so the assembly worker checks every design.
+  return { enclosures: enclosures.map(named), designs: designs.map(named), others: designs.map(({ key }) => key), implementations, lit: {}, open: null, checks: designs.map(({ key }) => key) };
 }
 
 /** How far each thing stands from where its own drawing has it: where the user left it, or in the row, beside what a cable joins it to. */

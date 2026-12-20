@@ -281,7 +281,8 @@ export class PcbOutputs {
       const boards = this.chosen();
       const panel = this.fabBoard() === 'panel';
       const ids = new Set(boards.map(({ id }) => id));
-      const { markers } = await this.host.annotation.ask({ kind: 'pcbErc' });
+      const { markers: own, drc } = await this.host.annotation.ask({ kind: 'pcbErc' });
+      const markers = [...own, ...drc.flatMap((board) => board.markers ?? [])];
       // What is wrong on a board that isn't made doesn't count.
       const open = markers.filter((marker) => marker.excluded === null && (marker.board === null || ids.has(marker.board)));
       const checks = { errors: open.filter((marker) => marker.severity === 'error').length, warnings: open.filter((marker) => marker.severity === 'warning').length };

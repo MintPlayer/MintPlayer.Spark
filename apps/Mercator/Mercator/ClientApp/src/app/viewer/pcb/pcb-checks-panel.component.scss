@@ -1,5 +1,5 @@
 /*
- * The Checks window's list takes what its window leaves and scrolls inside, so "Check again" stays in view; as the typed numbers' window
+ * The Checks window's list takes what its window leaves and scrolls inside, so the counts stay in view; as the typed numbers' window
  * does (typed-numbers-panel.component.scss).
  */
 :host {
@@ -41,6 +41,10 @@
 .none {
   margin: 0;
   padding: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.checking {
   color: var(--bs-secondary-color);
 }
 
