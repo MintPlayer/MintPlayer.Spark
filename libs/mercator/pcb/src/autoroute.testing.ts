@@ -1,4 +1,4 @@
-import { Board, BoardNet, BoardPad, BoardTrack, BoardVia, BoardOutline, DrcRules, drc, type DrcMarker } from './generated/drc';
+import { Board, BoardNet, BoardPad, BoardTrack, BoardVia, BoardOutline, DrcNetClass, DrcRules, drc, type DrcMarker } from './generated/drc';
 import { AutoConnection, AutoInput, AutoPad, AutoPolygon, Autorouter, type AutoResult } from './generated/autoroute';
 
 // Helpers for the autorouter's tests and benchmark (docs/mercator_pcb_PRD.md §5.9 A2, S9): small boards by hand, the S9 board of 40
@@ -91,13 +91,14 @@ export function toBoard(input: AutoInput, result: AutoResult): Board {
   return b;
 }
 
-/** The design rule check with the input's own rules. */
+/** The design rule check with the input's own rules, each net's included. */
 export function drcOf(input: AutoInput, result: AutoResult): DrcMarker[] {
   const rules = new DrcRules();
   rules.minClearance = input.defaultClearance;
   rules.minTrackWidth = input.defaultWidth;
   rules.copperToEdge = input.edgeClearance;
   rules.minHoleToHole = input.holeToHole;
+  for (const { net, clearance, width } of input.rules) rules.netClasses.push(Object.assign(new DrcNetClass(), { id: net, clearance, trackWidth: width, nets: [net] }));
   return drc(toBoard(input, result), rules);
 }
 

@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AutoInput, AutoKeepout, AutoNetRule, Autorouter } from './generated/autoroute';
 import { circlePad, drcOf, generateBoard, pair, polygon, rectangle, rectPad, routingErrors, runAll } from './autoroute.testing';
-import { benchAutoroute } from './autoroute-bench';
+import { benchAutoroute, benchBoards } from './autoroute-bench';
 
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 
@@ -203,11 +203,13 @@ describe('autorouter', () => {
     expectClean(i, result);
   });
 
-  it.runIf(process.env['MERCATOR_BENCH'] === '1')('S9: 40 parts, 2 layers', () => {
+  // MERCATOR_BENCH_BOARDS picks some ("s9-4,dense"), MERCATOR_BENCH_SECONDS how long each takes at most.
+  it.runIf(process.env['MERCATOR_BENCH'] === '1')('the bench', () => {
     const out = process.env['MERCATOR_BENCH_OUT'];
-    const rows = [1, 2, 3].map(seed => ({ seed, ...benchAutoroute(40, 110, 130, seed) }));
-    console.log(JSON.stringify(rows));
+    const boards = process.env['MERCATOR_BENCH_BOARDS']?.split(',') ?? Object.keys(benchBoards);
+    const rows = boards.map((board) => benchAutoroute(board, Number(process.env['MERCATOR_BENCH_SECONDS'] ?? 60)));
+    console.table(rows);
     if (out) writeFileSync(out, JSON.stringify(rows, null, 2));
-    for (const row of rows) expect(row.drcErrors).toBe(0);
-  }, 600000);
+    for (const { board, errors, open, links } of rows) expect({ board, errors, links }).toEqual({ board, errors: 0, links: open });
+  }, 3_600_000);
 });
