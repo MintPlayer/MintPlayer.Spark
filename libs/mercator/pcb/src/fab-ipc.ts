@@ -99,7 +99,7 @@ export function fabIpc356(board: FabBoard, stem: string, software: string, versi
 
 /** Gerber X3's component layer of a side: the file's text, or null when no populated part is on that side. */
 export function fabComponentLayer(board: FabBoard, side: number, make: () => GerberWriter): string | null {
-  const parts = board.parts.filter((p) => p.side === side && !p.dnp);
+  const parts = board.parts.filter((p) => p.side === side && !p.dnp && p.bare !== true);
   if (parts.length === 0) return null;
   const g = make();
   for (const part of parts) {
@@ -214,7 +214,7 @@ export function fabIpc2581(board: FabBoard, stem: string, software: string, vers
     }
     group.item.designators.push(part.designator);
     group.item.bottom.push(part.side === 1);
-    group.item.populate.push(!part.dnp);
+    group.item.populate.push(!part.dnp && part.bare !== true);
     const pins = pinsOf(board, part);
     const mount = mountOf(part, pins);
     w.component(part.designator, part.footprint, part.side === 1, part.x, part.y, part.rotation, id, mount === 'TH' ? 'THMT' : mount === 'SMD' ? 'SMT' : 'OTHER');

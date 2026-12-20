@@ -10,6 +10,7 @@ import { readBoard, type BoardModel } from './pcb-board-items';
 import { openSymbols } from './pcb-board-symbols';
 import { layoutFacts } from './pcb-boards-modify';
 import { blockFacts, partsOf } from './pcb-send';
+import { panelFacts } from './pcb-panel';
 import { splitFacts } from './pcb-split';
 import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
 import { CONNECTOR_SOURCE, connectorParts } from './pcb-wiring';
@@ -50,6 +51,8 @@ export async function pcbAdvancedAnswer(host: StylesHost, board: PcbBoard | null
       return board === null ? null : blockFacts(host, document, design, board, ask);
     case 'split':
       return board === null ? null : splitFacts(host, document, design, board, ask);
+    case 'panel':
+      return board === null ? null : panelFacts(host, document, design, board, ask);
     case 'layout':
       return board === null ? null : layoutFacts(host, document, design, board, ask.from);
     case 'pick':

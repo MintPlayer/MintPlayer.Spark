@@ -170,9 +170,13 @@ async function finish(host: StylesHost, request: ModifyRequest, command: Command
 /** How far apart two references are set, in millimetres. */
 const REFERENCE_GAP = 10;
 
+/** More copies of one board than this are the user's to place. */
+const MOST_COPIES = 20;
+
 /**
  * XREF (J5): a block per board of a design, or one of a drawing, each with its insert in the space the command ran in: at the drawing's
- * origin, or beside the references that are there (multi-board PRD D21). One step.
+ * origin, or beside the references that are there (multi-board PRD D21). A board that is made several times for the design has as many inserts (D33).
+ * One step.
  */
 async function attach(host: StylesHost, request: ModifyRequest, op: Extract<LinkChange['op'], { op: 'attach' }>, started: number): Promise<void> {
   const { view } = host;
@@ -221,12 +225,15 @@ async function attach(host: StylesHost, request: ModifyRequest, op: Extract<Link
     const block = documentOf(view).blockRecords.get(blockName);
     if (block === null) throw new Error(`The reference ${blockName} is missing.`);
     const own = boxOf(buildInsert(block, insertSpec([0, 0]), stylesOf(view)));
-    const at = own === null ? ([0, 0] as const) : besideOthers(own, boxes, gap);
-    if (own !== null) boxes.push([own[0] + at[0], own[1] + at[1], own[2] + at[0], own[3] + at[1]]);
-    const insert = buildInsert(block, insertSpec(at), stylesOf(view));
-    addEntitiesCommand(name, [insert], owner, currentLayer(documentOf(view)), view.seed);
-    const added = newEntitiesCommand(name, [insert]);
-    host.placeNew(request.owner, documentOf(view), [insert], added.operations);
+    const count = op.preset === BOARD_PRESET && source.header.pcb !== null ? (linkedBoard(source.header.pcb, board?.id ?? 0)?.count ?? 1) : 1;
+    const inserts = Array.from({ length: own === null ? 1 : Math.min(count, MOST_COPIES) }, () => {
+      const at = own === null ? ([0, 0] as const) : besideOthers(own, boxes, gap);
+      if (own !== null) boxes.push([own[0] + at[0], own[1] + at[1], own[2] + at[0], own[3] + at[1]]);
+      return buildInsert(block, insertSpec(at), stylesOf(view));
+    });
+    addEntitiesCommand(name, inserts, owner, currentLayer(documentOf(view)), view.seed);
+    const added = newEntitiesCommand(name, inserts);
+    host.placeNew(request.owner, documentOf(view), inserts, added.operations);
     command = joined(command, added);
     shapes += copy.entities.length;
   }

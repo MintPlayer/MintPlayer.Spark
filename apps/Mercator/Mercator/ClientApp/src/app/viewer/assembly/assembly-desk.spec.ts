@@ -15,9 +15,12 @@ import type { Assembly, AssemblyAsk } from './assembly.protocol';
 
 const ask = (over: Partial<AssemblyAsk> = {}): AssemblyAsk => ({ enclosures: ['box'], designs: ['design'], others: ['design'], implementations: {}, lit: {}, have: [], ...over });
 
-async function boxed() {
+/** `count`: how many of the board the design has. */
+async function boxed(count = 1) {
   const desk = new AssemblyDesk();
-  const source = toRecords(design(2, 10));
+  const made = design(2, 10);
+  made.header.pcb!.boards[0].count = count;
+  const source = toRecords(made);
   const drawing = enclosure();
   await drawing.link({ op: 'attach', source: { id: DESIGN, name: 'Design', modified: '2026-12-18T10:00:00.000Z' }, layers: [], preset: BOARD_PRESET, boards: [], records: source });
   desk.take({ key: 'design', id: DESIGN, name: 'Design', version: '1', records: source });
@@ -85,6 +88,13 @@ describe('an enclosure with a board in it', () => {
     const second = Object.assign(new CaseBoard(), { design: DESIGN, board: boards[1].board, copy: boards[1].copy, height: 12 });
     await caseModify(host, 'case', Object.assign(new EnclosureCase(), { boards: [second] }));
     expect((await assemble()).units[0].boards.map(({ height }) => height)).toEqual([2, 12]);
+  });
+
+  // D33: four equal sensor boards.
+  it('holds as many of a board as the design has, beside each other', async () => {
+    const [{ boards }] = (await (await boxed(3)).assemble()).units;
+    expect(boards.map(({ matrix }) => matrix[12])).toEqual([0, 50, 100]);
+    expect(new Set(boards.map(({ copy }) => copy)).size).toBe(3);
   });
 
   it('gives only the looks the page has not, and the copper of a net that is lit', async () => {
@@ -178,6 +188,18 @@ describe('two boards of a design', () => {
     expect(width).toBeGreaterThan(2.54);
     expect(ends.map(({ unit, board }) => [unit, board])).toEqual(ids.map((id) => [`chain/${id}`, `drawings/chain/${id}`]));
     for (const { at, up } of ends) expect([at.every(Number.isFinite), [...up]]).toEqual([true, [0, 0, 1]]);
+  });
+
+  it('that a flat cable joins: it leaves each connector along its board, at the side without pads', async () => {
+    const { assembly } = await divided(PcbConnectionKind.Flat);
+    const [{ ends, thickness, width }] = assembly.cables;
+    expect(thickness).toBeLessThan(0.5);
+    expect(width).toBeLessThan(10);
+    expect(ends).toHaveLength(2);
+    for (const { up, along } of ends) {
+      expect(up[2]).toBeCloseTo(0, 9);
+      expect(Math.abs(up[0] * along[0] + up[1] * along[1])).toBeCloseTo(0, 9);
+    }
   });
 
   it('make a scene that is shown, hidden, moved and taken apart without being made again', async () => {

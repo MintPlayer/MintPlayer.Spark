@@ -21,8 +21,11 @@ import {
   PcbLayer,
   PcbLayerRole,
   PcbLengthGroup,
+  PcbPanel,
+  PcbPanelBoard,
   PcbParameter,
   PcbPart,
+  PcbParting,
   PcbPartInfo,
   PcbPinSwap,
   PcbRules,
@@ -101,6 +104,14 @@ function design(): { document: CadDocument; handles: number[] } {
   const pcb = Object.assign(new PcbDesign(), { kind: 'Design', activeVariant: 'Lite' });
   addFirstBoard(pcb);
   const [board] = pcb.boards;
+  board.count = 4;
+  pcb.implementations[0].panel = Object.assign(new PcbPanel(), {
+    width: 160,
+    height: 100,
+    parting: PcbParting.Tabs,
+    rail: 5,
+    boards: [Object.assign(new PcbPanelBoard(), { board: board.id, x: 7, y: 8.5, turns: 1 })],
+  });
   board.stackup = Object.assign(new PcbStackup(), {
     layers: [
       Object.assign(new PcbStackLayer(), { kind: PcbStackKind.Copper, name: 'F.Cu', thickness: 0.035, copper: 0 }),
@@ -219,6 +230,9 @@ describe('a DXF', () => {
       const [board] = pcb.boards;
       expect(board).toBeInstanceOf(PcbBoard);
       expect(pcb.implementations[0]).toBeInstanceOf(PcbImplementation);
+      expect(pcb.implementations[0].panel).toBeInstanceOf(PcbPanel);
+      expect(pcb.implementations[0].panel!.boards[0]).toBeInstanceOf(PcbPanelBoard);
+      expect([board.count, pcb.implementations[0].panel]).toEqual([4, document.header.pcb!.implementations[0].panel]);
       expect(board.stackup).toBeInstanceOf(PcbStackup);
       expect(board.stackup!.layers[1]).toBeInstanceOf(PcbStackLayer);
       expect(pcb.diffPairs[0]).toBeInstanceOf(PcbDiffPair);

@@ -2025,6 +2025,7 @@ PcbBoard
   links = []
   exclusions = []
   color = ""
+  count = 1
 PcbBoardSignal
   ax = 0
   ay = 0
@@ -2101,6 +2102,7 @@ PcbConnection
   y = 0
   rotation = 0
   length = 0
+  oppositeSides = false
   own = false
 PcbContact
   number = 0
@@ -2150,6 +2152,7 @@ PcbImplementation
   footprints = []
   connections = []
   stacks = []
+  panel = null
 PcbJunction
   handle = 0
   owner = null
@@ -2307,6 +2310,18 @@ PcbPadLayerShape
 PcbPadNet
   pad = ""
   net = 0
+PcbPanel
+  width = 0
+  height = 0
+  parting = 0
+  gap = 2
+  rail = 0
+  boards = []
+PcbPanelBoard
+  board = 0
+  x = 0
+  y = 0
+  turns = 0
 PcbParameter
   name = ""
   value = ""

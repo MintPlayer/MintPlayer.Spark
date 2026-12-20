@@ -14,11 +14,14 @@
             }
           </bs-alert>
         }
+        @for (line of notes(); track line.text) {
+          <bs-alert [color]="line.stops ? 'danger' : 'warning'" [attr.data-pcb-fab-note]="line.text">{{ line.text | t }} {{ line.about }}</bs-alert>
+        }
         @if (f.unplated > 0) {
           <bs-alert color="info" data-pcb-fab-unplated>{{ 'app.pcbFabUnplated' | t }} {{ f.unplated }}</bs-alert>
         }
         <bs-grid stopFullWidthAt="never">
-          @if (boards().length > 1) {
+          @if (boards().length > 1 || panelled()) {
             <div bsRow class="field">
               <label [xxs]="12" [sm]="5" for="pcb-fab-board">{{ 'app.pcbFabBoard' | t }}</label>
               <div [xxs]="12" [sm]="7">
@@ -26,7 +29,12 @@
                   @for (option of boards(); track option.id) {
                     <option [ngValue]="option.id">{{ option.name }}</option>
                   }
-                  <option value="">{{ 'app.pcbFabAllBoards' | t }}</option>
+                  @if (panelled()) {
+                    <option ngValue="panel">{{ 'app.pcbFabPanel' | t }}</option>
+                  }
+                  @if (boards().length > 1) {
+                    <option value="">{{ 'app.pcbFabAllBoards' | t }}</option>
+                  }
                 </bs-select>
               </div>
             </div>

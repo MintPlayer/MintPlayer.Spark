@@ -24,6 +24,7 @@ import { movePartsCommand } from './pcb-move';
 import { placeAllCommand } from './pcb-arrange';
 import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
 import { suggestSplitRun } from './pcb-split';
+import { panelRun } from './pcb-panel';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { trackSizeCommand, viaSizeCommand } from './pcb-size-tools';
@@ -231,6 +232,7 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbFootprint', group: 'draw', aliases: ['CHOOSEFOOTPRINT'], run: footprintRun },
   { id: 'pcbNewImplementation', group: 'draw', aliases: ['IMPLEMENTATION'], run: boardFormCommand({ form: 'newImplementation' }) },
   { id: 'pcbSplit', group: 'draw', aliases: ['SUGGESTSPLIT'], run: suggestSplitRun },
+  { id: 'pcbPanel', group: 'draw', aliases: ['PCBPANEL'], run: panelRun },
   boardCommand('pcbTakeLayout', 'TAKELAYOUT', takeLayoutRun),
 ];
 

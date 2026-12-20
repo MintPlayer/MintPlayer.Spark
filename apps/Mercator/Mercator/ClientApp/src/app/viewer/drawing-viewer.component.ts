@@ -156,6 +156,7 @@ import {
   PCB_SEND_DIALOG,
   PCB_BOARD_DIALOG,
   PCB_SPLIT_DIALOG,
+  PCB_PANEL_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   PCB_FOOTPRINT_DIALOG,
   boardFormCommand,
@@ -337,6 +338,7 @@ import { PcbBoardFormDialogComponent } from './pcb/pcb-board-form-dialog.compone
 import { designMenu, PcbBoardsPage, type PartOnSheet } from './pcb/pcb-boards-page';
 import { PcbFootprintDialogComponent } from './pcb/pcb-footprint-dialog.component';
 import { PcbSendDialogComponent } from './pcb/pcb-send-dialog.component';
+import { PcbPanelDialogComponent } from './pcb/pcb-panel-dialog.component';
 import { PcbSplitDialogComponent } from './pcb/pcb-split-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb/pcb-take-layout-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
@@ -816,6 +818,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBoardFormDialogComponent,
     PcbFootprintDialogComponent,
     PcbSendDialogComponent,
+    PcbPanelDialogComponent,
     PcbSplitDialogComponent,
     PcbTakeLayoutDialogComponent,
     PcbFabDialogComponent,
@@ -1318,6 +1321,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly pcbSendDialog = PCB_SEND_DIALOG;
   protected readonly pcbBoardDialog = PCB_BOARD_DIALOG;
   protected readonly pcbSplitDialog = PCB_SPLIT_DIALOG;
+  protected readonly pcbPanelDialog = PCB_PANEL_DIALOG;
   protected readonly pcbTakeLayoutDialog = PCB_TAKE_LAYOUT_DIALOG;
   protected readonly pcbFootprintDialog = PCB_FOOTPRINT_DIALOG;
   protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
@@ -1737,6 +1741,10 @@ export class DrawingViewerComponent implements PartsHost {
     drawingName: () => this.name(),
     boards: () => this.boards.beside().map((board) => ({ id: board.id, name: this.boards.nameOf(board) })),
     board: () => this.boards.active()?.id,
+    panel: () => this.pcbBoards.storedPanel(),
+    connections: () => this.pcbBoard()?.wiring.connections ?? [],
+    text: (key) => this.lang.t(key),
+    language: () => this.lang.language(),
     download: (file, name) => downloadFile(file, name),
   });
   /** A design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the Board window's rows, the colours on the sheets, the forms. */

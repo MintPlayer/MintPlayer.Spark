@@ -16,7 +16,7 @@ import { PcbTakeLayoutDialogComponent } from './pcb-take-layout-dialog.component
 // The forms of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44).
 
 const board = (id: number, name: string, over: Partial<BoardRow> = {}): BoardRow => ({
-  id, name, owner: `${id}`, implementation: 1, color: '#1f77b4', copper: 2, copperBottom: false, parts: 4, waiting: 0, frozen: false, pending: 0, active: false, ...over,
+  id, name, owner: `${id}`, implementation: 1, color: '#1f77b4', copper: 2, copperBottom: false, count: 1, parts: 4, waiting: 0, frozen: false, pending: 0, active: false, ...over,
 });
 const BOARDS = [board(2, 'Main', { active: true, copper: 4 }), board(5, 'Display')];
 const named = (...parts: number[]) => parts.map((part) => ({ part, designator: `R${part}` }));
@@ -133,6 +133,25 @@ describe("FAB's form", () => {
       await settle();
     }
     expect(find('fab-needs-kicad')).toBeNull();
+  });
+
+  // docs/mercator_multi_board_PRD.md D34.
+  it('has the panel to choose, and makes no files while a board on it would be spoilt', async () => {
+    await opened(PcbFabDialogComponent, { facts, boards: [{ id: 2, name: 'Main' }], board: 2 });
+    expect(find('fab-board')).toBeNull();
+    fixture.componentRef.setInput('panelled', true);
+    await settle();
+    expect(optionsOf('fab-board')).toEqual(['Main', 'app.pcbFabPanel']);
+    const chosen: unknown[] = [];
+    (fixture.componentInstance as PcbFabDialogComponent).boardChange.subscribe((target) => chosen.push(target));
+    await choose('fab-board', 'app.pcbFabPanel');
+    expect(chosen).toEqual(['panel']);
+    const note = (stops: boolean) => ({ text: 'app.pcbPanelOverlap', about: 'Main', stops });
+    for (const stops of [false, true]) {
+      fixture.componentRef.setInput('notes', [note(stops)]);
+      await settle();
+      expect([find('fab-note')!.textContent!.trim(), find<HTMLButtonElement>('fab-make')!.disabled]).toEqual(['app.pcbPanelOverlap Main', stops]);
+    }
   });
 });
 
@@ -349,6 +368,17 @@ describe('the form of a board or an implementation', () => {
     await type('board-form-name', 'Front');
     await press('board-form-apply');
     expect(answers).toEqual([[], [{ do: 'rename', board: 5, name: 'Front' }]]);
+  });
+
+  it('says how many of a board are made, one at least', async () => {
+    const answers = await form({ form: 'board', board: 5 });
+    await type('board-form-count', '4');
+    await press('board-form-apply');
+    for (const wrong of ['0', '1.5', '']) {
+      await type('board-form-count', wrong);
+      expect([wrong, find<HTMLButtonElement>('board-form-apply')!.disabled]).toEqual([wrong, true]);
+    }
+    expect(answers).toEqual([[{ do: 'count', board: 5, count: 4 }]]);
   });
 
   it('copies an implementation, or starts one with an empty board', async () => {

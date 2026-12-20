@@ -62,6 +62,8 @@ export class PcbBoardFormDialogComponent {
   /** The implementation a new one is a copy of; null for an empty one. */
   protected readonly copyOf = signal<number | null>(null);
   protected readonly color = signal('#000000');
+  /** How many of the board are made (D33). */
+  protected readonly count = signal(1);
 
   /** The board the form is about, when it is about one that is there. */
   private readonly board = computed(() => {
@@ -79,6 +81,7 @@ export class PcbBoardFormDialogComponent {
       const active = this.boards().find((board) => board.active);
       this.name.set(this.board()?.name ?? this.implementation()?.name ?? '');
       this.color.set(this.board()?.color ?? '#000000');
+      this.count.set(this.board()?.count ?? 1);
       this.copper.set(active?.copper ?? 2);
       this.copperBottom.set(active?.copper !== 1 || active.copperBottom);
       this.like.set(active?.id ?? null);
@@ -91,7 +94,7 @@ export class PcbBoardFormDialogComponent {
     const name = this.name().trim().toUpperCase();
     const form = this.about()?.form;
     const others = form === 'newBoard' || form === 'board' ? this.boards().filter((board) => board !== this.board()) : this.implementations().filter((one) => one !== this.implementation());
-    return name !== '' && !others.some((other) => other.name.toUpperCase() === name);
+    return name !== '' && Number.isInteger(this.count()) && this.count() >= 1 && !others.some((other) => other.name.toUpperCase() === name);
   });
 
   protected apply(): void {
@@ -108,6 +111,7 @@ export class PcbBoardFormDialogComponent {
     else {
       if (name !== this.board()?.name) changes.push({ do: 'rename', board: about.board, name });
       if (this.color().toLowerCase() !== this.board()?.color.toLowerCase()) changes.push({ do: 'color', board: about.board, color: this.color() });
+      if (this.count() !== this.board()?.count) changes.push({ do: 'count', board: about.board, count: this.count() });
     }
     this.submitted.emit(changes);
   }

@@ -1,20 +1,24 @@
 import { computed, signal } from '@angular/core';
-import type { BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { BottomParts, FabFile, FabHouse, Panel } from '@mintplayer/mercator-pcb';
 import type { Modification } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
-import type { PcbBoardFormat, PcbBomPart, PcbFabFacts } from '../annotate/annotation.protocol';
+import type { PcbBoardFormat, PcbBomPart, PcbConnectionRow, PcbFabFacts, PcbPanelFacts } from '../annotate/annotation.protocol';
 import { zipOf } from '../images/image-export-delivery';
+import { cableList, cableSheet, type CableWords } from './cables';
+import { connectionTitle } from './connections';
+import { panelNotes, type PanelNote } from './panel-notes';
 
 // The board's outputs (docs/mercator_pcb_PRD.md §5.7 F4-F6): FAB makes the fab's files into one zip, BOM edits the parts' parameters a
 // group at a time, BOARDEXPORT writes the board as a drawing. The worker reads the board and writes the files; nothing goes to a server.
-
-/** The fabs FAB names its files for (F2), in the form's order. */
 
 /** A board whose files can be made, by the name the page gives it. */
 export interface OutputBoard {
   readonly id: number;
   readonly name: string;
 }
+
+/** What the files are made for: a board, the panel of the implementation in view (multi-board PRD D34), or null for every board, each in a folder of its own (D32). */
+export type OutputTarget = number | 'panel' | null;
 
 /** What FAB's form submits. */
 export interface FabChoice {
@@ -76,6 +80,12 @@ export interface OutputsHost {
   /** The boards of the implementation in view (multi-board PRD D32), and which of them the page is about. */
   boards(): readonly OutputBoard[];
   board(): number | undefined;
+  /** The boards of that implementation that are ordered as one (D34); null when there are none. */
+  panel(): Panel | null;
+  /** What joins the boards of that implementation (D9). */
+  connections(): readonly PcbConnectionRow[];
+  text(key: string): string;
+  language(): string;
   /** A file the browser downloads. */
   download(file: Blob, name: string): void;
 }
@@ -146,8 +156,17 @@ export class PcbOutputs {
   readonly fabOpen = signal(false);
   /** The boards the form can make files for; a choice between them only when there are several. */
   readonly fabBoards = signal<readonly OutputBoard[]>([]);
-  /** The board its files are made for; null for every board, each in a folder of its own (D32). */
-  readonly fabBoard = signal<number | null>(null);
+  readonly fabBoard = signal<OutputTarget>(null);
+  /** The panel as it would be made now; null without one, and until that is known. */
+  private readonly panelFacts = signal<PcbPanelFacts | null>(null);
+  readonly fabPanelled = computed(() => this.host.panel() !== null);
+  /** What is wrong with the panel, while the files are for it. */
+  readonly fabNotes = computed<readonly PanelNote[]>(() => {
+    const facts = this.panelFacts();
+    if (facts === null || this.fabBoard() !== 'panel') return [];
+    const names = new Map(this.fabBoards().map(({ id, name }) => [id, name]));
+    return panelNotes(facts, (board) => names.get(board) ?? '', (key) => this.host.text(key));
+  });
   private readonly boardFacts = signal<ReadonlyMap<number, PcbFabFacts> | null>(null);
   readonly fabFacts = computed<PcbFabFacts | null>(() => {
     const facts = this.boardFacts();
@@ -168,7 +187,8 @@ export class PcbOutputs {
   /** The boards the files are made for. */
   private chosen(): readonly OutputBoard[] {
     const board = this.fabBoard();
-    return board === null ? this.fabBoards() : this.fabBoards().filter(({ id }) => id === board);
+    const on = board === 'panel' ? new Set(this.host.panel()?.places.map((place) => place.board)) : null;
+    return board === null ? this.fabBoards() : this.fabBoards().filter(({ id }) => (on === null ? id === board : on.has(id)));
   }
 
   /** Whether the boards' names are needed to tell their files apart. */
@@ -179,14 +199,26 @@ export class PcbOutputs {
   async openFab(): Promise<void> {
     this.fabChecks.set(null);
     this.fabOpen.set(true);
-    await this.readFacts(this.host.boards());
+    this.panelFacts.set(null);
+    const panel = this.host.panel();
+    // Who made a panel orders that.
+    await this.readFacts(this.host.boards(), panel === null ? this.inView() : 'panel');
+    if (panel === null) return;
+    const counts = new Map<number, number>();
+    for (const { board } of panel.places) counts.set(board, (counts.get(board) ?? 0) + 1);
+    const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'panel', ...panel, boards: [...counts].map(([board, count]) => ({ board, count })) } });
+    this.panelFacts.set(answer as PcbPanelFacts | null);
   }
 
-  /** The facts of these boards, the one in view chosen. */
-  private async readFacts(boards: readonly OutputBoard[]): Promise<void> {
+  private inView(): number | null {
+    return this.host.board() ?? this.host.boards()[0]?.id ?? null;
+  }
+
+  /** The facts of these boards, and what is chosen at first. */
+  private async readFacts(boards: readonly OutputBoard[], target: OutputTarget): Promise<void> {
     this.boardFacts.set(null);
     this.fabBoards.set(boards);
-    this.fabBoard.set(this.host.board() ?? boards[0]?.id ?? null);
+    this.fabBoard.set(target);
     const read = new Map<number, PcbFabFacts>();
     for (const { id } of boards) {
       const { facts } = await this.host.annotation.ask({ kind: 'pcbFabFacts' }, id);
@@ -195,16 +227,59 @@ export class PcbOutputs {
     this.boardFacts.set(read);
   }
 
+  private words(): CableWords {
+    const boards = new Map(this.host.boards().map(({ id, name }) => [id, name]));
+    return { text: (key) => this.host.text(key), language: this.host.language(), board: (id) => boards.get(id) ?? '' };
+  }
+
+  /** A cable's drawing (D35): a PDF, and its name without a folder. */
+  private async cableFile(connection: PcbConnectionRow): Promise<{ name: string; blob: Blob }> {
+    const stem = fileStem(this.host.drawingName());
+    const title = connectionTitle(connection);
+    const { parts } = await this.host.annotation.ask({ kind: 'pcbCable', sheet: cableSheet(connection, `${stem}: ${title}`, this.words()) });
+    return { name: `${fileStem(title)}.pdf`, blob: new Blob(parts as BlobPart[], { type: 'application/pdf' }) };
+  }
+
+  /** The drawing of one cable, downloaded. */
+  async drawCable(connection: PcbConnectionRow): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      const { name, blob } = await this.cableFile(connection);
+      const file = `${fileStem(this.host.drawingName())}-${name}`;
+      this.host.download(blob, file);
+      this.host.say('pcbCableDrawn', file);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** The drawings of all cables and the list of what they are made of, in a folder (D32, D35); none when there are no cables. */
+  private async cableFiles(): Promise<{ name: string; blob: Blob }[]> {
+    const cables = this.host.connections().filter(({ kind }) => kind !== 'stacked');
+    if (cables.length === 0) return [];
+    const files: { name: string; blob: Blob }[] = [];
+    for (const cable of cables) {
+      const { name, blob } = await this.cableFile(cable);
+      // Two that the user gave the same name.
+      const again = files.some((file) => file.name === `cables/${name}`);
+      files.push({ name: `cables/${again ? name.replace(/\.pdf$/, ` (${cable.id}).pdf`) : name}`, blob });
+    }
+    const list = cableList(cables, this.words());
+    return [...files, { name: `cables/${fileStem(this.host.drawingName())}-cables.csv`, blob: new Blob([list], { type: 'text/csv' }) }];
+  }
+
   /**
    * The fab's files as one zip (F4). DRC runs first and what it found is said, without stopping the files: a fab checks again, and a
    * board with a known, accepted error is still made. The fab and the turns stay in the design, when this tab may change it. Every board at
-   * once has a folder each, with the parts list of them all beside those (multi-board PRD D32).
+   * once has a folder each, with the parts list of them all beside those and a folder for the cables (multi-board PRD D32). A panel is one board here (D34).
    */
   async makeFab(choice: FabChoice, now: Date = new Date()): Promise<readonly FabFile[] | null> {
     if (this.busy()) return null;
     this.busy.set(true);
     try {
       const boards = this.chosen();
+      const panel = this.fabBoard() === 'panel';
       const ids = new Set(boards.map(({ id }) => id));
       const { markers } = await this.host.annotation.ask({ kind: 'pcbErc' });
       // What is wrong on a board that isn't made doesn't count.
@@ -213,9 +288,10 @@ export class PcbOutputs {
       this.fabChecks.set(checks);
       if (checks.errors + checks.warnings > 0) this.host.say('pcbFabChecks', checks.errors, checks.warnings);
       const stem = fileStem(this.host.drawingName());
-      const stemOf = (board: OutputBoard): string => (this.several() ? `${stem}-${fileStem(board.name)}` : stem);
+      const stemOf = (board: OutputBoard): string => (panel ? `${stem}-panel` : this.several() ? `${stem}-${fileStem(board.name)}` : stem);
       const files: FabFile[] = [];
-      for (const board of boards) {
+      const folders = boards.length > 1 && !panel;
+      for (const board of panel ? boards.slice(0, 1) : boards) {
         const made = await this.host.annotation.ask(
           {
             kind: 'pcbFab',
@@ -232,24 +308,26 @@ export class PcbOutputs {
               ipc2581: choice.ipc2581,
               rotationOffsets: choice.rotationOffsets,
               bottomParts: choice.bottomParts,
+              panel,
             },
           },
           board.id,
         );
-        files.push(...made.files.map((file) => (boards.length > 1 ? { ...file, name: `${fileStem(board.name)}/${file.name}` } : file)));
+        files.push(...made.files.map((file) => (folders ? { ...file, name: `${fileStem(board.name)}/${file.name}` } : file)));
       }
       if (files.length === 0) {
-        this.host.say('pcbFabEmpty');
+        this.host.say(panel ? 'pcbPanelNotMade' : 'pcbFabEmpty');
         return files;
       }
-      if (boards.length > 1 && choice.bom) {
+      if (folders && choice.bom) {
         const { file } = await this.host.annotation.ask({ kind: 'pcbTotalBom', name: stem, fab: choice.fab }, boards[0].id);
         if (file !== null) files.push(file);
       }
-      const name = `${boards.length === 1 ? stemOf(boards[0]) : stem}-${choice.fab}.zip`;
-      const zip = await zipOf(files.map((file) => ({ name: file.name, blob: new Blob([file.text], { type: 'text/plain' }) })));
+      const name = `${folders ? stem : stemOf(boards[0])}-${choice.fab}.zip`;
+      const cables = folders ? await this.cableFiles() : [];
+      const zip = await zipOf([...files.map((file) => ({ name: file.name, blob: new Blob([file.text], { type: 'text/plain' }) })), ...cables]);
       this.host.download(zip, name);
-      this.host.say('pcbFabMade', files.length, name);
+      this.host.say('pcbFabMade', files.length + cables.length, name);
       if (this.host.editing()) {
         const rotationOffsets = Object.entries(choice.rotationOffsets).map(([footprint, degrees]) => ({ footprint, degrees }));
         this.host.modify('pcbFab', [], { kind: 'pcb', board: boards[0].id, op: { op: 'fab', fab: choice.fab, boards: [...ids], rotationOffsets, bottomParts: choice.bottomParts } });
@@ -316,7 +394,7 @@ export class PcbOutputs {
   async openExport(): Promise<void> {
     this.exportOpen.set(true);
     const board = this.host.board();
-    await this.readFacts(this.host.boards().filter(({ id }) => id === board));
+    await this.readFacts(this.host.boards().filter(({ id }) => id === board), board ?? null);
   }
 
   /** The board as a drawing (F6), downloaded. */

@@ -21,7 +21,7 @@ import {
   type StandingBoard,
 } from '@mintplayer/mercator-enclosure';
 import { connectorFamily, litCopper } from '@mintplayer/mercator-pcb';
-import { linkShapeOf, referencePlacement, ringOf, shownReferences, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
+import { countsBack, isCable, linkShapeOf, referencePlacement, ringOf, shownReferences, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
 import { meshBounds, meshDefects, meshVolume, transformPoint, type MeshData, type Model3D } from '@mintplayer/mercator-view3d';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import { CASE_FLOOR_LAYER, CASE_LID_LAYER } from './case-layers';
@@ -325,26 +325,34 @@ function boxRound({ boards, made, case: body }: EnclosureSolid): Box2 {
   return boxOf([...all, [bounds.min[0], bounds.min[1], bounds.max[0], bounds.max[1]]]) ?? NOTHING;
 }
 
-/** The ribbon cables between the boards that are here, also from one enclosure to another. */
+/** How thick a cable is: a foil, or the insulation round its wires. */
+const FOIL_THICK = 0.3;
+const WIRES_THICK = 0.9;
+
+/** The cables between the boards that are here, also from one enclosure to another. */
 function cablesOf(units: readonly { readonly unit: AssembledUnit; readonly stands: readonly Stands[]; readonly posed: readonly PosedBoard[] }[], lit: AssemblyAsk['lit']): AssembledCable[] {
   const implementations = new Map<PcbImplementation, DesignIn3D>();
   for (const { stands } of units) for (const { implementation, design } of stands) if (implementation !== null) implementations.set(implementation, design);
   return [...implementations].flatMap(([{ connections }, design]) => {
     const litNets = new Set(design.design!.nets.filter((net) => lit[design.key]?.includes(net.name)).map(({ id }) => id));
     return connections
-      .filter(({ kind }) => kind === PcbConnectionKind.Ribbon)
-      .flatMap(({ name, family, rows, pins, length, plugs, contacts }): AssembledCable[] => {
+      .filter(isCable)
+      .flatMap((connection): AssembledCable[] => {
+        const { name, kind, family, rows, pins, length, plugs, contacts } = connection;
+        const flat = kind === PcbConnectionKind.Flat;
         const ends = plugs.flatMap(({ board, designator }) => {
           for (const { unit, stands, posed } of units) {
             const at = posed.find((one) => one.design === design.id && one.board === board);
             const read = stands.find(({ standing }) => standing.design === design.id && standing.board === board)?.read;
-            const plug = read === undefined ? null : plugOnBoard(read, designator);
-            if (at !== undefined && plug !== null) return [{ unit: unit.key, board: `${design.id}/${board}`, ...cableEnd(at.matrix, plug) }];
+            const plug = read === undefined ? null : plugOnBoard(read, designator, flat);
+            if (at === undefined || plug === null) continue;
+            const [ahead, aside] = plug.along;
+            return [{ unit: unit.key, board: `${design.id}/${board}`, ...cableEnd(at.matrix, countsBack(connection, board) ? { ...plug, along: [-ahead, -aside] } : plug) }];
           }
           return [];
         });
         // A wire for each contact: its pitch is half of the plug's, for a plug with two rows.
-        return ends.length < 2 ? [] : [{ name, width: (pins * connectorFamily(family).pitch) / rows, length, lit: contacts.some(({ net }) => litNets.has(net)), ends }];
+        return ends.length < 2 ? [] : [{ name, width: (pins * connectorFamily(family).pitch) / rows, thickness: flat ? FOIL_THICK : WIRES_THICK, length, lit: contacts.some(({ net }) => litNets.has(net)), ends }];
       });
   });
 }

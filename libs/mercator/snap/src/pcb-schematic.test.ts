@@ -156,6 +156,7 @@ describe('WIRE routes', () => {
       'pcbFootprint',
       'pcbNewImplementation',
       'pcbSplit',
+      'pcbPanel',
       'pcbTakeLayout',
       'pcbErc',
       'pcbDrc',

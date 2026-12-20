@@ -1,4 +1,4 @@
-import type { PcbConnection, PcbStack, PcbStackBoard } from '@mintplayer/mercator-cad';
+import { PcbConnectionKind, type PcbConnection, type PcbStack, type PcbStackBoard } from '@mintplayer/mercator-cad';
 import { connectorBox, type Box } from '@mintplayer/mercator-pcb';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { insideWindow } from './more-modify';
@@ -66,8 +66,13 @@ function isFree({ ring, boxes }: FramedRoom, box: Box): boolean {
   return corners.every((corner) => insideWindow(ring, corner)) && !ring.some((from, i) => segmentTouchesRect(from, ring[(i + 1) % ring.length], inner));
 }
 
-/** The free place at the edge that is nearest to what the connector is for, over the turns it may have; null when there is none. */
-function freeSpot(box: Box, turns: readonly number[], rooms: readonly FramedRoom[], grid: number): ConnectorSpot | null {
+const QUARTERS = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+
+/**
+ * The free place at the edge that is nearest to what the connector is for, over the turns it may have; null when there is none. `opens`: its left side is where
+ * the cable goes in, and has to look out over the edge.
+ */
+function freeSpot(box: Box, turns: readonly number[], rooms: readonly FramedRoom[], grid: number, opens = false): ConnectorSpot | null {
   const ring = rooms.find((room) => room.ring !== null)?.ring;
   if (ring === null || ring === undefined) return null;
   const area = boxOf(ring);
@@ -81,7 +86,8 @@ function freeSpot(box: Box, turns: readonly number[], rooms: readonly FramedRoom
       for (let y = Math.ceil((area[1] - turned[1]) / step) * step; y + turned[3] <= area[3]; y += step) {
         const at = moved(turned, x, y);
         // Along the edge it stands at: a long side to it, not an end.
-        const edge = upright ? Math.min(at[0] - area[0], area[2] - at[2]) : Math.min(at[1] - area[1], area[3] - at[3]);
+        const [left, down, right, up] = [at[0] - area[0], at[1] - area[1], area[2] - at[2], area[3] - at[3]];
+        const edge = opens ? [left, down, right, up][QUARTERS.indexOf(rotation)] : upright ? Math.min(left, right) : Math.min(down, up);
         const cost = 4 * edge + (near === null ? 0 : Math.hypot((at[0] + at[2]) / 2 - near[0], (at[1] + at[3]) / 2 - near[1]));
         if (best !== null && cost >= best.cost - 1e-9) continue;
         if (rooms.every((room) => isFree(room, at))) best = { x, y, rotation, cost };
@@ -92,8 +98,8 @@ function freeSpot(box: Box, turns: readonly number[], rooms: readonly FramedRoom
 }
 
 /** A place at the edge, free on each of these boards and as near as can be to what it is for; null when there is none. `box`: the connector about its pin 1. */
-export const connectorSpot = (box: Box, boards: readonly { readonly room: BoardRoom; readonly frame?: Frame }[], grid: number): ConnectorSpot | null =>
-  freeSpot(box, [0, Math.PI / 2], boards.map(({ room, frame }) => framed(room, frame ?? OWN)), grid);
+export const connectorSpot = (box: Box, boards: readonly { readonly room: BoardRoom; readonly frame?: Frame }[], grid: number, opens = false): ConnectorSpot | null =>
+  freeSpot(box, opens ? QUARTERS : QUARTERS.slice(0, 2), boards.map(({ room, frame }) => framed(room, frame ?? OWN)), grid, opens);
 
 const BESIDE = 5;
 
@@ -108,8 +114,8 @@ export function connectorBeside(box: Box, room: BoardRoom, grid: number): Connec
 
 /** A cable's plug on its own board. */
 export function plugSpot(connection: PcbConnection, room: BoardRoom, grid: number): ConnectorSpot {
-  const box = connectorBox({ family: connection.family, rows: connection.rows, pins: connection.pins, mount: 'box' });
-  return connectorSpot(box, [{ room }], grid) ?? connectorBeside(box, room, grid);
+  const box = connectorBox({ family: connection.family, rows: connection.rows, pins: connection.pins, mount: 'cable' });
+  return connectorSpot(box, [{ room }], grid, connection.kind === PcbConnectionKind.Flat) ?? connectorBeside(box, room, grid);
 }
 
 /** A board that lies upside down is first laid over the place it has the right way up. */

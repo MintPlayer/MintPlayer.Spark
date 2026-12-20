@@ -47,7 +47,7 @@ describe('what a project shows in 3D', () => {
 describe('where the things of a project stand', () => {
   const unit = (key: string): AssembledUnit => ({ key, name: key, box: [5, 5, 105, 55], enclosure: null, boards: [] });
   const end = (key: string) => ({ unit: key, board: '', at: [0, 0, 0], up: [0, 0, 1], along: [1, 0, 0] });
-  const assembly = { units: [unit('a'), unit('b'), unit('c')], cables: [{ name: '', width: 1, length: 0, lit: false, ends: [end('a'), end('c')] }], looks: new Map() } as unknown as Assembly;
+  const assembly = { units: [unit('a'), unit('b'), unit('c')], cables: [{ name: '', width: 1, thickness: 1, length: 0, lit: false, ends: [end('a'), end('c')] }], looks: new Map() } as unknown as Assembly;
 
   it('is a row, with what a cable joins beside each other', () => {
     expect([...movesOf(assembly, []).keys()]).toEqual(['a', 'c', 'b']);

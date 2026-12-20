@@ -1,0 +1,128 @@
+/* PCBPANEL's form (docs/mercator_multi_board_PRD.md D34): the boards of an implementation made as one, with a picture of what the fab makes. */
+.note,
+.status {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+}
+
+// It keeps its line, so that the form doesn't jump with every change.
+.status {
+  min-height: 1.5em;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-bottom: 0.75rem;
+
+  label {
+    display: flex;
+    flex: 1 1 12rem;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+
+  .count {
+    flex: 0 1 8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .small {
+    flex: 0 1 8rem;
+  }
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  max-height: 26rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  user-select: none;
+}
+
+.plate {
+  fill: var(--bs-secondary-bg);
+  stroke: var(--bs-body-color);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.board {
+  fill: var(--board);
+  fill-opacity: 0.3;
+  stroke: var(--board);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: none;
+    stroke: var(--bs-primary);
+    stroke-width: 4;
+  }
+}
+
+.chosen {
+  fill-opacity: 0.55;
+  stroke: var(--bs-primary);
+  stroke-width: 3;
+}
+
+.sawn,
+.scored {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.sawn {
+  stroke: var(--bs-body-color);
+  stroke-dasharray: 6 3;
+}
+
+.scored {
+  stroke: var(--bs-danger);
+}
+
+.hole {
+  fill: var(--bs-body-bg);
+  stroke: var(--bs-body-color);
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.name {
+  fill: var(--bs-body-color);
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.measures {
+  font-size: 0.875rem;
+  color: var(--bs-secondary-color);
+}
+
+.apart {
+  margin-right: auto;
+}

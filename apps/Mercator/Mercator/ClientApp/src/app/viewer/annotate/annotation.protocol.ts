@@ -1,4 +1,4 @@
-import type { Board3D, BottomParts, FabFile, FabHouse, Item3D, SplitBalance } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, CableSheet, ConnectorKind, FabFile, FabHouse, Item3D, Panel, PanelAsk, PanelCuts, PanelDifference, PanelPlace, SplitBalance } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -69,6 +69,8 @@ export type PcbAdvancedAsk =
   | { readonly q: 'block'; readonly handles: readonly string[]; readonly parts?: readonly number[] }
   /** "Suggest a split" (multi-board PRD D18): the parts of the design over these boards. */
   | PcbSplitAsk
+  /** Multi-board PRD D34: the boards of the implementation in view on a panel. */
+  | PcbPanelAsk
   /** Multi-board PRD D43: what taking over the layout of the board `from` would do to the one it is asked of. */
   /** D43: `from` null asks for the board that has the most parts of the one in view. */
   | { readonly q: 'layout'; readonly from: number | null }
@@ -148,6 +150,30 @@ export interface PcbSplitFacts {
   readonly kept: readonly string[];
   readonly together: readonly string[];
   readonly sheets: readonly { readonly name: string; readonly parts: readonly number[] }[];
+}
+
+/** What the panel's form asks (multi-board PRD D34), each time it changes. */
+export interface PcbPanelAsk extends PanelAsk {
+  readonly q: 'panel';
+  readonly boards: readonly { readonly board: number; readonly count: number }[];
+  /** Where the boards lie now; null lays them all anew. */
+  readonly places: readonly PanelPlace[] | null;
+}
+
+/** A panel as its files would be made now. */
+export interface PcbPanelFacts {
+  readonly width: number;
+  readonly height: number;
+  readonly places: readonly PanelPlace[];
+  /** The boards that found no room, each as often as it is missing. */
+  readonly left: readonly number[];
+  /** Their edges and cut-outs as they are drawn, for the picture. */
+  readonly shapes: readonly { readonly board: number; readonly outlines: readonly (readonly number[])[] }[];
+  readonly cuts: PanelCuts;
+  /** How many designs a fab counts. */
+  readonly designs: number;
+  /** The boards that can't be made with the others, and in what they differ. */
+  readonly differs: readonly { readonly board: number; readonly differs: readonly PanelDifference[] }[];
 }
 
 /** What taking the layout of another implementation's board over would do (multi-board PRD D43), by the parts' designators. */
@@ -234,6 +260,7 @@ export type PcbAdvancedAnswer =
   | PcbDesignParts
   | PcbBlockFacts
   | PcbSplitFacts
+  | PcbPanelFacts
   | PcbLayoutFacts
   | PcbPickFacts
   | PcbFootprintFacts
@@ -312,6 +339,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbFab'; readonly request: PcbFabRequest }
   /** Multi-board PRD D32: the parts of every board of the implementation in one list, its file named after `name`. */
   | { readonly kind: 'pcbTotalBom'; readonly name: string; readonly fab: FabHouse }
+  /** Multi-board PRD D35: a cable's drawing as a PDF, from what the page says is on it. */
+  | { readonly kind: 'pcbCable'; readonly sheet: CableSheet }
   /** §5.7 F5: the design's parts, for the BOM editor. */
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
@@ -445,6 +474,8 @@ export interface PcbFabRequest {
   readonly rotationOffsets: Readonly<Record<string, number>>;
   /** How the pick-and-place file turns a part on the bottom (docs/mercator_pcb_quality_PRD.md Q-D25); '' when nobody knows what the maker takes. */
   readonly bottomParts: '' | BottomParts;
+  /** The panel of the board's implementation in place of the board (multi-board PRD D34). */
+  readonly panel?: boolean;
 }
 
 /** What FAB's form shows (§5.7 F4). */
@@ -520,6 +551,8 @@ export interface PcbBoardRow {
   readonly layers: readonly string[];
   /** It has one, on its bottom. */
   readonly copperBottom: boolean;
+  /** How many of it are made (multi-board PRD D33). */
+  readonly count: number;
   /** Who makes it (docs/mercator_pcb_quality_PRD.md Q-D21d), with the numbers the board keeps; its id is empty for nobody yet. */
   readonly maker: PcbMakerCopy;
   /** What its copper is drawn with, for a net whose class has no sizes. */
@@ -538,6 +571,8 @@ export interface PcbImplementationRow {
   readonly name: string;
   readonly boards: readonly number[];
   readonly sheets: readonly { readonly sheet: string; readonly board: number }[];
+  /** Its boards that are ordered as one (D34); null for none. */
+  readonly panel: Panel | null;
 }
 
 /** A gate on a sheet with the board its part is on in the implementation in view (multi-board PRD D7). */
@@ -598,13 +633,17 @@ export interface PcbContactRow {
 export interface PcbConnectionRow {
   readonly id: number;
   readonly name: string;
-  readonly kind: 'stacked' | 'ribbon';
+  readonly kind: ConnectorKind;
   readonly family: string;
   readonly rows: number;
   readonly pins: number;
   /** What a pin carries, in ampere, and whether the user said so. */
   readonly current: number;
   readonly ownCurrent: boolean;
+  /** A cable's length in mm; 0 = not known. */
+  readonly length: number;
+  /** A flat cable with its contacts on opposite sides at its ends. */
+  readonly oppositeSides: boolean;
   /** The stack it is in; null for a cable. */
   readonly stack: number | null;
   readonly own: boolean;
@@ -769,6 +808,7 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbFabFacts'; readonly facts: PcbFabFacts | null }
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbTotalBom'; readonly file: FabFile | null }
+  | { readonly kind: 'pcbCable'; readonly parts: readonly (Blob | Uint8Array)[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
   | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
   /** The project's files, by their paths in the zip; none: the drawing is no design. */

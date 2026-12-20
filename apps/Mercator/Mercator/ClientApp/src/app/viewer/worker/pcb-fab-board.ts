@@ -1,9 +1,10 @@
 import { Insert, PcbLayerRole, PcbPad, PcbPadKind, PcbPadShape, type CadDocument, type Entity, type PcbBoard, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
-import { holeFreePieces, solidPieces, type FabBoard, type FabFill, type FabGraphicsLayer, type FabPad, type FabPart, type FabStroke } from '@mintplayer/mercator-pcb';
+import { holeFreePieces, isWireHoles, solidPieces, type FabBoard, type FabFill, type FabGraphicsLayer, type FabPad, type FabPart, type FabStroke } from '@mintplayer/mercator-pcb';
 import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, type Vec2 } from '@mintplayer/mercator-render';
 import { partParameters, partValue } from '@mintplayer/mercator-snap';
 import { textOptions } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
+import { edgeAndCutouts } from './pcb-board-edge';
 import { ownerEntities, type BoardPadItem } from './pcb-board-items';
 import { copperThicknessOf } from './pcb-board-setup';
 import { arcPoints } from './pcb-drawn';
@@ -100,16 +101,6 @@ function parameterOf(parameters: readonly { readonly name: string; readonly valu
   return parameters.find((parameter) => wanted.includes(parameter.name.toLowerCase()))?.value ?? '';
 }
 
-/** The area of a closed polygon of x, y pairs, for telling the board's edge from its cut-outs. */
-function area(points: readonly number[]): number {
-  let sum = 0;
-  for (let i = 0; i + 1 < points.length; i += 2) {
-    const j = (i + 2) % points.length;
-    sum += points[i] * points[j + 1] - points[j] * points[i + 1];
-  }
-  return Math.abs(sum / 2);
-}
-
 /**
  * The graphics of the board's entities as the renderer draws them: each segment and flattened arc on a silkscreen, fab or courtyard
  * layer a stroke, each solid fill there solid pieces. A footprint on the bottom draws on the bottom's layers (the renderer swaps them,
@@ -186,6 +177,7 @@ export function fabPartsOf(document: CadDocument, design: PcbDesign, placed: rea
       side: part.bottom ? 1 : 0,
       parameters: Object.fromEntries(parameters.map((parameter) => [parameter.name, parameter.value])),
       dnp: !fitted || isDnp(parameterOf(parameters, 'DNP', 'DNF')),
+      ...(isWireHoles(footprint) ? { bare: true } : {}),
     };
   });
 }
@@ -220,8 +212,7 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     finish: rules.surfaceFinish,
     clearance: rules.minClearance,
     trackWidth: rules.minTrackWidth,
-    // The board's edge first: the outline of the largest area; the others are its cut-outs.
-    outlines: [...model.outlines].sort((a, b) => area(b.points) - area(a.points)).map((outline) => [...outline.points]),
+    outlines: edgeAndCutouts(model),
     pads: model.pads.map((pad) => fabPadOf(pad, netName)),
     tracks: model.tracks.map((track) => ({ net: netName(track.net), layer: track.layer, width: track.width, points: [...track.points] })),
     vias: model.vias.map((via) => ({ net: netName(via.net), x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, from: via.from, to: via.to, tented: via.tented })),

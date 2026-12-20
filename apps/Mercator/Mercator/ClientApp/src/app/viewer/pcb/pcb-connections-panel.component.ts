@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PcbConnectionKind } from '@mintplayer/mercator-cad';
 import { stackNets, suggestedOrders, type ConnectionChange, type StackOrder } from '@mintplayer/mercator-snap';
@@ -13,7 +13,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { PcbBoardState, PcbConnectionRow, PcbContactRow, PcbPlugRow, PcbStackRow } from '../annotate/annotation.protocol';
-import { connectionTitle, connectorChoices, connectorTitle, passing, sizesOf, type ConnectorChoice } from './connections';
+import { CONNECTION_KINDS, connectionNote, connectionOrder, connectionTitle, connectorChoices, connectorTitle, passing, sizesOf, type ConnectorChoice } from './connections';
 import type { PcbBoardsPage } from './pcb-boards-page';
 
 /**
@@ -51,12 +51,15 @@ export class PcbConnectionsPanelComponent {
   /** The state of the board in view; null when the drawing is no design. */
   readonly state = input.required<PcbBoardState | null>();
   readonly boards = input.required<PcbBoardsPage>();
+  /** The user wants the drawing of a cable. */
+  readonly draw = output<PcbConnectionRow>();
 
   protected readonly colors = Color;
-  protected readonly kinds = PcbConnectionKind;
+  protected readonly kinds = CONNECTION_KINDS;
   protected readonly titleOf = connectionTitle;
   protected readonly choices = connectorChoices;
   protected readonly sizes = sizesOf;
+  protected readonly noteOf = connectionNote;
 
   protected readonly wiring = computed(() => this.state()?.wiring ?? null);
   private readonly chosenId = signal<number | null>(null);
@@ -123,6 +126,14 @@ export class PcbConnectionsPanelComponent {
     return connectorTitle(choice, (key) => this.lang.t(key), this.lang.language());
   }
 
+  protected kindOf({ kind }: PcbConnectionRow): PcbConnectionKind {
+    return CONNECTION_KINDS.find(({ name }) => name === kind)!.kind;
+  }
+
+  protected orderOf(connection: PcbConnectionRow): string | null {
+    return connectionOrder(connection, (key) => this.lang.t(key));
+  }
+
   protected isConnector({ family, rows }: PcbConnectionRow, choice: ConnectorChoice): boolean {
     return choice.family === family && choice.rows === rows;
   }
@@ -146,7 +157,7 @@ export class PcbConnectionsPanelComponent {
   }
 
   /** An empty field, or no number, gives back the default. */
-  protected ampereOf(event: Event): number {
+  protected numberOf(event: Event): number {
     const value = Number(this.valueOf(event).replace(',', '.'));
     return Number.isFinite(value) && value > 0 ? value : 0;
   }
