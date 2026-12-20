@@ -563,7 +563,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     the numbers are the same. Flat cable is M7's. On a ribbon cable pin n of every plug is conductor n, whichever side it is on; the meter is still to come.
   - **Fail for a kind:** that kind is not made automatically; the user fills in the table.
 - **S5 — Connector data from the library** (D14). **Dropped (2026-12-19):** Mercator makes the connectors between boards itself, so their data is known. It comes back if a library's connector may be
-  used for one (M7, with the JST plugs).
+  used for one. The JST plugs of M7 didn't need it: Mercator makes those too, from the maker's own drawings (§8.6 item 6).
 - **S6 — A connection that stays right** (D11). A script adds, renames and removes nets, swaps pins, moves parts and undoes it all. **Pass:** no net ever changes pin by itself, the
   header grows when it is full, and undo ends exactly where it began.
 - **S7 — A printable case** (D20, D25). A rounded outline, four posts, two openings, a lid. **Pass:** case and lid are closed solids (every edge has two faces), built
@@ -682,7 +682,14 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the command and its form: `snap/src/pcb-split.ts`, `pcb/pcb-split-dialog.component.ts`;
   - [x] the texts, the specs, the E2E (`MercatorPcbBoardsTests`);
   - [ ] the check by hand, at 1440 and 390 px.
-- [ ] M7: more.
+- [ ] M7: more (§8.6).
+  - [x] the panel: `pcb/src/panel-pack.ts`, `panel.ts`, `panel-fab.ts`, `snap/src/pcb-panel.ts`, `worker/pcb-panel.ts`, `pcb/pcb-panel-dialog.component.ts`;
+  - [x] its files, and the number of a board in the parts lists (D33): `pcb/pcb-outputs.ts`, `worker/pcb-fab.ts`;
+  - [x] cables with plugs, loose wires, flat cables (D15): `pcb/src/connectors.ts`, `snap/src/pcb-connections.ts`, `pcb-connector-place.ts`, `enclosure/src/cables.ts`;
+  - [x] the drawing of a cable and what it is made of (D35): `pcb/src/cable-drawing.ts`, `pcb/cables.ts`;
+  - [x] several copies of a board in an enclosure (D33): `worker/reference-links.ts`, `enclosure/src/settings.ts`, `assembly/assembly-desk.ts`;
+  - [x] the texts, the specs, the E2E (`MercatorPcbBoardsTests`);
+  - [ ] the check by hand, at 1440 and 390 px.
 
 ### 8.1 Open ends of M1 and M2
 
@@ -847,8 +854,58 @@ on the owner's phone is theirs to see.
    - A net that goes to three boards is cut twice. Where only a name joins the parts, each board but one gets a name of its own (SIG_2, SIG_3).
 6. **A signal pressed in the form is kept on one board** from then on: accepting stores it with the net (`PcbNet.keep`). This closes the open end of M2, where nothing in the interface could set it.
 
+### 8.6 M7: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **A panel is one board that is made of others** (D34). The implementation keeps only the size, the way the boards come apart, the gap, the strip and the places (`PcbPanel`). Each time files are asked for,
+   `panelFabBoard` joins the boards as they are then into one `FabBoard`, and everything that writes files takes that like any other. Nothing of a panel can go stale.
+   - The second copy of a part is `R1_2`, on the panel and in the total parts list alike. A board's number (D33) is how many of it are on the panel at first, and how often its parts count in the total.
+   - Boards that can't be made together are named with the reason: layers, thickness, copper, finish, colour of the mask or of the print.
+2. **Three ways apart.** The gap starts where the way needs it and can be changed.
+
+   | Way | Gap | What is drawn | Only |
+   |---|---|---|---|
+   | Printed lines, to saw | 2 mm | the outline is the whole panel; a line of silk round each board | any shape |
+   | V-cuts | 0 | a line across the whole panel per cut | rectangles, side by side |
+   | Tabs, to break | 2 mm, 1.6 at least | the outline goes round the boards; tabs of 5 mm with 6 holes of 0.6 mm, one per 50 mm of side | any shape |
+
+   - A strip round the panel can be added, for a machine that places the parts.
+   - No hole of a tab comes within 0.2 mm of copper: the tab goes elsewhere, and Mercator says it when there is no such place.
+3. **Arranging** (`panel-pack.ts`) lays boxes so that straight cuts from side to side part them one after another: somebody who saws does just that. For V-cuts, boards of one height stand in rows. A board
+   of another shape can be dragged into the room another leaves. With the keyboard the arrows move it, and R turns it.
+4. **What the fabs want** (read 2026-12-20):
+   - JLCPCB (https://jlcpcb.com/help/article/pcb-panelization, updated 2026-11-10): a panel with V-cuts is 70 × 70 to 475 × 475 mm, its boards have no gap, two cuts that run beside each other are 2 mm apart, at
+     most 25 each way, and not in a board of 0.4 mm. More than 5 designs cost extra, more than 10 are refused. Not for its Economic assembly.
+   - JLCPCB (https://jlcpcb.com/blog/v-cut-panelization-standards): the cuts belong on the layer of the outline, marked "V-CUT", and only straight. So that is where they go for JLCPCB; another fab gets a file of
+     its own with the Gerber function `Vcut`.
+   - JLCPCB (https://jlcpcb.com/help/article/different-design-in-your-pcb-files, 2026-11-16): boards in one outline with only printed lines between them are one design. That is why that way is the first.
+   - PCBWay (https://www.pcbway.com/helpcenter/panel_issues/Instructions_and_methods_for_panel_PCB___FPC_flexible_PCB.html): 1.6 mm between boards that are milled apart, 5 or 6 holes to a tab of 0.55 to
+     0.6 mm with at least 0.35 mm between them, strips of 5 mm or more; copper 0.4 mm away from a V-cut, and a board of more than 0.6 mm.
+   - Eurocircuits (https://www.eurocircuits.com/technical-guidelines/panel-guidelines/customer-panel-by-customer/): 2 mm between boards that are milled, none for V-cuts. Of AISLER nothing was found.
+5. **The kinds of connection** (D15) are now: plugged into each other, ribbon cable, cable with plugs, loose wires, flat cable. The last three join two boards and no more. All of them keep the pin table, the
+   checks and the growing of M2; only the connector differs (`ConnectorMount` 'cable').
+   - The connector that Mercator draws has its cable on the side that looks over the edge of its board. A flat connector lies on its board, so it is turned to the edge it stands at.
+   - In 3D a flat cable leaves its connector along the board, and other cables leave upwards.
+6. **Their connectors:**
+   - JST XH, 2.5 mm, 2 to 16 pins, 3 A (https://www.jst-mfg.com/product/pdf/eng/eXH.pdf): holes of 1.0 mm. The sheet gives 0.9 mm from 3 pins up, and advises larger ones in glass fibre. Plug XHP-n, contact
+     SXH-001T-P0.6.
+   - JST PH, 2.0 mm, 2 to 16 pins, 2 A (https://www.jst-mfg.com/product/pdf/eng/ePH.pdf): holes of 0.8 mm for the sheet's 0.7 +0.1. Plug PHR-n, contact SPH-002T-P0.5S.
+   - Hirose FH12, 0.5 mm, contacts below. The maker's site refused, so its footprint is what two others agree on: KiCad's `Hirose_FH12` and the one LCSC publishes for C506791 (fixing pads of 1.8 × 2.2 and
+     1.8 × 2.3 mm; Mercator has the first). **Not confirmed by a source:** its 0.5 A per pin and its height of 2 mm.
+   - Holes for wires: 2.54 mm apart with 1.0 mm drills (2 A), and 5.08 mm apart with 1.5 mm drills (5 A). Those are Claude's careful figures. They are no part, so no parts list and no machine gets them.
+   - The makers' numbers stand with each connector as `Manufacturer` and `MPN`, where the parts lists look for them.
+7. **A flat cable turns its pins round.** With the contacts on the same side at both ends, pin 1 of one connector meets the last pin of the other; with them on opposite sides, pin 1 meets pin 1. Both kinds are
+   sold and look alike. The connection says which one it is made for (`oppositeSides`), and the second board's connector is wired for it, so the signals meet. The window and the drawing say which to buy.
+   **The owner should check one with a meter** before a board is ordered with it (S4).
+8. **The drawing of a cable** (D35) is one page of A4: both connectors as they stand on their boards with pin 1 filled, each wire with its signal and its pin at both ends, the length, and what it is made of. A
+   ribbon and a flat cable come as a whole, so their spare wires are drawn; other cables do without those. The page is made by the plot library from a drawing (`cable-drawing.ts`), with the user's own texts.
+   - "Cable drawing" in the Connections window gives one. "All boards" puts every drawing in the folder `cables`, with a list to buy from: plugs, contacts, and wires with their length (D32).
+9. **Several copies of a board in an enclosure** (D33). Putting a design in an enclosure sets as many copies beside each other as the board's number says, at most 20; more or fewer are made by copying or erasing
+   them like any shape. Each copy has its own place, height and side (`CaseBoard.copy`, the handle of its insert). What is set of a connector's opening counts for all copies: the boards are the same.
+   A stack and a cable go to the first copy. Connections to each copy come later, as D33 says.
+
 ## 9. Out of scope
 
+- A cable to each copy of a board that is there several times (D33).
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.
 - Rigid-flex boards; simulation; signal quality through a connector.
 - Sheet-metal cases, snap fits and sliding lids; writing a case as STEP.
@@ -870,6 +927,8 @@ on the owner's phone is theirs to see.
 
 ## 11. Log
 
+- **2026-12-20, M7.** Written on top of M6. Two things were wrong at first. Bare holes for wires stood in the parts list as a part to buy; marking them "not placed" would have taken them out of the 3D view, and
+  their cable with them, so the board that the files are made from says it instead (`FabPart.bare`). And the first drawing of a cable let long texts run off the page, which only a picture of it showed.
 - **2026-12-20, M6.** Written on top of M5. One division counted a symbol of the user's as worth nothing, so it cut beside it just as gladly; hence the double price of §8.5 item 3. The first division of four equal parts
   put R3 and R4 on the first board: nobody expects that, so boards that are alike are numbered by their parts.
 - **2026-12-20, M6 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: the form on nine designs, each answered within 0.3 s, also one of 80 parts; a design without parts, which

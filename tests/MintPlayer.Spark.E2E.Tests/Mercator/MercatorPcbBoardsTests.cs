@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
@@ -8,7 +10,8 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
 /// One schematic on two boards (<c>docs/mercator_multi_board_PRD.md</c> M1 to M3): a board beside the first, a part sent to it from the list of waiting
-/// parts, the connection Mercator makes for the nets that cross, and all of it there again after a reload; and two tabs at work on it at once.
+/// parts, the connection Mercator makes for the nets that cross, and all of it there again after a reload; two tabs at work on it at once; and its boards on
+/// one panel, with the drawing of the cable between them (M7).
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
 public class MercatorPcbBoardsTests : MercatorBrowserTest
@@ -151,6 +154,71 @@ public class MercatorPcbBoardsTests : MercatorBrowserTest
         await Pw.Expect(LayoutTab(page, "Board 2")).ToHaveCountAsync(0, new() { Timeout = Timeout });
         await Pw.Expect(LayoutTab(page, "PCB layout")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await SavedAsync(page);
+    }
+
+    [Fact]
+    public async Task The_boards_of_a_design_are_ordered_on_one_panel_and_their_cable_has_a_drawing()
+    {
+        var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-panel")).Page;
+        await ImportDesignAsync(page, "Chain.sch", MercatorPcbWorkflowTests.Schematic);
+        await LayoutTab(page, "PCB layout").ClickAsync();
+        await WaitForViewerAsync(page);
+        await page.Locator("[data-pcb-split-command]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-pcb-split-part]")).ToHaveCountAsync(3, new() { Timeout = Timeout });
+        await page.Locator("[data-pcb-split-apply]").ClickAsync();
+        await Pw.Expect(LayoutTab(page, "Board 2")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await SavedAsync(page);
+
+        // D15: a cable with plugs between them, and what to order for it.
+        await CommandAsync(page, "CONNECTIONS");
+        await page.Locator("[data-pcb-connection='J1 – J2']").ClickAsync();
+        await page.Locator("[data-pcb-connection-kind] select").SelectOptionAsync(new SelectOptionValue { Label = "Cable with plugs" });
+        await Pw.Expect(page.Locator("[data-pcb-connection-order]")).ToContainTextAsync("-XH-A", new() { Timeout = Timeout });
+        await page.Locator("[data-pcb-connection-length]").FillAsync("120");
+        await page.Locator("[data-pcb-connection-length]").PressAsync("Tab");
+        await SavedAsync(page);
+
+        // D35: the page to make it by.
+        var drawing = await page.RunAndWaitForDownloadAsync(() => page.Locator("[data-pcb-connection-draw]").ClickAsync(), new() { Timeout = Timeout });
+        drawing.SuggestedFilename.Should().Be("Chain-J1 – J2.pdf");
+        var pdf = await File.ReadAllBytesAsync(await drawing.PathAsync());
+        Encoding.ASCII.GetString(pdf, 0, 5).Should().Be("%PDF-");
+
+        // D34: both boards on one panel, kept with the design.
+        await CommandAsync(page, "PCBPANEL");
+        await Pw.Expect(page.Locator("[data-pcb-panel-board]")).ToHaveCountAsync(2, new() { Timeout = Timeout });
+        var keep = page.Locator("[data-pcb-panel-apply]");
+        await Pw.Expect(keep).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await keep.ClickAsync();
+        await Pw.Expect(page.Locator("[data-pcb-panel]")).ToBeHiddenAsync(new() { Timeout = Timeout });
+        await SavedAsync(page);
+
+        // Its files are those of one board.
+        var panel = await MakeFilesAsync(page, null);
+        panel.Name.Should().StartWith("Chain-panel-");
+        panel.Files.All(name => !name.Contains('/')).Should().BeTrue("the panel is one board");
+        panel.Files.Count(name => name.EndsWith("-Edge_Cuts.gbr", StringComparison.Ordinal)).Should().Be(1);
+
+        // D32: each board by itself, with the cable's drawing and what it is made of beside them.
+        var all = await MakeFilesAsync(page, "All boards");
+        foreach (var folder in new[] { "Board 1/", "Board 2/", "cables/" })
+            all.Files.Any(name => name.StartsWith(folder, StringComparison.Ordinal)).Should().BeTrue($"the zip has the folder {folder}");
+        all.Files.Should().Contain("cables/Chain-cables.csv");
+        all.Files.Count(name => name.StartsWith("cables/", StringComparison.Ordinal) && name.EndsWith(".pdf", StringComparison.Ordinal)).Should().Be(1);
+    }
+
+    /// <summary>The fab's zip: its name and the names of its files. <paramref name="what"/>: what it is made for; null for what the form starts with.</summary>
+    private static async Task<(string Name, List<string> Files)> MakeFilesAsync(IPage page, string? what)
+    {
+        await CommandAsync(page, "FAB");
+        var make = page.Locator("[data-pcb-fab-make]");
+        await Pw.Expect(make).ToBeEnabledAsync(new() { Timeout = Timeout });
+        if (what is not null)
+            await page.Locator("[data-pcb-fab-board] select").SelectOptionAsync(new SelectOptionValue { Label = what });
+        var download = await page.RunAndWaitForDownloadAsync(() => make.ClickAsync(), new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-fab]")).ToBeHiddenAsync(new() { Timeout = Timeout });
+        using var archive = new ZipArchive(new MemoryStream(await File.ReadAllBytesAsync(await download.PathAsync())), ZipArchiveMode.Read);
+        return (download.SuggestedFilename, archive.Entries.Select(entry => entry.FullName).ToList());
     }
 
     private static ILocator BoardRow(IPage page, string name) => page.Locator($"[data-pcb-board-row='{name}']");
