@@ -762,6 +762,11 @@ after eight seconds one of them hears "busy" and the rest goes on.
 
 - **2026-12-20, M4.** Written on top of #916. Simpler than planned: no socket per project (§8.3 item 3). Found on the way: the Dutch and French texts called a PCB design two different names (F8), and a
   link from two boards to one drawing was stated as one.
+- **2026-12-20, M4 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a project with two boards and an enclosure made in one go; the enclosure opened in a second tab, after which
+  the page in the first says "up to date" by itself; a third board made from the project's page; a board's card that opens the editor on that board, and back; adding, removing and renaming; a refused quota, which
+  leaves nothing behind. Found and fixed:
+  - The page of a new project showed one board instead of two, and its enclosure was linked to the first only: nobody told the server about the boards before an editor opened the design. It states them at once now.
+  - "Name and description" showed "Loading…" for ever. The server finds a type in upper and lower case, the pages of ng-spark didn't. They do now (`findEntityType`).
 
 - **2026-12-20, a record that others still refer to.** With boards that come and go, about 1 simulated run in 60 ended in "Record X is referred to, but missing". Two causes, both an undo beside another tab:
   - it put a footprint back on a board that the other tab had deleted since (seeds 401 and 446). `EditHistory.forgetOver` only looked at the records the other tab changed itself, and now also at what
