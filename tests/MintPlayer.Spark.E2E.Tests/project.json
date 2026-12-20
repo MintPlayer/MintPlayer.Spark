@@ -36,6 +36,9 @@
             "@mintplayer/mercator-pdf",
             "@mintplayer/mercator-annotate",
             "@mintplayer/mercator-plot",
+            "@mintplayer/mercator-pcb",
+            "@mintplayer/mercator-view3d",
+            "@mintplayer/mercator-enclosure",
             "@mintplayer/preset-diff",
             "@mintplayer/keymap"
           ]

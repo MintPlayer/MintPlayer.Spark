@@ -1,0 +1,55 @@
+<app-stage3d [scene]="scene.root" [beside]="scene.marks" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" data-assembly3d>
+  @if (model().assembly() === undefined) {
+    <p stageNote class="note" data-assembly3d-reading>{{ (model().failed() === null ? 'app.case3dReading' : 'app.case3dFailed') | t }}</p>
+  } @else if (!ready()) {
+    <p stageNote class="note" data-assembly3d-nothing>{{ nothing() | t }}</p>
+  }
+
+  @if (model().failed() !== null) {
+    <p stageStatus class="status warn" data-assembly3d-failed>{{ 'app.case3dFailed' | t }} {{ model().failed() || ('app.case3dNotLoaded' | t) }}</p>
+  } @else if (model().busy()) {
+    <p stageStatus class="status" data-assembly3d-busy>{{ 'app.case3dReading' | t }}</p>
+  }
+  @if (missing().length > 0) {
+    <p stageStatus class="status warn" data-assembly3d-missing>{{ 'app.pcbBoard3dMissing' | t }} {{ missing().join(', ') }}</p>
+  }
+
+  @if (unedged().length > 0) {
+    <p stageStatus class="status" data-assembly3d-unedged>{{ 'app.case3dUnedged' | t }} {{ unedged().join(', ') }}</p>
+  }
+  @if (ready() && empty().length > 0) {
+    <p stageStatus class="status" data-assembly3d-empty>{{ 'app.case3dEmpty' | t }} {{ empty().join(', ') }}</p>
+  }
+
+  @if (ready()) {
+    <bs-form class="tools">
+      <div class="switches">
+        @if (cases()) {
+          @if (enclosureSwitch()) {
+            <bs-checkbox [checked]="enclosure()" (checkedChange)="enclosure.set($event === true)" data-assembly3d-enclosure>{{ 'app.enclosureTab' | t }}</bs-checkbox>
+          }
+          @if (enclosure()) {
+            <label for="assembly3d-case">{{ 'app.case3dCase' | t }}</label>
+            <bs-select id="assembly3d-case" [ngModel]="caseLook()" (ngModelChange)="caseLook.set($event)" data-assembly3d-case>
+              @for (one of looks; track one.look) {
+                <option [ngValue]="one.look">{{ one.key | t }}</option>
+              }
+            </bs-select>
+            <bs-checkbox [checked]="lid()" (checkedChange)="lid.set($event === true)" data-assembly3d-lid>{{ 'app.case3dLid' | t }}</bs-checkbox>
+          }
+        }
+        @if (boards().length > 1) {
+          @for (board of boards(); track nameOf(board)) {
+            <bs-checkbox [checked]="!hidden().has(nameOf(board))" (checkedChange)="toggle(board, $event === true)" [attr.data-assembly3d-board]="board.board">{{ boardLabel(board) }}</bs-checkbox>
+          }
+        }
+      </div>
+      <div class="apart">
+        <span aria-hidden="true">{{ 'app.case3dApart' | t }}</span>
+        <bs-range [min]="0" [max]="100" [label]="'app.case3dApart' | t" [value]="apart()" (valueChange)="apart.set($event)" data-assembly3d-apart />
+      </div>
+    </bs-form>
+  }
+  <ng-content />
+  <ng-content select="[stageExport]" ngProjectAs="[stageExport]" />
+</app-stage3d>

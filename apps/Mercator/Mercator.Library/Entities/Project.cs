@@ -20,6 +20,24 @@ public partial class Project : IAuditable
 
     /// <summary>The documents of the project, each named by one reference. A deleted document leaves its row.</summary>
     public List<ProjectMember> Members { get; set; } = [];
+
+    /// <summary>Where the enclosures and the loose boards stand in the project's 3D view.</summary>
+    // docs/mercator_multi_board_PRD.md D36: set by dragging them there, through its own endpoint and never by a save of the project.
+    public List<ProjectPlace> Places { get; set; } = [];
+}
+
+/// <summary>Where one thing stands in a project's 3D view (docs/mercator_multi_board_PRD.md D36): an enclosure, or boards that stand in none.</summary>
+[ValueObject]
+public partial class ProjectPlace
+{
+    /// <summary>What stands there: the key of the enclosure's drawing, or the design's key with a board's number.</summary>
+    public string Unit { get; set; } = string.Empty;
+
+    /// <summary>The left side of what stands there, in millimetres.</summary>
+    public double X { get; set; }
+
+    /// <summary>The front side of what stands there, in millimetres.</summary>
+    public double Y { get; set; }
 }
 
 /// <summary>

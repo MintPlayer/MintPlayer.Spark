@@ -1,6 +1,10 @@
 // The project page (docs/mercator_pcb_PRD.md D21, §5.8 J3; docs/mercator_multi_board_PRD.md D26): the toolbar, the Add picker, the designs with their
 // boards and enclosures side by side, and a row per other document.
 
+.views {
+  margin-bottom: 1rem;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

@@ -29,7 +29,7 @@ const EMPTY: MeshData = {
 };
 
 /** Collects vertices and triangles, then freezes them into a MeshData. */
-class MeshBuilder {
+export class MeshBuilder {
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly idx: number[] = [];

@@ -1,0 +1,36 @@
+@if (model(); as shown) {
+  <app-assembly3d class="picture" [model]="shown" [fileName]="fileName()">
+    @if (problems().length > 0) {
+      <section class="about" data-case-problems>
+        <h6 class="heading">{{ 'app.caseProblems' | t }}</h6>
+        <ul class="list">
+          @for (problem of problems(); track problem.key) {
+            <li class="warn" data-case-problem>{{ problem.text }}</li>
+          }
+        </ul>
+      </section>
+    }
+    @if (enclosure(); as own) {
+      @if (size(); as sizes) {
+        <p class="note" data-case-size>
+          {{ 'app.caseOutside' | t }} {{ sizes.outside }} mm · {{ 'app.caseInside' | t }} {{ sizes.inside }} mm · {{ 'app.casePlastic' | t }} {{ sizes.plastic }} cm³
+        </p>
+      }
+      <app-case-boards [enclosure]="own" [boards]="boards()" [locked]="!viewer().holdsLease()" (caseChange)="change($event)" (turnOver)="turnOver($event)" />
+      <app-case-settings [enclosure]="own" [drawingKey]="viewer().drawingKey()" [locked]="!viewer().holdsLease()" (caseChange)="change($event)" />
+      @if (own.made !== null) {
+        <section class="about" data-case-print>
+          <h6 class="heading">{{ 'app.casePrint' | t }}</h6>
+          @if (!whole()) {
+            <p class="warn note" data-case-not-whole>{{ 'app.casePrintOpen' | t }}</p>
+          }
+          <span class="buttons">
+            <button type="button" [color]="colors.secondary" [disabled]="!whole()" [title]="'app.casePrintTitle' | t" (click)="exportStl('case')" data-case-stl="case">{{ 'app.casePrintCase' | t }} (STL)</button>
+            <button type="button" [color]="colors.secondary" [disabled]="!whole()" [title]="'app.casePrintLidTitle' | t" (click)="exportStl('lid')" data-case-stl="lid">{{ 'app.casePrintLid' | t }} (STL)</button>
+            <button type="button" [color]="colors.secondary" [disabled]="!whole()" [title]="'app.casePrintBothTitle' | t" (click)="export3mf()" data-case-3mf>{{ 'app.casePrintBoth' | t }} (3MF)</button>
+          </span>
+        </section>
+      }
+    }
+  </app-assembly3d>
+}

@@ -818,6 +818,596 @@
       "fr": "Gisement",
       "nl": "Richtingshoek"
     },
+    "case3dApart": {
+      "en": "Take apart",
+      "fr": "Éclater",
+      "nl": "Uit elkaar halen"
+    },
+    "case3dCase": {
+      "en": "Case",
+      "fr": "Coque",
+      "nl": "Kast"
+    },
+    "case3dClear": {
+      "en": "See-through",
+      "fr": "Transparente",
+      "nl": "Doorzichtig"
+    },
+    "case3dEmpty": {
+      "en": "Not in the picture, because there is nothing on it yet:",
+      "fr": "Pas visible, car il n’y a encore rien dessus :",
+      "nl": "Niet te zien, omdat er nog niets op staat:"
+    },
+    "case3dFailed": {
+      "en": "The 3D view could not be made.",
+      "fr": "La vue 3D n’a pas pu être créée.",
+      "nl": "De 3D-weergave kon niet gemaakt worden."
+    },
+    "case3dLid": {
+      "en": "Lid",
+      "fr": "Couvercle",
+      "nl": "Deksel"
+    },
+    "case3dNoBoards": {
+      "en": "This drawing shows no board: only an enclosure has a 3D view.",
+      "fr": "Ce dessin ne montre aucune carte : seul un boîtier a une vue 3D.",
+      "nl": "Deze tekening toont geen printplaat: alleen een behuizing heeft een 3D-weergave."
+    },
+    "case3dNotLoaded": {
+      "en": "A part of Mercator could not be loaded. Reload the page.",
+      "fr": "Une partie de Mercator n’a pas pu être chargée. Rechargez la page.",
+      "nl": "Een deel van Mercator kon niet geladen worden. Herlaad de pagina."
+    },
+    "case3dNothing": {
+      "en": "There is nothing to show yet: no board with an outline or parts.",
+      "fr": "Il n’y a encore rien à montrer : aucune carte avec un contour ou des composants.",
+      "nl": "Er is nog niets te tonen: geen printplaat met een omtrek of onderdelen."
+    },
+    "case3dPicture": {
+      "en": "The boards and their enclosure in 3D",
+      "fr": "Les cartes et leur boîtier en 3D",
+      "nl": "De printplaten en hun behuizing in 3D"
+    },
+    "case3dReading": {
+      "en": "Putting it together…",
+      "fr": "Assemblage en cours…",
+      "nl": "Wordt samengesteld…"
+    },
+    "case3dSolid": {
+      "en": "Solid",
+      "fr": "Opaque",
+      "nl": "Dicht"
+    },
+    "case3dTab": {
+      "en": "Enclosure 3D",
+      "fr": "Boîtier 3D",
+      "nl": "Behuizing 3D"
+    },
+    "case3dTabTitle": {
+      "en": "The enclosure in 3D with its boards, its case and its files for a 3D printer",
+      "fr": "Le boîtier en 3D avec ses cartes, sa coque et ses fichiers pour une imprimante 3D",
+      "nl": "De behuizing in 3D met haar printplaten, haar kast en haar bestanden voor een 3D-printer"
+    },
+    "case3dUnedged": {
+      "en": "No outline yet, so a see-through plate round the parts stands in for the board:",
+      "fr": "Pas encore de contour : une plaque transparente autour des composants remplace la carte :",
+      "nl": "Nog geen omtrek, dus een doorzichtige plaat rond de onderdelen vervangt de print:"
+    },
+    "caseBoardApart": {
+      "en": "Apart from its stack",
+      "fr": "Séparée de sa pile",
+      "nl": "Los van haar stapel"
+    },
+    "caseBoardApartTitle": {
+      "en": "The board stands by itself, not on the board it is plugged into",
+      "fr": "La carte se tient seule, et non sur celle où elle est enfichée",
+      "nl": "De printplaat staat op zichzelf, niet op de printplaat waarin ze steekt"
+    },
+    "caseBoardHeight": {
+      "en": "Height above the floor (mm)",
+      "fr": "Hauteur au-dessus du fond (mm)",
+      "nl": "Hoogte boven de bodem (mm)"
+    },
+    "caseBoardHeightTitle": {
+      "en": "How far the board stands above the floor. Empty: Mercator works it out.",
+      "fr": "À quelle distance du fond se trouve la carte. Vide : Mercator le calcule.",
+      "nl": "Hoe ver de printplaat boven de bodem staat. Leeg: Mercator berekent het."
+    },
+    "caseBoardStand": {
+      "en": "Stands",
+      "fr": "Position",
+      "nl": "Staat"
+    },
+    "caseBoardStandTitle": {
+      "en": "Whether the board lies flat or stands on one of its edges",
+      "fr": "Si la carte est à plat ou posée sur un de ses bords",
+      "nl": "Of de printplaat plat ligt of op een van haar randen staat"
+    },
+    "caseBoardTurn": {
+      "en": "Upside down",
+      "fr": "À l’envers",
+      "nl": "Ondersteboven"
+    },
+    "caseBoardTurnNot": {
+      "en": "This board lies as the board it is plugged into, or as its edge is drawn here",
+      "fr": "Cette carte est posée comme celle sur laquelle elle est enfichée, ou comme son bord est dessiné ici",
+      "nl": "Deze printplaat ligt zoals de printplaat waarin ze steekt, of zoals haar rand hier getekend is"
+    },
+    "caseBoardTurnTitle": {
+      "en": "Lay the board on its other side: its copy in the drawing is mirrored",
+      "fr": "Poser la carte sur son autre face : sa copie dans le dessin est inversée",
+      "nl": "Leg de printplaat op haar andere kant: haar kopie in de tekening wordt gespiegeld"
+    },
+    "caseBoards": {
+      "en": "Boards",
+      "fr": "Cartes",
+      "nl": "Printplaten"
+    },
+    "caseBoardsNone": {
+      "en": "No board stands in this enclosure.",
+      "fr": "Aucune carte ne se trouve dans ce boîtier.",
+      "nl": "Er staat geen printplaat in deze behuizing."
+    },
+    "caseBought": {
+      "en": "Bought case",
+      "fr": "Coque achetée",
+      "nl": "Gekochte kast"
+    },
+    "caseBoughtNote": {
+      "en": "Mercator shows it round the boards and says what touches it. It makes no openings in it.",
+      "fr": "Mercator la montre autour des cartes et dit ce qui la touche. Il n’y fait pas d’ouvertures.",
+      "nl": "Mercator toont ze rond de printplaten en zegt wat haar raakt. Het maakt er geen openingen in."
+    },
+    "caseClearance": {
+      "en": "Room round the boards (mm)",
+      "fr": "Espace autour des cartes (mm)",
+      "nl": "Ruimte rond de printplaten (mm)"
+    },
+    "caseFastening": {
+      "en": "Screws go into",
+      "fr": "Les vis se prennent dans",
+      "nl": "Schroeven gaan in"
+    },
+    "caseFasteningInsert": {
+      "en": "Brass inserts",
+      "fr": "Inserts en laiton",
+      "nl": "Messing inserts"
+    },
+    "caseFasteningScrew": {
+      "en": "The plastic itself",
+      "fr": "Le plastique lui-même",
+      "nl": "Het plastic zelf"
+    },
+    "caseFasteningTitle": {
+      "en": "What holds the screws of the boards and of the lid: it gives the posts their holes",
+      "fr": "Ce qui retient les vis des cartes et du couvercle : cela détermine les trous des plots",
+      "nl": "Wat de schroeven van de printplaten en het deksel houdt: het bepaalt de gaten in de palen"
+    },
+    "caseFloor": {
+      "en": "Floor (mm)",
+      "fr": "Fond (mm)",
+      "nl": "Bodem (mm)"
+    },
+    "caseHeading": {
+      "en": "Case",
+      "fr": "Coque",
+      "nl": "Kast"
+    },
+    "caseHeight": {
+      "en": "Room inside, upwards (mm)",
+      "fr": "Hauteur intérieure (mm)",
+      "nl": "Ruimte binnenin, in de hoogte (mm)"
+    },
+    "caseHeightTitle": {
+      "en": "From the floor to the lid. Empty: as high as the boards need.",
+      "fr": "Du fond au couvercle. Vide : aussi haut qu’il faut pour les cartes.",
+      "nl": "Van de bodem tot het deksel. Leeg: zo hoog als de printplaten nodig hebben."
+    },
+    "caseInside": {
+      "en": "Inside",
+      "fr": "Intérieur",
+      "nl": "Binnenmaat"
+    },
+    "caseLayersNote": {
+      "en": "Mercator makes the case from these numbers. It follows the boards when they change.",
+      "fr": "Mercator crée la coque à partir de ces nombres. Elle suit les cartes quand celles-ci changent.",
+      "nl": "Mercator maakt de kast uit deze getallen. Ze volgt de printplaten als die wijzigen."
+    },
+    "caseLid": {
+      "en": "Lid (mm)",
+      "fr": "Couvercle (mm)",
+      "nl": "Deksel (mm)"
+    },
+    "caseLidScrew": {
+      "en": "Their size",
+      "fr": "Leur taille",
+      "nl": "Hun maat"
+    },
+    "caseLidScrews": {
+      "en": "Screws of the lid",
+      "fr": "Vis du couvercle",
+      "nl": "Schroeven van het deksel"
+    },
+    "caseLip": {
+      "en": "Lip of the lid (mm)",
+      "fr": "Rebord du couvercle (mm)",
+      "nl": "Lip van het deksel (mm)"
+    },
+    "caseModelFailed": {
+      "en": "The file of this case can’t be read.",
+      "fr": "Le fichier de cette coque ne peut pas être lu.",
+      "nl": "Het bestand van deze kast kan niet gelezen worden."
+    },
+    "caseModelFloor": {
+      "en": "Top of its floor (mm)",
+      "fr": "Dessus de son fond (mm)",
+      "nl": "Bovenkant van haar bodem (mm)"
+    },
+    "caseModelLid": {
+      "en": "Which part is the lid",
+      "fr": "Quelle partie est le couvercle",
+      "nl": "Welk deel het deksel is"
+    },
+    "caseModelLidNone": {
+      "en": "None",
+      "fr": "Aucune",
+      "nl": "Geen"
+    },
+    "caseModelLidTitle": {
+      "en": "Then it comes off with the switch for the lid",
+      "fr": "Il s’enlève alors avec l’interrupteur du couvercle",
+      "nl": "Dan gaat het eraf met de schakelaar voor het deksel"
+    },
+    "caseModelLoad": {
+      "en": "Use a bought case…",
+      "fr": "Utiliser une coque achetée…",
+      "nl": "Een gekochte kast gebruiken…"
+    },
+    "caseModelLoadTitle": {
+      "en": "Load the 3D file of the case’s maker: STEP, glTF, GLB or OBJ",
+      "fr": "Charger le fichier 3D du fabricant de la coque : STEP, glTF, GLB ou OBJ",
+      "nl": "Laad het 3D-bestand van de maker van de kast: STEP, glTF, GLB of OBJ"
+    },
+    "caseModelRemove": {
+      "en": "Back to a made case",
+      "fr": "Revenir à une coque créée",
+      "nl": "Terug naar een gemaakte kast"
+    },
+    "caseModelRemoveTitle": {
+      "en": "Take the bought case out. Its file stays with the drawing.",
+      "fr": "Retirer la coque achetée. Son fichier reste avec le dessin.",
+      "nl": "Haal de gekochte kast weg. Haar bestand blijft bij de tekening."
+    },
+    "caseModelScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "caseModelTurnX": {
+      "en": "Turn round X (°)",
+      "fr": "Rotation autour de X (°)",
+      "nl": "Draaien rond X (°)"
+    },
+    "caseModelTurnY": {
+      "en": "Turn round Y (°)",
+      "fr": "Rotation autour de Y (°)",
+      "nl": "Draaien rond Y (°)"
+    },
+    "caseModelTurnZ": {
+      "en": "Turn round Z (°)",
+      "fr": "Rotation autour de Z (°)",
+      "nl": "Draaien rond Z (°)"
+    },
+    "caseModelUnknown": {
+      "en": "This is no 3D file that Mercator reads: STEP, glTF, GLB or OBJ.",
+      "fr": "Ce n’est pas un fichier 3D que Mercator lit : STEP, glTF, GLB ou OBJ.",
+      "nl": "Dit is geen 3D-bestand dat Mercator leest: STEP, glTF, GLB of OBJ."
+    },
+    "caseModelX": {
+      "en": "To the right (mm)",
+      "fr": "Vers la droite (mm)",
+      "nl": "Naar rechts (mm)"
+    },
+    "caseModelY": {
+      "en": "To the back (mm)",
+      "fr": "Vers l’arrière (mm)",
+      "nl": "Naar achteren (mm)"
+    },
+    "caseModelZ": {
+      "en": "Up (mm)",
+      "fr": "Vers le haut (mm)",
+      "nl": "Omhoog (mm)"
+    },
+    "caseOpeningAlong": {
+      "en": "Moved sideways (mm)",
+      "fr": "Décalée de côté (mm)",
+      "nl": "Opzij verplaatst (mm)"
+    },
+    "caseOpeningHeight": {
+      "en": "Height (mm)",
+      "fr": "Hauteur (mm)",
+      "nl": "Hoogte (mm)"
+    },
+    "caseOpeningInside": {
+      "en": "Joins two boards: stays inside",
+      "fr": "Relie deux cartes : reste à l’intérieur",
+      "nl": "Verbindt twee printplaten: blijft binnen"
+    },
+    "caseOpeningNone": {
+      "en": "No opening",
+      "fr": "Pas d’ouverture",
+      "nl": "Geen opening"
+    },
+    "caseOpeningRoom": {
+      "en": "Room round a connector (mm)",
+      "fr": "Espace autour d’un connecteur (mm)",
+      "nl": "Ruimte rond een connector (mm)"
+    },
+    "caseOpeningSide": {
+      "en": "Comes out",
+      "fr": "Sort",
+      "nl": "Komt uit"
+    },
+    "caseOpeningTitle": {
+      "en": "Change where this connector comes out",
+      "fr": "Modifier l’endroit où sort ce connecteur",
+      "nl": "Wijzig waar deze connector naar buiten komt"
+    },
+    "caseOpeningUp": {
+      "en": "Moved up (mm)",
+      "fr": "Décalée vers le haut (mm)",
+      "nl": "Omhoog verplaatst (mm)"
+    },
+    "caseOpeningWidth": {
+      "en": "Width (mm)",
+      "fr": "Largeur (mm)",
+      "nl": "Breedte (mm)"
+    },
+    "caseOpenings": {
+      "en": "Openings",
+      "fr": "Ouvertures",
+      "nl": "Openingen"
+    },
+    "caseOpeningsNote": {
+      "en": "A connector at the edge of its board gets an opening in the wall it looks at. Closed shapes on the layers \"Case lid\" and \"Case floor\" go through the lid and the floor.",
+      "fr": "Un connecteur au bord de sa carte reçoit une ouverture dans la paroi qu’il regarde. Les formes fermées sur les calques « Case lid » et « Case floor » traversent le couvercle et le fond.",
+      "nl": "Een connector aan de rand van zijn printplaat krijgt een opening in de wand waar hij naar kijkt. Gesloten vormen op de lagen \"Case lid\" en \"Case floor\" gaan door het deksel en de bodem."
+    },
+    "caseOutline": {
+      "en": "Shape",
+      "fr": "Forme",
+      "nl": "Vorm"
+    },
+    "caseOutlineBoards": {
+      "en": "A box round the boards",
+      "fr": "Une boîte autour des cartes",
+      "nl": "Een doos rond de printplaten"
+    },
+    "caseOutlineEdge": {
+      "en": "A drawn shape, as the board’s edge",
+      "fr": "Une forme dessinée, comme bord de la carte",
+      "nl": "Een getekende vorm, als rand van de printplaat"
+    },
+    "caseOutlineInside": {
+      "en": "A drawn shape, as its inside",
+      "fr": "Une forme dessinée, comme intérieur",
+      "nl": "Een getekende vorm, als binnenkant"
+    },
+    "caseOutlineOutside": {
+      "en": "A drawn shape, as its outside",
+      "fr": "Une forme dessinée, comme extérieur",
+      "nl": "Een getekende vorm, als buitenkant"
+    },
+    "caseOutlineTitle": {
+      "en": "What gives the case its shape seen from above",
+      "fr": "Ce qui donne sa forme à la coque, vue de dessus",
+      "nl": "Wat de kast haar vorm geeft, van boven gezien"
+    },
+    "caseOutside": {
+      "en": "Outside",
+      "fr": "Extérieur",
+      "nl": "Buitenmaat"
+    },
+    "casePlastic": {
+      "en": "Plastic",
+      "fr": "Plastique",
+      "nl": "Plastic"
+    },
+    "casePosts": {
+      "en": "Posts under the boards",
+      "fr": "Plots sous les cartes",
+      "nl": "Palen onder de printplaten"
+    },
+    "casePostsTitle": {
+      "en": "A post with a screw hole under each mounting hole",
+      "fr": "Un plot avec un trou de vis sous chaque trou de fixation",
+      "nl": "Een paal met een schroefgat onder elk bevestigingsgat"
+    },
+    "casePrint": {
+      "en": "For a 3D printer",
+      "fr": "Pour une imprimante 3D",
+      "nl": "Voor een 3D-printer"
+    },
+    "casePrintBoth": {
+      "en": "Both",
+      "fr": "Les deux",
+      "nl": "Beide"
+    },
+    "casePrintBothTitle": {
+      "en": "Save the case and the lid in one 3MF file, beside each other",
+      "fr": "Enregistrer la coque et le couvercle dans un fichier 3MF, côte à côte",
+      "nl": "Bewaar de kast en het deksel in één 3MF-bestand, naast elkaar"
+    },
+    "casePrintCase": {
+      "en": "Case",
+      "fr": "Coque",
+      "nl": "Kast"
+    },
+    "casePrintLid": {
+      "en": "Lid",
+      "fr": "Couvercle",
+      "nl": "Deksel"
+    },
+    "casePrintLidTitle": {
+      "en": "Save the lid as an STL file, lying on its outside",
+      "fr": "Enregistrer le couvercle dans un fichier STL, posé sur sa face extérieure",
+      "nl": "Bewaar het deksel als STL-bestand, liggend op zijn buitenkant"
+    },
+    "casePrintOpen": {
+      "en": "This case is not one closed solid, so a printer can’t make it. Change one of its numbers a little, such as the wall or the corners.",
+      "fr": "Cette coque n’est pas un volume fermé : une imprimante ne peut pas la réaliser. Modifiez légèrement un de ses nombres, comme la paroi ou les coins.",
+      "nl": "Deze kast is geen gesloten geheel, dus een printer kan ze niet maken. Wijzig een van haar getallen een beetje, zoals de wand of de hoeken."
+    },
+    "casePrintTitle": {
+      "en": "Save the case as an STL file",
+      "fr": "Enregistrer la coque dans un fichier STL",
+      "nl": "Bewaar de kast als STL-bestand"
+    },
+    "caseProblemBoard": {
+      "en": "{part} and {other} go {amount} mm into each other.",
+      "fr": "{part} et {other} s’interpénètrent de {amount} mm.",
+      "nl": "{part} en {other} zitten {amount} mm in elkaar."
+    },
+    "caseProblemCase": {
+      "en": "{part} goes {amount} mm into the case.",
+      "fr": "{part} entre de {amount} mm dans la coque.",
+      "nl": "{part} zit {amount} mm in de kast."
+    },
+    "caseProblemLid": {
+      "en": "{part} goes {amount} mm into the lid.",
+      "fr": "{part} entre de {amount} mm dans le couvercle.",
+      "nl": "{part} zit {amount} mm in het deksel."
+    },
+    "caseProblemLidScrew": {
+      "en": "No room for {count} of the lid’s screws.",
+      "fr": "Pas de place pour {count} des vis du couvercle.",
+      "nl": "Geen plaats voor {count} van de schroeven van het deksel."
+    },
+    "caseProblemPost": {
+      "en": "{part} stands where a post comes.",
+      "fr": "{part} se trouve à la place d’un plot.",
+      "nl": "{part} staat waar een paal komt."
+    },
+    "caseProblemPostLow": {
+      "en": "{part} stands too low for what holds the screw in {count} of its posts.",
+      "fr": "{part} est trop basse pour ce qui retient la vis dans {count} de ses plots.",
+      "nl": "{part} staat te laag voor wat de schroef houdt in {count} van haar palen."
+    },
+    "caseProblemPostRoom": {
+      "en": "{part}: something stands where {count} of its posts should come.",
+      "fr": "{part} : quelque chose se trouve à la place de {count} de ses plots.",
+      "nl": "{part}: er staat iets waar {count} van haar palen moeten komen."
+    },
+    "caseProblemReach": {
+      "en": "{part} stays {amount} mm behind its opening.",
+      "fr": "{part} reste à {amount} mm derrière son ouverture.",
+      "nl": "{part} blijft {amount} mm achter zijn opening."
+    },
+    "caseProblemShape": {
+      "en": "No closed shape in the drawing goes round the boards: the case is a box for now.",
+      "fr": "Aucune forme fermée du dessin n’entoure les cartes : la coque est une boîte pour l’instant.",
+      "nl": "Geen gesloten vorm in de tekening gaat rond de printplaten: de kast is voorlopig een doos."
+    },
+    "caseProblems": {
+      "en": "To look at",
+      "fr": "À vérifier",
+      "nl": "Om na te kijken"
+    },
+    "caseRadius": {
+      "en": "Rounded corners (mm)",
+      "fr": "Coins arrondis (mm)",
+      "nl": "Afgeronde hoeken (mm)"
+    },
+    "caseShape": {
+      "en": "Drawn shape",
+      "fr": "Forme dessinée",
+      "nl": "Getekende vorm"
+    },
+    "caseShapeLargest": {
+      "en": "The largest one round the boards",
+      "fr": "La plus grande autour des cartes",
+      "nl": "De grootste rond de printplaten"
+    },
+    "caseShapeTitle": {
+      "en": "Which closed shape of the drawing it is",
+      "fr": "De quelle forme fermée du dessin il s’agit",
+      "nl": "Welke gesloten vorm van de tekening het is"
+    },
+    "caseSideAuto": {
+      "en": "Where it looks",
+      "fr": "Là où il regarde",
+      "nl": "Waar hij naar kijkt"
+    },
+    "caseSideBack": {
+      "en": "Back",
+      "fr": "Arrière",
+      "nl": "Achterkant"
+    },
+    "caseSideFloor": {
+      "en": "Floor",
+      "fr": "Fond",
+      "nl": "Bodem"
+    },
+    "caseSideFront": {
+      "en": "Front",
+      "fr": "Avant",
+      "nl": "Voorkant"
+    },
+    "caseSideLeft": {
+      "en": "Left",
+      "fr": "Gauche",
+      "nl": "Links"
+    },
+    "caseSideLid": {
+      "en": "Lid",
+      "fr": "Couvercle",
+      "nl": "Deksel"
+    },
+    "caseSideNone": {
+      "en": "Nowhere",
+      "fr": "Nulle part",
+      "nl": "Nergens"
+    },
+    "caseSideRight": {
+      "en": "Right",
+      "fr": "Droite",
+      "nl": "Rechts"
+    },
+    "caseSlack": {
+      "en": "Play between lip and wall (mm)",
+      "fr": "Jeu entre rebord et paroi (mm)",
+      "nl": "Speling tussen lip en wand (mm)"
+    },
+    "caseStandBottom": {
+      "en": "On its bottom edge",
+      "fr": "Sur le bord inférieur",
+      "nl": "Op de onderrand"
+    },
+    "caseStandFlat": {
+      "en": "Flat",
+      "fr": "À plat",
+      "nl": "Plat"
+    },
+    "caseStandLeft": {
+      "en": "On its left edge",
+      "fr": "Sur le bord gauche",
+      "nl": "Op de linkerrand"
+    },
+    "caseStandRight": {
+      "en": "On its right edge",
+      "fr": "Sur le bord droit",
+      "nl": "Op de rechterrand"
+    },
+    "caseStandTop": {
+      "en": "On its top edge",
+      "fr": "Sur le bord supérieur",
+      "nl": "Op de bovenrand"
+    },
+    "caseWall": {
+      "en": "Walls (mm)",
+      "fr": "Parois (mm)",
+      "nl": "Wanden (mm)"
+    },
     "cmdAlign": {
       "en": "Align",
       "fr": "Aligner",
@@ -1072,6 +1662,26 @@
       "en": "cut, gap, interrupt",
       "fr": "couper, interrompre",
       "nl": "knippen, doorknippen, opening"
+    },
+    "cmdCase": {
+      "en": "Case",
+      "fr": "Coque",
+      "nl": "Kast"
+    },
+    "cmdCase3d": {
+      "en": "Enclosure in 3D",
+      "fr": "Boîtier en 3D",
+      "nl": "Behuizing in 3D"
+    },
+    "cmdCase3dTitle": {
+      "en": "The enclosure in 3D with its boards, and what its case is made from (ENCLOSURE3D)",
+      "fr": "Le boîtier en 3D avec ses cartes, et ce dont sa coque est faite (ENCLOSURE3D)",
+      "nl": "De behuizing in 3D met haar printplaten, en waaruit haar kast gemaakt wordt (ENCLOSURE3D)"
+    },
+    "cmdCaseBoardTurn": {
+      "en": "Turn board over",
+      "fr": "Retourner la carte",
+      "nl": "Printplaat omkeren"
     },
     "cmdChamfer": {
       "en": "Chamfer",
@@ -13155,6 +13765,11 @@
       "fr": "Vue de dessous",
       "nl": "Van onderaf gezien"
     },
+    "pcbBoard3dEnclosureTitle": {
+      "en": "Show the case that this board stands in, see-through, round the board",
+      "fr": "Montrer la coque dans laquelle se trouve cette carte, transparente, autour de la carte",
+      "nl": "Toon de kast waarin deze print staat, doorzichtig, rond de print"
+    },
     "pcbBoard3dFitTitle": {
       "en": "Frame the whole board",
       "fr": "Cadrer toute la carte",
@@ -13230,6 +13845,11 @@
       "fr": "La carte est vide : tracez son contour avec OUTLINE, ou placez une pièce avec PLACEBOARD.",
       "nl": "De print is leeg: teken de rand met OUTLINE, of plaats een onderdeel met PLACEBOARD."
     },
+    "pcbBoard3dNoEnclosure": {
+      "en": "This board stands in none of the enclosures yet.",
+      "fr": "Cette carte ne se trouve encore dans aucun boîtier.",
+      "nl": "Deze print staat nog in geen enkele behuizing."
+    },
     "pcbBoard3dNoWebgl": {
       "en": "This browser cannot draw in 3D (WebGL 2 is off or missing).",
       "fr": "Ce navigateur ne sait pas dessiner en 3D (WebGL 2 est désactivé ou absent).",
@@ -13254,6 +13874,16 @@
       "en": "Save the view as a PNG picture",
       "fr": "Enregistrer la vue en image PNG",
       "nl": "Het beeld als PNG-afbeelding bewaren"
+    },
+    "pcbBoard3dRest": {
+      "en": "Everything around it",
+      "fr": "Tout autour",
+      "nl": "Alles eromheen"
+    },
+    "pcbBoard3dRestTitle": {
+      "en": "Show the board in its enclosure, with the other boards and the cables",
+      "fr": "Montrer la carte dans son boîtier, avec les autres cartes et les câbles",
+      "nl": "Toon de printplaat in haar behuizing, met de andere printplaten en de kabels"
     },
     "pcbBoard3dSilk": {
       "en": "Silkscreen",
@@ -19150,6 +19780,31 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
+    "project3dEnclosuresTitle": {
+      "en": "Show or hide the enclosures. The boards stay where they are.",
+      "fr": "Montrer ou masquer les boîtiers. Les cartes restent où elles sont.",
+      "nl": "Toon of verberg de behuizingen. De printplaten blijven waar ze staan."
+    },
+    "project3dImplementationTitle": {
+      "en": "Which way of building the design is shown",
+      "fr": "Quelle réalisation du circuit est montrée",
+      "nl": "Welke uitvoering van het ontwerp getoond wordt"
+    },
+    "project3dMove": {
+      "en": "Move",
+      "fr": "Déplacer",
+      "nl": "Verplaatsen"
+    },
+    "project3dMoveTitle": {
+      "en": "Drag an enclosure to another place; the project remembers it",
+      "fr": "Glisser un boîtier à un autre endroit ; le projet s’en souvient",
+      "nl": "Sleep een behuizing naar een andere plaats; het project onthoudt het"
+    },
+    "project3dNothing": {
+      "en": "No design of this project has a board with an outline or parts yet.",
+      "fr": "Aucun circuit de ce projet n’a encore de carte avec un contour ou des composants.",
+      "nl": "Geen ontwerp van dit project heeft al een printplaat met een omtrek of onderdelen."
+    },
     "projectAdd": {
       "en": "Add…",
       "fr": "Ajouter…",
@@ -19469,6 +20124,26 @@
       "en": "Project",
       "fr": "Projet",
       "nl": "Project"
+    },
+    "projectView3dTitle": {
+      "en": "The whole project in 3D: every board, every enclosure and the cables between them",
+      "fr": "Tout le projet en 3D : chaque carte, chaque boîtier et les câbles entre eux",
+      "nl": "Het hele project in 3D: elke printplaat, elke behuizing en de kabels ertussen"
+    },
+    "projectViewMap": {
+      "en": "Overview",
+      "fr": "Vue d’ensemble",
+      "nl": "Overzicht"
+    },
+    "projectViewMapTitle": {
+      "en": "What belongs to what: the schematics, the boards and the enclosures",
+      "fr": "Ce qui va ensemble : les schémas, les cartes et les boîtiers",
+      "nl": "Wat bij wat hoort: de schema’s, de printplaten en de behuizingen"
+    },
+    "projectViews": {
+      "en": "How the project is shown",
+      "fr": "Comment le projet est montré",
+      "nl": "Hoe het project getoond wordt"
     },
     "promptAlignDestination": {
       "en": "Destination point",
@@ -25962,6 +26637,11 @@
       "fr": "3D",
       "nl": "3D"
     },
+    "windowCase3d": {
+      "en": "Enclosure 3D",
+      "fr": "Boîtier 3D",
+      "nl": "Behuizing 3D"
+    },
     "windowChecks": {
       "en": "Checks",
       "fr": "Contrôles",
@@ -29279,6 +29959,18 @@
             "fr": "Nom",
             "nl": "Naam"
           }
+        },
+        "Places": {
+          "description": {
+            "en": "Where its enclosures and loose boards stand in 3D.",
+            "fr": "Où se trouvent ses boîtiers et ses cartes libres en 3D.",
+            "nl": "Waar de behuizingen en losse printplaten in 3D staan."
+          },
+          "label": {
+            "en": "Places in 3D",
+            "fr": "Places en 3D",
+            "nl": "Plaatsen in 3D"
+          }
         }
       },
       "label": {
@@ -29330,6 +30022,51 @@
         "en": "Document",
         "fr": "Document",
         "nl": "Document"
+      }
+    },
+    "ProjectPlace": {
+      "attributes": {
+        "Unit": {
+          "description": {
+            "en": "The enclosure’s drawing, or the design and the number of its board.",
+            "fr": "Le dessin du boîtier, ou le circuit et le numéro de sa carte.",
+            "nl": "De tekening van de behuizing, of het ontwerp en het nummer van de printplaat."
+          },
+          "label": {
+            "en": "What",
+            "fr": "Quoi",
+            "nl": "Wat"
+          }
+        },
+        "X": {
+          "description": {
+            "en": "The place of its left side in millimetres.",
+            "fr": "La position de son côté gauche en millimètres.",
+            "nl": "De plaats van de linkerkant in millimeter."
+          },
+          "label": {
+            "en": "X",
+            "fr": "X",
+            "nl": "X"
+          }
+        },
+        "Y": {
+          "description": {
+            "en": "The place of its front in millimetres.",
+            "fr": "La position de sa face avant en millimètres.",
+            "nl": "De plaats van de voorkant in millimeter."
+          },
+          "label": {
+            "en": "Y",
+            "fr": "Y",
+            "nl": "Y"
+          }
+        }
+      },
+      "label": {
+        "en": "Place in 3D",
+        "fr": "Place en 3D",
+        "nl": "Plaats in 3D"
       }
     }
   },

@@ -314,6 +314,7 @@ CadHeader
   lastSavedBy = "Mercator"
   animationClips = []
   pcb = null
+  enclosure = null
   measurementUnits = 1
   requiredVersions = {"$i":"0"}
   associatedDimensions = true
@@ -613,6 +614,36 @@ CadWipeoutBase
   size = {"$t":"XY","x":0,"y":0}
   uVector = {"$t":"XYZ","x":1,"y":0,"z":0}
   vVector = {"$t":"XYZ","x":0,"y":1,"z":0}
+CaseBoard
+  design = ""
+  board = 0
+  copy = ""
+  height = 0
+  stand = 0
+  apart = false
+CaseModel
+  drawing = ""
+  file = ""
+  format = ""
+  name = ""
+  x = 0
+  y = 0
+  z = 0
+  rotateX = 0
+  rotateY = 0
+  rotateZ = 0
+  scale = 1
+  lid = ""
+  floor = 2
+CaseOpening
+  design = ""
+  board = 0
+  connector = ""
+  side = 0
+  width = 0
+  height = 0
+  along = 0
+  up = 0
 CellStyleMap
   handle = 0
   owner = null
@@ -1170,6 +1201,25 @@ Ellipse
   startParameter = 0
   endParameter = 6.283185307179586
   thickness = 0
+EnclosureCase
+  outline = 0
+  shape = ""
+  wall = 2
+  floor = 2
+  lid = 2
+  clearance = 0.5
+  radius = 3
+  lip = 5
+  slack = 0.2
+  height = 0
+  posts = true
+  fastening = 0
+  lidScrews = 4
+  lidScrew = 3
+  openingRoom = 1
+  boards = []
+  openings = []
+  model = null
 Entity
   handle = 0
   owner = null

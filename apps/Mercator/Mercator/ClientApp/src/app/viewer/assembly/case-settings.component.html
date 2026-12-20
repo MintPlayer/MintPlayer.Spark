@@ -1,0 +1,102 @@
+<bs-form class="form">
+  @if (settings().model; as model) {
+    <section class="about" data-case-model>
+      <h6 class="heading">{{ 'app.caseBought' | t }}: {{ model.name }}</h6>
+      @if (enclosure().model?.state === 'failed') {
+        <p class="note warn" data-case-model-failed>{{ 'app.caseModelFailed' | t }}</p>
+      }
+      <p class="note">{{ 'app.caseBoughtNote' | t }}</p>
+      <div class="fields">
+        @for (field of modelFields; track field.member) {
+          <label>
+            {{ field.key | t }}
+            <input type="number" step="any" [disabled]="locked()" [value]="model[field.member]" (change)="setModelNumber(field.member, $event)" [attr.data-case-model-field]="field.member" />
+          </label>
+        }
+        @if ((enclosure().model?.bodies?.length ?? 0) > 1) {
+          <label>
+            {{ 'app.caseModelLid' | t }}
+            <bs-select [disabled]="locked()" [title]="'app.caseModelLidTitle' | t" [ngModel]="model.lid" (ngModelChange)="setModel({ lid: $event })" data-case-model-lid>
+              <option value="">{{ 'app.caseModelLidNone' | t }}</option>
+              @for (body of enclosure().model!.bodies; track body) {
+                <option [ngValue]="body">{{ body }}</option>
+              }
+            </bs-select>
+          </label>
+        }
+      </div>
+      <span class="buttons">
+        <button type="button" [color]="colors.secondary" [disabled]="locked()" [title]="'app.caseModelRemoveTitle' | t" (click)="set({ model: null })" data-case-model-remove>{{ 'app.caseModelRemove' | t }}</button>
+      </span>
+    </section>
+  } @else {
+    <section class="about" data-case-settings>
+      <h6 class="heading">{{ 'app.caseHeading' | t }}</h6>
+      <div class="fields">
+        <label>
+          {{ 'app.caseOutline' | t }}
+          <bs-select [disabled]="locked()" [title]="'app.caseOutlineTitle' | t" [ngModel]="settings().outline" (ngModelChange)="set({ outline: $event })" data-case-outline>
+            @for (one of outlines(); track one.outline) {
+              <option [ngValue]="one.outline">{{ one.key | t }}</option>
+            }
+          </bs-select>
+        </label>
+        @if (drawn() && enclosure().shapes.length > 0) {
+          <label>
+            {{ 'app.caseShape' | t }}
+            <bs-select [disabled]="locked()" [title]="'app.caseShapeTitle' | t" [ngModel]="settings().shape" (ngModelChange)="set({ shape: $event })" data-case-shape>
+              <option value="">{{ 'app.caseShapeLargest' | t }}</option>
+              @for (shape of enclosure().shapes; track shape.handle) {
+                <option [ngValue]="shape.handle">{{ shapeText(shape) }}</option>
+              }
+            </bs-select>
+          </label>
+        }
+        <label>
+          {{ 'app.caseHeight' | t }}
+          <input type="number" min="0" step="any" [disabled]="locked()" [title]="'app.caseHeightTitle' | t" [value]="settings().height > 0 ? settings().height : ''" [placeholder]="inside()" (change)="set({ height: numberOf($event) })" data-case-height />
+        </label>
+        @for (field of fields; track field.member) {
+          @if (field.member !== 'radius' || !drawn()) {
+            <label>
+              {{ field.key | t }}
+              <input type="number" [min]="field.least" step="any" [disabled]="locked()" [value]="settings()[field.member]" (change)="setNumber(field, $event)" [attr.data-case-field]="field.member" />
+            </label>
+          }
+        }
+        <label>
+          {{ 'app.caseFastening' | t }}
+          <bs-select [disabled]="locked()" [title]="'app.caseFasteningTitle' | t" [ngModel]="settings().fastening" (ngModelChange)="set({ fastening: $event })" data-case-fastening>
+            <option [ngValue]="fastenings.Insert">{{ 'app.caseFasteningInsert' | t }}</option>
+            <option [ngValue]="fastenings.Screw">{{ 'app.caseFasteningScrew' | t }}</option>
+          </bs-select>
+        </label>
+        <label>
+          {{ 'app.caseLidScrews' | t }}
+          <input type="number" min="0" max="12" step="1" [disabled]="locked()" [value]="settings().lidScrews" (change)="set({ lidScrews: numberOf($event) })" data-case-lid-screws />
+        </label>
+        @if (settings().lidScrews > 0) {
+          <label>
+            {{ 'app.caseLidScrew' | t }}
+            <bs-select [disabled]="locked()" [ngModel]="settings().lidScrew" (ngModelChange)="set({ lidScrew: $event })" data-case-lid-screw>
+              @for (size of screws; track size) {
+                <option [ngValue]="size">M{{ size }}</option>
+              }
+            </bs-select>
+          </label>
+        }
+        <bs-checkbox [disabled]="locked()" [checked]="settings().posts" [title]="'app.casePostsTitle' | t" (checkedChange)="set({ posts: $event === true })" data-case-posts>{{ 'app.casePosts' | t }}</bs-checkbox>
+      </div>
+      <p class="note">{{ 'app.caseLayersNote' | t }}</p>
+      <span class="buttons">
+        <input #fileField type="file" hidden [accept]="accept" (change)="load($event)" data-case-model-upload />
+        <button type="button" [color]="colors.secondary" [disabled]="locked() || uploading()" [title]="'app.caseModelLoadTitle' | t" (click)="fileField.click()" data-case-model-load>
+          {{ (uploading() ? 'app.pcbBody3dUploading' : 'app.caseModelLoad') | t }}
+        </button>
+      </span>
+      @if (error() !== '') {
+        <p class="note warn" data-case-model-error>{{ error() }}</p>
+      }
+    </section>
+  }
+</bs-form>

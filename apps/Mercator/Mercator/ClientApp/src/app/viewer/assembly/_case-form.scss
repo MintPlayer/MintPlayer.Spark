@@ -1,0 +1,52 @@
+// The forms of the enclosure's window: sections under each other, each with a heading, its fields side by side where there is room.
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.note {
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.warn {
+  color: var(--bs-warning-text-emphasis, #997404);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  align-items: end;
+  gap: 0.5rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}

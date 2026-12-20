@@ -19,7 +19,8 @@ export type Item3D =
   | { readonly kind: 'slab'; readonly layer: Board3DLayer; readonly pieces: readonly Piece3D[]; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
   /** Faces up on side 0 (the top) and down on side 1. */
   | { readonly kind: 'flat'; readonly layer: Board3DLayer; readonly side: number; readonly pieces: readonly Piece3D[]; readonly z: number; readonly color: Rgba3D }
-  | { readonly kind: 'tube'; readonly layer: Board3DLayer; readonly x: number; readonly y: number; readonly outer: number; readonly inner: number; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
+  /** `designator`: the part whose lead it is; none for a plated hole. */
+  | { readonly kind: 'tube'; readonly layer: Board3DLayer; readonly designator?: string; readonly x: number; readonly y: number; readonly outer: number; readonly inner: number; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
   /** `model`: the key of the model that replaces this box once it is read; the box stands in while it is not (or cannot be). */
   | {
       readonly kind: 'body';
@@ -129,6 +130,8 @@ const Z_MASK = 0.03;
 const Z_EXPOSED = 0.035;
 const Z_SILK = 0.045;
 const Z_BODY = 0.05;
+/** Lit copper lies over everything flat on the board. */
+const Z_LIT = 0.06;
 const LEAD_REACH = 1.5;
 const BARREL_WALL = 0.03;
 const ARC = Math.round(0.005 * SCALE);
@@ -279,6 +282,19 @@ function modelMatrix(part: Part3D, model: NonNullable<Part3D['model']>, thicknes
   return out;
 }
 
+/** The colour of a net that is lit in 3D. */
+export const LIT_COPPER: Rgba3D = [1, 0.82, 0.1, 1];
+
+/** The copper of some nets in one colour, over the rest of the board and in its holes: a net that is lit (docs/mercator_multi_board_PRD.md D45). */
+export function litCopper(board: FabBoard, nets: ReadonlySet<string>, thickness: number, color: Rgba3D = LIT_COPPER): Item3D[] {
+  if (nets.size === 0) return [];
+  const own = ({ net }: { readonly net: string }): boolean => nets.has(net);
+  const lit: FabBoard = { ...board, pads: board.pads.filter(own), tracks: board.tracks.filter(own), vias: board.vias.filter(own), regions: board.regions.filter(own), strokes: [], fills: [], parts: [] };
+  return board3d(lit, { thickness, maskColor: '', silkColor: '', parts: [] }).items.flatMap((item): Item3D[] =>
+    item.layer !== 'copper' ? [] : item.kind === 'flat' ? [{ ...item, z: zOn(item.side, thickness, Z_LIT), color }] : item.kind === 'tube' ? [{ ...item, color }] : [],
+  );
+}
+
 export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
   const T = options.thickness;
   const items: Item3D[] = [];
@@ -379,7 +395,7 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
       for (const p of mine.filter(drilled)) {
         const into = part.height / 2;
         const [l0, l1] = part.side === 0 ? [-LEAD_REACH, T + Z_BODY + into] : [-Z_BODY - into, T + LEAD_REACH];
-        items.push({ kind: 'tube', layer: 'parts', x: p.x, y: p.y, outer: p.drill * 0.35, inner: 0, z0: l0, z1: l1, color: LEAD_GREY });
+        items.push({ kind: 'tube', layer: 'parts', designator: part.designator, x: p.x, y: p.y, outer: p.drill * 0.35, inner: 0, z0: l0, z1: l1, color: LEAD_GREY });
       }
     };
     // A package family's generated body (followups PRD D12): built from its stored sizes and the footprint's own pads.

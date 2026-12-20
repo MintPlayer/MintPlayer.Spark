@@ -48,7 +48,7 @@ describe('ProjectPageComponent', () => {
   const readings = (): number => http.get.mock.calls.length;
 
   beforeEach(() => {
-    overview = { id: 'projects/p', key: 'p', name: 'Job', description: null, members: [member('amp', 'pcbDesign', { design: stated(2) }), member('plan', 'drawing')], links: [] };
+    overview = { id: 'projects/p', key: 'p', name: 'Job', description: null, members: [member('amp', 'pcbDesign', { design: stated(2) }), member('plan', 'drawing')], links: [], places: [] };
     http = {
       get: vi.fn(() => of(overview)),
       post: vi.fn((path: string) => of(path.endsWith('/members') ? { members: 3 } : { key: 'made', id: 'drawings/made' })),
@@ -99,6 +99,19 @@ describe('ProjectPageComponent', () => {
     ]);
     expect(page.querySelector('[data-project-board-unplaced]')).not.toBeNull();
     expect([...page.querySelectorAll('[data-project-member]')].map((one) => one.getAttribute('data-project-member'))).toEqual(['plan']);
+  });
+
+  it('shows the project in 3D when the address says so, and the overview again at the other button', async () => {
+    await open();
+    expect(page.querySelector('[data-project-3d]')).toBeNull();
+    page.querySelector<HTMLElement>('[data-project-view="3d"]')!.click();
+    await settle();
+    expect(url()).toBe('/projects/projects%2Fp?lang=nl&view=3d');
+    expect([page.querySelector('[data-project-3d]') !== null, page.querySelector('[data-project-map]')]).toEqual([true, null]);
+    page.querySelector<HTMLElement>('[data-project-view="map"]')!.click();
+    await settle();
+    expect(url()).toBe('/projects/projects%2Fp?lang=nl');
+    expect(page.querySelector('[data-project-map]')).not.toBeNull();
   });
 
   it('reads the project again at its news, not more than once a second, and follows it anew when its documents are others', async () => {

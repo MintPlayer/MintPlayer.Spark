@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { EnclosureFacts, LinkFacts } from '../annotate/annotation.protocol';
 import { linkRow, type LinkSourceRow } from './document-links';
-import { designsOf, Enclosures, enclosuresOf, type EnclosuresHost } from './enclosures';
+import { designsBeside, designsOf, Enclosures, enclosuresOf, type EnclosuresHost } from './enclosures';
 
 // docs/mercator_command_ui_PRD.md D55-D58: which drawings belong together, what a design shows of its enclosure, and a connector that
 // goes where its cut-out was moved.
@@ -36,6 +36,19 @@ describe('which drawings belong together', () => {
     const edged = known(...rows.values(), row('edged', 'PcbDesign', '2026-12-18T10:00:00.000Z', [{ sourceId: 'drawings/new-box', kind: 'boardOutline' }]));
     const links = [link({}, edged), link({ sourceId: 'drawings/plate' }, edged), link({ sourceId: 'drawings/gone' }, edged)];
     expect(designsOf('new-box', { links, known: edged }).map(({ key }) => key)).toEqual(['design', 'edged']);
+  });
+
+  it('are the other designs in the same enclosures, for the board in 3D with everything round it (multi-board PRD D23)', () => {
+    const shared = known(
+      row('design', 'PcbDesign', '2026-12-18T10:00:00.000Z'),
+      row('psu', 'PcbDesign', '2026-12-18T10:00:00.000Z'),
+      row('edged', 'PcbDesign', '2026-12-18T10:00:00.000Z', [{ sourceId: 'drawings/case', kind: 'boardOutline' }]),
+      row('elsewhere', 'PcbDesign', '2026-12-18T10:00:00.000Z'),
+      row('plate', 'Drawing', '2026-12-18T10:00:00.000Z'),
+      row('case', 'Drawing', '2026-12-18T10:00:00.000Z', [...shows('design'), ...shows('psu'), ...shows('plate')]),
+    );
+    expect(designsBeside('design', [shared.get('case')!], shared).map(({ key }) => key)).toEqual(['psu', 'edged']);
+    expect(designsBeside('design', [], shared)).toEqual([]);
   });
 });
 

@@ -75,8 +75,24 @@
       <p class="empty" data-project-empty>{{ 'app.projectEmpty' | t }}</p>
     }
 
-    <!-- The designs (multi-board PRD D26): a row each, of the schematic, the boards and the enclosures. The lines are drawn behind the cards. -->
     @if (project.rows.length > 0) {
+      <bs-button-group class="views" [label]="'app.projectViews' | t">
+        <button type="button" [color]="in3d() ? colors.secondary : colors.primary" [attr.aria-pressed]="!in3d()" [title]="'app.projectViewMapTitle' | t" (click)="show(null)" data-project-view="map">
+          <spark-icon name="diagram-2" />
+          {{ 'app.projectViewMap' | t }}
+        </button>
+        <button type="button" [color]="in3d() ? colors.primary : colors.secondary" [attr.aria-pressed]="in3d()" [title]="'app.projectView3dTitle' | t" (click)="show('3d')" data-project-view="3d">
+          <spark-icon name="box" />
+          {{ 'app.pcb3dTab' | t }}
+        </button>
+      </bs-button-group>
+    }
+    @if (project.rows.length > 0 && in3d()) {
+      <app-project-3d [overview]="overview()!" (failed)="failed.set($event)" />
+    }
+
+    <!-- The designs (multi-board PRD D26): a row each, of the schematic, the boards and the enclosures. The lines are drawn behind the cards. -->
+    @if (project.rows.length > 0 && !in3d()) {
       <div class="map-frame">
         <div #mapElement class="map" data-project-map>
           <svg class="lines" aria-hidden="true">

@@ -17,6 +17,7 @@ import {
   type Entity,
   type PcbBoard,
   type RecordObject,
+  toRecords,
 } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import {
@@ -211,12 +212,17 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const probe = design === null ? { boards: [], sheets: [], parts: [], nets: [], about: null } : await pcbProbe(host, document, design, query.owner, query.handles, query, board);
       return { kind: 'pcbProbe', probe };
     }
-    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbTotalBom' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbKicad') {
+    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbTotalBom' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbLitCopper' || query.kind === 'pcbKicad') {
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }
     if (query.kind === 'links') return { kind: 'links', links: await linksNow(host) };
     if (query.kind === 'enclosure') return { kind: 'enclosure', facts: await enclosureFacts(host, query.design, query.enclosure, query.records) };
+    if (query.kind === 'wholeDrawing') {
+      const document = await host.freshDocument?.(host.view.layoutOwners, []);
+      if (document === undefined) throw new Error('The drawing cannot be read whole here.');
+      return { kind: 'wholeDrawing', records: toRecords(document) };
+    }
     if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);

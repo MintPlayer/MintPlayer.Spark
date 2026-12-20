@@ -42,6 +42,11 @@ export {
   tube,
 } from './mesh';
 
+export type { Prism } from './prisms';
+export { meshDefects, meshVolume, prismSolid } from './prisms';
+export type { PrintPart } from './print';
+export { threeMfFiles, writeStl } from './print';
+
 export type { Drawable, DrawPlan, RayHit } from './scene';
 export { SceneNode, planDraw, raycast } from './scene';
 
@@ -72,5 +77,5 @@ export { stepModel } from './step';
 export type { PointChunk } from './points';
 export { PointCloud, boxInFrustum, chunksToDraw, frustumPlanes } from './points';
 
-export type { ViewerOptions } from './viewer';
+export type { Drag, ViewerOptions } from './viewer';
 export { Viewer3D } from './viewer';
