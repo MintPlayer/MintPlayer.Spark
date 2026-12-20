@@ -12,6 +12,7 @@ import { DrawingImportService, type ImportOptions } from './drawing-import.servi
 import { fillText } from '../fill-text';
 import { describeRefusal, type Say } from './refusal';
 import { pointLabelNames } from '../viewer/points/point-label-names';
+import { NEVER_COPIED } from '../viewer/links/never-copied';
 import { headOf, isDrawingContent, isDrawingFile, latin1 } from './file-kind';
 import { drawingNamed, sumSummaries, type LibraryChoice, type LibraryQuestion, type LibrarySummary, type ListedStyleDrawing, type ReplacedLibrary } from './library-replace';
 
@@ -464,11 +465,19 @@ export class DrawingUploadService {
     return { key: created.key, name: free };
   }
 
+  /** A new PCB design with so many boards (multi-board PRD D29), as "New PCB design" and "New board" would make it. */
+  async makeNewDesign(name: string, boards: number): Promise<{ key: string; name: string }> {
+    const { newDesignOf } = await import('./pcb-part-template');
+    return this.makePcbDesign(name, await newDesignOf((key) => this.lang.t(key), boards));
+  }
+
   /**
-   * A new drawing for the enclosure of the design `designId` (command UI PRD D56): empty, in millimetres at full size, under `name` or the first
-   * free " (n)" after it, and in the design's project. A project that takes no more leaves it out of it, which is no reason to have none.
+   * A new drawing for the enclosure of a design (command UI PRD D56): empty, in millimetres at full size, under `name` or the first free " (n)" after it, and
+   * in the design's project. A project that takes no more leaves it out of it, which is no reason to have none.
+   * It states at once that it shows the design's `boards` (multi-board PRD D29), as copies that were never taken: the editor puts them there when it opens. None
+   * of them names the design alone, and then it is the boards of its first implementation.
    */
-  async makeEnclosure(name: string, designId: string): Promise<{ key: string }> {
+  async makeEnclosure(name: string, { id: design, boards }: { readonly id: string; readonly boards: readonly number[] }): Promise<{ key: string }> {
     const [{ writeDocumentDxf }, { millimetreDrawing }, { newDrawingTemplate }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-pcb'),
@@ -477,8 +486,15 @@ export class DrawingUploadService {
     ]);
     const document = millimetreDrawing(await newDrawingTemplate());
     const created = await this.createDrawing({ name: freeName(name, listed.drawings.map((drawing) => drawing.name)), folderId: null });
-    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), {});
-    await firstValueFrom(this.http.post('/api/mercator/projects/beside', { drawing: `drawings/${created.key}`, beside: designId })).catch(() => undefined);
+    const version = await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), {});
+    const link = { sourceId: design, kind: 'reference', sourceModified: new Date(NEVER_COPIED).toISOString(), frozen: false, conflicts: 0 };
+    try {
+      await firstValueFrom(this.http.patch(`/api/mercator/drawings/${encodeURIComponent(created.key)}/content`, { version, links: boards.length === 0 ? [link] : boards.map((board) => ({ ...link, board })) }));
+    } catch (error) {
+      await this.discard(created.key);
+      throw new Error(apiRefusal(error, this.refusalText));
+    }
+    await firstValueFrom(this.http.post('/api/mercator/projects/beside', { drawing: `drawings/${created.key}`, beside: design })).catch(() => undefined);
     return { key: created.key };
   }
 
@@ -502,9 +518,9 @@ export class DrawingUploadService {
     return { keys: [created.key], folderId: null, notes };
   }
 
-  private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<void> {
+  private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {
     try {
-      await this.imports.import(created.key, created.version, content, options);
+      return (await this.imports.import(created.key, created.version, content, options)).version;
     } catch (error) {
       await this.discard(created.key);
       throw error;

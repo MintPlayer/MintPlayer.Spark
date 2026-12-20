@@ -5430,6 +5430,11 @@
       "fr": "Dessin",
       "nl": "Tekening"
     },
+    "drawingProjectTitle": {
+      "en": "Open the project {0}",
+      "fr": "Ouvrir le projet {0}",
+      "nl": "Open het project {0}"
+    },
     "drawingScale": {
       "en": "Drawing scale",
       "fr": "Échelle du dessin",
@@ -8760,10 +8765,20 @@
       "fr": "1 dossier",
       "nl": "1 map"
     },
+    "libLinkedTo": {
+      "en": "Linked to",
+      "fr": "Lié à",
+      "nl": "Gekoppeld aan"
+    },
     "libLoadFailed": {
       "en": "The folders could not be loaded.",
       "fr": "Les dossiers n'ont pas pu être chargés.",
       "nl": "De mappen konden niet geladen worden."
+    },
+    "libProject": {
+      "en": "Project",
+      "fr": "Projet",
+      "nl": "Project"
     },
     "libShared": {
       "en": "Shared with me",
@@ -19150,6 +19165,41 @@
       "fr": "{0} documents ajoutés.",
       "nl": "{0} documenten toegevoegd."
     },
+    "projectBoardCable": {
+      "en": "Cable to {0}: {1} of {2} wires used",
+      "fr": "Câble vers {0} : {1} fils utilisés sur {2}",
+      "nl": "Kabel naar {0}: {1} van {2} aders gebruikt"
+    },
+    "projectBoardParts": {
+      "en": "Parts: {0}",
+      "fr": "Composants : {0}",
+      "nl": "Onderdelen: {0}"
+    },
+    "projectBoardPlugged": {
+      "en": "Plugged into {0}: {1} of {2} pins used",
+      "fr": "Enfichée sur {0} : {1} broches utilisées sur {2}",
+      "nl": "Ingeplugd op {0}: {1} van {2} pinnen gebruikt"
+    },
+    "projectBoardSize": {
+      "en": "{0} × {1} mm",
+      "fr": "{0} × {1} mm",
+      "nl": "{0} × {1} mm"
+    },
+    "projectBoardUnplaced": {
+      "en": "To place: {0}",
+      "fr": "À placer : {0}",
+      "nl": "Nog te plaatsen: {0}"
+    },
+    "projectBoardWaiting": {
+      "en": "Changes waiting: {0}",
+      "fr": "Modifications en attente : {0}",
+      "nl": "Wachtende wijzigingen: {0}"
+    },
+    "projectBoards": {
+      "en": "Boards",
+      "fr": "Cartes",
+      "nl": "Printen"
+    },
     "projectEdit": {
       "en": "Name and description",
       "fr": "Nom et description",
@@ -19164,6 +19214,11 @@
       "en": "This project has no documents yet.",
       "fr": "Ce projet ne contient pas encore de documents.",
       "nl": "Dit project bevat nog geen documenten."
+    },
+    "projectEnclosures": {
+      "en": "Enclosures",
+      "fr": "Boîtiers",
+      "nl": "Behuizingen"
     },
     "projectGone": {
       "en": "No longer available",
@@ -19187,8 +19242,8 @@
     },
     "projectGroupPcbDesign": {
       "en": "PCB designs",
-      "fr": "Circuits imprimés",
-      "nl": "Printplaatontwerpen"
+      "fr": "Conceptions PCB",
+      "nl": "PCB-ontwerpen"
     },
     "projectGroupPcbFootprint": {
       "en": "Footprints",
@@ -19240,25 +19295,65 @@
       "fr": "Mises à jour en attente",
       "nl": "Updates wachten"
     },
-    "projectLinks": {
-      "en": "Links",
-      "fr": "Liens",
-      "nl": "Koppelingen"
-    },
-    "projectLinksNone": {
-      "en": "No document of this project links to another.",
-      "fr": "Aucun document de ce projet n'est lié à un autre.",
-      "nl": "Geen enkel document van dit project is gekoppeld aan een ander."
-    },
     "projectLoading": {
       "en": "Loading the project…",
       "fr": "Chargement du projet…",
       "nl": "Project laden…"
     },
-    "projectMade": {
-      "en": "Made and added to this project.",
-      "fr": "Créé et ajouté à ce projet.",
-      "nl": "Gemaakt en toegevoegd aan dit project."
+    "projectNew": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "projectNewBoardTitle": {
+      "en": "Add a board to a design of this project: the editor opens with the form for it",
+      "fr": "Ajouter une carte à une conception de ce projet : l'éditeur s'ouvre avec son formulaire",
+      "nl": "Voeg een print toe aan een ontwerp van dit project: de editor opent met het formulier ervoor"
+    },
+    "projectNewBoards": {
+      "en": "New project with boards…",
+      "fr": "Nouveau projet avec des cartes…",
+      "nl": "Nieuw project met printen…"
+    },
+    "projectNewBoardsCount": {
+      "en": "Number of boards",
+      "fr": "Nombre de cartes",
+      "nl": "Aantal printen"
+    },
+    "projectNewBoardsEnclosure": {
+      "en": "A drawing for the enclosure too",
+      "fr": "Aussi un dessin pour le boîtier",
+      "nl": "Ook een tekening voor de behuizing"
+    },
+    "projectNewBoardsEnclosureTitle": {
+      "en": "A drawing in millimetres that shows the boards",
+      "fr": "Un dessin en millimètres qui montre les cartes",
+      "nl": "Een tekening in millimeter die de printen toont"
+    },
+    "projectNewBoardsHeading": {
+      "en": "New project with boards",
+      "fr": "Nouveau projet avec des cartes",
+      "nl": "Nieuw project met printen"
+    },
+    "projectNewBoardsMake": {
+      "en": "Make",
+      "fr": "Créer",
+      "nl": "Maken"
+    },
+    "projectNewBoardsMaking": {
+      "en": "Making…",
+      "fr": "Création…",
+      "nl": "Bezig met maken…"
+    },
+    "projectNewBoardsName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "projectNewBoardsTitle": {
+      "en": "Make a project with a PCB design, its boards and an enclosure in it",
+      "fr": "Créer un projet avec une conception PCB, ses cartes et un boîtier",
+      "nl": "Maak een project met een PCB-ontwerp, de printen ervan en een behuizing"
     },
     "projectNewComponent": {
       "en": "New component",
@@ -19271,9 +19366,14 @@
       "nl": "Nieuw component"
     },
     "projectNewComponentTitle": {
-      "en": "Make a component and add it to this project",
-      "fr": "Créer un composant et l'ajouter à ce projet",
-      "nl": "Maak een component en voeg het toe aan dit project"
+      "en": "Make a component in this project",
+      "fr": "Créer un composant dans ce projet",
+      "nl": "Maak een component in dit project"
+    },
+    "projectNewContinue": {
+      "en": "Continue",
+      "fr": "Continuer",
+      "nl": "Verder"
     },
     "projectNewDrawing": {
       "en": "New drawing",
@@ -19286,24 +19386,49 @@
       "nl": "Nieuwe tekening"
     },
     "projectNewDrawingTitle": {
-      "en": "Make a drawing and add it to this project",
-      "fr": "Créer un dessin et l'ajouter à ce projet",
-      "nl": "Maak een tekening en voeg ze toe aan dit project"
+      "en": "Make an empty drawing in this project",
+      "fr": "Créer un dessin vide dans ce projet",
+      "nl": "Maak een lege tekening in dit project"
+    },
+    "projectNewEnclosure": {
+      "en": "New enclosure",
+      "fr": "Nouveau boîtier",
+      "nl": "Nieuwe behuizing"
+    },
+    "projectNewEnclosureTitle": {
+      "en": "Make a drawing in millimetres that shows the boards of a design",
+      "fr": "Créer un dessin en millimètres qui montre les cartes d'une conception",
+      "nl": "Maak een tekening in millimeter die de printen van een ontwerp toont"
+    },
+    "projectNewFailed": {
+      "en": "The project was not made: {0}",
+      "fr": "Le projet n'a pas été créé : {0}",
+      "nl": "Het project is niet gemaakt: {0}"
+    },
+    "projectNewFor": {
+      "en": "For which design?",
+      "fr": "Pour quelle conception ?",
+      "nl": "Voor welk ontwerp?"
     },
     "projectNewPcbDesign": {
       "en": "New PCB design",
-      "fr": "Nouveau circuit imprimé",
-      "nl": "Nieuw printplaatontwerp"
+      "fr": "Nouvelle conception PCB",
+      "nl": "Nieuw PCB-ontwerp"
     },
     "projectNewPcbDesignName": {
       "en": "New PCB design",
-      "fr": "Nouveau circuit imprimé",
-      "nl": "Nieuw printplaatontwerp"
+      "fr": "Nouvelle conception PCB",
+      "nl": "Nieuw PCB-ontwerp"
     },
     "projectNewPcbDesignTitle": {
-      "en": "Make a PCB design and add it to this project",
-      "fr": "Créer un circuit imprimé et l'ajouter à ce projet",
-      "nl": "Maak een printplaatontwerp en voeg het toe aan dit project"
+      "en": "Make a PCB design in this project: its schematic and its board",
+      "fr": "Créer une conception PCB dans ce projet : son schéma et sa carte",
+      "nl": "Maak een PCB-ontwerp in dit project: het schema en de print"
+    },
+    "projectNewTitle": {
+      "en": "Make something new in this project, and open it",
+      "fr": "Créer quelque chose dans ce projet, et l'ouvrir",
+      "nl": "Maak iets nieuws in dit project, en open het"
     },
     "projectPickAdd": {
       "en": "Add the ticked",

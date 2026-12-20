@@ -14,17 +14,19 @@ const member = (over: Partial<ProjectMember>): ProjectMember => ({
 
 describe('the project page', () => {
   it('groups the members by kind in the page order, by name, a document that is gone last, and leaves empty groups out', () => {
-    const groups = groupMembers([
-      member({ id: 'pcbcomponents/1', type: 'component', kind: 'component', name: 'Op-amp' }),
-      member({ id: 'drawings/z', name: 'Zeta' }),
-      member({ id: 'drawings/gone', name: null, available: false }),
-      member({ id: 'drawings/b', name: 'Beta' }),
-      member({ id: 'drawings/d', kind: 'pcbDesign', name: 'Board' }),
-      member({ id: 'codelibraries/1', type: 'codeLibrary', kind: 'codeLibrary', name: 'Codes' }),
-    ]);
+    const groups = groupMembers(
+      [
+        member({ id: 'pcbcomponents/1', type: 'component', kind: 'component', name: 'Op-amp' }),
+        member({ id: 'drawings/z', name: 'Zeta' }),
+        member({ id: 'drawings/gone', name: null, available: false }),
+        member({ id: 'drawings/b', name: 'Beta' }),
+        member({ id: 'drawings/d', kind: 'pcbDesign', name: 'Board' }),
+        member({ id: 'codelibraries/1', type: 'codeLibrary', kind: 'codeLibrary', name: 'Codes' }),
+      ].map((one) => ({ member: one })),
+    );
 
     expect(groups.map((g) => g.group.kind)).toEqual(['drawing', 'pcbDesign', 'component', 'codeLibrary']);
-    expect(groups[0].members.map((m) => m.name)).toEqual(['Beta', 'Zeta', null]);
+    expect(groups[0].members.map((m) => m.member.name)).toEqual(['Beta', 'Zeta', null]);
   });
 
   it('opens a drawing in the editor and the others on their own pages', () => {

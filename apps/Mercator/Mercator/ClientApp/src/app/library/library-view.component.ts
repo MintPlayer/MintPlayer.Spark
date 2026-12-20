@@ -35,6 +35,7 @@ import { firstValueFrom, map } from 'rxjs';
 import { drawingNameOf, DrawingUploadService, isLibrary } from '../import/drawing-upload.service';
 import { refusalText, type Refusal } from '../import/refusal';
 import { fillText } from '../fill-text';
+import { placesOf, type DrawingPlace } from '../projects/drawing-places';
 import type { LibraryChoice, LibraryQuestion, LibrarySummary } from '../import/library-replace';
 import { LibraryReplaceDialogComponent } from './library-replace-dialog.component';
 import {
@@ -49,6 +50,7 @@ import {
   libraryMessages,
   libraryNodes,
   PCB_LISTS,
+  placeColumns,
   rowOf,
   SHARED_ID,
   STARTER_ID,
@@ -150,6 +152,8 @@ export class LibraryViewComponent {
   private readonly hidden = signal<readonly (string | null)[]>([]);
   private readonly folders = signal<readonly QueryResultItem[]>([]);
   private readonly starter = signal<StarterInfo | null>(null);
+  /** Where the drawings belong (multi-board PRD D30), by their key. */
+  private readonly places = signal<ReadonlyMap<string, DrawingPlace>>(new Map());
   private readonly folderDisabled = signal<readonly string[]>([]);
   protected readonly folderNotices = signal<readonly PageNotification[]>([]);
 
@@ -204,11 +208,14 @@ export class LibraryViewComponent {
     const cells = this.cells();
     // The plans and the parts share Drawing's columns; each list leaves out what means nothing to it (§5.4 L8).
     const unshown = this.pcbKind() === null ? PLAN_UNSHOWN : PART_UNSHOWN;
-    return libraryColumns(
-      this.context().columns().filter((column) => !unshown.has(column.name)),
-      (column) => this.lang.resolve(column.label) || column.name,
-      (row, column) => cells.get(row.id)?.get(column.name),
-    );
+    return [
+      ...libraryColumns(
+        this.context().columns().filter((column) => !unshown.has(column.name)),
+        (column) => this.lang.resolve(column.label) || column.name,
+        (row, column) => cells.get(row.id)?.get(column.name),
+      ),
+      ...placeColumns(this.places(), (key) => this.lang.t(key)),
+    ];
   });
 
   // ─── Upload (D16) ────────────────────────────────────────────────────────────
@@ -362,6 +369,10 @@ export class LibraryViewComponent {
 
     this.drawings.set(rows);
     this.hidden.set(hidden);
+    // The list does not wait for it, and stands without it.
+    void placesOf(this.http, pcbKind ?? 'Drawing')
+      .catch(() => new Map<string, DrawingPlace>())
+      .then((places) => serial === this.loadSerial && this.places.set(places));
     if (pcbKind !== null) {
       this.starter.set(null);
       this.storage.set(null);

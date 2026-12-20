@@ -1,3 +1,4 @@
+import type { CadDocument } from '@mintplayer/mercator-cad';
 import type { DrawingKind } from '../viewer/style-protocol';
 
 /** Whether a drawing kind is a library part (a symbol or a footprint), which starts from a template of its own. */
@@ -25,13 +26,22 @@ export async function pcbPartTemplate(kind: 'PcbSymbol' | 'PcbFootprint'): Promi
  * is model space (S2). `text` translates the sheet's name and the title block's labels.
  */
 export async function pcbDesignTemplate(text: (key: string) => string): Promise<Blob> {
-  const [{ writeDocumentDxf }, { designTemplate }, { firstSchematicSheet }, { newDrawingTemplate }] = await Promise.all([
-    import('@mintplayer/mercator-cad'),
-    import('@mintplayer/mercator-pcb'),
-    import('@mintplayer/mercator-snap'),
-    import('./new-drawing-template'),
-  ]);
-  const document = designTemplate(await newDrawingTemplate());
-  firstSchematicSheet(document, text('app.pcbFirstSheet'), undefined, text);
-  return new Blob([writeDocumentDxf(document).data as BlobPart]);
+  const [{ writeDocumentDxf }, { newDrawingTemplate }, build] = await Promise.all([import('@mintplayer/mercator-cad'), import('./new-drawing-template'), newDesignOf(text, 1)]);
+  return new Blob([writeDocumentDxf(build(await newDrawingTemplate())).data as BlobPart]);
+}
+
+/** The same with several boards (docs/mercator_multi_board_PRD.md D29), which "New board" would have made: made into a design by what this answers. */
+export async function newDesignOf(text: (key: string) => string, boards: number): Promise<(template: CadDocument) => CadDocument> {
+  const [{ designTemplate }, { addBoard, firstSchematicSheet }] = await Promise.all([import('@mintplayer/mercator-pcb'), import('@mintplayer/mercator-snap')]);
+  return (template) => {
+    const document = designTemplate(template);
+    firstSchematicSheet(document, text('app.pcbFirstSheet'), undefined, text);
+    const design = document.header.pcb!;
+    const [first] = design.boards;
+    for (let n = 2; n <= boards; n++) {
+      const board = addBoard(document, design, design.implementations[0], { name: text('app.pcbBoardNumber').replace('{n}', String(n)), copperLayers: first.copperLayers, like: first.id });
+      if (board === null) throw new Error('The drawing can hold no more boards.');
+    }
+    return document;
+  };
 }

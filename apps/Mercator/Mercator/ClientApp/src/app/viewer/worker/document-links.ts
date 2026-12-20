@@ -1,13 +1,11 @@
 import type { CadDocument, DocumentLink } from '@mintplayer/mercator-cad';
 import { BOARD_REFERENCE_PRESET, isPcbDesign } from '@mintplayer/mercator-snap';
 import type { LinkConflict, LinkFacts, StatedLink } from '../annotate/annotation.protocol';
+import { NEVER_COPIED } from '../links/never-copied';
 
 // The links a drawing holds (docs/mercator_pcb_PRD.md §5.8, D22), read from the document as it is: the board's edge copied from a
 // drawing (a board's `links`, J6) and the references it shows (blocks with a `link`, J5). The Links window lists them, and each
 // save states them to the server (J2), which reads no content (D32).
-
-/** The time a link has whose copy was never taken. */
-export const NEVER_COPIED = 0;
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 

@@ -1,5 +1,8 @@
+import type { StatedDesign } from '../viewer/annotate/annotation.protocol';
+import type { DocumentCard } from './project-overview';
+
 // The pure half of the project page (docs/mercator_pcb_PRD.md D21, §5.8 J3): what the server's overview says, grouped and named for
-// the page. The server reads only metadata (D32): names, kinds, modified times and the links a drawing holds.
+// the page. The server reads only metadata (D32): names, kinds, modified times, the links a drawing holds, and a design's boards.
 
 /** What a member is: a drawing of any kind, a PCB component or a code library. */
 export type MemberType = 'drawing' | 'component' | 'codeLibrary';
@@ -14,6 +17,8 @@ export interface ProjectMember {
   readonly name: string | null;
   readonly modified: string | null;
   readonly available: boolean;
+  /** What a PCB design holds, as its editor stated it (docs/mercator_multi_board_PRD.md D27). */
+  readonly design?: StatedDesign | null;
 }
 
 /** The state of a link: up to date, updates waiting (the source changed after the copy), frozen, or no longer available. */
@@ -30,6 +35,8 @@ export interface ProjectLink {
   /** Whether the source is one of the project's members too. */
   readonly sourceInProject: boolean;
   readonly kind: string;
+  /** The board it is about: the source's that the holder shows, or the holder's own that has its edge from the source. Null for no board in particular. */
+  readonly board: number | null;
   readonly sourceModified: string;
   readonly currentModified: string | null;
   readonly frozen: boolean;
@@ -47,6 +54,12 @@ export interface ProjectOverview {
   readonly members: readonly ProjectMember[];
   readonly links: readonly ProjectLink[];
 }
+
+/** What the project's channel says (D31): how it stands from now on, and then each document that was stored or deleted. */
+export type ProjectNews = { type: 'state' } | { type: 'changed'; id: string };
+
+/** The documents the page shows something of: the project, its members, and what these copy from. */
+export const documentsOf = ({ id, members, links }: ProjectOverview): string[] => [...new Set([id, ...members.map((member) => member.id), ...links.flatMap(({ sourceId }) => sourceId ?? [])])].sort();
 
 /** A document the Add picker offers. */
 export interface Candidate {
@@ -77,11 +90,11 @@ export const GROUPS: readonly MemberGroup[] = [
 ];
 
 /** The members by kind, each group's members by name (a document that is gone last), and the groups that have none left out. */
-export function groupMembers(members: readonly ProjectMember[]): { readonly group: MemberGroup; readonly members: readonly ProjectMember[] }[] {
-  const rows = (group: MemberGroup): ProjectMember[] =>
+export function groupMembers<T extends Pick<DocumentCard, 'member'>>(members: readonly T[]): { readonly group: MemberGroup; readonly members: readonly T[] }[] {
+  const rows = (group: MemberGroup): T[] =>
     members
-      .filter((m) => m.type === group.type && (group.type !== 'drawing' ? true : m.kind === group.kind))
-      .sort((a, b) => Number(b.available) - Number(a.available) || (a.name ?? '').localeCompare(b.name ?? ''));
+      .filter(({ member }) => member.type === group.type && (group.type !== 'drawing' ? true : member.kind === group.kind))
+      .sort(({ member: a }, { member: b }) => Number(b.available) - Number(a.available) || (a.name ?? '').localeCompare(b.name ?? ''));
   return GROUPS.map((group) => ({ group, members: rows(group) })).filter((entry) => entry.members.length > 0);
 }
 
@@ -92,7 +105,7 @@ export const linkStateLabel = (state: LinkState): string => `app.projectLink${st
 export const linkKindLabel = (kind: string): string => (kind === 'boardOutline' ? 'app.projectLinkBoardOutline' : 'app.projectLinkReference');
 
 /** The router commands that open a member: a drawing in the editor, a component or a code library on Spark's page. */
-export function openCommands(member: ProjectMember): string[] {
+export function openCommands(member: Pick<ProjectMember, 'type' | 'id'>): string[] {
   if (member.type === 'drawing') return ['/d', member.id];
   return ['/po', member.type === 'component' ? 'PcbComponent' : 'CodeLibrary', member.id];
 }
@@ -111,7 +124,7 @@ export function projectKeyOf(id: string | null): string | null {
 export const PICKER_KINDS: readonly MemberGroup[] = GROUPS;
 
 /** What "New …" makes inside the project. */
-export type NewKind = 'drawing' | 'pcbDesign' | 'component';
+export type NewKind = 'drawing' | 'pcbDesign' | 'board' | 'enclosure' | 'component';
 
 /** The body of `POST /api/mercator/projects/{key}/members` for these documents. */
 export function addBody(documents: readonly { readonly type: MemberType; readonly id: string }[]): { add: { type: MemberType; id: string }[] } {
