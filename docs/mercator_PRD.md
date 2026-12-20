@@ -4800,6 +4800,18 @@ that open, and M4c comes in the same PR.
     meanwhile go in the next one.
     - The toolbar shows "Saved", "Saving…", or "Not saved" with a retry.
     - Leaving with unsaved edits asks first (`beforeunload`).
+    - **"Not saved" from the moment a change goes to the worker** (2026-12-20). Until then the page read "Saved" between a command's
+      end and the worker's `edited`, so leaving at once asked nothing, and the edit was lost.
+      - *Found by* an E2E run of #921 (`MercatorPcbLinksTests`, attempt 1). A rectangle was drawn in a new drawing, and the test's wait
+        for "saved" passed on the old value. The page was left, and the rectangle never reached the server. OUTLINE then found no shape
+        in that drawing and ended without asking for the point. Attempt 2 passed: the race goes either way.
+      - *How:*
+        - `changesDrawing` names the requests that change the drawing: the commands the worker runs among its edits. Reads, a copy,
+          a paste's following outlines and an animation's frames are not among them, so they don't make "Saved" flicker.
+        - Such a request makes the session read "Not saved" at once (`DrawingEditSession.changing`).
+        - A save asked before the change went, answered with nothing to save, no longer reads "Saved".
+        - A refused command is asked about at once and reads "Saved" again.
+      - *Also:* the annotation plotting E2E test's two 500 ms pauses before its wait for "saved" are gone; they worked around this.
   - **A touched cell's state:**
     - The entities and primitives are counted from the index's numbers plus and minus the save's own.
     - The box is the old box joined with the new entities' boxes.

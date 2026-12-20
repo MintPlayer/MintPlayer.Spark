@@ -260,6 +260,7 @@ import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, inputSettings, loadAids, saveAids,
 import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { HeightChoiceComponent } from './height-choice.component';
+import { changesDrawing } from './changes-drawing';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { placeOf, type DrawingPlace } from '../projects/drawing-places';
 import { boardOfPart, partOfBoard, partsOfDesign, SCHEMATIC, WHOLE } from './drawing-parts';
@@ -7731,7 +7732,9 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   private send(request: ViewRequest): void {
-    if (!NEVER_EDITS.has(request.type)) this.editSession.mayEdit();
+    // A change reads "unsaved" from the moment it goes, so leaving the page asks first (D65's question, before the worker tells of it).
+    if (changesDrawing(request)) this.editSession.changing();
+    else if (!NEVER_EDITS.has(request.type)) this.editSession.mayEdit();
     this.worker?.postMessage(request);
   }
 
