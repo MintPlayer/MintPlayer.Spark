@@ -935,6 +935,38 @@ on the owner's phone is theirs to see.
    them like any shape. Each copy has its own place, height and side (`CaseBoard.copy`, the handle of its insert). What is set of a connector's opening counts for all copies: the boards are the same.
    A stack and a cable go to the first copy. Connections to each copy come later, as D33 says.
 
+### 8.7 M8: how it is built (Claude's, 2026-12-20, before writing it; D50)
+
+What is there to start from: a check covers the whole design, every sheet and every board, and only runs when asked (`runErc` in the page, `pcbErc` in
+the worker, answered by `pcbCheck` and a `pcbDrc` for each board). DRC fills every pour first, 0.5 to 0.8 s for a board of 100 × 100 mm. The page
+hears of every change (`edited`), and nothing re-runs a check on it. The 3D findings (`contacts`) are made only for boards in an enclosure.
+
+1. **Checks follow the changes** (owner, D50; PCB D13 changed). After a change and 0.8 s without another, the page asks the worker to check. A change
+   on a sheet checks every board, since the board follows the schematic; one on a board's own tab checks that board and the design's own rules. The
+   answer replaces the markers of what was checked and keeps the others. One check runs at a time; a change during it asks for one more afterwards.
+   Opening a design checks it once. The Checks window has no button any more: it says "Checking…" while it does, and its counts stay.
+2. **The assembly worker checks the other designs.** In an enclosure's drawing and on a project's page, the boards belong to designs that are not
+   open there. The assembly worker already reads them with the editor's own readers (`closedDrawing` in `read-design.ts`); it runs `pcbCheck` and
+   `pcbDrc` the same way, once per version of a design, after the 3D picture is answered. Nothing is stored: two tabs can't disagree about a result,
+   and a design that changes is checked again. The page's own design sends its live markers along instead.
+3. **The physical findings** come with every assembly, also for boards that are plugged together without an enclosure (`contacts` for those units
+   too). They move from the case to the unit (`AssembledUnit.problems`).
+   - **Too close:** each thing is grown by the distance before it is compared. Its depth then says how much too close it is, and the line says the
+     distance that is left. The distance is the enclosure's (`EnclosureCase.clearance`, 0.5 mm at first, set in its 3D window); boards without an
+     enclosure take 0.5 mm.
+   - **Accepting one** keeps its key and where it was (`at`), with the reason: in the enclosure's drawing, or in the design for boards without one
+     (`PcbExclusion`, which has a key and a reason already). It shows again when its place moves more than 1 mm.
+4. **The tree** is made by a pure function from the units and the markers (`assemblyTree`), so a spec can follow it without a page:
+   - a root per assembly: the enclosure's name, or the design's for boards without one;
+   - under it each board ("Design · Board", or the board's name in its own design), with its markers, errors first;
+   - the enclosure, with what is wrong with the case itself (no closed shape, no room for the lid's screws, a post too low or in the way);
+   - "Physical conflicts", only when there is one, with one line for each: both things named, and by how much.
+   - Each line carries its count of errors and warnings, and a closed branch adds up what is under it.
+5. **Where:** a tool window "Assembly" in a design and in an enclosure's drawing (`ASSEMBLY_PANE`), and a panel beside the project's 3D picture. A
+   design shows the assemblies its boards stand in, and its own boards without an enclosure.
+6. **Pressing a line:** a marker of the open design shows it, as the Checks window does; one of another design opens that design on that board's
+   tab, with the marker shown. A physical finding opens the 3D window when it is closed, marks the two things red and turns the view to them.
+
 ## 9. Out of scope
 
 - A cable to each copy of a board that is there several times (D33).
