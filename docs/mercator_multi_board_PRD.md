@@ -700,6 +700,27 @@ tab holds *borrows* it for a moment.
 **Not done:** merging two people's changes within one board (D40, "not chosen"). **Known limit:** three tabs whose commands need each other's parts at the same moment can wait in a ring;
 after eight seconds one of them hears "busy" and the rest goes on.
 
+### 8.3 M4: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **What a design holds is stated with its saves, as its links are** (D27, F17). `Drawing.Boards`: each board's id, name, size, number of parts, parts without a place, changes waiting, frozen, and
+   its implementation. `Drawing.Connections`: each connection's boards, kind, pins and signals. The worker works them out from the plan that also fills the Board panel, so the two can't differ.
+   - **A link says which board it is about** (`DrawingLink.Board`). Until now two boards with their edge from one drawing were one link.
+   - **A statement without a save:** a design that was imported, or saved before this, states its boards once when a tab that may edit opens it. It is a `PATCH` without operations, which leaves the
+     version and the modified time alone. Until then the page shows a design as what every new one is: one board, without numbers.
+   - D48 took away the case "an implementation that isn't open is behind" (D26): every implementation follows in the same command.
+2. **The overview** (D26) is a grid of three columns, with the lines in an SVG behind the cards. No package: the cards are ordinary HTML, and one function (`overview-lines.ts`) turns the cards' places
+   into paths. A row per design; an enclosure that two designs stand in is shown once, with a line from each.
+   - Each card says its links in words too. On a wide screen only a screen reader gets them, on a phone they are the chips.
+   - Drawings that no design has a link with, and style drawings, symbols, footprints, components and libraries stay lists below. So a surveyor's project looks as it did, with its links as chips per drawing.
+3. **Live** (D31): one WebSocket per project, `/projects/{key}/live`, which says only *which* document changed. The page then reads the overview again. A socket per drawing, as the Links window has, would be
+   500 sockets for a full project.
+4. **New** (D29). "New project…" on the list asks for a name, the number of boards and an enclosure. The page's "New" offers a drawing, an enclosure, a PCB design, a board and a component, and opens what it made.
+   - A design with several boards is made in the browser, with the plan that "New board" uses.
+   - A new board asks which design, and which implementation, and then opens that design with the form of "New board" filled in. Nothing is made behind the user's back in a design that another tab has open.
+   - **An enclosure is made with its link stated,** and takes the boards in when it is first opened for editing. Until now only the way through the design's Enclosure tab did that.
+5. **The lists** (D30): the columns "Project" and "Linked to" on My drawings and PCB designs; the editor shows the project's name in front of the drawing's, as a link.
+6. **The address opens a board:** `?view=board-3`, beside `sheet`, `board` and `3d`.
+
 ## 9. Out of scope
 
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.

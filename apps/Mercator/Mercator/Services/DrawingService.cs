@@ -74,14 +74,37 @@ public sealed record ApplyOpsRequest(
     string? Origin,
     List<DrawingLinkState>? Links = null,
     List<string>? Parts = null,
-    List<string>? Gone = null);
+    List<string>? Gone = null,
+    DrawingDesignState? Design = null);
+
+/// <summary>
+/// What a PCB design holds after a save (docs/mercator_multi_board_PRD.md D27), as the editor states it: none sent leaves the stored one as
+/// it is. Without operations, <see cref="ApplyOpsRequest"/> states only this and the links: the version and the modified time stay.
+/// </summary>
+public sealed record DrawingDesignState(List<DrawingBoardState>? Boards, List<DrawingConnectionState>? Connections);
+
+/// <summary>A board of the design: see <see cref="DrawingBoard"/>.</summary>
+public sealed record DrawingBoardState(
+    int Id,
+    string? Name,
+    int Implementation,
+    string? ImplementationName,
+    double Width = 0,
+    double Height = 0,
+    int Parts = 0,
+    int Unplaced = 0,
+    bool Frozen = false,
+    int Waiting = 0);
+
+/// <summary>A connection between boards of the design: see <see cref="DrawingConnection"/>.</summary>
+public sealed record DrawingConnectionState(int Id, string? Name, bool Cable, int Pins, int Signals, List<int>? Boards);
 
 /// <summary>
 /// One link as the editor states it (docs/mercator_pcb_PRD.md D22): the source drawing (its key or its id), the kind
-/// (<c>reference</c> or <c>boardOutline</c>), the source's modified time the copy was taken at, whether it is frozen, and its
-/// number of conflicts.
+/// (<c>reference</c> or <c>boardOutline</c>), the source's modified time the copy was taken at, whether it is frozen, its
+/// number of conflicts, and the board it is about, if any.
 /// </summary>
-public sealed record DrawingLinkState(string? SourceId, string? Kind, DateTimeOffset? SourceModified, bool? Frozen, int? Conflicts);
+public sealed record DrawingLinkState(string? SourceId, string? Kind, DateTimeOffset? SourceModified, bool? Frozen, int? Conflicts, int? Board = null);
 
 /// <summary>
 /// A call about the editing leases (D4, §5.36): <see cref="Origin"/> names the tab, as a save's does, and <see cref="Parts"/> the parts of
@@ -660,7 +683,7 @@ public sealed partial class DrawingService
         if (drawing is null) return error!;
         var ops = request.Ops ?? [];
         var states = request.Cells ?? [];
-        if (ops.Count == 0) return Problem(400, "ops.empty", "No changes to apply.");
+        if (ops.Count == 0 && request.Links is null && request.Design is null) return Problem(400, "ops.empty", "No changes to apply.");
         if (ops.Count > Q.MaxOpsPerSave) return Problem(400, "ops.large", $"At most {Q.MaxOpsPerSave} changes in one save.");
         foreach (var op in ops)
         {
@@ -679,6 +702,16 @@ public sealed partial class DrawingService
             links = checkedLinks;
         }
         if ((InvalidParts(request.Parts) ?? InvalidParts(request.Gone)) is { } invalidParts) return invalidParts;
+        if (DesignRefusal(drawing, request.Design) is { } designRefusal) return designRefusal.ToResult();
+        if (ops.Count == 0)
+        {
+            // Only what the drawing holds is said: it must be about the content as it is. It changes no part, so it needs no lease.
+            var current = await CurrentVersionAsync(key, ct);
+            if (current != request.Version) return VersionConflict(current);
+            State(drawing, links, request.Design);
+            await session.SaveChangesAsync(ct);
+            return TypedResults.Ok(new { version = current });
+        }
 
         var otherDrawings = await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct) - drawing.ContentBytes;
         // D4: while a tab holds the lease of a part, only that tab changes it. A part that is free is this save's, and its tab's after it.
@@ -739,7 +772,7 @@ public sealed partial class DrawingService
                 try
                 {
                     if (request.EntityCount is { } entities) drawing.EntityCount = entities;
-                    if (links is not null) drawing.Links = links;
+                    State(drawing, links, request.Design);
                     drawing.ContentBytes = content.Bytes;
                     Touch(drawing, entities: cellChanges.Count > 0);
                     // The content is stored: the rest follows, also when the caller is gone.
@@ -794,6 +827,57 @@ public sealed partial class DrawingService
         }
     }
 
+    /// <summary>The most boards, and the most connections between them, that a design states (docs/mercator_multi_board_PRD.md D27).</summary>
+    public const int MaxBoards = 200;
+
+    /// <summary>The longest name the editor gives a board or an implementation.</summary>
+    private const int MaxBoardName = 120;
+
+    /// <summary>Why the server does not take what a save says the design holds, or null. It reads no content (D32), so it checks the shape only.</summary>
+    private static MercatorRefusal? DesignRefusal(Drawing drawing, DrawingDesignState? design)
+    {
+        if (design is null) return null;
+        var (boards, connections) = (design.Boards ?? [], design.Connections ?? []);
+        if (drawing.Kind != EMercatorDrawingKind.PcbDesign || boards.Count > MaxBoards || connections.Count > MaxBoards) return Invalid();
+        static bool Named(string? name) => name is not { Length: > MaxBoardName };
+        static bool Size(double value) => double.IsFinite(value) && value >= 0;
+        var ids = boards.Select(b => b.Id).ToHashSet();
+        if (ids.Count != boards.Count || connections.Select(c => c.Id).Distinct().Count() != connections.Count) return Invalid();
+        if (!boards.All(b => Named(b.Name) && Named(b.ImplementationName) && Size(b.Width) && Size(b.Height) && b.Parts >= 0 && b.Unplaced >= 0 && b.Waiting >= 0)) return Invalid();
+        return connections.All(c => Named(c.Name) && c.Pins >= 0 && c.Signals >= 0 && c.Boards is { Count: <= MaxBoards } joined && joined.All(ids.Contains)) ? null : Invalid();
+
+        static MercatorRefusal Invalid() => new(400, "design.shape", "A PCB design states its boards and what joins them.");
+    }
+
+    /// <summary>Keeps what a save says the drawing holds; null leaves what is stored.</summary>
+    private static void State(Drawing drawing, List<DrawingLink>? links, DrawingDesignState? design)
+    {
+        if (links is not null) drawing.Links = links;
+        if (design is null) return;
+        drawing.Boards = [.. (design.Boards ?? []).Select(b => new DrawingBoard
+        {
+            Board = b.Id,
+            Name = b.Name ?? string.Empty,
+            Implementation = b.Implementation,
+            ImplementationName = b.ImplementationName ?? string.Empty,
+            Width = b.Width,
+            Height = b.Height,
+            Parts = b.Parts,
+            Unplaced = b.Unplaced,
+            Frozen = b.Frozen,
+            Waiting = b.Waiting,
+        })];
+        drawing.Connections = [.. (design.Connections ?? []).Select(c => new DrawingConnection
+        {
+            Connection = c.Id,
+            Name = c.Name ?? string.Empty,
+            Cable = c.Cable,
+            Pins = c.Pins,
+            Signals = c.Signals,
+            Boards = [.. c.Boards ?? []],
+        })];
+    }
+
     /// <summary>The most links one drawing holds (docs/mercator_pcb_PRD.md D22, §5.8 J2).</summary>
     public const int MaxLinks = 100;
 
@@ -837,6 +921,7 @@ public sealed partial class DrawingService
                 SourceModified = states[n].SourceModified!.Value,
                 Frozen = states[n].Frozen ?? false,
                 Conflicts = Math.Max(0, states[n].Conflicts ?? 0),
+                Board = states[n].Board,
             });
         }
         return (links, null);

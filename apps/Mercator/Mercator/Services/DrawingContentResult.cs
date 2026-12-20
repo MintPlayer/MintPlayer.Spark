@@ -50,9 +50,13 @@ internal sealed class DrawingContentResult(ISparkStore store, string key, Drawin
             writer.WriteString("sourceModified", link.SourceModified);
             writer.WriteBoolean("frozen", link.Frozen);
             writer.WriteNumber("conflicts", link.Conflicts);
+            if (link.Board is { } board) writer.WriteNumber("board", board);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+        // What the project page knows of a PCB design (docs/mercator_multi_board_PRD.md D27): an editor that finds it otherwise states it.
+        writer.WritePropertyName("design");
+        writer.WriteRawValue(JsonSerializer.SerializeToUtf8Bytes(ProjectService.DesignOf(drawing), JsonSerializerOptions.Web), skipInputValidation: true);
         writer.WriteNumber("headRecords", content.HeadRecords);
         writer.WriteNumber("cellCount", content.Cells);
         // As raw bytes: JsonSerializer.Serialize into the writer flushes it synchronously, which Kestrel refuses.
