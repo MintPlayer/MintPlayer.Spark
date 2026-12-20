@@ -85,6 +85,7 @@ export * from './generated/objects/dimassoc';
 export * from './generated/dimensionassociation';
 export * from './generated/blocks/blockrecord';
 export * from './generated/blocks/documentlink';
+export * from './generated/enclosure';
 export * from './generated/document';
 export * from './generated/plotstyles';
 export * from './generated/imaging';

@@ -42,6 +42,11 @@ export {
   tube,
 } from './mesh';
 
+export type { Prism } from './prisms';
+export { meshDefects, meshVolume, prismSolid } from './prisms';
+export type { PrintPart } from './print';
+export { threeMfFiles, writeStl } from './print';
+
 export type { Drawable, DrawPlan, RayHit } from './scene';
 export { SceneNode, planDraw, raycast } from './scene';
 

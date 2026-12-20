@@ -1,0 +1,122 @@
+// The case of an enclosure (docs/mercator_multi_board_PRD.md D20-D22, D47, section 8.4): the numbers in an enclosure's drawing from which
+// Mercator builds the solid each time, or the bought case that was loaded instead. The solid itself is never stored. All lengths are in mm,
+// whatever the drawing's unit is.
+//
+// The records store it as it is. A DXF or DWG drops it, as it drops the links to the boards the case is made round (documentlink.pg).
+
+import "std.collections"
+
+// What the case is drawn round.
+enum CaseOutline {
+  // A box round the boards.
+  Boards = 0,
+  // A closed shape of the drawing: the outside of the walls, the inside, or the edge of the board, from which the wall keeps its distance.
+  Outside = 1,
+  Inside = 2,
+  Edge = 3
+}
+
+// How a board stands. On one of its own edges, as its drawing shows it, with its upper side to the front (the drawing's bottom), right, back or left.
+enum BoardStand {
+  Flat = 0,
+  OnBottomEdge = 1,
+  OnRightEdge = 2,
+  OnTopEdge = 3,
+  OnLeftEdge = 4
+}
+
+// Where a connector comes out. The walls by the drawing's directions.
+enum CaseSide {
+  // Mercator finds the wall the connector reaches.
+  Auto = 0,
+  None = 1,
+  Right = 2,
+  Back = 3,
+  Left = 4,
+  Front = 5,
+  Lid = 6,
+  Floor = 7
+}
+
+enum CaseFastening {
+  // A brass insert that is melted in, or a screw that cuts its own thread.
+  Insert = 0,
+  Screw = 1
+}
+
+// What the user set of one board in the case. A board without one lies flat, as high as it needs.
+class CaseBoard {
+  // The design's document id and PcbBoard.id.
+  var design: string = ""
+  var board: i32 = 0
+  // Its lower side above the floor; 0 = as high as its leads need.
+  var height: f64 = 0.0
+  var stand: BoardStand = BoardStand.Flat
+  // Taken out of its stack: it stands where its copy is drawn, and not on the board it plugs into.
+  var apart: bool = false
+}
+
+// What the user changed of one connector's opening. Without one it is worked out.
+class CaseOpening {
+  var design: string = ""
+  var board: i32 = 0
+  // The connector's designator.
+  var connector: string = ""
+  var side: CaseSide = CaseSide.Auto
+  // Its size, 0 = the connector's with the room round it; and how far it is moved along the wall, and up.
+  var width: f64 = 0.0
+  var height: f64 = 0.0
+  var along: f64 = 0.0
+  var up: f64 = 0.0
+}
+
+// A case that was bought (D47): its file, and how it lies over the drawing.
+class CaseModel {
+  // The drawing that holds the file, the file's id there, its format ("step", "glb", "obj") and its name.
+  var drawing: string = ""
+  var file: string = ""
+  var format: string = ""
+  var name: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var z: f64 = 0.0
+  // In degrees, about x, then y, then z.
+  var rotateX: f64 = 0.0
+  var rotateY: f64 = 0.0
+  var rotateZ: f64 = 0.0
+  var scale: f64 = 1.0
+  // The body of the file that is the lid; empty = none named.
+  var lid: string = ""
+  // Where the top of its floor is above its underside: the boards stand on it.
+  var floor: f64 = 2.0
+}
+
+class EnclosureCase {
+  var outline: CaseOutline = CaseOutline.Boards
+  // The closed shape that gives the outline, by its handle; empty = the largest one that holds the boards.
+  var shape: string = ""
+  var wall: f64 = 2.0
+  var floor: f64 = 2.0
+  var lid: f64 = 2.0
+  // From a board to the wall.
+  var clearance: f64 = 0.5
+  // The outer corners of the box round the boards.
+  var radius: f64 = 3.0
+  // How far the lid's lip goes down into the case, and the play it has there.
+  var lip: f64 = 5.0
+  var slack: f64 = 0.2
+  // The room inside, from the floor to the lid; 0 = as high as the boards and their parts need.
+  var height: f64 = 0.0
+  // Posts under the boards' mounting holes, and what holds the screws.
+  var posts: bool = true
+  var fastening: CaseFastening = CaseFastening.Insert
+  // The lid's screws: how many, and their size in mm (M3).
+  var lidScrews: i32 = 4
+  var lidScrew: f64 = 3.0
+  // The room round a connector in its opening.
+  var openingRoom: f64 = 1.0
+  var boards: List<CaseBoard> = List<CaseBoard>()
+  var openings: List<CaseOpening> = List<CaseOpening>()
+  // A bought case takes the place of the one that is made.
+  var model: CaseModel? = null
+}

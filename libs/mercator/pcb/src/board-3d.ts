@@ -19,7 +19,8 @@ export type Item3D =
   | { readonly kind: 'slab'; readonly layer: Board3DLayer; readonly pieces: readonly Piece3D[]; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
   /** Faces up on side 0 (the top) and down on side 1. */
   | { readonly kind: 'flat'; readonly layer: Board3DLayer; readonly side: number; readonly pieces: readonly Piece3D[]; readonly z: number; readonly color: Rgba3D }
-  | { readonly kind: 'tube'; readonly layer: Board3DLayer; readonly x: number; readonly y: number; readonly outer: number; readonly inner: number; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
+  /** `designator`: the part whose lead it is; none for a plated hole. */
+  | { readonly kind: 'tube'; readonly layer: Board3DLayer; readonly designator?: string; readonly x: number; readonly y: number; readonly outer: number; readonly inner: number; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
   /** `model`: the key of the model that replaces this box once it is read; the box stands in while it is not (or cannot be). */
   | {
       readonly kind: 'body';
@@ -379,7 +380,7 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
       for (const p of mine.filter(drilled)) {
         const into = part.height / 2;
         const [l0, l1] = part.side === 0 ? [-LEAD_REACH, T + Z_BODY + into] : [-Z_BODY - into, T + LEAD_REACH];
-        items.push({ kind: 'tube', layer: 'parts', x: p.x, y: p.y, outer: p.drill * 0.35, inner: 0, z0: l0, z1: l1, color: LEAD_GREY });
+        items.push({ kind: 'tube', layer: 'parts', designator: part.designator, x: p.x, y: p.y, outer: p.drill * 0.35, inner: 0, z0: l0, z1: l1, color: LEAD_GREY });
       }
     };
     // A package family's generated body (followups PRD D12): built from its stored sizes and the footprint's own pads.

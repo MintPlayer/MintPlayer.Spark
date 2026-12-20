@@ -439,7 +439,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
     | board to wall | 0.5 | screw hole | screw + 0.25 |
     | lip, slack | 5.0, 0.2 | opening round a connector | + 1.0 on each side |
 
-    For an M2.5 insert no source was found, so it needs a test print first.
+    An M2.5 insert takes the hole of an M3 one, 4.0 (ruthex RX-M2.5x5.7; found while building M5). A hole is a millimetre deeper than its insert.
 - **D21 — Where a board stands:** its place in the drawing gives x, y and the turn, as now. New are its height above the floor, and whether it lies, lies upside down or
   stands on an edge. Boards that plug into each other take their distance from the connector.
   - A second board is set beside the first, not on it (F2).
@@ -735,6 +735,38 @@ after eight seconds one of them hears "busy" and the rest goes on.
 5. **The lists** (D30): the columns "Project" and "Linked to" on My drawings and the PCB lists, only when a drawing of that list has some: a surveyor without projects sees no empty columns. They come from
    one request per list, `GET /projects/around?kind=…`; the editor asks the same for its one drawing, and shows the project's name in front of the drawing's, as a link.
 6. **The address opens a board:** `?view=board-3`, beside `sheet`, `board`, `3d` and `new-board`.
+
+### 8.4 M5: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **A solid is a list of prisms, added and cut one after another** (`libs/mercator/view3d/src/prisms.ts`, S7). All outlines are laid over each other once on a whole-number grid and divided where they
+   cross. The plane falls apart in faces that share their edges, and each face times each layer of height is a cell that is in the solid or not. So the result is closed whatever the case looks like,
+   without a repair step and without a package. A wall, a post with its hole, an opening in a wall and the lid's lip are all such prisms. What can't be one is a round hole in an upright wall: openings
+   in walls are rectangles.
+2. **The case** (D20) is `CadHeader.enclosure`, a small object of its own in the head of a drawing, changed by one header operation, so undo, saving and another tab get it as they get the units. A DXF or
+   DWG drops it, as it drops the links to the boards that the case is made round.
+   - **Its outline** is a box round the boards, or a closed shape that the user drew: the largest one that holds the boards, or the one picked. That shape is the outside of the wall, the inside, or
+     the board's edge (then the wall stands the board's clearance away from it). With a board that takes its edge from this drawing only the last is offered.
+   - **Openings drawn by the user** are closed shapes on the layers `Case lid` and `Case floor`: what is on such a layer goes through it. A layer needs no list to keep up when a shape is copied or
+     erased, and the ties of UI D57 work on them as they do now.
+   - **Heights** are worked out: the floor, room under the lowest board for its leads (and for the posts' inserts), the boards, room above the highest part, the lid. Each can be typed instead.
+3. **Where a board stands** (D21) comes from three places, in this order.
+   - **Its stack.** A design already says which boards are plugged together, how they lie over each other and how far apart (`PcbStack`, `PcbConnection.height`, M2). The lowest of them that the drawing
+     shows gives the place; the others stand on it, wherever their copies were drawn. The user can take a board out of its stack.
+   - **The insert** gives x, y and the turn. A copy that was mirrored shows the board from below, so that board lies upside down: what the drawing shows from above is what the case holds. So there is
+     no second place where "upside down" is kept; the switch in the window mirrors the copy.
+   - **The case** keeps the height above the floor, and on which of its four edges the board stands, if it does.
+4. **3D of the whole is worked out in a worker of its own** (`assembly.worker.ts`): the records of the designs and the enclosures go in, boards in 3D, cases, openings, cables and checks come out. The
+   drawing's own worker stays free, and the same worker serves a board's 3D window, an enclosure's, and a project's page. What is open in the editor comes from the editor's worker, with what isn't saved.
+5. **One stage for all three** (`Stage3dComponent`): canvas, views, full screen, PNG and `.glb`. The board's window, the enclosure's and the project's put their own switches under it.
+6. **Checks** (D24) compare triangles with prisms, by looking for a direction that separates them. Everything on a board is a prism already; a board's plate is cut into triangles first. What is
+   checked against, a wall, the lid, another board or a bought case, is triangles. So a bought case needs no other method (D47). Touching is allowed up to 0.1 mm: a board rests on its posts.
+7. **Files** (D25): STL (binary), one for the case and one for the lid, and a 3MF with both side by side; the lid lies on its outer face, as it is printed. Mercator looks at the mesh once more
+   before it writes it, and refuses with the reason when an edge doesn't have exactly two faces.
+8. **The project's page gets a tab "3D"** (D36): every enclosure with its boards, those joined by a cable next to each other, and boards that are in no enclosure in front of them.
+
+**S7, answered (2026-12-20).** A case of 104 × 56 × 32 mm with rounded corners, eight posts with holes and two openings: 5,196 triangles, every edge with exactly two faces, in 14 to 32 ms in Node, at four
+angles in the plane. 3,000 random solids of up to nine shapes each, cut and added at random: not one open edge and no failure. Two that touch along a line only (1,155 of those random ones did) are
+counted apart, because a slicer can't tell which belongs to which; the case avoids it. Opening it in a slicer is left for the owner's first print.
 
 
 ## 9. Out of scope
