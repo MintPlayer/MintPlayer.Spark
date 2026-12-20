@@ -11,7 +11,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Order:** after #915 (MB M3), which changes the channel this replaces, and before MB M4 (projects), whose page follows its documents over the same socket.
-- **NOW:** M3, Mercator over it, which needs #915 merged. M1, M2 and the guide are written. S4 and S5 need a browser; S3 and S6 need M3.
+- **NOW:** M4: the check in the browser with two tabs (S4, S5 and S6 belong to it), then the pull request. M1, M2, M3 and the guide are written.
 - One pull request, with this file in it (no pull request with only documents).
 
 ## 1. Goal
@@ -119,6 +119,7 @@ No source was found for replay per channel, for keeping a large message from hol
 - **D11.** Mercator allows 20 sockets per user, in its `appsettings.json`. With five, a user's sixth tab would not see what the others save.
 - **D12.** `/api/mercator/drawings/{key}/live` and `live-channels.ts` go. No backward compatibility.
 - **D13.** A channel's news reaches the sockets of the process that has it. Mercator is one process, and its leases are in memory too. The guide says so.
+- **D14.** Mercator's news is worked off in order, one by one, and a save is fetched in its turn. So a tab has a save before it hears of the lease that was let go after it, without a word about that in the protocol.
 
 ## 5. Questions
 
@@ -190,15 +191,18 @@ sharing would make the others start over for it. A message is small, so one that
 ### 6.4 Mercator
 
 - `DrawingChannels` keeps the saves and who listens, and writes news to `ISparkLiveChannelWriter` instead of to sockets. Its own queue goes.
-- **How things stand:** `{ type: 'state', version, revision, requests }`: the content's version, a number that also counts what changes a drawing without a new version (F3), and the parts that a tab asked for and still waits
-  for (F4).
-- **News of a save:** `{ type: 'saved', version, origin, entities }`, where `entities` says whether anything but the head changed. `lease`, `restored` and `raster` stay as they are.
-- **`GET /api/mercator/drawings/{key}/saves?since=`** gives the saves after a version, or `409` when they are not all kept any more: then the tab opens the drawing again (F1), keeping what it can as today. Compressed once, when
-  a save is kept, and sent as it is kept. Kept for two minutes and up to a number of bytes (S6), but always the last one, as everybody who follows the drawing still has to fetch it (F2).
-- `drawing-edit-session.ts` takes its messages from `watchChannel`, and works them off one by one: the save before the lease that was let go after it. `document-links.ts` and `enclosures.ts` follow the same kind of
-  channel, and read a source again when its version is another one than they read, also after a reconnect (F5).
-- F6: a tab that sees its own save among those it fetches, for which it has no answer, takes it as saved.
-- With `4429`, the bar says that this tab doesn't see what others save. Saving still works.
+- **How things stand:** `{ type: 'state', version, crs }`: the content's version and the coordinate system, which can change without a new version (F3). A tab that has another one than it opened with opens the drawing again. After it come the parts
+  that a tab asked for and still waits for, each as the `lease` message it was (F4): for two minutes when a user asked, for ten seconds when a command did. *Changed while building: no number that counts other changes, and no list of requests in the state.*
+- **The version of the state** is the later of what the store has and what was told last. The store is read before the channel is joined, so a save may come in between.
+- **News of a save:** `{ type: 'saved', version, origin, entities }`, where `entities` says whether anything drawn changed. `lease`, `restored` and `raster` stay as they are.
+- **`GET /api/mercator/drawings/{key}/saves?since=`** gives the saves after a version, or `409` when they are not all kept any more: then the tab opens the drawing again (F1), or reports a conflict when it has edits that aren't saved. One that is
+  stored and not told yet is waited for, half a second at most. It is compressed as every answer is. Saves are kept for two minutes and up to 16 MiB (S6) beside the last one, which is always kept, as everybody who follows the drawing still has to fetch it (F2).
+- **A save that is stored is told,** also when its caller left meanwhile or the drawing's own document could not be saved after it: without it no other tab can go on.
+- `drawing-edit-session.ts` takes its news from `watchChannel` (`drawing-news.ts`), and works it off one by one (D14). It doesn't depend on the channel to go on: a refused save and a lease say which version there is, and the tab fetches up to that one.
+  `document-links.ts` and `enclosures.ts` follow the same kind of channel (`links/followed-drawings.ts`), and read a source again when its version is another one after a reconnect (F5), or when it is gone.
+- **F6, a save without an answer:** it stays on its way until the tab knows. Its own news says that it is stored, another tab's save at that version says that it is not, and with neither the next try asks `saves?since=` first.
+- **Refused** (`4429`, or signed out): the bar says that this tab can't show what others change. Saving still works. It is tried again every 30 s.
+- A drawing that is deleted ends its channel (`gone`): the tab opens it again, which says so.
 
 ## 7. Spikes
 
@@ -208,10 +212,10 @@ Each is small, has its answer written here, and leaves no code behind unless it 
 |---|---|---|---|
 | **S1** | Does a channel's message wait for a list that is being read again? | `LiveConnection` with a second pump (D6), a fake evaluation of 5 s, and a message every 100 ms | each message sent within 50 ms. **Yes: 0.3 ms as a rule, at most 4.9 ms** (111 messages) |
 | **S2** | Large saves: one frame, parts between which others get their turn, or a notice with a fetch over HTTP? | a save of 1, 8 and 32 MB to a tab at full speed and at 10 Mbit/s, with the bell's frames in between | a small frame waits at most 200 ms. **Only the notice with a fetch does that** (the table below) |
-| **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11 with a socket that is closed with `4401` every few seconds, and one that is away for longer than what is kept | the same drawing in both tabs and on the server; the long one opens the drawing again (409), never in silence |
+| **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11, in which each tab's connection is away every second or so, for up to three seconds, and save answers get lost | the same drawing in every tab and on the server. **Yes:** 24 runs with two tabs, 24 with boards that come and go and 16 with three tabs, each with some 30 to 70 drops and 10 to 20 lost answers; no conflict, nothing reopened. What is not kept any more opens the drawing again (`two-tabs.spec.ts`) |
 | **S4** | What does production's Traefik do with it? | in the browser, on the live site: HTTP/1.1 or HTTP/2, and whether an idle socket outlives ten minutes with the heartbeat | known, and written in `guide-docker-deployment.md` |
 | **S5** | Does the socket follow signing in and out, and a page that comes out of the back-forward cache? | in the running app: sign out in one tab, watch the other; go to another site and back | nothing is followed as the old user after a minute; everything is followed again after "back" |
-| **S6** | How long are the real saves of designs and drawings? | the lengths of the saves in the probe's log, and of a large paste and an ERASE ALL in the app | the bound of D7 and the size of a part follow from it |
+| **S6** | How long are the real saves of designs and drawings? | the lengths of the saves in the probe, and of one with the most operations | what is kept follows from it. **A design's saves are 1 to 22 KB** (0.4 to 4 KB compressed; 230 to 1000 bytes for each change), so one with the most changes (10,000), as of a large paste, is 3 to 8 MB |
 
 S1 and S2 decided that D3 holds.
 
@@ -235,11 +239,11 @@ At full speed every way is fast enough (at most 92 ms, in one frame of 32 MB).
 
 One pull request. Code and tests are written together and run in CI.
 
-- [ ] **M0** the spikes, their answers in §7, and Q1 (S1, S2 and Q1 are done)
+- [ ] **M0** the spikes, their answers in §7, and Q1 (all but S4 and S5 are done)
 - [x] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
 - [x] **M2** the client: `watchChannel` with its spec; signing in and out reconnects
-- [ ] **M3** Mercator over it: the channel's three users, the saves over HTTP, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests
-- [ ] **M4** `docs/guide-live-updates.md` (a chapter "Your own channel"), `docs/Spark-API-Specification.md`; the browser check with two tabs; an E2E test that counts the sockets of a tab
+- [x] **M3** Mercator over it: the channel's three users, the saves over HTTP, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests
+- [ ] **M4** `docs/guide-live-updates.md` (a chapter "Your own channel"), `docs/Spark-API-Specification.md` and the E2E test that counts the sockets of a tab (written); the browser check with two tabs
 
 ### Tests
 
@@ -249,9 +253,11 @@ One pull request. Code and tests are written together and run in CI.
 | The same-origin guard covers it | `WebSocketOriginTests` (unchanged: the same endpoint) |
 | `open` after a reconnect, two watchers of one channel, `4401`, `4429` | `spark-live.service.spec.ts` |
 | The socket is replaced when somebody signs in or out, and not when the connection was away | `spark-auth.service.spec.ts` |
-| The saves after a version, "too old" is refused, the last one is always kept, a delete gives `gone`, another user's drawing `unavailable`, news without operations | `Mercator.Tests/DrawingChannelsTests`, store-neutral |
-| Two tabs over a channel that drops | `two-tabs.spec.ts`, with `two-tabs-test-kit.ts` on the new client API |
-| One socket in an editor tab with a linked drawing and an enclosure | `MintPlayer.Spark.E2E.Tests`, Mercator |
+| The saves after a version, "too old" is refused, the last one is always kept, requests told again, a delete gives `gone`, another user's drawing is refused, news without operations | `Mercator.Tests/DrawingChannelsTests` and `DrawingServiceTests`, store-neutral |
+| News in order, a save fetched before the lease after it, catching up, a save without an answer, a refused channel | `drawing-edit-session.spec.ts` |
+| Which saves of a linked drawing have it read again | `links/followed-drawings.spec.ts` |
+| Two tabs over a channel that drops, and over lost answers | `two-tabs.spec.ts`, with `two-tabs-test-kit.ts` on the new client API |
+| One socket in an editor tab with a linked drawing and an enclosure | `MercatorPcbLinksTests` (E2E) |
 
 ## 9. Not in this work
 
@@ -260,6 +266,9 @@ One pull request. Code and tests are written together and run in CI.
 - Several server processes (D13).
 
 ## 10. Log
+
+- **2026-12-20, M3.** Two things are simpler than planned: the state carries the coordinate system itself instead of a number that counts changes, and requests are told again as the messages they were.
+  Found on the way: a caller that left while its save was being stored would have kept that save from the other tabs, as the rest of the request was cancelled with it.
 
 - **2026-12-20, S1 and S2, and Q1 = A.** S2 made the design smaller: with the contents off the socket, `since`, `reset`, the second kind of channel and the turns between parts are not needed (D8, D9, D10).
   A save waits a second before it goes out (`SAVE_DELAY_MS`), so one more request for who follows it isn't noticed.

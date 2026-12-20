@@ -24,8 +24,11 @@ public sealed partial class DrawingChannels
     /// <summary>How long a save is kept.</summary>
     public static readonly TimeSpan Kept = TimeSpan.FromMinutes(2);
 
-    /// <summary>The most bytes of saves kept per drawing, beside the last one: whoever follows the drawing still has to fetch that.</summary>
-    public const int MaxKeptBytes = 4 << 20;
+    /// <summary>
+    /// The most bytes of saves kept per drawing, beside the last one: whoever follows the drawing still has to fetch that. A large paste goes in several
+    /// saves of 3 to 8 MB, a second or more apart, and a tab on a slow line is some of them behind.
+    /// </summary>
+    public const int MaxKeptBytes = 16 << 20;
 
     /// <summary>How long a command waits for a part that it asked another tab for (the editor's <c>BORROW_MS</c>, and the way there).</summary>
     private static readonly TimeSpan CommandWaits = TimeSpan.FromSeconds(10);
