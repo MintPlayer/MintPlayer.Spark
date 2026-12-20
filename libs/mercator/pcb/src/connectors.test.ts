@@ -113,7 +113,8 @@ describe('the connectors Mercator makes', () => {
     // B3B-XH-A is 9.9 mm long and 5.75 mm deep, with its pins 2.35 mm from the front.
     const fab = plug.shapes.find(({ role, points }) => role === PackLayerRole.FabTop && points.length > 4)!.points;
     const [xs, ys] = [fab.filter((_, at) => at % 2 === 0), fab.filter((_, at) => at % 2 === 1)];
-    expect([Math.min(...xs), Math.max(...xs)].map((value) => Number(value.toFixed(6)))).toEqual([-3.4, 2.35]);
+    // The wizard draws on a grid of 0.01 mm, and pin 1 is moved to the origin by its pad's place on that grid: the body may stand 0.01 mm off.
+    for (const [found, drawn] of [[Math.min(...xs), -3.4], [Math.max(...xs), 2.35]]) expect(Math.abs(found - drawn)).toBeLessThanOrEqual(0.01 + 1e-9);
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(9.9, 6);
     expect(plug.body!.height).toBe(9.8);
     expect(connectorName({ family: 'ph200', rows: 1, pins: 4, mount: 'cable' })).toBe('JST_PH_1x04_P2.00mm');

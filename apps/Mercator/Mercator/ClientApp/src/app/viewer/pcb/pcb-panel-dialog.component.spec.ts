@@ -86,10 +86,11 @@ describe('the form of a panel', () => {
     await opened([row(2, 'Main'), row(5, 'Sensor', 2)]);
     expect(questions).toEqual([{ width: 0, height: 0, parting: 'lines', gap: 2, rail: 0, boards: [{ board: 2, count: 1 }, { board: 5, count: 2 }], places: null }]);
     expect(boardsDrawn()).toEqual(['Main', 'Sensor', 'Sensor']);
-    expect(find('measures')!.textContent).toBe('50 × 42 mm');
+    // Main turned, with the two sensors turned beside it: as small as the other way round, with the board as drawn on its side.
+    expect(find('measures')!.textContent).toBe('42 × 50 mm');
     expect([find('clear'), find('designs')!.textContent]).toEqual([null, 'app.pcbPanelOneDesign']);
     await press('apply');
-    expect(answers).toEqual([{ width: 0, height: 0, parting: 'lines', gap: 2, rail: 0, places: [{ board: 2, x: 0, y: 0, turns: 0 }, { board: 5, x: 0, y: 32, turns: 0 }, { board: 5, x: 22, y: 32, turns: 0 }] }]);
+    expect(answers).toEqual([{ width: 0, height: 0, parting: 'lines', gap: 2, rail: 0, places: [{ board: 2, x: 0, y: 0, turns: 1 }, { board: 5, x: 32, y: 0, turns: 1 }, { board: 5, x: 32, y: 22, turns: 1 }] }]);
   });
 
   it('opens with the panel the design has, and can take it away', async () => {
@@ -140,13 +141,14 @@ describe('the form of a panel', () => {
       all('board')[1].dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
       await settle();
     };
+    // Mercator lays Main turned and the sensor above it, at (0, 52): a panel of 30 × 62 mm.
     await key('ArrowRight');
     await key('ArrowUp');
-    expect(at(1)).toEqual({ board: 5, x: 1, y: 33, turns: 0 });
+    expect(at(1)).toEqual({ board: 5, x: 1, y: 53, turns: 0 });
     expect(buttons()).toEqual([false, false]);
     // About its middle: 20 × 10 becomes 10 × 20.
     await key('r');
-    expect(at(1)).toEqual({ board: 5, x: 6, y: 28, turns: 1 });
+    expect(at(1)).toEqual({ board: 5, x: 6, y: 48, turns: 1 });
     await press('turn');
     expect(at(1).turns).toBe(2);
     await press('off');
@@ -159,8 +161,8 @@ describe('the form of a panel', () => {
     await opened([row(2, 'Main'), row(5, 'Sensor')]);
     const board = all('board')[1] as SVGGraphicsElement;
     board.setPointerCapture = vi.fn();
-    // Ten pixels are a millimetre: the picture is the panel and 3 mm round it.
-    board.ownerSVGElement!.getBoundingClientRect = () => ({ width: 560, height: 480 }) as DOMRect;
+    // Ten pixels are a millimetre: the picture is the panel of 30 × 62 mm and 3 mm round it.
+    board.ownerSVGElement!.getBoundingClientRect = () => ({ width: 360, height: 680 }) as DOMRect;
     const pointer = async (name: string, x: number, y: number): Promise<void> => {
       board.dispatchEvent(Object.assign(new MouseEvent(name, { clientX: x, clientY: y, bubbles: true, button: 0 }), { pointerId: 1 }));
       await settle();
@@ -170,7 +172,7 @@ describe('the form of a panel', () => {
     const before = questions.length;
     await pointer('pointerup', 225, 103);
     // 12.5 mm to the right, and 0.3 down, which is within reach of where it was.
-    expect([questions.length - before, at(1)]).toEqual([1, { board: 5, x: 12.5, y: 32, turns: 0 }]);
+    expect([questions.length - before, at(1)]).toEqual([1, { board: 5, x: 12.5, y: 52, turns: 0 }]);
     // A click chooses a board and moves nothing.
     await pointer('pointerdown', 100, 100);
     await pointer('pointerup', 100, 100);
