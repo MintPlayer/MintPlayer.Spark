@@ -805,8 +805,7 @@ public sealed class DrawingServiceTests : MercatorTest
         async Task<JsonElement> Take(string origin, params string[] parts) => Body(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(origin, [.. parts]), default)));
         await Take("tab-a", "s");
         await Take("tab-b", "b1");
-        var other = new LiveSocket();
-        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, other, default);
+        using var other = await FollowAsync(sp, key);
 
         Strings(Body(await Save("tab-a", 1, ["s", "b2"])).GetProperty("gained")).Should().Equal("b2");
         Strings((await Take("tab-b", "b1", "b2")).GetProperty("held")).Should().Equal("b1");
@@ -821,14 +820,12 @@ public sealed class DrawingServiceTests : MercatorTest
         Status(await Save("tab-a", 3, ["s"], ["no/part"])).Should().Be(400);
 
         // The save itself is heard before whose the new board is.
-        foreach (var expected in new[] { "ops", "lease taken b2", "ops", "lease released b3", "lease taken b3" })
+        foreach (var expected in new[] { "saved", "lease taken b2", "saved", "lease released b3", "lease taken b3" })
         {
-            using var message = JsonDocument.Parse(await other.NextAsync());
-            var type = message.RootElement.GetProperty("type").GetString();
-            (type == "lease" ? $"lease {message.RootElement.GetProperty("lease").GetString()} {string.Join(',', Strings(message.RootElement.GetProperty("parts")))}" : type).Should().Be(expected);
+            var message = other.Next();
+            var type = message.GetProperty("type").GetString();
+            (type == "lease" ? $"lease {message.GetProperty("lease").GetString()} {string.Join(',', Strings(message.GetProperty("parts")))}" : type).Should().Be(expected);
         }
-        other.Close();
-        await run;
     }
 
     [Fact]
@@ -836,8 +833,7 @@ public sealed class DrawingServiceTests : MercatorTest
     {
         var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
-        var tab = new LiveSocket();
-        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+        using var tab = await FollowAsync(sp, key);
 
         Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a", ["s", "b1"]), default))).Should().Be(200);
         // Renewing says nothing.
@@ -845,25 +841,98 @@ public sealed class DrawingServiceTests : MercatorTest
         Status(await Call(sp, s => s.RequestLeaseAsync(key, new LeaseRequest("tab-b", ["s", "b2"], For: "command"), default))).Should().Be(202);
         Status(await Call(sp, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab-a", ["s"], For: "command", Recipient: "tab-b"), default))).Should().Be(204);
 
-        async Task Hears(string lease, string origin, string[] parts, string? purpose, string? recipient)
+        void Hears(string lease, string origin, string[] parts, string? purpose, string? recipient)
         {
-            using var message = JsonDocument.Parse(await tab.NextAsync());
-            message.RootElement.GetProperty("type").GetString().Should().Be("lease");
-            message.RootElement.GetProperty("lease").GetString().Should().Be(lease);
-            message.RootElement.GetProperty("origin").GetString().Should().Be(origin);
-            Strings(message.RootElement.GetProperty("parts")).Should().Equal(parts);
-            message.RootElement.GetProperty("for").GetString().Should().Be(purpose);
-            message.RootElement.GetProperty("recipient").GetString().Should().Be(recipient);
+            var message = tab.Next();
+            message.GetProperty("type").GetString().Should().Be("lease");
+            message.GetProperty("lease").GetString().Should().Be(lease);
+            message.GetProperty("origin").GetString().Should().Be(origin);
+            Strings(message.GetProperty("parts")).Should().Equal(parts);
+            message.GetProperty("for").GetString().Should().Be(purpose);
+            message.GetProperty("recipient").GetString().Should().Be(recipient);
         }
 
-        await Hears("taken", "tab-a", ["s", "b1"], null, null);
-        await Hears("taken", "tab-b", ["b2"], null, null);
-        await Hears("request", "tab-b", ["s"], "command", null);
-        await Hears("released", "tab-a", ["s"], "command", "tab-b");
+        Hears("taken", "tab-a", ["s", "b1"], null, null);
+        Hears("taken", "tab-b", ["b2"], null, null);
+        Hears("request", "tab-b", ["s"], "command", null);
+        Hears("released", "tab-a", ["s"], "command", "tab-b");
         tab.HasMessage.Should().BeFalse();
+    }
 
-        tab.Close();
-        await run;
+    /// <summary>A tab that follows the drawing, as the live socket asks for it, and what it was told first: how the drawing stands.</summary>
+    private static async Task<(Follower Tab, JsonElement State)> FollowStateAsync(ServiceProvider sp, string key)
+    {
+        using var scope = sp.CreateScope();
+        var channel = ActivatorUtilities.CreateInstance<DrawingChannel>(scope.ServiceProvider);
+        (await channel.MayFollowAsync(key, default)).Should().BeTrue();
+        var tab = new Follower();
+        tab.Following = channel.Follow(key, tab);
+        var state = tab.Next();
+        state.GetProperty("type").GetString().Should().Be("state");
+        return (tab, state);
+    }
+
+    private static async Task<Follower> FollowAsync(ServiceProvider sp, string key) => (await FollowStateAsync(sp, key)).Tab;
+
+    [Fact]
+    public async Task A_tab_fetches_the_saves_after_the_version_it_has()
+    {
+        // docs/spark_live_channels_PRD.md D8, §6.4.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        using var tab = await FollowAsync(sp, key);
+        Status(await ApplyAsync(sp, key, 1, UpsertIn("pack:0", "B1"))).Should().Be(200);
+        Status(await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(2, [Upsert("1F")], null, 9, "tab-a"), default))).Should().Be(200);
+
+        // A change of the head alone draws nothing.
+        foreach (var (version, entities) in new[] { (2, true), (3, false) })
+        {
+            var news = tab.Next();
+            news.GetProperty("type").GetString().Should().Be("saved");
+            news.GetProperty("version").GetInt64().Should().Be(version);
+            news.GetProperty("entities").GetBoolean().Should().Be(entities);
+        }
+        var saves = await SavesAsync(sp, key, 1);
+        saves.Select(save => save.GetProperty("version").GetInt64()).Should().Equal(2, 3);
+        saves[0].GetProperty("ops")[0].GetProperty("cell").GetString().Should().Be("pack:0");
+        saves[1].GetProperty("origin").GetString().Should().Be("tab-a");
+        saves[1].GetProperty("entityCount").GetInt64().Should().Be(9);
+        (await SavesAsync(sp, key, 3)).Should().BeEmpty();
+
+        Status(await Call(sp, s => s.SavesAsync(key, null, default))).Should().Be(400);
+        // Saved before this server was started: it remembers none of them.
+        Status(await Call(Container(new User("users/1")), s => s.SavesAsync(key, 2, default))).Should().Be(409);
+        Status(await Call(Container(new User("users/2")), s => s.SavesAsync(key, 2, default))).Should().Be(404);
+    }
+
+    private static async Task<List<JsonElement>> SavesAsync(ServiceProvider sp, string key, long since)
+    {
+        var result = await Call(sp, s => s.SavesAsync(key, since, default));
+        Status(result).Should().Be(200);
+        var context = new DefaultHttpContext { RequestServices = sp };
+        using var body = new AsyncOnlyStream();
+        context.Response.Body = body;
+        await result.ExecuteAsync(context);
+        return [.. JsonDocument.Parse(body.ToArray()).RootElement.GetProperty("saves").EnumerateArray()];
+    }
+
+    [Fact]
+    public async Task Only_its_owner_follows_a_drawing_until_it_is_deleted()
+    {
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        using var tab = await FollowAsync(sp, key);
+
+        foreach (var (user, asked) in new[] { ("users/2", key), ("users/1", "00000000000000000000000000000000"), ("users/1", "no/key") })
+        {
+            using var scope = Container(new User(user)).CreateScope();
+            (await ActivatorUtilities.CreateInstance<DrawingChannel>(scope.ServiceProvider).MayFollowAsync(asked, default)).Should().BeFalse();
+        }
+        using (var scope = Container(new User(null)).CreateScope())
+            (await ActivatorUtilities.CreateInstance<DrawingChannel>(scope.ServiceProvider).MayFollowAsync(key, default)).Should().BeFalse();
+
+        Status(await Call(sp, s => s.DeleteAsync(key, default))).Should().Be(204);
+        tab.Ended.Should().BeTrue();
     }
 
     /// <summary>A redrawn raster (§5.36): its images joined, colour first, and drawn at the content version <paramref name="version"/>.</summary>
@@ -928,25 +997,19 @@ public sealed class DrawingServiceTests : MercatorTest
         var key = await CreateAsync(sp);
         const string raster = "1F:12:134217728:134217728";
         Status(await ApplyAsync(sp, key, 1, UpsertIn(raster, "20"))).Should().Be(200);
-        var tab = new LiveSocket();
-        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+        using var tab = await FollowAsync(sp, key);
 
         // Another tab that shows the raster fetches it again at this version (§5.45).
         Status(await PutRasterAsync(sp, key, raster, 2, Webp(1), Webp(2))).Should().Be(200);
-        using (var message = JsonDocument.Parse(await tab.NextAsync()))
-        {
-            message.RootElement.GetProperty("type").GetString().Should().Be("raster");
-            message.RootElement.GetProperty("name").GetString().Should().Be(raster);
-            message.RootElement.GetProperty("version").GetInt64().Should().Be(2);
-            message.RootElement.GetProperty("imageType").GetString().Should().Be("image/webp");
-        }
+        var message = tab.Next();
+        message.GetProperty("type").GetString().Should().Be("raster");
+        message.GetProperty("name").GetString().Should().Be(raster);
+        message.GetProperty("version").GetInt64().Should().Be(2);
+        message.GetProperty("imageType").GetString().Should().Be("image/webp");
 
         // A refused put stores nothing, so it says nothing.
         Status(await PutRasterAsync(sp, key, raster, 3, Webp(3), Webp(4))).Should().Be(409);
         tab.HasMessage.Should().BeFalse();
-
-        tab.Close();
-        await run;
     }
 
     [Fact]
@@ -955,22 +1018,18 @@ public sealed class DrawingServiceTests : MercatorTest
         var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, UpsertIn("pack:0", "B1"))).Should().Be(200);
-        var tab = new LiveSocket();
-        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+        using var tab = await FollowAsync(sp, key);
 
         Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest(null, "EPSG:3812", null, null), default))).Should().Be(200);
-        using (var message = JsonDocument.Parse(await tab.NextAsync()))
-        {
-            message.RootElement.GetProperty("type").GetString().Should().Be("restored");
-            message.RootElement.GetProperty("version").GetInt64().Should().Be(2, "the shapes did not change");
-        }
+        var message = tab.Next();
+        message.GetProperty("type").GetString().Should().Be("restored");
+        message.GetProperty("version").GetInt64().Should().Be(2, "the shapes did not change");
+        // One that was away hears of it when it is back: its system is another one.
+        (await FollowStateAsync(sp, key)).State.GetProperty("crs").GetString().Should().Be("EPSG:3812");
 
         // The same system again, or another name, changes nothing that a tab shows of the drawing itself.
         Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest("Renamed", "EPSG:3812", null, null), default))).Should().Be(200);
         tab.HasMessage.Should().BeFalse();
-
-        tab.Close();
-        await run;
     }
 
     [Fact]
@@ -1299,18 +1358,13 @@ public sealed class DrawingServiceTests : MercatorTest
         var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, UpsertIn("pack:0", "B1"))).Should().Be(200);
-        var tab = new LiveSocket();
-        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+        using var tab = await FollowAsync(sp, key);
 
         (await CommitImportAsync(sp, await ImportAsync(sp, "users/1", key, 2))).Succeeded.Should().BeTrue();
-        using (var message = JsonDocument.Parse(await tab.NextAsync()))
-        {
-            message.RootElement.GetProperty("type").GetString().Should().Be("restored");
-            message.RootElement.GetProperty("version").GetInt64().Should().Be(3);
-        }
-
-        tab.Close();
-        await run;
+        var message = tab.Next();
+        message.GetProperty("type").GetString().Should().Be("restored");
+        message.GetProperty("version").GetInt64().Should().Be(3);
+        Status(await Call(sp, s => s.SavesAsync(key, 2, default))).Should().Be(409, "no save leads from the old content to this one");
     }
 
     [Fact]

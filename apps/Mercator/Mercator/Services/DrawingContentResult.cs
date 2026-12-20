@@ -132,6 +132,24 @@ internal sealed class DrawingContentResult(ISparkStore store, string key, Drawin
     }
 }
 
+/// <summary>Saves of a drawing (docs/spark_live_channels_PRD.md §6.4), each written as it was kept: <c>{ saves: [{ version, origin, ops, cells, entityCount }] }</c>.</summary>
+internal sealed class DrawingSavesResult(IReadOnlyList<byte[]> saves) : IResult
+{
+    public async Task ExecuteAsync(HttpContext httpContext)
+    {
+        var response = httpContext.Response;
+        response.ContentType = "application/json; charset=utf-8";
+        response.Headers.CacheControl = "no-store";
+        await response.Body.WriteAsync("{\"saves\":["u8.ToArray(), httpContext.RequestAborted);
+        for (var n = 0; n < saves.Count; n++)
+        {
+            if (n > 0) await response.Body.WriteAsync(","u8.ToArray(), httpContext.RequestAborted);
+            await response.Body.WriteAsync(saves[n], httpContext.RequestAborted);
+        }
+        await response.Body.WriteAsync("]}"u8.ToArray(), httpContext.RequestAborted);
+    }
+}
+
 /// <summary>
 /// A cell's records, as stored (D33): gzip'd lines, sent with <c>Content-Encoding: gzip</c> so the browser inflates them,
 /// and an ETag of the cell's generation and version. Response compression leaves an encoded body alone. Asked for as

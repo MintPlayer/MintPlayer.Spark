@@ -142,7 +142,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         await session.SaveChangesAsync(cancellationToken);
         if (old != generation) await drawings.DeleteGenerationAsync(documentKey, old, cancellationToken);
         leases.Replaced(documentKey);
-        channels.PublishRestored(documentKey, version);
+        channels.PublishRestored(documentKey, version, drawing.Crs);
     }
 
     public async Task DeleteAsync(string documentKey, string reference, CancellationToken cancellationToken)

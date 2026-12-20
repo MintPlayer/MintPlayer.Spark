@@ -2,8 +2,11 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { createEnvironmentInjector, EnvironmentInjector, type Provider } from '@angular/core';
 import { PartialDocument, toRecords, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
 import type { RemoteSave, SaveBatch } from '@mintplayer/mercator-render';
-import { from, type Observable } from 'rxjs';
+import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
+import { SparkLiveService } from '@mintplayer/ng-spark/services';
+import { from, Observable } from 'rxjs';
 import { DrawingEditSession } from '../drawing-edit-session';
+import type { DrawingNews } from '../drawing-news';
 import { partOfBoard, partsOfDesign, SCHEMATIC } from '../drawing-parts';
 import type { LeaseAnswer } from '../part-leases';
 import type { ViewResponse } from '../view.protocol';
@@ -25,6 +28,8 @@ interface LeaseBody {
   readonly recipient?: string;
 }
 
+type LeaseNews = Extract<DrawingNews, { type: 'lease' }>;
+
 const ROOM = 1 << 22;
 const LEASE_MS = 120_000;
 
@@ -39,7 +44,10 @@ export class DrawingServer {
   /** Parts that a save deleted. */
   private readonly gone = new Set<string>();
   private readonly ranges = new Map<string, { next: number; end: number | null }>();
-  readonly sockets = new Set<(message: object) => void>();
+  private readonly followers = new Set<(news: DrawingNews) => void>();
+  /** The saves as the server keeps them, and the parts that tabs asked for and don't have yet. */
+  private kept: { readonly version: number }[] = [];
+  private requests: LeaseNews[] = [];
 
   private constructor(
     private head: Pick<CadRecords, 'schema' | 'document'>,
@@ -67,6 +75,24 @@ export class DrawingServer {
   /** How many entities the cells hold. */
   get entities(): number {
     return [...this.inCells.values()].filter((record) => typeof record['$k'] === 'number').length;
+  }
+
+  /** Tells how the drawing stands and then what comes, as `DrawingChannels.Follow` does. */
+  follow(tell: (news: DrawingNews) => void): () => void {
+    for (const news of [{ type: 'state', version: this.version, crs: null } as const, ...this.requests]) tell(news);
+    this.followers.add(tell);
+    return () => void this.followers.delete(tell);
+  }
+
+  since(version: number): Promise<{ saves: object[] }> {
+    const saves = this.kept.filter((save) => save.version > version);
+    if (saves.length < this.version - version) return Promise.reject(new HttpErrorResponse({ status: 409, error: { code: 'saves.gone' } }));
+    return Promise.resolve(JSON.parse(JSON.stringify({ saves })) as { saves: object[] });
+  }
+
+  /** The saves are not kept any more. */
+  forget(): void {
+    this.kept = [];
   }
 
   post(url: string, body: LeaseBody): Promise<LeaseAnswer | null> {
@@ -101,7 +127,7 @@ export class DrawingServer {
   }
 
   patch(body: SaveBatch & { readonly origin: string; readonly parts: readonly string[]; readonly gone?: readonly string[] }): Promise<{ version: number; gained: string[] }> {
-    const refuse = (code: string): Promise<never> => Promise.reject(new HttpErrorResponse({ status: 409, error: { code } }));
+    const refuse = (code: string): Promise<never> => Promise.reject(new HttpErrorResponse({ status: 409, error: { code, version: this.version } }));
     if (body.parts.length === 0 || body.parts.some((part) => this.holders.has(part) && this.holders.get(part) !== body.origin)) return refuse('lease');
     if (body.version !== this.version) return refuse('content.version');
     const gained = this.ranges.has(body.origin) ? body.parts.filter((part) => !this.holders.has(part)) : [];
@@ -118,43 +144,65 @@ export class DrawingServer {
       else if (op.op === 'upsert') (op.cell === null ? this.inHead : this.inCells).set(op.handle, op.value);
       else (op.cell === null ? this.inHead : this.inCells).delete(op.handle);
     }
-    this.send({ type: 'ops', version: this.version, origin: body.origin, ops: body.ops, cells: body.cells, entityCount: body.entityCount });
-    if (gained.length > 0) this.send({ type: 'lease', lease: 'taken', origin: body.origin, parts: gained, for: null, recipient: null });
+    const { version } = this;
+    this.kept.push({ version, origin: body.origin, ops: body.ops, cells: body.cells, entityCount: body.entityCount } as { version: number });
+    this.tell({ type: 'saved', version, origin: body.origin, entities: body.cells.length > 0 });
+    if (gained.length > 0) this.lease('taken', { origin: body.origin }, gained);
     return Promise.resolve({ version: this.version, gained });
   }
 
-  private lease(lease: string, body: LeaseBody, parts: readonly string[]): void {
-    this.send({ type: 'lease', lease, origin: body.origin, parts, for: body.for ?? null, recipient: body.recipient ?? null });
+  private lease(lease: 'request' | 'released' | 'taken', { origin, for: purpose, recipient }: Pick<LeaseBody, 'origin' | 'for' | 'recipient'>, parts: readonly string[]): void {
+    const news: LeaseNews = { type: 'lease', lease, origin, parts: [...parts], for: purpose ?? null, recipient: recipient ?? null };
+    if (lease !== 'released') {
+      const left = this.requests.map((request) => (request.origin === origin ? { ...request, parts: request.parts.filter((part) => !parts.includes(part)) } : request));
+      this.requests = left.filter((request) => request.parts.length > 0);
+    }
+    if (lease === 'request') this.requests.push(news);
+    this.tell(news);
   }
 
-  private send(message: object): void {
-    const text = JSON.stringify(message);
-    for (const socket of this.sockets) socket(JSON.parse(text) as object);
+  private tell(news: DrawingNews): void {
+    for (const follower of this.followers) follower(JSON.parse(JSON.stringify(news)) as DrawingNews);
   }
 }
 
-/** A browser's `WebSocket` to the server: its messages come in their order. */
-export const socketTo = (server: DrawingServer): unknown =>
-  class {
-    private before: Promise<void> = Promise.resolve();
-    private tell: ((event: { data: string }) => void) | null = null;
-    private readonly listener = (message: object): void => {
-      this.before = this.before.then(() => server.delay()).then(() => this.tell?.({ data: JSON.stringify(message) }));
-    };
+/** A tab's live socket, with the one drawing it follows: the news comes in its order, each a while under way. */
+export class LiveLine {
+  private open = (): void => undefined;
+  private close = (): void => undefined;
 
-    constructor() {
-      server.sockets.add(this.listener);
-    }
+  constructor(private readonly server: DrawingServer) {}
 
-    addEventListener(type: string, listener: (event: { data: string }) => void): void {
-      if (type === 'message') this.tell = listener;
-    }
+  watchChannel(): Observable<LiveChannelEvent<DrawingNews>> {
+    return new Observable((subscriber) => {
+      this.open = () => {
+        let there = true;
+        let before: Promise<void> = Promise.resolve();
+        const come = (event: LiveChannelEvent<DrawingNews>): void => {
+          before = before.then(() => this.server.delay()).then(() => void (there && subscriber.next(event)));
+        };
+        come({ type: 'open' });
+        const leave = this.server.follow((message) => come({ type: 'message', message }));
+        this.close = () => {
+          there = false;
+          leave();
+        };
+      };
+      this.open();
+      return () => {
+        this.close();
+        this.open = () => undefined;
+      };
+    });
+  }
 
-    close(): void {
-      server.sockets.delete(this.listener);
-      this.tell = null;
-    }
-  };
+  /** The connection is away for this long: what was under way, and what is told meanwhile, never comes. */
+  async away(ms: number): Promise<void> {
+    this.close();
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    this.open();
+  }
+}
 
 const messages = (): ((deliver: () => void) => void) => {
   let before: Promise<void> = Promise.resolve();
@@ -166,6 +214,9 @@ const messages = (): ((deliver: () => void) => void) => {
 /** One tab: the design as its worker has it, and its page's session. */
 export class DesignTab {
   readonly session: DrawingEditSession;
+  readonly line: LiveLine;
+  /** How many of its next saves go through without an answer. */
+  unanswered = 0;
   /** What went wrong that no command of the user's says: a conflict, or a board that could not follow. */
   readonly failures: string[] = [];
   private readonly together: WorkTogether;
@@ -181,13 +232,20 @@ export class DesignTab {
     const { view } = design.host;
     const call = <T>(answer: () => Promise<T>): Observable<T> => from(server.delay().then(answer).finally(() => server.delay()));
     const http = {
+      get: (_: string, { params }: { params: { since: number } }) => call(() => server.since(params.since)),
       post: (url: string, body: LeaseBody) => call(() => server.post(url, body)),
       patch: (_: string, body: SaveBatch & { origin: string; parts: string[] }) => {
         const sent = JSON.parse(JSON.stringify(body)) as typeof body;
-        return call(() => server.patch(sent));
+        return call(async () => {
+          const answer = await server.patch(sent);
+          if (this.unanswered === 0) return answer;
+          this.unanswered--;
+          throw new HttpErrorResponse({ status: 0 });
+        });
       },
     };
-    const providers: Provider[] = [DrawingEditSession, { provide: HttpClient, useValue: http }];
+    this.line = new LiveLine(server);
+    const providers: Provider[] = [DrawingEditSession, { provide: HttpClient, useValue: http }, { provide: SparkLiveService, useValue: this.line }];
     this.session = createEnvironmentInjector(providers, parent).get(DrawingEditSession);
     // The page hears of every edit, as the worker tells it (`edited`).
     const { applyEdit } = design.host;
@@ -212,7 +270,7 @@ export class DesignTab {
     view.edits = Promise.resolve();
     session.start(
       'drawing',
-      { version: view.saves.version, handles: view.seed.state, parts: partsOfDesign(design.design.boards), inView: SCHEMATIC },
+      { version: view.saves.version, crs: '', handles: view.seed.state, parts: partsOfDesign(design.design.boards), inView: SCHEMATIC },
       {
         takeSave: () =>
           queue(() => {

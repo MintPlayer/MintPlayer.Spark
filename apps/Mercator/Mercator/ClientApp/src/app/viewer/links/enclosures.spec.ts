@@ -1,6 +1,7 @@
 import type { CadRecords } from '@mintplayer/mercator-cad';
+import { NEVER } from 'rxjs';
 import type { RouteBoard } from '@mintplayer/mercator-snap';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { EnclosureFacts, LinkFacts } from '../annotate/annotation.protocol';
 import { linkRow, type LinkSourceRow } from './document-links';
@@ -54,6 +55,7 @@ describe('Enclosures', () => {
         return query.kind === 'enclosure' ? { kind: 'enclosure', facts } : { kind: 'pcbRouteBoard', board };
       },
     } as unknown as AnnotationHost,
+    live: { watchChannel: () => NEVER },
     modify: (name, _entities, change) => modified.push({ name, change }),
     editing: () => editing,
     say: (key, ...values) => said.push([key, ...values].join(':')),
@@ -76,17 +78,8 @@ describe('Enclosures', () => {
     modified = [];
     said = [];
     editing = true;
-    vi.stubGlobal(
-      'WebSocket',
-      class {
-        addEventListener(): void {}
-        close(): void {}
-      },
-    );
     localStorage.removeItem('mercator.enclosureShown');
   });
-  afterEach(() => vi.unstubAllGlobals());
-
   it('reads an enclosure once, and shows its lines until the switch says not to', async () => {
     const subject = new Enclosures(host());
     subject.found({ links: [], known: rows });

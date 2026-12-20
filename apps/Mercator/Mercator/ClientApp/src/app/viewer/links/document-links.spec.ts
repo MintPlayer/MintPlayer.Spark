@@ -1,8 +1,9 @@
+import { EMPTY } from 'rxjs';
 import { CadDocument, PcbBoard, PcbDesign, PcbImplementation } from '@mintplayer/mercator-cad';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { LinkFacts } from '../annotate/annotation.protocol';
-import { changesEntities, DocumentLinks, hasConflict, isLater, linkIdOf, linkKeyOf, linkRow, linkTitle, type LinkSourceRow, type LinksHost } from './document-links';
+import { DocumentLinks, hasConflict, isLater, linkIdOf, linkKeyOf, linkRow, linkTitle, type LinkSourceRow, type LinksHost } from './document-links';
 import { linkState } from './links-panel.component';
 
 // docs/mercator_pcb_PRD.md §5.8 J5-J7: the page's side of a drawing's links. A link pulls, updates only for a source's entity changes
@@ -70,13 +71,6 @@ describe('the links’ state', () => {
     expect(hasConflict(settled)).toBe(true);
     expect(hasConflict(linkRow(facts(), new Map([['board', source('2026-12-17T09:00:00.000Z')]])))).toBe(false);
   });
-
-  it('reads a source again only for a save that changes drawn entities (the settle rule)', () => {
-    expect(changesEntities([{ op: 'head' }, { op: 'upsert', cell: null }])).toBe(false);
-    expect(changesEntities([{ op: 'upsert', cell: 'c12' }])).toBe(true);
-    expect(changesEntities([{ op: 'delete', cell: 'b1F' }])).toBe(true);
-    expect(changesEntities([])).toBe(false);
-  });
 });
 
 describe('DocumentLinks', () => {
@@ -86,6 +80,12 @@ describe('DocumentLinks', () => {
   let opened: string[];
   const host = (editing = true): LinksHost => ({
     annotation: { ask: async () => ({ kind: 'links', links }) } as unknown as AnnotationHost,
+    live: {
+      watchChannel: (kind, key) => {
+        followed.push(`${kind} ${key}`);
+        return EMPTY;
+      },
+    },
     modify: (_name, _entities, change) => modified.push(change),
     editing: () => editing,
     say: () => undefined,
@@ -99,25 +99,15 @@ describe('DocumentLinks', () => {
   const list = (rows: { key: string; name: string; kind: string; modifiedAt: string; entitiesModifiedAt?: string }[]) => (url: string) =>
     Promise.resolve(new Response(JSON.stringify({ drawings: rows.filter((row) => url.endsWith(`kind=${row.kind}`)) }), { status: 200 }));
 
-  /** The sources' live channels the links open, by URL. */
-  let sockets: string[];
+  /** The sources the links follow. */
+  let followed: string[];
 
   beforeEach(() => {
     links = [];
     modified = [];
     answered = [];
     opened = [];
-    sockets = [];
-    vi.stubGlobal(
-      'WebSocket',
-      class {
-        constructor(url: string) {
-          sockets.push(url);
-        }
-        addEventListener(): void {}
-        close(): void {}
-      },
-    );
+    followed = [];
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -129,8 +119,8 @@ describe('DocumentLinks', () => {
     await subject.refresh();
     subject.stop();
     expect(subject.rows().map(linkState)).toEqual(['upToDate']);
-    // The source's saves are listened to, once.
-    expect(sockets).toEqual([expect.stringMatching(/\/api\/mercator\/drawings\/board\/live$/)]);
+    // The source is followed, once.
+    expect(followed).toEqual(['drawing board']);
   });
 
   it('goes on with an output at once when every link is up to date, and asks first otherwise', async () => {

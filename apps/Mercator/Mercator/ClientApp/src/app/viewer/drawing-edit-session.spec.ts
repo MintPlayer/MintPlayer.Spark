@@ -1,21 +1,28 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import type { SaveBatch } from '@mintplayer/mercator-render';
-import { of, Subject, throwError } from 'rxjs';
+import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
+import { SparkLiveService } from '@mintplayer/ng-spark/services';
+import { defer, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingEditSession } from './drawing-edit-session';
+import type { DrawingNews } from './drawing-news';
 import { WHOLE } from './drawing-parts';
 
 // What the page waits for before it shows something else (docs/mercator_command_ui_PRD.md D65): the last edit of a drawing left within a second
-// was lost, for its save was still to come.
+// was lost, for its save was still to come. And what it does with the news of the drawing (docs/spark_live_channels_PRD.md §6.4).
 
-describe('DrawingEditSession.whenSaved', () => {
+describe('DrawingEditSession', () => {
   let session: DrawingEditSession;
   /** The worker: the edits it was told of and has not saved, and the saves asked of it that it has not answered. */
   let waiting: number;
   let asked: number;
   let patch: ReturnType<typeof vi.fn>;
   let post: ReturnType<typeof vi.fn>;
+  let get: ReturnType<typeof vi.fn>;
+  /** The drawing's channel, and what the worker was told, in order. */
+  let channel: Subject<LiveChannelEvent<DrawingNews>>;
+  let told: string[];
   /** Whether another tab has the drawing. */
   let elsewhere: boolean;
   const batch = { version: 1, ops: [], cells: [], entityCount: 1 } as unknown as SaveBatch;
@@ -34,29 +41,39 @@ describe('DrawingEditSession.whenSaved', () => {
     waiting++;
   };
 
+  const news = (message: DrawingNews): void => channel.next({ type: 'message', message });
+  const saved = (version: number, origin = 'other'): void => news({ type: 'saved', version, origin, entities: true });
+  const kept = (...saves: [version: number, origin: string][]) => of({ saves: saves.map(([version, origin]) => ({ version, origin, ops: [], cells: [], entityCount: null })) });
+  const since = (): number[] => get.mock.calls.map(([, { params }]) => (params as { since: number }).since);
+
   beforeEach(async () => {
     waiting = asked = 0;
+    told = [];
+    channel = new Subject();
     elsewhere = false;
     patch = vi.fn(() => of({ version: 2 }));
     post = vi.fn(() => of({ held: elsewhere ? [] : [WHOLE], elsewhere: elsewhere ? [{ part: WHOLE, expires: expires() }] : [], expires: expires(), handles: { from: 256, end: null }, version: null }));
-    vi.stubGlobal(
-      'WebSocket',
-      class {
-        addEventListener(): void {}
-        close(): void {}
-      },
-    );
-    TestBed.configureTestingModule({ providers: [DrawingEditSession, { provide: HttpClient, useValue: { post, patch } }] });
-    session = TestBed.inject(DrawingEditSession);
-    session.start('key', { version: 1, handles, parts: [WHOLE], inView: WHOLE }, {
-      takeSave: () => void asked++,
-      saved: () => undefined,
-      saveFailed: () => waiting++,
-      remote: () => undefined,
-      parts: () => undefined,
-      borrowed: () => undefined,
-      rasterStored: () => undefined,
+    get = vi.fn(() => of({ saves: [] }));
+    const watchChannel = vi.fn(() => defer(() => channel));
+    TestBed.configureTestingModule({
+      providers: [DrawingEditSession, { provide: HttpClient, useValue: { post, patch, get } }, { provide: SparkLiveService, useValue: { watchChannel } }],
     });
+    session = TestBed.inject(DrawingEditSession);
+    session.start('key', { version: 1, crs: 'EPSG:31370', handles, parts: [WHOLE], inView: WHOLE }, {
+      takeSave: () => void asked++,
+      saved: (version) => told.push(`saved ${version}`),
+      saveFailed: () => {
+        told.push('failed');
+        waiting++;
+      },
+      remote: ({ version }) => told.push(`remote ${version}`),
+      parts: ({ lost }) => void (lost.includes(WHOLE) && told.push('lost')),
+      borrowed: () => undefined,
+      rasterStored: (name, version) => told.push(`raster ${name} ${version}`),
+    });
+    expect(watchChannel).toHaveBeenCalledWith('drawing', 'key');
+    channel.next({ type: 'open' });
+    news({ type: 'state', version: 1, crs: 'EPSG:31370' });
     await vi.waitFor(() => expect(session.editing).toBe(true));
   });
   afterEach(() => {
@@ -114,8 +131,7 @@ describe('DrawingEditSession.whenSaved', () => {
   });
 
   it('says so at once when the save fails, and tries again when it is asked again', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 429 })));
     edit();
     const left = session.whenSaved();
     await vi.waitFor(() => expect(asked).toBe(1));
@@ -144,18 +160,130 @@ describe('DrawingEditSession.whenSaved', () => {
     await vi.waitFor(() => expect(session.lease()).toBe('elsewhere'));
   });
 
-  it('makes a save anew when another tab saved first, until the live channel has brought what that one did', async () => {
+  it('makes a save anew when another tab saved first, once it has fetched what that one did', async () => {
     edit();
-    patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'content.version' } })));
+    patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'content.version', version: 2 } })));
+    get.mockReturnValueOnce(kept([2, 'other']));
     const left = session.whenSaved();
     await vi.waitFor(() => expect(asked).toBe(1));
     answer();
-    await vi.waitFor(() => expect(session.save()).toBe('unsaved'));
-    await vi.waitFor(() => expect(asked).toBe(1), 2_000);
+    await vi.waitFor(() => expect(asked).toBe(1));
+    expect(told).toEqual(['failed', 'remote 2']);
+    // Its news comes after it.
+    saved(2);
     answer();
     await vi.waitFor(() => expect(asked).toBe(1));
     answer();
     expect(await left).toBe(true);
     expect(patch).toHaveBeenCalledTimes(2);
+    expect(since()).toEqual([1]);
+  });
+
+  it('fetches the saves it hears of, in their order, and not its own', async () => {
+    saved(2, session.origin);
+    get.mockReturnValueOnce(kept([3, 'other'], [4, 'other']));
+    saved(3);
+    saved(4);
+    news({ type: 'raster', name: 'r', version: 4, imageType: 'image/png' });
+    await vi.waitFor(() => expect(told).toEqual(['remote 3', 'remote 4', 'raster r 4']));
+    expect(since()).toEqual([2]);
+  });
+
+  it('has fetched a save before it hears of the lease that was let go after it', async () => {
+    const save = new Subject<{ saves: object[] }>();
+    get.mockReturnValueOnce(save);
+    saved(2);
+    news({ type: 'lease', lease: 'taken', origin: 'other', parts: [WHOLE], for: null, recipient: null });
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    expect(session.editing).toBe(true);
+    save.next({ saves: [{ version: 2, origin: 'other', ops: [], cells: [], entityCount: null }] });
+    save.complete();
+    await vi.waitFor(() => expect(session.lease()).toBe('elsewhere'));
+    expect(told).toEqual(['remote 2', 'lost']);
+  });
+
+  it('catches up, and renews its lease, when the connection was away', async () => {
+    const taken = post.mock.calls.length;
+    get.mockReturnValueOnce(kept([2, 'other'], [3, 'other']));
+    channel.next({ type: 'open' });
+    news({ type: 'state', version: 3, crs: 'EPSG:31370' });
+    await vi.waitFor(() => expect(told).toEqual(['remote 2', 'remote 3']));
+    await vi.waitFor(() => expect(post.mock.calls.length).toBe(taken + 1));
+    expect(session.restored()).toBe(0);
+  });
+
+  it('opens the drawing again for another system, saves that are not kept any more, and one that is gone', async () => {
+    news({ type: 'state', version: 1, crs: 'EPSG:3812' });
+    await vi.waitFor(() => expect(session.restored()).toBe(1));
+    get.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'saves.gone' } })));
+    saved(9);
+    await vi.waitFor(() => expect(session.restored()).toBe(2));
+    expect(told).toEqual([]);
+    channel.next({ type: 'gone' });
+    await vi.waitFor(() => expect(session.restored()).toBe(3));
+    expect(session.save()).toBe('saved');
+  });
+
+  it('keeps its edits, as a conflict, when it can’t catch up', async () => {
+    edit();
+    session.edited(true);
+    get.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'saves.gone' } })));
+    saved(9);
+    await vi.waitFor(() => expect(session.save()).toBe('conflict'));
+    expect(session.restored()).toBe(0);
+  });
+
+  it('says when it hears nothing, and follows the drawing again', () => {
+    vi.useFakeTimers();
+    try {
+      const refused = channel;
+      channel = new Subject();
+      refused.next({ type: 'error', code: 'tooManySockets', message: '' });
+      refused.complete();
+      expect(session.hears()).toBe(false);
+      vi.advanceTimersByTime(29_000);
+      expect(channel.observed).toBe(false);
+      vi.advanceTimersByTime(1_000);
+      channel.next({ type: 'open' });
+      expect(session.hears()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes a save without an answer as stored when that is so, and makes it again when it is not', async () => {
+    const lose = async (): Promise<void> => {
+      patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+      edit();
+      const left = session.whenSaved();
+      await vi.waitFor(() => expect(asked).toBe(1));
+      answer();
+      expect(await left).toBe(false);
+      expect(session.save()).toBe('failed');
+    };
+    await lose();
+    expect(told).toEqual([]);
+    // Its own news says so.
+    saved(2, session.origin);
+    await vi.waitFor(() => expect(told).toEqual(['saved 2']));
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    expect(session.save()).toBe('saved');
+
+    // Nothing came after the version it was made on.
+    told = [];
+    (batch as { version: number }).version = 2;
+    await lose();
+    const again = session.whenSaved();
+    await vi.waitFor(() => expect(told).toEqual(['failed']));
+    await vi.waitFor(() => expect(asked).toBe(1));
+    patch.mockReturnValueOnce(of({ version: 3 }));
+    answer();
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    expect(await again).toBe(true);
+    expect(told).toEqual(['failed', 'saved 3']);
+    expect(since()).toEqual([2]);
+    (batch as { version: number }).version = 1;
   });
 });

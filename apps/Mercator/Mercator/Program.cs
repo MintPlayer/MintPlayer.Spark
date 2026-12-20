@@ -49,6 +49,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // Spark's per-IP budget, also over the editor's API, and the viewer's reads on a budget of their own.
     spark.AddRateLimiter(MercatorRateLimits.ConfigureSparkLimiter);
 
+    // A drawing's news, for the tabs that have it open or show it (docs/spark_live_channels_PRD.md): over the one live socket of each tab.
+    spark.AddLiveChannel<DrawingChannel>();
+
     spark.AddMessaging();
     spark.AddMailManager();
     // The bell's stored notifications: a new version of the terms and the privacy policy is announced there once per account
