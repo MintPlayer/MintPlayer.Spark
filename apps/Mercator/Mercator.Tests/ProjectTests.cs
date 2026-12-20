@@ -54,13 +54,16 @@ public sealed class ProjectTests : MercatorTest
     private static readonly User Bob = new("users/bob");
     private static readonly User Admin = new("users/admin", MercatorAccess.AdministratorGroup);
 
-    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
+    /// <summary>What a user needs to make a PCB design (docs/mercator_pcb_PRD.md D25).</summary>
+    private static readonly HeldRights PcbDesigner = new($"{PcbKinds.NewPcbDesign}/Drawing");
+
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null, HeldRights? rights = null)
     {
         var services = new ServiceCollection();
         AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
-        services.AddSingleton<IPermissionService>(new HeldRights());
+        services.AddSingleton<IPermissionService>(rights ?? new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -283,7 +286,7 @@ public sealed class ProjectTests : MercatorTest
     [Fact]
     public async Task The_overview_has_what_a_design_holds_and_the_board_a_link_is_about()
     {
-        var sp = Container(Alice);
+        var sp = Container(Alice, rights: PcbDesigner);
         var design = Body(await CallDrawings(sp, s => s.CreateAsync(new CreateDrawingRequest("Amplifier", null, null, null, EMercatorDrawingKind.PcbDesign), default))).GetProperty("key").GetString()!;
         Status(await CallDrawings(sp, s => s.ApplyAsync(design, new ApplyOpsRequest(1, null, null, null, null, Design: TwoBoards), default))).Should().Be(200);
         var enclosure = await SeedDrawingAsync(Alice.Id!, "Enclosure");
@@ -502,7 +505,7 @@ public sealed class ProjectTests : MercatorTest
     [Fact]
     public async Task A_statement_without_changes_leaves_the_version_and_the_time_alone_and_is_about_the_content_as_it_is()
     {
-        var sp = Container(Alice);
+        var sp = Container(Alice, rights: PcbDesigner);
         var key = Body(await CallDrawings(sp, s => s.CreateAsync(new CreateDrawingRequest("Amplifier", null, null, null, EMercatorDrawingKind.PcbDesign), default))).GetProperty("key").GetString()!;
         async Task<Drawing> Read()
         {
