@@ -140,8 +140,11 @@ public sealed class DrawingChannel(Drawings drawings, DrawingNews news) : ISpark
 ```
 
 ```csharp
-builder.Services.AddSpark(builder.Configuration, spark => spark.AddLiveChannel<DrawingChannel>());
+builder.Services.AddSpark(builder.Configuration, spark => spark.AddLiveChannels());
 ```
+
+`AddLiveChannels()` is generated into the project's root namespace when the project has a channel, and registers all of them; `AddSparkFull` calls it already. It skips a class that is abstract, generic or
+private. `spark.AddLiveChannel<T>()` registers one, such as a channel that a library brings. Two channels with the same `Kind` stop the application at startup.
 
 ```ts
 inject(SparkLiveService).watchChannel<DrawingNews>('drawing', key).subscribe(event => {

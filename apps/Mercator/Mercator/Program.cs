@@ -50,7 +50,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddRateLimiter(MercatorRateLimits.ConfigureSparkLimiter);
 
     // A drawing's news, for the tabs that have it open or show it (docs/spark_live_channels_PRD.md): over the one live socket of each tab.
-    spark.AddLiveChannel<DrawingChannel>();
+    spark.AddLiveChannels();
 
     spark.AddMessaging();
     spark.AddMailManager();

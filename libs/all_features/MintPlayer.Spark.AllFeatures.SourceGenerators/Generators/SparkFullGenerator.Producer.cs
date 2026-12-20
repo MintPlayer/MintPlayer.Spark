@@ -44,6 +44,7 @@ public class SparkFullProducer : Producer
         var hasMigrations = discoveryList.Any(d => d.Kind == "Migration") || flags.HasReferencedMigrations;
         var hasInterceptors = discoveryList.Any(d => d.Kind == "Interceptor");
         var hasEntityRedirects = discoveryList.Any(d => d.Kind == "EntityRedirect");
+        var hasLiveChannels = discoveryList.Any(d => d.Kind == "LiveChannel");
 
         writer.WriteLine(Header);
         writer.WriteLine();
@@ -54,7 +55,7 @@ public class SparkFullProducer : Producer
         {
             using (writer.OpenBlock("internal static class SparkFullBuilderExtensions"))
             {
-                WriteAddSparkFull(writer, contextType, userType, hasActions, hasCustomActions, hasRecipients, hasCron, hasMigrations, hasInterceptors, hasEntityRedirects);
+                WriteAddSparkFull(writer, contextType, userType, hasActions, hasCustomActions, hasRecipients, hasCron, hasMigrations, hasInterceptors, hasEntityRedirects, hasLiveChannels);
                 writer.WriteLine();
                 WriteUseSparkFull(writer);
                 writer.WriteLine();
@@ -73,7 +74,8 @@ public class SparkFullProducer : Producer
         bool hasCron,
         bool hasMigrations,
         bool hasInterceptors,
-        bool hasEntityRedirects)
+        bool hasEntityRedirects,
+        bool hasLiveChannels)
     {
         writer.WriteLine("/// <summary>");
         writer.WriteLine("/// Registers all Spark services, modules, and discovered actions/recipients.");
@@ -114,6 +116,9 @@ public class SparkFullProducer : Producer
 
                 if (hasEntityRedirects)
                     writer.WriteLine($"global::{RootNamespace}.SparkEntityRedirectsBuilderExtensions.AddEntityRedirects(spark);");
+
+                if (hasLiveChannels)
+                    writer.WriteLine($"global::{RootNamespace}.SparkLiveChannelsBuilderExtensions.AddLiveChannels(spark);");
 
                 if (userType != null)
                 {

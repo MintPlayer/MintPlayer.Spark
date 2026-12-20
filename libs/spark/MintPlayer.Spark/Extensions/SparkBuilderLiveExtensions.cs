@@ -26,7 +26,8 @@ public static class SparkBuilderLiveExtensions
 
     /// <summary>
     /// Serves <typeparamref name="TChannel"/> over <c>/spark/live</c>: news of the application's own, which a tab follows over
-    /// the socket it already has (<c>docs/guide-live-updates.md</c>, "Your own channel").
+    /// the socket it already has (<c>docs/guide-live-updates.md</c>, "Your own channel"). The generated <c>AddLiveChannels()</c>
+    /// does this for every channel of the project.
     /// </summary>
     /// <exception cref="InvalidOperationException">Another channel has the same <see cref="ISparkLiveChannel.Kind"/>.</exception>
     public static ISparkBuilder AddLiveChannel<TChannel>(this ISparkBuilder builder) where TChannel : class, ISparkLiveChannel

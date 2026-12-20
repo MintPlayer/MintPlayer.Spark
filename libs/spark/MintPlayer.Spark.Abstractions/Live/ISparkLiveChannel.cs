@@ -2,7 +2,7 @@ namespace MintPlayer.Spark.Abstractions.Live;
 
 /// <summary>
 /// A kind of channel that an application serves over <c>/spark/live</c>, beside the live objects and queries: news of its own, in order, such as
-/// "this drawing has a new version". Registered with <c>spark.AddLiveChannel&lt;T&gt;()</c>; a tab follows one with
+/// "this drawing has a new version". Registered with the generated <c>spark.AddLiveChannels()</c>; a tab follows one with
 /// <c>SparkLiveService.watchChannel(kind, key)</c> (<c>docs/guide-live-updates.md</c>, "Your own channel").
 /// </summary>
 /// <remarks>

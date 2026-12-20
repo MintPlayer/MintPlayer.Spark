@@ -120,6 +120,8 @@ No source was found for replay per channel, for keeping a large message from hol
 - **D12.** `/api/mercator/drawings/{key}/live` and `live-channels.ts` go. No backward compatibility.
 - **D13.** A channel's news reaches the sockets of the process that has it. Mercator is one process, and its leases are in memory too. The guide says so.
 - **D14.** Mercator's news is worked off in order, one by one, and a save is fetched in its turn. So a tab has a save before it hears of the lease that was let go after it, without a word about that in the protocol.
+- **D15 (owner, 2026-12-20, on #917).** A source generator registers every channel of a project with one call, `spark.AddLiveChannels()`, as `AddActions` and `AddCronJobs` do, and `AddSparkFull` calls it.
+  `AddLiveChannel<T>()` stays, for a channel that a library brings.
 
 ## 5. Questions
 
@@ -137,7 +139,7 @@ No source was found for replay per channel, for keeping a large message from hol
 ### 6.1 Server: `MintPlayer.Spark.Abstractions`, `MintPlayer.Spark`
 
 ```csharp
-/// <summary>A kind of channel that an app serves over /spark/live: spark.AddLiveChannel<T>().</summary>
+/// <summary>A kind of channel that an app serves over /spark/live: spark.AddLiveChannels().</summary>
 public interface ISparkLiveChannel
 {
     /// <summary>The name a tab follows it by.</summary>

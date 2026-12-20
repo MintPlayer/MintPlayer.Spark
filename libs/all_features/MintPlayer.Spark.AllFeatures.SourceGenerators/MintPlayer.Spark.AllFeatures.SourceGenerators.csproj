@@ -28,6 +28,8 @@
         <Compile Include="..\..\source_generators\MintPlayer.Spark.SourceGenerators\Models\MigrationClassInfo.cs" Link="Shared\MigrationClassInfo.cs" />
         <!-- The same filter as AddEntityRedirects (#602), or AddSparkFull would call it where none is generated. -->
         <Compile Include="..\..\source_generators\MintPlayer.Spark.SourceGenerators\Generators\EntityRedirectFilter.cs" Link="Shared\EntityRedirectFilter.cs" />
+        <!-- The same for AddLiveChannels (#916). -->
+        <Compile Include="..\..\source_generators\MintPlayer.Spark.SourceGenerators\Generators\LiveChannelFilter.cs" Link="Shared\LiveChannelFilter.cs" />
     </ItemGroup>
 
     <ItemGroup>
