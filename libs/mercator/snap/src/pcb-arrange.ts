@@ -60,7 +60,7 @@ const BESIDE = option('beside', 'B');
 const ON_BOARD = option('onBoard', 'O');
 /** The key that turns one part over while it is placed (F). */
 const OTHER_SIDE = option('otherSide', 'F');
-const STOP = option('stop', 'S');
+export const STOP = option('stop', 'S');
 
 const turn = (turns: number): number => (turns * Math.PI) / 2;
 const placedBy = ({ x, y, turns }: ArrangedPart): Similarity => composeSimilarity(translation(x, y), rotationAbout([0, 0], turn(turns)));
@@ -90,14 +90,20 @@ export function inTheWay(parts: readonly PartToArrange[], fixed: readonly Standi
 /** Lets the page draw between two steps. */
 const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The question that stands while a command works, with Stop as its one answer; Enter gives it too. `ended` is how it was answered, once it was. */
-export function atWork(io: CommandIo, prompt: string): { ended?: 'stopped' | 'cancelled' } {
-  const work: { ended?: 'stopped' | 'cancelled' } = {};
-  void io.choice({ prompt, options: [STOP], default: 'stop', review: true }).then(
-    () => (work.ended = 'stopped'),
+/** A command at work: the answer to the question that stands meanwhile, an option's key or `cancelled`; `ended` is the same, once it is there. */
+export interface Work {
+  readonly answer: Promise<string>;
+  readonly ended?: string;
+}
+
+/** The question that stands while a command works, with Stop among its answers, which Enter gives too. */
+export function atWork(io: CommandIo, prompt: string, options: readonly CommandOption[] = [STOP]): Work {
+  const work: { ended?: string } = {};
+  const answer = io.choice({ prompt, options, default: 'stop', review: true }).then(
+    (key) => (work.ended = key ?? 'stop'),
     () => (work.ended = 'cancelled'),
   );
-  return work;
+  return Object.assign(work, { answer });
 }
 
 /** The best arrangement found, or found before it was stopped; null when the command was cancelled. */

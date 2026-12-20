@@ -10130,15 +10130,20 @@
       "fr": "{0} connexions sur {1} routées.",
       "nl": "{0} van {1} verbindingen gerouteerd."
     },
+    "messagePcbAutorouteInWay": {
+      "en": "Still open: {0}. In the way: {1}.",
+      "fr": "Encore ouvertes : {0}. Sur leur chemin : {1}.",
+      "nl": "Nog open: {0}. In de weg: {1}."
+    },
+    "messagePcbAutorouteNoWay": {
+      "en": "No way found, whatever is moved aside, for: {0}.",
+      "fr": "Aucun chemin trouvé, quoi que l’on écarte, pour : {0}.",
+      "nl": "Geen weg gevonden, wat er ook opzij gaat, voor: {0}."
+    },
     "messagePcbAutorouteNothing": {
       "en": "There is nothing left to route.",
       "fr": "Il ne reste rien à router.",
       "nl": "Er valt niets meer te routeren."
-    },
-    "messagePcbAutoroutePass": {
-      "en": "Pass {0}: {1} of {2} connections routed, {3} conflicts.",
-      "fr": "Passe {0} : {1} connexions sur {2} routées, {3} conflits.",
-      "nl": "Ronde {0}: {1} van {2} verbindingen gerouteerd, {3} conflicten."
     },
     "messagePcbBarredBodySide": {
       "en": "That pad is soldered on the other side: its hole is not plated. Change layer, or plate the hole in the footprint.",
@@ -11905,6 +11910,11 @@
       "fr": "Sélection",
       "nl": "Selectie"
     },
+    "optionSettings": {
+      "en": "Settings",
+      "fr": "Réglages",
+      "nl": "Instellingen"
+    },
     "optionShape": {
       "en": "Shape",
       "fr": "Forme",
@@ -12654,6 +12664,51 @@
       "en": "3D view",
       "fr": "Vue 3D",
       "nl": "3D-weergave"
+    },
+    "pcbAutorouteAim": {
+      "en": "Go for",
+      "fr": "Priorité",
+      "nl": "Ga voor"
+    },
+    "pcbAutorouteAimTitle": {
+      "en": "What the autorouter looks for once every connection is made",
+      "fr": "Ce que l’autorouteur recherche une fois toutes les connexions faites",
+      "nl": "Wat de autorouter zoekt zodra alle verbindingen gemaakt zijn"
+    },
+    "pcbAutorouteApply": {
+      "en": "Route again",
+      "fr": "Router à nouveau",
+      "nl": "Opnieuw routeren"
+    },
+    "pcbAutorouteApplyTitle": {
+      "en": "Close the form and route the board with these settings",
+      "fr": "Fermer le formulaire et router la carte avec ces réglages",
+      "nl": "Het formulier sluiten en de print met deze instellingen routeren"
+    },
+    "pcbAutorouteBalanced": {
+      "en": "Few vias and short tracks",
+      "fr": "Peu de vias et des pistes courtes",
+      "nl": "Weinig via’s en korte sporen"
+    },
+    "pcbAutorouteLayers": {
+      "en": "Tracks on",
+      "fr": "Pistes sur",
+      "nl": "Sporen op"
+    },
+    "pcbAutorouteLayersTitle": {
+      "en": "Whether the autorouter may lay tracks on this copper layer",
+      "fr": "Si l’autorouteur peut poser des pistes sur cette couche de cuivre",
+      "nl": "Of de autorouter sporen op deze koperlaag mag leggen"
+    },
+    "pcbAutorouteLength": {
+      "en": "Tracks as short as possible",
+      "fr": "Des pistes aussi courtes que possible",
+      "nl": "Zo kort mogelijke sporen"
+    },
+    "pcbAutorouteVias": {
+      "en": "As few vias as possible",
+      "fr": "Le moins de vias possible",
+      "nl": "Zo weinig mogelijk via’s"
     },
     "pcbBasicButton": {
       "en": "Push button",
@@ -20345,15 +20400,30 @@
       "fr": "Routage automatique",
       "nl": "Automatisch routeren"
     },
+    "promptPcbAutorouteBetter": {
+      "en": "Routed so far: {0} of {1}. Vias: {2}. Tracks: {3} mm. It goes on as long as it finds something better.",
+      "fr": "Routées jusqu’ici : {0} sur {1}. Vias : {2}. Pistes : {3} mm. Le routage continue tant qu’il trouve mieux.",
+      "nl": "Tot nu toe gerouteerd: {0} van {1}. Via’s: {2}. Sporen: {3} mm. Het gaat door zolang het iets beters vindt."
+    },
     "promptPcbAutorouteFound": {
-      "en": "Connections routed: {0} of {1}.",
-      "fr": "Connexions routées : {0} sur {1}.",
-      "nl": "Verbindingen gerouteerd: {0} van {1}."
+      "en": "Connections routed: {0} of {1}. Vias: {2}. Tracks: {3} mm.",
+      "fr": "Connexions routées : {0} sur {1}. Vias : {2}. Pistes : {3} mm.",
+      "nl": "Verbindingen gerouteerd: {0} van {1}. Via’s: {2}. Sporen: {3} mm."
+    },
+    "promptPcbAutorouteNegotiating": {
+      "en": "Routing, round {0}. Connections that still cross: {1}.",
+      "fr": "Routage, passe {0}. Connexions qui se croisent encore : {1}.",
+      "nl": "Bezig met routeren, ronde {0}. Verbindingen die elkaar nog kruisen: {1}."
     },
     "promptPcbAutorouteRunning": {
       "en": "Routing…",
       "fr": "Routage…",
       "nl": "Bezig met routeren…"
+    },
+    "promptPcbAutorouteSettings": {
+      "en": "Settings of the autorouter",
+      "fr": "Réglages de l’autorouteur",
+      "nl": "Instellingen van de autorouter"
     },
     "promptPcbBoardForm": {
       "en": "Name",

@@ -1,6 +1,6 @@
 import { boardCopperLayers, boardOfOwner, currentLayer, type CadDocument, type Layer, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import { holeFreePieces, inPolygon, loopsOf, segmentPolygon, type PourPolygon, type Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
-import { insideWindow, makerOf, netSizes, sizesOf, type RatsnestConnection, type RouteBoard } from '@mintplayer/mercator-snap';
+import { copperSpan, insideWindow, makerOf, netSizes, sizesOf, trackOfRun, type RatsnestConnection, type RatsnestSpot, type RouteBoard } from '@mintplayer/mercator-snap';
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designPlan, designSchematic, planOf } from './pcb-board';
@@ -157,7 +157,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     layer,
     tracks: model.tracks.map(({ id, handle, kind, layer: copper, net, width, points }) => ({ id, handle, layer: copper, net, width, points: [...points], ...(kind === 'track' ? {} : { fixed: true }) })),
     areas: model.areas.map(({ id, layer: copper, net, points }) => ({ id, layer: copper, net, points: [...points] })),
-    vias: model.vias.map(({ id, net, x, y, diameter, from, to }) => ({ id, net, x, y, diameter, from, to, height: viaHeight(stackup, from, to) })),
+    vias: model.vias.map(({ id, net, x, y, diameter, drill, from, to }) => ({ id, net, x, y, diameter, drill, from, to, height: viaHeight(stackup, from, to) })),
     pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers, drill, plated }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers, drill, plated })),
     nets: design.nets.map((net) => ({ id: net.id, name: net.name, free: free.has(net.name), ...routeRules(design, board, net.netClass) })),
     rules: routeRules(design, board, 0),
@@ -184,6 +184,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     keepOuts: model.keepOuts.map(({ points, layers, noTracks, noVias }) => ({ points: [...points], layers, noTracks, noVias })),
     edgeClearance: rules.copperToEdge,
     holeClearance: rules.copperToHole,
+    holeToHole: rules.minHoleToHole,
     parts: boardParts(document, model),
     grid: design.grid,
     poured: [...new Set(model.zones.map(({ net }) => net))],
@@ -219,7 +220,17 @@ function boxArea(flat: readonly number[]): number {
   return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
 }
 
-/** The first id of a via spot's stand-in pad (D5): past the board's own ids, below the pour pieces' (`connectivityOf`). */
+/** Where a connection begins or ends: a pad, filled copper, or a spot on a track or a via. */
+interface ConnectionEnd {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly spot?: RatsnestSpot;
+}
+
+/** The first id of a via spot's stand-in pad (D5), and of a spot on loose copper: past the board's own ids, below the pour pieces' (`connectivityOf`). */
 const VIA_SPOT_IDS = 1_500_000_000;
 
 /** What a via spot must keep clear of: the other nets' copper, which a via meets on every layer. */
@@ -283,9 +294,9 @@ export function viaSpot(
 }
 
 /**
- * The ratsnest as connections the router makes (§5.9 A2, followups PRD D5): each line between two pieces of a net, from the pad of the
- * net nearest each of its ends; a line to a pour, from its pad to a via spot in the pour's fill (`viaSpot`). A line no connection can
- * stand for (its ends find the same pad, or none, or a pour with no room for a via) has its net in `left`, never dropped silently.
+ * The ratsnest as connections the router makes (§5.9 A2, followups PRD D5): each line between two pieces of a net, from the copper at one
+ * end to that at the other: a pad, or a spot on a loose track or via. A line to a pour goes from its copper to a via spot in the pour's
+ * fill (`viaSpot`). A line no connection can stand for (a pour with no room for a via) has its net in `left`, never dropped silently.
  */
 export function ratsnestConnections(
   model: BoardModel,
@@ -301,23 +312,41 @@ export function ratsnestConnections(
     for (let k = 0; k < count; k++) pourOf.set(piece--, zone);
   }
   const padOf = new Map(model.pads.map((pad) => [pad.id, pad]));
+  const trackOf = new Map(model.tracks.map((track) => [track.id, track]));
+  const viaOf = new Map(model.vias.map((via) => [via.id, via]));
+  const areaOf = new Map(model.areas.map((area) => [area.id, area]));
   const nets = [...new Set(model.pads.map((pad) => pad.net).filter((net) => net !== 0))].sort((a, b) => a - b);
   const connections: RatsnestConnection[] = [];
   const left: number[] = [];
   let spots = VIA_SPOT_IDS;
   for (const net of nets) {
     const pads = model.pads.filter((pad) => pad.net === net && pad.layers !== 0);
-    const nearest = (x: number, y: number): number | null => {
-      let best: number | null = null;
+    const nearest = (x: number, y: number): ConnectionEnd | null => {
+      let best: ConnectionEnd | null = null;
       let distance = Infinity;
       for (const pad of pads) {
         const d = Math.hypot(pad.x - x, pad.y - y);
-        if (d < distance) [distance, best] = [d, pad.id];
+        if (d < distance) [distance, best] = [d, pad];
       }
       return best;
     };
-    // An end's pad: the pad itself, else the net's pad nearest it.
-    const padAt = (id: number, x: number, y: number): number | null => (padOf.get(id)?.net === net ? id : nearest(x, y));
+    const spotted = (x: number, y: number, size: number, layers: number): ConnectionEnd => {
+      const spot = { id: spots++, x, y, size, layers };
+      return { ...spot, w: size, h: size, spot };
+    };
+    // The copper at a line's end, where the line meets it; for a piece of a pour the net's nearest pad.
+    const endAt = (id: number, x: number, y: number): ConnectionEnd | null => {
+      const pad = padOf.get(id);
+      if (pad !== undefined && pad.layers !== 0) return pad;
+      const [track, via] = [trackOf.get(trackOfRun(id)), viaOf.get(id)];
+      if (track !== undefined) return spotted(x, y, track.width, 1 << track.layer);
+      if (via !== undefined) return spotted(via.x, via.y, via.diameter, copperSpan(via.from, via.to));
+      return areaOf.has(id) ? { id, x, y, w: 0, h: 0 } : nearest(x, y);
+    };
+    const spotsOf = (...ends: readonly ConnectionEnd[]): Pick<RatsnestConnection, 'spots'> => {
+      const found = ends.flatMap(({ spot }) => (spot === undefined ? [] : [spot]));
+      return found.length === 0 ? {} : { spots: found };
+    };
     const others: ViaObstacles = {
       pads: model.pads.filter((pad) => pad.net !== net && pad.layers !== 0),
       tracks: model.tracks.filter((track) => track.net !== net),
@@ -328,18 +357,16 @@ export function ratsnestConnections(
       const pour = pourOf.get(line.fromId) ?? pourOf.get(line.toId);
       if (pour !== undefined) {
         // A pad to its pour, through a via in the pour's fill (D5).
-        const toPour = pourOf.has(line.toId);
-        const from = toPour ? padAt(line.fromId, line.x0, line.y0) : padAt(line.toId, line.x1, line.y1);
-        const pad = from === null ? undefined : padOf.get(from);
+        const from = pourOf.has(line.toId) ? endAt(line.fromId, line.x0, line.y0) : endAt(line.toId, line.x1, line.y1);
         const rules = rulesOf(net);
         const fill = (fills.get(String(pour.id)) ?? []).map((polygon) => loopsOf(polygon).map((loop) => [...loop]));
-        const at = pad === undefined ? null : viaSpot(pad, fill, others, rules);
-        if (pad === undefined || at === null) left.push(net);
-        else connections.push({ net, fromPad: pad.id, toPad: spots++, via: { x: at[0], y: at[1], diameter: rules.viaDiameter, drill: rules.viaDrill } });
+        const at = from === null ? null : viaSpot(from, fill, others, rules);
+        if (from === null || at === null) left.push(net);
+        else connections.push({ net, fromPad: from.id, toPad: spots++, ...spotsOf(from), via: { x: at[0], y: at[1], diameter: rules.viaDiameter, drill: rules.viaDrill } });
         continue;
       }
-      const [from, to] = [padAt(line.fromId, line.x0, line.y0), padAt(line.toId, line.x1, line.y1)];
-      if (from !== null && to !== null && from !== to) connections.push({ net, fromPad: from, toPad: to });
+      const [from, to] = [endAt(line.fromId, line.x0, line.y0), endAt(line.toId, line.x1, line.y1)];
+      if (from !== null && to !== null && from.id !== to.id) connections.push({ net, fromPad: from.id, toPad: to.id, ...spotsOf(from, to) });
       else left.push(net);
     }
   }

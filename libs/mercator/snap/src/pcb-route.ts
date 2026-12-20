@@ -8,7 +8,7 @@ import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
 import type { PcbMakerLimits } from './pcb-rules';
 import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
 
-export { connectPad, connectTrack, connectVia, nearestOnTrack, onPad, routerOf } from './pcb-route-world';
+export { connectPad, connectTrack, connectVia, copperSpan, nearestOnTrack, onPad, routerOf, trackOfRun } from './pcb-route-world';
 export { rulesOf as routeRulesOf };
 
 // ROUTE and DRAG (docs/mercator_pcb_PRD.md §5.6 B5, D14). The router (pcb/router.pg) runs on the page, inside the command: a head
@@ -51,6 +51,7 @@ export interface RouteBoard {
     readonly x: number;
     readonly y: number;
     readonly diameter: number;
+    readonly drill?: number;
     readonly from: number;
     readonly to: number;
     /** Its span's height through the stack-up (§5.9 A3): what it adds to its net's length. */
@@ -89,6 +90,8 @@ export interface RouteBoard {
   readonly poured?: readonly number[];
   /** The copper layers' names from the top, in the user's language: the page's. */
   readonly layerNames?: readonly string[];
+  /** AUTOROUTE's settings of last time, which the page keeps; none before the first. */
+  readonly autoroute?: AutorouteSettings;
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };
   /** What the board's maker can make (docs/mercator_pcb_quality_PRD.md Q-D21e): TRACKSIZE and VIASIZE keep to it. */
   readonly maker?: PcbMakerLimits;
@@ -103,6 +106,8 @@ export interface RouteBoard {
   readonly keepOuts?: readonly { readonly points: readonly number[]; readonly layers: number; readonly noTracks: boolean; readonly noVias: boolean }[];
   readonly edgeClearance?: number;
   readonly holeClearance?: number;
+  /** How far the edges of two holes keep from each other; only AUTOROUTE looks at it. */
+  readonly holeToHole?: number;
   /**
    * AUTOROUTE: the connections still to make, the ratsnest's, each between two pads of its net. A pad that reaches its pour through a
    * via (followups PRD D5, #882) has `via`: the spot the worker found for it in the pour's fill, whose own id `toPad` names, and which
@@ -116,11 +121,29 @@ export interface RouteBoard {
   readonly ratsnestLeft?: readonly number[];
 }
 
-/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. */
+/** What AUTOROUTE goes for, and where it may lay tracks (docs/mercator_pcb_quality_PRD.md Q-D31). */
+export interface AutorouteSettings {
+  /** As few vias as it can, as short as it can, or the one weighed against the other. */
+  readonly aim: 'balanced' | 'vias' | 'length';
+  /** The copper layers that take tracks: bit k for layer k from the top. */
+  readonly layers: number;
+}
+
+/** A place on a track or a via of the net, where a connection begins or ends as it does on a pad. */
+export interface RatsnestSpot {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly layers: number;
+}
+
+/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. An end that is no pad is one of `spots`. */
 export interface RatsnestConnection {
   readonly net: number;
   readonly fromPad: number;
   readonly toPad: number;
+  readonly spots?: readonly RatsnestSpot[];
   readonly via?: { readonly x: number; readonly y: number; readonly diameter: number; readonly drill: number };
 }
 

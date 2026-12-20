@@ -11,12 +11,13 @@ const pour = (flat: readonly number[]): PourPolygon => ({ outer: Array.from({ le
 const rules = { clearance: 0.2, viaDiameter: 0.6, viaDrill: 0.3 };
 
 /** A two-layer board: what `ratsnestConnections` reads of it (pads, tracks, vias and pours), the rest empty. */
-function board(pads: { id: number; net: number; x: number; y: number }[], zones: { id: number; net: number; layer: number }[]): BoardModel {
+function board(pads: { id: number; net: number; x: number; y: number; layers?: number }[], zones: { id: number; net: number; layer: number }[], copper: Partial<Record<'tracks' | 'vias', unknown[]>> = {}): BoardModel {
   return {
     copperCount: 2,
     tracks: [],
     vias: [],
-    pads: pads.map((pad) => ({ ...pad, w: 1, h: 1, round: false, polygon: square(pad.x - 0.5, pad.y - 0.5, pad.x + 0.5, pad.y + 0.5), layers: 1 })),
+    ...copper,
+    pads: pads.map((pad) => ({ layers: 1, ...pad, w: 1, h: 1, round: false, polygon: square(pad.x - 0.5, pad.y - 0.5, pad.x + 0.5, pad.y + 0.5) })),
     zones,
     keepOuts: [],
     teardrops: [],
@@ -59,6 +60,23 @@ describe('a via into a pour (D5)', () => {
     expect(connections.map((c) => c.fromPad).sort()).toEqual([1, 2]);
     expect(connections.every((c) => c.via !== undefined && c.via.diameter === 0.6)).toBe(true);
     expect(new Set(connections.map((c) => c.toPad)).size).toBe(2);
+  });
+
+  // docs/mercator_pcb_quality_PRD.md Q-D31: a pad that is soldered on the other side than the track that comes to it.
+  it('begins and ends at a loose track or via, where that is what a line joins', () => {
+    const pads = [{ id: 1, net: 1, x: 5, y: 5 }, { id: 2, net: 1, x: 15, y: 5, layers: 2 }];
+    const track = { id: 7, net: 1, layer: 0, width: 0.25, points: [5, 5, 10, 5, 15, 5] };
+    const byTrack = ratsnestConnections(board(pads, [], { tracks: [track] }), new Map(), () => rules);
+    expect(byTrack.left).toEqual([]);
+    expect(byTrack.connections).toHaveLength(1);
+    const [{ fromPad, toPad, spots }] = byTrack.connections;
+    expect(spots).toHaveLength(1);
+    expect(spots![0]).toMatchObject({ y: 5, size: 0.25, layers: 1 });
+    expect([fromPad, toPad].sort((a, b) => a - b)).toEqual([2, spots![0].id]);
+
+    const via = { id: 8, net: 1, x: 10, y: 8, diameter: 0.6, drill: 0.3, from: 0, to: 1 };
+    const byVia = ratsnestConnections(board([pads[0]], [], { vias: [via] }), new Map(), () => rules);
+    expect(byVia.connections[0].spots).toEqual([{ id: expect.any(Number), x: 10, y: 8, size: 0.6, layers: 3 }]);
   });
 
   it('counts a line to a pour with no room for a via as left, never drops it', () => {

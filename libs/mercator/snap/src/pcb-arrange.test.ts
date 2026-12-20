@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { ChoiceRequest, CommandIo } from './command-session';
 import { CommandSession } from './command-session';
 import { inTheWay, PCB_ARRANGE_DIALOG, shownArrangement, turnedOver, type ArrangeFacts, type PartToArrange } from './pcb-arrange';
-import type { PcbChange, PcbOp, RouteTrack } from './pcb-place';
-import { PCB_ROUTE_DIALOG, type RouteBoard } from './pcb-route';
+import type { PcbChange, PcbOp } from './pcb-place';
 import { PCB_DESIGN_COMMANDS } from './pcb-schematic-commands';
 
-// Place all and Autoroute show their result before they keep it (docs/mercator_command_ui_PRD.md D45, D49).
+// Place all shows its result before it keeps it (docs/mercator_command_ui_PRD.md D45, D49).
 
 /**
  * Runs a command with the dialog's answer and the choices the user makes, and tells what it asked, said and did. The question that stands while it
@@ -209,55 +208,6 @@ describe('PLACEALL', { timeout: 60_000 }, () => {
   });
 });
 
-describe('AUTOROUTE', () => {
-  const pad = (id: number, net: number, x: number, y: number, handle: string) => ({ id, net, x, y, w: 1, h: 1, round: true, polygon: [], layers: 1, handle });
-  const board = {
-    copperCount: 2,
-    layer: 0,
-    tracks: [],
-    vias: [],
-    pads: [pad(1, 1, 5, 5, 'A'), pad(2, 1, 15, 5, 'B'), pad(3, 2, 5, 10, 'C'), pad(4, 2, 15, 10, 'D')],
-    nets: [1, 2].map((id) => ({ id, width: 0.25, clearance: 0.2, viaDiameter: 0.6, viaDrill: 0.3 })),
-    rules: { width: 0.25, clearance: 0.2, viaDiameter: 0.6, viaDrill: 0.3 },
-    outlines: [[0, 0, 20, 0, 20, 15, 0, 15]],
-    keepOuts: [],
-    edgeClearance: 0.3,
-    ratsnest: [
-      { net: 1, fromPad: 1, toPad: 2 },
-      { net: 2, fromPad: 3, toPad: 4 },
-    ],
-    ratsnestLeft: [],
-  } as unknown as RouteBoard;
-  const netsOf = (op: PcbOp): number[] => [...new Set((op as Extract<PcbOp, { op: 'route' }>).tracks.map((track: RouteTrack) => track.net ?? 0))].sort();
-
-  it('shows what it found, in the colours of the copper, and keeps it as one step', async () => {
-    const { asked, worked, data, ops, said } = await run('pcbAutoroute', { dialog: board, choices: ['keep'] });
-    expect(data).toEqual([[PCB_ROUTE_DIALOG, { ratsnest: true }]]);
-    expect([...worked, ...asked].map(({ prompt, default: first, review }) => [prompt, first, review])).toEqual([
-      ['pcbAutorouteRunning', 'stop', true],
-      ['pcbAutorouteFound', 'keep', true],
-    ]);
-    expect(asked[0].fills).toEqual(['2', '2']);
-    expect(asked[0].shown!.map(({ copper }) => copper)).toEqual([0]);
-    expect(asked[0].unrouted).toEqual(new Set([1, 2]));
-    expect(ops).toHaveLength(1);
-    expect(netsOf(ops[0])).toEqual([1, 2]);
-    expect(said[0]).toMatch(/^pcbAutoroutePass:/);
-  });
-
-  it('changes nothing when it is discarded, or when it is ended while it works', async () => {
-    expect((await run('pcbAutoroute', { dialog: board, choices: ['discard'] })).ops).toEqual([]);
-    const { asked, ops } = await run('pcbAutoroute', { dialog: board, choices: ['keep'], stop: new Error('escape') });
-    expect(asked).toEqual([]);
-    expect(ops).toEqual([]);
-  });
-
-  it('routes the nets of the selected parts alone', async () => {
-    const { ops } = await run('pcbAutoroute', { dialog: board, choices: ['keep'], selected: ['C'] });
-    expect(netsOf(ops[0])).toEqual([2]);
-  });
-});
-
 describe('A question over the drawing', () => {
   it('is answered by its options\' letters, with no Enter', async () => {
     const answers: (string | null)[] = [];
@@ -276,5 +226,30 @@ describe('A question over the drawing', () => {
     expect(answers).toEqual(['discard']);
     expect(session.request?.prompt).toBe('b');
     expect(session.key('k')).toBe(false);
+  });
+
+  // docs/mercator_pcb_quality_PRD.md Q-D31.
+  it('can say and show something else while it stands, with the same answers', async () => {
+    let updated = 0;
+    const answers: (string | null)[] = [];
+    let io: CommandIo | undefined;
+    const session = new CommandSession(
+      'test',
+      async (given) => {
+        io = given;
+        answers.push(await given.choice({ prompt: 'a', options: [{ key: 'stop', alias: 'S' }], default: 'stop', review: true }));
+      },
+      { changed: () => undefined, updated: () => updated++, selection: { entities: () => [], size: 0, clear: () => undefined } } as never,
+    );
+    await Promise.resolve();
+    io!.update!({ prompt: 'b', fills: ['1'], shown: [{ drafts: [] }], unrouted: new Set([4]) });
+    expect(session.request).toMatchObject({ prompt: 'b', fills: ['1'], options: [{ key: 'stop' }], review: true, unrouted: new Set([4]) });
+    expect(updated).toBe(1);
+    expect(session.key('s')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(answers).toEqual(['stop']);
+    // Nothing stands any more.
+    io!.update!({ prompt: 'c' });
+    expect(updated).toBe(1);
   });
 });

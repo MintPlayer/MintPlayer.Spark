@@ -146,6 +146,9 @@ import {
   PCB_ROUTE_DIALOG,
   PCB_RULES_DIALOG,
   PCB_ZONE_DIALOG,
+  PCB_AUTOROUTE_DIALOG,
+  type AutorouteForm,
+  type AutorouteSettings,
   PCB_QUERY_DIALOG,
   PCB_SILK_IMAGE_DIALOG,
   PCB_STACKUP_DIALOG,
@@ -329,6 +332,9 @@ import { PcbFootprintDialogComponent } from './pcb/pcb-footprint-dialog.componen
 import { PcbSendDialogComponent } from './pcb/pcb-send-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb/pcb-take-layout-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
+import { PcbAutorouteDialogComponent } from './pcb/pcb-autoroute-dialog.component';
+import { AutorouteSettingsKept } from './pcb/autoroute-settings';
+import { autorouteBeside } from './pcb/autoroute-workers';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
 import { ConvertCrsDialogComponent, type StoreDrawing } from './crs/convert-crs-dialog.component';
@@ -803,6 +809,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     LeaveAskComponent,
     LinkOutputAskComponent,
     PcbZoneDialogComponent,
+    PcbAutorouteDialogComponent,
     RenumberDialogComponent,
     ParcelsDialogComponent,
     ConvertCrsDialogComponent,
@@ -1264,6 +1271,10 @@ export class DrawingViewerComponent implements PartsHost {
   /** §5.6 B1: the stack BOARDSETUP's form opens with; null while the worker reads it. */
   protected readonly pcbStack = signal<BoardStack | null>(null);
   protected readonly pcbZoneDialog = PCB_ZONE_DIALOG;
+  /** AUTOROUTE's settings form while it is open, what was chosen in it, and the router itself, in workers (docs/mercator_pcb_quality_PRD.md Q-D30, Q-D31). */
+  protected readonly autorouteForm = computed(() => (this.dialog() === PCB_AUTOROUTE_DIALOG ? (this.dialogData() as AutorouteForm) : null));
+  private readonly autorouteSettings = new AutorouteSettingsKept();
+  private readonly autoroute = autorouteBeside();
   protected readonly pcbRulesDialog = PCB_RULES_DIALOG;
   /** §5.6 B6, B7: the rules, nets and copper layers RULES and ZONE open with; null while the worker reads them. */
   protected readonly pcbRules = signal<PcbRulesFacts | null>(null);
@@ -4593,6 +4604,8 @@ export class DrawingViewerComponent implements PartsHost {
       selection: this.selection,
       undo: () => this.undo(),
       changed: () => this.commandChanged(session),
+      updated: () => this.commandUpdated(session),
+      autoroute: this.autoroute,
       get last() {
         return lastDrawn.end;
       },
@@ -4978,9 +4991,29 @@ export class DrawingViewerComponent implements PartsHost {
     this.updateMeasure();
   }
 
+  /** The question that stands goes on while a command works (`CommandIo.update`): what it says, and what is drawn. */
+  private commandUpdated(session: CommandSession): void {
+    const { request } = session;
+    const review = this.review();
+    if (this.tool !== session || request === null || review === null) return;
+    this.showUnrouted(request.unrouted);
+    this.commandPrompt.set(this.promptOf(request));
+    this.review.set({ ...review, text: this.promptText(request) });
+    if (!this.reviewLive && (request.shown ?? []).length > 0) {
+      this.reviewLive = true;
+      this.bringIntoView(request);
+    }
+    this.updateMeasure();
+  }
+
+  /** The question shows what a command finds while it works: brought into view once, and from then on the user looks where they like. */
+  private reviewLive = false;
+
   /** A question over the drawing (command UI PRD D45); what it shows is brought into view when it is off the screen, or a speck on it. */
   private showReview(request: CommandRequest): void {
     this.reviewNote.set(null);
+    const live = this.reviewLive;
+    this.reviewLive = false;
     if (request.review !== true) {
       this.review.set(null);
       return;
@@ -4990,6 +5023,10 @@ export class DrawingViewerComponent implements PartsHost {
       options: (request.options ?? []).map(({ key, alias }) => ({ key, alias, label: this.lang.t(keyOf('option', key)) })),
       primary: typeof request.default === 'string' ? request.default : null,
     });
+    if (!live) this.bringIntoView(request);
+  }
+
+  private bringIntoView(request: CommandRequest): void {
     const points = (request.shown ?? []).flatMap(({ drafts }) => previewOutlines(drafts, 0)).flat();
     if (points.length === 0) return;
     const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
@@ -6405,10 +6442,16 @@ export class DrawingViewerComponent implements PartsHost {
         const layer = this.layerOfCopper(copper);
         return layer === null ? String(copper + 1) : this.layerText(layer);
       });
-      this.answerDialog(board === null ? null : { ...board, layerNames });
+      this.answerDialog(board === null ? null : { ...board, layerNames, autoroute: this.autorouteSettings.of(this.key(), board.copperCount) });
     } catch {
       this.answerDialog(null);
     }
+  }
+
+  /** AUTOROUTE's settings were chosen: they are there the next time too. */
+  protected routeWith(settings: AutorouteSettings): void {
+    this.autorouteSettings.keep(this.key(), settings);
+    this.answerDialog(settings);
   }
 
   /** §5.6 B2 (D4): Freeze stops the board's sync; Unfreeze applies what waited, as one undoable step. */

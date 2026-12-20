@@ -39,6 +39,7 @@ export * from './teardrops';
 export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 export * from './generated/autoroute';
+export * from './autoroute-run';
 export * from './auto-place';
 // Several boards from one schematic (docs/mercator_multi_board_PRD.md D44): what stays together, and where a board connection symbol goes.
 export * from './board-blocks';
