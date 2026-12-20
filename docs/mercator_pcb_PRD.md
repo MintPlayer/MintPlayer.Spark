@@ -506,6 +506,8 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   The ratsnest is Prim's tree per net, O(n²), which is fine at a net's size. Delaunay is not needed.
 - **D13 (owner on the fab presets, grill Q16, 2026-12-16): ERC and DRC are commands with a marker window, and the fab presets are
   JLCPCB, PCBWay, Eurocircuits and Aisler.**
+  - **Changed by the owner on 2026-12-20** (`docs/mercator_multi_board_PRD.md` D50, M8): the Checks window fills itself, once the user stops changing the
+    board, and has no button to run the checks any more.
   - **Your own presets:** "Save as my preset" keeps a design's rules in the user's settings.
   - **Dating:** every preset carries the date it was checked, shown with the DRC result. A preset older than a year asks to be checked
     again, which is our upkeep.

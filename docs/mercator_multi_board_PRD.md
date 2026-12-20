@@ -490,6 +490,10 @@ On the owner's regulator design, its enclosure and its project, with a second te
       physical board conflicts
         physical conflict 1
     ```
+  - **The owner's, also:** the tree follows every change by itself, without a button to press. The owner asked why the Checks window "now has to carry a button which the user needs to click, rather than
+    having the list updated automatically". That window is older: the PCB work made ERC and DRC commands with a marker window (PCB PRD D13), because a whole DRC took 0.5 to 0.8 s on a board of
+    100 × 100 mm. For the tree, the 3D findings come with each assembly the worker makes anyway, and a board's checks run in the worker once the user has stopped changing it, for that board only.
+  - **The owner's, 2026-12-20:** "yes, make the Checks window automatic too". The same run fills both, and the Checks window loses its button. This changes PCB PRD D13, in M8.
   - **Claude's, to be changed when they don't please** (they follow from that, or have an ordinary default):
     - A window "Assembly" in a design, in an enclosure's drawing and beside the project's 3D picture, made with `bs-treeview`. A project has a root for each of its assemblies. Boards that are plugged together
       without an enclosure are an assembly too, so they are checked as well.
