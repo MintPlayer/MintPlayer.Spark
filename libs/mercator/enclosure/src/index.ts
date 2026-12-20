@@ -2,6 +2,7 @@
 
 export * from './arrange';
 export * from './boards';
+export * from './bought';
 export * from './cables';
 export * from './case';
 export * from './contacts';
@@ -11,3 +12,4 @@ export * from './openings';
 export * from './plan';
 export * from './poses';
 export * from './rings';
+export * from './settings';

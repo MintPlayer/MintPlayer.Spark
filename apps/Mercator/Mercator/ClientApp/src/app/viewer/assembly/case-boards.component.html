@@ -1,0 +1,93 @@
+<bs-form class="form">
+  <section class="about" data-case-boards>
+    <h6 class="heading">{{ 'app.caseBoards' | t }}</h6>
+    @if (rows().length === 0) {
+      <p class="note" data-case-no-boards>{{ 'app.caseBoardsNone' | t }}</p>
+    }
+    <ul class="list">
+      @for (row of rows(); track $index) {
+        <li class="row" [attr.data-case-board]="row.board.board">
+          <span class="name">{{ row.board.label }}</span>
+          <div class="fields">
+            <label>
+              {{ 'app.caseBoardHeight' | t }}
+              <input type="number" min="0" step="any" [disabled]="locked()" [title]="'app.caseBoardHeightTitle' | t" [value]="row.set.height > 0 ? row.set.height : ''" [placeholder]="row.height" (change)="setBoard(row.board, { height: numberOf($event) })" data-case-board-height />
+            </label>
+            <label>
+              {{ 'app.caseBoardStand' | t }}
+              <bs-select [disabled]="locked()" [title]="'app.caseBoardStandTitle' | t" [ngModel]="row.set.stand" (ngModelChange)="setBoard(row.board, { stand: $event })" data-case-board-stand>
+                @for (one of stands; track one.stand) {
+                  <option [ngValue]="one.stand">{{ one.key | t }}</option>
+                }
+              </bs-select>
+            </label>
+            @if (row.set.stand === flat) {
+              <button
+                type="button"
+                [color]="row.board.upsideDown ? colors.primary : colors.secondary"
+                [attr.aria-pressed]="row.board.upsideDown"
+                [disabled]="locked() || row.board.copy === null"
+                [title]="(row.board.copy === null ? 'app.caseBoardTurnNot' : 'app.caseBoardTurnTitle') | t"
+                (click)="turnOver.emit(row.board)"
+                data-case-board-turn
+              >
+                <spark-icon name="tool-pcbFlip" />
+                {{ 'app.caseBoardTurn' | t }}
+              </button>
+            }
+            @if (row.board.inStack) {
+              <bs-checkbox [disabled]="locked()" [checked]="row.set.apart" [title]="'app.caseBoardApartTitle' | t" (checkedChange)="setBoard(row.board, { apart: $event === true })" data-case-board-apart>{{ 'app.caseBoardApart' | t }}</bs-checkbox>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+
+  @if (connectors().length > 0 && enclosure().model === null) {
+    <section class="about" data-case-openings>
+      <h6 class="heading">{{ 'app.caseOpenings' | t }}</h6>
+      <p class="note">{{ 'app.caseOpeningsNote' | t }}</p>
+      <ul class="list">
+        @for (one of connectors(); track keyOf(one)) {
+          <li class="row" [attr.data-case-opening]="one.connector">
+            <button type="button" class="name" [color]="chosen() === keyOf(one) ? colors.primary : colors.secondary" [attr.aria-expanded]="chosen() === keyOf(one)" [title]="'app.caseOpeningTitle' | t" (click)="chosen.set(chosen() === keyOf(one) ? '' : keyOf(one))">
+              <span class="text">{{ one.connector }}@if (boards().length > 1) { ({{ one.boardLabel }}) }</span>
+              <span class="now" data-case-opening-now>{{ one.now }}@if (one.open) { · {{ rounded(one.width) }} × {{ rounded(one.height) }} mm }</span>
+            </button>
+            @if (chosen() === keyOf(one)) {
+              <div class="fields">
+                <label>
+                  {{ 'app.caseOpeningSide' | t }}
+                  <bs-select [disabled]="locked()" [ngModel]="one.side" (ngModelChange)="setOpening(one, { side: $event })" data-case-opening-side>
+                    @for (choice of sides; track choice.side) {
+                      <option [ngValue]="choice.side">{{ choice.key | t }}</option>
+                    }
+                  </bs-select>
+                </label>
+                @if (one.open) {
+                  <label>
+                    {{ 'app.caseOpeningWidth' | t }}
+                    <input type="number" min="0" step="any" [disabled]="locked()" [value]="one.set.width > 0 ? one.set.width : ''" [placeholder]="rounded(one.width)" (change)="setOpening(one, { width: numberOf($event) })" data-case-opening-width />
+                  </label>
+                  <label>
+                    {{ 'app.caseOpeningHeight' | t }}
+                    <input type="number" min="0" step="any" [disabled]="locked()" [value]="one.set.height > 0 ? one.set.height : ''" [placeholder]="rounded(one.height)" (change)="setOpening(one, { height: numberOf($event) })" data-case-opening-height />
+                  </label>
+                  <label>
+                    {{ 'app.caseOpeningAlong' | t }}
+                    <input type="number" step="any" [disabled]="locked()" [value]="one.set.along === 0 ? '' : one.set.along" placeholder="0" (change)="setOpening(one, { along: numberOf($event, -1000) })" data-case-opening-along />
+                  </label>
+                  <label>
+                    {{ 'app.caseOpeningUp' | t }}
+                    <input type="number" step="any" [disabled]="locked()" [value]="one.set.up === 0 ? '' : one.set.up" placeholder="0" (change)="setOpening(one, { up: numberOf($event, -1000) })" data-case-opening-up />
+                  </label>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</bs-form>

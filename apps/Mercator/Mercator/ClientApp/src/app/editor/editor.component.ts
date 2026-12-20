@@ -32,6 +32,7 @@ import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
 import { PcbPartsPanelComponent } from '../viewer/pcb/pcb-parts-panel.component';
+import { Enclosure3dPanelComponent } from '../viewer/assembly/enclosure3d-panel.component';
 import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
 import { PcbConnectionsPanelComponent } from '../viewer/pcb/pcb-connections-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
@@ -86,6 +87,7 @@ import {
   CONNECTIONS_PANE,
   PARTS_PANE,
   BOARD3D_PANE,
+  CASE3D_PANE,
   CHECKS_PANE,
   LINKS_PANE,
   STYLES_PANE,
@@ -157,6 +159,7 @@ const SIZE_TOOL = 'cycleSize';
     TypedNumbersPanelComponent,
     PcbBoardPanelComponent,
     PcbPartsPanelComponent,
+    Enclosure3dPanelComponent,
     PcbBoard3dPanelComponent,
     PcbConnectionsPanelComponent,
     PcbChecksPanelComponent,
@@ -202,6 +205,7 @@ export default class EditorComponent {
   protected readonly partsPane = PARTS_PANE;
   protected readonly connectionsPane = CONNECTIONS_PANE;
   protected readonly board3dPane = BOARD3D_PANE;
+  protected readonly case3dPane = CASE3D_PANE;
   protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
@@ -215,7 +219,8 @@ export default class EditorComponent {
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
-    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign', this.drawingKind() === 'PcbFootprint');
+    const isEnclosure = (this.viewer()?.enclosures.designs().length ?? 0) > 0;
+    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign', this.drawingKind() === 'PcbFootprint', isEnclosure);
   });
 
   /**

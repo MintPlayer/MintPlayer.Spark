@@ -11,7 +11,7 @@ import {
   pixelRay,
   viewCamera,
 } from './camera';
-import { type ControlHost, Controls } from './controls';
+import { type ControlHost, Controls, type Held } from './controls';
 import {
   type Bounds3,
   type Mat4,
@@ -27,7 +27,7 @@ import {
 } from './math';
 import type { MeshData } from './mesh';
 import { type PointChunk, PointCloud, chunksToDraw } from './points';
-import { type Drawable, SceneNode, forgetBounds, planDraw, raycast } from './scene';
+import { type Drawable, type RayHit, SceneNode, forgetBounds, planDraw, raycast } from './scene';
 
 // The WebGL2 viewer (docs/mercator_pcb_PRD.md §5.10 T1). This file is the thin GL part: it uploads what the scene holds, draws it
 // in the order planDraw gives, and owns the canvas and its context. Everything that can be decided without GL (the camera, the
@@ -109,6 +109,14 @@ interface Gpu {
 export interface ViewerOptions {
   background?: Rgba;
   controls?: boolean;
+  /** Asked what a press on the scene takes hold of, to move it instead of turning the view; null turns the view. */
+  grab?: (hit: RayHit) => Drag | null;
+}
+
+/** Something that follows the pointer over the level where it was taken hold of. */
+export interface Drag {
+  to(point: Vec3): void;
+  end(): void;
 }
 
 export class Viewer3D {
@@ -120,6 +128,7 @@ export class Viewer3D {
   private readonly gl: WebGL2RenderingContext;
   private readonly background: Rgba;
   private readonly controls: Controls | null;
+  private readonly grab: ViewerOptions['grab'];
   private programs: { mesh: Program; line: Program; point: Program } | null = null;
   private meshGpu = new Map<SceneNode, Gpu>();
   private lineGpu = new Map<SceneNode, Gpu>();
@@ -139,6 +148,7 @@ export class Viewer3D {
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.programs = this.createPrograms();
+    this.grab = options.grab;
     this.controls = options.controls === false ? null : new Controls(this.host());
     this.resize();
   }
@@ -257,17 +267,37 @@ export class Viewer3D {
         self.camera = c;
       },
       invalidate: () => this.render(),
-      pick: (x, y) => this.pick(x, y),
+      pick: (x, y) => this.hit(x, y)?.point ?? null,
+      hold: (x, y) => this.hold(x, y),
     };
   }
 
-  private pick(x: number, y: number): Vec3 | null {
+  private ray(x: number, y: number): { origin: Vec3; direction: Vec3 } | null {
     const r = this.canvas.getBoundingClientRect();
     const ndcX = (x / Math.max(1, r.width)) * 2 - 1;
     const ndcY = 1 - (y / Math.max(1, r.height)) * 2;
-    const ray = pixelRay(this.viewProjection(this.sceneBounds()), ndcX, ndcY);
-    if (!ray) return null;
-    return raycast(this.root, ray.origin, ray.direction)?.point ?? null;
+    return pixelRay(this.viewProjection(this.sceneBounds()), ndcX, ndcY);
+  }
+
+  private hit(x: number, y: number): RayHit | null {
+    const ray = this.ray(x, y);
+    return ray && raycast(this.root, ray.origin, ray.direction);
+  }
+
+  private hold(x: number, y: number): Held | null {
+    const hit = this.grab === undefined ? null : this.hit(x, y);
+    const drag = hit === null ? null : (this.grab?.(hit) ?? null);
+    if (hit === null || drag === null) return null;
+    const level = hit.point[2];
+    return {
+      to: (toX, toY) => {
+        const ray = this.ray(toX, toY);
+        // A look along the level meets it nowhere, or behind the eye.
+        const far = ray === null || Math.abs(ray.direction[2]) < 1e-3 ? -1 : (level - ray.origin[2]) / ray.direction[2];
+        if (ray !== null && far > 0) drag.to(vec3Add(ray.origin, vec3Scale(ray.direction, far)));
+      },
+      end: () => drag.end(),
+    };
   }
 
   // ---- the frame ----

@@ -264,6 +264,7 @@ import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { caseModify } from './worker/case-modify';
 import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
@@ -1159,6 +1160,11 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // PCB PRD §5.8 J5, J7: a drawing's references to other documents (./worker/reference-links.ts).
   if (request.change.kind === 'link') {
     await linkModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // Multi-board PRD D20: the numbers of an enclosure's case (./worker/case-modify.ts).
+  if (request.change.kind === 'case') {
+    await caseModify(stylesHost(view), request.name, request.change.settings);
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.

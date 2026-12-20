@@ -1,4 +1,4 @@
-import type { Board3D, BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, FabFile, FabHouse, Item3D } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -280,12 +280,16 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbBody3d' }
   /** §5.10 T7: the board in 3D, and the model files its parts name. */
   | { readonly kind: 'pcbBoard3d' }
+  /** Multi-board PRD D45: the copper of these nets on the board in view, for its 3D window. */
+  | { readonly kind: 'pcbLitCopper'; readonly nets: readonly string[] }
   /** §5.8 J5–J7 (D22): the links the drawing holds, each with the conflicts the drawing knows of. */
   | { readonly kind: 'links' }
   /** §5.8 J7 (TIE): the named points of the reference `entity` is (a board's connectors), where the reference draws them now. */
   | { readonly kind: 'linkAnchors'; readonly entity: SelectedEntity }
   /** Command UI PRD D57, D58: what the board `design` needs of its enclosure, another drawing, whose records the page read. */
-  | { readonly kind: 'enclosure'; readonly design: string; readonly enclosure: string; readonly records: CadRecords };
+  | { readonly kind: 'enclosure'; readonly design: string; readonly enclosure: string; readonly records: CadRecords }
+  // Multi-board PRD §8.4: the drawing as it is now, with what isn't saved yet, for the worker that shows it in 3D.
+  | { readonly kind: 'wholeDrawing' };
 
 /** An enclosure as one of the boards that stand in it shows and follows it (command UI PRD D57, D58). */
 export interface EnclosureFacts {
@@ -731,9 +735,11 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbBody3d'; readonly footprint: boolean; readonly body: Body3DSettings | null }
   /** `board` null: the drawing is no design. */
   | ({ readonly kind: 'pcbBoard3d' } & Board3DFacts)
+  | { readonly kind: 'pcbLitCopper'; readonly items: readonly Item3D[] }
   | { readonly kind: 'links'; readonly links: readonly LinkFacts[] }
   | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] }
-  | { readonly kind: 'enclosure'; readonly facts: readonly EnclosureFacts[] | null };
+  | { readonly kind: 'enclosure'; readonly facts: readonly EnclosureFacts[] | null }
+  | { readonly kind: 'wholeDrawing'; readonly records: CadRecords };
 
 /** `board`: the board a PCB question is about (`PcbBoard.id`, multi-board PRD D2), the one the page shows; the design's first without it. */
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery; readonly board?: number };

@@ -130,6 +130,8 @@ const Z_MASK = 0.03;
 const Z_EXPOSED = 0.035;
 const Z_SILK = 0.045;
 const Z_BODY = 0.05;
+/** Lit copper lies over everything flat on the board. */
+const Z_LIT = 0.06;
 const LEAD_REACH = 1.5;
 const BARREL_WALL = 0.03;
 const ARC = Math.round(0.005 * SCALE);
@@ -278,6 +280,19 @@ function modelMatrix(part: Part3D, model: NonNullable<Part3D['model']>, thicknes
   const out: number[] = [];
   for (let col = 0; col < 4; col++) for (let row = 0; row < 4; row++) out.push(m[row * 4 + col]);
   return out;
+}
+
+/** The colour of a net that is lit in 3D. */
+export const LIT_COPPER: Rgba3D = [1, 0.82, 0.1, 1];
+
+/** The copper of some nets in one colour, over the rest of the board and in its holes: a net that is lit (docs/mercator_multi_board_PRD.md D45). */
+export function litCopper(board: FabBoard, nets: ReadonlySet<string>, thickness: number, color: Rgba3D = LIT_COPPER): Item3D[] {
+  if (nets.size === 0) return [];
+  const own = ({ net }: { readonly net: string }): boolean => nets.has(net);
+  const lit: FabBoard = { ...board, pads: board.pads.filter(own), tracks: board.tracks.filter(own), vias: board.vias.filter(own), regions: board.regions.filter(own), strokes: [], fills: [], parts: [] };
+  return board3d(lit, { thickness, maskColor: '', silkColor: '', parts: [] }).items.flatMap((item): Item3D[] =>
+    item.layer !== 'copper' ? [] : item.kind === 'flat' ? [{ ...item, z: zOn(item.side, thickness, Z_LIT), color }] : item.kind === 'tube' ? [{ ...item, color }] : [],
+  );
 }
 
 export function board3d(board: FabBoard, options: Board3DOptions): Board3D {

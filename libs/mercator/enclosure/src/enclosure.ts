@@ -1,5 +1,6 @@
 import { CaseOutline, type EnclosureCase } from '@mintplayer/mercator-cad';
 import { mat4Multiply, mat4RotateX, mat4Translate, prismSolid, type Mat4, type MeshData } from '@mintplayer/mercator-view3d';
+import type { BoughtCase } from './bought';
 import { buildCase, leastUnder, outlineShape, type BuiltCase, type CaseProblem } from './case';
 import { contacts } from './contacts';
 import { planOf, type PlanBoard } from './plan';
@@ -17,6 +18,8 @@ export interface EnclosureInput {
   /** The closed shapes on the layers for what goes through the lid, and through the floor. */
   readonly lidShapes: readonly Ring[];
   readonly floorShapes: readonly Ring[];
+  /** The bought case that the settings name, once its file is read. */
+  readonly bought?: BoughtCase | null;
 }
 
 export interface EnclosureSolid {
@@ -30,10 +33,13 @@ export interface EnclosureSolid {
   readonly problems: readonly CaseProblem[];
 }
 
-export function enclosureSolid({ settings, boards: standing, stacks, shapes, lidShapes, floorShapes }: EnclosureInput): EnclosureSolid {
+export function enclosureSolid({ settings, boards: standing, stacks, shapes, lidShapes, floorShapes, bought: read = null }: EnclosureInput): EnclosureSolid {
   const bought = settings.model;
   const boards = poseBoards(standing, stacks, { floor: bought === null ? settings.floor : bought.floor, least: leastUnder(settings, standing) });
-  if (bought !== null) return { boards, made: null, case: null, lid: null, shape: null, problems: contacts({ boards, case: null, lid: null, posts: [] }) };
+  if (bought !== null) {
+    const [body, lid] = [read?.case ?? null, read?.lid ?? null];
+    return { boards, made: null, case: body, lid, shape: null, problems: contacts({ boards, case: body, lid, posts: [] }) };
+  }
   const plans = boards.map(planOf).filter((plan): plan is PlanBoard => plan !== null);
   const shape = settings.outline === CaseOutline.Boards ? null : outlineShape(shapes, settings.shape, plans);
   const made = buildCase(settings, plans, { outline: shape?.ring ?? null, lid: lidShapes, floor: floorShapes });

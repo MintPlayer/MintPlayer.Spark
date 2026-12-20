@@ -77,5 +77,5 @@ export { stepModel } from './step';
 export type { PointChunk } from './points';
 export { PointCloud, boxInFrustum, chunksToDraw, frustumPlanes } from './points';
 
-export type { ViewerOptions } from './viewer';
+export type { Drag, ViewerOptions } from './viewer';
 export { Viewer3D } from './viewer';

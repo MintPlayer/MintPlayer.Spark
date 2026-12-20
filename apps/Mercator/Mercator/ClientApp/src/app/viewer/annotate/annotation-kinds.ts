@@ -18,5 +18,6 @@ export function addsWithoutShapes(change: Modification): boolean {
   // §5.8 J5, J7: a reference attached, updated, frozen, detached or tied names no shape of the drawing either (the hand check found
   // XREF's attach dropped here).
   if (change.kind === 'link') return true;
+  if (change.kind === 'case') return true;
   return false;
 }
