@@ -39,6 +39,12 @@
         }
       </div>
       @if (about.form === 'board') {
+        <div class="fields">
+          <label>
+            {{ 'app.pcbBoardCount' | t }}
+            <input type="number" min="1" step="1" [title]="'app.pcbBoardCountTitle' | t" [value]="count()" (input)="count.set(+$any($event.target).value)" data-pcb-board-form-count />
+          </label>
+        </div>
         <div class="color">
           {{ 'app.pcbBoardColor' | t }}
           <bs-color-picker [title]="'app.pcbBoardColor' | t" [value]="color()" (valueChange)="color.set($event)" [size]="160" data-pcb-board-form-color />

@@ -49,6 +49,10 @@ export * from './board-split';
 export * from './board-cut';
 // The connectors between boards (D9, D12): what Mercator makes itself, and which pin meets which.
 export * from './connectors';
+// Several boards made as one (D34).
+export * from './panel-pack';
+export * from './panel';
+export * from './panel-fab';
 // The board in 3D (§5.10 T3): what the 3D view draws of a fab board.
 export * from './board-3d';
 // The KiCad 8 project export (#851 P8 I1): the plain model it takes, and its writer.

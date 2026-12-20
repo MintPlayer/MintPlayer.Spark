@@ -40,6 +40,7 @@ import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
 import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
+import type { Panel } from '@mintplayer/mercator-pcb';
 import type { PcbMakerCopy, PcbSizes } from './pcb-rules';
 import type { SplitAnswer } from './pcb-split';
 import type { BoardSetup } from './pcb-stack';
@@ -434,6 +435,10 @@ export type BoardsChange =
   | { readonly do: 'rename'; readonly board: number; readonly name: string }
   | { readonly do: 'delete'; readonly board: number }
   | { readonly do: 'color'; readonly board: number; readonly color: string }
+  /** D33: how many of a board are made. */
+  | { readonly do: 'count'; readonly board: number; readonly count: number }
+  /** D34: the boards of the shown board's implementation that are ordered as one; without places there is no panel. */
+  | { readonly do: 'panel'; readonly panel: Panel }
   /** Everything on a sheet that has no choice of its own goes to a board of the shown board's implementation; null takes the choice away. */
   | { readonly do: 'sheet'; readonly sheet: string; readonly board: number | null }
   | { readonly do: 'newImplementation'; readonly name: string; readonly board: NewBoard; readonly copyOf?: number }

@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { PcbRules } from '@mintplayer/mercator-cad';
+import type { Panel } from '@mintplayer/mercator-pcb';
 import type { LayoutTab } from '@mintplayer/mercator-render';
-import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_SEND_DIALOG, PCB_SPLIT_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
+import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_PANEL_DIALOG, PCB_SEND_DIALOG, PCB_SPLIT_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardRow, PcbBoardState, PcbPartPlace } from '../annotate/annotation.protocol';
@@ -20,7 +21,7 @@ const TEXTS: Record<string, string> = {
   'app.pcbNetMore': '+{n}',
 };
 const row = (id: number, owner: string, over: Partial<PcbBoardRow> = {}): PcbBoardRow => ({
-  id, owner, name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, maker: makerOf(new PcbRules()), sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0, ...over,
+  id, owner, name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, count: 1, maker: makerOf(new PcbRules()), sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0, ...over,
 });
 const place = (part: number, board: number | null, box: PcbPartPlace['box'], owner = 'S'): PcbPartPlace => ({ part, designator: `R${part}`, board, owner, box });
 const tab = (owner: string, board: LayoutTab['board']): LayoutTab => ({ name: owner, owner, model: board !== null, board });
@@ -29,8 +30,8 @@ const STATE: PcbBoardState = {
   board: 2,
   boards: [row(2, 'M', { parts: 3, layers: ['1', '2', '3', '4'] }), row(5, 'D', { name: 'Display', waiting: 1, frozen: true, pending: 2, color: '#123456' }), row(8, 'P')],
   implementations: [
-    { id: 1, name: '', boards: [2, 5], sheets: [{ sheet: 'Screen', board: 5 }] },
-    { id: 7, name: 'Product', boards: [8], sheets: [] },
+    { id: 1, name: '', boards: [2, 5], sheets: [{ sheet: 'Screen', board: 5 }], panel: null },
+    { id: 7, name: 'Product', boards: [8], sheets: [], panel: null },
   ],
   frozen: false,
   pending: 0,
@@ -83,8 +84,8 @@ describe('PcbBoardsPage', () => {
 
   it('lists the boards of the implementation in view, with their names, colours and what waits', () => {
     expect(page.rows()).toEqual([
-      { id: 2, owner: 'M', implementation: 1, name: 'Board 1', color: BOARD_COLORS[0], copper: 4, copperBottom: false, parts: 3, waiting: 0, frozen: false, pending: 0, active: true },
-      { id: 5, owner: 'D', implementation: 1, name: 'Display', color: '#123456', copper: 2, copperBottom: false, parts: 0, waiting: 1, frozen: true, pending: 2, active: false },
+      { id: 2, owner: 'M', implementation: 1, name: 'Board 1', color: BOARD_COLORS[0], copper: 4, copperBottom: false, count: 1, parts: 3, waiting: 0, frozen: false, pending: 0, active: true },
+      { id: 5, owner: 'D', implementation: 1, name: 'Display', color: '#123456', copper: 2, copperBottom: false, count: 1, parts: 0, waiting: 1, frozen: true, pending: 2, active: false },
     ]);
     expect(page.implementations()).toEqual([{ id: 1, name: 'Implementation 1', active: true }, { id: 7, name: 'Product', active: false }]);
     expect(page.implementationInView()).toBe('Implementation 1');
@@ -158,19 +159,38 @@ describe('PcbBoardsPage', () => {
     const question = (balance: SplitQuestion['balance']): SplitQuestion => ({ boards: [], balance, fixed: [], kept: null });
     found = { boards: ['old'] };
     page.opened({ dialog: PCB_SPLIT_DIALOG, data: undefined });
-    expect(page.split()).toBeNull();
-    const first = page.askSplit(question('few'));
-    expect(page.splitting()).toBe(true);
-    void page.askSplit(question('between'));
-    void page.askSplit(question('even'));
+    expect(page.split.answer()).toBeNull();
+    const first = page.split.put(question('few'));
+    expect(page.split.busy()).toBe(true);
+    void page.split.put(question('between'));
+    void page.split.put(question('even'));
     await first;
     expect(asked).toEqual([{ q: 'split', ...question('few') }, { q: 'split', ...question('even') }]);
-    expect([page.split(), page.splitting(), said, answers]).toEqual([found, false, [], []]);
+    expect([page.split.answer(), page.split.busy(), said, answers]).toEqual([found, false, [], []]);
 
     // Nothing to divide: the form closes with a line that says so.
     found = null;
-    await page.askSplit(question('few'));
-    expect([said, answers, page.splitting()]).toEqual([[['pcbSplitNothing']], [null], false]);
+    await page.split.put(question('few'));
+    expect([said, answers, page.split.busy()]).toEqual([[['pcbSplitNothing']], [null], false]);
+  });
+
+  it('has the panel of the implementation in view, and asks for one as its form has it', async () => {
+    const panel: Panel = { width: 160, height: 100, parting: 'tabs', gap: 2, rail: 0, places: [{ board: 8, x: 0, y: 0, turns: 0 }] };
+    state.set({ ...STATE, implementations: [STATE.implementations[0], { ...STATE.implementations[1], panel }] });
+    expect(page.storedPanel()).toBeNull();
+    activeOwner.set('P');
+    expect(page.storedPanel()).toEqual(panel);
+
+    found = { places: [] };
+    page.opened({ dialog: PCB_PANEL_DIALOG, data: undefined });
+    expect(page.panel.answer()).toBeNull();
+    const { places, ...size } = panel;
+    const question = { ...size, boards: [{ board: 8, count: 1 }], places };
+    await page.panel.put(question);
+    expect([asked, page.panel.answer()]).toEqual([[{ q: 'panel', ...question }], found]);
+    found = null;
+    await page.panel.put(question);
+    expect([said, answers]).toEqual([[['pcbPanelNothing']], [null]]);
   });
 
   it('has no layout to take over when the design has one implementation', () => {

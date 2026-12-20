@@ -4,6 +4,7 @@ import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, t
 import { partParameters, partValue } from '@mintplayer/mercator-snap';
 import { textOptions } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
+import { edgeAndCutouts } from './pcb-board-edge';
 import { ownerEntities, type BoardPadItem } from './pcb-board-items';
 import { copperThicknessOf } from './pcb-board-setup';
 import { arcPoints } from './pcb-drawn';
@@ -98,16 +99,6 @@ export function fabPadOf(pad: BoardPadItem, netName: (net: number) => string): F
 function parameterOf(parameters: readonly { readonly name: string; readonly value: string }[], ...names: string[]): string {
   const wanted = names.map((name) => name.toLowerCase());
   return parameters.find((parameter) => wanted.includes(parameter.name.toLowerCase()))?.value ?? '';
-}
-
-/** The area of a closed polygon of x, y pairs, for telling the board's edge from its cut-outs. */
-function area(points: readonly number[]): number {
-  let sum = 0;
-  for (let i = 0; i + 1 < points.length; i += 2) {
-    const j = (i + 2) % points.length;
-    sum += points[i] * points[j + 1] - points[j] * points[i + 1];
-  }
-  return Math.abs(sum / 2);
 }
 
 /**
@@ -220,8 +211,7 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     finish: rules.surfaceFinish,
     clearance: rules.minClearance,
     trackWidth: rules.minTrackWidth,
-    // The board's edge first: the outline of the largest area; the others are its cut-outs.
-    outlines: [...model.outlines].sort((a, b) => area(b.points) - area(a.points)).map((outline) => [...outline.points]),
+    outlines: edgeAndCutouts(model),
     pads: model.pads.map((pad) => fabPadOf(pad, netName)),
     tracks: model.tracks.map((track) => ({ net: netName(track.net), layer: track.layer, width: track.width, points: [...track.points] })),
     vias: model.vias.map((via) => ({ net: netName(via.net), x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, from: via.from, to: via.to, tented: via.tented })),

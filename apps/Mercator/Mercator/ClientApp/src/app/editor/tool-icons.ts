@@ -483,6 +483,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   // Multi-board PRD D18: one design cut into two boards, with parts on each.
   pcbSplit: icon(path('M1 3H6.5V13H1ZM9.5 3H15V13H9.5Z') + ref('M8 1V15') + dot(3.75, 6) + dot(3.75, 10) + dot(12.25, 6) + dot(12.25, 10)),
   pcbTakeLayout: icon(ref('M2 2H10V8H2Z') + path('M6 8V14H14V6H10') + path('M4 5H8M10 11L12 13M12 11L10 13')),
+  // Multi-board PRD D34: three boards on one panel, with the lines they come apart along.
+  pcbPanel: icon(path('M1 2H15V14H1Z') + ref('M8 2V14M8 8H15')),
   // Multi-board PRD D17: the connections, two boards with a connector between them.
   pcbConnections: icon(path('M1 3H15M1 13H15') + ref('M5 3V6M8 3V6M11 3V6M5 10V13M8 10V13M11 10V13') + path('M3.5 6H12.5V10H3.5Z')),
   // §5.8 J5, J7: a reference, a sheet with another's corner on it and a link; a tie, a shape held to a point; the links, two linked rings.

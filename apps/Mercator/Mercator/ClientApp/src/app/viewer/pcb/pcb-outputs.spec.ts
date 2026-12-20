@@ -1,5 +1,6 @@
+import type { Panel } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
-import type { PcbBomPart, PcbFabFacts, PcbMarker } from '../annotate/annotation.protocol';
+import type { PcbBomPart, PcbFabFacts, PcbMarker, PcbPanelFacts } from '../annotate/annotation.protocol';
 import { typedOffsets } from './pcb-fab-dialog.component';
 import { bomColumns, bomGroups, bomParameters, fileStem, PcbOutputs, type OutputBoard, type OutputsHost } from './pcb-outputs';
 
@@ -80,7 +81,7 @@ const fabMarker = (severity: 'error' | 'warning', excluded: string | null = null
 const fabChoice = { fab: 'jlcpcb' as const, job: false, bom: true, cpl: true, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {}, bottomParts: '' as const };
 const fabFacts = (over: Partial<PcbFabFacts> = {}): PcbFabFacts => ({ fab: 'jlcpcb', rotationOffsets: [], turns: {}, footprints: ['SOT23'], parts: 2, below: 0, bottomParts: '', unplated: 0, outlined: true, ...over }) as PcbFabFacts;
 
-function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly OutputBoard[] = [{ id: 3, name: 'PCB layout' }], factsOf: (board: number) => PcbFabFacts = () => fabFacts()) {
+function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly OutputBoard[] = [{ id: 3, name: 'PCB layout' }], factsOf: (board: number) => PcbFabFacts = () => fabFacts(), panel: Panel | null = null, found: PcbPanelFacts | null = null) {
   const said: [string, ...(string | number)[]][] = [];
   const modified: unknown[] = [];
   const asked: unknown[] = [];
@@ -90,6 +91,7 @@ function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly Output
       ask: async (query: { kind: string }, board?: number) => {
         if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: factsOf(board!) };
         asked.push({ ...query, board });
+        if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: found };
         if (query.kind === 'pcbErc') return { kind: 'pcbErc', markers };
         if (query.kind === 'pcbTotalBom') return { kind: 'pcbTotalBom', file: { name: 'Amp-BOM.csv', text: '' } };
         return { kind: 'pcbFab', files: [{ name: 'Amp-F_Cu.gbr', text: 'G04*' }, { name: 'Amp-PTH.drl', text: 'M48' }] };
@@ -102,6 +104,8 @@ function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly Output
     download: (_file, name) => downloaded.push(name),
     boards: () => boards,
     board: () => boards.at(-1)?.id,
+    panel: () => panel,
+    text: (key) => key,
   };
   return { outputs: new PcbOutputs(outputs), said, modified, asked, downloaded };
 }
@@ -175,6 +179,43 @@ describe('FAB’s run with several boards', () => {
   });
 });
 
+// D34: the boards of the panel as one.
+describe('FAB’s run with a panel', () => {
+  const boards: readonly OutputBoard[] = [{ id: 3, name: 'Main' }, { id: 5, name: 'Display' }, { id: 6, name: 'Power' }];
+  const places = [{ board: 3, x: 0, y: 0, turns: 0 }, { board: 5, x: 52, y: 0, turns: 0 }, { board: 5, x: 52, y: 32, turns: 0 }];
+  const panel: Panel = { width: 0, height: 0, parting: 'tabs', gap: 2, rail: 0, places };
+  const facts = (problems: PcbPanelFacts['cuts']['problems'] = []): PcbPanelFacts => ({ width: 100, height: 62, places, left: [], shapes: [], designs: 2, differs: [], cuts: { outlines: [], vcuts: [], lines: [], holes: [], problems } });
+
+  it('opens with the panel chosen, and makes one set of files for it', async () => {
+    const { outputs, asked, modified, downloaded } = fabHost(true, [], boards, undefined, panel, facts());
+    await outputs.openFab();
+    expect([outputs.fabPanelled(), outputs.fabBoard(), outputs.fabNotes(), outputs.fabFacts()!.parts]).toEqual([true, 'panel', [], 4]);
+    expect(asked).toEqual([{ kind: 'pcbAdvanced', ask: { q: 'panel', ...panel, boards: [{ board: 3, count: 1 }, { board: 5, count: 2 }] }, board: undefined }]);
+    const files = await outputs.makeFab(fabChoice);
+    expect(files!.map(({ name }) => name)).toEqual(['Amp-F_Cu.gbr', 'Amp-PTH.drl']);
+    expect(asked.slice(1)).toMatchObject([{ kind: 'pcbErc' }, { kind: 'pcbFab', board: 3, request: { name: 'Amp-panel', panel: true } }]);
+    expect(modified).toMatchObject([{ op: { op: 'fab', boards: [3, 5] } }]);
+    expect(downloaded).toEqual(['Amp-panel-jlcpcb.zip']);
+  });
+
+  it('says what is wrong with it, only while the files are for it', async () => {
+    const { outputs } = fabHost(true, [], boards, undefined, panel, facts([{ trouble: 'overlap', boards: [3, 5] }]));
+    await outputs.openFab();
+    expect(outputs.fabNotes()).toEqual([{ text: 'app.pcbPanelOverlap', about: 'Main, Display', stops: true }]);
+    outputs.fabBoard.set(6);
+    expect(outputs.fabNotes()).toEqual([]);
+  });
+
+  it('makes a board’s own files as before', async () => {
+    const { outputs, asked, downloaded } = fabHost(true, [], boards, undefined, panel, facts());
+    await outputs.openFab();
+    outputs.fabBoard.set(6);
+    await outputs.makeFab(fabChoice);
+    expect(asked.at(-1)).toMatchObject({ kind: 'pcbFab', board: 6, request: { name: 'Amp-Power', panel: false } });
+    expect(downloaded).toEqual(['Amp-Power-jlcpcb.zip']);
+  });
+});
+
 describe('KICADEXPORT’s run', () => {
   function host(files: { name: string; text: string }[], boards: readonly OutputBoard[] = [{ id: 3, name: 'PCB layout' }]) {
     const said: [string, ...(string | number)[]][] = [];
@@ -194,6 +235,8 @@ describe('KICADEXPORT’s run', () => {
       download: (_file, name) => downloaded.push(name),
       boards: () => boards,
       board: () => boards[0]?.id,
+      panel: () => null,
+      text: (key) => key,
     };
     return { outputs: new PcbOutputs(outputs), said, asked, downloaded };
   }

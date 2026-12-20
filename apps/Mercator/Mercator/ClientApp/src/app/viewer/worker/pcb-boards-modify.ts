@@ -39,8 +39,10 @@ import {
   divideCopper,
   newBoardPlan,
   newImplementationPlan,
+  panelOf,
   renameBoardPlan,
   renameImplementationPlan,
+  setPanel,
   type BoardsChange,
   type NewBoard,
   type PlanRefusal,
@@ -126,6 +128,15 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     const board = boardById(design, change.board);
     if (board === null || board.color === change.color) return null;
     board.color = change.color;
+  } else if (change.do === 'count') {
+    const board = boardById(design, change.board);
+    if (board === null || board.count === change.count || !Number.isInteger(change.count) || change.count < 1) return null;
+    board.count = change.count;
+  } else if (change.do === 'panel') {
+    const implementation = implementationOf(design, shown);
+    if (implementation === null) return 'pcbBoardUnknown';
+    setPanel(implementation, change.panel);
+    said.push(implementation.panel === null ? 'pcbPanelGone' : `pcbPanelKept:${implementation.panel.boards.length}`);
   } else if (change.do === 'sheet') {
     const implementation = implementationOf(design, shown);
     if (implementation === null) return 'pcbBoardUnknown';
@@ -208,11 +219,14 @@ async function newImplementation(
   made.parts = original.parts.map(({ part, board: at }) => Object.assign(new PcbPartBoard(), { part, board: idOf.get(at) ?? at }));
   made.sheets = original.sheets.map(({ sheet, board: at }) => Object.assign(new PcbSheetBoard(), { sheet, board: idOf.get(at) ?? at }));
   made.footprints = original.footprints.map(({ part, footprint }) => Object.assign(new PcbPartFootprint(), { part, footprint }));
+  const panel = panelOf(original);
+  if (panel !== null) setPanel(made, { ...panel, places: panel.places.map((place) => ({ ...place, board: idOf.get(place.board)! })) });
   const plugs = copyConnections(now, original, made, idOf);
   let command = emptyCommand(request.name);
   for (const [was, is] of idOf) {
     const [old, target] = [boardById(now, was)!, boardById(now, is)!];
     target.color = old.color;
+    target.count = old.count;
     target.copperThickness = [...old.copperThickness];
     command = joined(command, await copyOfBoard(host, document, old, target, request.name, plugs));
   }

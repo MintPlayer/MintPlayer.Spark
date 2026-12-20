@@ -130,6 +130,8 @@ export interface FabBoard {
   readonly trackWidth: number;
   /** The board's edge first, then its cut-outs, each a closed polygon. */
   readonly outlines: readonly (readonly number[])[];
+  /** V-cuts across a panel (docs/mercator_multi_board_PRD.md D34), as x0, y0, x1, y1. */
+  readonly vcuts?: readonly (readonly [number, number, number, number])[];
   readonly pads: readonly FabPad[];
   readonly tracks: readonly FabTrack[];
   readonly vias: readonly FabVia[];

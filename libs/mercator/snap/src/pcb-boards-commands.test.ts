@@ -14,6 +14,7 @@ import {
   takeLayoutRun,
 } from './pcb-boards-commands';
 import type { PcbChange } from './pcb-place';
+import { PCB_PANEL_DIALOG, panelRun } from './pcb-panel';
 import { isCrystal, PCB_SPLIT_DIALOG, suggestSplitRun } from './pcb-split';
 
 // The commands of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44): what each asks, and what it changes.
@@ -85,6 +86,15 @@ describe('the form of a board or an implementation', () => {
     const made = (form: 'newBoard' | 'newImplementation') => run(boardFormCommand({ form }), [], [{ do: 'x' }]).then(({ changes }) => (changes[0] as unknown[])[0]);
     expect([await made('newBoard'), await made('newImplementation')]).toEqual(['pcbNewBoard', 'pcbNewImplementation']);
     expect((await run(boardFormCommand({ form: 'newBoard' }), [])).changes).toEqual([]);
+  });
+});
+
+describe('PCBPANEL', () => {
+  it('keeps what its form answers, and nothing when that is closed', async () => {
+    const panel = { width: 0, height: 0, parting: 'lines' as const, gap: 2, rail: 0, places: [{ board: 2, x: 0, y: 0, turns: 0 }] };
+    const { forms, changes } = await run(panelRun, [], panel);
+    expect([forms, changes]).toEqual([[[PCB_PANEL_DIALOG, undefined]], [['pcbPanel', [], { op: 'boards', change: { do: 'panel', panel } }]]]);
+    expect((await run(panelRun, [])).changes).toEqual([]);
   });
 });
 

@@ -56,6 +56,7 @@
       @if (rows.length > 1) {
         <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbConnectionsTitle' | t" (click)="command.emit('pcbConnections')" data-pcb-connections-command>{{ 'app.cmdPcbConnections' | t }}</button>
       }
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbPanelTitle' | t" (click)="command.emit('pcbPanel')" data-pcb-panel-command>{{ 'app.cmdPcbPanel' | t }}</button>
       @if (boards().others().length > 0) {
         <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbTakeLayoutTitle' | t" (click)="command.emit('pcbTakeLayout')" data-pcb-take-layout-command>{{ 'app.cmdPcbTakeLayout' | t }}</button>
       }

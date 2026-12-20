@@ -12,7 +12,7 @@ import {
   type PcbDesign,
   type PcbPart,
 } from '@mintplayer/mercator-cad';
-import { BOARD_LAYER_NAMES, boardDocument, copperLayerName, drawnPads, FAB_HOUSES, fabBomFile, fabFiles, fabTurn, litCopper, type FabFile, type FabHouse, type FabPart } from '@mintplayer/mercator-pcb';
+import { BOARD_LAYER_NAMES, boardDocument, copperLayerName, copyName, drawnPads, FAB_HOUSES, fabBomFile, fabFiles, fabTurn, litCopper, type FabFile, type FabHouse, type FabPart } from '@mintplayer/mercator-pcb';
 import { documentSource, plotPdf } from '@mintplayer/mercator-plot';
 import { isPcbDesign } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
@@ -22,6 +22,7 @@ import { boardFootprints, designPlan, onBoard, placedParts, planOf } from './pcb
 import { readBoard, type BoardModel } from './pcb-board-items';
 import { board3dFacts } from './pcb-board-3d';
 import { pcbKicadProject } from './pcb-kicad';
+import { panelFab } from './pcb-panel';
 import { boardStackup } from './pcb-stackup';
 import { fabPartsOf, pcbFabBoard } from './pcb-fab-board';
 
@@ -78,7 +79,11 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
  */
 export async function pcbTotalBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string, fab: PcbFabRequest['fab']): Promise<FabFile> {
   const parts: FabPart[] = [];
-  for (const each of boardsBeside(design, board)) parts.push(...fabPartsOf(document, design, (await readBoard(host, document, each)).footprints));
+  for (const each of boardsBeside(design, board)) {
+    const own = fabPartsOf(document, design, (await readBoard(host, document, each)).footprints);
+    // A board that is made several times has its parts as often (D33), under the names they have on a panel.
+    for (let copy = 1; copy <= each.count; copy++) parts.push(...own.map((part) => ({ ...part, designator: copyName(part.designator, copy) })));
+  }
   const gates = new Map<number, PcbPart>();
   if (implementationOf(design, board)?.parts.some((choice) => choice.board === ON_NO_BOARD)) {
     const places = planOf(await designPlan(host, document, design), board)?.places;
@@ -139,9 +144,11 @@ export async function pcbFabFacts(host: StylesHost, document: CadDocument, desig
   };
 }
 
-/** The fab files of the board (§5.7 F4), for the fab and the files asked for. */
+/** The fab files of the board (§5.7 F4), for the fab and the files asked for; or of the panel it is on (multi-board PRD D34), none for one that can't be made. */
 export async function pcbFab(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, request: PcbFabRequest): Promise<FabFile[]> {
-  const made = await pcbFabBoard(host, document, design, board, request.name);
+  const panel = request.panel === true ? await panelFab(host, document, design, board, request.name) : null;
+  if (request.panel === true && panel === null) return [];
+  const made = panel?.made ?? (await pcbFabBoard(host, document, design, board, request.name));
   return fabFiles(made, {
     fab: request.fab,
     date: request.date,
@@ -156,7 +163,7 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
     rotationOffsets: request.rotationOffsets,
     ...(request.bottomParts === '' ? {} : { bottomParts: request.bottomParts }),
     // §5.9 A4: the job file's MaterialStackup, the board's own or the generic one.
-    stackup: boardStackup(board, made.copperCount),
+    stackup: boardStackup(panel?.board ?? board, made.copperCount),
   });
 }
 

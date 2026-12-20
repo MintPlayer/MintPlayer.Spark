@@ -2,6 +2,7 @@ import { computed, signal, type Signal } from '@angular/core';
 import {
   PCB_BOARD_DIALOG,
   PCB_FOOTPRINT_DIALOG,
+  PCB_PANEL_DIALOG,
   PCB_SEND_DIALOG,
   PCB_SPLIT_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
@@ -12,11 +13,13 @@ import {
   type Modification,
   type SendRequest,
 } from '@mintplayer/mercator-snap';
+import type { Panel } from '@mintplayer/mercator-pcb';
 import type { AnnotationHost } from '../annotate/annotation-host';
-import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPartPlace, PcbPickFacts, PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPanelAsk, PcbPanelFacts, PcbPartPlace, PcbPickFacts, PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
 import { withRefs } from './board-refs';
 import { netLines } from './connections';
 import { ON_NO_BOARD, type BoardPlace, type DesignBoards } from './design-boards';
+import { NewestQuestion } from './newest-question';
 
 // What the page shows and asks of a design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the rows of the Board window, the
 // colours on the sheets, and what the forms open with. The worker says what is on which board; this puts names and colours to it.
@@ -31,6 +34,8 @@ export interface BoardRow {
   readonly copper: number;
   /** It has one copper layer, on its bottom. */
   readonly copperBottom: boolean;
+  /** How many of it are made (D33). */
+  readonly count: number;
   readonly parts: number;
   readonly waiting: number;
   readonly frozen: boolean;
@@ -46,6 +51,8 @@ export interface ImplementationRow {
 
 /** What a proposal for a split follows from (D18). */
 export type SplitQuestion = Omit<PcbSplitAsk, 'q'>;
+/** What a panel follows from (D34). */
+export type PanelQuestion = Omit<PcbPanelAsk, 'q'>;
 
 /** What marks the parts of one board on one sheet. */
 export interface PartMarks {
@@ -101,10 +108,15 @@ export class PcbBoardsPage {
   readonly layout = signal<PcbLayoutFacts | null>(null);
   readonly footprints = signal<PcbFootprintFacts | null>(null);
   readonly about = signal<BoardFormRequest | null>(null);
-  /** The last proposal for a split, and whether a newer one is being made. */
-  readonly split = signal<PcbSplitFacts | null>(null);
-  readonly splitting = signal(false);
-  private nextSplit: SplitQuestion | null = null;
+  /** The proposal for a split (D18), and the panel (D34), as their forms ask for them. */
+  readonly split = new NewestQuestion<SplitQuestion, PcbSplitFacts>(
+    async (question) => (await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'split', ...question } })).answer as PcbSplitFacts | null,
+    () => this.refuse('pcbSplitNothing'),
+  );
+  readonly panel = new NewestQuestion<PanelQuestion, PcbPanelFacts>(
+    async (question) => (await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'panel', ...question } })).answer as PcbPanelFacts | null,
+    () => this.refuse('pcbPanelNothing'),
+  );
 
   /** Every board, of every implementation. */
   readonly all = computed<readonly BoardRow[]>(() => {
@@ -121,6 +133,7 @@ export class PcbBoardsPage {
         color: boards.colorOf(board, row?.color ?? ''),
         copper: row?.layers.length ?? 2,
         copperBottom: row?.copperBottom ?? false,
+        count: row?.count ?? 1,
         parts: row?.parts ?? 0,
         waiting: row?.waiting ?? 0,
         frozen: row?.frozen ?? false,
@@ -137,6 +150,9 @@ export class PcbBoardsPage {
     () =>
       this.host.state()?.implementations.map(({ id, name }, at) => ({ id, name: this.host.boards.implementationName(name, at), active: id === this.host.boards.active()?.implementation })) ?? [],
   );
+
+  /** The panel of the implementation in view (D34). */
+  readonly storedPanel = computed<Panel | null>(() => this.host.state()?.implementations.find(({ id }) => id === this.host.boards.active()?.implementation)?.panel ?? null);
 
   /** The implementation in view by its name, when there is more than one. */
   readonly implementationInView = computed(() => (this.implementations().length > 1 ? (this.implementations().find(({ active }) => active)?.name ?? null) : null));
@@ -189,8 +205,9 @@ export class PcbBoardsPage {
       else void this.askLayout(null);
     } else if (dialog === PCB_SEND_DIALOG) void this.askBlock(data as SendRequest);
     else if (dialog === PCB_FOOTPRINT_DIALOG) void this.askFootprints(data as SendRequest);
-    // The form itself asks, as it knows the boards.
-    else if (dialog === PCB_SPLIT_DIALOG) this.split.set(null);
+    // These forms ask themselves, as they know the boards.
+    else if (dialog === PCB_SPLIT_DIALOG) this.split.answer.set(null);
+    else if (dialog === PCB_PANEL_DIALOG) this.panel.answer.set(null);
   }
 
   /** The boards whose layout the one in view can take over: those of the other implementations. */
@@ -207,25 +224,6 @@ export class PcbBoardsPage {
     this.layout.set(null);
     const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'layout', from } });
     this.layout.set(answer as PcbLayoutFacts | null);
-  }
-
-  /** A proposal for a split. While one is being made only the newest question waits: what came between is no longer what the form says. */
-  async askSplit(question: SplitQuestion): Promise<void> {
-    this.nextSplit = question;
-    if (this.splitting()) return;
-    this.splitting.set(true);
-    try {
-      while (this.nextSplit !== null) {
-        const ask = this.nextSplit;
-        this.nextSplit = null;
-        const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'split', ...ask } });
-        if (this.nextSplit !== null) continue;
-        if (answer === null) this.refuse('pcbSplitNothing');
-        else this.split.set(answer as PcbSplitFacts);
-      }
-    } finally {
-      this.splitting.set(false);
-    }
   }
 
   private async askBlock({ handles, parts }: SendRequest): Promise<void> {
