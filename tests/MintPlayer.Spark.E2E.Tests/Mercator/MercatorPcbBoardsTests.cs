@@ -92,6 +92,67 @@ public class MercatorPcbBoardsTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-pcb-plug-state='placed']")).ToHaveCountAsync(2);
     }
 
+    [Fact]
+    public async Task A_proposed_split_becomes_a_second_implementation_and_the_page_stays_with_it()
+    {
+        var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-split")).Page;
+        await ImportDesignAsync(page, "Chain.sch", MercatorPcbWorkflowTests.Schematic);
+        await LayoutTab(page, "PCB layout").ClickAsync();
+        await WaitForViewerAsync(page);
+
+        // D18: a proposal for two boards, with every part on one of them. Nothing is made yet.
+        await page.Locator("[data-pcb-split-command]").ClickAsync();
+        var board = page.Locator("[data-pcb-split-board]");
+        await Pw.Expect(board).ToHaveCountAsync(2, new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-split-part]")).ToHaveCountAsync(3, new() { Timeout = Timeout });
+
+        // R3 goes on the second board, and nothing with it: the proposal follows.
+        await page.Locator("[data-pcb-split-part='R3']").ClickAsync();
+        await page.Locator("[data-pcb-split-put] select").SelectOptionAsync(new SelectOptionValue { Label = "Board 2" });
+        await board.Nth(1).Locator("[data-pcb-split-closed] input").CheckAsync(new() { Force = true });
+        await Pw.Expect(board.Nth(0).Locator("[data-pcb-split-part]")).ToHaveTextAsync(["R1", "R2"], new() { Timeout = Timeout });
+        await Pw.Expect(board.Nth(1).Locator("[data-pcb-split-part]")).ToHaveTextAsync(["R3"]);
+        foreach (var net in new[] { "B", "C" })
+            await Pw.Expect(page.Locator($"[data-pcb-split-net='{net}']")).ToHaveCountAsync(1);
+
+        // Accepted, its boards are there with their parts on them, and the connection for the two nets.
+        await page.Locator("[data-pcb-split-apply]").ClickAsync();
+        await Pw.Expect(LayoutTab(page, "Board 2")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await SavedAsync(page);
+        await LayoutTab(page, "Board 1").ClickAsync();
+        await WaitForViewerAsync(page);
+        await Pw.Expect(Todo(page, "parts")).ToContainTextAsync("Every part is on the board", new() { Timeout = Timeout });
+        await Pw.Expect(Todo(page, "outline")).ToContainTextAsync("The outline is closed");
+        await CommandAsync(page, "CONNECTIONS");
+        await Pw.Expect(page.Locator("[data-pcb-connection='J1 – J2']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-plug-state='placed']")).ToHaveCountAsync(2);
+
+        // On the sheet the page is still about the proposal, also after a reload (D42).
+        await LayoutTab(page, "Sheet 1").ClickAsync();
+        await SavedAsync(page);
+        await page.ReloadAsync();
+        await Pw.Expect(LayoutTab(page, "Board 2")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task One_undo_takes_a_proposed_split_back()
+    {
+        var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-split-undo")).Page;
+        await ImportDesignAsync(page, "Chain.sch", MercatorPcbWorkflowTests.Schematic);
+        await LayoutTab(page, "PCB layout").ClickAsync();
+        await WaitForViewerAsync(page);
+        await page.Locator("[data-pcb-split-command]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-pcb-split-part]")).ToHaveCountAsync(3, new() { Timeout = Timeout });
+        await page.Locator("[data-pcb-split-apply]").ClickAsync();
+        await Pw.Expect(LayoutTab(page, "Board 2")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await SavedAsync(page);
+
+        await page.Locator("[data-viewer-undo]").ClickAsync();
+        await Pw.Expect(LayoutTab(page, "Board 2")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await Pw.Expect(LayoutTab(page, "PCB layout")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await SavedAsync(page);
+    }
+
     private static ILocator BoardRow(IPage page, string name) => page.Locator($"[data-pcb-board-row='{name}']");
 
     private static async Task RenameBoardAsync(IPage page, string from, string to)

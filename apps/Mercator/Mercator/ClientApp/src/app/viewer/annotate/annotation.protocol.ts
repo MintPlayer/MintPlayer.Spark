@@ -1,4 +1,4 @@
-import type { Board3D, BottomParts, FabFile, FabHouse, Item3D } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, FabFile, FabHouse, Item3D, SplitBalance } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -67,6 +67,8 @@ export type PcbAdvancedAsk =
   | { readonly q: 'waitingGates'; readonly part: number }
   /** "Send to board" (multi-board PRD D8): what goes along with the selected gates or footprints, or with `parts`. */
   | { readonly q: 'block'; readonly handles: readonly string[]; readonly parts?: readonly number[] }
+  /** "Suggest a split" (multi-board PRD D18): the parts of the design over these boards. */
+  | PcbSplitAsk
   /** Multi-board PRD D43: what taking over the layout of the board `from` would do to the one it is asked of. */
   /** D43: `from` null asks for the board that has the most parts of the one in view. */
   | { readonly q: 'layout'; readonly from: number | null }
@@ -107,6 +109,45 @@ export interface PcbBlockFacts {
   readonly divisions: readonly { readonly parts: readonly PcbNamedPart[]; readonly nets: readonly string[] }[];
   /** The board they are on now, or go to (-1: none); null when nobody chose, or they are not together. */
   readonly board: number | null;
+}
+
+/** What "Suggest a split" is asked (multi-board PRD D18, D19). Boards by their place in the list. */
+export interface PcbSplitAsk {
+  readonly q: 'split';
+  /** Their sizes in mm; 0 for one whose size follows from its parts. A closed one takes only the parts that are fixed to it. */
+  readonly boards: readonly { readonly width: number; readonly height: number; readonly closed: boolean }[];
+  readonly balance: SplitBalance;
+  readonly fixed: readonly { readonly part: number; readonly board: number }[];
+  /** The nets that don't lead to another board, by name; null for those the design has marked. */
+  readonly kept: readonly string[] | null;
+}
+
+/** A connection the proposal needs, as it would be made. */
+export interface PcbSplitLink {
+  readonly kind: PcbConnectionRow['kind'];
+  readonly family: string;
+  readonly rows: number;
+  readonly pins: number;
+  /** The pins that carry something. */
+  readonly used: number;
+  readonly boards: readonly number[];
+  readonly signals: readonly string[];
+  readonly supplies: readonly string[];
+}
+
+/** What Mercator proposes. */
+export interface PcbSplitFacts {
+  /** The parts on each board, its size, and how much of the room there is taken, connectors too: 1 is full. */
+  readonly boards: readonly { readonly parts: readonly PcbNamedPart[]; readonly width: number; readonly height: number; readonly full: number }[];
+  /** The parts that go to a board together, where they are more than one. */
+  readonly units: readonly (readonly number[])[];
+  readonly links: readonly PcbSplitLink[];
+  /** The nets that found no pin, because every connector is at its largest. */
+  readonly waiting: readonly string[];
+  /** The nets that stay on one board: those the user marked, and those Mercator does itself. */
+  readonly kept: readonly string[];
+  readonly together: readonly string[];
+  readonly sheets: readonly { readonly name: string; readonly parts: readonly number[] }[];
 }
 
 /** What taking the layout of another implementation's board over would do (multi-board PRD D43), by the parts' designators. */
@@ -192,6 +233,7 @@ export type PcbAdvancedAnswer =
   | readonly PcbLengthRow[]
   | PcbDesignParts
   | PcbBlockFacts
+  | PcbSplitFacts
   | PcbLayoutFacts
   | PcbPickFacts
   | PcbFootprintFacts

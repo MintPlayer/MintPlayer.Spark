@@ -17,6 +17,11 @@ export interface ConnectorChoice {
 export const connectorChoices = (kind: PcbConnectionRow['kind']): ConnectorChoice[] =>
   CONNECTOR_FAMILIES.filter((family) => family.kind === kind).flatMap(({ key, rows, pitch }) => rows.map((row) => ({ family: key, rows: row, pitch })));
 
+/** "2.54 mm, 2 rows", with the texts and the numbers of the page's language. */
+export function connectorTitle({ family, rows }: Pick<ConnectorChoice, 'family' | 'rows'>, text: (key: string) => string, language: string): string {
+  return text(rows === 1 ? 'app.pcbConnectorOneRow' : 'app.pcbConnectorTwoRows').replace('{0}', connectorFamily(family).pitch.toLocaleString(language, { minimumFractionDigits: 2 }));
+}
+
 /** The sizes a connection can have: those with room for the pins it uses. */
 export function sizesOf({ family, rows, contacts }: Pick<PcbConnectionRow, 'family' | 'rows' | 'contacts'>): number[] {
   const highest = Math.max(0, ...contacts.filter(({ net }) => net !== 0).map(({ number }) => number));

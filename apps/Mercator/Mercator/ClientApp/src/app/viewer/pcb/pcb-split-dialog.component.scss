@@ -1,0 +1,96 @@
+/* "Suggest a split" (docs/mercator_multi_board_PRD.md D18): the boards with the parts proposed for each, and what joins them. */
+.note,
+.count,
+.supplies,
+.status {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+}
+
+.count,
+.supplies {
+  color: var(--bs-secondary-color);
+}
+
+// It keeps its line, so that the form doesn't jump with every change.
+.status {
+  min-height: 1.5em;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+
+  label {
+    display: flex;
+    flex: 1 1 10rem;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+
+  .size {
+    flex: 0 1 6.5rem;
+  }
+}
+
+.boards,
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.boards > li,
+.chosen {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+
+.chosen {
+  margin-top: 0.75rem;
+  border-color: var(--bs-primary);
+
+  p {
+    max-height: 4.5rem;
+    overflow: auto;
+  }
+}
+
+// A design can have hundreds of parts: a board's scroll by themselves.
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  max-height: 9rem;
+  overflow: auto;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.chip {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.heading {
+  margin-top: 1rem;
+}
+
+.links p {
+  margin: 0;
+}

@@ -155,6 +155,7 @@ import {
   PCB_VARIANTS_DIALOG,
   PCB_SEND_DIALOG,
   PCB_BOARD_DIALOG,
+  PCB_SPLIT_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   PCB_FOOTPRINT_DIALOG,
   boardFormCommand,
@@ -162,6 +163,7 @@ import {
   type BoardFormRequest,
   type BoardsChange,
   type SendAnswer,
+  type SplitAnswer,
   PCB_LENGTHS_DIALOG,
   PCB_BODY3D_DIALOG,
   PCB_BELOW,
@@ -335,6 +337,7 @@ import { PcbBoardFormDialogComponent } from './pcb/pcb-board-form-dialog.compone
 import { designMenu, PcbBoardsPage, type PartOnSheet } from './pcb/pcb-boards-page';
 import { PcbFootprintDialogComponent } from './pcb/pcb-footprint-dialog.component';
 import { PcbSendDialogComponent } from './pcb/pcb-send-dialog.component';
+import { PcbSplitDialogComponent } from './pcb/pcb-split-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb/pcb-take-layout-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
 import { PcbAutorouteDialogComponent } from './pcb/pcb-autoroute-dialog.component';
@@ -813,6 +816,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBoardFormDialogComponent,
     PcbFootprintDialogComponent,
     PcbSendDialogComponent,
+    PcbSplitDialogComponent,
     PcbTakeLayoutDialogComponent,
     PcbFabDialogComponent,
     PcbBomDialogComponent,
@@ -1313,6 +1317,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly pcbVariantsDialog = PCB_VARIANTS_DIALOG;
   protected readonly pcbSendDialog = PCB_SEND_DIALOG;
   protected readonly pcbBoardDialog = PCB_BOARD_DIALOG;
+  protected readonly pcbSplitDialog = PCB_SPLIT_DIALOG;
   protected readonly pcbTakeLayoutDialog = PCB_TAKE_LAYOUT_DIALOG;
   protected readonly pcbFootprintDialog = PCB_FOOTPRINT_DIALOG;
   protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
@@ -2702,6 +2707,8 @@ export class DrawingViewerComponent implements PartsHost {
     const sketches = layouts.map((layout) => {
       const kept = sketchOf.get(layout.owner);
       const sketch = kept ?? this.sketchFor(layout, sketchOf.size === 0);
+      // What is in a layout made here was all drawn since the drawing was opened.
+      if (kept === undefined && sketchOf.size > 0) sketch.fitsDrawn = true;
       sketch.layout = layout;
       return sketch;
     });
@@ -2719,6 +2726,8 @@ export class DrawingViewerComponent implements PartsHost {
       // The sheet or the board that was open is gone: another board of the design, else the model tab, as a first opening has it.
       this.endMeasure();
       this.selection.clear();
+      // What stands in its place among the layouts now is not what the user was looking at.
+      this.activeLayout.set(-1);
       const next = this.boards.active()?.owner;
       this.activeLayout.set(Math.max(0, layouts.findIndex((layout) => layout.owner === next)));
       this.complete = false;
@@ -6363,6 +6372,13 @@ export class DrawingViewerComponent implements PartsHost {
     this.pcbBoards.light(null);
   }
 
+  /** "Suggest a split" is answered: the new implementation is shown when the worker has made it, and the light on its parts goes out. */
+  protected splitAnswered(answer: SplitAnswer | null): void {
+    this.boardAwaited = answer !== null;
+    this.answerDialog(answer);
+    this.pcbBoards.light(null);
+  }
+
   /** The Board window's name and colour of a board, or the name of an implementation. */
   boardForm(about: BoardFormRequest): void {
     this.startDrafting('pcbBoardForm', boardFormCommand(about));
@@ -7380,6 +7396,8 @@ export class DrawingViewerComponent implements PartsHost {
         for (const said of message.said) {
           this.logMessage(said);
         }
+        // The boards of a proposal have their edges now (multi-board PRD D18). Their tab opened before that, on an empty board.
+        if (this.sketch.fitting && message.said.some((said) => said.startsWith('pcbSplitMade'))) this.zoomExtents();
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);

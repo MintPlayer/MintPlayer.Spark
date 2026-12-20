@@ -1,13 +1,13 @@
 import { signal } from '@angular/core';
 import { PcbRules } from '@mintplayer/mercator-cad';
 import type { LayoutTab } from '@mintplayer/mercator-render';
-import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_SEND_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
+import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_SEND_DIALOG, PCB_SPLIT_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardRow, PcbBoardState, PcbPartPlace } from '../annotate/annotation.protocol';
 import { boardRef, implementationRef } from './board-refs';
 import { BOARD_COLORS, DesignBoards } from './design-boards';
-import { designMenu, PcbBoardsPage } from './pcb-boards-page';
+import { designMenu, PcbBoardsPage, type SplitQuestion } from './pcb-boards-page';
 
 // The rows, the marks on the sheets, and what the forms open with (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43).
 
@@ -152,6 +152,25 @@ describe('PcbBoardsPage', () => {
     expect(asked.at(-1)).toEqual({ q: 'block', handles: [], parts: [3] });
     expect(said).toEqual([['pcbFootprintOnly'], ['pcbFootprintMixed'], ['pcbSendNothing']]);
     expect(answers).toEqual([null, null, null]);
+  });
+
+  it('asks for a new proposal only after the last one came, and then for the newest question', async () => {
+    const question = (balance: SplitQuestion['balance']): SplitQuestion => ({ boards: [], balance, fixed: [], kept: null });
+    found = { boards: ['old'] };
+    page.opened({ dialog: PCB_SPLIT_DIALOG, data: undefined });
+    expect(page.split()).toBeNull();
+    const first = page.askSplit(question('few'));
+    expect(page.splitting()).toBe(true);
+    void page.askSplit(question('between'));
+    void page.askSplit(question('even'));
+    await first;
+    expect(asked).toEqual([{ q: 'split', ...question('few') }, { q: 'split', ...question('even') }]);
+    expect([page.split(), page.splitting(), said, answers]).toEqual([found, false, [], []]);
+
+    // Nothing to divide: the form closes with a line that says so.
+    found = null;
+    await page.askSplit(question('few'));
+    expect([said, answers, page.splitting()]).toEqual([[['pcbSplitNothing']], [null], false]);
   });
 
   it('has no layout to take over when the design has one implementation', () => {

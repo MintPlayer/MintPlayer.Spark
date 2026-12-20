@@ -181,7 +181,10 @@ export async function applyConnectors(
     const { implementation, wiring, footprints, touched, plan } = own;
     if (wiring === null) continue;
     const { connections, stacks, news } = wiring.plan;
-    const called = (names: readonly string[]): string => `${names.map(plain).join(', ')}${inImplementation(design, implementation.id)}`;
+    // By its own name when it has one: the page hears of an implementation that was just made later than of its connectors.
+    const several = design.implementations.length > 1;
+    const where = several && implementation.name !== '' ? ` (${plain(implementation.name)})` : inImplementation(design, implementation.id);
+    const called = (names: readonly string[]): string => `${names.map(plain).join(', ')}${where}`;
     const before = JSON.stringify([implementation.connections, implementation.stacks]);
     followUser(own, edges);
     const standing = new Map([...footprints].map(([handle, { copy, board }]) => [copy.entity.pcb!.part!.id, { handle, copy, board }]));

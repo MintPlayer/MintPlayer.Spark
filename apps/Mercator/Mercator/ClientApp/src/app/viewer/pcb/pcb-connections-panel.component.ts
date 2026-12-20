@@ -13,7 +13,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { PcbBoardState, PcbConnectionRow, PcbContactRow, PcbPlugRow, PcbStackRow } from '../annotate/annotation.protocol';
-import { connectionTitle, connectorChoices, passing, sizesOf, type ConnectorChoice } from './connections';
+import { connectionTitle, connectorChoices, connectorTitle, passing, sizesOf, type ConnectorChoice } from './connections';
 import type { PcbBoardsPage } from './pcb-boards-page';
 
 /**
@@ -119,8 +119,8 @@ export class PcbConnectionsPanelComponent {
   }
 
   /** "2.54 mm, 2 rows". */
-  protected connectorText({ pitch, rows }: ConnectorChoice): string {
-    return this.filled(rows === 1 ? 'app.pcbConnectorOneRow' : 'app.pcbConnectorTwoRows', pitch.toLocaleString(this.lang.language(), { minimumFractionDigits: 2 }));
+  protected connectorText(choice: ConnectorChoice): string {
+    return connectorTitle(choice, (key) => this.lang.t(key), this.lang.language());
   }
 
   protected isConnector({ family, rows }: PcbConnectionRow, choice: ConnectorChoice): boolean {

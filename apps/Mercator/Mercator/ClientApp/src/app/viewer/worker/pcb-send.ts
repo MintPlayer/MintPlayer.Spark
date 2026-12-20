@@ -118,7 +118,7 @@ async function sendPlan(host: StylesHost, document: CadDocument, design: PcbDesi
   const target = chosen === null ? null : boardById(design, chosen);
   if (implementation === null || (chosen !== null && (target === null || !implementation.boards.includes(chosen)))) return 'pcbSendNoBoard';
   const read = await designSchematic(host, document);
-  const circuit = circuitOf(read, design.nets);
+  const circuit = circuitOf(read, design);
   const asked = parts.filter((part) => read.parts.has(part));
   if (asked.length === 0) return 'pcbSendNothing';
   const going = new Set(cut ? asked : circuit.blocksOf(asked));

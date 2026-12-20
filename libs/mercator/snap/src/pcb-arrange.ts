@@ -125,6 +125,22 @@ export function shownArrangement(parts: readonly PartToArrange[], { placed, line
   ];
 }
 
+/** What puts an arrangement on the board: the parts that wait, and what moves those that are there. `over`: they were turned over for it. */
+export function placementsOf(parts: readonly PartToArrange[], placed: readonly ArrangedPart[], over = false): { readonly place: BoardPlacement[]; readonly move: BoardMove[] } {
+  const partOf = new Map(parts.map((part) => [part.id, part]));
+  const place: BoardPlacement[] = [];
+  const move: BoardMove[] = [];
+  for (const part of placed) {
+    const { on, bottom } = partOf.get(part.id)!;
+    if (on === undefined) place.push({ part: part.id, at: [part.x, part.y], rotation: turn(part.turns), bottom: bottom === true });
+    else {
+      const there = translation(-on.at[0], -on.at[1]);
+      move.push({ handle: on.handle, matrix: composeSimilarity(placedBy(part), over ? composeSimilarity(OVER, there) : there) });
+    }
+  }
+  return { place, move };
+}
+
 /** PLACEALL: see the top of this file. */
 export const placeAllCommand: CommandRun = async (io) => {
   const data: ArrangeRequest = { selected: io.selected?.().map(({ handle }) => handle) ?? [] };
@@ -169,17 +185,7 @@ export const placeAllCommand: CommandRun = async (io) => {
       continue;
     }
     if (answer !== 'keep' || placed.length === 0) return;
-    const partOf = new Map(parts.map((part) => [part.id, part]));
-    const place: BoardPlacement[] = [];
-    const move: BoardMove[] = [];
-    for (const part of placed) {
-      const { on, bottom } = partOf.get(part.id)!;
-      if (on === undefined) place.push({ part: part.id, at: [part.x, part.y], rotation: turn(part.turns), bottom: bottom === true });
-      else {
-        const there = translation(-on.at[0], -on.at[1]);
-        move.push({ handle: on.handle, matrix: composeSimilarity(placedBy(part), over ? composeSimilarity(OVER, there) : there) });
-      }
-    }
+    const { place, move } = placementsOf(parts, placed, over);
     io.modify('pcbPlaceAll', [], { kind: 'pcb', op: { op: 'arrange', place, move } });
     return;
   }

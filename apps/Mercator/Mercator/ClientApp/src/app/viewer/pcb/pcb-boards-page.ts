@@ -3,6 +3,7 @@ import {
   PCB_BOARD_DIALOG,
   PCB_FOOTPRINT_DIALOG,
   PCB_SEND_DIALOG,
+  PCB_SPLIT_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   type BoardFormRequest,
   type BoardsChange,
@@ -12,7 +13,7 @@ import {
   type SendRequest,
 } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
-import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPartPlace, PcbPickFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPartPlace, PcbPickFacts, PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
 import { withRefs } from './board-refs';
 import { netLines } from './connections';
 import { ON_NO_BOARD, type BoardPlace, type DesignBoards } from './design-boards';
@@ -42,6 +43,9 @@ export interface ImplementationRow {
   readonly name: string;
   readonly active: boolean;
 }
+
+/** What a proposal for a split follows from (D18). */
+export type SplitQuestion = Omit<PcbSplitAsk, 'q'>;
 
 /** What marks the parts of one board on one sheet. */
 export interface PartMarks {
@@ -97,6 +101,10 @@ export class PcbBoardsPage {
   readonly layout = signal<PcbLayoutFacts | null>(null);
   readonly footprints = signal<PcbFootprintFacts | null>(null);
   readonly about = signal<BoardFormRequest | null>(null);
+  /** The last proposal for a split, and whether a newer one is being made. */
+  readonly split = signal<PcbSplitFacts | null>(null);
+  readonly splitting = signal(false);
+  private nextSplit: SplitQuestion | null = null;
 
   /** Every board, of every implementation. */
   readonly all = computed<readonly BoardRow[]>(() => {
@@ -181,6 +189,8 @@ export class PcbBoardsPage {
       else void this.askLayout(null);
     } else if (dialog === PCB_SEND_DIALOG) void this.askBlock(data as SendRequest);
     else if (dialog === PCB_FOOTPRINT_DIALOG) void this.askFootprints(data as SendRequest);
+    // The form itself asks, as it knows the boards.
+    else if (dialog === PCB_SPLIT_DIALOG) this.split.set(null);
   }
 
   /** The boards whose layout the one in view can take over: those of the other implementations. */
@@ -197,6 +207,25 @@ export class PcbBoardsPage {
     this.layout.set(null);
     const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'layout', from } });
     this.layout.set(answer as PcbLayoutFacts | null);
+  }
+
+  /** A proposal for a split. While one is being made only the newest question waits: what came between is no longer what the form says. */
+  async askSplit(question: SplitQuestion): Promise<void> {
+    this.nextSplit = question;
+    if (this.splitting()) return;
+    this.splitting.set(true);
+    try {
+      while (this.nextSplit !== null) {
+        const ask = this.nextSplit;
+        this.nextSplit = null;
+        const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'split', ...ask } });
+        if (this.nextSplit !== null) continue;
+        if (answer === null) this.refuse('pcbSplitNothing');
+        else this.split.set(answer as PcbSplitFacts);
+      }
+    } finally {
+      this.splitting.set(false);
+    }
   }
 
   private async askBlock({ handles, parts }: SendRequest): Promise<void> {

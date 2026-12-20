@@ -61,6 +61,21 @@ export interface Arrangement {
 
 /** The room a part keeps round itself for the tracks to its pads: more pads, more tracks. */
 const roomRound = (pads: number): number => Math.min(2, 0.25 + 0.05 * pads);
+
+/** A part with the room it keeps round itself: its width and its height. */
+export function partRoom({ box, pads }: Pick<ArrangePart, 'box' | 'pads'>): readonly [number, number] {
+  const round = roomRound(pads.filter(({ net }) => net !== 0).length);
+  return [box[2] - box[0] + 2 * round, box[3] - box[1] + 2 * round];
+}
+
+/** How large a board is for parts that take this room: 4 to 3 in whole steps of 5 mm, with place for the tracks between them, and at least its widest part. */
+export function boardRoom(sizes: readonly (readonly [number, number])[], more = 0, growth = 1): readonly [number, number] {
+  const area = (sizes.reduce((sum, [w, h]) => sum + w * h, 0) * 1.7 + more) * growth;
+  const widest = Math.max(...sizes.map(([w, h]) => Math.max(w, h)), 0) + 2;
+  const up = (value: number): number => Math.ceil(value / 5) * 5;
+  return [up(Math.max(widest, Math.sqrt((area * 4) / 3))), up(Math.max(Math.min(widest, 0.75 * Math.sqrt((area * 4) / 3) + 5), Math.sqrt((area * 3) / 4)))];
+}
+
 /** At most this many places along the board's longer side. */
 const MAX_PLACES = 180;
 /** A part that does not stand where it belongs costs as much as this many mm of connections. */
@@ -366,12 +381,8 @@ export class Arranger {
   private room(): Box {
     const { parts, outline } = this.input;
     if (outline !== null) return boxOf(outline);
-    const sizes = parts.map(({ box }, part) => ({ w: box[2] - box[0] + 2 * this.rooms[part], h: box[3] - box[1] + 2 * this.rooms[part] }));
     const stays = this.stays.length === 0 ? null : boxOf(this.stays.flat());
-    const area = (sizes.reduce((sum, { w, h }) => sum + w * h, 0) * 1.7 + this.stays.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0), 0) * 1.5) * this.growth;
-    const widest = Math.max(...sizes.map(({ w, h }) => Math.max(w, h)), 0) + 2;
-    const up = (value: number): number => Math.ceil(value / 5) * 5;
-    const [w, h] = [up(Math.max(widest, Math.sqrt((area * 4) / 3))), up(Math.max(Math.min(widest, 0.75 * Math.sqrt((area * 4) / 3) + 5), Math.sqrt((area * 3) / 4)))];
+    const [w, h] = boardRoom(parts.map(partRoom), this.stays.reduce((sum, [x0, y0, x1, y1]) => sum + (x1 - x0) * (y1 - y0), 0) * 1.5, this.growth);
     if (stays === null) return [0, 0, w, h];
     const [cx, cy] = [(stays[0] + stays[2]) / 2, (stays[1] + stays[3]) / 2];
     return [Math.min(stays[0], cx - w / 2), Math.min(stays[1], cy - h / 2), Math.max(stays[2], cx + w / 2), Math.max(stays[3], cy + h / 2)];

@@ -33,7 +33,7 @@ const FLYOUTS: Readonly<Record<string, string>> = {
   'draw/pcbSchematic fly:sendToBoard': 'pcbSend pcbFootprint',
   'draw/pcbSchematic fly:boardSymbol': 'pcbBoardSymbol pcbCompleteSymbol',
   'draw/pcbBoard fly:boardSetup': 'pcbBoardSetup pcbStackup pcbRules',
-  'draw/pcbBoard fly:boards': 'pcbNewBoard pcbNewImplementation pcbTakeLayout pcbConnections',
+  'draw/pcbBoard fly:boards': 'pcbNewBoard pcbNewImplementation pcbSplit pcbTakeLayout pcbConnections',
   'draw/pcbCopper fly:route': 'pcbRoute pcbTrackSize pcbDiffPair pcbDrag pcbRipup',
   'draw/pcbCopper fly:via': 'pcbVia pcbViaSize',
   'draw/pcbCopper fly:lengths': 'pcbTune pcbLengthGroup pcbLengths',

@@ -41,6 +41,7 @@ import type { LinkShape, OutlineRole } from './link-shapes';
 import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
 import type { PcbMakerCopy, PcbSizes } from './pcb-rules';
+import type { SplitAnswer } from './pcb-split';
 import type { BoardSetup } from './pcb-stack';
 
 // Placing parts on a schematic sheet (docs/mercator_pcb_PRD.md §5.5 C3, D5, D19). PLACE asks for one of the user's components; the
@@ -440,6 +441,8 @@ export type BoardsChange =
   | { readonly do: 'deleteImplementation'; readonly implementation: number }
   /** D42: parts get another footprint of their component in the shown board's implementation; `library` is one the component has not yet. */
   | { readonly do: 'footprint'; readonly parts: readonly number[]; readonly footprint: string; readonly library?: LibraryFootprint }
+  /** D18: a new implementation from a proposal of "Suggest a split", with the board connection symbols it needs. */
+  | ({ readonly do: 'split' } & SplitAnswer)
   /** The shown board takes the layout of `from`, a board of another implementation. */
   | ({ readonly do: 'takeLayout'; readonly from: number } & TakenLayout);
 

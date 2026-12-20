@@ -57,7 +57,7 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
     );
     return Object.assign(new ErcPart(), { part: part.id, designator: part.designator, hasFootprint: part.footprint !== '', gates });
   });
-  const circuit = circuitOf(read, design.nets);
+  const circuit = circuitOf(read, design);
   const markers = erc(schematic, netlist(schematic), parts).filter((marker) => marker.code !== 'multipleNames' || !namedPerSide(circuit, marker.items));
   const excluded = new Map(design.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
   const own = markers.map((marker): PcbMarker => {
