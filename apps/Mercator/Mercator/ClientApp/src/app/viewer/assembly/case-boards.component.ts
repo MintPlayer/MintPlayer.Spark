@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BoardStand, CaseSide, type EnclosureCase } from '@mintplayer/mercator-cad';
-import { settingOfBoard, settingOfOpening, withBoard, withOpening, type OpeningName } from '@mintplayer/mercator-enclosure';
+import { boardKey, settingOfBoard, settingOfOpening, withBoard, withOpening, type OpeningName } from '@mintplayer/mercator-enclosure';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -61,9 +61,12 @@ export class CaseBoardsComponent {
   protected readonly chosen = signal('');
 
   protected readonly rows = computed(() =>
-    this.boards().map((board) => {
+    this.boards().map((board, _at, boards) => {
       const set = settingOfBoard(this.enclosure().settings, board);
-      return { board, set, height: tenths(board.height, this.language.language()) };
+      // Copies of the same board are numbered in the order of the list.
+      const copies = boards.filter((other) => boardKey(other) === boardKey(board));
+      const label = copies.length > 1 ? `${board.label} (${copies.indexOf(board) + 1})` : board.label;
+      return { board, label, set, height: tenths(board.height, this.language.language()) };
     }),
   );
   protected readonly connectors = computed<readonly ConnectorRow[]>(() => {

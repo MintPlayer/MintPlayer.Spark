@@ -14,9 +14,16 @@ export function caseOf(settings: EnclosureCase): EnclosureCase {
 
 const sameName = (one: BoardName, other: BoardName): boolean => one.design === other.design && one.board === other.board;
 
+/** One of the copies of a board that the enclosure's drawing shows: `copy` is its insert's handle. */
+export interface BoardCopy extends BoardName {
+  readonly copy: string | null;
+}
+
+const sameCopy = (one: BoardCopy, other: BoardCopy): boolean => sameName(one, other) && (one.copy ?? '') === (other.copy ?? '');
+
 /** What is set of one board; the defaults for one that the case says nothing of. */
-export const settingOfBoard = (settings: EnclosureCase, name: BoardName): CaseBoard =>
-  settings.boards.find((board) => sameName(board, name)) ?? Object.assign(new CaseBoard(), { design: name.design, board: name.board });
+export const settingOfBoard = (settings: EnclosureCase, name: BoardCopy): CaseBoard =>
+  settings.boards.find((board) => sameCopy(board, name)) ?? Object.assign(new CaseBoard(), { design: name.design, board: name.board, copy: name.copy ?? '' });
 
 const isDefault = (value: CaseBoard | CaseOpening, names: readonly string[]): boolean => {
   const plain = (value instanceof CaseBoard ? new CaseBoard() : new CaseOpening()) as unknown as Record<string, unknown>;
@@ -24,10 +31,10 @@ const isDefault = (value: CaseBoard | CaseOpening, names: readonly string[]): bo
 };
 
 /** The case with something else set of a board. A board that is as it would be anyway is not kept. */
-export function withBoard(settings: EnclosureCase, name: BoardName, change: Partial<Pick<CaseBoard, 'height' | 'stand' | 'apart'>>): EnclosureCase {
+export function withBoard(settings: EnclosureCase, name: BoardCopy, change: Partial<Pick<CaseBoard, 'height' | 'stand' | 'apart'>>): EnclosureCase {
   const next = caseOf(settings);
   const board = Object.assign(new CaseBoard(), settingOfBoard(settings, name), change);
-  next.boards = [...next.boards.filter((other) => !sameName(other, name)), ...(isDefault(board, ['design', 'board']) ? [] : [board])];
+  next.boards = [...next.boards.filter((other) => !sameCopy(other, name)), ...(isDefault(board, ['design', 'board', 'copy']) ? [] : [board])];
   return next;
 }
 

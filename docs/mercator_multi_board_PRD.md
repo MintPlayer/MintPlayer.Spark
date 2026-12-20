@@ -765,7 +765,7 @@ after eight seconds one of them hears "busy" and the rest goes on.
      shows gives the place; the others stand on it, wherever their copies were drawn. The user can take a board out of its stack.
    - **The insert** gives x, y and the turn. A copy that was mirrored shows the board from below, so that board lies upside down: what the drawing shows from above is what the case holds. So there is
      no second place where "upside down" is kept; the switch in the window mirrors the copy.
-   - **The case** keeps the height above the floor, and on which of its four edges the board stands, if it does.
+   - **The case** keeps the height above the floor, and on which of its four edges the board stands, if it does: for each copy of a board by itself, as the drawing can show a board twice (D33).
 4. **3D of the whole is worked out in a worker of its own** (`assembly.worker.ts`): the records of the designs and the enclosures go in, boards in 3D, cases, openings, cables and checks come out. The
    drawing's own worker stays free, and the same worker serves a board's 3D window, an enclosure's, and a project's page. What is open in the editor comes from the editor's worker, with what isn't saved.
 5. **One stage for all three** (`Stage3dComponent`): canvas, views, full screen, PNG and `.glb`. The board's window, the enclosure's and the project's put their own switches under it.

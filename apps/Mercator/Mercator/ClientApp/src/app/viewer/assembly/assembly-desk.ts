@@ -131,7 +131,7 @@ export class AssemblyDesk {
         if (!(await goOn())) return null;
         const read = await design.board(board);
         const name = { design: design.id, board: board.id };
-        const { height, stand, apart } = settingOfBoard(settings ?? new EnclosureCase(), name);
+        const { height, stand, apart } = settingOfBoard(settings ?? new EnclosureCase(), { ...name, copy });
         stands.push({ design, read, implementation, copy, standing: { ...name, body: read.body, placed, height, stand, apart } });
         const look = design.lookOf(board.id);
         if (!ask.have.includes(look)) looks.set(look, read.facts);
@@ -276,10 +276,12 @@ function shownIn(enclosure: EnclosureIn3D, designs: readonly DesignIn3D[]): Show
       const implementation = implementationOf(design, board.id);
       // A board that has its edge from this drawing lies where that edge is, whatever the drawing shows of it.
       if (board.links.some((link) => link.sourceId === enclosure.id)) return [{ design, board, implementation, placed: [1, 0, 0, 1, 0, 0], copy: null }];
-      return shownReferences(enclosure.document, design.id, { id: board.id, first: board === boards[0] }).map(({ block, insert }) => {
-        const [a, b, c, d, e, f] = referencePlacement(block, insert);
-        return { design, board, implementation, placed: [a, b, c, d, e * enclosure.mm, f * enclosure.mm], copy: insert.handle.toString(16).toUpperCase() };
-      });
+      return shownReferences(enclosure.document, design.id, { id: board.id, first: board === boards[0] }).flatMap(({ block, inserts }) =>
+        inserts.map((insert): Shown => {
+          const [a, b, c, d, e, f] = referencePlacement(block, insert);
+          return { design, board, implementation, placed: [a, b, c, d, e * enclosure.mm, f * enclosure.mm], copy: insert.handle.toString(16).toUpperCase() };
+        }),
+      );
     });
     const here = new Set(shown.map(({ board }) => board.id));
     const plugged = design.design!.implementations.flatMap((implementation) =>

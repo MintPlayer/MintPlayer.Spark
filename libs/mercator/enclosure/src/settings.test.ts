@@ -6,11 +6,19 @@ import { caseOf, settingOfBoard, settingOfOpening, withBoard, withOpening } from
 
 // What the user sets of a case (docs/mercator_multi_board_PRD.md D20-D22), and a case that was bought (D47).
 
-const main = { design: 'drawings/a', board: 1 };
-const front = { design: 'drawings/a', board: 2 };
+const main = { design: 'drawings/a', board: 1, copy: null };
+const front = { design: 'drawings/a', board: 2, copy: null };
 const j1 = { ...main, connector: 'J1' };
 
 describe('the numbers of a case', () => {
+  // D33: four equal boards, each on its own side of the case.
+  it('say something of each copy of a board', () => {
+    const [left, right] = ['2A', '2B'].map((copy) => ({ ...main, copy }));
+    const both = withBoard(withBoard(new EnclosureCase(), left, { stand: BoardStand.OnLeftEdge }), right, { stand: BoardStand.OnRightEdge });
+    expect([left, right, main].map((name) => settingOfBoard(both, name).stand)).toEqual([BoardStand.OnLeftEdge, BoardStand.OnRightEdge, BoardStand.Flat]);
+    expect(withBoard(both, left, { stand: BoardStand.Flat }).boards.map(({ copy }) => copy)).toEqual(['2B']);
+  });
+
   it('say something of a board only while it differs from what it would be', () => {
     const before = new EnclosureCase();
     const raised = withBoard(withBoard(before, main, { height: 8 }), front, { stand: BoardStand.OnTopEdge });

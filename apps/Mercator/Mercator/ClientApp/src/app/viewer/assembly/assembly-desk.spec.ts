@@ -57,7 +57,7 @@ describe('an enclosure with a board in it', () => {
     expect(before.enclosure!.shape).toBeNull();
     expect(before.enclosure!.shapes.map(({ handle, width }) => [handle, Math.round(width)])).toEqual([[circle, 80]]);
 
-    const board = Object.assign(new CaseBoard(), { design: DESIGN, board: before.boards[0].board, height: 9 });
+    const board = Object.assign(new CaseBoard(), { design: DESIGN, board: before.boards[0].board, copy: before.boards[0].copy, height: 9 });
     await caseModify(host, 'case', Object.assign(new EnclosureCase(), { outline: CaseOutline.Outside, boards: [board] }));
     const [after] = (await assemble()).units;
     expect(after.enclosure!.shape).toBe(circle);
@@ -70,6 +70,21 @@ describe('an enclosure with a board in it', () => {
     expect(documentOf(host).header.enclosure).toBeNull();
     const [undone] = (await assemble()).units;
     expect(undone.box).toEqual(before.box);
+  });
+
+  it('holds a board twice when its drawing shows it twice, each with its own place and its own height', async () => {
+    const { assemble, host, link } = await boxed();
+    await link({ op: 'attach', source: { id: DESIGN, name: 'Design', modified: '2026-12-18T10:00:00.000Z' }, layers: [], preset: BOARD_PRESET, boards: [], records: toRecords(design(2, 10)) });
+    const [{ boards, enclosure: made }] = (await assemble()).units;
+    expect(new Set(boards.map(({ board }) => board)).size).toBe(1);
+    expect(new Set(boards.map(({ copy }) => copy)).size).toBe(2);
+    expect(new Set(boards.map(({ matrix }) => `${matrix[12]},${matrix[13]}`)).size).toBe(2);
+    expect(new Set(boards.map(({ look }) => look)).size).toBe(1);
+    expect(made!.problems.filter(({ kind }) => kind === 'touches-board')).toEqual([]);
+
+    const second = Object.assign(new CaseBoard(), { design: DESIGN, board: boards[1].board, copy: boards[1].copy, height: 12 });
+    await caseModify(host, 'case', Object.assign(new EnclosureCase(), { boards: [second] }));
+    expect((await assemble()).units[0].boards.map(({ height }) => height)).toEqual([2, 12]);
   });
 
   it('gives only the looks the page has not, and the copper of a net that is lit', async () => {

@@ -49,6 +49,8 @@ class CaseBoard {
   // The design's document id and PcbBoard.id.
   var design: string = ""
   var board: i32 = 0
+  // The handle of its insert, as the drawing can show the same board several times. Empty: its edge is drawn there, or it is there with the board it plugs into.
+  var copy: string = ""
   // Its lower side above the floor; 0 = as high as its leads need.
   var height: f64 = 0.0
   var stand: BoardStand = BoardStand.Flat

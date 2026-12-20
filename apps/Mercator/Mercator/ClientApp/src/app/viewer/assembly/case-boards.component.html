@@ -7,7 +7,7 @@
     <ul class="list">
       @for (row of rows(); track $index) {
         <li class="row" [attr.data-case-board]="row.board.board">
-          <span class="name">{{ row.board.label }}</span>
+          <span class="name">{{ row.label }}</span>
           <div class="fields">
             <label>
               {{ 'app.caseBoardHeight' | t }}
