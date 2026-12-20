@@ -104,6 +104,12 @@ describe('the undo of what made a table\'s entry, which another tab may use by n
     expect(keepingEntries(undo, command('Pad'), () => true)).toEqual([remove('40'), put(LAYERS, table(['10', '0'], ['11', 'Walls'], ['30', 'Pad']))]);
   });
 
+  it('leaves several in the order they stood in', () => {
+    const more = [put(LAYERS, table(['10', '0'], ['11', 'Walls'], ['30', 'Pad'], ['34', 'Hole'])), put('30', made('Pad')), put('34', made('Hole'))];
+    const [list] = keepingEntries([remove('34'), remove('30'), put(LAYERS, before)], more, () => true);
+    expect(list).toEqual(more[0]);
+  });
+
   it('takes everything away when nobody knows the entry, or when Mercator numbers it itself', () => {
     expect(keepingEntries(undo, command('Pad'), (handle) => handle !== '30')).toBe(undo);
     expect(keepingEntries(undo, command('*D3'), () => true)).toBe(undo);

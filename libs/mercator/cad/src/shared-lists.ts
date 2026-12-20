@@ -152,11 +152,12 @@ export function keepingEntries(operations: readonly Operation[], opposite: reado
   return operations.flatMap((operation): Operation[] => {
     if (operation.op === 'remove') return kept.has(operation.handle) ? [] : [operation];
     if (operation.op !== 'put') return [operation];
-    const own = entries.filter((handle) => tableOf(handle) === operation.handle);
-    if (own.length === 0) return [operation];
+    const own = new Set(entries.filter((handle) => tableOf(handle) === operation.handle));
+    if (own.size === 0) return [operation];
     const [before, after] = [had.get(operation.handle)!, entriesOf(operation.record)];
-    const { names } = entriesOf(before);
-    const back = own.filter((handle) => !after.handles.includes(handle));
+    // In the order they stood in.
+    const { handles, names } = entriesOf(before);
+    const back = handles.filter((handle) => own.has(handle) && !after.handles.includes(handle));
     const record = withEntries(operation.record, { handles: [...after.handles, ...back], names: new Map([...after.names, ...back.map((handle) => [handle, names.get(handle)!] as const)]) });
     const backNames = new Set(back.map((handle) => names.get(handle)));
     setPairs(record, 'madeNames', [...new Map([...pairsOf(before, 'madeNames').filter(([name]) => backNames.has(name)), ...pairsOf(operation.record, 'madeNames')])]);
