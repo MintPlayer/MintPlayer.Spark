@@ -5531,14 +5531,24 @@
       "nl": "Stap"
     },
     "editAsked": {
-      "en": "Asked the other tab to hand the drawing over.",
-      "fr": "L'autre onglet a été invité à céder le dessin.",
-      "nl": "Het andere tabblad is gevraagd de tekening af te staan."
+      "en": "The other tab has been asked.",
+      "fr": "La demande a été envoyée à l'autre onglet.",
+      "nl": "Het andere tabblad is het gevraagd."
     },
     "editElsewhere": {
       "en": "This drawing is open for editing in another tab or on another device.",
       "fr": "Ce dessin est ouvert en modification dans un autre onglet ou sur un autre appareil.",
       "nl": "Deze tekening is geopend om te bewerken in een ander tabblad of op een ander toestel."
+    },
+    "editElsewhereBoard": {
+      "en": "\"{0}\" is being edited in another tab or on another device.",
+      "fr": "« {0} » est en cours de modification dans un autre onglet ou sur un autre appareil.",
+      "nl": "\"{0}\" wordt bewerkt in een ander tabblad of op een ander toestel."
+    },
+    "editElsewhereSchematic": {
+      "en": "The schematic is being edited in another tab or on another device.",
+      "fr": "Le schéma est en cours de modification dans un autre onglet ou sur un autre appareil.",
+      "nl": "Het schema wordt bewerkt in een ander tabblad of op een ander toestel."
     },
     "editHere": {
       "en": "Edit here",
@@ -6954,6 +6964,16 @@
       "en": "Another tab or device asks to edit this drawing.",
       "fr": "Un autre onglet ou appareil demande à modifier ce dessin.",
       "nl": "Een ander tabblad of toestel vraagt om deze tekening te bewerken."
+    },
+    "handOverAskedBoard": {
+      "en": "Another tab or device asks to edit \"{0}\".",
+      "fr": "Un autre onglet ou appareil demande à modifier « {0} ».",
+      "nl": "Een ander tabblad of toestel vraagt om \"{0}\" te bewerken."
+    },
+    "handOverAskedSchematic": {
+      "en": "Another tab or device asks to edit the schematic.",
+      "fr": "Un autre onglet ou appareil demande à modifier le schéma.",
+      "nl": "Een ander tabblad of toestel vraagt om het schema te bewerken."
     },
     "homeMyDrawingsTitle": {
       "en": "Open the list of your drawings",
@@ -12519,6 +12539,21 @@
       "en": "Fill in today's date",
       "fr": "Remplir la date d'aujourd'hui",
       "nl": "De datum van vandaag invullen"
+    },
+    "partBusyBoard": {
+      "en": "Not done: this also changes \"{0}\", which is busy in another tab. Try again in a moment.",
+      "fr": "Non effectué : cela modifie aussi « {0} », qui est occupé dans un autre onglet. Réessayez dans un instant.",
+      "nl": "Niet uitgevoerd: dit wijzigt ook \"{0}\", en die is bezet in een ander tabblad. Probeer het zo meteen opnieuw."
+    },
+    "partBusySchematic": {
+      "en": "Not done: this also changes the schematic, which is busy in another tab. Try again in a moment.",
+      "fr": "Non effectué : cela modifie aussi le schéma, qui est occupé dans un autre onglet. Réessayez dans un instant.",
+      "nl": "Niet uitgevoerd: dit wijzigt ook het schema, en dat is bezet in een ander tabblad. Probeer het zo meteen opnieuw."
+    },
+    "partElsewhereTitle": {
+      "en": "Another tab or device is editing this",
+      "fr": "Un autre onglet ou appareil modifie ceci",
+      "nl": "Een ander tabblad of toestel bewerkt dit"
     },
     "pasteSpecialApply": {
       "en": "Paste",
@@ -25638,9 +25673,9 @@
       "nl": "De eigen eenheid van de tekening instellen ($INSUNITS van het bestand); de geometrie verandert niet"
     },
     "viewerEditHereTitle": {
-      "en": "Ask the other tab or device to hand the drawing over, so you can edit it here",
-      "fr": "Demander à l'autre onglet ou appareil de céder le dessin, pour le modifier ici",
-      "nl": "Het andere tabblad of toestel vragen de tekening af te staan, zodat u ze hier kunt bewerken"
+      "en": "Ask the other tab or device to hand it over, so you can edit here",
+      "fr": "Demander à l'autre onglet ou appareil de le céder, pour pouvoir modifier ici",
+      "nl": "Het andere tabblad of toestel vragen het af te staan, zodat u hier kunt bewerken"
     },
     "viewerExportTitle": {
       "en": "Save the drawing as a file",
@@ -25653,9 +25688,9 @@
       "nl": "De tekening kon niet geopend worden:"
     },
     "viewerHandOverTitle": {
-      "en": "Stop editing here and let the other tab or device edit the drawing",
-      "fr": "Cesser de modifier ici et laisser l'autre onglet ou appareil modifier le dessin",
-      "nl": "Hier stoppen met bewerken en het andere tabblad of toestel de tekening laten bewerken"
+      "en": "Stop editing this here and let the other tab or device do it",
+      "fr": "Cesser de modifier ceci ici et laisser l'autre onglet ou appareil le faire",
+      "nl": "Dit hier niet langer bewerken en het andere tabblad of toestel het laten doen"
     },
     "viewerImportTitle": {
       "en": "Add the contents of another file to this drawing",

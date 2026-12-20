@@ -258,6 +258,7 @@ import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
+import { boardOfPart, partOfBoard, partsOfDesign, SCHEMATIC, WHOLE } from './drawing-parts';
 import { downloadFile } from './images/image-export-delivery';
 import { ImageExportController } from './images/image-export.controller';
 import type { ImageExportResponse } from './images/image-export-types';
@@ -716,7 +717,14 @@ interface SketchFrame {
 const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
 
 /** The worker's requests that never leave an edit of this tab's to save: what the frames ask for, and the saves' own (D65). */
-const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'rasterStored']);
+const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
+
+/** What is said of the parts of a drawing that another tab edits. */
+const PART_TEXTS = {
+  editElsewhere: { whole: 'app.editElsewhere', schematic: 'app.editElsewhereSchematic', board: 'app.editElsewhereBoard' },
+  handOverAsked: { whole: 'app.handOverAsked', schematic: 'app.handOverAskedSchematic', board: 'app.handOverAskedBoard' },
+  partBusy: { whole: 'app.editElsewhere', schematic: 'app.partBusySchematic', board: 'app.partBusyBoard' },
+} as const;
 
 const noStats = (): FrameStats => ({ tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 });
 
@@ -990,6 +998,14 @@ export class DrawingViewerComponent implements PartsHost {
   });
   /** The boards of a PCB design, and the one the page is about (multi-board PRD D2). */
   readonly boards = new DesignBoards({ layouts: computed(() => this.layouts()), activeOwner: computed(() => this.activeOwner()), text: (key) => this.lang.t(key) });
+  /** Whether the schematic and the boards are parts that tabs edit apart (multi-board PRD §8.2). */
+  private readonly parted = signal(false);
+  protected readonly parts = computed(() => (this.parted() ? partsOfDesign(this.boards.all()) : [WHOLE]));
+  /** The part in view: its board, or the schematic. */
+  private readonly partInView = computed(() => this.partOf(this.layouts()[this.activeLayout()]));
+  /** The part another tab edits, for the bar over the drawing. */
+  protected readonly elsewhereText = computed(() => this.partText('editElsewhere', this.partInView()));
+  protected readonly handOverText = computed(() => this.partText('handOverAsked', this.editSession.handOverAsked() ?? WHOLE));
   protected readonly board3dCommand = PCB_BOARD3D;
   /** Model space's sketch, there before the drawing opens: its pane shows the drawing opening. */
   private readonly model = new SketchView('model', (sketch, elements) => this.paneShown(sketch, elements));
@@ -1569,6 +1585,25 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
   /** Whether the open drawing is a PCB design: its model space is the board, and its sheets are the schematic. */
   protected readonly isDesign = computed(() => this.styles.kind() === 'PcbDesign');
+  /** The part of the drawing a layout shows. */
+  private partOf(layout: LayoutTab | undefined): string {
+    if (!this.parted()) return WHOLE;
+    return layout === undefined || layout.board === null ? SCHEMATIC : partOfBoard(layout.board.id);
+  }
+
+  /** Whether another tab edits what a layout shows: its button has a lock. */
+  protected isElsewhere(layout: LayoutTab): boolean {
+    return this.editSession.elsewhere().has(this.partOf(layout));
+  }
+
+  /** What is said of a part: the whole drawing, the design's schematic, or one of its boards by its name. */
+  private partText(key: 'editElsewhere' | 'handOverAsked' | 'partBusy', part: string): string {
+    this.lang.language();
+    const board = this.boards.byId(boardOfPart(part));
+    if (board !== null) return this.lang.t(PART_TEXTS[key].board).replace('{0}', this.boards.nameOf(board));
+    return this.lang.t(part === SCHEMATIC ? PART_TEXTS[key].schematic : PART_TEXTS[key].whole);
+  }
+
   /** Model space's name: "Model", or "PCB layout" in a design, whose board it is (docs/mercator_command_ui_PRD.md D5). Only the name shown differs. */
   readonly modelName = computed(() => {
     this.lang.language();
@@ -1646,7 +1681,7 @@ export class DrawingViewerComponent implements PartsHost {
       selected: () => this.selection.handles,
       mayEdit: () => {
         if (this.editSession.editing) return true;
-        this.log(this.lang.t('app.editElsewhere'));
+        this.log(this.elsewhereText());
         return false;
       },
       say: (key, ...fills) => this.log(fillText(this.lang.t(key), ...fills)),
@@ -1843,7 +1878,7 @@ export class DrawingViewerComponent implements PartsHost {
       send: (request) => this.send(request),
       owner: () => this.activeOwner(),
       mayEdit: () => {
-        if (!this.editSession.editing) this.log(this.lang.t('app.editElsewhere'));
+        if (!this.editSession.editing) this.log(this.elsewhereText());
         return this.editSession.editing;
       },
       currentStyle: () => this.currentStyleChanges() ?? [],
@@ -1866,7 +1901,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly plannedPlace = signal('');
 
   private mayEditLayer(name: string): boolean {
-    if (!this.editSession.editing) this.log(this.lang.t('app.editElsewhere'));
+    if (!this.editSession.editing) this.log(this.elsewhereText());
     else if (layerAcceptsShapes(this.layers().find((layer) => layer.name === name))) return true;
     else this.log(this.clipText('pointLayerLocked', name));
     return false;
@@ -2249,7 +2284,8 @@ export class DrawingViewerComponent implements PartsHost {
     effect(() => {
       const lease = this.editSession.lease();
       const opened = this.layouts().length > 0;
-      const leased = lease === 'editing' && opened;
+      // One tab does it, with several at work on a design: the one that has the schematic.
+      const leased = this.editSession.leads() && opened;
       if (leased && !linksLeased) untracked(() => void this.linksLeased());
       // Without the lease nothing is updated, but the links are read once: they say which drawings belong together (command UI PRD D56).
       else if (opened && !leased && lease !== 'pending' && !linksRead) untracked(() => void this.links.refresh());
@@ -2310,6 +2346,15 @@ export class DrawingViewerComponent implements PartsHost {
     // A snapshot was restored (§5.44): every tab of the drawing opens it again. The live channel and the dialog both say so.
     effect(() => {
       if (this.editSession.restored() > 0) untracked(() => this.reopenDrawing());
+    });
+    // The parts that tabs edit apart, and the ones on screen here (multi-board PRD §8.2).
+    effect(() => {
+      const [parts, inView, open] = [this.parts(), this.partInView(), this.openSketches()];
+      const visible = this.layouts().filter(({ owner }) => open.has(owner)).map((layout) => this.partOf(layout));
+      untracked(() => {
+        this.editSession.partsAre(parts);
+        this.editSession.show(inView, visible);
+      });
     });
     // The lease changed (§5.36): a frame asks for the snaps a tab that edits selects from, or lets them go (§5.37).
     effect(() => {
@@ -2776,7 +2821,7 @@ export class DrawingViewerComponent implements PartsHost {
     if (!layout || drafts.length === 0) return;
     // A command still running when the lease went draws nothing (§5.36).
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.send({
@@ -2799,7 +2844,7 @@ export class DrawingViewerComponent implements PartsHost {
     const layout = this.sketch.layout;
     if (!layout) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     const current = this.currentStyleChanges();
@@ -2855,7 +2900,7 @@ export class DrawingViewerComponent implements PartsHost {
     const withoutShapes = adds || addsWithoutShapes(change) || sheetChangeWithoutShapes(change);
     if (!layout || (entities.length === 0 && !wholeDrawing && !withoutShapes)) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     // Styles PRD D21, D25: the linetypes and the library items the change needs go in the same command.
@@ -2878,7 +2923,7 @@ export class DrawingViewerComponent implements PartsHost {
     const entities = this.selection.entities();
     if (!layout || entities.length === 0) return 0;
     if (cut && !this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return 0;
     }
     // Select All takes what is drawn as vectors, not the whole drawing (D34).
@@ -2936,7 +2981,7 @@ export class DrawingViewerComponent implements PartsHost {
 
   /** Whether this tab can paste: it edits the drawing, and the clipboard holds something. The command line says why not. */
   private pasteReady(): boolean {
-    if (!this.editSession.editing) this.log(this.lang.t('app.editElsewhere'));
+    if (!this.editSession.editing) this.log(this.elsewhereText());
     else if (this.clipboard.available() === null) this.log(this.lang.t(keyOf('message', 'clipEmpty')));
     else return true;
     return false;
@@ -2988,7 +3033,7 @@ export class DrawingViewerComponent implements PartsHost {
     const entities = this.selection.entities();
     if (!layout || entities.length === 0) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     const step = pasteOffset(this.sketch.getView().pixel * devicePixelRatio);
@@ -3098,7 +3143,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** A marker excluded with a reason the design keeps, or taken back (C7): one undoable change; the list shows it at once. */
   excludeMarker({ marker, reason }: PcbExclusionAction): void {
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.modify('pcbExclude', [], { kind: 'pcb', op: { op: 'exclude', key: marker.key, reason, ofBoard: marker.board !== null }, ...(marker.board === null ? {} : { board: marker.board }) });
@@ -3108,7 +3153,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** A repair of the Checks window (docs/mercator_pcb_quality_PRD.md Q-D18), one undoable step; then the check runs again. */
   repairMarker({ marker, repair }: PcbRepairAction): void {
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     if (marker.board === null) return;
@@ -3131,7 +3176,7 @@ export class DrawingViewerComponent implements PartsHost {
     if (!layout) return;
     const viewState = change.kind === 'hide' || change.kind === 'isolate' || change.kind === 'unisolate';
     if (!viewState && !this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.send({ type: 'organise', owner: layout.owner, name, entities: [...entities], change, cells: this.heldCells() });
@@ -3883,7 +3928,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected pickImageZone(): void {
     const sketch = this.model;
     const elements = sketch.elements;
-    if (!this.editSession.editing || !this.imageSetup.loaded()) return this.log(this.lang.t('app.editElsewhere'));
+    if (!this.editSession.editing || !this.imageSetup.loaded()) return this.log(this.elsewhereText());
     if (sketch !== this.sketch) return this.log(this.lang.t('app.imageZoneOnModel'));
     if (!this.renderer || this.cancelWindow || elements === null) return;
     sketch.detachGestures?.();
@@ -4194,7 +4239,7 @@ export class DrawingViewerComponent implements PartsHost {
     if (!quiet) this.log(this.commandName(command));
     // An edit needs the lease (D4, §5.36): without it the drawing is open for editing elsewhere.
     if ((command.run !== undefined || command.group === 'edit') && !this.editSession.editing && !READING_COMMAND_IDS.has(command.id)) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     if (command.pcbSpace !== undefined && this.pcbDesign) this.showPcbSpace(command.pcbSpace);
@@ -5153,7 +5198,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected setLink(on: boolean): void {
     if (on === this.linkMode()) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.send({ type: 'linkMode', name: 'linkMode', linked: on });
@@ -5266,7 +5311,7 @@ export class DrawingViewerComponent implements PartsHost {
     const layout = this.sketch.layout;
     if (!layout || texts.length === 0) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.send({ type: 'draw', owner: layout.owner, name, drafts: [], texts, current: this.currentStyleChanges(), pointLabels: this.pointLabelNames() });
@@ -5391,7 +5436,7 @@ export class DrawingViewerComponent implements PartsHost {
     if (file === undefined) return;
     event.preventDefault();
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     if (!isDrawingFile(file.name, latin1(await headOf(file)))) {
@@ -5442,7 +5487,7 @@ export class DrawingViewerComponent implements PartsHost {
     const layout = this.model.layout;
     if (!layout || this.importRunning()) return;
     if (!this.editSession.editing) {
-      this.importMessage.set(this.lang.t('app.editElsewhere'));
+      this.importMessage.set(this.elsewhereText());
       return;
     }
     this.importRunning.set(true);
@@ -6149,7 +6194,7 @@ export class DrawingViewerComponent implements PartsHost {
   setBoardColors(mask: string, silk: string): void {
     if (!this.pcbDesign) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.modify('pcbBoardColors', [], { kind: 'pcb', op: { op: 'boardColors', mask, silk } });
@@ -6377,7 +6422,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** The chosen part follows the pointer: it answers the PLACE that waits for one, or starts PLACE. The keyboard goes to the drawing, where R turns it. */
   placePart(answer: PlaceAnswer): void {
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     // On the board a part goes on the board's grid.
@@ -6458,7 +6503,7 @@ export class DrawingViewerComponent implements PartsHost {
   setFrozen(frozen: boolean): void {
     if (!this.pcbDesign) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     this.modify(frozen ? 'pcbFreeze' : 'pcbUnfreeze', [], { kind: 'pcb', op: { op: 'freeze', frozen } });
@@ -6469,7 +6514,7 @@ export class DrawingViewerComponent implements PartsHost {
     const board = this.pcbBoard();
     if (!this.pcbDesign || board === null) return;
     if (!this.editSession.editing) {
-      this.log(this.lang.t('app.editElsewhere'));
+      this.log(this.elsewhereText());
       return;
     }
     const op = { op: 'units' as const, grid: change.grid ?? board.grid, gridUnit: change.gridUnit ?? board.gridUnit, displayUnit: change.displayUnit ?? board.displayUnit };
@@ -7042,6 +7087,7 @@ export class DrawingViewerComponent implements PartsHost {
         this.styles.opened(message.kind);
         // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
         this.pcbDesign = message.kind === 'PcbDesign';
+        this.parted.set(message.parted);
         if (this.pcbDesign) void this.pcbLibrary.opened();
         this.pcbEdits.update((n) => n + 1);
         // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
@@ -7073,11 +7119,13 @@ export class DrawingViewerComponent implements PartsHost {
         this.sized(this.model);
         // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
         if (this.editable()) {
-          this.editSession.start(this.key(), {
+          this.editSession.start(this.key(), { version: message.version, handles: message.handles, parts: this.parts(), inView: this.partInView() }, {
             takeSave: () => this.send({ type: 'save' }),
             saved: (version) => this.send({ type: 'saved', version, token: xsrfToken() }),
             saveFailed: () => this.send({ type: 'saveFailed' }),
             remote: (save) => this.send({ type: 'remote', save }),
+            parts: ({ held, lost, version, handles }) => this.send({ type: 'parts', held: [...held], lost: [...lost], version, handles }),
+            borrowed: ({ held, version, handles }) => this.send({ type: 'borrowed', held: [...held], version, handles }),
             rasterStored: (name, version, imageType) => this.send({ type: 'rasterStored', name, version, imageType }),
           });
           // The image zones and exports (#850 D4) are the server's, so a starter that lives only in this browser has none.
@@ -7430,12 +7478,32 @@ export class DrawingViewerComponent implements PartsHost {
         this.hiding.set(HiddenObjects.from(message.state).active);
         return;
       case 'said': {
+        // A command that another tab's part was needed for, and did not get (multi-board PRD §8.2 item 7).
+        if (message.message.startsWith('partBusy:')) {
+          for (const part of message.message.slice('partBusy:'.length).split(' ')) this.log(this.partText('partBusy', part));
+          return;
+        }
         // A message may carry numbers after colons, as the edited ones do (`xrefsNotShown:2`).
         this.logMessage(message.message);
         return;
       }
       case 'save':
-        void this.editSession.send(message.batch, message.unsaved, message.links);
+        void this.editSession.send(message.batch, message.unsaved, message.links, message, message.handles);
+        return;
+      case 'borrow':
+        void this.editSession.borrow(message.parts);
+        return;
+      case 'made':
+        this.editSession.made(message.parts);
+        return;
+      case 'commandDone':
+        this.editSession.commandDone();
+        return;
+      case 'behind':
+        this.editSession.behind();
+        return;
+      case 'conflict':
+        this.editSession.conflict();
         return;
       case 'rasters': {
         // A save's redraw (§5.36): a raster stored anew is fetched again, a removed one's cells draw instead. The layout

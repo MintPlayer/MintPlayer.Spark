@@ -61,7 +61,7 @@ function finalStates(operations: readonly Operation[]): Map<string, RecordObject
 const PART_TYPES: ReadonlySet<string> = new Set(['AttributeEntity', 'Seqend', 'Vertex3D']);
 
 /** The handles a record refers to, at any depth. */
-function referredKeys(value: RecordValue | undefined, into: string[] = []): string[] {
+export function referredKeys(value: RecordValue | undefined, into: string[] = []): string[] {
   if (value === null || value === undefined || typeof value !== 'object') return into;
   if (Array.isArray(value)) {
     for (const item of value) referredKeys(item, into);

@@ -1,6 +1,6 @@
-using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Threading.Channels;
 using MintPlayer.SourceGenerators.Attributes;
 
 namespace Mercator.Services;
@@ -9,24 +9,96 @@ namespace Mercator.Services;
 /// The live channel per drawing (D4, S3): every saved batch of operations goes to every open socket on that drawing, so
 /// another tab or device sees it at once. Until sharing (Stage 4) only the owner connects. In memory: Mercator runs as
 /// one instance.
+/// <para>
+/// The last saves are kept for <see cref="Kept"/>, for a tab whose connection dropped: it says which version it has, and gets what it missed
+/// (docs/mercator_multi_board_PRD.md §8.2 item 5). Without them it could not go on from another tab's save.
+/// </para>
 /// </summary>
 [Register(ServiceLifetime.Singleton)]
-public sealed class DrawingChannels
+public sealed partial class DrawingChannels
 {
+    [Inject] private readonly TimeProvider time;
+
+    /// <summary>How long a save is kept for a tab that comes back.</summary>
+    public static readonly TimeSpan Kept = TimeSpan.FromMinutes(2);
+
+    /// <summary>The most bytes of saves kept per drawing: a larger paste is not kept, and a tab that missed it opens the drawing again.</summary>
+    public const int MaxKeptBytes = 1 << 20;
+
+    /// <summary>A socket with the messages it still has to get, in the order they were published: a tab applies saves in their order.</summary>
     private sealed class Listener(WebSocket socket)
     {
-        public WebSocket Socket { get; } = socket;
-        public SemaphoreSlim SendLock { get; } = new(1, 1);
+        private readonly Channel<byte[]> waiting = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+
+        public void Send(byte[] message) => waiting.Writer.TryWrite(message);
+
+        public void Stop() => waiting.Writer.TryComplete();
+
+        /// <summary>Sends what is waiting until <see cref="Stop"/>, or until the socket is gone.</summary>
+        public async Task RunAsync()
+        {
+            try
+            {
+                await foreach (var message in waiting.Reader.ReadAllAsync())
+                {
+                    if (socket.State != WebSocketState.Open) return;
+                    await socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+                }
+            }
+            catch (Exception ex) when (ex is WebSocketException or ObjectDisposedException or InvalidOperationException)
+            {
+                // The client went away: the receive loop notices and unregisters it.
+            }
+        }
     }
 
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Listener>> drawings = new();
+    private sealed record Save(long Version, byte[] Message, DateTimeOffset At);
 
-    /// <summary>Keeps <paramref name="socket"/> registered on the drawing until the client closes it.</summary>
-    public async Task RunAsync(string key, WebSocket socket, CancellationToken ct)
+    private sealed class Open
+    {
+        public Dictionary<Guid, Listener> Listeners { get; } = [];
+        private readonly Queue<Save> saves = new();
+        private int bytes;
+
+        public bool IsIdle => Listeners.Count + saves.Count == 0;
+
+        public IEnumerable<byte[]> After(long version) => saves.Where(save => save.Version > version).Select(save => save.Message);
+
+        public void Keep(Save save)
+        {
+            saves.Enqueue(save);
+            bytes += save.Message.Length;
+            while (bytes > MaxKeptBytes) Drop();
+        }
+
+        public void Expire(DateTimeOffset before)
+        {
+            while (saves.TryPeek(out var oldest) && oldest.At <= before) Drop();
+        }
+
+        private void Drop() => bytes -= saves.Dequeue().Message.Length;
+    }
+
+    // One lock for all: what it guards only puts messages in queues.
+    private readonly Lock gate = new();
+    private readonly Dictionary<string, Open> drawings = new(StringComparer.Ordinal);
+    private DateTimeOffset nextSweep;
+
+    /// <summary>
+    /// Keeps <paramref name="socket"/> registered on the drawing until the client closes it. With <paramref name="since"/>, the content's version
+    /// the tab has, it first gets the saves after that.
+    /// </summary>
+    public async Task RunAsync(string key, WebSocket socket, CancellationToken ct, long? since = null)
     {
         var id = Guid.NewGuid();
-        var listeners = drawings.GetOrAdd(key, _ => new());
-        listeners[id] = new Listener(socket);
+        var listener = new Listener(socket);
+        lock (gate)
+        {
+            var open = OpenOf(key);
+            if (since is { } version) foreach (var missed in open.After(version)) listener.Send(missed);
+            open.Listeners[id] = listener;
+        }
+        var sending = listener.RunAsync();
         try
         {
             var buffer = new byte[1024];
@@ -47,13 +119,65 @@ public sealed class DrawingChannels
         }
         finally
         {
-            listeners.TryRemove(id, out _);
-            if (listeners.IsEmpty) drawings.TryRemove(new KeyValuePair<string, ConcurrentDictionary<Guid, Listener>>(key, listeners));
+            lock (gate)
+            {
+                if (drawings.TryGetValue(key, out var open))
+                {
+                    open.Listeners.Remove(id);
+                    if (open.IsIdle) drawings.Remove(key);
+                }
+            }
+            listener.Stop();
+            await sending;
+        }
+    }
+
+    /// <summary>The drawing's sockets and saves, with the expired saves of every drawing dropped once in a while.</summary>
+    private Open OpenOf(string key)
+    {
+        var now = time.GetUtcNow();
+        if (now >= nextSweep)
+        {
+            nextSweep = now + Kept;
+            foreach (var (other, one) in drawings.ToList())
+            {
+                one.Expire(now - Kept);
+                if (one.IsIdle) drawings.Remove(other);
+            }
+        }
+        if (!drawings.TryGetValue(key, out var open)) drawings[key] = open = new Open();
+        open.Expire(now - Kept);
+        return open;
+    }
+
+    /// <summary>A message to every socket on the drawing; nothing when nobody has it open.</summary>
+    private void Send(string key, Func<byte[]> message)
+    {
+        lock (gate) if (!drawings.TryGetValue(key, out var found) || found.Listeners.Count == 0) return;
+        var bytes = message();
+        lock (gate)
+        {
+            if (!drawings.TryGetValue(key, out var open)) return;
+            foreach (var listener in open.Listeners.Values) listener.Send(bytes);
+        }
+    }
+
+    /// <summary>A change of the content: kept for a tab that comes back, too.</summary>
+    private void SendVersion(string key, long version, byte[] message)
+    {
+        lock (gate)
+        {
+            var open = OpenOf(key);
+            open.Keep(new Save(version, message, time.GetUtcNow()));
+            foreach (var listener in open.Listeners.Values) listener.Send(message);
         }
     }
 
     /// <summary>The number of open sockets on a drawing.</summary>
-    public int Count(string key) => drawings.TryGetValue(key, out var listeners) ? listeners.Count : 0;
+    public int Count(string key)
+    {
+        lock (gate) return drawings.TryGetValue(key, out var open) ? open.Listeners.Count : 0;
+    }
 
     /// <summary>
     /// Sends a saved batch to every socket on the drawing. <paramref name="opsJson"/> is the validated operations array,
@@ -61,54 +185,37 @@ public sealed class DrawingChannels
     /// from them (§5.36).
     /// </summary>
     public void Publish(string key, long version, string? origin, string opsJson, string cellsJson = "[]", long? entityCount = null)
-    {
-        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
-        var message = Message(version, origin, opsJson, cellsJson, entityCount);
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
-    }
+        => SendVersion(key, version, Message(version, origin, opsJson, cellsJson, entityCount));
 
     /// <summary>
-    /// Tells every socket on the drawing about its editing lease (D4, §5.36): <c>request</c>, a tab named
-    /// <paramref name="origin"/> asks the holder to hand it over; <c>released</c>, the holder let it go.
+    /// Tells every socket on the drawing about the leases of its parts (D4, §5.36, docs/mercator_multi_board_PRD.md §8.2): <c>request</c>, a tab
+    /// named <paramref name="origin"/> asks the holders for <paramref name="parts"/>, with its <paramref name="purpose"/>; <c>released</c>, it
+    /// let them go, for <paramref name="recipient"/> when there is one; <c>taken</c>, it holds them now.
     /// </summary>
-    public void PublishLease(string key, string lease, string? origin)
-    {
-        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+    public void PublishLease(string key, string lease, string? origin, IReadOnlyCollection<string> parts, string? purpose = null, string? recipient = null)
+        => Send(key, () => Written(writer =>
         {
-            writer.WriteStartObject();
             writer.WriteString("type", "lease");
             writer.WriteString("lease", lease);
             writer.WriteString("origin", origin is { Length: <= 64 } ? origin : null);
-            writer.WriteEndObject();
-        }
-        var message = stream.ToArray();
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
-    }
+            writer.WriteStartArray("parts");
+            foreach (var part in parts) writer.WriteStringValue(part);
+            writer.WriteEndArray();
+            writer.WriteString("for", purpose);
+            writer.WriteString("recipient", recipient);
+        }));
 
     /// <summary>
     /// Tells every socket on the drawing that a snapshot was restored (D35, §5.44): the content is another generation at
     /// <paramref name="version"/>, so every tab opens the drawing again, the one that restored it too.
     /// </summary>
     public void PublishRestored(string key, long version)
-    {
-        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        => SendVersion(key, version, Written(writer =>
         {
-            writer.WriteStartObject();
             writer.WriteString("type", "restored");
             writer.WriteNumber("version", version);
             writer.WriteNull("origin");
-            writer.WriteEndObject();
-        }
-        var message = stream.ToArray();
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
-    }
+        }));
 
     /// <summary>
     /// Tells every socket on the drawing that a raster was stored (§5.45): <paramref name="raster"/> is now at
@@ -116,30 +223,18 @@ public sealed class DrawingChannels
     /// fetches it again, and a tab that had none takes it up. The tab that put it knows already and ignores the news.
     /// </summary>
     public void PublishRaster(string key, string raster, long version, string imageType)
-    {
-        if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        => Send(key, () => Written(writer =>
         {
-            writer.WriteStartObject();
             writer.WriteString("type", "raster");
             writer.WriteString("name", raster);
             writer.WriteNumber("version", version);
             writer.WriteString("imageType", imageType);
             writer.WriteNull("origin");
-            writer.WriteEndObject();
-        }
-        var message = stream.ToArray();
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
-    }
+        }));
 
     private static byte[] Message(long version, string? origin, string opsJson, string cellsJson, long? entityCount)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        => Written(writer =>
         {
-            writer.WriteStartObject();
             writer.WriteString("type", "ops");
             writer.WriteNumber("version", version);
             writer.WriteString("origin", origin is { Length: <= 64 } ? origin : null);
@@ -149,26 +244,17 @@ public sealed class DrawingChannels
             writer.WriteRawValue(cellsJson, skipInputValidation: true);
             if (entityCount is { } count) writer.WriteNumber("entityCount", count);
             else writer.WriteNull("entityCount");
+        });
+
+    private static byte[] Written(Action<Utf8JsonWriter> members)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            members(writer);
             writer.WriteEndObject();
         }
         return stream.ToArray();
-    }
-
-    private static async Task SendAsync(Listener listener, byte[] message)
-    {
-        await listener.SendLock.WaitAsync();
-        try
-        {
-            if (listener.Socket.State == WebSocketState.Open)
-                await listener.Socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-        }
-        catch (WebSocketException)
-        {
-            // The receive loop notices and unregisters it.
-        }
-        finally
-        {
-            listener.SendLock.Release();
-        }
     }
 }

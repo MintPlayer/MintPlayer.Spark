@@ -173,6 +173,24 @@ describe('the boards of several implementations', () => {
     expect(boardSync(design(), side, plan).padNets).toEqual([{ handle: 'A1', padNets: [['1', 3], ['2', 3]] }]);
   });
 
+  it('give a net that a board keeps another name once a new net has its name: a net goes by its name in another tab', () => {
+    // VCC's wires are called GND now, and the board that is left alone still has copper on the old GND.
+    const side: SyncSide = { parts: [part(1)], board: [onBoard('A1', 1, pads(5, 5))], nets: [net('GND', pin(1, '1'), pin(1, '2'))] };
+    const plan = planNets(design([[3, 'GND'], [5, 'VCC']]), [side], new Set([3]));
+    expect(plan.nets.map(({ id, name }) => [id, name])).toEqual([[3, 'GND (2)'], [5, 'GND']]);
+  });
+
+  it('take the nets by name from the tab that has the schematic, and change none of them', () => {
+    const nets = [net('SDA', pin(1, '1'), pin(2, '1')), net('NEW', pin(1, '2')), net('GND', pin(2, '2'))];
+    const side: SyncSide = { parts: [part(1), part(2)], board: [onBoard('A1', 1, pads(3, 9)), onBoard('A2', 2, pads(3, 5))], nets };
+    // 3 was SCL until the other tab gave it another name, and NEW has no id yet: that save is still on its way.
+    const made = design([[3, 'SDA'], [5, 'GND'], [9, 'SCL']]);
+    const plan = planNets(made, [side], new Set(), true);
+    expect([plan.ids, plan.netsChanged]).toEqual([[3, 0, 5], false]);
+    expect(plan.nets).toBe(made.nets);
+    expect(boardSync(made, side, plan).padNets).toEqual([{ handle: 'A1', padNets: [['1', 3], ['2', 0]] }]);
+  });
+
   it('give no id to a net that no board has a pad for', () => {
     const side: SyncSide = { parts: [part(1, ''), part(2)], board: [], nets: [net('LOOSE', pin(1, '1')), net('VCC', pin(2, '1'))] };
     const plan = planNets(design(), [side]);

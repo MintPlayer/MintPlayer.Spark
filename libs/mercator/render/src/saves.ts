@@ -1,4 +1,4 @@
-import { referenceKey, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { isSharedList, overtake, putsOn, referenceKey, removedBy, type HeaderOperation, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import { CellPlacement, ENTRY, type CellNode } from './cells';
 
 // Saving edits (docs/mercator_PRD.md §5.36, M4b): the session's operations go to the server as `PATCH …/content`
@@ -86,10 +86,24 @@ interface Flight {
   former: Map<string, Box[]>;
   /** The cells it names because they look different (`redrawn`), which a failure gives back. */
   looks: Map<string, Box[]>;
-  /** Whether it carries a header change (styles PRD D29, D37), which a failure gives back. */
-  head: boolean;
+  /** The header's members whose change it carries (styles PRD D29, D37), which a failure gives back. */
+  head: Set<string>;
   /** The cells it may leave too large (`loose`), whose boxes the worker measures before it goes. */
   loose: Set<string>;
+}
+
+/** A table or dictionary among these records, as the operation leaves it. */
+function noteList(lists: Map<string, RecordObject>, operation: Operation): void {
+  if (operation.op === 'remove') lists.delete(operation.handle);
+  else if (operation.op === 'put' && isSharedList(operation.record)) lists.set(operation.handle, operation.record);
+}
+
+/** A header operation without these members, or none when nothing is left of it. */
+function withoutMembers(operation: HeaderOperation, members: ReadonlySet<string>): Operation[] {
+  if (members.size === 0) return [operation];
+  const set = Object.fromEntries(Object.entries(operation.set).filter(([member]) => !members.has(member)));
+  const unset = operation.unset.filter((member) => !members.has(member));
+  return Object.keys(set).length + unset.length === 0 ? [] : [{ op: 'header', set, unset }];
 }
 
 const nodeOfName = (name: string): { owner: string; node: CellNode } | null => {
@@ -134,8 +148,6 @@ export class EditSaves {
   // The records that travel with an entity, by its handle.
   private readonly companions = new Map<string, Set<string>>();
   private readonly onServer = new Set<string>();
-  // The cells of the records other tabs saved, by handle (§5.37): where this tab finds them when a command changes one.
-  private readonly serverCells = new Map<string, string | null>();
   // The boxes a record had before a transform moved it, since its last save (M5b): the rasters there change too.
   private readonly former = new Map<string, Box[]>();
   // The cells that look different without a record of theirs changing, and where: their symbols' definition was replaced.
@@ -145,11 +157,21 @@ export class EditSaves {
   private entities = 0;
   private seed: number;
   private savedSeed: number;
-  // A command changed the header (the drawing's scale, its user coordinate systems: styles PRD D29, D37). The header is
+  // The members of the header a command changed (the drawing's scale, its user coordinate systems: styles PRD D29, D37). The header is
   // the head's, so the next save sends the head, as it does when the handle seed moved.
-  private headChanged = false;
+  private headChanged = new Set<string>();
+  // The tables and dictionaries, as this tab has them and as the server had them last: what another tab did to one is
+  // joined with what this one did (docs/mercator_multi_board_PRD.md §8.2 item 4).
+  private readonly lists = new Map<string, RecordObject>();
+  private readonly served = new Map<string, RecordObject>();
 
-  constructor(index: { version: number; cells: readonly CellNumbers[] }, seed: number) {
+  /** `head` are the drawing's head records as it was opened, of which the lists are kept. */
+  constructor(index: { version: number; cells: readonly CellNumbers[] }, seed: number, head: Iterable<readonly [string, RecordObject]> = []) {
+    for (const [handle, record] of head) {
+      if (!isSharedList(record)) continue;
+      this.lists.set(handle, record);
+      this.served.set(handle, record);
+    }
     this.version = index.version;
     this.seed = this.savedSeed = seed;
     for (const cell of index.cells) {
@@ -220,18 +242,18 @@ export class EditSaves {
 
   /** The cell a record is saved to, as far as the session knows: null for the head, undefined when it doesn't know. */
   cellOf(handle: string): string | null | undefined {
-    const place = this.places.get(handle);
-    return place === undefined ? this.serverCells.get(handle) : place.cell;
+    return this.places.get(handle)?.cell;
   }
 
   /** Operations the session applied (a command, an undo, a redo), and the header's handle seed after them. */
   note(operations: readonly Operation[], seed: number): void {
     for (const operation of operations) {
       if (operation.op === 'header') {
-        this.headChanged = true;
+        for (const member of [...Object.keys(operation.set), ...operation.unset]) this.headChanged.add(member);
         continue;
       }
       if (operation.op === 'put') this.joinOwner(operation.handle, operation.record);
+      noteList(this.lists, operation);
       this.pending.delete(operation.handle);
       this.pending.set(operation.handle, operation);
     }
@@ -251,9 +273,19 @@ export class EditSaves {
     this.placed(handle, { cell: owner.cell, entity: false, primitives: 0, box: null, with: owner.with ?? key });
   }
 
+  /** A table or a dictionary as this tab has it now. */
+  listOf(handle: string): RecordObject | undefined {
+    return this.lists.get(handle);
+  }
+
   /** Whether there are edits not saved, or on their way. */
   get unsaved(): boolean {
-    return this.pending.size > 0 || this.headChanged || this.flight !== null;
+    return this.waits || this.flight !== null;
+  }
+
+  /** Whether there are edits for a next save. */
+  get waits(): boolean {
+    return this.pending.size > 0 || this.headChanged.size > 0;
   }
 
   /** Whether a save is on its way. */
@@ -325,8 +357,8 @@ export class EditSaves {
    * one alone is larger than a save.
    */
   take(head: (seed: number) => unknown, max = MAX_OPS_PER_SAVE, maxBytes = MAX_BYTES_PER_SAVE): SaveBatch | null {
-    if (this.flight !== null || (this.pending.size === 0 && !this.headChanged)) return null;
-    const sendsHead = this.seed !== this.savedSeed || this.headChanged;
+    if (this.flight !== null || !this.waits) return null;
+    const sendsHead = this.seed !== this.savedSeed || this.headChanged.size > 0;
     const room = Math.max(1, sendsHead ? max - 1 : max);
     const taken = new Map<string, Operation>();
     const ops: SaveOp[] = [];
@@ -422,7 +454,7 @@ export class EditSaves {
     }
     for (const handle of taken.keys()) this.pending.delete(handle);
     // Only removals of records never saved, and no header change: nothing to send.
-    if (ops.length === 0 && !this.headChanged) return null;
+    if (ops.length === 0 && this.headChanged.size === 0) return null;
     // The cells that only look different. One the server doesn't have (yet, or any more) is saved with its records.
     const looks = new Map(this.looks);
     this.looks.clear();
@@ -437,7 +469,7 @@ export class EditSaves {
     }
     if (sendsHead) ops.push({ op: 'head', value: head(this.seed) });
     const headTaken = this.headChanged;
-    this.headChanged = false;
+    this.headChanged = new Set();
     this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former, looks, head: headTaken, loose };
     return { version: this.version, ops, cells: [...numbers.values()], entityCount: entities };
   }
@@ -453,6 +485,7 @@ export class EditSaves {
     this.version = version;
     for (const handle of flight.added) this.onServer.add(handle);
     for (const handle of flight.removed) this.onServer.delete(handle);
+    for (const operation of flight.operations.values()) noteList(this.served, operation);
     return { version, cells: [...flight.cells], boxes: flight.boxes };
   }
 
@@ -473,13 +506,52 @@ export class EditSaves {
       merged.set(handle, operation);
     }
     this.pending = merged;
-    if (flight.head) this.headChanged = true;
+    for (const member of flight.head) this.headChanged.add(member);
     for (const [handle, boxes] of flight.former) this.former.set(handle, [...boxes, ...(this.former.get(handle) ?? [])]);
     for (const [cell, boxes] of flight.looks) this.looks.set(cell, [...boxes, ...(this.looks.get(cell) ?? [])]);
   }
 
-  /** Another tab's save (§5.36): its version, its cells' numbers, and its cells in the trees. */
-  remote(save: RemoteSave): void {
+  /** Whether another tab may know a record: the server has it, or gets it with the save on its way. */
+  mayBeKnown(handle: string): boolean {
+    return this.onServer.has(handle) || (this.flight?.added.includes(handle) ?? false);
+  }
+
+  /**
+   * Whether another tab's operations and what waits here can't be put together, as one puts something on what the other takes away: one tab draws on
+   * a layer, and the other deletes it. The drawing would name a record that is not there.
+   */
+  breaks(operations: readonly Operation[]): boolean {
+    const waiting = new Map([...(this.flight?.operations ?? []), ...this.pending]);
+    const theirs = operations.filter((operation) => operation.op !== 'header' && !waiting.has(operation.handle));
+    return putsOn(waiting.values(), removedBy(theirs)) || putsOn(theirs, removedBy(waiting.values()));
+  }
+
+  /**
+   * Another tab's operations as this tab takes them (docs/mercator_multi_board_PRD.md §8.2 item 4), to be applied here: the lists hold what both
+   * did, and what waits here to be saved stays as it is. `renamed`: something new of this tab made way for the other's, so what was done before
+   * can't be undone. A save that is on its way is for an older drawing now and will be refused: what it took counts as waiting.
+   */
+  overtaken(operations: readonly Operation[]): { readonly operations: readonly Operation[]; readonly renamed: boolean } {
+    const waiting = new Map(this.flight?.operations);
+    for (const [handle, operation] of this.pending) {
+      waiting.delete(handle);
+      waiting.set(handle, operation);
+    }
+    const members = new Set([...this.headChanged, ...(this.flight?.head ?? [])]);
+    const theirs = operations.flatMap((operation): Operation[] => (operation.op === 'header' ? withoutMembers(operation, members) : [operation]));
+    const overtaken = overtake(theirs, waiting, (handle) => this.served.get(handle));
+    this.pending = new Map(overtaken.waiting);
+    this.flight?.operations.clear();
+    for (const operation of operations) noteList(this.served, operation);
+    for (const operation of overtaken.operations) noteList(this.lists, operation);
+    return overtaken;
+  }
+
+  /**
+   * Another tab's save (§5.36), after its records were applied here: its version, its cells' numbers, and its cells in the trees. Each record
+   * gets its place, which a command that changes it needs; `measure` says what an entity draws now, and its box.
+   */
+  remote(save: RemoteSave, measure: (handle: string) => { primitives: number; box: Box | null } | null = () => null): void {
     this.version = Math.max(this.version, save.version);
     // A state without a box leaves the cell's box as it was, as the server does.
     for (const cell of save.cells) this.noteCell({ ...cell, box: cell.box ?? this.numbers.get(cell.cell)?.box ?? null });
@@ -487,16 +559,28 @@ export class EditSaves {
       if (op.op === 'head') continue;
       if (op.op === 'upsert') {
         this.onServer.add(op.handle);
-        this.serverCells.set(op.handle, op.cell);
+        this.placeRemote(op.handle, op.cell, op.value, measure);
       } else {
         this.onServer.delete(op.handle);
-        this.serverCells.delete(op.handle);
       }
       if (op.cell === null) continue;
       const named = nodeOfName(op.cell);
       if (named !== null) this.placementOf(named.owner).add(named.node);
     }
     if (save.entityCount !== null) this.entities = save.entityCount;
+  }
+
+  private placeRemote(handle: string, cell: string | null, record: RecordObject, measure: (handle: string) => { primitives: number; box: Box | null } | null): void {
+    const owner = referenceKey(record['owner']);
+    if (cell !== null && typeof record['$k'] === 'number') {
+      const { primitives, box } = measure(handle) ?? { primitives: 0, box: null };
+      this.placed(handle, { cell, entity: true, primitives, box });
+    } else if (cell !== null && owner !== undefined) {
+      // It travels with its entity, as in `joinOwner`.
+      this.placed(handle, { cell, entity: false, primitives: 0, box: null, with: this.places.get(owner)?.with ?? owner });
+    } else {
+      this.placed(handle, { cell, entity: false, primitives: 0, box: null });
+    }
   }
 
   private noteCell(cell: CellNumbers): void {

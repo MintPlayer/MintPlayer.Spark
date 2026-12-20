@@ -245,8 +245,9 @@ internal sealed partial class DeleteRasterEndpoint : IDeleteEndpoint
 }
 
 /// <summary>
-/// <c>GET /api/mercator/drawings/{key}/live</c>: a WebSocket that receives every saved batch of operations on the
-/// drawing, and the editing lease's requests (D4, S3, §5.36). Spark's middleware refuses a cross-origin upgrade; the owner
+/// <c>GET /api/mercator/drawings/{key}/live?since=</c>: a WebSocket that receives every saved batch of operations on the
+/// drawing, and the editing lease's requests (D4, S3, §5.36). <c>since</c> is the content's version the tab has: it first gets the
+/// saves after it, as far as they are still known. Spark's middleware refuses a cross-origin upgrade; the owner
 /// check is the same as for a load.
 /// </summary>
 /// <remarks>
@@ -260,6 +261,7 @@ internal sealed partial class LiveDrawingEndpoint : IEndpoint
     public static string Path => "/{key}/live";
     public static IEnumerable<string> Methods => ["GET", "CONNECT"];
     [RouteParam] public string Key { get; set; } = "";
+    [QueryParam("since")] public string? Since { get; set; }
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly DrawingChannels channels;
 
@@ -269,7 +271,7 @@ internal sealed partial class LiveDrawingEndpoint : IEndpoint
         var (drawing, error) = await drawings.LoadOwnedAsync(Key, httpContext.RequestAborted);
         if (drawing is null) return error!;
         using var socket = await httpContext.WebSockets.AcceptWebSocketAsync();
-        await channels.RunAsync(Key, socket, httpContext.RequestAborted);
+        await channels.RunAsync(Key, socket, httpContext.RequestAborted, long.TryParse(Since, NumberStyles.None, CultureInfo.InvariantCulture, out var since) ? since : null);
         return TypedResults.Empty;
     }
 }

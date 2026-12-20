@@ -7,8 +7,8 @@ using Pw = Microsoft.Playwright.Assertions;
 namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
-/// One schematic on two boards (<c>docs/mercator_multi_board_PRD.md</c> M1 and M2): a board beside the first, a part sent to it from the list of waiting
-/// parts, the connection Mercator makes for the nets that cross, and all of it there again after a reload.
+/// One schematic on two boards (<c>docs/mercator_multi_board_PRD.md</c> M1 to M3): a board beside the first, a part sent to it from the list of waiting
+/// parts, the connection Mercator makes for the nets that cross, and all of it there again after a reload; and two tabs at work on it at once.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
 public class MercatorPcbBoardsTests : MercatorBrowserTest
@@ -90,5 +90,77 @@ public class MercatorPcbBoardsTests : MercatorBrowserTest
         await CommandAsync(page, "CONNECTIONS");
         await Pw.Expect(connection).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-plug-state='placed']")).ToHaveCountAsync(2);
+    }
+
+    private static ILocator BoardRow(IPage page, string name) => page.Locator($"[data-pcb-board-row='{name}']");
+
+    private static async Task RenameBoardAsync(IPage page, string from, string to)
+    {
+        await BoardRow(page, from).Locator("button.icon").First.ClickAsync();
+        await page.Locator("[data-pcb-board-form-name]").FillAsync(to);
+        await page.Locator("[data-pcb-board-form-apply]").ClickAsync();
+    }
+
+    [Fact]
+    public async Task Two_tabs_edit_one_design_at_once_each_its_own_board()
+    {
+        var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-two-tabs")).Page;
+        await ImportDesignAsync(page, "Chain.sch", MercatorPcbWorkflowTests.Schematic);
+        await LayoutTab(page, "PCB layout").ClickAsync();
+        await WaitForViewerAsync(page);
+        await page.Locator("[data-pcb-new-board]").ClickAsync();
+        await page.Locator("[data-pcb-board-form-name]").FillAsync("Display");
+        await page.Locator("[data-pcb-board-form-apply]").ClickAsync();
+        await Pw.Expect(LayoutTab(page, "Display")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await SavedAsync(page);
+        await LayoutTab(page, "Board 1").ClickAsync();
+        await WaitForViewerAsync(page);
+
+        // D40: the first tab has everything, and a board it does not look at goes to the second one without a question.
+        var second = await page.Context.NewPageAsync();
+        await second.SetViewportSizeAsync(page.ViewportSize!.Width, page.ViewportSize.Height);
+        await second.GotoAsync(page.Url);
+        await WaitForViewerAsync(second);
+        await LayoutTab(second, "Display").ClickAsync();
+        await WaitForViewerAsync(second);
+        await second.Locator("[data-viewer-edit-here]").ClickAsync();
+        await SavedAsync(second);
+        await Pw.Expect(page.Locator("[data-viewer-hand-over]")).ToHaveCountAsync(0);
+        var elsewhere = page.Locator("[data-viewer-part-elsewhere]");
+        await Pw.Expect(LayoutTab(page, "Display").Locator(elsewhere)).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(LayoutTab(page, "Board 1").Locator(elsewhere)).ToHaveCountAsync(0);
+
+        // Both draw at once: the first one an edge for its board, the second one another.
+        foreach (var tab in new[] { page, second })
+        {
+            var edge = tab.Locator("[data-layer='Edge.Cuts'] [data-layer-choose]");
+            await edge.ClickAsync();
+            await Pw.Expect(edge).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = Timeout });
+        }
+        await Task.WhenAll(RunAsync(page, "L", "0,0", "60,0", "60,40", "C"), RunAsync(second, "L", "0,0", "30,0", "30,20", "C"));
+        foreach (var tab in new[] { page, second })
+        {
+            await Pw.Expect(Todo(tab, "outline")).ToContainTextAsync("The outline is closed", new() { Timeout = Timeout });
+            await SavedAsync(tab);
+        }
+
+        // Each changes the board that the other one has: it is lent for that one change, and goes back.
+        await Task.WhenAll(RenameBoardAsync(page, "Display", "Front"), RenameBoardAsync(second, "Board 1", "Main"));
+        foreach (var tab in new[] { page, second })
+        {
+            await Pw.Expect(BoardRow(tab, "Front")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+            await Pw.Expect(BoardRow(tab, "Main")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+            await SavedAsync(tab);
+        }
+        await Pw.Expect(LayoutTab(page, "Front").Locator(elsewhere)).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(LayoutTab(second, "Main").Locator(second.Locator("[data-viewer-part-elsewhere]"))).ToHaveCountAsync(1, new() { Timeout = Timeout });
+
+        // What the other did is there, and the last one at it gets the whole design back.
+        await second.CloseAsync();
+        await Pw.Expect(LayoutTab(page, "Front").Locator(elsewhere)).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await LayoutTab(page, "Front").ClickAsync();
+        await WaitForViewerAsync(page);
+        await Pw.Expect(Todo(page, "outline")).ToContainTextAsync("The outline is closed", new() { Timeout = Timeout });
+        await SavedAsync(page);
     }
 }

@@ -619,6 +619,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'connection') {
     // Multi-board PRD D17: the boards' followers work out the rest of the change (D11, D37).
     const implementation = implementationOf(design, board);
+    // Both connectors come in this step, so one undo takes both away, also when another tab is editing one of the boards.
+    const { change: asked } = op;
+    if (asked.do === 'new') view.parts.needBoards(design.boards.filter(({ id }) => asked.boards.includes(id)));
     // The window shows the plan, which the design has only when its last change could make it: the change starts from what is shown.
     const planned = planOf(await designPlan(host, documentOf(view), design), board)?.wiring?.plan;
     if (implementation !== null && planned !== undefined) Object.assign(implementation, { connections: [...planned.connections], stacks: [...planned.stacks] });

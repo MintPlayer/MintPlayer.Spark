@@ -12,8 +12,8 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** M0, M1 and M2 are in master (#910). Before M3 comes the quality of the board itself (owner, 2026-12-19): `docs/mercator_pcb_quality_PRD.md`, in two pull
-  requests. Then M3, in a pull request of its own from a fresh branch (§7, §8); its design is in §8.2.
+- **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
+  M3 is built (its design is in §8.2, what two tabs taught is in §11). Next is M4, projects.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -272,14 +272,17 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **Its form also offers less than the whole block,** with the signals that are then cut. It starts with the first of those when the block is all there is on its board, because sending everything away is never meant (found by trying it).
   - **Parts that don't fit** where they stood go beside the board they are sent to, and a message says so.
 
-- **D40 — Several people at once: each part of the design has one writer** (the owner's condition on Q1; this way of doing it is Claude's). The parts are the schematic with its nets and
-  components, each implementation with its division, connections and stacks, and each board.
+- **D40 — Several people at once: each part of the design has one writer** (the owner's condition on Q1; this way of doing it is Claude's). The parts are the schematic, with its nets,
+  components and implementations (their division, connections and stacks), and each board. *An implementation was a part of its own until 2026-12-20:* nearly everything that changes one also
+  takes an id or reads the sheets, so its holder would have needed the schematic each time.
   - **Alone, nothing changes.** Whoever starts editing takes every part that is free. A change in the schematic then still reaches all boards as one undo step.
   - **With others,** a part that somebody holds is theirs. The schematic's change reaches their board within a second, worked out in *their* tab, as a step of its own there. The result is the
     same, because the sync only depends on the document.
-  - **The price:** for a board that somebody else holds, undoing the schematic's change is a new change that follows the same way, not the same undo step.
-  - **From a board to the rest:** some work on a board changes another part too. A track that joins two nets, and a part placed on the board first, change the schematic. A swapped pin and a shared
-    header that moves (D37) change the implementation. When somebody else holds that part, the change goes to their tab as a request, which does it when it can and otherwise makes a conflict (S11).
+  - **The price:** for a board that somebody else holds, undoing the schematic's change is a new change that follows the same way, not the same undo step. The footprints that went with the symbols
+    come back to where they stood, as long as the same tab still holds the board (*2026-12-20*; they were all to be placed again at first, for a slip that was undone at once).
+  - **From a board to the rest:** some work on a board changes the schematic's part too: a track that joins two nets, a part placed on the board first, a swapped pin, a shared header that moves
+    (D37). When somebody else holds that part, the tab **borrows** it for that one command and gives it back (§8.2). *Changed on 2026-12-20:* it was to send the command to the other tab. That
+    tab would then run it without the board it starts on, and every such command would have had to work in two halves.
   - **What has to change:** nets, components and rules become records of their own instead of one value in the head; the server accepts saves that touch different parts; new handles and ids
     come from a range per tab.
   - **How the records look** (S11): each net, component, implementation and board is a record in the head's chunks under a key of its own in a reserved range (`1F` and twelve more hex digits), so far above
@@ -390,7 +393,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **After the move,** each board's check says what is in the way. Showing it while dragging would run the check of every board for each step of the pointer. Ctrl+Z puts the header back on every board.
   - **A board that is moved as a whole,** with its edge, is shifted in the stack; the header stays where it is for the others.
   - **A frozen board doesn't move along.** There, and only there, the conflict is "the header is 2.54 mm off", and it ends when the board is unfrozen or the move is taken back.
-  - On a board that somebody else holds, their tab makes the move (D40). The person there sees it happen, with a message.
+  - On a board that somebody else holds, their tab makes the move (D40): until then that board counts as a frozen one here. The person there sees it happen, with a message.
 
 - **D45 (owner, 2026-12-19) — A net is easy to follow, also through the board connections.** "It should be easy for the user to see which points a specific connection is connected to. [...] hovering a
   connection lights up all pins in the same net." The details are Claude's:
@@ -566,11 +569,12 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - **S10 — A good split** (D19). The 30-part sample design, and made-up ones of 100 and 300 parts. **Pass:** under 1 s for 300 parts; every board within its area; no more connector
   pins than the best of 1,000 random tries; on the sample, no more than a split made by hand.
 - **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored; it stays as an automated test. Two tabs each make 200 changes at once, in their own part.
-  - **Pass:** no save is refused, nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
+  - **Answer (2026-12-20): yes** (`worker/two-tabs.spec.ts`, §11). A save may be refused because the other tab saved first; it is made anew and goes through.
+  - **Pass:** nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
     schematic. Ctrl+Z in one tab leaves the other's work alone. A track that joins two nets reaches the schematic in the other tab.
 - **S12 — The takeover** (F27). Tab 1 adds a net, tab 2 takes over and draws a track. **Pass after the fix:** the net is still there.
   - **Done (2026-12-19).** Read in the code and not run before the fix: nothing but a header operation changes the head a tab sends, and a remote save never made one. Now it does (`worker/remote-save.ts`),
-    and a tab forgets its undo steps when another tab changed the same record: an undo would have put the old one back. Tests: `remote-save.spec.ts`, `header-edit.test.ts`.
+    and a tab forgets its undo steps when another tab changed the same record: an undo would have put the old one back (since M3 only that step and the ones under it: the steps after it can still be undone). Tests: `remote-save.spec.ts`, `header-edit.test.ts`.
 - **S13 — A shared header moves and grows** (D11, D37). **Pass:** it stands at the same place on every board that isn't frozen; what is in the way is in that board's check; no other board ever loses
   a track; growing from 2×5 to 2×6 leaves the ten tracks it had connected.
 - **S14 — A stack in every order** (D41). Three boards with eight pins between them. **Pass:** for all six orders the table of used, passed and absent equals one made by hand. A pad that only
@@ -629,7 +633,12 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] a net lit up everywhere, with its label, and where a pin of the symbol or the connector goes (D17, D45, D46): `worker/pcb-probe.ts`, `viewer/pcb/connections.ts`;
   - [x] the texts;
   - [x] specs, E2E, the check by hand.
-- [ ] M3: working at the same time.
+- [x] M3: working at the same time (§8.2).
+  - [x] the server: a lease per part, a range of handles per tab, the saves in their order, what a connection missed: `DrawingLeases.cs`, `DrawingChannels.cs`, `DrawingService.cs`;
+  - [x] the worker: the parts of a command, borrowing, joining what another tab saved, the boards that follow it: `worker/edit-parts.ts`, `worker/work-together.ts`, `worker/pcb-follow.ts`,
+    `cad/src/shared-lists.ts`, `render/src/saves.ts`;
+  - [x] the page: `part-leases.ts`, `drawing-edit-session.ts`, the lock on a board's tab;
+  - [x] S11 and the specs, the check by hand.
 - [ ] M4: projects.
 - [ ] M5: the enclosure and the project in 3D.
 - [ ] M6: suggest a split.
@@ -644,26 +653,52 @@ Known and not done yet. A line goes when it is.
   without a word, and "Pin R1-2 () is not connected" shows empty brackets; both were so before.
 - **Only on a developer's machine:** the Angular development server stops serving the import's worker after it rebuilt, so an import, or a new enclosure, then says "The import stopped". A fresh start serves it.
 
-### 8.2 M3: how it will be built (Claude's, 2026-12-19, before building)
+### 8.2 M3: how it is built (Claude's; revised 2026-12-20 after reading the code it starts from)
 
-Read for it: `drawing-edit-session.ts`, `worker/remote-save.ts`, the render library's `saves.ts`, `takeSave` and `applyRemote` in `view.worker.ts`, `DrawingLeases.cs`,
-`DrawingChannels.cs`, `DrawingService.ApplyAsync` and `TakeLeaseAsync`.
+**The idea in two lines.** A board that another tab holds is treated as a *frozen* board (D4), which the sync, the checks and the connectors already know. And a command that needs a part another
+tab holds *borrows* it for a moment.
 
-1. **Parts.** A name that means nothing to the server: '' for the whole drawing (every drawing that is no design), and in a design `s` (the sheets, nets, components,
-   header and tables), `i<id>` (an implementation: its division, connections and stacks) and `b<id>` (a board). The lease is per drawing and part. A snapshot, an import
-   and a change of the coordinate system ask whether anyone else holds any part. A tab takes every part that is free, and takes back one that is let go.
-2. **A save names the parts it changed,** which the client works out from the operations. The server refuses it when another tab holds one of them.
-3. **A save made on an older version** waits until the live channel has brought the tab to that version, and is then made anew on it. The server merges nothing.
-   Only when the channel does not bring it in time is it a conflict, as today.
-4. **Handles and ids come from regions.** The server gives each tab of a drawing a number; the tab that is alone has 0 and goes on from the seed. Region n starts at
-   n × 2²⁴ for handles and n × 2¹⁶ for the design's ids. The header's highest number is merged with the larger one, never with the last one written.
-5. **The sync in two tabs.** The tab that changes the schematic brings along only the boards it holds. The tab that holds another board follows by a command of its
-   own, "Follow the schematic", once the change has reached it.
-6. **A command over several parts** (send to a board, take a layout) needs each of them; a line says which tab has one.
-7. **Requests.** A change on a board that belongs in the schematic (a track that joins two nets, a part placed on the board first, a pin swap, a shared connector that
-   moves) goes to the tab that holds it, over the live channel, and runs there as its own command. The answer is "done" or why not.
-8. **The page.** Being able to edit is about the part in view. A mark on a tab says that another tab has that board, and "Edit here" asks for that part only.
-9. **Tests.** S11 as a spec with two open designs over a server in memory; the leases' own tests; and two pages of one account in the browser.
+1. **Parts.** A name that means nothing to the server: '' for the whole drawing (every drawing that is no design), and in a design `s` (the sheets, nets, components, implementations, and what
+   the header keeps of the design) and `b<id>` (a board: its record, and the shapes in its space). '' and any other part exclude each other. Taking and restoring a snapshot ask whether
+   anyone else holds any part.
+2. **The lease** is per drawing and part, in memory as before. One call takes and renews: the tab names the parts it wants, and the answer says which it holds, which another tab holds, the
+   content's version, and its range of handles. A tab wants every part that is free, so alone it has all of them and nothing changes for it.
+3. **A save names the parts it changed,** which the worker works out from the operations. The server refuses it when another tab holds one.
+   **The save itself takes the lease of a board it makes, and ends that of a board it deletes** (`DrawingLeases.ClaimForSave`, `Saved`). The save says which boards it deletes (`gone`), the answer
+   which parts the tab gained (`gained`), and the other tabs hear it right after the save. So there is no moment in between in which another tab can take such a board. The server forgets what was
+   deleted when a snapshot is restored or a file is uploaded, because the board may be back then. In the page, the worker says which boards it made (`made`): the tab holds them from then on.
+4. **What has no holder is the rest of the head:** the tables (layers, styles, blocks), the dictionaries, and the header's other members. Two tabs may both add a layer. When another tab's save
+   arrives, a table's list is merged with this tab's waiting changes: theirs, with what this tab added and without what it removed. A header member that waits here stays this tab's.
+5. **A save made on an older version** is taken back, waits until the live channel has brought that version, and is made anew on it. The server merges nothing. When the channel does not bring it
+   in ten seconds it is a conflict, as today. The channel now sends each tab its messages in the order of the saves, and a tab that connects again says which version it has and gets the saves after
+   it: the server keeps those of the last two minutes, at most 1 MiB per drawing.
+6. **Handles.** The first tab goes on from the seed, without an end. A tab that comes beside it gets a range 2²² further on, and the first hears where its own ends. The seed in the header is the
+   highest handle any tab used, so a drawing opened later starts above all of them. Ids need no range: only the holder of `s` gives them out.
+7. **Borrowing.** The worker knows which parts the tab holds. A command that would change another one is not done: the worker puts the design back as it was and says which part it needs. The page asks
+   the holder, which saves, lets it go and says for whom; the page then runs the command again, on the drawing as it is by then, saves, and gives the part back. The holder takes it
+   back at once. After eight seconds the one that asked hears that the part is busy. Undo and redo are commands like any other here.
+   - **Two commands that each need what the other tab has** would wait for each other. The tab whose name (a random one) comes first goes first; the other gives it all that it needs and asks again
+     afterwards. But a tab that has lent something waits until that command is done before it asks for anything, and gives it whatever else it needs. Without that rule a tab that does one command
+     after the other never lets the other one finish.
+   - **A loan is a loan:** the release says so, and the part always goes back, also when it comes too late for the command.
+   - **Undo beside another tab.** A step that would put something on what another tab deleted since (an erased footprint back on a board that is gone) is forgotten, with the steps before it. And an undo
+     in a design leaves the footprints, layers and styles it made when the server has them: the other tab may have placed that footprint a moment ago. They stay in the drawing unused, as they do after
+     erasing the symbols.
+   - **A new connection borrows both its boards** (`EditParts.needBoards`), so its two connectors are one step. *Known limit:* a connection that Mercator makes by itself, because a net now crosses to a board
+     that another tab has, gets its connector there from that tab. That changes the record the step changed too, and the step can't be undone any more.
+   - While a command waits, the tab still saves, gives parts away and takes in what others save. Only edits wait, and bringing a board in step is an edit.
+8. **Following.** The tab with the schematic brings along the boards it holds, in the same command, as today. After another tab's save, or when a tab gets a part, the worker makes the plan again and
+   does what it may: on its own boards the footprints, pads, copper and connectors; with `s` the nets that no board holds any more. Nothing to do is the usual answer, and that ends it: the plan of a
+   board that is in step is empty. It is not an undo step, because undoing it would only put the board out of step. When a part it needs
+   is busy, it tries again three seconds later.
+9. **The page.** Whether it may edit is about the part in view. "Edit here" asks for that part. The tab that holds it hands it over by itself, once its changes are saved, when the part is not on
+   screen there, or no longer; sketches side by side are all on screen, and nothing is in a browser tab that is behind another one. Otherwise it asks its user, as today. A mark on a board's tab says that
+   another tab has it.
+10. **Tests.** S11: two designs open over a server in memory (`worker/two-tabs-test-kit.ts`: the real session, leases and worker logic), forty random changes each; the merge, the range, the leases and
+    the save on the server; two pages of one account in the browser.
+
+**Not done:** merging two people's changes within one board (D40, "not chosen"). **Known limit:** three tabs whose commands need each other's parts at the same moment can wait in a ring;
+after eight seconds one of them hears "busy" and the rest goes on.
 
 ## 9. Out of scope
 
@@ -688,6 +723,35 @@ Read for it: `drawing-edit-session.ts`, `worker/remote-save.ts`, the render libr
 
 ## 11. Log
 
+- **2026-12-20, a record that others still refer to.** With boards that come and go, about 1 simulated run in 60 ended in "Record X is referred to, but missing". Two causes, both an undo beside another tab:
+  - it put a footprint back on a board that the other tab had deleted since (seeds 401 and 446). `EditHistory.forgetOver` only looked at the records the other tab changed itself, and now also at what
+    a step's records refer to;
+  - it took away a footprint definition that the other tab had just placed (seed 281). This one was stored, so the drawing might not have opened again. The undo now keeps what another tab may know
+    (`keepingEntries`, `EditSaves.mayBeKnown`).
+  A spec for the second one found a third: a new connection could not be undone at all while the other tab had one of its boards (§8.2 item 7).
+  As a net under both: when another tab's save and what waits here can't go together, the tab says "conflict" and takes in neither (`EditSaves.breaks`), instead of a drawing with a hole in it.
+- **2026-12-20, the lease of a board that comes or goes.** A tab let go of a deleted board at once, the other tab took it, and the save that deletes the board was refused for good, because it names that part. A
+  spec showed it; no probe had ever deleted a board. The first answer, in the page alone (keep the part until that is saved), moved the gap instead of closing it: CI's forty-changes test ended in a conflict,
+  and with boards made and deleted 8 of 24 simulated runs never came to rest. Between "the tab decides" and "the server knows" there is always a moment for the other tab. The save itself now takes and ends
+  the lease, on the server (§8.2 item 3). Found beside it: a part of a deleted board stayed in the lists of what is lent and what another tab has, so a tab could wait for a loan that never came back,
+  or ask the server every second; and a tab that was asked for a part before it had the answer to its own lease call did not react, so the other one waited eight seconds.
+- **2026-12-20, M3 tried in the running app, with two real tabs** (1440 × 900 and 390 px; English, Dutch and French). It passed: a board handed over with and without a question; both tabs drawing and saving at
+  once; each renaming the other's board at the same moment; everything erased on the schematic and taken back, after which the other tab's board had its footprints and tracks where they were; a tab without a
+  connection, which says "Not saved, trying again" and has both tabs' work once it is back; an ordinary drawing, which still goes from tab to tab as a whole. A tab in the background is slow at all of this (seconds
+  instead of 0.15 s), because the browser slows its timers down. The E2E test is `MercatorPcbBoardsTests.Two_tabs_edit_one_design_at_once_each_its_own_board`.
+- **2026-12-20, M3 tried with two tabs in one process** (S11's kit, as a probe: 80 random changes in each tab, about 200 runs with two tabs and 50 with three). In every run that ended, the tabs and the server
+  had the same drawing. The last 88 runs, with every fix below in, all ended so. What it found, all fixed:
+  - a tab that changed a shape another tab had made could not save any more: it didn't know which cell that shape is saved in;
+  - a board went to the other tab just before this one had heard that its own worker was still bringing it in step, which then read as a conflict;
+  - a part that was lent on by the tab that had borrowed it belonged to nobody in the end, and both tabs waited for it;
+  - two tabs that work without a pause took from each other what they needed half of (§8.2 item 7);
+  - a board that could not follow, or became due again while it waited for a part, stayed out of step until the next save; and one that had to follow with the same change as the time before did not
+    follow at all, so a connector moved, put back and moved again stayed behind;
+  - another tab that touched a record of one old step took away every undo step, the newest too. Only the touched step and the ones under it go now;
+  - what runs beside a waiting command could start an edit, which then waited for itself;
+  - two pages that closed at the same moment: one let go, and the other took what came free in its last milliseconds. Nobody could edit for two minutes after that. A page that closes takes nothing now;
+  - a save with a footprint, something that goes, and then the footprint's text stopped the other tab ("Record 151 is referred to, but missing"), one time in forty runs: what goes is taken away first
+    now, and the rest is loaded together. That fault was older than M3.
 - **2026-12-19, tests for what none ran yet of M1 and M2** (a net that only a name joins, the names at a symbol, a whole board moved in its stack, FLIP on a connector, a supply with too few pins, an
   implementation taken away). One of them found a fault: a layout taken over brought its copper areas and not the vias that lead to them, so a board with a ground plane lost its ground vias. Fixed (D43), and
   tried in the running app.

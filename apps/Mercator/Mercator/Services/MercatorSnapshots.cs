@@ -33,6 +33,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
     [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly DrawingChannels channels;
+    [Inject] private readonly DrawingLeases leases;
 
     internal static string FrozenId(string key, string generation) => $"DrawingContents/{key}/{generation}";
 
@@ -140,6 +141,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         drawings.Touch(drawing, entities: true);
         await session.SaveChangesAsync(cancellationToken);
         if (old != generation) await drawings.DeleteGenerationAsync(documentKey, old, cancellationToken);
+        leases.Replaced(documentKey);
         channels.PublishRestored(documentKey, version);
     }
 

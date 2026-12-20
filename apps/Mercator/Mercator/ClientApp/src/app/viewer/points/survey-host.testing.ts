@@ -22,6 +22,7 @@ import { hexOf, type StylesHost } from '../styles/styles-host';
 import { initStyles, notePrepared } from '../styles/styles-notes';
 import type { ViewResponse } from '../view.protocol';
 import type { Opened } from '../view.worker';
+import { EditParts } from '../worker/edit-parts';
 import { designInRecords, designState, noteDesign } from '../worker/pcb-design-records';
 import { DrawingPoints } from './drawing-points';
 
@@ -33,6 +34,8 @@ export interface SurveyHost extends StylesHost {
   /** The commands that were applied, one entry per undo. */
   readonly applied: Command[];
   readonly posted: ViewResponse[];
+  /** Operations that are no edit of this tab's: another one saved them. */
+  take(operations: readonly Operation[]): void;
 }
 
 type CellRecords = [string, RecordObject][];
@@ -136,13 +139,14 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
     head,
     contentHead: { schema: head.schema, document: head.document },
     design: designState(head, new Set(head.records.keys())),
+    parts: new EditParts(),
     // No font is read in a spec: a text is as wide as the estimate says.
     fonts: {},
     // The undo history, as the worker keeps it: `recorded` writes to it, and a step joined of several commands (`oneStep`) is one entry.
     history: new EditHistory(),
     builder: new CellSceneBuilder(head, [...cells].flatMap(([cell, records]) => (isLayout(cell) ? [] : records))),
     styles,
-    saves: new EditSaves({ version: 1, cells: numbers }, seed),
+    saves: new EditSaves({ version: 1, cells: numbers }, seed, head.records),
     seed: new HandleSeed(seed),
     layersHandle,
     layerRecords: pick((handle, record) => handle === layersHandle || record.$t === 'Layer'),
@@ -177,25 +181,31 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
       if (handle === root) view.groupRecords.set(handle, record);
     }
   };
+  const take = (operations: readonly Operation[]): void => {
+    view.builder.apply(operations);
+    note(operations);
+    view.points.index.note(operations.filter((operation) => operation.op !== 'header'));
+  };
   return {
     view,
     applied,
     posted,
     recorded: (given) => {
       const command = designInRecords(view, given);
+      view.parts.record(view, command);
       applied.push(command);
-      view.history.record(command);
       return command;
     },
     associated: async (_, command) => command,
     prepare: (command) => {
+      view.parts.ahead.push(command);
       view.builder.apply(command.operations);
       note(command.operations);
     },
+    take,
     applyEdit: async (operations) => {
-      view.builder.apply(operations);
-      note(operations);
-      view.points.index.note(operations.filter((operation) => operation.op !== 'header'));
+      take(operations);
+      view.saves.note(operations, view.seed.value);
     },
     readShapes: async (entities, track) =>
       entities.flatMap(({ handle, cell }) => {

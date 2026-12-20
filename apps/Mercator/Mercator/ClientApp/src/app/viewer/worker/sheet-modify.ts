@@ -1,4 +1,15 @@
-import { isDesignPiece, referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import {
+  isDesignPiece,
+  referenceKey,
+  type BlockRecord,
+  type CadDocument,
+  type ClipboardPicture,
+  type Command,
+  type Entity,
+  type HandleSeed,
+  type Operation,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
 import {
   addViewPlan,
   changeImagePlan,
@@ -13,6 +24,7 @@ import {
   moveSheetPlan,
   newSchematicSheetPlan,
   newSheetPlan,
+  numberFrom,
   pageSetupPlan,
   placeImagePlan,
   placePicturesPlan,
@@ -69,21 +81,21 @@ function sheetOfOwner(document: CadDocument, owner: string): string | null {
  */
 export function placeOperations(host: StylesHost, operations: readonly Operation[], seed: number, document?: CadDocument): void {
   const { view } = host;
-  const made = document === undefined || host.measure === undefined ? null : newEntitiesOf(document, operations, seed);
+  const isFresh = freshSince(host, seed);
+  const made = document === undefined || host.measure === undefined ? null : newEntitiesOf(document, operations, isFresh);
   let own = '';
   for (const operation of operations) {
     // A record removed needs a place too, or the save refuses: one of the cells was looked up first (`placeLoadedRecords`), so one
     // still unknown is the head's (a sheet's layout and its block, when the sheet goes).
-    if (operation.op === 'remove' && Number.parseInt(operation.handle, 16) < seed && view.saves.cellOf(operation.handle) === undefined) view.saves.loaded(operation.handle, HEAD_PLACE);
+    if (operation.op === 'remove' && !isFresh(operation.handle) && view.saves.cellOf(operation.handle) === undefined) view.saves.loaded(operation.handle, HEAD_PLACE);
     if (operation.op !== 'put') continue;
     const { handle, record } = operation;
     // A PCB design's nets, parts and boards have keys of their own, and no handle (`StylesHost.recorded` places them).
     if (isDesignPiece(handle)) continue;
     // Placed already (by what the plan was joined with, the fields of the inserts): it stays where it is.
     if (view.saves.cellOf(handle) !== undefined) continue;
-    const fresh = Number.parseInt(handle, 16) >= seed;
     const entity = typeof record['$k'] === 'number';
-    if (!fresh) {
+    if (!isFresh(handle)) {
       // Not found in the cells (`placeLoadedRecords` looked them up): one that travels with an entity the session placed (an INSERT's
       // attribute) is saved with it, as `EditSaves.note` saves a new one; the rest is the head's.
       if (view.saves.cellOf(handle) === undefined) {
@@ -108,11 +120,24 @@ export function placeOperations(host: StylesHost, operations: readonly Operation
   }
 }
 
-/** The entities of the plan's document that its operations make (at or above the seed), by handle: one pass over the blocks. */
-function newEntitiesOf(document: CadDocument, operations: readonly Operation[], seed: number): Map<string, Entity> {
+/**
+ * Whether a record was made by the plan: its handle is at or above `seed`, the drawing's seed before it, and in this tab's own range. The handles above
+ * that are another tab's (multi-board PRD §8.2 item 6).
+ */
+function freshSince(host: StylesHost, seed: number): (handle: string) => boolean {
+  // The template store passes nothing but the saves: it is alone in its drawing.
+  const end = (host.view.seed as HandleSeed | undefined)?.state.end ?? Infinity;
+  return (handle) => {
+    const number = Number.parseInt(handle, 16);
+    return number >= seed && number < end;
+  };
+}
+
+/** The entities of the plan's document that its operations make, by handle: one pass over the blocks. */
+function newEntitiesOf(document: CadDocument, operations: readonly Operation[], isFresh: (handle: string) => boolean): Map<string, Entity> {
   const wanted = new Set<string>();
   for (const operation of operations) {
-    if (operation.op === 'put' && Number.parseInt(operation.handle, 16) >= seed && typeof operation.record['$k'] === 'number') wanted.add(operation.handle);
+    if (operation.op === 'put' && isFresh(operation.handle) && typeof operation.record['$k'] === 'number') wanted.add(operation.handle);
   }
   const found = new Map<string, Entity>();
   if (wanted.size === 0) return found;
@@ -133,12 +158,13 @@ function newEntitiesOf(document: CadDocument, operations: readonly Operation[], 
  * inverse's.
  */
 export async function placeLoadedRecords(host: StylesHost, command: Command, seed: number): Promise<void> {
+  const isFresh = freshSince(host, seed);
   const before = new Map<string, RecordObject>();
   for (const operation of command.inverses) if (operation.op === 'put') before.set(operation.handle, operation.record);
   const owners = new Set<string>();
   const handles: string[] = [];
   for (const operation of command.operations) {
-    if (operation.op === 'header' || Number.parseInt(operation.handle, 16) >= seed || host.view.saves.cellOf(operation.handle) !== undefined) continue;
+    if (operation.op === 'header' || isFresh(operation.handle) || host.view.saves.cellOf(operation.handle) !== undefined) continue;
     const record = before.get(operation.handle) ?? (operation.op === 'put' ? operation.record : undefined);
     const owner = record === undefined ? undefined : referenceKey(record['owner']);
     if (owner === undefined) continue;
@@ -173,7 +199,7 @@ export function middleOfModel(host: Pick<StylesHost, 'view'>): [number, number] 
 /** Stores a plan's command: its records placed, its associates added, and applied as one edit. */
 export async function store(context: Context, document: CadDocument, seed: number, command: Command): Promise<void> {
   const { host, request, started, said } = context;
-  host.view.seed.raise(document.header.handleSeed);
+  host.view.seed.passed(document.header.handleSeed);
   if (command.operations.length === 0) return host.applyEdit([], [], started, [], said);
   await placeLoadedRecords(host, command, seed);
   placeOperations(host, command.operations, seed, document);
@@ -188,11 +214,11 @@ export async function store(context: Context, document: CadDocument, seed: numbe
   await host.applyEdit(recorded.operations, [...owners], started, [], said);
 }
 
-/** A document for the plan, with the seed raised over what the view has taken since the head was read. */
+/** A document for the plan, whose new objects get this tab's next handles. */
 export async function documentFor(context: Context, owner: string | readonly string[] | null, handles: readonly string[]): Promise<{ document: CadDocument; seed: number }> {
   const { host } = context;
   const document = (await host.freshDocument?.(owner, handles)) as CadDocument;
-  document.header.handleSeed = Math.max(document.header.handleSeed, host.view.seed.value);
+  numberFrom(document, host.view.seed.upcoming);
   return { document, seed: document.header.handleSeed };
 }
 
@@ -200,9 +226,9 @@ export async function documentFor(context: Context, owner: string | readonly str
 async function withSheetFields(context: Context, document: CadDocument, command: Command): Promise<Command> {
   const { host } = context;
   // The plan numbered its new objects from the document's seed: what the fields take after them must not repeat a handle.
-  host.view.seed.raise(document.header.handleSeed);
+  host.view.seed.passed(document.header.handleSeed);
   const fields = await sheetFieldsCommand(host, command.name, sheetPlaces(document));
-  document.header.handleSeed = Math.max(document.header.handleSeed, host.view.seed.value);
+  numberFrom(document, host.view.seed.upcoming);
   return fields.operations.length === 0 ? command : joined(command, fields);
 }
 

@@ -30,6 +30,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly DrawingChannels channels;
+    [Inject] private readonly DrawingLeases leases;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
 
     /// <summary>
@@ -374,6 +375,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         if (old != generation) await drawings.DeleteGenerationAsync(key, old, cancellationToken);
         // The content is another generation: every tab of this drawing opens it again, as after a restored snapshot
         // (docs/mercator_library_update_PRD.md S5). A tab that went on with the records it has would save them into it.
+        leases.Replaced(key);
         channels.PublishRestored(key, content.Version);
         return Committed(drawing, content, others + bytes);
     }

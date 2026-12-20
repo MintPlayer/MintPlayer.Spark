@@ -739,12 +739,16 @@ public sealed class DrawingServiceTests : MercatorTest
 
         var taken = await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a"), default));
         Status(taken).Should().Be(200);
-        Body(taken).GetProperty("held").GetBoolean().Should().BeTrue();
+        Strings(Body(taken).GetProperty("held")).Should().Equal("");
+        Body(taken).GetProperty("version").GetInt64().Should().Be(2, "the tab has to be at this version before it changes anything");
 
         var refused = await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-b"), default));
-        Status(refused).Should().Be(409);
-        Body(refused).GetProperty("code").GetString().Should().Be("lease");
-        Body(refused).GetProperty("expires").GetDateTimeOffset().Should().Be(Body(taken).GetProperty("expires").GetDateTimeOffset());
+        Status(refused).Should().Be(200);
+        Strings(Body(refused).GetProperty("held")).Should().BeEmpty();
+        Body(refused).GetProperty("version").ValueKind.Should().Be(JsonValueKind.Null);
+        var elsewhere = Body(refused).GetProperty("elsewhere").EnumerateArray().Single();
+        elsewhere.GetProperty("part").GetString().Should().Be("");
+        elsewhere.GetProperty("expires").GetDateTimeOffset().Should().Be(Body(taken).GetProperty("expires").GetDateTimeOffset());
 
         var save = await ApplyFromAsync(sp, key, 2, "tab-b", Upsert("20"));
         Status(save).Should().Be(409);
@@ -758,6 +762,108 @@ public sealed class DrawingServiceTests : MercatorTest
         Status(await Call(sp, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab-a"), default))).Should().Be(204);
         Status(await Call(sp, s => s.RequestLeaseAsync(key, new LeaseRequest("tab-b"), default))).Should().Be(200);
         Status(await ApplyFromAsync(sp, key, 3, "tab-b", Upsert("21"))).Should().Be(200);
+    }
+
+    private static List<string?> Strings(JsonElement array) => [.. array.EnumerateArray().Select(item => item.GetString())];
+
+    [Fact]
+    public async Task Two_tabs_save_different_parts_of_one_drawing()
+    {
+        // docs/mercator_multi_board_PRD.md §8.2: each part of a design has one writer, and a save names the parts it changes.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Task<IResult> Save(string origin, long version, string part, string handle)
+            => Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [Upsert(handle)], null, null, origin, Parts: [part]), default));
+
+        Strings(Body(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a", ["s", "b1"], Next: 100, Seed: 100), default))).GetProperty("held")).Should().Equal("s", "b1");
+        var second = Body(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-b", ["s", "b1", "b2"], Next: 100, Seed: 100), default)));
+        Strings(second.GetProperty("held")).Should().Equal("b2");
+        second.GetProperty("handles").GetProperty("from").GetInt64().Should().Be(100 + DrawingLeases.Room, "its handles are its own");
+
+        Status(await Save("tab-a", 1, "s", "1F")).Should().Be(200);
+        Status(await Save("tab-b", 2, "b2", "20")).Should().Be(200);
+        var notItsOwn = await Save("tab-b", 3, "s", "21");
+        Status(notItsOwn).Should().Be(409);
+        Body(notItsOwn).GetProperty("code").GetString().Should().Be("lease");
+        // Both are right about their part, and the second is late: it is made again on the version it did not have.
+        var late = await Save("tab-a", 2, "b1", "22");
+        Status(late).Should().Be(409);
+        Body(late).GetProperty("code").GetString().Should().Be("content.version");
+        Status(await Save("tab-a", 3, "b1", "22")).Should().Be(200);
+        // A save that names no part is of the whole drawing.
+        Status(await ApplyFromAsync(sp, key, 4, "tab-a", Upsert("23"))).Should().Be(409);
+    }
+
+    [Fact]
+    public async Task A_save_takes_the_board_it_makes_and_lets_go_of_the_one_it_deletes()
+    {
+        // docs/mercator_multi_board_PRD.md §8.2: what another tab asks for meanwhile never comes between a save and its leases.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Task<IResult> Save(string origin, long version, string[] parts, string[]? gone = null)
+            => Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [Upsert("1F")], null, null, origin, Parts: [.. parts], Gone: gone is null ? null : [.. gone]), default));
+        async Task<JsonElement> Take(string origin, params string[] parts) => Body(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(origin, [.. parts]), default)));
+        await Take("tab-a", "s");
+        await Take("tab-b", "b1");
+        var other = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, other, default);
+
+        Strings(Body(await Save("tab-a", 1, ["s", "b2"])).GetProperty("gained")).Should().Equal("b2");
+        Strings((await Take("tab-b", "b1", "b2")).GetProperty("held")).Should().Equal("b1");
+        Strings(Body(await Save("tab-a", 2, ["s", "b2"], ["b2"])).GetProperty("gained")).Should().BeEmpty();
+        var gone = await Take("tab-b", "b1", "b2");
+        Strings(gone.GetProperty("held")).Should().Equal("b1");
+        gone.GetProperty("elsewhere").GetArrayLength().Should().Be(0);
+
+        // A save that is refused leaves nothing behind.
+        Status(await Save("tab-a", 1, ["s", "b3"])).Should().Be(409);
+        Strings((await Take("tab-b", "b3")).GetProperty("held")).Should().Equal("b3");
+        Status(await Save("tab-a", 3, ["s"], ["no/part"])).Should().Be(400);
+
+        // The save itself is heard before whose the new board is.
+        foreach (var expected in new[] { "ops", "lease taken b2", "ops", "lease released b3", "lease taken b3" })
+        {
+            using var message = JsonDocument.Parse(await other.NextAsync());
+            var type = message.RootElement.GetProperty("type").GetString();
+            (type == "lease" ? $"lease {message.RootElement.GetProperty("lease").GetString()} {string.Join(',', Strings(message.RootElement.GetProperty("parts")))}" : type).Should().Be(expected);
+        }
+        other.Close();
+        await run;
+    }
+
+    [Fact]
+    public async Task The_tabs_of_a_drawing_hear_which_part_is_taken_asked_for_and_let_go()
+    {
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        var tab = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, tab, default);
+
+        Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a", ["s", "b1"]), default))).Should().Be(200);
+        // Renewing says nothing.
+        Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a", ["s", "b1"]), default))).Should().Be(200);
+        Status(await Call(sp, s => s.RequestLeaseAsync(key, new LeaseRequest("tab-b", ["s", "b2"], For: "command"), default))).Should().Be(202);
+        Status(await Call(sp, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab-a", ["s"], For: "command", Recipient: "tab-b"), default))).Should().Be(204);
+
+        async Task Hears(string lease, string origin, string[] parts, string? purpose, string? recipient)
+        {
+            using var message = JsonDocument.Parse(await tab.NextAsync());
+            message.RootElement.GetProperty("type").GetString().Should().Be("lease");
+            message.RootElement.GetProperty("lease").GetString().Should().Be(lease);
+            message.RootElement.GetProperty("origin").GetString().Should().Be(origin);
+            Strings(message.RootElement.GetProperty("parts")).Should().Equal(parts);
+            message.RootElement.GetProperty("for").GetString().Should().Be(purpose);
+            message.RootElement.GetProperty("recipient").GetString().Should().Be(recipient);
+        }
+
+        await Hears("taken", "tab-a", ["s", "b1"], null, null);
+        await Hears("taken", "tab-b", ["b2"], null, null);
+        await Hears("request", "tab-b", ["s"], "command", null);
+        await Hears("released", "tab-a", ["s"], "command", "tab-b");
+        tab.HasMessage.Should().BeFalse();
+
+        tab.Close();
+        await run;
     }
 
     /// <summary>A redrawn raster (§5.36): its images joined, colour first, and drawn at the content version <paramref name="version"/>.</summary>
@@ -876,6 +982,27 @@ public sealed class DrawingServiceTests : MercatorTest
         Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(null), default))).Should().Be(400);
         Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(new string('a', 65)), default))).Should().Be(400);
         Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(new string('a', 64)), default))).Should().Be(200);
+    }
+
+    [Fact]
+    public async Task A_lease_names_its_parts_shortly_and_its_handles_in_range()
+    {
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+
+        foreach (var refused in new LeaseRequest[]
+        {
+            new("tab", []),
+            new("tab", ["S"]),
+            new("tab", [new string('b', 17)]),
+            new("tab", [.. Enumerable.Range(0, DrawingLeases.MaxParts + 1).Select(n => $"b{n}")]),
+            new("tab", For: "ever"),
+            new("tab", Recipient: new string('a', 65)),
+            new("tab", Next: -1),
+            new("tab", Seed: 1L << 53),
+        })
+            Status(await Call(sp, s => s.TakeLeaseAsync(key, refused, default))).Should().Be(400);
+        Status(await Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(1, [Upsert("1F")], null, null, "tab", Parts: ["no/part"]), default))).Should().Be(400);
     }
 
     [Fact]
