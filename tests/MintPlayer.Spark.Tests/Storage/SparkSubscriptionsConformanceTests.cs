@@ -280,8 +280,30 @@ public abstract class SparkSubscriptionsConformanceTests : IAsyncLifetime
 
         await Subscriptions.DeleteAsync(definition.Name);
 
-        var ended = await Task.WhenAny(runner.Completion, Task.Delay(TimeSpan.FromSeconds(30)));
-        ended.Should().BeSameAs(runner.Completion, "the run ends within 30 s of the delete");
+        await EndsBecauseDeletedAsync(runner);
+    }
+
+    /// <summary>
+    /// The same while the first batch is still being handled, when a cursor provider has no cursor yet that the delete could take away
+    /// (a run of #917 hung on it: the runner wrote its first cursor after the delete, and went on).
+    /// </summary>
+    [SkippableFact]
+    public async Task A_subscription_deleted_while_its_first_batch_is_handled_ends_the_run()
+    {
+        var definition = new SparkSubscriptionDefinition<SubDoc>("conf-deleted-first");
+        await StoreAsync(Doc("subdocs/a"));
+        var runner = new Runner(Subscriptions, definition, Fast, _ => Subscriptions.DeleteAsync(definition.Name));
+
+        await EndsBecauseDeletedAsync(runner);
+
+        (await Subscriptions.GetNamesAsync()).Should().NotContain(definition.Name);
+    }
+
+    private static async Task EndsBecauseDeletedAsync(Runner runner)
+    {
+        await Task.WhenAny(runner.Completion, Task.Delay(TimeSpan.FromSeconds(30)));
+        // Not an assertion on the task itself: the text of one that fails reads its result, and waits for a run that never ends.
+        runner.Completion.IsCompleted.Should().BeTrue("the run ends within 30 s of the delete");
         await ((Func<Task>)(() => runner.Completion)).Should().ThrowAsync<SparkSubscriptionException>();
         runner.Received.Should().HaveCount(1);
     }
