@@ -477,7 +477,7 @@
       <!-- Multi-board PRD D30: the projects it belongs to. -->
       @for (project of projects(); track project.key) {
         <a class="project" [routerLink]="['/projects', 'projects/' + project.key]" queryParamsHandling="preserve" [title]="('app.drawingProjectTitle' | t).replace('{0}', project.name)" data-viewer-project>{{ project.name }}</a>
-        <span class="project-mark" aria-hidden="true">/</span>
+        <span aria-hidden="true">/</span>
       }
       @if (renaming() !== null) {
         <bs-form class="rename-form">
