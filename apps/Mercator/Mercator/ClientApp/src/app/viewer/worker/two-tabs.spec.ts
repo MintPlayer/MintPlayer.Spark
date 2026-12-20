@@ -151,23 +151,25 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
     await same();
   });
 
-  it('keep the footprint of a connector that one takes back, as the other may have placed it by now', async () => {
+  it('take back a connection in one step, with the connector on the board the other one has, and keep its footprint for who may have placed it by now', async () => {
     const footprints = ({ design }: DesignTab): string[] =>
       design.host.view.builder.entities([]).document.blockRecords.entries().map(({ name }) => name).filter((name) => !name.startsWith('*'));
     const before = footprints(two);
     const boards = one.design.design.boards.map(({ id }) => id) as [number, number];
     await one.run((design) => design.connection({ do: 'new', kind: PcbConnectionKind.Stacked, nets: 2, boards }));
     await same();
+    expect(Object.values(await two.design.partsOn()).flat()).toEqual(expect.arrayContaining(['J3', 'J4']));
     const after = footprints(two);
     expect(after.length).toBeGreaterThan(before.length);
     await one.undo();
     await same();
     expect([footprints(one), footprints(two)]).toEqual([after, after]);
-    expect(Object.values(await two.design.partsOn()).flat()).not.toContain('J3');
+    const left = Object.values(await two.design.partsOn()).flat();
+    expect(left.filter((designator) => ['J3', 'J4'].includes(designator))).toEqual([]);
     await one.redo();
     await same();
     expect(footprints(two)).toEqual(after);
-    expect(Object.values(await two.design.partsOn()).flat()).toContain('J3');
+    expect(Object.values(await two.design.partsOn()).flat()).toEqual(expect.arrayContaining(['J3', 'J4']));
   });
 
   it('do what they were asked one after the other when each needs what the other has', async () => {

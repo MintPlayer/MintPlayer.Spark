@@ -129,6 +129,12 @@ export class EditParts {
     for (const part of held) this.held.add(part);
   }
 
+  /** Throws `PartNeeded` when another tab holds one of these boards, for a command that is about them all: it is one step then. A frozen board is left alone. */
+  needBoards(boards: readonly PcbBoard[]): void {
+    const missing = boards.filter((board) => !board.frozen).map(({ id }) => partOfBoard(id)).filter((part) => !this.holds(part));
+    if (missing.length > 0) throw new PartNeeded(missing);
+  }
+
   /** Throws `PartNeeded` when operations change what another tab holds. They are this tab's otherwise, for its next save. */
   claim(view: Opened, operations: readonly Operation[], opposite: readonly Operation[]): void {
     const parts = partsOf(view, operations, opposite);

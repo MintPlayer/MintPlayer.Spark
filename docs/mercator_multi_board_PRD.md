@@ -684,6 +684,8 @@ tab holds *borrows* it for a moment.
    - **Undo beside another tab.** A step that would put something on what another tab deleted since (an erased footprint back on a board that is gone) is forgotten, with the steps before it. And an undo
      in a design leaves the footprints, layers and styles it made when the server has them: the other tab may have placed that footprint a moment ago. They stay in the drawing unused, as they do after
      erasing the symbols.
+   - **A new connection borrows both its boards** (`EditParts.needBoards`), so its two connectors are one step. *Known limit:* a connection that Mercator makes by itself, because a net now crosses to a board
+     that another tab has, gets its connector there from that tab. That changes the record the step changed too, and the step can't be undone any more.
    - While a command waits, the tab still saves, gives parts away and takes in what others save. Only edits wait, and bringing a board in step is an edit.
 8. **Following.** The tab with the schematic brings along the boards it holds, in the same command, as today. After another tab's save, or when a tab gets a part, the worker makes the plan again and
    does what it may: on its own boards the footprints, pads, copper and connectors; with `s` the nets that no board holds any more. Nothing to do is the usual answer, and that ends it: the plan of a
@@ -726,6 +728,7 @@ after eight seconds one of them hears "busy" and the rest goes on.
     a step's records refer to;
   - it took away a footprint definition that the other tab had just placed (seed 281). This one was stored, so the drawing might not have opened again. The undo now keeps what another tab may know
     (`keepingEntries`, `EditSaves.mayBeKnown`).
+  A spec for the second one found a third: a new connection could not be undone at all while the other tab had one of its boards (§8.2 item 7).
   As a net under both: when another tab's save and what waits here can't go together, the tab says "conflict" and takes in neither (`EditSaves.breaks`), instead of a drawing with a hole in it.
 - **2026-12-20, the lease of a board that comes or goes.** A tab let go of a deleted board at once, the other tab took it, and the save that deletes the board was refused for good, because it names that part. A
   spec showed it; no probe had ever deleted a board. The first answer, in the page alone (keep the part until that is saved), moved the gap instead of closing it: CI's forty-changes test ended in a conflict,

@@ -104,18 +104,18 @@ describe('Place all (docs/mercator_command_ui_PRD.md D45)', { timeout: 60_000 },
     expect(apart(4, 1)).toBeLessThan(apart(4, 2));
   });
 
-  it('lies the headers of a large board along its edge too, not with an end at it', () => {
-    const design = makeDesign(30);
-    const outline = board(60, 45);
-    for (const seed of [0, 1]) {
-      const { placed } = arrange(inputOf(design, { outline, seed }));
-      const boxes = boxesOf(design.parts, { placed });
-      for (const [at, { id }] of placed.entries()) {
-        if (design.parts.find((part) => part.id === id)!.stands !== 'edge') continue;
-        const [x0, y0, x1, y1] = boxes[at];
-        expect(x1 - x0 > y1 - y0 ? Math.min(y0, 45 - y1) : Math.min(x0, 60 - x1)).toBeLessThan(1.6);
-      }
-    }
+  // The size of the board is what matters, so the design is small: with 30 parts, twice, it took more than its minute beside the other suites.
+  it.each([0, 1])('lies the headers of a large board along its edge too, not with an end at it (seed %i)', (seed) => {
+    const design = makeDesign(20);
+    const { placed } = arrange(inputOf(design, { outline: board(60, 45), seed }));
+    const boxes = boxesOf(design.parts, { placed });
+    const away = placed.flatMap(({ id }, at) => {
+      if (design.parts.find((part) => part.id === id)!.stands !== 'edge') return [];
+      const [x0, y0, x1, y1] = boxes[at];
+      return [x1 - x0 > y1 - y0 ? Math.min(y0, 45 - y1) : Math.min(x0, 60 - x1)];
+    });
+    expect(away).toHaveLength(2);
+    expect(Math.max(...away)).toBeLessThan(1.6);
   });
 
   it('keeps clear of what stays, of cut-outs, and of the corner a round edge takes away', () => {
