@@ -187,7 +187,7 @@
     } @else if (pane === connectionsPane) {
       <!-- Multi-board PRD D17: what joins the design's boards; the worker says it with the board's state, after each edit. -->
       @if (open().has(pane) && viewer(); as v) {
-        <app-pcb-connections-panel [state]="v.pcbBoard()" [boards]="v.pcbBoards" [attr.data-tool-window]="pane" />
+        <app-pcb-connections-panel [state]="v.pcbBoard()" [boards]="v.pcbBoards" (draw)="v.pcbOutputs.drawCable($event)" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === linksPane) {
       <!-- PCB PRD §5.8 J7: the links the drawing holds; the viewer keeps their rows, read again after each edit. -->

@@ -1,6 +1,6 @@
-import { boardById, PcbConnectionKind, PcbLayerRole, type CadDocument, type PcbBoard } from '@mintplayer/mercator-cad';
+import { boardById, PcbLayerRole, type CadDocument, type PcbBoard } from '@mintplayer/mercator-cad';
 import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
-import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { isCable, isPcbDesign } from '@mintplayer/mercator-snap';
 import type { StatedBoard, StatedConnection, StatedContent, StatedDesign } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { statedLinks } from './document-links';
@@ -38,7 +38,7 @@ const connectionsOf = ({ wiring }: ImplementationPlan): StatedConnection[] =>
   (wiring?.plan.connections ?? []).map((connection) => ({
     id: connection.id,
     name: connection.name,
-    cable: connection.kind === PcbConnectionKind.Ribbon,
+    cable: isCable(connection),
     pins: connection.pins,
     signals: connection.contacts.filter(({ net }) => net !== 0).length,
     boards: [...new Set(connection.plugs.flatMap(({ part }) => wiring!.plugs.get(part)?.plug.board ?? []))],

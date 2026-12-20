@@ -2,7 +2,6 @@ import {
   footprintOfPart,
   implementationOf,
   ON_NO_BOARD,
-  PcbConnectionKind,
   PcbImplementation,
   PcbPartFootprint,
   sendParts,
@@ -12,7 +11,7 @@ import {
   type PcbDesign,
 } from '@mintplayer/mercator-cad';
 import { Arranger, boardRoom, connectorBox, cutApart, partRoom, splitCircuit, type Circuit, type CircuitSplit, type SchematicNet } from '@mintplayer/mercator-pcb';
-import { footprintPadNets, inTheWay, placementsOf, planConnections, plugConnector, stackOfConnection, type BoardPlacement, type BoardsChange, type ConnectionsPlan } from '@mintplayer/mercator-snap';
+import { connectionKind, footprintPadNets, inTheWay, placementsOf, planConnections, plugConnector, stackOfConnection, type BoardPlacement, type BoardsChange, type ConnectionsPlan } from '@mintplayer/mercator-snap';
 import type { PcbSplitAsk, PcbSplitFacts } from '../annotate/annotation.protocol';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { arrangeFacts } from './pcb-arrange';
@@ -145,7 +144,7 @@ export async function splitFacts(host: StylesHost, document: CadDocument, design
     units: split.units.filter((parts) => parts.length > 1),
     links: plan.connections.map(({ kind, family, rows, pins, contacts, plugs }) => {
       const names = [...new Set(contacts.map(({ net }) => nameOf.get(net) ?? ''))];
-      return { kind: kind === PcbConnectionKind.Ribbon ? ('ribbon' as const) : ('stacked' as const), family, rows, pins, used: contacts.length, boards: plugs.map(({ board: at }) => at - 1), signals: names.filter((name) => !supplies.has(name)), supplies: names.filter((name) => supplies.has(name)) };
+      return { kind: connectionKind(kind), family, rows, pins, used: contacts.length, boards: plugs.map(({ board: at }) => at - 1), signals: names.filter((name) => !supplies.has(name)), supplies: names.filter((name) => supplies.has(name)) };
     }),
     waiting: plan.waiting.map((net) => nameOf.get(net) ?? ''),
     kept: [...marked].sort(inOrder.compare),

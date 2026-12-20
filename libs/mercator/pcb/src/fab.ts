@@ -386,7 +386,7 @@ function drillFile(board: FabBoard, options: FabOptions, plated: boolean, stem: 
 export function fabBomLines(parts: readonly FabPart[]): BomLine[] {
   const groups = new Map<string, BomLine>();
   for (const p of parts) {
-    if (p.dnp) continue;
+    if (p.dnp || p.bare === true) continue;
     const { lcsc, ...fields } = partFields(p);
     const key = JSON.stringify([p.value, p.footprint, lcsc, fields]);
     let line = groups.get(key);
@@ -434,7 +434,7 @@ export function fabCplRows(board: Pick<FabBoard, 'parts' | 'pads'>, options: Pic
   const rows: CplRow[] = [];
   for (const p of board.parts) {
     const own = pins.get(p.designator) ?? [];
-    if (p.dnp || (options.fab === 'pcbway' && mountOf(p, own) === 'TH')) continue;
+    if (p.dnp || p.bare === true || (options.fab === 'pcbway' && mountOf(p, own) === 'TH')) continue;
     const offset = options.rotationOffsets[p.footprint] ?? fabTurn(options.fab, drawnPads(p, own)) ?? 0;
     const [x, y] = partMiddle(p, own);
     rows.push(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CONNECTOR_FAMILIES, connectorBox, connectorFamily, connectorFootprint, connectorName, connectorPins, connectorSize, mate, type Connector, type NumberedPoint } from './connectors';
+import { PackLayerRole } from './generated/pack';
+import { CONNECTOR_FAMILIES, connectorBox, connectorFamily, connectorFootprint, connectorName, connectorPins, connectorSize, isWireHoles, mate, type Connector, type NumberedPoint } from './connectors';
 
 // docs/mercator_multi_board_PRD.md S4: which pin meets which. The tables are made by hand, from the drawings of a 2.54 mm header (1 and 2 beside each
 // other, seen from the side it is mounted on) and by turning one over on paper.
@@ -70,8 +71,8 @@ describe('the connectors Mercator makes', () => {
     for (const family of CONNECTOR_FAMILIES) {
       for (const rows of family.rows) {
         const [small, large] = family.sizes(rows).slice(0, 2);
-        const mount = family.kind === 'ribbon' ? 'box' : 'pins';
-        const pads = (pins: number) => connectorFootprint({ family: family.key, rows, pins, mount }).pads.map(({ number, x, y }) => ({ number, x, y }));
+        const mount = family.kind === 'stacked' ? 'pins' : 'cable';
+        const pads = (pins: number) => connectorFootprint({ family: family.key, rows, pins, mount }).pads.filter(({ number }) => number !== '').map(({ number, x, y }) => ({ number, x, y }));
         expect(pads(small)[0]).toEqual({ number: '1', x: 0, y: 0 });
         expect(pads(large).slice(0, small)).toEqual(pads(small));
         expect(pads(large)).toHaveLength(large);
@@ -84,7 +85,7 @@ describe('the connectors Mercator makes', () => {
     expect(pads('socket')).toEqual(pads('pins'));
     expect(pads('through')).toEqual(pads('pins'));
     expect(connectorName(header(2, 10))).toBe('Pin_header_2x05_P2.54mm');
-    expect(connectorName({ family: 'idc254', rows: 2, pins: 10, mount: 'box' })).toBe('Box_header_2x05_P2.54mm');
+    expect(connectorName({ family: 'idc254', rows: 2, pins: 10, mount: 'cable' })).toBe('Box_header_2x05_P2.54mm');
     expect(connectorFootprint(header(2, 10)).body).toMatchObject({ family: '', height: 2.54 });
     expect(connectorFootprint(header(2, 10, { mount: 'socket' })).body).toMatchObject({ family: '', height: 8.5 });
   });
@@ -104,9 +105,43 @@ describe('the connectors Mercator makes', () => {
     expect(connectorFootprint(header(1, 2)).shapes.find(({ text }) => text === '{Value}')!.height).toBeCloseTo(0.3, 6);
   });
 
+  it('has what a cable goes into as its maker draws it: the holes of a JST plug, and its body about them', () => {
+    const plug = connectorFootprint({ family: 'xh250', rows: 1, pins: 3, mount: 'cable' });
+    expect(plug.name).toBe('JST_XH_1x03_P2.50mm');
+    expect(plug.description).toContain('B3B-XH-A');
+    expect(plug.pads.map(({ number, x, y, drill }) => [number, x, y, drill])).toEqual([['1', 0, 0, 1], ['2', 0, -2.5, 1], ['3', 0, -5, 1]]);
+    // B3B-XH-A is 9.9 mm long and 5.75 mm deep, with its pins 2.35 mm from the front.
+    const fab = plug.shapes.find(({ role, points }) => role === PackLayerRole.FabTop && points.length > 4)!.points;
+    const [xs, ys] = [fab.filter((_, at) => at % 2 === 0), fab.filter((_, at) => at % 2 === 1)];
+    expect([Math.min(...xs), Math.max(...xs)].map((value) => Number(value.toFixed(6)))).toEqual([-3.4, 2.35]);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(9.9, 6);
+    expect(plug.body!.height).toBe(9.8);
+    expect(connectorName({ family: 'ph200', rows: 1, pins: 4, mount: 'cable' })).toBe('JST_PH_1x04_P2.00mm');
+    expect(connectorName({ family: 'wire254', rows: 1, pins: 4, mount: 'cable' })).toBe('Wire_holes_1x04_P2.54mm');
+    expect(['Wire_holes_1x04_P2.54mm', 'JST_PH_1x04_P2.00mm'].map(isWireHoles)).toEqual([true, false]);
+  });
+
+  it('holds the connector of a flat cable at both ends, with pads that are no pin', () => {
+    const flat = connectorFootprint({ family: 'fh12', rows: 1, pins: 10, mount: 'cable' });
+    expect(flat.pads).toHaveLength(12);
+    expect(flat.pads[9]).toMatchObject({ number: '10', x: 0, y: -4.5, sizeX: 1.3, sizeY: 0.3, drill: 0 });
+    const rounded = flat.pads.slice(10).map(({ number, x, y, sizeX, sizeY }) => [number, ...[x, y, sizeX, sizeY].map((value) => Number(value.toFixed(6)))]);
+    expect(rounded).toEqual([['', -3.25, 1.9, 2.2, 1.8], ['', -3.25, -6.4, 2.2, 1.8]]);
+    const box = connectorBox({ family: 'fh12', rows: 1, pins: 10, mount: 'cable' });
+    expect(box.map((value) => Number(value.toFixed(6)))).toEqual([-6.75, -7.8, 1.15, 3.3]);
+  });
+
+  it('keeps copper between the pads of every cable end', () => {
+    for (const family of CONNECTOR_FAMILIES.filter(({ end }) => end !== undefined)) {
+      const { pads } = connectorFootprint({ family: family.key, rows: 1, pins: 6, mount: 'cable' });
+      expect(pads[0].sizeY).toBeLessThanOrEqual(family.pitch - 0.2);
+      for (const { drill, sizeX, sizeY } of pads) expect(Math.min(sizeX, sizeY)).toBeGreaterThan(drill > 0 ? drill + 0.5 : 0.29);
+    }
+  });
+
   it('gives the room it takes: a box reaches past its pins', () => {
     expect(connectorBox(header(2, 10)).map((value) => Number(value.toFixed(6)))).toEqual([-1.77, -11.93, 4.31, 1.77]);
-    const [x0, y0, x1, y1] = connectorBox({ family: 'idc254', rows: 2, pins: 10, mount: 'box' });
+    const [x0, y0, x1, y1] = connectorBox({ family: 'idc254', rows: 2, pins: 10, mount: 'cable' });
     expect(x1 - x0).toBeCloseTo(9.9, 6);
     expect(y1 - y0).toBeCloseTo(21.32, 6);
   });

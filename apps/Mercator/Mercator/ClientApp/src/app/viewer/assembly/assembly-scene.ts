@@ -167,7 +167,7 @@ export class AssemblyScene {
         return { ...end, at: [end.at[0] + x, end.at[1] + y, end.at[2] + (board === undefined ? 0 : this.liftOf(board.board))] as [number, number, number] };
       });
       for (const old of [...node.children]) node.remove(old);
-      for (let at = 1; at < ends.length; at++) node.add(Object.assign(new SceneNode(), { mesh: cableBand(ends[at - 1], ends[at], cable.width, cable.length), color: node.color }));
+      for (let at = 1; at < ends.length; at++) node.add(Object.assign(new SceneNode(), { mesh: cableBand(ends[at - 1], ends[at], cable.width, cable.length, cable.thickness), color: node.color }));
     }
     this.showCables();
   }

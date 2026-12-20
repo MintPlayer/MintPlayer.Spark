@@ -109,6 +109,7 @@ export interface AssembledUnit {
 export interface AssembledCable {
   readonly name: string;
   readonly width: number;
+  readonly thickness: number;
   /** 0 is not known. */
   readonly length: number;
   /** One of its wires carries a net that is lit. */

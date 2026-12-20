@@ -24,6 +24,7 @@ export * from './fab';
 export { drawnPads, fabTurn, type DrawnPad } from './fab-turns';
 export { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
 export * from './board-document';
+export * from './cable-drawing';
 export * from './board-reference';
 // What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
 export { chipPreset, headerPreset, makeFootprint, sodPreset, WizardChipKind, WizardDensity, WizardFamily, WizardInput, wizardPreset } from './generated/wizard';

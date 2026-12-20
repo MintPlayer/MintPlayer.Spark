@@ -180,6 +180,18 @@ describe('two boards of a design', () => {
     for (const { at, up } of ends) expect([at.every(Number.isFinite), [...up]]).toEqual([true, [0, 0, 1]]);
   });
 
+  it('that a flat cable joins: it leaves each connector along its board, at the side without pads', async () => {
+    const { assembly } = await divided(PcbConnectionKind.Flat);
+    const [{ ends, thickness, width }] = assembly.cables;
+    expect(thickness).toBeLessThan(0.5);
+    expect(width).toBeLessThan(10);
+    expect(ends).toHaveLength(2);
+    for (const { up, along } of ends) {
+      expect(up[2]).toBeCloseTo(0, 9);
+      expect(Math.abs(up[0] * along[0] + up[1] * along[1])).toBeCloseTo(0, 9);
+    }
+  });
+
   it('make a scene that is shown, hidden, moved and taken apart without being made again', async () => {
     const { assembly } = await divided(PcbConnectionKind.Ribbon);
     const scene = new AssemblyScene();

@@ -10895,6 +10895,11 @@
       "fr": "Cette carte n'est plus dans le circuit.",
       "nl": "Die print zit niet meer in het ontwerp."
     },
+    "messagePcbCableDrawn": {
+      "en": "The drawing of the cable was made: {0}.",
+      "fr": "Le plan du câble a été créé : {0}.",
+      "nl": "De tekening van de kabel is gemaakt: {0}."
+    },
     "messagePcbClassesRaised": {
       "en": "{0} net class(es) had sizes this maker cannot make: they were raised to the minimum.",
       "fr": "{0} classe(s) de nets avaient des tailles que ce fabricant ne peut pas faire : elles ont été portées au minimum.",
@@ -10935,10 +10940,15 @@
       "fr": "Nouvelle liaison : {0}, sur {1}.",
       "nl": "Nieuwe verbinding: {0}, op {1}."
     },
+    "messagePcbConnectionTwoEnds": {
+      "en": "This connection is on more than two boards. Only a ribbon cable takes more than two plugs.",
+      "fr": "Cette liaison se trouve sur plus de deux cartes. Seule une nappe accepte plus de deux connecteurs.",
+      "nl": "Deze verbinding zit op meer dan twee printplaten. Alleen een lintkabel kan meer dan twee stekkers hebben."
+    },
     "messagePcbConnectionTwoStacks": {
-      "en": "These boards are in two stacks. Connect them with a ribbon cable.",
-      "fr": "Ces cartes sont dans deux piles. Reliez-les par une nappe.",
-      "nl": "Deze printplaten zitten in twee stapels. Verbind ze met een lintkabel."
+      "en": "These boards are in two stacks. Connect them with a cable.",
+      "fr": "Ces cartes sont dans deux piles. Reliez-les par un câble.",
+      "nl": "Deze printplaten zitten in twee stapels. Verbind ze met een kabel."
     },
     "messagePcbConnectionUnknown": {
       "en": "That connection is no longer in the design.",
@@ -14445,6 +14455,66 @@
       "fr": "La valeur appliquée à chaque composant choisi ; vide la retire",
       "nl": "De waarde voor elk gekozen onderdeel; leeg verwijdert ze"
     },
+    "pcbCableColumns": {
+      "en": "Cable,Part,Part number,Quantity,Length (mm)",
+      "fr": "Câble,Composant,Référence,Quantité,Longueur (mm)",
+      "nl": "Kabel,Onderdeel,Artikelnummer,Aantal,Lengte (mm)"
+    },
+    "pcbCableDrawing": {
+      "en": "Cable drawing (PDF)",
+      "fr": "Plan du câble (PDF)",
+      "nl": "Kabeltekening (PDF)"
+    },
+    "pcbCableDrawingTitle": {
+      "en": "A page to make the cable by: both connectors with pin 1, each wire, the length, and what it is made of",
+      "fr": "Une page pour fabriquer le câble : les deux connecteurs avec la broche 1, chaque fil, la longueur et ses composants",
+      "nl": "Een pagina om de kabel naar te maken: beide connectoren met pin 1, elke draad, de lengte, en waar hij uit bestaat"
+    },
+    "pcbCableNoLength": {
+      "en": "Length: not filled in",
+      "fr": "Longueur : non renseignée",
+      "nl": "Lengte: niet ingevuld"
+    },
+    "pcbCablePartContact": {
+      "en": "Contact",
+      "fr": "Contact",
+      "nl": "Contact"
+    },
+    "pcbCablePartFlat": {
+      "en": "Flat cable (FFC), {0} contacts, {1} mm apart, contacts {2}",
+      "fr": "Câble plat (FFC), {0} contacts, pas de {1} mm, contacts {2}",
+      "nl": "Platte kabel (FFC), {0} contacten, {1} mm uit elkaar, contacten {2}"
+    },
+    "pcbCablePartPlug": {
+      "en": "Plug, {0} pins",
+      "fr": "Connecteur, {0} broches",
+      "nl": "Stekker, {0} pinnen"
+    },
+    "pcbCablePartRibbon": {
+      "en": "Ribbon cable, {0} wires, {1} mm apart",
+      "fr": "Nappe, {0} fils, pas de {1} mm",
+      "nl": "Lintkabel, {0} draden, {1} mm uit elkaar"
+    },
+    "pcbCablePartSocket": {
+      "en": "Socket for a ribbon cable, {0} pins, {1} mm",
+      "fr": "Connecteur pour nappe, {0} broches, {1} mm",
+      "nl": "Stekker voor een lintkabel, {0} pinnen, {1} mm"
+    },
+    "pcbCablePartWire": {
+      "en": "Wire",
+      "fr": "Fil",
+      "nl": "Draad"
+    },
+    "pcbCableParts": {
+      "en": "What it is made of",
+      "fr": "Composants",
+      "nl": "Waar hij uit bestaat"
+    },
+    "pcbCableSeen": {
+      "en": "On the board, seen from above",
+      "fr": "Sur la carte, vu du dessus",
+      "nl": "Op de printplaat, van boven gezien"
+    },
     "pcbChecksAgain": {
       "en": "Check again",
       "fr": "Vérifier à nouveau",
@@ -14620,15 +14690,25 @@
       "fr": "Jaune",
       "nl": "Geel"
     },
+    "pcbConnectionCable": {
+      "en": "Cable with plugs",
+      "fr": "Câble avec connecteurs",
+      "nl": "Kabel met stekkers"
+    },
+    "pcbConnectionCableNote": {
+      "en": "Each wire joins two pins with the same number.",
+      "fr": "Chaque fil relie deux broches portant le même numéro.",
+      "nl": "Elke draad verbindt twee pinnen met hetzelfde nummer."
+    },
     "pcbConnectionConnector": {
       "en": "Connector",
       "fr": "Connecteur",
       "nl": "Connector"
     },
     "pcbConnectionConnectorTitle": {
-      "en": "The distance between the pins, and the number of rows",
-      "fr": "La distance entre les broches et le nombre de rangées",
-      "nl": "De afstand tussen de pinnen, en het aantal rijen"
+      "en": "Which connector is on the boards",
+      "fr": "Quel connecteur se trouve sur les cartes",
+      "nl": "Welke connector op de printplaten zit"
     },
     "pcbConnectionCurrent": {
       "en": "Ampere per pin",
@@ -14650,6 +14730,21 @@
       "fr": "Ses connecteurs disparaissent et ses signaux prennent les autres liaisons",
       "nl": "De connectoren verdwijnen, en de signalen nemen de andere verbindingen"
     },
+    "pcbConnectionFlat": {
+      "en": "Flat cable (FFC)",
+      "fr": "Câble plat (FFC)",
+      "nl": "Platte kabel (FFC)"
+    },
+    "pcbConnectionFlatNote": {
+      "en": "With the contacts on the same side at both ends, pin 1 goes to the last pin of the other connector. Mercator’s boards are made for that: buy this kind of cable.",
+      "fr": "Avec les contacts du même côté aux deux extrémités, la broche 1 va à la dernière broche de l’autre connecteur. Les cartes sont faites pour cela : achetez ce type de câble.",
+      "nl": "Met de contacten aan dezelfde kant op beide uiteinden gaat pin 1 naar de laatste pin van de andere connector. De printplaten worden daarvoor gemaakt: koop dit soort kabel."
+    },
+    "pcbConnectionFlatOppositeNote": {
+      "en": "With the contacts on opposite sides, pin 1 goes to pin 1. The boards are made for that: buy this kind of cable.",
+      "fr": "Avec les contacts sur des côtés opposés, la broche 1 va à la broche 1. Les cartes sont faites pour cela : achetez ce type de câble.",
+      "nl": "Met de contacten aan tegenovergestelde kanten gaat pin 1 naar pin 1. De printplaten worden daarvoor gemaakt: koop dit soort kabel."
+    },
     "pcbConnectionFrom": {
       "en": "From",
       "fr": "De",
@@ -14661,9 +14756,19 @@
       "nl": "Verbonden door"
     },
     "pcbConnectionKindTitle": {
-      "en": "The boards plug into each other, or a ribbon cable runs between them",
-      "fr": "Les cartes s'enfichent l'une dans l'autre, ou une nappe les relie",
-      "nl": "De printplaten worden in elkaar gestoken, of er loopt een lintkabel tussen"
+      "en": "How the boards are joined: plugged into each other, or with a cable or wires between them",
+      "fr": "Comment les cartes sont reliées : enfichées l’une dans l’autre, ou par un câble ou des fils",
+      "nl": "Hoe de printplaten verbonden zijn: in elkaar gestoken, of met een kabel of draden ertussen"
+    },
+    "pcbConnectionLength": {
+      "en": "Length of the cable (mm)",
+      "fr": "Longueur du câble (mm)",
+      "nl": "Lengte van de kabel (mm)"
+    },
+    "pcbConnectionLengthTitle": {
+      "en": "From plug to plug. The 3D view and the cable drawing use it",
+      "fr": "D’un connecteur à l’autre. La vue 3D et le plan du câble l’utilisent",
+      "nl": "Van stekker tot stekker. De 3D-weergave en de kabeltekening gebruiken het"
     },
     "pcbConnectionMake": {
       "en": "Make it",
@@ -14685,6 +14790,21 @@
       "fr": "Mettre un autre connecteur entre deux cartes",
       "nl": "Nog een connector tussen twee printplaten zetten"
     },
+    "pcbConnectionOppositeSides": {
+      "en": "On opposite sides",
+      "fr": "Sur des côtés opposés",
+      "nl": "Aan tegenovergestelde kanten"
+    },
+    "pcbConnectionOrderBoard": {
+      "en": "On each board: {0}.",
+      "fr": "Sur chaque carte : {0}.",
+      "nl": "Op elke printplaat: {0}."
+    },
+    "pcbConnectionOrderCable": {
+      "en": "On each board: {0}. On the cable: {1}, with a contact {2} on each wire.",
+      "fr": "Sur chaque carte : {0}. Sur le câble : {1}, avec un contact {2} sur chaque fil.",
+      "nl": "Op elke printplaat: {0}. Aan de kabel: {1}, met een contact {2} aan elke draad."
+    },
     "pcbConnectionPins": {
       "en": "Pins: {0}",
       "fr": "Broches : {0}",
@@ -14701,14 +14821,29 @@
       "nl": "Lintkabel"
     },
     "pcbConnectionRibbonNote": {
-      "en": "Pin 1 goes to pin 1. The length of the cable comes with the enclosure.",
-      "fr": "La broche 1 va à la broche 1. La longueur du câble viendra avec le boîtier.",
-      "nl": "Pin 1 gaat naar pin 1. De lengte van de kabel komt met de behuizing."
+      "en": "Pin 1 goes to pin 1, on every plug.",
+      "fr": "La broche 1 va à la broche 1, sur chaque connecteur.",
+      "nl": "Pin 1 gaat naar pin 1, op elke stekker."
+    },
+    "pcbConnectionSameSide": {
+      "en": "On the same side",
+      "fr": "Du même côté",
+      "nl": "Aan dezelfde kant"
     },
     "pcbConnectionShowTitle": {
       "en": "Show this connection",
       "fr": "Montrer cette liaison",
       "nl": "Deze verbinding tonen"
+    },
+    "pcbConnectionSides": {
+      "en": "Contacts at the two ends",
+      "fr": "Contacts aux deux extrémités",
+      "nl": "Contacten aan de twee uiteinden"
+    },
+    "pcbConnectionSidesTitle": {
+      "en": "Flat cables are sold in two kinds; with the wrong one every signal ends on another pin",
+      "fr": "Les câbles plats existent en deux types ; avec le mauvais, chaque signal arrive sur une autre broche",
+      "nl": "Platte kabels worden in twee soorten verkocht; met de verkeerde komt elk signaal op een andere pin uit"
     },
     "pcbConnectionSize": {
       "en": "Number of pins",
@@ -14729,6 +14864,16 @@
       "en": "To",
       "fr": "Vers",
       "nl": "Naar"
+    },
+    "pcbConnectionWires": {
+      "en": "Loose wires, soldered",
+      "fr": "Fils volants, soudés",
+      "nl": "Losse draden, gesoldeerd"
+    },
+    "pcbConnectionWiresNote": {
+      "en": "Solder each wire into the hole with the same number on both boards.",
+      "fr": "Soudez chaque fil dans le trou portant le même numéro sur les deux cartes.",
+      "nl": "Soldeer elke draad in het gat met hetzelfde nummer op beide printplaten."
     },
     "pcbConnectionsApart": {
       "en": "{0} is used on {1} and on {2}, but no connection takes it across.",
@@ -14759,6 +14904,11 @@
       "en": "No pin left for:",
       "fr": "Plus de broche pour :",
       "nl": "Geen pin meer voor:"
+    },
+    "pcbConnectorHoles": {
+      "en": "{0} mm, holes of {1} mm",
+      "fr": "{0} mm, trous de {1} mm",
+      "nl": "{0} mm, gaten van {1} mm"
     },
     "pcbConnectorOneRow": {
       "en": "{0} mm, 1 row",

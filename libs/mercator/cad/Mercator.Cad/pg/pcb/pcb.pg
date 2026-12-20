@@ -515,8 +515,14 @@ class PcbPartFootprint {
 enum PcbConnectionKind {
   // Plugged into each other, in a stack (D41).
   Stacked = 0,
-  // A flat cable with a plug on each conductor: pin n of every plug is conductor n.
-  Ribbon = 1
+  // A ribbon cable with a plug pressed on each conductor: pin n of every plug is conductor n.
+  Ribbon = 1,
+  // A wire for each pin, with a plug at both ends (JST).
+  Cable = 2,
+  // A wire for each pin, soldered into a hole at both ends.
+  Wires = 3,
+  // A flat foil cable, pushed into a connector at both ends (FFC).
+  Flat = 4
 }
 
 // A connector of a connection (D9): a part on a board that the schematic does not have.
@@ -563,6 +569,9 @@ class PcbConnection {
   var rotation: f64 = 0.0
   // A cable's length in the drawing's unit; 0 = not known.
   var length: f64 = 0.0
+  // A flat cable whose contacts are on opposite sides at its ends: conductor n is at pin n of both connectors. With them on the same side
+  // the two connectors face each other, so the second one counts from its other end.
+  var oppositeSides: bool = false
   // Made by the user: it stays when no signal needs it.
   var own: bool = false
 }

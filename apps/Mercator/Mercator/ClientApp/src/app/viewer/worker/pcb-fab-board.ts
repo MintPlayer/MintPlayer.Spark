@@ -1,5 +1,5 @@
 import { Insert, PcbLayerRole, PcbPad, PcbPadKind, PcbPadShape, type CadDocument, type Entity, type PcbBoard, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
-import { holeFreePieces, solidPieces, type FabBoard, type FabFill, type FabGraphicsLayer, type FabPad, type FabPart, type FabStroke } from '@mintplayer/mercator-pcb';
+import { holeFreePieces, isWireHoles, solidPieces, type FabBoard, type FabFill, type FabGraphicsLayer, type FabPad, type FabPart, type FabStroke } from '@mintplayer/mercator-pcb';
 import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, type Vec2 } from '@mintplayer/mercator-render';
 import { partParameters, partValue } from '@mintplayer/mercator-snap';
 import { textOptions } from '../fonts/drawing-fonts';
@@ -177,6 +177,7 @@ export function fabPartsOf(document: CadDocument, design: PcbDesign, placed: rea
       side: part.bottom ? 1 : 0,
       parameters: Object.fromEntries(parameters.map((parameter) => [parameter.name, parameter.value])),
       dnp: !fitted || isDnp(parameterOf(parameters, 'DNP', 'DNF')),
+      ...(isWireHoles(footprint) ? { bare: true } : {}),
     };
   });
 }

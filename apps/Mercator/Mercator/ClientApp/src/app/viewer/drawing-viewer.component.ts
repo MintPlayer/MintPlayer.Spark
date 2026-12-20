@@ -1742,7 +1742,9 @@ export class DrawingViewerComponent implements PartsHost {
     boards: () => this.boards.beside().map((board) => ({ id: board.id, name: this.boards.nameOf(board) })),
     board: () => this.boards.active()?.id,
     panel: () => this.pcbBoards.storedPanel(),
+    connections: () => this.pcbBoard()?.wiring.connections ?? [],
     text: (key) => this.lang.t(key),
+    language: () => this.lang.language(),
     download: (file, name) => downloadFile(file, name),
   });
   /** A design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the Board window's rows, the colours on the sheets, the forms. */

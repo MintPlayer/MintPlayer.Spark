@@ -283,6 +283,17 @@ describe('a cable', () => {
     expect(bench.boardsOf(0)).toEqual([MAIN, DISPLAY]);
     expect([...plugPads(cable, null, POWER).entries()].every(([contact, pad]) => String(contact) === pad)).toBe(true);
   });
+
+  it('that is flat turns the numbers round, unless its contacts are on opposite sides', () => {
+    // Two connectors that face each other over a straight foil, each with its pins counted from the same corner: pin 1 is across from the last one.
+    const flat = Object.assign(new PcbConnection(), { kind: PcbConnectionKind.Flat, family: 'fh12', rows: 1, pins: 6 });
+    flat.plugs = [MAIN, DISPLAY].map((board) => Object.assign(new PcbPlug(), { board }));
+    const pads = (board: number): string => [...plugPads(flat, null, board).values()].join();
+    expect([pads(MAIN), pads(DISPLAY)]).toEqual(['1,2,3,4,5,6', '6,5,4,3,2,1']);
+    flat.oppositeSides = true;
+    expect([pads(MAIN), pads(DISPLAY)]).toEqual(['1,2,3,4,5,6', '1,2,3,4,5,6']);
+    for (const kind of [PcbConnectionKind.Cable, PcbConnectionKind.Wires, PcbConnectionKind.Ribbon]) expect(plugPads(Object.assign(new PcbConnection(), flat, { kind, oppositeSides: false }), null, DISPLAY).get(1)).toBe('1');
+  });
 });
 
 describe('a connector of a stack on each of its boards (S4, S13)', () => {

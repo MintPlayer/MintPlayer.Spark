@@ -1,5 +1,5 @@
-import { boardById, boardSpace, PcbConnectionKind, type CadDocument, type Insert, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
-import { boardsApart, contactUse, pinCurrent, supplyPins, type CrossingNet } from '@mintplayer/mercator-snap';
+import { boardById, boardSpace, type CadDocument, type Insert, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
+import { boardsApart, connectionKind, contactUse, pinCurrent, supplyPins, type CrossingNet } from '@mintplayer/mercator-snap';
 import type { PcbConnectionsState, PcbMarker, PcbNetAbout, PcbNetRow, PcbPlugRow } from '../annotate/annotation.protocol';
 import { boardRef, inImplementation } from '../pcb/board-refs';
 import type { DesignPlan, ImplementationPlan } from './pcb-board';
@@ -49,12 +49,14 @@ export function connectionsState(all: DesignPlan, own: ImplementationPlan | unde
       return {
         id: connection.id,
         name: connection.name,
-        kind: connection.kind === PcbConnectionKind.Ribbon ? 'ribbon' : 'stacked',
+        kind: connectionKind(connection.kind),
         family: connection.family,
         rows: connection.rows,
         pins: connection.pins,
         current: pinCurrent(connection),
         ownCurrent: connection.pinCurrent > 0,
+        length: connection.length,
+        oppositeSides: connection.oppositeSides,
         stack: plugs[0]?.stack?.id ?? null,
         own: connection.own,
         plugs: connection.plugs.map(({ part: id }) => {

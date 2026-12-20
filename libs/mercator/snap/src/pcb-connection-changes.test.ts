@@ -94,6 +94,42 @@ describe('changing a connection', () => {
     expect(changeConnection(implementation, { do: 'new', boards: [MAIN, POWER], kind: PcbConnectionKind.Stacked }, ids())).toBe('twoStacks');
   });
 
+  it('is a cable with plugs, loose wires or a flat cable, each with a single row and a connector of its own', () => {
+    const { implementation, connection } = stacked();
+    const kinds = [PcbConnectionKind.Cable, PcbConnectionKind.Wires, PcbConnectionKind.Flat, PcbConnectionKind.Ribbon];
+    const made = kinds.map((kind) => {
+      expect(changeConnection(implementation, { do: 'kind', connection: 21, kind }, ids())).toBeNull();
+      const { family, rows, pins, stack, contacts } = connection;
+      return [family, rows, pins, stack, contacts.length];
+    });
+    expect(made).toEqual([['xh250', 1, 10, 0, 4], ['wire254', 1, 10, 0, 4], ['fh12', 1, 10, 0, 4], ['idc254', 2, 10, 0, 4]]);
+
+    const added = (kind: PcbConnectionKind, nets?: number) => {
+      changeConnection(implementation, { do: 'new', boards: [MAIN, POWER], kind, nets }, ids());
+      const { family, rows, pins } = implementation.connections[implementation.connections.length - 1];
+      return [family, rows, pins];
+    };
+    expect([added(PcbConnectionKind.Cable), added(PcbConnectionKind.Wires), added(PcbConnectionKind.Flat), added(PcbConnectionKind.Cable, 8)]).toEqual([['xh250', 1, 4], ['wire254', 1, 4], ['fh12', 1, 10], ['xh250', 1, 9]]);
+  });
+
+  it('can be no cable with two ends on three boards', () => {
+    const { implementation, connection, stack } = stacked();
+    stack.boards.push(Object.assign(new PcbStackBoard(), { board: POWER }));
+    connection.plugs.push(Object.assign(new PcbPlug(), { part: 32, board: POWER, designator: 'J3' }));
+    expect(changeConnection(implementation, { do: 'kind', connection: 21, kind: PcbConnectionKind.Cable }, ids())).toBe('twoEnds');
+    expect(connection.kind).toBe(PcbConnectionKind.Stacked);
+    expect(changeConnection(implementation, { do: 'kind', connection: 21, kind: PcbConnectionKind.Ribbon }, ids())).toBeNull();
+  });
+
+  it('has a length, and a flat one its contacts on either side', () => {
+    const { implementation, connection } = stacked();
+    changeConnection(implementation, { do: 'length', connection: 21, length: 120 }, ids());
+    changeConnection(implementation, { do: 'sides', connection: 21, opposite: true }, ids());
+    expect([connection.length, connection.oppositeSides]).toEqual([120, true]);
+    changeConnection(implementation, { do: 'length', connection: 21, length: -5 }, ids());
+    expect(connection.length).toBe(0);
+  });
+
   it('gives a net to another connection', () => {
     const { implementation, connection } = stacked();
     changeConnection(implementation, { do: 'new', boards: [MAIN, DISPLAY], kind: PcbConnectionKind.Stacked }, ids());

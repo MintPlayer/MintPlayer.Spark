@@ -107,6 +107,8 @@ export interface FabPart {
   readonly parameters: Readonly<Record<string, string>>;
   /** Left out of the assembly ("do not populate"): in neither the BOM nor the CPL. */
   readonly dnp: boolean;
+  /** Only holes, for wires: there is nothing to buy or to place (multi-board PRD D15). */
+  readonly bare?: boolean;
   /** For Gerber X3 and IPC-2581, all optional: how it is mounted (read from its pads when absent), its height in mm, and its body's outline (absolute polygon; the box of its pads when absent). */
   readonly mount?: 'TH' | 'SMD' | 'Other';
   readonly height?: number;

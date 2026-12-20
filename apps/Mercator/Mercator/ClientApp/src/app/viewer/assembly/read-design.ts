@@ -36,6 +36,8 @@ export interface PlugOnBoard {
   readonly below: boolean;
   /** From its first pin along its length. */
   readonly along: readonly [number, number];
+  /** The way out of its side, for a flat cable. */
+  readonly out?: readonly [number, number];
 }
 
 export interface BoardIn3D {
@@ -129,8 +131,8 @@ export function stacksOf(design: string, { stacks, connections }: PcbImplementat
   });
 }
 
-/** Where a cable goes into a connector; null when the board doesn't have it yet. */
-export function plugOnBoard({ fab, body }: BoardIn3D, designator: string): PlugOnBoard | null {
+/** Where a cable goes into a connector; null when the board doesn't have it yet. `flat`: it goes in at the side, away from the pads. */
+export function plugOnBoard({ fab, body }: BoardIn3D, designator: string, flat = false): PlugOnBoard | null {
   const connector = body.connectors.find((one) => one.designator === designator);
   if (connector === undefined) return null;
   const [x0, y0, x1, y1] = connector.box;
@@ -139,5 +141,12 @@ export function plugOnBoard({ fab, body }: BoardIn3D, designator: string): PlugO
   const lengthways = x1 - x0 >= y1 - y0;
   const ahead = first === undefined || last === undefined ? 1 : Math.sign(lengthways ? last.x - first.x : last.y - first.y) || 1;
   const below = fab.parts.find((part) => part.designator === designator)?.side === 1;
+  if (flat && first !== undefined && last !== undefined) {
+    const upright = Math.abs(last.y - first.y) >= Math.abs(last.x - first.x);
+    const [x, y, top] = [(x0 + x1) / 2, (y0 + y1) / 2, (connector.z0 + connector.z1) / 2];
+    const way = Math.sign(upright ? x - first.x : y - first.y) || 1;
+    if (upright) return { x: way > 0 ? x1 : x0, y, top, below, along: [0, Math.sign(last.y - first.y) || 1], out: [way, 0] };
+    return { x, y: way > 0 ? y1 : y0, top, below, along: [Math.sign(last.x - first.x) || 1, 0], out: [0, way] };
+  }
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, top: below ? connector.z0 : connector.z1, below, along: lengthways ? [ahead, 0] : [0, ahead] };
 }

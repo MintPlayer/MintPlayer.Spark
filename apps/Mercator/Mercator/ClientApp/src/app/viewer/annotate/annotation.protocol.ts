@@ -1,4 +1,4 @@
-import type { Board3D, BottomParts, FabFile, FabHouse, Item3D, Panel, PanelAsk, PanelCuts, PanelDifference, PanelPlace, SplitBalance } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, CableSheet, ConnectorKind, FabFile, FabHouse, Item3D, Panel, PanelAsk, PanelCuts, PanelDifference, PanelPlace, SplitBalance } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -339,6 +339,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbFab'; readonly request: PcbFabRequest }
   /** Multi-board PRD D32: the parts of every board of the implementation in one list, its file named after `name`. */
   | { readonly kind: 'pcbTotalBom'; readonly name: string; readonly fab: FabHouse }
+  /** Multi-board PRD D35: a cable's drawing as a PDF, from what the page says is on it. */
+  | { readonly kind: 'pcbCable'; readonly sheet: CableSheet }
   /** §5.7 F5: the design's parts, for the BOM editor. */
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
@@ -631,13 +633,17 @@ export interface PcbContactRow {
 export interface PcbConnectionRow {
   readonly id: number;
   readonly name: string;
-  readonly kind: 'stacked' | 'ribbon';
+  readonly kind: ConnectorKind;
   readonly family: string;
   readonly rows: number;
   readonly pins: number;
   /** What a pin carries, in ampere, and whether the user said so. */
   readonly current: number;
   readonly ownCurrent: boolean;
+  /** A cable's length in mm; 0 = not known. */
+  readonly length: number;
+  /** A flat cable with its contacts on opposite sides at its ends. */
+  readonly oppositeSides: boolean;
   /** The stack it is in; null for a cable. */
   readonly stack: number | null;
   readonly own: boolean;
@@ -802,6 +808,7 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbFabFacts'; readonly facts: PcbFabFacts | null }
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbTotalBom'; readonly file: FabFile | null }
+  | { readonly kind: 'pcbCable'; readonly parts: readonly (Blob | Uint8Array)[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
   | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
   /** The project's files, by their paths in the zip; none: the drawing is no design. */

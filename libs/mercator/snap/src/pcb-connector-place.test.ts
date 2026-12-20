@@ -1,4 +1,4 @@
-import { PcbConnection, PcbPlug, PcbStack, PcbStackBoard } from '@mintplayer/mercator-cad';
+import { PcbConnection, PcbConnectionKind, PcbPlug, PcbStack, PcbStackBoard } from '@mintplayer/mercator-cad';
 import { connectorBox, type Box } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
 import { connectorBeside, connectorSpot, lineUp, plugSpot, type BoardRoom, type ConnectorSpot } from './pcb-connector-place';
@@ -69,6 +69,11 @@ describe('a connector with no free place', () => {
     const cable = Object.assign(new PcbConnection(), { family: 'idc254', rows: 2, pins: 10 });
     expect(plugSpot(cable, full, 1).x).toBeGreaterThan(40);
     expect(plugSpot(cable, room(), 1).x).toBeLessThan(40);
+
+    // A flat cable goes in from the side: that side looks out over the edge, whichever edge is near.
+    const flat = Object.assign(new PcbConnection(), { kind: PcbConnectionKind.Flat, family: 'fh12', rows: 1, pins: 6 });
+    const turns = ([[2, 20], [30, 2], [58, 20], [30, 38]] as const).map((near) => plugSpot(flat, { edge: [0, 0, 60, 0, 60, 40, 0, 40], boxes: [], near }, 0.5).rotation);
+    expect(turns.map((turn) => Math.round((turn * 180) / Math.PI))).toEqual([0, 90, 180, 270]);
     expect(connectorBeside(BOX, room({ edge: null }), 1)).toEqual({ x: 0, y: 0, rotation: 0 });
   });
 });

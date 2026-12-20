@@ -1,7 +1,7 @@
 import { transformDirection, transformPoint, vec3Add, vec3Cross, vec3Dot, vec3Length, vec3Normalize, vec3Scale, vec3Sub, type Mat4, type MeshData, type Vec3 } from '@mintplayer/mercator-view3d';
 
-// A ribbon cable between two plugs, as a simple band (docs/mercator_multi_board_PRD.md D23): it goes up out of one, bends over, and comes down on the
-// other. With its length known it hangs as wide as that length makes it.
+// A cable between two plugs, as a simple band (docs/mercator_multi_board_PRD.md D23): it goes up out of one, or out of its side, bends over, and comes down
+// on the other. With its length known it hangs as wide as that length makes it.
 
 export interface CableEnd {
   readonly at: Vec3;
@@ -11,16 +11,28 @@ export interface CableEnd {
   readonly along: Vec3;
 }
 
-/** Where a cable leaves a plug: above the middle of its body, on the side of the board the plug is on. */
-export function cableEnd(matrix: Mat4, { x, y, top, below, along }: { readonly x: number; readonly y: number; readonly top: number; readonly below: boolean; readonly along: readonly [number, number] }): CableEnd {
+/** Where a cable leaves a plug on a board, in the board's own coordinates. */
+export interface PlugFace {
+  readonly x: number;
+  readonly y: number;
+  readonly top: number;
+  readonly below: boolean;
+  readonly along: readonly [number, number];
+  /** The way along the board it leaves; without it, it goes up from the board. */
+  readonly out?: readonly [number, number];
+}
+
+/** Where a cable leaves a plug: above the middle of its body, on the side of the board the plug is on, or out of its side. */
+export function cableEnd(matrix: Mat4, { x, y, top, below, along, out }: PlugFace): CableEnd {
   return {
     at: transformPoint(matrix, [x, y, top]),
-    up: vec3Normalize(transformDirection(matrix, [0, 0, below ? -1 : 1])),
+    up: vec3Normalize(transformDirection(matrix, out === undefined ? [0, 0, below ? -1 : 1] : [out[0], out[1], 0])),
     along: vec3Normalize(transformDirection(matrix, [along[0], along[1], 0])),
   };
 }
 
 const STEPS = 32;
+/** A ribbon cable's. */
 const THICK = 0.9;
 
 type Curve = readonly [Vec3, Vec3, Vec3, Vec3];
@@ -57,7 +69,7 @@ function wayOf(from: CableEnd, to: CableEnd, length: number): Curve {
 }
 
 /** The band between two ends, `width` wide; a `length` of 0 is not known. Closed, with its faces outwards. */
-export function cableBand(from: CableEnd, to: CableEnd, width: number, length = 0): MeshData {
+export function cableBand(from: CableEnd, to: CableEnd, width: number, length = 0, thickness = THICK): MeshData {
   const curve = wayOf(from, to, length);
   const positions: number[] = [];
   const normals: number[] = [];
@@ -74,7 +86,7 @@ export function cableBand(from: CableEnd, to: CableEnd, width: number, length = 
     if (vec3Length(flat) > 0.2) across = vec3Normalize(flat);
     const up = vec3Normalize(vec3Cross(ahead, across));
     const side = vec3Scale(vec3Normalize(vec3Cross(up, ahead)), width / 2);
-    const thick = vec3Scale(up, THICK / 2);
+    const thick = vec3Scale(up, thickness / 2);
     const corner = (s: number, u: number): Vec3 => vec3Add(at, vec3Add(vec3Scale(side, s), vec3Scale(thick, u)));
     return { corners: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)] };
   });
