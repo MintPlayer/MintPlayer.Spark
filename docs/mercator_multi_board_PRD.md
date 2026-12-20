@@ -573,6 +573,20 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   with waiting changes at a glance.
 - **S10 — A good split** (D19). The 30-part sample design, and made-up ones of 100 and 300 parts. **Pass:** under 1 s for 300 parts; every board within its area; no more connector
   pins than the best of 1,000 random tries; on the sample, no more than a split made by hand.
+  - **Answer (2026-12-20): yes, as far as a machine can say** (measured in Node; the tests are `pcb/src/board-split.test.ts` and `worker/pcb-split.spec.ts`). The division itself, on made-up designs, each
+    board between half and one and a half times its fair share:
+
+    | Parts / nets | Boards | Pins | Best of 1,000 random | Time |
+    |---|---|---|---|---|
+    | 30 / 30 | 2, 3, 4 | 3, 6, 9 | 7, 15, 19 | 19, 4, 6 ms |
+    | 100 / 95 | 2, 3, 4 | 3, 6, 9 | 35, 53, 67 | 19, 32, 31 ms |
+    | 300 / 280 | 2, 3, 4 | 3, 6, 9 | 119, 163, 198 | 88, 125, 217 ms |
+
+    The whole proposal as the form asks for it, with its connectors and sizes: 8 ms for 30 parts, 43 ms for 100 over 4 boards, 261 ms for 300 over 4. Accepting it takes 0.3 to 2.9 s, most of it Place all.
+    Those were rows of ten parts with one net from each row to the next, where the fewest cuts are known: one for each board beyond the first, and that is what it found.
+  - **How full a board can be.** Place all on a board with an edge needs the parts' area with their room times 1.4 (10 parts; at 1.25 one part is left over), 1.1 for 30 and 80 parts. So a board with a size counts
+    as full at 1/1.4 of it, and a board of any size gets 1.7 times the area, as Place all gives a board without an edge.
+  - **Left:** a split of a real design beside one made by hand. That is the owner's to judge.
 - **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored; it stays as an automated test. Two tabs each make 200 changes at once, in their own part.
   - **Answer (2026-12-20): yes** (`worker/two-tabs.spec.ts`, §11). A save may be refused because the other tab saved first; it is made anew and goes through.
   - **Pass:** nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
@@ -660,14 +674,19 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the project in 3D, and where its things stand (D36): `projects/project-3d.component.ts`, `Project.Places`;
   - [x] the texts, the specs, the E2E (`MercatorPcbWorkflowTests`, `MercatorProjectTests`), S8 in Node;
   - [ ] the check by hand, at 1440 and 390 px.
-- [ ] M6: suggest a split.
+- [ ] M6: suggest a split (§8.5).
+  - [x] the division, in Polyglot (S10, D19): `Mercator.Pcb/pg/split.pg`;
+  - [x] what stays together, and a net cut for any number of boards: `pcb/src/board-split.ts`, `board-cut.ts`, `board-blocks.ts`;
+  - [x] the proposal and its acceptance, in the worker: `worker/pcb-split.ts`, `worker/pcb-boards-modify.ts`;
+  - [x] the command and its form: `snap/src/pcb-split.ts`, `pcb/pcb-split-dialog.component.ts`;
+  - [x] the texts, the specs, the E2E (`MercatorPcbBoardsTests`);
+  - [ ] the check by hand, at 1440 and 390 px.
 - [ ] M7: more.
 
 ### 8.1 Open ends of M1 and M2
 
 Known and not done yet. A line goes when it is.
 
-- **Nets in the interface:** marking a net as one to keep together (the op `netMarks` can do it, nothing starts it). It comes with "Suggest a split" (M6). A supply is marked in the Connections window.
 - **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so). An OUTLINE with two corners in one line ends
   without a word, and "Pin R1-2 () is not connected" shows empty brackets; both were so before.
 - **Only on a developer's machine:** the Angular development server stops serving the import's worker after it rebuilt, so an import, or a new enclosure, then says "The import stopped". A fresh start serves it.
@@ -804,6 +823,28 @@ real project is in 3D 1 to 3.5 s after its tab is pressed, reading and all, and 
 on the owner's phone is theirs to see.
 
 
+### 8.5 M6: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **The form asks, the worker answers** (D18). SUGGESTSPLIT opens a form with two boards of any size. Each change in it (a board, a size, a part put on a board, a signal kept on one) is a new question;
+   while one is being answered only the newest waits. Nothing is stored before "Accept". The question holds everything the answer follows from, so the same input gives the same answer.
+   - A board whose width or height is left empty is as large as its parts need, with their connectors; the form shows that size in grey.
+   - "Equally full boards" keeps each between 85 and 115% of its fair share, "Something in between" (the start) between 50 and 150%, "Few connections" gives each at least 15%. The fair share follows the sizes.
+   - Boards that are alike are numbered by their parts: the first part of the schematic is on the first board.
+2. **What moves as one** (D19, D44): the parts on a net that is kept; parts whose pins stand on one point, or that only a wire without room for a symbol joins, because the schematic can't be cut there; and a part
+   that hangs on supplies only with its neighbour. Kept are the nets the user keeps, a crystal's signals and differential pairs. The last two now hold for "Send to board" as well: it never proposes to cut them.
+   - A crystal is a part Y1 or XTAL1, or one that is called so ("Crystal_GND24"), or an X or Q with a frequency. X1 alone is often a connector.
+   - What still joins the sides of a board connection symbol is said for every net, also for one that is kept: the user put the symbol there.
+3. **What a cut costs.** A net costs a pin for every board beyond the first. A piece of it that has no board connection symbol costs as much again. So a place the user chose goes first, unless it takes more
+   than twice the pins.
+4. **The connectors are those the design would get:** the proposal runs the same planning as the followers do (`planConnections`, D9) on boards that don't exist yet. Their room is only known after the division,
+   so it is made again with that room kept free, at most four times.
+5. **Accepting** is one step, joined from several: the new implementation with its boards, with the copper and the rules of the board in view; their edges; the schematic cut and the parts sent, which brings the
+   symbols and, through the followers, the connectors; and Place all on each board, at most 1.5 s each. What finds no room waits in the tray, and the command line says how many on which board.
+   - A part that is for no board (D3) stays so, and the footprints chosen for the implementation in view come along (D12).
+   - It is refused when the schematic has other parts than the proposal, or when a net can't be cut. Both are looked at before anything is made.
+   - A net that goes to three boards is cut twice. Where only a name joins the parts, each board but one gets a name of its own (SIG_2, SIG_3).
+6. **A signal pressed in the form is kept on one board** from then on: accepting stores it with the net (`PcbNet.keep`). This closes the open end of M2, where nothing in the interface could set it.
+
 ## 9. Out of scope
 
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.
@@ -827,6 +868,8 @@ on the owner's phone is theirs to see.
 
 ## 11. Log
 
+- **2026-12-20, M6.** Written on top of M5. One division counted a symbol of the user's as worth nothing, so it cut beside it just as gladly; hence the double price of §8.5 item 3. The first division of four equal parts
+  put R3 and R4 on the first board: nobody expects that, so boards that are alike are numbered by their parts.
 - **2026-12-20, the switch "Enclosure" tried in the running app** (D23, §8.4 item 11; 1440 × 900 and 390 px; English, Dutch and French). It passed: the case round a board, there 1.7 s after the first press, with the
   layers' switches beside it, and the board alone again after; each board of a stack of five in the same case, where it lies in it; the same switch with everything round the board and in the enclosure's own
   window; the project's button. Found by the owner's question: the window had a switch with this name already, but only for the flat lines of an enclosure, from before it had a case.

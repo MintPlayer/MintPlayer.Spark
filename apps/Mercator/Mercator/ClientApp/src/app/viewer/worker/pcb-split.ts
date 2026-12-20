@@ -133,7 +133,6 @@ export async function splitFacts(host: StylesHost, document: CadDocument, design
   const supplies = new Set(circuit.pieces.filter(({ supply }) => supply).map(({ name }) => name));
   const named = (part: number) => ({ part, designator: all.parts.get(part)?.designator ?? '' });
   const partsOn = ask.boards.map((_, at) => [...split.boardOf].filter(([, on]) => on === at).map(([part]) => part));
-  const boardsOf = (parts: readonly number[]): number => new Set(parts.flatMap((part) => split.boardOf.get(part) ?? [])).size;
   const sheets = new Map<string, number[]>();
   for (const [part, on] of all.partSheets) for (const sheet of rooms.has(part) ? on : []) sheets.set(sheet, [...(sheets.get(sheet) ?? []), part]);
   return {
@@ -149,7 +148,6 @@ export async function splitFacts(host: StylesHost, document: CadDocument, design
       return { kind: kind === PcbConnectionKind.Ribbon ? ('ribbon' as const) : ('stacked' as const), family, rows, pins, used: contacts.length, boards: plugs.map(({ board: at }) => at - 1), signals: names.filter((name) => !supplies.has(name)), supplies: names.filter((name) => supplies.has(name)) };
     }),
     waiting: plan.waiting.map((net) => nameOf.get(net) ?? ''),
-    symbols: circuit.pieces.filter(({ supply, parts }) => !supply && boardsOf(parts) > 1).map(({ name }) => name),
     kept: [...marked].sort(inOrder.compare),
     together: [...circuit.together].sort(inOrder.compare),
     sheets: [...sheets].map(([name, parts]) => ({ name, parts })),

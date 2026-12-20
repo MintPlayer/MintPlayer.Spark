@@ -144,8 +144,6 @@ export interface PcbSplitFacts {
   readonly links: readonly PcbSplitLink[];
   /** The nets that found no pin, because every connector is at its largest. */
   readonly waiting: readonly string[];
-  /** The nets that get a board connection symbol. */
-  readonly symbols: readonly string[];
   /** The nets that stay on one board: those the user marked, and those Mercator does itself. */
   readonly kept: readonly string[];
   readonly together: readonly string[];

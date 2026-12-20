@@ -3,13 +3,14 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PcbPartsLibraryService } from '../../pcb/pcb-parts-library.service';
-import type { PcbBlockFacts, PcbFabFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbFabFacts, PcbSplitFacts } from '../annotate/annotation.protocol';
 import { LibraryFootprints } from './library-footprints';
 import { PcbBoardFormDialogComponent } from './pcb-board-form-dialog.component';
-import type { BoardRow } from './pcb-boards-page';
+import type { BoardRow, SplitQuestion } from './pcb-boards-page';
 import { PcbFabDialogComponent } from './pcb-fab-dialog.component';
 import { PcbFootprintDialogComponent } from './pcb-footprint-dialog.component';
 import { PcbSendDialogComponent } from './pcb-send-dialog.component';
+import { PcbSplitDialogComponent } from './pcb-split-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb-take-layout-dialog.component';
 
 // The forms of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44).
@@ -132,6 +133,132 @@ describe("FAB's form", () => {
       await settle();
     }
     expect(find('fab-needs-kicad')).toBeNull();
+  });
+});
+
+describe('"Suggest a split"', () => {
+  const facts: PcbSplitFacts = {
+    boards: [
+      { parts: named(1, 2), width: 40, height: 30, full: 0.5 },
+      { parts: named(3, 4), width: 25, height: 20, full: 1.2 },
+    ],
+    units: [[3, 4]],
+    links: [{ kind: 'stacked', family: 'p254', rows: 1, pins: 4, used: 3, boards: [0, 1], signals: ['SDA', 'SCL'], supplies: ['GND'] }],
+    waiting: [],
+    kept: ['CLK'],
+    together: ['XIN'],
+    sheets: [{ name: 'Power', parts: [1] }, { name: 'Sensors', parts: [2, 3] }],
+  };
+  const implementations = [{ id: 1, name: 'app.pcbSplitProposal', active: true }];
+  const texts = (selector: string): string[] => [...document.querySelectorAll(selector)].map((each) => each.textContent!.replace(/\s+/g, ' ').trim());
+
+  /** The form with one board in view, what it asked and what it lights up. */
+  async function splitting(inputs: Record<string, unknown> = {}) {
+    const questions: SplitQuestion[] = [];
+    const lit: (readonly number[])[] = [];
+    const created = TestBed.createComponent(PcbSplitDialogComponent);
+    fixture = created as ComponentFixture<unknown>;
+    created.componentInstance.asked.subscribe((question) => questions.push(question));
+    created.componentInstance.lit.subscribe((parts) => lit.push(parts));
+    const answers: unknown[] = [];
+    created.componentInstance.submitted.subscribe((answer) => answers.push(answer));
+    for (const [name, value] of Object.entries({ open: true, facts, rows: [board(2, 'Main', { active: true })], implementations, ...inputs })) created.componentRef.setInput(name, value);
+    await settle();
+    return { questions, lit, answers };
+  }
+  const chip = async (designator: string): Promise<void> => {
+    document.querySelector<HTMLButtonElement>(`[data-pcb-split-part="${designator}"]`)!.click();
+    await settle();
+  };
+
+  it('asks for two boards of any size, and shows what is proposed for them', async () => {
+    const { questions, answers } = await splitting();
+    expect(questions).toEqual([{ boards: Array(2).fill({ width: 0, height: 0, closed: false }), balance: 'between', fixed: [], kept: null }]);
+    expect(texts('[data-pcb-split-part]')).toEqual(['R1', 'R2', 'R3', 'R4']);
+    // The second board is too small, and says so.
+    expect([...document.querySelectorAll('[data-pcb-split-board]')].map((each) => each.querySelector('[data-pcb-split-over]') !== null)).toEqual([false, true]);
+    expect(texts('[data-pcb-split-link] [data-pcb-split-net]')).toEqual(['SDA', 'SCL']);
+    expect(find('split-supplies')!.textContent).toContain('GND');
+    expect(find('split-together')!.textContent).toContain('XIN');
+    expect(find('split-waiting')).toBeNull();
+    // A name of its own beside the implementation that is there.
+    expect(find<HTMLInputElement>('split-name')!.value).toBe('app.pcbSplitProposal 2');
+    // The texts of this test have no numbers in them, so both boards have one name: that is refused.
+    expect(find<HTMLButtonElement>('split-apply')!.disabled).toBe(true);
+    await type('split-board-name', ' Base ');
+    await press('split-apply');
+    expect(answers).toEqual([
+      {
+        name: 'app.pcbSplitProposal 2',
+        kept: ['CLK'],
+        boards: [
+          { name: 'Base', width: 40, height: 30, parts: [1, 2] },
+          { name: 'app.pcbBoardNumber', width: 25, height: 20, parts: [3, 4] },
+        ],
+      },
+    ]);
+  });
+
+  it('starts with the boards that are there when there are several, and wants a name for each', async () => {
+    const { answers } = await splitting({ rows: BOARDS });
+    expect([...document.querySelectorAll<HTMLInputElement>('[data-pcb-split-board-name]')].map(({ value }) => value)).toEqual(['Main', 'Display']);
+    await type('split-board-name', 'display');
+    expect(find<HTMLButtonElement>('split-apply')!.disabled).toBe(true);
+    await type('split-board-name', 'Base');
+    await press('split-apply');
+    expect(answers).toEqual([expect.objectContaining({ boards: [expect.objectContaining({ name: 'Base', parts: [1, 2] }), expect.objectContaining({ name: 'Display', parts: [3, 4] })] })]);
+  });
+
+  it('puts a part on a board with what stays with it, and lights it up', async () => {
+    const { questions, lit } = await splitting({ rows: BOARDS });
+    await chip('R3');
+    expect(lit.at(-1)).toEqual([3, 4]);
+    expect(find('split-chosen')!.textContent).toContain('R3, R4');
+    await choose('split-put', 'Main');
+    expect(questions.at(-1)!.fixed).toEqual([{ part: 3, board: 0 }, { part: 4, board: 0 }]);
+    // Taking the board away takes the choice away.
+    await press('split-remove');
+    expect(questions.at(-1)).toEqual({ boards: [{ width: 0, height: 0, closed: false }], balance: 'between', fixed: [], kept: null });
+    await press('split-clear');
+    expect([lit.at(-1), find('split-chosen')]).toEqual([[], null]);
+  });
+
+  it('takes a size, a board that takes no more, and what matters most', async () => {
+    const { questions } = await splitting({ rows: BOARDS });
+    const width = find<HTMLInputElement>('split-width')!;
+    expect(width.placeholder).toBe('40');
+    width.value = '60';
+    width.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    find('split-closed')!.querySelector('input')!.click();
+    await settle();
+    await choose('split-balance', 'app.pcbSplitEven');
+    expect(questions.at(-1)).toEqual({ boards: [{ width: 60, height: 0, closed: true }, { width: 0, height: 0, closed: false }], balance: 'even', fixed: [], kept: null });
+    // A name is no part of the question.
+    const asked = questions.length;
+    await type('split-board-name', 'Base');
+    expect(questions).toHaveLength(asked);
+  });
+
+  it('keeps a signal on one board, and lets one go', async () => {
+    const { questions } = await splitting();
+    document.querySelector<HTMLButtonElement>('[data-pcb-split-net="SDA"]')!.click();
+    await settle();
+    expect(questions.at(-1)!.kept).toEqual(['CLK', 'SDA']);
+    document.querySelector<HTMLButtonElement>('[data-pcb-split-release="CLK"]')!.click();
+    await settle();
+    expect(questions.at(-1)!.kept).toEqual([]);
+  });
+
+  it('waits for the proposal before it can be accepted', async () => {
+    await splitting({ rows: BOARDS, busy: true });
+    expect([find<HTMLButtonElement>('split-apply')!.disabled, find('split-status')!.textContent]).toEqual([true, 'app.pcbSplitBusy']);
+    fixture.componentRef.setInput('busy', false);
+    await settle();
+    expect([find<HTMLButtonElement>('split-apply')!.disabled, find('split-status')!.textContent]).toEqual([false, '']);
+    // One more board: what is there says nothing about it.
+    await press('split-add');
+    expect([find<HTMLButtonElement>('split-apply')!.disabled, document.querySelectorAll('[data-pcb-split-part]').length]).toEqual([true, 0]);
   });
 });
 

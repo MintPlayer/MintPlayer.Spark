@@ -1,3 +1,4 @@
+import { PcbParameter } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { CommandIo, CommandRun } from './command-session';
 import {
@@ -13,6 +14,7 @@ import {
   takeLayoutRun,
 } from './pcb-boards-commands';
 import type { PcbChange } from './pcb-place';
+import { isCrystal, PCB_SPLIT_DIALOG, suggestSplitRun } from './pcb-split';
 
 // The commands of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44): what each asks, and what it changes.
 
@@ -83,6 +85,21 @@ describe('the form of a board or an implementation', () => {
     const made = (form: 'newBoard' | 'newImplementation') => run(boardFormCommand({ form }), [], [{ do: 'x' }]).then(({ changes }) => (changes[0] as unknown[])[0]);
     expect([await made('newBoard'), await made('newImplementation')]).toEqual(['pcbNewBoard', 'pcbNewImplementation']);
     expect((await run(boardFormCommand({ form: 'newBoard' }), [])).changes).toEqual([]);
+  });
+});
+
+describe('SUGGESTSPLIT', () => {
+  it('makes what its form answers, and nothing when that is closed', async () => {
+    const answer = { name: 'Proposal', kept: ['CLK'], boards: [{ name: 'Main', width: 40, height: 30, parts: [3] }] };
+    const { forms, changes } = await run(suggestSplitRun, [], answer);
+    expect([forms, changes]).toEqual([[[PCB_SPLIT_DIALOG, undefined]], [['pcbSplit', [], { op: 'boards', change: { do: 'split', ...answer } }]]]);
+    expect((await run(suggestSplitRun, [])).changes).toEqual([]);
+  });
+
+  it('knows a crystal by its letter or by what it is called, and a connector X1 for none', () => {
+    const named = (name: string, ...values: string[]) => ({ name, description: '', parameters: values.map((value) => Object.assign(new PcbParameter(), { name: 'Value', value })) });
+    expect([isCrystal('Y1', undefined), isCrystal('X1', undefined), isCrystal('X1', named('Screw_Terminal'))]).toEqual([true, false, false]);
+    expect([isCrystal('X2', named('Crystal_GND24')), isCrystal('X2', named('HC49', '16 MHz')), isCrystal('U3', named('Resonator')), isCrystal('U1', named('ATmega328P', '16 MHz'))]).toEqual([true, true, true, false]);
   });
 });
 

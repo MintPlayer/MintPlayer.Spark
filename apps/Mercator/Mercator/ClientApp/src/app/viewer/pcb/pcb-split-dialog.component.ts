@@ -178,9 +178,9 @@ export class PcbSplitDialogComponent {
 
   protected add(): void {
     const taken = new Set(this.boards().map(({ name }) => name.trim().toUpperCase()));
-    let n = this.boards().length + 1;
-    while (taken.has(this.numbered(n).toUpperCase())) n++;
-    this.boards.update((boards) => [...boards, this.made(this.numbered(n))]);
+    // One more number than there are boards: one of them is free.
+    const names = Array.from({ length: taken.size + 1 }, (_, at) => this.numbered(this.boards().length + 1 + at));
+    this.boards.update((boards) => [...boards, this.made(names.find((name) => !taken.has(name.toUpperCase())) ?? names[0])]);
   }
 
   protected remove(key: number): void {
