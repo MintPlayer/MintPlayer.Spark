@@ -114,6 +114,8 @@ describe('ProjectPageComponent', () => {
     overview = { ...overview, members: [...overview.members, member('lid', 'drawing')] };
     await vi.advanceTimersByTimeAsync(1000);
     expect(readings()).toBe(before + 2);
+    // What it read is drawn on this clock too: a page that still has to draw when the real one takes over never does.
+    await vi.advanceTimersByTimeAsync(100);
     vi.useRealTimers();
     await settle();
     expect(channels.map(({ events }) => events.observed)).toEqual([false, true]);
