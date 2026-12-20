@@ -50,13 +50,19 @@ describe('a proposal', () => {
     const facts = await propose(open, { boards: [{ width: 50, height: 40, closed: false }, { ...OPEN, width: 30 }] });
     expect([facts!.boards[0].width, facts!.boards[0].height, facts!.boards[1].width]).toEqual([50, 40, 30]);
     expect(facts!.boards[0].full).toBeLessThan(0.2);
-    const small = await propose(open, { boards: [{ width: 5, height: 4, closed: false }, { width: 5, height: 4, closed: false }] });
-    expect(small!.boards.every(({ full }) => full > 1)).toBe(true);
+    // Two boards of 3 × 3 mm, each with a resistor and the connector between them: neither has room for that.
+    const [r1, r4] = await open.ids('R1', 'R4');
+    const tiny = { width: 3, height: 3, closed: false };
+    const small = await propose(open, { boards: [tiny, tiny], fixed: [{ part: r1, board: 0 }, { part: r4, board: 1 }] });
+    expect(small!.boards.map(({ full }) => full > 1)).toEqual([true, true]);
   });
 
   it('starts from the nets the design has marked, and leaves out what is for no board', async () => {
     const open = new OpenDesign(CHAIN);
+    // A design has a record for each net once its board has followed the schematic, as it always has in the app before a net can be marked.
+    await open.placeAll();
     await open.change({ op: 'netMarks', nets: ['B'], keep: true });
+    expect(open.design.nets.find(({ name }) => name === 'B')).toMatchObject({ keep: true });
     const facts = await propose(open);
     expect(facts!.kept).toEqual(['B']);
     expect(crossing(facts)).not.toContain('B');
