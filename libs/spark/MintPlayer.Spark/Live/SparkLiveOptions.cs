@@ -72,6 +72,16 @@ public sealed class SparkLiveOptions
     /// </summary>
     public TimeSpan IndexWait { get; set; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>The largest client frame accepted; a larger one closes the socket (1009).</summary>
+    /// <summary>
+    /// The largest client frame accepted; a larger one closes the socket (1009). And the largest message an
+    /// application's channel may send (<see cref="Abstractions.Live.ISparkLiveChannelWriter.Write"/>).
+    /// </summary>
     public int MaxMessageBytes { get; set; } = 64 * 1024;
+
+    /// <summary>
+    /// Messages that wait for a slow tab, for each of the application's channels it follows. With more, the tab is not
+    /// told what happened meanwhile but how things stand
+    /// (<see cref="Abstractions.Live.ISparkLiveChannel.Follow"/>).
+    /// </summary>
+    public int MaxWaitingMessages { get; set; } = 256;
 }

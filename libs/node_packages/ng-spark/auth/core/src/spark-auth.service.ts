@@ -2,6 +2,7 @@ import { computed, inject, Injectable, Injector, NgZone, signal } from '@angular
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { SparkLiveService } from '@mintplayer/ng-spark/services';
 import {
   AuthUser,
   SPARK_AUTH_CONFIG,
@@ -50,6 +51,7 @@ export class SparkAuthService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(SPARK_AUTH_CONFIG);
   private readonly zone = inject(NgZone);
+  private readonly live = inject(SparkLiveService);
 
   private readonly currentUser = signal<AuthUser | null>(null);
   private readonly known = signal(false);
@@ -68,6 +70,9 @@ export class SparkAuthService {
    * signed out. Anything that deletes a signed-out account's data must ask this, not only {@link settled}.
    */
   readonly confirmed = this.told.asReadonly();
+
+  /** Who the server last said is signed in: a name, null for nobody, undefined before its first answer. */
+  private identity: string | null | undefined;
 
   /** Resolved lazily: only {@link takeExternalLoginResult} needs the router. */
   private readonly injector = inject(Injector);
@@ -151,6 +156,7 @@ export class SparkAuthService {
     this.currentUser.set(null);
     this.told.set(true);
     this.known.set(true);
+    this.heard(null);
   }
 
   /**
@@ -175,16 +181,29 @@ export class SparkAuthService {
     await firstValueFrom(this.http.post<void>(`${this.config.apiBasePath}/csrf-refresh`, {}));
   }
 
+  /**
+   * The server said who is signed in. When that is somebody else, the live socket is replaced: the server keeps the user
+   * of the moment it was opened. Not at the first answer: a socket opened before it had the same cookie.
+   */
+  private heard(user: AuthUser | null): void {
+    const identity = user?.isAuthenticated ? user.userName : null;
+    const changed = this.identity !== undefined && this.identity !== identity;
+    this.identity = identity;
+    if (changed) this.live.reconnect();
+  }
+
   async checkAuth(): Promise<AuthUser | null> {
     try {
       const user = await firstValueFrom(this.http.get<AuthUser>(`${this.config.apiBasePath}/me`));
       this.currentUser.set(user);
       this.told.set(true);
+      this.heard(user);
       return user;
     } catch (error) {
       // First: whoever reacts to the null user must already see that nobody said so.
       this.told.set(error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403));
       this.currentUser.set(null);
+      if (this.told()) this.heard(null);
       return null;
     } finally {
       this.known.set(true);
@@ -610,6 +629,7 @@ export class SparkAuthService {
       this.currentUser.set(null);
       this.told.set(true);
       this.known.set(true);
+      this.heard(null);
       // The antiforgery token was bound to the deleted identity.
       await this.csrfRefresh().catch(() => undefined);
     });

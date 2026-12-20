@@ -4,10 +4,11 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 
 import { SparkAuthService } from './spark-auth.service';
 import { SPARK_AUTH_CONFIG, defaultSparkAuthConfig } from '@mintplayer/ng-spark/auth/models';
+import { SparkLiveService } from '@mintplayer/ng-spark/services';
 
 /** Microtask flush — let pending awaited Promises resolve before the next HTTP expectation. */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -34,6 +35,31 @@ describe('SparkAuthService', () => {
   it('starts unauthenticated', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.user()).toBeNull();
+  });
+
+  it('replaces the live socket when somebody else is signed in than before, and only then', async () => {
+    const reconnect = vi.spyOn(TestBed.inject(SparkLiveService), 'reconnect').mockImplementation(() => undefined);
+    const me = async (answer: (request: ReturnType<typeof http.expectOne>) => void) => {
+      const checked = service.checkAuth();
+      answer(http.expectOne('/spark/auth/me'));
+      await checked;
+      return reconnect.mock.calls.length;
+    };
+    const ann = { isAuthenticated: true, userName: 'ann', email: 'ann@example.com', roles: [] };
+
+    expect(await me((request) => request.flush(ann))).toBe(1);
+    expect(await me((request) => request.flush({ ...ann, roles: ['Admins'] }))).toBe(1);
+    // No connection: nobody said that ann signed out.
+    expect(await me((request) => request.error(new ProgressEvent('error')))).toBe(1);
+    expect(await me((request) => request.flush(ann))).toBe(1);
+
+    const left = service.logout();
+    http.expectOne('/spark/auth/logout').flush(null);
+    await flush();
+    http.expectOne('/spark/auth/csrf-refresh').flush(null);
+    await left;
+    expect(reconnect).toHaveBeenCalledTimes(2);
+    expect(await me((request) => request.flush(null, { status: 401, statusText: 'Unauthorized' }))).toBe(2);
   });
 
   it('login posts credentials, refreshes csrf, then re-checks auth', async () => {

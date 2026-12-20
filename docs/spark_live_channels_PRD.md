@@ -11,7 +11,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Order:** after #915 (MB M3), which changes the channel this replaces, and before MB M4 (projects), whose page follows its documents over the same socket.
-- **NOW:** M1, the server part in Spark, which needs nothing of #915. S4 and S5 need a browser; S3 and S6 need M3.
+- **NOW:** M3, Mercator over it, which needs #915 merged. M1, M2 and the guide are written. S4 and S5 need a browser; S3 and S6 need M3.
 - One pull request, with this file in it (no pull request with only documents).
 
 ## 1. Goal
@@ -106,9 +106,9 @@ No source was found for replay per channel, for keeping a large message from hol
   over its channel today either.
 - **D5.** The framework checks a channel as it checks any subscription: at the subscribe and again every `Revalidate`, each time in a fresh scope, with the app's answer. Refused is `unavailable`, the one
   answer for unknown and forbidden. One that may no longer be followed ends with `gone`.
-- **D6.** A socket's channels share one ordered queue, apart from the worker that evaluates lists and objects, which may wait five seconds for an index. The two share only the lock on sending (S1).
-- **D7.** The queue is bounded by a number of messages. A tab that falls too far behind loses what waits for that channel, and the app's `Follow` is asked again: it says how things stand now. The socket stays open.
-- **D8 (S2).** **News goes over the socket, contents over HTTP.** A channel's message is small: at most 16 KB, and a larger one is an error of the app. A save is told in one line, and the tab fetches it, compressed. In
+- **D6.** Each channel has an ordered queue of its own, and a socket has one pump that sends a message of each in turn. It is apart from the worker that evaluates lists and objects, which may wait five seconds for an index. The two share only the lock on sending (S1).
+- **D7.** The queue is bounded by a number of messages (`MaxWaitingMessages`, 256). A tab that falls too far behind loses what waits for that channel, and the app's `Follow` is asked again: it says how things stand now. The socket stays open.
+- **D8 (S2).** **News goes over the socket, contents over HTTP.** A channel's message is small: at most `MaxMessageBytes` (64 KB), and a larger one is an error of the app. A save is told in one line, and the tab fetches it, compressed. In
   one frame, a save of 8 MB holds up the bell for ten seconds on a line of 10 Mbit/s; in parts of 16 or 64 KB still 0.3 to 0.5 s, because what is sent already stands in the buffers on the way. As news
   with a fetch: 0.04 s, and the save itself is there in a third of the time, as HTTP compresses it.
 - **D9.** **A channel begins with how things stand,** at the subscribe and after every reconnect, the half-hourly one included: `Follow` writes that first, under the same lock that registers the tab. A list
@@ -136,17 +136,17 @@ No source was found for replay per channel, for keeping a large message from hol
 ### 6.1 Server: `MintPlayer.Spark.Abstractions`, `MintPlayer.Spark`
 
 ```csharp
-/// <summary>A kind of channel that an app serves over /spark/live.</summary>
+/// <summary>A kind of channel that an app serves over /spark/live: spark.AddLiveChannel<T>().</summary>
 public interface ISparkLiveChannel
 {
-    /// <summary>The name a tab subscribes by.</summary>
-    string Kind { get; }
+    /// <summary>The name a tab follows it by.</summary>
+    static abstract string Kind { get; }
 
     /// <summary>Whether the caller may follow this key: asked at the subscribe and again every Revalidate, in a fresh scope.</summary>
-    Task<bool> MayFollowAsync(SparkLiveChannelRequest request, CancellationToken cancellationToken);
+    Task<bool> MayFollowAsync(string key, CancellationToken cancellationToken);
 
     /// <summary>Starts following: writes how things stand, then what comes. Disposing the result stops it.</summary>
-    IDisposable Follow(SparkLiveChannelRequest request, ISparkLiveChannelWriter writer);
+    IDisposable Follow(string key, ISparkLiveChannelWriter writer);
 }
 
 public interface ISparkLiveChannelWriter
@@ -159,7 +159,8 @@ public interface ISparkLiveChannelWriter
 }
 ```
 
-`SparkLiveChannelRequest` has the key and the user. `Follow` is synchronous, so an app can say how things stand and register under one lock of its own, as `DrawingChannels` does now.
+The class is resolved in the scope of each question, with the socket's `HttpContext`, so it asks for the user as any service does. `Follow` is synchronous, so an app can say how things stand and register under one lock of its own, as
+`DrawingChannels` does now. `Kind` is static, so two channels with one name are refused when they are registered.
 
 ### 6.2 The protocol
 
@@ -181,8 +182,10 @@ watchChannel<T>(kind: string, key: string): Observable<LiveChannelEvent<T>>;
 // { type: 'open' } | { type: 'message', message: T } | { type: 'gone' } | { type: 'error', code, message }
 ```
 
-`open` comes after every subscribe, also after a reconnect: the edit session then renews its leases. Two watchers of one channel share its subscription. One that joins later can't be told how things stand, as the service doesn't know the app's
-messages, so the service subscribes anew then, and both hear it.
+`open` comes after every subscribe, also after a reconnect: the edit session then renews its leases. Each watcher has a server subscription of its own. One that joins later has to hear how things stand, which only the app can say, and
+sharing would make the others start over for it. A message is small, so one that comes twice costs little. *Changed while building; watchers of one channel shared a subscription.*
+
+`SparkAuthService` replaces the socket when the server says that somebody else is signed in than before, or nobody: the server keeps the user of the moment the socket was opened.
 
 ### 6.4 Mercator
 
@@ -205,7 +208,7 @@ Each is small, has its answer written here, and leaves no code behind unless it 
 |---|---|---|---|
 | **S1** | Does a channel's message wait for a list that is being read again? | `LiveConnection` with a second pump (D6), a fake evaluation of 5 s, and a message every 100 ms | each message sent within 50 ms. **Yes: 0.3 ms as a rule, at most 4.9 ms** (111 messages) |
 | **S2** | Large saves: one frame, parts between which others get their turn, or a notice with a fetch over HTTP? | a save of 1, 8 and 32 MB to a tab at full speed and at 10 Mbit/s, with the bell's frames in between | a small frame waits at most 200 ms. **Only the notice with a fetch does that** (the table below) |
-| **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11 with a socket that is closed with `4401` every few seconds, and one that is away for longer than what is kept | the same drawing in both tabs and on the server; the long one ends in `reset`, never in silence |
+| **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11 with a socket that is closed with `4401` every few seconds, and one that is away for longer than what is kept | the same drawing in both tabs and on the server; the long one opens the drawing again (409), never in silence |
 | **S4** | What does production's Traefik do with it? | in the browser, on the live site: HTTP/1.1 or HTTP/2, and whether an idle socket outlives ten minutes with the heartbeat | known, and written in `guide-docker-deployment.md` |
 | **S5** | Does the socket follow signing in and out, and a page that comes out of the back-forward cache? | in the running app: sign out in one tab, watch the other; go to another site and back | nothing is followed as the old user after a minute; everything is followed again after "back" |
 | **S6** | How long are the real saves of designs and drawings? | the lengths of the saves in the probe's log, and of a large paste and an ERASE ALL in the app | the bound of D7 and the size of a part follow from it |
@@ -233,8 +236,8 @@ At full speed every way is fast enough (at most 92 ms, in one frame of 32 MB).
 One pull request. Code and tests are written together and run in CI.
 
 - [ ] **M0** the spikes, their answers in §7, and Q1 (S1, S2 and Q1 are done)
-- [ ] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
-- [ ] **M2** the client: `watchChannel` with its spec; signing in and out reconnects
+- [x] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
+- [x] **M2** the client: `watchChannel` with its spec; signing in and out reconnects
 - [ ] **M3** Mercator over it: the channel's three users, the saves over HTTP, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests
 - [ ] **M4** `docs/guide-live-updates.md` (a chapter "Your own channel"), `docs/Spark-API-Specification.md`; the browser check with two tabs; an E2E test that counts the sockets of a tab
 
@@ -245,6 +248,7 @@ One pull request. Code and tests are written together and run in CI.
 | Subscribe, refuse, `gone`, re-check after a right is taken away; order; a full queue says how things stand again; a channel isn't held up by a list; a large message is an error | `MintPlayer.Spark.Tests/Live` |
 | The same-origin guard covers it | `WebSocketOriginTests` (unchanged: the same endpoint) |
 | `open` after a reconnect, two watchers of one channel, `4401`, `4429` | `spark-live.service.spec.ts` |
+| The socket is replaced when somebody signs in or out, and not when the connection was away | `spark-auth.service.spec.ts` |
 | The saves after a version, "too old" is refused, the last one is always kept, a delete gives `gone`, another user's drawing `unavailable`, news without operations | `Mercator.Tests/DrawingChannelsTests`, store-neutral |
 | Two tabs over a channel that drops | `two-tabs.spec.ts`, with `two-tabs-test-kit.ts` on the new client API |
 | One socket in an editor tab with a linked drawing and an enclosure | `MintPlayer.Spark.E2E.Tests`, Mercator |
