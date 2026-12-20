@@ -152,10 +152,12 @@ class AutoViaOut {
 }
 
 class AutoUnrouted {
+  // "no path": there is no way even through the copper of others. "no room": there is one, and `inWay` names the nets on it.
   var reason: string = ""
   var net: i32 = 0
   var fromPad: i32 = 0
   var toPad: i32 = 0
+  var inWay: List<i32> = List<i32>()
 }
 
 class AutoResult {
@@ -164,6 +166,8 @@ class AutoResult {
   var unrouted: List<AutoUnrouted> = List<AutoUnrouted>()
   var routed: i32 = 0
   var total: i32 = 0
+  // What it is judged by, in pitches: the lower the better, of two boards of the same input.
+  var cost: f64 = 0.0
 }
 
 class AutoProgress {
@@ -179,6 +183,7 @@ class AutoProgress {
   // The best board so far: its vias and the length of its tracks. None of it before the phase of repairing.
   var vias: i32 = 0
   var length: f64 = 0.0
+  var cost: f64 = 1.0e300
   // Goes up with every better board.
   var boards: i32 = 0
 }
@@ -294,6 +299,8 @@ class ArConn {
   var tree: i32 = 0
   // No way, whatever is taken up.
   var dead: bool = false
+  // For one that stays open: the nets on its cheapest way.
+  var inWay: List<i32> = List<i32>()
   // Waits for its turn in this pass; shares a claim with another net.
   var waiting: bool = false
   var dirty: bool = false
@@ -2770,6 +2777,12 @@ class Autorouter {
     this.phase = 2
     this.keepBest()
     this.backToBest()
+    this.out.cost = this.bestCost
+    for c in this.conns {
+      if !c.laid && !c.dead {
+        this.standsInWay(c)
+      }
+    }
     this.tighten()
     for c in this.conns {
       if c.laid {
@@ -2798,12 +2811,44 @@ class Autorouter {
         this.out.routed += 1
       } else {
         this.join(a, b)
-        let u = AutoUnrouted()
-        u.net = q.net
-        u.fromPad = q.fromPad
-        u.toPad = q.toPad
-        u.reason = if dead.get(q.net) ?? false { "no path" } else { "no room" }
+        let u = this.leftOpen(q.net, q.fromPad, q.toPad, if dead.get(q.net) ?? false { "no path" } else { "no room" })
+        for c in this.conns {
+          if c.net == q.net && !c.laid {
+            for net in c.inWay {
+              if !this.has(u.inWay, net) {
+                u.inWay.add(net)
+              }
+            }
+          }
+        }
         this.out.unrouted.add(u)
+      }
+    }
+  }
+
+  private fn leftOpen(net: i32, fromPad: i32, toPad: i32, reason: string): AutoUnrouted {
+    let u = AutoUnrouted()
+    u.net = net
+    u.fromPad = fromPad
+    u.toPad = toPad
+    u.reason = reason
+    return u
+  }
+
+  // The nets whose copper is on the cheapest way of an open one.
+  private fn standsInWay(c: ArConn) {
+    this.judging(false, REPAIR_PRICE, false)
+    let r = this.way(c, false, 1.0e300)
+    if r == null {
+      c.dead = true
+      return
+    }
+    let owners = List<i32>()
+    if this.build(c, r) && this.ownersOf(this.blockers(r), owners) {
+      for at in owners {
+        if !this.has(c.inWay, this.conns[at].net) {
+          c.inWay.add(this.conns[at].net)
+        }
       }
     }
   }
@@ -2827,6 +2872,7 @@ class Autorouter {
     p.phase = this.phase
     p.boards = this.boards
     if this.phase >= 2 {
+      p.cost = this.bestCost
       for c in this.conns {
         if c.bestLaid {
           p.vias += c.best.vias.count
@@ -2846,6 +2892,7 @@ class Autorouter {
     }
     let r = AutoResult()
     r.total = this.asked.count
+    r.cost = this.bestCost
     for c in this.conns {
       if this.phase >= 3 && c.bestLaid {
         r.routed += 1
@@ -2855,6 +2902,8 @@ class Autorouter {
         for v in c.best.vias {
           r.vias.add(v)
         }
+      } else {
+        r.unrouted.add(this.leftOpen(c.net, this.input.pads[c.fromPad].id, this.input.pads[c.toPad].id, ""))
       }
     }
     return r

@@ -51,6 +51,7 @@ export * from './pcb-connection-changes';
 export * from './pcb-connector-place';
 export * from './pcb-board-commands';
 export * from './pcb-advanced-commands';
+export * from './pcb-autoroute';
 export * from './link-shapes';
 export * from './document-link-ops';
 export * from './document-ties';

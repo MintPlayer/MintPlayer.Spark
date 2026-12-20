@@ -1,6 +1,6 @@
 import { translation, rotationAbout } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { autoInput } from './pcb-advanced-commands';
+import { autoInput } from './pcb-autoroute';
 import { barredAt, bareLayers } from './pcb-barriers';
 import { drive, typed } from './command-drive.testing';
 import type { CommandSession } from './command-session';

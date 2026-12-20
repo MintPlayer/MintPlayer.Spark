@@ -5,7 +5,6 @@ import type { DraftingCommand } from './drafting-commands';
 import { onGrid, PIN_GRID } from './pcb-commands';
 import {
   addUnitCommand,
-  autorouteCommand,
   diffPairCommand,
   gateSwapCommand,
   keepOutCommand,
@@ -20,6 +19,7 @@ import {
   tuneCommand,
   variantsCommand,
 } from './pcb-advanced-commands';
+import { autorouteCommand } from './pcb-autoroute';
 import { movePartsCommand } from './pcb-move';
 import { placeAllCommand } from './pcb-arrange';
 import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';

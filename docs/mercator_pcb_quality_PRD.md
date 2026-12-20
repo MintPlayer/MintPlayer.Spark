@@ -1,6 +1,6 @@
 # Mercator: boards that can be made — bottom parts, vias, plated holes and the autorouter — PRD and plan
 
-**Status (2026-12-19):** investigated and grilled; Q1 to Q3 of §7 are built, Q4 (the autorouter) is not. Every question of §5 is answered. The decisions in §4 marked "owner" are the owner's;
+**Status (2026-12-20):** investigated, grilled and built: Q1 to Q4 of §7. Every question of §5 is answered. The decisions in §4 marked "owner" are the owner's;
 the others are Claude's, open to the owner's override.
 
 This file is both the PRD and the plan. It comes before M3 of `docs/mercator_multi_board_PRD.md` ("MB" below), by the owner's word of 2026-12-19.
@@ -8,12 +8,9 @@ It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PR
 
 ## 0. Resume here
 
-- **NOW:** Q1, Q2, Q3 and the files per fab (§4.7) are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. The check by hand in the
-  browser and at the fabs is done; what it found is in §6.2 and §6.3.
-- **NEXT:** Q4, the autorouter (§4.5 and its design in §4.6), in a pull request of its own. The branch `feat/mercator-autorouter` exists, in the worktree
-  `.claude/worktrees/autorouter`, without any change to the router yet; it goes onto master once the first pull request is in. After it comes M3 of MB.
-- **The owner's word for the night of 2026-12-19:** "You can continue work autonomously tonight. keep figuring out how we can create the correct files for the different
-  manufacturers. When you're done, you can queue the pull-request. And then work on improving the auto-router."
+- **Built:** Q1, Q2, Q3 and the files per fab (§4.7) are in #913. Q4, the autorouter (§4.5, §4.6), is the second pull request, from the branch
+  `feat/mercator-autorouter`; what it became is in §4.6, its numbers are in §6.1 (SP7).
+- **NEXT:** M3 of MB.
 - **The fabs' sites:** the owner signed in at JLCPCB, PCBWay and Aisler for the checks of SP4 and SP9. Eurocircuits answered 503 that day: which way it turns
   the parts on the bottom is the one thing left to find out there (§6.3). Only
   boards without a name are uploaded, and nothing is ever ordered, submitted for a quote by people, or put in a cart.
@@ -167,7 +164,7 @@ No board had a clearance, short, width or edge error in the check.
   - nobody's autorouter is praised for pairs; the advice is to route those by hand and lock them.
 
 **So:** good for boards up to about 60 parts, but it seldom finishes the last few connections, and it falls short from about 100 parts. The gap is one missing
-step, not a matter of more computing or tuning.
+step, not a matter of more computing or tuning. (That was the router before Q4. What it does now is in §6.1, SP7.)
 
 ## 3. The shape of it
 
@@ -313,16 +310,18 @@ step, not a matter of more computing or tuning.
 
 Judged by numbers on the fixed set of boards of §2.5, which becomes a bench beside the router (P `src/autoroute-bench.ts`):
 
-| | Now | Target |
-|---|---|---|
-| Left open on S9 (seeds 1–5) and the dense board together | 9 of 706 | at most 1 |
-| Left open at 100 and at 160 parts | 21 and 27 | at most 3 and 5 |
-| The QFP-64 at 0.2 mm rules | 1 | 0 |
-| Vias per connection, S9 | 0.5–0.9 | at most 0.5 |
-| Segments under 0.6 mm | about 20 % | under 8 % |
-| S9's board with rivet vias and component holes that are not plated | not measured | set after SP7; such a via takes about twice the width |
-| Errors in the check | 0 | 0, always |
-| Time, 60 / 160 parts | 2 s / 10 s | at most 10 s / 60 s |
+| | Before | Target | Now (one run of at most 60 s per board) |
+|---|---|---|---|
+| Left open on S9 (seeds 1–5) and the dense board together | 9 of 706 | at most 1 | 0 |
+| Left open at 100 and at 160 parts | 21 and 27 | at most 3 and 5 | 0 and 0 |
+| The QFP-64 at 0.2 mm rules | 1 | 0 | 0 |
+| Vias per connection, S9 | 0.5–0.9 | at most 0.5 | 0.26–0.48 |
+| Segments under 0.6 mm | about 20 % | under 8 % | 17–24 %, see below |
+| The hand-made board: rivets of 3 mm, tracks of 0.6 mm, 37 connections | not measured | set after SP7 | 0 open, 18 rivets |
+| Errors in the check | 0 | 0, always | 0 |
+| Time, 60 / 160 parts | 2 s / 10 s | at most 10 s / 60 s | whole after 2 s / 20 s; after that it makes the board better |
+
+The target for short segments was a wrong one: those that are left are the 45° step from one lane to the next and the way into a pad, not staircases.
 
 What Fusion's TopRouter does on the same boards (§2.5) is the goal beyond these targets: nothing open, and 0.15 to 0.45 vias per connection up to 60 parts.
 
@@ -330,10 +329,17 @@ What Fusion's TopRouter does on the same boards (§2.5) is the goal beyond these
   again. When that leaves more open than before, everything goes back as it was. Bounded per connection, so it ends.
 - **Q-D27. The passes stop when they stop helping,** and the time goes to other orders of the connections; the best result is kept.
 - **Q-D28. A clean-up at the end** takes out staircases, and pairs of vias that a track on one layer can do without. The kernel checks each change.
-- **Q-D29. A finer grid near fine-pitch pads,** for the way out only.
+- **Q-D29. A finer grid near fine-pitch pads,** for the way out only. *Not built: not needed.* With exact claims (§4.6) the fine-pitch board is whole on the ordinary grid.
 - **Q-D30. It runs in a worker,** so the page stays free and a hidden tab goes on.
 - **Q-D31. The user steers and sees:** "fewest vias" or "shortest", which layers, and how long it may take; the best result so far while it runs; and for
   each open connection where it is and what stands in its way.
+  - *As built:* AUTOROUTE asks nothing first. It starts at once with the settings of last time and draws its best board while it works; the bar over the drawing says how
+    many connections, vias and millimetres that has. Stop (or Enter) at any moment gives that board, so there is no field for the time.
+  - **Settings**, in the bar, opens a small form: few vias and short tracks, as few vias as possible, or as short as possible; and a checkbox for each copper
+    layer. Applying it routes again; dismissing it leaves the board that was found. What it goes for is remembered in the browser, the layers with the drawing while the
+    page is open.
+  - When it ends, the command line says for the first five open connections which nets are in their way, or that there is no way at all. Where they are, the
+    unrouted lines show, which stay for exactly those.
 - **Q-D32. It knows the holes** (Q-D6) **and the soldering side** (Q-D19).
 - **Q-D33 (owner, 2026-12-19). The work goes on as long as the router still gets better, for up to about 18 hours.** The targets above are the least, not
   the end. Each change is measured on the whole bench and kept only when a number gets better and none gets worse; §11 gets a line with the numbers per
@@ -342,26 +348,38 @@ What Fusion's TopRouter does on the same boards (§2.5) is the goal beyond these
   are measured: some may be impossible on two layers.
 - **Left out at first:** pairs, length groups and blind vias in the autorouter. ROUTE does them by hand; they come up when the time allows.
 
-### 4.6 The autorouter: how it will be built (Claude's, 2026-12-19, before building)
+### 4.6 The autorouter: how it is built
 
-P `pg/autoroute.pg` is the search, `pg/router.pg` the kernel that has the exact shapes. One `step()` is one connection: it negotiates, then keeps what the
-kernel allows, then rescues once, then pulls tight. Each step below is measured with the bench before the next one starts.
+P `pg/autoroute.pg` is the search, `pg/router.pg` the kernel that has the exact shapes. One `step()` is one connection. The phases:
 
-1. **Take up and lay again** (Q-D26). The kernel can take a track away (`Router.removeItem`), but `violates` only says yes or no. It gets a sister, `hits`, that
-   names what is in the way. A connection remembers the tracks and the vias it keeps (today the id of a via is lost), and the result is built from the
-   connections at the end. An open connection is sought with other copper as a cost; every hit must be copper of this run, else that way is closed. Those are
-   taken up, this one is laid, and they go in the queue. What they fought over gets dearer, so the next round goes elsewhere. Pads and the user's own tracks are
-   never taken up.
-2. **The best result so far** (fewest open, then fewest vias, then shortest) is kept beside the work, and is what comes out: never worse than today.
-3. **The plateau** (Q-D27): after 6 passes with as many conflicts as before, negotiating stops.
-4. **Clean up** (Q-D28): each connection is sought once more alone, with walls and dearer vias, and kept only when it has fewer vias, or as many and is shorter.
-5. **The way out of fine-pitch pads** (Q-D29), then the worker (Q-D30) and the form (Q-D31).
+1. **Negotiate** (PathFinder): every connection takes its cheapest way over a grid whose pitch is the narrowest track and the smallest gap. Copper of others costs, and what is
+   fought over gets dearer. It stops after three passes in a row that bring the conflicts no further down (Q-D27); 6 and 40 passes were slower and no better.
+2. **Lay:** what the kernel allows is kept, in order.
+3. **Repair** (Q-D26): an open connection is sought with the others' copper as a cost. What is in its way is taken up (at most three connections without a loss), it is laid, and
+   those are laid again. When that leaves more open than before, everything goes back. Pads and the user's own tracks are never taken up.
+4. **Improve**, until it is stopped or 30 tries per connection bring nothing: take up one connection, or a few that lie together, and lay them again at the prices of the end
+   result (a via is worth 25 pitches of track, or 100, or 8, as the user asks). A result that is a little worse is kept for a while, which lets it out of a
+   corner; that allowance shrinks to nothing over a round of 20 tries per connection, and the next round starts from the best board again.
+5. **Tighten** (Q-D28): the tracks of the best board are pulled straight, checked by the kernel.
 
+What made the difference, in the order in which it was found (SP7 has the numbers):
+- taking up what is in the way: nearly all of the open connections;
+- **exact claims:** each step on the grid claims the nodes that a track of that width, a via and a hole need there, per net, worked out from the shapes instead of a rounded
+  number of cells. The old one lost a node on each side of most pads, which shut the fine-pitch parts in;
+- starting and ending anywhere on the copper of the own net, so that a track branches off (T-junctions) and joins what is there already;
+- judging by one cost, and going on after the first whole board: half of the vias.
+
+What was tried and gave nothing: precomputed step masks (the search is 58 % of the time, and they made it no faster), taking up more than about six connections at once,
+a share of allowance between 0.002 and 0.02.
+
+- **Around it:** P `src/autoroute-run.ts` runs it in slices of 30 ms with news at most every 0.4 s, and several runs together, each with another seed, of which the
+  best board counts. The page starts up to four of them in workers (two cores are left for the rest of the computer) and routes by itself when no worker comes to
+  a result (Q-D30). The command asks for a `CommandIo.autoroute`, so it knows nothing of workers.
+- **It knows** (Q-D32) holes without plating as copper of no net on the layers where the pad has none, pads with copper on the soldering side alone, the distance between holes
+  (`minHoleToHole`), each net's own clearance, existing vias with their drills, and layers that the user leaves out (a keep-out for tracks over the whole board).
 - **The bench** goes into the repository as P `src/autoroute-bench.ts`, from the probe in `tmp/pcb-quality/probe.ts`: the 14 boards of §2.5, and with them a
-  board of 4 layers, one with parts on the bottom, one with headers that are not plated, one with rivets, and one with different clearances. None of those five
-  was measured yet. Run by hand; no errors in the check is a condition, not a number.
-- **What we know of the kernel:** it has one clearance for the whole board, the largest one. A board with very different clearances is held to more than its
-  grid was.
+  board of 4 layers, one with parts on the bottom, one with headers that are not plated, one with rivets, and one with different clearances: 17 in all. Run by
+  hand; no errors in the check is a condition, not a number.
 
 ### 4.7 The files per fab (Claude's, 2026-12-19, after the owner's "keep figuring out how we can create the correct files")
 
@@ -470,6 +488,27 @@ kernel allows, then rescues once, then pulls tight. Each step below is measured 
   of view", which is what we write today; JLCPCB says nothing of it, and takes the other one (SP4). KiCad 8 has one choice for the solder mask of all vias of a board, so a via that
   is open by itself does not survive a KiCad export.
 
+- **SP7 (2026-12-20, the bench).** Yes, and it costs seconds. One run per board, at most 60 s each; "whole after" is when the last connection was made. No board has an
+  error in the check, and the check finds as many missing links as the router says it left open.
+
+  | Board | Connections | Open: before → now | Vias: before → now | Track, mm | Whole after |
+  |---|---|---|---|---|---|
+  | S9, seeds 1 to 5 | 104–114 | 1, 1, 2, 4, 0 → 0 | 55–107 → 43, 27, 37, 55, 39 | 1451, 1212, 1227, 1592, 1307 | 0.6–2.5 s |
+  | small | 35 | 0 → 0 | 16 → 11 | 405 | 0.1 s |
+  | dense | 165 | 1 → 0 | 120 → 62 | 2037 → 1844 | 2 s |
+  | 100 parts | 295 | 21 → 0 | 209 → 157 | 3440 | 7 s |
+  | 160 parts | 491 | 27 → 0 | 376 → 267 | 6070 | 20 s |
+  | QFP-64, rules 0.15 and 0.2 | 32 | 0, 1 → 0 | 23, 29 → 11, 13 | 428, 434 | 0.1 s |
+  | header to QFP-32 | 40 | 0 → 0 | 44 → 25 | 2049 | 0.5 s |
+  | parts on both sides | 114 | – → 0 | 70 | 1601 | 2 s |
+  | power nets of 0.5 mm | 114 | – → 0 | 64 | 1672 | 3 s |
+  | four layers | 165 | – → 0 | 48 | 1766 | 1 s |
+  | hand-made: rivets, 0.6 mm | 37 | – → 0 | 18 | 1129 | 0.3 s |
+  | one layer | 37 | – → 5 | 0 | 1003 | never; perhaps it cannot be |
+
+  Beside Fusion's TopRouter (§2.5) it needs 267 vias against 383 at 160 parts, 55 against 50 on S9-4, 62 against 49 on the dense board with 13 % less track, and 11 against 5 on the
+  small one, also with less track. Three seeds on each of six boards: nothing open in 18 runs, and 2 % between the best and the worst. **The plateau of Q-D33:** the last changes
+  (rounds, the size of the allowance, the moment to stop negotiating) moved the cost by less than that 2 %.
 - **SP9 (2026-12-19, in the fabs' own pages; nothing ordered).** Two boards with 31 parts of 23 packages, on both sides and at different turns, their files made by the
   app in the browser.
   - **JLCPCB, the first board:** 14 of 15 LCSC numbers were found, the 15th was out of stock. With the table of Q-D34 as it was then, pin 1 was on pin 1 for SOT-23,
@@ -533,7 +572,7 @@ Found with SP9 and by reading, all of it fixed on the branch of Q1 to Q3 (2026-1
 | **Q1** | The check and the vias: Q-D1 to Q-D11 (SP1, SP5) | The tests of §8.1; by hand: each preset on a routed board without false errors |
 | **Q2** | The makers, their reports and the remembered sizes: Q-D21c to Q-D21h; then plated holes: Q-D12 to Q-D21b (SP2, SP3) | The tests of §8.2; by hand: a home-made board of two layers with a header and vias, and a single-sided one, to their files; another maker chosen on a finished board, and back; a report from a user to an administrator |
 | **Q3** | The bottom side: Q-D22 to Q-D25 (SP4, SP6) | The tests of §8.3; by hand: a board with parts on both sides, seen from below |
-| **Q4** | The autorouter: Q-D26 to Q-D32 (SP7, SP8) | The numbers of §4.5 and the tests of §8.4; by hand: a board of our own routed to the end |
+| **Q4** | The autorouter: Q-D26 to Q-D33 (SP7, SP8) | The numbers of §4.5 and the tests of §8.4; by hand: a board of our own routed to the end |
 
 (Q1 to Q4 here are milestones, not the questions of §5.) Two pull requests (owner): Q1 to Q3 together ("what the app makes can be made"), and Q4. After them
 comes M3 of MB. Q-D1's part about the presets is built in Q2, on the makers.
@@ -629,15 +668,18 @@ The makers and the sizes (all new, so there is nothing to fail today):
 
 | File | What it asserts | |
 |---|---|---|
-| P `autoroute.test.ts` | S9-4 and the dense board: at most the number of open connections of §4.5, and no error in the check | F |
-| P `autoroute.test.ts` | Two connections that shut each other out are both laid; when a third cannot be, nothing that was laid is lost | F |
-| P `autoroute.test.ts` | A track that steps is straightened, a pair of vias that is not needed goes, and neither costs clearance | F |
-| P `autoroute.test.ts` | The QFP-64 at 0.2 mm rules is routed whole | F |
-| P `autoroute.test.ts` | An open connection says which nets stand in its way | F |
-| S AUTOROUTE's spec | Stop keeps the best so far, Escape leaves the board as it was, one undo step | |
-| E2E | AUTOROUTE on a small board, then the check without errors | |
+| P `autoroute.test.ts` | A track branches off its own net's track, and joins copper that is there already | F |
+| P `autoroute.test.ts` | Two connections that shut each other out on one layer are both laid | F |
+| P `autoroute.test.ts` | The QFP-64 at 0.5 mm and the hand-made board are routed whole, with no error in the check | F |
+| P `autoroute.test.ts` | An open connection says which nets stand in its way, or that there is no way | F |
+| P `autoroute.test.ts` | Vias keep off the holes of any net; the larger clearance of two nets counts | F |
+| P `autoroute.test.ts` | Each board that it tells of is better than the last; the same seed gives the same board | |
+| P `autoroute-run.test.ts` | Stop, drop, news; several runs: other seeds, the best one counts, one that fails is left out | |
+| S `pcb-autoroute.test.ts` | The best board while it works; Stop keeps it, Escape leaves the board as it was, one undo step; the settings and the layers left out; what is said of open connections | |
+| App `pcb-autoroute.spec.ts` | The form, the settings of last time, and the page that routes when no worker does | |
+| E2E `MercatorPcbWorkflowTests` | AUTOROUTE on a small board, then the check without errors | |
 
-The whole bench is too long for every run of CI; the tests take the two boards that show the gap, and the bench is run by hand (`MERCATOR_BENCH=1`).
+The whole bench is too long for CI; it is run by hand (`MERCATOR_BENCH=1`).
 
 ## 9. Out of scope
 
@@ -668,3 +710,5 @@ The whole bench is too long for every run of CI; the tests take the two boards t
 - **2026-12-19, SP4:** test boards in JLCPCB's viewer: it takes the turn of bottom parts as seen from below. Found on the way: holes at whole millimetres were
   written without a decimal point, so a fab drills them elsewhere.
 - **2026-12-19, the files per fab:** SP9 at JLCPCB and Aisler with the app's own files, and the pages of PCBWay and Eurocircuits; from it §4.7, and the faults of §6.3.
+- **2026-12-20, Q4:** the router takes up what is in its way and branches off its own net's tracks; exact claims per track, via and hole; improvement in rounds; the bench of 17
+  boards. Then the workers, the live board, the settings, and what stands in the way of an open connection (§4.6, §6.1 SP7).
