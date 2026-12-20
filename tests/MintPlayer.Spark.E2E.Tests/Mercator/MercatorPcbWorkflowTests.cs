@@ -90,7 +90,7 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         await page.Locator("[data-viewer-redo]").ClickAsync();
         await Pw.Expect(Todo(page, "connections")).ToContainTextAsync("Every connection is made", new() { Timeout = Timeout });
         await SavedAsync(page);
-        await TodoButton(page, "check").ClickAsync();
+        // Multi-board PRD D50: the checks follow every change by themselves, and the line has no button while nothing is found.
         await Pw.Expect(Todo(page, "check")).ToContainTextAsync(new Regex("^\\s*Checked"), new() { Timeout = Timeout });
 
         // SC14: the 3D view is one click away, from the schematic too.
@@ -113,6 +113,22 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         await Pw.Expect(enclosure3d.Locator("[data-stage3d-drawn]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await Pw.Expect(enclosure3d.Locator("[data-case-board]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await Pw.Expect(enclosure3d.Locator("[data-case-not-whole]")).ToHaveCountAsync(0);
+
+        // Multi-board PRD D50: the Assembly window, the enclosure as the root with its board under it and the case beside it; the board's design is
+        // checked by the assembly's worker, since it isn't open here.
+        await page.Locator("[data-tool-windows]").ClickAsync();
+        await page.Locator("[data-tool-window-toggle='assembly']").ClickAsync();
+        var assembly = page.Locator("[data-tool-window='assembly']");
+        await Pw.Expect(assembly.Locator("[data-assembly-line='assembly']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(assembly.Locator("[data-assembly-line='board']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(assembly.Locator("[data-assembly-line='case']")).ToHaveCountAsync(1);
+        await Pw.Expect(assembly.Locator("[data-assembly-line='physical']")).ToHaveCountAsync(0);
+        await Pw.Expect(assembly.Locator("[data-assembly-busy]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        // Closed again: it floats over the case's window, whose fields and buttons come next.
+        await page.Locator("[data-tool-windows]").ClickAsync();
+        await page.Locator("[data-tool-window-toggle='assembly']").ClickAsync();
+        await Pw.Expect(assembly).ToBeHiddenAsync(new() { Timeout = Timeout });
+
         var size = enclosure3d.Locator("[data-case-size]");
         var before = await size.InnerTextAsync();
         var wall = enclosure3d.Locator("[data-case-field='wall']");

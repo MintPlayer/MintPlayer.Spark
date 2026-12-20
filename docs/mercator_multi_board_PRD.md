@@ -15,8 +15,9 @@ different boards now comes in (D34).
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
   over it. M4, projects, is in master (#918, §8.3). M5, the enclosure and the project in 3D, is in master (#920, §8.4). M6, "Suggest a split", is in master (#921, §8.5). M7,
-  panels, more kinds of cable and a board made several times, is this pull request (§8.6; what its check by hand found is in §11).
-- **After M7 comes M8** (owner, 2026-12-20): a tree of the assembly with the collisions in it, D50. Nothing of it is built yet.
+  panels, more kinds of cable and a board made several times, is in master (#922, §8.6). M8, the assembly's tree with the collisions in it and checks that follow
+  every change (owner, 2026-12-20, D50), is this pull request (§8.7; what its check by hand found is in §11).
+- **What is left after M8** is with the owner (§7, "What only the owner can do"); what stays out is in §9.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -498,10 +499,15 @@ On the owner's regulator design, its enclosure and its project, with a second te
     - A window "Assembly" in a design, in an enclosure's drawing and beside the project's 3D picture, made with `bs-treeview`. A project has a root for each of its assemblies. Boards that are plugged together
       without an enclosure are an assembly too, so they are checked as well.
     - Each line has the number of errors and warnings under it, so a closed branch still says that something is wrong.
-    - Everything that touches or comes too close in 3D is one line in "Physical conflicts": two boards, a board and the case, the lid or a post, and a connector that stays behind its opening. The
+    - Everything that touches in 3D is one line in "Physical conflicts": two boards, a board and the case, the lid or a post, and a connector that stays behind its opening. The
       branch is there only when it has something in it. The enclosure's line holds what is wrong with the case itself: no closed shape in its drawing, no room for the lid's screws.
     - Pressing a board's check goes to that board and zooms to it, as in the Checks window. Pressing a collision shows it in the 3D window.
-    - "Too close" is a warning below a distance the user can set, 0.5 mm at first; touching is an error. A finding can be accepted with a reason, as on a board, and comes back when one of its parts moves.
+    - Touching is an error. Accepting a physical finding with a reason is left out after all (§8.7, 3).
+  - **The owner's, 2026-12-20, on "too close" in 3D:** "Actually physical clearance doesn't really concern me. clearance Is more important for the pcb traces. BUt if you think this is relevant, you can
+    implement that". It is left out. Measured before it was: with the default box (rounding 3 mm outside, wall 2 mm, so 1 mm inside, and 0.5 mm of room) a board's
+    square corner is 0.29 mm from the rounded inside corner, so every default case would have been too close. The gap test that the contacts use is short of the
+    true distance where two corners come nearest, by up to √3, so it would also have warned of things that are further apart. Both can be mended (an inside
+    rounding no larger than the room, and the distance between corners and from a corner to an edge as well), for warnings that the owner doesn't need.
     - The checks of a schematic's sheets belong to no board. They stay in the Checks window.
 - **D25 — Files for printing:** STL and 3MF, case and lid apart, each one closed solid (F24). S7 says whether our own building blocks are enough. Otherwise
   `manifold-3d` joins them (Apache-2.0, 0.8 MB unpacked, loaded only when needed). Writing a case as STEP is not in this work: it needs a library of several MB. Reading one is (D47).
@@ -645,7 +651,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | **M5** | **The enclosure and the project in 3D.** D20–D25, D36, the light of D45 in 3D, then D47 | S7, S8 | L | 4 |
 | **M6** | **Suggest a split.** D18, D19 | S10 | M | 5 |
 | **M7** | **More.** Panels; JST, wires and flat cable; cable drawing; the same board several times (D33–D35, D15) | | M | 6 |
-| **M8** | **The assembly's tree.** The boards and the enclosure with everything that is wrong in them; "too close" in 3D; stacked boards without an enclosure; accepting a finding (D50) | | M | 7 |
+| **M8** | **The assembly's tree.** The boards and the enclosure with everything that is wrong in them; checks that follow every change; stacked boards without an enclosure (D50; accepting a physical finding is left out, §8.7) | | M | 7 |
 
 - **The order** (owner, 2026-12-19): one pull request per milestone, with M1 and M2 together. M3 is built although sharing (#849) isn't near ("we'll do everything now anyway"): until then it is
   tested, and used, with two tabs of one account.
@@ -947,25 +953,26 @@ hears of every change (`edited`), and nothing re-runs a check on it. The 3D find
    Opening a design checks it once. The Checks window has no button any more: it says "Checking…" while it does, and its counts stay.
 2. **The assembly worker checks the other designs.** In an enclosure's drawing and on a project's page, the boards belong to designs that are not
    open there. The assembly worker already reads them with the editor's own readers (`closedDrawing` in `read-design.ts`); it runs `pcbCheck` and
-   `pcbDrc` the same way, once per version of a design, after the 3D picture is answered. Nothing is stored: two tabs can't disagree about a result,
-   and a design that changes is checked again. The page's own design sends its live markers along instead.
+   `pcbDrc` the same way, with the assembly when the window asks for it (`AssemblyAsk.checks`), once for each state of a design (`DesignIn3D.checks`).
+   Nothing is stored: two tabs can't disagree about a result, and a design that changes is checked again. The page's own design gives its live markers
+   instead. A sheet's findings belong to no board and stay in that design's Checks window.
 3. **The physical findings** come with every assembly, also for boards that are plugged together without an enclosure (`contacts` for those units
    too). They move from the case to the unit (`AssembledUnit.problems`).
-   - **Too close:** each thing is grown by the distance before it is compared. Its depth then says how much too close it is, and the line says the
-     distance that is left. The distance is the enclosure's (`EnclosureCase.clearance`, 0.5 mm at first, set in its 3D window); boards without an
-     enclosure take 0.5 mm.
-   - **Accepting one** keeps its key and where it was (`at`), with the reason: in the enclosure's drawing, or in the design for boards without one
-     (`PcbExclusion`, which has a key and a reason already). It shows again when its place moves more than 1 mm.
+   - **Not "too close":** the owner doesn't need it (D50). Touching is an error, a connector behind its opening and a case without its shape are warnings.
+   - **Accepting one is left out** (Claude's, 2026-12-20, taking back its own pick in D50). A collision is something to change. What is meant to be in
+     something else, the plugs of boards that are plugged together, is left out of the check already. Accepting one would need stored data in the
+     enclosure's drawing and in the design.
 4. **The tree** is made by a pure function from the units and the markers (`assemblyTree`), so a spec can follow it without a page:
    - a root per assembly: the enclosure's name, or the design's for boards without one;
-   - under it each board ("Design · Board", or the board's name in its own design), with its markers, errors first;
+   - under it each board ("Design: Board" when the tree holds more than one design, as the enclosure's window says it), with its markers, errors first;
    - the enclosure, with what is wrong with the case itself (no closed shape, no room for the lid's screws, a post too low or in the way);
    - "Physical conflicts", only when there is one, with one line for each: both things named, and by how much.
    - Each line carries its count of errors and warnings, and a closed branch adds up what is under it.
 5. **Where:** a tool window "Assembly" in a design and in an enclosure's drawing (`ASSEMBLY_PANE`), and a panel beside the project's 3D picture. A
    design shows the assemblies its boards stand in, and its own boards without an enclosure.
-6. **Pressing a line:** a marker of the open design shows it, as the Checks window does; one of another design opens that design on that board's
-   tab, with the marker shown. A physical finding opens the 3D window when it is closed, marks the two things red and turns the view to them.
+6. **Pressing a line:** a marker of the open design shows it, as the Checks window does, and a board goes to its tab. A board or a marker of another
+   design opens that design on that board's tab (`?view=board-N`), where its own Assembly window lists the marker. A physical finding, the case's line
+   and "Physical conflicts" open the 3D window, where the marks are red already (D24).
 
 ## 9. Out of scope
 
@@ -991,6 +998,24 @@ hears of every change (`edited`), and nothing re-runs a check on it. The 3D find
 
 ## 11. Log
 
+- **2026-12-20, M8 tried in the running app** (1440 × 900 and 390 px; English and Dutch). It passed:
+  - the tree beside a project's 3D picture, in an enclosure's drawing and in a design. A design that isn't open had the same findings as on its own page:
+    31 errors and 49 warnings on one board. Its sheets' findings stay in its own Checks window.
+  - a board pressed in the project opens its design on that board's tab, and a marker pressed in a design shows it.
+  - a case 3 mm high: "PCB layout goes 0.6 mm into the lid" and the connectors' lines appear in "Physical conflicts", each once. Pressing one opens the 3D
+    window, and with the height back to its own the branch goes.
+  - after the autorouter's result is kept, both windows say "Checking…" with the counts kept, then show 36 errors (the board 15) instead of 52 (31). Undo
+    brings 52 back, with no button pressed.
+
+  Found and fixed:
+  - The designs that aren't open could not be checked, and with them the whole 3D picture failed ("view.layoutOwners is not iterable"). The check reads the
+    placed parts as the worker's edit layer has them, and the stand-in for a closed drawing had only the board's readers. It now names the parts of every
+    space, with their records, as the worker's scan of the cells' text does.
+  - A check that fails no longer takes the picture with it: that design's boards are left without findings.
+- **2026-12-20, M8.** Written on top of M7. The checks follow every change: a change on a board's tab checks that board, any other checks them all, and one runs at a time; the Checks window and the
+  to-do line have no button left but "Show", for what was found. The Assembly window is a tree made by a pure function (`assemblyTree`, with a spec), in a design, in an enclosure's drawing, and beside
+  the project's 3D picture. The other designs are checked by the assembly worker with the editor's own readers, once for each state of a design, and their markers go into the tree. The physical findings
+  moved from the case to each unit, so boards that are plugged together without an enclosure get theirs too. Left out: "too close" (the owner, D50) and accepting a physical finding (§8.7, 3).
 - **2026-12-20, M7 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a panel of two boards, and of three with a board made twice, in each of the three ways apart, with a
   strip; turning and moving a board with the keyboard, also on a panel of a fixed size; a panel too small, which names what doesn't fit; the panel kept, and its files made as one board with the second
   copy's parts numbered `C1_2` in the parts list and the placement file alike; every kind of connection with its connector, what to order for it, and its length; a cable's drawing (pin 1 filled, the spare

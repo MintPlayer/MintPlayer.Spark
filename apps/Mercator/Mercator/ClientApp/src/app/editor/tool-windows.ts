@@ -72,6 +72,12 @@ export const CONNECTIONS_PANE = 'connections';
 /** The enclosure's 3D window (docs/mercator_multi_board_PRD.md D20, D23): its case with the boards that stand in it. Only a drawing that shows a board has it. */
 export const CASE3D_PANE = 'case3d';
 
+/**
+ * The Assembly window (docs/mercator_multi_board_PRD.md D50): the assembly a design's boards stand in, or an enclosure's, with what is wrong in each board and
+ * the physical conflicts. A design and an enclosure's drawing have it.
+ */
+export const ASSEMBLY_PANE = 'assembly';
+
 /** The Links window (docs/mercator_pcb_PRD.md §5.8 J7): the links the drawing holds, a list, so no tool set has it. Every drawing has it. */
 export const LINKS_PANE = 'links';
 
@@ -86,6 +92,7 @@ const isListPane = (pane: string): boolean =>
   pane === BOARD3D_PANE ||
   pane === CONNECTIONS_PANE ||
   pane === CASE3D_PANE ||
+  pane === ASSEMBLY_PANE ||
   pane === LINKS_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
@@ -115,9 +122,15 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
           { pane: BOARD3D_PANE, title: t('app.windowBoard3d'), icon: 'tool-pcbBoard3d' },
           { pane: CONNECTIONS_PANE, title: t('app.windowConnections'), icon: 'tool-pcbConnections' },
+          { pane: ASSEMBLY_PANE, title: t('app.windowAssembly'), icon: 'tool-pcbAssembly' },
         ]
       : []),
-    ...(enclosure && !design ? [{ pane: CASE3D_PANE, title: t('app.windowCase3d'), icon: 'tool-pcbBoard3d' }] : []),
+    ...(enclosure && !design
+      ? [
+          { pane: CASE3D_PANE, title: t('app.windowCase3d'), icon: 'tool-pcbBoard3d' },
+          { pane: ASSEMBLY_PANE, title: t('app.windowAssembly'), icon: 'tool-pcbAssembly' },
+        ]
+      : []),
     { pane: LINKS_PANE, title: t('app.windowLinks'), icon: 'tool-links' },
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];

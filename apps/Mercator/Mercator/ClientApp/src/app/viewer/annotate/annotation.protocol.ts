@@ -296,8 +296,11 @@ export type AnnotationQuery =
   | { readonly kind: 'pageSetups' }
   /** A symbol's pins and which of them have their free end off the 50 mil grid (PCB PRD §5.4 L6): the owner's model space. */
   | { readonly kind: 'pcbPins'; readonly owner: string }
-  /** ERC (PCB PRD §5.5 C7): the design's markers, over every sheet. */
-  | { readonly kind: 'pcbErc' }
+  /**
+   * ERC and DRC (PCB PRD §5.5 C7, §5.6): the design's markers, over every sheet, and the DRC of the boards named (multi-board PRD §8.7: a change on a
+   * board checks that board); of every board without `boards`.
+   */
+  | { readonly kind: 'pcbErc'; readonly boards?: readonly number[] }
   /** C9: the design's components, and its blocks' names. */
   | { readonly kind: 'pcbComponents' }
   /** C9: a sheet's wire ends that touch nothing, drawn red. */
@@ -777,6 +780,12 @@ export interface PcbMarker {
   readonly excluded: string | null;
 }
 
+/** A board's DRC markers; null for a board that wasn't checked this time, whose markers stand. */
+export interface PcbBoardChecked {
+  readonly board: number;
+  readonly markers: readonly PcbMarker[] | null;
+}
+
 /** One attribute of an insert, for the values form. */
 export interface InsertValue {
   readonly tag: string;
@@ -792,7 +801,8 @@ export type AnnotationAnswer =
   | { readonly kind: 'templateTexts'; readonly sheet: string | null; readonly texts: readonly TemplateText[] }
   | { readonly kind: 'pageSetups'; readonly setups: Readonly<Record<string, PageSetup>> }
   | { readonly kind: 'pcbPins'; readonly total: number; readonly off: readonly PinOffGrid[] }
-  | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[] }
+  /** The design's own markers (ERC, symbols, boards, connections), and each board's DRC apart, every board of the design in its order. */
+  | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[]; readonly drc: readonly PcbBoardChecked[] }
   | { readonly kind: 'pcbComponents'; readonly components: readonly PcbComponentFacts[]; readonly blocks: readonly string[] }
   | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[] }
   | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[] }

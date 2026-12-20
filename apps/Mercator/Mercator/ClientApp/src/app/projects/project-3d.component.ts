@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
@@ -12,6 +13,9 @@ import { firstValueFrom } from 'rxjs';
 import { failureText } from '../pcb/pcb-parts';
 import { AssemblyModel, readerOf } from '../viewer/assembly/assembly-model';
 import { Assembly3dComponent } from '../viewer/assembly/assembly3d.component';
+import { AssemblyTreePanelComponent } from '../viewer/assembly/assembly-tree-panel.component';
+import type { AssemblyLine } from '../viewer/assembly/assembly-tree';
+import { linkIdOf } from '../viewer/links/document-links';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { choicesOf, movesOf, placesAfter, wishOf } from './project-3d';
 import type { ProjectOverview, ProjectPlace } from './project-page';
@@ -23,13 +27,14 @@ import type { ProjectOverview, ProjectPlace } from './project-page';
  */
 @Component({
   selector: 'app-project-3d',
-  imports: [Assembly3dComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  imports: [Assembly3dComponent, AssemblyTreePanelComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './project-3d.component.html',
   styleUrl: './project-3d.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Project3dComponent {
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   private readonly language = inject(SparkLanguageService);
 
   readonly overview = input.required<ProjectOverview>();
@@ -61,6 +66,13 @@ export class Project3dComponent {
       untracked(() => void this.model.show(wish));
     });
     inject(DestroyRef).onDestroy(() => this.model.stop());
+  }
+
+  /** A board or a marker of the tree opens its design on that board (D50); a collision is in the picture beside it already. */
+  protected pressed(line: AssemblyLine): void {
+    if (line.kind !== 'board' && line.kind !== 'marker') return;
+    const board = line.kind === 'board' ? line.board : line.marker.board;
+    void this.router.navigate(['/d', linkIdOf(line.designKey)], { queryParams: board === null ? {} : { view: `board-${board}` }, queryParamsHandling: 'merge' });
   }
 
   protected shownOf(key: string): number | undefined {

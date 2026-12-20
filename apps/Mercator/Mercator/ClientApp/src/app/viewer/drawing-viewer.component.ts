@@ -311,6 +311,8 @@ import { DESIGN_VIEWS, designsBeside, Enclosures, enclosuresOf, type EnclosureLi
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
 import { recordsOfDrawing } from '../import/drawing-records';
 import type { EnclosureSource } from './assembly/enclosure3d-panel.component';
+import type { AssemblyTreeSource } from './assembly/assembly-tree-panel.component';
+import type { AssemblyLine } from './assembly/assembly-tree';
 import type { Board3DSource } from './pcb/pcb-board3d-panel.component';
 import type { Item3D } from '@mintplayer/mercator-pcb';
 import { LeaveAskComponent } from './leave-ask.component';
@@ -323,7 +325,7 @@ import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction, PcbRepairAction } from './pcb/pcb-checks-panel.component';
 import { PcbMakerPage } from './pcb/pcb-maker-page';
 import { PcbMakersService } from './pcb/pcb-makers.service';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardChecked, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
@@ -438,6 +440,9 @@ const NET_REACH = 5;
 
 /** How long after the last edit the board's ratsnest and fills are asked for again, in ms (PCB PRD §5.6 B6: debounced). */
 const BOARD_VIEW_DELAY = 150;
+
+/** How long after the last edit the design is checked again, in ms (multi-board PRD D50, §8.7: the checks follow the changes). */
+const CHECK_DELAY = 800;
 
 /**
  * What an empty PCB drawing shows of model space, in millimetres: a Eurocard's room for a board, and a few centimetres for a part. Any
@@ -1256,10 +1261,26 @@ export class DrawingViewerComponent implements PartsHost {
   readonly boardRequested = output<void>();
   /** §5.8 J7: the Links command, or the question before an output, asks the page that docks the windows for the Links window. */
   readonly linksRequested = output<void>();
-  /** The ERC's markers of the last check (C7); null before the first. */
-  readonly pcbMarkers = signal<readonly PcbMarker[] | null>(null);
+  /**
+   * What the checks found (C7): the design's own markers, and each board's DRC apart, so that a check of one board replaces only what was found on it
+   * (multi-board PRD §8.7). Null before the first.
+   */
+  private readonly checks = signal<{ readonly design: readonly PcbMarker[]; readonly boards: readonly PcbBoardChecked[] } | null>(null);
+  /** The markers of the last checks, the design's first; null before the first. */
+  readonly pcbMarkers = computed(() => {
+    const checks = this.checks();
+    return checks === null ? null : [...checks.design, ...checks.boards.flatMap(({ markers }) => markers ?? [])];
+  });
   /** The worker is checking the design. */
-  readonly pcbChecking = signal(false);
+  readonly pcbChecking = computed(() => this.checksRunning() > 0);
+  private readonly checksRunning = signal(0);
+  /** The checks run one at a time: the next waits for this one. */
+  private checkRun: Promise<unknown> = Promise.resolve();
+  /** What the edits since the last check touched (§8.7): some boards, or everything; null: nothing. */
+  private checkDue: Set<number> | 'all' | null = null;
+  private checkTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The open drawing is checked (a design, or a footprint's drawing, #896). */
+  private checkable = false;
   /** The design's edits (`pcbEdits`) the last check knew of. */
   private readonly pcbCheckedAt = signal(0);
   /** Command UI PRD D45: what the board still needs, for the Board window. */
@@ -1808,6 +1829,47 @@ export class DrawingViewerComponent implements PartsHost {
     drawingKey: () => this.key(),
     isDesign: () => this.pcbDesign,
   });
+  /** What the Assembly window asks of this drawing (multi-board PRD D50, §8.7). */
+  readonly assemblyTree: AssemblyTreeSource = {
+    live: this.live,
+    drawingKey: () => this.key(),
+    wholeDrawing: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records,
+    treeWish: () => this.treeWish(),
+    design: () => this.treeDesign(),
+    markers: () => this.pcbMarkers(),
+  };
+
+  /** A design's assembly is its board's 3D one; an enclosure's drawing assembles the boards it shows. Null when nothing stands with the drawing. */
+  private readonly treeWish = computed(() => {
+    const design = this.boardsWish();
+    if (design !== null) return design;
+    const designs = this.enclosures.designs();
+    if (this.boards.active() !== null || designs.length === 0) return null;
+    const key = this.key();
+    return { enclosures: [{ key, id: linkIdOf(key), name: this.name() }], designs, others: [], implementations: {} };
+  });
+
+  /** The open design with the boards of the implementation in view, which the tree lists also when they stand in nothing. */
+  private readonly treeDesign = computed(() => {
+    const beside = this.boards.beside();
+    return beside.length === 0 ? null : { key: this.key(), name: this.name(), boards: beside.map((board) => ({ id: board.id, name: this.boards.nameOf(board) })) };
+  });
+
+  /** A line of the Assembly window was pressed (D50): a board or a marker of this design is shown, of another design that design opens on its board. True: the 3D window is to show it. */
+  assemblyPressed(line: AssemblyLine): boolean {
+    if (line.kind === 'marker' || line.kind === 'board') {
+      const board = line.kind === 'board' ? line.board : line.marker.board;
+      if (line.designKey !== this.key()) void this.router.navigate(['/d', linkIdOf(line.designKey)], { queryParams: board === null ? {} : { view: `board-${board}` }, queryParamsHandling: 'merge' });
+      else if (line.kind === 'marker') this.showMarker(line.marker);
+      else {
+        const place = this.boards.byId(board);
+        if (place !== null) this.showLayout(place.owner);
+      }
+      return false;
+    }
+    return line.kind !== 'assembly';
+  }
+
   /** What the enclosure's 3D window asks of this drawing (multi-board PRD §8.4). */
   readonly enclosure3d: EnclosureSource = {
     live: this.live,
@@ -3156,25 +3218,58 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /**
-   * ERC (PCB PRD §5.5 C7, D13) and DRC (§5.6): the worker checks every sheet of the design and the board; the Checks window lists what
+   * ERC (PCB PRD §5.5 C7, D13) and DRC (§5.6) on request: the worker checks every sheet of the design and every board; the Checks window lists what
    * it found. The summary names the check the user ran (`drc`): DRC's said "Electrical check" until P5's hand check.
    */
   async runErc(drc = false): Promise<void> {
-    if (this.pcbChecking()) return;
-    this.pcbChecking.set(true);
-    try {
-      const checked = this.pcbEdits();
-      const { markers } = await this.annotation.ask({ kind: 'pcbErc' });
-      this.pcbMarkers.set(markers);
-      this.pcbCheckedAt.set(checked);
-      const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
-      const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
-      const clean = drc ? 'pcbDrcClean' : 'pcbErcClean';
-      const found = drc ? 'pcbDrcFound' : 'pcbErcFound';
-      this.log(this.clipText(errors + warnings === 0 ? clean : found, errors, warnings));
-    } finally {
-      this.pcbChecking.set(false);
-    }
+    const markers = await this.check(null);
+    const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
+    const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
+    const clean = drc ? 'pcbDrcClean' : 'pcbErcClean';
+    const found = drc ? 'pcbDrcFound' : 'pcbErcFound';
+    this.log(this.clipText(errors + warnings === 0 ? clean : found, errors, warnings));
+  }
+
+  /**
+   * The checks follow the changes (owner, multi-board PRD D50; PCB PRD D13 changed): an edit asks for a check once the user has stopped for
+   * `CHECK_DELAY`. An edit of a board's own space checks that board's DRC, any other edit every board's; the design's own checks run each time.
+   */
+  private checkSoon(touched: readonly string[] | 'all'): void {
+    if (!this.checkable) return;
+    const places = new Map(this.boards.all().map(({ owner, id }) => [owner, id]));
+    const boards = touched === 'all' || touched.length === 0 || touched.some((owner) => !places.has(owner)) ? 'all' : touched.map((owner) => places.get(owner)!);
+    this.checkDue = boards === 'all' || this.checkDue === 'all' ? 'all' : new Set([...(this.checkDue ?? []), ...boards]);
+    if (this.checkTimer !== null) clearTimeout(this.checkTimer);
+    this.checkTimer = setTimeout(() => {
+      this.checkTimer = null;
+      void this.checkDueNow();
+    }, CHECK_DELAY);
+  }
+
+  private async checkDueNow(): Promise<void> {
+    const due = this.checkDue;
+    if (due === null || !this.checkable) return;
+    this.checkDue = null;
+    await this.check(due === 'all' ? null : [...due]);
+  }
+
+  /** One check, after the one that runs (§8.7); `boards` null checks every board. The answer replaces the markers of what it checked. */
+  private check(boards: readonly number[] | null): Promise<readonly PcbMarker[]> {
+    const run = this.checkRun.then(async () => {
+      this.checksRunning.update((n) => n + 1);
+      try {
+        const checked = this.pcbEdits();
+        const { markers, drc } = await this.annotation.ask(boards === null ? { kind: 'pcbErc' } : { kind: 'pcbErc', boards });
+        const before = new Map((this.checks()?.boards ?? []).map(({ board, markers: found }) => [board, found]));
+        this.checks.set({ design: markers, boards: drc.map(({ board, markers: found }) => ({ board, markers: found ?? before.get(board) ?? [] })) });
+        this.pcbCheckedAt.set(checked);
+        return this.pcbMarkers() ?? [];
+      } finally {
+        this.checksRunning.update((n) => n - 1);
+      }
+    });
+    this.checkRun = run.catch(() => undefined);
+    return run;
   }
 
   /** Followups PRD D23 (#898): the drawing's name is being edited in the toolbar; the text so far, or null while it is not. */
@@ -3235,7 +3330,10 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     this.modify('pcbExclude', [], { kind: 'pcb', op: { op: 'exclude', key: marker.key, reason, ofBoard: marker.board !== null }, ...(marker.board === null ? {} : { board: marker.board }) });
-    this.pcbMarkers.update((markers) => markers?.map((m) => (m.key === marker.key && m.board === marker.board ? { ...m, excluded: reason } : m)) ?? null);
+    const excluded = (markers: readonly PcbMarker[]) => markers.map((m) => (m.key === marker.key && m.board === marker.board ? { ...m, excluded: reason } : m));
+    this.checks.update((checks) =>
+      checks === null ? null : { design: excluded(checks.design), boards: checks.boards.map((board) => ({ ...board, markers: board.markers === null ? null : excluded(board.markers) })) },
+    );
   }
 
   /** A repair of the Checks window (docs/mercator_pcb_quality_PRD.md Q-D18), one undoable step; then the check runs again. */
@@ -3245,8 +3343,8 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     if (marker.board === null) return;
+    // The repair is an edit of the board: the check that follows it runs by itself (§8.7).
     this.modify('pcbRepair', [], { kind: 'pcb', board: marker.board, op: { op: 'repair', repair, handles: marker.handles } });
-    void this.runErc(true);
   }
 
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
@@ -7219,6 +7317,11 @@ export class DrawingViewerComponent implements PartsHost {
         void this.findProjects();
         if (this.pcbDesign) void this.pcbLibrary.opened();
         this.pcbEdits.update((n) => n + 1);
+        // Multi-board PRD §8.7: a design is checked once it is open, and again after every change; another drawing's findings are not this one's.
+        this.checkable = this.pcbDesign || message.kind === 'PcbFootprint';
+        this.checks.set(null);
+        this.checkDue = null;
+        this.checkSoon('all');
         // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
         void this.links.refresh();
         void this.refreshBoard();
@@ -7420,6 +7523,7 @@ export class DrawingViewerComponent implements PartsHost {
           void this.refreshBoard();
           this.pcbEdits.update((n) => n + 1);
         }
+        this.checkSoon(message.layers.map(({ owner }) => owner));
         // What is selected may have moved or changed (§5.38): its grips and rows are asked for again.
         this.refreshSelectionData();
         this.updateMeasure();

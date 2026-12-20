@@ -19,8 +19,8 @@ const FACTS = {
   silkColor: 'white',
 } as unknown as Board3DFacts;
 const own = { design: 'drawings/amp', designKey: 'amp', designName: 'Amp', board: 1, name: 'Main', among: [{ id: 1 }], look: 'amp/1', copy: null, matrix: [...mat4Identity()], level: 0, lit: [], plate: null, empty: false } as unknown as AssembledBoard;
-const enclosureOf = (over: Partial<AssembledCase> = {}): AssembledCase => ({ case: box([-5, -5, -5], [55, 45, 20]), lid: box([-5, -5, 20], [55, 45, 22]), problems: [], ...over }) as unknown as AssembledCase;
-const assemblyOf = (over: Partial<AssembledUnit>): Assembly => ({ units: [{ key: 'box', name: 'Box', box: [-5, -5, 55, 45], enclosure: enclosureOf(), boards: [own], ...over }], cables: [], looks: new Map() });
+const enclosureOf = (over: Partial<AssembledCase> = {}): AssembledCase => ({ case: box([-5, -5, -5], [55, 45, 20]), lid: box([-5, -5, 20], [55, 45, 22]), ...over }) as unknown as AssembledCase;
+const assemblyOf = (over: Partial<AssembledUnit>): Assembly => ({ units: [{ key: 'box', name: 'Box', box: [-5, -5, 55, 45], enclosure: enclosureOf(), boards: [own], problems: [], ...over }], cables: [], looks: new Map() });
 
 describe('PcbBoard3dPanelComponent', () => {
   let fixture: ComponentFixture<PcbBoard3dPanelComponent>;

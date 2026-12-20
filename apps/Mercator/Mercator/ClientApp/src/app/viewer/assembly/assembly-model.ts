@@ -27,7 +27,7 @@ export interface OpenDrawing {
   read(): Promise<CadRecords>;
 }
 
-export interface AssemblyWish extends Pick<AssemblyAsk, 'others' | 'implementations' | 'lit'> {
+export interface AssemblyWish extends Pick<AssemblyAsk, 'others' | 'implementations' | 'lit' | 'checks'> {
   readonly enclosures: readonly NamedDrawing[];
   readonly designs: readonly NamedDrawing[];
   readonly open: OpenDrawing | null;
@@ -132,7 +132,7 @@ export class AssemblyModel {
   }
 
   private async work(wish: AssemblyWish): Promise<void> {
-    const { enclosures, designs, open, others, implementations, lit } = wish;
+    const { enclosures, designs, open, others, implementations, lit, checks } = wish;
     for (const { key, id, name } of [...designs, ...enclosures]) {
       if (key === open?.key) {
         const version = `open-${open.edits}`;
@@ -145,7 +145,7 @@ export class AssemblyModel {
       this.stored.set(key, version);
       this.client.give({ key, id, name, version, records });
     }
-    const ask = { enclosures: enclosures.map(({ key }) => key), designs: designs.map(({ key }) => key), others, implementations, lit };
+    const ask = { enclosures: enclosures.map(({ key }) => key), designs: designs.map(({ key }) => key), others, implementations, lit, ...(checks === undefined ? {} : { checks }) };
     let assembly = await this.client.ask(ask);
     if (assembly === null || this.stopped) return;
     this.assembly.set(assembly);

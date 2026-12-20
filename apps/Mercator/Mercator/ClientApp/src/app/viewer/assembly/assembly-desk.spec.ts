@@ -37,9 +37,9 @@ describe('an enclosure with a board in it', () => {
     const { assemble, reference, host } = await boxed();
     const { units, cables, looks } = await assemble();
     expect(units.map(({ key, name }) => [key, name])).toEqual([['box', 'Box']]);
-    const [{ enclosure: made, boards }] = units;
+    const [{ enclosure: made, boards, problems }] = units;
     expect(made!.made!.defects).toEqual({ case: 0, lid: 0 });
-    expect(made!.problems).toEqual([]);
+    expect(problems).toEqual([]);
     // Half a millimetre of air and two of wall, on the left and on the right; the board stands clear of the floor by the leads of its connector.
     expect(rounded(made!.made!.outside)[0]).toBe(45);
     expect(made!.made!.openings.map(({ connector, side, found }) => [connector, side, found])).toEqual([['J1', CaseSide.Left, true]]);
@@ -78,12 +78,12 @@ describe('an enclosure with a board in it', () => {
   it('holds a board twice when its drawing shows it twice, each with its own place and its own height', async () => {
     const { assemble, host, link } = await boxed();
     await link({ op: 'attach', source: { id: DESIGN, name: 'Design', modified: '2026-12-18T10:00:00.000Z' }, layers: [], preset: BOARD_PRESET, boards: [], records: toRecords(design(2, 10)) });
-    const [{ boards, enclosure: made }] = (await assemble()).units;
+    const [{ boards, problems }] = (await assemble()).units;
     expect(new Set(boards.map(({ board }) => board)).size).toBe(1);
     expect(new Set(boards.map(({ copy }) => copy)).size).toBe(2);
     expect(new Set(boards.map(({ matrix }) => `${matrix[12]},${matrix[13]}`)).size).toBe(2);
     expect(new Set(boards.map(({ look }) => look)).size).toBe(1);
-    expect(made!.problems.filter(({ kind }) => kind === 'touches-board')).toEqual([]);
+    expect(problems.filter(({ kind }) => kind === 'touches-board')).toEqual([]);
 
     const second = Object.assign(new CaseBoard(), { design: DESIGN, board: boards[1].board, copy: boards[1].copy, height: 12 });
     await caseModify(host, 'case', Object.assign(new EnclosureCase(), { boards: [second] }));
@@ -116,10 +116,10 @@ describe('an enclosure with a board in it', () => {
     const body = (name: string, z0: number, z1: number): SceneNode => Object.assign(new SceneNode(), { name, mesh: box([-5, -5, z0], [45, 25, z1]) });
     const nodes = [body('Bottom', 0, 3), body('Top', 40, 42)].map(({ name, mesh, matrix }) => ({ name, mesh, matrix }));
     desk.takeModel('box/case.glb', { nodes } as unknown as Model3D);
-    const [{ enclosure: shown, boards }] = (await assemble()).units;
+    const [{ enclosure: shown, boards, problems }] = (await assemble()).units;
     expect([shown!.model!.state, shown!.model!.bodies, shown!.made]).toEqual(['read', ['Bottom', 'Top'], null]);
     expect([shown!.case, shown!.lid].map((mesh) => mesh!.indices.length)).toEqual([36, 36]);
-    expect(shown!.problems).toEqual([]);
+    expect(problems).toEqual([]);
     expect(boards[0].height).toBeGreaterThan(0);
     desk.takeModel('box/case.glb', null);
     expect((await assemble()).units[0].enclosure!.model!.state).toBe('failed');
@@ -249,7 +249,7 @@ describe('the scene of an enclosure', () => {
     const { assemble, host } = await boxed();
     await caseModify(host, 'case', Object.assign(new EnclosureCase(), { height: 6 }));
     const assembly = await assemble();
-    const found = assembly.units[0].enclosure!.problems.filter(({ at }) => at !== undefined);
+    const found = assembly.units[0].problems.filter(({ at }) => at !== undefined);
     expect(found.length).toBeGreaterThan(0);
     const scene = new AssemblyScene();
     scene.build(assembly, (look) => assembly.looks.get(look), () => new Map());

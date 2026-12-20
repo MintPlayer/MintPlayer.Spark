@@ -32,6 +32,8 @@ import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
 import { PcbPartsPanelComponent } from '../viewer/pcb/pcb-parts-panel.component';
+import { AssemblyTreePanelComponent } from '../viewer/assembly/assembly-tree-panel.component';
+import type { AssemblyLine } from '../viewer/assembly/assembly-tree';
 import { Enclosure3dPanelComponent } from '../viewer/assembly/enclosure3d-panel.component';
 import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
 import { PcbConnectionsPanelComponent } from '../viewer/pcb/pcb-connections-panel.component';
@@ -87,6 +89,7 @@ import {
   BOARD_PANE,
   CONNECTIONS_PANE,
   PARTS_PANE,
+  ASSEMBLY_PANE,
   BOARD3D_PANE,
   CASE3D_PANE,
   CHECKS_PANE,
@@ -161,6 +164,7 @@ const SIZE_TOOL = 'cycleSize';
     PcbBoardPanelComponent,
     PcbPartsPanelComponent,
     Enclosure3dPanelComponent,
+    AssemblyTreePanelComponent,
     PcbBoard3dPanelComponent,
     PcbConnectionsPanelComponent,
     PcbChecksPanelComponent,
@@ -207,6 +211,7 @@ export default class EditorComponent {
   protected readonly connectionsPane = CONNECTIONS_PANE;
   protected readonly board3dPane = BOARD3D_PANE;
   protected readonly case3dPane = CASE3D_PANE;
+  protected readonly assemblyPane = ASSEMBLY_PANE;
   protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
@@ -664,6 +669,11 @@ export default class EditorComponent {
   }
 
   /** Styles PRD D54: an ordinary drawing's Layers command shows its Layers window: opened, or in front if it is open. */
+  /** A line of the Assembly window (multi-board PRD D50): the viewer shows a board or a marker; a collision is seen in the 3D window. */
+  protected assemblyPressed(viewer: DrawingViewerComponent, line: AssemblyLine): void {
+    if (viewer.assemblyPressed(line)) this.showWindow(this.drawingKind() === 'PcbDesign' ? BOARD3D_PANE : CASE3D_PANE);
+  }
+
   protected showWindow(pane: string): void {
     this.layout.set(withToolPaneShown(snapshotOf(this.layout()), pane, this.toolDock()));
   }

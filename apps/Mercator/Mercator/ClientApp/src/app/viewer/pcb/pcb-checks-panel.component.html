@@ -2,10 +2,8 @@
   <p class="none" data-pcb-checks-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
 } @else {
   <bs-form class="checks" data-pcb-checks>
+    <!-- Multi-board PRD D50, §8.7: the checks follow every change by themselves; there is nothing to press. -->
     <div class="tools">
-      <button type="button" [color]="colors.primary" [disabled]="checking()" [title]="'app.pcbChecksRunTitle' | t" (click)="run.emit()" data-pcb-checks-run>
-        {{ (markers() === null ? 'app.pcbChecksRun' : 'app.pcbChecksAgain') | t }}
-      </button>
       @if (markers() !== null) {
         <bs-badge color="danger" [unit]="'app.pcbChecksErrors' | t" data-pcb-checks-errors>{{ counts().errors }}</bs-badge>
         <bs-badge color="warning" [unit]="'app.pcbChecksWarnings' | t" data-pcb-checks-warnings>{{ counts().warnings }}</bs-badge>
@@ -13,6 +11,9 @@
           <bs-checkbox [checked]="showExcluded()" (checkedChange)="showExcluded.set($event)" [title]="'app.pcbChecksShowExcludedTitle' | t" data-pcb-checks-show-excluded>
             {{ 'app.pcbChecksShowExcluded' | t }} ({{ counts().excluded }})
           </bs-checkbox>
+        }
+        @if (checking()) {
+          <span class="checking" data-pcb-checks-busy>{{ 'app.pcbChecksChecking' | t }}</span>
         }
       }
     </div>
@@ -24,10 +25,11 @@
       </p>
     }
 
-    @if (checking()) {
-      <p class="none" data-pcb-checks-checking>{{ 'app.pcbChecksChecking' | t }}</p>
-    } @else if (markers() === null) {
-      <p class="none" data-pcb-checks-never>{{ 'app.pcbChecksNever' | t }}</p>
+    @if (markers() === null) {
+      <!-- The list of the last check stays while the next runs; only the first has nothing to show before it. -->
+      <p class="none" [attr.data-pcb-checks-checking]="checking() ? '' : null" [attr.data-pcb-checks-never]="checking() ? null : ''">
+        {{ (checking() ? 'app.pcbChecksChecking' : 'app.pcbChecksNever') | t }}
+      </p>
     } @else if (shown().length === 0) {
       <p class="none" data-pcb-checks-clean>{{ 'app.pcbChecksClean' | t }}</p>
     } @else {

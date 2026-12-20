@@ -96,7 +96,7 @@ export class AssemblyScene {
       node.tag = unit.key;
       const marks = this.marks.add(new SceneNode());
       const solid = (mesh: SceneNode['mesh'], name: string): SceneNode | null => (mesh === null ? null : node.add(Object.assign(new SceneNode(), { mesh, name })));
-      for (const mark of (unit.enclosure?.problems ?? []).flatMap(markOf)) marks.add(mark);
+      for (const mark of unit.problems.flatMap(markOf)) marks.add(mark);
       return {
         unit,
         node,

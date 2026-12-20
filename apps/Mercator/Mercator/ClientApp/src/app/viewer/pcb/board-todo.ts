@@ -82,9 +82,11 @@ export function boardTodo({ board, view, markers, changedSince }: BoardFacts): B
   return lines;
 }
 
+// The checks run by themselves after a change (multi-board PRD D50, §8.7): there is nothing to press until something is found, and then the button
+// shows the list.
 function checkLine(markers: readonly PcbMarker[] | null, changedSince: boolean): BoardTodo {
-  if (markers === null) return line('check', false, 'Check', [CHECK]);
-  if (changedSince) return line('check', false, 'CheckOld', [CHECK]);
+  if (markers === null) return line('check', false, 'Check');
+  if (changedSince) return line('check', false, 'CheckOld');
   const { errors, warnings } = markerCounts(markers);
   return errors + warnings === 0 ? line('check', true, 'CheckDone') : line('check', false, 'CheckFound', [CHECK], errors, warnings);
 }

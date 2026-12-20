@@ -13,7 +13,7 @@ import type { AssembledBoard, AssembledUnit, Assembly, AssemblyRequest, Assembly
 
 const facts = (models: Board3DFacts['models'] = [], items: readonly object[] = []): Board3DFacts => ({ board: { items, min: [0, 0, 0], max: [1, 1, 1], thickness: 1.6 }, models, maskColor: '', silkColor: '' }) as unknown as Board3DFacts;
 const boardOf = (look: string): AssembledBoard => ({ look, designKey: look.split('/')[0], board: 1 }) as unknown as AssembledBoard;
-const unitOf = (looks: readonly string[], over: Partial<AssembledUnit> = {}): AssembledUnit => ({ key: 'u', name: 'U', box: [0, 0, 1, 1], enclosure: null, boards: looks.map(boardOf), ...over });
+const unitOf = (looks: readonly string[], over: Partial<AssembledUnit> = {}): AssembledUnit => ({ key: 'u', name: 'U', box: [0, 0, 1, 1], enclosure: null, boards: looks.map(boardOf), problems: [], ...over });
 const assemblyOf = (units: readonly AssembledUnit[], looks: readonly (readonly [string, Board3DFacts])[] = []): Assembly => ({ units, cables: [], looks: new Map(looks) });
 
 /** A worker that keeps what it was told, and answers when the spec says. */
