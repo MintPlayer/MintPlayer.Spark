@@ -76,6 +76,20 @@ function boardsFor({ boards, balance }: CircuitSplitAsk, total: number, fixed: r
   });
 }
 
+/** Boards that are alike to the division, with the one that has the first unit first: which of them is the first board says nothing to the user otherwise. */
+function inOrder(boardOf: readonly number[], boards: CircuitSplitAsk['boards'], units: readonly SplitUnit[]): number[] {
+  const held = new Set(units.map(({ fixed }) => fixed));
+  const groups = new Map<number | null, number[]>();
+  for (const [at, { room, closed }] of boards.entries()) if (!closed && !held.has(at)) groups.set(room, [...(groups.get(room) ?? []), at]);
+  const now = boards.map((_, at) => at);
+  const first = (board: number): number => {
+    const found = boardOf.indexOf(board);
+    return found < 0 ? boardOf.length : found;
+  };
+  for (const alike of groups.values()) [...alike].sort((a, b) => first(a) - first(b) || a - b).forEach((board, at) => (now[board] = alike[at]));
+  return boardOf.map((board) => now[board]);
+}
+
 /** Divides the parts of a circuit over boards. The same question has the same answer. */
 export function splitCircuit(circuit: Circuit, schematic: Schematic, ask: CircuitSplitAsk): CircuitSplit {
   const { areas, boards, fixed } = ask;
@@ -96,6 +110,7 @@ export function splitCircuit(circuit: Circuit, schematic: Schematic, ask: Circui
 
   const held = boards.map((_, at) => input.units.reduce((sum, unit) => sum + (unit.fixed === at ? unit.area : 0), 0));
   input.boards = boardsFor(ask, input.units.reduce((sum, { area }) => sum + area, 0), held);
-  const { boardOf, over } = splitUnits(input);
+  const { boardOf: found, over } = splitUnits(input);
+  const boardOf = inOrder(found, boards, input.units);
   return { units, boardOf: new Map(units.flatMap((parts, at) => parts.map((part) => [part, boardOf[at]] as const))), over };
 }

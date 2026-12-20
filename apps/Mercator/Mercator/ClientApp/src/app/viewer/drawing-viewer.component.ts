@@ -155,6 +155,7 @@ import {
   PCB_VARIANTS_DIALOG,
   PCB_SEND_DIALOG,
   PCB_BOARD_DIALOG,
+  PCB_SPLIT_DIALOG,
   PCB_TAKE_LAYOUT_DIALOG,
   PCB_FOOTPRINT_DIALOG,
   boardFormCommand,
@@ -162,6 +163,7 @@ import {
   type BoardFormRequest,
   type BoardsChange,
   type SendAnswer,
+  type SplitAnswer,
   PCB_LENGTHS_DIALOG,
   PCB_BODY3D_DIALOG,
   PCB_BELOW,
@@ -335,6 +337,7 @@ import { PcbBoardFormDialogComponent } from './pcb/pcb-board-form-dialog.compone
 import { designMenu, PcbBoardsPage, type PartOnSheet } from './pcb/pcb-boards-page';
 import { PcbFootprintDialogComponent } from './pcb/pcb-footprint-dialog.component';
 import { PcbSendDialogComponent } from './pcb/pcb-send-dialog.component';
+import { PcbSplitDialogComponent } from './pcb/pcb-split-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb/pcb-take-layout-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
 import { PcbAutorouteDialogComponent } from './pcb/pcb-autoroute-dialog.component';
@@ -813,6 +816,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBoardFormDialogComponent,
     PcbFootprintDialogComponent,
     PcbSendDialogComponent,
+    PcbSplitDialogComponent,
     PcbTakeLayoutDialogComponent,
     PcbFabDialogComponent,
     PcbBomDialogComponent,
@@ -1313,6 +1317,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly pcbVariantsDialog = PCB_VARIANTS_DIALOG;
   protected readonly pcbSendDialog = PCB_SEND_DIALOG;
   protected readonly pcbBoardDialog = PCB_BOARD_DIALOG;
+  protected readonly pcbSplitDialog = PCB_SPLIT_DIALOG;
   protected readonly pcbTakeLayoutDialog = PCB_TAKE_LAYOUT_DIALOG;
   protected readonly pcbFootprintDialog = PCB_FOOTPRINT_DIALOG;
   protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
@@ -6359,6 +6364,13 @@ export class DrawingViewerComponent implements PartsHost {
 
   /** "Send to board" is answered: the light on its parts goes out. */
   protected sent(answer: SendAnswer | null): void {
+    this.answerDialog(answer);
+    this.pcbBoards.light(null);
+  }
+
+  /** "Suggest a split" is answered: the new implementation is shown when the worker has made it, and the light on its parts goes out. */
+  protected splitAnswered(answer: SplitAnswer | null): void {
+    this.boardAwaited = answer !== null;
     this.answerDialog(answer);
     this.pcbBoards.light(null);
   }

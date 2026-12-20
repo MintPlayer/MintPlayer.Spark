@@ -83,6 +83,15 @@ function connectorRooms({ connections, stacks }: ConnectionsPlan, boards: number
   return rooms;
 }
 
+/** The size of a board that is as large as its parts need, in mm; a width or a height that the user gave stays. */
+function sizeFor(rooms: readonly (readonly [number, number])[], width: number, height: number): [number, number] {
+  const [w, h] = boardRoom(rooms).map((length) => Math.max(LEAST, length));
+  const given = Math.max(width, height);
+  if (given <= 0) return [w, h];
+  const other = Math.max(LEAST, Math.ceil((w * h) / given / 5) * 5);
+  return width > 0 ? [width, other] : [other, height];
+}
+
 const areaOf = (rooms: readonly (readonly [number, number])[]): number => rooms.reduce((sum, [w, h]) => sum + w * h, 0);
 
 /** A proposal (D18): the parts per board, the connections between them, and how full each board is. Null for a design without parts. */
@@ -131,7 +140,7 @@ export async function splitFacts(host: StylesHost, document: CadDocument, design
     boards: ask.boards.map(({ width, height }, at) => {
       const taken = [...partsOn[at].map((part) => rooms.get(part)!), ...connectors[at]];
       const sized = width > 0 && height > 0;
-      const [w, h] = sized ? [width, height] : boardRoom(taken).map((length) => Math.max(LEAST, length));
+      const [w, h] = sized ? [width, height] : sizeFor(taken, width, height);
       return { parts: partsOn[at].map(named).sort((a, b) => inOrder.compare(a.designator, b.designator)), width: w, height: h, full: held(w, h) > 0 ? areaOf(taken) / held(w, h) : Infinity };
     }),
     units: split.units.filter((parts) => parts.length > 1),

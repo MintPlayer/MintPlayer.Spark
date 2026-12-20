@@ -3518,10 +3518,20 @@
       "fr": "logo",
       "nl": "logo"
     },
+    "cmdPcbSplit": {
+      "en": "Suggest a split",
+      "fr": "Proposer une répartition",
+      "nl": "Verdeling voorstellen"
+    },
     "cmdPcbSplitOutline": {
       "en": "Make a board of the second outline",
       "fr": "Faire une carte du deuxième contour",
       "nl": "Een print maken van de tweede omtrek"
+    },
+    "cmdPcbSplitTitle": {
+      "en": "Let Mercator divide the parts over several boards, with the fewest connections (SUGGESTSPLIT)",
+      "fr": "Laisser Mercator répartir les composants sur plusieurs cartes, avec le moins de liaisons possible (SUGGESTSPLIT)",
+      "nl": "Laat Mercator de onderdelen over meerdere printen verdelen, met zo weinig mogelijk verbindingen (SUGGESTSPLIT)"
     },
     "cmdPcbStackup": {
       "en": "Stack-up",
@@ -11445,6 +11455,26 @@
       "fr": "Le fabricant de la carte a ces tailles : {0} mm.",
       "nl": "De printfabrikant heeft deze maten: {0} mm."
     },
+    "messagePcbSplitLeft": {
+      "en": "Parts that found no room on {1}: {0}. They wait in its tray: make the board larger, or place them yourself.",
+      "fr": "Composants qui n'ont pas trouvé de place sur {1} : {0}. Ils attendent dans le bac : agrandissez la carte, ou placez-les vous-même.",
+      "nl": "Onderdelen die geen plaats vonden op {1}: {0}. Ze wachten in de lade: maak de print groter, of plaats ze zelf."
+    },
+    "messagePcbSplitMade": {
+      "en": "The design is divided over {0} boards, as a new implementation. Undo takes all of it back.",
+      "fr": "Le projet est réparti sur {0} cartes, dans une nouvelle réalisation. Annuler reprend le tout.",
+      "nl": "Het ontwerp is verdeeld over {0} printen, als nieuwe uitvoering. Ongedaan maken neemt alles terug."
+    },
+    "messagePcbSplitNothing": {
+      "en": "There are no parts to divide yet. Place parts in the schematic first.",
+      "fr": "Il n'y a pas encore de composants à répartir. Placez d'abord des composants dans le schéma.",
+      "nl": "Er zijn nog geen onderdelen om te verdelen. Plaats eerst onderdelen in het schema."
+    },
+    "messagePcbSplitStale": {
+      "en": "The schematic changed while the proposal was open. Ask for a new one.",
+      "fr": "Le schéma a changé pendant que la proposition était ouverte. Demandez-en une nouvelle.",
+      "nl": "Het schema is gewijzigd terwijl het voorstel openstond. Vraag een nieuw voorstel."
+    },
     "messagePcbStackKept": {
       "en": "Kept because they hold shapes: {0}.",
       "fr": "Conservées car elles contiennent des formes : {0}.",
@@ -17360,6 +17390,191 @@
       "fr": "Le schéma de la carte",
       "nl": "Het schema van de print"
     },
+    "pcbSplitAdd": {
+      "en": "One more board",
+      "fr": "Une carte de plus",
+      "nl": "Nog een print"
+    },
+    "pcbSplitApply": {
+      "en": "Accept",
+      "fr": "Accepter",
+      "nl": "Aanvaarden"
+    },
+    "pcbSplitApplyTitle": {
+      "en": "Make these boards as a new implementation, with the parts placed, as one step",
+      "fr": "Créer ces cartes comme nouvelle réalisation, avec les composants placés, en une seule étape",
+      "nl": "Maak deze printen als een nieuwe uitvoering, met de onderdelen geplaatst, als één stap"
+    },
+    "pcbSplitBalance": {
+      "en": "What matters most",
+      "fr": "Ce qui compte le plus",
+      "nl": "Wat het belangrijkst is"
+    },
+    "pcbSplitBalanceTitle": {
+      "en": "Few connections between the boards, or boards that are about equally full",
+      "fr": "Peu de liaisons entre les cartes, ou des cartes à peu près aussi remplies",
+      "nl": "Weinig verbindingen tussen de printen, of printen die ongeveer even vol zijn"
+    },
+    "pcbSplitBetween": {
+      "en": "Something in between",
+      "fr": "Un compromis",
+      "nl": "Iets ertussenin"
+    },
+    "pcbSplitBusy": {
+      "en": "Making a proposal…",
+      "fr": "Préparation de la proposition…",
+      "nl": "Voorstel maken…"
+    },
+    "pcbSplitClear": {
+      "en": "Choose nothing",
+      "fr": "Ne rien choisir",
+      "nl": "Niets kiezen"
+    },
+    "pcbSplitClosed": {
+      "en": "Only the parts I put on it",
+      "fr": "Seulement les composants que j'y mets",
+      "nl": "Enkel de onderdelen die ik erop zet"
+    },
+    "pcbSplitClosedTitle": {
+      "en": "Mercator puts no other parts on this board",
+      "fr": "Mercator ne met pas d'autres composants sur cette carte",
+      "nl": "Mercator zet geen andere onderdelen op deze print"
+    },
+    "pcbSplitEven": {
+      "en": "Equally full boards",
+      "fr": "Des cartes aussi remplies",
+      "nl": "Even volle printen"
+    },
+    "pcbSplitFew": {
+      "en": "Few connections",
+      "fr": "Peu de liaisons",
+      "nl": "Weinig verbindingen"
+    },
+    "pcbSplitFixedTitle": {
+      "en": "You put this part here. Choose it to change that",
+      "fr": "Vous avez mis ce composant ici. Choisissez-le pour changer cela",
+      "nl": "Jij hebt dit onderdeel hier gezet. Kies het om dat te wijzigen"
+    },
+    "pcbSplitFree": {
+      "en": "Let Mercator choose",
+      "fr": "Laisser Mercator choisir",
+      "nl": "Laat Mercator kiezen"
+    },
+    "pcbSplitHeight": {
+      "en": "Height (mm)",
+      "fr": "Hauteur (mm)",
+      "nl": "Hoogte (mm)"
+    },
+    "pcbSplitKeepTitle": {
+      "en": "Keep this signal on one board",
+      "fr": "Garder ce signal sur une seule carte",
+      "nl": "Dit signaal op één print houden"
+    },
+    "pcbSplitKept": {
+      "en": "Kept on one board:",
+      "fr": "Gardés sur une seule carte :",
+      "nl": "Op één print gehouden:"
+    },
+    "pcbSplitName": {
+      "en": "Name of the new implementation",
+      "fr": "Nom de la nouvelle réalisation",
+      "nl": "Naam van de nieuwe uitvoering"
+    },
+    "pcbSplitNoLinks": {
+      "en": "Nothing has to run between the boards.",
+      "fr": "Rien ne doit passer entre les cartes.",
+      "nl": "Er hoeft niets tussen de printen te lopen."
+    },
+    "pcbSplitNote": {
+      "en": "Mercator proposes which part goes on which board. Change what you want: the proposal follows. Nothing happens to the design until you accept it.",
+      "fr": "Mercator propose quel composant va sur quelle carte. Changez ce que vous voulez : la proposition suit. Rien ne change dans le projet avant que vous l'acceptiez.",
+      "nl": "Mercator stelt voor welk onderdeel op welke print komt. Wijzig wat je wil: het voorstel volgt. Er verandert niets aan het ontwerp tot je het aanvaardt."
+    },
+    "pcbSplitOver": {
+      "en": "More than fits on this board. Make it larger, add a board, or put fewer parts on it.",
+      "fr": "Plus que ce que cette carte peut recevoir. Agrandissez-la, ajoutez une carte, ou mettez-y moins de composants.",
+      "nl": "Meer dan er op deze print past. Maak hem groter, voeg een print toe, of zet er minder onderdelen op."
+    },
+    "pcbSplitPartTitle": {
+      "en": "Choose this part, to put it on a board yourself",
+      "fr": "Choisir ce composant, pour le mettre vous-même sur une carte",
+      "nl": "Kies dit onderdeel, om het zelf op een print te zetten"
+    },
+    "pcbSplitParts": {
+      "en": "Parts: {0}. Room taken: {1}%",
+      "fr": "Composants : {0}. Place occupée : {1} %",
+      "nl": "Onderdelen: {0}. Plaats ingenomen: {1}%"
+    },
+    "pcbSplitPins": {
+      "en": "pins used: {0} of {1}",
+      "fr": "broches utilisées : {0} sur {1}",
+      "nl": "gebruikte pinnen: {0} van {1}"
+    },
+    "pcbSplitProposal": {
+      "en": "Proposal",
+      "fr": "Proposition",
+      "nl": "Voorstel"
+    },
+    "pcbSplitPut": {
+      "en": "Put these on",
+      "fr": "Mettre ceux-ci sur",
+      "nl": "Zet deze op"
+    },
+    "pcbSplitRelease": {
+      "en": "Let {0} run between boards again",
+      "fr": "Laisser {0} passer de nouveau entre les cartes",
+      "nl": "Laat {0} weer tussen printen lopen"
+    },
+    "pcbSplitReleaseTitle": {
+      "en": "This signal may run between boards again",
+      "fr": "Ce signal peut de nouveau passer entre les cartes",
+      "nl": "Dit signaal mag weer tussen printen lopen"
+    },
+    "pcbSplitRemove": {
+      "en": "Take this board out of the proposal",
+      "fr": "Retirer cette carte de la proposition",
+      "nl": "Deze print uit het voorstel halen"
+    },
+    "pcbSplitSheetTitle": {
+      "en": "Choose all parts on this sheet, to put them on a board",
+      "fr": "Choisir tous les composants de cette feuille, pour les mettre sur une carte",
+      "nl": "Kies alle onderdelen op dit blad, om ze op een print te zetten"
+    },
+    "pcbSplitSheets": {
+      "en": "Choose a whole sheet:",
+      "fr": "Choisir une feuille entière :",
+      "nl": "Kies een heel blad:"
+    },
+    "pcbSplitSignals": {
+      "en": "Signals:",
+      "fr": "Signaux :",
+      "nl": "Signalen:"
+    },
+    "pcbSplitSizeTitle": {
+      "en": "Leave it empty for a board that is as large as its parts need",
+      "fr": "Laissez vide pour une carte aussi grande que ses composants le demandent",
+      "nl": "Laat leeg voor een print die zo groot wordt als de onderdelen nodig hebben"
+    },
+    "pcbSplitSupplies": {
+      "en": "Supplies:",
+      "fr": "Alimentations :",
+      "nl": "Voedingen:"
+    },
+    "pcbSplitSymbolNote": {
+      "en": "These signals get a board connection symbol in the schematic. Choose a signal to keep it on one board.",
+      "fr": "Ces signaux reçoivent un symbole de liaison dans le schéma. Choisissez un signal pour le garder sur une seule carte.",
+      "nl": "Deze signalen krijgen een printverbindingssymbool in het schema. Kies een signaal om het op één print te houden."
+    },
+    "pcbSplitTogether": {
+      "en": "These always stay on one board, as they belong to a crystal or to a pair:",
+      "fr": "Ceux-ci restent toujours sur une seule carte, car ils appartiennent à un quartz ou à une paire :",
+      "nl": "Deze blijven altijd op één print, want ze horen bij een kristal of bij een paar:"
+    },
+    "pcbSplitWidth": {
+      "en": "Width (mm)",
+      "fr": "Largeur (mm)",
+      "nl": "Breedte (mm)"
+    },
     "pcbStack": {
       "en": "The stack, from top to bottom",
       "fr": "La pile, de haut en bas",
@@ -21694,6 +21909,11 @@
       "en": "Silkscreen side",
       "fr": "Face de sérigraphie",
       "nl": "Zijde van de zeefdruk"
+    },
+    "promptPcbSplit": {
+      "en": "Suggest a split",
+      "fr": "Proposer une répartition",
+      "nl": "Verdeling voorstellen"
     },
     "promptPcbStackup": {
       "en": "Stack-up",

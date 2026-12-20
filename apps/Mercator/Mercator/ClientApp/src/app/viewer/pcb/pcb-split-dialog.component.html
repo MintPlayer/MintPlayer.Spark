@@ -1,0 +1,152 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbSplit' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-split>
+      <p class="note">{{ 'app.pcbSplitNote' | t }}</p>
+      <div class="fields">
+        <label>
+          {{ 'app.pcbSplitName' | t }}
+          <input type="text" autocomplete="off" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value)" data-pcb-split-name />
+        </label>
+        <label>
+          {{ 'app.pcbSplitBalance' | t }}
+          <bs-select [title]="'app.pcbSplitBalanceTitle' | t" [ngModel]="balance()" (ngModelChange)="balance.set($event)" data-pcb-split-balance>
+            @for (choice of balances; track choice.key) {
+              <option [ngValue]="choice.key">{{ choice.text | t }}</option>
+            }
+          </bs-select>
+        </label>
+      </div>
+
+      <ul class="boards">
+        @for (board of boards(); track board.key; let at = $index) {
+          <li [attr.data-pcb-split-board]="at">
+            <div class="fields">
+              <label class="name">
+                {{ 'app.pcbBoardName' | t }}
+                <input type="text" autocomplete="off" maxlength="120" [value]="board.name" (input)="change(board.key, { name: $any($event.target).value })" data-pcb-split-board-name />
+              </label>
+              <label class="size">
+                {{ 'app.pcbSplitWidth' | t }}
+                <input type="number" min="0" step="any" [title]="'app.pcbSplitSizeTitle' | t" [value]="board.width || ''" [placeholder]="proposed()?.[at]?.width ?? ''" (change)="resize(board.key, 'width', $any($event.target).value)" data-pcb-split-width />
+              </label>
+              <label class="size">
+                {{ 'app.pcbSplitHeight' | t }}
+                <input type="number" min="0" step="any" [title]="'app.pcbSplitSizeTitle' | t" [value]="board.height || ''" [placeholder]="proposed()?.[at]?.height ?? ''" (change)="resize(board.key, 'height', $any($event.target).value)" data-pcb-split-height />
+              </label>
+              @if (boards().length > 1) {
+                <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbSplitRemove' | t" [attr.aria-label]="'app.pcbSplitRemove' | t" (click)="remove(board.key)" data-pcb-split-remove>
+                  <spark-icon name="trash" />
+                </button>
+              }
+            </div>
+            <bs-checkbox [checked]="board.closed" (checkedChange)="change(board.key, { closed: $event === true })" [title]="'app.pcbSplitClosedTitle' | t" data-pcb-split-closed>{{ 'app.pcbSplitClosed' | t }}</bs-checkbox>
+            @if (proposed()?.[at]; as now) {
+              <p class="count" data-pcb-split-count>{{ filled('app.pcbSplitParts', now.parts.length, percent(now.full)) }}</p>
+              @if (now.full > 1) {
+                <bs-alert color="warning" data-pcb-split-over>{{ 'app.pcbSplitOver' | t }}</bs-alert>
+              }
+              <div class="chips">
+                @for (part of now.parts; track part.part) {
+                  <button
+                    type="button"
+                    class="chip"
+                    [color]="chosen().has(part.part) ? colors.primary : colors.secondary"
+                    [attr.aria-pressed]="chosen().has(part.part)"
+                    [title]="(isFixed(part.part) ? 'app.pcbSplitFixedTitle' : 'app.pcbSplitPartTitle') | t"
+                    (click)="choose(part.part)"
+                    [attr.data-pcb-split-part]="part.designator"
+                  >
+                    {{ part.designator }}
+                    @if (isFixed(part.part)) {
+                      <spark-icon name="lock" />
+                    }
+                  </button>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+      <button type="button" [color]="colors.secondary" [disabled]="!mayAdd()" (click)="add()" data-pcb-split-add>{{ 'app.pcbSplitAdd' | t }}</button>
+
+      @if (facts(); as facts) {
+        @if (facts.sheets.length > 1) {
+          <div class="row" data-pcb-split-sheets>
+            <span>{{ 'app.pcbSplitSheets' | t }}</span>
+            @for (sheet of facts.sheets; track sheet.name) {
+              <button type="button" class="chip" [color]="colors.secondary" [title]="'app.pcbSplitSheetTitle' | t" (click)="chooseSheet(sheet.parts)">{{ sheet.name }}</button>
+            }
+          </div>
+        }
+        @if (chosen().size > 0) {
+          <div class="chosen" data-pcb-split-chosen>
+            <p>{{ chosenNames() }}</p>
+            <div class="fields">
+              <label>
+                {{ 'app.pcbSplitPut' | t }}
+                <bs-select [title]="'app.pcbSplitPut' | t" [ngModel]="target()" (ngModelChange)="put($event)" data-pcb-split-put>
+                  <option [ngValue]="free">{{ 'app.pcbSplitFree' | t }}</option>
+                  @for (board of boards(); track board.key) {
+                    <option [ngValue]="board.key">{{ board.name }}</option>
+                  }
+                </bs-select>
+              </label>
+              <button type="button" [color]="colors.secondary" (click)="clear()" data-pcb-split-clear>{{ 'app.pcbSplitClear' | t }}</button>
+            </div>
+          </div>
+        }
+
+        <h6 class="heading">{{ 'app.windowConnections' | t }}</h6>
+        @if (facts.waiting.length > 0) {
+          <bs-alert color="danger" data-pcb-split-waiting>{{ 'app.pcbConnectionsWaiting' | t }} {{ facts.waiting.join(', ') }}</bs-alert>
+        }
+        @if (facts.links.length === 0) {
+          <p class="note" data-pcb-split-apart>{{ 'app.pcbSplitNoLinks' | t }}</p>
+        } @else {
+          <ul class="links">
+            @for (link of facts.links; track $index) {
+              <li data-pcb-split-link>
+                <p>
+                  <strong>{{ linkBoards(link) }}</strong>
+                  {{ connector(link) }}, {{ filled('app.pcbSplitPins', link.used, link.pins) }}
+                </p>
+                @if (link.signals.length > 0) {
+                  <div class="row">
+                    <span>{{ 'app.pcbSplitSignals' | t }}</span>
+                    @for (net of link.signals; track net) {
+                      <button type="button" class="chip" [color]="colors.secondary" [title]="'app.pcbSplitKeepTitle' | t" (click)="keep(net, true)" [attr.data-pcb-split-net]="net">{{ net }}</button>
+                    }
+                  </div>
+                }
+                @if (link.supplies.length > 0) {
+                  <p class="supplies" data-pcb-split-supplies>{{ 'app.pcbSplitSupplies' | t }} {{ link.supplies.join(', ') }}</p>
+                }
+              </li>
+            }
+          </ul>
+          <p class="note">{{ 'app.pcbSplitSymbolNote' | t }}</p>
+        }
+        @if (facts.kept.length > 0) {
+          <div class="row" data-pcb-split-kept>
+            <span>{{ 'app.pcbSplitKept' | t }}</span>
+            @for (net of facts.kept; track net) {
+              <button type="button" class="chip" [color]="colors.secondary" [title]="'app.pcbSplitReleaseTitle' | t" [attr.aria-label]="filled('app.pcbSplitRelease', net)" (click)="keep(net, false)" [attr.data-pcb-split-release]="net">
+                {{ net }} <spark-icon name="x-lg" />
+              </button>
+            }
+          </div>
+        }
+        @if (facts.together.length > 0) {
+          <p class="note" data-pcb-split-together>{{ 'app.pcbSplitTogether' | t }} {{ facts.together.join(', ') }}</p>
+        }
+      }
+      <p class="status" role="status" data-pcb-split-status>{{ busy() || facts() === null ? ('app.pcbSplitBusy' | t) : '' }}</p>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!valid()" [title]="'app.pcbSplitApplyTitle' | t" (click)="apply()" data-pcb-split-apply>{{ 'app.pcbSplitApply' | t }}</button>
+  </ng-container>
+</bs-modal>

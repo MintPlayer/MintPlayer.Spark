@@ -1061,6 +1061,18 @@
   (submitted)="answerBoardForm($event)"
   (dismissed)="answerDialog(null)"
 />
+<!-- Multi-board PRD D18: the design divided over boards, as a proposal. -->
+<app-pcb-split-dialog
+  [open]="dialog() === pcbSplitDialog"
+  [facts]="pcbBoards.split()"
+  [busy]="pcbBoards.splitting()"
+  [rows]="pcbBoards.rows()"
+  [implementations]="pcbBoards.implementations()"
+  (asked)="pcbBoards.askSplit($event)"
+  (lit)="pcbBoards.light($event.length === 0 ? null : $event)"
+  (submitted)="splitAnswered($event)"
+  (dismissed)="splitAnswered(null)"
+/>
 <app-pcb-take-layout-dialog
   [open]="dialog() === pcbTakeLayoutDialog"
   [boards]="pcbBoards.others()"
