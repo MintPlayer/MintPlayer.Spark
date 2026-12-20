@@ -110,7 +110,7 @@ public class LiveChannelTests : OrganizationsTestHost
         error.GetProperty("code").GetString().Should().Be(LiveCodes.Unavailable);
         error.GetProperty("message").GetString().Should().Be(LiveCodes.UnavailableMessage);
         board.Followers(key).Should().Be(0);
-        // The socket goes on.
+        // The socket goes on, and the name is free as soon as the answer is there.
         await FollowAsync(client, "a", "hall");
         Type(await client.NextAsync()).Should().Be("open");
     }

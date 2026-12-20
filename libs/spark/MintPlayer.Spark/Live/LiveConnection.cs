@@ -483,10 +483,11 @@ internal sealed class LiveConnection
                 subscription.ScheduleStaleRetry(collections, time.GetUtcNow(), options.Throttle, options.Revalidate);
         }
 
-        if (outcome.Frame is { } frame)
-            await SendAsync(frame, cancellationToken);
+        // Removed before it is told: whoever hears that it ended may use its name again at once.
         if (outcome.Ends)
             await RemoveAsync(subscription);
+        if (outcome.Frame is { } frame)
+            await SendAsync(frame, cancellationToken);
     }
 
     private async Task RemoveAsync(LiveSubscription subscription)
@@ -517,9 +518,10 @@ internal sealed class LiveConnection
                         if (!channel.TryTake(out var frame, out var last))
                             continue;
                         found = true;
-                        await SendAsync(frame, cancellationToken);
+                        // Before it is told, as in EvaluateAsync.
                         if (last)
                             await RemoveAsync(channel);
+                        await SendAsync(frame, cancellationToken);
                     }
                 }
             }

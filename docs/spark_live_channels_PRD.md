@@ -279,6 +279,7 @@ One pull request. Code and tests are written together and run in CI.
 
 - **2026-12-20, the check in the browser (S5).** One design in two tabs, each with one `/spark/live` socket: a board is taken over, a save in one tab is told in a line and fetched by the other, and a dropped connection with changes in both tabs
   ends in the same version without a conflict. D16 comes from it. Also found: a request that was refused while the sign-in page was already shown replaced the way back by the sign-in page itself.
+- **2026-12-20, a subscription's name after it ended.** The server told that a subscription had ended and removed it after that, so a client that used the name again at once could hear "already exists". It is removed first now. A test met it on CI, once.
 
 - **2026-12-20, M3.** Two things are simpler than planned: the state carries the coordinate system itself instead of a number that counts changes, and requests are told again as the messages they were.
   Found on the way: a caller that left while its save was being stored would have kept that save from the other tabs, as the rest of the request was cancelled with it.
