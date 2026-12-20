@@ -14,7 +14,8 @@ different boards now comes in (D34).
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
-  over it. M4, projects, is in master (#918, §8.3). M5 is the enclosure and the project in 3D (§8.4; what its check by hand found is in §11). M6 and M7 are written on top of it; their check by hand is left.
+  over it. M4, projects, is in master (#918, §8.3). M5, the enclosure and the project in 3D, is in master (#920, §8.4). M6, "Suggest a split", is this
+  pull request (§8.5; what its check by hand found is in §11). M7 is written on top of it.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
