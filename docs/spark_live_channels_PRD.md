@@ -11,7 +11,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Order:** after #915 (MB M3), which changes the channel this replaces, and before MB M4 (projects), whose page follows its documents over the same socket.
-- **NOW:** M4: the check in the browser with two tabs (S5 belongs to it), then the queue. M1, M2, M3 and the guide are written.
+- **NOW:** everything is written and S5 is answered; what is left is the queue.
 - One pull request, with this file in it (no pull request with only documents).
 
 ## 1. Goal
@@ -122,6 +122,9 @@ No source was found for replay per channel, for keeping a large message from hol
 - **D14.** Mercator's news is worked off in order, one by one, and a save is fetched in its turn. So a tab has a save before it hears of the lease that was let go after it, without a word about that in the protocol.
 - **D15 (owner, 2026-12-20, on #917).** A source generator registers every channel of a project with one call, `spark.AddLiveChannels()`, as `AddActions` and `AddCronJobs` do, and `AddSparkFull` calls it.
   `AddLiveChannel<T>()` stays, for a channel that a library brings.
+- **D16.** The tab in which somebody signs in or out tells the browser's other tabs (a `BroadcastChannel`), and each asks the server who is signed in. It comes from S5. Signing out only has the browser delete its cookie: `SignOutAsync`, also by way
+  of `SignInManager`, ends nothing on the server. The tabs share that cookie, so each new request is refused, but a socket that is open makes none. The message says only that something changed, and who was told doesn't tell it on. On the server side there is
+  no channel, as Node's would reach other visitors' pages. A tab that isn't told (a browser without such a channel) has its socket closed when the ticket ends or after 30 minutes, as before.
 
 ## 5. Questions
 
@@ -190,6 +193,8 @@ sharing would make the others start over for it. A message is small, so one that
 
 `SparkAuthService` replaces the socket when the server says that somebody else is signed in than before, or nobody: the server keeps the user of the moment the socket was opened.
 
+The tabs of a browser tell each other (D16).
+
 ### 6.4 Mercator
 
 - `DrawingChannels` keeps the saves and who listens, and writes news to `ISparkLiveChannelWriter` instead of to sockets. Its own queue goes.
@@ -216,7 +221,7 @@ Each is small, has its answer written here, and leaves no code behind unless it 
 | **S2** | Large saves: one frame, parts between which others get their turn, or a notice with a fetch over HTTP? | a save of 1, 8 and 32 MB to a tab at full speed and at 10 Mbit/s, with the bell's frames in between | a small frame waits at most 200 ms. **Only the notice with a fetch does that** (the table below) |
 | **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11, in which each tab's connection is away every second or so, for up to three seconds, and save answers get lost | the same drawing in every tab and on the server. **Yes:** 24 runs with two tabs, 24 with boards that come and go and 16 with three tabs, each with some 30 to 70 drops and 10 to 20 lost answers; no conflict, nothing reopened. What is not kept any more opens the drawing again (`two-tabs.spec.ts`) |
 | **S4** | What does production's Traefik do with it? | in the browser, on the live site: HTTP/1.1 or HTTP/2, and whether an idle socket outlives ten minutes with the heartbeat | known, and written in `guide-docker-deployment.md`. **HTTP/1.1:** the site speaks HTTP/2 but doesn't announce `enableConnectProtocol`, so a browser opens the WebSocket over a connection of its own. **An idle one stays:** a socket that followed nothing was open for 11 minutes, with 21 pings, until it was closed from here (2026-12-20, mercator.mintplayer.com) |
-| **S5** | Does the socket follow signing in and out, and a page that comes out of the back-forward cache? | in the running app: sign out in one tab, watch the other; go to another site and back | nothing is followed as the old user after a minute; everything is followed again after "back" |
+| **S5** | Does the socket follow signing in and out, and a page that comes out of the back-forward cache? | in the running app: sign out in one tab, watch the other; go to another site and back | nothing is followed as the old user after a minute; everything is followed again after "back". **Yes, since D16.** "Back" opens the page anew and follows everything again. After signing out, the other tab still followed the bell as the old user 75 s later and showed "Logout"; with D16 its socket is replaced, and refused, within seconds |
 | **S6** | How long are the real saves of designs and drawings? | the lengths of the saves in the probe, and of one with the most operations | what is kept follows from it. **A design's saves are 1 to 22 KB** (0.4 to 4 KB compressed; 230 to 1000 bytes for each change), so one with the most changes (10,000), as of a large paste, is 3 to 8 MB |
 
 S1 and S2 decided that D3 holds.
@@ -241,11 +246,11 @@ At full speed every way is fast enough (at most 92 ms, in one frame of 32 MB).
 
 One pull request. Code and tests are written together and run in CI.
 
-- [ ] **M0** the spikes, their answers in §7, and Q1 (all but S5 are done)
+- [x] **M0** the spikes, their answers in §7, and Q1
 - [x] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
 - [x] **M2** the client: `watchChannel` with its spec; signing in and out reconnects
 - [x] **M3** Mercator over it: the channel's three users, the saves over HTTP, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests
-- [ ] **M4** `docs/guide-live-updates.md` (a chapter "Your own channel"), `docs/Spark-API-Specification.md` and the E2E test that counts the sockets of a tab (written); the browser check with two tabs
+- [x] **M4** `docs/guide-live-updates.md` (a chapter "Your own channel"), `docs/Spark-API-Specification.md` and the E2E test that counts the sockets of a tab (written); the browser check with two tabs
 
 ### Tests
 
@@ -254,7 +259,8 @@ One pull request. Code and tests are written together and run in CI.
 | Subscribe, refuse, `gone`, re-check after a right is taken away; order; a full queue says how things stand again; a channel isn't held up by a list; a large message is an error | `MintPlayer.Spark.Tests/Live` |
 | The same-origin guard covers it | `WebSocketOriginTests` (unchanged: the same endpoint) |
 | `open` after a reconnect, two watchers of one channel, `4401`, `4429` | `spark-live.service.spec.ts` |
-| The socket is replaced when somebody signs in or out, and not when the connection was away | `spark-auth.service.spec.ts` |
+| The socket is replaced when somebody signs in or out, and not when the connection was away; the other tabs are told, and each asks once (D16) | `spark-auth.service.spec.ts` |
+| A request that is refused on the sign-in page leaves the way back as it is | `spark-auth.interceptor.spec.ts` |
 | The saves after a version, "too old" is refused, the last one is always kept, requests told again, a delete gives `gone`, another user's drawing is refused, news without operations | `Mercator.Tests/DrawingChannelsTests` and `DrawingServiceTests`, store-neutral |
 | News in order, a save fetched before the lease after it, catching up, a save without an answer, a refused channel | `drawing-edit-session.spec.ts` |
 | Which saves of a linked drawing have it read again | `links/followed-drawings.spec.ts` |
@@ -266,8 +272,13 @@ One pull request. Code and tests are written together and run in CI.
 - One socket for several tabs (`SharedWorker`): a tab holds a lease, and closing it has to let that go. Support on phones is uneven.
 - Messages from a tab to the server over a channel (D4).
 - Several server processes (D13).
+- A cookie that ends on the server when somebody signs out. A copy of it works until it expires: seen here, when the cookie from before the sign-out was put back. That needs sessions that the server keeps, or a new security stamp, which signs out
+  every device of that user. It is a choice for all of Spark's sign-in, not for its socket.
 
 ## 10. Log
+
+- **2026-12-20, the check in the browser (S5).** One design in two tabs, each with one `/spark/live` socket: a board is taken over, a save in one tab is told in a line and fetched by the other, and a dropped connection with changes in both tabs
+  ends in the same version without a conflict. D16 comes from it. Also found: a request that was refused while the sign-in page was already shown replaced the way back by the sign-in page itself.
 
 - **2026-12-20, M3.** Two things are simpler than planned: the state carries the coordinate system itself instead of a number that counts changes, and requests are told again as the messages they were.
   Found on the way: a caller that left while its save was being stored would have kept that save from the other tabs, as the rest of the request was cancelled with it.

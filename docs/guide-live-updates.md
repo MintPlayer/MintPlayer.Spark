@@ -234,4 +234,4 @@ readonly running = live.liveQuery(computed(() => ({ queryId: 'runningaudits', sk
 
 Two components watching the same object or the same request share one server subscription. Each `watchChannel` has one of its own.
 
-`SparkAuthService` replaces the socket when somebody signs in or out, because the server keeps the user of the moment it was opened.
+`SparkAuthService` replaces the socket when somebody signs in or out, because the server keeps the user of the moment it was opened. The browser's other tabs are told, so theirs is replaced as well.

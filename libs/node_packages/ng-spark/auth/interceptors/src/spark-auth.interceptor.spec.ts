@@ -70,6 +70,14 @@ describe('sparkAuthInterceptor', () => {
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fcurrent%2Fpage');
   });
 
+  it('keeps the way back when another request is refused on the sign-in page', async () => {
+    await harness.navigateByUrl('/login?returnUrl=%2Fcurrent%2Fpage');
+    http.get('/some/protected/page').subscribe({ error: () => undefined });
+    httpTesting.expectOne('/some/protected/page').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fcurrent%2Fpage');
+  });
+
   // #721 Dec12 (amends R2-L4): a section link survives the sign-in hop. The query string is still dropped, and so is any
   // fragment that is not a section id.
   async function returnUrlAfter401(from: string): Promise<string | null> {
