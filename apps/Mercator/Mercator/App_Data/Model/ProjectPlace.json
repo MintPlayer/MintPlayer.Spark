@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schemas.spark.mintplayer.com/v20/model.schema.json",
+  "$schema": "../../../../../schemas/model.schema.json",
   "persistentObject": {
     "id": "ec1b3de6-407a-4dd8-82a3-32509497a863",
     "name": "ProjectPlace",
