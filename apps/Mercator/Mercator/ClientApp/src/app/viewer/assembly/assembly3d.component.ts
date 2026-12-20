@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Drag, RayHit } from '@mintplayer/mercator-view3d';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -13,11 +13,10 @@ import type { AssemblyModel } from './assembly-model';
 import { AssemblyScene, nameOfBoard, type CaseLook } from './assembly-scene';
 import type { AssembledBoard } from './assembly.protocol';
 
-/** How the cases can be shown, with the names on the list. */
+/** How the cases can look while they are shown, with the names on the list. */
 const CASE_LOOKS: readonly { readonly look: CaseLook; readonly key: string }[] = [
   { look: 'solid', key: 'app.case3dSolid' },
   { look: 'clear', key: 'app.case3dClear' },
-  { look: 'off', key: 'app.case3dOff' },
 ];
 
 /**
@@ -41,6 +40,10 @@ export class Assembly3dComponent {
   readonly nothing = input('app.case3dNothing');
   /** Where the units stand, for a view with several. */
   readonly places = input<ReadonlyMap<string, readonly [number, number]>>(new Map());
+  /** Whether the cases are in the picture. */
+  readonly enclosure = model(true);
+  /** A page with a button of its own for that has no need of the switch. */
+  readonly enclosureSwitch = input(true);
   /** A press on a unit moves it. */
   readonly moving = input(false);
   /** A unit was let go, this far from where its own drawing has it. */
@@ -48,7 +51,7 @@ export class Assembly3dComponent {
 
   protected readonly looks = CASE_LOOKS;
   protected readonly nameOf = nameOfBoard;
-  readonly caseLook = signal<CaseLook>('clear');
+  protected readonly caseLook = signal<CaseLook>('clear');
   protected readonly lid = signal(true);
   protected readonly hidden = signal<ReadonlySet<string>>(new Set());
   protected readonly apart = signal(0);
@@ -98,13 +101,13 @@ export class Assembly3dComponent {
   });
 
   private readonly show = effect(() => {
-    this.scene.show({ case: this.caseLook(), lid: this.lid(), hidden: this.hidden(), apart: this.apart() / 100 });
+    this.scene.show({ case: this.enclosure() ? this.caseLook() : 'off', lid: this.lid(), hidden: this.hidden(), apart: this.apart() / 100 });
     untracked(() => this.stage().redraw());
   });
 
   /** A case that comes back is larger than its boards, which were in view alone. */
   private readonly fit = effect(() => {
-    this.caseLook();
+    this.enclosure();
     untracked(() => this.stage().reframe());
   });
 

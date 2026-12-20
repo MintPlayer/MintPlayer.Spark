@@ -9,6 +9,7 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import { AssemblyModel, readerOf, type AssemblySource, type AssemblyWish } from '../assembly/assembly-model';
+import { caseRound } from '../assembly/assembly-scene';
 import { Assembly3dComponent } from '../assembly/assembly3d.component';
 import { DrawingFilesService } from '../files/drawing-files.service';
 import { drawingBaseName } from '../plot/plot-settings';
@@ -28,7 +29,11 @@ export interface Board3DSource {
   litNets(): readonly string[];
   litCopper(nets: readonly string[]): Promise<readonly Item3D[]>;
   /** What the board belongs to (docs/mercator_multi_board_PRD.md D23): its enclosures and the other boards; null when it stands alone. */
-  readonly rest: AssemblySource & { wish(): Omit<AssemblyWish, 'open' | 'lit'> | null };
+  readonly rest: AssemblySource & {
+    wish(): Omit<AssemblyWish, 'open' | 'lit'> | null;
+    /** The board in view, by its PcbBoard.id. */
+    board(): number | null;
+  };
 }
 
 /** The colour of the enclosure's lines round the board. */
@@ -52,8 +57,8 @@ export const colorKey = (name: string): string => `app.pcbColor${name.charAt(0).
 /**
  * The 3D window (docs/mercator_pcb_PRD.md §5.10 T7, D20): the board in 3D on the shared stage, with switches for its layers and the mask's and
  * silkscreen's colours of the design. The parts' models are read once and kept; a part whose model cannot be read keeps its box, and the
- * window says which. The board is drawn again after each edit of the design. One switch adds the rest: the enclosures and the other boards
- * (docs/mercator_multi_board_PRD.md D23).
+ * window says which. The board is drawn again after each edit of the design. One switch puts the enclosure round the board, another adds
+ * everything else too: the other boards and the cables (docs/mercator_multi_board_PRD.md D23).
  */
 @Component({
   selector: 'app-pcb-board3d-panel',
@@ -79,16 +84,21 @@ export class PcbBoard3dPanelComponent {
   private readonly stage = viewChild(Stage3dComponent);
   /** The board's scene: the layers' nodes. */
   protected readonly scene = new SceneNode();
-  /** The enclosure's lines and the lit copper: beside the board's scene and not in it, so the view frames the board, and the `.glb` is the board's alone. */
+  /** The enclosure and the lit copper: beside the board's scene and not in it, so the `.glb` is the board's alone. */
   protected readonly beside = new SceneNode();
+  /** The case that the board stands in, see-through, or the lines of the enclosure's drawing while it has no case. */
   private readonly enclosure = this.beside.add(new SceneNode());
+  protected readonly framing: readonly SceneNode[] = [this.enclosure];
   private lit: SceneNode | null = null;
   private layerNodes: ReadonlyMap<Board3DLayer, SceneNode> = new Map();
-  protected readonly hasEnclosure = computed(() => this.viewer().enclosureRuns().length > 0);
-  protected readonly enclosureShown = signal(true);
+  protected readonly hasEnclosure = computed(() => this.viewer().enclosureRuns().length > 0 || (this.viewer().rest.wish()?.enclosures.length ?? 0) > 0);
+  /** Off at first: the window is about the board, and the case takes other drawings to be read. */
+  protected readonly enclosureShown = signal(false);
+  private readonly enclosureOn = computed(() => this.enclosureShown() && this.hasEnclosure());
   private generation = 0;
   private litGeneration = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private restTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly cache = new ModelCache((drawing, file) => this.files.download(drawing, file));
   private facts: Board3DFacts | null = null;
 
@@ -111,46 +121,81 @@ export class PcbBoard3dPanelComponent {
   protected readonly withRest = signal(false);
   protected readonly restShown = computed(() => this.withRest() && this.hasRest());
   protected readonly rest = signal<AssemblyModel | null>(null);
+  /** What stands round the board in view; undefined until it is known. */
+  private readonly round = computed(() => {
+    const { rest } = this.viewer();
+    const [assembly, board] = [this.rest()?.assembly(), rest.board()];
+    return assembly === undefined || board === null ? undefined : caseRound(assembly, rest.drawingKey(), board);
+  });
+  /** What the picture of the board alone has round it. */
+  protected readonly enclosed = computed<'case' | 'lines' | null>(() => {
+    if (!this.enclosureOn() || this.restShown()) return null;
+    return this.round()?.case != null ? 'case' : this.viewer().enclosureRuns().length > 0 ? 'lines' : null;
+  });
+  /** What there is to say of the enclosure while it is asked for; null when it is simply there. */
+  protected readonly enclosureState = computed<'failed' | 'busy' | 'none' | null>(() => {
+    if (!this.enclosureOn()) return null;
+    const model = this.rest();
+    if (model !== null && model.failed() !== null) return 'failed';
+    if (this.round() === undefined) return 'busy';
+    return this.round()!.stands || this.viewer().enclosureRuns().length > 0 ? null : 'none';
+  });
   /** The exports' name: the drawing's, without its extension, as the plot names its files. */
   protected readonly fileName = computed(() => drawingBaseName(this.viewer().name()));
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
+      clearTimeout(this.restTimer);
       this.generation++;
       this.rest()?.stop();
     });
   }
 
-  /** The enclosure's lines as they are read: drawn again without the board. */
+  /** The enclosure as it is read, shown or hidden: drawn again without the board. */
   private readonly followEnclosure = effect(() => {
+    const shown = this.enclosureOn();
+    const body = this.round()?.case ?? null;
     const runs = this.viewer().enclosureRuns();
     untracked(() => {
+      for (const before of [...this.enclosure.children]) this.enclosure.remove(before);
+      if (body !== null) this.enclosure.add(body);
       const points: number[] = [];
-      for (let i = 0; i + 1 < runs.length; i += 2) points.push(runs[i], runs[i + 1], 0);
+      if (body === null) for (let i = 0; i + 1 < runs.length; i += 2) points.push(runs[i], runs[i + 1], 0);
       this.enclosure.lines = points.length === 0 ? null : Float32Array.from(points);
       this.enclosure.color = ENCLOSURE_COLOR;
-      this.stage()?.redraw(this.enclosure);
+      this.enclosure.visible = shown;
+      this.stage()?.redraw();
+      this.stage()?.reframe();
     });
   });
 
-  protected showEnclosure(on: boolean): void {
-    this.enclosureShown.set(on);
-    this.enclosure.visible = on;
-    this.stage()?.render();
+  /** Everything is with the enclosure too, until the user takes that away. */
+  protected showRest(on: boolean): void {
+    this.withRest.set(on);
+    if (on) this.enclosureShown.set(true);
   }
 
-  /** Each edit of the design, or another net that is lit: what is shown is read again, once the edits pause. */
+  /** Each edit of the design: the board is read again, once the edits pause. */
   private readonly follow = effect(() => {
     this.edits();
-    const rest = this.restShown();
-    if (rest) {
-      this.viewer().rest.wish();
-      this.viewer().litNets();
-    }
+    const alone = !this.restShown();
     untracked(() => {
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => void (rest ? this.loadRest() : this.load()), REFRESH_MS);
+      if (alone) this.timer = setTimeout(() => void this.load(), REFRESH_MS);
+    });
+  });
+
+  /** And what the board belongs to, while some of that is shown: also when another net is lit, for the other boards. */
+  private readonly followRest = effect(() => {
+    this.edits();
+    const all = this.restShown();
+    const wanted = all || this.enclosureOn();
+    if (wanted) this.viewer().rest.wish();
+    if (all) this.viewer().litNets();
+    untracked(() => {
+      clearTimeout(this.restTimer);
+      if (wanted) this.restTimer = setTimeout(() => void this.loadRest(), REFRESH_MS);
     });
   });
 

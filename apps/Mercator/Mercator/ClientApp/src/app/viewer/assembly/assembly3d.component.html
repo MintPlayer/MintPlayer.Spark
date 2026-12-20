@@ -25,13 +25,16 @@
     <bs-form class="tools">
       <div class="switches">
         @if (cases()) {
-          <label for="assembly3d-case">{{ 'app.case3dCase' | t }}</label>
-          <bs-select id="assembly3d-case" [ngModel]="caseLook()" (ngModelChange)="caseLook.set($event)" data-assembly3d-case>
-            @for (one of looks; track one.look) {
-              <option [ngValue]="one.look">{{ one.key | t }}</option>
-            }
-          </bs-select>
-          @if (caseLook() !== 'off') {
+          @if (enclosureSwitch()) {
+            <bs-checkbox [checked]="enclosure()" (checkedChange)="enclosure.set($event === true)" data-assembly3d-enclosure>{{ 'app.enclosureTab' | t }}</bs-checkbox>
+          }
+          @if (enclosure()) {
+            <label for="assembly3d-case">{{ 'app.case3dCase' | t }}</label>
+            <bs-select id="assembly3d-case" [ngModel]="caseLook()" (ngModelChange)="caseLook.set($event)" data-assembly3d-case>
+              @for (one of looks; track one.look) {
+                <option [ngValue]="one.look">{{ one.key | t }}</option>
+              }
+            </bs-select>
             <bs-checkbox [checked]="lid()" (checkedChange)="lid.set($event === true)" data-assembly3d-lid>{{ 'app.case3dLid' | t }}</bs-checkbox>
           }
         }

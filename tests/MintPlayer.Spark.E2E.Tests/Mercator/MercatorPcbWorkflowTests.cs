@@ -146,6 +146,19 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         await Pw.Expect(layout).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-viewer-enclosure]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
 
+        // Multi-board PRD D23: in the board's own 3D window one switch puts the case round the board, beside the switches of its layers.
+        var board3d = page.Locator("[data-tool-window='board3d']");
+        await page.Locator("[data-viewer-3d]").ClickAsync();
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d]")).ToHaveAttributeAsync("data-pcb-board3d-drawn", "", new() { Timeout = Timeout });
+        var enclosure = board3d.Locator("[data-pcb-board3d-enclosure] input");
+        await Pw.Expect(enclosure).Not.ToBeCheckedAsync(new() { Timeout = Timeout });
+        await enclosure.CheckAsync();
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d]")).ToHaveAttributeAsync("data-pcb-board3d-enclosed", "case", new() { Timeout = Timeout });
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d-enclosure-state]")).ToHaveCountAsync(0);
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d-layer='copper']")).ToHaveCountAsync(1);
+        await enclosure.UncheckAsync();
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d-enclosed]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+
         // SC3: a Dutch word for it finds the outline, with where its button stands, and Enter runs it.
         await page.GotoAsync($"{design}?lang=nl");
         await WaitForViewerAsync(page);

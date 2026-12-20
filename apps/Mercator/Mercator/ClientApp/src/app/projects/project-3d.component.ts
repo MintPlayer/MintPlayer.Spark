@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -38,8 +38,7 @@ export class Project3dComponent {
 
   protected readonly colors = Color;
   protected readonly model = new AssemblyModel(readerOf(inject(SparkLiveService), inject(DrawingFilesService)));
-  private readonly view = viewChild(Assembly3dComponent);
-  protected readonly casesShown = computed(() => this.view()?.caseLook() !== 'off');
+  protected readonly casesShown = signal(true);
   protected readonly moving = signal(false);
 
   protected readonly chosen = signal<ReadonlyMap<string, number>>(new Map());
@@ -62,10 +61,6 @@ export class Project3dComponent {
       untracked(() => void this.model.show(wish));
     });
     inject(DestroyRef).onDestroy(() => this.model.stop());
-  }
-
-  protected toggleCases(): void {
-    this.view()?.caseLook.set(this.casesShown() ? 'off' : 'clear');
   }
 
   protected shownOf(key: string): number | undefined {

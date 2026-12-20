@@ -1,5 +1,5 @@
 import { cableBand, type Box2, type CaseProblem } from '@mintplayer/mercator-enclosure';
-import { box, mat4Multiply, mat4Translate, SceneNode, type Model3D, type Rgba } from '@mintplayer/mercator-view3d';
+import { box, mat4Invert, mat4Multiply, mat4Translate, SceneNode, type Model3D, type Rgba } from '@mintplayer/mercator-view3d';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import { boardScene } from '../pcb/board3d-scene';
 import type { AssembledBoard, AssembledCable, AssembledUnit, Assembly } from './assembly.protocol';
@@ -177,6 +177,25 @@ export class AssemblyScene {
     const shown = new Set(this.units.flatMap(({ unit, boards }) => boards.filter(({ node }) => node.visible).map(({ board }) => `${unit.key}|${board.design}/${board.board}`)));
     for (const { cable, node } of this.cables) node.visible = cable.ends.every(({ unit, board }) => shown.has(`${unit}|${board}`));
   }
+}
+
+/**
+ * The case that a board stands in, see-through and from where that board is: for a picture of the board alone. `stands`: whether it stands in an
+ * enclosure at all, also one without a case yet.
+ */
+export function caseRound({ units }: Assembly, designKey: string, board: number): { readonly stands: boolean; readonly case: SceneNode | null } {
+  const places = units.flatMap(({ enclosure, boards }) => {
+    const own = boards.find((one) => one.designKey === designKey && one.board === board);
+    return enclosure === null || own === undefined ? [] : [{ enclosure, back: mat4Invert(Float64Array.from(own.matrix)) }];
+  });
+  for (const { enclosure, back } of places) {
+    if (enclosure.case === null || back === null) continue;
+    const node = Object.assign(new SceneNode(), { name: 'enclosure', matrix: back });
+    node.add(Object.assign(new SceneNode(), { name: 'case', mesh: enclosure.case, color: [...CASE_COLOR, CLEAR] }));
+    if (enclosure.lid !== null) node.add(Object.assign(new SceneNode(), { name: 'lid', mesh: enclosure.lid, color: [...LID_COLOR, CLEAR] }));
+    return { stands: true, case: node };
+  }
+  return { stands: places.length > 0, case: null };
 }
 
 const standIn = ([x0, y0, x1, y1]: Box2, thickness: number): SceneNode =>

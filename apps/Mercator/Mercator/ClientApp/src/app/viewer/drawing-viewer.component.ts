@@ -6288,6 +6288,7 @@ export class DrawingViewerComponent implements PartsHost {
     drawingKey: () => this.key(),
     wholeDrawing: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records,
     wish: () => this.boardsWish(),
+    board: () => this.boards.active()?.id ?? null,
   };
 
   /** §5.10 T7: the mask's and the silkscreen's colours set in the design, as one step (the 3D window's choice). */

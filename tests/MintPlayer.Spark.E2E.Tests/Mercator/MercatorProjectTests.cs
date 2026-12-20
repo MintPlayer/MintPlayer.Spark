@@ -54,10 +54,11 @@ public class MercatorProjectTests : MercatorBrowserTest
         await editor.Locator("[data-viewer-project]").ClickAsync();
         await editor.WaitForURLAsync(new Regex("/projects/"), new() { Timeout = Timeout });
 
-        // D36: the whole project in 3D, with a button that hides its enclosures, and back to the overview.
+        // D36: the whole project in 3D, with a button that hides its enclosures, and back to the overview. Its boards have no outline and no parts yet: it says so.
         await editor.Locator("[data-project-view='3d']").ClickAsync();
         await editor.WaitForURLAsync(new Regex("view=3d"), new() { Timeout = Timeout });
-        await Pw.Expect(editor.Locator("[data-project-3d] [data-stage3d-drawn]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(editor.Locator("[data-project-3d] [data-assembly3d-nothing]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(editor.Locator("[data-project-3d] [data-assembly3d-failed]")).ToHaveCountAsync(0);
         var enclosures = editor.Locator("[data-project-3d-enclosures]");
         await Pw.Expect(enclosures).ToHaveAttributeAsync("aria-pressed", "true");
         await enclosures.ClickAsync();

@@ -451,6 +451,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
 - **D23 — 3D shows the whole.** In the enclosure: the case, all its boards with their parts, and the cables as simple bands. Switches for the lid, the case
   (solid, see-through, off) and each board, and a slider that takes it apart. From a board's own 3D view, one switch adds the rest. Enclosures joined
   by a cable show side by side.
+  - **A switch "Enclosure" in the board's own 3D window (owner, 2026-12-20):** "on the 3D viewer panel, I also want to see a new checkbox "Enclosure" that shows/hides the enclosure" (§8.4 item 11).
 - **D36 (owner, 2026-12-19) — The whole project in 3D,** with a button that shows or hides the enclosures: "I would love to also let the user see a 3D visualization for
   the entire project/set. a toggle button can be shown that shows/hides the enclosures."
   - It is the same 3D view as a board's and an enclosure's (D23), with more in it: every board, every enclosure, and the cables between them.
@@ -779,6 +780,10 @@ after eight seconds one of them hears "busy" and the rest goes on.
    no outline yet). A board with neither an outline nor parts is not in the picture, which names it under itself; when every board is that empty, the picture says that there is nothing to show yet.
 10. **How deep something is in a bought case** is measured against the whole flat piece of wall and not against one triangle: out of a small triangle the way is always short, so a file with many triangles said 1.2 mm
     where it was 1.75 (found while measuring S8). Pieces count as one wall when they lie in one plane and hang together, so the two sides of an opening stay apart.
+11. **The switch "Enclosure"** (D23, the owner's) stands beside the switches of the board's layers and puts the case round the board, see-through, with its lid. It is the same case as in the enclosure's window,
+    turned back to where the board lies, so the layers' switches and colours keep working. An enclosure without a case still shows its lines (UI D58), and a board that stands in no enclosure says so. It is off at
+    first: the window is about the board, and a case needs other drawings to be read. With "Everything around it" on, in the enclosure's window too, the same switch takes the place of "Hidden" in the list
+    of looks; the project's page keeps its own button for it (D36).
 
 **S7, answered (2026-12-20).** A case of 104 × 56 × 32 mm with rounded corners, eight posts with holes and two openings: 5,196 triangles, every edge with exactly two faces, in 14 to 32 ms in Node, at four
 angles in the plane. 3,000 random solids of up to nine shapes each, cut and added at random: not one open edge and no failure. Two that touch along a line only (1,155 of those random ones did) are
@@ -822,6 +827,9 @@ on the owner's phone is theirs to see.
 
 ## 11. Log
 
+- **2026-12-20, the switch "Enclosure" tried in the running app** (D23, §8.4 item 11; 1440 × 900 and 390 px; English, Dutch and French). It passed: the case round a board, there 1.7 s after the first press, with the
+  layers' switches beside it, and the board alone again after; each board of a stack of five in the same case, where it lies in it; the same switch with everything round the board and in the enclosure's own
+  window; the project's button. Found by the owner's question: the window had a switch with this name already, but only for the flat lines of an enclosure, from before it had a case.
 - **2026-12-20, M5 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: four real projects in 3D, one with a stack of five boards; the case solid, see-through and hidden, the boards
   taken apart, a thing moved; the case's numbers, an opening's side and size, a board on its edge and upside down, undo and redo, and all of it after a reload; the files for a printer (no open edge in either); a
   bought case from a file, with its lid named, that says what it touches once it is moved; a board's own 3D window with everything round it. Found and fixed:

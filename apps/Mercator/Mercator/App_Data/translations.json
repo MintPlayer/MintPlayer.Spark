@@ -863,11 +863,6 @@
       "fr": "Il n’y a encore rien à montrer : aucune carte avec un contour ou des composants.",
       "nl": "Er is nog niets te tonen: geen printplaat met een omtrek of onderdelen."
     },
-    "case3dOff": {
-      "en": "Hidden",
-      "fr": "Masquée",
-      "nl": "Verborgen"
-    },
     "case3dPicture": {
       "en": "The boards and their enclosure in 3D",
       "fr": "Les cartes et leur boîtier en 3D",
@@ -13770,6 +13765,11 @@
       "fr": "Vue de dessous",
       "nl": "Van onderaf gezien"
     },
+    "pcbBoard3dEnclosureTitle": {
+      "en": "Show the case that this board stands in, see-through, round the board",
+      "fr": "Montrer la coque dans laquelle se trouve cette carte, transparente, autour de la carte",
+      "nl": "Toon de kast waarin deze print staat, doorzichtig, rond de print"
+    },
     "pcbBoard3dFitTitle": {
       "en": "Frame the whole board",
       "fr": "Cadrer toute la carte",
@@ -13844,6 +13844,11 @@
       "en": "The board is empty: draw its edge with OUTLINE, or place a part with PLACEBOARD.",
       "fr": "La carte est vide : tracez son contour avec OUTLINE, ou placez une pièce avec PLACEBOARD.",
       "nl": "De print is leeg: teken de rand met OUTLINE, of plaats een onderdeel met PLACEBOARD."
+    },
+    "pcbBoard3dNoEnclosure": {
+      "en": "This board stands in none of the enclosures yet.",
+      "fr": "Cette carte ne se trouve encore dans aucun boîtier.",
+      "nl": "Deze print staat nog in geen enkele behuizing."
     },
     "pcbBoard3dNoWebgl": {
       "en": "This browser cannot draw in 3D (WebGL 2 is off or missing).",

@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { Viewer3D, writeGlb, type Drag, type RayHit, type SceneNode, type ViewName } from '@mintplayer/mercator-view3d';
+import { unionBounds, Viewer3D, writeGlb, type Bounds3, type Drag, type RayHit, type SceneNode, type ViewName } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -36,6 +36,8 @@ export class Stage3dComponent {
   readonly scene = input.required<SceneNode>();
   /** What is shown round it, and belongs to neither. */
   readonly beside = input<SceneNode | null>(null);
+  /** What is framed with the scene while it is visible: nodes of `beside`. */
+  readonly framing = input<readonly SceneNode[]>([]);
   /** Whether there is something to see: it is framed the first time there is, and can be kept only then. */
   readonly ready = input(false);
   /** The name of the picture, for who can't see it. */
@@ -109,8 +111,8 @@ export class Stage3dComponent {
     if (view === null) return;
     const beside = this.beside();
     for (const shown of [...view.root.children]) if (shown !== this.scene() && shown !== beside) view.root.remove(shown);
-    if (this.scene().parent === null) view.root.add(this.scene());
-    if (beside !== null && beside.parent === null) view.root.add(beside);
+    // A stage that was here before this one can still hold them.
+    for (const node of [this.scene(), beside]) if (node !== null && node.parent !== view.root) view.root.add(node);
     view.changed(node);
     if (this.framed || !this.ready()) return;
     this.framed = true;
@@ -129,7 +131,8 @@ export class Stage3dComponent {
   }
 
   private frame(): void {
-    this.view?.fit(this.scene().worldBounds() ?? undefined);
+    const bounds = [this.scene(), ...this.framing()].reduce<Bounds3 | null>((all, node) => unionBounds(all, node.worldBounds()), null);
+    this.view?.fit(bounds ?? undefined);
   }
 
   protected setView(name: ViewName): void {
