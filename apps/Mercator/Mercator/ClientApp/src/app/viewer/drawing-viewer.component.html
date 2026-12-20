@@ -432,6 +432,9 @@
       @if (editSession.save() === 'conflict') {
         <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
       }
+      @if (!editSession.hears()) {
+        <bs-alert color="warning" data-viewer-no-news>{{ 'app.noNewsMessage' | t }}</bs-alert>
+      }
       @if (doubtNotice(); as text) {
         <bs-alert color="warning" data-viewer-doubts>
           {{ text }}

@@ -4,7 +4,7 @@ import { PcbConnectionKind, seededRandom } from '@mintplayer/mercator-cad';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { partOfBoard, SCHEMATIC } from '../drawing-parts';
 import { NAMED, OpenDesign } from './pcb-design-test-kit';
-import { allSettled, DesignTab, DrawingServer, socketTo } from './two-tabs-test-kit';
+import { allSettled, DesignTab, DrawingServer } from './two-tabs-test-kit';
 
 // Two tabs at work on one design at the same time (docs/mercator_multi_board_PRD.md D40, §8.2, S11): one at the schematic, the other at a board.
 // Whatever each of them does, both end up with the drawing the server has, and every board is in step with the schematic.
@@ -20,7 +20,6 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
     const [first, second] = [new OpenDesign(NAMED), new OpenDesign(NAMED)];
     const random = seededRandom(7);
     server = await DrawingServer.of(first, () => new Promise((resolve) => setTimeout(resolve, random() * 4)));
-    vi.stubGlobal('WebSocket', socketTo(server));
     const injector = TestBed.inject(EnvironmentInjector);
     one = new DesignTab(first, server, injector);
     await vi.waitFor(() => expect(one.session.editing).toBe(true));
@@ -36,7 +35,6 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
   afterEach(() => {
     one.session.stop();
     two.session.stop();
-    vi.unstubAllGlobals();
   });
 
   /** Both have what the server has, and nothing went wrong on the way. */
@@ -67,6 +65,45 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
     await same();
     expect(two.design.design.nets.map(({ name }) => name)).toContain('SIG');
     expect((await two.design.read('Power')).footprints.map(({ x }) => x)).toEqual(moved);
+  });
+
+  it('go on when the connection of one was away: it fetches what the other did meanwhile, also before it is back', async () => {
+    const back = two.line.away(2_500);
+    await Promise.all([one.run((design) => design.relabel('SIG', 'DATA')), two.run((design) => design.moveBoard('Power', 5, 0))]);
+    await back;
+    await same();
+    expect(two.design.design.nets.map(({ name }) => name)).toContain('DATA');
+    expect([one.session.save(), two.session.save()]).toEqual(['saved', 'saved']);
+  });
+
+  it('hear what the other asked for while their connection was away', async () => {
+    one.look('Power');
+    const back = two.line.away(300);
+    one.session.askToEdit();
+    await back;
+    await vi.waitFor(() => expect(two.session.handOverAsked()).toBe(power()));
+    two.session.handOver();
+    await vi.waitFor(() => expect(one.session.editing).toBe(true));
+    await same();
+  });
+
+  it('make no save twice when its answer was lost', async () => {
+    const patch = vi.spyOn(server, 'patch');
+    one.unanswered = 1;
+    await one.run((design) => design.relabel('SIG', 'DATA'));
+    await same();
+    expect(patch.mock.calls.filter(([{ origin }]) => origin === one.session.origin)).toHaveLength(1);
+  });
+
+  it('open the drawing again when the saves that one missed are not kept any more', async () => {
+    const back = two.line.away(2_000);
+    const { version } = server;
+    await one.run((design) => design.relabel('SIG', 'DATA'));
+    await vi.waitFor(() => expect(server.version).toBeGreaterThan(version), 1_900);
+    server.forget();
+    await back;
+    await vi.waitFor(() => expect(two.session.restored()).toBe(1));
+    expect(two.session.save()).toBe('saved');
   });
 
   it('lend each other a board for one command: a part sent to it is there, as one step of who sent it', async () => {
@@ -184,15 +221,16 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
   /** One of the things a user does to a design, whatever the design is by now. */
   const anything = (tab: DesignTab, random: () => number, boardsCome: boolean): Promise<boolean> => {
     const pick = <T>(all: readonly T[]): T => all[Math.floor(random() * all.length)];
-    const { boards } = tab.design.design;
+    // Picked once it is this tab's turn: until then the other one may delete a board.
+    const board = (design: OpenDesign) => pick(design.design.boards);
     const placed = async (design: OpenDesign): Promise<string[]> => Object.values(await design.partsOn()).flat();
     const changes: (() => Promise<boolean>)[] = [
-      () => tab.run((design) => design.moveBoard(pick(boards).name, Math.round(random() * 10), Math.round(random() * 10))),
+      () => tab.run((design) => design.moveBoard(board(design).name, Math.round(random() * 10), Math.round(random() * 10))),
       () => tab.run((design) => (random() < 0.5 ? design.relabel('SIG', 'DATA') : design.relabel('DATA', 'SIG'))),
       () =>
         tab.run(async (design) => {
           const parts = await placed(design);
-          if (parts.length > 0) await design.send([pick(parts)], pick(boards).name, '', random() < 0.5);
+          if (parts.length > 0) await design.send([pick(parts)], board(design).name, '', random() < 0.5);
         }),
       () =>
         tab.run(async (design) => {
@@ -200,7 +238,7 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
           if (parts.length > 0) await design.eraseFootprints(pick(parts));
         }),
       () => tab.run((design) => design.placeAll()),
-      () => tab.run((design) => design.boards({ do: 'color', board: pick(boards).id, color: pick(['#ff0000', '#00ff00', '#0000ff']) })),
+      () => tab.run((design) => design.boards({ do: 'color', board: board(design).id, color: pick(['#ff0000', '#00ff00', '#0000ff']) })),
       () =>
         tab.run(async (design) => {
           const [first, second] = design.design.boards;

@@ -1,12 +1,15 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { HandleState } from '@mintplayer/mercator-cad';
-import type { CellNumbers, RemoteSave, SaveBatch, SaveOp } from '@mintplayer/mercator-render';
+import type { RemoteSave, SaveBatch } from '@mintplayer/mercator-render';
+import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
+import { SparkLiveService } from '@mintplayer/ng-spark/services';
 import type { StatedLink } from './annotate/annotation.protocol';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, type Subscription } from 'rxjs';
+import { followDrawing, type DrawingNews } from './drawing-news';
 import { PartLeases, type LeaseAnswer, type LeaseCall, type PartsNews } from './part-leases';
 
-// The live channel and the saves of an open drawing, with the leases of its parts (docs/mercator_PRD.md D4, §5.36;
+// The news and the saves of an open drawing, with the leases of its parts (docs/mercator_PRD.md D4, §5.36; ./drawing-news.ts,
 // ./part-leases.ts). The worker keeps the edits and makes each save's batch (view.worker.ts); this sends it, as only the
 // page can: Angular's XSRF support adds the antiforgery header from a cookie a worker cannot read.
 
@@ -33,9 +36,10 @@ export interface SavedParts {
   readonly gone: readonly string[];
 }
 
-/** The drawing as it was opened: the content's version, the tab's handles, its parts and the one in view. */
+/** The drawing as it was opened: the content's version, its coordinate system, the tab's handles, its parts and the one in view. */
 export interface OpenedParts {
   readonly version: number;
+  readonly crs: string;
   readonly handles: HandleState;
   readonly parts: readonly string[];
   readonly inView: string;
@@ -43,17 +47,20 @@ export interface OpenedParts {
 
 /** A save goes a second after the last edit. */
 const SAVE_DELAY_MS = 1_000;
-/** A failed save, or a dropped live channel, is tried again after this. */
+/** A failed save, or other tabs' saves that could not be fetched, are tried again after this. */
 const RETRY_MS = 5_000;
-/** Another tab saved first: the live channel brings its save, and this one is made anew on it. That takes a moment, and no longer than this. */
+/** Another tab saved first: its save is fetched, and this one is made anew on it. That takes a moment, and no longer than this. */
 const BEHIND_RETRY_MS = 500;
 const BEHIND_MS = 10_000;
 
-type LiveMessage =
-  | { type: 'ops'; version: number; origin: string | null; ops: SaveOp[]; cells: CellNumbers[]; entityCount: number | null }
-  | { type: 'lease'; lease: 'request' | 'released' | 'taken'; origin: string | null; parts: string[]; for: string | null; recipient: string | null }
-  | { type: 'restored'; version: number; origin: string | null }
-  | { type: 'raster'; name: string; version: number; imageType: string; origin: string | null };
+/** A save as the server keeps it. */
+type KeptSave = RemoteSave & { readonly origin: string | null };
+
+const errorOf = (error: unknown): { readonly code?: string; readonly version?: number } =>
+  error instanceof HttpErrorResponse ? ((error.error as { code?: string; version?: number } | null) ?? {}) : {};
+
+/** Whether the server said no. Without that a request may have gone through: its answer was lost, or a proxy gave one of its own. */
+const isRefused = (error: unknown): boolean => error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500;
 
 /**
  * The antiforgery token, from the cookie Angular's `HttpClient` reads, for a request it can't send: a `keepalive` one,
@@ -67,7 +74,8 @@ export function xsrfToken(): string | null {
 @Injectable()
 export class DrawingEditSession {
   private readonly http = inject(HttpClient);
-  /** This tab's name, which its lease and its saves carry; its own saves come back on the live channel with it. */
+  private readonly live = inject(SparkLiveService);
+  /** This tab's name, which its lease and its saves carry; its own saves come back as news with it. */
   readonly origin = crypto.randomUUID();
   readonly save = signal<SaveStatus>('saved');
   private readonly leases = new PartLeases({
@@ -90,22 +98,30 @@ export class DrawingEditSession {
    * The drawing opens again: a snapshot was restored (D35, §5.44), here or in another tab, or this tab missed another one's save. Counts up.
    */
   readonly restored = signal(0);
+  /** Whether this tab hears what the others do. It doesn't while the server refuses it, as when the user has too many tabs open. */
+  readonly hears = signal(true);
 
   private key = '';
+  private crs = '';
   private host: EditSessionHost | null = null;
-  private socket: WebSocket | null = null;
+  private following: Subscription | null = null;
+  /** The news began once: from then on an `open` says that the connection was away. */
+  private opened = false;
+  /** The news, worked off one by one: a save is fetched before the lease that was let go after it is heard of. */
+  private news: Promise<void> = Promise.resolve();
   private stopped = false;
   private saveTimer = 0;
-  private socketTimer = 0;
   /** Edits wait in the worker. */
   private unsaved = false;
   /** Parts that a save was refused for: another tab has them, and the edits wait until they are here again. */
   private refused: readonly string[] = [];
   /** Since when saves are refused because another tab saved first. */
   private behindSince: number | null = null;
-  /** The content's version up to which this tab has every save, and the ones past it that came early: a new connection goes on from there. */
+  /** The content's version up to which this tab has every save, and the last of those that was its own. */
   private version = 0;
-  private readonly early = new Set<number>();
+  private own = 0;
+  /** The version that a save of this tab's has if it went through: it had no answer. The worker has it on its way until this tab knows. */
+  private unanswered: number | null = null;
   private handles: HandleState = { next: 0, end: null, seed: 0 };
   /** How many requests that may have edited the drawing went to the worker. */
   private sent = 0;
@@ -128,15 +144,16 @@ export class DrawingEditSession {
     return `/api/mercator/drawings/${encodeURIComponent(this.key)}`;
   }
 
-  /** Takes the parts that are free and listens on the live channel. */
+  /** Takes the parts that are free and follows the drawing. */
   start(key: string, opened: OpenedParts, host: EditSessionHost): void {
     this.key = key;
     this.host = host;
     this.version = opened.version;
+    this.crs = opened.crs;
     this.handles = opened.handles;
     addEventListener('pagehide', this.pageHide);
     addEventListener('pageshow', this.pageShow);
-    this.connect();
+    this.following = followDrawing(this.live, key).subscribe((event) => this.heard(event));
     this.leases.start(opened.parts, opened.inView);
   }
 
@@ -163,9 +180,7 @@ export class DrawingEditSession {
     removeEventListener('pageshow', this.pageShow);
     this.leases.stop();
     clearTimeout(this.saveTimer);
-    clearTimeout(this.socketTimer);
-    this.socket?.close();
-    this.socket = null;
+    this.following?.unsubscribe();
     if (this.host !== null) this.http.post(`${this.url}/lease/release`, { origin: this.origin }).subscribe({ error: () => undefined });
   }
 
@@ -223,14 +238,22 @@ export class DrawingEditSession {
         }),
       );
       this.behindSince = null;
-      this.seen(answer.version);
+      this.ownSaved(answer.version);
       this.host?.saved(answer.version);
       this.leases.saved(answer.gained ?? [], gone);
       // Edits made while it was on its way go next; with none, the worker answers with nothing and it reads saved.
       this.askSave();
     } catch (error) {
+      const { code, version } = errorOf(error);
+      if (!isRefused(error)) {
+        // It may be stored all the same: the next try finds out first.
+        this.unanswered = batch.version + 1;
+        this.saveIs('failed');
+        this.scheduleSave(RETRY_MS);
+        this.settleUnanswered();
+        return;
+      }
       this.host?.saveFailed();
-      const code = error instanceof HttpErrorResponse ? (error.error as { code?: string } | null)?.code : undefined;
       if (code === 'lease') {
         // Another tab has one of its parts now: the edits wait until it is here again.
         this.refused = parts;
@@ -238,7 +261,7 @@ export class DrawingEditSession {
         void this.leases.take();
       } else if (code === 'content.version' && Date.now() - (this.behindSince ??= Date.now()) < BEHIND_MS) {
         this.saveIs('unsaved');
-        this.scheduleSave(BEHIND_RETRY_MS);
+        void this.inTurn(() => this.reach(version ?? this.version)).then(() => this.scheduleSave(this.version > batch.version ? 0 : BEHIND_RETRY_MS));
       } else if (code === 'content.version') {
         this.saveIs('conflict');
       } else {
@@ -301,7 +324,11 @@ export class DrawingEditSession {
 
   private async callLease(path: string, call: LeaseCall): Promise<LeaseAnswer | null> {
     const answer = await firstValueFrom(this.http.post<LeaseAnswer | null>(`${this.url}/${path}`, { origin: this.origin, ...call, ...this.handles }));
-    if (answer !== null) this.handles = { ...this.handles, next: Math.max(this.handles.next, answer.handles.from), end: answer.handles.end };
+    if (answer === null) return null;
+    this.handles = { ...this.handles, next: Math.max(this.handles.next, answer.handles.from), end: answer.handles.end };
+    // The worker waits for this version before it changes a part that is this tab's now.
+    const { version } = answer;
+    if (version !== null && version > this.version) void this.inTurn(() => this.reach(version));
     return answer;
   }
 
@@ -327,6 +354,7 @@ export class DrawingEditSession {
   }
 
   private askSave(): void {
+    if (this.unanswered !== null) return void this.findOut();
     this.asks.push(this.sent);
     this.host?.takeSave();
   }
@@ -346,22 +374,21 @@ export class DrawingEditSession {
     }).catch(() => undefined);
   }
 
-  private connect(): void {
-    if (this.stopped) return;
-    // What another tab saved since the version this one has comes first: nothing is missed when the connection was away for a moment.
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.url}/live?since=${this.version}`);
-    const again = this.connected;
-    this.connected = true;
-    if (again) socket.addEventListener('open', () => void this.leases.take());
-    this.socket = socket;
-    socket.addEventListener('message', ({ data }) => {
-      if (typeof data === 'string') this.receive(JSON.parse(data) as LiveMessage);
-    });
-    socket.addEventListener('close', () => {
-      if (this.socket !== socket || this.stopped) return;
-      this.socket = null;
-      this.socketTimer = setTimeout(() => this.connect(), RETRY_MS) as unknown as number;
-    });
+  private heard(event: LiveChannelEvent<DrawingNews>): void {
+    if (event.type === 'error') this.hears.set(false);
+    else if (event.type === 'message') void this.inTurn(() => this.receive(event.message));
+    else if (event.type === 'gone') void this.inTurn(() => this.behind());
+    else {
+      this.hears.set(true);
+      // Its leases may have ended while the connection was away.
+      if (this.opened) void this.leases.take();
+      this.opened = true;
+    }
+  }
+
+  private inTurn(work: () => Promise<void> | void): Promise<void> {
+    this.news = this.news.then(() => (this.stopped ? undefined : work())).catch((error: unknown) => console.error('News of the drawing could not be worked off:', error));
+    return this.news;
   }
 
   /**
@@ -391,29 +418,96 @@ export class DrawingEditSession {
     });
   }
 
-  private receive(message: LiveMessage): void {
-    if (message.type === 'restored') {
-      this.restored.update((n) => n + 1);
-      return;
+  private receive(message: DrawingNews): Promise<void> | void {
+    switch (message.type) {
+      case 'state':
+        // Another system leaves the version as it is.
+        if ((message.crs ?? '') !== this.crs) return this.restored.update((n) => n + 1);
+        return this.reach(message.version);
+      case 'saved':
+        // Its own save is nothing new to this tab.
+        if (message.origin === this.origin && message.version === this.version + 1) return this.ownSaved(message.version);
+        return this.reach(message.version);
+      case 'restored':
+        return this.restored.update((n) => n + 1);
+      case 'raster':
+        // The tab that put it knows its version already; the worker ignores a version it holds.
+        return this.host?.rasterStored(message.name, message.version, message.imageType);
+      case 'lease':
+        if (message.origin !== this.origin) this.leases.heard(message.lease, message.parts, message.origin, message.for, message.recipient);
     }
-    if (message.type === 'raster') {
-      // The tab that put it knows its version already; the worker ignores a version it holds.
-      this.host?.rasterStored(message.name, message.version, message.imageType);
-      return;
-    }
-    if (message.type === 'ops') this.seen(message.version);
-    if (message.origin === this.origin) return;
-    if (message.type === 'ops') {
-      this.host?.remote({ version: message.version, ops: message.ops, cells: message.cells ?? [], entityCount: message.entityCount ?? null });
-      // The save that was made before this one came is made again at once.
-      if (this.behindSince !== null && this.save() === 'unsaved') this.scheduleSave(0);
-      return;
-    }
-    this.leases.heard(message.lease, message.parts, message.origin, message.for, message.recipient);
   }
 
-  private seen(version: number): void {
-    if (version > this.version) this.early.add(version);
-    while (this.early.delete(this.version + 1)) this.version++;
+  /** Fetches the saves up to this version that this tab doesn't have. */
+  private async reach(version: number): Promise<void> {
+    while (version > this.version && !this.stopped) {
+      const saves = await this.missed();
+      if (saves === 'failed') await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      // They are not all kept any more.
+      else if (saves.length === 0) return this.behind();
+      else for (const save of saves) this.take(save);
+    }
+  }
+
+  /** The saves after the ones this tab has; none when that can't be told any more. */
+  private async missed(): Promise<readonly KeptSave[] | 'failed'> {
+    try {
+      return (await firstValueFrom(this.http.get<{ saves: readonly KeptSave[] }>(`${this.url}/saves`, { params: { since: this.version } }))).saves;
+    } catch (error) {
+      const refused = isRefused(error) && [404, 409].includes((error as HttpErrorResponse).status);
+      return refused ? [] : 'failed';
+    }
+  }
+
+  private take({ origin, ...save }: KeptSave): void {
+    // The answer to this tab's own save may have been faster.
+    if (save.version <= this.version || this.stopped) return;
+    if (origin === this.origin) return this.ownSaved(save.version);
+    this.version = save.version;
+    this.behindSince = null;
+    this.host?.remote(save);
+    this.settleUnanswered();
+  }
+
+  private ownSaved(version: number): void {
+    this.own = Math.max(this.own, version);
+    this.version = Math.max(this.version, version);
+    this.settleUnanswered();
+  }
+
+  /** A save had no answer. Once this tab knows which save came after the one it was made on, it knows whether that is the one. */
+  private settleUnanswered(): void {
+    const version = this.unanswered;
+    if (version === null || this.version < version) return;
+    if (this.own !== version) return this.notStored();
+    this.unanswered = null;
+    this.behindSince = null;
+    this.host?.saved(version);
+    // The answer would have said which parts it got this tab.
+    void this.leases.take();
+    this.scheduleSave(0);
+  }
+
+  private notStored(): void {
+    this.unanswered = null;
+    this.host?.saveFailed();
+    if (this.save() === 'conflict') return;
+    this.saveIs('unsaved');
+    this.scheduleSave(0);
+  }
+
+  /** Asks whether the save without an answer is stored, and goes on with the next one. */
+  private findOut(): Promise<void> {
+    return this.inTurn(async () => {
+      if (this.unanswered === null) return;
+      const saves = await this.missed();
+      if (saves === 'failed') {
+        this.saveIs('failed');
+        this.scheduleSave(RETRY_MS);
+        return;
+      }
+      for (const save of saves) this.take(save);
+      if (this.unanswered !== null) this.notStored();
+    });
   }
 }

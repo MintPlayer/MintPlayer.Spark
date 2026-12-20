@@ -6,7 +6,7 @@ namespace MintPlayer.Spark.AllFeatures.SourceGenerators.Models;
 public partial class SparkFullDiscoveredType
 {
     /// <summary>
-    /// One of: "Context", "User", "Actions", "CustomAction", "Recipient", "CronJob"
+    /// One of: "Context", "User", "Actions", "CustomAction", "Recipient", "CronJob", "Migration", "Interceptor", "EntityRedirect", "LiveChannel"
     /// </summary>
     public string Kind { get; set; } = string.Empty;
 

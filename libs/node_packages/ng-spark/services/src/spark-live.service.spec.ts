@@ -5,7 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 
 import { SparkLiveService } from './spark-live.service';
 import { SPARK_CONFIG } from '@mintplayer/ng-spark';
-import { LivePoEvent, LiveQueryEvent, LiveQueryRequest, PersistentObject, QueryResult } from '@mintplayer/ng-spark/models';
+import { LiveChannelEvent, LivePoEvent, LiveQueryEvent, LiveQueryRequest, PersistentObject, QueryResult } from '@mintplayer/ng-spark/models';
 
 /**
  * A controllable WebSocket: the test opens it, feeds it server frames and closes it with a code. Every
@@ -476,6 +476,80 @@ describe('SparkLiveService', () => {
       watch.subscription.unsubscribe();
       vi.advanceTimersByTime(120_000);
       expect(sockets()).toHaveLength(1);
+    });
+  });
+
+  describe('a channel of the application', () => {
+    interface News { text: string }
+
+    it('tells what the server says, in order, over the one socket', () => {
+      const live = configure();
+      collect(live.watchPersistentObject('Person', 'people/1'));
+      const watch = collect<LiveChannelEvent<News>>(live.watchChannel<News>('board', 'hall'));
+      lastSocket().open();
+
+      expect(sockets()).toHaveLength(1);
+      expect(lastSocket().ops('subscribe').at(-1)).toEqual({ op: 'subscribe', sub: 's2', channel: { kind: 'board', key: 'hall' } });
+      lastSocket().frame({ type: 'open', sub: 's2' });
+      lastSocket().frame({ type: 'message', sub: 's2', message: { text: 'a' } });
+      lastSocket().frame({ type: 'message', sub: 's2', message: { text: 'b' } });
+      expect(watch.events).toEqual([
+        { type: 'open' },
+        { type: 'message', message: { text: 'a' } },
+        { type: 'message', message: { text: 'b' } },
+      ]);
+    });
+
+    it('gives each watcher a subscription of its own, so one that comes later hears how things stand', () => {
+      const live = configure();
+      const first = collect<LiveChannelEvent<News>>(live.watchChannel<News>('board', 'hall'));
+      lastSocket().open();
+      lastSocket().frame({ type: 'open', sub: 's1' });
+
+      const second = collect<LiveChannelEvent<News>>(live.watchChannel<News>('board', 'hall'));
+      expect(lastSocket().ops('subscribe')).toHaveLength(2);
+      lastSocket().frame({ type: 'open', sub: 's2' });
+      lastSocket().frame({ type: 'message', sub: 's2', message: { text: 'now' } });
+
+      expect(first.events).toEqual([{ type: 'open' }]);
+      expect(second.events).toEqual([{ type: 'open' }, { type: 'message', message: { text: 'now' } }]);
+      first.subscription.unsubscribe();
+      expect(lastSocket().ops('unsubscribe')).toEqual([{ op: 'unsubscribe', sub: 's1' }]);
+      lastSocket().frame({ type: 'message', sub: 's2', message: { text: 'still' } });
+      expect(second.events).toHaveLength(3);
+    });
+
+    it('starts over after a reconnect', () => {
+      vi.spyOn(Math, 'random').mockReturnValue(1);
+      const live = configure();
+      const watch = collect<LiveChannelEvent<News>>(live.watchChannel<News>('board', 'hall'));
+      lastSocket().open();
+      lastSocket().frame({ type: 'open', sub: 's1' });
+      lastSocket().serverClose(1006);
+      vi.advanceTimersByTime(1000);
+      expect(sockets()).toHaveLength(2);
+      lastSocket().open();
+
+      expect(lastSocket().ops()).toEqual([{ op: 'subscribe', sub: 's1', channel: { kind: 'board', key: 'hall' } }]);
+      lastSocket().frame({ type: 'open', sub: 's1' });
+      expect(watch.events).toEqual([{ type: 'open' }, { type: 'open' }]);
+      expect(watch.completed).toBe(false);
+    });
+
+    it('completes after `gone` and after an `error`', async () => {
+      const live = configure();
+      const gone = collect<LiveChannelEvent<News>>(live.watchChannel<News>('board', 'hall'));
+      const refused = collect<LiveChannelEvent<News>>(live.watchChannel<News>('board', 'cellar'));
+      lastSocket().open();
+      lastSocket().frame({ type: 'gone', sub: 's1' });
+      lastSocket().frame({ type: 'error', sub: 's2', code: 'unavailable', message: 'Not available for live updates' });
+
+      expect(gone.events).toEqual([{ type: 'gone' }]);
+      expect(gone.completed).toBe(true);
+      expect(refused.events).toEqual([{ type: 'error', code: 'unavailable', message: 'Not available for live updates' }]);
+      expect(refused.completed).toBe(true);
+      await flush();
+      expect(lastSocket().closeCalls).toHaveLength(1);
     });
   });
 

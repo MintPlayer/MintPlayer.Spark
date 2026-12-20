@@ -468,7 +468,7 @@ public sealed partial class DrawingService
         Touch(drawing);
         await session.SaveChangesAsync(ct);
         // Every tab reads the drawing with its system once, when it opens: it opens the drawing again (surveying PRD D25).
-        if (drawing.Crs != system) channels.PublishRestored(key, await CurrentVersionAsync(key, ct));
+        if (drawing.Crs != system) channels.PublishRestored(key, await CurrentVersionAsync(key, ct), drawing.Crs);
         return TypedResults.Ok(new { drawing.Name, drawing.Crs, drawing.VerticalDatum, linework = drawing.Linework.ToString(), drawing.Library });
     }
 
@@ -510,6 +510,7 @@ public sealed partial class DrawingService
     public async Task DeleteContentAsync(string drawingId, CancellationToken ct)
     {
         var key = KeyOf(drawingId);
+        channels.End(key);
         // Its own unit of work, as is every prefix below: the cleanup follows the drawing's own commit, and it spends none
         // of the request session's 30 requests, however many documents the drawing had.
         using (var s = store.OpenSession())
@@ -722,7 +723,9 @@ public sealed partial class DrawingService
                 content.Version = version;
                 try
                 {
-                    await s.SaveChangesAsync(ct);
+                    // Once it is asked to store it, this has to know whether it did: the other tabs need a stored save, also when the caller is gone.
+                    ct.ThrowIfCancellationRequested();
+                    await s.SaveChangesAsync(CancellationToken.None);
                 }
                 catch (SparkStoreConcurrencyException)
                 {
@@ -733,20 +736,28 @@ public sealed partial class DrawingService
                 committed = true;
                 leases.Saved(key, request.Parts, request.Gone);
 
-                if (request.EntityCount is { } entities) drawing.EntityCount = entities;
-                if (links is not null) drawing.Links = links;
-                drawing.ContentBytes = content.Bytes;
-                Touch(drawing, entities: cellChanges.Count > 0);
-                await session.SaveChangesAsync(ct);
-
-                channels.Publish(
-                    key,
-                    content.Version,
-                    request.Origin,
-                    JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, cell = o.Cell, value = o.Value })),
-                    JsonSerializer.Serialize(states.Select(c => new { cell = c.Cell, entities = c.Entities, primitives = c.Primitives, box = c.Box })),
-                    request.EntityCount);
-                if (gained.Count > 0) channels.PublishLease(key, "taken", request.Origin, gained);
+                try
+                {
+                    if (request.EntityCount is { } entities) drawing.EntityCount = entities;
+                    if (links is not null) drawing.Links = links;
+                    drawing.ContentBytes = content.Bytes;
+                    Touch(drawing, entities: cellChanges.Count > 0);
+                    // The content is stored: the rest follows, also when the caller is gone.
+                    await session.SaveChangesAsync(CancellationToken.None);
+                }
+                finally
+                {
+                    // Whatever happens, every other tab needs this save before it can make one of its own.
+                    channels.Publish(
+                        key,
+                        content.Version,
+                        request.Origin,
+                        JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, cell = o.Cell, value = o.Value })),
+                        JsonSerializer.Serialize(states.Select(c => new { cell = c.Cell, entities = c.Entities, primitives = c.Primitives, box = c.Box })),
+                        request.EntityCount,
+                        entities: cellChanges.Count > 0);
+                    if (gained.Count > 0) channels.PublishLease(key, "taken", request.Origin, gained);
+                }
                 return TypedResults.Ok(new { version = content.Version, gained, usage = Usage(drawing, otherDrawings + content.Bytes) });
             }
         }
@@ -755,6 +766,31 @@ public sealed partial class DrawingService
             if (!committed && gained.Count > 0 && leases.Release(key, request.Origin!, gained) is { Count: > 0 } released)
                 channels.PublishLease(key, "released", request.Origin, released);
             foreach (var stream in streams) await stream.DisposeAsync();
+        }
+    }
+
+    /// <summary>The drawing as the store has it, for a caller who may follow it (<see cref="DrawingChannel"/>); null for anyone else.</summary>
+    internal async Task<StoredDrawing?> StoredAsync(string key, CancellationToken ct)
+        => (await LoadOwnedAsync(key, ct)).Drawing is { } drawing ? new StoredDrawing(await CurrentVersionAsync(key, ct), drawing.Crs) : null;
+
+    /// <summary>How often a save that is stored and not told yet is looked for again, a tenth of a second apart.</summary>
+    private const int UntoldSaves = 5;
+
+    /// <summary>
+    /// The saves after the version <paramref name="since"/> that the caller's tab has (docs/spark_live_channels_PRD.md D8): the live channel only tells that there
+    /// are some. 409 when they are not all kept any more, or the drawing got other content: the tab opens it again.
+    /// </summary>
+    public async Task<IResult> SavesAsync(string key, long? since, CancellationToken ct)
+    {
+        var (drawing, error) = await LoadOwnedAsync(key, ct);
+        if (drawing is null) return error!;
+        if (since is not { } version) return Problem(400, "saves.since", "The saves after a version are asked for, which is a number.");
+        var stored = await CurrentVersionAsync(key, ct);
+        for (var attempt = 0; ; attempt++)
+        {
+            if (channels.SavesAfter(key, version, stored) is { } saves) return new DrawingSavesResult(saves);
+            if (attempt == UntoldSaves) return Problem(409, "saves.gone", "The drawing has changed more than is remembered here. Open it again.");
+            await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
         }
     }
 

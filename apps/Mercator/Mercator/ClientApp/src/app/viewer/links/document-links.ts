@@ -5,7 +5,8 @@ import { recordsOfDrawing } from '../../import/drawing-records';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { LinkFacts, LinkKind } from '../annotate/annotation.protocol';
 import { boardsIn } from '../pcb/design-boards';
-import { LiveChannels, type SavedOps } from './live-channels';
+import type { NewsSource } from '../drawing-news';
+import { FollowedDrawings } from './followed-drawings';
 
 // A drawing's links on the page (docs/mercator_pcb_PRD.md §5.8 J5–J7, D22). A link pulls: the drawing that shows another document's
 // content holds the link and updates itself, because the server never reads a drawing's content (D32). It updates when it opens, when
@@ -66,6 +67,7 @@ export interface OutputAsk {
 /** What the links need of the viewer. */
 export interface LinksHost {
   readonly annotation: AnnotationHost;
+  readonly live: NewsSource;
   modify(name: string, entities: readonly [], change: Modification): void;
   /** Whether this tab holds the edit lease; without it, nothing changes. */
   editing(): boolean;
@@ -114,9 +116,6 @@ export function linkRow(facts: LinkFacts, sources: ReadonlyMap<string, LinkSourc
 /** Whether a link needs the user's eye before an output: a conflict the drawing knows, a source gone, or updates that wait. */
 export const hasConflict = (row: LinkRow): boolean => row.conflicts.length > 0 || row.gone || row.waiting;
 
-/** The saves of a source that change what is drawn: an update reads the source again only for those. */
-export const changesEntities = (ops: SavedOps): boolean => ops.some((op) => op.op !== 'head' && op.cell !== null && op.cell !== undefined);
-
 export class DocumentLinks {
   readonly rows = signal<readonly LinkRow[]>([]);
   readonly picker = signal<LinkPicker | null>(null);
@@ -125,14 +124,16 @@ export class DocumentLinks {
   readonly busy = signal(false);
   /** The user's drawings and PCB designs, by key, as last listed; empty until then. */
   readonly sources = signal<ReadonlyMap<string, LinkSourceRow>>(new Map());
-  // A save that changes drawn entities; a link's own bookkeeping (head records only) wakes nothing.
-  private readonly channels = new LiveChannels((key) => void this.update(linkIdOf(key), true), changesEntities);
+  private readonly followed: FollowedDrawings;
   private askAnswer: ((go: boolean) => void) | null = null;
   private stopped = false;
   /** XREF of a drawing whose layers the picker shows: the source as it was read. */
   private pendingReference: { readonly row: LinkSourceRow; readonly read: ReadSource } | null = null;
 
-  constructor(private readonly host: LinksHost) {}
+  constructor(private readonly host: LinksHost) {
+    // A save that changes drawn entities; a link's own bookkeeping (head records only) wakes nothing.
+    this.followed = new FollowedDrawings(host.live, (key) => void this.update(linkIdOf(key), true), true);
+  }
 
   /** The user's drawings and PCB designs, by key, with their times. */
   async readSources(): Promise<ReadonlyMap<string, LinkSourceRow>> {
@@ -172,7 +173,8 @@ export class DocumentLinks {
     try {
       const [{ links }, sources] = await Promise.all([this.host.annotation.ask({ kind: 'links' }), this.readSources()]);
       this.rows.set(links.map((facts) => this.rowOf(facts, sources)));
-      this.listen();
+      // A save of a source shows here within a second (D22).
+      this.followed.follow(new Set(this.rows().filter((row) => !row.gone).map((row) => linkKeyOf(row.sourceId))));
     } catch {
       // The rows stay as they were.
     }
@@ -180,7 +182,7 @@ export class DocumentLinks {
 
   /**
    * After an edit: the drawing's links read again from the worker. The user's list is read again only when a source came or went, so
-   * an edit costs no request; a new link's source is listened to from then on.
+   * an edit costs no request; a new link's source is followed from then on.
    */
   async afterEdit(): Promise<void> {
     const asked = await this.host.annotation.ask({ kind: 'links' }).catch(() => null);
@@ -450,15 +452,10 @@ export class DocumentLinks {
     answer?.(go);
   }
 
-  /** Each source's live channel, so a save there shows here within a second (D22). */
-  private listen(): void {
-    this.channels.listen(new Set(this.rows().filter((row) => !row.gone).map((row) => linkKeyOf(row.sourceId))));
-  }
-
-  /** The page closed: the channels go. */
+  /** The page closed. */
   stop(): void {
     this.stopped = true;
-    this.channels.stop();
+    this.followed.stop();
     this.answerAsk(false);
   }
 }

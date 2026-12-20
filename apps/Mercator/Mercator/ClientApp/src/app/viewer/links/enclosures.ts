@@ -4,8 +4,9 @@ import type { Tile } from '@mintplayer/mercator-render';
 import { PartMove, TieFollower, type Modification, type TiedPlace } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { EnclosureFacts } from '../annotate/annotation.protocol';
+import type { NewsSource } from '../drawing-news';
 import { linkIdOf, linkKeyOf, type LinkRow, type LinkSourceRow } from './document-links';
-import { LiveChannels } from './live-channels';
+import { FollowedDrawings } from './followed-drawings';
 
 // A design and its enclosure (docs/mercator_command_ui_PRD.md D55-D58): two drawings of the user's that belong together. In a design these are the
 // drawings its board stands in: their lines are drawn behind the copper and round the board in 3D, and a connector goes where a cut-out
@@ -14,6 +15,7 @@ import { LiveChannels } from './live-channels';
 /** What the enclosures need of the viewer. */
 export interface EnclosuresHost {
   readonly annotation: AnnotationHost;
+  readonly live: NewsSource;
   modify(name: string, entities: readonly [], change: Modification): void;
   /** Whether this tab holds the edit lease; without it, nothing moves. */
   editing(): boolean;
@@ -90,12 +92,14 @@ export class Enclosures {
   private readonly followers = new Map<string, TieFollower>();
   /** The enclosures read without the edit lease: what their cut-outs moved is not followed yet. */
   private readonly unfollowed = new Set<string>();
-  // Every save of an enclosure counts, also one of its ties alone.
-  private readonly channels = new LiveChannels((key) => void this.readAgain(key));
+  private readonly followed: FollowedDrawings;
   private reading: Promise<void> = Promise.resolve();
   private stopped = false;
 
-  constructor(private readonly host: EnclosuresHost) {}
+  constructor(private readonly host: EnclosuresHost) {
+    // Every save of an enclosure counts, also one of its ties alone.
+    this.followed = new FollowedDrawings(host.live, (key) => void this.readAgain(key));
+  }
 
   /** The links or the user's list changed: who belongs to whom, and an enclosure not read yet is read. */
   found(rows: Rows): void {
@@ -105,7 +109,7 @@ export class Enclosures {
     this.designs.set(this.host.isDesign() ? [] : designsOf(key, rows));
     this.drawings.set(drawings);
     const keys = new Set(drawings.map((row) => row.key));
-    this.channels.listen(keys);
+    this.followed.follow(keys);
     for (const gone of [...this.read.keys()].filter((known) => !keys.has(known))) {
       this.read.delete(gone);
       this.facts.update((facts) => new Map([...facts].filter(([known]) => known !== gone)));
@@ -183,7 +187,7 @@ export class Enclosures {
   /** The page closed. */
   stop(): void {
     this.stopped = true;
-    this.channels.stop();
+    this.followed.stop();
   }
 }
 

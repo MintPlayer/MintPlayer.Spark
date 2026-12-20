@@ -231,7 +231,7 @@ import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-sp
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
-import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { describeSparkError, SparkLanguageService, SparkLiveService, SparkService } from '@mintplayer/ng-spark/services';
 import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { DrawingUploadService } from '../import/drawing-upload.service';
@@ -890,6 +890,7 @@ export class DrawingViewerComponent implements PartsHost {
   readonly editable = input(true);
   /** The lease, the live channel and the saves (D4, §5.36). */
   protected readonly editSession = inject(DrawingEditSession);
+  private readonly live = inject(SparkLiveService);
   /** The image zones and named exports, kept in the database beside the drawing (#850 D4). */
   protected readonly imageSetup = inject(ImageSetupStore);
 
@@ -1759,6 +1760,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
   readonly links = new DocumentLinks({
     annotation: this.annotation,
+    live: this.live,
     modify: (name, entities, change) => this.modify(name, entities, change),
     editing: () => this.editSession.editing,
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
@@ -1775,6 +1777,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** Command UI PRD D55-D58: a design's enclosures, and the designs a drawing is the enclosure of. */
   readonly enclosures = new Enclosures({
     annotation: this.annotation,
+    live: this.live,
     modify: (name, entities, change) => this.modify(name, entities, change),
     editing: () => this.editSession.editing,
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
@@ -7117,9 +7120,9 @@ export class DrawingViewerComponent implements PartsHost {
         this.importPoints.opened();
         this.surveyCodes.opened();
         this.sized(this.model);
-        // The lease and the live channel (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
+        // The lease and the drawing's news (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
         if (this.editable()) {
-          this.editSession.start(this.key(), { version: message.version, handles: message.handles, parts: this.parts(), inView: this.partInView() }, {
+          this.editSession.start(this.key(), { version: message.version, crs: message.crs, handles: message.handles, parts: this.parts(), inView: this.partInView() }, {
             takeSave: () => this.send({ type: 'save' }),
             saved: (version) => this.send({ type: 'saved', version, token: xsrfToken() }),
             saveFailed: () => this.send({ type: 'saveFailed' }),

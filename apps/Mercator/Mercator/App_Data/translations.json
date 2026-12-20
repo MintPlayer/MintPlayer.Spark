@@ -11320,6 +11320,11 @@
       "fr": "Vues",
       "nl": "Aanzichten"
     },
+    "noNewsMessage": {
+      "en": "This tab can't show at once what is changed in other tabs. What you do here is still saved.",
+      "fr": "Cet onglet ne peut pas afficher immédiatement ce qui change dans d'autres onglets. Ce que vous faites ici est toujours enregistré.",
+      "nl": "Dit tabblad kan niet meteen tonen wat in andere tabbladen verandert. Wat u hier doet, wordt wel opgeslagen."
+    },
     "noSymbolChosen": {
       "en": "No symbol chosen.",
       "fr": "Aucun symbole choisi.",

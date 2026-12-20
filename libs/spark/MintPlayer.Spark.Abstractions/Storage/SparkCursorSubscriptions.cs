@@ -77,9 +77,23 @@ public abstract class SparkCursorSubscriptions : ISparkSubscriptions
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         await ChangeRegistryAsync(names => names.Remove(name), cancellationToken);
-        if (await Values.GetAsync(CursorKey(name), cancellationToken) is { } cursor)
-            await Values.TryDeleteAsync(cursor.Key, cursor.Version, cancellationToken);
+        await DeleteCursorAsync(name, cancellationToken);
     }
+
+    /// <summary>Takes the cursor away, also when its runner moves it between the read and the delete.</summary>
+    private async Task DeleteCursorAsync(string name, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; await Values.GetAsync(CursorKey(name), cancellationToken) is { } cursor; attempt++)
+        {
+            if (await Values.TryDeleteAsync(cursor.Key, cursor.Version, cancellationToken))
+                return;
+            if (attempt >= 20)
+                throw new SparkSubscriptionException($"The cursor of subscription '{name}' kept moving under its delete.");
+        }
+    }
+
+    private async Task<bool> IsRegisteredAsync(string name, CancellationToken cancellationToken)
+        => Names(await Values.GetAsync(RegistryKey, cancellationToken)).Contains(name);
 
     private async Task ChangeRegistryAsync(Func<HashSet<string>, bool> change, CancellationToken cancellationToken)
     {
@@ -192,7 +206,7 @@ public abstract class SparkCursorSubscriptions : ISparkSubscriptions
         var stored = await Values.GetAsync(CursorKey(definition.Name), cancellationToken);
         // No cursor yet is a new subscription, unless the registry no longer names it: a delete under the runner ends
         // the run, as on RavenDB, rather than starting over from the first document.
-        if (stored is null && !Names(await Values.GetAsync(RegistryKey, cancellationToken)).Contains(definition.Name))
+        if (stored is null && !await IsRegisteredAsync(definition.Name, cancellationToken))
             throw new SparkSubscriptionException($"Subscription '{definition.Name}' was deleted.");
         var cursor = stored is null ? 0UL : ulong.Parse(stored.Value, CultureInfo.InvariantCulture);
         var horizon = await ReadHorizonAsync(cancellationToken);
@@ -228,6 +242,13 @@ public abstract class SparkCursorSubscriptions : ISparkSubscriptions
         if (next > cursor
             && await Values.TryPutAsync(CursorKey(definition.Name), next.ToString(CultureInfo.InvariantCulture), stored?.Version ?? 0, cancellationToken) is null)
             return LostCursor;
+        // The first cursor: a delete that came while the batch was handled found none to take away, and this one would keep
+        // the run alive. Such a delete took the name off the registry before it looked for the cursor, so it shows here.
+        if (stored is null && next > cursor && !await IsRegisteredAsync(definition.Name, cancellationToken))
+        {
+            await DeleteCursorAsync(definition.Name, cancellationToken);
+            throw new SparkSubscriptionException($"Subscription '{definition.Name}' was deleted.");
+        }
         return batch.Count;
     }
 

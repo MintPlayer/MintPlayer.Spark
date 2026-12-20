@@ -130,10 +130,14 @@ public class MercatorPcbLinksTests : MercatorBrowserTest
 
         // The settle rule: the reference changed the enclosure's entities, so the board updates when it opens, but it copies nothing
         // new; the enclosure's reference therefore stays up to date, and neither link wakes the other again.
+        List<IWebSocket> sockets = [];
+        page.WebSocket += (_, socket) => sockets.Add(socket);
         await OpenAsync(page, design);
         await OpenLinksAsync(page);
         await Pw.Expect(outline).ToHaveAttributeAsync("data-link-state", "upToDate", new() { Timeout = Timeout });
         await SavedAsync(page);
+        // docs/spark_live_channels_PRD.md D1: one socket for the bell, the design, the drawing its edge comes from, and that same drawing as its enclosure.
+        sockets.Where(socket => !socket.IsClosed).Select(socket => new Uri(socket.Url).AbsolutePath).Should().Equal("/spark/live");
         await OpenAsync(page, enclosure);
         await OpenLinksAsync(page);
         await Pw.Expect(reference).ToHaveAttributeAsync("data-link-state", "upToDate", new() { Timeout = Timeout });

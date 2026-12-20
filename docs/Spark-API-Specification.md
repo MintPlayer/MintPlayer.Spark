@@ -298,13 +298,14 @@ two are deliberately indistinguishable — the difference is a fact about the ca
 
 **`GET|CONNECT /spark/live`** — `Endpoints/Live/LiveSocket.cs`
 
-One multiplexed socket per browser tab for every `"live": true` object and query. It replaces
+One multiplexed socket per browser tab for every `"live": true` object and query, and for the application's own channels
+(`ISparkLiveChannel`). It replaces
 `GET /spark/queries/{id}/stream` and `isStreamingQuery`. The full protocol is in
 [guide-live-updates.md](guide-live-updates.md#the-protocol); in short:
 
 - **Protocol**: WebSocket upgrade; `CONNECT` is the HTTP/2 (RFC 8441) form of the same upgrade. Protected by `UseSpark()`'s same-origin check.
-- **Client → server** (one JSON object per text frame): `subscribe`, `update`, `unsubscribe`, each naming its subscription in `sub`. A `po` subscription's body is exactly that of `POST /spark/po/load`; a `query` subscription's is exactly that of `POST /spark/queries/execute`.
-- **Server → client**: `po`, `poPatch`, `gone`, `result`, `patch`, `error` (`unavailable` / `invalid` / `limit` / `failed`), `ping`. Every push re-runs the matching HTTP read under the viewer's principal.
+- **Client → server** (one JSON object per text frame): `subscribe`, `update`, `unsubscribe`, each naming its subscription in `sub`. A `po` subscription's body is exactly that of `POST /spark/po/load`; a `query` subscription's is exactly that of `POST /spark/queries/execute`; a `channel` subscription's is `{ kind, key }`.
+- **Server → client**: `po`, `poPatch`, `gone`, `result`, `patch`, `open` and `message` (a channel), `error` (`unavailable` / `invalid` / `limit` / `failed`), `ping`. Every push of an object or a query re-runs the matching HTTP read under the viewer's principal; a channel's access is asked again at least every `Revalidate`.
 - **Non-matching requests**: `400 Bad Request` if the request isn't a WebSocket upgrade.
 - **Close codes**: `4401` re-authenticate (ticket expiry or `MaxSocketLifetime`), `4429` too many sockets for this user, `1009` frame too large.
 

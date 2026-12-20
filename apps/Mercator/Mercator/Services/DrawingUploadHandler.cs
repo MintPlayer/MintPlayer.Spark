@@ -376,7 +376,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         // The content is another generation: every tab of this drawing opens it again, as after a restored snapshot
         // (docs/mercator_library_update_PRD.md S5). A tab that went on with the records it has would save them into it.
         leases.Replaced(key);
-        channels.PublishRestored(key, content.Version);
+        channels.PublishRestored(key, content.Version, drawing.Crs);
         return Committed(drawing, content, others + bytes);
     }
 

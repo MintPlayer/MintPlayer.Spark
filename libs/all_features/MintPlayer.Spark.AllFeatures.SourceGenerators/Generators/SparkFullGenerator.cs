@@ -73,6 +73,15 @@ public class SparkFullGenerator : IncrementalGenerator
                         };
                     }
 
+                    if (global::MintPlayer.Spark.SourceGenerators.Generators.LiveChannelFilter.IsRegistrable(classSymbol))
+                    {
+                        return new SparkFullDiscoveredType
+                        {
+                            Kind = "LiveChannel",
+                            TypeName = string.Empty
+                        };
+                    }
+
                     // Check interfaces for ICustomAction and IRecipient<T>
                     foreach (var iface in classSymbol.AllInterfaces)
                     {
