@@ -1,5 +1,6 @@
-import { designPieceMember, isDesignPiece, ownersOf, rebasedLists, type Command, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { designPieceMember, isDesignPiece, keepingEntries, ownersOf, rebasedLists, type Command, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import type { RemoteSave } from '@mintplayer/mercator-render';
+import { isPcbDesign } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest, ViewResponse } from '../view.protocol';
@@ -265,14 +266,15 @@ export class WorkTogether {
 
 /**
  * The command an undo or a redo is of, and what it does now; null when there is none. A list that another tab changed since (layers, blocks)
- * keeps what that tab did (§8.2 item 4).
+ * keeps what that tab did (§8.2 item 4), and in a design, which several tabs change at once, what that tab may use by now stays.
  */
 export function historyStep(view: Opened, way: 'undo' | 'redo'): { readonly command: Command; readonly operations: readonly Operation[] } | null {
   const { history, parts, saves } = view;
   const command = way === 'undo' ? history.last : history.next;
   if (command === null) return null;
   const [does, undoes] = way === 'undo' ? [command.inverses, command.operations] : [command.operations, command.inverses];
-  const operations = rebasedLists(does, undoes, (handle) => saves.listOf(handle));
+  const isShared = isPcbDesign(view.builder.entities([]).document);
+  const operations = rebasedLists(isShared ? keepingEntries(does, undoes, (handle) => saves.mayBeKnown(handle)) : does, undoes, (handle) => saves.listOf(handle));
   parts.claim(view, operations, undoes);
   if (way === 'undo') history.undo();
   else history.redo();

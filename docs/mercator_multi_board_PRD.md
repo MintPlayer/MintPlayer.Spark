@@ -663,8 +663,10 @@ tab holds *borrows* it for a moment.
    anyone else holds any part.
 2. **The lease** is per drawing and part, in memory as before. One call takes and renews: the tab names the parts it wants, and the answer says which it holds, which another tab holds, the
    content's version, and its range of handles. A tab wants every part that is free, so alone it has all of them and nothing changes for it.
-   A board that is deleted keeps its lease until that is saved: the other tabs know the board until they get that save, and would take its part.
 3. **A save names the parts it changed,** which the worker works out from the operations. The server refuses it when another tab holds one.
+   **The save itself takes the lease of a board it makes, and ends that of a board it deletes** (`DrawingLeases.ClaimForSave`, `Saved`). The save says which boards it deletes (`gone`), the answer
+   which parts the tab gained (`gained`), and the other tabs hear it right after the save. So there is no moment in between in which another tab can take such a board. The server forgets what was
+   deleted when a snapshot is restored or a file is uploaded, because the board may be back then. In the page, the worker says which boards it made (`made`): the tab holds them from then on.
 4. **What has no holder is the rest of the head:** the tables (layers, styles, blocks), the dictionaries, and the header's other members. Two tabs may both add a layer. When another tab's save
    arrives, a table's list is merged with this tab's waiting changes: theirs, with what this tab added and without what it removed. A header member that waits here stays this tab's.
 5. **A save made on an older version** is taken back, waits until the live channel has brought that version, and is made anew on it. The server merges nothing. When the channel does not bring it
@@ -679,6 +681,9 @@ tab holds *borrows* it for a moment.
      afterwards. But a tab that has lent something waits until that command is done before it asks for anything, and gives it whatever else it needs. Without that rule a tab that does one command
      after the other never lets the other one finish.
    - **A loan is a loan:** the release says so, and the part always goes back, also when it comes too late for the command.
+   - **Undo beside another tab.** A step that would put something on what another tab deleted since (an erased footprint back on a board that is gone) is forgotten, with the steps before it. And an undo
+     in a design leaves the footprints, layers and styles it made when the server has them: the other tab may have placed that footprint a moment ago. They stay in the drawing unused, as they do after
+     erasing the symbols.
    - While a command waits, the tab still saves, gives parts away and takes in what others save. Only edits wait, and bringing a board in step is an edit.
 8. **Following.** The tab with the schematic brings along the boards it holds, in the same command, as today. After another tab's save, or when a tab gets a part, the worker makes the plan again and
    does what it may: on its own boards the footprints, pads, copper and connectors; with `s` the nets that no board holds any more. Nothing to do is the usual answer, and that ends it: the plan of a
@@ -716,9 +721,17 @@ after eight seconds one of them hears "busy" and the rest goes on.
 
 ## 11. Log
 
-- **2026-12-20, the lease of a deleted board.** A tab let go of it at once, the other tab took it, and the save that deletes the board was refused for good, because it names that part. A spec
-  showed it; no probe had ever deleted a board. The part now goes after the save (`PartLeases.deleted`). Found beside it: a part of a deleted board stayed in the lists of what is lent and what
-  another tab has, so a tab could wait for a loan that never came back, or ask the server every second. The probe now deletes a board from either tab: six runs, the same drawing everywhere.
+- **2026-12-20, a record that others still refer to.** With boards that come and go, about 1 simulated run in 60 ended in "Record X is referred to, but missing". Two causes, both an undo beside another tab:
+  - it put a footprint back on a board that the other tab had deleted since (seeds 401 and 446). `EditHistory.forgetOver` only looked at the records the other tab changed itself, and now also at what
+    a step's records refer to;
+  - it took away a footprint definition that the other tab had just placed (seed 281). This one was stored, so the drawing might not have opened again. The undo now keeps what another tab may know
+    (`keepingEntries`, `EditSaves.mayBeKnown`).
+  As a net under both: when another tab's save and what waits here can't go together, the tab says "conflict" and takes in neither (`EditSaves.breaks`), instead of a drawing with a hole in it.
+- **2026-12-20, the lease of a board that comes or goes.** A tab let go of a deleted board at once, the other tab took it, and the save that deletes the board was refused for good, because it names that part. A
+  spec showed it; no probe had ever deleted a board. The first answer, in the page alone (keep the part until that is saved), moved the gap instead of closing it: CI's forty-changes test ended in a conflict,
+  and with boards made and deleted 8 of 24 simulated runs never came to rest. Between "the tab decides" and "the server knows" there is always a moment for the other tab. The save itself now takes and ends
+  the lease, on the server (§8.2 item 3). Found beside it: a part of a deleted board stayed in the lists of what is lent and what another tab has, so a tab could wait for a loan that never came back,
+  or ask the server every second; and a tab that was asked for a part before it had the answer to its own lease call did not react, so the other one waited eight seconds.
 - **2026-12-20, M3 tried in the running app, with two real tabs** (1440 × 900 and 390 px; English, Dutch and French). It passed: a board handed over with and without a question; both tabs drawing and saving at
   once; each renaming the other's board at the same moment; everything erased on the schematic and taken back, after which the other tab's board had its footprints and tracks where they were; a tab without a
   connection, which says "Not saved, trying again" and has both tabs' work once it is back; an ordinary drawing, which still goes from tab to tab as a whole. A tab in the background is slow at all of this (seconds

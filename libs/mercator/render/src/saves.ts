@@ -1,4 +1,4 @@
-import { isSharedList, overtake, referenceKey, type HeaderOperation, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { isSharedList, overtake, putsOn, referenceKey, removedBy, type HeaderOperation, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import { CellPlacement, ENTRY, type CellNode } from './cells';
 
 // Saving edits (docs/mercator_PRD.md §5.36, M4b): the session's operations go to the server as `PATCH …/content`
@@ -509,6 +509,21 @@ export class EditSaves {
     for (const member of flight.head) this.headChanged.add(member);
     for (const [handle, boxes] of flight.former) this.former.set(handle, [...boxes, ...(this.former.get(handle) ?? [])]);
     for (const [cell, boxes] of flight.looks) this.looks.set(cell, [...boxes, ...(this.looks.get(cell) ?? [])]);
+  }
+
+  /** Whether another tab may know a record: the server has it, or gets it with the save on its way. */
+  mayBeKnown(handle: string): boolean {
+    return this.onServer.has(handle) || (this.flight?.added.includes(handle) ?? false);
+  }
+
+  /**
+   * Whether another tab's operations and what waits here can't be put together, as one puts something on what the other takes away: one tab draws on
+   * a layer, and the other deletes it. The drawing would name a record that is not there.
+   */
+  breaks(operations: readonly Operation[]): boolean {
+    const waiting = new Map([...(this.flight?.operations ?? []), ...this.pending]);
+    const theirs = operations.filter((operation) => operation.op !== 'header' && !waiting.has(operation.handle));
+    return putsOn(waiting.values(), removedBy(theirs)) || putsOn(theirs, removedBy(waiting.values()));
   }
 
   /**

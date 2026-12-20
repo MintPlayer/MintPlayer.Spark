@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSharedList, mergedList, overtake, rebasedLists, type Operation, type RecordObject } from './index';
+import { isSharedList, keepingEntries, mergedList, overtake, rebasedLists, type Operation, type RecordObject } from './index';
 
 // Two tabs at work on one drawing add to the same tables and dictionaries, and each writes the whole list
 // (docs/mercator_multi_board_PRD.md §8.2 item 4).
@@ -83,6 +83,37 @@ describe('the undo of a command on a list that another tab added to since', () =
     const made = dictionary(['A', '40']);
     expect(rebasedLists([remove('50')], [put('50', made)], () => made)).toEqual([remove('50')]);
     expect(rebasedLists([remove('50')], [put('50', made)], () => dictionary(['A', '40'], ['B', '41']))).toEqual([put('50', dictionary(['B', '41']))]);
+  });
+});
+
+describe('the undo of what made a table\'s entry, which another tab may use by now', () => {
+  const made = (name: string): RecordObject => ({ $t: 'BlockRecord', name, owner: { $h: LAYERS }, begin: { $h: '31' } });
+  const owned = (type: string, owner: string): RecordObject => ({ $t: type, owner: { $h: owner } });
+  /** The command made a block with a shape in it, and put it on a board. */
+  const command = (name: string): Operation[] => [
+    put(LAYERS, table(['10', '0'], ['11', 'Walls'], ['30', name])),
+    put('30', made(name)),
+    put('31', owned('Block', '30')),
+    put('32', owned('Insert', '30')),
+    put('33', owned('AttributeEntity', '32')),
+    put('40', { ...owned('Insert', '1F'), block: { $h: '30' } }),
+  ];
+  const undo = [remove('40'), remove('33'), remove('32'), remove('31'), remove('30'), put(LAYERS, before)];
+
+  it('leaves the entry, with what is in it and in that, and takes away the rest', () => {
+    expect(keepingEntries(undo, command('Pad'), () => true)).toEqual([remove('40'), put(LAYERS, table(['10', '0'], ['11', 'Walls'], ['30', 'Pad']))]);
+  });
+
+  it('takes everything away when nobody knows the entry, or when Mercator numbers it itself', () => {
+    expect(keepingEntries(undo, command('Pad'), (handle) => handle !== '30')).toBe(undo);
+    expect(keepingEntries(undo, command('*D3'), () => true)).toBe(undo);
+  });
+
+  it('keeps that Mercator made its name', () => {
+    const names = (...all: string[]): object => ({ madeNames: { $m: all.map((name) => [name, true]) as never } });
+    const [list, ...rest] = command('Pad');
+    const [, kept] = keepingEntries(undo, [put(LAYERS, { ...(list as { record: RecordObject }).record, ...names('PAD', 'WALLS') }), ...rest], () => true);
+    expect((kept as { record: RecordObject }).record['madeNames']).toEqual({ $m: [['PAD', true]] });
   });
 });
 

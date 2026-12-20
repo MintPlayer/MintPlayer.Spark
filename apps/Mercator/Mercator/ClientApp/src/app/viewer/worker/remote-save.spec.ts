@@ -1,8 +1,8 @@
 import { headerWith, headWithSeed, PcbDesign, PcbNet, recordValueOf, type Insert, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
-import type { SaveBatch } from '@mintplayer/mercator-render';
+import type { RemoteSave, SaveBatch } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { MODEL_SPACE, surveyHost, type SurveyHost } from '../points/survey-host.testing';
-import { remoteOperations } from './remote-save';
+import { remoteOperations, takeRemote } from './remote-save';
 
 // Two tabs of one drawing, one after the other at the editing (docs/mercator_multi_board_PRD.md F27, S12): the second takes over what the
 // first one saved, and its own save doesn't take it away again.
@@ -94,6 +94,14 @@ describe('a tab that takes over the editing', () => {
     receive(tab, batch);
     expect((tab.view.builder.entity(hex(insert)) as Insert).attributes.map(({ value }) => value)).toEqual(['R1']);
     expect(tab.view.builder.entity(old.handle!)).toBeNull();
+  });
+
+  it('says so when the save takes away what a change that waits here is on, and takes nothing of it', () => {
+    const tab = surveyHost();
+    edit(tab, [track(tab)]);
+    const gone = (handle: string): RemoteSave => ({ version: 2, ops: [{ op: 'delete', handle, cell: null }], cells: [], entityCount: null });
+    expect(takeRemote(tab.view, gone(MODEL_SPACE))).toEqual({ operations: [], collides: true });
+    expect(takeRemote(tab.view, gone('9000'))).toMatchObject({ operations: [{ op: 'remove', handle: '9000' }], collides: false });
   });
 
   it('takes nothing from a save without a head', () => {

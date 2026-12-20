@@ -10,6 +10,24 @@ type Pairs = readonly (readonly [string, RecordValue])[];
 /** Whether a record is a table or a dictionary. */
 export const isSharedList = (record: RecordObject): boolean => record.$t === 'Table' || record.$t === 'CadDictionary' || record.$t === 'CadDictionaryWithDefault';
 
+/** Whether a record refers to one of these: its owner, its block, its layer, or anything else. */
+export function refersTo(value: RecordValue | undefined, handles: ReadonlySet<string>): boolean {
+  if (value === null || value === undefined || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some((item) => refersTo(item, handles));
+  const key = referenceKey(value);
+  return key === undefined ? Object.values(value).some((member) => refersTo(member, handles)) : handles.has(key);
+}
+
+/** Whether operations put something that refers to one of these. A list does not count: two tabs' lists are joined. */
+export function putsOn(operations: Iterable<Operation>, handles: ReadonlySet<string>): boolean {
+  if (handles.size === 0) return false;
+  for (const operation of operations) if (operation.op === 'put' && !isSharedList(operation.record) && refersTo(operation.record, handles)) return true;
+  return false;
+}
+
+/** The records that operations take away. */
+export const removedBy = (operations: Iterable<Operation>): Set<string> => new Set([...operations].flatMap((operation) => (operation.op === 'remove' ? [operation.handle] : [])));
+
 const same = (a: RecordValue | undefined, b: RecordValue | undefined): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 const pairsOf = (record: RecordObject | undefined, member: string): Pairs => {
@@ -109,6 +127,42 @@ export function rebasedLists(operations: readonly Operation[], opposite: readonl
 }
 
 const entryCount = (list: RecordObject): number => pairsOf(list, 'byName').length;
+
+/**
+ * An undo or a redo that takes an entry out of a table (a layer, a style, a block with its shapes) leaves that one when it `mayBeUsed`: another tab
+ * may have put something on it by now. `opposite` are the operations it takes back. A block that Mercator numbers itself goes: it is of one thing.
+ */
+export function keepingEntries(operations: readonly Operation[], opposite: readonly Operation[], mayBeUsed: (handle: string) => boolean): readonly Operation[] {
+  const had = new Map<string, RecordObject>();
+  for (const operation of opposite) if (operation.op === 'put') had.set(operation.handle, operation.record);
+  const goes = removedBy(operations);
+  const ownerOf = (handle: string): string | undefined => referenceKey(had.get(handle)?.['owner']);
+  const tableOf = (handle: string): string | null => {
+    const owner = ownerOf(handle);
+    return owner !== undefined && !goes.has(owner) && had.get(owner)?.$t === 'Table' ? owner : null;
+  };
+  const entries = [...goes].filter((handle) => tableOf(handle) !== null && !String(had.get(handle)!['name'] ?? '').startsWith('*') && mayBeUsed(handle));
+  if (entries.length === 0) return operations;
+  // With what is in them, and in that.
+  const kept = new Set(entries);
+  for (let size = 0; size < kept.size; ) {
+    size = kept.size;
+    for (const handle of goes) if (kept.has(ownerOf(handle) ?? '')) kept.add(handle);
+  }
+  return operations.flatMap((operation): Operation[] => {
+    if (operation.op === 'remove') return kept.has(operation.handle) ? [] : [operation];
+    if (operation.op !== 'put') return [operation];
+    const own = entries.filter((handle) => tableOf(handle) === operation.handle);
+    if (own.length === 0) return [operation];
+    const [before, after] = [had.get(operation.handle)!, entriesOf(operation.record)];
+    const { names } = entriesOf(before);
+    const back = own.filter((handle) => !after.handles.includes(handle));
+    const record = withEntries(operation.record, { handles: [...after.handles, ...back], names: new Map([...after.names, ...back.map((handle) => [handle, names.get(handle)!] as const)]) });
+    const backNames = new Set(back.map((handle) => names.get(handle)));
+    setPairs(record, 'madeNames', [...new Map([...pairsOf(before, 'madeNames').filter(([name]) => backNames.has(name)), ...pairsOf(operation.record, 'madeNames')])]);
+    return [{ ...operation, record }];
+  });
+}
 
 /** What another tab's save does here, and what of this tab still waits to be saved after it. */
 export interface Overtaken {

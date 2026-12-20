@@ -467,6 +467,24 @@ describe('a tab beside others', () => {
     expect(history.next).toBeNull();
   });
 
+  it('forgets what puts something on what another tab took away', () => {
+    const history = new EditHistory();
+    const footprint: Operation = { op: 'put', handle: 'A0', record: { $t: 'Insert', owner: { $h: '50' } } };
+    const list: Operation = { op: 'put', handle: '3', record: { $t: 'Table', items: [{ $h: '50' }] } };
+    history.record({ name: 'Colour', operations: [list], inverses: [list] });
+    history.record({ name: 'Erase', operations: [{ op: 'remove', handle: 'A0' }], inverses: [footprint] });
+    // A list names what is gone too, and is joined with the other tab's.
+    expect(history.forgetOver([{ op: 'remove', handle: 'B0' }, list])).toBe(false);
+    expect(history.depth).toBe(2);
+    expect(history.forgetOver([{ op: 'remove', handle: '50' }])).toBe(true);
+    expect(history.depth).toBe(0);
+
+    history.record({ name: 'Place', operations: [footprint], inverses: [{ op: 'remove', handle: 'A0' }] });
+    history.undo();
+    expect(history.forgetOver([{ op: 'remove', handle: '50' }])).toBe(true);
+    expect(history.next).toBeNull();
+  });
+
   it('takes a step back out of the history that stopped halfway, and no redo brings it back', () => {
     const history = new EditHistory();
     history.record({ name: 'One', operations: [{ op: 'remove', handle: 'A0' }], inverses: [] });

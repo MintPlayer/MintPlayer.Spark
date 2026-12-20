@@ -11,7 +11,7 @@ import { Polyline3D, PolylineFlags, Vertex3D } from './generated/entities/polyli
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
-import { isSharedList } from './shared-lists';
+import { isSharedList, putsOn, removedBy } from './shared-lists';
 import type { SurveyPointDraft } from './survey-points';
 import { PcbLayerRole, PcbShape } from './generated/pcb/pcb';
 import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol } from './generated/pcb/pcbentities';
@@ -142,6 +142,7 @@ export class EditHistory {
     if (this.done.length + this.undone.length === 0) return false;
     const handles = new Set<string>();
     const members = new Set<string>();
+    const removed = removedBy(operations);
     for (const operation of operations) {
       if (operation.op === 'header') for (const member of [...Object.keys(operation.set), ...operation.unset]) members.add(member);
       else if (operation.op !== 'put' || !isSharedList(operation.record)) handles.add(operation.handle);
@@ -150,11 +151,13 @@ export class EditHistory {
       operation.op === 'header'
         ? Object.keys(operation.set).some((member) => members.has(member)) || operation.unset.some((member) => members.has(member))
         : handles.has(operation.handle);
+    // One that puts something on what is gone now (an erased footprint back on a board that was deleted since) can't be done either.
+    const goes = (command: Command): boolean => command.operations.some(touches) || putsOn(command.operations, removed) || putsOn(command.inverses, removed);
     // Both lists end with the command whose turn is next.
     let forgot = false;
     for (const commands of [this.done, this.undone]) {
       let gone = commands.length;
-      while (gone > 0 && !commands[gone - 1].operations.some(touches)) gone--;
+      while (gone > 0 && !goes(commands[gone - 1])) gone--;
       commands.splice(0, gone);
       forgot ||= gone > 0;
     }

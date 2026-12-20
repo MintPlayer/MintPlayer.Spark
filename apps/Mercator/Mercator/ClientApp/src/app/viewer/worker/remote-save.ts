@@ -26,12 +26,13 @@ export function nextSave(view: Opened): { readonly batch: SaveBatch | null; read
 
 /**
  * Takes another tab's save into what this tab keeps: its handle seed, its waiting changes and its undo steps. `operations` are what the open
- * drawing gets. `collides`: it changed a part that has changes of this tab waiting too, which only happens when this tab lost the part without
- * knowing it (a computer that slept). The two can't be joined.
+ * drawing gets. `collides`: the two can't be joined. It changed a part that has changes of this tab waiting too, which only happens when this tab
+ * lost the part without knowing it (a computer that slept); or one of the two took away what the other put something on.
  */
 export function takeRemote(view: Opened, save: RemoteSave): { readonly operations: readonly Operation[]; readonly collides: boolean } {
   const { operations, header, seed } = remoteOperations(view.contentHead, save);
   if (seed !== null) view.seed.raise(seed);
+  if (view.saves.breaks(operations)) return { operations: [], collides: true };
   const collides = view.saves.unsaved && view.parts.waits(partsOfSave(view, save.ops));
   const given: readonly Operation[] = header === null ? operations : [...operations, header];
   const overtaken = view.saves.overtaken(given);

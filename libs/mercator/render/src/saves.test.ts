@@ -254,6 +254,35 @@ describe('another tab\'s save while changes wait here', () => {
     expect(s.overtaken([list('A', 'B')]).operations).toEqual([list('A', 'B')]);
   });
 
+  it('knows what another tab may know: what is on the server, and what goes there now', () => {
+    const s = open();
+    s.placed('B', inHead);
+    s.note([layer('B'), list('A', 'B')], 100);
+    expect([s.mayBeKnown('3'), s.mayBeKnown('B')]).toEqual([true, false]);
+    s.take(head);
+    expect(s.mayBeKnown('B')).toBe(true);
+    s.failed();
+    expect(s.mayBeKnown('B')).toBe(false);
+  });
+
+  it('can\'t be joined when one puts something on what the other takes away', () => {
+    const line = (handle: string, on: string): Operation => ({ op: 'put', handle, record: { $t: 'Line', $k: 1, layer: { $h: on } } });
+    const draws = open();
+    draws.placed('70', { cell: '1F:40:0:0', entity: true, primitives: 1, box: null });
+    draws.note([line('70', 'A')], 100);
+    expect(draws.breaks([remove('A'), list()])).toBe(true);
+    expect(draws.breaks([remove('C'), list('A')])).toBe(false);
+
+    const deletes = open();
+    deletes.loaded('A', inHead);
+    deletes.note([remove('A'), list()], 100);
+    expect(deletes.breaks([line('71', 'A')])).toBe(true);
+    expect(deletes.breaks([line('71', 'C'), list('A', 'C')])).toBe(false);
+    // Also when that is on its way.
+    deletes.take(head);
+    expect(deletes.breaks([line('71', 'A')])).toBe(true);
+  });
+
   it('keeps the header\'s members that this tab changed', () => {
     const s = open();
     s.note([{ op: 'header', set: { lineTypeScale: 2 }, unset: [] }], 100);

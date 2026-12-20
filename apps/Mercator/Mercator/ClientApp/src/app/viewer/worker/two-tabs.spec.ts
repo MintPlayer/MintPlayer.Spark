@@ -138,6 +138,38 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
     expect(two.design.design.boards.map(({ name }) => name)).toEqual(['', 'Power']);
   });
 
+  it('forget a step on a board that the other one deleted since', async () => {
+    await two.run((design) => design.eraseFootprints('R3'));
+    await same();
+    expect(two.design.host.view.history.canUndo).toBe(true);
+    const { id } = one.design.board('Power');
+    await one.run((design) => design.boards({ do: 'delete', board: id }));
+    await same();
+    // It would put the footprint on a board that is not there.
+    expect(two.design.host.view.history.canUndo).toBe(false);
+    await two.undo();
+    await same();
+  });
+
+  it('keep the footprint of a connector that one takes back, as the other may have placed it by now', async () => {
+    const footprints = ({ design }: DesignTab): string[] =>
+      design.host.view.builder.entities([]).document.blockRecords.entries().map(({ name }) => name).filter((name) => !name.startsWith('*'));
+    const before = footprints(two);
+    const boards = one.design.design.boards.map(({ id }) => id) as [number, number];
+    await one.run((design) => design.connection({ do: 'new', kind: PcbConnectionKind.Stacked, nets: 2, boards }));
+    await same();
+    const after = footprints(two);
+    expect(after.length).toBeGreaterThan(before.length);
+    await one.undo();
+    await same();
+    expect([footprints(one), footprints(two)]).toEqual([after, after]);
+    expect(Object.values(await two.design.partsOn()).flat()).not.toContain('J3');
+    await one.redo();
+    await same();
+    expect(footprints(two)).toEqual(after);
+    expect(Object.values(await two.design.partsOn()).flat()).toContain('J3');
+  });
+
   it('do what they were asked one after the other when each needs what the other has', async () => {
     const connection = { do: 'new', kind: PcbConnectionKind.Stacked, nets: 2 } as const;
     const boards = one.design.design.boards.map(({ id }) => id) as [number, number];
@@ -148,7 +180,7 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
   });
 
   /** One of the things a user does to a design, whatever the design is by now. */
-  const anything = (tab: DesignTab, random: () => number): Promise<boolean> => {
+  const anything = (tab: DesignTab, random: () => number, boardsCome: boolean): Promise<boolean> => {
     const pick = <T>(all: readonly T[]): T => all[Math.floor(random() * all.length)];
     const { boards } = tab.design.design;
     const placed = async (design: OpenDesign): Promise<string[]> => Object.values(await design.partsOn()).flat();
@@ -167,7 +199,11 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
         }),
       () => tab.run((design) => design.placeAll()),
       () => tab.run((design) => design.boards({ do: 'color', board: pick(boards).id, color: pick(['#ff0000', '#00ff00', '#0000ff']) })),
-      () => tab.run((design) => design.connection({ do: 'new', boards: boards.map(({ id }) => id) as [number, number], kind: PcbConnectionKind.Stacked, nets: 2 })),
+      () =>
+        tab.run(async (design) => {
+          const [first, second] = design.design.boards;
+          if (second !== undefined) await design.connection({ do: 'new', boards: [first.id, second.id], kind: PcbConnectionKind.Stacked, nets: 2 });
+        }),
       () =>
         tab.run(async (design) => {
           const { connections } = design.design.implementations[0];
@@ -176,14 +212,28 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
       () => tab.undo(),
       () => tab.redo(),
     ];
+    if (boardsCome) {
+      const comes = (): Promise<boolean> => tab.run((design) => design.boards({ do: 'new', board: { name: `B${Math.floor(random() * 1e6)}`, copperLayers: 2 } }));
+      const goes = (): Promise<boolean> =>
+        tab.run(async (design) => {
+          const all = design.design.boards.slice(1);
+          if (all.length > 1) await design.boards({ do: 'delete', board: pick(all).id });
+        });
+      changes.push(comes, goes, goes);
+    }
     return pick(changes)();
   };
 
-  it.each([11, 12])('end up with one and the same design after forty changes each, whatever they are (%i)', { timeout: 60_000 }, async (seed) => {
+  it.each([
+    [11, false],
+    [12, false],
+    [13, true],
+    [14, true],
+  ])('end up with one and the same design after forty changes each, whatever they are (%i, boards that come and go: %s)', { timeout: 60_000 }, async (seed, boardsCome) => {
     const random = seededRandom(seed);
     const uncounted = server.entityCount! - server.entities;
     const work = async (tab: DesignTab): Promise<void> => {
-      for (let i = 0; i < 40; i++) await anything(tab, random);
+      for (let i = 0; i < 40; i++) await anything(tab, random, boardsCome);
     };
     await Promise.all([work(one), work(two)]);
     await same();
