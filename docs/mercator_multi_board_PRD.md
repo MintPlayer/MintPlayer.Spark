@@ -663,6 +663,7 @@ tab holds *borrows* it for a moment.
    anyone else holds any part.
 2. **The lease** is per drawing and part, in memory as before. One call takes and renews: the tab names the parts it wants, and the answer says which it holds, which another tab holds, the
    content's version, and its range of handles. A tab wants every part that is free, so alone it has all of them and nothing changes for it.
+   A board that is deleted keeps its lease until that is saved: the other tabs know the board until they get that save, and would take its part.
 3. **A save names the parts it changed,** which the worker works out from the operations. The server refuses it when another tab holds one.
 4. **What has no holder is the rest of the head:** the tables (layers, styles, blocks), the dictionaries, and the header's other members. Two tabs may both add a layer. When another tab's save
    arrives, a table's list is merged with this tab's waiting changes: theirs, with what this tab added and without what it removed. A header member that waits here stays this tab's.
@@ -715,6 +716,9 @@ after eight seconds one of them hears "busy" and the rest goes on.
 
 ## 11. Log
 
+- **2026-12-20, the lease of a deleted board.** A tab let go of it at once, the other tab took it, and the save that deletes the board was refused for good, because it names that part. A spec
+  showed it; no probe had ever deleted a board. The part now goes after the save (`PartLeases.deleted`). Found beside it: a part of a deleted board stayed in the lists of what is lent and what
+  another tab has, so a tab could wait for a loan that never came back, or ask the server every second. The probe now deletes a board from either tab: six runs, the same drawing everywhere.
 - **2026-12-20, M3 tried in the running app, with two real tabs** (1440 × 900 and 390 px; English, Dutch and French). It passed: a board handed over with and without a question; both tabs drawing and saving at
   once; each renaming the other's board at the same moment; everything erased on the schematic and taken back, after which the other tab's board had its footprints and tracks where they were; a tab without a
   connection, which says "Not saved, trying again" and has both tabs' work once it is back; an ordinary drawing, which still goes from tab to tab as a whole. A tab in the background is slow at all of this (seconds

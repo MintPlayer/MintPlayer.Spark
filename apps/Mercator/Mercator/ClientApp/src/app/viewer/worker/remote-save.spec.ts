@@ -68,11 +68,13 @@ describe('a tab that takes over the editing', () => {
     expect(netsIn(headOf(batch))).toEqual(['GND', 'SDA']);
     // And its handle is not one the first tab gave out.
     expect(batch.ops.filter((op) => op.op === 'upsert').map((op) => op.handle)).toEqual([mine.handle]);
-    expect(first.view.builder.entity(mine.handle!)).toBeNull();
+    expect(first.view.builder.record(mine.handle!)).toBeUndefined();
   });
 
   it('loads what a save puts together, also when something that goes is between an insert and its attribute', () => {
     const tab = surveyHost();
+    // The document is open, so what comes is loaded into it.
+    tab.view.builder.entities([]);
     const [insert, attribute] = [0x9000, 0x9001];
     const point: RecordObject = { $t: 'XYZ', x: 1, y: 2, z: 0 };
     const block = [...tab.view.builder.currentRecords().head.records].find(([, record]) => record.$t === 'BlockRecord')![0];

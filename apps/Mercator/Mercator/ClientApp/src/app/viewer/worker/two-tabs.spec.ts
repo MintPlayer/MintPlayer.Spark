@@ -9,7 +9,8 @@ import { allSettled, DesignTab, DrawingServer, socketTo } from './two-tabs-test-
 // Two tabs at work on one design at the same time (docs/mercator_multi_board_PRD.md D40, §8.2, S11): one at the schematic, the other at a board.
 // Whatever each of them does, both end up with the drawing the server has, and every board is in step with the schematic.
 
-describe('two tabs at work on one design', () => {
+// An edit is saved a second after it, and most of these wait for several saves, one after the other.
+describe('two tabs at work on one design', { timeout: 30_000 }, () => {
   let server: DrawingServer;
   let one: DesignTab;
   let two: DesignTab;
@@ -121,6 +122,20 @@ describe('two tabs at work on one design', () => {
       await same();
       expect([await height(one), await height(two)]).toEqual([before, before]);
     }
+  });
+
+  it('go on without a board that one of them deletes', async () => {
+    const { id } = one.design.board('Power');
+    expect(await one.run((design) => design.boards({ do: 'delete', board: id }))).toBe(true);
+    await same();
+    expect(two.design.design.boards).toHaveLength(1);
+    two.look('');
+    // Each still lends the other what it has.
+    expect(await two.run((design) => design.relabel('SIG', 'DATA'))).toBe(true);
+    await same();
+    await one.undo();
+    await same();
+    expect(two.design.design.boards.map(({ name }) => name)).toEqual(['', 'Power']);
   });
 
   it('do what they were asked one after the other when each needs what the other has', async () => {

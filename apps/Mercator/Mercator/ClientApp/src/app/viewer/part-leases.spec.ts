@@ -115,8 +115,8 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([first.leases.leads(), second.leases.leads()]).toEqual([true, false]);
     expect([...second.leases.elsewhere()].sort()).toEqual([...PARTS].sort());
 
-    // It goes on renewing, for as long as it is open.
-    await passes(5 * LEASE_MS);
+    // It goes on renewing, for as long as it is open. (No renewal is on its way when it closes.)
+    await passes(5 * LEASE_MS + 1_000);
     expect([first.held, second.held]).toEqual([PARTS, []]);
 
     first.leases.stop();
@@ -284,20 +284,21 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([first.held, second.held]).toEqual([[SCHEMATIC, MAIN], [POWER]]);
   });
 
-  it('go back to who goes first when the other has borrowed them already', async () => {
+  it('are waited for while another tab\'s command has them, also when that one gives up', async () => {
     await open();
     void second.leases.ask();
     await passes(100);
     // The second one has the schematic, and waits for a part that nobody gives it.
+    server.leases.set('b9', { origin: 'third', until: Date.now() + 10 * LEASE_MS });
     const slow = second.leases.borrow([SCHEMATIC, MAIN, 'b9']);
     await passes(100);
     expect(second.held).toEqual(PARTS);
-    const quick = first.leases.borrow([POWER, SCHEMATIC]);
-    await passes(200);
-    expect((await quick).held).toEqual([POWER, SCHEMATIC]);
-    first.leases.commandDone();
-    await passes(10_000);
+    await passes(1_000);
+    const next = first.leases.borrow([POWER, SCHEMATIC]);
+    await passes(8_000);
     expect((await slow).held).toEqual([]);
+    expect((await next).held).toEqual([POWER, SCHEMATIC]);
+    first.leases.commandDone();
     await passes(1_000);
     expect([first.held, second.held]).toEqual([[SCHEMATIC, MAIN], [POWER]]);
   });
@@ -312,13 +313,48 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([first.leases.holds(THIRD), second.leases.holds(THIRD)]).toEqual([true, false]);
     expect(second.leases.elsewhere().has(THIRD)).toBe(true);
 
+    // It is nobody else's until that is saved: the save names it.
+    first.saving = 400;
     first.leases.change(PARTS);
     expect([first.leases.holds(THIRD), first.told.at(-1)]).toEqual([false, { held: [], lost: [THIRD] }]);
-    await passes(100);
+    await passes(300);
+    expect(server.leases.get(THIRD)?.origin).toBe('first');
+    second.leases.change(PARTS);
+    await passes(200);
     expect(server.leases.has(THIRD)).toBe(false);
+    expect(second.leases.elsewhere().has(THIRD)).toBe(false);
+  });
+
+  it('stay the tab\'s that deleted a board while that can\'t be saved, and when an undo brings the board back', async () => {
+    await open();
+    const without = PARTS.filter((part) => part !== MAIN);
+    first.saves = false;
+    first.leases.change(without);
+    await passes(LEASE_MS + 30_000);
+    expect(server.leases.get(MAIN)?.origin).toBe('first');
+    first.leases.change(PARTS);
+    first.saves = true;
+    await passes(10_000);
+    expect([first.held, server.leases.get(MAIN)?.origin]).toEqual([PARTS, 'first']);
+  });
+
+  it('are lent no more when the board is gone that was lent', async () => {
+    await open();
+    expect((await Promise.all([second.leases.borrow([MAIN]), passes(100)]))[0].held).toEqual([MAIN]);
+    const without = PARTS.filter((part) => part !== MAIN);
+    second.leases.change(without);
+    first.leases.change(without);
+    second.leases.commandDone();
+    await passes(1_000);
+    expect(server.leases.has(MAIN)).toBe(false);
+    // The first one's next command waits for nothing.
+    void second.leases.ask();
+    await passes(100);
+    expect((await Promise.all([first.leases.borrow([POWER]), passes(100)]))[0].held).toEqual([POWER]);
   });
 
   it('are kept while the server is away, and asked for again', async () => {
+    second.leases.stop();
     first.leases.start(PARTS, SCHEMATIC);
     await passes(50);
     server.down = true;

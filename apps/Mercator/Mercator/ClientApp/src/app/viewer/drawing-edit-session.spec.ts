@@ -150,7 +150,7 @@ describe('DrawingEditSession.whenSaved', () => {
     const left = session.whenSaved();
     await vi.waitFor(() => expect(asked).toBe(1));
     answer();
-    expect(session.save()).toBe('unsaved');
+    await vi.waitFor(() => expect(session.save()).toBe('unsaved'));
     await vi.waitFor(() => expect(asked).toBe(1), 2_000);
     answer();
     await vi.waitFor(() => expect(asked).toBe(1));

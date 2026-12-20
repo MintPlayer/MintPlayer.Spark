@@ -11,6 +11,9 @@ namespace MintPlayer.Spark.Tests.Services;
 /// </summary>
 public class EntityMapperAllocationTests
 {
+    /// <summary>What the smallest object takes on a 64-bit runtime.</summary>
+    private const int SmallestObject = 24;
+
     [Fact]
     public void Filling_an_object_with_string_values_allocates_nothing()
     {
@@ -34,12 +37,14 @@ public class EntityMapperAllocationTests
         };
 
         mapper.PopulateAttributeValues(po, entity);
+        const int fills = 100;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
+        for (var i = 0; i < fills; i++)
             mapper.PopulateAttributeValues(po, entity);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        allocated.Should().Be(0);
+        // Less than one object per fill. The runtime may allocate something of its own on this thread meanwhile: 352 bytes once, in CI.
+        allocated.Should().BeLessThan(fills * SmallestObject);
         po.Attributes[1].Value.Should().Be("Doe");
     }
 

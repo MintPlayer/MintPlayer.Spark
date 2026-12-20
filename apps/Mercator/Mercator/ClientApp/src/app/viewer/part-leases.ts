@@ -161,8 +161,9 @@ export class PartLeases {
   /** The drawing's parts are these from now on: a board came or went. */
   change(parts: readonly string[]): void {
     const [before, now] = [new Set(this.parts), new Set(parts)];
-    const [added, gone] = [parts.filter((part) => !before.has(part)), [...this.held()].filter((part) => !now.has(part))];
-    if (added.length + gone.length === 0 && before.size === now.size) return;
+    const stays = (part: string): boolean => now.has(part);
+    const [added, gone] = [parts.filter((part) => !before.has(part)), [...new Set([...before, ...this.held()])].filter((part) => !stays(part))];
+    if (added.length + gone.length === 0) return;
     this.parts = parts;
     if (added.length > 0) {
       // A new board is made by the tab that has the schematic, for the moment or longer: its worker has the board already.
@@ -172,13 +173,28 @@ export class PartLeases {
       } else this.schedule(NEW_PART_MS);
     }
     if (gone.length > 0) {
-      this.set(
-        [...this.held()].filter((part) => now.has(part)),
-        this.elsewhere(),
-      );
-      this.host.tell({ held: [], lost: gone });
-      void this.call('lease/release', { parts: gone });
+      const own = gone.filter((part) => this.held().has(part));
+      // Nobody lends one that is gone, or has it.
+      this.lent.set(new Map([...this.lent()].filter(([part]) => stays(part))));
+      this.set([...this.held()].filter(stays), new Set([...this.elsewhere()].filter(stays)));
+      if (own.length > 0) {
+        this.host.tell({ held: [], lost: own });
+        void this.deleted(own);
+      }
     }
+  }
+
+  /**
+   * Boards that were deleted here go once that is saved. To another tab they are there until it gets that save, and it takes what comes free: the
+   * save, which names them, would be refused.
+   */
+  private async deleted(parts: readonly string[]): Promise<void> {
+    for (const part of parts) this.leaving.add(part);
+    while (!(await this.host.saveAll()) && !this.stopped) await this.nextChange(RETRY_MS);
+    for (const part of parts) this.leaving.delete(part);
+    // An undo may have brought one back.
+    const gone = parts.filter((part) => !this.parts.includes(part));
+    if (gone.length > 0) await this.call('lease/release', { parts: gone });
   }
 
   /** "Edit here": the part in view, when it is free, or else asked of the tab that holds it. */
@@ -205,7 +221,7 @@ export class PartLeases {
   take(parts: readonly string[] = this.parts): Promise<unknown> {
     const now = Date.now();
     for (const [part, until] of this.given) if (until <= now) this.given.delete(part);
-    const wanted = [...new Set([...parts, ...this.held()])].filter((part) => !this.given.has(part));
+    const wanted = [...new Set([...parts, ...this.held(), ...this.leaving])].filter((part) => !this.given.has(part));
     if (wanted.length === 0) {
       this.schedule();
       return Promise.resolve();
