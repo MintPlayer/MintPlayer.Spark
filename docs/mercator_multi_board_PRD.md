@@ -871,6 +871,15 @@ on the owner's phone is theirs to see.
 
 - **2026-12-20, M6.** Written on top of M5. One division counted a symbol of the user's as worth nothing, so it cut beside it just as gladly; hence the double price of §8.5 item 3. The first division of four equal parts
   put R3 and R4 on the first board: nobody expects that, so boards that are alike are numbered by their parts.
+- **2026-12-20, M6 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: the form on nine designs, each answered within 0.3 s, also one of 80 parts; a design without parts, which
+  says so; what matters most, a part put on the other board, several parts at once, a size that is too small, a board that takes only what is put on it, a third board and its removal; a signal kept on one board and let
+  go; a proposal of two and of three boards accepted (80 parts in half a second, every part placed, the outlines closed, one connector per board at one place, a stacking header in the middle one); one undo that takes
+  all of it back, also right after accepting, and redo; all of it after a reload. Found and fixed:
+  - A signal that the user keeps on one board still crossed when a board connection symbol already stood in it (§8.5 item 2).
+  - After accepting, the new boards stood tiny in a corner: the view was fitted before anything stood on them.
+  - After a reload on a sheet, the page went back to the first implementation; after an undo of the proposal too. It now remembers the board it was about, and goes back to the one before when that one is gone (D42).
+  - The message about the new connection named the implementation as "()", because the page hears of an implementation later than of its connectors. The message carries the name now.
+  - "Accept" was disabled without a reason when a name was missing or used twice. The form says so.
 - **2026-12-20, the switch "Enclosure" tried in the running app** (D23, §8.4 item 11; 1440 × 900 and 390 px; English, Dutch and French). It passed: the case round a board, there 1.7 s after the first press, with the
   layers' switches beside it, and the board alone again after; each board of a stack of five in the same case, where it lies in it; the same switch with everything round the board and in the enclosure's own
   window; the project's button. Found by the owner's question: the window had a switch with this name already, but only for the flat lines of an enclosure, from before it had a case.
