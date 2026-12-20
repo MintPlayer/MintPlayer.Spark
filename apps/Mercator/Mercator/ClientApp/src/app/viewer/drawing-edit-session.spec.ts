@@ -233,6 +233,22 @@ describe('DrawingEditSession', () => {
     expect(session.restored()).toBe(0);
   });
 
+  it('says what the drawing holds with its saves, and by itself when the server has it otherwise (multi-board PRD D27)', async () => {
+    const stated = { links: null, design: { boards: [], connections: [] } };
+    edit();
+    waiting = 0;
+    await session.send(batch, true, stated, { parts: [WHOLE], gone: [] }, handles);
+    expect(patch.mock.calls[0][1]).toMatchObject({ version: 1, design: stated.design });
+    expect(patch.mock.calls[0][1]).not.toHaveProperty('links');
+
+    // A statement the server doesn't take is no failed save: the next save says it.
+    patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409 })));
+    const before = session.save();
+    session.state(2, stated);
+    expect(patch).toHaveBeenLastCalledWith('/api/mercator/drawings/key/content', { version: 2, design: stated.design, origin: session.origin });
+    expect(session.save()).toBe(before);
+  });
+
   it('says when it hears nothing, and follows the drawing again', () => {
     vi.useFakeTimers();
     try {

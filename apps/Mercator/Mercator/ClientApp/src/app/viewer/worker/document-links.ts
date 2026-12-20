@@ -1,6 +1,7 @@
 import type { CadDocument, DocumentLink } from '@mintplayer/mercator-cad';
 import { BOARD_REFERENCE_PRESET, isPcbDesign } from '@mintplayer/mercator-snap';
 import type { LinkConflict, LinkFacts, StatedLink } from '../annotate/annotation.protocol';
+import { NEVER_COPIED } from '../links/never-copied';
 
 // The links a drawing holds (docs/mercator_pcb_PRD.md §5.8, D22), read from the document as it is: the board's edge copied from a
 // drawing (a board's `links`, J6) and the references it shows (blocks with a `link`, J5). The Links window lists them, and each
@@ -60,24 +61,35 @@ function referenceFacts(document: CadDocument): LinkFacts[] {
     });
 }
 
+/**
+ * The design whose boards a drawing was made for and does not show yet (multi-board PRD D29): a project's enclosure is made with its link stated, as a copy
+ * that was never taken. Its first save says what it really holds. Null for any other drawing.
+ */
+export function boardsWaiting(links: readonly StatedLink[]): { readonly design: string; readonly boards: readonly number[] } | null {
+  const [first, ...others] = links.filter((link) => link.kind === 'reference' && Date.parse(link.sourceModified) === NEVER_COPIED);
+  if (first === undefined) return null;
+  const boards = [first, ...others.filter(({ sourceId }) => sourceId === first.sourceId)].flatMap(({ board }) => board ?? []);
+  return { design: first.sourceId.slice(first.sourceId.lastIndexOf('/') + 1), boards };
+}
+
 /** Every link of the drawing, the boards' edges first. */
 export function linkFacts(document: CadDocument): LinkFacts[] {
   return [...outlineFacts(document), ...referenceFacts(document)];
 }
 
 /**
- * The links as a save states them (J2): what each copies from, when that was, frozen or not, and how many conflicts it has. Two
- * references of one source, or two boards with their edge from it, are one link to the server: the earliest time, frozen only when both are, their conflicts together.
+ * The links as a save states them (J2): what each copies from, when that was, frozen or not, how many conflicts it has, and the board it is about.
+ * Two references of one board, or of one drawing, are one link to the server: the earliest time, frozen only when both are, their conflicts together.
  */
 export function statedLinks(document: CadDocument): StatedLink[] {
   const stated = new Map<string, StatedLink>();
   for (const link of linkFacts(document)) {
-    const key = `${link.kind}|${link.sourceId}`;
+    const key = `${link.kind}|${link.sourceId}|${link.board ?? ''}`;
     const known = stated.get(key);
     stated.set(
       key,
       known === undefined
-        ? { sourceId: link.sourceId, kind: link.kind, sourceModified: link.modified, frozen: link.frozen, conflicts: link.conflicts.length }
+        ? { sourceId: link.sourceId, kind: link.kind, sourceModified: link.modified, frozen: link.frozen, conflicts: link.conflicts.length, ...(link.board === null ? {} : { board: link.board }) }
         : {
             ...known,
             sourceModified: Date.parse(link.modified) < Date.parse(known.sourceModified) ? link.modified : known.sourceModified,

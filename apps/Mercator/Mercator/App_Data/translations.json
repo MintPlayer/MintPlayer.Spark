@@ -5430,6 +5430,11 @@
       "fr": "Dessin",
       "nl": "Tekening"
     },
+    "drawingProjectTitle": {
+      "en": "Open the project {0}",
+      "fr": "Ouvrir le projet {0}",
+      "nl": "Open het project {0}"
+    },
     "drawingScale": {
       "en": "Drawing scale",
       "fr": "Échelle du dessin",
@@ -8760,10 +8765,20 @@
       "fr": "1 dossier",
       "nl": "1 map"
     },
+    "libLinkedTo": {
+      "en": "Linked to",
+      "fr": "Lié à",
+      "nl": "Gekoppeld aan"
+    },
     "libLoadFailed": {
       "en": "The folders could not be loaded.",
       "fr": "Les dossiers n'ont pas pu être chargés.",
       "nl": "De mappen konden niet geladen worden."
+    },
+    "libProject": {
+      "en": "Project",
+      "fr": "Projet",
+      "nl": "Project"
     },
     "libShared": {
       "en": "Shared with me",
@@ -19146,9 +19161,44 @@
       "nl": "Voeg je documenten toe aan dit project"
     },
     "projectAdded": {
-      "en": "{0} documents added.",
-      "fr": "{0} documents ajoutés.",
-      "nl": "{0} documenten toegevoegd."
+      "en": "Documents added: {0}.",
+      "fr": "Documents ajoutés : {0}.",
+      "nl": "Documenten toegevoegd: {0}."
+    },
+    "projectBoardCable": {
+      "en": "Cable to {0}: {1} of {2} wires used",
+      "fr": "Câble vers {0} : {1} fils utilisés sur {2}",
+      "nl": "Kabel naar {0}: {1} van {2} aders gebruikt"
+    },
+    "projectBoardParts": {
+      "en": "Parts: {0}",
+      "fr": "Composants : {0}",
+      "nl": "Onderdelen: {0}"
+    },
+    "projectBoardPlugged": {
+      "en": "Plugged into {0}: {1} of {2} pins used",
+      "fr": "Enfichée sur {0} : {1} broches utilisées sur {2}",
+      "nl": "Ingeplugd op {0}: {1} van {2} pinnen gebruikt"
+    },
+    "projectBoardSize": {
+      "en": "{0} × {1} mm",
+      "fr": "{0} × {1} mm",
+      "nl": "{0} × {1} mm"
+    },
+    "projectBoardUnplaced": {
+      "en": "To place: {0}",
+      "fr": "À placer : {0}",
+      "nl": "Nog te plaatsen: {0}"
+    },
+    "projectBoardWaiting": {
+      "en": "Changes waiting: {0}",
+      "fr": "Modifications en attente : {0}",
+      "nl": "Wachtende wijzigingen: {0}"
+    },
+    "projectBoards": {
+      "en": "Boards",
+      "fr": "Cartes",
+      "nl": "Printen"
     },
     "projectEdit": {
       "en": "Name and description",
@@ -19164,6 +19214,11 @@
       "en": "This project has no documents yet.",
       "fr": "Ce projet ne contient pas encore de documents.",
       "nl": "Dit project bevat nog geen documenten."
+    },
+    "projectEnclosures": {
+      "en": "Enclosures",
+      "fr": "Boîtiers",
+      "nl": "Behuizingen"
     },
     "projectGone": {
       "en": "No longer available",
@@ -19187,8 +19242,8 @@
     },
     "projectGroupPcbDesign": {
       "en": "PCB designs",
-      "fr": "Circuits imprimés",
-      "nl": "Printplaatontwerpen"
+      "fr": "Conceptions PCB",
+      "nl": "PCB-ontwerpen"
     },
     "projectGroupPcbFootprint": {
       "en": "Footprints",
@@ -19240,25 +19295,65 @@
       "fr": "Mises à jour en attente",
       "nl": "Updates wachten"
     },
-    "projectLinks": {
-      "en": "Links",
-      "fr": "Liens",
-      "nl": "Koppelingen"
-    },
-    "projectLinksNone": {
-      "en": "No document of this project links to another.",
-      "fr": "Aucun document de ce projet n'est lié à un autre.",
-      "nl": "Geen enkel document van dit project is gekoppeld aan een ander."
-    },
     "projectLoading": {
       "en": "Loading the project…",
       "fr": "Chargement du projet…",
       "nl": "Project laden…"
     },
-    "projectMade": {
-      "en": "Made and added to this project.",
-      "fr": "Créé et ajouté à ce projet.",
-      "nl": "Gemaakt en toegevoegd aan dit project."
+    "projectNew": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "projectNewBoardTitle": {
+      "en": "Add a board to a design of this project: the editor opens with the form for it",
+      "fr": "Ajouter une carte à une conception de ce projet : l'éditeur s'ouvre avec son formulaire",
+      "nl": "Voeg een print toe aan een ontwerp van dit project: de editor opent met het formulier ervoor"
+    },
+    "projectNewBoards": {
+      "en": "New project with boards…",
+      "fr": "Nouveau projet avec des cartes…",
+      "nl": "Nieuw project met printen…"
+    },
+    "projectNewBoardsCount": {
+      "en": "Number of boards",
+      "fr": "Nombre de cartes",
+      "nl": "Aantal printen"
+    },
+    "projectNewBoardsEnclosure": {
+      "en": "A drawing for the enclosure too",
+      "fr": "Aussi un dessin pour le boîtier",
+      "nl": "Ook een tekening voor de behuizing"
+    },
+    "projectNewBoardsEnclosureTitle": {
+      "en": "A drawing in millimetres that shows the boards",
+      "fr": "Un dessin en millimètres qui montre les cartes",
+      "nl": "Een tekening in millimeter die de printen toont"
+    },
+    "projectNewBoardsHeading": {
+      "en": "New project with boards",
+      "fr": "Nouveau projet avec des cartes",
+      "nl": "Nieuw project met printen"
+    },
+    "projectNewBoardsMake": {
+      "en": "Make",
+      "fr": "Créer",
+      "nl": "Maken"
+    },
+    "projectNewBoardsMaking": {
+      "en": "Making…",
+      "fr": "Création…",
+      "nl": "Bezig met maken…"
+    },
+    "projectNewBoardsName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "projectNewBoardsTitle": {
+      "en": "Make a project with a PCB design, its boards and an enclosure in it",
+      "fr": "Créer un projet avec une conception PCB, ses cartes et un boîtier",
+      "nl": "Maak een project met een PCB-ontwerp, de printen ervan en een behuizing"
     },
     "projectNewComponent": {
       "en": "New component",
@@ -19271,9 +19366,14 @@
       "nl": "Nieuw component"
     },
     "projectNewComponentTitle": {
-      "en": "Make a component and add it to this project",
-      "fr": "Créer un composant et l'ajouter à ce projet",
-      "nl": "Maak een component en voeg het toe aan dit project"
+      "en": "Make a component in this project",
+      "fr": "Créer un composant dans ce projet",
+      "nl": "Maak een component in dit project"
+    },
+    "projectNewContinue": {
+      "en": "Continue",
+      "fr": "Continuer",
+      "nl": "Verder"
     },
     "projectNewDrawing": {
       "en": "New drawing",
@@ -19286,24 +19386,49 @@
       "nl": "Nieuwe tekening"
     },
     "projectNewDrawingTitle": {
-      "en": "Make a drawing and add it to this project",
-      "fr": "Créer un dessin et l'ajouter à ce projet",
-      "nl": "Maak een tekening en voeg ze toe aan dit project"
+      "en": "Make an empty drawing in this project",
+      "fr": "Créer un dessin vide dans ce projet",
+      "nl": "Maak een lege tekening in dit project"
+    },
+    "projectNewEnclosure": {
+      "en": "New enclosure",
+      "fr": "Nouveau boîtier",
+      "nl": "Nieuwe behuizing"
+    },
+    "projectNewEnclosureTitle": {
+      "en": "Make a drawing in millimetres that shows the boards of a design",
+      "fr": "Créer un dessin en millimètres qui montre les cartes d'une conception",
+      "nl": "Maak een tekening in millimeter die de printen van een ontwerp toont"
+    },
+    "projectNewFailed": {
+      "en": "The project was not made: {0}",
+      "fr": "Le projet n'a pas été créé : {0}",
+      "nl": "Het project is niet gemaakt: {0}"
+    },
+    "projectNewFor": {
+      "en": "For which design?",
+      "fr": "Pour quelle conception ?",
+      "nl": "Voor welk ontwerp?"
     },
     "projectNewPcbDesign": {
       "en": "New PCB design",
-      "fr": "Nouveau circuit imprimé",
-      "nl": "Nieuw printplaatontwerp"
+      "fr": "Nouvelle conception PCB",
+      "nl": "Nieuw PCB-ontwerp"
     },
     "projectNewPcbDesignName": {
       "en": "New PCB design",
-      "fr": "Nouveau circuit imprimé",
-      "nl": "Nieuw printplaatontwerp"
+      "fr": "Nouvelle conception PCB",
+      "nl": "Nieuw PCB-ontwerp"
     },
     "projectNewPcbDesignTitle": {
-      "en": "Make a PCB design and add it to this project",
-      "fr": "Créer un circuit imprimé et l'ajouter à ce projet",
-      "nl": "Maak een printplaatontwerp en voeg het toe aan dit project"
+      "en": "Make a PCB design in this project: its schematic and its board",
+      "fr": "Créer une conception PCB dans ce projet : son schéma et sa carte",
+      "nl": "Maak een PCB-ontwerp in dit project: het schema en de print"
+    },
+    "projectNewTitle": {
+      "en": "Make something new in this project, and open it",
+      "fr": "Créer quelque chose dans ce projet, et l'ouvrir",
+      "nl": "Maak iets nieuws in dit project, en open het"
     },
     "projectPickAdd": {
       "en": "Add the ticked",
@@ -26293,6 +26418,30 @@
     },
     "Drawing": {
       "attributes": {
+        "Boards": {
+          "description": {
+            "en": "The boards of a PCB design.",
+            "fr": "Les cartes d’un projet de circuit imprimé.",
+            "nl": "De printplaten van een printontwerp."
+          },
+          "label": {
+            "en": "Boards",
+            "fr": "Cartes",
+            "nl": "Printplaten"
+          }
+        },
+        "Connections": {
+          "description": {
+            "en": "What joins the boards of a PCB design.",
+            "fr": "Ce qui relie les cartes d’un projet de circuit imprimé.",
+            "nl": "Wat de printplaten van een printontwerp verbindt."
+          },
+          "label": {
+            "en": "Connections",
+            "fr": "Connexions",
+            "nl": "Verbindingen"
+          }
+        },
         "ContentBytes": {
           "description": {
             "en": "How much room the drawing takes in your storage, in bytes. All your drawings together may use up to the storage quota.",
@@ -26469,8 +26618,230 @@
         "nl": "Tekening"
       }
     },
+    "DrawingBoard": {
+      "attributes": {
+        "Board": {
+          "description": {
+            "en": "The board’s number in the design.",
+            "fr": "Le numéro de la carte dans le projet.",
+            "nl": "Het nummer van de printplaat in het ontwerp."
+          },
+          "label": {
+            "en": "Number",
+            "fr": "Numéro",
+            "nl": "Nummer"
+          }
+        },
+        "Frozen": {
+          "description": {
+            "en": "Whether the board takes no changes of the schematic.",
+            "fr": "Si la carte n’accepte aucun changement du schéma.",
+            "nl": "Of de printplaat geen wijzigingen van het schema neemt."
+          },
+          "label": {
+            "en": "Frozen",
+            "fr": "Figée",
+            "nl": "Bevroren"
+          }
+        },
+        "Height": {
+          "description": {
+            "en": "The height of the outline in millimetres; 0 without one.",
+            "fr": "La hauteur du contour en millimètres ; 0 sans contour.",
+            "nl": "De hoogte van de omtrek in millimeter; 0 zonder omtrek."
+          },
+          "label": {
+            "en": "Height",
+            "fr": "Hauteur",
+            "nl": "Hoogte"
+          }
+        },
+        "Implementation": {
+          "description": {
+            "en": "The number of the implementation the board belongs to.",
+            "fr": "Le numéro de la réalisation à laquelle la carte appartient.",
+            "nl": "Het nummer van de uitvoering waar de printplaat bij hoort."
+          },
+          "label": {
+            "en": "Implementation",
+            "fr": "Réalisation",
+            "nl": "Uitvoering"
+          }
+        },
+        "ImplementationName": {
+          "description": {
+            "en": "The implementation’s name; empty for one that is numbered.",
+            "fr": "Le nom de la réalisation ; vide pour une réalisation numérotée.",
+            "nl": "De naam van de uitvoering; leeg voor een genummerde."
+          },
+          "label": {
+            "en": "Implementation name",
+            "fr": "Nom de la réalisation",
+            "nl": "Naam van de uitvoering"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The board’s name; empty for one that is numbered.",
+            "fr": "Le nom de la carte ; vide pour une carte numérotée.",
+            "nl": "De naam van de printplaat; leeg voor een genummerde."
+          },
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Parts": {
+          "description": {
+            "en": "How many parts stand on the board.",
+            "fr": "Le nombre de composants placés sur la carte.",
+            "nl": "Hoeveel onderdelen er op de printplaat staan."
+          },
+          "label": {
+            "en": "Parts",
+            "fr": "Composants",
+            "nl": "Onderdelen"
+          }
+        },
+        "Unplaced": {
+          "description": {
+            "en": "How many parts of the board still wait for a place.",
+            "fr": "Le nombre de composants de la carte qui attendent une place.",
+            "nl": "Hoeveel onderdelen van de printplaat nog op een plaats wachten."
+          },
+          "label": {
+            "en": "Waiting for a place",
+            "fr": "À placer",
+            "nl": "Te plaatsen"
+          }
+        },
+        "Waiting": {
+          "description": {
+            "en": "How many changes of the schematic wait while the board is frozen.",
+            "fr": "Le nombre de changements du schéma en attente tant que la carte est figée.",
+            "nl": "Hoeveel wijzigingen van het schema er wachten zolang de printplaat bevroren is."
+          },
+          "label": {
+            "en": "Changes waiting",
+            "fr": "Changements en attente",
+            "nl": "Wachtende wijzigingen"
+          }
+        },
+        "Width": {
+          "description": {
+            "en": "The width of the outline in millimetres; 0 without one.",
+            "fr": "La largeur du contour en millimètres ; 0 sans contour.",
+            "nl": "De breedte van de omtrek in millimeter; 0 zonder omtrek."
+          },
+          "label": {
+            "en": "Width",
+            "fr": "Largeur",
+            "nl": "Breedte"
+          }
+        }
+      },
+      "label": {
+        "en": "Board",
+        "fr": "Carte",
+        "nl": "Printplaat"
+      }
+    },
+    "DrawingConnection": {
+      "attributes": {
+        "Boards": {
+          "description": {
+            "en": "The boards the connection joins, by their numbers.",
+            "fr": "Les cartes reliées, par leurs numéros.",
+            "nl": "De printplaten die de verbinding samenbrengt, met hun nummers."
+          },
+          "label": {
+            "en": "Boards",
+            "fr": "Cartes",
+            "nl": "Printplaten"
+          }
+        },
+        "Cable": {
+          "description": {
+            "en": "Whether a cable joins the boards. Otherwise they are plugged into each other.",
+            "fr": "Si un câble relie les cartes. Sinon elles sont enfichées l’une dans l’autre.",
+            "nl": "Of een kabel de printplaten verbindt. Anders steken ze in elkaar."
+          },
+          "label": {
+            "en": "Cable",
+            "fr": "Câble",
+            "nl": "Kabel"
+          }
+        },
+        "Connection": {
+          "description": {
+            "en": "The connection’s number in the design.",
+            "fr": "Le numéro de la connexion dans le projet.",
+            "nl": "Het nummer van de verbinding in het ontwerp."
+          },
+          "label": {
+            "en": "Number",
+            "fr": "Numéro",
+            "nl": "Nummer"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The connection’s name; empty for one named by its boards.",
+            "fr": "Le nom de la connexion ; vide si elle est nommée par ses cartes.",
+            "nl": "De naam van de verbinding; leeg voor een die naar haar printplaten heet."
+          },
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Pins": {
+          "description": {
+            "en": "How many pins the connection has.",
+            "fr": "Le nombre de broches de la connexion.",
+            "nl": "Hoeveel pinnen de verbinding heeft."
+          },
+          "label": {
+            "en": "Pins",
+            "fr": "Broches",
+            "nl": "Pinnen"
+          }
+        },
+        "Signals": {
+          "description": {
+            "en": "How many pins carry a signal.",
+            "fr": "Le nombre de broches qui portent un signal.",
+            "nl": "Hoeveel pinnen een signaal voeren."
+          },
+          "label": {
+            "en": "Pins in use",
+            "fr": "Broches utilisées",
+            "nl": "Gebruikte pinnen"
+          }
+        }
+      },
+      "label": {
+        "en": "Board connection",
+        "fr": "Connexion de cartes",
+        "nl": "Printplaatverbinding"
+      }
+    },
     "DrawingLink": {
       "attributes": {
+        "Board": {
+          "description": {
+            "en": "The board the link is about, by its number in the design.",
+            "fr": "La carte concernée par le lien, par son numéro dans le projet.",
+            "nl": "De printplaat waar de koppeling over gaat, met haar nummer in het ontwerp."
+          },
+          "label": {
+            "en": "Board",
+            "fr": "Carte",
+            "nl": "Printplaat"
+          }
+        },
         "Conflicts": {
           "description": {
             "en": "The conflicts the link has, as the editor counted them.",

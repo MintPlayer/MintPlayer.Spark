@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "2fa4d113-a35e-4625-b7eb-364e79a3f3d8",
+    "name": "DrawingConnection",
+    "clrType": "Mercator.Entities.DrawingConnection",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "aa0cc107-c9cf-48b6-8509-d7d8b7b5b50d",
+        "name": "Boards",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": true,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "7f105347-da3f-4bec-aeed-b20f795856a6",
+        "name": "Cable",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "901e9b6e-8490-4adf-b2a1-390c498c1a3d",
+        "name": "Connection",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "0cdf977c-6c23-4172-824d-52a865930b56",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "82e9986e-b875-4dc6-9ed9-72e992bf72a6",
+        "name": "Pins",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "4a9120f8-92d3-4067-be26-1f1d91a75f61",
+        "name": "Signals",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

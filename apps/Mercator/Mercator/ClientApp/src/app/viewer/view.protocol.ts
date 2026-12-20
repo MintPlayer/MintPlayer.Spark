@@ -58,7 +58,7 @@ export interface PropertyCorner {
   readonly linked: boolean;
 }
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
-import type { StatedLink } from './annotate/annotation.protocol';
+import type { StatedContent, StatedDesign, StatedLink } from './annotate/annotation.protocol';
 import type { PointReading } from './points/drawing-points';
 import type { ImportPointsViewRequest, ImportPointsViewResponse } from './points/import-points.protocol';
 import type { PointLabelNames } from './points/point-label-names';
@@ -103,6 +103,9 @@ export interface DrawingIndex extends DrawingContent {
   readOnly?: boolean;
   source?: string;
   sourceVersion?: string;
+  /** What the server knows of the drawing without reading it: its links, the source by its key, and a PCB design's boards (multi-board PRD D27). */
+  links?: StatedLink[];
+  design?: StatedDesign | null;
   cells: { cell: string; entities: number; primitives: number; records: number; bytes: number; gzipBytes: number; version: number; box: [number, number, number, number] | null }[];
   rasters: { raster: string; count: number; type: string; version: number }[];
 }
@@ -339,6 +342,8 @@ export type ViewResponse =
       kind: DrawingKind;
       /** Whether its schematic and its boards are parts that tabs edit apart (multi-board PRD §8.2). */
       parted: boolean;
+      /** The design whose boards it was made for and does not show yet, by its key (multi-board PRD D29), with those boards; null for any other drawing. */
+      boardsWaiting: { readonly design: string; readonly boards: readonly number[] } | null;
       capPx: number;
       stats: ViewOpenStats;
     }
@@ -441,7 +446,9 @@ export type ViewResponse =
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
   | { type: 'said'; message: string }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
-  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; links: readonly StatedLink[] | null; /** The parts it changed, which the tab must hold, and the boards among them that it deletes. */ parts: string[]; gone: string[]; handles: HandleState }
+  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; /** What the drawing holds then. */ stated: StatedContent | null; /** The parts it changed, which the tab must hold, and the boards among them that it deletes. */ parts: string[]; gone: string[]; handles: HandleState }
+  /** What the drawing holds at this version, which the server does not know yet: said without a save (multi-board PRD D27). */
+  | { type: 'state'; version: number; stated: StatedContent }
   /** A command waits: it changes parts that another tab holds. The page asks for them and answers with `borrowed`. */
   | { type: 'borrow'; parts: string[] }
   /** A command made these boards: they are this tab's. */

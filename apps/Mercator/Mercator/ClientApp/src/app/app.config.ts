@@ -22,6 +22,7 @@ import { LegalNoticeService } from './shell/legal-notice.service';
 import { ImportPcbDesignActionComponent } from './pcb/import-pcb-design-action.component';
 import { NewPcbComponentActionComponent } from './pcb/new-pcb-component-action.component';
 import { PcbPinsPanelComponent } from './pcb/pcb-pins-panel.component';
+import { NewProjectActionComponent } from './projects/new-project-action.component';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -54,6 +55,8 @@ export const appConfig: ApplicationConfig = {
       withQueryListActions({ id: 'mercator-pcb-new-component', component: NewPcbComponentActionComponent, priority: 10 }),
       // §5.11 I6: an EAGLE or EasyEDA design, imported as a new design.
       withQueryListActions({ id: 'mercator-pcb-import-design', component: ImportPcbDesignActionComponent, priority: 10 }),
+      // Multi-board PRD D29: a project with a design, its boards and an enclosure in it.
+      withQueryListActions({ id: 'mercator-new-project', component: NewProjectActionComponent, priority: 10 }),
     ),
     provideZonelessChangeDetection(),
     // A new version of the terms and privacy policy reaches the bell once per account (D31).

@@ -212,6 +212,21 @@ describe('LibraryViewComponent', () => {
     expect(count.format!(node('folders/f1')!, 'en')).toBe('');
   });
 
+  it('names the projects and the linked drawings of a drawing, in columns that stand there only for a list that has some (multi-board PRD D30)', async () => {
+    const links = [{ holderKey: 'd1', holderName: 'Gent 1', sourceKey: 'x', sourceName: 'Amplifier' }];
+    http.get.mockImplementation((url: string) =>
+      of(url === '/api/mercator/projects/around?kind=Drawing' ? { drawings: [{ key: 'd1', projects: [{ key: 'p', name: 'Job' }], links }] } : { drawings: [], starter, storageBytes: 0, maxStorageBytes: MB }),
+    );
+    await mount();
+
+    const columns = view.columns().filter((c): c is FileManagerColumnDef => typeof c !== 'string');
+    const [project, linked] = ['Project', 'LinkedTo'].map((name) => columns.find((c) => c.name === name)!);
+    expect([project.label, linked.label]).toEqual(['app.libProject', 'app.libLinkedTo']);
+    expect([project, linked].map((c) => c.value!(node('drawings/d1')!))).toEqual(['Job', 'Amplifier']);
+    expect([project, linked].map((c) => c.format!(node('drawings/d3')!, 'en'))).toEqual(['—', '—']);
+    expect(project.format!(node('folders/f1')!, 'en')).toBe('');
+  });
+
   it('opens the folder the URL names', async () => {
     await mount({ id: 'folders/f2', type: 'Folder' });
 
@@ -391,7 +406,7 @@ describe('LibraryViewComponent', () => {
     expect(node('drawings/s1000')?.parentId).toBeNull();
     expect(node(SHARED_ID)).toBeUndefined();
     expect(node(STARTER_ID)).toBeUndefined();
-    expect(http.get.mock.calls.map(([url]) => url)).toEqual(['/api/mercator/drawings?kind=PcbDesign', '/api/mercator/drawings?kind=PcbFootprint']);
+    expect(http.get.mock.calls.map(([url]) => url)).toEqual(['/api/mercator/drawings?kind=PcbDesign', '/api/mercator/drawings?kind=PcbFootprint', '/api/mercator/projects/around?kind=PcbSymbol']);
     expect(view.allowOperations().upload).toBe(false);
     // A part has no coordinate system or linework, and the list holds one kind; its library is a column (the plans' list has none).
     expect(view.columns().map((c) => (typeof c === 'string' ? c : c.name))).toEqual(['name', 'EntityCount', 'modifiedAt', 'Library']);

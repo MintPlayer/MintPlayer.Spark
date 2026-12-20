@@ -11,6 +11,30 @@
     "groups": [],
     "attributes": [
       {
+        "id": "69d40c30-6e38-4c26-a5cf-c65067028af1",
+        "name": "Boards",
+        "dataType": "AsDetail",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 19,
+        "asDetailType": "Mercator.Entities.DrawingBoard",
+        "isArray": true,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "e4ad85f7-81eb-487e-91c5-82e6687bb9a8",
+        "name": "Connections",
+        "dataType": "AsDetail",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 20,
+        "asDetailType": "Mercator.Entities.DrawingConnection",
+        "isArray": true,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "8871087e-893b-4d8a-9c73-ec9a59d85f3f",
         "name": "ContentBytes",
         "dataType": "number",

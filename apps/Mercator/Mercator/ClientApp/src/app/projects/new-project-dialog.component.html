@@ -1,0 +1,28 @@
+<bs-modal [open]="true" (openChange)="$event || close()">
+  <ng-container *bsModalHeader>{{ 'app.projectNewBoardsHeading' | t }}</ng-container>
+  <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+  <bs-form data-new-project-form>
+    @if (failed(); as message) {
+      <bs-alert color="danger" data-new-project-failed>{{ message }}</bs-alert>
+    }
+    <div class="fields">
+      <label class="name">
+        {{ 'app.projectNewBoardsName' | t }}
+        <input type="text" autocomplete="off" maxlength="200" [disabled]="working()" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="make()" data-new-project-name />
+      </label>
+      <label>
+        {{ 'app.projectNewBoardsCount' | t }}
+        <bs-select [title]="'app.projectNewBoardsCount' | t" [ngModel]="boards()" (ngModelChange)="boards.set($event)" data-new-project-boards>
+          @for (count of counts; track count) {
+            <option [ngValue]="count">{{ count }}</option>
+          }
+        </bs-select>
+      </label>
+    </div>
+    <bs-checkbox [checked]="enclosure()" (checkedChange)="enclosure.set($event)" [title]="'app.projectNewBoardsEnclosureTitle' | t" data-new-project-enclosure>{{ 'app.projectNewBoardsEnclosure' | t }}</bs-checkbox>
+  </bs-form>
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="working()" (click)="close()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!valid()" (click)="make()" data-new-project-make>{{ (working() ? 'app.projectNewBoardsMaking' : 'app.projectNewBoardsMake') | t }}</button>
+  </ng-container>
+</bs-modal>

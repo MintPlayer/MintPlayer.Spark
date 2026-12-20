@@ -54,7 +54,7 @@ function byShift(places: readonly TiedPlace[]): TiedPlace[][] {
   return [...groups.values()];
 }
 
-/** A design's views, as the tabs of its enclosure name them: `view` is what the address says (`?view=board`). */
+/** A design's views, as the tabs of its enclosure name them: `view` is what the address says (`?view=board`). It may say one board too (`openDesignView`). */
 export const DESIGN_VIEWS = [
   { view: 'sheet', text: 'app.pcbSheetTab', title: 'app.pcbSheetTabTitle', icon: null },
   { view: 'board', text: 'app.pcbLayoutTab', title: 'app.pcbLayoutTabTitle', icon: 'tool-pcbBoardExport' },

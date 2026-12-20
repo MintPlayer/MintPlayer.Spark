@@ -13,7 +13,8 @@ different boards now comes in (D34).
 ## 0. Resume here
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
-  M3 is built (its design is in §8.2, what two tabs taught is in §11). Next is M4, projects.
+  M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
+  over it. M4, projects, is written (§8.3); left are the check by hand and its pull request. Next is M5, the enclosure and the project in 3D.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -639,7 +640,14 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     `cad/src/shared-lists.ts`, `render/src/saves.ts`;
   - [x] the page: `part-leases.ts`, `drawing-edit-session.ts`, the lock on a board's tab;
   - [x] S11 and the specs, the check by hand.
-- [ ] M4: projects.
+- [x] M4: projects (§8.3).
+  - [x] the server: what a design holds and which board a link is about, the overview, the places of the lists, the channel: `DrawingService.cs`, `ProjectService.cs`, `ProjectChannel.cs`;
+  - [x] the worker states the boards with its saves: `worker/stated-content.ts`, `worker/document-links.ts`;
+  - [x] the page: `projects/project-overview.ts`, `projects/overview-lines.ts`, `projects/project-page.component.ts`;
+  - [x] "New project with boards…" and "New" on the page: `projects/new-project.service.ts`, `import/drawing-upload.service.ts`;
+  - [x] the lists' columns and the project's name in the editor: `projects/drawing-places.ts`, `library/library-nodes.ts`;
+  - [x] the specs, the server's tests, and the E2E (`MercatorProjectTests`);
+  - [ ] the check by hand.
 - [ ] M5: the enclosure and the project in 3D.
 - [ ] M6: suggest a split.
 - [ ] M7: more.
@@ -700,6 +708,35 @@ tab holds *borrows* it for a moment.
 **Not done:** merging two people's changes within one board (D40, "not chosen"). **Known limit:** three tabs whose commands need each other's parts at the same moment can wait in a ring;
 after eight seconds one of them hears "busy" and the rest goes on.
 
+### 8.3 M4: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **What a design holds is stated with its saves, as its links are** (D27, F17). `Drawing.Boards`: each board's id, name, size, number of parts, parts without a place, changes waiting, frozen, and
+   its implementation. `Drawing.Connections`: each connection's boards, kind, pins and signals. The worker works them out from the plan that also fills the Board panel, so the two can't differ.
+   - **A link says which board it is about** (`DrawingLink.Board`). Until now two boards with their edge from one drawing were one link.
+   - **A statement without a save:** a design that was imported, or saved before this, states its boards once when a tab that may edit opens it (the worker's `state` message, from the tab that has
+     the schematic). It is a `PATCH` without operations, which leaves the version and the modified time alone, needs no lease, and must name the version it is about. One that the server doesn't take is
+     no failed save: the next save says it. Until then the page shows a design as what every new one is: one board, without numbers.
+   - D48 took away the case "an implementation that isn't open is behind" (D26): every implementation follows in the same command.
+2. **The overview** (D26) is a grid of three columns, with the lines in an SVG behind the cards. No package: the cards are ordinary HTML, and one function (`overview-lines.ts`) turns the cards' places
+   into paths. A row per design; an enclosure that two designs stand in is shown once, with a line from each.
+   - Each card says its links in words too. On a phone these are the chips. On a wide screen only a screen reader gets the ones that a line shows and that are up to date: what asks for something
+     (updates waiting, frozen, a conflict) is in words there as well.
+   - An enclosure that shows a board and also gives that board its edge has one line, in the state that asks for most.
+   - Drawings that no design has a link with, and style drawings, symbols, footprints, components and libraries stay lists below. So a surveyor's project looks as it did, with its links as chips per drawing.
+3. **Live** (D31): the channel `project` over the tab's one WebSocket (#916). It says only *which* document changed: the project, a member, or what a member copies from. The page then reads the overview
+   again, at most once a second, and follows anew when the project's documents are others. The news comes from the store (`ISparkChangeFeed.OnCommitted`), so every way to change a document counts, a rename in
+   a list too.
+4. **New** (D29). "New project…" on the list asks for a name, the number of boards and an enclosure. The page's "New" offers a drawing, an enclosure, a PCB design, a board and a component, and opens what it made.
+   - A design with several boards is made in the browser, with the plan that "New board" uses. It states its boards as soon as it is stored, so the page shows them before an editor opened it.
+   - A new board asks which design, and which implementation, and then opens that design with the form of "New board" (`?view=new-board-<implementation>`). Nothing is made behind the user's back in a design that another tab has open.
+   - **An enclosure is made with its links stated,** as copies that were never taken (their time is 1970, `NEVER_COPIED`), and takes the boards in when it is first opened for editing. So the page shows
+     "updates waiting" until then. Until now only the way through the design's Enclosure tab did that.
+   - A step that fails undoes the ones before it: the project, the design and the enclosure go again.
+5. **The lists** (D30): the columns "Project" and "Linked to" on My drawings and the PCB lists, only when a drawing of that list has some: a surveyor without projects sees no empty columns. They come from
+   one request per list, `GET /projects/around?kind=…`; the editor asks the same for its one drawing, and shows the project's name in front of the drawing's, as a link.
+6. **The address opens a board:** `?view=board-3`, beside `sheet`, `board`, `3d` and `new-board`.
+
+
 ## 9. Out of scope
 
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.
@@ -722,6 +759,14 @@ after eight seconds one of them hears "busy" and the rest goes on.
 - **The split disappoints.** People divide by function, not by pins. That is why it proposes, and why sheets can be kept together.
 
 ## 11. Log
+
+- **2026-12-20, M4.** Written on top of #916. Simpler than planned: no socket per project (§8.3 item 3). Found on the way: the Dutch and French texts called a PCB design two different names (F8), and a
+  link from two boards to one drawing was stated as one.
+- **2026-12-20, M4 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a project with two boards and an enclosure made in one go; the enclosure opened in a second tab, after which
+  the page in the first says "up to date" by itself; a third board made from the project's page; a board's card that opens the editor on that board, and back; adding, removing and renaming; a refused quota, which
+  leaves nothing behind. Found and fixed:
+  - The page of a new project showed one board instead of two, and its enclosure was linked to the first only: nobody told the server about the boards before an editor opened the design. It states them at once now.
+  - "Name and description" showed "Loading…" for ever. The server finds a type in upper and lower case, the pages of ng-spark didn't. They do now (`findEntityType`).
 
 - **2026-12-20, a record that others still refer to.** With boards that come and go, about 1 simulated run in 60 ended in "Record X is referred to, but missing". Two causes, both an undo beside another tab:
   - it put a footprint back on a board that the other tab had deleted since (seeds 401 and 446). `EditHistory.forgetOver` only looked at the records the other tab changed itself, and now also at what
