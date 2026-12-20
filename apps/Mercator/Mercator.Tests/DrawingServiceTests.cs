@@ -795,6 +795,43 @@ public sealed class DrawingServiceTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_save_takes_the_board_it_makes_and_lets_go_of_the_one_it_deletes()
+    {
+        // docs/mercator_multi_board_PRD.md §8.2: what another tab asks for meanwhile never comes between a save and its leases.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Task<IResult> Save(string origin, long version, string[] parts, string[]? gone = null)
+            => Call(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, [Upsert("1F")], null, null, origin, Parts: [.. parts], Gone: gone is null ? null : [.. gone]), default));
+        async Task<JsonElement> Take(string origin, params string[] parts) => Body(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest(origin, [.. parts]), default)));
+        await Take("tab-a", "s");
+        await Take("tab-b", "b1");
+        var other = new LiveSocket();
+        var run = sp.GetRequiredService<DrawingChannels>().RunAsync(key, other, default);
+
+        Strings(Body(await Save("tab-a", 1, ["s", "b2"])).GetProperty("gained")).Should().Equal("b2");
+        Strings((await Take("tab-b", "b1", "b2")).GetProperty("held")).Should().Equal("b1");
+        Strings(Body(await Save("tab-a", 2, ["s", "b2"], ["b2"])).GetProperty("gained")).Should().BeEmpty();
+        var gone = await Take("tab-b", "b1", "b2");
+        Strings(gone.GetProperty("held")).Should().Equal("b1");
+        gone.GetProperty("elsewhere").GetArrayLength().Should().Be(0);
+
+        // A save that is refused leaves nothing behind.
+        Status(await Save("tab-a", 1, ["s", "b3"])).Should().Be(409);
+        Strings((await Take("tab-b", "b3")).GetProperty("held")).Should().Equal("b3");
+        Status(await Save("tab-a", 3, ["s"], ["no/part"])).Should().Be(400);
+
+        // The save itself is heard before whose the new board is.
+        foreach (var expected in new[] { "ops", "lease taken b2", "ops", "lease released b3", "lease taken b3" })
+        {
+            using var message = JsonDocument.Parse(await other.NextAsync());
+            var type = message.RootElement.GetProperty("type").GetString();
+            (type == "lease" ? $"lease {message.RootElement.GetProperty("lease").GetString()} {string.Join(',', Strings(message.RootElement.GetProperty("parts")))}" : type).Should().Be(expected);
+        }
+        other.Close();
+        await run;
+    }
+
+    [Fact]
     public async Task The_tabs_of_a_drawing_hear_which_part_is_taken_asked_for_and_let_go()
     {
         var sp = Container(new User("users/1"));

@@ -5,7 +5,8 @@ import type { HandleRange } from './view.protocol';
 
 // The parts of a drawing that this tab holds (docs/mercator_PRD.md D4, docs/mercator_multi_board_PRD.md §8.2): it renews them, takes the ones that
 // come free, and deals with the other tabs. One that the user wants to edit is asked of the tab that has it; one that a command needs is borrowed
-// for that command. Before a part goes, the worker stops changing it and all its changes are saved.
+// for that command. Before a part goes, the worker stops changing it and all its changes are saved. A board comes and goes with a save: that gives
+// this tab the one it makes, and ends the lease of the one it deletes.
 
 /** The lease of the part in view: asking for it, holding it (editing), held elsewhere, or asked of the holder. */
 export type LeaseStatus = 'pending' | 'editing' | 'elsewhere' | 'asking';
@@ -61,8 +62,6 @@ const GIVEN_MS = 10_000;
 const LENT_MS = 15_000;
 /** How long a command waits for the parts it borrows: then they are busy. */
 const BORROW_MS = 8_000;
-/** Who made a new board takes it first. */
-const NEW_PART_MS = 2_000;
 
 type Request = { readonly origin: string; readonly parts: readonly string[]; readonly purpose: string | null; readonly until: number };
 
@@ -96,7 +95,8 @@ export class PartLeases {
   private readonly ends = new Map<string, number>();
   /** Parts borrowed for a command, with the tab they go back to. */
   private readonly borrowed = new Map<string, string>();
-  /** The parts the command at work has asked for. */
+  /** The parts the command at work needs, and those of them it has asked for. */
+  private needed = new Set<string>();
   private readonly sought = new Set<string>();
   /** A command is at work that needed parts of another tab. */
   private atWork = false;
@@ -107,6 +107,8 @@ export class PartLeases {
   private handles: HandleRange | undefined;
   // One call at a time: a part that is let go while a renewal is on its way would be taken again by it.
   private calls: Promise<unknown> = Promise.resolve();
+  /** The parts in the calls that have no answer yet: another tab may hear first that they are this one's. */
+  private readonly awaited: (readonly string[])[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private listeners: (() => void)[] = [];
   private stopped = false;
@@ -158,43 +160,62 @@ export class PartLeases {
     if (asked !== null && !this.visible.has(asked.part)) this.handOver();
   }
 
-  /** The drawing's parts are these from now on: a board came or went. */
+  /** The drawing's parts are these from now on: a board came or went. One that this tab deleted stays its own until that is saved. */
   change(parts: readonly string[]): void {
     const [before, now] = [new Set(this.parts), new Set(parts)];
-    const stays = (part: string): boolean => now.has(part);
-    const [added, gone] = [parts.filter((part) => !before.has(part)), [...new Set([...before, ...this.held()])].filter((part) => !stays(part))];
-    if (added.length + gone.length === 0) return;
+    const [added, gone] = [parts.filter((part) => !before.has(part)), new Set([...before].filter((part) => !now.has(part)))];
+    if (added.length + gone.size === 0) return;
     this.parts = parts;
-    if (added.length > 0) {
-      // A new board is made by the tab that has the schematic, for the moment or longer: its worker has the board already.
-      if (this.held().has(SCHEMATIC)) {
-        this.set([...this.held(), ...added], this.elsewhere());
-        void this.take(added);
-      } else this.schedule(NEW_PART_MS);
-    }
-    if (gone.length > 0) {
-      const own = gone.filter((part) => this.held().has(part));
-      // Nobody lends one that is gone, or has it.
-      this.lent.set(new Map([...this.lent()].filter(([part]) => stays(part))));
-      this.set([...this.held()].filter(stays), new Set([...this.elsewhere()].filter(stays)));
-      if (own.length > 0) {
-        this.host.tell({ held: [], lost: own });
-        void this.deleted(own);
-      }
-    }
+    const stays = (part: string): boolean => !gone.has(part);
+    for (const part of [...added, ...gone]) this.given.delete(part);
+    for (const part of gone) this.needed.delete(part);
+    this.notElsewhere(stays, []);
+    // One that another tab made is that one's.
+    const others = added.filter((part) => !this.held().has(part));
+    if (others.length > 0) void this.take(others);
   }
 
   /**
-   * Boards that were deleted here go once that is saved. To another tab they are there until it gets that save, and it takes what comes free: the
-   * save, which names them, would be refused.
+   * The worker made these boards: new ones, or one it had deleted. They are this tab's, also one that was on its way to another tab: that one asks
+   * again (`give`).
    */
-  private async deleted(parts: readonly string[]): Promise<void> {
-    for (const part of parts) this.leaving.add(part);
-    while (!(await this.host.saveAll()) && !this.stopped) await this.nextChange(RETRY_MS);
-    for (const part of parts) this.leaving.delete(part);
-    // An undo may have brought one back.
-    const gone = parts.filter((part) => !this.parts.includes(part));
-    if (gone.length > 0) await this.call('lease/release', { parts: gone });
+  made(parts: readonly string[]): void {
+    for (const part of parts) {
+      this.leaving.delete(part);
+      this.given.delete(part);
+      this.borrowed.delete(part);
+    }
+    this.notElsewhere((part) => !parts.includes(part), parts);
+  }
+
+  /** Forgets what other tabs have to do with some parts. */
+  private notElsewhere(stays: (part: string) => boolean, gained: readonly string[]): void {
+    this.lent.set(new Map([...this.lent()].filter(([part]) => stays(part))));
+    this.asking.set(new Set([...this.asking()].filter(stays)));
+    this.set([...this.held(), ...gained], new Set([...this.elsewhere()].filter(stays)));
+  }
+
+  /** The calls that were made are answered: a save goes after them, so that none of them ends a lease the save gets. */
+  quiet(): Promise<unknown> {
+    return this.calls;
+  }
+
+  /** A save went through. It got this tab the free parts it changed (`gained`), and the ones it deleted have no lease any more. */
+  saved(gained: readonly string[], gone: readonly string[]): void {
+    // An undo may have brought one back while it was on its way: the next save makes that one again.
+    const left = gone.filter((part) => !this.parts.includes(part));
+    const own = gained.filter((part) => !this.leaving.has(part) && !this.given.has(part));
+    if (left.length + own.length === 0) return;
+    this.set([...this.held()].filter((part) => !left.includes(part)).concat(own), new Set([...this.elsewhere()].filter((part) => !own.includes(part))));
+    this.answerLater();
+  }
+
+  /** Nothing waits to be saved. A board that was made and taken back before a save is in none, so its lease is let go here. */
+  settled(): void {
+    const left = [...this.held()].filter((part) => !this.parts.includes(part) && !this.leaving.has(part));
+    if (left.length === 0) return;
+    this.set([...this.held()].filter((part) => !left.includes(part)), this.elsewhere());
+    void this.call('lease/release', { parts: left });
   }
 
   /** "Edit here": the part in view, when it is free, or else asked of the tab that holds it. */
@@ -221,7 +242,7 @@ export class PartLeases {
   take(parts: readonly string[] = this.parts): Promise<unknown> {
     const now = Date.now();
     for (const [part, until] of this.given) if (until <= now) this.given.delete(part);
-    const wanted = [...new Set([...parts, ...this.held(), ...this.leaving])].filter((part) => !this.given.has(part));
+    const wanted = [...new Set([...parts, ...this.held()])].filter((part) => !this.given.has(part));
     if (wanted.length === 0) {
       this.schedule();
       return Promise.resolve();
@@ -230,11 +251,12 @@ export class PartLeases {
   }
 
   /**
-   * A command needs parts that another tab holds. What it got of them: all, or nothing. When two tabs do so at once, and each has what the other
+   * A command needs parts that another tab holds. What it got of them: all there still are, or nothing. When two tabs do so at once, and each has what the other
    * needs, one goes first (`requested`), and the other after it. A tab that has lent something lets that command finish before it asks anything.
    */
   async borrow(parts: readonly string[]): Promise<PartsNews> {
-    const missing = (): string[] => parts.filter((part) => !this.holds(part));
+    const needed = (this.needed = new Set(parts));
+    const missing = (): string[] => [...needed].filter((part) => !this.holds(part));
     const until = Date.now() + BORROW_MS;
     this.atWork = true;
     this.sought.clear();
@@ -253,7 +275,7 @@ export class PartLeases {
       this.commandDone();
       return { held: [], lost: [] };
     }
-    return { held: parts, lost: [], version: this.version, handles: this.handles };
+    return { held: [...needed], lost: [], version: this.version, handles: this.handles };
   }
 
   /** The command that borrowed is done: what it borrowed goes back once it is saved. */
@@ -329,8 +351,9 @@ export class PartLeases {
       return;
     }
     this.giveBack(origin);
-    // A part that is away for a moment is dealt with when it is back.
-    if (parts.some((part) => this.lent().has(part) || this.leaving.has(part))) this.later.push(request);
+    // A part that is away for a moment is dealt with when it is back, and one that is about to be this tab's once it is.
+    const soon = (part: string): boolean => !this.held().has(part) && this.awaited.some((asked) => asked.includes(part));
+    if (parts.some((part) => this.lent().has(part) || this.leaving.has(part) || soon(part))) this.later.push(request);
     const own = parts.filter((part) => this.held().has(part) && !this.leaving.has(part));
     if (purpose === 'command') {
       void this.give(own, origin, true);
@@ -353,36 +376,46 @@ export class PartLeases {
     if (parts.length === 0) return;
     for (const part of parts) this.leaving.add(part);
     const rest = [...this.held()].filter((part) => !parts.includes(part));
+    // One that was deleted is nobody's once that is saved.
+    const there = parts.filter((part) => this.parts.includes(part));
     if (back) {
-      this.lent.set(new Map([...this.lent(), ...parts.map((part) => [part, recipient] as const)]));
+      this.lent.set(new Map([...this.lent(), ...there.map((part) => [part, recipient] as const)]));
       this.set(rest, this.elsewhere());
-    } else this.set(rest, new Set([...this.elsewhere(), ...parts]));
+    } else this.set(rest, new Set([...this.elsewhere(), ...there]));
     // The worker first: a command from now on asks for the part. What it did before is saved while the part is still here.
     this.host.tell({ held: [], lost: parts });
     const saved = await this.host.saveAll();
-    for (const part of parts) this.leaving.delete(part);
+    const going = parts.filter((part) => this.leaving.delete(part));
     if (!saved) {
-      this.lent.set(new Map([...this.lent()].filter(([part]) => !parts.includes(part))));
-      this.set([...this.held(), ...parts], new Set([...this.elsewhere()].filter((part) => !parts.includes(part))));
-      this.host.tell({ held: parts, lost: [] });
+      this.lent.set(new Map([...this.lent()].filter(([part]) => !going.includes(part))));
+      this.set([...this.held(), ...going], new Set([...this.elsewhere()].filter((part) => !going.includes(part))));
+      this.host.tell({ held: going, lost: [] });
       return;
     }
     const until = Date.now() + (back ? LENT_MS : GIVEN_MS);
-    for (const part of parts) this.given.set(part, until);
-    await this.call('lease/release', { parts, recipient, ...(back ? { for: 'command' as const } : {}) });
+    for (const part of going) this.given.set(part, until);
+    if (going.length > 0) await this.call('lease/release', { parts: going, recipient, ...(back ? { for: 'command' as const } : {}) });
     this.schedule();
     // A command that waits may need it again.
     this.notify();
+    // One that was deleted here and made again meanwhile (`made`) goes after all, with what was done to it.
+    const again = parts.filter((part) => !going.includes(part));
+    if (again.length > 0) this.requested({ origin: recipient, parts: again, purpose: back ? 'command' : 'edit', until: Date.now() + BORROW_MS });
   }
 
   private call(path: 'lease' | 'lease/request' | 'lease/release', call: LeaseCall): Promise<unknown> {
+    const asked = path === 'lease/release' ? [] : (call.parts ?? []);
+    this.awaited.push(asked);
+    const heard = (): void => void this.awaited.splice(this.awaited.indexOf(asked), 1);
     const made = this.calls.then(async () => {
-      if (this.stopped || this.away) return;
+      if (this.stopped || this.away) return heard();
       try {
         const answer = await this.host.call(path, call);
+        heard();
         if (answer !== null) this.answered(answer);
       } catch {
         // The server could not be reached. What is held is kept meanwhile; a release that failed leaves a lease that expires on its own.
+        if (this.awaited.includes(asked)) heard();
         this.schedule(RETRY_MS);
       }
     });
@@ -392,8 +425,8 @@ export class PartLeases {
 
   private answered(answer: LeaseAnswer): void {
     if (this.stopped) return;
-    // What is on its way to another tab was only renewed.
-    const held = answer.held.filter((part) => !this.leaving.has(part));
+    // What is on its way to another tab was only renewed, also when it has been saved meanwhile: the call that lets it go comes after this answer.
+    const held = answer.held.filter((part) => !this.leaving.has(part) && !this.given.has(part));
     const others = answer.elsewhere.map(({ part }) => part);
     const lost = [...others, ...(this.parts.includes(WHOLE) ? [] : [WHOLE])];
     if (answer.version !== null) this.version = Math.max(this.version ?? 0, answer.version);
@@ -404,7 +437,8 @@ export class PartLeases {
     this.lent.set(new Map([...this.lent()].filter(([part]) => !held.includes(part) && !others.includes(part))));
     // One that is borrowed goes back, and is still asked for then.
     this.asking.set(new Set([...this.asking()].filter((part) => !held.includes(part) || this.borrowed.has(part))));
-    this.host.tell({ held, lost, version: answer.version, handles: answer.handles });
+    // The worker knows itself which boards it deleted.
+    this.host.tell({ held: held.filter((part) => this.parts.includes(part)), lost, version: answer.version, handles: answer.handles });
     this.set(
       [...new Set([...[...this.held()].filter((part) => !others.includes(part)), ...held])],
       new Set([...[...this.elsewhere()].filter((part) => !held.includes(part)), ...others]),

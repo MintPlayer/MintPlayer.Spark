@@ -27,7 +27,7 @@ describe('DrawingEditSession.whenSaved', () => {
     asked--;
     const edits = waiting;
     waiting = 0;
-    void session.send(edits === 0 ? null : batch, edits > 0, null, [WHOLE], handles);
+    void session.send(edits === 0 ? null : batch, edits > 0, null, { parts: [WHOLE], gone: [] }, handles);
   };
   const edit = (): void => {
     session.mayEdit();

@@ -27,6 +27,12 @@ export interface EditSessionHost {
   rasterStored(name: string, version: number, imageType: string): void;
 }
 
+/** The parts of the drawing that a save changes, and those of them that it deletes. */
+export interface SavedParts {
+  readonly parts: readonly string[];
+  readonly gone: readonly string[];
+}
+
 /** The drawing as it was opened: the content's version, the tab's handles, its parts and the one in view. */
 export interface OpenedParts {
   readonly version: number;
@@ -139,6 +145,11 @@ export class DrawingEditSession {
     if (this.host !== null) this.leases.change(parts);
   }
 
+  /** The worker made boards, which are this tab's. */
+  made(parts: readonly string[]): void {
+    if (this.host !== null) this.leases.made(parts);
+  }
+
   /** The part that is in view, and those of the other sketches on screen. */
   show(part: string, visible: readonly string[]): void {
     this.leases.show(part, visible);
@@ -186,18 +197,20 @@ export class DrawingEditSession {
   }
 
   /** The worker's batch: sent, or, without one, the edits are all saved (or one is on its way). */
-  async send(batch: SaveBatch | null, unsaved: boolean, links: readonly StatedLink[] | null, parts: readonly string[], handles: HandleState): Promise<void> {
+  async send(batch: SaveBatch | null, unsaved: boolean, links: readonly StatedLink[] | null, { parts, gone }: SavedParts, handles: HandleState): Promise<void> {
     this.answered();
     this.unsaved = unsaved;
     this.handles = handles;
     if (batch === null) {
       this.saveIs(unsaved ? this.save() : 'saved');
+      if (!unsaved) this.leases.settled();
       return;
     }
     this.saveIs('saving');
     try {
+      await this.leases.quiet();
       const answer = await firstValueFrom(
-        this.http.patch<{ version: number }>(`${this.url}/content`, {
+        this.http.patch<{ version: number; gained?: readonly string[] }>(`${this.url}/content`, {
           version: batch.version,
           ops: batch.ops,
           cells: batch.cells,
@@ -205,12 +218,14 @@ export class DrawingEditSession {
           // PCB PRD §5.8 J2: the links the drawing holds, stated with every save; none sent leaves the server's as they are.
           ...(links === null ? {} : { links }),
           parts,
+          ...(gone.length === 0 ? {} : { gone }),
           origin: this.origin,
         }),
       );
       this.behindSince = null;
       this.seen(answer.version);
       this.host?.saved(answer.version);
+      this.leases.saved(answer.gained ?? [], gone);
       // Edits made while it was on its way go next; with none, the worker answers with nothing and it reads saved.
       this.askSave();
     } catch (error) {

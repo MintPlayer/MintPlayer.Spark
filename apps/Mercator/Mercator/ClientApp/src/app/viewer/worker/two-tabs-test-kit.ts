@@ -36,6 +36,8 @@ export class DrawingServer {
   private readonly inHead = new Map<string, RecordObject>();
   private readonly inCells = new Map<string, RecordObject>();
   private readonly holders = new Map<string, string>();
+  /** Parts that a save deleted. */
+  private readonly gone = new Set<string>();
   private readonly ranges = new Map<string, { next: number; end: number | null }>();
   readonly sockets = new Set<(message: object) => void>();
 
@@ -75,7 +77,7 @@ export class DrawingServer {
       if (mine.length > 0) this.lease('released', body, mine);
       return Promise.resolve(null);
     }
-    const parts = body.parts ?? [''];
+    const parts = (body.parts ?? ['']).filter((part) => !this.gone.has(part));
     const gained = parts.filter((part) => !this.holders.has(part));
     for (const part of gained) this.holders.set(part, body.origin);
     const held = parts.filter((part) => this.holders.get(part) === body.origin);
@@ -98,10 +100,17 @@ export class DrawingServer {
     return { from: range.next, end: range.end };
   }
 
-  patch(body: SaveBatch & { readonly origin: string; readonly parts: readonly string[] }): Promise<{ version: number }> {
+  patch(body: SaveBatch & { readonly origin: string; readonly parts: readonly string[]; readonly gone?: readonly string[] }): Promise<{ version: number; gained: string[] }> {
     const refuse = (code: string): Promise<never> => Promise.reject(new HttpErrorResponse({ status: 409, error: { code } }));
     if (body.parts.length === 0 || body.parts.some((part) => this.holders.has(part) && this.holders.get(part) !== body.origin)) return refuse('lease');
     if (body.version !== this.version) return refuse('content.version');
+    const gained = this.ranges.has(body.origin) ? body.parts.filter((part) => !this.holders.has(part)) : [];
+    for (const part of gained) this.holders.set(part, body.origin);
+    for (const part of body.parts) this.gone.delete(part);
+    for (const part of body.gone ?? []) {
+      this.holders.delete(part);
+      this.gone.add(part);
+    }
     this.version++;
     this.entityCount = body.entityCount;
     for (const op of body.ops) {
@@ -110,7 +119,8 @@ export class DrawingServer {
       else (op.cell === null ? this.inHead : this.inCells).delete(op.handle);
     }
     this.send({ type: 'ops', version: this.version, origin: body.origin, ops: body.ops, cells: body.cells, entityCount: body.entityCount });
-    return Promise.resolve({ version: this.version });
+    if (gained.length > 0) this.send({ type: 'lease', lease: 'taken', origin: body.origin, parts: gained, for: null, recipient: null });
+    return Promise.resolve({ version: this.version, gained });
   }
 
   private lease(lease: string, body: LeaseBody, parts: readonly string[]): void {
@@ -206,7 +216,7 @@ export class DesignTab {
       {
         takeSave: () =>
           queue(() => {
-            const { batch, parts } = nextSave(view);
+            const { batch, ...parts } = nextSave(view);
             const [{ unsaved }, { state }] = [view.saves, view.seed];
             this.toPage(() => void session.send(batch, unsaved, null, parts, state));
           }),
@@ -235,6 +245,7 @@ export class DesignTab {
   private receive(message: ViewResponse): void {
     if (message.type === 'borrow') void this.session.borrow(message.parts);
     else if (message.type === 'commandDone') this.session.commandDone();
+    else if (message.type === 'made') this.session.made(message.parts);
     else this.failures.push(message.type);
   }
 

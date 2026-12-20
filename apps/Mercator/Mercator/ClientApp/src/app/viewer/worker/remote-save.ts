@@ -1,7 +1,7 @@
 import { headerChange, headWithSeed, type CadRecords, type HeaderOperation, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import type { RemoteSave, SaveBatch } from '@mintplayer/mercator-render';
 import type { Opened } from '../view.worker';
-import { partsOfSave } from './edit-parts';
+import { boardsDeletedBy, partsOfSave } from './edit-parts';
 import { saveConverted } from './pcb-design-records';
 
 /** An operation on a record, so not a header operation. */
@@ -14,13 +14,14 @@ export interface RemoteOperations {
   readonly seed: number | null;
 }
 
-/** This tab's next save, and the parts of the drawing it changes; no batch when nothing waits, or when one is on its way. */
-export function nextSave(view: Opened): { readonly batch: SaveBatch | null; readonly parts: string[] } {
+/** This tab's next save, the parts of the drawing it changes, and the boards it deletes; no batch when nothing waits, or when one is on its way. */
+export function nextSave(view: Opened): { readonly batch: SaveBatch | null; readonly parts: string[]; readonly gone: string[] } {
   saveConverted(view);
   const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
-  const parts = batch === null ? [] : view.parts.take();
+  const gone = batch === null ? [] : boardsDeletedBy(batch.ops);
+  const parts = batch === null ? [] : view.parts.take(view, gone);
   if (!view.saves.unsaved) view.parts.settled();
-  return { batch, parts };
+  return { batch, parts, gone };
 }
 
 /**

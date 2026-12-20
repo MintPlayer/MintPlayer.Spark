@@ -64,9 +64,17 @@ public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Bo
 /// <see cref="Links"/> is the whole list of links the drawing holds after the save (docs/mercator_pcb_PRD.md D22, §5.8 J2): none
 /// sent leaves the stored list as it is, an empty list takes every link away. The editor states it with every save, so undo keeps
 /// it true. <see cref="Parts"/> are the parts of the drawing the operations change, as its leases name them
-/// (docs/mercator_multi_board_PRD.md §8.2); none named is the whole drawing.
+/// (docs/mercator_multi_board_PRD.md §8.2); none named is the whole drawing. <see cref="Gone"/> are those the operations delete.
 /// </remarks>
-public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin, List<DrawingLinkState>? Links = null, List<string>? Parts = null);
+public sealed record ApplyOpsRequest(
+    long Version,
+    List<DrawingOp>? Ops,
+    List<DrawingCellState>? Cells,
+    long? EntityCount,
+    string? Origin,
+    List<DrawingLinkState>? Links = null,
+    List<string>? Parts = null,
+    List<string>? Gone = null);
 
 /// <summary>
 /// One link as the editor states it (docs/mercator_pcb_PRD.md D22): the source drawing (its key or its id), the kind
@@ -669,12 +677,13 @@ public sealed partial class DrawingService
             if (linksRefusal is not null) return linksRefusal.ToResult();
             links = checkedLinks;
         }
-        if (InvalidParts(request.Parts) is { } invalidParts) return invalidParts;
-        // D4: while a tab holds the lease of a part, only that tab changes it. A free lease leaves the version as the only guard.
-        if (leases.HeldByAnother(key, request.Origin, request.Parts))
-            return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage }, statusCode: 409);
+        if ((InvalidParts(request.Parts) ?? InvalidParts(request.Gone)) is { } invalidParts) return invalidParts;
 
         var otherDrawings = await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct) - drawing.ContentBytes;
+        // D4: while a tab holds the lease of a part, only that tab changes it. A part that is free is this save's, and its tab's after it.
+        if (leases.ClaimForSave(key, request.Origin, request.Parts) is not { } gained)
+            return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage }, statusCode: 409);
+        var committed = false;
         var streams = new List<Stream>();
         try
         {
@@ -721,6 +730,8 @@ public sealed partial class DrawingService
                     if (current == request.Version && attempt < 3) continue;
                     return VersionConflict(current);
                 }
+                committed = true;
+                leases.Saved(key, request.Parts, request.Gone);
 
                 if (request.EntityCount is { } entities) drawing.EntityCount = entities;
                 if (links is not null) drawing.Links = links;
@@ -735,11 +746,14 @@ public sealed partial class DrawingService
                     JsonSerializer.Serialize(ops.Select(o => new { op = o.Op, handle = o.Handle, cell = o.Cell, value = o.Value })),
                     JsonSerializer.Serialize(states.Select(c => new { cell = c.Cell, entities = c.Entities, primitives = c.Primitives, box = c.Box })),
                     request.EntityCount);
-                return TypedResults.Ok(new { version = content.Version, usage = Usage(drawing, otherDrawings + content.Bytes) });
+                if (gained.Count > 0) channels.PublishLease(key, "taken", request.Origin, gained);
+                return TypedResults.Ok(new { version = content.Version, gained, usage = Usage(drawing, otherDrawings + content.Bytes) });
             }
         }
         finally
         {
+            if (!committed && gained.Count > 0 && leases.Release(key, request.Origin!, gained) is { Count: > 0 } released)
+                channels.PublishLease(key, "released", request.Origin, released);
             foreach (var stream in streams) await stream.DisposeAsync();
         }
     }

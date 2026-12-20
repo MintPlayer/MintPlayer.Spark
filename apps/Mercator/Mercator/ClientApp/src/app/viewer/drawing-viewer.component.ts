@@ -7488,10 +7488,13 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       }
       case 'save':
-        void this.editSession.send(message.batch, message.unsaved, message.links, message.parts, message.handles);
+        void this.editSession.send(message.batch, message.unsaved, message.links, message, message.handles);
         return;
       case 'borrow':
         void this.editSession.borrow(message.parts);
+        return;
+      case 'made':
+        this.editSession.made(message.parts);
         return;
       case 'commandDone':
         this.editSession.commandDone();

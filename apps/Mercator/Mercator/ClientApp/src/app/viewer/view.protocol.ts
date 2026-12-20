@@ -441,9 +441,11 @@ export type ViewResponse =
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
   | { type: 'said'; message: string }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
-  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; links: readonly StatedLink[] | null; /** The parts it changed, which the tab must hold. */ parts: string[]; handles: HandleState }
+  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; links: readonly StatedLink[] | null; /** The parts it changed, which the tab must hold, and the boards among them that it deletes. */ parts: string[]; gone: string[]; handles: HandleState }
   /** A command waits: it changes parts that another tab holds. The page asks for them and answers with `borrowed`. */
   | { type: 'borrow'; parts: string[] }
+  /** A command made these boards: they are this tab's. */
+  | { type: 'made'; parts: string[] }
   /** The command that borrowed a part is done, or was given up. */
   | { type: 'commandDone' }
   /** Another tab's save is missing, and those after it can't be shown: the drawing has to be opened again. */

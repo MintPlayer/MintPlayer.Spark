@@ -1,7 +1,7 @@
 import { boardOfOwner, designPieceMember, isDesignPiece, referenceKey, type CadDocument, type Command, type Operation, type PcbBoard, type RecordObject } from '@mintplayer/mercator-cad';
 import type { SaveOp } from '@mintplayer/mercator-render';
 import { isPcbDesign } from '@mintplayer/mercator-snap';
-import { partOfBoard, SCHEMATIC, WHOLE } from '../drawing-parts';
+import { boardOfPart, partOfBoard, SCHEMATIC, WHOLE } from '../drawing-parts';
 import type { Opened } from '../view.worker';
 
 // Which parts of the drawing (../drawing-parts.ts) an operation changes, and which this tab may change. The rest of the head (layers, styles,
@@ -90,6 +90,17 @@ export function partsOfSave(view: Opened, ops: readonly SaveOp[]): Set<string> {
   return parts;
 }
 
+const isBoard = (handle: string): boolean => isDesignPiece(handle) && designPieceMember(handle) === 'boards';
+
+/** The boards that a save deletes. */
+export const boardsDeletedBy = (ops: readonly SaveOp[]): string[] => ops.flatMap((op) => (op.op === 'delete' && isBoard(op.handle) ? [partOfPiece(op.handle)] : []));
+
+/** Whether the drawing has a part now: not a board that is deleted. */
+export function hasPart(view: Opened, part: string): boolean {
+  const board = boardOfPart(part);
+  return board === null || [...view.design.pieces.keys()].some((handle) => isBoard(handle) && partOfPiece(handle) === partOfBoard(board));
+}
+
 /** Which parts of the drawing this tab holds, and which of them it has changed since the last save. */
 export class EditParts {
   // Until the page says otherwise the tab is alone: every drawing that is opened without another tab.
@@ -98,6 +109,8 @@ export class EditParts {
   private sent = new Set<string>();
   /** Whether another tab has saved something since this one opened the drawing: an undo may then go back past that. */
   shared = false;
+  /** Hears of the boards that a command made. */
+  made: (parts: string[]) => void = () => undefined;
   /** What the running command put in the open document ahead of itself (`StylesHost.prepare`). */
   readonly ahead: Command[] = [];
 
@@ -122,8 +135,25 @@ export class EditParts {
     const missing = [...parts].filter((part) => !this.holds(part));
     if (missing.length > 0) throw new PartNeeded(missing);
     for (const part of parts) this.changed.add(part);
-    // A board that the command makes is this tab's: the page asks for it when it sees the board.
-    for (const operation of operations) if (operation.op === 'put' && isDesignPiece(operation.handle) && designPieceMember(operation.handle) === 'boards') this.held.add(partOfPiece(operation.handle));
+    // A board that the command makes is this tab's, and the save that brings it says so. One it deletes is nobody's: another tab's new board may
+    // get its number.
+    const made: string[] = [];
+    for (const operation of operations) {
+      if (operation.op === 'header' || !isBoard(operation.handle)) continue;
+      const part = partOfPiece(operation.handle);
+      if (operation.op !== 'put') this.held.delete(part);
+      else if (!parts.has(part)) {
+        this.held.add(part);
+        made.push(part);
+      }
+      this.changed.add(part);
+    }
+    if (made.length > 0) this.made(made);
+  }
+
+  /** A command was taken back halfway: a board it had made is not there any more. */
+  forgetGone(view: Opened): void {
+    for (const part of [...this.held]) if (!hasPart(view, part)) this.held.delete(part);
   }
 
   /** A command goes into the history, if this tab may do it. */
@@ -133,11 +163,15 @@ export class EditParts {
     view.history.record(command);
   }
 
-  /** The parts the next save states: all that changed and is not saved. One that only adds a layer states any part that is held. */
-  take(): string[] {
+  /**
+   * The parts the next save states: all that changed and is not saved, but no board that was made and is gone again. One that only adds a layer
+   * states any part that is held. `gone` are the boards the save deletes.
+   */
+  take(view: Opened, gone: readonly string[]): string[] {
     for (const part of this.changed) this.sent.add(part);
     this.changed = new Set();
-    return this.sent.size > 0 ? [...this.sent] : [...this.held].slice(0, 1);
+    const states = [...this.sent].filter((part) => gone.includes(part) || hasPart(view, part));
+    return states.length > 0 ? states : [...this.held].slice(0, 1);
   }
 
   /** The save went through; `more` when a large edit has more to send. */

@@ -142,4 +142,64 @@ public sealed class DrawingLeasesTests
         // And a third comes above both.
         after.Take("d", "tab-c", ["b3"], next: 1010, seed: 1010).Handles.From.Should().Be(second.From + 3 + DrawingLeases.Room);
     }
+
+    [Fact]
+    public void A_save_gets_its_tab_the_free_parts_it_names_and_nothing_when_another_tab_holds_one()
+    {
+        var leases = Leases();
+        leases.Take("d", "tab-a", ["s"]);
+        leases.Take("d", "tab-b", ["b1"]);
+
+        leases.ClaimForSave("d", "tab-a", ["s", "b1", "b2"]).Should().BeNull();
+        leases.Take("d", "tab-b", ["b2"]).Held.Should().Equal(["b2"], "a save that is refused holds nothing");
+
+        // A board that tab-a makes.
+        leases.ClaimForSave("d", "tab-a", ["s", "b3"])!.Should().Equal("b3");
+        leases.ClaimForSave("d", "tab-a", ["s", "b3"])!.Should().BeEmpty("it has it already");
+        leases.Take("d", "tab-b", ["b3"]).Held.Should().BeEmpty();
+
+        // Without a name, or without parts, there is only the question whether it may.
+        leases.ClaimForSave("d", null, ["b4"])!.Should().BeEmpty();
+        leases.ClaimForSave("d", "tab-a").Should().BeNull();
+        leases.ClaimForSave("e", "tab-a", ["s"])!.Should().BeEmpty("nobody has that drawing open");
+    }
+
+    [Fact]
+    public void The_last_save_of_a_tab_that_closes_gets_it_nothing()
+    {
+        var leases = Leases();
+        leases.Take("d", "tab-a", ["s", "b1"]);
+        leases.Take("d", "tab-b", ["b2"]);
+        leases.Release("d", "tab-a");
+
+        leases.ClaimForSave("d", "tab-a", ["s"])!.Should().BeEmpty("nobody would let it go again");
+        leases.Take("d", "tab-b", ["s", "b1"]).Held.Should().Equal("s", "b1");
+    }
+
+    [Fact]
+    public void A_part_that_a_save_deletes_is_nobodys_until_a_save_makes_it_again()
+    {
+        var leases = Leases();
+        leases.Take("d", "tab-a", ["s", "b1"]);
+        leases.Take("d", "tab-b", ["b2"]);
+
+        leases.ClaimForSave("d", "tab-a", ["s", "b1"])!.Should().BeEmpty();
+        leases.Take("d", "tab-b", ["b1"]).Elsewhere.Should().HaveCount(1, "it is there until the save is through");
+        leases.Saved("d", ["s", "b1"], ["b1"]);
+
+        // The other tab shows it until it hears of the save.
+        var asked = leases.Take("d", "tab-b", ["b1", "b2"]);
+        asked.Held.Should().Equal("b2");
+        asked.Elsewhere.Should().BeEmpty();
+
+        // An undo brings it back.
+        leases.ClaimForSave("d", "tab-a", ["s", "b1"])!.Should().Equal("b1");
+        leases.Saved("d", ["s", "b1"], null);
+        leases.Take("d", "tab-b", ["b1"]).Elsewhere.Should().HaveCount(1);
+
+        // So may other content.
+        leases.Saved("d", ["b1"], ["b1"]);
+        leases.Replaced("d");
+        leases.Take("d", "tab-b", ["b1"]).Held.Should().Equal("b1");
+    }
 }

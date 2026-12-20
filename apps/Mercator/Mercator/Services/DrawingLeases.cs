@@ -48,6 +48,9 @@ public sealed partial class DrawingLeases
     /// </summary>
     public const long Room = 1 << 22;
 
+    /// <summary>The most deleted parts that are remembered per drawing: without them a tab gets a lease that nobody needs.</summary>
+    private const int MaxGone = 4096;
+
     /// <summary>A part's name: the editor's own, short.</summary>
     [GeneratedRegex("^[a-z0-9]{0,16}$")]
     public static partial Regex PartName();
@@ -61,6 +64,8 @@ public sealed partial class DrawingLeases
     {
         public Dictionary<string, Lease> Parts { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, Tab> Tabs { get; } = new(StringComparer.Ordinal);
+        /// <summary>Parts that a save deleted: nobody gets them, until a save makes them again.</summary>
+        public HashSet<string> Gone { get; } = new(StringComparer.Ordinal);
 
         public void Expire(DateTimeOffset now)
         {
@@ -80,7 +85,7 @@ public sealed partial class DrawingLeases
 
     /// <summary>
     /// Takes or renews the leases of <paramref name="parts"/> for <paramref name="holder"/>: it gets each that is free, expired or
-    /// its own already. <paramref name="next"/> is the next handle the tab would give, <paramref name="end"/> where its range ends,
+    /// its own already. One that a save deleted is in neither list of the answer. <paramref name="next"/> is the next handle the tab would give, <paramref name="end"/> where its range ends,
     /// as it knows them: after a restart of the server that is all there is. <paramref name="seed"/> is the drawing's own seed, above
     /// every handle that any tab has saved.
     /// </summary>
@@ -97,6 +102,7 @@ public sealed partial class DrawingLeases
             List<PartElsewhere> elsewhere = [];
             foreach (var part in (parts ?? [Whole]).Distinct(StringComparer.Ordinal))
             {
+                if (open.Gone.Contains(part)) continue;
                 if (open.Against(part, holder) is { } other)
                 {
                     elsewhere.Add(new PartElsewhere(part, other.Expires));
@@ -163,6 +169,55 @@ public sealed partial class DrawingLeases
             if (!drawings.TryGetValue(key, out var open)) return false;
             open.Expire(time.GetUtcNow());
             return (parts ?? [Whole]).Any(part => open.Against(part, holder) is not null);
+        }
+    }
+
+    /// <summary>
+    /// A save is about to change <paramref name="parts"/>: null when another tab holds one of them. Those that are free are
+    /// <paramref name="holder"/>'s from now on, and are the answer: a board that the save makes is its maker's before any other tab hears
+    /// of it. When the save does not go through they are released again.
+    /// </summary>
+    public IReadOnlyList<string>? ClaimForSave(string key, string? holder, IReadOnlyCollection<string>? parts = null)
+    {
+        lock (gate)
+        {
+            if (!drawings.TryGetValue(key, out var open)) return [];
+            var now = time.GetUtcNow();
+            open.Expire(now);
+            if ((parts ?? [Whole]).Any(part => open.Against(part, holder) is not null)) return null;
+            // A tab that let everything go is closing: nobody would let go what its last save got it.
+            if (parts is null || holder is null || !open.Tabs.ContainsKey(holder) || open.Parts.ContainsKey(Whole)) return [];
+            var gained = parts.Distinct(StringComparer.Ordinal).Where(part => !open.Parts.ContainsKey(part)).ToList();
+            foreach (var part in gained) open.Parts[part] = new Lease(holder, now + Duration);
+            return gained;
+        }
+    }
+
+    /// <summary>
+    /// The save is through. The parts in <paramref name="gone"/> are no more, and neither are their leases: a tab that still sees one
+    /// can't take it, so an undo of the deletion finds it free.
+    /// </summary>
+    public void Saved(string key, IReadOnlyCollection<string>? parts, IReadOnlyCollection<string>? gone)
+    {
+        lock (gate)
+        {
+            if (!drawings.TryGetValue(key, out var open)) return;
+            open.Gone.ExceptWith(parts ?? []);
+            if (open.Gone.Count > MaxGone) open.Gone.Clear();
+            foreach (var part in gone ?? [])
+            {
+                open.Parts.Remove(part);
+                open.Gone.Add(part);
+            }
+        }
+    }
+
+    /// <summary>The drawing got other content: a part that was deleted may be in it.</summary>
+    public void Replaced(string key)
+    {
+        lock (gate)
+        {
+            if (drawings.TryGetValue(key, out var open)) open.Gone.Clear();
         }
     }
 

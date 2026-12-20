@@ -2995,11 +2995,11 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
 async function takeSave(view: Opened): Promise<void> {
-  const { batch, parts } = nextSave(view);
+  const { batch, parts, gone } = nextSave(view);
   view.tightened = batch === null ? [] : await tightenCells(view, batch);
   // PCB PRD §5.8 J2: the links the drawing holds go with each save, so the server knows them without reading the content (D32).
   const links = batch === null ? null : statedLinks(view.builder.entities([]).document);
-  post({ type: 'save', batch, unsaved: view.saves.unsaved, links, parts, handles: view.seed.state });
+  post({ type: 'save', batch, unsaved: view.saves.unsaved, links, parts, gone, handles: view.seed.state });
 }
 
 /**

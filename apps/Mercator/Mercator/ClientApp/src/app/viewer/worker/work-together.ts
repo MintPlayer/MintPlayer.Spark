@@ -4,7 +4,7 @@ import type { StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest, ViewResponse } from '../view.protocol';
 import { SCHEMATIC } from '../drawing-parts';
-import { PartNeeded } from './edit-parts';
+import { hasPart, PartNeeded } from './edit-parts';
 import { BoardFollower } from './pcb-follow';
 
 // Several tabs at work on one drawing (docs/mercator_multi_board_PRD.md D40, §8.2). Each holds parts of it (./edit-parts.ts); the page asks the
@@ -57,6 +57,7 @@ export class WorkTogether {
 
   constructor(private readonly host: TogetherHost) {
     this.boards = new BoardFollower(host.styles);
+    this.view.parts.made = (parts) => host.post({ type: 'made', parts });
   }
 
   private get view(): Opened {
@@ -131,6 +132,7 @@ export class WorkTogether {
       await this.host.styles.applyEdit(done.inverses, ownersOf(done), performance.now());
     }
     restoreDesign(view);
+    parts.forgetGone(view);
   }
 
   private async ask(parts: readonly string[]): Promise<boolean> {
@@ -143,12 +145,13 @@ export class WorkTogether {
         this.host.post({ type: 'borrow', parts: [...parts] });
       });
       this.asked = null;
-      if (answer.held.length === 0 || !(await this.gain(answer))) return false;
+      if (answer.held.length > 0 && !(await this.gain(answer))) return false;
     } finally {
       this.waiting = false;
       await this.meanwhile;
     }
-    return parts.every((part) => this.view.parts.holds(part));
+    // A board that another tab deleted meanwhile is not waited for: the command runs on the drawing without it.
+    return parts.every((part) => this.view.parts.holds(part) || !hasPart(this.view, part));
   }
 
   /** The page's answer to `borrow`. */

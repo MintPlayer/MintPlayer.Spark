@@ -11,11 +11,30 @@ const PARTS = [SCHEMATIC, MAIN, POWER];
 class Server {
   readonly tabs: Tab[] = [];
   readonly leases = new Map<string, { origin: string; until: number }>();
+  /** Boards that a save deleted. */
+  readonly gone = new Set<string>();
   version = 1;
   down = false;
 
-  call(origin: string, path: string, { parts = [], for: purpose, recipient }: LeaseCall): LeaseAnswer | null {
+  /** A save gets its tab the boards it makes, and ends the lease of the ones it deletes. */
+  save(origin: string, made: readonly string[], deleted: readonly string[]): string[] {
+    this.version++;
+    const gained = made.filter((part) => !this.leases.has(part));
+    for (const part of made) {
+      this.gone.delete(part);
+      this.leases.set(part, { origin, until: Date.now() + LEASE_MS });
+    }
+    for (const part of deleted) {
+      this.leases.delete(part);
+      this.gone.add(part);
+    }
+    if (gained.length > 0) this.tell('taken', gained, origin, null, null);
+    return gained;
+  }
+
+  call(origin: string, path: string, { parts: named = [], for: purpose, recipient }: LeaseCall): LeaseAnswer | null {
     if (this.down) throw new Error('The server is away.');
+    const parts = named.filter((part) => !this.gone.has(part));
     const now = Date.now();
     for (const [part, { until }] of this.leases) if (until <= now) this.leases.delete(part);
     const holder = (part: string): string | undefined => this.leases.get(part)?.origin;
@@ -51,6 +70,11 @@ class Tab {
   saving = 10;
   saves = true;
   onScreen = true;
+  /** How long the server's answer is under way. */
+  answering = 0;
+  /** The boards that its next save makes, and the ones it deletes. */
+  makes: string[] = [];
+  deletes: string[] = [];
   readonly leases: PartLeases;
 
   constructor(
@@ -62,17 +86,25 @@ class Tab {
       origin: name,
       call: async (path, call) => {
         await wait(5);
-        return server.call(name, path, call);
+        const answer = server.call(name, path, call);
+        if (this.answering > 0) await wait(this.answering);
+        return answer;
       },
       tell: (news) => void this.told.push(news),
       saveAll: async () => {
         await wait(this.saving);
-        if (this.saves) server.version++;
+        if (this.saves) this.save();
         return this.saves;
       },
       onScreen: () => this.onScreen,
       changed: () => undefined,
     });
+  }
+
+  save(): void {
+    const [made, deleted] = [this.makes.splice(0), this.deletes.splice(0)];
+    this.leases.saved(this.server.save(this.name, made, deleted), deleted);
+    this.leases.settled();
   }
 
   get held(): string[] {
@@ -158,6 +190,17 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([...first.leases.elsewhere()]).toEqual([POWER]);
     // What the first one saved has to be seen before the board is changed.
     expect(second.told.some(({ held, version }) => held.includes(POWER) && version === 2)).toBe(true);
+  });
+
+  it('are not taken back by a renewal that was on its way when they went', async () => {
+    await open();
+    void second.leases.ask();
+    // The first tab has saved and lets the part go at 20 ms: the answer to this renewal comes after that, and before the server hears of it.
+    await passes(18);
+    void first.leases.take();
+    await passes(100);
+    expect([first.held, second.held]).toEqual([[SCHEMATIC, MAIN], [POWER]]);
+    expect(first.told.filter(({ held }) => held.includes(POWER))).toHaveLength(1);
   });
 
   it('stay when they could not be saved', async () => {
@@ -316,39 +359,149 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([first.held, second.held]).toEqual([[SCHEMATIC, MAIN], [POWER]]);
   });
 
-  it('grow by a new board, which is the tab\'s that made it, and lose one that is deleted', async () => {
-    await open();
+  describe('when a board comes or goes', () => {
     const THIRD = partOfBoard(3);
-    first.leases.change([...PARTS, THIRD]);
-    expect(first.leases.holds(THIRD)).toBe(true);
-    second.leases.change([...PARTS, THIRD]);
-    await passes(5_000);
-    expect([first.leases.holds(THIRD), second.leases.holds(THIRD)]).toEqual([true, false]);
-    expect(second.leases.elsewhere().has(THIRD)).toBe(true);
+    const WITHOUT = PARTS.filter((part) => part !== POWER);
+    /** The first tab makes a board. */
+    const make = (parts = [...PARTS, THIRD], part = THIRD): void => {
+      first.leases.made([part]);
+      first.leases.change(parts);
+      first.makes = [part];
+    };
+    const remove = (parts = WITHOUT, part = POWER): void => {
+      first.leases.change(parts);
+      first.deletes = [part];
+    };
 
-    // It is nobody else's until that is saved: the save names it.
-    first.saving = 400;
-    first.leases.change(PARTS);
-    expect([first.leases.holds(THIRD), first.told.at(-1)]).toEqual([false, { held: [], lost: [THIRD] }]);
-    await passes(300);
-    expect(server.leases.get(THIRD)?.origin).toBe('first');
-    second.leases.change(PARTS);
-    await passes(200);
-    expect(server.leases.has(THIRD)).toBe(false);
-    expect(second.leases.elsewhere().has(THIRD)).toBe(false);
+    it('have the tab that made it, before it is saved and after', async () => {
+      await open();
+      make();
+      first.leases.show(THIRD, []);
+      expect([first.leases.holds(THIRD), first.leases.status()]).toEqual([true, 'editing']);
+      first.save();
+      await passes(5);
+      second.leases.change([...PARTS, THIRD]);
+      await passes(5_000);
+      expect([first.leases.holds(THIRD), second.leases.holds(THIRD)]).toEqual([true, false]);
+      expect(second.leases.elsewhere().has(THIRD)).toBe(true);
+    });
+
+    it('have the tab that made it, also when it had only borrowed the schematic for that', async () => {
+      await open();
+      const answer = second.leases.borrow([SCHEMATIC]);
+      await passes(100);
+      expect((await answer).held).toEqual([SCHEMATIC]);
+      second.leases.made([THIRD]);
+      second.leases.commandDone();
+      second.leases.change([...PARTS, THIRD]);
+      second.makes = [THIRD];
+      await passes(50);
+      first.leases.change([...PARTS, THIRD]);
+      await passes(5_000);
+      expect([first.held, second.held]).toEqual([PARTS, []]);
+      expect([first.leases.holds(THIRD), second.leases.holds(THIRD)]).toEqual([false, true]);
+    });
+
+    it('keep the one that is deleted with its tab until that is saved, and nobody has it then', async () => {
+      await open();
+      remove();
+      // The other tab still shows it, and asks for it.
+      void second.leases.ask();
+      first.saving = 400;
+      await passes(300);
+      expect([server.leases.get(POWER)?.origin, second.leases.holds(POWER)]).toEqual(['first', false]);
+      await passes(300);
+      expect([server.leases.has(POWER), first.leases.holds(POWER), second.leases.holds(POWER)]).toEqual([false, false, false]);
+      second.leases.show(SCHEMATIC, []);
+      second.leases.change(WITHOUT);
+      await passes(LEASE_MS);
+      expect([server.leases.has(POWER), second.leases.elsewhere().has(POWER)]).toEqual([false, false]);
+    });
+
+    it('keep it with that tab for as long as that is not saved', async () => {
+      await open();
+      remove();
+      await passes(LEASE_MS + 30_000);
+      expect(server.leases.get(POWER)?.origin).toBe('first');
+    });
+
+    it('have the tab that brings a deleted one back, before and after that was saved', async () => {
+      await open();
+      remove();
+      make(PARTS, POWER);
+      first.deletes = [];
+      first.save();
+      await passes(100);
+      expect([first.held, server.leases.get(POWER)?.origin]).toEqual([PARTS, 'first']);
+
+      remove();
+      first.save();
+      await passes(100);
+      expect(server.leases.has(POWER)).toBe(false);
+      make(PARTS, POWER);
+      first.save();
+      await passes(100);
+      expect([first.held, server.leases.get(POWER)?.origin]).toEqual([PARTS, 'first']);
+    });
+
+    it('give the other tab the one it asked for that was deleted and brought back meanwhile', async () => {
+      await open();
+      first.saving = 400;
+      const answer = second.leases.borrow([POWER]);
+      await passes(100);
+      remove();
+      make(PARTS, POWER);
+      first.deletes = [];
+      // It holds it, so the worker and the page are of one mind; and it goes with what was done to it.
+      expect(first.leases.holds(POWER)).toBe(true);
+      await passes(1_000);
+      expect((await answer).held).toEqual([POWER]);
+      expect(first.leases.holds(POWER)).toBe(false);
+      second.leases.commandDone();
+      await passes(100);
+      expect([first.held, second.held]).toEqual([PARTS, []]);
+    });
+
+    it('let go of a board that was made and taken back before it was ever saved', async () => {
+      await open();
+      make();
+      // A renewal names it.
+      await passes(31_000);
+      expect(server.leases.get(THIRD)?.origin).toBe('first');
+      first.leases.change(PARTS);
+      first.makes = [];
+      first.leases.settled();
+      await passes(100);
+      // Its number is free for the board that another tab makes.
+      expect([first.leases.holds(THIRD), server.leases.has(THIRD)]).toEqual([false, false]);
+    });
+
+    it('answer a command at once that needs one another tab deletes', async () => {
+      await open();
+      void second.leases.ask();
+      await passes(100);
+      const without = [SCHEMATIC, POWER];
+      const answer = second.leases.borrow([MAIN, POWER]);
+      remove(without, MAIN);
+      await passes(50);
+      second.leases.change(without);
+      await passes(50);
+      expect((await answer).held).toEqual([POWER]);
+    });
   });
 
-  it('stay the tab\'s that deleted a board while that can\'t be saved, and when an undo brings the board back', async () => {
-    await open();
-    const without = PARTS.filter((part) => part !== MAIN);
-    first.saves = false;
-    first.leases.change(without);
-    await passes(LEASE_MS + 30_000);
-    expect(server.leases.get(MAIN)?.origin).toBe('first');
-    first.leases.change(PARTS);
-    first.saves = true;
-    await passes(10_000);
-    expect([first.held, server.leases.get(MAIN)?.origin]).toEqual([PARTS, 'first']);
+  it('are asked of a tab that has them and does not know that yet', async () => {
+    first.answering = 50;
+    first.leases.start(PARTS, SCHEMATIC);
+    await passes(10);
+    second.leases.start(PARTS, POWER);
+    await passes(10);
+    // The first one hears of this before the answer to its own call.
+    const answer = second.leases.borrow([POWER]);
+    await passes(20);
+    expect(first.held).toEqual([]);
+    await passes(200);
+    expect((await answer).held).toEqual([POWER]);
   });
 
   it('are lent no more when the board is gone that was lent', async () => {
@@ -356,8 +509,10 @@ describe('the parts of a drawing two tabs work on', () => {
     expect((await Promise.all([second.leases.borrow([MAIN]), passes(100)]))[0].held).toEqual([MAIN]);
     const without = PARTS.filter((part) => part !== MAIN);
     second.leases.change(without);
-    first.leases.change(without);
+    second.deletes = [MAIN];
     second.leases.commandDone();
+    await passes(20);
+    first.leases.change(without);
     await passes(1_000);
     expect(server.leases.has(MAIN)).toBe(false);
     // The first one's next command waits for nothing.
