@@ -11,7 +11,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Order:** after #915 (MB M3), which changes the channel this replaces, and before MB M4 (projects), whose page follows its documents over the same socket.
-- **NOW:** M4: the check in the browser with two tabs (S4, S5 and S6 belong to it), then the pull request. M1, M2, M3 and the guide are written.
+- **NOW:** M4: the check in the browser with two tabs (S5 belongs to it), then the queue. M1, M2, M3 and the guide are written.
 - One pull request, with this file in it (no pull request with only documents).
 
 ## 1. Goal
@@ -94,7 +94,7 @@ Read on 2026-12-20:
 - **SignalR** ([security](https://learn.microsoft.com/en-us/aspnet/core/signalr/authn-and-authz)): keeps the user of the moment of connecting, and advises to send notices over the socket and large contents over HTTP. Not used (D2).
 - **Figma** ([article](https://madebyevan.com/figma/how-figmas-multiplayer-technology-works/)): after a drop it loads the document afresh instead of replaying.
 
-No source was found for replay per channel, for keeping a large message from holding up small ones, or for whether Traefik passes WebSockets over HTTP/2 on. The first two are S2 and S3, the last is S4.
+No source was found for replay per channel, for keeping a large message from holding up small ones, or for whether Traefik passes WebSockets over HTTP/2 on. The first two are S2 and S3, the last is S4: here it isn't asked to, as the proxy doesn't offer it.
 
 ## 4. Decisions
 
@@ -213,7 +213,7 @@ Each is small, has its answer written here, and leaves no code behind unless it 
 | **S1** | Does a channel's message wait for a list that is being read again? | `LiveConnection` with a second pump (D6), a fake evaluation of 5 s, and a message every 100 ms | each message sent within 50 ms. **Yes: 0.3 ms as a rule, at most 4.9 ms** (111 messages) |
 | **S2** | Large saves: one frame, parts between which others get their turn, or a notice with a fetch over HTTP? | a save of 1, 8 and 32 MB to a tab at full speed and at 10 Mbit/s, with the bell's frames in between | a small frame waits at most 200 ms. **Only the notice with a fetch does that** (the table below) |
 | **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11, in which each tab's connection is away every second or so, for up to three seconds, and save answers get lost | the same drawing in every tab and on the server. **Yes:** 24 runs with two tabs, 24 with boards that come and go and 16 with three tabs, each with some 30 to 70 drops and 10 to 20 lost answers; no conflict, nothing reopened. What is not kept any more opens the drawing again (`two-tabs.spec.ts`) |
-| **S4** | What does production's Traefik do with it? | in the browser, on the live site: HTTP/1.1 or HTTP/2, and whether an idle socket outlives ten minutes with the heartbeat | known, and written in `guide-docker-deployment.md` |
+| **S4** | What does production's Traefik do with it? | in the browser, on the live site: HTTP/1.1 or HTTP/2, and whether an idle socket outlives ten minutes with the heartbeat | known, and written in `guide-docker-deployment.md`. **HTTP/1.1:** the site speaks HTTP/2 but doesn't announce `enableConnectProtocol`, so a browser opens the WebSocket over a connection of its own. **An idle one stays:** a socket that followed nothing was open for 11 minutes, with 21 pings, until it was closed from here (2026-12-20, mercator.mintplayer.com) |
 | **S5** | Does the socket follow signing in and out, and a page that comes out of the back-forward cache? | in the running app: sign out in one tab, watch the other; go to another site and back | nothing is followed as the old user after a minute; everything is followed again after "back" |
 | **S6** | How long are the real saves of designs and drawings? | the lengths of the saves in the probe, and of one with the most operations | what is kept follows from it. **A design's saves are 1 to 22 KB** (0.4 to 4 KB compressed; 230 to 1000 bytes for each change), so one with the most changes (10,000), as of a large paste, is 3 to 8 MB |
 
@@ -239,7 +239,7 @@ At full speed every way is fast enough (at most 92 ms, in one frame of 32 MB).
 
 One pull request. Code and tests are written together and run in CI.
 
-- [ ] **M0** the spikes, their answers in §7, and Q1 (all but S4 and S5 are done)
+- [ ] **M0** the spikes, their answers in §7, and Q1 (all but S5 are done)
 - [x] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
 - [x] **M2** the client: `watchChannel` with its spec; signing in and out reconnects
 - [x] **M3** Mercator over it: the channel's three users, the saves over HTTP, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests

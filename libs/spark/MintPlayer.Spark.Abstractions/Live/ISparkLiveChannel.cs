@@ -12,7 +12,8 @@ namespace MintPlayer.Spark.Abstractions.Live;
 /// </para>
 /// <para>
 /// The class is resolved in a fresh scope each time it is asked something, with the socket's <c>HttpContext</c>: what it injects sees the caller, as
-/// in a request. What <see cref="Follow"/> starts outlives that scope, so it belongs to a singleton of the application.
+/// in a request. A <see cref="Follow"/> comes on the same instance as the <see cref="MayFollowAsync"/> that allowed it, so what that one loaded can be
+/// kept in a field. What <see cref="Follow"/> starts outlives the scope, so it belongs to a singleton of the application.
 /// </para>
 /// </remarks>
 public interface ISparkLiveChannel
