@@ -1,5 +1,5 @@
 import type { SheetTemplate } from '@mintplayer/mercator-snap';
-import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, SkippedShapes } from '@mintplayer/mercator-cad';
+import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
   Grip,
@@ -18,6 +18,12 @@ import type {
   KindRows,
   ShapeKind,
 } from '@mintplayer/mercator-snap';
+
+/** The handles a tab gives its new records, as the server says (multi-board PRD §8.2 item 6): `end` null when no other tab's range comes after. */
+export interface HandleRange {
+  readonly from: number;
+  readonly end: number | null;
+}
 
 /**
  * The Properties panel's data (§5.38; #811, docs/mercator_style_editor_PRD.md D10): the selection's rows, how many
@@ -244,6 +250,13 @@ export type ViewRequest =
    */
   | { type: 'saved'; version: number; token: string | null }
   | { type: 'saveFailed' }
+  /**
+   * Parts of the drawing this tab edits from now on, and parts it no longer does (docs/mercator_multi_board_PRD.md §8.2). With a new part comes the
+   * content's version: whoever had it before may have saved what this tab has not seen yet. `handles` are the tab's own from now on.
+   */
+  | { type: 'parts'; held: string[]; lost: string[]; version?: number | null; handles?: HandleRange }
+  /** The answer to `borrow`: the parts the tab has for the command that waits, or none. */
+  | { type: 'borrowed'; held: string[]; version?: number | null; handles?: HandleRange }
   /** Another tab's save, from the live channel: applied to the edit layer, outside the history (§5.36). */
   | { type: 'remote'; save: RemoteSave }
   /**
@@ -305,6 +318,9 @@ export type ViewResponse =
   | {
       type: 'opened';
       name: string;
+      /** The content's version, which the live channel goes on from, and the tab's handles. */
+      version: number;
+      handles: HandleState;
       /** The drawing's CRS, for the coordinate readout (§5.25). */
       crs: string;
       generation: string;
@@ -321,6 +337,8 @@ export type ViewResponse =
       linkMode: boolean | null;
       /** Styles PRD D23: a style drawing has the Styles panel and the Hotspot and Snap point commands. */
       kind: DrawingKind;
+      /** Whether its schematic and its boards are parts that tabs edit apart (multi-board PRD §8.2). */
+      parted: boolean;
       capPx: number;
       stats: ViewOpenStats;
     }
@@ -423,7 +441,17 @@ export type ViewResponse =
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
   | { type: 'said'; message: string }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
-  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; links: readonly StatedLink[] | null }
+  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; links: readonly StatedLink[] | null; /** The parts it changed, which the tab must hold, and the boards among them that it deletes. */ parts: string[]; gone: string[]; handles: HandleState }
+  /** A command waits: it changes parts that another tab holds. The page asks for them and answers with `borrowed`. */
+  | { type: 'borrow'; parts: string[] }
+  /** A command made these boards: they are this tab's. */
+  | { type: 'made'; parts: string[] }
+  /** The command that borrowed a part is done, or was given up. */
+  | { type: 'commandDone' }
+  /** Another tab's save is missing, and those after it can't be shown: the drawing has to be opened again. */
+  | { type: 'behind' }
+  /** Another tab changed what this tab changed too, and one of the two is lost: as a save that is refused for its version. */
+  | { type: 'conflict' }
   /**
    * A layout's rasters after a save's redraw (§5.36), by `cellKey`: those stored anew, which the page fetches again, and
    * those removed, whose cells it draws instead; `error` when the redraw stopped early.

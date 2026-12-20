@@ -8,11 +8,13 @@ import {
   LineWeightType,
   LwPolyline,
   LwPolylineVertex,
+  PcbBoard,
   PcbBody3D,
   PcbComponent,
   PcbDesign,
   PcbDiffPair,
   PcbFootprintChoice,
+  PcbImplementation,
   PcbKeepOut,
   PcbLabel,
   PcbLabelKind,
@@ -37,6 +39,7 @@ import {
   TransformRefused,
   XY,
   XYZ,
+  addFirstBoard,
   draftEntity,
   labelMark,
   portSide,
@@ -96,7 +99,9 @@ function design(): { document: CadDocument; handles: number[] } {
   swapped.pcb = Object.assign(new PcbShape(), { teardrop: true, part: Object.assign(new PcbPart(), { id: 3, gate: 'A', pinSwaps: [Object.assign(new PcbPinSwap(), { a: '1', b: '2' })] }) });
   put(swapped);
   const pcb = Object.assign(new PcbDesign(), { kind: 'Design', activeVariant: 'Lite' });
-  pcb.stackup = Object.assign(new PcbStackup(), {
+  addFirstBoard(pcb);
+  const [board] = pcb.boards;
+  board.stackup = Object.assign(new PcbStackup(), {
     layers: [
       Object.assign(new PcbStackLayer(), { kind: PcbStackKind.Copper, name: 'F.Cu', thickness: 0.035, copper: 0 }),
       Object.assign(new PcbStackLayer(), { kind: PcbStackKind.Core, name: 'Core', material: 'FR-4', thickness: 1.5, permittivity: 4.5, lossTangent: 0.02 }),
@@ -122,7 +127,7 @@ function design(): { document: CadDocument; handles: number[] } {
     }),
   ];
   pcb.part = Object.assign(new PcbPartInfo(), { body: Object.assign(body(), { height: 1.75 }) });
-  pcb.rules = Object.assign(new PcbRules(), { maskColor: 'matteBlack', silkColor: 'white' });
+  board.rules = Object.assign(new PcbRules(), { maskColor: 'matteBlack', silkColor: 'white' });
   document.header.pcb = pcb;
   document.header.handleSeed = seed;
   return { document, handles };
@@ -211,8 +216,11 @@ describe('a DXF', () => {
       expect(records(read, handles)).toEqual(records(design().document, handles));
       // Each nested member comes back as its class, not as a plain object.
       const pcb = read.header.pcb!;
-      expect(pcb.stackup).toBeInstanceOf(PcbStackup);
-      expect(pcb.stackup!.layers[1]).toBeInstanceOf(PcbStackLayer);
+      const [board] = pcb.boards;
+      expect(board).toBeInstanceOf(PcbBoard);
+      expect(pcb.implementations[0]).toBeInstanceOf(PcbImplementation);
+      expect(board.stackup).toBeInstanceOf(PcbStackup);
+      expect(board.stackup!.layers[1]).toBeInstanceOf(PcbStackLayer);
       expect(pcb.diffPairs[0]).toBeInstanceOf(PcbDiffPair);
       expect(pcb.lengthGroups[0]).toBeInstanceOf(PcbLengthGroup);
       expect(pcb.variants[0].parts[0].parameters[0]).toBeInstanceOf(PcbParameter);
@@ -221,7 +229,7 @@ describe('a DXF', () => {
       expect(pcb.components[0].footprints[0].body!.rotateZ).toBe(90);
       expect(pcb.part!.body).toBeInstanceOf(PcbBody3D);
       expect(pcb.part!.body!.height).toBe(1.75);
-      expect(pcb.rules.maskColor).toBe('matteBlack');
+      expect(board.rules.maskColor).toBe('matteBlack');
       const entities = read.modelSpace()!.entities;
       const sheetSymbol = entities.find((entity): entity is PcbSheetSymbol => entity instanceof PcbSheetSymbol)!;
       expect(sheetSymbol.ports[2]).toBeInstanceOf(PcbSheetPort);

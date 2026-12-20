@@ -4,8 +4,9 @@ import type { Tile } from '@mintplayer/mercator-render';
 import { PartMove, TieFollower, type Modification, type TiedPlace } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { EnclosureFacts } from '../annotate/annotation.protocol';
+import type { NewsSource } from '../drawing-news';
 import { linkIdOf, linkKeyOf, type LinkRow, type LinkSourceRow } from './document-links';
-import { LiveChannels } from './live-channels';
+import { FollowedDrawings } from './followed-drawings';
 
 // A design and its enclosure (docs/mercator_command_ui_PRD.md D55-D58): two drawings of the user's that belong together. In a design these are the
 // drawings its board stands in: their lines are drawn behind the copper and round the board in 3D, and a connector goes where a cut-out
@@ -14,6 +15,7 @@ import { LiveChannels } from './live-channels';
 /** What the enclosures need of the viewer. */
 export interface EnclosuresHost {
   readonly annotation: AnnotationHost;
+  readonly live: NewsSource;
   modify(name: string, entities: readonly [], change: Modification): void;
   /** Whether this tab holds the edit lease; without it, nothing moves. */
   editing(): boolean;
@@ -60,10 +62,17 @@ export const DESIGN_VIEWS = [
 ] as const;
 
 /** The renderer's tile set of an enclosure's lines. */
-const tileSetOf = (key: string): string => `pcbEnclosure:${key}`;
+const tileSetOf = (key: string, board: number): string => `pcbEnclosure:${key}:${board}`;
 
 /** Whether the enclosure's lines are drawn on the board, kept by the browser. */
 const SHOWN_KEY = 'mercator.enclosureShown';
+
+/** An enclosure's lines on one board, as a tile set of the renderer. */
+export interface EnclosureLines {
+  readonly key: string;
+  readonly board: number;
+  readonly tiles: readonly Tile[];
+}
 
 export class Enclosures {
   /** A design's enclosures. */
@@ -71,23 +80,26 @@ export class Enclosures {
   /** The designs this drawing is the enclosure of. */
   readonly designs = signal<readonly LinkSourceRow[]>([]);
   readonly shown = signal(storedShown());
-  private readonly facts = signal<ReadonlyMap<string, EnclosureFacts>>(new Map());
-  /** The lines on the board, as the renderer's tile sets: empty ones while the switch is off. */
-  readonly tileSets = computed<readonly { readonly key: string; readonly tiles: readonly Tile[] }[]>(() => [...this.facts()].map(([key, { tiles }]) => ({ key: tileSetOf(key), tiles: this.shown() ? tiles : [] })));
-  /** The lines as runs of x0, y0, x1, y1, for the board in 3D, which has a switch of its own. */
-  readonly runs = computed<readonly number[]>(() => [...this.facts().values()].flatMap(({ runs }) => runs));
+  /** Each enclosure as the boards that stand in it see it. */
+  private readonly facts = signal<ReadonlyMap<string, readonly EnclosureFacts[]>>(new Map());
+  /** The lines on each board, as the renderer's tile sets: empty ones while the switch is off. */
+  readonly tileSets = computed<readonly EnclosureLines[]>(() =>
+    [...this.facts()].flatMap(([key, boards]) => boards.map(({ board, tiles }) => ({ key: tileSetOf(key, board), board, tiles: this.shown() ? tiles : [] }))),
+  );
 
-  /** How each enclosure was read last: again when the design takes its edge from it, or no longer does, for that says where its lines are. */
-  private readonly read = new Map<string, boolean>();
+  /** How each enclosure was read last, by the boards that take their edge from it: again when those change, for that says where its lines are. */
+  private readonly read = new Map<string, string>();
   private readonly followers = new Map<string, TieFollower>();
   /** The enclosures read without the edit lease: what their cut-outs moved is not followed yet. */
   private readonly unfollowed = new Set<string>();
-  // Every save of an enclosure counts, also one of its ties alone.
-  private readonly channels = new LiveChannels((key) => void this.readAgain(key));
+  private readonly followed: FollowedDrawings;
   private reading: Promise<void> = Promise.resolve();
   private stopped = false;
 
-  constructor(private readonly host: EnclosuresHost) {}
+  constructor(private readonly host: EnclosuresHost) {
+    // Every save of an enclosure counts, also one of its ties alone.
+    this.followed = new FollowedDrawings(host.live, (key) => void this.readAgain(key));
+  }
 
   /** The links or the user's list changed: who belongs to whom, and an enclosure not read yet is read. */
   found(rows: Rows): void {
@@ -97,15 +109,15 @@ export class Enclosures {
     this.designs.set(this.host.isDesign() ? [] : designsOf(key, rows));
     this.drawings.set(drawings);
     const keys = new Set(drawings.map((row) => row.key));
-    this.channels.listen(keys);
+    this.followed.follow(keys);
     for (const gone of [...this.read.keys()].filter((known) => !keys.has(known))) {
       this.read.delete(gone);
       this.facts.update((facts) => new Map([...facts].filter(([known]) => known !== gone)));
     }
-    const edges = new Set(rows.links.filter((row) => row.kind === 'boardOutline').map((row) => linkKeyOf(row.sourceId)));
     for (const known of keys) {
-      if (this.read.get(known) === edges.has(known)) continue;
-      this.read.set(known, edges.has(known));
+      const edges = rows.links.flatMap((row) => (row.kind === 'boardOutline' && linkKeyOf(row.sourceId) === known ? [row.board] : [])).join();
+      if (this.read.get(known) === edges) continue;
+      this.read.set(known, edges);
       void this.readAgain(known);
     }
   }
@@ -113,6 +125,11 @@ export class Enclosures {
   /** The tab took the edit lease: what the cut-outs moved meanwhile is followed now. */
   leased(): void {
     for (const key of this.unfollowed) void this.readAgain(key);
+  }
+
+  /** The lines round a board as runs of x0, y0, x1, y1, for it in 3D, which has a switch of its own. */
+  runsOf(board: number): readonly number[] {
+    return [...this.facts().values()].flat().flatMap((facts) => (facts.board === board ? facts.runs : []));
   }
 
   setShown(shown: boolean): void {
@@ -136,31 +153,32 @@ export class Enclosures {
     const { facts } = await this.host.annotation.ask({ kind: 'enclosure', design: linkIdOf(this.host.drawingKey()), enclosure: linkIdOf(key), records });
     if (this.stopped || facts === null || !this.read.has(key)) return;
     this.facts.update((now) => new Map([...now, [key, facts]]));
-    await this.follow(key, facts);
+    for (const board of facts) await this.follow(key, board);
   }
 
   /** The connectors whose cut-outs were moved go along, with their tracks (D43, D57): one step of the design's own undo. */
-  private async follow(key: string, { ties }: EnclosureFacts): Promise<void> {
+  private async follow(key: string, { board: id, ties }: EnclosureFacts): Promise<void> {
     if (!this.host.editing()) {
       this.unfollowed.add(key);
       return;
     }
     this.unfollowed.delete(key);
-    let follower = this.followers.get(key);
-    if (follower === undefined) this.followers.set(key, (follower = new TieFollower()));
+    const followed = `${key}:${id}`;
+    let follower = this.followers.get(followed);
+    if (follower === undefined) this.followers.set(followed, (follower = new TieFollower()));
     const parts = new Map(ties.map(({ place, part }) => [place.designator, part]));
     const moves = follower.take(
       ties.map(({ place }) => place),
       (designator) => parts.get(designator)?.at ?? null,
     );
     for (const group of byShift(moves)) {
-      const { board } = await this.host.annotation.ask({ kind: 'pcbRouteBoard' });
+      const { board } = await this.host.annotation.ask({ kind: 'pcbRouteBoard' }, id);
       if (board === null) return;
       const handles = group.flatMap(({ designator }) => parts.get(designator)?.handle ?? []);
       const [{ from, to }] = group;
       const matrix = translation(to[0] - from[0], to[1] - from[1]);
       const { tracks, lost } = new PartMove(board, new Set(handles)).at(matrix);
-      this.host.modify('pcbFollowEnclosure', [], { kind: 'pcb', op: { op: 'moveParts', parts: handles, matrix, tracks: tracks.map(({ handle, points }) => ({ handle, points })), lost } });
+      this.host.modify('pcbFollowEnclosure', [], { kind: 'pcb', board: id, op: { op: 'moveParts', parts: handles, matrix, tracks: tracks.map(({ handle, points }) => ({ handle, points })), lost } });
       this.host.say('pcbFollowedEnclosure', group.map(({ designator }) => designator).join(', '));
       if (lost.length > 0) this.host.say('pcbMoveUnrouted', lost.length);
     }
@@ -169,7 +187,7 @@ export class Enclosures {
   /** The page closed. */
   stop(): void {
     this.stopped = true;
-    this.channels.stop();
+    this.followed.stop();
   }
 }
 

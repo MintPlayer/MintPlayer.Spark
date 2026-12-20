@@ -722,7 +722,8 @@ fn lpPad(el: SExpr, padNames: Map<string, string>): LpPadOut {
       out.reason = "a hole off the pad's centre"
       return out
     }
-    p.kind = PackPadKind.PlatedHole
+    p.kind = PackPadKind.ThroughHole
+    p.plated = true
     p.drill = slot.diameter
     if slot.length > 0.0 {
       var a = slot.angle % 180.0

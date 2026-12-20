@@ -37,6 +37,8 @@ describe('DrawingUploadService', () => {
   const group = (name: string): LibraryGroup => ({ name, seeds: [], build: () => ({ blob: new Blob([name]), added: 1, unnamed: [] }) });
   /** The bodies of the drawings made: the lease and snapshot calls of a replacement are not among them. */
   const bodies = (): unknown[] => http.post.mock.calls.filter((call) => call[0] === '/api/mercator/drawings').map((call) => call[1]);
+  /** The server's answer to a lease call: the drawing is this upload's, or another tab's. */
+  const lease = (held = true) => of({ held: held ? [''] : [], elsewhere: held ? [] : [{ part: '', expires: '' }] });
   const posted = (part: string): unknown[][] => http.post.mock.calls.filter((call) => String(call[0]).endsWith(part));
 
   beforeEach(() => {
@@ -44,7 +46,7 @@ describe('DrawingUploadService', () => {
     made = 0;
     http = {
       get: vi.fn(() => of({ drawings: [{ name: 'office' }], starter: { name: 'Mercator' } })),
-      post: vi.fn((url: string) => (url === '/api/mercator/drawings' ? of({ key: `k${++made}`, version: 1 }) : of({}))),
+      post: vi.fn((url: string) => (url === '/api/mercator/drawings' ? of({ key: `k${++made}`, version: 1 }) : lease())),
       delete: vi.fn(() => of(null)),
     };
     imports = { import: vi.fn(async () => ({})) };
@@ -357,7 +359,7 @@ describe('DrawingUploadService', () => {
     it('stops before anything of a drawing changes when no snapshot can be made', async () => {
       texts({ 'app.uploadLibraryNoSnapshot': 'No snapshot of {0}: {1}', 'app.snapshotsErrorStorage': 'No room.' });
       vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')])], refused: [] });
-      http.post.mockImplementation((url: string) => (url.endsWith('/snapshots') ? refusal('quota.storage') : of({})));
+      http.post.mockImplementation((url: string) => (url.endsWith('/snapshots') ? refusal('quota.storage') : lease()));
 
       await expect(service.upload(file(), null, options({ ask: async () => ({ action: 'replace', remove: false }) }))).rejects.toThrow('No snapshot of bomen: No room.');
 
@@ -368,7 +370,7 @@ describe('DrawingUploadService', () => {
     it('refuses while the drawing is open for editing elsewhere, before a snapshot or anything else', async () => {
       texts({ 'app.uploadLibraryOpen': '{0} is open for editing.' });
       vi.spyOn(service, 'readLibrary').mockResolvedValue({ groups: [named('Bomen', [seed('Oak')]), named('Putten', [seed('Oak')])], refused: [] });
-      http.post.mockImplementation((url: string) => (url.endsWith('/drawings/kputten/lease') ? refusal('lease') : of({})));
+      http.post.mockImplementation((url: string) => (url.endsWith('/drawings/kputten/lease') ? lease(false) : lease()));
 
       await expect(service.upload(file(), null, options({ ask: async () => ({ action: 'replace', remove: false }) }))).rejects.toThrow('Putten is open for editing.');
 

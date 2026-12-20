@@ -106,3 +106,6 @@ export const body3dCommand: CommandRun = async (io) => {
 
 /** The page's own 3D view of a design's board (§5.10 T7): BOARD3D opens it. */
 export const PCB_BOARD3D = 'pcbBoard3d';
+
+/** The page's own view of the board from below (docs/mercator_pcb_quality_PRD.md Q-D24): FLIPVIEW turns it over, and back. */
+export const PCB_BELOW = 'pcbBelow';

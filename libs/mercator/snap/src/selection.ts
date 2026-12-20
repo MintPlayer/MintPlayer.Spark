@@ -29,6 +29,9 @@ export function selectionModeOf(keys: { shift?: boolean; ctrl?: boolean }, touch
   return base;
 }
 
+/** Whether `to` is left of `from` as the user sees them: on a drawing seen from behind, that is to the right in it. */
+const leftwards = (from: Vec2, to: Vec2, context: MeasureContext): boolean => (context.mirrored === true ? to[0] > from[0] : to[0] < from[0]);
+
 /**
  * The entities selected in the open layout (§5.37), by handle: what the page draws highlighted, and what the next
  * modify command takes (noun-verb, D30) or a command's "Select objects" prompt gathers.
@@ -82,7 +85,7 @@ export class SelectionSet {
     if (this.polygon.length < 3) return false;
     const loop = this.polygon;
     this.polygon = [];
-    this.lasso(loop, loop[1][0] < loop[0][0], context, mode);
+    this.lasso(loop, leftwards(loop[0], loop[1], context), context, mode);
     this.changed();
     return true;
   }
@@ -153,13 +156,13 @@ export class SelectionSet {
   }
 
   /**
-   * A window from `from` to `to`: left to right, what lies wholly inside; right to left, a crossing, what it touches, as
-   * AutoCAD selects. Its entities replace the selection, go in, toggle each, or go out, by `mode`; how many it found. A
+   * A window from `from` to `to`: left to right on the screen, what lies wholly inside; right to left, a crossing, what it
+   * touches, as AutoCAD selects. Its entities replace the selection, go in, toggle each, or go out, by `mode`; how many it found. A
    * window over nothing that replaces leaves nothing selected.
    */
   drag(from: Vec2, to: Vec2, context: MeasureContext, mode: SelectionMode = 'replace'): number {
     const window: Box = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])];
-    const found = context.snaps.select(window, to[0] < from[0], context.drawn, context.hidden, context.edits);
+    const found = context.snaps.select(window, leftwards(from, to, context), context.drawn, context.hidden, context.edits);
     if (mode === 'replace') this.reset();
     if (found.length > 0 || mode === 'replace') this.change(found, mode, context);
     return found.length;
@@ -409,7 +412,7 @@ export function crossesRect(p: Primitive, w: Box): boolean {
 }
 
 /** Liang–Barsky: whether the segment from `a` to `b` has a part inside the window. */
-export function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
+export function segmentTouchesRect(a: Vec2, b: Vec2, w: Readonly<Box>): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   let t0 = 0;

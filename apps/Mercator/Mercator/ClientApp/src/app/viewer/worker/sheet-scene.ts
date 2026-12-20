@@ -1,6 +1,6 @@
-import { AttributeBase, MText, TextEntity, Viewport, type CadDocument, type Command, type Layout } from '@mintplayer/mercator-cad';
+import { AttributeBase, boardOfOwner, MText, TextEntity, Viewport, type CadDocument, type Command, type Layout } from '@mintplayer/mercator-cad';
 import { buildScene, sheetOf, viewportViewOf, type Tile } from '@mintplayer/mercator-render';
-import { editDocument, entityByKey, sheetsOf, unitsPerMetreOfDocument, viewportScaleOf } from '@mintplayer/mercator-snap';
+import { editDocument, entityByKey, numberFrom, sheetsOf, unitsPerMetreOfDocument, viewportScaleOf } from '@mintplayer/mercator-snap';
 import { mmPerUnitOf, type SheetInfo, type SheetViewInfo, type ViewEdit } from '../sheets/sheet-info';
 import { placeLoadedRecords, placeOperations } from './sheet-modify';
 import { applyViewEdit } from './view-edit';
@@ -12,10 +12,11 @@ import type { ViewRequest } from '../view.protocol';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** The layout a paper block belongs to: the sheet whose block it is, or for a DXF the layout the block record names. */
+/** The layout a paper block belongs to: the sheet whose block it is, or for a DXF the layout the block record names. None for a board's space. */
 export function layoutOfOwner(document: CadDocument, owner: string): Layout | null {
   const own = sheetsOf(document).find((layout) => layout.associatedBlock !== null && hex(layout.associatedBlock.handle) === owner);
   if (own !== undefined) return own;
+  if (boardOfOwner(document, owner) !== null) return null;
   const block = document.blockRecords.entries().find((record) => hex(record.handle) === owner);
   return block === undefined ? null : (document.layouts().find((layout) => layout.handle === block.layoutHandle) ?? null);
 }
@@ -68,7 +69,7 @@ export async function viewEdit(host: StylesHost, request: { owner: string; name:
     await host.applyEdit([], [], started, [], said);
   };
   const document = (await host.freshDocument?.(request.owner, [request.handle])) as CadDocument;
-  document.header.handleSeed = Math.max(document.header.handleSeed, host.view.seed.value);
+  numberFrom(document, host.view.seed.upcoming);
   const seed = document.header.handleSeed;
   const found = entityByKey(document, request.handle);
   if (found === null || !(found.entity instanceof Viewport) || !viewportsOf(document, request.owner).includes(found.entity)) return refuse('unknownView');
@@ -76,7 +77,7 @@ export async function viewEdit(host: StylesHost, request: { owner: string; name:
   const planned = editDocument(request.name, document, () => applyViewEdit(viewport, request.edit));
   if ('refused' in planned) return refuse(planned.refused);
   const command: Command = planned;
-  host.view.seed.raise(document.header.handleSeed);
+  host.view.seed.passed(document.header.handleSeed);
   if (command.operations.length === 0) return host.applyEdit([], [], started, [], said);
   await placeLoadedRecords(host, command, seed);
   placeOperations(host, command.operations, seed, document);

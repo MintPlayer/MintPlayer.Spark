@@ -160,6 +160,11 @@ describe('commandOfTyped', () => {
     expect(commandOfTyped(keymap, ids, '')).toBeNull();
   });
 
+  it('finds every alias a command has: the keymap leaves out one it does not take, such as one of more than 16 characters', () => {
+    const keymap = keymapOf('autocad');
+    expect(VIEWER_COMMANDS.flatMap(({ aliases }) => aliases.filter((alias) => commandOfTyped(keymap, ids, alias) === null))).toEqual([]);
+  });
+
   it('finds an alias the user added, and not one they removed; an id always works', () => {
     const keymap = keymapOf('pythagoras', [
       { op: 'add', command: 'move', kind: 'alias', value: 'VERPLAATS' },

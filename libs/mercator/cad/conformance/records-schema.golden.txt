@@ -1,4 +1,4 @@
-schema 4
+schema 6
 AcdbPlaceHolder
   handle = 0
   owner = null
@@ -1111,6 +1111,9 @@ DocumentLink
   frozen = false
   layers = []
   preset = ""
+  board = 0
+  boardName = ""
+  gone = false
   digest = ""
   anchors = []
   ties = []
@@ -1957,6 +1960,48 @@ PaperMargin
   bottom = 0
   right = 0
   top = 0
+PcbBoard
+  id = 0
+  name = ""
+  layout = ""
+  copperLayers = 0
+  copperBottom = false
+  copperThickness = []
+  rules = {"$t":"PcbRules"}
+  stackup = null
+  fab = ""
+  bottomParts = ""
+  frozen = false
+  links = []
+  exclusions = []
+  color = ""
+PcbBoardSignal
+  ax = 0
+  ay = 0
+  bx = 0
+  by = 0
+  name = ""
+PcbBoardSymbol
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  signals = []
+  textHeight = 1.27
 PcbBody3D
   height = 0
   drawing = ""
@@ -1990,23 +2035,40 @@ PcbComponent
   licence = ""
   description = ""
   datasheet = ""
+PcbConnection
+  id = 0
+  name = ""
+  kind = 0
+  family = "p254"
+  rows = 2
+  pins = 10
+  contacts = []
+  plugs = []
+  pinCurrent = 0
+  height = 0
+  stack = 0
+  x = 0
+  y = 0
+  rotation = 0
+  length = 0
+  own = false
+PcbContact
+  number = 0
+  net = 0
 PcbDesign
   kind = ""
   nets = []
   netClasses = []
-  rules = {"$t":"PcbRules"}
   components = []
+  implementations = []
+  boards = []
   nextId = 1
-  frozen = false
   part = null
   exclusions = []
   grid = 1.27
   gridUnit = "mil"
   displayUnit = "mm"
-  fab = "jlcpcb"
   rotationOffsets = []
-  links = []
-  stackup = null
   diffPairs = []
   lengthGroups = []
   variants = []
@@ -2029,6 +2091,15 @@ PcbFootprintChoice
 PcbGate
   name = ""
   symbolBlock = ""
+PcbImplementation
+  id = 0
+  name = ""
+  boards = []
+  parts = []
+  sheets = []
+  footprints = []
+  connections = []
+  stacks = []
 PcbJunction
   handle = 0
   owner = null
@@ -2098,6 +2169,9 @@ PcbNet
   id = 0
   name = ""
   netClass = 0
+  supply = false
+  keep = false
+  current = 0
 PcbNetClass
   id = 0
   name = ""
@@ -2165,6 +2239,7 @@ PcbPad
   cornerRatio = 0.25
   outline = []
   drill = 0
+  plated = false
   slotLength = 0
   bottom = false
   maskExpansion = 0
@@ -2196,6 +2271,12 @@ PcbPart
   padNets = []
   pinSwaps = []
   boardFirst = false
+PcbPartBoard
+  part = 0
+  board = 0
+PcbPartFootprint
+  part = 0
+  footprint = ""
 PcbPartInfo
   source = ""
   licence = ""
@@ -2243,18 +2324,38 @@ PcbPinPads
 PcbPinSwap
   a = ""
   b = ""
+PcbPlug
+  part = 0
+  board = 0
+  designator = ""
+  placed = false
 PcbRotationOffset
+  fab = ""
   footprint = ""
   degrees = 0
 PcbRules
-  preset = ""
-  presetChecked = ""
+  maker = ""
+  makerName = ""
+  makerChecked = ""
+  platesHoles = false
+  viaDrills = []
+  maxThickness = 0
+  maxCopper = 0
+  fileNames = "generic"
+  bottomParts = ""
+  clearance = 0.2
+  trackWidth = 0.25
+  viaDiameter = 0.6
+  viaDrill = 0.3
   minClearance = 0.127
   minTrackWidth = 0.127
   minDrill = 0.3
   minAnnularRing = 0.13
+  minViaDrill = 0.3
+  minViaAnnularRing = 0.13
   minHoleToHole = 0.5
   copperToEdge = 0.3
+  copperToHole = 0.2
   silkToPad = 0.15
   minSilkWidth = 0.15
   boardThickness = 1.6
@@ -2274,6 +2375,9 @@ PcbShape
   bus = false
   keepOut = null
   teardrop = false
+PcbSheetBoard
+  sheet = ""
+  board = 0
 PcbSheetPort
   name = ""
   x = 0
@@ -2302,6 +2406,16 @@ PcbSheetSymbol
   sheet = ""
   ports = []
   textHeight = 1.27
+PcbStack
+  id = 0
+  name = ""
+  boards = []
+PcbStackBoard
+  board = 0
+  flipped = false
+  dx = 0
+  dy = 0
+  aligned = false
 PcbStackLayer
   kind = 0
   name = ""
@@ -2346,6 +2460,7 @@ PcbVia
   fromCopper = 0
   toCopper = -1
   micro = false
+  tented = true
 PcbZone
   priority = 0
   clearance = 0

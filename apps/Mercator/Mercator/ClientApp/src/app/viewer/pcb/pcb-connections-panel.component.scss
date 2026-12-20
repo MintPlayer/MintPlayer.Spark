@@ -1,0 +1,201 @@
+/* The Connections window (docs/mercator_multi_board_PRD.md D17): one column that scrolls as a whole, as its parts belong together. */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  font-size: 0.875rem;
+}
+
+.connections > ::ng-deep form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.5rem;
+}
+
+.none {
+  margin: 0;
+  padding: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.note {
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.with-button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.list,
+.plugs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 2.25rem;
+  text-align: start;
+
+  .text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // On a button, the button's own colour says that it is the chosen one.
+  .count {
+    color: inherit;
+  }
+}
+
+.swatch {
+  flex: 0 0 0.875rem;
+  height: 0.875rem;
+  border: 1px solid var(--bs-body-bg);
+  border-radius: 0.1875rem;
+}
+
+.count {
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.heading {
+  margin: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: 0.5rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+.plugs li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.what {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ampere {
+  flex: 0 0 5rem;
+  width: 5rem;
+}
+
+.warn {
+  flex: 0 1 50%;
+  color: var(--bs-warning-text-emphasis);
+  font-size: 0.8125rem;
+}
+
+.icon {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.5rem;
+
+  // A tool's icon has a blue part, which a grey button hides: here it has the button's own colour.
+  ::ng-deep [stroke^='#'] {
+    stroke: currentColor;
+  }
+}
+
+.swap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+
+  > span {
+    flex: 1 1 12rem;
+  }
+
+  bs-select {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+}
+
+// A wide connection has a column for each board: the table scrolls, and the window doesn't grow.
+.pins {
+  overflow-x: auto;
+
+  td {
+    vertical-align: middle;
+  }
+
+  .net {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+
+  .spare .net,
+  .idle {
+    color: var(--bs-secondary-color);
+    font-weight: 400;
+  }
+
+  .passes {
+    color: var(--bs-warning-text-emphasis);
+  }
+
+  .picked {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+  }
+
+  .act {
+    width: 1%;
+  }
+}

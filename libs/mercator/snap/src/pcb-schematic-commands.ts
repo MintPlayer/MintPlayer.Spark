@@ -5,7 +5,6 @@ import type { DraftingCommand } from './drafting-commands';
 import { onGrid, PIN_GRID } from './pcb-commands';
 import {
   addUnitCommand,
-  autorouteCommand,
   diffPairCommand,
   gateSwapCommand,
   keepOutCommand,
@@ -20,12 +19,15 @@ import {
   tuneCommand,
   variantsCommand,
 } from './pcb-advanced-commands';
+import { autorouteCommand } from './pcb-autoroute';
 import { movePartsCommand } from './pcb-move';
 import { placeAllCommand } from './pcb-arrange';
+import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand, viaCommand } from './pcb-route';
+import { trackSizeCommand, viaSizeCommand } from './pcb-size-tools';
 import { placeBoardCommand, placeCommand } from './pcb-place';
-import { PCB_BOARD3D } from './pcb-body3d';
+import { PCB_BELOW, PCB_BOARD3D } from './pcb-body3d';
 
 // The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
 // no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10). After every command on a sheet the worker
@@ -182,6 +184,9 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   sheetCommand('pcbSheetSymbol', 'SHEETSYMBOL', sheetSymbolCommand),
   sheetCommand('pcbBus', 'BUS', bus),
   sheetCommand('pcbAddUnit', 'ADDUNIT', addUnitCommand),
+  // Multi-board PRD D44: where a signal may lead to another board.
+  sheetCommand('pcbBoardSymbol', 'BOARDSYMBOL', boardSymbolRun),
+  sheetCommand('pcbCompleteSymbol', 'COMPLETESYMBOL', completeSymbolRun),
   // A part's pins swap on either of its copies, so also while routing.
   { id: 'pcbPinSwap', group: 'draw', aliases: ['PINSWAP'], run: pinSwapCommand },
   sheetCommand('pcbGateSwap', 'GATESWAP', gateSwapCommand),
@@ -199,7 +204,9 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   boardCommand('pcbMove', 'MOVEPART', movePartsCommand()),
   boardCommand('pcbFlip', 'FLIP', flipCommand),
   boardCommand('pcbRoute', 'ROUTE', routeCommand),
+  boardCommand('pcbTrackSize', 'TRACKSIZE', trackSizeCommand),
   boardCommand('pcbVia', 'VIA', viaCommand),
+  boardCommand('pcbViaSize', 'VIASIZE', viaSizeCommand),
   boardCommand('pcbDrag', 'DRAG', dragCommand),
   boardCommand('pcbZone', 'ZONE', zoneCommand),
   { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },
@@ -217,6 +224,12 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbStackup', group: 'draw', aliases: ['STACKUP'], run: stackupCommand },
   boardCommand('pcbSilkImage', 'SILKIMAGE', silkImageCommand),
   { id: 'pcbVariants', group: 'draw', aliases: ['VARIANTS'], run: variantsCommand },
+  // Several boards (multi-board PRD D2, D8, D42, D43).
+  { id: 'pcbNewBoard', group: 'draw', aliases: ['NEWBOARD'], run: boardFormCommand({ form: 'newBoard' }) },
+  { id: 'pcbSend', group: 'draw', aliases: ['SENDTOBOARD'], run: sendToBoardCommand() },
+  { id: 'pcbFootprint', group: 'draw', aliases: ['CHOOSEFOOTPRINT'], run: footprintRun },
+  { id: 'pcbNewImplementation', group: 'draw', aliases: ['IMPLEMENTATION'], run: boardFormCommand({ form: 'newImplementation' }) },
+  boardCommand('pcbTakeLayout', 'TAKELAYOUT', takeLayoutRun),
 ];
 
 /** The page's own check of a design: ERC, in the Checks window (§5.5 C7). */
@@ -239,6 +252,9 @@ export const PCB_BOARD_EXPORT = 'pcbBoardExport';
 /** The page's own KiCad export (§5.11 I6): the design as a KiCad project, zipped. */
 export const PCB_KICAD_EXPORT = 'pcbKicadExport';
 
+/** The page's own Connections window (multi-board PRD D17): what joins the design's boards. */
+export const PCB_CONNECTIONS = 'pcbConnections';
+
 /** The tools a design shows; no other drawing shows them. */
 export const PCB_DESIGN_TOOLS: readonly string[] = [
   ...PCB_DESIGN_COMMANDS.map((command) => command.id),
@@ -251,5 +267,7 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BOM,
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
+  PCB_BELOW,
   PCB_KICAD_EXPORT,
+  PCB_CONNECTIONS,
 ];

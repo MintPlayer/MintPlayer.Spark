@@ -3,14 +3,14 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { cssMapper } from '@mintplayer/mercator-render';
 import type { PcbBoardView, PcbProbe, PcbProbeMarks } from '../annotate/annotation.protocol';
 import type { SketchView } from '../sketch-view';
+import type { PartMarks } from './pcb-boards-page';
 
 // What a design draws over its panes (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): on the board the ratsnest, and on every pane the
 // cross-probe's highlight. The paths are made once per answer, in drawing units; a pan or a zoom only moves them, as the planned lines
 // do (points/planned-lines.ts). The pours' fills are not drawn here but by the renderer, under the tracks (followups PRD D20, #894).
 
-/** The renderer's tile sets of the pours' fills, laid under the board's vectors: the other sides', then the active side's (D20). */
-export const PCB_FILLS_BELOW = 'pcbFillsBelow';
-export const PCB_FILLS_ACTIVE = 'pcbFillsActive';
+/** The renderer's tile sets of a board's pour fills, laid under its vectors: the other sides', then the active side's (D20). */
+export const pcbFillSets = (owner: string): readonly [below: string, active: string] => [`pcbFillsBelow/${owner}`, `pcbFillsActive/${owner}`];
 
 /** A pane's paths: the ratsnest and the probe's marks. */
 export interface PcbOverlayPaths {
@@ -18,6 +18,8 @@ export interface PcbOverlayPaths {
   readonly probe: string;
   /** §5.9 A10: the crosses over the parts the active variant leaves off. */
   readonly unfitted: string;
+  /** The frames round the parts of each board on a sheet (multi-board PRD D7), in the board's colour. */
+  readonly parts: readonly { readonly color: string; readonly d: string; readonly count: number }[];
   /** Where the board's outline is open (command UI PRD D37). */
   readonly open: string;
   /** The check shown from the Checks window, marked where it is (followups PRD D19, #881); empty when none is on this pane. */
@@ -69,8 +71,8 @@ export function overlayTransform(at: (point: Vec2) => readonly [number, number])
 }
 
 export class PcbBoardOverlay {
-  /** The board's overlay as the worker last answered; null for a drawing that is no design. */
-  readonly view = signal<PcbBoardView | null>(null);
+  /** Each board's overlay as the worker last answered, by the board's owner (multi-board PRD D2). */
+  private readonly views = signal<ReadonlyMap<string, PcbBoardView>>(new Map());
   /** The last cross-probe; null when nothing is probed. */
   readonly probe = signal<PcbProbe | null>(null);
   /** The net of the pad the pointer is on (command UI PRD D39), drawn in the probe's place while it is there. */
@@ -81,23 +83,45 @@ export class PcbBoardOverlay {
   readonly moving = signal<ReadonlySet<number>>(new Set());
   private readonly places = new Map<SketchView, WritableSignal<string>>();
 
-  private readonly board = computed(() => {
-    const view = this.view();
-    return view === null ? null : boardPaths(view, this.moving());
+  /** `marks`: which board each part on the sheets is on. */
+  constructor(private readonly marks: () => readonly PartMarks[] = () => []) {}
+
+  private readonly framed = computed(() => {
+    const byOwner = new Map<string, PcbOverlayPaths['parts'][number][]>();
+    for (const { owner, color, boxes } of this.marks()) {
+      const d = boxes.map(([x0, y0, x1, y1]) => `M${place(x0)} ${place(y0)}H${place(x1)}V${place(y1)}H${place(x0)}Z`).join('');
+      byOwner.set(owner, [...(byOwner.get(owner) ?? []), { color, d, count: boxes.length }]);
+    }
+    return byOwner;
   });
+  private readonly boards = computed(() => new Map([...this.views()].map(([owner, view]) => [owner, boardPaths(view, this.moving())])));
   private readonly probes = computed(() => {
     const probe = this.hover() ?? this.probe();
     const byOwner = new Map<string, { d: string; marks: number }>();
-    if (probe === null) return { board: { d: '', marks: 0 }, byOwner };
-    for (const sheet of probe.sheets) byOwner.set(sheet.owner, { d: marksPath(sheet), marks: sheet.segments.length / 4 + sheet.dots.length / 3 });
-    return { board: { d: marksPath(probe.board), marks: probe.board.segments.length / 4 + probe.board.dots.length / 3 }, byOwner };
+    for (const marks of probe === null ? [] : [...probe.sheets, ...probe.boards]) byOwner.set(marks.owner, { d: marksPath(marks), marks: marks.segments.length / 4 + marks.dots.length / 3 });
+    return byOwner;
   });
   /** The crosses by owner: two runs a part. */
   private readonly crosses = computed(() => {
     const byOwner = new Map<string, { d: string; crosses: number }>();
-    for (const { owner, segments } of this.view()?.unfitted ?? []) byOwner.set(owner, { d: marksPath({ segments, dots: [] }), crosses: segments.length / 8 });
+    for (const { owner, segments } of [...this.views().values()].flatMap((view) => view.unfitted)) byOwner.set(owner, { d: marksPath({ segments, dots: [] }), crosses: segments.length / 8 });
     return byOwner;
   });
+
+  /** A board's overlay, by its owner; null until the worker answered, and for a space that is no board. */
+  viewOf(owner: string | null | undefined): PcbBoardView | null {
+    return owner === null || owner === undefined ? null : (this.views().get(owner) ?? null);
+  }
+
+  /** The worker's answer for a board, or none for a drawing that is no design. */
+  viewArrived(view: PcbBoardView | null): void {
+    if (view !== null && view.owner !== '') this.views.update((views) => new Map(views).set(view.owner, view));
+  }
+
+  /** Forgets the boards that are gone. */
+  keepOnly(owners: ReadonlySet<string>): void {
+    if ([...this.views().keys()].some((owner) => !owners.has(owner))) this.views.update((views) => new Map([...views].filter(([owner]) => owners.has(owner))));
+  }
 
   /** A pane's paths, or null when it has nothing to draw. */
   paths(sketch: SketchView): PcbOverlayPaths | null {
@@ -106,15 +130,11 @@ export class PcbBoardOverlay {
     const [unfitted, crosses] = [crossed?.d ?? '', crossed?.crosses ?? 0];
     const mark = this.shown();
     const shown = mark !== null && mark.owner === owner ? shownMarkPath(mark.x, mark.y) : '';
-    if (sketch.model) {
-      const board = this.board();
-      const probe = this.probes().board;
-      if (board === null && probe.d === '' && unfitted === '' && shown === '') return null;
-      return { ratsnest: board?.ratsnest ?? '', open: board?.open ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses, shown };
-    }
-    const probe = owner === undefined ? undefined : this.probes().byOwner.get(owner);
-    if (probe === undefined && unfitted === '' && shown === '') return null;
-    return { ratsnest: '', open: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
+    const board = owner === undefined ? undefined : this.boards().get(owner);
+    const probe = owner === undefined ? undefined : this.probes().get(owner);
+    const parts = owner === undefined ? [] : (this.framed().get(owner) ?? []);
+    if (board === undefined && probe === undefined && unfitted === '' && shown === '' && parts.length === 0) return null;
+    return { parts, ratsnest: board?.ratsnest ?? '', open: board?.open ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
   }
 
   /** Where a pane's paths are drawn, as an SVG transform. */
@@ -131,7 +151,7 @@ export class PcbBoardOverlay {
   }
 
   clear(): void {
-    this.view.set(null);
+    this.views.set(new Map());
     this.probe.set(null);
     this.hover.set(null);
     this.shown.set(null);

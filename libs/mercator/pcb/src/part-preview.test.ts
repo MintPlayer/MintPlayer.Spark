@@ -37,7 +37,7 @@ describe('the footprint preview', () => {
   });
 
   it('draws a hole circle on a through-hole pad, on top of the copper', () => {
-    const preview = footprintPreview(footprint([pad({ number: '1', kind: PackPadKind.PlatedHole, shape: PackPadShape.Round, x: 2.54, y: 1, sizeX: 1.6, sizeY: 1.6, drill: 0.8 })]));
+    const preview = footprintPreview(footprint([pad({ number: '1', kind: PackPadKind.ThroughHole, shape: PackPadShape.Round, x: 2.54, y: 1, sizeX: 1.6, sizeY: 1.6, drill: 0.8 })]));
     expect(preview.items).toEqual([
       { kind: 'circle', cx: 2.54, cy: -1, r: 0.8, width: 0, filled: true, layer: 'copperTop', key: '1' },
       { kind: 'circle', cx: 2.54, cy: -1, r: 0.4, width: 0, filled: true, layer: 'hole', key: '1' },
@@ -47,7 +47,7 @@ describe('the footprint preview', () => {
   it('draws a slot as a path, a Hole pad as its hole only, and skips an aperture', () => {
     const preview = footprintPreview(
       footprint([
-        pad({ number: '1', kind: PackPadKind.PlatedHole, sizeX: 2, sizeY: 1, drill: 0.6, slotLength: 1.6, shape: PackPadShape.Oblong }),
+        pad({ number: '1', kind: PackPadKind.ThroughHole, sizeX: 2, sizeY: 1, drill: 0.6, slotLength: 1.6, shape: PackPadShape.Oblong }),
         pad({ number: '', kind: PackPadKind.Hole, sizeX: 3, sizeY: 3, drill: 3 }),
         pad({ number: '9', kind: PackPadKind.Aperture }),
       ]),

@@ -1,4 +1,4 @@
-import { layoutsInTabOrder, type CadDocument, type Layout } from '@mintplayer/mercator-cad';
+import type { BlockRecord, CadDocument, Layout } from '@mintplayer/mercator-cad';
 import { partsToBlob } from '@mintplayer/mercator-pdf';
 import {
   PenTableError,
@@ -11,14 +11,14 @@ import {
   type PlotOptions,
   type SheetRequest,
 } from '@mintplayer/mercator-plot';
-import { unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
+import { sheetsOf, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
 import type { FontSet } from '@mintplayer/mercator-text';
 import { workerFonts } from '../../fonts/drawing-fonts';
 import { mmPerUnitOf, previewDpi } from '../../plot/plot-settings';
 import type { PlotDrawingInfo, PlotFailure, PlotFile, PlotJob, PlotJobSheet, PlotSheetInfo } from '../../plot/plot-types';
 import { plotFiles, type PlotFiles } from './plot-files';
 import { pensOf } from './plot-pens';
-import { openForPlot, type PlotHost } from './plot-source';
+import { blockKey, openForPlot, type PlotHost } from './plot-source';
 
 // The plot's work in the drawing's worker, in steps (annotation PRD D13 to D16, M7, M13): from the job's choices to a file. The plot
 // library yields to the event loop every 2,000 entities, so the drawing's worker keeps answering while a plot runs, and an
@@ -57,8 +57,7 @@ const UPRIGHT = true;
 /** The sheets of the drawing in the order of its tabs, with the page setup the dialog shows. */
 export function drawingInfoOf(document: CadDocument, drawingScale: number): PlotDrawingInfo {
   const sheets: PlotSheetInfo[] = [];
-  for (const layout of layoutsInTabOrder(document)) {
-    if (!layout.isPaperSpace()) continue;
+  for (const layout of sheetsOf(document)) {
     const geometry = sheetGeometry(layout, UPRIGHT);
     if (geometry === null) continue;
     sheets.push({
@@ -73,9 +72,15 @@ export function drawingInfoOf(document: CadDocument, drawingScale: number): Plot
 }
 
 function layoutNamed(document: CadDocument, name: string): Layout {
-  const layout = layoutsInTabOrder(document).find((l) => l.name === name && l.isPaperSpace());
+  const layout = sheetsOf(document).find((own) => own.name === name);
   if (layout === undefined) throw new PlotJobError('noSheet', `The sheet ${name} is not in the drawing.`);
   return layout;
+}
+
+function spaceOf(document: CadDocument, owner: string): BlockRecord {
+  const space = document.blockRecords.entries().find((block) => blockKey(block) === owner);
+  if (space === undefined) throw new PlotJobError('noSheet', 'The board is not in the drawing.');
+  return space;
 }
 
 /** The plot library's request for each sheet of the job. A sheet without paper is refused here, before any work is done. */
@@ -96,6 +101,7 @@ export function requestsOf(job: PlotJob, document: CadDocument): SheetRequest[] 
         marginMm: sheet.marginMm,
         area: sheet.window === null ? { kind: 'extents' } : { kind: 'window', box: sheet.window },
         scale: sheet.denominator === null ? { kind: 'fit' } : { kind: 'ratio', mmPerUnit: mmPerUnitOf(sheet.denominator, unitsPerMetre) },
+        ...(sheet.owner === undefined ? {} : { space: spaceOf(document, sheet.owner) }),
       },
     };
   });

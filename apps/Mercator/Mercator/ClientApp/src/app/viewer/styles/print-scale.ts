@@ -12,7 +12,7 @@ export const modelPrintScaleOf = (view: { readonly styles: { readonly scale: num
 /** The print scale of the layout whose block record is `owner`: the model's, or a sheet's (`1000 / mmPerUnit`). */
 export async function printScaleOfOwner(host: StylesHost, owner: string): Promise<number> {
   const model = modelPrintScaleOf(host.view);
-  if (owner === host.view.layoutOwners[0]) return model;
+  if (!host.view.sheetOwners.has(owner)) return model;
   const document = (await host.freshDocument?.(owner, [])) as CadDocument | undefined;
   if (document === undefined) return model;
   return printScaleOf({ kind: 'sheet', mmPerUnit: paperMmPerUnitOf(document, owner), viewScale: null });

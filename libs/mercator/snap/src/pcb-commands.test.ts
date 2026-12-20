@@ -49,7 +49,7 @@ describe('the PCB part tools (PRD §5.4 L6)', () => {
 
   it('PCBPAD asks the pad, and a bottom pad goes on the bottom copper', async () => {
     const { drawn } = await drive(run('pcbPad'), [
-      (s) => s.submit({ grid: 0.05, members: { number: '1', kind: PcbPadKind.PlatedHole, drill: 0.8, bottom: true } }),
+      (s) => s.submit({ grid: 0.05, members: { number: '1', kind: PcbPadKind.ThroughHole, drill: 0.8, bottom: true } }),
       typed('1.234,0.5'),
       (s) => s.enter(),
     ]);
@@ -83,9 +83,9 @@ describe('the properties rows of a pin and a pad', () => {
   });
 
   it('show a pad\'s kind, shape and stack members', () => {
-    const pad = Object.assign(new PcbPad(), { number: '1', kind: PcbPadKind.PlatedHole, drill: 0.8 });
+    const pad = Object.assign(new PcbPad(), { number: '1', kind: PcbPadKind.ThroughHole, drill: 0.8 });
     const rows = new Map(selectionProperties([pad]).map((row) => [row.key, row]));
-    expect(rows.get('padKind')?.value).toBe('PlatedHole');
+    expect(rows.get('padKind')?.value).toBe('ThroughHole');
     expect(rows.get('padDrill')?.value).toBe(0.8);
     expect(rows.get('padInheritMask')?.value).toBe(true);
   });

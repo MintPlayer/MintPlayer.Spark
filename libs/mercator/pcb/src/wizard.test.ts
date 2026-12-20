@@ -376,7 +376,7 @@ describe('quad packages', () => {
       near(Math.abs(w.y), 0.43);
     }
     // The thermal vias: plated holes numbered 17, drill 0.3 and pad 0.6, 2 x 2 at 1.1 mm (1.7 - 0.6) apart.
-    const vias = same.filter((p) => p.kind === PackPadKind.PlatedHole);
+    const vias = same.filter((p) => p.kind === PackPadKind.ThroughHole);
     expect(vias.length).toBe(4);
     for (const v of vias) {
       near(v.drill, 0.3);
@@ -392,7 +392,7 @@ describe('quad packages', () => {
     const input = wizardPreset(WizardFamily.Qfn, 16, 0);
     const smd = makeFootprint(input);
     expect(smd.assembly).toBe(PackAssembly.Smd);
-    expect(smd.pads.filter((p) => p.kind === PackPadKind.PlatedHole).length).toBe(0);
+    expect(smd.pads.filter((p) => p.kind === PackPadKind.ThroughHole).length).toBe(0);
     input.epadX = 0;
     input.epadY = 0;
     const none = makeFootprint(input);
@@ -414,7 +414,7 @@ describe('through-hole families', () => {
     // Pad = 0.80 + 2 * 0.30 = 1.40; the others are oblong, 0.4 wider across the row.
     expect(fp.pads.length).toBe(8);
     for (const p of fp.pads) {
-      expect(p.kind).toBe(PackPadKind.PlatedHole);
+      expect(p.kind).toBe(PackPadKind.ThroughHole);
       near(p.drill, 0.8);
     }
     expect(pad(fp, '1').shape).toBe(PackPadShape.Rect);

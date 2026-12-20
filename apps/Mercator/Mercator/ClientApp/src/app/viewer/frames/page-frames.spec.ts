@@ -50,9 +50,9 @@ function setup(editing = true) {
   const deps: PageFramesDeps = {
     store,
     layouts: () => [
-      { owner: 'M', name: 'Model', model: true },
-      { owner: 'A', name: 'Plan', model: false },
-      { owner: 'B', name: 'Detail', model: false },
+      { owner: 'M', name: 'Model', model: true, board: null },
+      { owner: 'A', name: 'Plan', model: false, board: null },
+      { owner: 'B', name: 'Detail', model: false, board: null },
     ],
     modelSketch: () => {
       throw new Error('not needed');

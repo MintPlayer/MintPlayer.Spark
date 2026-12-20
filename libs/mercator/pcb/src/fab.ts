@@ -2,8 +2,10 @@ import { EndType, inflatePaths, JoinType, makePath, type Path64 } from 'clipper2
 import { GerberWriter } from './generated/gerber';
 import { ExcellonWriter } from './generated/excellon';
 import { BomLine, CplRow, JobWriter, bomCsv, cplCsv } from './generated/fabjob';
-import { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
-import type { FabBoard, FabFile, FabOptions, FabPad, FabPart, FabVia } from './fab-board';
+import { partFields } from './fab-fields';
+import { fabComponentLayer, fabIpc2581, fabIpc356, mountOf } from './fab-ipc';
+import { drawnPads, fabTurn, partMiddle } from './fab-turns';
+import { copperOnSide, sideOfCopper, type BottomParts, type FabBoard, type FabFile, type FabOptions, type FabPad, type FabPart, type FabVia } from './fab-board';
 
 // The fab set (docs/mercator_pcb_PRD.md §5.7 F2, D15): a FabBoard becomes the files of each layer, named as the chosen fab expects.
 // The formats themselves (Gerber X2, Excellon, the job file, the CSVs) are Polyglot (generated/gerber, excellon, fabjob); this file
@@ -16,14 +18,18 @@ import type { FabBoard, FabFile, FabOptions, FabPad, FabPart, FabVia } from './f
 //   `-NPTH.drl` as KiCad does, whose flow JLCPCB documents (its KiCad article could not be fetched on 2026-12-17: .XLN is the one risk).
 //   Its search results also say JLCPCB reads the X2 attribute of a file beyond its name.
 //   CPL, https://jlcpcb.com/help/article/46-pick-place-file-for-pcb-assembly: Designator, Mid X, Mid Y, Layer, Rotation; millimetres;
-//   Layer is Top or Bottom; "Rotation: degrees, positive values are counter clockwise". The page says nothing more on the rotation
-//   of a part on the bottom; this writer gives the footprint's rotation as seen from the top plus the per-footprint offset.
+//   Layer is Top or Bottom; "Rotation: degrees, positive values are counter clockwise". The turn of a package and of a part on the
+//   bottom were found in their viewer (docs/mercator_pcb_quality_PRD.md §6.1 SP4, fab-turns.ts).
 //   BOM, https://jlcpcb.com/help/article/81-How-to-generate-the-BOM-and-Centroid-file-from-KiCAD: Comment, Designator, Footprint,
 //   LCSC Part #.
 // - PCBWay, https://www.pcbway.com/blog/help_center/Gerber_File_Extention_from_Different_Software.html: the same Protel extensions
 //   (.GTL .GBL .GTS .GBS .GTO .GBO .GTP .GBP, inner .G1 .G2 ..., outline .GKO) and, for KiCad, drills `PTH.drl` and `NPTH.drl`.
+//   BOM and centroid, https://www.pcbway.com/assembly-file-requirements.html and its two sample files, read 2026-12-19: "Only surface
+//   mounting parts are listed in the Centroid".
 // - Eurocircuits, https://www.eurocircuits.com/input-data-requirements: no extension list; short names that tell the layer's function,
 //   everything in one archive without folders, Gerber X2 with a job file preferred, drills as Excellon/XNC. It gets the plain X2 names.
+//   BOM and CPL, https://www.eurocircuits.com/user-guides/visualizer-user-guides/upload-bom-data-user-guide/ and upload-cpl-data-user-guide,
+//   read 2026-12-19: the least a list has, and an example of each.
 // - AISLER, https://community.aisler.net/t/support-for-traditional-gerber-files/99: `<project>.<layer>.ger` with layer ids such as
 //   toplayer, bottomsoldermask, boardoutline, internalplane1; drills `drills_pth.xln` and `holes_npth.xln`. It asks for drills in
 //   inches at 2:4; X2 files and metric are what this writer gives (the page was written for traditional Gerber), so AISLER's own
@@ -73,10 +79,12 @@ export function fabNaturalCompare(a: string, b: string): number {
 function layerSlots(board: FabBoard, fab: FabOptions['fab'], stem: string): LayerSlot[] {
   const n = board.copperCount;
   const slots: LayerSlot[] = [];
-  const copperFunction = (k: number) => (k === 0 ? 'Copper,L1,Top' : k === n - 1 ? `Copper,L${n},Bot` : `Copper,L${k + 1},Inr`);
-  const protel = (k: number) => (k === 0 ? 'GTL' : k === n - 1 ? 'GBL' : fab === 'pcbway' ? `G${k}` : `G${k + 1}L`);
-  const kicad = (k: number) => (k === 0 ? 'F_Cu' : k === n - 1 ? 'B_Cu' : `In${k}_Cu`);
-  const aisler = (k: number) => (k === 0 ? 'toplayer' : k === n - 1 ? 'bottomlayer' : `internalplane${k}`);
+  // A copper layer's name on the top, on the bottom, or inside.
+  const bySide = (k: number, top: string, bottom: string, inner: string) => [top, bottom][sideOfCopper(board, k) ?? 2] ?? inner;
+  const copperFunction = (k: number) => `Copper,L${k + 1},${bySide(k, 'Top', 'Bot', 'Inr')}`;
+  const protel = (k: number) => bySide(k, 'GTL', 'GBL', fab === 'pcbway' ? `G${k}` : `G${k + 1}L`);
+  const kicad = (k: number) => bySide(k, 'F_Cu', 'B_Cu', `In${k}_Cu`);
+  const aisler = (k: number) => bySide(k, 'toplayer', 'bottomlayer', `internalplane${k}`);
   const named = (protelExt: string, kicadName: string, aislerName: string) =>
     fab === 'jlcpcb' || fab === 'pcbway' ? `${stem}.${protelExt}` : fab === 'aisler' ? `${stem}.${aislerName}.ger` : `${stem}-${kicadName}.gbr`;
 
@@ -175,7 +183,7 @@ export function fabOffsetPolygon(points: readonly number[], delta: number): numb
 }
 
 /** Whether a pad is on a copper layer. */
-const onLayer = (pad: FabPad, layer: number) => (pad.layers & (1 << layer)) !== 0;
+const onLayer = (pad: FabPad, layer: number) => layer >= 0 && (pad.layers & (1 << layer)) !== 0;
 
 function newGerber(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): GerberWriter {
   const g = new GerberWriter();
@@ -210,8 +218,7 @@ function flashPad(g: GerberWriter, pad: FabPad, grow: number, role: string, attr
 
 function padRole(pad: FabPad, board: FabBoard, layer: number): string {
   if (pad.drill > 0) return 'ComponentPad';
-  const outer = layer === 0 || layer === board.copperCount - 1;
-  return outer ? 'SMDPad,CuDef' : 'ComponentPad';
+  return sideOfCopper(board, layer) !== null ? 'SMDPad,CuDef' : 'ComponentPad';
 }
 
 function copperFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
@@ -228,15 +235,14 @@ function copperFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem:
 
 function maskFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
   const g = newGerber(board, options, slot, stem, guid);
-  const side = slot.index;
-  const copper = side === 0 ? 0 : board.copperCount - 1;
+  const copper = copperOnSide(board, slot.index);
   for (const p of board.pads) {
     if (p.maskExpansion === null) continue;
     // A hole without copper is opened on both sides.
     if (p.layers === 0 || onLayer(p, copper)) flashPad(g, p, p.maskExpansion, 'ComponentPad', false);
   }
   for (const v of board.vias) {
-    const reaches = side === 0 ? v.from === 0 : v.to === board.copperCount - 1;
+    const reaches = v.from === copper || v.to === copper;
     if (!v.tented && reaches) g.flashCircle(v.x, v.y, v.diameter + 2 * UNTENTED_VIA_EXPANSION, 'ViaPad', '', '', '');
   }
   return g.text();
@@ -244,7 +250,7 @@ function maskFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: s
 
 function pasteFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
   const g = newGerber(board, options, slot, stem, guid);
-  const copper = slot.index === 0 ? 0 : board.copperCount - 1;
+  const copper = copperOnSide(board, slot.index);
   for (const p of board.pads) {
     if (p.pasteExpansion === null || p.drill > 0 || !onLayer(p, copper)) continue;
     flashPad(g, p, p.pasteExpansion, 'SMDPad,CuDef', false);
@@ -334,28 +340,16 @@ function drillFile(board: FabBoard, options: FabOptions, plated: boolean, stem: 
   return { writer: w, count };
 }
 
-/** The LCSC number of a part: its parameter "LCSC #", "LCSC" or "LCSC Part #" (any case), or an empty text. */
-function lcscOf(part: FabPart): string {
-  for (const [key, value] of Object.entries(part.parameters)) {
-    const k = key.trim().toLowerCase();
-    if (k === 'lcsc #' || k === 'lcsc' || k === 'lcsc part #') return value.trim();
-  }
-  return '';
-}
-
-/** The BOM's lines: the parts that are populated, grouped by value, footprint and LCSC number, designators in natural order. */
+/** The BOM's lines: the parts that are populated, those that are the same part to buy on one line, designators in natural order. */
 export function fabBomLines(parts: readonly FabPart[]): BomLine[] {
   const groups = new Map<string, BomLine>();
   for (const p of parts) {
     if (p.dnp) continue;
-    const lcsc = lcscOf(p);
-    const key = JSON.stringify([p.value, p.footprint, lcsc]);
+    const { lcsc, ...fields } = partFields(p);
+    const key = JSON.stringify([p.value, p.footprint, lcsc, fields]);
     let line = groups.get(key);
     if (!line) {
-      line = new BomLine();
-      line.value = p.value;
-      line.footprint = p.footprint;
-      line.partNumber = lcsc;
+      line = Object.assign(new BomLine(), fields, { value: p.value, footprint: p.footprint, partNumber: lcsc, leads: p.mount === 'TH' });
       groups.set(key, line);
     }
     line.designators.push(p.designator);
@@ -366,26 +360,53 @@ export function fabBomLines(parts: readonly FabPart[]): BomLine[] {
   return lines;
 }
 
-/** A part's rotation in the CPL: its own plus its footprint's offset, in [0, 360). */
-export function fabCplRotation(part: FabPart, offsets: Readonly<Record<string, number>>): number {
-  const r = (part.rotation + (offsets[part.footprint] ?? 0)) % 360;
-  return r < 0 ? r + 360 : r;
+/** The fabs with a parts list and a pick-and-place file of their own kind; AISLER reads those from the board alone and gets the plain ones. */
+const listStyle = (fab: FabOptions['fab']): string => (fab === 'aisler' ? 'generic' : fab);
+
+/** The parts list of `parts` as a file of its own: the total of several boards (docs/mercator_multi_board_PRD.md D32). */
+export const fabBomFile = (name: string, parts: readonly FabPart[], fab: FabOptions['fab']): FabFile => ({ name: `${stemOf(name)}-BOM.csv`, text: bomCsv(fabBomLines(parts), listStyle(fab)) });
+
+/**
+ * A part's rotation in the CPL, counter-clockwise in [0, 360): its own, and its footprint's offset, which is how the part lies in the reel. On the
+ * bottom a part is mirrored about its upright axis, so from above its offset turns it the other way round; and whoever looks from below sees the
+ * part as its footprint is drawn, turned the other way round as a whole (docs/mercator_pcb_quality_PRD.md Q-D25).
+ */
+export function fabCplRotation(part: Pick<FabPart, 'rotation' | 'side'>, offset: number, bottomParts: BottomParts = 'above'): number {
+  const turn = part.side !== 1 ? part.rotation + offset : bottomParts === 'above' ? part.rotation - offset : offset - part.rotation;
+  // `+ 0` so that no -0 is written.
+  return (((turn % 360) + 360) % 360) + 0;
 }
 
-/** The pick-and-place rows: one per part that is populated. */
-export function fabCplRows(parts: readonly FabPart[], offsets: Readonly<Record<string, number>>): CplRow[] {
+/**
+ * The pick-and-place rows: one per part that is populated, at the middle of its pads. Its footprint's turn is the one somebody gave, else the fab's
+ * own as far as it is known (fab-turns.ts). PCBWay's file has the surface parts only.
+ */
+export function fabCplRows(board: Pick<FabBoard, 'parts' | 'pads'>, options: Pick<FabOptions, 'fab' | 'rotationOffsets' | 'bottomParts'>): CplRow[] {
+  const pins = new Map<string, FabPad[]>();
+  for (const pad of board.pads) {
+    if (pad.designator === '' || pad.number === '') continue;
+    const known = pins.get(pad.designator);
+    if (known === undefined) pins.set(pad.designator, [pad]);
+    else known.push(pad);
+  }
   const rows: CplRow[] = [];
-  for (const p of parts) {
-    if (p.dnp) continue;
-    const row = new CplRow();
-    row.designator = p.designator;
-    row.value = p.value;
-    row.footprint = p.footprint;
-    row.x = p.x;
-    row.y = p.y;
-    row.rotation = fabCplRotation(p, offsets);
-    row.bottom = p.side === 1;
-    rows.push(row);
+  for (const p of board.parts) {
+    const own = pins.get(p.designator) ?? [];
+    if (p.dnp || (options.fab === 'pcbway' && mountOf(p, own) === 'TH')) continue;
+    const offset = options.rotationOffsets[p.footprint] ?? fabTurn(options.fab, drawnPads(p, own)) ?? 0;
+    const [x, y] = partMiddle(p, own);
+    rows.push(
+      Object.assign(new CplRow(), {
+        designator: p.designator,
+        value: p.value,
+        footprint: p.footprint,
+        description: partFields(p).description,
+        x,
+        y,
+        rotation: fabCplRotation(p, offset, options.bottomParts),
+        bottom: p.side === 1,
+      }),
+    );
   }
   rows.sort((a, b) => fabNaturalCompare(a.designator, b.designator));
   return rows;
@@ -484,8 +505,7 @@ export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
   }
 
   if (options.job) files.push({ name: `${stem}.gbrjob`, text: job.text() });
-  const style = options.fab === 'jlcpcb' ? 'jlcpcb' : 'generic';
-  if (options.bom) files.push({ name: `${stem}-BOM.csv`, text: bomCsv(fabBomLines(board.parts), style) });
-  if (options.cpl) files.push({ name: `${stem}-CPL.csv`, text: cplCsv(fabCplRows(board.parts, options.rotationOffsets), style) });
+  if (options.bom) files.push(fabBomFile(board.name, board.parts, options.fab));
+  if (options.cpl) files.push({ name: `${stem}-CPL.csv`, text: cplCsv(fabCplRows(board, options), listStyle(options.fab)) });
   return files;
 }

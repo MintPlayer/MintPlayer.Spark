@@ -33,22 +33,22 @@ async function opened() {
 
 describe('the open design\'s parts', () => {
   it('are its components, each with how many the design has, whatever their library id', async () => {
-    const { components } = (await pcbAdvancedAnswer(await opened(), { q: 'parts' })) as PcbDesignParts;
+    const { components } = (await pcbAdvancedAnswer(await opened(), null, { q: 'parts' })) as PcbDesignParts;
     expect(components.map(({ uses }) => uses).sort()).toEqual([1, 2]);
     expect(new Set(components.map(({ component }) => component)).size).toBe(2);
   });
 
   it('are placed again by their id in the design: each is itself, with its own footprint', async () => {
     const host = await opened();
-    const { components } = (await pcbAdvancedAnswer(host, { q: 'parts' })) as PcbDesignParts;
+    const { components } = (await pcbAdvancedAnswer(host, null, { q: 'parts' })) as PcbDesignParts;
     const outlines: number[] = [];
     for (const { component } of components) {
-      const choice = (await pcbAdvancedAnswer(host, { q: 'componentChoice', component })) as PlaceChoice;
+      const choice = (await pcbAdvancedAnswer(host, null, { q: 'componentChoice', component })) as PlaceChoice;
       expect(choice.component).toBe(component);
       expect(choice.source).toBeUndefined();
       outlines.push(choice.footprintOutline?.length ?? 0);
     }
     expect(outlines[0]).not.toBe(outlines[1]);
-    expect(await pcbAdvancedAnswer(host, { q: 'componentChoice', component: 9999 })).toBeNull();
+    expect(await pcbAdvancedAnswer(host, null, { q: 'componentChoice', component: 9999 })).toBeNull();
   });
 });

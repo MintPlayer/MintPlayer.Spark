@@ -1,6 +1,6 @@
 import { emptyNotes } from '@mintplayer/mercator-plot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PlotController } from './plot-controller';
+import { PlotController, type PlotBoard } from './plot-controller';
 import { NAMED_PEN } from './plot-settings';
 import type { PlotDrawingInfo, PlotRequest } from './plot-types';
 
@@ -15,7 +15,7 @@ const info: PlotDrawingInfo = {
 
 const asset = (id: string, name: string) => ({ id, name, kind: 'ctb', bytes: 4, sha256: id, download: `/api/mercator/assets/${id}`, createdAt: '' });
 
-function setup(tables: ReturnType<typeof asset>[] = []) {
+function setup(tables: ReturnType<typeof asset>[] = [], board: PlotBoard | null = null) {
   const posted: PlotRequest[] = [];
   const held = new Map<string, string>();
   const downloads: string[] = [];
@@ -27,7 +27,8 @@ function setup(tables: ReturnType<typeof asset>[] = []) {
     post: (r) => posted.push(r),
     drawingKey: () => 'd1',
     drawingName: () => 'survey.dwg',
-    openSheet: () => 'Plan',
+    openSheet: () => (board?.inView === true ? null : 'Plan'),
+    board: () => board,
     storage: { getItem: (k) => held.get(k) ?? null, setItem: (k, v) => void held.set(k, v) },
     download: (_blob, name) => void downloads.push(name),
     previewDelayMs: 100,
@@ -56,6 +57,24 @@ describe('the plot controller', () => {
     await vi.advanceTimersByTimeAsync(10);
     const preview = posted.find((p) => p.type === 'plotPreview');
     expect(preview).toMatchObject({ type: 'plotPreview', index: 0, job: { format: 'pdf', sheets: [{ kind: 'layout', name: 'Plan' }] } });
+  });
+
+  it("opens a design on the board in view, by its name and in its layout, whatever was plotted last", async () => {
+    const { controller, posted, held } = setup([], { name: 'Display', owner: '2F', inView: true });
+    held.set('mercator.plot.d1', JSON.stringify({ target: 'sheets' }));
+    controller.open();
+    controller.handle({ type: 'plotInfo', info });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(controller.settings().target).toBe('model');
+    expect(controller.pages().map((page) => page.name)).toEqual(['Display']);
+    expect(posted.find((p) => p.type === 'plotPreview')).toMatchObject({ job: { sheets: [{ kind: 'model', owner: '2F' }] } });
+  });
+
+  it('opens a design on the sheet in view when the last plot was of a board', () => {
+    const { controller, held } = setup([], { name: 'Board 1', inView: false });
+    held.set('mercator.plot.d1', JSON.stringify({ target: 'model' }));
+    controller.open();
+    expect(controller.settings().target).toBe('sheets');
   });
 
   it('makes one preview after a burst of choices, and ignores the answer of an older one', async () => {

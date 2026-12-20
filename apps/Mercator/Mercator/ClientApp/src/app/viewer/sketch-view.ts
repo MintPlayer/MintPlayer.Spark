@@ -22,6 +22,9 @@ export interface StageStyle {
   readonly height: string;
 }
 
+/** What a sketch shows: model space, a board in a layout of its own (multi-board PRD D2), which is drawn as model space is, or a sheet. */
+export type SketchKind = 'model' | 'board' | 'sheet';
+
 /**
  * A sketch as its pane shows it (PRD §5.56, D87): a layout, model space or a paper one, with its tiles, the camera on it
  * and what describes that view. The viewer draws it, and holds everything there is one of: the worker, the renderer, the
@@ -58,14 +61,21 @@ export class SketchView implements ViewHolder {
   readonly grid = signal('');
   readonly axes = signal<AxesOverlay | null>(null);
   private view: View = { x: 0, y: 0, pixel: 1 };
+  /** A board seen from below (docs/mercator_pcb_quality_PRD.md Q-D24): the pane's own, whatever view is put in it. */
+  readonly below = signal(false);
   /** Whether the pane's own canvas holds a copy of a frame. */
   private copied = false;
 
   /** `shown` is told when its pane's content is on the page, and what it answers is called when that goes. */
   constructor(
-    readonly model: boolean,
+    readonly kind: SketchKind,
     private readonly shown: (sketch: SketchView, elements: SketchElements) => () => void,
-  ) {}
+  ) {
+    this.model = kind !== 'sheet';
+  }
+
+  /** Drawn as model space is, dark and without paper: model space itself, or a board. */
+  readonly model: boolean;
 
   attach(elements: SketchElements): () => void {
     this.elements = elements;
@@ -78,7 +88,7 @@ export class SketchView implements ViewHolder {
   }
 
   getView(): View {
-    return { ...this.view };
+    return this.below() ? { ...this.view, mirror: true } : { ...this.view };
   }
 
   /** A view the user chose: it no longer follows the pane's size. */
@@ -89,7 +99,8 @@ export class SketchView implements ViewHolder {
 
   /** A view the viewer chose, as a fit is. */
   place(view: View): void {
-    this.view = { ...view };
+    const { mirror: _, ...own } = view;
+    this.view = own;
   }
 
   /** The box of everything in it, what this session drew too; null for an empty one. */
@@ -107,9 +118,9 @@ export class SketchView implements ViewHolder {
     if (layout !== null) this.tiled ??= new TiledView(viewIndexOf(layout.cells, this.model ? layout.rasters : []), evictor, VIEW_BUDGETS, `${layout.owner}/`);
   }
 
-  /** A paper layout off the screen holds no tiles (D90); its camera stays. Model space's are the viewports' too. */
+  /** A layout off the screen holds no tiles (D90); its camera stays. Model space's are the viewports' too. */
   release(): void {
-    if (this.model) return;
+    if (this.kind === 'model') return;
     this.tiled?.release();
     this.tiled = null;
     this.viewports = null;

@@ -1,7 +1,7 @@
 import { TextHorizontalAlignment, TextVerticalAlignmentType } from './generated/entities/entityenums';
 import { TextEntity } from './generated/entities/text';
 import { XYZ } from './generated/math/points';
-import { PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPowerStyle, PcbSheetSymbol, type PcbSheetPort } from './generated/pcb/pcbentities';
+import { PcbBoardSymbol, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPowerStyle, PcbSheetSymbol, type PcbSheetPort } from './generated/pcb/pcbentities';
 
 // The geometry of the schematic's own entities (docs/mercator_pcb_PRD.md §5.5 C1): a junction's dot, a no-connect's cross, a label's
 // text with a global label's tag or a power port's glyph. One description serves both who draw them: the renderer (draw.ts) and the
@@ -179,12 +179,61 @@ export function sheetSymbolMark(symbol: PcbSheetSymbol): SchematicMark {
   return { lines, circles: [], dots: [], texts };
 }
 
+/** Half the width of a board connection symbol's box, across its signals' direction, and how far it reaches past its first and last signal. */
+export const BOARD_SYMBOL_REACH = 1.27;
+
+/** The two ends of each signal of a board connection symbol, where wires join it. */
+export const boardSignalEnds = ({ location, signals }: PcbBoardSymbol): { readonly a: readonly [number, number]; readonly b: readonly [number, number] }[] =>
+  signals.map(({ ax, ay, bx, by }) => ({ a: [location.x + ax, location.y + ay], b: [location.x + bx, location.y + by] }));
+
+/**
+ * A board connection symbol (docs/mercator_multi_board_PRD.md D44): a narrow box across its signals, with a dashed line through it where the
+ * boards may part, a stub to each side per signal, and the signal's name on both sides, so a printed sheet reads without pointing.
+ */
+export function boardSymbolMark(symbol: PcbBoardSymbol): SchematicMark {
+  const h = symbol.textHeight;
+  const reach = BOARD_SYMBOL_REACH;
+  const lines: MarkLine[] = [];
+  const texts: MarkText[] = [];
+  const ends = boardSignalEnds(symbol);
+  if (ends.length === 0) return { lines, circles: [], dots: [], texts };
+  const [first] = ends;
+  const along = Math.atan2(first.b[1] - first.a[1], first.b[0] - first.a[0]);
+  const { ux, uy, nx, ny } = frame(along);
+  const { x, y } = symbol.location;
+  // Each end as it lies along the signals and across them, from the symbol's middle.
+  const own = ([px, py]: readonly [number, number]): [number, number] => [(px - x) * ux + (py - y) * uy, (px - x) * nx + (py - y) * ny];
+  const at = (u: number, v: number): readonly [number, number] => [x + ux * u + nx * v, y + uy * u + ny * v];
+  const line = (from: readonly [number, number], to: readonly [number, number]): void => void lines.push([from[0], from[1], to[0], to[1]]);
+  const rows = ends.map(({ a, b }) => ({ a: own(a), b: own(b) }));
+  const low = Math.min(...rows.flatMap(({ a, b }) => [a[1], b[1]])) - reach;
+  const high = Math.max(...rows.flatMap(({ a, b }) => [a[1], b[1]])) + reach;
+  const half = Math.min(reach, ...rows.map(({ a, b }) => Math.abs(b[0] - a[0]) / 2));
+  line(at(-half, low), at(half, low));
+  line(at(half, low), at(half, high));
+  line(at(half, high), at(-half, high));
+  line(at(-half, high), at(-half, low));
+  for (let v = low; v < high - 1e-9; v += 1.6 * reach) line(at(0, v), at(0, Math.min(high, v + 0.8 * reach)));
+  rows.forEach(({ a, b }, i) => {
+    const [from, to] = a[0] <= b[0] ? [a, b] : [b, a];
+    if (from[0] < -half - 1e-9) line(at(from[0], from[1]), at(-half, from[1]));
+    if (to[0] > half + 1e-9) line(at(half, to[1]), at(to[0], to[1]));
+    const { name } = symbol.signals[i];
+    if (name === '') return;
+    const [ax, ay] = at(-half - GAP * h, from[1] + GAP * h);
+    const [bx, by] = at(half + GAP * h, to[1] + GAP * h);
+    texts.push(runningText(name, ax, ay, along + Math.PI, h, 'bottom'), runningText(name, bx, by, along, h, 'bottom'));
+  });
+  return { lines, circles: [], dots: [], texts };
+}
+
 /** The mark of any of the schematic's own entities; null for another entity. */
 export function schematicMark(entity: unknown): SchematicMark | null {
   if (entity instanceof PcbJunction) return junctionMark(entity);
   if (entity instanceof PcbNoConnect) return noConnectMark(entity);
   if (entity instanceof PcbLabel) return labelMark(entity);
   if (entity instanceof PcbSheetSymbol) return sheetSymbolMark(entity);
+  if (entity instanceof PcbBoardSymbol) return boardSymbolMark(entity);
   return null;
 }
 

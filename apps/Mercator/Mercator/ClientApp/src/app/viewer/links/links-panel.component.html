@@ -4,10 +4,10 @@
   <div class="list" data-links>
     <bs-table [hover]="true">
       <tbody>
-        @for (row of rows(); track row.kind + row.sourceId + (row.block ?? '')) {
+        @for (row of rows(); track row.kind + row.sourceId + (row.block ?? row.board ?? '')) {
           <tr [attr.data-link-row]="row.sourceName" [attr.data-link-kind]="row.kind" [attr.data-link-state]="state(row)">
             <td class="what">
-              <span class="name">{{ row.sourceName }}</span>
+              <span class="name">{{ title(row) }}</span>
               <span class="kind">{{ (row.kind === 'boardOutline' ? 'app.linkKindOutline' : 'app.linkKindReference') | t }}</span>
               <span class="when">{{ 'app.linkCopied' | t }} {{ when(row.modified) }}</span>
               @if (row.frozen && row.waiting && !row.gone) {

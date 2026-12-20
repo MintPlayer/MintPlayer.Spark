@@ -206,6 +206,29 @@ public class SparkFullGeneratorTests
         Run(withoutHook).Should().NotContain("AddEntityRedirects", "the method is generated only where a hook exists");
     }
 
+    /// <summary>#916: a live channel of the project is registered without a call in Program.</summary>
+    [Fact]
+    public void Live_channels_are_wired_into_AddSparkFull_only_where_the_project_has_one()
+    {
+        string Run(string channel) => string.Join("\n", GeneratorHarness.Run(
+            GeneratorName,
+            [$"using MintPlayer.Spark; namespace TestApp; public class AppContext : SparkContext {{ }} {channel}"],
+            referenceTypes: [typeof(SparkContext), typeof(MintPlayer.Spark.Abstractions.Live.ISparkLiveChannel)],
+            rootNamespace: "TestApp",
+            generatorAssemblyName: GeneratorAssembly).GeneratedSources.Select(s => s.Source));
+        const string body = """
+             : MintPlayer.Spark.Abstractions.Live.ISparkLiveChannel
+            {
+                public static string Kind => "drawing";
+                public System.Threading.Tasks.Task<bool> MayFollowAsync(string key, System.Threading.CancellationToken cancellationToken) => System.Threading.Tasks.Task.FromResult(true);
+                public System.IDisposable Follow(string key, MintPlayer.Spark.Abstractions.Live.ISparkLiveChannelWriter writer) => throw new System.NotSupportedException();
+            }
+            """;
+
+        Run("internal sealed class DrawingChannel" + body).Should().Contain("global::TestApp.SparkLiveChannelsBuilderExtensions.AddLiveChannels(spark);");
+        Run("public class DrawingChannel<T>" + body).Should().NotContain("AddLiveChannels", "the method is generated only where a channel can be registered");
+    }
+
     [Fact]
     public void Migration_is_wired_into_AddSparkFull_via_fully_qualified_call()
     {

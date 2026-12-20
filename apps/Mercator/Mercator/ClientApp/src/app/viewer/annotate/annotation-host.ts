@@ -20,6 +20,8 @@ export interface AnnotationHostOptions {
   /** Where a block is edited, if the page has such an editor; null otherwise. */
   blockOwner(): string | null;
   now(): Date;
+  /** The board of a PCB design the page is about (multi-board PRD D2), for a question that is about one; undefined without one. */
+  board(): number | undefined;
 }
 
 const EMPTY: AnnotationFacts = { blocks: [], textStyles: [], currentTextStyle: null };
@@ -59,12 +61,12 @@ export class AnnotationHost {
     this.waiting.delete(seq);
   }
 
-  /** Asks the worker; the answer comes in `answerArrived`. */
-  ask<K extends AnnotationAnswer['kind']>(query: AnnotationQuery & { readonly kind: K }): Promise<Extract<AnnotationAnswer, { kind: K }>> {
+  /** Asks the worker; the answer comes in `answerArrived`. A question about a board is about the page's, unless another is named. */
+  ask<K extends AnnotationAnswer['kind']>(query: AnnotationQuery & { readonly kind: K }, board = this.options.board()): Promise<Extract<AnnotationAnswer, { kind: K }>> {
     const seq = ++this.seq;
     return new Promise((resolve) => {
       this.waiting.set(seq, (answer) => resolve(answer as Extract<AnnotationAnswer, { kind: K }>));
-      this.options.send({ type: 'annotation', seq, query });
+      this.options.send({ type: 'annotation', seq, query, ...(board === undefined ? {} : { board }) });
     });
   }
 

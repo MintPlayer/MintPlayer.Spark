@@ -3,7 +3,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import type { OutputAsk } from './document-links';
+import { linkTitle, type OutputAsk } from './document-links';
 import { linkState } from './links-panel.component';
 
 /**
@@ -24,4 +24,5 @@ export class LinkOutputAskComponent {
 
   protected readonly colors = Color;
   protected readonly state = linkState;
+  protected readonly title = linkTitle;
 }

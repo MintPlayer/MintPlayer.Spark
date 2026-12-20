@@ -122,6 +122,14 @@ describe('the orbit camera', () => {
     expect(y[1] - a[1]).toBeGreaterThan(0.99);
   });
 
+  it('turns the board over as a page in the bottom view: x to the left, y still up (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+    const c = viewCamera({ ...createCamera(), distance: 10 }, 'bottom');
+    const view = cameraView(c);
+    const a = transformPoint(view, [0, 0, 0]);
+    expect(transformPoint(view, [1, 0, 0])[0] - a[0]).toBeLessThan(-0.99);
+    expect(transformPoint(view, [0, 1, 0])[1] - a[1]).toBeGreaterThan(0.99);
+  });
+
   it('fits the bounds: the target is their centre, every corner is in the picture and the picture is filled', () => {
     const bounds = { min: [0, 0, 0] as Vec3, max: [100, 50, 10] as Vec3 };
     const corners = (): Vec3[] =>

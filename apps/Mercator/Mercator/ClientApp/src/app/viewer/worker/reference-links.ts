@@ -1,6 +1,7 @@
 import {
   addEntitiesCommand,
   blockCreateCommand,
+  boardSpace,
   currentLayer,
   DocumentAnchor,
   DocumentLink,
@@ -8,6 +9,7 @@ import {
   eraseCommand,
   fromRecords,
   Insert,
+  linkedBoard,
   newEntitiesCommand,
   numberParts,
   recordValueOf,
@@ -20,7 +22,19 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { BOARD_PRESET, BOARD_REFERENCE_LAYERS, boardReference } from '@mintplayer/mercator-pcb';
-import { buildInsert, insertSimilarity, insertSpec, type LinkAnchorChoice, type LinkChange, type SelectedEntity, type StyleLookup } from '@mintplayer/mercator-snap';
+import {
+  besideOthers,
+  buildInsert,
+  insertSimilarity,
+  insertSpec,
+  unitsPerMetreOfDocument,
+  type LinkAnchorChoice,
+  type LinkChange,
+  type LinkedBoard,
+  type SelectedEntity,
+  type StyleLookup,
+  type TieBox,
+} from '@mintplayer/mercator-snap';
 import { newLayer } from '../points/survey-setup';
 import { currentBlocks } from '../styles/block-records';
 import { placeBlock } from '../styles/styles-apply';
@@ -28,7 +42,7 @@ import { emptyCommand, HEAD_PLACE, joined, type StylesHost } from '../styles/sty
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { shapesOf } from './annotations/anonymous-blocks';
-import { newTie, settleTies } from './reference-ties';
+import { drawnBox, newTie, settleTies, shownInserts } from './reference-ties';
 
 // The worker's side of a drawing's references (docs/mercator_pcb_PRD.md §5.8 J5, J7, D22): a block that shows another document's
 // content read-only, as AutoCAD's XREF does. The page reads the source's records (the server never reads content, D32); the copy is
@@ -108,14 +122,21 @@ function ensureLayers(host: StylesHost, name: string, source: CadDocument, layer
   return command;
 }
 
+/** The space a reference shows: model space, or of a design the one its board stands in. Null when the design has that board no longer. */
+function shownSpace(source: CadDocument, preset: string, board: number): BlockRecord | null {
+  if (preset !== BOARD_PRESET || source.header.pcb === null) return source.modelSpace();
+  const shown = linkedBoard(source.header.pcb, board);
+  return shown === null ? null : boardSpace(source, shown);
+}
+
 /** The copy a reference holds of its source now, with fresh handles, and its anchors and digest. */
-function copyOf(host: StylesHost, source: CadDocument, layers: readonly string[], preset: string): { entities: Entity[]; anchors: DocumentAnchor[]; digest: string } {
+function copyOf(host: StylesHost, source: CadDocument, layers: readonly string[], preset: string, space: BlockRecord | null): { entities: Entity[]; anchors: DocumentAnchor[]; digest: string } {
   const { view } = host;
   const target = documentOf(view);
   let entities: Entity[];
   let anchors: DocumentAnchor[] = [];
   if (preset === BOARD_PRESET) {
-    const board = boardReference(source, source.modelSpace()?.entities ?? [], target);
+    const board = boardReference(source, space?.entities ?? [], target);
     entities = board.entities;
     anchors = board.connectors.map(({ designator, x, y }) => Object.assign(new DocumentAnchor(), { name: designator, x, y }));
   } else {
@@ -146,48 +167,70 @@ async function finish(host: StylesHost, request: ModifyRequest, command: Command
   await host.applyEdit(recorded.operations, [...new Set([request.owner, ...(model === null ? [] : [hex(model.handle)])])], started, [], said);
 }
 
-/** XREF (J5): the reference's block, and its insert at the drawing's origin in the space the command ran in. */
+/** How far apart two references are set, in millimetres. */
+const REFERENCE_GAP = 10;
+
+/**
+ * XREF (J5): a block per board of a design, or one of a drawing, each with its insert in the space the command ran in: at the drawing's
+ * origin, or beside the references that are there (multi-board PRD D21). One step.
+ */
 async function attach(host: StylesHost, request: ModifyRequest, op: Extract<LinkChange['op'], { op: 'attach' }>, started: number): Promise<void> {
   const { view } = host;
   const name = request.name;
   const source = fromRecords(op.records as CadRecords);
-  let command = ensureLayers(host, name, source, op.layers, op.preset);
-  const copy = copyOf(host, source, op.layers, op.preset);
-  const document = documentOf(view);
   const layer0 = [...view.layerRecords].find(([, record]) => record.$t === 'Layer' && record['name'] === '0')?.[0];
-  const table = view.styles.tables.get(view.styles.blockTable);
-  if (layer0 === undefined || table === undefined) return host.applyEdit([], [], started, [], ['linkNotAttached']);
-  const blockName = referenceName(document, op.source.name);
-  const link = Object.assign(new DocumentLink(), {
-    sourceId: op.source.id,
-    sourceName: op.source.name,
-    sourceModified: op.source.modified,
-    layers: [...op.layers],
-    preset: op.preset,
-    digest: copy.digest,
-    anchors: copy.anchors,
-  });
-  const created = blockCreateCommand(name, [view.styles.blockTable, table], { name: blockName, base: [0, 0], shapes: shapesOf(copy.entities), layer: layer0, keepLayers: true }, () => view.seed.take(), {}, view.styles.appIds);
-  if ('refused' in created) return host.applyEdit([], [], started, [], ['linkNotAttached']);
-  const made: Command = {
-    ...created,
-    operations: created.operations.map((operation) =>
-      operation.op === 'put' && operation.record.$t === 'BlockRecord' && operation.record['name'] === blockName ? { ...operation, record: { ...operation.record, link: recordValueOf(link) } } : operation,
-    ),
-  };
-  placeBlock(view, made);
-  host.prepare(made);
-  command = joined(command, made);
-
-  const block = documentOf(view).blockRecords.get(blockName);
   const owner = documentOf(view).blockRecords.entries().find((record) => hex(record.handle) === request.owner);
-  if (block === null || owner === undefined) throw new Error(`The reference ${blockName} or its space ${request.owner} is missing.`);
-  const insert = buildInsert(block, insertSpec([0, 0]), stylesOf(view));
-  addEntitiesCommand(name, [insert], owner, currentLayer(documentOf(view)), view.seed);
-  const added = newEntitiesCommand(name, [insert]);
-  host.placeNew(request.owner, documentOf(view), [insert], added.operations);
-  const said = copy.entities.length === 0 ? ['linkEmpty'] : [];
-  return finish(host, request, joined(command, added), started, said);
+  if (owner === undefined) throw new Error(`The space ${request.owner} of the reference is missing.`);
+  const gap = (REFERENCE_GAP * unitsPerMetreOfDocument(documentOf(view))) / 1000;
+  const boxOf = drawnBox(documentOf(view));
+  const standing = await shownInserts(host, referencesOf(documentOf(view)).map((block) => hex(block.handle)));
+  const boxes = standing.filter((insert) => insert.owner?.handle === owner.handle).map(boxOf).filter((box): box is TieBox => box !== null);
+
+  let command = ensureLayers(host, name, source, op.layers, op.preset);
+  let shapes = 0;
+  const shown: readonly (LinkedBoard | null)[] = op.boards.length === 0 ? [null] : op.boards;
+  for (const board of shown) {
+    const copy = copyOf(host, source, op.layers, op.preset, shownSpace(source, op.preset, board?.id ?? 0));
+    const document = documentOf(view);
+    const table = view.styles.tables.get(view.styles.blockTable);
+    if (layer0 === undefined || table === undefined) return host.applyEdit([], [], started, [], ['linkNotAttached']);
+    const blockName = referenceName(document, board === null || board.name === '' ? op.source.name : `${op.source.name} - ${board.name}`);
+    const link = Object.assign(new DocumentLink(), {
+      sourceId: op.source.id,
+      sourceName: op.source.name,
+      sourceModified: op.source.modified,
+      layers: [...op.layers],
+      preset: op.preset,
+      board: board?.id ?? 0,
+      boardName: board?.name ?? '',
+      digest: copy.digest,
+      anchors: copy.anchors,
+    });
+    const created = blockCreateCommand(name, [view.styles.blockTable, table], { name: blockName, base: [0, 0], shapes: shapesOf(copy.entities), layer: layer0, keepLayers: true }, () => view.seed.take(), {}, view.styles.appIds);
+    if ('refused' in created) return host.applyEdit([], [], started, [], ['linkNotAttached']);
+    const made: Command = {
+      ...created,
+      operations: created.operations.map((operation) =>
+        operation.op === 'put' && operation.record.$t === 'BlockRecord' && operation.record['name'] === blockName ? { ...operation, record: { ...operation.record, link: recordValueOf(link) } } : operation,
+      ),
+    };
+    placeBlock(view, made);
+    host.prepare(made);
+    command = joined(command, made);
+
+    const block = documentOf(view).blockRecords.get(blockName);
+    if (block === null) throw new Error(`The reference ${blockName} is missing.`);
+    const own = boxOf(buildInsert(block, insertSpec([0, 0]), stylesOf(view)));
+    const at = own === null ? ([0, 0] as const) : besideOthers(own, boxes, gap);
+    if (own !== null) boxes.push([own[0] + at[0], own[1] + at[1], own[2] + at[0], own[3] + at[1]]);
+    const insert = buildInsert(block, insertSpec(at), stylesOf(view));
+    addEntitiesCommand(name, [insert], owner, currentLayer(documentOf(view)), view.seed);
+    const added = newEntitiesCommand(name, [insert]);
+    host.placeNew(request.owner, documentOf(view), [insert], added.operations);
+    command = joined(command, added);
+    shapes += copy.entities.length;
+  }
+  return finish(host, request, command, started, shapes === 0 ? ['linkEmpty'] : []);
 }
 
 /**
@@ -206,9 +249,20 @@ async function update(host: StylesHost, request: ModifyRequest, op: Extract<Link
   const tied: string[] = [];
   for (const block of blocks) {
     const link = block.link!;
-    command = joined(command, ensureLayers(host, name, source, link.layers, link.preset));
-    const copy = copyOf(host, source, link.layers, link.preset);
+    const space = shownSpace(source, link.preset, link.board);
     link.sourceModified = op.modified;
+    link.gone = space === null;
+    if (space === null) {
+      // The design has the board no longer: its copy stays, and the Links window says so.
+      command = joined(command, linkRecordCommand(host, name, block, link));
+      continue;
+    }
+    if (link.preset === BOARD_PRESET && source.header.pcb !== null) {
+      link.board = linkedBoard(source.header.pcb, link.board)?.id ?? 0;
+      link.boardName = op.boards.find(({ id }) => id === link.board)?.name ?? '';
+    }
+    command = joined(command, ensureLayers(host, name, source, link.layers, link.preset));
+    const copy = copyOf(host, source, link.layers, link.preset, space);
     if (copy.digest !== link.digest) {
       changed++;
       link.digest = copy.digest;
@@ -238,12 +292,10 @@ export async function linkModify(host: StylesHost, request: ModifyRequest, chang
   if (op.op === 'update') return update(host, request, op, started);
   const document = documentOf(view);
   if (op.op === 'freeze' || op.op === 'detach') {
-    let command = emptyCommand(name);
-    for (const block of referencesOf(document, op.sourceId)) {
-      if (op.op === 'freeze') block.link!.frozen = op.frozen;
-      command = joined(command, linkRecordCommand(host, name, block, op.op === 'freeze' ? block.link : null));
-    }
-    return finish(host, request, command, started, []);
+    const block = referencesOf(document).find((record) => hex(record.handle) === op.block);
+    if (block === undefined) return host.applyEdit([], [], started, [], []);
+    if (op.op === 'freeze') block.link!.frozen = op.frozen;
+    return finish(host, request, linkRecordCommand(host, name, block, op.op === 'freeze' ? block.link : null), started, []);
   }
   // TIE (J7): the shape tied to the anchor where the anchor is in the copy now; tied again, it replaces the shape's tie.
   const block = referencesOf(document).find((record) => hex(record.handle) === op.block);

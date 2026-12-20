@@ -114,7 +114,7 @@ const finite = (v: PropertyValue): v is number => typeof v === 'number' && Numbe
  * The rows an empty value is an answer for, not a missing one: a point without a number, a height or a code, and a shape
  * without a height (leftovers PRD D27: 0 shows as empty, and an empty value is no height).
  */
-export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment', 'heightZ', 'startHeight', 'endHeight', 'elevation', 'paperHeight', 'viewportScale']);
+export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment', 'heightZ', 'startHeight', 'endHeight', 'elevation', 'paperHeight', 'viewportScale', 'viaToLayer']);
 /** The row that makes a POINT a survey point (surveying PRD D1): whoever sets it replaces the POINT first (`becomesSurveyPoint`). */
 export const POINT_NUMBER_ROW = 'pointNumber';
 /** The rows of a survey point, which the shapes of a style drawing don't have: its points mark places in a style. */
@@ -717,7 +717,7 @@ export function pcbItemType(entity: Entity): string | null {
 }
 
 /** The entity types a quick select can look for (their `objectName`s, and the board's items), besides any type. */
-export const QUICK_SELECT_TYPES: readonly string[] = [...new Set(GEOMETRY.map((g) => g.name)), ...PCB_QUICK_SELECT_TYPES];
+export const QUICK_SELECT_TYPES: readonly string[] = [...new Set([...GEOMETRY.map((g) => g.name).filter((name) => !PCB_QUICK_SELECT_TYPES.includes(name)), ...PCB_QUICK_SELECT_TYPES])];
 
 /** The properties a query can compare for a type (or for any type, null): the general ones, then the type's own. */
 export function quickSelectProperties(type: string | null): { key: string; kind: PropertyKind }[] {

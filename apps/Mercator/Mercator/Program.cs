@@ -49,6 +49,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // Spark's per-IP budget, also over the editor's API, and the viewer's reads on a budget of their own.
     spark.AddRateLimiter(MercatorRateLimits.ConfigureSparkLimiter);
 
+    // A drawing's news, for the tabs that have it open or show it (docs/spark_live_channels_PRD.md): over the one live socket of each tab.
+    spark.AddLiveChannels();
+
     spark.AddMessaging();
     spark.AddMailManager();
     // The bell's stored notifications: a new version of the terms and the privacy policy is announced there once per account
@@ -88,6 +91,8 @@ builder.Services.AddMercator();
 builder.Services.AddHostedService<MercatorStarterSeeder>();
 // And the starter code libraries (docs/mercator_surveying_PRD.md D32).
 builder.Services.AddHostedService<CodeLibrarySeeder>();
+// And the makers of circuit boards (docs/mercator_pcb_quality_PRD.md Q-D21g).
+builder.Services.AddHostedService<PcbMakerSeeder>();
 // D35, §5.44: named snapshots with restore, from the shared editor-hosting library; the drawing is Mercator's side of it
 // (MercatorSnapshots.cs). The endpoints sit under the drawings' route; taking and restoring a snapshot copies a drawing's
 // content, so every call is limited as a save is (D29).

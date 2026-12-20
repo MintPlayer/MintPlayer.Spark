@@ -54,7 +54,7 @@ describe('what the wizard stores of its package (#877)', () => {
     const fp = makeFootprint(wizardPreset(WizardFamily.Led, 2, 0));
     expect(fp.pads).toHaveLength(2);
     expect(fp.pads[1].x - fp.pads[0].x).toBeCloseTo(2.54, 6);
-    expect(fp.pads.every((p) => p.kind === PackPadKind.PlatedHole)).toBe(true);
+    expect(fp.pads.every((p) => p.kind === PackPadKind.ThroughHole)).toBe(true);
     expect(shapeOf(fp).sizeX).toBe(5);
   });
 });

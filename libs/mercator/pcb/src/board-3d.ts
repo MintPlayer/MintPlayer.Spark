@@ -1,5 +1,5 @@
 import { booleanOpWithPolyTree, ClipType, difference, EndType, FillRule, inflatePaths, intersect, JoinType, makePath, PolyTree64, union, type Path64, type Paths64, type PolyPath64 } from 'clipper2-ts';
-import type { FabBoard, FabPad } from './fab-board';
+import { copperOnSide, type FabBoard, type FabPad } from './fab-board';
 import { SCALE } from './pours';
 import { BODY_FAMILIES, bodySolids, type BodyShape, type LocalPad, type SolidRole } from './body-shapes';
 
@@ -321,9 +321,9 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
   for (const v of board.vias) if (v.drill > 0) barrel(v.x, v.y, v.drill);
 
   // The two outer sides.
-  const sides = [0, 1].map((side) => ({ side, layer: side === 0 ? 0 : board.copperCount - 1 }));
+  const sides = [0, 1].map((side) => ({ side, layer: copperOnSide(board, side) }));
   for (const { side, layer } of sides) {
-    const pads = board.pads.filter((p) => ((p.layers >> layer) & 1) === 1);
+    const pads = board.pads.filter((p) => layer >= 0 && ((p.layers >> layer) & 1) === 1);
     const viaRings = board.vias.filter((v) => v.from <= layer && layer <= v.to);
 
     // The mask's openings: a pad's copper grown by its expansion (none: covered), and an untented via's ring.

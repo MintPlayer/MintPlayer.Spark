@@ -1,0 +1,42 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbTakeLayout' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-take-layout>
+      <p class="note">{{ 'app.pcbTakeLayoutNote' | t }}</p>
+      <div class="fields">
+        <label>
+          {{ 'app.pcbTakeLayoutFrom' | t }}
+          <bs-select [title]="'app.pcbTakeLayoutFrom' | t" [ngModel]="from()" (ngModelChange)="choose($event)" data-pcb-take-layout-from>
+            @for (board of boards(); track board.id) {
+              <option [ngValue]="board.id">{{ board.name }}</option>
+            }
+          </bs-select>
+        </label>
+      </div>
+      <div class="choices">
+        <bs-checkbox name="pcb-take-copper" [checked]="copper()" (checkedChange)="copper.set($event === true)" data-pcb-take-layout-copper>{{ 'app.pcbTakeLayoutCopper' | t }}</bs-checkbox>
+        <bs-checkbox name="pcb-take-outline" [checked]="outline()" (checkedChange)="outline.set($event === true)" data-pcb-take-layout-outline>{{ 'app.pcbTakeLayoutOutline' | t }}</bs-checkbox>
+        <bs-checkbox name="pcb-take-rules" [checked]="rules()" (checkedChange)="rules.set($event === true)" data-pcb-take-layout-rules>{{ 'app.pcbTakeLayoutRules' | t }}</bs-checkbox>
+      </div>
+      @if (facts(); as facts) {
+        @if (facts.moves.length > 0) {
+          <p class="note" data-pcb-take-layout-moves>{{ 'app.pcbTakeLayoutMoves' | t }} {{ facts.moves.join(', ') }}</p>
+        } @else if (facts.same === 0) {
+          <p class="note" data-pcb-take-layout-nothing>{{ 'app.pcbTakeLayoutNothing' | t }}</p>
+        } @else {
+          <p class="note" data-pcb-take-layout-same>{{ 'app.pcbTakeLayoutSame' | t }}</p>
+        }
+        @if (facts.stays.length > 0) {
+          <p class="note" data-pcb-take-layout-stays>{{ 'app.pcbTakeLayoutStays' | t }} {{ facts.stays.join(', ') }}</p>
+        }
+      } @else {
+        <p class="note">{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null" (click)="apply()" data-pcb-take-layout-apply>{{ 'app.pcbTakeLayoutApply' | t }}</button>
+  </ng-container>
+</bs-modal>

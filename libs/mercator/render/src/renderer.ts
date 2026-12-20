@@ -37,13 +37,15 @@ import { ARC_FS, ARC_VS, CLIP_FS, CLIP_VS, FLAT_FS, GLYPH_FS, GLYPH_VS, HATCH_FS
 /**
  * What the view shows: its centre in drawing metres (Float64), the metres per device pixel, and its rotation
  * (radians; the world direction at that angle points to the screen's right, so Plan view of a coordinate system at
- * angle α is `rotation: α`; absent is 0; styles PRD D9, `view-math.ts`).
+ * angle α is `rotation: α`; absent is 0; styles PRD D9, `view-math.ts`). `mirror` shows it as seen from behind: left
+ * and right change places on the screen, after the turn (a circuit board seen from below, docs/mercator_pcb_quality_PRD.md Q-D24).
  */
 export interface View {
   x: number;
   y: number;
   pixel: number;
   rotation?: number;
+  mirror?: boolean;
 }
 
 /**
@@ -548,8 +550,7 @@ export class Renderer {
     const gl = this.gl;
     const view = pass?.view ?? this.view;
     this.passPrintScale = pass?.printScale ?? null;
-    const { x, y, pixel } = view;
-    const rotation = viewRotation(view);
+    const { x, y } = view;
     const [width, height] = this.drawnSize();
     const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -585,7 +586,7 @@ export class Renderer {
     if (frame.underlay !== undefined && frame.underlay.length > 0) {
       const under = this.visibleTiles(frame.underlay, view, width, height);
       stats.tiles += under.length;
-      if (under.length > 0) this.drawTiles(under, x, y, pixel, rotation, width, height, stats);
+      if (under.length > 0) this.drawTiles(under, view, width, height, stats);
     }
 
     const p = this.impostorPass;
@@ -625,7 +626,7 @@ export class Renderer {
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       const visible = this.visibleTiles(sets, view, width, height);
       stats.tiles += visible.length;
-      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
+      if (visible.length > 0) this.drawTiles(visible, view, width, height, stats);
       gl.disable(gl.STENCIL_TEST);
     }
 
@@ -678,7 +679,7 @@ export class Renderer {
     if (frame.overlay !== undefined && frame.overlay.length > 0) {
       const visible = this.visibleTiles(frame.overlay, view, width, height);
       stats.tiles += visible.length;
-      if (visible.length > 0) this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
+      if (visible.length > 0) this.drawTiles(visible, view, width, height, stats);
     }
     // The symbols belong to the model's view, not to a layout's viewports (§5.23).
     if (pass === undefined) this.drawSymbols(width, height, stats);
@@ -819,8 +820,7 @@ export class Renderer {
   render(): FrameStats {
     const started = performance.now();
     const gl = this.gl;
-    const { x, y, pixel } = this.view;
-    const rotation = viewRotation(this.view);
+    const { pixel } = this.view;
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     const stats: FrameStats = { tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 };
@@ -852,9 +852,9 @@ export class Renderer {
       this.frame++;
       if (this.impostorsEnabled && pixel >= IMPOSTOR_PIXEL) {
         const vector = this.drawImpostors(visible, stats);
-        if (vector.length) this.drawTiles(vector, x, y, pixel, rotation, width, height, stats);
+        if (vector.length) this.drawTiles(vector, this.view, width, height, stats);
       } else {
-        this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
+        this.drawTiles(visible, this.view, width, height, stats);
       }
     }
     if (!this.layerPass) this.drawSymbols(width, height, stats);
@@ -954,8 +954,8 @@ export class Renderer {
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    // A raster is always drawn unturned: the quad that shows it is turned with the view.
-    this.drawTiles([t], impostor.x0 + (width * lod) / 2, impostor.y0 + (height * lod) / 2, lod, 0, width, height, stats);
+    // A raster is always drawn unturned and as from above: the quad that shows it is turned and mirrored with the view.
+    this.drawTiles([t], { x: impostor.x0 + (width * lod) / 2, y: impostor.y0 + (height * lod) / 2, pixel: lod }, width, height, stats);
     stats.impostorsRendered++;
     return impostor;
   }
@@ -1004,10 +1004,6 @@ export class Renderer {
   }
 
   /**
-   * Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y) and turned by
-   * `rotation` (styles PRD D9).
-   */
-  /**
    * The keys of the tiles, of the given sets (the scene's own for null), that are in view with a text taller than
    * {@link LARGE_TEXT_PIXELS} on screen: the caller builds their vector text (`buildScene` with `vectorText: true`, over the
    * texts of those tiles) and gives it to `setTileSet(TEXT_TWIN_SET, ...)`.
@@ -1035,12 +1031,14 @@ export class Renderer {
     return out;
   }
 
-  private drawTiles(visible: GpuTile[], x: number, y: number, pixel: number, rotation: number, width: number, height: number, stats: FrameStats): void {
+  /** Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, as `seen` shows them (styles PRD D9). */
+  private drawTiles(visible: GpuTile[], seen: View, width: number, height: number, stats: FrameStats): void {
+    const { x, y, pixel } = seen;
     visible = this.withTextTwins(visible, pixel);
     const gl = this.gl;
     const lineWidth = this.options.lineWidth ?? 1;
     // The one matrix every pass transforms with, and a device pixel in clip space for what stays upright on screen.
-    const matrix = viewMatrix({ x, y, pixel, rotation }, width, height);
+    const matrix = viewMatrix(seen, width, height);
     // The layer state (§5.21), on its own texture unit: applied unless this is a raster's pass, or there is none.
     const layered = this.applyLayers && !this.layerPass && this.layerTexture !== null;
     if (layered) {

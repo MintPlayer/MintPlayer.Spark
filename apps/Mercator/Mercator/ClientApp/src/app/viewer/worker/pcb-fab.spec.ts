@@ -58,7 +58,7 @@ describe('a pad in the fab files', () => {
 
   it('has paste only on a surface pad, or a plated hole that goes through reflow', () => {
     expect(fabPadOf(pad({}), names).pasteExpansion).toBe(-0.02);
-    const hole = { kind: PcbPadKind.PlatedHole, layers: 3, drill: 0.8, plated: true, shape: PcbPadShape.Round, round: true };
+    const hole = { kind: PcbPadKind.ThroughHole, layers: 3, drill: 0.8, plated: true, shape: PcbPadShape.Round, round: true };
     expect(fabPadOf(pad(hole), names).pasteExpansion).toBeNull();
     expect(fabPadOf(pad({ ...hole, pinInPaste: true }), names).pasteExpansion).toBe(-0.02);
   });

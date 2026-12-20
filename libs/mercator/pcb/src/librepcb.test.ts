@@ -584,7 +584,7 @@ ${thtPad(a, 'roundrect', '0.0 0.0', '2.0 2.0', 0.0, slot('b0000000-0000-4000-800
     expect(f.assembly).toBe(PackAssembly.ThroughHole);
     expect(f.pads.length).toBe(5);
     const [p1, p2, p3, p4, hole] = f.pads;
-    expect(p1.kind).toBe(PackPadKind.PlatedHole);
+    expect(p1.kind).toBe(PackPadKind.ThroughHole);
     expect(p1.shape).toBe(PackPadShape.Round);
     expect(p1.drill).toBe(1);
     expect(p1.slotLength).toBe(0);

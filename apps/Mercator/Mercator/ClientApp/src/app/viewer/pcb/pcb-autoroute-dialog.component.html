@@ -1,0 +1,34 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbAutoroute' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-autoroute>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-autoroute-aim">{{ 'app.pcbAutorouteAim' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="pcb-autoroute-aim" [title]="'app.pcbAutorouteAimTitle' | t" [ngModel]="aim()" (ngModelChange)="aim.set($event)" data-pcb-autoroute-aim>
+              @for (a of aims; track a.value) {
+                <option [ngValue]="a.value">{{ a.key | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        @if (copper().length > 1) {
+          <div bsRow class="field">
+            <span [xxs]="12" [sm]="5">{{ 'app.pcbAutorouteLayers' | t }}</span>
+            <div [xxs]="12" [sm]="7">
+              @for (layer of copper(); track layer.bit) {
+                <bs-checkbox [checked]="layer.on" (checkedChange)="toggle(layer.bit, $event)" [title]="'app.pcbAutorouteLayersTitle' | t" [attr.data-pcb-autoroute-layer]="layer.bit">{{ layer.name }}</bs-checkbox>
+              }
+            </div>
+          </div>
+        }
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-autoroute-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="layers() === 0" [title]="'app.pcbAutorouteApplyTitle' | t" (click)="apply()" data-pcb-autoroute-apply>{{ 'app.pcbAutorouteApply' | t }}</button>
+  </ng-container>
+</bs-modal>

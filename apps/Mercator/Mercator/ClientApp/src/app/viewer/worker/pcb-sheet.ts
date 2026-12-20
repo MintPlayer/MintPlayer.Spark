@@ -1,4 +1,4 @@
-import { Insert, Line, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPin, PcbSheetSymbol, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { boardSignalEnds, Insert, Line, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPin, PcbSheetSymbol, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import {
   Schematic,
   SheetBus,
@@ -60,12 +60,13 @@ export function placedPins(insert: Insert): { pin: PcbPin; at: SheetPoint; away:
 
 /**
  * Where an entity joins the wires: a placed gate at its pins' free ends, a junction, a label or a flag at its point; a wire at its
- * ends. Empty for anything else.
+ * ends, and a board connection symbol at those of its signals. Empty for anything else.
  */
 export function connectionPoints(entity: Entity): SheetPoint[] {
   if (isPlacedGate(entity)) return placedPins(entity).map(({ at }) => at);
   if (entity instanceof PcbJunction || entity instanceof PcbLabel || entity instanceof PcbNoConnect) return [[entity.location.x, entity.location.y]];
   if (entity instanceof PcbSheetSymbol) return sheetSymbolPorts(entity).map(({ at }) => at);
+  if (entity instanceof PcbBoardSymbol) return boardSignalEnds(entity).flatMap(({ a, b }) => [a, b]);
   if (isWire(entity)) return [[entity.startPoint.x, entity.startPoint.y], [entity.endPoint.x, entity.endPoint.y]];
   return [];
 }
@@ -80,7 +81,11 @@ const LABEL_KINDS: Record<PcbLabelKind, SheetLabelKind> = {
 /** Which entity each netlist id stands for, and which gate a pin is of. */
 export interface SheetIndex {
   readonly handles: Map<number, string>;
+  /** The board connection symbols (multi-board PRD D44), each with the netlist's wire for each of its signals, in its own order. */
+  readonly symbols: Map<string, number[]>;
 }
+
+export const newSheetIndex = (): SheetIndex => ({ handles: new Map(), symbols: new Map() });
 
 /**
  * Adds a sheet's items to `schematic` as sheet `sheet`, each with an id of its own (counting on from the schematic's last), and notes
@@ -114,6 +119,11 @@ export function addSheet(
         y1: entity.endPoint.y,
       });
       schematic.wires.push(wire);
+    } else if (entity instanceof PcbBoardSymbol) {
+      // Each of its signals joins its two ends as a wire does, so the circuit is the same with the symbol and without it (D49).
+      const wires = boardSignalEnds(entity).map(({ a, b }) => Object.assign(new SheetWire(), { id: take(handle), sheet, x0: a[0], y0: a[1], x1: b[0], y1: b[1] }));
+      schematic.wires.push(...wires);
+      index.symbols.set(handle, wires.map((wire) => wire.id));
     } else if (isPlacedGate(entity)) {
       const part = entity.pcb!.part!;
       for (const { pin, at } of placedPins(entity)) {
@@ -168,9 +178,16 @@ export async function sheetItems(host: StylesHost, owner: string): Promise<Map<s
   return items;
 }
 
-/** Whether an entity is one the netlist reads: a wire, a placed gate, a junction, a label or a no-connect flag. */
+/** Whether an entity is one the netlist reads: a wire, a placed gate, a junction, a label, a no-connect flag or a symbol of a sheet or a board connection. */
 export const isSchematicItem = (entity: Entity): boolean =>
-  isWire(entity) || isBus(entity) || isPlacedGate(entity) || entity instanceof PcbJunction || entity instanceof PcbLabel || entity instanceof PcbNoConnect || entity instanceof PcbSheetSymbol;
+  isWire(entity) ||
+  isBus(entity) ||
+  isPlacedGate(entity) ||
+  entity instanceof PcbJunction ||
+  entity instanceof PcbLabel ||
+  entity instanceof PcbNoConnect ||
+  entity instanceof PcbSheetSymbol ||
+  entity instanceof PcbBoardSymbol;
 
 /** Whether two points are one, within the netlist's tolerance (in drawing units: mm). */
 export const samePoint = (a: SheetPoint, b: SheetPoint, tolerance = 1e-6): boolean => Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance;

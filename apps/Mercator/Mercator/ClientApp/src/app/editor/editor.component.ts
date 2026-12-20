@@ -33,6 +33,7 @@ import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-p
 import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
 import { PcbPartsPanelComponent } from '../viewer/pcb/pcb-parts-panel.component';
 import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
+import { PcbConnectionsPanelComponent } from '../viewer/pcb/pcb-connections-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
 import { LinksPanelComponent } from '../viewer/links/links-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
@@ -47,6 +48,7 @@ import {
   sketchPaneOptions,
   sketchTree,
   unfoldSketches,
+  withoutGoneSketches,
   withoutSketch,
   withSketchBeside,
   withSketchInPlace,
@@ -81,6 +83,7 @@ import {
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
   BOARD_PANE,
+  CONNECTIONS_PANE,
   PARTS_PANE,
   BOARD3D_PANE,
   CHECKS_PANE,
@@ -155,6 +158,7 @@ const SIZE_TOOL = 'cycleSize';
     PcbBoardPanelComponent,
     PcbPartsPanelComponent,
     PcbBoard3dPanelComponent,
+    PcbConnectionsPanelComponent,
     PcbChecksPanelComponent,
     LinksPanelComponent,
     BsPriorityNavComponent,
@@ -196,6 +200,7 @@ export default class EditorComponent {
   protected readonly checksPane = CHECKS_PANE;
   protected readonly boardPane = BOARD_PANE;
   protected readonly partsPane = PARTS_PANE;
+  protected readonly connectionsPane = CONNECTIONS_PANE;
   protected readonly board3dPane = BOARD3D_PANE;
   protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
@@ -248,7 +253,7 @@ export default class EditorComponent {
   /** The drawing's sketches (§5.56), once it has opened. */
   private readonly sketches = computed<readonly Sketch[]>(() => {
     const viewer = this.viewer();
-    return viewer === undefined ? [] : sketchesOf(viewer.layouts(), viewer.modelName());
+    return viewer === undefined ? [] : sketchesOf(viewer.layouts(), (layout) => viewer.layoutName(layout));
   });
   /** The pane the drawing opens on when the browser keeps nothing for it. */
   private readonly opening = computed(() => openingPane(this.sketches(), this.drawingKind() === 'PcbDesign'));
@@ -420,6 +425,18 @@ export default class EditorComponent {
       untracked(() => {
         viewer.openDesignView(view);
         void this.router.navigate([], { relativeTo: this.route, queryParams: { view: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      });
+    });
+    // A board or a sheet was deleted, here or by an undo: its pane goes with it.
+    effect(() => {
+      const sketches = this.sketches();
+      if (sketches.length === 0 || !this.sketched()) return;
+      const owner = this.viewer()?.activeOwner();
+      const next = sketches.find((sketch) => sketch.owner === owner) ?? sketches[0];
+      untracked(() => {
+        const layout = snapshotOf(this.layout());
+        const left = withoutGoneSketches(layout, this.sketchPanes(), next.pane);
+        if (left !== layout) this.layout.set(left);
       });
     });
     // The active sketch's pane closed (D83): another one that is open takes over.

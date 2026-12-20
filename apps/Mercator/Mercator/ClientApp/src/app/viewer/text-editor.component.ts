@@ -126,7 +126,9 @@ export class TextEditorComponent {
     const canvas = this.canvas();
     if (target === null || view === null || canvas === null) return null;
     const at = this.css(view, canvas, target.at);
-    const along = this.css(view, canvas, [target.at[0] + Math.cos(target.rotation) * target.height, target.at[1] + Math.sin(target.rotation) * target.height]);
+    // On a drawing seen from behind the writing that reads runs the other way in it: a text of the board's bottom side is drawn mirrored (Q-D24).
+    const ahead = view.mirror === true ? -target.height : target.height;
+    const along = this.css(view, canvas, [target.at[0] + Math.cos(target.rotation) * ahead, target.at[1] + Math.sin(target.rotation) * ahead]);
     const degrees = (Math.atan2(along[1] - at[1], along[0] - at[0]) * 180) / Math.PI;
     const cssPerUnit = 1 / (view.pixel * canvas.ratio);
     const font = Math.max(MIN_FONT_PX, (target.height * cssPerUnit) / CAP_HEIGHT);

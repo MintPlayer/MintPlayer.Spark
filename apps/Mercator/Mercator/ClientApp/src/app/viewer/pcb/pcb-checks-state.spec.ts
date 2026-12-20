@@ -1,13 +1,14 @@
 import { noNetName } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
 import type { PcbMarker } from '../annotate/annotation.protocol';
-import { markerCounts, markerKey, markerText, visibleMarkers } from './pcb-checks-state';
+import { markerCounts, markerId, markerKey, markerText, repairsOf, visibleMarkers } from './pcb-checks-state';
 
 // The Checks window's state (docs/mercator_pcb_PRD.md §5.5 C7): a marker's text, the counts, and the markers it lists.
 
 const marker = (members: Partial<PcbMarker>): PcbMarker => ({
   code: 'danglingWire',
   severity: 'warning',
+  board: null,
   sheet: 'Sheet 1',
   owner: '1F',
   x: 0,
@@ -28,6 +29,15 @@ const texts: Record<string, string> = {
 };
 const t = (key: string): string => texts[key] ?? key;
 
+describe('a repair (docs/mercator_pcb_quality_PRD.md Q-D18)', () => {
+  it('is offered for what it repairs, and plating only where the maker can do it', () => {
+    expect(repairsOf({ code: 'padBodySide' }, true)).toEqual(['otherSide', 'plateHoles']);
+    expect(repairsOf({ code: 'padBodySide' }, false)).toEqual(['otherSide']);
+    expect(repairsOf({ code: 'viaSize' }, false)).toEqual(['viaSizes']);
+    expect(repairsOf({ code: 'clearance' }, true)).toEqual([]);
+  });
+});
+
 describe('a marker', () => {
   it('says its rule with its arguments, the pin types in the page’s language and a net’s names as one list', () => {
     expect(markerKey('pinConflict')).toBe('app.ercCodePinConflict');
@@ -40,6 +50,12 @@ describe('a marker', () => {
     const words = (key: string): string => ({ 'app.ercCodeShort': 'A short between {0} and {1}', 'app.pcbDrcNoNet': 'copper without a net' })[key] ?? key;
     expect(markerText(marker({ code: 'short', sheet: '', args: ['GND', noNetName()] }), words)).toBe('A short between GND and copper without a net');
     expect(markerText(marker({ code: 'short', args: ['GND', noNetName()] }), words)).toBe(`A short between GND and ${noNetName()}`);
+  });
+});
+
+describe('a marker’s id', () => {
+  it('tells the same check on two boards apart', () => {
+    expect(new Set([marker({}), marker({ board: 3 }), marker({ board: 5 })].map(markerId)).size).toBe(3);
   });
 });
 

@@ -66,6 +66,17 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await libraries.SaveChangesAsync(cancellationToken);
         }
 
+        // And the user's own makers of circuit boards and their reports about them (docs/mercator_pcb_quality_PRD.md Q-D21h). A maker
+        // that was shared is everyone's, and stays.
+        using (var makers = store.OpenSession())
+        {
+            foreach (var maker in await PcbMakerService.OfAsync(makers, account.Id, cancellationToken))
+                makers.Delete(maker);
+            foreach (var report in await PcbMakerService.ReportsOfAsync(makers, account.Id, cancellationToken))
+                makers.Delete(report);
+            await makers.SaveChangesAsync(cancellationToken);
+        }
+
         // And the user's PCB components (docs/mercator_pcb_PRD.md D6), a page at a time: a user may have thousands (D24).
         // Each page is deleted before the next is read, so the next page starts at the front again.
         while (true)
@@ -336,6 +347,62 @@ public sealed partial class MercatorCodeLibrariesPersonalData : ISparkPersonalDa
                 };
             })
             .ToList();
+    }
+}
+
+/// <summary>The account's own makers of circuit boards, and its reports about them, in "Download my data" (docs/mercator_pcb_quality_PRD.md Q-D21h).</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorPcbMakersPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "pcbMakers";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        var makers = await PcbMakerService.OfAsync(session, account.Id, cancellationToken);
+        var reports = await PcbMakerService.ReportsOfAsync(session, account.Id, cancellationToken);
+        return new
+        {
+            makers = makers
+                .OrderBy(m => m.Name, StringComparer.Ordinal)
+                .Select(m => new
+                {
+                    name = m.Name,
+                    website = m.Website,
+                    checkedOn = m.CheckedOn,
+                    minClearance = m.MinClearance,
+                    minTrackWidth = m.MinTrackWidth,
+                    minDrill = m.MinDrill,
+                    minAnnularRing = m.MinAnnularRing,
+                    minViaDrill = m.MinViaDrill,
+                    minViaAnnularRing = m.MinViaAnnularRing,
+                    minHoleToHole = m.MinHoleToHole,
+                    copperToEdge = m.CopperToEdge,
+                    copperToHole = m.CopperToHole,
+                    silkToPad = m.SilkToPad,
+                    minSilkWidth = m.MinSilkWidth,
+                    platesHoles = m.PlatesHoles,
+                    viaDrills = m.ViaDrills,
+                    maxBoardThickness = m.MaxBoardThickness,
+                    maxCopperLayers = m.MaxCopperLayers,
+                    startClearance = m.StartClearance,
+                    startTrackWidth = m.StartTrackWidth,
+                    startViaDiameter = m.StartViaDiameter,
+                    startViaDrill = m.StartViaDrill,
+                    fileNames = m.FileNames.ToString(),
+                    bottomParts = m.BottomParts.ToString(),
+                    notes = m.Notes,
+                    createdAt = m.CreatedAt,
+                    modifiedAt = m.ModifiedAt,
+                })
+                .ToList(),
+            reports = reports
+                .OrderBy(r => r.CreatedAt)
+                .Select(r => new { makerName = r.MakerName, website = r.Website, remark = r.Remark, createdAt = r.CreatedAt })
+                .ToList(),
+        };
     }
 }
 

@@ -2148,6 +2148,78 @@
         "showedOn": "PersistentObject",
         "rules": [],
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "f0316606-1f46-4ad1-8e0b-97ea63995cc2",
+        "name": "ViaDiameter",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 177,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "a26fb913-1c24-4a0e-bd8e-33b97945bcf7",
+        "name": "ViaDrill",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 178,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "94da8652-7600-4538-a70b-86a5b379197b",
+        "name": "ViaFromLayer",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 179,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "f9907acf-2593-4dd5-8292-56d956e59aa1",
+        "name": "ViaToLayer",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 180,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "587b0260-51df-445f-80e8-9f1add1a49f7",
+        "name": "ViaTented",
+        "dataType": "boolean",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 181,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
+        "id": "047f74be-9c21-4abd-96e7-39664ab3e2c7",
+        "name": "PadPlated",
+        "dataType": "boolean",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 182,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       }
     ]
   },

@@ -2,10 +2,13 @@ import type { Draft } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import type { RouteResult } from '@mintplayer/mercator-pcb';
 import { COPPER_OPTION, isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
+import { BARRED_MESSAGES, barredAt, type BarredBy } from './pcb-barriers';
+import { movedTracks, pieceAt, pieceIds } from './pcb-pieces';
 import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
+import type { PcbMakerLimits } from './pcb-rules';
 import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
 
-export { connectPad, connectTrack, connectVia, nearestOnTrack, onPad, routerOf } from './pcb-route-world';
+export { connectPad, connectTrack, connectVia, copperSpan, nearestOnTrack, onPad, routerOf, trackOfRun } from './pcb-route-world';
 export { rulesOf as routeRulesOf };
 
 // ROUTE and DRAG (docs/mercator_pcb_PRD.md §5.6 B5, D14). The router (pcb/router.pg) runs on the page, inside the command: a head
@@ -48,6 +51,7 @@ export interface RouteBoard {
     readonly x: number;
     readonly y: number;
     readonly diameter: number;
+    readonly drill?: number;
     readonly from: number;
     readonly to: number;
     /** Its span's height through the stack-up (§5.9 A3): what it adds to its net's length. */
@@ -65,6 +69,9 @@ export interface RouteBoard {
     readonly layers: number;
     /** Its footprint's handle (AUTOROUTE's selected nets, §5.9 A8). */
     readonly handle?: string;
+    /** Its hole's diameter, 0 for none, and whether that is plated: one that is not is bare on the layers where the pad has no copper. */
+    readonly drill?: number;
+    readonly plated?: boolean;
   }[];
   /** Each net's rules: its class's, or the board's. */
   readonly nets: readonly {
@@ -83,17 +90,24 @@ export interface RouteBoard {
   readonly poured?: readonly number[];
   /** The copper layers' names from the top, in the user's language: the page's. */
   readonly layerNames?: readonly string[];
+  /** AUTOROUTE's settings of last time, which the page keeps; none before the first. */
+  readonly autoroute?: AutorouteSettings;
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };
+  /** What the board's maker can make (docs/mercator_pcb_quality_PRD.md Q-D21e): TRACKSIZE and VIASIZE keep to it. */
+  readonly maker?: PcbMakerLimits;
   /** §5.9 A1: which via kinds the rules allow, and a micro via's size and the most layers it spans. */
   readonly viaRules?: { readonly blindBuried: boolean; readonly micro: boolean; readonly microDiameter: number; readonly microDrill: number; readonly microMaxSpan: number };
   /** §5.9 A8: the differential pairs by net, with their width and gap (the class's when the pair has none). */
   readonly pairs?: readonly { readonly positive: number; readonly negative: number; readonly width: number; readonly gap: number; readonly maxSkew: number }[];
   /** §5.9 A8: the length groups: their nets, target (0: the longest of them) and tolerance. */
   readonly groups?: readonly { readonly name: string; readonly nets: readonly number[]; readonly target: number; readonly tolerance: number }[];
-  /** AUTOROUTE (§5.9 A8): the board's edge first and its cut-outs (x, y pairs), the keep-outs, and how far copper keeps from the edge. */
+  /** The board's edge first and its cut-outs (x, y pairs), the keep-outs, and how far copper keeps from the edge and from a hole that is not plated. */
   readonly outlines?: readonly (readonly number[])[];
   readonly keepOuts?: readonly { readonly points: readonly number[]; readonly layers: number; readonly noTracks: boolean; readonly noVias: boolean }[];
   readonly edgeClearance?: number;
+  readonly holeClearance?: number;
+  /** How far the edges of two holes keep from each other; only AUTOROUTE looks at it. */
+  readonly holeToHole?: number;
   /**
    * AUTOROUTE: the connections still to make, the ratsnest's, each between two pads of its net. A pad that reaches its pour through a
    * via (followups PRD D5, #882) has `via`: the spot the worker found for it in the pour's fill, whose own id `toPad` names, and which
@@ -107,11 +121,29 @@ export interface RouteBoard {
   readonly ratsnestLeft?: readonly number[];
 }
 
-/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. */
+/** What AUTOROUTE goes for, and where it may lay tracks (docs/mercator_pcb_quality_PRD.md Q-D31). */
+export interface AutorouteSettings {
+  /** As few vias as it can, as short as it can, or the one weighed against the other. */
+  readonly aim: 'balanced' | 'vias' | 'length';
+  /** The copper layers that take tracks: bit k for layer k from the top. */
+  readonly layers: number;
+}
+
+/** A place on a track or a via of the net, where a connection begins or ends as it does on a pad. */
+export interface RatsnestSpot {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly layers: number;
+}
+
+/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. An end that is no pad is one of `spots`. */
 export interface RatsnestConnection {
   readonly net: number;
   readonly fromPad: number;
   readonly toPad: number;
+  readonly spots?: readonly RatsnestSpot[];
   readonly via?: { readonly x: number; readonly y: number; readonly diameter: number; readonly drill: number };
 }
 
@@ -311,7 +343,7 @@ export const viaCommand: CommandRun = async (io) => {
     if (!isPoint(at)) return;
     const via = viaPlace(board, at);
     if (!via.fits) {
-      io.say('pcbViaBlocked');
+      io.say(via.barred === null ? 'pcbViaBlocked' : BARRED_MESSAGES[via.barred]);
       continue;
     }
     io.modify('pcbVia', [], {
@@ -321,16 +353,19 @@ export const viaCommand: CommandRun = async (io) => {
   }
 };
 
-/** A via at a point: on the middle of the track under it, with its net and its class's size, and whether the clearance lets it stand there. */
-export function viaPlace(board: RouteBoard, at: Vec2): { at: Vec2; net: number; diameter: number; drill: number; fits: boolean } {
+/** A via at a point: on the middle of the track under it, with its net and its class's size, and whether it can stand there; `barred` says why not, when it is no other copper. */
+export function viaPlace(board: RouteBoard, at: Vec2): { at: Vec2; net: number; diameter: number; drill: number; fits: boolean; barred: BarredBy | null } {
   const layers = [board.layer, ...Array.from({ length: board.copperCount }, (_, copper) => copper).filter((copper) => copper !== board.layer)];
   const under = layers.map((layer) => copperAt(board, at, layer)).find((target) => target !== null) ?? null;
   const rules = rulesOf(board, under?.net ?? 0);
   const place: Vec2 = under !== null && under.pad === 0 ? [under.x, under.y] : at;
   const radius = rules.viaDiameter / 2;
   // What the via would be too close to: a disc on every layer, and the router's own reading of the clearance.
-  const hit = routerOf(board, rules.clearance).propose(freeId(board), copperSpan(0, board.copperCount - 1), under?.net ?? 0, radius * 2, place[0], place[1], place[0], place[1], RouteMode.Highlight, 0);
-  return { at: place, net: under?.net ?? 0, diameter: rules.viaDiameter, drill: rules.viaDrill, fits: hit.collisions.every((id) => id === under?.id) };
+  const every = copperSpan(0, board.copperCount - 1);
+  const hit = routerOf(board, rules.clearance).propose(freeId(board), every, under?.net ?? 0, radius * 2, place[0], place[1], place[0], place[1], RouteMode.Highlight, 0);
+  const barred = barredAt(board, place, radius, every, { drill: rules.viaDrill });
+  // Below 0 is a barrier, which `barred` has read by the rules for a via.
+  return { at: place, net: under?.net ?? 0, diameter: rules.viaDiameter, drill: rules.viaDrill, fits: barred === null && hit.collisions.every((id) => id === under?.id || id < 0), barred };
 }
 
 /** The length of a polyline (x, y pairs). */
@@ -373,7 +408,7 @@ async function routePairFrom(
 ): Promise<void> {
   const rules = rulesOf(board, start.net);
   const router = routerOf(board, rules.clearance);
-  const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
+  const pieces = pieceIds(board);
   let nextId = freeId(board);
   let shove = false;
   let diagonalFirst = true;
@@ -413,7 +448,7 @@ async function routePairFrom(
     router.commit(result);
     append(a, result.lines[0].points);
     append(b, result.lines[1].points);
-    for (const line of result.lines.slice(2)) if (handleOf.has(line.id)) moved.set(line.id, [...line.points]);
+    for (const line of result.lines.slice(2)) if (pieces.has(line.id)) moved.set(line.id, [...line.points]);
     kept.push(...trackOutline(result.lines[0].points, partner.width), ...trackOutline(result.lines[1].points, partner.width));
     nextId += 2;
   }
@@ -422,7 +457,7 @@ async function routePairFrom(
     { copper: layer, width: partner.width, points: b, net: partner.net },
   ].filter((track) => track.points.length >= 4);
   if (tracks.length === 0) return;
-  const shoved: RouteMoved[] = [...moved].map(([id, points]) => ({ handle: handleOf.get(id)!, points }));
+  const shoved: RouteMoved[] = movedTracks(board, moved);
   io.modify('pcbRoute', [], { kind: 'pcb', op: { op: 'route', net: start.net, tracks, vias: [], moved: shoved } });
 }
 
@@ -430,7 +465,7 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   const rules = rulesOf(board, start.net);
   const router = routerOf(board, rules.clearance);
   const route = new RouteNet(board, router, start);
-  const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
+  const pieces = pieceIds(board);
   let nextId = freeId(board);
   let mode: number = RouteMode.Walkaround;
   let posture = 0;
@@ -462,7 +497,7 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       route.lay(nextId, 1 << layer, width);
     }
     for (const shoved of result.lines.slice(1)) {
-      if (handleOf.has(shoved.id)) moved.set(shoved.id, [...shoved.points]);
+      if (pieces.has(shoved.id)) moved.set(shoved.id, [...shoved.points]);
     }
     kept.push(...(line === undefined ? [] : trackOutline(line.points, line.width)));
     nextId += 1;
@@ -479,6 +514,11 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   const via = (result: RouteResult, to: number, span: readonly [number, number], micro = false): void => {
     const diameter = micro ? board.viaRules!.microDiameter : rules.viaDiameter;
     const drill = micro ? board.viaRules!.microDrill : rules.viaDrill;
+    const barred = barredAt(board, [result.endX, result.endY], diameter / 2, copperSpan(...span), { drill });
+    if (barred !== null) {
+      io.say(BARRED_MESSAGES[barred]);
+      return;
+    }
     const placed = router.insertVia(result, nextId + 1, diameter / 2, copperSpan(...span));
     if (!placed.legal) {
       io.say('pcbRouteBlocked');
@@ -503,7 +543,7 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   const finish = (): void => {
     const done: RouteTrack[] = tracks.filter((track) => track.points.length >= 4).map(({ copper, width, points }) => ({ copper, width, points }));
     if (done.length === 0 && vias.length === 0) return;
-    const shoved: RouteMoved[] = [...moved].map(([id, points]) => ({ handle: handleOf.get(id)!, points }));
+    const shoved: RouteMoved[] = movedTracks(board, moved);
     const { net, joins, offSheet } = route.outcome(ended);
     io.modify('pcbRoute', [], { kind: 'pcb', op: { op: 'route', net, tracks: done, vias, moved: shoved, ...(joins.length > 0 ? { joins } : {}) } });
     if (offSheet) io.say('pcbRouteNotOnSheet');
@@ -586,6 +626,12 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       return;
     }
     const result = head(answer);
+    // Where no track can be, the click says why; copper the route can end on is where one can.
+    const barred = route.end() === null ? barredAt(board, answer, width / 2, 1 << layer, 'track') : null;
+    if (barred !== null) {
+      io.say(BARRED_MESSAGES[barred]);
+      continue;
+    }
     // A head that stopped short is still clean (`limited`): it is kept as far as it went.
     if (!result.ok || result.lines.length === 0) {
       io.say('pcbRouteBlocked');
@@ -643,24 +689,25 @@ export const dragCommand: CommandRun = async (io) => {
       io.say('pcbDragNoTrack');
       continue;
     }
-    const { track, segment } = hit;
+    const { track } = hit;
+    // The piece between what joins the track: its ends stay where they are, so a via on the track keeps it.
+    const { piece, segment } = pieceAt(board, track, picked);
     const router = routerOf(board, rulesOf(board, track.net).clearance);
-    const [ax, ay, bx, by] = track.points.slice(segment * 2, segment * 2 + 4);
+    const [ax, ay, bx, by] = piece.points.slice(segment * 2, segment * 2 + 4);
     const length = Math.hypot(bx - ax, by - ay) || 1;
     const [nx, ny] = [-(by - ay) / length, (bx - ax) / length];
     const offsetAt = ([x, y]: Vec2): number => (x - picked[0]) * nx + (y - picked[1]) * ny;
     const answer = await io.point({
       prompt: 'pcbDragTo',
-      preview: (at) => resultDrafts(router.dragSegment(track.id, segment, offsetAt(at), true)),
+      preview: (at) => resultDrafts(router.dragSegment(piece.id, segment, offsetAt(at), true)),
     });
     if (!isPoint(answer)) return;
-    const result = router.dragSegment(track.id, segment, offsetAt(answer), true);
+    const result = router.dragSegment(piece.id, segment, offsetAt(answer), true);
     if (!result.ok || result.lines.length === 0) {
       io.say('pcbRouteBlocked');
       continue;
     }
-    const handles = new Map(board.tracks.map((t) => [t.id, t.handle]));
-    const moved: RouteMoved[] = result.lines.filter((line) => handles.has(line.id)).map((line) => ({ handle: handles.get(line.id)!, points: [...line.points] }));
+    const moved: RouteMoved[] = movedTracks(board, new Map(result.lines.map((line) => [line.id, [...line.points]])));
     io.modify('pcbDrag', [], { kind: 'pcb', op: { op: 'route', net: track.net, tracks: [], vias: [], moved } });
     return;
   }

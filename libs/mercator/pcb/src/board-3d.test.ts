@@ -199,6 +199,23 @@ describe('board3d', () => {
     expect(leads[0].z1).toBeGreaterThan(1.65);
   });
 
+  it('hangs a part on the bottom under the board, its leads through its holes and out at the top', () => {
+    const lead = (x: number) => pad({ designator: 'J1', x, y: 4, shape: 'circle', w: 2, h: 2, drill: 1, plated: true, layers: 3, polygon: [] });
+    // Its body is to the right of its place as drawn, and so to the left of it once it is turned over.
+    const out = board3d(boardOf({ pads: [lead(5), lead(3)] }), options({ parts: [part({ designator: 'J1', side: 1, outline: rect(-1, -1, 3, 1), placement: [-1, 0, 0, 1, 5, 4], height: 4 })] }));
+    const body = out.items.find((i) => i.kind === 'body') as Extract<Item3D, { kind: 'body' }>;
+    const xs = body.pieces[0][0].filter((_, k) => k % 2 === 0);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([2, 6]);
+    expect(Math.max(body.z0, body.z1)).toBeLessThanOrEqual(0);
+    expect(Math.min(body.z0, body.z1)).toBeLessThan(-3.9);
+    const leads = out.items.filter((i) => i.kind === 'tube' && i.layer === 'parts') as Extract<Item3D, { kind: 'tube' }>[];
+    expect(leads.map(({ x, y }) => [x, y])).toEqual([[5, 4], [3, 4]]);
+    for (const { z0, z1 } of leads) {
+      expect(z0).toBeLessThan(-1);
+      expect(z1).toBeCloseTo(1.6 + 1.5, 6);
+    }
+  });
+
   it('places a rotated top model on the surface', () => {
     const c = Math.cos(Math.PI / 2);
     const s = Math.sin(Math.PI / 2);

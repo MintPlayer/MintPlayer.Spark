@@ -20,8 +20,11 @@ export const sparkAuthInterceptor: HttpInterceptorFn = (req, next) => {
           // tag (#721 Dec13), and so is every fragment except a section id (#721 Dec12), which a link to a section of
           // a page needs after signing in. The result also passes the login component's sanitizer, so a path with an
           // embedded // can't reflect back as an open redirect after authentication (R2-H9).
+          const signIn = resolveSignInUrl(config, router);
+          // Already there: another answer for the page that was left. The way back to that page stays.
+          if (router.url.split(/[?#]/)[0] === signIn) return;
           const returnUrl = signInReturnUrl(router.url, config.defaultRedirectUrl);
-          router.navigate([resolveSignInUrl(config, router)], {
+          router.navigate([signIn], {
             queryParams: { returnUrl },
           });
         }

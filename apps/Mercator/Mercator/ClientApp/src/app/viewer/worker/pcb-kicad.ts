@@ -8,6 +8,7 @@ import {
   PcbLabelKind,
   PcbLayerRole,
   PcbNoConnect,
+  PcbBoardSymbol,
   PcbJunction,
   PcbPad,
   PcbPadShape,
@@ -17,10 +18,14 @@ import {
   PcbStackKind,
   PcbZoneConnection,
   XYZ,
+  footprintOfPart,
+  implementationOf,
   type CadDocument,
   type Entity,
+  type PcbBoard,
   type PcbComponent,
   type PcbDesign,
+  type PcbImplementation,
   type PcbPart,
 } from '@mintplayer/mercator-cad';
 import {
@@ -59,10 +64,10 @@ import {
   kicadCopperName,
   writeKicadProject,
 } from '@mintplayer/mercator-pcb';
-import { insertSimilarity, partValue, sheetsOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
+import { insertSimilarity, partParameters, partValue, sheetsOf, sizesOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { readBoard, type BoardModel } from './pcb-board-items';
-import { isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
+import { connectionPoints, isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
 import { variantPart } from './pcb-variant';
 
 // The open design as a KiCad 8 project (docs/mercator_pcb_PRD.md §5.4, #851 P8 I1): the sheets, the board and the parts the design uses,
@@ -169,6 +174,12 @@ const FOOTPRINT_ROLES: Partial<Record<PcbLayerRole, PackLayerRole>> = {
   [PcbLayerRole.User]: PackLayerRole.User,
 };
 
+/** A part's fields as KiCad keeps them, on the symbol and on the footprint alike; the value is a property of its own. */
+const fieldsOf = (own: PcbPart['parameters'], component: PcbComponent | undefined): KicadOutProperty[] =>
+  partParameters(own, component)
+    .filter(({ name }) => name.toLowerCase() !== VALUE_PARAMETER.toLowerCase())
+    .map(({ name, value }) => assign(new KicadOutProperty(), { name, value }));
+
 /** A footprint block as a pack footprint: its pads and its graphics, with a reference and a value text of the writer's. */
 function packFootprint(block: BlockRecord, name: string): PackFootprint {
   const base = block.begin?.basePoint ?? new XYZ(0, 0, 0);
@@ -210,21 +221,25 @@ function packPad(pad: PcbPad, base: XYZ): PackPad {
     inheritPaste: pad.inheritPaste,
     castellated: pad.castellated,
     pinInPaste: pad.pinInPaste,
+    plated: pad.plated,
   });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Sheets.
 
-/** The footprint a part is built on: its own choice, else its component's first. */
-function footprintOf(part: PcbPart, component: PcbComponent | undefined): string {
-  return part.footprint !== '' ? part.footprint : (component?.footprints[0]?.block ?? '');
+/** The footprint a part is built on: the board's implementation's choice (multi-board PRD D42), else its own, else its component's first. */
+function footprintOf({ implementation }: Gathering, part: PcbPart, component: PcbComponent | undefined): string {
+  const own = part.footprint !== '' ? part.footprint : (component?.footprints[0]?.block ?? '');
+  return implementation === null ? own : footprintOfPart(implementation, part.id, own);
 }
 
 /** Everything a sheet's items need to be turned into the model: the design's parts. */
 interface Gathering {
   readonly document: CadDocument;
   readonly design: PcbDesign;
+  /** The way the board of the project is built in. */
+  readonly implementation: PcbImplementation | null;
   readonly symbols: Map<string, KicadOutSymbol>;
 }
 
@@ -264,6 +279,10 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
       sheet.wires.push(assign(new KicadOutWire(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y }));
     } else if (isBus(entity)) {
       sheet.buses.push(assign(new KicadOutWire(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y }));
+    } else if (entity instanceof PcbBoardSymbol) {
+      // KiCad has no such symbol: its signals are the wires they join (multi-board PRD D44).
+      const ends = connectionPoints(entity);
+      for (let at = 0; at + 1 < ends.length; at += 2) sheet.wires.push(assign(new KicadOutWire(), { x0: ends[at][0], y0: ends[at][1], x1: ends[at + 1][0], y1: ends[at + 1][1] }));
     } else if (entity instanceof PcbJunction) {
       sheet.junctions.push(assign(new KicadOutPoint(), { x: entity.location.x, y: entity.location.y }));
     } else if (entity instanceof PcbNoConnect) {
@@ -295,13 +314,13 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
           value,
           symbol: symbol.name,
           unit,
-          footprint: footprintOf(part, component),
+          footprint: footprintOf(g, part, component),
           x: entity.insertPoint.x,
           y: entity.insertPoint.y,
           rotation: degrees(Math.atan2(-m[2], m[3])),
           mirror: m[0] * m[3] - m[1] * m[2] < 0 ? 'y' : '',
           dnp: !placed.fitted,
-          fields: own.filter((parameter) => parameter.name !== VALUE_PARAMETER).map((parameter) => assign(new KicadOutProperty(), { name: parameter.name, value: parameter.value })),
+          fields: fieldsOf(own, component),
         }),
       );
     }
@@ -362,29 +381,36 @@ const CONNECTIONS: Record<PcbZoneConnection, string> = {
   [PcbZoneConnection.None]: 'none',
 };
 
-/** The copper layers of a stack-up, or the board's own count when the design has no stack-up of its own. */
-function stackFacts(design: PcbDesign, copperCount: number): { copperCount: number; thickness: number } {
-  const own = design.stackup;
-  if (own === null) return { copperCount, thickness: design.rules.boardThickness };
+/** The copper layers of a stack-up, or the board's own count when it has no stack-up of its own. */
+function stackFacts({ rules, stackup: own }: PcbBoard, copperCount: number): { copperCount: number; thickness: number } {
+  if (own === null) return { copperCount, thickness: rules.boardThickness };
   const copper = own.layers.filter((layer) => layer.kind === PcbStackKind.Copper).length;
   const thickness = own.layers.filter((layer) => layer.kind !== PcbStackKind.Silkscreen && layer.kind !== PcbStackKind.SolderMask).reduce((sum, layer) => sum + layer.thickness, 0);
-  return { copperCount: Math.max(copper, copperCount), thickness: thickness > 0 ? thickness : design.rules.boardThickness };
+  return { copperCount: Math.max(copper, copperCount), thickness: thickness > 0 ? thickness : rules.boardThickness };
 }
 
 function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesign, footprints: Map<string, PackFootprint>): KicadOutBoard {
-  const { copperCount, thickness } = stackFacts(design, model.copperCount);
+  const { rules } = model.board;
+  const { copperCount: count, thickness } = stackFacts(model.board, model.copperCount);
+  // KiCad has no board with one layer: the copper of one that has it on the bottom is on the second of its two.
+  const copperCount = model.copperBottom ? 2 : count;
+  const layerOf = (copper: number): number => (model.copperBottom ? 1 : copper);
   const board = assign(new KicadOutBoard(), {
     copperCount,
     thickness,
-    minClearance: design.rules.minClearance,
-    minTrackWidth: design.rules.minTrackWidth,
-    minDrill: design.rules.minDrill,
-    copperToEdge: design.rules.copperToEdge,
-    minHoleToHole: design.rules.minHoleToHole,
+    platesHoles: rules.platesHoles,
+    minClearance: rules.minClearance,
+    minTrackWidth: rules.minTrackWidth,
+    minDrill: rules.minDrill,
+    copperToEdge: rules.copperToEdge,
+    minHoleToHole: rules.minHoleToHole,
   });
-  const classOf = new Map(design.netClasses.map((netClass) => [netClass.id, netClass.name]));
+  const netClasses = design.netClasses.filter(({ id }) => id !== 0);
+  const classOf = new Map(netClasses.map((netClass) => [netClass.id, netClass.name]));
   for (const net of design.nets) board.nets.push(assign(new KicadOutNet(), { id: net.id, name: net.name }));
-  for (const netClass of design.netClasses) {
+  // The board's own sizes are KiCad's default class.
+  board.netClasses.push(assign(new KicadOutNetClass(), { name: 'Default', ...sizesOf(rules), nets: [] }));
+  for (const netClass of netClasses) {
     board.netClasses.push(
       assign(new KicadOutNetClass(), {
         name: netClass.name,
@@ -416,11 +442,13 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
         y: item.y,
         rotation: item.rotation,
         bottom: item.part.bottom,
+        dnp: !placed.fitted,
+        fields: fieldsOf(own, component),
         padNets: item.part.padNets.map((padNet) => assign(new KicadOutPadNet(), { pad: padNet.pad, net: padNet.net })),
       }),
     );
   }
-  // A pad of the board's own (a mounting hole) is a footprint of one pad.
+  // A pad of the board's own (a mounting hole) is a footprint of one pad, and no part: nothing to buy or to place.
   let loose = 0;
   for (const pad of model.pads) {
     if (pad.part !== 0) continue;
@@ -429,27 +457,29 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
     const shape = pad.round || pad.shape === PcbPadShape.Round ? PackPadShape.Round : (pad.shape as unknown as PackPadShape);
     const footprint = assign(new PackFootprint(), { name, assembly: PackAssembly.Auto });
     footprint.pads.push(
-      assign(new PackPad(), { number: pad.number, kind: pad.kind as unknown as PackPadKind, shape, sizeX: pad.w, sizeY: pad.h, rotation: (pad.rotation * Math.PI) / 180, drill: pad.drill, cornerRatio: pad.cornerRatio, bottom: pad.layers !== 0 && (pad.layers & 1) === 0 }),
+      assign(new PackPad(), { number: pad.number, kind: pad.kind as unknown as PackPadKind, shape, sizeX: pad.w, sizeY: pad.h, rotation: (pad.rotation * Math.PI) / 180, drill: pad.drill, cornerRatio: pad.cornerRatio, plated: pad.plated, bottom: pad.layers !== 0 && (model.copperBottom || (pad.layers & 1) === 0) }),
     );
     footprints.set(name, footprint);
-    board.footprints.push(assign(new KicadOutFootprint(), { footprint: name, x: pad.x, y: pad.y, reference: '', value: name, padNets: [assign(new KicadOutPadNet(), { pad: pad.number, net: pad.net })] }));
+    board.footprints.push(assign(new KicadOutFootprint(), { footprint: name, x: pad.x, y: pad.y, reference: '', value: name, boardOnly: true, padNets: [assign(new KicadOutPadNet(), { pad: pad.number, net: pad.net })] }));
   }
 
   for (const track of model.tracks) {
     for (let i = 0; i + 3 < track.points.length; i += 2) {
       const [x0, y0, x1, y1] = track.points.slice(i, i + 4);
       if (x0 === x1 && y0 === y1) continue;
-      board.tracks.push(assign(new KicadOutTrack(), { net: track.net, layer: kicadCopperName(track.layer, copperCount), width: track.width, x0, y0, x1, y1 }));
+      board.tracks.push(assign(new KicadOutTrack(), { net: track.net, layer: kicadCopperName(layerOf(track.layer), copperCount), width: track.width, x0, y0, x1, y1 }));
     }
   }
   for (const via of model.vias) {
-    board.vias.push(assign(new KicadOutVia(), { net: via.net, x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, fromCopper: via.from, toCopper: via.to >= model.copperCount - 1 ? -1 : via.to }));
+    board.vias.push(assign(new KicadOutVia(), { net: via.net, x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, fromCopper: via.from, toCopper: via.to >= model.copperCount - 1 ? -1 : via.to, micro: via.micro }));
   }
+  // One open via among covered ones stays covered there: KiCad 8 can only say it for all of them.
+  board.openVias = model.vias.length > 0 && model.vias.every(({ tented }) => !tented);
   for (const zone of model.zones) {
     board.zones.push(
       assign(new KicadOutZone(), {
         net: zone.net,
-        copper: zone.layer,
+        copper: layerOf(zone.layer),
         points: zone.outline.flatMap(([x, y]) => [x, y]),
         priority: zone.zone.priority,
         clearance: zone.zone.clearance,
@@ -463,7 +493,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
   }
   // A filled area drawn as copper is a zone there, which KiCad fills whole: it keeps clear of nothing, as here.
   for (const area of model.areas) {
-    board.zones.push(assign(new KicadOutZone(), { net: area.net, copper: area.layer, points: [...area.points], priority: 100, minWidth: 0.1, connection: 'solid', removeIslands: false }));
+    board.zones.push(assign(new KicadOutZone(), { net: area.net, copper: layerOf(area.layer), points: [...area.points], priority: 100, minWidth: 0.1, connection: 'solid', removeIslands: false }));
   }
   const all = model.copperCount >= 31 ? 0x7fffffff : (1 << model.copperCount) - 1;
   for (const keepOut of model.keepOuts) {
@@ -481,10 +511,10 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
 // ---------------------------------------------------------------------------------------------------------------------------
 // The project.
 
-/** The design as the files of a KiCad 8 project, their names relative to the project's folder (`<name>.kicad_pro`). */
-export async function pcbKicadProject(host: StylesHost, document: CadDocument, design: PcbDesign, name: string): Promise<{ name: string; text: string }[]> {
+/** The design with one of its boards, as a KiCad project has one, as the files of a KiCad 8 project, their names relative to the project's folder (`<name>.kicad_pro`). */
+export async function pcbKicadProject(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string): Promise<{ name: string; text: string }[]> {
   const out = assign(new KicadOutDesign(), { name });
-  const g: Gathering = { document, design, symbols: new Map() };
+  const g: Gathering = { document, design, implementation: implementationOf(design, board), symbols: new Map() };
 
   // The sheets: the first one no sheet symbol shows is the root, and the others that are not shown are put on it.
   const layouts = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
@@ -529,7 +559,7 @@ export async function pcbKicadProject(host: StylesHost, document: CadDocument, d
   out.paper = paper.name;
   out.sheets = sheets;
 
-  const model = await readBoard(host, document);
+  const model = await readBoard(host, document, board);
   const footprints = new Map<string, PackFootprint>();
   out.board = readBoardOut(model, document, design, footprints);
   // The components of the design that no gate of a sheet placed still have their symbols in the library, and their footprints.

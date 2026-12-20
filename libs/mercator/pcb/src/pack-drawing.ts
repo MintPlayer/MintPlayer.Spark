@@ -1,4 +1,5 @@
 import {
+  addFirstBoard,
   Arc,
   Circle,
   Color,
@@ -105,6 +106,8 @@ export function designTemplate(document: CadDocument): CadDocument {
   document.header.insUnits = UnitsType.Millimeters;
   const design = new PcbDesign();
   design.kind = 'Design';
+  // One way to build it, with one board, in model space (multi-board PRD D42).
+  addFirstBoard(design);
   document.header.pcb = design;
   addLayers(document, DESIGN_LAYERS);
   addNewstrokeStyle(document);
@@ -295,6 +298,7 @@ export function padEntity(pad: PackPad): PcbPad {
     cornerRatio: pad.cornerRatio,
     outline: [...pad.outline],
     drill: pad.drill,
+    plated: pad.plated,
     slotLength: pad.slotLength,
     bottom: pad.bottom,
     maskExpansion: pad.maskExpansion,
@@ -485,6 +489,7 @@ export function drawingToFootprint(document: CadDocument, name: string): { footp
       cornerRatio: pad.cornerRatio,
       outline: [...pad.outline],
       drill: pad.drill,
+      plated: pad.plated,
       slotLength: pad.slotLength,
       bottom: pad.bottom,
       maskExpansion: pad.maskExpansion,

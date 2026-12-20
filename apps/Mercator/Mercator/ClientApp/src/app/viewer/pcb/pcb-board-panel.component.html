@@ -3,6 +3,83 @@
   <p class="none" data-pcb-board-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
 } @else {
   <div class="board" data-pcb-board>
+    @let rows = boards().rows();
+    @if (boards().implementations().length > 1) {
+      <bs-form class="units one-line">
+        <label for="pcb-implementation">{{ 'app.pcbImplementation' | t }}</label>
+        <bs-select id="pcb-implementation" [title]="'app.pcbImplementationTitle' | t" [ngModel]="rows[0]?.implementation" (ngModelChange)="boards().showImplementation($event)" data-pcb-implementation>
+          @for (one of boards().implementations(); track one.id) {
+            <option [ngValue]="one.id">{{ one.name }}</option>
+          }
+        </bs-select>
+        @for (one of boards().implementations(); track one.id) {
+          @if (one.active) {
+            <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbBoardFormImplementation' | t" [attr.aria-label]="'app.pcbBoardFormImplementation' | t" (click)="form.emit({ form: 'implementation', implementation: one.id })" data-pcb-implementation-edit>
+              <spark-icon name="pencil" />
+            </button>
+            <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbImplementationDelete' | t" [attr.aria-label]="'app.pcbImplementationDelete' | t" (click)="boards().change('pcbDeleteImplementation', { do: 'deleteImplementation', implementation: one.id })" data-pcb-implementation-delete>
+              <spark-icon name="trash" />
+            </button>
+          }
+        }
+      </bs-form>
+    }
+    @if (rows.length > 1) {
+      <ul class="boards" [attr.aria-label]="'app.pcbBoards' | t" data-pcb-boards>
+        @for (row of rows; track row.id) {
+          <li [class.active]="row.active" [attr.data-pcb-board-row]="row.name" [attr.aria-current]="row.active ? 'true' : null">
+            <button type="button" class="name" [color]="row.active ? colors.primary : colors.secondary" [title]="'app.pcbBoardShowTitle' | t" (click)="boards().show(row.owner)" data-pcb-board-show>
+              <span class="swatch" [style.background-color]="row.color" aria-hidden="true"></span>
+              <span class="text">
+                {{ row.name }}
+                <span class="count" data-pcb-board-parts>{{ partsText(row, (row.waiting > 0 ? 'app.pcbBoardPartsWaiting' : 'app.pcbBoardParts') | t) }}</span>
+              </span>
+            </button>
+            @if (row.frozen) {
+              <spark-icon name="tool-pcbFreeze" [title]="'app.pcbBoardFrozen' | t" />
+            }
+            <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbBoardFormBoard' | t" [attr.aria-label]="'app.pcbBoardFormBoard' | t" (click)="form.emit({ form: 'board', board: row.id })" data-pcb-board-edit>
+              <spark-icon name="pencil" />
+            </button>
+            <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbBoardDelete' | t" [attr.aria-label]="'app.pcbBoardDelete' | t" (click)="boards().change('pcbDeleteBoard', { do: 'delete', board: row.id })" data-pcb-board-delete>
+              <spark-icon name="trash" />
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    <div class="make">
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbNewBoardTitle' | t" (click)="command.emit('pcbNewBoard')" data-pcb-new-board>{{ 'app.cmdPcbNewBoard' | t }}</button>
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbSendTitle' | t" (click)="command.emit('pcbSend')" data-pcb-send-command>{{ 'app.cmdPcbSend' | t }}</button>
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbNewImplementationTitle' | t" (click)="command.emit('pcbNewImplementation')" data-pcb-new-implementation>{{ 'app.cmdPcbNewImplementation' | t }}</button>
+      @if (rows.length > 1) {
+        <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbConnectionsTitle' | t" (click)="command.emit('pcbConnections')" data-pcb-connections-command>{{ 'app.cmdPcbConnections' | t }}</button>
+      }
+      @if (boards().others().length > 0) {
+        <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbTakeLayoutTitle' | t" (click)="command.emit('pcbTakeLayout')" data-pcb-take-layout-command>{{ 'app.cmdPcbTakeLayout' | t }}</button>
+      }
+    </div>
+    @if (rows.length > 1) {
+      <bs-form class="units">
+        <bs-checkbox [checked]="boards().marked()" (checkedChange)="boards().marked.set($event === true)" [title]="'app.pcbBoardMarksTitle' | t" data-pcb-board-marks>{{ 'app.pcbBoardMarks' | t }}</bs-checkbox>
+        @if (boards().sheet(); as sheet) {
+          <label for="pcb-sheet-board">{{ 'app.pcbSheetBoard' | t }}</label>
+          <bs-select id="pcb-sheet-board" [title]="'app.pcbSheetBoardTitle' | t" [ngModel]="sheet.board" (ngModelChange)="boards().change('pcbSheetBoard', { do: 'sheet', sheet: sheet.name, board: $event })" data-pcb-sheet-board>
+            <option value="">{{ 'app.pcbSheetBoardNone' | t }}</option>
+            @for (row of rows; track row.id) {
+              <option [ngValue]="row.id">{{ row.name }}</option>
+            }
+            <option [ngValue]="noBoard">{{ 'app.pcbOnNoBoard' | t }}</option>
+          </bs-select>
+        }
+      </bs-form>
+      @for (row of rows; track row.id) {
+        @if (row.active) {
+          <h6 class="heading" data-pcb-board-about>{{ row.name }}</h6>
+        }
+      }
+    }
+    <app-pcb-maker-card [page]="maker()" />
     @if (todo().length > 0) {
       <ul class="todo" [attr.aria-label]="'app.pcbTodo' | t" data-pcb-board-todo>
         @for (line of todo(); track line.id) {
@@ -53,6 +130,9 @@
         }
       </bs-select>
     </bs-form>
+    <bs-form>
+      <bs-checkbox [checked]="below()" (checkedChange)="belowChange.emit($event === true)" [title]="'app.cmdPcbBelowTitle' | t" data-pcb-board-below>{{ 'app.cmdPcbBelow' | t }}</bs-checkbox>
+    </bs-form>
     @if (enclosure() !== null) {
       <bs-form>
         <bs-checkbox [checked]="enclosure() === true" (checkedChange)="enclosureChange.emit($event === true)" [title]="'app.pcbBoardEnclosureTitle' | t" data-pcb-board-enclosure>{{ 'app.pcbBoardEnclosure' | t }}</bs-checkbox>
@@ -72,12 +152,20 @@
                   <td class="designator">{{ part.designator }}</td>
                   <td class="component">
                     <span>{{ part.component }}</span>
-                    <span class="footprint">{{ part.footprint }}</span>
+                    @if (!part.connector) {
+                      <span class="footprint">{{ part.footprint }}</span>
+                    }
+                    @if (rows.length > 1 && !part.sent) {
+                      <span class="footprint" data-pcb-tray-unsent>{{ 'app.pcbNoBoardYet' | t }}</span>
+                    }
                   </td>
                   <td class="buttons">
                     <button type="button" [color]="colors.secondary" [title]="'app.pcbBoardPlaceTitle' | t" (click)="place.emit(part.part)" data-pcb-tray-place>
                       {{ 'app.pcbBoardPlace' | t }}
                     </button>
+                    @if (rows.length > 1 && !part.connector) {
+                      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbSendTitle' | t" (click)="send.emit(part.part)" data-pcb-tray-send>{{ 'app.pcbTraySend' | t }}</button>
+                    }
                   </td>
                 </tr>
               }

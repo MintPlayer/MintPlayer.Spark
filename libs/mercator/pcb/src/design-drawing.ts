@@ -121,6 +121,7 @@ class Assembler {
 
   /** A board of more than two copper layers: the bottom is the last, and the inner ones are between (`In1.Cu`, ...). */
   private copperStack(count: number): void {
+    this.pcb.boards[0].copperLayers = count;
     const bottom = this.document.layers.get('B.Cu');
     if (bottom?.pcb != null) bottom.pcb.copper = count - 1;
     for (let k = 1; k < count - 1; k++) addLayers(this.document, [{ name: copperLayerName(k, count), role: PcbLayerRole.Copper, copper: k }]);
@@ -138,11 +139,16 @@ class Assembler {
   }
 
   private rules(board: ImportedBoard): void {
-    const rules = this.pcb.rules;
-    if (board.rules.clearance > 0) rules.minClearance = board.rules.clearance;
+    const { rules } = this.pcb.boards[0];
+    if (board.rules.clearance > 0) rules.clearance = rules.minClearance = board.rules.clearance;
     if (board.rules.minTrackWidth > 0) rules.minTrackWidth = board.rules.minTrackWidth;
     if (board.rules.minDrill > 0) rules.minDrill = board.rules.minDrill;
     if (board.rules.minAnnularRing > 0) rules.minAnnularRing = board.rules.minAnnularRing;
+    rules.trackWidth = Math.max(rules.trackWidth, rules.minTrackWidth);
+    rules.viaDrill = Math.max(rules.viaDrill, rules.minDrill);
+    rules.viaDiameter = Math.max(rules.viaDiameter, rules.viaDrill + 2 * rules.minAnnularRing);
+    // Nobody says who makes it yet, but a board that has plated holes is made by someone who can plate them (Q-D21b).
+    rules.platesHoles = this.imported.libraries.some(({ footprints }) => footprints.some(({ pads }) => pads.some((pad) => pad.plated && pad.drill > 0)));
   }
 
   // ---- Entities ----

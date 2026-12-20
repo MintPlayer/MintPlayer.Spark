@@ -21,6 +21,12 @@ public partial class MercatorContext : SparkContext
     /// <summary>A user's own PCB components (docs/mercator_pcb_PRD.md D6).</summary>
     public IQueryable<PcbComponent> PcbComponents => Session.Query<PcbComponent>();
 
+    /// <summary>Who makes circuit boards, and what they can make: the shared ones and each user's own (docs/mercator_pcb_quality_PRD.md Q-D21g).</summary>
+    public IQueryable<PcbMaker> PcbMakers => Session.Query<PcbMaker>();
+
+    /// <summary>The makers that users miss, or whose numbers are out of date (Q-D21h).</summary>
+    public IQueryable<PcbMakerReport> PcbMakerReports => Session.Query<PcbMakerReport>();
+
     /// <summary>A user's projects, the groupings of their documents (docs/mercator_pcb_PRD.md D21).</summary>
     public IQueryable<Project> Projects => Session.Query<Project>();
 

@@ -32,7 +32,8 @@ const BOARD = `<?xml version="1.0" encoding="utf-8"?>
 </board></drawing></eagle>`;
 
 const documentOf = (host: SurveyHost): CadDocument => host.view.builder.entities([]).document;
-const boardOf = (host: SurveyHost) => readBoard(host, documentOf(host));
+const firstBoard = (host: SurveyHost) => documentOf(host).header.pcb!.boards[0];
+const boardOf = (host: SurveyHost) => readBoard(host, documentOf(host), firstBoard(host));
 const rounded = (values: readonly number[]): number[] => values.map((value) => Math.round(value * 1000) / 1000);
 
 async function opened() {
@@ -57,7 +58,7 @@ describe('a part that moves', () => {
   it('turns and shifts, with its tracks where they were led, and one undo takes it all back', async () => {
     const { host, part, a, b } = await opened();
     // A quarter turn, from (20, 10) to (30, 10).
-    const { command, moved } = await movePartsCommand(host, documentOf(host), 'Move part', { op: 'moveParts', parts: [part], matrix: [0, 1, -1, 0, 40, -10], tracks: [{ handle: a, points: [5, 10, 28, 10, 30, 8.73] }], lost: [b] });
+    const { command, moved } = await movePartsCommand(host, documentOf(host), firstBoard(host), 'Move part', { op: 'moveParts', parts: [part], matrix: [0, 1, -1, 0, 40, -10], tracks: [{ handle: a, points: [5, 10, 28, 10, 30, 8.73] }], lost: [b] });
     await apply(host, command);
     expect(moved).toBe(1);
     expect(await pads(host)).toEqual([['1', 30, 8.73], ['2', 30, 11.27]]);
@@ -73,7 +74,7 @@ describe('a part that moves', () => {
   it('goes to the other side when the move mirrors it, with its layer and its silkscreen', async () => {
     const { host, part } = await opened();
     // Mirrored about its own upright axis, and 5 mm to the right.
-    const { command } = await movePartsCommand(host, documentOf(host), 'Move part', { op: 'moveParts', parts: [part], matrix: [-1, 0, 0, 1, 45, 0], tracks: [], lost: [] });
+    const { command } = await movePartsCommand(host, documentOf(host), firstBoard(host), 'Move part', { op: 'moveParts', parts: [part], matrix: [-1, 0, 0, 1, 45, 0], tracks: [], lost: [] });
     await apply(host, command);
     expect(await pads(host)).toEqual([['1', 26.27, 10], ['2', 23.73, 10]]);
     const { footprints, cellOf } = await boardOf(host);
@@ -88,17 +89,17 @@ describe('a part that moves', () => {
     const { tracks } = await boardOf(host);
     const net = tracks.find(({ handle }) => handle === a)!.net;
     const copper = documentOf(host).layers.entries().find((layer) => layer.pcb?.role === PcbLayerRole.Copper && layer.pcb.copper === 0)!;
-    await apply(host, addToBoard(host, documentOf(host), 'Teardrops', [{ entity: drop(net, 18), layer: copper }, { entity: drop(net, 8), layer: copper }]));
+    await apply(host, addToBoard(host, documentOf(host), firstBoard(host), 'Teardrops', [{ entity: drop(net, 18), layer: copper }, { entity: drop(net, 8), layer: copper }]));
     expect((await boardOf(host)).teardrops).toHaveLength(2);
 
-    const { command } = await movePartsCommand(host, documentOf(host), 'Move part', { op: 'moveParts', parts: [part], matrix: [1, 0, 0, 1, 0, 8], tracks: [], lost: [] });
+    const { command } = await movePartsCommand(host, documentOf(host), firstBoard(host), 'Move part', { op: 'moveParts', parts: [part], matrix: [1, 0, 0, 1, 0, 8], tracks: [], lost: [] });
     await apply(host, command);
     expect((await boardOf(host)).teardrops.map(({ points }) => Math.min(...points.filter((_, i) => i % 2 === 0)))).toEqual([8]);
   });
 
   it('is nothing when what is named is no part', async () => {
     const { host, a } = await opened();
-    const { command, moved } = await movePartsCommand(host, documentOf(host), 'Move part', { op: 'moveParts', parts: [a], matrix: [1, 0, 0, 1, 5, 0], tracks: [], lost: [] });
+    const { command, moved } = await movePartsCommand(host, documentOf(host), firstBoard(host), 'Move part', { op: 'moveParts', parts: [a], matrix: [1, 0, 0, 1, 5, 0], tracks: [], lost: [] });
     expect([moved, command.operations]).toEqual([0, []]);
   });
 });

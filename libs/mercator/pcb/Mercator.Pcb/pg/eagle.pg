@@ -677,7 +677,8 @@ fn egPadOf(node: XmlNode, issues: List<string>): PackPad {
     pad.bottom = (i32)node.number("layer", 1.0) == 16
     return pad
   }
-  pad.kind = PackPadKind.PlatedHole
+  pad.kind = PackPadKind.ThroughHole
+  pad.plated = true
   pad.drill = node.number("drill", 0.0)
   var diameter = node.number("diameter", 0.0)
   if diameter <= 0.0 {
@@ -786,6 +787,46 @@ fn egFindDevice(set: XmlNode, name: string): XmlNode? {
   return null
 }
 
+// Whether every device of a set, in each of its technologies, has this value for `key`: then it is the component's, and else one device's alone.
+fn egShared(set: XmlNode, key: string, value: string): bool {
+  let devices = set.child("devices")
+  if devices == null {
+    return false
+  }
+  for device in devices.all("device") {
+    let technologies = device.child("technologies")
+    if technologies == null {
+      return false
+    }
+    for technology in technologies.all("technology") {
+      var same = false
+      for attribute in technology.all("attribute") {
+        if attribute.attr("name") == key && attribute.attr("value") == value {
+          same = true
+        }
+      }
+      if !same {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+// A field of a part: a later one of the same name takes its place.
+fn egPartField(part: ImportedPart, name: string, value: string) {
+  for p in part.parameters {
+    if p.name == name {
+      p.value = value
+      return
+    }
+  }
+  let parameter = PackParameter()
+  parameter.name = name
+  parameter.value = value
+  part.parameters.add(parameter)
+}
+
 fn egHasPackage(library: XmlNode, name: string): bool {
   let packages = library.child("packages")
   if packages == null {
@@ -863,7 +904,7 @@ fn egComponentOf(set: XmlNode, library: XmlNode, name: string, conv: PackConvers
                 known = true
               }
             }
-            if !known && key != "" {
+            if !known && key != "" && egShared(set, key, attribute.attr("value")) {
               let p = PackParameter()
               p.name = key
               p.value = attribute.attr("value")
@@ -1509,6 +1550,13 @@ fn egBoardOf(node: XmlNode, design: ImportedDesign, boardLibs: List<PackConversi
         part.designator = designator
         part.value = element.attr("value")
         part.footprint = footprint
+        for attribute in element.all("attribute") {
+          let key = attribute.attr("name")
+          // NAME and VALUE say where those texts stand.
+          if key != "NAME" && key != "VALUE" && attribute.attr("value") != "" {
+            egPartField(part, key, attribute.attr("value"))
+          }
+        }
         let libAt = egLibraryIndex(design, libraryName)
         if libAt >= 0 {
           let library = design.libraries[libAt]
@@ -1734,11 +1782,22 @@ fn egSchematicParts(node: XmlNode, design: ImportedDesign, source: EgSource, sup
     if device != null && device.attr("package") != "" {
       part.footprint = p.attr("library") + ":" + device.attr("package")
     }
+    // The maker's number of a part is mostly its device's, in the technology the part has.
+    let technologies = if device == null { null } else { device.child("technologies") }
+    if technologies != null {
+      for technology in technologies.all("technology") {
+        if technology.attr("name") == p.attr("technology") {
+          for attribute in technology.all("attribute") {
+            let value = attribute.attr("value")
+            if value != "" && !egShared(set, attribute.attr("name"), value) {
+              egPartField(part, attribute.attr("name"), value)
+            }
+          }
+        }
+      }
+    }
     for attribute in p.all("attribute") {
-      let parameter = PackParameter()
-      parameter.name = attribute.attr("name")
-      parameter.value = attribute.attr("value")
-      part.parameters.add(parameter)
+      egPartField(part, attribute.attr("name"), attribute.attr("value"))
     }
     design.parts.add(part)
   }

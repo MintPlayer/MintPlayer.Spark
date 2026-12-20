@@ -37,13 +37,19 @@ export async function newTie(host: StylesHost, shape: string, anchor: { readonly
 const boxed = (tie: DocumentTie, box: TieBox | null): DocumentTie =>
   box === null ? tie : Object.assign(tie, { boxed: true, left: box[0], bottom: box[1], right: box[2], top: box[3] });
 
+/** The inserts of these blocks, by their handles (hex). */
+export async function shownInserts(host: StylesHost, blocks: readonly string[]): Promise<Insert[]> {
+  if (blocks.length === 0) return [];
+  const wanted = new Set(blocks);
+  const copies = await placedCopies(host, blocks.map((handle) => `"${handle}"`), (record) => record.$t === 'Insert' && wanted.has(referenceKey(record['block']) ?? ''));
+  return copies.flatMap(({ entity }) => (entity instanceof Insert ? [entity] : []));
+}
+
 /** The insert that shows a reference: the one in model space, where the tied shapes are, else any. */
 async function shownInsert(host: StylesHost, block: BlockRecord): Promise<Insert | null> {
-  const handle = hex(block.handle);
-  const copies = await placedCopies(host, [`"${handle}"`], (record) => record.$t === 'Insert' && referenceKey(record['block']) === handle);
+  const inserts = await shownInserts(host, [hex(block.handle)]);
   const model = documentOf(host).modelSpace()?.handle;
-  const found = copies.find(({ entity }) => entity.owner?.handle === model) ?? copies[0];
-  return found?.entity instanceof Insert ? found.entity : null;
+  return inserts.find((insert) => insert.owner?.handle === model) ?? inserts[0] ?? null;
 }
 
 /**

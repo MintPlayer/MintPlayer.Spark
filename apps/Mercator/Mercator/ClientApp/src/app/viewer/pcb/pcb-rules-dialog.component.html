@@ -6,27 +6,38 @@
       @if (facts(); as f) {
         <bs-grid stopFullWidthAt="never">
           <div bsRow class="field">
-            <label [xxs]="12" [sm]="5" for="pcb-rules-preset">{{ 'app.pcbRulesPreset' | t }}</label>
+            <label [xxs]="12" [sm]="5" for="pcb-rules-maker">{{ 'app.pcbMaker' | t }}</label>
             <div [xxs]="12" [sm]="7">
-              <bs-select id="pcb-rules-preset" [title]="'app.pcbRulesPresetTitle' | t" [ngModel]="preset()" (ngModelChange)="choose($event)" data-pcb-rules-preset>
-                <option [ngValue]="''">{{ 'app.pcbRulesCustom' | t }}</option>
-                @for (fab of fabs; track fab.key) {
-                  <option [ngValue]="fab.key">{{ fab.name }}</option>
-                }
-                @for (own of mine(); track own.name) {
-                  <option [ngValue]="'my:' + own.name">{{ own.name }}</option>
+              <bs-select id="pcb-rules-maker" [title]="'app.pcbRulesMakerTitle' | t" [disabled]="reading()" [ngModel]="maker()?.id ?? ''" (ngModelChange)="choose($event)" data-pcb-rules-maker>
+                <option [ngValue]="''">{{ 'app.pcbRulesNoMaker' | t }}</option>
+                @for (one of makers(); track one.id) {
+                  <option [ngValue]="one.id">{{ one.name }}</option>
                 }
               </bs-select>
             </div>
           </div>
-          @if (checked() !== '') {
+          @if (gone()) {
+            <p class="note" data-pcb-rules-gone>{{ 'app.messagePcbMakerGone' | t }}</p>
+          }
+          @if (maker()?.checked; as checked) {
             <p class="note" [class.stale]="stale()" data-pcb-rules-checked [attr.data-stale]="stale() ? '' : null">
-              {{ 'app.pcbRulesChecked' | t }} {{ checked() }}
+              {{ 'app.pcbRulesChecked' | t }} {{ checked }}
               @if (stale()) {
                 <strong>{{ 'app.pcbRulesStale' | t }}</strong>
               }
             </p>
           }
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="platesHoles()" (checkedChange)="platesHoles.set($event === true)" [title]="'app.pcbRulesPlatesHolesTitle' | t" data-pcb-rules-plates>{{ 'app.pcbRulesPlatesHoles' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-rules-via-drills">{{ 'app.pcbRulesViaDrills' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-rules-via-drills" type="text" autocomplete="off" [title]="'app.pcbRulesViaDrillsTitle' | t" [placeholder]="'app.pcbRulesViaDrillsAny' | t" [value]="viaDrills()" (input)="viaDrills.set($any($event.target).value)" data-pcb-rules-via-drills />
+            </div>
+          </div>
           @for (name of ruleNames; track name) {
             <div bsRow class="field">
               <label [xxs]="12" [sm]="5" [attr.for]="'pcb-rule-' + name">{{ ruleKey(name) | t }}</label>
@@ -37,7 +48,7 @@
                   inputmode="decimal"
                   autocomplete="off"
                   [title]="'app.pcbRulesMm' | t"
-                  [value]="minimums()[name]"
+                  [value]="minimums()?.[name] ?? ''"
                   (input)="setMinimum(name, $any($event.target).value)"
                   [attr.data-pcb-rule]="name"
                 />
@@ -45,19 +56,9 @@
             </div>
           }
         </bs-grid>
-        @if (signedIn()) {
-          <div class="save-mine">
-            <input type="text" autocomplete="off" [placeholder]="'app.pcbRulesMyName' | t" [attr.aria-label]="'app.pcbRulesMyName' | t" [value]="myName()" (input)="myName.set($any($event.target).value)" data-pcb-rules-my-name />
-            <button type="button" [color]="colors.secondary" [disabled]="myName().trim() === '' || !valid() || saving()" [title]="'app.pcbRulesSaveMineTitle' | t" (click)="saveMine()" data-pcb-rules-save-mine>
-              {{ 'app.pcbRulesSaveMine' | t }}
-            </button>
-            @if (saved()) {
-              <span data-pcb-rules-saved>{{ 'app.pcbRulesSaved' | t }}</span>
-            }
-          </div>
-        }
-
-        <h6>{{ 'app.pcbRulesClasses' | t }}</h6>
+        <h6>{{ 'app.pcbRulesSizes' | t }}</h6>
+        <p class="note">{{ 'app.pcbRulesSizesNote' | t }}</p>
+        @let texts = { atLeast: 'app.pcbRulesAtLeast' | t, oneOf: 'app.pcbRulesOneOf' | t, was: 'app.pcbRulesWas' | t };
         <bs-table class="classes" [responsive]="true" data-pcb-rules-classes>
           <thead>
             <tr>
@@ -71,12 +72,22 @@
           </thead>
           <tbody>
             @for (row of classes(); track row.id) {
-              <tr [attr.data-pcb-rules-class]="row.name">
-                <td><input type="text" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassName' | t" [value]="row.name" (input)="setClass(row.id, 'name', $any($event.target).value)" data-pcb-class-name /></td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassClearance' | t" [value]="row.clearance" (input)="setClass(row.id, 'clearance', $any($event.target).value)" data-pcb-class-clearance /></td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassTrack' | t" [value]="row.trackWidth" (input)="setClass(row.id, 'trackWidth', $any($event.target).value)" data-pcb-class-track /></td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassVia' | t" [value]="row.viaDiameter" (input)="setClass(row.id, 'viaDiameter', $any($event.target).value)" data-pcb-class-via /></td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassDrill' | t" [value]="row.viaDrill" (input)="setClass(row.id, 'viaDrill', $any($event.target).value)" data-pcb-class-drill /></td>
+              <tr [attr.data-pcb-rules-class]="row.id === 0 ? 'board' : row.name">
+                <td>
+                  @if (row.id === 0) {
+                    {{ 'app.pcbRulesBoardSizes' | t }}
+                  } @else {
+                    <input type="text" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassName' | t" [value]="row.name" (input)="setName(row.id, $any($event.target).value)" data-pcb-class-name />
+                  }
+                </td>
+                @for (size of sizeNames; track size) {
+                  <td>
+                    <input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="sizeTexts[size] | t" [value]="row.sizes[size]" (input)="setSize(row.id, size, $any($event.target).value)" [attr.data-pcb-class-size]="size" />
+                    @if (note(row, size, texts); as note) {
+                      <span class="size-note" [class.problem]="note.problem" [attr.data-pcb-size-note]="note.problem ? 'problem' : 'was'">{{ note.text }}</span>
+                    }
+                  </td>
+                }
                 <td>
                   @if (row.id !== 0) {
                     <button type="button" [color]="colors.secondary" [title]="'app.pcbRulesRemoveClassTitle' | t" (click)="removeClass(row.id)" data-pcb-class-remove>{{ 'app.pcbRulesRemoveClass' | t }}</button>
@@ -98,7 +109,7 @@
                   <td>
                     <bs-select [title]="'app.pcbRulesNetClassTitle' | t" [ngModel]="classOf(net.id)" (ngModelChange)="setNetClass(net.id, $event)" data-pcb-net-class>
                       @for (row of classes(); track row.id) {
-                        <option [ngValue]="row.id">{{ row.name }}</option>
+                        <option [ngValue]="row.id">{{ row.id === 0 ? ('app.pcbRulesNoClass' | t) : row.name }}</option>
                       }
                     </bs-select>
                   </td>

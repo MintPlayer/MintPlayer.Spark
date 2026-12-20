@@ -216,8 +216,11 @@ location /spark/live {
 Keep `Host` forwarded as for every other request: the upgrade is protected by `UseSpark()`'s same-origin
 check.
 
-**Traefik** passes WebSocket upgrades by default; nothing to configure. Its idle timeouts are longer than
-the heartbeat, which keeps an idle socket alive. Lowering `Spark:Live:Heartbeat` is the fix if some other
+**Traefik** passes WebSocket upgrades by default; nothing to configure. A browser opens the socket over a
+connection of its own with HTTP/1.1, also on a site that serves its pages over HTTP/2, unless the proxy
+announces WebSockets over HTTP/2 (`SETTINGS_ENABLE_CONNECT_PROTOCOL`), which the one measured did not. Its
+idle timeouts are longer than the heartbeat, which keeps an idle socket alive (measured: 11 minutes with
+nothing but pings). Lowering `Spark:Live:Heartbeat` is the fix if some other
 hop (a CDN, a load balancer) closes idle connections sooner.
 
 ### Connection Retry

@@ -148,6 +148,12 @@ class PcbNet {
   var name: string = ""
   // PcbNetClass.id; 0 = the default class.
   var netClass: i32 = 0
+  // A supply, though no power port says so (docs/mercator_multi_board_PRD.md D44): it holds no parts together on one board.
+  var supply: bool = false
+  // Never proposed as a net to lead to another board, such as a crystal's (D44).
+  var keep: bool = false
+  // A supply's current in ampere, for the pins it gets between two boards (D13); 0 = not known, one pin.
+  var current: f64 = 0.0
 }
 
 // Rules shared by a group of nets (D13).
@@ -217,7 +223,7 @@ class PcbStackLayer {
   var copper: i32 = -1
 }
 
-// The board's full stack-up (§5.9 A1, the owner's "C in the future" of D9). Null in PcbDesign takes the copper preset's.
+// The board's full stack-up (§5.9 A1, the owner's "C in the future" of D9). Null in PcbBoard takes the copper preset's.
 class PcbStackup {
   var layers: List<PcbStackLayer> = List<PcbStackLayer>()
 }
@@ -242,17 +248,40 @@ class PcbVariant {
   var parts: List<PcbVariantPart> = List<PcbVariantPart>()
 }
 
-// The design's rules (D13). The fab preset fills them; "Save as my preset" keeps them.
+// A board's rules (D13): a copy of what its maker can make, and the sizes it is drawn with (docs/mercator_pcb_quality_PRD.md Q-D21).
 class PcbRules {
-  // The preset's name and the date it was checked, shown with the DRC result.
-  var preset: string = ""
-  var presetChecked: string = ""
+  // Who makes the board: the maker's document, its name, and the day its numbers were checked, shown with the DRC result. Empty for a
+  // board without a maker. The numbers below are the board's own copy, so a later change of the maker changes no finished board.
+  var maker: string = ""
+  var makerName: string = ""
+  var makerChecked: string = ""
+  // Whether the maker can plate the hole of a component (Q-D21b). Without it every component's hole is bare.
+  var platesHoles: bool = false
+  // The only holes there are for a via, such as the sizes of rivets (Q-D21c); empty for any.
+  var viaDrills: List<f64> = List<f64>()
+  // The thickest board and the most layers of copper the maker can make; 0 for any.
+  var maxThickness: f64 = 0.0
+  var maxCopper: i32 = 0
+  // Whose file names FAB writes, and how the maker reads the turn of a part on the bottom: above, below, or empty when nobody
+  // checked it (Q-D25).
+  var fileNames: string = "generic"
+  var bottomParts: string = ""
+  // What ROUTE, VIA and the autorouter draw with for a net whose class has no sizes of its own (Q-D21e): the gap between two pieces of
+  // copper, a track's width, and a via's copper and hole.
+  var clearance: f64 = 0.2
+  var trackWidth: f64 = 0.25
+  var viaDiameter: f64 = 0.6
+  var viaDrill: f64 = 0.3
   var minClearance: f64 = 0.127
   var minTrackWidth: f64 = 0.127
   var minDrill: f64 = 0.3
   var minAnnularRing: f64 = 0.13
+  // A via's own (docs/mercator_pcb_quality_PRD.md Q-D2), and copper to a hole that is not plated (Q-D4).
+  var minViaDrill: f64 = 0.3
+  var minViaAnnularRing: f64 = 0.13
   var minHoleToHole: f64 = 0.5
   var copperToEdge: f64 = 0.3
+  var copperToHole: f64 = 0.2
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
   var boardThickness: f64 = 1.6
@@ -394,8 +423,9 @@ class PcbExclusion {
 }
 
 // A footprint's turn the pick-and-place file adds (§5.7 F4): a fab's reels hold some packages turned from the footprint's zero,
-// so its machine turns them by this much more. Degrees, counter-clockwise.
+// so its machine turns them by this much more. Degrees, counter-clockwise, and kept for that fab alone (`PcbBoard.fab`).
 class PcbRotationOffset {
+  var fab: string = ""
   var footprint: string = ""
   var degrees: f64 = 0.0
 }
@@ -423,34 +453,175 @@ class PcbLinkedShape {
   var gone: bool = false
 }
 
-// The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
+// A board (docs/mercator_multi_board_PRD.md D2, D4): the space it stands in, and what is ordered with it. Every board is in one
+// implementation.
+class PcbBoard {
+  // Unique in the design, from PcbDesign.nextId.
+  var id: i32 = 0
+  // Empty: the page numbers it ("Board 1").
+  var name: string = ""
+  // The name of the layout it stands in, as a sheet symbol names its sheet; empty for model space, where a design's first board is.
+  // Nothing may ask which board is the first: it asks which space a board is in.
+  var layout: string = ""
+  // How many copper layers it has (D5): the top one, the bottom one, and the inner ones of the drawing from the top. 0 = all there are.
+  var copperLayers: i32 = 0
+  // Where the copper of a board with one layer is (docs/mercator_pcb_quality_PRD.md Q-D21): on the bottom, or else on the top.
+  var copperBottom: bool = false
+  // The thickness of its copper from the top layer down, in the drawing's unit: two boards of one design can have other copper on one
+  // layer. A layer left out, or 0, has the layer's own (PcbLayer.copperThickness).
+  var copperThickness: List<f64> = List<f64>()
+  var rules: PcbRules = PcbRules()
+  // The full stack-up (§5.9 A1 of the PCB PRD); null takes the copper preset's.
+  var stackup: PcbStackup? = null
+  // The fab whose file names the files were last made with (PCB PRD §5.7 F4); empty takes the maker's (PcbRules.fileNames).
+  var fab: string = ""
+  // How the pick-and-place file was last told to turn a part on the bottom: above or below; empty takes the maker's (PcbRules.bottomParts).
+  var bottomParts: string = ""
+  // The sync from the schematic is stopped (PCB PRD D4): the board keeps its netlist, and the changes wait.
+  var frozen: bool = false
+  // The drawings its edge is linked to (PCB PRD §5.8 J6, D22).
+  var links: List<PcbOutlineLink> = List<PcbOutlineLink>()
+  // Its check's markers the user excluded (PCB PRD D13).
+  var exclusions: List<PcbExclusion> = List<PcbExclusion>()
+  // What its parts are marked with on the sheets (D7), as #rrggbb; empty takes the next of the page's own colours.
+  var color: string = ""
+}
+
+// Which board a placed part is on, in one implementation (D3).
+class PcbPartBoard {
+  // PcbPart.id.
+  var part: i32 = 0
+  // PcbBoard.id; -1 = on no board, such as a battery: it stays in the parts list.
+  var board: i32 = 0
+}
+
+// The board of everything on a sheet that has no choice of its own (D3).
+class PcbSheetBoard {
+  // The name of the sheet's layout.
+  var sheet: string = ""
+  var board: i32 = 0
+}
+
+// The footprint a part has in one implementation, in place of the schematic's (D42): through-hole on a prototype, SMD in the product.
+class PcbPartFootprint {
+  var part: i32 = 0
+  // A footprint its component allows (PcbFootprintChoice.block).
+  var footprint: string = ""
+}
+
+// What joins two boards (D15).
+enum PcbConnectionKind {
+  // Plugged into each other, in a stack (D41).
+  Stacked = 0,
+  // A flat cable with a plug on each conductor: pin n of every plug is conductor n.
+  Ribbon = 1
+}
+
+// A connector of a connection (D9): a part on a board that the schematic does not have.
+class PcbPlug {
+  // PcbPart.id of its footprint, from PcbDesign.nextId.
+  var part: i32 = 0
+  // PcbBoard.id.
+  var board: i32 = 0
+  // J2: from the same numbering as the schematic's parts.
+  var designator: string = ""
+  // Mercator put its footprint on the board once. Taken off by the user, it waits with the other parts.
+  var placed: bool = false
+}
+
+// A contact of a connection, and the net it carries. One without is spare.
+class PcbContact {
+  // From 1, as the connector on the lowest board, or every plug of a cable, numbers its pins.
+  var number: i32 = 0
+  var net: i32 = 0
+}
+
+// What joins boards of an implementation (D9): one connector on each, and which net is on which contact.
+class PcbConnection {
+  // Unique in the design, from PcbDesign.nextId.
+  var id: i32 = 0
+  // Empty: the page names it by its boards.
+  var name: string = ""
+  var kind: PcbConnectionKind = PcbConnectionKind.Stacked
+  // The connector family (connectors.ts in the pcb library): its pitch, its sizes and what a pin carries.
+  var family: string = "p254"
+  var rows: i32 = 2
+  // How many contacts it has.
+  var pins: i32 = 10
+  var contacts: List<PcbContact> = List<PcbContact>()
+  var plugs: List<PcbPlug> = List<PcbPlug>()
+  // The current a pin may carry in ampere, and how far apart the boards stand; 0 = the family's careful default (D14).
+  var pinCurrent: f64 = 0.0
+  var height: f64 = 0.0
+  // Plugged into each other: the stack it is in, and where contact 1 is and how the connector is turned, seen from above in the stack's own
+  // frame (PcbStackBoard). Every board of the stack takes it over (D37).
+  var stack: i32 = 0
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  // A cable's length in the drawing's unit; 0 = not known.
+  var length: f64 = 0.0
+  // Made by the user: it stays when no signal needs it.
+  var own: bool = false
+}
+
+// A board in a stack (D41). A point of the stack's frame is at (x + dx, y + dy) on the board, or at (dx - x, y + dy) on one that lies
+// upside down.
+class PcbStackBoard {
+  var board: i32 = 0
+  var flipped: bool = false
+  var dx: f64 = 0.0
+  var dy: f64 = 0.0
+  // Whether dx and dy are set: the board's first connector says them.
+  var aligned: bool = false
+}
+
+// Boards that are plugged into each other, from the bottom up (D41). A board is in one stack at most.
+class PcbStack {
+  var id: i32 = 0
+  var name: string = ""
+  var boards: List<PcbStackBoard> = List<PcbStackBoard>()
+}
+
+// One way to build the whole schematic (D42): its boards, and which part is on which. Every part is on exactly one of them, or on none.
+class PcbImplementation {
+  // Unique in the design, from PcbDesign.nextId.
+  var id: i32 = 0
+  // Empty: the page numbers it.
+  var name: string = ""
+  // PcbBoard.id, in the order the page shows them. With a single board every part is on it, whatever the lists below say.
+  var boards: List<i32> = List<i32>()
+  var parts: List<PcbPartBoard> = List<PcbPartBoard>()
+  var sheets: List<PcbSheetBoard> = List<PcbSheetBoard>()
+  var footprints: List<PcbPartFootprint> = List<PcbPartFootprint>()
+  var connections: List<PcbConnection> = List<PcbConnection>()
+  var stacks: List<PcbStack> = List<PcbStack>()
+}
+
+// The PCB side of a drawing: a PCB design's nets, components and boards, or a library part's own data. Null in a survey drawing.
+// The records keep each net, component, board and implementation of a design apart (pcb-records.ts), so two people can change two.
 class PcbDesign {
   // Design, Symbol or Footprint: what the drawing is, as the server's drawing kind says.
   var kind: string = ""
   var nets: List<PcbNet> = List<PcbNet>()
   var netClasses: List<PcbNetClass> = List<PcbNetClass>()
-  var rules: PcbRules = PcbRules()
   var components: List<PcbComponent> = List<PcbComponent>()
-  // The next id to give a net, a component or a placed part; ids are never reused.
+  // The ways it is built, and the boards of all of them (docs/mercator_multi_board_PRD.md D2, D42).
+  var implementations: List<PcbImplementation> = List<PcbImplementation>()
+  var boards: List<PcbBoard> = List<PcbBoard>()
+  // The next id to give a net, a component, a placed part, a board or an implementation; ids are never reused.
   var nextId: i32 = 1
-  // The schematic-to-board sync is frozen (D4): the board keeps its netlist, and the changes wait.
-  var frozen: bool = false
   // A symbol's or a footprint's own data (L1); null in a design.
   var part: PcbPartInfo? = null
-  // The check markers the user excluded (D13).
+  // The markers of the schematic's check, or of a footprint's, the user excluded (D13). A board keeps its own.
   var exclusions: List<PcbExclusion> = List<PcbExclusion>()
-  // The board's grid (D10), in mm: 50 mil by default; gridUnit is the unit it was chosen in, "mil" or "mm".
+  // The boards' grid (D10), in mm: 50 mil by default; gridUnit is the unit it was chosen in, "mil" or "mm".
   var grid: f64 = 1.27
   var gridUnit: string = "mil"
   // The unit a design's lengths are shown and typed in (D10): "mm", "mil" or "in". Apart from the grid's.
   var displayUnit: string = "mm"
-  // The fab the files were last made for (§5.7 F4), and the pick-and-place file's turn per footprint.
-  var fab: string = "jlcpcb"
+  // The pick-and-place file's turn per footprint (§5.7 F4).
   var rotationOffsets: List<PcbRotationOffset> = List<PcbRotationOffset>()
-  // The drawings the board's edge is linked to (§5.8 J6, D22).
-  var links: List<PcbOutlineLink> = List<PcbOutlineLink>()
-  // The full stack-up (§5.9 A1); null takes the copper preset's.
-  var stackup: PcbStackup? = null
   var diffPairs: List<PcbDiffPair> = List<PcbDiffPair>()
   var lengthGroups: List<PcbLengthGroup> = List<PcbLengthGroup>()
   // The design variants (§5.9 A10) and the one the outputs are made for; empty = none, every part fitted.

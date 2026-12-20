@@ -14,6 +14,8 @@ import {
   PCB_COMMANDS,
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
+  PCB_BELOW,
+  PCB_CONNECTIONS,
   PCB_BOM,
   PCB_KICAD_EXPORT,
   PCB_DESIGN_COMMANDS,
@@ -100,7 +102,11 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_BOM, group: 'view', aliases: ['BOM'], name: keyOf('cmd', PCB_BOM) },
   { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
   // §5.10 T7: the board in 3D, in a window of its own.
-  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D', '3D'], name: keyOf('cmd', PCB_BOARD3D) },
+  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D'], name: keyOf('cmd', PCB_BOARD3D) },
+  // docs/mercator_pcb_quality_PRD.md Q-D24: the board seen from below, as the made board turned over.
+  { id: PCB_BELOW, group: 'view', aliases: ['FLIPVIEW'], pcbSpace: 'board', name: keyOf('cmd', PCB_BELOW) },
+  // Multi-board PRD D17: what joins the boards, in a window of its own.
+  { id: PCB_CONNECTIONS, group: 'view', aliases: ['CONNECTIONS'], name: keyOf('cmd', PCB_CONNECTIONS) },
   // §5.11 I6: the design as a KiCad project.
   { id: PCB_KICAD_EXPORT, group: 'view', aliases: ['KICADEXPORT'], name: keyOf('cmd', PCB_KICAD_EXPORT) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

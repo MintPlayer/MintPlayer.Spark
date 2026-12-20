@@ -1,7 +1,7 @@
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { isPoint, type CommandRun } from './command-session';
-import type { LinkSource } from './document-link-ops';
+import type { LinkedBoard, LinkSource } from './document-link-ops';
 import type { ModifyCommand } from './modify-commands';
 
 // XREF and TIE (docs/mercator_pcb_PRD.md §5.8 J5, J7, D22): a reference to another document, and a shape tied to a point of one.
@@ -17,6 +17,8 @@ export interface ReferenceChoice {
   readonly source: LinkSource;
   readonly layers: readonly string[];
   readonly preset: string;
+  /** The boards shown of a design; none for a drawing. */
+  readonly boards: readonly LinkedBoard[];
   readonly records: CadRecords;
 }
 
@@ -32,7 +34,7 @@ export interface LinkAnchorChoice {
 export const xrefCommand: CommandRun = async (io) => {
   const choice = await io.dialog<ReferenceChoice>({ prompt: 'linkReference', dialog: LINK_REFERENCE_DIALOG });
   if (choice === null) return;
-  io.modify('linkAttach', [], { kind: 'link', op: { op: 'attach', source: choice.source, layers: choice.layers, preset: choice.preset, records: choice.records } });
+  io.modify('linkAttach', [], { kind: 'link', op: { op: 'attach', source: choice.source, layers: choice.layers, preset: choice.preset, boards: choice.boards, records: choice.records } });
 };
 
 /** The anchor nearest a point. */
