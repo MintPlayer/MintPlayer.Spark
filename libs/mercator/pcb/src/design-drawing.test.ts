@@ -68,10 +68,11 @@ describe('importedDesignToDrawing', () => {
   });
 
   it('keeps the rules the file states', () => {
-    near(design.rules.minClearance, 8 * 0.0254);
-    near(design.rules.minTrackWidth, 0.15);
-    near(design.rules.minDrill, 0.3);
-    near(design.rules.minAnnularRing, 0.254);
+    const [{ rules }] = design.boards;
+    near(rules.minClearance, 8 * 0.0254);
+    near(rules.minTrackWidth, 0.15);
+    near(rules.minDrill, 0.3);
+    near(rules.minAnnularRing, 0.254);
   });
 
   it('names the nets the board has, by id', () => {

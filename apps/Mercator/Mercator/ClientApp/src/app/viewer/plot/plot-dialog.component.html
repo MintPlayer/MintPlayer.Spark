@@ -29,7 +29,7 @@
               <span class="label" [xxs]="12" [sm]="4" id="plot-target-label">{{ 'app.plotTarget' | t }}</span>
               <div [xxs]="12" [sm]="8" class="choices" role="radiogroup" aria-labelledby="plot-target-label">
                 <bs-radio name="plot-target" value="sheets" [checked]="s.target === 'sheets'" [disabled]="running" (checkedChange)="set({ target: 'sheets' })" data-plot-target="sheets">{{ 'app.plotTargetSheets' | t }}</bs-radio>
-                <bs-radio name="plot-target" value="model" [checked]="s.target === 'model'" [disabled]="running" (checkedChange)="set({ target: 'model' })" data-plot-target="model">{{ 'app.plotTargetModel' | t }}</bs-radio>
+                <bs-radio name="plot-target" value="model" [checked]="s.target === 'model'" [disabled]="running" (checkedChange)="set({ target: 'model' })" data-plot-target="model">{{ controller().board()?.name ?? ('app.plotTargetModel' | t) }}</bs-radio>
               </div>
             </div>
           </bs-grid>

@@ -73,6 +73,8 @@ internal static class LiveStartup
         }
         if (options.MaxMessageBytes < 1024)
             problems.Add($"{SparkLiveOptions.SectionName}:MaxMessageBytes must be at least 1024.");
+        if (options.MaxWaitingMessages < 1)
+            problems.Add($"{SparkLiveOptions.SectionName}:MaxWaitingMessages must be at least 1.");
         if (problems.Count > 0)
             throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
     }

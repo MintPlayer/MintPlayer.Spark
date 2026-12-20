@@ -114,6 +114,36 @@ describe('named plot styles and scaled weights (D15, D22)', () => {
   });
 });
 
+describe("a PCB layer's lines", () => {
+  it('are printed as wide as they are in the drawing, a footprint scaled along, and no other polyline is', async () => {
+    const { BlockRecord, Insert, LwPolyline, LwPolylineVertex, PcbLayer, XY } = await import('@mintplayer/mercator-cad');
+    const d = invented();
+    const copper = d.layer('F.Cu');
+    copper.pcb = new PcbLayer();
+    const track = (y: number, length: number) => {
+      const made = new LwPolyline();
+      made.vertices.push(new LwPolylineVertex(new XY(100, y)), new LwPolylineVertex(new XY(100 + length, y)));
+      made.constantWidth = 0.4;
+      return made;
+    };
+    d.add(track(100, 10), d.model, copper);
+    d.add(track(101, 10));
+    const footprint = new BlockRecord('FP');
+    d.document.blockRecords.add(footprint);
+    d.add(track(51, 5), footprint, copper);
+    const insert = d.add(new Insert());
+    insert.block = footprint;
+    insert.insertPoint = new XYZ(-100, 0, 0);
+    insert.xScale = 2;
+    insert.yScale = 2;
+    const { output } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+    const { doc } = await read(output);
+    const widths = (await strokedSegments(doc, 1)).filter((s) => Math.abs(Math.hypot(s.x1 - s.x0, s.y1 - s.y0) - 50) < 0.05).map((s) => Math.round(s.width * 100) / 100).sort();
+    // 1:200 of metres: 0.4 m is 2 mm of paper, and twice that in a footprint twice its size.
+    expect(widths).toEqual([0.25, 2, 4]);
+  });
+});
+
 describe('point styles (D16)', () => {
   const plotPoint = async (mode: number, size: number) => {
     const { Point } = await import('@mintplayer/mercator-cad');

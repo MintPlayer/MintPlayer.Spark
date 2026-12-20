@@ -16,6 +16,8 @@ export interface MeasureContext {
   /** What snaps and extend or trim boundaries leave out: `layerFilter(states, 'snap')`, Edit and Snap layers. */
   snapHidden?: LayerFilter;
   edits?: string;
+  /** The view shows the drawing from behind (docs/mercator_pcb_quality_PRD.md Q-D24): what runs to the right on the screen runs to the left in it. */
+  mirrored?: boolean;
   /** The drafting aids (§5.39): ortho, polar, tracking and the grid snap; a command session applies them. */
   input?: InputContext;
 }

@@ -9,6 +9,26 @@ export type LayerSpace = 'board' | 'sheet' | 'drawing';
 
 type PcbLayerState = NonNullable<LayerState['pcb']>;
 
+/** A layer as the board in view has it. */
+export interface BoardLayer extends LayerState {
+  /** A copper layer of the drawing that this board doesn't have (multi-board PRD D5): the list leaves it out. */
+  readonly absent?: boolean;
+}
+
+/**
+ * The layers for a board whose copper is `copper`, by name from the top (multi-board PRD D5): its own copper numbered from its top, as ROUTE
+ * counts, and the copper it doesn't have marked as absent. The layers keep their places. Null: as they are.
+ */
+export function layersOfBoard(layers: readonly LayerState[], copper: readonly string[] | null): readonly BoardLayer[] {
+  if (copper === null || copper.length === 0) return layers;
+  const place = new Map(copper.map((name, index) => [name, index]));
+  return layers.map((layer) => {
+    if (layer.pcb?.role !== PcbLayerRole.Copper) return layer;
+    const own = place.get(layer.name);
+    return own === undefined ? { ...layer, pcb: undefined, absent: true } : { ...layer, pcb: { ...layer.pcb, copper: own } };
+  });
+}
+
 /** A layer's plain name: a text's key, and the number an inner copper layer has. */
 export interface LayerTitle {
   readonly key: string;
@@ -68,9 +88,9 @@ const BOARD_GROUPS: readonly { readonly key: string; readonly roles: readonly nu
 const SHEET_ROLES: readonly (number | undefined)[] = [PcbLayerRole.Schematic, PcbLayerRole.User, PcbLayerRole.None, undefined];
 
 /** The layers as the list shows them (D33): in the order of use on a board, the schematic's first on a sheet, and as they are in any other drawing. */
-export function layerGroups(layers: readonly LayerState[], space: LayerSpace): LayerGroup[] {
+export function layerGroups(layers: readonly BoardLayer[], space: LayerSpace): LayerGroup[] {
   const copperCount = layers.filter((layer) => layer.pcb?.role === PcbLayerRole.Copper).length;
-  const rows = layers.map((layer, index) => ({ index, layer, title: layerTitle(layer, copperCount) }));
+  const rows = layers.map((layer, index) => ({ index, layer, title: layerTitle(layer, copperCount) })).filter(({ layer }) => layer.absent !== true);
   if (space === 'drawing') return [{ key: null, folded: false, layers: rows }];
   const groups: LayerGroup[] =
     space === 'sheet'
@@ -91,6 +111,29 @@ export function defaultLayer(layers: readonly LayerState[], space: LayerSpace): 
   if (space === 'board') return layers.find((layer) => layer.pcb?.role === PcbLayerRole.Copper && layer.pcb.copper === 0) ?? own;
   if (space === 'sheet') return layers.find((layer) => layer.pcb?.role === PcbLayerRole.Schematic) ?? own;
   return own;
+}
+
+const SIDES: readonly (readonly [top: number, bottom: number])[] = [
+  [PcbLayerRole.SilkTop, PcbLayerRole.SilkBottom],
+  [PcbLayerRole.MaskTop, PcbLayerRole.MaskBottom],
+  [PcbLayerRole.PasteTop, PcbLayerRole.PasteBottom],
+  [PcbLayerRole.FabTop, PcbLayerRole.FabBottom],
+  [PcbLayerRole.CourtyardTop, PcbLayerRole.CourtyardBottom],
+];
+
+/**
+ * The layer to go on with when the board is turned over (docs/mercator_pcb_quality_PRD.md Q-D24): what `layer` is on one side, on the side now
+ * seen. Null for one that is on that side already, or on neither, and for a board without copper there.
+ */
+export function layerOfSide(layers: readonly BoardLayer[], layer: LayerState, below: boolean): LayerState | null {
+  const here = layers.filter((each) => each.absent !== true);
+  if (layer.pcb?.role === PcbLayerRole.Copper) {
+    const copper = here.filter((each) => each.pcb?.role === PcbLayerRole.Copper).sort((a, b) => depth(a) - depth(b));
+    const [from, to] = below ? [copper.at(0), copper.at(-1)] : [copper.at(-1), copper.at(0)];
+    return from?.name === layer.name && to?.name !== layer.name ? (to ?? null) : null;
+  }
+  const pair = SIDES.find((roles) => roles[below ? 0 : 1] === layer.pcb?.role);
+  return pair === undefined ? null : (here.find((each) => each.pcb?.role === pair[below ? 1 : 0]) ?? null);
 }
 
 const CURVES = ['arc', 'arcSce', 'arcSer', 'arcContinue', 'circle', 'circle2p', 'circle3p', 'circleTtr', 'circleTtt', 'ellipse', 'ellipseCenter', 'ellipseArc', 'spline'];
@@ -125,7 +168,9 @@ export function layerRoleOfTool(command: string | null): number | null {
     case 'pcbKeepOut':
       return PcbLayerRole.KeepOut;
     case 'pcbRoute':
+    case 'pcbTrackSize':
     case 'pcbVia':
+    case 'pcbViaSize':
     case 'pcbZone':
       return PcbLayerRole.Copper;
     default:

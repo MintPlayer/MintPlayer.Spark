@@ -12,6 +12,7 @@ import type { AnnotationChange } from './annotation-ops';
 import type { SheetChange } from './sheet-ops';
 import type { AnnotateChange, AnnotationHost } from './dimension-ops';
 import type { PcbChange } from './pcb-place';
+import type { AutorouteStarter } from '@mintplayer/mercator-pcb';
 import type { LinkChange } from './document-link-ops';
 import type { AnnotationSpace } from './annotation-space';
 import type { FieldContext } from './attribute-fields';
@@ -201,6 +202,9 @@ export interface ChoiceRequest {
   /** The nets whose unrouted lines `shown` draws, or leaves none of: see {@link PointRequest.unrouted}. */
   readonly unrouted?: ReadonlySet<number>;
 }
+
+/** What of a question can change while it stands. */
+export type ChoiceUpdate = Pick<ChoiceRequest, 'prompt' | 'fills' | 'shown' | 'unrouted'>;
 
 /** A command's request for a line of text, typed only (a group's name, §5.41): Enter answers the empty string. */
 export interface TextRequest {
@@ -581,6 +585,10 @@ export interface CommandIo {
   surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
   say(message: string): void;
+  /** Changes what the question that stands says and shows, while a command works; its answers stay the same. */
+  update?(change: ChoiceUpdate): void;
+  /** The page's way to run the autorouter, beside the page in workers; without one the command runs it itself. */
+  readonly autoroute?: AutorouteStarter;
   /** Hands the page an op it applies as one undoable step where it changes the drawing (D39, D37); it says so when it cannot. */
   apply?(op: CommandOp): void;
   /** The active user coordinate system (D37): what a command's defaults (TEXT's rotation, RECTANG's axes) follow. World without a page. */
@@ -662,6 +670,9 @@ export interface CommandHost {
   selectAll?(): number;
   undo(): void;
   changed(): void;
+  /** The question that stands says or shows something else ({@link CommandIo.update}); without it nothing of that is drawn. */
+  updated?(): void;
+  readonly autoroute?: AutorouteStarter;
   last: DraftEnd | null;
   /** The symbol chosen in the app's picker (styles PRD D27); none without one. */
   symbol?: SymbolChoice | null;
@@ -927,6 +938,12 @@ export class CommandSession {
       inModel: () => host.inModel?.() === true,
       surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
+      update: (change) => {
+        if (this.done || this.request?.kind !== 'choice') return;
+        this.request = { ...this.request, ...change };
+        host.updated?.();
+      },
+      autoroute: host.autoroute,
       apply: (op) => host.apply?.(op),
       ucs: () => this.ucs,
       lock: (direction) => {

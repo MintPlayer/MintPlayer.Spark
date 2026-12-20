@@ -413,6 +413,23 @@ describe('the gestures under a turned view (styles PRD D9, S5)', () => {
     near(worldAt(g.view(), { width: 200, height: 100 }, [30, 20]), before);
   });
 
+  it('zooms, pans and zooms to a window in a view from behind, which it stays (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+    const canvas = { width: 200, height: 100 };
+    const g = attach({}, { x: 1000, y: 2000, pixel: 0.5, mirror: true });
+    const before = worldAt(g.view(), canvas, [30, 20]);
+    expect(before).toEqual([1035, 2015]);
+    for (const l of g.listeners.get('wheel') ?? []) l({ clientX: 40, clientY: 40, deltaY: -200, preventDefault: () => undefined } as never);
+    near(worldAt(g.view(), canvas, [30, 20]), before);
+    expect(g.view().mirror).toBe(true);
+    // The drawing goes with the pointer: what was under it when it went down still is.
+    const under = worldAt(g.view(), canvas, [50, 50]);
+    g.fire('pointerdown', 1, 60, 70);
+    g.fire('pointermove', 1, 90, 60);
+    g.fire('pointerup', 1, 90, 60);
+    near(worldAt(g.view(), canvas, [80, 40]), under);
+    expect(g.view().mirror).toBe(true);
+  });
+
   it('keeps the point under the pinch midpoint through a pinch', () => {
     const g = attach({}, quarter);
     const canvas = { width: 200, height: 100 };

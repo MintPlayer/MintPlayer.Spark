@@ -39,6 +39,8 @@ export type PlotJobSheet =
   | { readonly kind: 'layout'; readonly name: string }
   | {
       readonly kind: 'model';
+      /** The layout a board of a PCB design stands in, by its block record (hex); absent for model space. */
+      readonly owner?: string;
       /** `null` is the extents of everything the drawing holds. */
       readonly window: Box | null;
       /** `null` fits the area on the page; otherwise the scale 1:n, in the drawing's units. */

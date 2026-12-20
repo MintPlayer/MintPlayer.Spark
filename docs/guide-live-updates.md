@@ -61,7 +61,8 @@ may no longer read, ends its subscription with `gone` — the same answer for bo
 | `Revalidate` | `00:01:00` | Every subscription is re-evaluated at least this often. |
 | `MaxSocketLifetime` | `00:30:00` | The socket closes with `4401` at this age or at the login ticket's expiry, whichever is first; the client reconnects with its current cookie. |
 | `IndexWait` | `00:00:05` | How long a query re-run waits for the indexes over a changed collection to catch up first (a failure bound). When it runs out, the page is read anyway (a warning is logged) and read again, waiting again, after a back-off that starts at `Throttle` and doubles; once the back-off reaches `Revalidate`, `Revalidate` takes over. A page read stale (a row's new values in its old place) is therefore corrected once the index caught up, without another write. |
-| `MaxMessageBytes` | `65536` | The largest client frame accepted. |
+| `MaxMessageBytes` | `65536` | The largest client frame accepted, and the largest message a channel of your own may send. |
+| `MaxWaitingMessages` | `256` | Messages of a channel of your own that wait for a slow tab. With more, the tab hears how things stand instead of what it missed. |
 
 The Changes API is **not** a data subscription: it does not count against the Community licence's three
 subscriptions. It is one multiplexed connection per database per process, and it watches only the documents
@@ -120,6 +121,47 @@ public partial class StockActions : DefaultPersistentObjectActions<Stock>
 - `/spark/queries/execute` answers an app stream with an empty page; its rows only arrive over the socket.
 - Startup refuses a method with this signature on a query that is not `"live": true`.
 
+## Your own channel
+
+Live objects and queries show the latest state, and skip what happens in between. When a tab needs news of another kind, in order, such as "this drawing has a new version" or "somebody asks to edit this", the
+application defines a channel. It goes over the socket the tab already has.
+
+```csharp
+public sealed class DrawingChannel(Drawings drawings, DrawingNews news) : ISparkLiveChannel // MintPlayer.Spark.Abstractions.Live
+{
+    public static string Kind => "drawing";
+
+    // When a tab subscribes, and again at least every Revalidate, each time in a fresh scope with the caller's HttpContext.
+    public Task<bool> MayFollowAsync(string key, CancellationToken ct) => drawings.IsMineAsync(key, ct);
+
+    // `news` is a singleton of the application. It writes how things stand and registers the writer, under one lock.
+    public IDisposable Follow(string key, ISparkLiveChannelWriter writer) => news.Follow(key, writer);
+}
+```
+
+```csharp
+builder.Services.AddSpark(builder.Configuration, spark => spark.AddLiveChannels());
+```
+
+`AddLiveChannels()` is generated into the project's root namespace when the project has a channel, and registers all of them; `AddSparkFull` calls it already. It skips a class that is abstract, generic or
+private. `spark.AddLiveChannel<T>()` registers one, such as a channel that a library brings. Two channels with the same `Kind` stop the application at startup.
+
+```ts
+inject(SparkLiveService).watchChannel<DrawingNews>('drawing', key).subscribe(event => {
+  // 'open' (it starts: how things stand follows), 'message' (event.message), then 'gone' or 'error', after which it completes
+});
+```
+
+- **Start with how things stand.** `Follow` writes that first. After a reconnect, and for a tab that fell too far behind, the framework calls `Follow` again, and the tab gets a new `open`. So nothing has to be
+  replayed: the tab compares, and fetches what it lacks.
+- **News over the socket, contents over HTTP.** Every subscription of the tab shares the socket, and a large message holds up all of them: in parts as well, as they wait in the buffers on the way. Say that there is
+  a new version, and let the tab fetch it. A message over `MaxMessageBytes` throws.
+- **In order.** Messages of one channel arrive in the order they were written. A list that is being read doesn't hold them up.
+- **One way.** A tab says what it follows. What it changes goes over HTTP, where antiforgery is.
+- **`Write` never waits,** so it can be called under a lock. `End` says that there is nothing left to follow, after what was written before.
+- **Refused and unknown are one answer,** `unavailable`. Once the caller may no longer follow it, the channel ends with `gone`.
+- **One process.** The writers belong to the process that has the socket. An application on several servers passes its news between them itself.
+
 ## The protocol
 
 `GET|CONNECT /spark/live`, one JSON object per text frame. The client opens it lazily on the first
@@ -134,13 +176,14 @@ Every operation names its subscription in `sub` (1–64 characters, chosen by th
 ```jsonc
 { "op": "subscribe",   "sub": "s1", "po":    { "objectTypeId": "AuditRun", "id": "auditruns/1-A", "deleted": null } }
 { "op": "subscribe",   "sub": "s2", "query": { "queryId": "runningaudits", "skip": 0, "take": 20, "sortColumns": [{ "property": "StartedAt", "direction": "desc" }], "search": null, "columns": null, "parentId": null, "parentType": null, "deleted": null, "parentDeleted": null } }
+{ "op": "subscribe",   "sub": "s3", "channel": { "kind": "drawing", "key": "0f3a" } }
 { "op": "update",      "sub": "s2", "query": { …the same query with a new page, sort, search or filters… } }
 { "op": "unsubscribe", "sub": "s1" }
 ```
 
 An `update` is always answered with a full `result` (even when the rows did not change), so a grid knows its
 new page, sort or search took effect. `po` is exactly the body of `POST /spark/po/load`; `query` is exactly the body of `POST /spark/queries/execute`
-(`retryResults` is ignored: a push cannot prompt).
+(`retryResults` is ignored: a push cannot prompt). `channel` names a kind that the application registered, and a key of 1–256 characters.
 
 ### Server → client
 
@@ -153,6 +196,8 @@ Every frame has a `type`; every frame about a subscription carries its `sub`.
 | `gone` | — | Deleted or no longer readable (one answer). The subscription has ended. |
 | `result` | `result`: the page, exactly as `/spark/queries/execute` returns it | The first page, a page whose columns changed, or a change for which a patch would not be smaller. Replace. |
 | `patch` | `patch`: `{ "upsert"?: [item…], "remove"?: [id…], "order"?: [id…], "set"?: { field: value } }` | Rows new or changed (whole, by `id`), ids removed, the page's new id order when it differs from "the old order minus the removed rows", and other fields that changed (`totalItems`, `skip`, `take`, `disabledActions`, `typeHints`). |
+| `open` | — | A channel starts: how things stand comes now. Sent again when the server skipped messages for a slow tab. |
+| `message` | `message`: the application's own JSON | One message of a channel, in order. |
 | `error` | `code`, `message` | The subscription has ended (the socket stays open). `unavailable`: unknown, forbidden, not live, or a missing parent — one answer for all. `invalid`: a malformed request (said what). `limit`: too many subscriptions. `failed`: a server error (logged; generic message). An `error` without `sub` answers an unparseable frame. |
 | `ping` | — | Heartbeat. Nothing to answer. |
 
@@ -187,4 +232,6 @@ readonly running = live.liveQuery(computed(() => ({ queryId: 'runningaudits', sk
 // or the observables: live.watchPersistentObject(type, id), live.watchQuery(request)
 ```
 
-Two components watching the same object or the same request share one server subscription.
+Two components watching the same object or the same request share one server subscription. Each `watchChannel` has one of its own.
+
+`SparkAuthService` replaces the socket when somebody signs in or out, because the server keeps the user of the moment it was opened. The browser's other tabs are told, so theirs is replaced as well.

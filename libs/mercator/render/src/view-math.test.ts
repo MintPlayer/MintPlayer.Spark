@@ -3,6 +3,7 @@ import {
   boxTouchesView,
   deviceRectToWorldPolygon,
   deviceToWorld,
+  dragToWorld,
   viewMatrix,
   viewRotation,
   viewWorldBox,
@@ -21,6 +22,56 @@ const W = 200;
 const H = 100;
 const plain: View = { x: 1000, y: 2000, pixel: 0.5 };
 const quarter: View = { ...plain, rotation: Math.PI / 2 };
+const below: View = { ...plain, mirror: true };
+
+describe('the view from behind (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+  it('swaps left and right, and keeps up', () => {
+    close(Array.from(viewMatrix(below, W, H)), [-1 / 50, 0, 0, 1 / 25], 7);
+    for (const entry of viewMatrix(below, W, H).slice(1, 3)) expect(Object.is(entry, -0)).toBe(false);
+    expect(worldToDevice(below, W, H, [950, 2025])).toEqual([200, 0]);
+    expect(deviceToWorld(below, W, H, [0, 0])).toEqual([1050, 2025]);
+  });
+
+  it('agrees with the shaders\' matrix, and converts there and back, turned too', () => {
+    for (const rotation of [0, 0.3, Math.PI / 2, -2.1]) {
+      const view: View = { ...below, rotation };
+      const m = viewMatrix(view, W, H);
+      for (const world of [[1000, 2000], [1013.5, 1980.25], [900, 2100]] as const) {
+        const device = worldToDevice(view, W, H, world);
+        close(deviceToWorld(view, W, H, device), world);
+        const [dx, dy] = [world[0] - view.x, world[1] - view.y];
+        const clip = [m[0] * dx + m[2] * dy, m[1] * dx + m[3] * dy];
+        close([(device[0] / W) * 2 - 1, 1 - (device[1] / H) * 2], clip, 5);
+      }
+    }
+  });
+
+  it('mirrors the turned view about its upright axis', () => {
+    const turned: View = { ...plain, rotation: 0.4 };
+    const [x, y] = worldToDevice(turned, W, H, [1012, 2007]);
+    close(worldToDevice({ ...turned, mirror: true }, W, H, [1012, 2007]), [W - x, y]);
+  });
+
+  it('drags the drawing with the pointer', () => {
+    // A drag of ten pixels to the right moves what is under it five units to the drawing's left.
+    close(dragToWorld(below, 10, 0), [-5, 0]);
+    close(dragToWorld(below, 0, 10), [0, -5]);
+  });
+
+  it('sees the same box and the same tiles', () => {
+    expect(viewWorldBox(below, W, H)).toEqual(viewWorldBox(plain, W, H));
+    const slanted: View = { ...plain, rotation: Math.PI / 4 };
+    // A box off the turned canvas at its right, which the canvas seen from behind has at its left.
+    for (const box of [[1060, 2000, 1070, 2010], [940, 1990, 950, 2000], [1000, 2000, 1001, 2001]] as const) {
+      expect(boxTouchesView({ ...slanted, mirror: true }, W, H, box)).toBe(boxTouchesView(slanted, W, H, box));
+    }
+  });
+
+  it('gives a window as the rectangle it is in the drawing', () => {
+    const polygon = deviceRectToWorldPolygon(below, W, H, [0, 0, 50, 50]);
+    close(polygon.flat(), [1050, 2000, 1025, 2000, 1025, 2025, 1050, 2025]);
+  });
+});
 
 describe('the view\'s rotation (styles PRD D9, S5)', () => {
   it('is 0 when a view does not say', () => {

@@ -102,6 +102,8 @@ export function viewCamera(c: OrbitCamera, view: ViewName): OrbitCamera {
       pitch = MAX_PITCH;
       break;
     case 'bottom':
+      // Turned over as a page is: up stays up, so what is written on the underside reads upright (docs/mercator_pcb_quality_PRD.md Q-D24).
+      yaw = Math.PI / 2;
       pitch = -MAX_PITCH;
       break;
     case 'front':

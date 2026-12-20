@@ -4,10 +4,11 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 
 import { SparkAuthService } from './spark-auth.service';
 import { SPARK_AUTH_CONFIG, defaultSparkAuthConfig } from '@mintplayer/ng-spark/auth/models';
+import { SparkLiveService } from '@mintplayer/ng-spark/services';
 
 /** Microtask flush — let pending awaited Promises resolve before the next HTTP expectation. */
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -31,9 +32,75 @@ describe('SparkAuthService', () => {
     http.expectOne('/spark/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   it('starts unauthenticated', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.user()).toBeNull();
+  });
+
+  it('replaces the live socket when somebody else is signed in than before, and only then', async () => {
+    const reconnect = vi.spyOn(TestBed.inject(SparkLiveService), 'reconnect').mockImplementation(() => undefined);
+    const me = async (answer: (request: ReturnType<typeof http.expectOne>) => void) => {
+      const checked = service.checkAuth();
+      answer(http.expectOne('/spark/auth/me'));
+      await checked;
+      return reconnect.mock.calls.length;
+    };
+    const ann = { isAuthenticated: true, userName: 'ann', email: 'ann@example.com', roles: [] };
+
+    expect(await me((request) => request.flush(ann))).toBe(1);
+    expect(await me((request) => request.flush({ ...ann, roles: ['Admins'] }))).toBe(1);
+    // No connection: nobody said that ann signed out.
+    expect(await me((request) => request.error(new ProgressEvent('error')))).toBe(1);
+    expect(await me((request) => request.flush(ann))).toBe(1);
+
+    const left = service.logout();
+    http.expectOne('/spark/auth/logout').flush(null);
+    await flush();
+    http.expectOne('/spark/auth/csrf-refresh').flush(null);
+    await left;
+    expect(reconnect).toHaveBeenCalledTimes(2);
+    expect(await me((request) => request.flush(null, { status: 401, statusText: 'Unauthorized' }))).toBe(2);
+  });
+
+  // The cookie is gone for every tab, but a page and its open socket go on as the user they began with.
+  it('has the other tabs ask the server when somebody signs out, each once', async () => {
+    const tabs = new Set<Channel>();
+    class Channel {
+      onmessage: (() => void) | null = null;
+      constructor() {
+        tabs.add(this);
+      }
+      postMessage(): void {
+        for (const tab of [...tabs]) if (tab !== this) tab.onmessage?.();
+      }
+      close(): void {
+        tabs.delete(this);
+      }
+    }
+    vi.stubGlobal('BroadcastChannel', Channel);
+    const reconnect = vi.spyOn(TestBed.inject(SparkLiveService), 'reconnect').mockImplementation(() => undefined);
+    const ann = { isAuthenticated: true, userName: 'ann', email: 'ann@example.com', roles: [] };
+    const open = [1, 2, 3].map(() => TestBed.runInInjectionContext(() => new SparkAuthService()));
+    for (const request of http.match('/spark/auth/me')) request.flush(ann);
+    await flush();
+    expect(open.map((one) => one.isAuthenticated())).toEqual([true, true, true]);
+    expect(reconnect).not.toHaveBeenCalled();
+
+    const left = open[0].logout();
+    http.expectOne('/spark/auth/logout').flush(null);
+    await flush();
+    http.expectOne('/spark/auth/csrf-refresh').flush(null);
+    await left;
+    const asked = http.match('/spark/auth/me');
+    expect(asked).toHaveLength(2);
+    for (const request of asked) request.flush(null, { status: 401, statusText: 'Unauthorized' });
+    await flush();
+    expect(open.map((one) => one.isAuthenticated())).toEqual([false, false, false]);
+    expect(reconnect).toHaveBeenCalledTimes(3);
+    // Who was told doesn't tell it on.
+    http.expectNone('/spark/auth/me');
   });
 
   it('login posts credentials, refreshes csrf, then re-checks auth', async () => {

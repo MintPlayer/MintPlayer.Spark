@@ -36,7 +36,7 @@ function footprint(): PackFootprint {
   ];
   made.pads = [
     Object.assign(new PackPad(), { number: '1', kind: PackPadKind.Smd, x: -0.8, shape: PackPadShape.RoundRect, sizeX: 0.9, sizeY: 0.95 }),
-    Object.assign(new PackPad(), { number: '2', kind: PackPadKind.PlatedHole, x: 0.8, drill: 0.5, bottom: true }),
+    Object.assign(new PackPad(), { number: '2', kind: PackPadKind.ThroughHole, x: 0.8, drill: 0.5, bottom: true }),
   ];
   return made;
 }
@@ -112,7 +112,7 @@ describe('a part drawing', () => {
     expect(doc.header.pcb?.part).toMatchObject({ maskExpansion: 0.05, inheritMask: false, upstream: 'R_0603_1608Metric' });
     const { footprint: back } = drawingToFootprint(doc, 'R_0603_1608Metric');
     expect(back.pads.map((pad) => pad.number)).toEqual(['1', '2']);
-    expect(back.pads[1]).toMatchObject({ kind: PackPadKind.PlatedHole, drill: 0.5, bottom: true });
+    expect(back.pads[1]).toMatchObject({ kind: PackPadKind.ThroughHole, drill: 0.5, bottom: true });
     expect(back.shapes.map((s) => s.role).sort()).toEqual([PcbLayerRole.SilkTop, PcbLayerRole.CourtyardTop, PcbLayerRole.FabTop].sort());
     expect(back.maskExpansion).toBe(0.05);
   });

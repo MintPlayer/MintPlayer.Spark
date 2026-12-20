@@ -1,4 +1,4 @@
-import { AppId, changeKeyValues, ExtendedData, toRecords, type BlockRecord, type CadDocument, type CadObject, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { AppId, changeKeyValues, ExtendedData, headerChange, isDesignPiece, toRecords, type BlockRecord, type CadDocument, type CadObject, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 
 // A plan that works on a document in memory, and the undoable command it comes to (annotation PRD D9, D17, D26).
 //
@@ -6,8 +6,8 @@ import { AppId, changeKeyValues, ExtendedData, toRecords, type BlockRecord, type
 // `addImage` ...). The drawing is only partly in memory (D33), so the caller loads what a plan names in its `*_NEEDS` list into a
 // document first (the head and those records), runs the plan, and takes the command from here: it holds a `put` for every record
 // that is new or changed and a `remove` for every one that is gone, and the inverses that undo it. Nothing else of the
-// document is touched. The handle seed is the caller's: set `document.header.handleSeed` from the drawing's seed before the plan
-// and store it after (the new objects are numbered from it). A plan changes the document it is given, so give it one loaded for the
+// document is touched. The handle seed is the caller's: `numberFrom` sets it from the drawing's seed before the plan, and what
+// `document.header.handleSeed` is after it goes back to the seed (the new objects are numbered from it). A plan changes the document it is given, so give it one loaded for the
 // purpose; to undo or redo, apply the command's operations to the stored records, never to that document.
 
 /** What a plan says when it does nothing. */
@@ -41,20 +41,41 @@ export function diffCommand(name: string, before: ReadonlyMap<string, RecordObje
   return { name, operations, inverses };
 }
 
+const numbered = new WeakSet<CadDocument>();
+
+/**
+ * Numbers a document's new objects from `next` on, whatever handles its records have: with another tab at work on the drawing the higher ones
+ * are that tab's, from a range of its own (docs/mercator_multi_board_PRD.md §8.2 item 6).
+ */
+export function numberFrom(document: CadDocument, next: number): void {
+  document.header.handleSeed = next;
+  numbered.add(document);
+}
+
 /**
  * Runs `edit` on the document and returns what it changed as one command. `edit` returns a refusal (the document may then be
  * half changed: the caller drops it) or null. A plan that changes nothing gives a command with no operations.
  */
 export function editDocument(name: string, document: CadDocument, edit: () => PlanRefusal | null): Command | PlanRefusal {
-  const before = toRecords(document).records;
+  const { document: headBefore, records: before } = toRecords(document);
   // A seed that is behind the handles in the records (a document loaded from them keeps the seed of its head) would number a new object twice.
   let highest = 0;
-  for (const key of before.keys()) highest = Math.max(highest, Number.parseInt(key, 16) || 0);
-  if (document.header.handleSeed <= highest) document.header.handleSeed = highest + 1;
+  for (const key of before.keys()) if (!isDesignPiece(key)) highest = Math.max(highest, Number.parseInt(key, 16) || 0);
+  if (!numbered.has(document) && document.header.handleSeed <= highest) document.header.handleSeed = highest + 1;
   const refusal = edit();
   if (refusal !== null) return refusal;
   numberNewEntities(document);
-  return diffCommand(name, before, toRecords(document).records);
+  const { document: headAfter, records: after } = toRecords(document);
+  return withDesign(diffCommand(name, before, after), headBefore, headAfter);
+}
+
+/** The command with what a plan changed of a PCB design's own data, which is in the header: its nets, parts and boards are records. */
+function withDesign(command: Command, before: RecordObject, after: RecordObject): Command {
+  const header = (document: RecordObject): RecordObject => ({ $t: 'CadHeader', pcb: (document['header'] as RecordObject | undefined)?.['pcb'] ?? null });
+  const [was, is] = [header(before), header(after)];
+  const change = headerChange(was, is);
+  const back = headerChange(is, was);
+  return change === null || back === null ? command : { ...command, operations: [...command.operations, change], inverses: [back, ...command.inverses] };
 }
 
 /**

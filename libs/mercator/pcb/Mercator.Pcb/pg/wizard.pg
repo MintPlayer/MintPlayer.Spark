@@ -248,7 +248,7 @@ fn smdPad(number: string, x: f64, y: f64, sx: f64, sy: f64): PackPad {
 fn holePad(number: string, shape: PackPadShape, x: f64, y: f64, sx: f64, sy: f64, drill: f64): PackPad {
   let p = PackPad()
   p.number = number
-  p.kind = PackPadKind.PlatedHole
+  p.kind = PackPadKind.ThroughHole
   p.x = r2(x)
   p.y = r2(y)
   p.shape = shape

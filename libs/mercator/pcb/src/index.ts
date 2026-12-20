@@ -21,6 +21,7 @@ export * from './footprint-filters';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';
 export * from './fab';
+export { drawnPads, fabTurn, type DrawnPad } from './fab-turns';
 export { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
 export * from './board-document';
 export * from './board-reference';
@@ -38,7 +39,13 @@ export * from './teardrops';
 export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 export * from './generated/autoroute';
+export * from './autoroute-run';
 export * from './auto-place';
+// Several boards from one schematic (docs/mercator_multi_board_PRD.md D44): what stays together, and where a board connection symbol goes.
+export * from './board-blocks';
+export * from './board-cut';
+// The connectors between boards (D9, D12): what Mercator makes itself, and which pin meets which.
+export * from './connectors';
 // The board in 3D (§5.10 T3): what the 3D view draws of a fab board.
 export * from './board-3d';
 // The KiCad 8 project export (#851 P8 I1): the plain model it takes, and its writer.

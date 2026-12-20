@@ -1,5 +1,11 @@
 <bs-card data-bs-theme="dark">
   <bs-card-body>
+    @if (second()) {
+      <p>{{ 'app.pcbOutlineHintSecond' | t }}</p>
+      <div class="buttons">
+        <button type="button" [color]="colors.primary" [title]="'app.pcbOutlineHintSplitTitle' | t" (click)="split.emit()" data-pcb-outline-hint-split>{{ 'app.pcbOutlineHintSplit' | t }}</button>
+      </div>
+    } @else {
     @if (looseEnds() > 0) {
       <p>{{ ('app.pcbOutlineHintOpen' | t).replace('{n}', '' + looseEnds()) }}</p>
     } @else {
@@ -19,5 +25,6 @@
         <button type="button" [color]="colors.secondary" (click)="fromDrawing.emit()" data-pcb-outline-hint-drawing>{{ 'app.pcbOutlineHintDrawing' | t }}</button>
       }
     </div>
+    }
   </bs-card-body>
 </bs-card>

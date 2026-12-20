@@ -1,5 +1,5 @@
-import { signal } from '@angular/core';
-import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import { computed, signal } from '@angular/core';
+import type { BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { Modification } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardFormat, PcbBomPart, PcbFabFacts } from '../annotate/annotation.protocol';
@@ -9,7 +9,12 @@ import { zipOf } from '../images/image-export-delivery';
 // group at a time, BOARDEXPORT writes the board as a drawing. The worker reads the board and writes the files; nothing goes to a server.
 
 /** The fabs FAB names its files for (F2), in the form's order. */
-export const FAB_HOUSES: readonly FabHouse[] = ['jlcpcb', 'pcbway', 'eurocircuits', 'aisler', 'generic'];
+
+/** A board whose files can be made, by the name the page gives it. */
+export interface OutputBoard {
+  readonly id: number;
+  readonly name: string;
+}
 
 /** What FAB's form submits. */
 export interface FabChoice {
@@ -21,8 +26,10 @@ export interface FabChoice {
   readonly ipcD356: boolean;
   readonly gerberX3: boolean;
   readonly ipc2581: boolean;
-  /** Degrees per footprint; a footprint with 0 has none. */
+  /** Degrees per footprint that somebody gave, 0 too; the fab's own turn counts for the others. */
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the pick-and-place file turns a part on the bottom; '' until somebody said it, which is as seen from above. */
+  readonly bottomParts: '' | BottomParts;
 }
 
 /** What DRC found before the files were made: said, not stopping them (F4). */
@@ -66,6 +73,9 @@ export interface OutputsHost {
   say(key: string, ...values: (string | number)[]): void;
   /** The drawing's name, the files' stem. */
   drawingName(): string;
+  /** The boards of the implementation in view (multi-board PRD D32), and which of them the page is about. */
+  boards(): readonly OutputBoard[];
+  board(): number | undefined;
   /** A file the browser downloads. */
   download(file: Blob, name: string): void;
 }
@@ -115,10 +125,36 @@ export function bomColumns(groups: readonly BomGroup[]): string[] {
 /** A drawing's name as a file's stem: no characters a file system refuses. */
 export const fileStem = (name: string): string => name.replace(/\.(dwg|dxf)$/i, '').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'board';
 
+/** The facts of several boards as one form shows them: the first one's fab, every footprint, and no outline when one board has none. */
+function joinedFacts(all: readonly PcbFabFacts[]): PcbFabFacts | null {
+  if (all.length < 2) return all[0] ?? null;
+  const footprints = [...new Set(all.flatMap((facts) => facts.footprints))].sort(naturally);
+  const total = (of: (facts: PcbFabFacts) => number): number => all.reduce((sum, facts) => sum + of(facts), 0);
+  return {
+    ...all[0],
+    footprints,
+    turns: Object.assign({}, ...all.map(({ turns }) => turns)),
+    parts: total(({ parts }) => parts),
+    below: total(({ below }) => below),
+    unplated: total(({ unplated }) => unplated),
+    outlined: all.every((facts) => facts.outlined),
+  };
+}
+
 export class PcbOutputs {
   /** FAB's form: open, its facts (null while read), what DRC found, and a run. */
   readonly fabOpen = signal(false);
-  readonly fabFacts = signal<PcbFabFacts | null>(null);
+  /** The boards the form can make files for; a choice between them only when there are several. */
+  readonly fabBoards = signal<readonly OutputBoard[]>([]);
+  /** The board its files are made for; null for every board, each in a folder of its own (D32). */
+  readonly fabBoard = signal<number | null>(null);
+  private readonly boardFacts = signal<ReadonlyMap<number, PcbFabFacts> | null>(null);
+  readonly fabFacts = computed<PcbFabFacts | null>(() => {
+    const facts = this.boardFacts();
+    return facts === null ? null : joinedFacts(this.chosen().flatMap(({ id }) => facts.get(id) ?? []));
+  });
+  /** The boards among them that have no outline, by name: a fab can't make those. */
+  readonly fabBare = computed<readonly string[]>(() => this.chosen().flatMap(({ id, name }) => (this.boardFacts()?.get(id)?.outlined === false ? [name] : [])));
   readonly fabChecks = signal<FabChecks | null>(null);
   readonly busy = signal(false);
   /** The BOM editor: open, and the parts (null while read). */
@@ -129,54 +165,94 @@ export class PcbOutputs {
 
   constructor(private readonly host: OutputsHost) {}
 
+  /** The boards the files are made for. */
+  private chosen(): readonly OutputBoard[] {
+    const board = this.fabBoard();
+    return board === null ? this.fabBoards() : this.fabBoards().filter(({ id }) => id === board);
+  }
+
+  /** Whether the boards' names are needed to tell their files apart. */
+  private several(): boolean {
+    return this.host.boards().length > 1;
+  }
+
   async openFab(): Promise<void> {
-    this.fabFacts.set(null);
     this.fabChecks.set(null);
     this.fabOpen.set(true);
-    const { facts } = await this.host.annotation.ask({ kind: 'pcbFabFacts' });
-    this.fabFacts.set(facts);
+    await this.readFacts(this.host.boards());
+  }
+
+  /** The facts of these boards, the one in view chosen. */
+  private async readFacts(boards: readonly OutputBoard[]): Promise<void> {
+    this.boardFacts.set(null);
+    this.fabBoards.set(boards);
+    this.fabBoard.set(this.host.board() ?? boards[0]?.id ?? null);
+    const read = new Map<number, PcbFabFacts>();
+    for (const { id } of boards) {
+      const { facts } = await this.host.annotation.ask({ kind: 'pcbFabFacts' }, id);
+      if (facts !== null) read.set(id, facts);
+    }
+    this.boardFacts.set(read);
   }
 
   /**
    * The fab's files as one zip (F4). DRC runs first and what it found is said, without stopping the files: a fab checks again, and a
-   * board with a known, accepted error is still made. The fab and the turns stay in the design, when this tab may change it.
+   * board with a known, accepted error is still made. The fab and the turns stay in the design, when this tab may change it. Every board at
+   * once has a folder each, with the parts list of them all beside those (multi-board PRD D32).
    */
   async makeFab(choice: FabChoice, now: Date = new Date()): Promise<readonly FabFile[] | null> {
     if (this.busy()) return null;
     this.busy.set(true);
     try {
+      const boards = this.chosen();
+      const ids = new Set(boards.map(({ id }) => id));
       const { markers } = await this.host.annotation.ask({ kind: 'pcbErc' });
-      const open = markers.filter((marker) => marker.excluded === null);
+      // What is wrong on a board that isn't made doesn't count.
+      const open = markers.filter((marker) => marker.excluded === null && (marker.board === null || ids.has(marker.board)));
       const checks = { errors: open.filter((marker) => marker.severity === 'error').length, warnings: open.filter((marker) => marker.severity === 'warning').length };
       this.fabChecks.set(checks);
       if (checks.errors + checks.warnings > 0) this.host.say('pcbFabChecks', checks.errors, checks.warnings);
       const stem = fileStem(this.host.drawingName());
-      const { files } = await this.host.annotation.ask({
-        kind: 'pcbFab',
-        request: {
-          fab: choice.fab,
-          name: stem,
-          date: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-          version: '1',
-          job: choice.job,
-          bom: choice.bom,
-          cpl: choice.cpl,
-          ipcD356: choice.ipcD356,
-          gerberX3: choice.gerberX3,
-          ipc2581: choice.ipc2581,
-          rotationOffsets: choice.rotationOffsets,
-        },
-      });
+      const stemOf = (board: OutputBoard): string => (this.several() ? `${stem}-${fileStem(board.name)}` : stem);
+      const files: FabFile[] = [];
+      for (const board of boards) {
+        const made = await this.host.annotation.ask(
+          {
+            kind: 'pcbFab',
+            request: {
+              fab: choice.fab,
+              name: stemOf(board),
+              date: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+              version: '1',
+              job: choice.job,
+              bom: choice.bom,
+              cpl: choice.cpl,
+              ipcD356: choice.ipcD356,
+              gerberX3: choice.gerberX3,
+              ipc2581: choice.ipc2581,
+              rotationOffsets: choice.rotationOffsets,
+              bottomParts: choice.bottomParts,
+            },
+          },
+          board.id,
+        );
+        files.push(...made.files.map((file) => (boards.length > 1 ? { ...file, name: `${fileStem(board.name)}/${file.name}` } : file)));
+      }
       if (files.length === 0) {
         this.host.say('pcbFabEmpty');
         return files;
       }
+      if (boards.length > 1 && choice.bom) {
+        const { file } = await this.host.annotation.ask({ kind: 'pcbTotalBom', name: stem, fab: choice.fab }, boards[0].id);
+        if (file !== null) files.push(file);
+      }
+      const name = `${boards.length === 1 ? stemOf(boards[0]) : stem}-${choice.fab}.zip`;
       const zip = await zipOf(files.map((file) => ({ name: file.name, blob: new Blob([file.text], { type: 'text/plain' }) })));
-      this.host.download(zip, `${stem}-${choice.fab}.zip`);
-      this.host.say('pcbFabMade', files.length, `${stem}-${choice.fab}.zip`);
+      this.host.download(zip, name);
+      this.host.say('pcbFabMade', files.length, name);
       if (this.host.editing()) {
         const rotationOffsets = Object.entries(choice.rotationOffsets).map(([footprint, degrees]) => ({ footprint, degrees }));
-        this.host.modify('pcbFab', [], { kind: 'pcb', op: { op: 'fab', fab: choice.fab, rotationOffsets } });
+        this.host.modify('pcbFab', [], { kind: 'pcb', board: boards[0].id, op: { op: 'fab', fab: choice.fab, boards: [...ids], rotationOffsets, bottomParts: choice.bottomParts } });
       }
       this.fabOpen.set(false);
       return files;
@@ -210,19 +286,25 @@ export class PcbOutputs {
 
   /**
    * KICADEXPORT (§5.11 I6): the design as a KiCad project, one zip with the project's folder in it, named after the drawing. Its parts
-   * go with it (a symbol library and a footprint folder), so KiCad opens it without our library.
+   * go with it (a symbol library and a footprint folder), so KiCad opens it without our library. A KiCad project has one board: a design with
+   * several becomes a project for each, every one with the whole schematic (multi-board PRD D32).
    */
   async exportKicad(): Promise<readonly FabFile[] | null> {
     if (this.busy()) return null;
     this.busy.set(true);
     try {
       const stem = fileStem(this.host.drawingName());
-      const { files } = await this.host.annotation.ask({ kind: 'pcbKicad', name: stem });
+      const files: FabFile[] = [];
+      for (const board of this.host.boards()) {
+        const name = this.several() ? `${stem}-${fileStem(board.name)}` : stem;
+        const made = await this.host.annotation.ask({ kind: 'pcbKicad', name }, board.id);
+        files.push(...made.files.map((file) => ({ ...file, name: `${name}/${file.name}` })));
+      }
       if (files.length === 0) {
         this.host.say('pcbFabEmpty');
         return files;
       }
-      const zip = await zipOf(files.map((file) => ({ name: `${stem}/${file.name}`, blob: new Blob([file.text], { type: 'text/plain' }) })));
+      const zip = await zipOf(files.map((file) => ({ name: file.name, blob: new Blob([file.text], { type: 'text/plain' }) })));
       this.host.download(zip, `${stem}-kicad.zip`);
       this.host.say('pcbKicadMade', files.length, `${stem}-kicad.zip`);
       return files;
@@ -232,10 +314,9 @@ export class PcbOutputs {
   }
 
   async openExport(): Promise<void> {
-    this.fabFacts.set(null);
     this.exportOpen.set(true);
-    const { facts } = await this.host.annotation.ask({ kind: 'pcbFabFacts' });
-    this.fabFacts.set(facts);
+    const board = this.host.board();
+    await this.readFacts(this.host.boards().filter(({ id }) => id === board));
   }
 
   /** The board as a drawing (F6), downloaded. */
@@ -249,7 +330,8 @@ export class PcbOutputs {
         return false;
       }
       const type = choice.format === 'pdf' ? 'application/pdf' : choice.format === 'dwg' ? 'application/acad' : 'application/dxf';
-      const name = `${fileStem(this.host.drawingName())}-board.${choice.format}`;
+      const board = this.host.boards().find(({ id }) => id === this.host.board());
+      const name = `${fileStem(this.host.drawingName())}-${board !== undefined && this.several() ? fileStem(board.name) : 'board'}.${choice.format}`;
       this.host.download(new Blob(parts as BlobPart[], { type }), name);
       this.host.say('pcbBoardExported', name);
       this.exportOpen.set(false);

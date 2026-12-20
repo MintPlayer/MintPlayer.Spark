@@ -1,9 +1,10 @@
-import { Insert, PcbLayerRole, type BlockRecord, type CadDocument, type PcbBody3D, type PcbDesign } from '@mintplayer/mercator-cad';
+import { Insert, PcbLayerRole, type BlockRecord, type CadDocument, type PcbBoard, type PcbBody3D, type PcbDesign } from '@mintplayer/mercator-cad';
 import { board3d, type Board3D, type FabBoard, type Part3D } from '@mintplayer/mercator-pcb';
 import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
 import type { PcbModelFile } from '../annotate/annotation.protocol';
 import { textOptions } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
+import { boardOwner } from './pcb-board';
 import { ownerEntities } from './pcb-board-items';
 
 // The board in 3D (docs/mercator_pcb_PRD.md §5.10 T7): the fab board as the fab files take it (pcb-fab.ts), and each placed footprint as
@@ -13,8 +14,6 @@ import { ownerEntities } from './pcb-board-items';
 /** A body's height when the footprint sets none: a surface-mount part's, and a through-hole part's (mm). */
 export const SMD_HEIGHT = 1;
 export const THT_HEIGHT = 5;
-
-const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /** An insert's map from its block's coordinates onto the board: x' = a·x + c·y + e, y' = b·x + d·y + f; a part on the bottom is mirrored. */
 export function insertPlacement(insert: Insert): [number, number, number, number, number, number] {
@@ -47,10 +46,10 @@ export function fabOutline(block: BlockRecord, context: DrawContext): number[] {
 /** The key the page keeps a model file under: the footprint drawing's key and the file's id. */
 export const modelKey = (body: Pick<PcbBody3D, 'drawing' | 'file'>): string => `${body.drawing}/${body.file}`;
 
-/** The board in 3D and the model files it names, from the fab board `fab` of the design. */
-export async function board3dFacts(host: StylesHost, document: CadDocument, design: PcbDesign, fab: FabBoard): Promise<{ board: Board3D; models: PcbModelFile[]; maskColor: string; silkColor: string }> {
-  const board = document.modelSpace();
-  const entities = board === null ? [] : [...(await ownerEntities(host, hex(board.handle))).values()].map(({ entity }) => entity);
+/** A board in 3D and the model files it names, from its fab board `fab`. */
+export async function board3dFacts(host: StylesHost, document: CadDocument, design: PcbDesign, of: PcbBoard, fab: FabBoard): Promise<{ board: Board3D; models: PcbModelFile[]; maskColor: string; silkColor: string }> {
+  const owner = boardOwner(document, of);
+  const entities = owner === null ? [] : [...(await ownerEntities(host, owner)).values()].map(({ entity }) => entity);
   const components = new Map(design.components.map((component) => [component.id, component]));
   const context = new DrawContext(document, textOptions());
   const drilled = new Set(fab.pads.filter((pad) => pad.drill > 0).map((pad) => pad.designator));
@@ -80,7 +79,7 @@ export async function board3dFacts(host: StylesHost, document: CadDocument, desi
       model,
     });
   }
-  const rules = design.rules;
+  const { rules } = of;
   return {
     board: board3d(fab, { thickness: rules.boardThickness, maskColor: rules.maskColor, silkColor: rules.silkColor, parts }),
     models: [...models.values()],

@@ -336,6 +336,19 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
     {
         var page = (await OpenDrawingAsync("tool-phone", "phone")).Page;
 
+        // What the top bar has no room for opens right under it and in full: the dock, which clips its bars, cuts nothing off (D64).
+        var nav = (await page.Locator("[data-bar='toolbar'] bs-priority-nav").BoundingBoxAsync())!;
+        var rest = page.Locator("[data-bar='toolbar'] .priority-nav-overflow");
+        await page.Locator("[data-bar='toolbar'] .priority-nav-more-toggle").TapAsync();
+        await Pw.Expect(rest).ToBeVisibleAsync();
+        var panel = (await rest.BoundingBoxAsync())!;
+        panel.Y.Should().BeGreaterThanOrEqualTo(nav.Y + nav.Height);
+        panel.X.Should().BeGreaterThanOrEqualTo(0);
+        (panel.X + panel.Width).Should().BeLessThanOrEqualTo(390);
+        (panel.Y + panel.Height).Should().BeLessThanOrEqualTo(844);
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(rest).ToBeHiddenAsync();
+
         // A window is one row there, and what doesn't fit stands under More (D22).
         await Pw.Expect(Tool(page, "pan")).ToBeVisibleAsync();
         await Window(page, "draw").Locator("[data-bb-action='more']").TapAsync();

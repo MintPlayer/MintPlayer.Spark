@@ -292,34 +292,50 @@ public sealed class UserSettingsTests : MercatorTest
         stored.ShortcutChanges.Single().Value.Should().Be("PL");
     }
 
-    private static PcbPresetRequest Preset(string name, double clearance = 0.1, string? date = "2026-12-17")
-        => new(name, clearance, 0.1, 0.3, 0.13, 0.5, 0.3, 0.15, 0.15, date);
+    private static PcbMakerSizesRequest Sizes(string? maker, double width = 0.6, double via = 3, double drill = 0.9) => new(maker, 0.4, width, via, drill);
+
+    private const string OneMaker = "pcbmakers/00000000-0000-4000-8000-00000000d216";
+    private const string Another = "pcbmakers/00000000-0000-4000-8000-00000000d211";
 
     [Fact]
-    public async Task PCB_presets_are_stored_alone_and_a_bad_one_is_refused()
+    public async Task The_maker_of_a_users_boards_is_absent_until_asked_and_empty_when_unknown()
     {
         var sp = Container();
-        await Put(sp, new UserSettingsRequest(false, "autocad"));
+        Body(await Get(sp)).GetProperty("pcbMaker").ValueKind.Should().Be(JsonValueKind.Null);
 
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset(" My fab "), Preset("Fine", 0.075, null)]))).Should().Be(200);
-        var presets = Body(await Get(sp)).GetProperty("pcbPresets");
-        presets.GetArrayLength().Should().Be(2);
-        presets[0].GetProperty("name").GetString().Should().Be("My fab");
-        presets[0].GetProperty("checked").GetString().Should().Be("2026-12-17");
-        presets[1].GetProperty("minClearance").GetDouble().Should().Be(0.075);
-        presets[1].GetProperty("checked").ValueKind.Should().Be(JsonValueKind.Null);
-        (await StoredAsync())!.ShortcutPreset.Should().Be("autocad");
+        Status(await Put(sp, new UserSettingsRequest(null, PcbMaker: ""))).Should().Be(200);
+        Body(await Get(sp)).GetProperty("pcbMaker").GetString().Should().Be("");
 
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("A"), Preset("a")]))).Should().Be(400);
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("")]))).Should().Be(400);
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("Big", 11)]))).Should().Be(400);
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("Bad", double.NaN)]))).Should().Be(400);
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("Date", 0.1, "17/12/2026")]))).Should().Be(400);
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [.. Enumerable.Range(0, 21).Select(i => Preset($"P{i}"))]))).Should().Be(400);
-        (await StoredAsync())!.PcbPresets.Select(p => p.Name).Should().Equal("My fab", "Fine");
+        Status(await Put(sp, new UserSettingsRequest(null, PcbMaker: OneMaker))).Should().Be(200);
+        Status(await Put(sp, new UserSettingsRequest(false))).Should().Be(200);
+        Body(await Get(sp)).GetProperty("pcbMaker").GetString().Should().Be(OneMaker);
 
-        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: []))).Should().Be(200);
-        (await StoredAsync())!.PcbPresets.Should().BeEmpty();
+        Status(await Put(sp, new UserSettingsRequest(null, PcbMaker: "drawings/1"))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbMaker: "pcbmakers/" + new string('a', 200)))).Should().Be(400);
+        (await StoredAsync())!.PcbMaker.Should().Be(OneMaker);
+    }
+
+    [Fact]
+    public async Task The_sizes_used_last_are_kept_per_maker_and_bad_ones_are_refused()
+    {
+        var sp = Container();
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker)]))).Should().Be(200);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(Another, 0.25, 0.6, 0.3)]))).Should().Be(200);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker, 0.8)]))).Should().Be(200);
+
+        var sizes = Body(await Get(sp)).GetProperty("pcbSizes");
+        sizes.GetArrayLength().Should().Be(2);
+        sizes[0].GetProperty("maker").GetString().Should().Be(OneMaker);
+        sizes[0].GetProperty("trackWidth").GetDouble().Should().Be(0.8);
+        sizes[1].GetProperty("viaDiameter").GetDouble().Should().Be(0.6);
+
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(null)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker), Sizes(OneMaker)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker, 0)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker, 21)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker, double.NaN)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbSizes: [Sizes(OneMaker, via: 0.9, drill: 0.9)]))).Should().Be(400);
+        (await StoredAsync())!.PcbSizes.Select(s => s.Maker).Should().Equal(OneMaker, Another);
     }
 
     [Fact]

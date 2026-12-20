@@ -15,7 +15,7 @@ import "std.collections"
 
 // What a pad is (D18), as PcbPadKind.
 enum PackPadKind {
-  PlatedHole = 0,
+  ThroughHole = 0,
   Hole = 1,
   Smd = 2,
   EdgeConnector = 3,
@@ -148,6 +148,7 @@ class PackPad {
   // A Custom shape's outline, as x, y pairs about the pad's location.
   var outline: List<f64> = List<f64>()
   var drill: f64 = 0.0
+  var plated: bool = false
   var slotLength: f64 = 0.0
   var bottom: bool = false
   var maskExpansion: f64 = 0.0

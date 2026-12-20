@@ -6,15 +6,20 @@ import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
 import { XY, XYZ } from './generated/math/points';
 import { XRecord } from './generated/objects/xrecord';
 import {
+  PcbBoard,
   PcbBody3D,
   PcbComponent,
+  PcbConnection,
+  PcbContact,
   PcbDesign,
   PcbDiffPair,
   PcbExclusion,
   PcbFootprintChoice,
   PcbGate,
+  PcbImplementation,
   PcbKeepOut,
   PcbLayer,
+  PcbLayerRole,
   PcbLengthGroup,
   PcbNet,
   PcbNetClass,
@@ -23,12 +28,18 @@ import {
   PcbLinkedShape,
   PcbOutlineLink,
   PcbPart,
+  PcbPartBoard,
+  PcbPlug,
+  PcbPartFootprint,
   PcbPartInfo,
   PcbPinPads,
   PcbPinSwap,
   PcbRotationOffset,
   PcbRules,
   PcbShape,
+  PcbSheetBoard,
+  PcbStack,
+  PcbStackBoard,
   PcbStackLayer,
   PcbStackup,
   PcbSwapGroup,
@@ -47,8 +58,11 @@ import {
   PcbPin,
   PcbSheetPort,
   PcbSheetSymbol,
+  PcbBoardSignal,
+  PcbBoardSymbol,
   PcbVia,
 } from './generated/pcb/pcbentities';
+import { designWithBoards } from './pcb-records';
 import { markTextEntity, schematicMark, type SchematicMark } from './pcb-schematic-marks';
 import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn, textRecord } from './xrecord-json';
 
@@ -88,18 +102,21 @@ const children = new Map<Ctor, Record<string, Ctor>>([
     {
       nets: PcbNet,
       netClasses: PcbNetClass,
-      rules: PcbRules,
       components: PcbComponent,
+      implementations: PcbImplementation,
+      boards: PcbBoard,
       part: PcbPartInfo,
       exclusions: PcbExclusion,
       rotationOffsets: PcbRotationOffset,
-      links: PcbOutlineLink,
-      stackup: PcbStackup,
       diffPairs: PcbDiffPair,
       lengthGroups: PcbLengthGroup,
       variants: PcbVariant,
     },
   ],
+  [PcbBoard, { rules: PcbRules, stackup: PcbStackup, links: PcbOutlineLink, exclusions: PcbExclusion }],
+  [PcbImplementation, { parts: PcbPartBoard, sheets: PcbSheetBoard, footprints: PcbPartFootprint, connections: PcbConnection, stacks: PcbStack }],
+  [PcbConnection, { contacts: PcbContact, plugs: PcbPlug }],
+  [PcbStack, { boards: PcbStackBoard }],
   [PcbOutlineLink, { shapes: PcbLinkedShape }],
   [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter, swapGroups: PcbSwapGroup }],
   [PcbFootprintChoice, { pinPads: PcbPinPads, body: PcbBody3D }],
@@ -109,6 +126,7 @@ const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbVariant, { parts: PcbVariantPart }],
   [PcbVariantPart, { parameters: PcbParameter }],
   [PcbSheetSymbol, { ports: PcbSheetPort }],
+  [PcbBoardSymbol, { signals: PcbBoardSignal }],
 ]);
 
 function encode(value: unknown): Json {
@@ -170,6 +188,7 @@ const KINDS: { name: string; make: () => Entity; test: (entity: Entity) => boole
   { name: 'noConnect', make: () => new PcbNoConnect(), test: (entity) => entity instanceof PcbNoConnect },
   { name: 'label', make: () => new PcbLabel(), test: (entity) => entity instanceof PcbLabel },
   { name: 'sheetSymbol', make: () => new PcbSheetSymbol(), test: (entity) => entity instanceof PcbSheetSymbol },
+  { name: 'boardSymbol', make: () => new PcbBoardSymbol(), test: (entity) => entity instanceof PcbBoardSymbol },
 ];
 
 const takeBase = (to: Entity, from: Entity): void => {
@@ -379,20 +398,25 @@ export function restorePcb(document: CadDocument): void {
  * (docs/mercator_PRD.md D33) calls it once the head is built, and `raiseEntityPcb` for each entity as it comes (`StreamedRestore`).
  */
 export function restoreHeadPcb(document: CadDocument): void {
+  // The layers first: a file of before the design had boards gets one, with the copper layers they say (multi-board PRD D2).
+  for (const layer of document.layers.entries()) {
+    const pcb = memberOf(layer, PCB_RECORD, PcbLayer);
+    if (pcb !== null) layer.pcb = pcb;
+  }
   const root = document.rootDictionary;
   const designRecord = root === null ? null : root.get(PCB_DESIGN_RECORD);
   if (root !== null && designRecord instanceof XRecord) {
     const json = jsonOf(designRecord) as { v?: unknown; s?: Json } | undefined;
     if (json?.v === VERSION && json.s !== undefined) {
+      if (json.s !== null && typeof json.s === 'object' && !Array.isArray(json.s)) {
+        const copper = document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper).length;
+        designWithBoards(json.s, copper, () => ({}));
+      }
       const design = new PcbDesign();
       fill(design, json.s);
       document.header.pcb = design;
       root.remove(PCB_DESIGN_RECORD);
     }
-  }
-  for (const layer of document.layers.entries()) {
-    const pcb = memberOf(layer, PCB_RECORD, PcbLayer);
-    if (pcb !== null) layer.pcb = pcb;
   }
 }
 

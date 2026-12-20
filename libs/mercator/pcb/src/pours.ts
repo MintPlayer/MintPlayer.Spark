@@ -23,6 +23,7 @@ import {
 // The order is KiCad's, for one zone (m = minWidth, c = clearance, h = m / 2):
 //   1. the outline, cut to the board outline deflated by the edge clearance, deflated by h;
 //   2. obstacles inflated by clearance + h (other nets' tracks, pads, vias, higher-priority zones' fills; a same-net pad with no connection),
+//      and by the arc tolerance: the round corners are chords that lie up to that far inside the true arc (docs/mercator_pcb_quality_PRD.md SP1),
 //      thermal rings inflated by gap + h, all subtracted;
 //   3. the thermal spokes (narrowed by m, clipped to the outline and the other nets' clearances) united back;
 //   4. one Round inflate by h: what is narrower than m is gone, and the clearance holds again;
@@ -72,6 +73,14 @@ export interface PourObstacles {
   tracks: PourTrack[];
   /** Copper of any shape on the layer (§5.9 A8: a teardrop), each with its net. */
   polygons?: PourCopperPolygon[];
+  /** The holes with no copper round them on the layer (docs/mercator_pcb_quality_PRD.md Q-D14): every pour keeps `gap` from their edge. */
+  holes?: PourHole[];
+}
+export interface PourHole {
+  x: number;
+  y: number;
+  diameter: number;
+  gap: number;
 }
 export interface PourCopperPolygon {
   net: number;
@@ -94,6 +103,8 @@ export interface PourZoneInput {
 export interface PourBoard {
   /** Null: no board outline. */
   outline: PourPoint[] | null;
+  /** The openings inside the outline: no pour is in one, nor nearer to its edge than `edgeClearance`. */
+  cutOuts?: PourPoint[][];
   /** How far a pour keeps from the board's edge. */
   edgeClearance: number;
 }
@@ -351,7 +362,8 @@ function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, hig
 
   // 2. Obstacles inflated by clearance + h; one offset call per distinct width / distance. Every obstacle path is made positive: the
   // difference is NonZero, and a clockwise path overlapping a counter-clockwise one would cancel to winding 0 and re-open the overlap
-  // (an open-path offset can come out either way round).
+  // (an open-path offset can come out either way round). `keep` holds the clearance at the middle of a round corner's chords too.
+  const keep = (mm: number): number => u(mm) + arc;
   const blocked: Paths64 = [];
   const byWidth = new Map<number, Paths64>();
   const otherPads: Paths64 = [];
@@ -361,25 +373,28 @@ function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, hig
     if (!list) byWidth.set(t.width, (list = []));
     list.push(makePath([u(t.a[0]), u(t.a[1]), u(t.b[0]), u(t.b[1])]));
   }
-  for (const [w, segs] of byWidth) blocked.push(...inflatePaths(segs, u(w / 2 + c + h), JoinType.Round, EndType.Round, 2, arc).map(orient));
+  for (const [w, segs] of byWidth) blocked.push(...inflatePaths(segs, keep(w / 2 + c + h), JoinType.Round, EndType.Round, 2, arc).map(orient));
   const thermalPads: PourPad[] = [];
   for (const p of obs.pads) {
     if (!sameNet(p.net) || zone.connection === 'none') otherPads.push(padPath(p));
     else if (zone.connection === 'thermal') thermalPads.push(p);
   }
-  if (otherPads.length) blocked.push(...inflatePaths(otherPads, u(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
+  if (otherPads.length) blocked.push(...inflatePaths(otherPads, keep(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   for (const v of obs.vias) if (!sameNet(v.net)) blocked.push(circle(v.x, v.y, v.diameter / 2 + c + h));
   // Copper of any shape (a teardrop): another net's keeps the clearance; the zone's own net's joins the fill as its pads do.
   const otherPolygons = (obs.polygons ?? []).filter((p) => !sameNet(p.net) && p.outline.length >= 3).map((p) => orient(polygonOf(p.outline)));
-  if (otherPolygons.length) blocked.push(...inflatePaths(otherPolygons, u(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
+  if (otherPolygons.length) blocked.push(...inflatePaths(otherPolygons, keep(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   // Higher-priority zones: another net's fill keeps the clearance, the same net's abuts (the re-inflate by h would overlap it otherwise).
   for (const hz of higher) {
     if (!hz.fill.length) continue;
-    blocked.push(...inflatePaths(flatten(hz.fill), u(sameNet(hz.zone.net) ? h : c + h), JoinType.Round, EndType.Polygon, 2, arc));
+    blocked.push(...inflatePaths(flatten(hz.fill), sameNet(hz.zone.net) ? u(h) : keep(c + h), JoinType.Round, EndType.Polygon, 2, arc));
   }
   // Keep-outs: no clearance, so inflated by h alone (the last step's inflate by h brings the fill back to the keep-out's edge). They bar
   // the spokes too.
   for (const k of keepOuts) if (k.noPours && k.layers.includes(zone.layer) && k.outline.length >= 3) blocked.push(...inflatePaths([polygonOf(k.outline)], u(h), JoinType.Miter, EndType.Polygon, 2));
+  // Holes without copper and the board's cut-outs: their own distance, whatever the zone's net.
+  for (const hole of obs.holes ?? []) blocked.push(circle(hole.x, hole.y, hole.diameter / 2 + hole.gap + h));
+  for (const cutOut of board.cutOuts ?? []) if (cutOut.length >= 3) blocked.push(...inflatePaths([polygonOf(cutOut)], keep(board.edgeClearance + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   const blockedOther = blocked.slice();
 
   // Thermal rings, and the spokes that come back through them.

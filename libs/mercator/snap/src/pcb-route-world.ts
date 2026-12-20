@@ -1,5 +1,7 @@
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { Router, type Connectivity } from '@mintplayer/mercator-pcb';
+import { inFlatRing, putBarriers, putHole } from './pcb-barriers';
+import { trackPieces, type TrackPiece } from './pcb-pieces';
 import type { RouteBoard } from './pcb-route';
 
 // The board as the router takes it, and the net a route is on (docs/mercator_command_ui_PRD.md D42, D48). Every pin is a net of its own until
@@ -17,9 +19,9 @@ export function copperSpan(from: number, to: number): number {
   return mask;
 }
 
-function putTrack(router: Router, track: BoardTrack, net: number, points: readonly number[] = track.points): void {
-  if (track.fixed === true) router.addFixedTrack(track.id, 1 << track.layer, net, track.width, [...points]);
-  else router.addTrack(track.id, 1 << track.layer, net, track.width, [...points]);
+function putPiece(router: Router, { id, track, points: own }: TrackPiece, net: number, points: readonly number[] = own): void {
+  if (track.fixed === true) router.addFixedTrack(id, 1 << track.layer, net, track.width, [...points]);
+  else router.addTrack(id, 1 << track.layer, net, track.width, [...points]);
 }
 
 const putArea = (router: Router, area: BoardArea, net: number): void => router.addPolygon(area.id, 1 << area.layer, net, [...area.points]);
@@ -32,13 +34,22 @@ export function putPad(router: Router, pad: BoardPad, net: number): void {
   else router.addPolygon(pad.id, pad.layers, net, [...pad.polygon]);
 }
 
-/** The world for a net's route: every track, via and pad of the board, at the net's clearance. */
-export function routerOf(board: RouteBoard, clearance: number): Router {
+/**
+ * The world for a net's route: every track, via and pad of the board, at the net's clearance, and where no copper may be. A track is in pieces
+ * (pcb-pieces.ts), or `whole` for what measures it.
+ */
+export function routerOf(board: RouteBoard, clearance: number, whole = false): Router {
   const router = new Router(1.0, clearance);
-  for (const track of board.tracks) putTrack(router, track, track.net);
+  for (const track of board.tracks) {
+    for (const piece of whole ? [{ id: track.id, track, points: track.points }] : trackPieces(board).get(track.id)!) putPiece(router, piece, track.net);
+  }
   for (const area of board.areas ?? []) putArea(router, area, area.net);
   for (const via of board.vias) putVia(router, via, via.net);
-  for (const pad of board.pads) putPad(router, pad, pad.net);
+  for (const pad of board.pads) {
+    putPad(router, pad, pad.net);
+    putHole(router, board, pad);
+  }
+  putBarriers(router, board);
   return router;
 }
 
@@ -63,6 +74,9 @@ export function connectTrack(connectivity: Connectivity, track: Pick<BoardTrack,
   return ids;
 }
 
+/** The track that an item of {@link connectTrack} is a run of. */
+export const trackOfRun = (id: number): number => (id >= RUN_IDS ? Math.floor((id - RUN_IDS) / 1000) : id);
+
 export function connectVia(connectivity: Connectivity, via: Pick<BoardVia, 'id' | 'net' | 'x' | 'y' | 'diameter' | 'from' | 'to'>): number[] {
   connectivity.addCapsule(via.id, 0, copperSpan(via.from, via.to), via.x, via.y, via.x, via.y, via.diameter, via.net);
   return [via.id];
@@ -71,12 +85,7 @@ export function connectVia(connectivity: Connectivity, via: Pick<BoardVia, 'id' 
 /** Whether (x, y) is on a pad: inside its polygon, or within its radius. */
 export function onPad(pad: Pick<BoardPad, 'x' | 'y' | 'w' | 'h' | 'round' | 'polygon'>, x: number, y: number): boolean {
   if (pad.round || pad.polygon.length < 6) return Math.hypot(x - pad.x, y - pad.y) <= Math.max(pad.w, pad.h) / 2;
-  let inside = false;
-  const p = pad.polygon;
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    if (p[i + 1] > y !== p[j + 1] > y && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) inside = !inside;
-  }
-  return inside;
+  return inFlatRing(pad.polygon, x, y);
 }
 
 /** The place on a track nearest a point, and how far it is. */
@@ -234,7 +243,10 @@ export class RouteNet {
   /** An item of the board again, on another net. A track stays where the route shoved it. */
   private put(id: number, net: number): void {
     const track = this.board.tracks.find((item) => item.id === id);
-    if (track !== undefined) return putTrack(this.router, track, net, this.router.trackPoints(id));
+    if (track !== undefined) {
+      for (const piece of trackPieces(this.board).get(id)!) putPiece(this.router, piece, net, this.router.trackPoints(piece.id));
+      return;
+    }
     const via = this.board.vias.find((item) => item.id === id);
     if (via !== undefined) return putVia(this.router, via, net);
     const area = this.board.areas?.find((item) => item.id === id);

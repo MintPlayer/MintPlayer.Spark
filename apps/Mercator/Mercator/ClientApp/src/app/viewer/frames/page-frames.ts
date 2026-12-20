@@ -238,8 +238,9 @@ export class PageFrames {
   // ---- What the overlay draws ----
 
   updateOverlay(sketch: SketchView): void {
-    if (!sketch.model || !this.visible() || !sketch.isShown()) {
-      if (sketch.model && this.overlay() !== null) this.overlay.set(null);
+    // Model space alone: a board in a layout of its own is drawn as model space is, and no view of a sheet shows it.
+    if (sketch.kind !== 'model' || !this.visible() || !sketch.isShown()) {
+      if (sketch.kind === 'model' && this.overlay() !== null) this.overlay.set(null);
       return;
     }
     const toCss = cssMapper(sketch.getView(), sketch.elements.canvas);
@@ -312,7 +313,7 @@ export class PageFrames {
   }
 
   private usable(sketch: SketchView): sketch is ShownSketch {
-    return sketch.model && this.visible() && sketch.isShown() && this.deps.isActive(sketch) && this.deps.idle();
+    return sketch.kind === 'model' && this.visible() && sketch.isShown() && this.deps.isActive(sketch) && this.deps.idle();
   }
 
   private pointOf(sketch: ShownSketch, e: { clientX: number; clientY: number }): { css: [number, number]; world: [number, number] } {

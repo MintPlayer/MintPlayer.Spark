@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AutoInput, AutoKeepout, AutoNetRule, Autorouter } from './generated/autoroute';
-import { circlePad, drcOf, generateBoard, pair, polygon, rectangle, rectPad, routingErrors, runAll } from './autoroute.testing';
-import { benchAutoroute } from './autoroute-bench';
+import { AutoInput, AutoKeepout, AutoNetRule, Autorouter, AutoTrack, type AutoResult } from './generated/autoroute';
+import { circlePad, drcOf, generateBoard, openLinks, pair, polygon, rectangle, rectPad, routingErrors, runAll } from './autoroute.testing';
+import { benchAutoroute, benchBoards } from './autoroute-bench';
 
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 
@@ -16,6 +16,13 @@ function expectClean(i: AutoInput, r: ReturnType<typeof runAll>['result']): void
   const bad = routingErrors(drcOf(i, r));
   expect(bad.map(m => `${m.code}@${m.x.toFixed(2)},${m.y.toFixed(2)}`)).toEqual([]);
 }
+
+const lengthOf = ({ tracks }: AutoResult): number =>
+  tracks.reduce((sum, { points: p }) => {
+    let length = sum;
+    for (let k = 0; k + 3 < p.length; k += 2) length += Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]);
+    return length;
+  }, 0);
 
 describe('autorouter', () => {
   it('routes a two-pad net straight', () => {
@@ -203,11 +210,153 @@ describe('autorouter', () => {
     expectClean(i, result);
   });
 
-  it.runIf(process.env['MERCATOR_BENCH'] === '1')('S9: 40 parts, 2 layers', () => {
+  // docs/mercator_pcb_quality_PRD.md Q-D26 to Q-D33.
+  it('branches off a track of its own net where that is shorter than from pad to pad', () => {
+    const i = input(30, 30);
+    const a = circlePad(i, 1, 5, 5);
+    const b = circlePad(i, 1, 25, 5);
+    const c = circlePad(i, 1, 15, 20);
+    pair(i, 1, a, b);
+    pair(i, 1, a, c);
+    const { result } = runAll(i);
+    expect(result.routed).toBe(2);
+    // From pad to pad it is 38.3 mm at the least.
+    expect(lengthOf(result)).toBeLessThan(35.5);
+    expectClean(i, result);
+    expect(openLinks(drcOf(i, result))).toBe(0);
+  });
+
+  it('joins the copper that is there already', () => {
+    const i = input();
+    const a = circlePad(i, 1, 5, 10);
+    const b = circlePad(i, 1, 25, 10);
+    i.tracks.push(Object.assign(new AutoTrack(), { id: 900, net: 1, layer: 0, width: 0.2, points: [25, 10, 10, 10] }));
+    pair(i, 1, a, b);
+    const { result } = runAll(i);
+    expect(result.routed).toBe(1);
+    expect(lengthOf(result)).toBeLessThan(5.5);
+    expectClean(i, result);
+    expect(openLinks(drcOf(i, result))).toBe(0);
+  });
+
+  it('finds a way for both of two nets that shut each other out, on one layer', () => {
+    const i = input();
+    i.copperLayers = 1;
+    const a = circlePad(i, 1, 5, 10);
+    const b = circlePad(i, 1, 25, 10);
+    // In the middle of the other's straight way, one on each side.
+    const c = circlePad(i, 2, 15, 13);
+    const d = circlePad(i, 2, 15, 7);
+    pair(i, 1, a, b);
+    pair(i, 2, c, d);
+    const { result } = runAll(i);
+    expect(result.routed).toBe(2);
+    expect(result.vias).toHaveLength(0);
+    expectClean(i, result);
+  });
+
+  it('says which nets are in the way of one it leaves open, and when there is no way at all', () => {
+    const crossed = input(30, 12);
+    crossed.copperLayers = 1;
+    crossed.edgeClearance = 0;
+    const a = circlePad(crossed, 1, 0.6, 6, 1.2);
+    const b = circlePad(crossed, 1, 29.4, 6, 1.2);
+    const c = circlePad(crossed, 2, 15, 0.6, 1.2);
+    const d = circlePad(crossed, 2, 15, 11.4, 1.2);
+    pair(crossed, 1, a, b);
+    pair(crossed, 2, c, d);
+    const one = runAll(crossed).result;
+    expect(one.routed).toBe(1);
+    expect(one.unrouted.map(({ net, reason, inWay }) => [net, reason, [...inWay]])).toEqual([one.tracks[0].net === 2 ? [1, 'no room', [2]] : [2, 'no room', [1]]]);
+
+    const shut = input();
+    const e = circlePad(shut, 2, 5, 15, 1.2);
+    const f = circlePad(shut, 2, 25, 15, 1.2);
+    shut.keepouts.push(Object.assign(new AutoKeepout(), { points: rectangle(22, 12, 28, 18), layers: 3, noTracks: true, noVias: true }));
+    pair(shut, 2, e, f);
+    expect(runAll(shut).result.unrouted.map(({ reason, inWay }) => [reason, [...inWay]])).toEqual([['no path', []]]);
+  });
+
+  it('keeps a via as far from another hole as the rules ask, whatever the nets', () => {
+    for (const apart of [0, 1.5]) {
+      const i = input();
+      i.holeToHole = apart;
+      // A pad with a hole, soldered on the bottom, and one on the top beside it: the via between them would like to be at the hole.
+      const a = circlePad(i, 1, 10, 10, 1.2, 2);
+      i.pads.at(-1)!.drill = 0.8;
+      const b = circlePad(i, 1, 12, 10, 1.2);
+      pair(i, 1, a, b);
+      const { result } = runAll(i);
+      expect(result.routed).toBe(1);
+      expect(result.vias).toHaveLength(1);
+      const [{ x, y, drill }] = result.vias;
+      const between = Math.hypot(x - 10, y - 10) - drill / 2 - 0.4;
+      if (apart === 0) expect(between).toBeLessThan(1.5);
+      else expect(between).toBeGreaterThanOrEqual(apart - 1e-6);
+      expectClean(i, result);
+    }
+  });
+
+  it('keeps the larger clearance of two nets', () => {
+    const i = input();
+    for (const net of [1, 2, 3]) pair(i, net, circlePad(i, net, 5, 6 + 2 * net), circlePad(i, net, 25, 6 + 2 * net));
+    i.rules.push(Object.assign(new AutoNetRule(), { net: 2, width: 0.2, clearance: 0.9, viaDiameter: 0.6, viaDrill: 0.3 }));
+    const { result } = runAll(i);
+    expect(result.routed).toBe(3);
+    expectClean(i, result);
+  });
+
+  it('shows its best board while it goes on, and each one it tells of is better than the last', () => {
+    const { input: i } = generateBoard(8, 35, 16, 3);
+    i.patience = 2;
+    const router = new Autorouter();
+    router.start(i);
+    expect(router.soFar().tracks).toHaveLength(0);
+    const costs: number[] = [];
+    for (let seen = 0; router.step(); ) {
+      const { boards, cost } = router.progress();
+      if (boards === seen) continue;
+      seen = boards;
+      const board = router.soFar();
+      expect(board.cost).toBe(cost);
+      expect(board.routed + board.unrouted.length).toBe(board.total);
+      if (costs.length === 0) expectClean(i, board);
+      costs.push(cost);
+    }
+    expect(costs.length).toBeGreaterThan(0);
+    expect(costs).toEqual([...costs].sort((a, b) => b - a));
+    const result = router.result();
+    expect(result.cost).toBeLessThanOrEqual(costs.at(-1)!);
+    expectClean(i, result);
+  }, 60_000);
+
+  it('makes the same board twice from the same seed', () => {
+    const { input: i } = generateBoard(6, 30, 10, 5);
+    i.patience = 2;
+    const [one, two] = [runAll(i).result, runAll(i).result];
+    expect(two.tracks.map(({ points }) => [...points])).toEqual(one.tracks.map(({ points }) => [...points]));
+    expect(two.cost).toBe(one.cost);
+  }, 60_000);
+
+  // What the boards of Q4 were about: pads at 0.5 mm with gaps of 0.2, and a board made by hand, with tracks of 0.6 mm and rivets of 3 mm for vias.
+  for (const board of ['fine-loose', 'hand-made']) {
+    it(`routes the whole board "${board}"`, () => {
+      const i = benchBoards[board]();
+      i.patience = 1;
+      const { result } = runAll(i);
+      expect(result.unrouted).toEqual([]);
+      expectClean(i, result);
+      expect(openLinks(drcOf(i, result))).toBe(0);
+    }, 120_000);
+  }
+
+  // MERCATOR_BENCH_BOARDS picks some ("s9-4,dense"), MERCATOR_BENCH_SECONDS how long each takes at most.
+  it.runIf(process.env['MERCATOR_BENCH'] === '1')('the bench', () => {
     const out = process.env['MERCATOR_BENCH_OUT'];
-    const rows = [1, 2, 3].map(seed => ({ seed, ...benchAutoroute(40, 110, 130, seed) }));
-    console.log(JSON.stringify(rows));
+    const boards = process.env['MERCATOR_BENCH_BOARDS']?.split(',') ?? Object.keys(benchBoards);
+    const rows = boards.map((board) => benchAutoroute(board, Number(process.env['MERCATOR_BENCH_SECONDS'] ?? 60)));
+    console.table(rows);
     if (out) writeFileSync(out, JSON.stringify(rows, null, 2));
-    for (const row of rows) expect(row.drcErrors).toBe(0);
-  }, 600000);
+    for (const { board, errors, open, links } of rows) expect({ board, errors, links }).toEqual({ board, errors: 0, links: open });
+  }, 3_600_000);
 });

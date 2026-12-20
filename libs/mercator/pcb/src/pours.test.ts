@@ -314,3 +314,26 @@ describe('keep-outs', () => {
     expect(areaMm2(fillWith([keep({ noPours: false })]))).toBeCloseTo(100, 0);
   });
 });
+
+// docs/mercator_pcb_quality_PRD.md Q-D14: a hole without copper, and the board's cut-outs, are in the way of every pour.
+describe('holes and cut-outs', () => {
+  const square: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]];
+  const zone = (net: number) => ({ id: 'z', net, layer: 'F', outline: square, priority: 0, clearance: 0.2, minWidth: 0.2, connection: 'solid' as const, spokeWidth: 0.3, thermalGap: 0.3, removeIslands: false });
+  const pad = { net: 1, x: 5, y: 5, shape: 'circle' as const, w: 2, h: 2 };
+
+  it('keeps clear of a hole without copper, at the distance asked', () => {
+    const holes = [{ x: 10, y: 10, diameter: 2, gap: 0.5 }];
+    const fill = fillZones({ zones: [zone(1)], layers: { F: { pads: [pad], vias: [], tracks: [], holes } }, board: { outline: square, edgeClearance: 0 } }).get('z')!;
+    expect(fillContains(fill, 10, 10)).toBe(false);
+    expect(fillContains(fill, 11.45, 10)).toBe(false);
+    expect(fillContains(fill, 11.6, 10)).toBe(true);
+  });
+
+  it('is not poured over a cut-out, nor up to its edge', () => {
+    const cutOuts: [number, number][][] = [[[8, 8], [12, 8], [12, 12], [8, 12]]];
+    const fill = fillZones({ zones: [zone(1)], layers: { F: { pads: [pad], vias: [], tracks: [] } }, board: { outline: square, cutOuts, edgeClearance: 0.3 } }).get('z')!;
+    expect(fillContains(fill, 10, 10)).toBe(false);
+    expect(fillContains(fill, 12.25, 10)).toBe(false);
+    expect(fillContains(fill, 12.4, 10)).toBe(true);
+  });
+});

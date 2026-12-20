@@ -87,11 +87,11 @@ describe('readEasyedaPart: a footprint', () => {
   it('reads a plated round pad, an oblong slot pad, a polygon pad and a hole', () => {
     expect(fp.pads.length).toBe(4);
     const [a, b, c, hole] = fp.pads;
-    expect([a.number, a.kind, a.shape]).toEqual(['1', PackPadKind.PlatedHole, PackPadShape.Round]);
+    expect([a.number, a.kind, a.shape]).toEqual(['1', PackPadKind.ThroughHole, PackPadShape.Round]);
     near(a.sizeX, 2.032);
     near(a.drill, 1.016);
     near(a.x, 0);
-    expect([b.shape, b.kind]).toEqual([PackPadShape.Oblong, PackPadKind.PlatedHole]);
+    expect([b.shape, b.kind]).toEqual([PackPadShape.Oblong, PackPadKind.ThroughHole]);
     near(b.x, 12.7);
     near(b.sizeX, 3.048);
     near(b.slotLength, 1.016);

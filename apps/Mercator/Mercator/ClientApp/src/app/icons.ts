@@ -3,6 +3,8 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
 import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
 import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
+import arrowDown from 'bootstrap-icons/icons/arrow-down.svg';
+import arrowUp from 'bootstrap-icons/icons/arrow-up.svg';
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
@@ -110,6 +112,9 @@ export const APP_ICONS: Record<string, string> = {
   // Snapshots (§5.44): the toolbar's entry and the dialog's delete.
   'clock-history': clockHistory,
   'trash': trash,
+  // A board's place in its stack (multi-board PRD D41).
+  'arrow-up': arrowUp,
+  'arrow-down': arrowDown,
   // Groups and hidden objects (§5.41): the group selection toggle, and showing what was hidden again.
   'collection': collection,
   'eye-slash': eyeSlash,

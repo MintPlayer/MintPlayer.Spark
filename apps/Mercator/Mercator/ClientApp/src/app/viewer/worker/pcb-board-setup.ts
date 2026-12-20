@@ -1,5 +1,8 @@
 import {
   addEntitiesCommand,
+  boardCopperLayers,
+  boardSpace,
+  copperLayersOf,
   currentLayer,
   layerOfRole,
   LwPolyline,
@@ -7,34 +10,41 @@ import {
   newEntitiesCommand,
   PcbLayer,
   PcbLayerRole,
+  PcbPadKind,
   recordValueOf,
   XY,
   type CadDocument,
   type Command,
+  type Layer,
+  type PcbBoard,
   type PcbDesign,
   type RecordObject,
   type RecordValue,
 } from '@mintplayer/mercator-cad';
 import type { PolylineVertex } from '@mintplayer/mercator-core';
-import { mmToOunces, ouncesToMm, stackPlan, type BoardSetup, type BoardStack, type CopperLayerFacts } from '@mintplayer/mercator-snap';
+import { copperFor, mmToOunces, oneLayerOnBottom, ouncesToMm, stackPlan, type BoardSetup, type BoardStack, type CopperLayerFacts } from '@mintplayer/mercator-snap';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from '../styles/styles-host';
 import { newLayer } from '../points/survey-setup';
+import { readBoard } from './pcb-board-items';
 
-// The board's stack and edge in the worker (docs/mercator_pcb_PRD.md §5.6 B1, D9): what BOARDSETUP shows, the command that makes the
-// stack a preset's (its layers added, numbered again from the top, or taken away when they hold nothing), and OUTLINE's polyline.
+// A board's stack and edge in the worker (docs/mercator_pcb_PRD.md §5.6 B1, D9): what BOARDSETUP shows, the command that makes the
+// stack a preset's, and OUTLINE's polyline. The drawing has the copper layers of the thickest board (multi-board PRD D5), so its layers are
+// added, numbered again from the top, or taken away when they hold nothing, for all the boards together.
 
 const COPPER_MARK = (handle: string): string => `"layer":{"$h":"${handle}"}`;
 
-/** The handles of the layers among `handles` that hold anything: a shape on the board or a sheet, in a cell or the edit layer. */
-async function layersInUse(host: StylesHost, handles: readonly string[]): Promise<Set<string>> {
+/** The handles of the layers among `handles` that hold anything: a shape on a board or a sheet, or in `space` alone; in a cell or the edit layer. */
+async function layersInUse(host: StylesHost, handles: readonly string[], space: string | null): Promise<Set<string>> {
   const { view } = host;
   const used = new Set<string>();
   for (const cell of view.cells) {
     if (used.size === handles.length) break;
+    if (space !== null && cell.owner !== space) continue;
     const text = await host.cellText(cell.name);
     for (const handle of handles) if (!used.has(handle) && text.includes(COPPER_MARK(handle))) used.add(handle);
   }
   for (const owner of view.layoutOwners) {
+    if (space !== null && owner !== space) continue;
     for (const { handle } of view.builder.placesOf(owner, null)) {
       const layer = view.builder.record(handle)?.['layer'] as { $h?: string } | undefined;
       if (layer?.$h !== undefined && handles.includes(layer.$h)) used.add(layer.$h);
@@ -43,78 +53,88 @@ async function layersInUse(host: StylesHost, handles: readonly string[]): Promis
   return used;
 }
 
-/** The copper layers of the design, top to bottom, with whether they hold anything. */
-async function copperLayers(host: StylesHost, document: CadDocument): Promise<(CopperLayerFacts & { readonly thickness: number })[]> {
-  const copper = document.layers
-    .entries()
-    .filter((layer) => layer.pcb?.role === PcbLayerRole.Copper)
-    .sort((a, b) => (a.pcb?.copper ?? 0) - (b.pcb?.copper ?? 0));
-  const used = await layersInUse(
-    host,
-    copper.map((layer) => hexOf(layer.handle)),
-  );
-  return copper.map((layer) => ({
-    handle: hexOf(layer.handle),
-    name: layer.name,
-    copper: layer.pcb!.copper,
-    used: used.has(hexOf(layer.handle)),
-    thickness: layer.pcb!.copperThickness,
-  }));
+/** Copper layers, top to bottom, with whether they hold anything (in `space`, or anywhere when it is null). */
+async function copperFacts(host: StylesHost, layers: readonly Layer[], space: string | null): Promise<CopperLayerFacts[]> {
+  const used = await layersInUse(host, layers.map(({ handle }) => hexOf(handle)), space);
+  return layers.map((layer, copper) => ({ handle: hexOf(layer.handle), name: layer.name, copper, used: used.has(hexOf(layer.handle)) }));
 }
 
-/** What BOARDSETUP shows (B1): the copper layers with their weights, the board's thickness and its finish. */
-export async function boardStack(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<BoardStack> {
-  const layers = await copperLayers(host, document);
+/** How thick a board's copper is on one of its layers: its own, else the layer's. */
+export const copperThicknessOf = (board: PcbBoard, layer: Layer | undefined, copper: number): number => {
+  const own = board.copperThickness[copper] ?? 0;
+  return own > 0 ? own : (layer?.pcb?.copperThickness ?? 0);
+};
+
+const boardOwnerOf = (document: CadDocument, board: PcbBoard): string => {
+  const space = boardSpace(document, board);
+  return space === null ? '' : hexOf(space.handle);
+};
+
+/** What BOARDSETUP shows (B1): the board's copper layers with their weights, its thickness and its finish. */
+export async function boardStack(host: StylesHost, document: CadDocument, board: PcbBoard): Promise<BoardStack> {
+  const layers = boardCopperLayers(document, board);
+  const facts = await copperFacts(host, layers, boardOwnerOf(document, board));
+  const { footprints, pads } = await readBoard(host, document, board);
+  const leaded = new Set(pads.flatMap(({ handle, kind }) => (kind === PcbPadKind.ThroughHole ? [handle] : [])));
   return {
-    layers: layers.map(({ thickness, ...layer }) => ({ ...layer, ounces: mmToOunces(thickness) })),
-    thickness: design.rules.boardThickness,
-    finish: design.rules.surfaceFinish,
+    copperBottom: layers.length === 1 ? board.copperBottom : oneLayerOnBottom(footprints.map(({ handle, part }) => ({ bottom: part.bottom, leads: leaded.has(handle) }))),
+    layers: facts.map((layer, copper) => ({ ...layer, ounces: mmToOunces(copperThicknessOf(board, layers[copper], copper)) })),
+    thickness: board.rules.boardThickness,
+    finish: board.rules.surfaceFinish,
   };
 }
 
-const pcbLayer = (copper: number, ounces: number): RecordValue =>
-  recordValueOf(Object.assign(new PcbLayer(), { role: PcbLayerRole.Copper, copper, copperThickness: ouncesToMm(ounces) }));
+const pcbLayer = (copper: number, copperThickness: number): RecordValue => recordValueOf(Object.assign(new PcbLayer(), { role: PcbLayerRole.Copper, copper, copperThickness }));
+
+/** How many of the drawing's copper layers a board needs: a board with its copper on the bottom needs the bottom layer, under the top one. */
+const layersNeeded = (count: number, bottom: boolean): number => (bottom ? Math.max(2, count) : count);
 
 /**
- * The command that makes the stack `setup`'s (B1): the preset's copper layers added, every copper layer at its place from the top with
- * its weight, the empty ones the preset has not taken away, and the thickness and finish in the design (the caller stores the design).
- * `kept` names the layers that stay because they hold something.
+ * The command that makes a board's stack `setup`'s (B1): the layers the thickest board now wants added, every copper layer at its place from
+ * the top, and the empty ones no board has taken away; the board's layers, their weights, its thickness and its finish in the design (the
+ * caller stores the design). `kept` names the layers that stay because they hold something.
  */
-export async function stackCommand(host: StylesHost, document: CadDocument, design: PcbDesign, setup: BoardSetup, name: string): Promise<{ command: Command; kept: readonly string[] }> {
+export async function stackCommand(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, setup: BoardSetup, name: string): Promise<{ command: Command; kept: readonly string[] }> {
   const { view } = host;
-  const existing = await copperLayers(host, document);
-  const plan = stackPlan(existing, setup.copper);
+  const own = boardCopperLayers(document, board);
+  const { count, bottom, kept } = copperFor(await copperFacts(host, own, boardOwnerOf(document, board)), board.copperBottom, setup);
+  const thickness = new Map(own.map((layer, copper) => [layer.name, copperThicknessOf(board, layer, copper)]));
+  // A board that says "all of them" says how many that is, before there are more.
+  for (const other of design.boards) if (other.copperLayers === 0) other.copperLayers = copperLayersOf(document).length;
+  const others = design.boards.filter((other) => other !== board).map((other) => layersNeeded(boardCopperLayers(document, other).length, other.copperBottom));
+  const existing = copperLayersOf(document);
+  const plan = stackPlan(await copperFacts(host, existing, null), Math.max(layersNeeded(count, bottom), ...others));
   const ounces = new Map(setup.weights.map(({ name: layer, ounces: weight }) => [layer, weight]));
-  const weightOf = (layer: string, thickness = 0): number => ounces.get(layer) ?? mmToOunces(thickness);
+  const weightOf = (layer: string): number => ounces.get(layer) ?? mmToOunces(thickness.get(layer) ?? 0);
   let command = emptyCommand(name);
 
   for (const { name: layer, copper } of plan.add) {
     command = joined(
       command,
-      newLayer(host, name, layer, (record) => ({ ...record, pcb: pcbLayer(copper, weightOf(layer)) })),
+      newLayer(host, name, layer, (record) => ({ ...record, pcb: pcbLayer(copper, ouncesToMm(weightOf(layer))) })),
     );
   }
-
   const places = new Map(plan.renumber.map(({ handle, copper }) => [handle, copper]));
   for (const layer of existing) {
-    if (plan.remove.includes(layer.handle)) continue;
-    const copper = places.get(layer.handle) ?? layer.copper;
-    const weight = weightOf(layer.name, layer.thickness);
-    if (copper === layer.copper && ouncesToMm(weight) === layer.thickness) continue;
-    const record = view.layerRecords.get(layer.handle);
-    if (record === undefined) continue;
-    view.saves.loaded(layer.handle, HEAD_PLACE);
-    const changed = { ...record, pcb: pcbLayer(copper, weight) };
-    const step: Command = { name, operations: [{ op: 'put', handle: layer.handle, record: changed }], inverses: [{ op: 'put', handle: layer.handle, record }] };
+    const handle = hexOf(layer.handle);
+    const copper = places.get(handle);
+    const record = view.layerRecords.get(handle);
+    if (copper === undefined || copper === layer.pcb!.copper || record === undefined) continue;
+    view.saves.loaded(handle, HEAD_PLACE);
+    const changed = { ...record, pcb: pcbLayer(copper, layer.pcb!.copperThickness) };
+    const step: Command = { name, operations: [{ op: 'put', handle, record: changed }], inverses: [{ op: 'put', handle, record }] };
     host.prepare(step);
     command = joined(command, step);
   }
-
   if (plan.remove.length > 0) command = joined(command, removeLayers(host, plan.remove, name));
 
-  design.rules.boardThickness = setup.thickness;
-  design.rules.surfaceFinish = setup.finish;
-  return { command, kept: plan.kept };
+  board.copperLayers = count;
+  board.copperBottom = bottom;
+  const stack = plan.stack.length <= count ? plan.stack : count === 1 ? [plan.stack[bottom ? plan.stack.length - 1 : 0]] : [...plan.stack.slice(0, count - 1), plan.stack[plan.stack.length - 1]];
+  board.copperThickness = stack.map((layer) => ouncesToMm(weightOf(layer)));
+  board.rules.boardThickness = setup.thickness;
+  board.rules.surfaceFinish = setup.finish;
+  return { command, kept };
 }
 
 /** The command that takes empty layers away: their records, and the table without them, its names indexed again. */
@@ -141,17 +161,17 @@ function removeLayers(host: StylesHost, handles: readonly string[], name: string
   return command;
 }
 
-/** OUTLINE's polyline (B1): closed, on the outline layer, in model space (the board). */
-export function outlineCommand(host: StylesHost, document: CadDocument, vertices: readonly PolylineVertex[], name: string): Command {
+/** OUTLINE's polyline (B1): closed, on the outline layer, on the board. */
+export function outlineCommand(host: StylesHost, document: CadDocument, board: PcbBoard, vertices: readonly PolylineVertex[], name: string): Command {
   const { view } = host;
-  const board = document.modelSpace();
-  if (board === null) return emptyCommand(name);
+  const space = boardSpace(document, board);
+  if (space === null) return emptyCommand(name);
   const edge = new LwPolyline();
   for (const [x, y, bulge] of vertices) edge.vertices.push(Object.assign(new LwPolylineVertex(new XY(x, y)), { bulge }));
   edge.isClosed = true;
   const layer = layerOfRole(document, PcbLayerRole.Outline) ?? currentLayer(document);
-  addEntitiesCommand(name, [edge], board, layer, view.seed);
+  addEntitiesCommand(name, [edge], space, layer, view.seed);
   const added = newEntitiesCommand(name, [edge]);
-  host.placeNew(hexOf(board.handle), document, [edge], added.operations);
+  host.placeNew(hexOf(space.handle), document, [edge], added.operations);
   return added;
 }

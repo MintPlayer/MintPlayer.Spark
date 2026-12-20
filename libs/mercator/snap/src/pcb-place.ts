@@ -33,11 +33,14 @@ import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
 import type { BoardMove, BoardPlacement } from './pcb-arrange';
+import type { NewBoard } from './pcb-board-plans';
+import type { ConnectionChange } from './pcb-connection-changes';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
 import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
+import type { PcbMakerCopy, PcbSizes } from './pcb-rules';
 import type { BoardSetup } from './pcb-stack';
 
 // Placing parts on a schematic sheet (docs/mercator_pcb_PRD.md §5.5 C3, D5, D19). PLACE asks for one of the user's components; the
@@ -203,6 +206,9 @@ export interface ComponentSource {
   readonly blocks: readonly ClipboardPayload[];
 }
 
+/** One footprint of a library component, for a component that the design has already (multi-board PRD D42), with its block. */
+export type LibraryFootprint = ComponentSource['footprints'][number] & { readonly payload: ClipboardPayload };
+
 /** The design's copy of a library component, if it has one (D5). */
 export const componentOf = (design: PcbDesign, libraryId: string): PcbComponent | undefined => design.components.find((component) => component.libraryId === libraryId);
 
@@ -218,10 +224,21 @@ export function addComponentCopy(design: PcbDesign, source: ComponentSource): Pc
 /**
  * The design's copy of a component made the library's version again (§5.5 C9, D5): its data and its blocks' names from `source`, its id
  * kept, and no longer changed locally. The old blocks stay until a purge; the placed gates are pointed at the new ones by the caller.
+ * A footprint of `chosen`, which an implementation has its parts on, stays when the library's version has it not: it was taken from another
+ * one (multi-board PRD D42).
  */
-export function refreshComponent(component: PcbComponent, source: ComponentSource): void {
+export function refreshComponent(component: PcbComponent, source: ComponentSource, chosen: ReadonlySet<string> = new Set()): void {
+  const had = component.footprints;
   fillComponent(component, source);
+  component.footprints.push(...had.filter(({ block }) => chosen.has(block) && !hasFootprint(component, block)));
   component.changedLocally = false;
+}
+
+const hasFootprint = (component: PcbComponent, block: string): boolean => component.footprints.some((choice) => choice.block === block);
+
+/** Adds a footprint from the library to the design's copy of a component (multi-board PRD D42), in place, unless it has it. */
+export function addFootprint(component: PcbComponent, footprint: LibraryFootprint): void {
+  if (!hasFootprint(component, footprint.block)) component.footprints.push(footprintChoice(footprint));
 }
 
 function fillComponent(component: PcbComponent, source: ComponentSource): void {
@@ -235,14 +252,16 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
   component.licence = source.licence;
   component.parameters = source.parameters.map((p) => Object.assign(new PcbParameter(), { name: p.name, value: p.value }));
   component.gates = source.gates.map((g) => Object.assign(new PcbGate(), { name: g.name, symbolBlock: g.block }));
-  component.footprints = source.footprints.map((f) =>
-    Object.assign(new PcbFootprintChoice(), {
-      block: f.block,
-      pinPads: f.pinPads.map((p) => Object.assign(new PcbPinPads(), { gate: p.gate, pin: p.pin, pads: [...p.pads] })),
-      // §5.10 T6: the footprint drawing's body, copied at placement and again by an update from the library.
-      body: storedBody3d(f.body),
-    }),
-  );
+  component.footprints = source.footprints.map(footprintChoice);
+}
+
+function footprintChoice({ block, pinPads, body }: ComponentSource['footprints'][number]): PcbFootprintChoice {
+  return Object.assign(new PcbFootprintChoice(), {
+    block,
+    pinPads: pinPads.map(({ gate, pin, pads }) => Object.assign(new PcbPinPads(), { gate, pin, pads: [...pads] })),
+    // §5.10 T6: the footprint drawing's body, copied at placement and again by an update from the library.
+    body: storedBody3d(body),
+  });
 }
 
 /** A component's value: its Value parameter with its placeholders filled (D13), else its MPN, else its name. */
@@ -399,12 +418,37 @@ export interface TracedOutline {
   readonly holes: readonly (readonly Vec2[])[];
 }
 
+/** What a layout takes over from another implementation's (multi-board PRD D43), beside the places of the parts on both. */
+export interface TakenLayout {
+  /** The tracks, vias and pours. */
+  readonly copper: boolean;
+  /** The board's edge and its holes. */
+  readonly outline: boolean;
+  readonly rules: boolean;
+}
+
+/** A change to the boards of a design or the ways it is built (multi-board PRD D2, D7, D42, D43). Boards and implementations by their ids. */
+export type BoardsChange =
+  | { readonly do: 'new'; readonly board: NewBoard; readonly implementation?: number }
+  | { readonly do: 'rename'; readonly board: number; readonly name: string }
+  | { readonly do: 'delete'; readonly board: number }
+  | { readonly do: 'color'; readonly board: number; readonly color: string }
+  /** Everything on a sheet that has no choice of its own goes to a board of the shown board's implementation; null takes the choice away. */
+  | { readonly do: 'sheet'; readonly sheet: string; readonly board: number | null }
+  | { readonly do: 'newImplementation'; readonly name: string; readonly board: NewBoard; readonly copyOf?: number }
+  | { readonly do: 'renameImplementation'; readonly implementation: number; readonly name: string }
+  | { readonly do: 'deleteImplementation'; readonly implementation: number }
+  /** D42: parts get another footprint of their component in the shown board's implementation; `library` is one the component has not yet. */
+  | { readonly do: 'footprint'; readonly parts: readonly number[]; readonly footprint: string; readonly library?: LibraryFootprint }
+  /** The shown board takes the layout of `from`, a board of another implementation. */
+  | ({ readonly do: 'takeLayout'; readonly from: number } & TakenLayout);
+
 /** The PCB design's own changes (§5.5): the component's copy, a placed gate, ANNOTATE. */
 export type PcbOp =
   | { readonly op: 'component'; readonly source: ComponentSource }
   | PcbPlaceOp
   | { readonly op: 'annotate'; readonly all: boolean }
-  | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null }
+  | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null; readonly ofBoard: boolean }
   /** C9: the copies made the library's version again, their placed gates on the new blocks: one undoable step for them all. */
   | { readonly op: 'update'; readonly sources: readonly ComponentSource[] }
   /** C9: the copy was written back to the library, which was changed then. */
@@ -443,12 +487,20 @@ export type PcbOp =
   | { readonly op: 'hole'; readonly at: Vec2; readonly drill: number }
   /** §5.6 B7 (D13): the net classes, which nets are in them, and the board's rules (the rules dialog). */
   | { readonly op: 'rules'; readonly rules: PcbRulesSettings }
+  /** docs/mercator_pcb_quality_PRD.md Q-D21d: the board's maker. `sizes` is what its copper is drawn with from now on; nothing that is drawn changes. */
+  | { readonly op: 'maker'; readonly maker: PcbMakerCopy; readonly sizes: PcbSizes }
+  /** Q-D21e: what the board's copper is drawn with from now on (TRACKSIZE, VIASIZE). */
+  | { readonly op: 'sizes'; readonly sizes: Partial<PcbSizes> }
+  /** Q-D18: a repair of the Checks window, for the shapes its check names. */
+  | { readonly op: 'repair'; readonly repair: PcbRepair; readonly handles: readonly string[] }
   // §5.6 B9 (D10): the board's grid (mm) with the unit it was chosen in, and the unit a design's lengths show in.
   | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string }
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
-  // §5.7 F4: the fab the files are made for, and the pick-and-place file's turn per footprint.
-  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] }
+  /** Multi-board PRD F1: the outline that lies beside the board's edge becomes a board of its own, `name`, with everything in it; one step. */
+  | { readonly op: 'splitOutline'; readonly name: string }
+  // §5.7 F4: the fab the files are made for, for each of `boards` (`PcbBoard.id`), and the turn per footprint that fab's pick-and-place file gets.
+  | { readonly op: 'fab'; readonly fab: string; readonly boards: readonly number[]; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[]; readonly bottomParts: '' | 'above' | 'below' }
   // §5.8 J6 (D22): the board's edge, cut-outs and holes copied from a drawing's shapes, and the link that keeps them so, as one step.
   | { readonly op: 'outlineLink'; readonly source: LinkSource; readonly shapes: readonly LinkedShapePick[] }
   // §5.8 J6: the linked shapes as their drawing has them now (`shape` null: gone from it), at the drawing's `modified` time.
@@ -479,6 +531,21 @@ export type PcbOp =
   | { readonly op: 'silkImage'; readonly polygons: readonly TracedOutline[]; readonly bottom: boolean }
   // §5.10 T6: a footprint drawing's 3D body; null for none. The only op of a footprint drawing: every other is a design's.
   | { readonly op: 'body3d'; readonly body: Body3DSettings | null }
+  /** Multi-board PRD D44: a board connection symbol in the selected wires. */
+  | { readonly op: 'boardSymbol' }
+  /** D44: what still joins the sides of a symbol, by its handle, cut with symbols too. */
+  | { readonly op: 'completeSymbol'; readonly handle: string }
+  /**
+   * D8: parts sent to a board of their implementation (`PcbBoard.id`, or -1 for none), or to a new one: the blocks they are in, or with `cut` these and
+   * no others, the nets they share with the rest led through a symbol. From another implementation's board nothing is sent.
+   */
+  | { readonly op: 'send'; readonly parts: readonly number[]; readonly board: number | NewBoard; readonly cut: boolean }
+  /** D2, D42, D43: the boards and the ways the design is built. */
+  | { readonly op: 'boards'; readonly change: BoardsChange }
+  /** D44: whether nets, by name, are a supply, and whether they are kept on one board. */
+  | { readonly op: 'netMarks'; readonly nets: readonly string[]; readonly supply?: boolean; readonly keep?: boolean; readonly current?: number }
+  /** Multi-board PRD D17: the connections between the boards of the shown board's implementation. */
+  | { readonly op: 'connection'; readonly change: ConnectionChange }
   // §5.10 T7: the board's solder mask and silkscreen colours, by name or #rrggbb (the 3D view's).
   | { readonly op: 'boardColors'; readonly mask: string; readonly silk: string };
 
@@ -541,23 +608,25 @@ export interface ZoneSettings {
   readonly removeIslands: boolean;
 }
 
-/** The rules dialog's answer: the board's minimums, the classes, and each net's class. */
+/** The rules dialog's answer: the board's maker with the minimums as the form has them, its sizes, the net classes, and each net's class. */
 export interface PcbRulesSettings {
-  readonly preset: string;
-  readonly presetChecked: string;
-  readonly minimums: Readonly<Record<PcbRuleName, number>>;
-  readonly classes: readonly { readonly id: number; readonly name: string; readonly clearance: number; readonly trackWidth: number; readonly viaDiameter: number; readonly viaDrill: number }[];
-  /** Net id to class id. */
+  readonly maker: PcbMakerCopy;
+  /** What a net without a class is drawn with. */
+  readonly sizes: PcbSizes;
+  readonly classes: readonly ({ readonly id: number; readonly name: string } & PcbSizes)[];
+  /** Net id to class id; 0 for none. */
   readonly netClass: Readonly<Record<number, number>>;
 }
 
-/** The board's minimums, as `PcbRules` names them. */
-export type PcbRuleName = 'minClearance' | 'minTrackWidth' | 'minDrill' | 'minAnnularRing' | 'minHoleToHole' | 'copperToEdge' | 'silkToPad' | 'minSilkWidth';
+/** A track to the side where its pad is soldered, the holes of a footprint plated, and the vias given a size that can be made. */
+export type PcbRepair = 'otherSide' | 'plateHoles' | 'viaSizes';
 
 /** The modification that carries them. */
 export interface PcbChange {
   readonly kind: 'pcb';
   readonly op: PcbOp;
+  /** The board it is about (`PcbBoard.id`, multi-board PRD D2), as the page shows it; the one the command runs on, or the first, without it. */
+  readonly board?: number;
 }
 
 const option = (key: string, alias: string): CommandOption => ({ key, alias });
@@ -723,6 +792,8 @@ export interface TrayChoice {
   readonly waiting: number;
   /** The board's grid in mm, which the part's origin goes on. */
   readonly grid: number;
+  /** It goes on the bottom until F says otherwise: a surface part on a board whose only copper is there. */
+  readonly bottom?: boolean;
   /** This one only, as a part dragged to the board is: the next that waits is not asked for. */
   readonly once?: boolean;
 }
@@ -745,7 +816,7 @@ export const placeBoardCommand: CommandRun = async (io) => {
 /** One part of the tray put on the board; false when the user ended instead. */
 async function placeWaiting(io: CommandIo, choice: TrayChoice): Promise<boolean> {
   let rotation = 0;
-  let bottom = false;
+  let bottom = choice.bottom === true;
   for (;;) {
     const answer = await io.point({
       prompt: choice.waiting === 0 ? 'pcbPlaceBoardAtLast' : choice.waiting === 1 ? 'pcbPlaceBoardAtOne' : 'pcbPlaceBoardAt',

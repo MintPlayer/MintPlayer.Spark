@@ -4,9 +4,9 @@
     <div data-link-ask>
       <p>{{ 'app.linkAskBefore' | t }} {{ a.action | t }}:</p>
       <ul>
-        @for (row of a.rows; track row.kind + row.sourceId + (row.block ?? '')) {
+        @for (row of a.rows; track row.kind + row.sourceId + (row.block ?? row.board ?? '')) {
           <li [attr.data-link-ask-row]="row.sourceName">
-            {{ row.sourceName }}: {{ 'app.linkState_' + state(row) | t }}
+            {{ title(row) }}: {{ 'app.linkState_' + state(row) | t }}
             @if (row.conflicts.length > 0) {
               ({{ row.conflicts.length }} {{ 'app.linkAskConflicts' | t }})
             }

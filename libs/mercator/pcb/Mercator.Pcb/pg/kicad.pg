@@ -514,12 +514,14 @@ fn kcPad(p: SExpr): KcPadResult {
   } else if padType == "np_thru_hole" {
     pad.kind = PackPadKind.Hole
   } else if padType == "thru_hole" {
-    pad.kind = if hasCu { PackPadKind.PlatedHole } else { PackPadKind.Hole }
+    pad.kind = if hasCu { PackPadKind.ThroughHole } else { PackPadKind.Hole }
+    // A footprint of a single-sided board has its pads on one layer.
+    pad.plated = hasFrontCu && hasBackCu
   } else {
     r.error = "pad '${pad.number}' has the unknown type '${padType}'"
     return r
   }
-  if pad.kind != PackPadKind.PlatedHole && pad.kind != PackPadKind.Hole {
+  if pad.kind != PackPadKind.ThroughHole && pad.kind != PackPadKind.Hole {
     if hasCu {
       pad.bottom = hasBackCu && !hasFrontCu
     } else {

@@ -19,7 +19,7 @@ import {
   XYZ,
   type Entity,
 } from '@mintplayer/mercator-cad';
-import type { FabBoard, FabGraphicsLayer, FabPad } from './fab-board';
+import { copperOnSide, sideOfCopper, type FabBoard, type FabGraphicsLayer, type FabPad } from './fab-board';
 
 // The board as a CAD drawing (docs/mercator_pcb_PRD.md §5.7 F6): one layer per board layer, named as KiCad names them, in mm, model
 // space only. BOARDEXPORT writes it as DXF or DWG, or plots chosen layers to PDF.
@@ -41,9 +41,9 @@ export const BOARD_LAYER_NAMES = [
   'Drill.NPTH',
 ] as const;
 
-/** A board layer's name for a copper layer: F.Cu, In1.Cu, ..., B.Cu. */
-export function copperLayerName(copper: number, copperCount: number): string {
-  if (copper === 0) return 'F.Cu';
+/** A board layer's name for a copper layer: F.Cu, In1.Cu, ..., B.Cu. The one layer of a board can be on its bottom. */
+export function copperLayerName(copper: number, copperCount: number, copperBottom = false): string {
+  if (copper === 0) return copperBottom && copperCount <= 1 ? 'B.Cu' : 'F.Cu';
   return copper >= copperCount - 1 ? 'B.Cu' : `In${copper}.Cu`;
 }
 
@@ -247,15 +247,15 @@ export function boardDocument(board: FabBoard, options: BoardDocumentOptions = {
   const count = Math.max(1, board.copperCount);
   const copperNames: string[] = [];
   for (let k = 0; k < count; k++) {
-    const name = copperLayerName(k, count);
+    const name = copperLayerName(k, count, board.copperBottom);
     copperNames.push(name);
     builder.layer(name, PcbLayerRole.Copper, k, copperColor(k, count));
   }
   for (const name of BOARD_LAYER_NAMES) builder.layer(name, FIXED[name].role, -1, FIXED[name].color);
 
   const copperOf = (layer: number): string => copperNames[Math.min(Math.max(layer, 0), count - 1)];
-  const maskOf = (copper: number): string => (copper === 0 ? 'F.Mask' : 'B.Mask');
-  const pasteOf = (copper: number): string => (copper === 0 ? 'F.Paste' : 'B.Paste');
+  const maskOf = (side: 0 | 1): string => (side === 0 ? 'F.Mask' : 'B.Mask');
+  const pasteOf = (side: 0 | 1): string => (side === 0 ? 'F.Paste' : 'B.Paste');
 
   for (const outline of board.outlines) builder.add('Edge.Cuts', polyline(outline, true));
   for (const track of board.tracks) builder.add(copperOf(track.layer), polyline(track.points, false, track.width));
@@ -266,9 +266,10 @@ export function boardDocument(board: FabBoard, options: BoardDocumentOptions = {
       if ((pad.layers & (1 << k)) === 0) continue;
       builder.add(copperNames[k], padHatch(pad, 0));
       // The outer layers' mask and paste follow the copper there; an inner layer has neither.
-      if (k !== 0 && k !== count - 1) continue;
-      if (pad.maskExpansion !== null) builder.add(maskOf(k === 0 ? 0 : 1), padHatch(pad, pad.maskExpansion));
-      if (pad.pasteExpansion !== null && pad.drill === 0) builder.add(pasteOf(k === 0 ? 0 : 1), padHatch(pad, pad.pasteExpansion));
+      const side = sideOfCopper(board, k);
+      if (side === null) continue;
+      if (pad.maskExpansion !== null) builder.add(maskOf(side), padHatch(pad, pad.maskExpansion));
+      if (pad.pasteExpansion !== null && pad.drill === 0) builder.add(pasteOf(side), padHatch(pad, pad.pasteExpansion));
     }
     if (pad.drill > 0) builder.add(pad.plated ? 'Drill.PTH' : 'Drill.NPTH', Object.assign(new Circle(), { center: xyz(pad.x, pad.y), radius: pad.drill / 2 }));
   }
@@ -276,8 +277,10 @@ export function boardDocument(board: FabBoard, options: BoardDocumentOptions = {
   for (const via of board.vias) {
     for (let k = Math.max(0, via.from); k <= Math.min(count - 1, via.to); k++) builder.add(copperNames[k], discHatch(via.x, via.y, via.diameter));
     if (!via.tented) {
-      if (via.from <= 0) builder.add('F.Mask', discHatch(via.x, via.y, via.diameter));
-      if (via.to >= count - 1) builder.add('B.Mask', discHatch(via.x, via.y, via.diameter));
+      for (const side of [0, 1] as const) {
+        const copper = copperOnSide(board, side);
+        if (copper >= via.from && copper <= via.to) builder.add(maskOf(side), discHatch(via.x, via.y, via.diameter));
+      }
     }
     builder.add('Drill.PTH', Object.assign(new Circle(), { center: xyz(via.x, via.y), radius: via.drill / 2 }));
   }

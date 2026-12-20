@@ -66,6 +66,9 @@ export const PARTS_PANE = 'parts';
 /** The 3D window (docs/mercator_pcb_PRD.md §5.10 T7): the board in 3D, opened by BOARD3D. Only a design has it. */
 export const BOARD3D_PANE = 'board3d';
 
+/** The Connections window (docs/mercator_multi_board_PRD.md D17): what joins a design's boards. Only a design has it. */
+export const CONNECTIONS_PANE = 'connections';
+
 /** The Links window (docs/mercator_pcb_PRD.md §5.8 J7): the links the drawing holds, a list, so no tool set has it. Every drawing has it. */
 export const LINKS_PANE = 'links';
 
@@ -78,6 +81,7 @@ const isListPane = (pane: string): boolean =>
   pane === BOARD_PANE ||
   pane === PARTS_PANE ||
   pane === BOARD3D_PANE ||
+  pane === CONNECTIONS_PANE ||
   pane === LINKS_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
@@ -106,6 +110,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' },
           { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
           { pane: BOARD3D_PANE, title: t('app.windowBoard3d'), icon: 'tool-pcbBoard3d' },
+          { pane: CONNECTIONS_PANE, title: t('app.windowConnections'), icon: 'tool-pcbConnections' },
         ]
       : []),
     { pane: LINKS_PANE, title: t('app.windowLinks'), icon: 'tool-links' },
@@ -247,8 +252,8 @@ export function defaultToolLayout(dock: ToolDock, situation: Situation = 'drawin
     if (panes.length > 0) root = { kind: 'split', direction: 'vertical', children: [drawing, stackOf(panes, panes.includes(TOOLS_PANE) ? TOOLS_PANE : panes[0])] };
   } else {
     const { left, right } = besides(dock, situation);
-    // The widths are given, not fitted by the dock: going from a design's sheet to its board puts other windows there, and the dock would
-    // measure the tools while they still have the width of before.
+    // The widths are given, not fitted by the dock: it fits a window, but a column of windows gets as much room as the drawing. And the
+    // tools' own width leaves no room for their scroll bar.
     const row: { readonly node: DockLayoutNode; readonly width: number }[] = left.map((pane) => ({ node: stackOf([pane]), width: COLUMN_WIDTH }));
     if (right.length > 0) {
       const windows = right.map((pane) => stackOf([pane]));
@@ -327,9 +332,39 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
 export function withToolPane(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
   const stood = layout.closed?.some((closed) => closed.pane === pane && closed.at.length > 0) === true;
   const place = stood ? undefined : placeOf(layout, pane, dock);
+  const shared = inPanelsColumn(layout, pane, place);
+  if (shared !== null) return inside(shared, dock);
   const opened = inside(openDockPane(layout, pane, dock.options, place), dock);
   if (opened.root === null || place?.kind !== 'beside' || (place.zone !== 'left' && place.zone !== 'right')) return opened;
   return { ...opened, root: asWideAs(opened.root, pane, PANELS.has(pane) ? PANEL_WIDTH : COLUMN_WIDTH, dock.width) };
+}
+
+/** Whether a pane stands across from the tools, in the panels' column. */
+const isPanel = (pane: string): boolean => pane === MODIFY_PANE || PANELS.has(pane);
+
+/**
+ * The layout with a window under or over a panel that stands alone beside the drawing: the two share its column. The dock would put it under the
+ * whole row, across the tools and the drawing (ng-bootstrap#516). Null where the dock places the window well itself: the panels stand in a column
+ * already, or the window goes elsewhere.
+ */
+function inPanelsColumn(layout: DockLayoutSnapshot, pane: string, place: DockPaneAnchor | undefined): DockLayoutSnapshot | null {
+  const open = new Set(dockOpenPanes(layout));
+  const anchors = place === undefined ? (layout.closed?.find((closed) => closed.pane === pane)?.at ?? []) : [place];
+  // As the dock does: the first of the places whose other window is still there.
+  const at = anchors.find((anchor) => (anchor.kind === 'stack' ? open.has(anchor.with) : anchor.kind !== 'beside' || open.has(anchor.pane)));
+  if (layout.root === null || open.has(pane) || at?.kind !== 'beside' || (at.zone !== 'top' && at.zone !== 'bottom') || !isPanel(at.pane)) return null;
+  const { zone, share = 0.5 } = at;
+  let placed = false;
+  const shared = (node: DockLayoutNode, column: boolean): DockLayoutNode => {
+    if (node.kind === 'split') return { ...node, children: node.children.map((child) => shared(child, node.direction === 'vertical')) };
+    if (column || !node.panes.includes(at.pane)) return node;
+    placed = true;
+    return zone === 'top'
+      ? { kind: 'split', direction: 'vertical', children: [stackOf([pane]), node], sizes: [share, 1 - share] }
+      : { kind: 'split', direction: 'vertical', children: [node, stackOf([pane])], sizes: [1 - share, share] };
+  };
+  const root = shared(layout.root, false);
+  return placed ? { ...layout, root, closed: layout.closed?.filter((closed) => closed.pane !== pane) } : null;
 }
 
 /**

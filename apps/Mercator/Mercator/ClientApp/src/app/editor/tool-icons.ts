@@ -429,6 +429,9 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
   // Command UI PRD D41: a via's ring and drill, with a track into it.
   pcbVia: icon(path('M8 4A4 4 0 1 0 8.01 4Z') + dot(8, 8) + ref('M1 8H4M12 8H15')),
+  // Q-D21e: the same two with a dimension line, for the size that is asked first.
+  pcbTrackSize: icon(path('M2 5.5H14M2 10.5H14') + ref('M8 1V5M8 15V11M6.5 3.5L8 5L9.5 3.5M6.5 12.5L8 11L9.5 12.5')),
+  pcbViaSize: icon(path('M8 2A4 4 0 1 0 8.01 2Z') + dot(8, 6) + ref('M4 13H12M5.5 11.5L4 13L5.5 14.5M10.5 11.5L12 13L10.5 14.5')),
   pcbDrag: icon(path('M2 11H6L8 9H14') + ref('M8 4V8M6.5 5.5L8 4L9.5 5.5')),
   pcbZone: icon(path('M2 3H14V13H2Z') + ref('M2 7L6 3M2 11L10 3M4 13L14 3M8 13L14 7M12 13L14 11')),
   pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),
@@ -441,6 +444,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
   // §5.10 T7: the board in 3D, a slab seen from a corner with a part on it.
   pcbBoard3d: icon(path('M1 8.5L8 5L15 8.5L8 12ZM1 8.5V10.5L8 14L15 10.5V8.5') + ref('M6 8L8 7L10 8L8 9Z')),
+  // docs/mercator_pcb_quality_PRD.md Q-D24: the board seen from below, a slab with the look going up to it.
+  pcbBelow: icon(path('M1 4.5L8 1L15 4.5L8 8Z') + ref('M8 15V10.5M5.5 13L8 10.5L10.5 13')),
   // §5.11 I6: the design out to KiCad, a sheet with an arrow leaving it.
   pcbKicadExport: icon(path('M3 2H10V14H3Z') + ref('M7 8H15M12 5L15 8L12 11')),
   // §5.9 A9: a hierarchical label, a two-way arrow on a wire; a sheet symbol, a box with ports on its edge; a bus, a thick line with
@@ -467,6 +472,17 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbSilkImage: icon(path('M2 3H14V13H2Z') + ref('M4 11L7 6L9.5 9.5L11 8L13 11')),
   // §5.9 A10: the variants, two lists with a part left out of one.
   pcbVariants: icon(path('M2 4H7M2 8H7M2 12H7') + ref('M9 4H14M9 12H14M10 7L13 9M13 7L10 9')),
+  // Multi-board PRD: a board connection symbol, a wire that goes through a gap with two ends; the same with a tick; a new board beside one that
+  // is there; a part on its way to another board; a footprint with pads of two kinds; another way to build it, two sets; a layout taken over.
+  pcbBoardSymbol: icon(path('M1 8H5M11 8H15') + ref('M5 3V13M11 3V13M7 8H9') + dot(5, 8) + dot(11, 8)),
+  pcbCompleteSymbol: icon(path('M1 6H5M11 6H15') + ref('M5 2V10M11 2V10M7 6H9') + path('M5 12.5L7.5 15L12 10.5')),
+  pcbNewBoard: icon(path('M1 4H7V12H1Z') + ref('M9 4H15V12H9Z') + path('M12 6V10M10 8H14')),
+  pcbSend: icon(path('M1 3H6V13H1Z') + ref('M10 3H15V13H10Z') + path('M3.5 8H12M9.5 5.5L12 8L9.5 10.5')),
+  pcbFootprint: icon(path('M5 3H11V13H5Z') + ref('M2 5H4M2 8H4M2 11H4') + dot(13, 5) + dot(13, 8) + dot(13, 11)),
+  pcbNewImplementation: icon(path('M2 2H9V7H2Z') + ref('M2 9H5V14H2ZM6 9H9V14H6Z') + path('M13 5V11M10.5 8H15.5')),
+  pcbTakeLayout: icon(ref('M2 2H10V8H2Z') + path('M6 8V14H14V6H10') + path('M4 5H8M10 11L12 13M12 11L10 13')),
+  // Multi-board PRD D17: the connections, two boards with a connector between them.
+  pcbConnections: icon(path('M1 3H15M1 13H15') + ref('M5 3V6M8 3V6M11 3V6M5 10V13M8 10V13M11 10V13') + path('M3.5 6H12.5V10H3.5Z')),
   // §5.8 J5, J7: a reference, a sheet with another's corner on it and a link; a tie, a shape held to a point; the links, two linked rings.
   linkReference: icon(path('M2 2H10V10H2Z') + ref('M6 6H14V14H6Z')),
   linkTie: icon(path('M3 3H9V9H3Z') + ref('M9 9L13 13') + dot(13, 13)),

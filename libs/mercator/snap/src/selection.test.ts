@@ -165,6 +165,26 @@ describe('selection (§5.37)', () => {
     expect(changes).toBe(1);
   });
 
+  it('windows by the direction on the screen: in a board seen from below, left to right runs against x (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+    const context = { radius: 0.5, snaps: set, drawn, edits: '1F', mirrored: true };
+    const selection = new SelectionSet();
+    // To the right on that screen, a window: line 1 runs out of it.
+    selection.drag([X + 11, Y + 4], [X - 1, Y - 6], context);
+    expect([...selection.handles]).toEqual(['2']);
+    selection.drag([X - 1, Y - 6], [X + 11, Y + 4], context);
+    expect([...selection.handles].sort()).toEqual(['1', '2']);
+    // A fence of taps goes by its second corner, the same way round.
+    const closed = (second: readonly [number, number], third: readonly [number, number], mirrored: boolean): string[] => {
+      const fence = new SelectionSet();
+      for (const tap of [[X + 5, Y - 6], second, third, [X + 5, Y - 6]] as const) fence.lassoTap([tap[0], tap[1]], { ...context, mirrored }, 1, 'replace');
+      return [...fence.handles].sort();
+    };
+    const [left, right] = [[X - 1, Y + 4], [X + 11, Y + 4]] as const;
+    expect(closed(left, right, true)).toEqual(closed(right, left, false));
+    expect(closed(right, left, true)).toEqual(closed(left, right, false));
+    expect(closed(left, right, true)).not.toEqual(closed(right, left, true));
+  });
+
   it('selects all: every entity of the cells drawn as vectors and the edit layer, and not those on a hidden layer (M12)', () => {
     const context = { radius: 0.5, snaps: set, drawn, edits: '1F' };
     const selection = new SelectionSet();

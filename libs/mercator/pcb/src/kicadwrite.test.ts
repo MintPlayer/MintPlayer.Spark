@@ -86,8 +86,8 @@ function r0603(): PackFootprint {
 // A header with a plated round hole, a slot, a custom and an octagon pad, an arc and a circle.
 function odd(): PackFootprint {
   const fp = assign(new PackFootprint(), { name: 'ODD:1', assembly: PackAssembly.ThroughHole, inheritMask: false, maskExpansion: 0.05 });
-  fp.pads.push(pad({ number: '1', kind: PackPadKind.PlatedHole, x: 0, y: 0, shape: PackPadShape.Round, sizeX: 1.7, sizeY: 1.7, drill: 1 }));
-  fp.pads.push(pad({ number: '2', kind: PackPadKind.PlatedHole, x: 2.54, y: 0, shape: PackPadShape.Oblong, sizeX: 2.4, sizeY: 1.2, drill: 0.8, slotLength: 1.6 }));
+  fp.pads.push(pad({ number: '1', kind: PackPadKind.ThroughHole, x: 0, y: 0, shape: PackPadShape.Round, sizeX: 1.7, sizeY: 1.7, drill: 1 }));
+  fp.pads.push(pad({ number: '2', kind: PackPadKind.ThroughHole, x: 2.54, y: 0, shape: PackPadShape.Oblong, sizeX: 2.4, sizeY: 1.2, drill: 0.8, slotLength: 1.6 }));
   fp.pads.push(pad({ number: '3', x: 5, y: 1, shape: PackPadShape.Custom, sizeX: 1, sizeY: 1, outline: [-0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.2, 0.5] }));
   fp.pads.push(pad({ number: '4', x: 7, y: 0, shape: PackPadShape.Octagon, sizeX: 1.5, sizeY: 1.5 }));
   fp.pads.push(pad({ number: '', kind: PackPadKind.Hole, x: 9, y: 0, shape: PackPadShape.Round, sizeX: 2, sizeY: 2, drill: 2 }));
@@ -165,7 +165,7 @@ function design(): KicadOutDesign {
     assign(new KicadOutTrack(), { net: 1, layer: kicadCopperName(0, 4), width: 0.25, x0: 19, y0: 10, x1: 30, y1: 10 }),
     assign(new KicadOutTrack(), { net: 2, layer: kicadCopperName(3, 4), width: 0.5, x0: 30, y0: 10, x1: 35, y1: 15, arc: true, mx: 33, my: 11 }),
   );
-  board.vias.push(assign(new KicadOutVia(), { net: 1, x: 30, y: 10 }), assign(new KicadOutVia(), { net: 2, x: 31, y: 11, fromCopper: 0, toCopper: 1 }));
+  board.vias.push(assign(new KicadOutVia(), { net: 1, x: 30, y: 10 }), assign(new KicadOutVia(), { net: 2, x: 31, y: 11, fromCopper: 0, toCopper: 1 }), assign(new KicadOutVia(), { net: 2, x: 32, y: 11, fromCopper: 0, toCopper: 1, micro: true }));
   board.zones.push(assign(new KicadOutZone(), { net: 1, copper: -1, points: [0, 0, 50, 0, 50, 40, 0, 40], priority: 1, clearance: 0.3, minWidth: 0.2, connection: 'solid' }));
   board.keepOuts.push(assign(new KicadOutKeepOut(), { points: [5, 5, 10, 5, 10, 10], copper: [0] }));
   board.outlines.push(assign(new KicadOutPolygon(), { points: [0, 0, 50, 0, 50, 40, 0, 40] }), assign(new KicadOutPolygon(), { points: [10, 10, 20, 10, 20, 20, 10, 20] }));
@@ -282,7 +282,7 @@ describe('writeKicadProject', () => {
     expect(fp.inheritMask).toBe(false);
     near(fp.maskExpansion, 0.05);
     const [round, slot, custom, octagon, hole, bottom] = fp.pads;
-    expect([round.kind, round.shape]).toEqual([PackPadKind.PlatedHole, PackPadShape.Round]);
+    expect([round.kind, round.shape]).toEqual([PackPadKind.ThroughHole, PackPadShape.Round]);
     near(round.drill, 1);
     expect([slot.shape, slot.drill, slot.slotLength]).toEqual([PackPadShape.Oblong, 0.8, 1.6]);
     expect(custom.shape).toBe(PackPadShape.Custom);
@@ -400,7 +400,8 @@ describe('writeKicadProject', () => {
     expect([t1.childText('layer'), t1.child('width')!.number(1, 0), t1.child('net')!.number(1, 0)]).toEqual(['F.Cu', 0.25, 1]);
     expect(arc.child('mid')!.number(2, 0)).toBe(-11);
     expect(arc.childText('layer')).toBe('B.Cu');
-    const [through, blind] = board.children('via');
+    const [through, blind, micro] = board.children('via');
+    expect([micro.has('micro'), micro.has('blind')]).toEqual([true, false]);
     expect(through.has('blind')).toBe(false);
     expect(blind.has('blind')).toBe(true);
     expect(blind.child('layers')!.items.slice(1).map((l) => l.atom)).toEqual(['F.Cu', 'In1.Cu']);
@@ -419,6 +420,53 @@ describe('writeKicadProject', () => {
     const text = board.child('gr_text')!;
     expect([text.text(1), text.childText('layer')]).toEqual(['REV A', 'B.SilkS']);
     expect(text.child('effects')!.child('justify')!.has('mirror')).toBe(true);
+  });
+
+  it('writes a part on the bottom, a quarter turn round, so that each pad is where the board has it', () => {
+    const turned = design();
+    Object.assign(turned.board!.footprints[1], { rotation: 90 });
+    const written = rootOf(fileOf(writeKicadProject(turned), 'demo.kicad_pcb')).children('footprint')[1];
+    const numbers = (at: SExpr): number[] => [1, 2, 3].map((index) => at.number(index, 0));
+    const [x, y, angle] = numbers(written.child('at')!);
+    const a = (angle * Math.PI) / 180;
+    const pads = written.children('pad').map((item) => {
+      const [px, py] = numbers(item.child('at')!);
+      // KiCad's y runs down, and its angles go counter-clockwise on the screen.
+      return [x + px * Math.cos(a) + py * Math.sin(a), -(y - px * Math.sin(a) + py * Math.cos(a))];
+    });
+    // Mirrored about its upright axis, then turned: (px, py) of the footprint goes to (-py, -px) from its place (40, 30).
+    odd().pads.forEach((drawn, at) => {
+      near(pads[at][0], 40 - drawn.y);
+      near(pads[at][1], 30 - drawn.x);
+    });
+  });
+
+  // docs/mercator_pcb_quality_PRD.md §4.7 Q-D38: what AISLER reads from the board alone.
+  describe('for who reads the board alone', () => {
+    const footprints = (change: (board: KicadOutBoard) => void): SExpr[] => {
+      const made = design();
+      change(made.board!);
+      return rootOf(fileOf(writeKicadProject(made), 'demo.kicad_pcb')).children('footprint');
+    };
+    const attributesOf = (footprint: SExpr): string[] => footprint.child('attr')?.items.slice(1).map((item) => item.atom) ?? [];
+
+    it('has the fields of a part, and none in the place of KiCad\'s own', () => {
+      const fields = [['MPN', 'RC0603FR-0710KL'], ['Value', 'no'], ['Reference', 'no']].map(([name, value]) => assign(new KicadOutProperty(), { name, value }));
+      const [r1] = footprints((board) => Object.assign(board.footprints[0], { fields }));
+      expect(r1.children('property').filter((p) => ['MPN', 'Value', 'Reference'].includes(p.text(1))).map((p) => [p.text(1), p.text(2)])).toEqual([['Reference', 'R1'], ['Value', '10k'], ['MPN', 'RC0603FR-0710KL']]);
+    });
+
+    it('says which part is not placed, beside how it is mounted', () => {
+      const [placed] = footprints(() => undefined);
+      const [left] = footprints((board) => Object.assign(board.footprints[0], { dnp: true }));
+      expect(attributesOf(placed)).not.toContain('dnp');
+      expect(attributesOf(left)).toEqual([...attributesOf(placed), 'dnp']);
+    });
+
+    it('says that a mounting hole is no part', () => {
+      const [hole] = footprints((board) => Object.assign(board.footprints[0], { boardOnly: true, reference: '' }));
+      expect(attributesOf(hole)).toEqual(['board_only', 'exclude_from_pos_files', 'exclude_from_bom']);
+    });
   });
 
   it('writes the library tables that point at the project\'s own library', () => {

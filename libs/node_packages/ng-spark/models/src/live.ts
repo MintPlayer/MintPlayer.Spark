@@ -40,15 +40,24 @@ export interface LiveQueryRequest {
   parentDeleted?: SparkDeletedFilter | null;
 }
 
+/** A subscription to a channel of the application's own (`ISparkLiveChannel` on the server). */
+export interface LiveChannelRequest {
+  /** The channel's `Kind`. */
+  kind: string;
+  /** What to follow of that kind, such as a document's key. */
+  key: string;
+}
+
 // --- client → server ------------------------------------------------------------------------------
 
 export interface LiveSubscribePoOp { op: 'subscribe'; sub: string; po: LivePoRequest }
 export interface LiveSubscribeQueryOp { op: 'subscribe'; sub: string; query: LiveQueryRequest }
+export interface LiveSubscribeChannelOp { op: 'subscribe'; sub: string; channel: LiveChannelRequest }
 /** The same query subscription with a new page, sort, search or filters; the server keeps the sub. */
 export interface LiveUpdateOp { op: 'update'; sub: string; query: LiveQueryRequest }
 export interface LiveUnsubscribeOp { op: 'unsubscribe'; sub: string }
 
-export type LiveClientOp = LiveSubscribePoOp | LiveSubscribeQueryOp | LiveUpdateOp | LiveUnsubscribeOp;
+export type LiveClientOp = LiveSubscribePoOp | LiveSubscribeQueryOp | LiveSubscribeChannelOp | LiveUpdateOp | LiveUnsubscribeOp;
 
 // --- server → client ------------------------------------------------------------------------------
 
@@ -81,6 +90,10 @@ export interface LiveGoneFrame { type: 'gone'; sub: string }
 /** The first page, a page whose columns changed, or a change a patch would not make smaller. Replace. */
 export interface LiveResultFrame { type: 'result'; sub: string; result: QueryResult }
 export interface LivePatchFrame { type: 'patch'; sub: string; patch: LiveQueryPatch }
+/** A channel starts: how things stand comes now. Sent again when the server skipped messages for a slow tab. */
+export interface LiveOpenFrame { type: 'open'; sub: string }
+/** One message of a channel: the application's own JSON. */
+export interface LiveMessageFrame { type: 'message'; sub: string; message: unknown }
 /** The subscription has ended. Without `sub` it answers an unparseable frame. */
 export interface LiveErrorFrame { type: 'error'; sub?: string; code: LiveErrorCode; message: string }
 /** Heartbeat. Nothing to answer. */
@@ -89,6 +102,7 @@ export interface LivePingFrame { type: 'ping' }
 export type LiveServerFrame =
   | LivePoFrame | LivePoPatchFrame | LiveGoneFrame
   | LiveResultFrame | LivePatchFrame
+  | LiveOpenFrame | LiveMessageFrame
   | LiveErrorFrame | LivePingFrame;
 
 /** Close codes with a meaning of their own; any other code is reconnected with backoff. */
@@ -118,6 +132,17 @@ export type LivePoEvent =
 /** `result`: the page with every patch applied. `error` ends the stream (it completes after it). */
 export type LiveQueryEvent =
   | { type: 'result'; result: QueryResult }
+  | LiveErrorEvent;
+
+/**
+ * `open`: the channel starts, also after a reconnect or when this tab fell behind; how things stand follows as messages,
+ * and what was missed is not told. `message`: one message of the application's own, in order. `gone` (there is nothing left
+ * to follow, or not for this user) and `error` end the stream (it completes after them).
+ */
+export type LiveChannelEvent<T> =
+  | { type: 'open' }
+  | { type: 'message'; message: T }
+  | { type: 'gone' }
   | LiveErrorEvent;
 
 // --- applying patches ---------------------------------------------------------------------------

@@ -28,6 +28,11 @@ namespace MintPlayer.Spark.Live;
 /// aborts the socket. Memory per socket is the last wire state of each subscription.
 /// </para>
 /// <para>
+/// <b>An application's channels beside it.</b> Their messages are the one thing that is queued, up to
+/// <see cref="SparkLiveOptions.MaxWaitingMessages"/> for each channel, and a pump of their own sends them
+/// (<see cref="LiveChannelSubscription"/>): the worker may wait for an index, and they only share the lock on sending.
+/// </para>
+/// <para>
 /// <b>One worker, sequential.</b> Every evaluation shares the socket's <see cref="HttpContext"/> (the principal,
 /// the presentation token of the boundary net), which is not thread-safe; evaluating one subscription at a
 /// time keeps it single-threaded, and bounds the CPU one socket can take.
@@ -42,13 +47,17 @@ internal sealed class LiveConnection
     private readonly IModelLoader modelLoader;
     private readonly IIndexCatalog indexCatalog;
     private readonly ISparkStore store;
+    private readonly LiveChannelKind[] channelKinds;
     private readonly TimeProvider time;
     private readonly DateTimeOffset deadline;
     private readonly Dictionary<string, LiveSubscription> subscriptions = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim wake = new(0);
+    private readonly SemaphoreSlim pumpWake = new(0);
     private readonly SemaphoreSlim sendLock = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private long lastSend;
+    /// <summary>Runs from the first channel on; started by the receive loop alone.</summary>
+    private Task pump = Task.CompletedTask;
 
     public LiveConnection(WebSocket socket, IServiceProvider services, DateTimeOffset deadline)
     {
@@ -60,6 +69,7 @@ internal sealed class LiveConnection
         modelLoader = services.GetRequiredService<IModelLoader>();
         indexCatalog = services.GetRequiredService<IIndexCatalog>();
         store = services.GetRequiredService<ISparkStore>();
+        channelKinds = [.. services.GetServices<LiveChannelKind>()];
         time = services.GetService<TimeProvider>() ?? TimeProvider.System;
         Scopes = services.GetRequiredService<IServiceScopeFactory>();
         Json = services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions;
@@ -81,6 +91,13 @@ internal sealed class LiveConnection
             wake.Release();
     }
 
+    /// <summary>A channel has something to send.</summary>
+    public void WakePump()
+    {
+        if (pumpWake.CurrentCount == 0)
+            pumpWake.Release();
+    }
+
     public async Task RunAsync(CancellationToken requestAborted)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestAborted, lifetime.Token);
@@ -99,6 +116,7 @@ internal sealed class LiveConnection
         {
             lifetime.Cancel();
             try { await worker; } catch { /* already logged */ }
+            await pump;
             List<LiveSubscription> remaining;
             lock (subscriptions)
             {
@@ -234,6 +252,9 @@ internal sealed class LiveConnection
 
         lock (subscriptions)
             subscriptions[sub] = subscription;
+        // In the request's execution context, as the worker is.
+        if (subscription is LiveChannelSubscription && pump.IsCompleted)
+            pump = Task.Run(() => PumpAsync(lifetime.Token), CancellationToken.None);
         await hub.RegisterAsync(subscription);
         subscription.MarkDirty(null);
     }
@@ -262,8 +283,21 @@ internal sealed class LiveConnection
                 : new LiveQuerySubscription(this, sub, request, LiveQueryCollections.Resolve(query, modelLoader, indexCatalog, store));
         }
 
+        if (root.TryGetProperty("channel", out var channelElement) && channelElement.ValueKind == JsonValueKind.Object)
+        {
+            var (kind, key) = (Text(channelElement, "kind"), Text(channelElement, "key"));
+            var channel = channelKinds.FirstOrDefault(one => one.Kind == kind);
+            return channel is null ? null : new LiveChannelSubscription(this, sub, channel.Type, key, options);
+        }
+
         throw new JsonException();
     }
+
+    /// <summary>A name in a subscription: 1–256 characters.</summary>
+    private static string Text(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 and <= 256 } text
+            ? text
+            : throw new JsonException();
 
     private ExecuteQueryRequest Query(JsonElement element)
     {
@@ -449,16 +483,58 @@ internal sealed class LiveConnection
                 subscription.ScheduleStaleRetry(collections, time.GetUtcNow(), options.Throttle, options.Revalidate);
         }
 
+        // Removed before it is told: whoever hears that it ended may use its name again at once.
+        if (outcome.Ends)
+            await RemoveAsync(subscription);
         if (outcome.Frame is { } frame)
             await SendAsync(frame, cancellationToken);
-        if (outcome.Ends)
+    }
+
+    private async Task RemoveAsync(LiveSubscription subscription)
+    {
+        lock (subscriptions)
         {
-            lock (subscriptions)
+            if (subscriptions.TryGetValue(subscription.Id, out var current) && ReferenceEquals(current, subscription))
+                subscriptions.Remove(subscription.Id);
+        }
+        await EndAsync(subscription, removed: true);
+    }
+
+    // ---- the pump of the application's channels -------------------------------------------------------------------
+
+    private async Task PumpAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
             {
-                if (subscriptions.TryGetValue(subscription.Id, out var current) && ReferenceEquals(current, subscription))
-                    subscriptions.Remove(subscription.Id);
+                await pumpWake.WaitAsync(cancellationToken);
+                // One message of each channel in turn: one that has many waiting holds up no other.
+                for (var found = true; found;)
+                {
+                    found = false;
+                    foreach (var channel in Snapshot().OfType<LiveChannelSubscription>())
+                    {
+                        if (!channel.TryTake(out var frame, out var last))
+                            continue;
+                        found = true;
+                        // Before it is told, as in EvaluateAsync.
+                        if (last)
+                            await RemoveAsync(channel);
+                        await SendAsync(frame, cancellationToken);
+                    }
+                }
             }
-            await EndAsync(subscription, removed: true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (ex is not (WebSocketException or SlowConsumerException))
+                Logger.LogError(ex, "Sending the messages of live channels failed");
+            // Without its pump a channel would be silent: the tab comes back on a new socket.
+            lifetime.Cancel();
         }
     }
 
@@ -481,9 +557,11 @@ internal sealed class LiveConnection
     private static JsonObject ErrorFrame(string sub, string code, string message)
         => new() { ["type"] = "error", ["sub"] = sub, ["code"] = code, ["message"] = message };
 
-    private async Task SendAsync(JsonObject frame, CancellationToken cancellationToken)
+    private Task SendAsync(JsonObject frame, CancellationToken cancellationToken)
+        => SendAsync(Encoding.UTF8.GetBytes(frame.ToJsonString(Json)), cancellationToken);
+
+    private async Task SendAsync(byte[] bytes, CancellationToken cancellationToken)
     {
-        var bytes = Encoding.UTF8.GetBytes(frame.ToJsonString(Json));
         await sendLock.WaitAsync(cancellationToken);
         try
         {

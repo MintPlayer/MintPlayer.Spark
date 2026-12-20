@@ -17,28 +17,16 @@ public sealed record ToolChangeRequest(
     string? Before = null,
     ToolChangeDataRequest? Data = null);
 
-/// <summary>
-/// A PCB design's rules kept as the user's own preset (docs/mercator_pcb_PRD.md D13, §5.6 B7): its name, the board's minimums in
-/// millimetres, and the date the user checked them against their fab (<c>yyyy-MM-dd</c>), or null.
-/// </summary>
-public sealed record PcbPresetRequest(
-    string? Name,
-    double MinClearance,
-    double MinTrackWidth,
-    double MinDrill,
-    double MinAnnularRing,
-    double MinHoleToHole,
-    double CopperToEdge,
-    double SilkToPad,
-    double MinSilkWidth,
-    string? Checked = null);
+/// <summary>The sizes the user drew with last for one maker, in millimetres (docs/mercator_pcb_quality_PRD.md Q-D21e).</summary>
+public sealed record PcbMakerSizesRequest(string? Maker, double Clearance, double TrackWidth, double ViaDiameter, double ViaDrill);
 
 /// <summary>A window's or a group's name, or a button's command.</summary>
 public sealed record ToolChangeDataRequest(string? Name = null, string? Command = null, bool? Flyout = null);
 
 /// <summary>
 /// What the caller may change of their settings: a member left out (null) is left as it is. An empty
-/// <paramref name="ShortcutChanges"/> or <paramref name="ToolChanges"/> clears those changes.
+/// <paramref name="ShortcutChanges"/> or <paramref name="ToolChanges"/> clears those changes. An empty <paramref name="PcbMaker"/>
+/// says that the user does not know yet who makes their boards; <paramref name="PcbSizes"/> replaces the sizes of the makers it names.
 /// </summary>
 public sealed record UserSettingsRequest(
     bool? LinkedByDefault,
@@ -49,7 +37,8 @@ public sealed record UserSettingsRequest(
     string? AngleUnit = null,
     string? ToolPreset = null,
     List<ToolChangeRequest>? ToolChanges = null,
-    List<PcbPresetRequest>? PcbPresets = null);
+    string? PcbMaker = null,
+    List<PcbMakerSizesRequest>? PcbSizes = null);
 
 /// <summary>
 /// The caller's own settings (docs/mercator_PRD.md D11, §5.42; docs/mercator_shortcuts_PRD.md D23;
@@ -71,11 +60,8 @@ public sealed partial class MercatorUserSettingsService
     public const int MaxToolNameLength = 40;
     /// <summary>The most windows of a user's own.</summary>
     public const int MaxOwnToolWindows = 20;
-    /// <summary>The most PCB rule presets of a user's own (D13).</summary>
-    public const int MaxPcbPresets = 20;
-    public const int MaxPcbPresetNameLength = 40;
-    /// <summary>The largest minimum a preset may hold, in millimetres: no fab asks for more.</summary>
-    public const double MaxPcbRule = 10;
+    /// <summary>The most makers whose sizes are kept: the ones used last stay.</summary>
+    public const int MaxPcbSizes = 100;
 
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly MercatorAccess access;
@@ -158,22 +144,21 @@ public sealed partial class MercatorUserSettingsService
                 })
                 .ToList();
         }
-        if (request.PcbPresets is { } presets)
+        if (request.PcbMaker is { } maker) settings.PcbMaker = maker;
+        if (request.PcbSizes is { } sizes)
         {
-            settings.PcbPresets = presets
-                .Select(p => new PcbRulesPreset
+            // The ones used now come first, so a full list loses the maker that was used longest ago.
+            settings.PcbSizes = sizes
+                .Select(s => new PcbMakerSizes
                 {
-                    Name = p.Name!.Trim(),
-                    MinClearance = p.MinClearance,
-                    MinTrackWidth = p.MinTrackWidth,
-                    MinDrill = p.MinDrill,
-                    MinAnnularRing = p.MinAnnularRing,
-                    MinHoleToHole = p.MinHoleToHole,
-                    CopperToEdge = p.CopperToEdge,
-                    SilkToPad = p.SilkToPad,
-                    MinSilkWidth = p.MinSilkWidth,
-                    Checked = p.Checked,
+                    Maker = s.Maker!,
+                    Clearance = s.Clearance,
+                    TrackWidth = s.TrackWidth,
+                    ViaDiameter = s.ViaDiameter,
+                    ViaDrill = s.ViaDrill,
                 })
+                .Concat(settings.PcbSizes.Where(held => sizes.TrueForAll(s => !string.Equals(s.Maker, held.Maker, StringComparison.OrdinalIgnoreCase))))
+                .Take(MaxPcbSizes)
                 .ToList();
         }
         await session.SaveChangesAsync(ct);
@@ -203,20 +188,9 @@ public sealed partial class MercatorUserSettingsService
                 data = c.Data is null ? null : new { name = c.Data.Name, command = c.Data.Command, flyout = c.Data.Flyout },
             })
             .ToList(),
-        pcbPresets = (settings?.PcbPresets ?? [])
-            .Select(p => new
-            {
-                name = p.Name,
-                minClearance = p.MinClearance,
-                minTrackWidth = p.MinTrackWidth,
-                minDrill = p.MinDrill,
-                minAnnularRing = p.MinAnnularRing,
-                minHoleToHole = p.MinHoleToHole,
-                copperToEdge = p.CopperToEdge,
-                silkToPad = p.SilkToPad,
-                minSilkWidth = p.MinSilkWidth,
-                @checked = p.Checked,
-            })
+        pcbMaker = settings?.PcbMaker,
+        pcbSizes = (settings?.PcbSizes ?? [])
+            .Select(s => new { maker = s.Maker, clearance = s.Clearance, trackWidth = s.TrackWidth, viaDiameter = s.ViaDiameter, viaDrill = s.ViaDrill })
             .ToList(),
     };
 
@@ -234,7 +208,8 @@ public sealed partial class MercatorUserSettingsService
             return DrawingService.Problem(400, "settings.toolPreset", "The tool set is all, autocad or pythagoras.");
         return (request.ShortcutChanges is { } shortcuts ? ValidateShortcuts(shortcuts) : null)
             ?? (request.ToolChanges is { } tools ? ValidateTools(tools) : null)
-            ?? (request.PcbPresets is { } presets ? ValidatePcbPresets(presets) : null);
+            ?? (request.PcbMaker is { } maker && !IsMakerId(maker) ? DrawingService.Problem(400, "settings.pcbMaker", "A maker is named by its id.") : null)
+            ?? (request.PcbSizes is { } sizes ? ValidatePcbSizes(sizes) : null);
     }
 
     private static IResult? ValidateShortcuts(List<ShortcutChangeRequest> changes)
@@ -262,22 +237,24 @@ public sealed partial class MercatorUserSettingsService
         return null;
     }
 
-    /// <summary>D13: at most 20 presets, each named once (1 to 40 characters), its minimums between 0 and 10 mm, its date a date.</summary>
-    private static IResult? ValidatePcbPresets(List<PcbPresetRequest> presets)
+    /// <summary>
+    /// A maker's id, or nothing. Whether the maker exists is asked when a board takes it over: a deleted one only means that the
+    /// user is asked again.
+    /// </summary>
+    private static bool IsMakerId(string id) => id.Length == 0 || (id.Length <= 100 && id.StartsWith("pcbmakers/", StringComparison.OrdinalIgnoreCase) && !id.Any(char.IsControl));
+
+    private static IResult? ValidatePcbSizes(List<PcbMakerSizesRequest> all)
     {
-        if (presets.Count > MaxPcbPresets)
-            return DrawingService.Problem(400, "settings.pcbPresets", $"At most {MaxPcbPresets} PCB presets can be stored.");
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var preset in presets)
+        if (all.Count > MaxPcbSizes)
+            return DrawingService.Problem(400, "settings.pcbSizes", $"The sizes of at most {MaxPcbSizes} makers can be stored.");
+        var makers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sizes in all)
         {
-            var name = preset?.Name?.Trim();
-            if (preset is null || string.IsNullOrEmpty(name) || name.Length > MaxPcbPresetNameLength || !names.Add(name))
-                return DrawingService.Problem(400, "settings.pcbPresetName", $"A preset has a name of its own, of 1 to {MaxPcbPresetNameLength} characters.");
-            double[] values = [preset.MinClearance, preset.MinTrackWidth, preset.MinDrill, preset.MinAnnularRing, preset.MinHoleToHole, preset.CopperToEdge, preset.SilkToPad, preset.MinSilkWidth];
-            if (values.Any(v => !double.IsFinite(v) || v < 0 || v > MaxPcbRule))
-                return DrawingService.Problem(400, "settings.pcbPresetRule", $"A preset's minimums are between 0 and {MaxPcbRule} mm.");
-            if (preset.Checked is { } date && !DateOnly.TryParseExact(date, "yyyy-MM-dd", out _))
-                return DrawingService.Problem(400, "settings.pcbPresetChecked", "A preset's date is yyyy-MM-dd.");
+            if (sizes?.Maker is null || !IsMakerId(sizes.Maker) || !makers.Add(sizes.Maker))
+                return DrawingService.Problem(400, "settings.pcbSizesMaker", "Sizes name their maker by its id, each maker once.");
+            double[] values = [sizes.Clearance, sizes.TrackWidth, sizes.ViaDiameter, sizes.ViaDrill];
+            if (values.Any(v => !(v is > 0 and <= PcbMakerService.MaxSize)) || sizes.ViaDrill >= sizes.ViaDiameter)
+                return DrawingService.Problem(400, "settings.pcbSize", $"A size is more than 0 and at most {PcbMakerService.MaxSize} mm, and a via is wider than its hole.");
         }
         return null;
     }

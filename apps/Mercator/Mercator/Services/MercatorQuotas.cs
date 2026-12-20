@@ -36,6 +36,12 @@ public sealed class MercatorQuotas
     /// </summary>
     public int MaxCodeLibraries { get; set; } = 50;
 
+    /// <summary>Makers of circuit boards per user, apart from the shared ones (docs/mercator_pcb_quality_PRD.md Q-D21h).</summary>
+    public int MaxPcbMakers { get; set; } = 50;
+
+    /// <summary>Reports per user about a maker that is missing or wrong, until an administrator deletes them (Q-D21h).</summary>
+    public int MaxPcbMakerReports { get; set; } = 20;
+
     /// <summary>
     /// Stored content over all of a user's drawings (500 MB): the cells gzip'd, the head and its chunks as JSON, and an
     /// open import's parts. The corpus's largest DXF (818 MB, 6.85M entities) takes 219 MB.

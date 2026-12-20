@@ -59,6 +59,9 @@ class Ipc2581Layer {
   var polarity: string = "POSITIVE"
   // A copper layer's thickness in mm, for the stackup; 0 for a layer that is not in it.
   var thickness: f64 = 0.0
+  // The copper layers a drill layer goes from and to, by name; empty for a layer that is no drill layer.
+  var spanFrom: string = ""
+  var spanTo: string = ""
   // The features, as XML lines at the depth of a LayerFeature's children.
   var features: List<string> = List<string>()
 }
@@ -109,6 +112,14 @@ class Ipc2581Writer {
     l.thickness = thickness
     this.layers.add(l)
     return this.layers.count - 1
+  }
+
+  // The drill layer of a span of copper layers.
+  fn drillLayer(name: string, from: string, to: string): i32 {
+    let at = this.layer(name, "DRILL", "ALL", 0.0)
+    this.layers[at].spanFrom = from
+    this.layers[at].spanTo = to
+    return at
   }
 
   // The id of a standard shape in the dictionary, defined once. `kind` is circle, rect, oval or poly; a polygon's points are
@@ -360,7 +371,14 @@ class Ipc2581Writer {
     o.add(indent(2) + "<CadHeader" + xmlAttr("units", "MILLIMETER") + "/>")
     o.add(indent(2) + "<CadData>")
     for l in this.layers {
-      o.add(indent(3) + "<Layer" + xmlAttr("name", l.name) + xmlAttr("layerFunction", l.layerFunction) + xmlAttr("side", l.side) + xmlAttr("polarity", l.polarity) + "/>")
+      let opening = indent(3) + "<Layer" + xmlAttr("name", l.name) + xmlAttr("layerFunction", l.layerFunction) + xmlAttr("side", l.side) + xmlAttr("polarity", l.polarity)
+      if l.spanFrom == "" {
+        o.add(opening + "/>")
+      } else {
+        o.add(opening + ">")
+        o.add(indent(4) + "<Span" + xmlAttr("fromLayer", l.spanFrom) + xmlAttr("toLayer", l.spanTo) + "/>")
+        o.add(indent(3) + "</Layer>")
+      }
     }
     // The stackup: the copper layers, top to bottom, in one group as thick as the board.
     o.add(indent(3) + "<Stackup" + xmlAttr("name", "Stackup") + xmlAttr("overallThickness", mmText(this.boardThickness)) + xmlAttr("tolPlus", "0") + xmlAttr("tolMinus", "0") + xmlAttr("whereMeasured", "MASK") + ">")

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  Insert, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, XYZ, type Entity,
+  Insert, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, PcbVia, XYZ, type Entity,
 } from '@mintplayer/mercator-cad';
 
 /** The attribute tag a placed gate shows its designator in (as `pcb-place.ts` makes it). */
@@ -112,8 +112,44 @@ const PAD: RowGeometry = {
     flag('padInheritMask', (e: PcbPad) => e.inheritMask, (e: PcbPad, v) => (e.inheritMask = v)),
     number('padPasteExpansion', (e: PcbPad) => e.pasteExpansion, (e: PcbPad, v) => (e.pasteExpansion = v)),
     flag('padInheritPaste', (e: PcbPad) => e.inheritPaste, (e: PcbPad, v) => (e.inheritPaste = v)),
+    flag('padPlated', (e: PcbPad) => e.plated, (e: PcbPad, v) => (e.plated = v)),
     flag('padCastellated', (e: PcbPad) => e.castellated, (e: PcbPad, v) => (e.castellated = v)),
     flag('padPinInPaste', (e: PcbPad) => e.pinInPaste, (e: PcbPad, v) => (e.pinInPaste = v)),
+    place('positionX', 0),
+    place('positionY', 1),
+  ],
+};
+
+const layerNumber = (v: PropertyValue): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+
+/** A via (docs/mercator_pcb_quality_PRD.md Q-D10). Its layers are numbered from the top, 1 first; an empty last one is the bottom, whatever the board has. */
+const VIA: RowGeometry = {
+  name: 'PCB_VIA',
+  test: (e) => e instanceof PcbVia,
+  defs: [
+    number('viaDiameter', (e: PcbVia) => e.diameter, (e: PcbVia, v) => (e.diameter = v), positive),
+    number('viaDrill', (e: PcbVia) => e.drill, (e: PcbVia, v) => (e.drill = v), positive),
+    {
+      key: 'viaFromLayer',
+      kind: 'number',
+      get: (e: PcbVia) => e.fromCopper + 1,
+      set: (e: PcbVia, v) => {
+        if (!layerNumber(v) || (e.toCopper >= 0 && v > e.toCopper)) return false;
+        e.fromCopper = v - 1;
+        return true;
+      },
+    },
+    {
+      key: 'viaToLayer',
+      kind: 'number',
+      get: (e: PcbVia) => (e.toCopper < 0 ? '' : e.toCopper + 1),
+      set: (e: PcbVia, v) => {
+        if (v !== '' && (!layerNumber(v) || v - 1 <= e.fromCopper)) return false;
+        e.toCopper = v === '' ? -1 : (v as number) - 1;
+        return true;
+      },
+    },
+    flag('viaTented', (e: PcbVia) => e.tented, (e: PcbVia, v) => (e.tented = v)),
     place('positionX', 0),
     place('positionY', 1),
   ],
@@ -203,11 +239,11 @@ export const PCB_PART_ROWS: readonly PropertyDef[] = [
 /** The attribute a placed gate shows its designator in: its own row edits it (`PCB_PART_ROWS`), so the attribute rows leave it out. */
 export const isPartDesignator = (entity: Entity, tag: string): boolean => isPart(entity) && tag.toUpperCase() === DESIGNATOR_TAG;
 
-/** The rows of a pin and a pad, and of the schematic's junction, no-connect flag and label. */
-export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD, JUNCTION, NO_CONNECT, LABEL];
+/** The rows of a pin, a pad and a via, and of the schematic's junction, no-connect flag and label. */
+export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD, VIA, JUNCTION, NO_CONNECT, LABEL];
 
 /** The row keys of the PCB shapes that are lengths in the drawing's unit: the page shows and types them in the length unit. */
 export const PCB_LENGTH_ROWS: readonly string[] = [
   'pinLength', 'padSizeX', 'padSizeY', 'padDrill', 'padSlotLength', 'padMaskExpansion', 'padPasteExpansion', 'junctionDiameter', 'noConnectSize',
-  'labelHeight',
+  'labelHeight', 'viaDiameter', 'viaDrill',
 ];

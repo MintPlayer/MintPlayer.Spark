@@ -1,0 +1,432 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "2fecef84-ae09-473b-88a9-25a8ad176b5d",
+    "name": "PcbMaker",
+    "clrType": "Mercator.Entities.PcbMaker",
+    "breadcrumb": "{Name}",
+    "tabs": [
+      {
+        "id": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a0",
+        "name": "General",
+        "order": 1
+      }
+    ],
+    "groups": [
+      {
+        "id": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a1",
+        "name": "Maker",
+        "tab": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a0",
+        "order": 1
+      },
+      {
+        "id": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2",
+        "name": "Limits",
+        "tab": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a0",
+        "order": 2
+      },
+      {
+        "id": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a3",
+        "name": "Start",
+        "tab": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a0",
+        "order": 3
+      },
+      {
+        "id": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a4",
+        "name": "Files",
+        "tab": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a0",
+        "order": 4
+      }
+    ],
+    "attributes": [
+      {
+        "id": "086a10fa-613f-4426-a072-51e9ca8ced32",
+        "name": "BottomParts",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 25,
+        "isArray": false,
+        "lookupReferenceType": "MercatorBottomParts",
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a4"
+      },
+      {
+        "id": "6f5180fb-4fbd-4f12-b020-3b99167a6061",
+        "name": "CheckedOn",
+        "dataType": "date",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a1"
+      },
+      {
+        "id": "7088e901-5e36-4270-8d71-3201f56c9911",
+        "name": "CopperToEdge",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 12,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "831625c9-9d4f-4b97-b0ab-f95172e1ac09",
+        "name": "CopperToHole",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 13,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "5324b093-4f96-4670-b5ed-5a801daf6b92",
+        "name": "CreatedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 28,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "d20d0d50-0c8c-4851-b4fb-8b7a8363ec6a",
+        "name": "CreatedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 27,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "8fa35df6-6f6b-4c77-8c36-c4b434cd7829",
+        "name": "FileNames",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 24,
+        "isArray": false,
+        "lookupReferenceType": "MercatorFabFiles",
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a4"
+      },
+      {
+        "id": "981fb255-6e53-445c-9979-3b65257cfaf7",
+        "name": "MaxBoardThickness",
+        "dataType": "decimal",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 18,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "8f0ba90d-3941-4fa8-bd1b-8e0cc16bbead",
+        "name": "MaxCopperLayers",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 19,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "4dc282cc-44ca-44f3-9e43-5a72625a418f",
+        "name": "MinAnnularRing",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "d4d3acf5-730a-4203-8b55-a2bcae100bef",
+        "name": "MinClearance",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "ae906102-83d7-4313-85b5-1353db52ed7f",
+        "name": "MinDrill",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "b698bf4d-8dc6-42b5-92ae-7f25a462c515",
+        "name": "MinHoleToHole",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 11,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "143a2deb-82cf-4130-b808-c941ac2f9c15",
+        "name": "MinSilkWidth",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 15,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "dbdc9400-a746-49c0-b95e-7d890dd8dbb1",
+        "name": "MinTrackWidth",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "8df9cf6a-0b1f-4d7b-9683-0d4d485dbc70",
+        "name": "MinViaAnnularRing",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 10,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "9b97d145-e3b7-4b92-ba45-a081bbf3e682",
+        "name": "MinViaDrill",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 9,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "0de82f89-8bd8-42a8-95dc-bb5862a79fd6",
+        "name": "ModifiedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 30,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "9ff5ba27-2e88-430d-b638-b7ae631f2089",
+        "name": "ModifiedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 29,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "4fd27a82-fb98-45d5-8ddc-8af38662e065",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a1"
+      },
+      {
+        "id": "612d3335-0477-4eca-a381-2088dca8622e",
+        "name": "Notes",
+        "dataType": "MultiLineString",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 26,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a1"
+      },
+      {
+        "id": "62d51078-d6d2-451a-9e64-08e527a16760",
+        "name": "PlatesHoles",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 16,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "9a4e0fda-0de5-4d3f-9bb4-521c63c6f231",
+        "name": "Shared",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": true,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a1"
+      },
+      {
+        "id": "70a9ac96-de1d-4c82-83a4-b31ac1cc3347",
+        "name": "SilkToPad",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 14,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "24a109bb-cbb4-40d1-83ba-62d79c770762",
+        "name": "StartClearance",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 20,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a3"
+      },
+      {
+        "id": "c35a6194-3c23-4d51-a636-816c57f2f853",
+        "name": "StartTrackWidth",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 21,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a3"
+      },
+      {
+        "id": "48f95143-f615-42cb-87c1-119fa67b0b2d",
+        "name": "StartViaDiameter",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 22,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a3"
+      },
+      {
+        "id": "7ded6e7e-36ce-4ca5-ad11-af64101afd7b",
+        "name": "StartViaDrill",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 23,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a3"
+      },
+      {
+        "id": "a8ba630a-68b1-421c-9305-f33b7355ba33",
+        "name": "ViaDrills",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 17,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
+        "id": "73633042-d5bb-49df-a757-e8aed863ce7f",
+        "name": "Website",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a1"
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "70c57071-cbc9-424f-a2ac-d212b29aa847",
+      "name": "GetPcbMakers",
+      "source": "Database.PcbMakers",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "PcbMaker"
+    },
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000015",
+      "name": "My_PcbMakers",
+      "source": "Custom.My_PcbMakers",
+      "alias": "pcb-makers",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "PcbMaker"
+    }
+  ]
+}

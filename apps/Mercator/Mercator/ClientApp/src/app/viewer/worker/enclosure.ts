@@ -1,7 +1,7 @@
 import { Arc, Color, fromRecords, Insert, Line, XYZ, type CadDocument, type CadRecords, type Entity, type Similarity } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { buildScene, DrawContext, drawEntity, invert, type DrawSink } from '@mintplayer/mercator-render';
-import { isPcbDesign, referencePlacement, shownReferences, tiedPlaces, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
+import { isPcbDesign, referencePlacement, shownReferences, tiedPlaces, unitsPerMetreOfDocument, type ShownBoard } from '@mintplayer/mercator-snap';
 import type { EnclosureFacts } from '../annotate/annotation.protocol';
 import { textOptions } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
@@ -15,17 +15,20 @@ import { drawnBox } from './reference-ties';
 /** A line of the enclosure on the board: straight, from a to b, or an arc from `start`, turning by `sweep` (counter-clockwise when positive). */
 export type EnclosureLine = { readonly a: Vec2; readonly b: Vec2 } | { readonly center: Vec2; readonly radius: number; readonly start: number; readonly sweep: number };
 
-/** What takes the enclosure's coordinates to the board's: the reverse of where it shows the board, or the same place for a board that has its edge from it. */
-export function enclosurePlacement(enclosure: CadDocument, designId: string, boardUnitsPerMetre: number, givesEdge: boolean): Similarity {
+/**
+ * What takes the enclosure's coordinates to the board's: the reverse of where it shows the board, or the same place for a board that has its
+ * edge from it. Null when it does neither: the board doesn't stand in it.
+ */
+export function enclosurePlacement(enclosure: CadDocument, designId: string, board: ShownBoard, boardUnitsPerMetre: number, givesEdge: boolean): Similarity | null {
   const scale = boardUnitsPerMetre / unitsPerMetreOfDocument(enclosure);
-  const [shown] = givesEdge ? [] : shownReferences(enclosure, designId);
-  const back = shown === undefined ? null : invert(referencePlacement(shown.block, shown.insert));
-  return (back ?? [1, 0, 0, 1, 0, 0]).map((value) => value * scale) as unknown as Similarity;
+  const [shown] = givesEdge ? [] : shownReferences(enclosure, designId, board);
+  const back = givesEdge ? ([1, 0, 0, 1, 0, 0] as const) : shown === undefined ? null : invert(referencePlacement(shown.block, shown.insert));
+  return back === null ? null : (back.map((value) => value * scale) as unknown as Similarity);
 }
 
 /**
- * The lines of the enclosure's drawing on the board, as that drawing shows them, those of its blocks too. The board it shows itself is left
- * out, and so are texts, fills and pictures, and what is on a hidden layer.
+ * The lines of the enclosure's drawing on the board, as that drawing shows them, those of its blocks too. The boards it shows
+ * are left out, and so are texts, fills and pictures, and what is on a hidden layer.
  */
 export function enclosureLines(enclosure: CadDocument, designId: string, m: Similarity): EnclosureLine[] {
   const lines: EnclosureLine[] = [];
@@ -81,23 +84,33 @@ function entityOf(line: EnclosureLine): Entity {
   return entity;
 }
 
-/** What the board needs of one of its enclosures: its lines, and where its ties put the connectors. Null for a drawing that is no design. */
-export async function enclosureFacts(host: StylesHost, designId: string, enclosureId: string, records: CadRecords): Promise<EnclosureFacts | null> {
+/**
+ * What a design's boards need of one of its enclosures (multi-board PRD F2): for each board that stands in it its lines, as that board lies,
+ * and where its ties put that board's connectors. Null for a drawing that is no design.
+ */
+export async function enclosureFacts(host: StylesHost, designId: string, enclosureId: string, records: CadRecords): Promise<EnclosureFacts[] | null> {
   const document = host.view.builder.entities([]).document;
   const design = isPcbDesign(document) ? document.header.pcb : null;
   if (design === null) return null;
   const enclosure = fromRecords(records);
   const unitsPerMetre = unitsPerMetreOfDocument(document);
-  const placement = enclosurePlacement(enclosure, designId, unitsPerMetre, design.links.some((link) => link.sourceId === enclosureId));
-  const lines = enclosureLines(enclosure, designId, placement);
-  const places = tiedPlaces(enclosure, designId, unitsPerMetre, drawnBox(enclosure));
-  const at = places.length === 0 ? new Map() : new Map(boardParts(document, await readBoard(host, document)).map((part) => [part.name, part]));
-  return {
-    tiles: lines.length === 0 ? [] : buildScene(document, { glyphs: host.view.atlas, text: host.view.fonts.engine, layers: 'all' }, lines.map(entityOf)).tiles,
-    runs: enclosureRuns(lines),
-    ties: places.map((place) => {
-      const part = at.get(place.designator);
-      return { place, part: part === undefined ? null : { handle: part.handle, at: [part.x, part.y] as const } };
-    }),
-  };
+  const found: EnclosureFacts[] = [];
+  for (const board of design.boards) {
+    const shown = { id: board.id, first: board === design.boards[0] };
+    const placement = enclosurePlacement(enclosure, designId, shown, unitsPerMetre, board.links.some((link) => link.sourceId === enclosureId));
+    if (placement === null) continue;
+    const lines = enclosureLines(enclosure, designId, placement);
+    const places = tiedPlaces(enclosure, designId, shown, unitsPerMetre, drawnBox(enclosure));
+    const at = places.length === 0 ? new Map() : new Map(boardParts(document, await readBoard(host, document, board)).map((part) => [part.name, part]));
+    found.push({
+      board: board.id,
+      tiles: lines.length === 0 ? [] : buildScene(document, { glyphs: host.view.atlas, text: host.view.fonts.engine, layers: 'all' }, lines.map(entityOf)).tiles,
+      runs: enclosureRuns(lines),
+      ties: places.map((place) => {
+        const part = at.get(place.designator);
+        return { place, part: part === undefined ? null : { handle: part.handle, at: [part.x, part.y] as const } };
+      }),
+    });
+  }
+  return found;
 }

@@ -5,6 +5,8 @@ import {
   LIVE_CLOSE_MESSAGE_TOO_LARGE,
   LIVE_CLOSE_REAUTHENTICATE,
   LIVE_CLOSE_TOO_MANY_SOCKETS,
+  LiveChannelEvent,
+  LiveChannelRequest,
   LiveClientOp,
   LiveErrorEvent,
   LiveFailureCode,
@@ -21,20 +23,24 @@ import {
 } from '@mintplayer/ng-spark/models';
 import { SPARK_CONFIG } from '@mintplayer/ng-spark';
 
+type LiveKind = 'po' | 'query' | 'channel';
+type LiveRequest = LivePoRequest | LiveQueryRequest | LiveChannelRequest;
+type LiveEvent = LivePoEvent | LiveQueryEvent | LiveChannelEvent<unknown>;
+
 /** What a watcher of one subscription is told. */
 interface Watcher {
-  next(event: LivePoEvent | LiveQueryEvent): void;
+  next(event: LiveEvent): void;
   complete(): void;
 }
 
-/** One server subscription, shared by every watcher of the same canonical request. */
+/** One server subscription, shared by every watcher of the same canonical request; a channel's has one watcher. */
 interface Entry {
   key: string;
   sub: string;
-  kind: 'po' | 'query';
-  request: LivePoRequest | LiveQueryRequest;
+  kind: LiveKind;
+  request: LiveRequest;
   watchers: Set<Watcher>;
-  /** The state with every frame applied; null until the first `po`/`result` (and again after a reconnect). */
+  /** The state with every frame applied; null until the first `po`/`result` (and again after a reconnect), and for a channel. */
   state: PersistentObject | QueryResult | null;
 }
 
@@ -64,6 +70,8 @@ const OPEN = 1;
  *   and the socket closes when nothing is watched.
  * - `po`/`result` replace the held state and `poPatch`/`patch` are applied to it, so a watcher always
  *   receives the whole object or page.
+ * - An application's own channel ({@link watchChannel}) goes over the same socket. Each watcher has a server
+ *   subscription of its own: how things stand is the application's to say, so nobody here could tell a late joiner.
  * - A subscription's `error` or `gone` ends that subscription only: it is never a reason to reconnect.
  *   (The streaming service it replaces retried ten times on "access denied".)
  * - The socket reconnects with exponential backoff and jitter after a network loss or a server restart,
@@ -151,6 +159,22 @@ export class SparkLiveService {
   }
 
   /**
+   * Follows a channel of the application's own: `open`, how things stand, and then each message in order
+   * (`docs/guide-live-updates.md`, "Your own channel"). After a reconnect, and when this tab fell too far behind, it starts
+   * over with `open`. After `gone` or `error` the stream completes.
+   */
+  watchChannel<T>(kind: string, key: string): Observable<LiveChannelEvent<T>> {
+    return new Observable<LiveChannelEvent<T>>(subscriber => {
+      const watcher: Watcher = {
+        next: event => subscriber.next(event as LiveChannelEvent<T>),
+        complete: () => subscriber.complete(),
+      };
+      const entry = this.attach('channel', { kind, key }, watcher);
+      return () => this.detach(entry, watcher);
+    });
+  }
+
+  /**
    * A signal of one live object for a custom page: `null` until the first state (and after an `error`),
    * the object afterwards, `'gone'` once it is deleted or no longer readable. Follows `type` and `id`;
    * a null or empty id watches nothing. Call it in an injection context or pass an injector.
@@ -200,8 +224,8 @@ export class SparkLiveService {
 
   // --- subscriptions -------------------------------------------------------------------------------
 
-  private attach(kind: 'po' | 'query', request: LivePoRequest | LiveQueryRequest, watcher: Watcher): Entry {
-    const key = keyOf(kind, request);
+  private attach(kind: LiveKind, request: LiveRequest, watcher: Watcher): Entry {
+    const key = kind === 'channel' ? `channel:${this.nextSub}` : keyOf(kind, request);
     let entry = this.entries.get(key);
     if (entry) {
       entry.watchers.add(watcher);
@@ -243,7 +267,7 @@ export class SparkLiveService {
   }
 
   /** Ends one subscription for all its watchers: the event, then completion. */
-  private end(entry: Entry, event: LivePoEvent | LiveQueryEvent): void {
+  private end(entry: Entry, event: LiveEvent): void {
     this.forget(entry);
     const watchers = [...entry.watchers];
     entry.watchers.clear();
@@ -267,9 +291,9 @@ export class SparkLiveService {
   /**
    * Replaces the socket at once (no backoff) and resubscribes every watcher, each with a fresh snapshot.
    *
-   * The server keeps the handshake's request for the socket's life, so it never sees a cookie issued later. Call
-   * this when the caller's identity changed without a sign-in, such as when the visitor cookie appears
-   * (`docs/notification_bell_PRD.md` G7). A no-op on the server and while nothing is watched: the next watcher opens
+   * The server keeps the handshake's request for the socket's life, so it never sees a cookie issued later.
+   * `SparkAuthService` calls this when someone signed in or out. Call it when the caller's identity changed without that,
+   * such as when the visitor cookie appears (`docs/notification_bell_PRD.md` G7). A no-op on the server and while nothing is watched: the next watcher opens
    * a new socket anyway.
    */
   reconnect(): void {
@@ -380,9 +404,10 @@ export class SparkLiveService {
   }
 
   private sendSubscribe(entry: Entry): void {
-    this.send(entry.kind === 'po'
-      ? { op: 'subscribe', sub: entry.sub, po: entry.request as LivePoRequest }
-      : { op: 'subscribe', sub: entry.sub, query: entry.request as LiveQueryRequest });
+    const { sub, kind, request } = entry;
+    if (kind === 'po') this.send({ op: 'subscribe', sub, po: request as LivePoRequest });
+    else if (kind === 'query') this.send({ op: 'subscribe', sub, query: request as LiveQueryRequest });
+    else this.send({ op: 'subscribe', sub, channel: request as LiveChannelRequest });
   }
 
   private send(op: LiveClientOp): void {
@@ -431,6 +456,12 @@ export class SparkLiveService {
         entry.state = applyLiveQueryPatch(entry.state as QueryResult, frame.patch);
         this.broadcast(entry, { type: 'result', result: entry.state as QueryResult });
         break;
+      case 'open':
+        this.broadcast(entry, { type: 'open' });
+        break;
+      case 'message':
+        this.broadcast(entry, { type: 'message', message: frame.message });
+        break;
       case 'error':
         this.end(entry, { type: 'error', code: frame.code, message: frame.message });
         this.closeIfIdle();
@@ -438,7 +469,7 @@ export class SparkLiveService {
     }
   }
 
-  private broadcast(entry: Entry, event: LivePoEvent | LiveQueryEvent): void {
+  private broadcast(entry: Entry, event: LiveEvent): void {
     const watchers = [...entry.watchers];
     this.emit(() => { for (const watcher of watchers) watcher.next(event); });
   }
@@ -461,7 +492,7 @@ function clean<T extends object>(request: T): T {
   return JSON.parse(canonicalJson(request)) as T;
 }
 
-function keyOf(kind: 'po' | 'query', request: object): string {
+function keyOf(kind: LiveKind, request: object): string {
   return `${kind}:${canonicalJson(request)}`;
 }
 

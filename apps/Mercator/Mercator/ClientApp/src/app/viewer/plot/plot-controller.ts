@@ -53,6 +53,15 @@ const IDLE_RUN: RunState = { state: 'idle', fraction: 0, phase: '', sheet: 0, sh
 /** How long the dialog waits after the last choice before it asks for a new preview. */
 export const PREVIEW_DELAY_MS = 350;
 
+/** A board of a PCB design, as the dialog offers it in model space's place. */
+export interface PlotBoard {
+  readonly name: string;
+  /** The layout it stands in, by its block record (hex); absent for model space. */
+  readonly owner?: string;
+  /** Whether it is what the viewer shows, and not one of the design's sheets. */
+  readonly inView: boolean;
+}
+
 export interface PlotControllerOptions {
   /** Sends to the drawing's worker. */
   post(request: PlotRequest): void;
@@ -61,6 +70,8 @@ export interface PlotControllerOptions {
   readonly drawingName: () => string;
   /** The sheet the viewer shows: null when model space is open. */
   readonly openSheet: () => string | null;
+  /** The board the dialog offers: the one in view, or model space's while a sheet is; null where no board is. */
+  readonly board?: () => PlotBoard | null;
   readonly storage?: SettingsStorage | null;
   /** How a file reaches the user: the browser downloads it. */
   readonly download?: (file: Blob, name: string) => void;
@@ -111,10 +122,12 @@ export class PlotController {
 
   readonly sheets = computed<readonly PlotSheetInfo[]>(() => this.info()?.sheets ?? []);
 
+  readonly board = computed(() => this.options.board?.() ?? null);
+
   /** The sheets the job plots, or the one model page. */
   readonly pages = computed<{ name: string; widthMm: number; heightMm: number }[]>(() => {
     const settings = this.settings();
-    if (settings.target === 'model') return [{ name: 'Model', ...paperOf(settings.paper, settings.orientation) }];
+    if (settings.target === 'model') return [{ name: this.board()?.name ?? 'Model', ...paperOf(settings.paper, settings.orientation) }];
     return chosenSheets(settings, this.sheets(), this.options.openSheet()).map((s) => ({ name: s.name, widthMm: s.widthMm, heightMm: s.heightMm }));
   });
 
@@ -146,7 +159,7 @@ export class PlotController {
       settings,
       sheets: this.sheets(),
       openName: this.options.openSheet(),
-      model: { screenBox: this.screenBox(), windowBox: this.windowBox() },
+      model: { screenBox: this.screenBox(), windowBox: this.windowBox(), owner: this.board()?.owner },
       penBytes: this.penBytes,
       title: this.title(),
     });
@@ -162,7 +175,10 @@ export class PlotController {
 
   /** The dialog opens: the sheets are asked for, the last choices of this drawing are read, the account's pen tables listed. */
   open(): void {
-    this.settings.set(loadPlotSettings(this.options.storage ?? safeStorage(), this.options.drawingKey()));
+    const settings = loadPlotSettings(this.options.storage ?? safeStorage(), this.options.drawingKey());
+    const board = this.board();
+    // A design's dialog opens on what is in view, a board or a sheet, whatever was plotted last.
+    this.settings.set(board === null ? settings : { ...settings, target: board.inView ? 'model' : 'sheets' });
     this.run.set(IDLE_RUN);
     this.previewIndex.set(0);
     this.options.post({ type: 'plotOpen' });

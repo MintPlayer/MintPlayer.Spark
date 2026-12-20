@@ -10,11 +10,11 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905, pull request #907. Everything but M12 is built and tried in the browser.
+- **NOW:** everything but M12 is built, and merged in #907 (2026-12-18).
 - **Next:** the owner's checks: a real phone, and the shipped layouts (§6).
-- **Postponed:** viewing offline (M12, S4). The owner, 2026-12-18: "We'll look at the offline viewing feature later". It is not in this pull request.
-- **Elsewhere:** M9 is released, as `@mintplayer/ng-bootstrap` 22.43.0, and installed here. Two defects found while using it are reported there:
-  #511 (the dock) and #512 (the priority nav), see M11.
+- **Postponed:** viewing offline (M12, S4). The owner, 2026-12-18: "We'll look at the offline viewing feature later". It is not in #907.
+- **Elsewhere:** M9 is released, as `@mintplayer/ng-bootstrap` 22.43.0, and installed here. Two defects found while using it were reported there, #511
+  (the dock) and #512 (the priority nav). Both are fixed in `@mintplayer/ui-core` 1.23.0 (§10, 2026-12-18).
 - **One pull request** for all of it (D47), queued when every milestone is done.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
@@ -792,3 +792,9 @@ group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the 
   the owner the priority nav for its top bar.
 - **2026-12-18, the tests** — They found that the last second of work was lost when a link led away from a drawing (D65), and that a second tools window
   took a third of the screen (D66).
+- **2026-12-18, after #907** — ng-bootstrap #511 and #512 are fixed in `@mintplayer/ui-core` 1.23.0 (#513 there); `ng-bootstrap` 22.43.0 works with it.
+  Measured in Mercator before it was released: a palette above the board and the styles gets its own height after a switch from the sheet (195, 264 and
+  264 px, as on a fresh page; it was 171, 232 and 320), and "More" is reachable in full with the top bar in the bottom tray or floating low.
+  - Our own place for "More" is gone: it would put the new panel at the top of the screen.
+  - The layouts keep their widths. Without them the column at the right gets as much room as the drawing, 557 px instead of 323, since the dock fits
+    windows and not a column of them.

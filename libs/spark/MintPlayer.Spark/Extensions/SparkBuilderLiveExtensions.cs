@@ -1,4 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Live;
 using MintPlayer.Spark.Live;
 
 namespace MintPlayer.Spark.Extensions;
@@ -18,6 +21,24 @@ public static class SparkBuilderLiveExtensions
     {
         ArgumentNullException.ThrowIfNull(configure);
         builder.Services.Configure(configure);
+        return builder;
+    }
+
+    /// <summary>
+    /// Serves <typeparamref name="TChannel"/> over <c>/spark/live</c>: news of the application's own, which a tab follows over
+    /// the socket it already has (<c>docs/guide-live-updates.md</c>, "Your own channel"). The generated <c>AddLiveChannels()</c>
+    /// does this for every channel of the project.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Another channel has the same <see cref="ISparkLiveChannel.Kind"/>.</exception>
+    public static ISparkBuilder AddLiveChannel<TChannel>(this ISparkBuilder builder) where TChannel : class, ISparkLiveChannel
+    {
+        var known = builder.Services.Select(service => service.ImplementationInstance).OfType<LiveChannelKind>().FirstOrDefault(one => one.Kind == TChannel.Kind);
+        if (known?.Type == typeof(TChannel))
+            return builder;
+        if (known is not null)
+            throw new InvalidOperationException($"Two live channels are named '{TChannel.Kind}': {known.Type} and {typeof(TChannel)}.");
+        builder.Services.TryAddScoped<TChannel>();
+        builder.Services.AddSingleton(new LiveChannelKind(TChannel.Kind, typeof(TChannel)));
         return builder;
     }
 }

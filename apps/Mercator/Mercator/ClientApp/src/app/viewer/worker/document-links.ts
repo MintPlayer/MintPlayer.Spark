@@ -1,9 +1,9 @@
 import type { CadDocument, DocumentLink } from '@mintplayer/mercator-cad';
-import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { BOARD_REFERENCE_PRESET, isPcbDesign } from '@mintplayer/mercator-snap';
 import type { LinkConflict, LinkFacts, StatedLink } from '../annotate/annotation.protocol';
 
 // The links a drawing holds (docs/mercator_pcb_PRD.md §5.8, D22), read from the document as it is: the board's edge copied from a
-// drawing (a design's `pcb.links`, J6) and the references it shows (blocks with a `link`, J5). The Links window lists them, and each
+// drawing (a board's `links`, J6) and the references it shows (blocks with a `link`, J5). The Links window lists them, and each
 // save states them to the server (J2), which reads no content (D32).
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
@@ -11,11 +11,13 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
 /** How far an anchor may move before a tie to it is a conflict: a rounding, not a move. */
 const MOVED = 1e-6;
 
-/** The board's edge links of a design: each drawing, and the linked shapes it no longer has. */
+/** The edge links of a design's boards: each drawing, and the linked shapes it no longer has. */
 function outlineFacts(document: CadDocument): LinkFacts[] {
   const design = isPcbDesign(document) ? document.header.pcb : null;
-  return (design?.links ?? []).map((link) => ({
+  return (design?.boards ?? []).flatMap((board) => board.links.map((link) => ({ board, link }))).map(({ board, link }) => ({
     kind: 'boardOutline',
+    board: board.id,
+    boardName: board.name,
     sourceId: link.sourceId,
     sourceName: link.sourceName,
     modified: link.modified,
@@ -45,25 +47,27 @@ function referenceFacts(document: CadDocument): LinkFacts[] {
       const link = block.link!;
       return {
         kind: 'reference',
+        board: link.preset === BOARD_REFERENCE_PRESET ? link.board : null,
+        boardName: link.boardName,
         sourceId: link.sourceId,
         sourceName: link.sourceName,
         modified: link.sourceModified,
         frozen: link.frozen,
         block: hex(block.handle),
         handles: [],
-        conflicts: tieConflicts(link),
+        conflicts: [...(link.gone ? [{ kind: 'boardGone' } as const] : []), ...tieConflicts(link)],
       };
     });
 }
 
-/** Every link of the drawing, the board's edge first. */
+/** Every link of the drawing, the boards' edges first. */
 export function linkFacts(document: CadDocument): LinkFacts[] {
   return [...outlineFacts(document), ...referenceFacts(document)];
 }
 
 /**
  * The links as a save states them (J2): what each copies from, when that was, frozen or not, and how many conflicts it has. Two
- * references of one source are one link to the server: the earliest time, frozen only when both are, their conflicts together.
+ * references of one source, or two boards with their edge from it, are one link to the server: the earliest time, frozen only when both are, their conflicts together.
  */
 export function statedLinks(document: CadDocument): StatedLink[] {
   const stated = new Map<string, StatedLink>();

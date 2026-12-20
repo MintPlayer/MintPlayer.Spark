@@ -89,11 +89,12 @@ export function overlaps(boxes: readonly Box[]): number {
   return count;
 }
 
-/** The arrangement routed by our own router, as the board's user would next. */
+/** The arrangement routed by our own router, as the board's user would next. Whether it can be is the question, so it looks no further for a better one. */
 export function routeArrangement(design: TestDesign, arrangement: Arrangement): { total: number; routed: number; vias: number; mm: number; errors: number } {
   const input = new AutoInput();
   input.copperLayers = 2;
   input.directions = [0, 1];
+  input.patience = 0;
   input.outlines.push(polygon([...design.outline]));
   const padAt = new Map<string, number>();
   for (const { id, x, y, turns } of arrangement.placed) {

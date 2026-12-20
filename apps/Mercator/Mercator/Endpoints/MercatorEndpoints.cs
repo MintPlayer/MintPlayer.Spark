@@ -245,33 +245,21 @@ internal sealed partial class DeleteRasterEndpoint : IDeleteEndpoint
 }
 
 /// <summary>
-/// <c>GET /api/mercator/drawings/{key}/live</c>: a WebSocket that receives every saved batch of operations on the
-/// drawing, and the editing lease's requests (D4, S3, §5.36). Spark's middleware refuses a cross-origin upgrade; the owner
-/// check is the same as for a load.
+/// <c>GET /api/mercator/drawings/{key}/saves?since=</c>: the saves after a version of the content, for a tab that heard of them on the drawing's
+/// live channel (<see cref="DrawingChannel"/>, docs/spark_live_channels_PRD.md §6.4): <c>{ saves: [{ version, origin, ops, cells, entityCount }] }</c>. 409 when they are not
+/// all kept any more.
 /// </summary>
-/// <remarks>
-/// CONNECT as well as GET: on HTTP/2 a browser opens a WebSocket the RFC 8441 way (<c>:method = CONNECT</c>), and routing
-/// would refuse it with a 405 before the handler runs. Spark's own live socket (<c>LiveSocket</c>) explains why that is
-/// no widening: a CONNECT that is no WebSocket upgrade falls out at the 400 below.
-/// </remarks>
 [MemberOf<MercatorDrawingsGroup>]
-internal sealed partial class LiveDrawingEndpoint : IEndpoint
+internal sealed partial class DrawingSavesEndpoint : IGetEndpoint
 {
-    public static string Path => "/{key}/live";
-    public static IEnumerable<string> Methods => ["GET", "CONNECT"];
+    public static string Path => "/{key}/saves";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
     [RouteParam] public string Key { get; set; } = "";
+    [QueryParam("since")] public string? Since { get; set; }
     [Inject] private readonly DrawingService drawings;
-    [Inject] private readonly DrawingChannels channels;
 
-    public async Task<IResult> HandleAsync(HttpContext httpContext)
-    {
-        if (!httpContext.WebSockets.IsWebSocketRequest) return TypedResults.BadRequest();
-        var (drawing, error) = await drawings.LoadOwnedAsync(Key, httpContext.RequestAborted);
-        if (drawing is null) return error!;
-        using var socket = await httpContext.WebSockets.AcceptWebSocketAsync();
-        await channels.RunAsync(Key, socket, httpContext.RequestAborted);
-        return TypedResults.Empty;
-    }
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => drawings.SavesAsync(Key, PutRasterEndpoint.Number(Since), httpContext.RequestAborted);
 }
 
 /// <summary>

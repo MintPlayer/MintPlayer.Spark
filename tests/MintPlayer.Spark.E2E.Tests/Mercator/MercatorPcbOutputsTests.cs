@@ -101,12 +101,14 @@ public class MercatorPcbOutputsTests : MercatorBrowserTest
         await Pw.Expect(bom).ToBeHiddenAsync(new() { Timeout = Timeout });
         await SavedAsync(page);
 
-        // F4: FAB, JLCPCB's names, one zip: the copper, mask, silk and outline Gerbers, the job, the BOM and the CPL.
+        // F4: FAB, JLCPCB's names, one zip: the copper, mask, silk and outline Gerbers, the job, the BOM and the CPL. The board has no
+        // maker, so the form starts with the plain names (docs/mercator_pcb_quality_PRD.md Q-D21g).
         await CommandAsync(page, "FAB");
         var fab = page.Locator("[data-pcb-fab]");
         await Pw.Expect(fab).ToBeVisibleAsync(new() { Timeout = Timeout });
         var make = page.Locator("[data-pcb-fab-make]");
         await Pw.Expect(make).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await fab.Locator("[data-pcb-fab-house] select").SelectOptionAsync(new SelectOptionValue { Label = "JLCPCB" });
         var clock = Stopwatch.StartNew();
         var download = await page.RunAndWaitForDownloadAsync(() => make.ClickAsync(), new() { Timeout = Timeout });
         output.WriteLine($"FAB on the {device} in {clock.ElapsedMilliseconds} ms");

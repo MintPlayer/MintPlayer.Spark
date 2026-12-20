@@ -1,6 +1,6 @@
 import { Autorouter } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
-import { autoInput, pourVias } from './pcb-advanced-commands';
+import { autoInput, pourVias } from './pcb-autoroute';
 import type { RatsnestConnection, RouteBoard } from './pcb-route';
 
 // Followups PRD D5 (#882): AUTOROUTE routes an SMD pad to the via spot the worker found in its net's pour on the other layer, and places

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import translations from '../../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer-commands';
 import { CurrentLayer } from './current-layer';
-import { defaultLayer, dimmedLayers, layerGroups, layerOfTool, layerTitle, toolOnLayer, type LayerSpace } from './pcb-layers';
+import { defaultLayer, dimmedLayers, layerGroups, layerOfSide, layerOfTool, layersOfBoard, layerTitle, toolOnLayer, type LayerSpace } from './pcb-layers';
 
 // docs/mercator_command_ui_PRD.md D32-D34: a board's layers by what they are for.
 
@@ -47,6 +47,20 @@ describe('a layer’s plain name (D33)', () => {
   });
 });
 
+describe('the layer of a board turned over (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+  const other = (name: string, below: boolean, of: readonly LayerState[] = layers): string | null => layerOfSide(of, of.find((row) => row.name === name)!, below)?.name ?? null;
+
+  it('is the same kind of layer on the side now seen', () => {
+    expect([other('F.Cu', true), other('F.SilkS', true)]).toEqual(['B.Cu', 'B.SilkS']);
+    expect([other('B.Cu', false), other('B.SilkS', false)]).toEqual(['F.Cu', 'F.SilkS']);
+  });
+
+  it('is none for a layer of that side already, of neither side, or that has no other', () => {
+    expect([other('B.Cu', true), other('F.SilkS', false), other('In1.Cu', true), other('Edge.Cuts', true), other('0', true), other('F.Mask', true)]).toEqual([null, null, null, null, null, null]);
+    expect(other('F.Cu', true, [layer('F.Cu', PcbLayerRole.Copper, 0)])).toBeNull();
+  });
+});
+
 describe('the layer list’s groups (D33)', () => {
   const names = (space: LayerSpace): string[] => layerGroups(layers, space).map(({ key, folded, layers: rows }) => `${key === null ? '' : english(key)}${folded ? ' (folded)' : ''}: ${rows.map((row) => row.layer.name).join(' ')}`);
 
@@ -61,6 +75,22 @@ describe('the layer list’s groups (D33)', () => {
 
   it('keep each layer’s place in the drawing, which a change names it by', () => {
     for (const { index, layer: row } of layerGroups(layers, 'board').flatMap((group) => group.layers)) expect(layers[index]).toBe(row);
+  });
+});
+
+// docs/mercator_multi_board_PRD.md D5: boards of one drawing with more or less copper than another.
+describe('the layers of one board among several', () => {
+  it('are its own copper, numbered from its top, and everything else as it is', () => {
+    const own = layersOfBoard(layers, ['F.Cu', 'B.Cu']);
+    expect(own.map(({ name }) => name)).toEqual(layers.map(({ name }) => name));
+    expect(own.filter(({ pcb }) => pcb?.role === PcbLayerRole.Copper).map(({ name, pcb }) => [name, pcb!.copper])).toEqual([['F.Cu', 0], ['B.Cu', 1]]);
+    expect(own.filter(({ absent }) => absent).map(({ name }) => name)).toEqual(['In2.Cu', 'In1.Cu']);
+    expect(layersOfBoard(layers, null)).toBe(layers);
+  });
+
+  it('are the only ones in the list, with the bottom as its last copper', () => {
+    const [copper] = layerGroups(layersOfBoard(layers, ['F.Cu', 'B.Cu']), 'board');
+    expect(copper.layers.map(({ index, layer: { name }, title }) => [index, name, english(title!.key)])).toEqual([[1, 'F.Cu', 'Copper, top'], [4, 'B.Cu', 'Copper, bottom']]);
   });
 });
 

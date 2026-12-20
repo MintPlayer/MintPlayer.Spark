@@ -40,7 +40,10 @@ export const fetchTransport: DrawingTransport = {
   index: async (key) => (await (await call(api(`drawings/${encodeURIComponent(key)}`))).json()) as DrawingIndex,
   cell: async (key, index, cell): Promise<[string, RecordObject][]> =>
     readCellRecords(await (await call(api(`drawings/${encodeURIComponent(key)}/cells/${index.generation}/${encodeURIComponent(cell)}`), { headers: { Accept: 'application/gzip' } })).arrayBuffer()),
-  takeLease: async (key, origin) => void (await call(api(`drawings/${encodeURIComponent(key)}/lease`), { method: 'POST', ...json({ origin }) })),
+  takeLease: async (key, origin) => {
+    const { held } = (await (await call(api(`drawings/${encodeURIComponent(key)}/lease`), { method: 'POST', ...json({ origin }) })).json()) as { held: string[] };
+    if (held.length === 0) throw new TransportError(409, 'lease');
+  },
   releaseLease: async (key, origin) => void (await call(api(`drawings/${encodeURIComponent(key)}/lease/release`), { method: 'POST', ...json({ origin }) })),
   patch: async (key, body) => (await (await call(api(`drawings/${encodeURIComponent(key)}/content`), { method: 'PATCH', ...json(body) })).json()) as { version: number },
   copyFile: async (to, from, fileId) => {

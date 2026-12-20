@@ -1,4 +1,4 @@
-import { Insert, XYZ, type BlockRecord, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
+import { Insert, XYZ, type BlockRecord, type CadDocument, type DocumentLink, type Entity } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { unitsPerMetreOfDocument } from './drawing-units';
 import { insertSimilarity } from './kernel-edits';
@@ -63,12 +63,21 @@ export interface TiedPlace {
   readonly to: Vec2;
 }
 
-/** The references of a document in another, with an insert that shows each: the first in model space, where the shapes are. */
-export function shownReferences(drawing: CadDocument, sourceId: string): { readonly block: BlockRecord; readonly insert: Insert }[] {
+/** A board of a design: the references that show it (docs/mercator_multi_board_PRD.md D21). `first`: the design's first, which a copy that names none shows. */
+export interface ShownBoard {
+  readonly id: number;
+  readonly first: boolean;
+}
+
+/** Whether a reference of a design shows that board. */
+export const showsBoard = (link: Pick<DocumentLink, 'board'>, { id, first }: ShownBoard): boolean => link.board === id || (link.board === 0 && first);
+
+/** The references of a document in another, with an insert that shows each: the first in model space, where the shapes are. Of a design, those of `board`. */
+export function shownReferences(drawing: CadDocument, sourceId: string, board?: ShownBoard): { readonly block: BlockRecord; readonly insert: Insert }[] {
   const inserts = (drawing.modelSpace()?.entities ?? []).filter((entity): entity is Insert => entity instanceof Insert);
   return drawing.blockRecords
     .entries()
-    .filter((block) => block.link?.sourceId === sourceId)
+    .filter(({ link }) => link?.sourceId === sourceId && (board === undefined || showsBoard(link, board)))
     .flatMap((block) => {
       const insert = inserts.find((candidate) => candidate.block === block);
       return insert === undefined ? [] : [{ block, insert }];
@@ -82,10 +91,10 @@ export const referencePlacement = (block: BlockRecord, insert: Insert) => insert
  * The design's side: the board's connectors with a tied shape in the enclosure's drawing, and where each belongs now. A shape of another
  * size, one that is gone and a frozen reference ask for nothing. `boundsOf` is the box of an entity as it is drawn.
  */
-export function tiedPlaces(enclosure: CadDocument, designId: string, boardUnitsPerMetre: number, boundsOf: (entity: Entity) => TieBox | null): TiedPlace[] {
+export function tiedPlaces(enclosure: CadDocument, designId: string, board: ShownBoard, boardUnitsPerMetre: number, boundsOf: (entity: Entity) => TieBox | null): TiedPlace[] {
   const scale = boardUnitsPerMetre / unitsPerMetreOfDocument(enclosure);
   const shapes = new Map((enclosure.modelSpace()?.entities ?? []).map((entity) => [entity.handle.toString(16).toUpperCase(), entity]));
-  return shownReferences(enclosure, designId).flatMap(({ block, insert }) => {
+  return shownReferences(enclosure, designId, board).flatMap(({ block, insert }) => {
     const link = block.link!;
     if (link.frozen) return [];
     const [a, b, c, d] = referencePlacement(block, insert);

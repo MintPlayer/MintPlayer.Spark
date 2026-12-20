@@ -51,8 +51,14 @@ public class MercatorUserSettings
     /// <summary>The user's diff over the tool set (D13): at most 500 changes to its windows, groups and buttons.</summary>
     public List<ToolChange> ToolChanges { get; set; } = [];
 
-    /// <summary>A PCB design's rules the user kept as presets of their own (docs/mercator_pcb_PRD.md D13): at most 20.</summary>
-    public List<PcbRulesPreset> PcbPresets { get; set; } = [];
+    /// <summary>
+    /// Who makes the user's circuit boards (docs/mercator_pcb_quality_PRD.md Q-D21d): the id of a <c>PcbMaker</c>, which a new board
+    /// takes over. Absent: never asked. Empty: asked, and the user does not know yet.
+    /// </summary>
+    public string? PcbMaker { get; set; }
+
+    /// <summary>The sizes the user drew with last, per maker (Q-D21e): the next board of that maker starts with them.</summary>
+    public List<PcbMakerSizes> PcbSizes { get; set; } = [];
 
     /// <summary>The document's id for a user.</summary>
     public static string IdOf(string userId) => $"MercatorUserSettings/{userId}";
@@ -102,19 +108,15 @@ public class ToolChangeData
 }
 
 /// <summary>
-/// A user's own PCB rule preset (docs/mercator_pcb_PRD.md D13, §5.6 B7): the board's minimums in millimetres, as <c>PcbRules</c>
-/// names them, and the date the user checked them (<c>yyyy-MM-dd</c>).
+/// The sizes a user drew with last for one maker (docs/mercator_pcb_quality_PRD.md Q-D21e), in millimetres. A via's size and a
+/// track's width are remembered apart: boards lit by hand have narrow tracks and wide vias.
 /// </summary>
-public class PcbRulesPreset
+public class PcbMakerSizes
 {
-    public string Name { get; set; } = "";
-    public double MinClearance { get; set; }
-    public double MinTrackWidth { get; set; }
-    public double MinDrill { get; set; }
-    public double MinAnnularRing { get; set; }
-    public double MinHoleToHole { get; set; }
-    public double CopperToEdge { get; set; }
-    public double SilkToPad { get; set; }
-    public double MinSilkWidth { get; set; }
-    public string? Checked { get; set; }
+    /// <summary>The maker's id; empty for a board without one.</summary>
+    public string Maker { get; set; } = "";
+    public double Clearance { get; set; }
+    public double TrackWidth { get; set; }
+    public double ViaDiameter { get; set; }
+    public double ViaDrill { get; set; }
 }

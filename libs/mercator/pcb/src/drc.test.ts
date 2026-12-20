@@ -160,12 +160,12 @@ describe('widths and holes', () => {
     expect(codes(b).filter((c) => c === 'drill')).toHaveLength(2);
   });
 
-  it('flags an annular ring under the minimum, plated holes only', () => {
+  it('flags an annular ring under the minimum, where there is copper', () => {
     const b = new Board();
     via(b, 1, 10, 10, 0.5, 0.3);
     via(b, 2, 20, 10, 0.8, 0.4);
     pad(b, 3, 30, 10, 0.6, { drill: 0.4 });
-    pad(b, 0, 40, 10, 0.6, { drill: 0.4, plated: false });
+    pad(b, 0, 40, 10, 0.6, { drill: 0.4, plated: false, layers: 0 });
     const p = new BoardPad();
     Object.assign(p, { id: id(), net: 4, x: 50, y: 10, shape: 1, points: rectangle(50, 10, 0.7, 2), layers: 3, drill: 0.5, plated: true });
     b.pads.push(p);

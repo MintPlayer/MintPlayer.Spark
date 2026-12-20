@@ -4,7 +4,20 @@ import { boardTodo, type BoardFacts } from './board-todo';
 
 // What a board still needs (docs/mercator_command_ui_PRD.md D45).
 
-const board = (over: Partial<PcbBoardState> = {}): PcbBoardState => ({ frozen: false, pending: 0, unplaced: [], grid: 1.27, gridUnit: 'mm', displayUnit: 'mm', ...over });
+const board = (over: Partial<PcbBoardState> = {}): PcbBoardState => ({
+  board: 3,
+  boards: [],
+  implementations: [],
+  places: [],
+  wiring: { connections: [], stacks: [], waiting: [], apart: [], nets: [] },
+  frozen: false,
+  pending: 0,
+  unplaced: [],
+  grid: 1.27,
+  gridUnit: 'mm',
+  displayUnit: 'mm',
+  ...over,
+});
 const waiting = (count: number) => Array.from({ length: count }, (_, part) => ({ part })) as unknown as PcbBoardState['unplaced'];
 const parts = (count: number) => Array.from({ length: count }, () => ({})) as unknown as NonNullable<BoardFacts['view']>['parts'];
 const facts = (over: Partial<BoardFacts> = {}): BoardFacts => ({ board: board(), view: { outlined: true, openEnds: [], parts: parts(2), ratsnest: [] }, markers: null, changedSince: false, ...over });

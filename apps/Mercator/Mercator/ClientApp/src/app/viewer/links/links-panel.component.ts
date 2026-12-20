@@ -6,7 +6,7 @@ import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { LinkConflict } from '../annotate/annotation.protocol';
-import type { LinkRow } from './document-links';
+import { linkTitle, type LinkRow } from './document-links';
 
 /** What a row of the Links window shows as its state. */
 export type LinkState = 'gone' | 'frozen' | 'waiting' | 'conflicts' | 'upToDate';
@@ -46,6 +46,7 @@ export class LinksPanelComponent {
 
   protected readonly colors = Color;
   protected readonly state = linkState;
+  protected readonly title = linkTitle;
 
   protected stateColour(row: LinkRow): 'danger' | 'secondary' | 'warning' | 'success' {
     switch (linkState(row)) {
@@ -62,6 +63,7 @@ export class LinksPanelComponent {
   }
 
   protected conflictText(conflict: LinkConflict): string {
+    if (conflict.kind === 'boardGone') return this.lang.t('app.linkConflictBoardGone');
     if (conflict.kind === 'shapeGone') return `${this.lang.t('app.linkConflictShapeGone')} (${this.lang.t(`app.linkRole_${conflict.role}`)})`;
     if (conflict.kind === 'tieWaits') return `${this.lang.t('app.linkConflictTieWaits')} ${conflict.anchor} (${conflict.moved.toFixed(3)})`;
     return conflict.moved === null
