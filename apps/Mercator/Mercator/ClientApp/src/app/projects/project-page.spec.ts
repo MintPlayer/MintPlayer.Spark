@@ -31,9 +31,9 @@ describe('the project page', () => {
 
   it('opens a drawing in the editor and the others on their own pages', () => {
     expect(openCommands(member({}))).toEqual(['/d', 'drawings/a']);
-    expect(openCommands(member({ type: 'component', id: 'pcbcomponents/1' }))).toEqual(['/po', 'PcbComponent', 'pcbcomponents/1']);
-    expect(openCommands(member({ type: 'codeLibrary', id: 'codelibraries/1' }))).toEqual(['/po', 'CodeLibrary', 'codelibraries/1']);
-    expect(editCommands('projects/p')).toEqual(['/po', 'Project', 'projects/p', 'edit']);
+    expect(openCommands(member({ type: 'component', id: 'pcbcomponents/1' }))).toEqual(['/po', 'pcbcomponent', 'pcbcomponents/1']);
+    expect(openCommands(member({ type: 'codeLibrary', id: 'codelibraries/1' }))).toEqual(['/po', 'codelibrary', 'codelibraries/1']);
+    expect(editCommands('projects/p')).toEqual(['/po', 'project', 'projects/p', 'edit']);
   });
 
   it('names the translation of a link state and kind', () => {

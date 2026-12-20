@@ -107,11 +107,11 @@ export const linkKindLabel = (kind: string): string => (kind === 'boardOutline' 
 /** The router commands that open a member: a drawing in the editor, a component or a code library on Spark's page. */
 export function openCommands(member: Pick<ProjectMember, 'type' | 'id'>): string[] {
   if (member.type === 'drawing') return ['/d', member.id];
-  return ['/po', member.type === 'component' ? 'PcbComponent' : 'CodeLibrary', member.id];
+  return ['/po', member.type === 'component' ? 'pcbcomponent' : 'codelibrary', member.id];
 }
 
 /** The router commands of a project's own edit page (its name and description). */
-export const editCommands = (projectId: string): string[] => ['/po', 'Project', projectId, 'edit'];
+export const editCommands = (projectId: string): string[] => ['/po', 'project', projectId, 'edit'];
 
 /** A project's key, from the route's id (`projects/{key}`, or the key alone). */
 export function projectKeyOf(id: string | null): string | null {

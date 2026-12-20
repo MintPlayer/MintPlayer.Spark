@@ -30,6 +30,7 @@ import {
   wireDatesEqual,
   RefreshOverlay,
   applyOverlay,
+  findEntityType,
 } from '@mintplayer/ng-spark/models';
 import { ConflictSide, ContributionNotice, MergeResult, MergeSchema, TheirChange, mergeThreeWay } from './conflict-merge';
 import { SparkPoConflictDialogComponent } from './spark-po-conflict-dialog.component';
@@ -265,7 +266,7 @@ export class SparkPoEditComponent {
         this.sparkService.get(this.type, this.id)
       ]);
 
-      const entityType = types.find(t => t.id === this.type || t.alias === this.type) || null;
+      const entityType = findEntityType(types, this.type);
       this.entityType.set(entityType);
       this.allEntityTypes.set(types);
       this.item.set(item);

@@ -19161,9 +19161,9 @@
       "nl": "Voeg je documenten toe aan dit project"
     },
     "projectAdded": {
-      "en": "{0} documents added.",
-      "fr": "{0} documents ajoutés.",
-      "nl": "{0} documenten toegevoegd."
+      "en": "Documents added: {0}.",
+      "fr": "Documents ajoutés : {0}.",
+      "nl": "Documenten toegevoegd: {0}."
     },
     "projectBoardCable": {
       "en": "Cable to {0}: {1} of {2} wires used",

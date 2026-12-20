@@ -29,6 +29,7 @@ import {
   RefreshOverlay,
   applyOverlay,
   overlayFromResponse,
+  findEntityType,
 } from '@mintplayer/ng-spark/models';
 
 @Component({
@@ -93,7 +94,7 @@ export class SparkPoCreateComponent {
   private async onParamsChange(params: any): Promise<void> {
     this.type.set(params.get('type') || '');
     const types = await this.sparkService.getEntityTypes();
-    const listed = types.find(t => t.id === this.type() || t.alias === this.type()) || null;
+    const listed = findEntityType(types, this.type());
     // The create form's own shape (#264, G1/G2): what the caller may not create is absent, and an
     // edit-only deny does not make a field read-only here.
     const entityType = listed ? await this.sparkService.getEntityType(listed.id, 'new') : null;

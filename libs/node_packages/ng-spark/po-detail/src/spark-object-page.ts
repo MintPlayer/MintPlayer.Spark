@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { combineLatest } from 'rxjs';
 import { SparkObjectUrlService, SparkSeoService, SparkService } from '@mintplayer/ng-spark/services';
-import { EntityType, PersistentObject, SparkDeletedFilter, sparkDetailLink } from '@mintplayer/ng-spark/models';
+import { EntityType, findEntityType, PersistentObject, SparkDeletedFilter, sparkDetailLink } from '@mintplayer/ng-spark/models';
 import { parseSparkDeletedParam } from '@mintplayer/ng-spark/panels';
 
 /** How a page that shows one object takes part in {@link sparkObjectPage}. */
@@ -136,7 +136,7 @@ export class SparkObjectPage {
         this.sparkService.getEntityTypes(),
         this.loadItem(),
       ]);
-      const et = entityTypes.find(t => t.id === type || t.alias === type) || null;
+      const et = findEntityType(entityTypes, type);
       const published = await this.options.beforePublish?.(et, item);
       if (stale()) return;
 

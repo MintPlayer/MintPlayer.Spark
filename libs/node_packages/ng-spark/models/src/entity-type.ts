@@ -184,6 +184,15 @@ export interface EntityTypeSearch {
   fuzzy?: boolean;
 }
 
+/**
+ * The type a URL's `:type` names, by its id or its alias, or null. Upper and lower case are the same, as they are for the
+ * server: it answers `po/Car` for the alias `car`, so a page that told them apart would hold the object and wait for its type.
+ */
+export function findEntityType<T extends Pick<EntityType, 'id' | 'alias'>>(types: readonly T[], idOrAlias: string): T | null {
+  const wanted = idOrAlias.toLowerCase();
+  return types.find(type => type.id.toLowerCase() === wanted || type.alias?.toLowerCase() === wanted) ?? null;
+}
+
 export interface EntityType {
   id: string;
   name: string;
