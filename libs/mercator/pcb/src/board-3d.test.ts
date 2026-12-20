@@ -330,10 +330,11 @@ describe('board3d', () => {
     const lit = litCopper(board, new Set(['GND']), 1.6);
     expect(lit.length).toBeGreaterThan(0);
     expect(new Set(lit.map(({ layer }) => layer))).toEqual(new Set(['copper']));
-    const [top, ...others] = flats(lit, 'copper', 0);
-    expect(others).toEqual([]);
-    expect(top.z).toBeGreaterThan(flats(board3d(board, options()).items, 'mask', 0)[0].z);
-    expect([top.color, flats(lit, 'copper', 1)]).toEqual([LIT_COPPER, []]);
+    // The track under the mask, and the pad that lies open in it.
+    const top = flats(lit, 'copper', 0);
+    expect(top.map(({ color }) => color)).toEqual([LIT_COPPER, LIT_COPPER]);
+    expect(Math.min(...top.map(({ z }) => z))).toBeGreaterThan(flats(board3d(board, options()).items, 'mask', 0)[0].z);
+    expect(flats(lit, 'copper', 1)).toEqual([]);
   });
 
   it('draws covered copper copper-toned and lets it show under every mask colour', () => {

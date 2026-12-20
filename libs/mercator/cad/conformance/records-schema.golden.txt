@@ -617,6 +617,7 @@ CadWipeoutBase
 CaseBoard
   design = ""
   board = 0
+  copy = ""
   height = 0
   stand = 0
   apart = false
