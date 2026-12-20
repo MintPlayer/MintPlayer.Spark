@@ -14,8 +14,9 @@ different boards now comes in (D34).
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
-  over it. M4, projects, is in master (#918, §8.3). M5, the enclosure and the project in 3D, is in master (#920, §8.4). M6, "Suggest a split", is this
-  pull request (§8.5; what its check by hand found is in §11). M7 is written on top of it.
+  over it. M4, projects, is in master (#918, §8.3). M5, the enclosure and the project in 3D, is in master (#920, §8.4). M6, "Suggest a split", is in master (#921, §8.5). M7,
+  panels, more kinds of cable and a board made several times, is this pull request (§8.6; what its check by hand found is in §11).
+- **After M7 comes M8** (owner, 2026-12-20): a tree of the assembly with the collisions in it, D50. Nothing of it is built yet.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -472,6 +473,32 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - It is checked by its real surface and not by its box, because the boards are inside that box. S8 measures what that takes.
 - **D24 — Checks in 3D:** a part touches the lid, a wall or another board; a connector doesn't reach its opening; a post stands under a part. Generated bodies are
   exact prisms, so this needs no geometry library. A part with a 3D model is checked by its box, a bought case by its surface (D47).
+- **D50 (owner, 2026-12-20) — A tree of the assembly, with what is wrong in it.** The owner asked whether collisions in 3D are reported "similar to how on a PCB layout we report trace collisions/too-close's". They
+  were not: M5 names them in the enclosure's 3D window only, knows no "too close", sees two boards that are plugged together only when they stand in an enclosure, and no finding can be accepted. Claude
+  proposed to add them to the board's list of checks. The owner: "I think we could probably do it better in a tree-view panel of sorts: the panel shows a tree with the assembly as the root element; each board +
+  enclosure is shown as child of that root; the conflicts we currently render inside a PCB editor, could also be shown in that panel under its board (probably keep the conflicts listed where they currently are
+  too)". That is the better shape: a collision belongs to the assembly and not to one board.
+  - **The owner's:** the assembly is the root, its boards and its enclosure are the children, a board's own checks stand under it, and the Checks window stays as it is.
+  - **The owner's, a moment later:** "A collision between boards => a single entry", in a branch of its own beside the boards:
+
+    ```text
+    assembly
+      board 1
+        trace/pad conflict 1A
+      board 2
+        trace/pad conflict 2A
+      physical board conflicts
+        physical conflict 1
+    ```
+  - **Claude's, to be changed when they don't please** (they follow from that, or have an ordinary default):
+    - A window "Assembly" in a design, in an enclosure's drawing and beside the project's 3D picture, made with `bs-treeview`. A project has a root for each of its assemblies. Boards that are plugged together
+      without an enclosure are an assembly too, so they are checked as well.
+    - Each line has the number of errors and warnings under it, so a closed branch still says that something is wrong.
+    - Everything that touches or comes too close in 3D is one line in "Physical conflicts": two boards, a board and the case, the lid or a post, and a connector that stays behind its opening. The
+      branch is there only when it has something in it. The enclosure's line holds what is wrong with the case itself: no closed shape in its drawing, no room for the lid's screws.
+    - Pressing a board's check goes to that board and zooms to it, as in the Checks window. Pressing a collision shows it in the 3D window.
+    - "Too close" is a warning below a distance the user can set, 0.5 mm at first; touching is an error. A finding can be accepted with a reason, as on a board, and comes back when one of its parts moves.
+    - The checks of a schematic's sheets belong to no board. They stay in the Checks window.
 - **D25 — Files for printing:** STL and 3MF, case and lid apart, each one closed solid (F24). S7 says whether our own building blocks are enough. Otherwise
   `manifold-3d` joins them (Apache-2.0, 0.8 MB unpacked, loaded only when needed). Writing a case as STEP is not in this work: it needs a library of several MB. Reading one is (D47).
 
@@ -614,6 +641,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | **M5** | **The enclosure and the project in 3D.** D20–D25, D36, the light of D45 in 3D, then D47 | S7, S8 | L | 4 |
 | **M6** | **Suggest a split.** D18, D19 | S10 | M | 5 |
 | **M7** | **More.** Panels; JST, wires and flat cable; cable drawing; the same board several times (D33–D35, D15) | | M | 6 |
+| **M8** | **The assembly's tree.** The boards and the enclosure with everything that is wrong in them; "too close" in 3D; stacked boards without an enclosure; accepting a finding (D50) | | M | 7 |
 
 - **The order** (owner, 2026-12-19): one pull request per milestone, with M1 and M2 together. M3 is built although sharing (#849) isn't near ("we'll do everything now anyway"): until then it is
   tested, and used, with two tabs of one account.
