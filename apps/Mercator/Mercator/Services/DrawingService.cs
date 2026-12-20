@@ -63,9 +63,10 @@ public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Bo
 /// <remarks>
 /// <see cref="Links"/> is the whole list of links the drawing holds after the save (docs/mercator_pcb_PRD.md D22, §5.8 J2): none
 /// sent leaves the stored list as it is, an empty list takes every link away. The editor states it with every save, so undo keeps
-/// it true.
+/// it true. <see cref="Parts"/> are the parts of the drawing the operations change, as its leases name them
+/// (docs/mercator_multi_board_PRD.md §8.2); none named is the whole drawing.
 /// </remarks>
-public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin, List<DrawingLinkState>? Links = null);
+public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin, List<DrawingLinkState>? Links = null, List<string>? Parts = null);
 
 /// <summary>
 /// One link as the editor states it (docs/mercator_pcb_PRD.md D22): the source drawing (its key or its id), the kind
@@ -74,8 +75,23 @@ public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<Dr
 /// </summary>
 public sealed record DrawingLinkState(string? SourceId, string? Kind, DateTimeOffset? SourceModified, bool? Frozen, int? Conflicts);
 
-/// <summary>A call about the editing lease (D4, §5.36): <see cref="Origin"/> names the tab, as a save's does.</summary>
-public sealed record LeaseRequest(string? Origin);
+/// <summary>
+/// A call about the editing leases (D4, §5.36): <see cref="Origin"/> names the tab, as a save's does, and <see cref="Parts"/> the parts of
+/// the drawing it is about (docs/mercator_multi_board_PRD.md §8.2), none for the whole drawing, or for all a tab holds when it lets go.
+/// </summary>
+/// <param name="Next">The next handle the tab would give, when it takes a lease.</param>
+/// <param name="End">Where the tab's range of handles ends, when it knows that.</param>
+/// <param name="Seed">The drawing's handle seed as the tab knows it.</param>
+/// <param name="For">What it asks for a part for: <c>edit</c>, or <c>command</c> for one command, after which it gives it back.</param>
+/// <param name="Recipient">The tab it lets a part go for; the others leave it.</param>
+public sealed record LeaseRequest(
+    string? Origin,
+    List<string>? Parts = null,
+    long? Next = null,
+    long? End = null,
+    long? Seed = null,
+    string? For = null,
+    string? Recipient = null);
 
 /// <summary>
 /// A raster the editor drew again after a save (D33, §5.36): the content version it was drawn at, the primitives under it,
@@ -653,9 +669,10 @@ public sealed partial class DrawingService
             if (linksRefusal is not null) return linksRefusal.ToResult();
             links = checkedLinks;
         }
-        // D4: while a tab holds the lease, only that tab saves. A free lease leaves the version as the only guard.
-        if (leases.HeldByAnother(key, request.Origin))
-            return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage, held = false, expires = leases.Expiry(key) }, statusCode: 409);
+        if (InvalidParts(request.Parts) is { } invalidParts) return invalidParts;
+        // D4: while a tab holds the lease of a part, only that tab changes it. A free lease leaves the version as the only guard.
+        if (leases.HeldByAnother(key, request.Origin, request.Parts))
+            return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage }, statusCode: 409);
 
         var otherDrawings = await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct) - drawing.ContentBytes;
         var streams = new List<Stream>();
@@ -908,46 +925,70 @@ public sealed partial class DrawingService
 
     // ---------------------------------------------------------------- the editing lease (D4, §5.36)
 
-    /// <summary>Takes or renews the lease for the caller's tab: 200 with its expiry, or 409 <c>lease</c> with the holder's.</summary>
+    /// <summary>
+    /// Takes or renews the leases of the parts the caller's tab names: 200 with those it holds, those another tab holds and their expiry,
+    /// its range of handles, and, when it got a part it did not hold, the content's version, which it has to have before it changes it.
+    /// </summary>
     public async Task<IResult> TakeLeaseAsync(string key, LeaseRequest request, CancellationToken ct)
     {
         var (drawing, error) = await LoadOwnedAsync(key, ct);
         if (drawing is null) return error!;
-        if (InvalidOrigin(request.Origin) is { } invalid) return invalid;
-        return LeaseResult(leases.Take(key, request.Origin!));
+        if (InvalidLease(request) is { } invalid) return invalid;
+        return TypedResults.Ok(await TakeAsync(key, request, ct));
     }
 
-    /// <summary>Lets the caller's tab's lease go, and tells the drawing's other tabs: 204.</summary>
+    /// <summary>Lets the caller's tab's parts go, and tells the drawing's other tabs: 204.</summary>
     public async Task<IResult> ReleaseLeaseAsync(string key, LeaseRequest request, CancellationToken ct)
     {
         var (drawing, error) = await LoadOwnedAsync(key, ct);
         if (drawing is null) return error!;
-        if (InvalidOrigin(request.Origin) is { } invalid) return invalid;
-        if (leases.Release(key, request.Origin!)) channels.PublishLease(key, "released", request.Origin);
+        if (InvalidLease(request) is { } invalid) return invalid;
+        if (leases.Release(key, request.Origin!, request.Parts) is { Count: > 0 } parts) channels.PublishLease(key, "released", request.Origin, parts, recipient: request.Recipient);
         return TypedResults.NoContent();
     }
 
     /// <summary>
-    /// Asks for the lease: a free one is taken (200). One another tab holds is asked of its holder on the live channel
-    /// (202, with the holder's expiry); the holder's page asks its user and lets it go.
+    /// Asks for parts: the free ones are taken (200 when that is all of them). One another tab holds is asked of its holder on the live
+    /// channel (202); the holder's page lets it go, or asks its user.
     /// </summary>
     public async Task<IResult> RequestLeaseAsync(string key, LeaseRequest request, CancellationToken ct)
     {
         var (drawing, error) = await LoadOwnedAsync(key, ct);
         if (drawing is null) return error!;
-        if (InvalidOrigin(request.Origin) is { } invalid) return invalid;
-        var state = leases.Take(key, request.Origin!);
-        if (state.Held) return LeaseResult(state);
-        channels.PublishLease(key, "request", request.Origin);
-        return TypedResults.Json(new { held = false, expires = state.Expires }, statusCode: 202);
+        if (InvalidLease(request) is { } invalid) return invalid;
+        var answer = await TakeAsync(key, request, ct);
+        if (answer.Elsewhere.Count == 0) return TypedResults.Ok(answer);
+        channels.PublishLease(key, "request", request.Origin, [.. answer.Elsewhere.Select(other => other.Part)], purpose: request.For);
+        return TypedResults.Json(answer, statusCode: 202);
     }
 
-    private static IResult? InvalidOrigin(string? origin)
-        => origin is { Length: > 0 and <= 64 } ? null : Problem(400, "lease.origin", "A lease names its tab in at most 64 characters.");
+    /// <summary>What the tab holds now, as the calls above answer it. <see cref="Version"/> comes with a part it did not hold before.</summary>
+    private sealed record LeaseAnswer(IReadOnlyList<string> Held, IReadOnlyList<PartElsewhere> Elsewhere, DateTimeOffset Expires, HandleRange Handles, long? Version);
 
-    private static IResult LeaseResult(LeaseState state) => state.Held
-        ? TypedResults.Ok(new { held = true, expires = state.Expires })
-        : TypedResults.Json(new { code = "lease", message = LeaseHeldMessage, held = false, expires = state.Expires }, statusCode: 409);
+    private async Task<LeaseAnswer> TakeAsync(string key, LeaseRequest request, CancellationToken ct)
+    {
+        var state = leases.Take(key, request.Origin!, request.Parts, request.Next ?? 0, request.End, request.Seed ?? 0);
+        if (state.Gained.Count > 0) channels.PublishLease(key, "taken", request.Origin, state.Gained);
+        // Read after the lease is taken: nobody else changes these parts from here on.
+        return new LeaseAnswer(state.Held, state.Elsewhere, state.Expires, state.Handles, state.Gained.Count > 0 ? await CurrentVersionAsync(key, ct) : null);
+    }
+
+    private static IResult? InvalidLease(LeaseRequest request)
+    {
+        if (request.Origin is not { Length: > 0 and <= 64 }) return Problem(400, "lease.origin", "A lease names its tab in at most 64 characters.");
+        if (request.Recipient is { Length: > 64 }) return Problem(400, "lease.recipient", "A lease goes to a tab of at most 64 characters.");
+        if (request.For is not (null or "edit" or "command")) return Problem(400, "lease.for", "A part is asked for to edit it, or for a command.");
+        if (request.Next is < 0 or > MaxHandle || request.End is < 0 or > MaxHandle || request.Seed is < 0 or > MaxHandle) return Problem(400, "lease.handles", "A handle is a positive number.");
+        return InvalidParts(request.Parts);
+    }
+
+    /// <summary>The largest handle: what a JavaScript number holds exactly.</summary>
+    private const long MaxHandle = (1L << 53) - 1;
+
+    private static IResult? InvalidParts(List<string>? parts)
+        => parts is null || (parts.Count is > 0 and <= DrawingLeases.MaxParts && parts.All(part => part is not null && DrawingLeases.PartName().IsMatch(part)))
+            ? null
+            : Problem(400, "lease.parts", $"A part's name is at most 16 small letters and digits, and there are 1 to {DrawingLeases.MaxParts} of them.");
 
     private const string LeaseHeldMessage = "The drawing is open for editing in another tab or on another device.";
 

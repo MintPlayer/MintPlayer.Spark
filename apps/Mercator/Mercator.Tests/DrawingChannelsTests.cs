@@ -41,4 +41,23 @@ public sealed class DrawingChannelsTests
         channels.PublishRaster("a", "1F:12:134217728:134217728", 8, "image/webp");
         first.HasMessage.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task A_tab_gets_the_saves_in_the_order_they_were_made()
+    {
+        // docs/mercator_multi_board_PRD.md §8.2: a tab makes its own save anew on the version the channel brought it to.
+        var channels = new DrawingChannels();
+        var tab = new LiveSocket();
+        var run = channels.RunAsync("a", tab, default);
+
+        for (var version = 1; version <= 200; version++) channels.Publish("a", version, "tab", "[]");
+
+        for (var version = 1; version <= 200; version++)
+        {
+            using var message = JsonDocument.Parse(await tab.NextAsync());
+            message.RootElement.GetProperty("version").GetInt64().Should().Be(version);
+        }
+        tab.Close();
+        await run;
+    }
 }

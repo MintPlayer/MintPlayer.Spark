@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Threading.Channels;
 using MintPlayer.SourceGenerators.Attributes;
 
 namespace Mercator.Services;
@@ -13,10 +14,31 @@ namespace Mercator.Services;
 [Register(ServiceLifetime.Singleton)]
 public sealed class DrawingChannels
 {
+    /// <summary>A socket with the messages it still has to get, in the order they were published: a tab applies saves in their order.</summary>
     private sealed class Listener(WebSocket socket)
     {
-        public WebSocket Socket { get; } = socket;
-        public SemaphoreSlim SendLock { get; } = new(1, 1);
+        private readonly Channel<byte[]> waiting = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+
+        public void Send(byte[] message) => waiting.Writer.TryWrite(message);
+
+        public void Stop() => waiting.Writer.TryComplete();
+
+        /// <summary>Sends what is waiting until <see cref="Stop"/>, or until the socket is gone.</summary>
+        public async Task RunAsync()
+        {
+            try
+            {
+                await foreach (var message in waiting.Reader.ReadAllAsync())
+                {
+                    if (socket.State != WebSocketState.Open) return;
+                    await socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+                }
+            }
+            catch (Exception ex) when (ex is WebSocketException or ObjectDisposedException or InvalidOperationException)
+            {
+                // The client went away: the receive loop notices and unregisters it.
+            }
+        }
     }
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Listener>> drawings = new();
@@ -26,7 +48,9 @@ public sealed class DrawingChannels
     {
         var id = Guid.NewGuid();
         var listeners = drawings.GetOrAdd(key, _ => new());
-        listeners[id] = new Listener(socket);
+        var listener = new Listener(socket);
+        listeners[id] = listener;
+        var sending = listener.RunAsync();
         try
         {
             var buffer = new byte[1024];
@@ -48,6 +72,8 @@ public sealed class DrawingChannels
         finally
         {
             listeners.TryRemove(id, out _);
+            listener.Stop();
+            await sending;
             if (listeners.IsEmpty) drawings.TryRemove(new KeyValuePair<string, ConcurrentDictionary<Guid, Listener>>(key, listeners));
         }
     }
@@ -64,15 +90,15 @@ public sealed class DrawingChannels
     {
         if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
         var message = Message(version, origin, opsJson, cellsJson, entityCount);
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
+        foreach (var listener in listeners.Values) listener.Send(message);
     }
 
     /// <summary>
-    /// Tells every socket on the drawing about its editing lease (D4, §5.36): <c>request</c>, a tab named
-    /// <paramref name="origin"/> asks the holder to hand it over; <c>released</c>, the holder let it go.
+    /// Tells every socket on the drawing about the leases of its parts (D4, §5.36, docs/mercator_multi_board_PRD.md §8.2): <c>request</c>, a tab
+    /// named <paramref name="origin"/> asks the holders for <paramref name="parts"/>, with its <paramref name="purpose"/>; <c>released</c>, it
+    /// let them go, for <paramref name="recipient"/> when there is one; <c>taken</c>, it holds them now.
     /// </summary>
-    public void PublishLease(string key, string lease, string? origin)
+    public void PublishLease(string key, string lease, string? origin, IReadOnlyCollection<string> parts, string? purpose = null, string? recipient = null)
     {
         if (!drawings.TryGetValue(key, out var listeners) || listeners.IsEmpty) return;
         using var stream = new MemoryStream();
@@ -82,11 +108,15 @@ public sealed class DrawingChannels
             writer.WriteString("type", "lease");
             writer.WriteString("lease", lease);
             writer.WriteString("origin", origin is { Length: <= 64 } ? origin : null);
+            writer.WriteStartArray("parts");
+            foreach (var part in parts) writer.WriteStringValue(part);
+            writer.WriteEndArray();
+            writer.WriteString("for", purpose);
+            writer.WriteString("recipient", recipient);
             writer.WriteEndObject();
         }
         var message = stream.ToArray();
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
+        foreach (var listener in listeners.Values) listener.Send(message);
     }
 
     /// <summary>
@@ -106,8 +136,7 @@ public sealed class DrawingChannels
             writer.WriteEndObject();
         }
         var message = stream.ToArray();
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
+        foreach (var listener in listeners.Values) listener.Send(message);
     }
 
     /// <summary>
@@ -130,8 +159,7 @@ public sealed class DrawingChannels
             writer.WriteEndObject();
         }
         var message = stream.ToArray();
-        foreach (var listener in listeners.Values)
-            _ = SendAsync(listener, message);
+        foreach (var listener in listeners.Values) listener.Send(message);
     }
 
     private static byte[] Message(long version, string? origin, string opsJson, string cellsJson, long? entityCount)
@@ -152,23 +180,5 @@ public sealed class DrawingChannels
             writer.WriteEndObject();
         }
         return stream.ToArray();
-    }
-
-    private static async Task SendAsync(Listener listener, byte[] message)
-    {
-        await listener.SendLock.WaitAsync();
-        try
-        {
-            if (listener.Socket.State == WebSocketState.Open)
-                await listener.Socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-        }
-        catch (WebSocketException)
-        {
-            // The receive loop notices and unregisters it.
-        }
-        finally
-        {
-            listener.SendLock.Release();
-        }
     }
 }
