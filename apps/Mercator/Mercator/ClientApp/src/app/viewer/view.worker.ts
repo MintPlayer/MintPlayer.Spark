@@ -264,6 +264,7 @@ import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { caseModify } from './worker/case-modify';
 import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
@@ -1047,8 +1048,15 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
  * The selected entities with their records as they stand, from the cell their snaps came from or the edit layer. With
  * `track` (a command that changes them) a record loaded from a cell is noted for the save, measured as the import measured
  * it, and its cell is drawn again afterwards; a copy only reads.
+ *
+ * Who knows a shape by its handle alone says no cell: the enclosure's window turns a board's copy over that nobody has touched since
+ * the drawing was opened. A command looks up where such a shape is, or it would find nothing, change nothing and say nothing.
  */
 async function readShapes(view: Opened, entities: readonly SelectedEntity[], track: boolean): Promise<{ entity: Entity; records: [string, RecordObject][] }[]> {
+  if (track) {
+    const unknown = entities.filter(({ handle, cell }) => cell === null && view.saves.cellOf(handle) === undefined && view.builder.record(handle) === undefined);
+    if (unknown.length > 0) await placeLoaded(view, view.layoutOwners, unknown.map(({ handle }) => handle));
+  }
   const found = await inCells(view, entities, ({ handle, cell }, name, records) => {
     const entity = view.builder.entityRecords(handle, records);
     if (entity === null || !track || name === null) return entity;
@@ -1159,6 +1167,11 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // PCB PRD §5.8 J5, J7: a drawing's references to other documents (./worker/reference-links.ts).
   if (request.change.kind === 'link') {
     await linkModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // Multi-board PRD D20: the numbers of an enclosure's case (./worker/case-modify.ts).
+  if (request.change.kind === 'case') {
+    await caseModify(stylesHost(view), request.name, request.change.settings);
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.

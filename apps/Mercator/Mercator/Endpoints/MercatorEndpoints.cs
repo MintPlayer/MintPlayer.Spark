@@ -641,6 +641,22 @@ internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<Proje
 }
 
 /// <summary>
+/// <c>POST /api/mercator/projects/{key}/places</c> with <c>{ places: [{ unit, x, y }] }</c>: where things stand in the project's 3D view
+/// (docs/mercator_multi_board_PRD.md D36).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class SetProjectPlacesEndpoint : IPostEndpoint<ProjectPlacesRequest>
+{
+    public static string Path => "/{key}/places";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectPlacesRequest request, CancellationToken cancellationToken)
+        => projects.SetPlacesAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
 /// <c>POST /api/mercator/projects/beside</c> with <c>{ drawing, beside }</c>, two drawings by id: puts the one in every project of the
 /// other, or in a new one named after it (docs/mercator_command_ui_PRD.md D56).
 /// </summary>

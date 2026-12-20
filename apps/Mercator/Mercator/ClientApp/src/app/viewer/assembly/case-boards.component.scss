@@ -1,0 +1,29 @@
+@use './case-form';
+
+.form > ::ng-deep form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+button.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  width: 100%;
+  min-height: 2.25rem;
+  text-align: start;
+}
+
+.now {
+  font-size: 0.8125rem;
+}

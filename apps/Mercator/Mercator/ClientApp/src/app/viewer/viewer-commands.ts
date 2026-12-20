@@ -48,6 +48,9 @@ export interface ViewerCommand extends CommandInfo {
   readonly touchOnly?: boolean;
 }
 
+/** The enclosure's 3D window (docs/mercator_multi_board_PRD.md D20): its tab and the Windows menu have it, so no tool set does. */
+export const CASE3D = 'case3d';
+
 /**
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
@@ -64,6 +67,7 @@ export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([
   'pcbPinsOnGrid',
   // PCB PRD §5.8 J7: the Links window shows without the lease; its buttons ask for it.
   LINKS_WINDOW,
+  CASE3D,
   ...READING_ANNOTATE_IDS,
 ]);
 
@@ -130,6 +134,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   // PCB PRD §5.8 J5, J7: another document's content shown and kept up to date, a shape tied to it, and the Links window.
   ...LINK_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: LINKS_WINDOW, group: 'view', aliases: ['LINKS', 'XREFMANAGER'], name: keyOf('cmd', LINKS_WINDOW) },
+  // Multi-board PRD D20: an enclosure in 3D with its boards, in a window of its own.
+  { id: CASE3D, group: 'view', aliases: ['ENCLOSURE3D'], name: keyOf('cmd', CASE3D) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },

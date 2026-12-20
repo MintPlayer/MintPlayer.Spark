@@ -86,7 +86,7 @@ import {
   WORLD_UCS,
 } from '@mintplayer/mercator-core';
 import { label } from '@mintplayer/keymap';
-import { PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
+import { mirrorAcross, PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -303,9 +303,12 @@ import { PcbLibrarySync } from './pcb/pcb-library-sync';
 import { PcbOutputs } from './pcb/pcb-outputs';
 import { DocumentLinks, hasConflict, linkIdOf, type LinkSourceRow } from './links/document-links';
 import { EnclosureDialogComponent } from './links/enclosure-dialog.component';
-import { DESIGN_VIEWS, Enclosures, enclosuresOf, type EnclosureLines } from './links/enclosures';
+import { DESIGN_VIEWS, designsBeside, Enclosures, enclosuresOf, type EnclosureLines } from './links/enclosures';
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
 import { recordsOfDrawing } from '../import/drawing-records';
+import type { EnclosureSource } from './assembly/enclosure3d-panel.component';
+import type { Board3DSource } from './pcb/pcb-board3d-panel.component';
+import type { Item3D } from '@mintplayer/mercator-pcb';
 import { LeaveAskComponent } from './leave-ask.component';
 import { LinkSourceDialogComponent } from './links/link-source-dialog.component';
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
@@ -364,7 +367,7 @@ import { ToolSetService } from '../editor/tool-set.service';
 import { ToolFinderService } from './tool-finder.service';
 import { findTools, toolPlaces, toolSearch } from './tool-search';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
-import { AID_COMMANDS, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { AID_COMMANDS, CASE3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
 import { AtlasMirror } from './fonts/atlas-pages';
@@ -1009,6 +1012,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly elsewhereText = computed(() => this.partText('editElsewhere', this.partInView()));
   protected readonly handOverText = computed(() => this.partText('handOverAsked', this.editSession.handOverAsked() ?? WHOLE));
   protected readonly board3dCommand = PCB_BOARD3D;
+  protected readonly case3dCommand = CASE3D;
   /** Model space's sketch, there before the drawing opens: its pane shows the drawing opening. */
   private readonly model = new SketchView('model', (sketch, elements) => this.paneShown(sketch, elements));
   /** The layouts as their panes show them (§5.56), in the order of `layouts`. */
@@ -1259,10 +1263,14 @@ export class DrawingViewerComponent implements PartsHost {
   readonly pcbBoard = signal<PcbBoardState | null>(null);
   /** §5.10 T7: BOARD3D ran; the page that docks the windows opens the 3D window. */
   readonly board3dRequested = output<void>();
+  /** Multi-board PRD D20: the enclosure's own 3D window is asked for. */
+  readonly case3dRequested = output<void>();
   /** Multi-board PRD D17: CONNECTIONS ran; the page that docks the windows opens the Connections window. */
   readonly connectionsRequested = output<void>();
   /** §5.10 T7: counts a design's edits (and its opening), so the 3D window draws the board again after each. */
   readonly pcbEdits = signal(0);
+  /** Every edit of a drawing of any kind, for what shows more of it than its sketch. */
+  readonly edits = signal(0);
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
@@ -1786,6 +1794,20 @@ export class DrawingViewerComponent implements PartsHost {
     drawingKey: () => this.key(),
     isDesign: () => this.pcbDesign,
   });
+  /** What the enclosure's 3D window asks of this drawing (multi-board PRD §8.4). */
+  readonly enclosure3d: EnclosureSource = {
+    live: this.live,
+    drawingKey: () => this.key(),
+    name: () => this.name(),
+    designsIn: () => this.enclosures.designs(),
+    wholeDrawing: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records,
+    holdsLease: () => this.holdsLease(),
+    setCase: (settings) => this.modify('case', [], { kind: 'case', settings }),
+    turnOver: (copy, x) => {
+      const at = (x / 1000) * unitsPerMetreOf(this.stylesPage.insUnits());
+      this.modify('caseBoardTurn', [{ handle: copy, cell: null }], { kind: 'transform', matrix: mirrorAcross([at, 0], [at, 1]), copy: false });
+    },
+  };
   /** A design without an enclosure: what its tab offers (D56). */
   protected readonly enclosureAsk = signal(false);
   protected readonly enclosureBusy = signal(false);
@@ -2304,6 +2326,10 @@ export class DrawingViewerComponent implements PartsHost {
       if (known.size > 0) untracked(() => this.enclosures.found({ links, known }));
     });
     effect(() => {
+      const designs = this.enclosures.designs();
+      if (designs.length > 0) untracked(() => this.showCase3dAsked());
+    });
+    effect(() => {
       const sets = this.enclosures.tileSets();
       untracked(() => this.showEnclosures(sets));
     });
@@ -2582,6 +2608,9 @@ export class DrawingViewerComponent implements PartsHost {
    * 3D; `board-3`, the board with that id; `new-board` and `new-board-2`, the form of a new board, in the implementation with that id.
    */
   openDesignView(view: string): void {
+    // An enclosure has one view beside its drawing: in 3D, once it is known which boards stand in it.
+    this.case3dAsked = !this.pcbDesign && view === '3d';
+    this.showCase3dAsked();
     if (!this.pcbDesign) return;
     const [, named, id] = /^(board|new-board)-(\d+)$/.exec(view) ?? [];
     const isNew = view === 'new-board' || named === 'new-board';
@@ -2595,6 +2624,12 @@ export class DrawingViewerComponent implements PartsHost {
   }
   /** The form of a new board opens once this tab may edit the design. */
   private newBoardAsked = false;
+  private case3dAsked = false;
+  private showCase3dAsked(): void {
+    if (!this.case3dAsked || this.enclosures.designs().length === 0) return;
+    this.case3dAsked = false;
+    this.case3dRequested.emit();
+  }
 
   /** D58: the enclosures' lines to the renderer, which lays them under the pours and the copper. */
   private showEnclosures(sets: readonly EnclosureLines[]): void {
@@ -4486,6 +4521,10 @@ export class DrawingViewerComponent implements PartsHost {
         // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.
         this.board3dRequested.emit();
         return;
+      case CASE3D:
+        if (this.enclosures.designs().length > 0) this.case3dRequested.emit();
+        else this.log(this.lang.t('app.case3dNoBoards'));
+        return;
       case PCB_BELOW:
         this.turnBoard(!this.boardBelow());
         return;
@@ -6212,18 +6251,45 @@ export class DrawingViewerComponent implements PartsHost {
     return dangling.ends.map(([x, y]) => css([x, y])).filter(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height).map(([x, y]) => [x, y]);
   }
 
-  /** §5.10 T7: the board in 3D and the model files it names, as the worker reads the design now; a null board for no design. */
   /** D58: the enclosures' lines on the board in view, for its 3D window. */
   enclosureRuns(): readonly number[] {
     const board = this.boards.active();
     return board === null ? [] : this.enclosures.runsOf(board.id);
   }
 
+  /** §5.10 T7: the board in 3D and the model files it names, as the worker reads the design now; a null board for no design. */
   async board3d(): Promise<Board3DFacts> {
     if (!this.pcbDesign) return { board: null, models: [], maskColor: '', silkColor: '' };
     const { board, models, maskColor, silkColor } = await this.annotation.ask({ kind: 'pcbBoard3d' });
     return { board, models, maskColor, silkColor };
   }
+
+  /** Multi-board PRD D45: the nets the user lit, for the 3D window; a new list only when they are other nets. */
+  readonly litNets = computed(() => this.pcbOverlay.probe()?.nets ?? [], { equal: (a, b) => a.join('\n') === b.join('\n') });
+  async litCopper(nets: readonly string[]): Promise<readonly Item3D[]> {
+    return (await this.annotation.ask({ kind: 'pcbLitCopper', nets })).items;
+  }
+
+  /** What the board in view belongs to (multi-board PRD D23): its implementation's other boards, its enclosures, and what else stands in those. */
+  private readonly boardsWish = computed(() => {
+    const active = this.boards.active();
+    const enclosures = this.enclosures.drawings();
+    if (active === null || (enclosures.length === 0 && this.boards.beside().length < 2)) return null;
+    const key = this.key();
+    return {
+      enclosures,
+      designs: [{ key, id: linkIdOf(key), name: this.name() }, ...designsBeside(key, enclosures, this.links.sources())],
+      others: [key],
+      implementations: { [key]: active.implementation },
+    };
+  });
+  readonly rest: Board3DSource['rest'] = {
+    live: this.live,
+    drawingKey: () => this.key(),
+    wholeDrawing: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records,
+    wish: () => this.boardsWish(),
+    board: () => this.boards.active()?.id ?? null,
+  };
 
   /** §5.10 T7: the mask's and the silkscreen's colours set in the design, as one step (the 3D window's choice). */
   setBoardColors(mask: string, silk: string): void {
@@ -7122,6 +7188,7 @@ export class DrawingViewerComponent implements PartsHost {
         this.styles.opened(message.kind);
         // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
         this.pcbDesign = message.kind === 'PcbDesign';
+        this.edits.update((n) => n + 1);
         this.parted.set(message.parted);
         this.boardsWaiting = message.boardsWaiting;
         void this.findProjects();
@@ -7316,6 +7383,7 @@ export class DrawingViewerComponent implements PartsHost {
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);
+        this.edits.update((n) => n + 1);
         // PCB PRD §5.8 J7: the links' rows follow the edit (a link made, updated, frozen; a tie).
         void this.links.afterEdit();
         // PCB PRD §5.5 C9: whether a component is changed in the design now, for the reminder on leaving.

@@ -1,0 +1,18 @@
+@use './case-form';
+
+// The picture and what is under it scroll as one: there is more under it than a window is high.
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  font-size: 0.875rem;
+}
+
+.picture {
+  flex: 1 0 auto;
+  // As high as the window, so that the picture takes what its own tools leave; the forms come below it.
+  --stage3d-picture-height: 18rem;
+}

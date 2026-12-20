@@ -14,7 +14,7 @@ different boards now comes in (D34).
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
-  over it. M4, projects, is written (§8.3); left are the check by hand and its pull request. Next is M5, the enclosure and the project in 3D.
+  over it. M4, projects, is in master (#918, §8.3). M5 is the enclosure and the project in 3D (§8.4; what its check by hand found is in §11). M6 and M7 are written on top of it; their check by hand is left.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -439,7 +439,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
     | board to wall | 0.5 | screw hole | screw + 0.25 |
     | lip, slack | 5.0, 0.2 | opening round a connector | + 1.0 on each side |
 
-    For an M2.5 insert no source was found, so it needs a test print first.
+    An M2.5 insert takes the hole of an M3 one, 4.0 (ruthex RX-M2.5x5.7; found while building M5). A hole is a millimetre deeper than its insert.
 - **D21 — Where a board stands:** its place in the drawing gives x, y and the turn, as now. New are its height above the floor, and whether it lies, lies upside down or
   stands on an edge. Boards that plug into each other take their distance from the connector.
   - A second board is set beside the first, not on it (F2).
@@ -451,14 +451,18 @@ On the owner's regulator design, its enclosure and its project, with a second te
 - **D23 — 3D shows the whole.** In the enclosure: the case, all its boards with their parts, and the cables as simple bands. Switches for the lid, the case
   (solid, see-through, off) and each board, and a slider that takes it apart. From a board's own 3D view, one switch adds the rest. Enclosures joined
   by a cable show side by side.
+  - **A switch "Enclosure" in the board's own 3D window (owner, 2026-12-20):** "on the 3D viewer panel, I also want to see a new checkbox "Enclosure" that shows/hides the enclosure" (§8.4 item 11).
 - **D36 (owner, 2026-12-19) — The whole project in 3D,** with a button that shows or hides the enclosures: "I would love to also let the user see a 3D visualization for
   the entire project/set. a toggle button can be shown that shows/hides the enclosures."
   - It is the same 3D view as a board's and an enclosure's (D23), with more in it: every board, every enclosure, and the cables between them.
   - **What it needs:** a board's 3D is computed by the editor's worker from an open document (`worker/pcb-board-3d.ts`), so the project's view reads its documents one after the
     other, read-only and without an edit lock. The links already read other documents that way (`links/document-links.ts`, `readSource`).
   - It shows one implementation of each design, with a choice of which (D42): two of them together would show every part twice.
-  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and the implementation remembers it: that one change is saved, when nobody else holds the implementation. With the enclosures hidden
+  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and **the project remembers it**. With the enclosures hidden
     the boards stay where they were.
+  - **Changed while building M5 (2026-12-20):** the plan was that the implementation remembers the places. But they are of several designs and enclosures together, so no single design knows them, and a design would
+    have to be opened for editing to move a box in a picture. The project does know all of them: `Project.Places`, a list of "this thing stands there", saved by its own request
+    (`POST /api/mercator/projects/{key}/places`) without an edit lock and without changing the project's date.
 - **D47 (owner, 2026-12-19) — A bought case too.** The case that Mercator makes comes first, then one that the user loads as a STEP file. It belongs to the enclosure, as the made one does.
   - **The same for both:** the 3D view, where the boards stand (D21) and the checks (D24). The STEP reader exists already, for the 3D models of parts (`viewer/pcb/board3d-models.ts`).
   - **What a STEP file doesn't say:** what is a wall, a lid or a post. So Mercator makes no openings in it and reports only what touches. If the file has the lid as a body of its own, the user
@@ -648,7 +652,14 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the lists' columns and the project's name in the editor: `projects/drawing-places.ts`, `library/library-nodes.ts`;
   - [x] the specs, the server's tests, and the E2E (`MercatorProjectTests`);
   - [ ] the check by hand.
-- [ ] M5: the enclosure and the project in 3D.
+- [ ] M5: the enclosure and the project in 3D (§8.4).
+  - [x] a solid from prisms, with its files for a printer (S7, D25): `view3d/src/prisms.ts`, `print.ts`;
+  - [x] the case, where the boards stand, the openings, the checks, a bought case (D20-D22, D24, D47): `libs/mercator/enclosure`;
+  - [x] the worker that puts it all together, and the stage that shows it (D23): `viewer/assembly/`, `viewer/stage3d/`;
+  - [x] the enclosure's window, the board with everything round it, lit nets in 3D (D23, D45): `assembly/enclosure3d-panel.component.ts`, `pcb/pcb-board3d-panel.component.ts`;
+  - [x] the project in 3D, and where its things stand (D36): `projects/project-3d.component.ts`, `Project.Places`;
+  - [x] the texts, the specs, the E2E (`MercatorPcbWorkflowTests`, `MercatorProjectTests`), S8 in Node;
+  - [ ] the check by hand, at 1440 and 390 px.
 - [ ] M6: suggest a split.
 - [ ] M7: more.
 
@@ -736,6 +747,62 @@ after eight seconds one of them hears "busy" and the rest goes on.
    one request per list, `GET /projects/around?kind=…`; the editor asks the same for its one drawing, and shows the project's name in front of the drawing's, as a link.
 6. **The address opens a board:** `?view=board-3`, beside `sheet`, `board`, `3d` and `new-board`.
 
+### 8.4 M5: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **A solid is a list of prisms, added and cut one after another** (`libs/mercator/view3d/src/prisms.ts`, S7). All outlines are laid over each other once on a whole-number grid and divided where they
+   cross. The plane falls apart in faces that share their edges, and each face times each layer of height is a cell that is in the solid or not. So the result is closed whatever the case looks like,
+   without a repair step and without a package. A wall, a post with its hole, an opening in a wall and the lid's lip are all such prisms. What can't be one is a round hole in an upright wall: openings
+   in walls are rectangles.
+2. **The case** (D20) is `CadHeader.enclosure`, a small object of its own in the head of a drawing, changed by one header operation, so undo, saving and another tab get it as they get the units. A DXF or
+   DWG drops it, as it drops the links to the boards that the case is made round.
+   - **Its outline** is a box round the boards, or a closed shape that the user drew: the largest one that holds the boards, or the one picked. That shape is the outside of the wall, the inside, or
+     the board's edge (then the wall stands the board's clearance away from it). With a board that takes its edge from this drawing only the last is offered.
+   - **Openings drawn by the user** are closed shapes on the layers `Case lid` and `Case floor`: what is on such a layer goes through it. A layer needs no list to keep up when a shape is copied or
+     erased, and the ties of UI D57 work on them as they do now.
+   - **Heights** are worked out: the floor, room under the lowest board for its leads (and for the posts' inserts), the boards, room above the highest part, the lid. Each can be typed instead.
+3. **Where a board stands** (D21) comes from three places, in this order.
+   - **Its stack.** A design already says which boards are plugged together, how they lie over each other and how far apart (`PcbStack`, `PcbConnection.height`, M2). The lowest of them that the drawing
+     shows gives the place; the others stand on it, wherever their copies were drawn. The user can take a board out of its stack.
+   - **The insert** gives x, y and the turn. A copy that was mirrored shows the board from below, so that board lies upside down: what the drawing shows from above is what the case holds. So there is
+     no second place where "upside down" is kept; the switch in the window mirrors the copy.
+   - **The case** keeps the height above the floor, and on which of its four edges the board stands, if it does: for each copy of a board by itself, as the drawing can show a board twice (D33).
+4. **3D of the whole is worked out in a worker of its own** (`assembly.worker.ts`): the records of the designs and the enclosures go in, boards in 3D, cases, openings, cables and checks come out. The
+   drawing's own worker stays free, and the same worker serves a board's 3D window, an enclosure's, and a project's page. What is open in the editor comes from the editor's worker, with what isn't saved.
+5. **One stage for all three** (`Stage3dComponent`): canvas, views, full screen, PNG and `.glb`. The board's window, the enclosure's and the project's put their own switches under it.
+6. **Checks** (D24) compare triangles with prisms, by looking for a direction that separates them. Everything on a board is a prism already; a board's plate is cut into triangles first. What is
+   checked against, a wall, the lid, another board or a bought case, is triangles. So a bought case needs no other method (D47). Touching is allowed up to 0.1 mm: a board rests on its posts.
+7. **Files** (D25): STL (binary), one for the case and one for the lid, and a 3MF with both side by side; the lid lies on its outer face, as it is printed. Mercator looks at the mesh once more
+   before it writes it, and refuses with the reason when an edge doesn't have exactly two faces.
+8. **The project's page gets a tab "3D"** (D36), `?view=3d`: every enclosure with its boards, and the boards that are in none, in one row, those joined by a cable next to each other. With "Move" on, a press
+   takes hold of one and moves it. From then on every thing keeps the place it has, also those nobody moved: a row that closes up would move what the user didn't touch.
+9. **A board without an edge stands somewhere too:** the box round its parts is its plate until it has one. Without that its height was infinite, and a cable to it had no end (found with a design of two
+   boards that were just divided). The picture shows that plate too, see-through, and names the boards: without it their parts hung in the air (found in the running app, with a stack of which three boards had
+   no outline yet). A board with neither an outline nor parts is not in the picture, which names it under itself; when every board is that empty, the picture says that there is nothing to show yet.
+10. **How deep something is in a bought case** is measured against the whole flat piece of wall and not against one triangle: out of a small triangle the way is always short, so a file with many triangles said 1.2 mm
+    where it was 1.75 (found while measuring S8). Pieces count as one wall when they lie in one plane and hang together, so the two sides of an opening stay apart.
+11. **The switch "Enclosure"** (D23, the owner's) stands beside the switches of the board's layers and puts the case round the board, see-through, with its lid. It is the same case as in the enclosure's window,
+    turned back to where the board lies, so the layers' switches and colours keep working. An enclosure without a case still shows its lines (UI D58), and a board that stands in no enclosure says so. It is off at
+    first: the window is about the board, and a case needs other drawings to be read. With "Everything around it" on, in the enclosure's window too, the same switch takes the place of "Hidden" in the list
+    of looks; the project's page keeps its own button for it (D36).
+
+**S7, answered (2026-12-20).** A case of 104 × 56 × 32 mm with rounded corners, eight posts with holes and two openings: 5,196 triangles, every edge with exactly two faces, in 14 to 32 ms in Node, at four
+angles in the plane. 3,000 random solids of up to nine shapes each, cut and added at random: not one open edge and no failure. Two that touch along a line only (1,155 of those random ones did) are
+counted apart, because a slicer can't tell which belongs to which; the case avoids it. Opening it in a slicer is left for the owner's first print.
+
+**S8, measured in Node (2026-12-20).** Two boards of 31 parts each (30 and the connector), plugged together, in a made case:
+
+| | surface parts | parts with leads | limit |
+|---|---|---|---|
+| read both boards, make the case, check everything, first time | 238 to 273 ms | 133 to 203 ms | 2 s |
+| the same again, warm | 99 to 164 ms | 116 to 181 ms | |
+| after a change of the case only | 36 to 51 ms | 41 to 57 ms | |
+| the scene for the graphics card | 17 to 28 ms, 17,160 triangles | 27 to 28 ms, 40,311 triangles | |
+| a bought case of 202,800 triangles, checked | 53 to 124 ms | 138 to 256 ms | 1 s (for 100,000) |
+
+An opening is made from its connector's own box each time, so it follows it exactly. A part 1 mm too high is reported and one that just fits is not (`enclosure.test.ts`, `assembly-desk.spec.ts`). In the running app a
+real project is in 3D 1 to 3.5 s after its tab is pressed, reading and all, and an enclosure with its board turns at the screen's own rate (a frame every 6 ms) on a laptop's built-in graphics. Smooth movement
+on the owner's phone is theirs to see.
+
 
 ## 9. Out of scope
 
@@ -760,6 +827,21 @@ after eight seconds one of them hears "busy" and the rest goes on.
 
 ## 11. Log
 
+- **2026-12-20, the switch "Enclosure" tried in the running app** (D23, §8.4 item 11; 1440 × 900 and 390 px; English, Dutch and French). It passed: the case round a board, there 1.7 s after the first press, with the
+  layers' switches beside it, and the board alone again after; each board of a stack of five in the same case, where it lies in it; the same switch with everything round the board and in the enclosure's own
+  window; the project's button. Found by the owner's question: the window had a switch with this name already, but only for the flat lines of an enclosure, from before it had a case.
+- **2026-12-20, M5 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: four real projects in 3D, one with a stack of five boards; the case solid, see-through and hidden, the boards
+  taken apart, a thing moved; the case's numbers, an opening's side and size, a board on its edge and upside down, undo and redo, and all of it after a reload; the files for a printer (no open edge in either); a
+  bought case from a file, with its lid named, that says what it touches once it is moved; a board's own 3D window with everything round it. Found and fixed:
+  - Boards without an outline looked like parts in the air: a see-through plate stands in for them, with a line that names them, and a board with nothing on it yet is named instead of shown (§8.4 item 9).
+  - A case round a board that stands on its edge was 1.5 mm too thin: the leads of a connector were not counted when the connector comes out through a wall.
+  - "Upside down" did nothing after a reload, without a word. The window knows the board's copy by its handle, and the worker only found shapes by a handle once they had been touched. Every command looks them up now
+    (`readShapes` in `view.worker.ts`).
+  - A change of a number or a choice also arrived as the browser's own `change` event, because the outputs had that name, and failed in the worker. They are called `caseChange` now.
+  - A `.glb` from any of the 3D windows lay on its side in other programs, and here when it was read as a bought case: glTF files stand with y up. This was so for a board's file too, since the 3D view came
+    (`docs/mercator_pcb_PRD.md`, P7).
+  - When the worker's file could not be loaded, for instance because a release had taken it away under an open page, the window said "Putting it together…" for ever. It says so now, and to reload.
+  - A case that was shown again was larger than the view, which had closed in on the boards. The view takes it in again, unless the user has turned it.
 - **2026-12-20, M4.** Written on top of #916. Simpler than planned: no socket per project (§8.3 item 3). Found on the way: the Dutch and French texts called a PCB design two different names (F8), and a
   link from two boards to one drawing was stated as one.
 - **2026-12-20, M4 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a project with two boards and an enclosure made in one go; the enclosure opened in a second tab, after which

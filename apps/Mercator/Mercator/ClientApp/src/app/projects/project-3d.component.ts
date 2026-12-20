@@ -1,0 +1,86 @@
+import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Color } from '@mintplayer/ng-bootstrap';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
+import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { SparkLanguageService, SparkLiveService } from '@mintplayer/ng-spark/services';
+import { firstValueFrom } from 'rxjs';
+import { failureText } from '../pcb/pcb-parts';
+import { AssemblyModel, readerOf } from '../viewer/assembly/assembly-model';
+import { Assembly3dComponent } from '../viewer/assembly/assembly3d.component';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import { choicesOf, movesOf, placesAfter, wishOf } from './project-3d';
+import type { ProjectOverview, ProjectPlace } from './project-page';
+
+/**
+ * The whole project in 3D (docs/mercator_multi_board_PRD.md D36): every enclosure with its boards, the boards that stand in none, and the cables between them, one
+ * implementation of each design. A button shows and hides the enclosures. With "Move" on, a press takes hold of an enclosure and moves it; the project
+ * remembers where.
+ */
+@Component({
+  selector: 'app-project-3d',
+  imports: [Assembly3dComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  templateUrl: './project-3d.component.html',
+  styleUrl: './project-3d.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class Project3dComponent {
+  private readonly http = inject(HttpClient);
+  private readonly language = inject(SparkLanguageService);
+
+  readonly overview = input.required<ProjectOverview>();
+  /** A place couldn't be saved: why, in words. */
+  readonly failed = output<string>();
+
+  protected readonly colors = Color;
+  protected readonly model = new AssemblyModel(readerOf(inject(SparkLiveService), inject(DrawingFilesService)));
+  protected readonly casesShown = signal(true);
+  protected readonly moving = signal(false);
+
+  protected readonly chosen = signal<ReadonlyMap<string, number>>(new Map());
+  protected readonly choices = computed(() => {
+    this.language.language();
+    return choicesOf(this.overview(), (key) => this.language.t(key));
+  });
+  private readonly wish = computed(() => wishOf(this.overview(), this.chosen()), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+
+  /** Where things stand: as the project has them, with what the user moved here since. */
+  private readonly stored = linkedSignal<readonly ProjectPlace[]>(() => this.overview().places);
+  protected readonly moves = computed(() => {
+    const assembly = this.model.assembly();
+    return assembly === undefined ? new Map<string, readonly [number, number]>() : movesOf(assembly, this.stored());
+  });
+
+  constructor() {
+    effect(() => {
+      const wish = this.wish();
+      untracked(() => void this.model.show(wish));
+    });
+    inject(DestroyRef).onDestroy(() => this.model.stop());
+  }
+
+  protected shownOf(key: string): number | undefined {
+    return this.wish().implementations[key];
+  }
+
+  protected choose(key: string, implementation: number): void {
+    this.chosen.update((now) => new Map([...now, [key, implementation]]));
+  }
+
+  protected async moved({ unit, by }: { readonly unit: string; readonly by: readonly [number, number] }): Promise<void> {
+    const assembly = this.model.assembly();
+    if (assembly === undefined) return;
+    const places = placesAfter(assembly, this.moves(), unit, by);
+    const here = new Set(places.map((place) => place.unit));
+    this.stored.update((now) => [...now.filter((place) => !here.has(place.unit)), ...places]);
+    try {
+      await firstValueFrom(this.http.post(`/api/mercator/projects/${encodeURIComponent(this.overview().key)}/places`, { places }));
+    } catch (error) {
+      this.failed.emit(failureText(error, this.language));
+    }
+  }
+}

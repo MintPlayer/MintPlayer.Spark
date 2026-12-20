@@ -406,6 +406,31 @@ public sealed class ProjectTests : MercatorTest
     }
 
     [Fact]
+    public async Task Where_things_stand_in_3D_is_remembered_and_the_rest_stays_where_it_was()
+    {
+        var project = await SeedProjectAsync(Alice.Id!, "Radio");
+        var sp = Container(Alice);
+        async Task<int> Place(string key, params ProjectPlaceState[] places) => Status(await Call(sp, s => s.SetPlacesAsync(key, new([.. places]), default)));
+
+        (await Place(project, new("a", 0, 0), new("b/2", 120, -30))).Should().Be(204);
+        (await Place(project, new ProjectPlaceState("a", 40, 5))).Should().Be(204);
+        (await ReadProjectAsync(project)).Places.Select(p => (p.Unit, p.X, p.Y)).Should().BeEquivalentTo([("b/2", 120d, -30d), ("a", 40d, 5d)]);
+
+        (await Place(project)).Should().Be(400);
+        (await Place(project, new ProjectPlaceState("", 1, 1))).Should().Be(400);
+        (await Place(project, new ProjectPlaceState("a", double.NaN, 1))).Should().Be(400);
+        (await Place(project, [.. Enumerable.Range(0, ProjectService.MaxPlaces + 1).Select(i => new ProjectPlaceState($"u{i}", i, 0))])).Should().Be(400);
+
+        // Past the most, what was moved longest ago is forgotten.
+        (await Place(project, [.. Enumerable.Range(0, ProjectService.MaxPlaces).Select(i => new ProjectPlaceState($"u{i}", i, 0))])).Should().Be(204);
+        var kept = (await ReadProjectAsync(project)).Places;
+        kept.Should().HaveCount(ProjectService.MaxPlaces);
+        kept.Select(p => p.Unit).Should().NotContain("a");
+
+        Status(await Call(Container(Bob), s => s.SetPlacesAsync(project, new([new("a", 1, 1)]), default))).Should().Be(404);
+    }
+
+    [Fact]
     public async Task A_drawing_put_beside_another_joins_its_projects_or_the_two_get_one_named_after_it()
     {
         // docs/mercator_command_ui_PRD.md D56: a design's new enclosure stands in the design's project.

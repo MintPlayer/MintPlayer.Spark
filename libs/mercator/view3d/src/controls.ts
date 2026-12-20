@@ -11,6 +11,14 @@ export interface ControlHost {
   invalidate(): void;
   /** The world point under a pixel (canvas coordinates, CSS pixels), or null when no mesh is there. */
   pick(x: number, y: number): Vec3 | null;
+  /** What a press there takes hold of, to move it instead of turning the view; null for nothing. */
+  hold?(x: number, y: number): Held | null;
+}
+
+/** Something that follows a pointer, in canvas coordinates. */
+export interface Held {
+  to(x: number, y: number): void;
+  end(): void;
 }
 
 interface Pt {
@@ -26,6 +34,7 @@ export class Controls {
   private mode: 'orbit' | 'pan' = 'orbit';
   private lastTap: { t: number; x: number; y: number } | null = null;
   private moved = 0;
+  private held: { readonly pointer: number; readonly what: Held } | null = null;
 
   constructor(private readonly host: ControlHost) {
     const c = host.canvas;
@@ -49,6 +58,13 @@ export class Controls {
     c.removeEventListener('dblclick', this.dblclick);
     c.removeEventListener('contextmenu', this.contextMenu);
     this.pointers.clear();
+    this.letGo();
+  }
+
+  /** A second finger turns and zooms the view again. */
+  private letGo(): void {
+    this.held?.what.end();
+    this.held = null;
   }
 
   private local(e: { clientX: number; clientY: number }): Pt {
@@ -74,7 +90,10 @@ export class Controls {
     if (this.pointers.size === 1) {
       this.mode = e.pointerType === 'mouse' && e.button !== 0 ? 'pan' : 'orbit';
       this.moved = 0;
-    }
+      const { x, y } = this.local(e);
+      const what = this.mode === 'orbit' ? (this.host.hold?.(x, y) ?? null) : null;
+      this.held = what === null ? null : { pointer: e.pointerId, what };
+    } else this.letGo();
   };
 
   private readonly move = (e: PointerEvent): void => {
@@ -82,6 +101,13 @@ export class Controls {
     if (!prev) return;
     const now = this.local(e);
     const { w, h } = this.size();
+    if (this.held?.pointer === e.pointerId) {
+      this.moved += Math.abs(now.x - prev.x) + Math.abs(now.y - prev.y);
+      this.pointers.set(e.pointerId, now);
+      this.held.what.to(now.x, now.y);
+      this.host.invalidate();
+      return;
+    }
     if (this.pointers.size === 1) {
       const dx = now.x - prev.x;
       const dy = now.y - prev.y;
@@ -111,6 +137,7 @@ export class Controls {
   private readonly up = (e: PointerEvent): void => {
     const was = this.pointers.size;
     this.pointers.delete(e.pointerId);
+    if (this.held?.pointer === e.pointerId) this.letGo();
     try {
       this.host.canvas.releasePointerCapture(e.pointerId);
     } catch {

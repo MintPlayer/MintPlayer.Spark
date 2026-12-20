@@ -45,6 +45,14 @@ export interface ProjectLink {
   readonly state: LinkState;
 }
 
+/** Where something stands in the project's 3D view (docs/mercator_multi_board_PRD.md D36): its left and its front side, in mm. */
+export interface ProjectPlace {
+  /** The key of an enclosure's drawing, or a design's key with a board's number. */
+  readonly unit: string;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** The overview of a project. */
 export interface ProjectOverview {
   readonly id: string;
@@ -53,6 +61,7 @@ export interface ProjectOverview {
   readonly description: string | null;
   readonly members: readonly ProjectMember[];
   readonly links: readonly ProjectLink[];
+  readonly places: readonly ProjectPlace[];
 }
 
 /** What the project's channel says (D31): how it stands from now on, and then each document that was stored or deleted. */

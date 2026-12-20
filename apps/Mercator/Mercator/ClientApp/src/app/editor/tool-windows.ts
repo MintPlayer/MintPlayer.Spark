@@ -69,6 +69,9 @@ export const BOARD3D_PANE = 'board3d';
 /** The Connections window (docs/mercator_multi_board_PRD.md D17): what joins a design's boards. Only a design has it. */
 export const CONNECTIONS_PANE = 'connections';
 
+/** The enclosure's 3D window (docs/mercator_multi_board_PRD.md D20, D23): its case with the boards that stand in it. Only a drawing that shows a board has it. */
+export const CASE3D_PANE = 'case3d';
+
 /** The Links window (docs/mercator_pcb_PRD.md §5.8 J7): the links the drawing holds, a list, so no tool set has it. Every drawing has it. */
 export const LINKS_PANE = 'links';
 
@@ -82,6 +85,7 @@ const isListPane = (pane: string): boolean =>
   pane === PARTS_PANE ||
   pane === BOARD3D_PANE ||
   pane === CONNECTIONS_PANE ||
+  pane === CASE3D_PANE ||
   pane === LINKS_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
@@ -96,7 +100,7 @@ export interface ToolWindow {
 }
 
 /** The windows, in the Windows menu's order: the user's, then the points and the Styles window (Layers in an ordinary drawing, D54). */
-export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate, design = false, footprint = false): readonly ToolWindow[] {
+export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate, design = false, footprint = false, enclosure = false): readonly ToolWindow[] {
   return [
     ...usedWindows(tree).map((window) => ({ pane: window.id, title: toolName(window.data, t), icon: toolIcon(window) })),
     { pane: TIMELINE_PANE, title: t('app.windowTimeline'), icon: 'tool-timeline' },
@@ -113,6 +117,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: CONNECTIONS_PANE, title: t('app.windowConnections'), icon: 'tool-pcbConnections' },
         ]
       : []),
+    ...(enclosure && !design ? [{ pane: CASE3D_PANE, title: t('app.windowCase3d'), icon: 'tool-pcbBoard3d' }] : []),
     { pane: LINKS_PANE, title: t('app.windowLinks'), icon: 'tool-links' },
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
@@ -136,9 +141,9 @@ export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boo
     minWidth: LIST_LEAST,
     minHeight: LIST_LEAST,
     ...(PANELS.has(pane) ? { size: PANEL_WIDTH } : {}),
-    // The 3D view is a picture to look at: its caption has the dock's maximise button (followups PRD D10). Every
+    // A 3D view is a picture to look at: its caption has the dock's maximise button (followups PRD D10). Every
     // other window still maximises by a double-click on its caption, its menu or Shift+Alt+Enter.
-    ...(pane === BOARD3D_PANE ? { maximizeButton: true } : {}),
+    ...(pane === BOARD3D_PANE || pane === CASE3D_PANE ? { maximizeButton: true } : {}),
   });
   return {
     [DRAWING_PANE]: { title: t('app.windowDrawing'), chrome: 'none', closable: false, movable: false, floatable: false },

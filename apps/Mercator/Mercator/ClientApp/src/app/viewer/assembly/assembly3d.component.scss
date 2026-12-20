@@ -1,0 +1,24 @@
+@use '../stage3d/stage3d-tools';
+
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.switches bs-select {
+  min-width: 8rem;
+}
+
+.apart {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  bs-range {
+    flex: 1 1 auto;
+    max-width: 20rem;
+  }
+}

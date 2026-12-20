@@ -19,6 +19,7 @@
     (boardRequested)="showWindow(boardPane)"
     (partsRequested)="showWindow(partsPane)"
     (board3dRequested)="showWindow(board3dPane)"
+    (case3dRequested)="showWindow(case3dPane)"
     (connectionsRequested)="showWindow(connectionsPane)"
     (linksRequested)="showWindow(linksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
@@ -177,6 +178,11 @@
       <!-- PCB PRD §5.10 T7: the board in 3D; the panel asks the viewer for the board again after each edit of the design. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-pcb-board3d-panel [viewer]="v" [edits]="v.pcbEdits()" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === case3dPane) {
+      <!-- Multi-board PRD D20-D25: the enclosure in 3D with its boards, and what its case is made from. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-enclosure3d-panel [viewer]="v.enclosure3d" [edits]="v.edits()" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === connectionsPane) {
       <!-- Multi-board PRD D17: what joins the design's boards; the worker says it with the board's state, after each edit. -->

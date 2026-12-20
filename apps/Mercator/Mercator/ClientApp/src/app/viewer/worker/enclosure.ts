@@ -22,7 +22,7 @@ export type EnclosureLine = { readonly a: Vec2; readonly b: Vec2 } | { readonly 
 export function enclosurePlacement(enclosure: CadDocument, designId: string, board: ShownBoard, boardUnitsPerMetre: number, givesEdge: boolean): Similarity | null {
   const scale = boardUnitsPerMetre / unitsPerMetreOfDocument(enclosure);
   const [shown] = givesEdge ? [] : shownReferences(enclosure, designId, board);
-  const back = givesEdge ? ([1, 0, 0, 1, 0, 0] as const) : shown === undefined ? null : invert(referencePlacement(shown.block, shown.insert));
+  const back = givesEdge ? ([1, 0, 0, 1, 0, 0] as const) : shown === undefined ? null : invert(referencePlacement(shown.block, shown.inserts[0]));
   return back === null ? null : (back.map((value) => value * scale) as unknown as Similarity);
 }
 
