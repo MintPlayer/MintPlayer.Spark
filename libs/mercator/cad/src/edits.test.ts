@@ -420,6 +420,62 @@ describe('editing (D12, PRD §5.33)', () => {
   });
 });
 
+// Several tabs at work on one drawing (docs/mercator_multi_board_PRD.md §8.2 items 3 and 6).
+describe('a tab beside others', () => {
+  it('gives handles of its own range, and stores a seed above every handle it knows of', () => {
+    const seed = new HandleSeed(0x100);
+    seed.range(0x100, 0x103);
+    expect([seed.take(), seed.take()]).toEqual([0x100, 0x101]);
+    // Another tab saved with handles of a range behind this one's.
+    seed.raise(0x9000);
+    expect(seed.upcoming).toBe(0x102);
+    expect(seed.value).toBe(0x9000);
+    expect(seed.state).toEqual({ next: 0x102, end: 0x103, seed: 0x9000 });
+    seed.take();
+    expect(() => seed.take()).toThrow('This tab has no handles left. Open the drawing again.');
+    // The server gives it another one.
+    seed.range(0xa000, null);
+    expect(seed.take()).toBe(0xa000);
+    expect(seed.value).toBe(0xa001);
+  });
+
+  it('goes on after another tab\'s handles as long as it has no range', () => {
+    const seed = new HandleSeed(0x100);
+    seed.raise(0x200);
+    expect(seed.take()).toBe(0x200);
+    seed.raise(0x150);
+    expect(seed.take()).toBe(0x201);
+  });
+
+  it('forgets what it did once another tab changed the same record, and keeps it for a list that both add to', () => {
+    const history = new EditHistory();
+    const line = (n: number): Operation => ({ op: 'put', handle: 'A0', record: { $t: 'Line', $k: n } });
+    const layers: Operation = { op: 'put', handle: '3', record: { $t: 'Table' } };
+    history.record({ name: 'Line', operations: [layers, line(2)], inverses: [line(1), layers] });
+    expect(history.forgetOver([{ op: 'remove', handle: 'B0' }, layers])).toBe(false);
+    expect(history.canUndo).toBe(true);
+    expect(history.forgetOver([line(3)])).toBe(true);
+    expect(history.canUndo).toBe(false);
+    expect(history.forgetOver([line(3)])).toBe(false);
+
+    const scale: Operation = { op: 'header', set: { lineTypeScale: 2 }, unset: [] };
+    history.record({ name: 'Scale', operations: [scale], inverses: [{ op: 'header', set: {}, unset: ['lineTypeScale'] }] });
+    history.undo();
+    expect(history.forgetOver([{ op: 'header', set: { pointStyle: 3 }, unset: [] }])).toBe(false);
+    expect(history.next?.name).toBe('Scale');
+    expect(history.forgetOver([{ op: 'header', set: {}, unset: ['lineTypeScale'] }])).toBe(true);
+    expect(history.next).toBeNull();
+  });
+
+  it('takes a step back out of the history that stopped halfway, and no redo brings it back', () => {
+    const history = new EditHistory();
+    history.record({ name: 'One', operations: [{ op: 'remove', handle: 'A0' }], inverses: [] });
+    history.record({ name: 'Two', operations: [{ op: 'remove', handle: 'A1' }], inverses: [] });
+    expect(history.withdraw()?.name).toBe('Two');
+    expect([history.last?.name, history.canRedo, history.depth]).toEqual(['One', false, 1]);
+  });
+});
+
 describe('an ellipse and a spline from a draft (§5.37, M5d)', () => {
   it('an ellipse keeps its centre, major axis vector, ratio and parameters', () => {
     const ellipse = draftEntity({ kind: 'ellipse', center: [1, 2], major: [4, 0], ratio: 0.5, start: 0, end: 2 * Math.PI });

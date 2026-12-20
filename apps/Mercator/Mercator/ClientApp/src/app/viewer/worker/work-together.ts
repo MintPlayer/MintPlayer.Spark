@@ -1,9 +1,10 @@
-import { designPieceMember, isDesignPiece, ownersOf, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { designPieceMember, isDesignPiece, ownersOf, rebasedLists, type Command, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import type { RemoteSave } from '@mintplayer/mercator-render';
 import type { StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest, ViewResponse } from '../view.protocol';
-import { PartNeeded, SCHEMATIC } from './edit-parts';
+import { SCHEMATIC } from '../drawing-parts';
+import { PartNeeded } from './edit-parts';
 import { boardsFollowOthers } from './pcb-follow';
 
 // Several tabs at work on one drawing (docs/mercator_multi_board_PRD.md D40, §8.2). Each holds parts of it (./edit-parts.ts); the page asks the
@@ -12,8 +13,10 @@ import { boardsFollowOthers } from './pcb-follow';
 
 /** How long a save that another one builds on may stay away before this tab says it lost track. */
 const CATCH_UP_MS = 10_000;
-/** A command that needs other tabs' parts asks this often at most: each time another one may turn out to be missing. */
-const MAX_ASKS = 4;
+/** The boards could not follow, as a part they need was busy: they try again after this. */
+const FOLLOW_AGAIN_MS = 3_000;
+/** A command that needs other tabs' parts asks this often at most: each time another one may turn out to be missing, or be gone again. */
+const MAX_ASKS = 10;
 
 type PartsMessage = Extract<ViewRequest, { type: 'parts' }>;
 type BorrowedMessage = Extract<ViewRequest, { type: 'borrowed' }>;
@@ -42,8 +45,8 @@ export class WorkTogether {
   private gapTimer: ReturnType<typeof setTimeout> | undefined;
   /** Another tab changed what this tab's boards follow. */
   private followDue = false;
-  /** The boards could not follow: the part they need was busy. The next news of another tab has them try again. */
-  private followLater = false;
+  /** The boards could not follow: the part they need was busy. They try again after a while, or with the next news of another tab. */
+  private followTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the last follow did: the same again would never end. */
   private lastFollow = '';
   /** A command waits for another tab's part. The edits after it wait too, but not the bookkeeping: the other tab may need it to go on. */
@@ -60,14 +63,19 @@ export class WorkTogether {
   }
 
   /**
-   * Puts a job of the page's bookkeeping (a save, a part that comes or goes, another tab's save) after the edits that came before it. While a
-   * command waits for another tab it goes at once: the other tab may be waiting for this one.
+   * Puts a job of the page's bookkeeping (a save, a part that comes or goes, another tab's save) after the edits that came before it, and has the
+   * boards follow what it brought. While a command waits for another tab it goes at once: the other tab may be waiting for this one. The boards
+   * follow after the command then, as that is an edit too.
    */
   queue(job: Job): void {
     this.jobs.push(job);
-    const turn = (): Promise<void> => this.nextJob();
-    if (this.waiting) this.meanwhile = this.meanwhile.then(turn);
-    else this.view.edits = this.view.edits.then(turn);
+    if (this.waiting) this.meanwhile = this.meanwhile.then(() => this.nextJob());
+    else {
+      this.view.edits = this.view.edits
+        .then(() => this.nextJob())
+        .then(() => this.follow())
+        .catch((error: unknown) => this.host.failed(error));
+    }
   }
 
   private async nextJob(): Promise<void> {
@@ -83,7 +91,7 @@ export class WorkTogether {
    * command runs again on the drawing as it is by then. A part that was lent goes back afterwards.
    */
   async command(run: () => Promise<void>): Promise<void> {
-    let lent = false;
+    let asked = false;
     try {
       for (let asks = 0; ; asks++) {
         const { history, parts } = this.view;
@@ -94,12 +102,12 @@ export class WorkTogether {
         } catch (error) {
           if (!(error instanceof PartNeeded)) throw error;
           await this.takeBack(last, depth);
+          asked = true;
           if (asks === MAX_ASKS || !(await this.ask(error.parts))) throw error;
-          lent = true;
         }
       }
     } finally {
-      if (lent) this.host.post({ type: 'commandDone' });
+      if (asked) this.host.post({ type: 'commandDone' });
     }
   }
 
@@ -148,13 +156,8 @@ export class WorkTogether {
     parts.change([], message.lost);
     const isNew = message.held.some((part) => !parts.holds(part));
     const gained = this.gain(message);
-    if (isNew) void gained.then((held) => held && this.queue(() => this.followNew()));
-  }
-
-  /** A board that was another tab's until now is brought in step here. */
-  private async followNew(): Promise<void> {
-    this.followDue ||= this.view.parts.shared;
-    if (!this.waiting) await this.follow();
+    // A board that was another tab's until now is brought in step here.
+    if (isNew) void gained.then((held) => held && this.queue(() => void (this.followDue ||= parts.shared)));
   }
 
   /** Resolves once the parts are this tab's: who had them before may have saved what it has not seen yet. False when that save does not come. */
@@ -188,7 +191,7 @@ export class WorkTogether {
     this.early.set(save.version, save);
   }
 
-  /** The saves that came, in their order; then the boards that follow them. */
+  /** The saves that came, in their order. */
   async drain(): Promise<void> {
     const { view } = this;
     for (;;) {
@@ -196,7 +199,7 @@ export class WorkTogether {
       if (save === undefined) break;
       this.early.delete(save.version);
       view.parts.shared = true;
-      this.followDue ||= this.followLater || movesBoards(view, save);
+      this.followDue ||= movesBoards(view, save);
       await this.host.applyRemote(save);
     }
     const { version } = view.saves;
@@ -207,7 +210,6 @@ export class WorkTogether {
     }
     this.gains = this.gains.filter((one) => one.version > version);
     this.watchGap();
-    if (!this.waiting) await this.follow();
   }
 
   /** A save that is missing: the live channel was away for a moment, and what it did not bring is nowhere to be had. */
@@ -223,16 +225,21 @@ export class WorkTogether {
 
   /** Brings the boards this tab holds in step with what another tab did. */
   async follow(): Promise<void> {
-    if (!this.followDue) return;
-    this.followDue = this.followLater = false;
-    try {
-      await this.command(async () => {
-        const done = await boardsFollowOthers(this.host.styles, this.lastFollow);
-        if (done !== null) this.lastFollow = done;
-      });
-    } catch (error) {
-      if (!(error instanceof PartNeeded)) throw error;
-      this.followLater = true;
+    // What another tab saves while this waits for a part makes it due again.
+    while (this.followDue) {
+      this.followDue = false;
+      clearTimeout(this.followTimer);
+      try {
+        await this.command(async () => {
+          const done = await boardsFollowOthers(this.host.styles, this.lastFollow);
+          if (done !== null) this.lastFollow = done;
+        });
+      } catch (error) {
+        if (!(error instanceof PartNeeded)) throw error;
+        this.followDue = true;
+        this.followTimer = setTimeout(() => this.queue(() => undefined), FOLLOW_AGAIN_MS);
+        return;
+      }
     }
   }
 
@@ -245,8 +252,25 @@ export class WorkTogether {
   /** Once the drawing is closed. */
   stop(): void {
     clearTimeout(this.gapTimer);
+    clearTimeout(this.followTimer);
     for (const gain of this.gains.splice(0)) gain.settled(false);
   }
+}
+
+/**
+ * The command an undo or a redo is of, and what it does now; null when there is none. A list that another tab changed since (layers, blocks)
+ * keeps what that tab did (§8.2 item 4).
+ */
+export function historyStep(view: Opened, way: 'undo' | 'redo'): { readonly command: Command; readonly operations: readonly Operation[] } | null {
+  const { history, parts, saves } = view;
+  const command = way === 'undo' ? history.last : history.next;
+  if (command === null) return null;
+  const [does, undoes] = way === 'undo' ? [command.inverses, command.operations] : [command.operations, command.inverses];
+  const operations = rebasedLists(does, undoes, (handle) => saves.listOf(handle));
+  parts.claim(view, operations, undoes);
+  if (way === 'undo') history.undo();
+  else history.redo();
+  return { command, operations };
 }
 
 /**

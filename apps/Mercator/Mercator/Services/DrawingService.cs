@@ -82,7 +82,7 @@ public sealed record DrawingLinkState(string? SourceId, string? Kind, DateTimeOf
 /// <param name="Next">The next handle the tab would give, when it takes a lease.</param>
 /// <param name="End">Where the tab's range of handles ends, when it knows that.</param>
 /// <param name="Seed">The drawing's handle seed as the tab knows it.</param>
-/// <param name="For">What it asks for a part for: <c>edit</c>, or <c>command</c> for one command, after which it gives it back.</param>
+/// <param name="For">What it asks for a part for, or lets one go for: <c>edit</c>, or <c>command</c> for one command, after which it is given back.</param>
 /// <param name="Recipient">The tab it lets a part go for; the others leave it.</param>
 public sealed record LeaseRequest(
     string? Origin,
@@ -943,7 +943,7 @@ public sealed partial class DrawingService
         var (drawing, error) = await LoadOwnedAsync(key, ct);
         if (drawing is null) return error!;
         if (InvalidLease(request) is { } invalid) return invalid;
-        if (leases.Release(key, request.Origin!, request.Parts) is { Count: > 0 } parts) channels.PublishLease(key, "released", request.Origin, parts, recipient: request.Recipient);
+        if (leases.Release(key, request.Origin!, request.Parts) is { Count: > 0 } parts) channels.PublishLease(key, "released", request.Origin, parts, purpose: request.For, recipient: request.Recipient);
         return TypedResults.NoContent();
     }
 

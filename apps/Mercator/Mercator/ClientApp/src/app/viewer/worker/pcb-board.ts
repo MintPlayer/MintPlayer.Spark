@@ -41,9 +41,9 @@ import {
 } from '@mintplayer/mercator-snap';
 import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
 import type { PcbBoardState, PcbPartPlace, PcbTrayPart } from '../annotate/annotation.protocol';
+import { SCHEMATIC } from '../drawing-parts';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import type { StylesHost } from '../styles/styles-host';
-import { SCHEMATIC } from './edit-parts';
 import { ownerEntities } from './pcb-board-items';
 import { addSheet, isPlacedGate, isSchematicItem, newSheetIndex, sheetItems, type SheetIndex } from './pcb-sheet';
 import { connectionsState } from './pcb-connection-state';

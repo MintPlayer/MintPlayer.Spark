@@ -46,7 +46,6 @@ import {
   PartEncoder,
   PartialDocument,
   Point,
-  rebasedLists,
   hasDrawOrder,
   referenceKey,
   reorderCommand,
@@ -201,6 +200,7 @@ import {
   PATTERNS_RECORD,
   type PatternPlan,
   isCarriedPicture,
+  isPcbDesign,
   picturesOf,
   MODIFY_COMMANDS,
 } from '@mintplayer/mercator-snap';
@@ -247,9 +247,9 @@ import { handleImportInto } from './worker/import-into-worker';
 import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
 import { EditParts, PartNeeded } from './worker/edit-parts';
-import { takeRemote, type RecordOperation } from './worker/remote-save';
-import { WorkTogether } from './worker/work-together';
-import { designInRecords, designState, saveConverted, type DesignState } from './worker/pcb-design-records';
+import { nextSave, takeRemote, type RecordOperation } from './worker/remote-save';
+import { historyStep, WorkTogether } from './worker/work-together';
+import { designInRecords, designState, type DesignState } from './worker/pcb-design-records';
 // D17, S9 (image and icon export PRD, M7): the animation's clips, keys and frame (./worker/animation-worker.ts).
 import { handleAnimation, heldClips, keyedCommand, keyedEditOf, noteAnimation, openAnimation, posedShapes, refreshAnimation, type AnimationHost, type HeldShape } from './worker/animation-worker';
 import { appIdPairsOf, payloadHeads } from './worker/payload-heads';
@@ -690,6 +690,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
       groups: groupsOf(current.groupRecords),
       linkMode: storedLinkMode(current),
       kind: current.kind,
+      parted: isPcbDesign(document),
       version: index.version,
       handles: opening.seed.state,
       stats: {
@@ -1029,16 +1030,9 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     command = recorded(view, command);
     operations = command.operations;
   } else {
-    // A list that another tab changed since (layers, blocks) keeps what that tab did (multi-board PRD §8.2 item 4).
-    const back = request.type === 'undo';
-    command = back ? view.history.last : view.history.next;
-    if (command !== null) {
-      const [does, undoes] = back ? [command.inverses, command.operations] : [command.operations, command.inverses];
-      operations = rebasedLists(does, undoes, (handle) => view.saves.listOf(handle));
-      view.parts.claim(view, operations, undoes);
-      if (back) view.history.undo();
-      else view.history.redo();
-    }
+    const step = historyStep(view, request.type);
+    command = step?.command ?? null;
+    operations = step?.operations ?? [];
   }
   await applyEdit(view, operations, command === null ? [] : ownersOf(command), started, [], said);
 }
@@ -3001,10 +2995,7 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
 async function takeSave(view: Opened): Promise<void> {
-  saveConverted(view);
-  const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
-  const parts = batch === null ? [] : view.parts.take();
-  if (!view.saves.unsaved) view.parts.settled();
+  const { batch, parts } = nextSave(view);
   view.tightened = batch === null ? [] : await tightenCells(view, batch);
   // PCB PRD §5.8 J2: the links the drawing holds go with each save, so the server knows them without reading the content (D32).
   const links = batch === null ? null : statedLinks(view.builder.entities([]).document);
@@ -3117,7 +3108,13 @@ async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   // Its blocks, application ids and scale: the next command here adds to the tables as they are now. And its print-size symbols. Its
   // header too (a PCB design's nets and parts are in it): this tab's next save sends the head whole (multi-board PRD F27).
   noteStyles(view, all, post);
-  view.saves.remote(save);
+  let measurer: EntityMeasurer | null = null;
+  view.saves.remote(save, (handle) => {
+    const entity = view.builder.entity(handle);
+    if (entity === null) return null;
+    measurer ??= measurerOf(view.builder.entities([]).document);
+    return measurer.measure(entity);
+  });
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
   // The points it changed are known by its records, so its cells need no second read.

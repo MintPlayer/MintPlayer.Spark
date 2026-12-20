@@ -9,13 +9,7 @@ namespace Mercator.Tests;
 /// </summary>
 public sealed class DrawingLeasesTests
 {
-    private sealed class Clock : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = new(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
-    private readonly Clock clock = new();
+    private readonly TestClock clock = new();
     private DrawingLeases Leases() => new(clock);
 
     [Fact]

@@ -806,7 +806,7 @@ public sealed class DrawingServiceTests : MercatorTest
         // Renewing says nothing.
         Status(await Call(sp, s => s.TakeLeaseAsync(key, new LeaseRequest("tab-a", ["s", "b1"]), default))).Should().Be(200);
         Status(await Call(sp, s => s.RequestLeaseAsync(key, new LeaseRequest("tab-b", ["s", "b2"], For: "command"), default))).Should().Be(202);
-        Status(await Call(sp, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab-a", ["s"], Recipient: "tab-b"), default))).Should().Be(204);
+        Status(await Call(sp, s => s.ReleaseLeaseAsync(key, new LeaseRequest("tab-a", ["s"], For: "command", Recipient: "tab-b"), default))).Should().Be(204);
 
         async Task Hears(string lease, string origin, string[] parts, string? purpose, string? recipient)
         {
@@ -822,7 +822,7 @@ public sealed class DrawingServiceTests : MercatorTest
         await Hears("taken", "tab-a", ["s", "b1"], null, null);
         await Hears("taken", "tab-b", ["b2"], null, null);
         await Hears("request", "tab-b", ["s"], "command", null);
-        await Hears("released", "tab-a", ["s"], null, "tab-b");
+        await Hears("released", "tab-a", ["s"], "command", "tab-b");
         tab.HasMessage.Should().BeFalse();
 
         tab.Close();

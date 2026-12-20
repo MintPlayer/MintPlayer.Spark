@@ -409,12 +409,12 @@
 <!-- What the user must see, and often answer: in the drawing, or over the editor's dock, whose windows would cover it there. -->
 <ng-template #messages>
   @if (state() === 'ready' && editable()) {
-    <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
+    <!-- The editing lease (D4, §5.36): one tab edits a drawing, or a part of a design (multi-board PRD §8.2); another sees its edits live and can ask for it. -->
     <div class="lease-bars">
       @switch (editSession.lease()) {
         @case ('elsewhere') {
           <bs-alert color="warning" data-viewer-lease="elsewhere">
-            {{ 'app.editElsewhere' | t }}
+            {{ elsewhereText() }}
             <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" [title]="'app.viewerEditHereTitle' | t" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
           </bs-alert>
         }
@@ -422,9 +422,9 @@
           <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
         }
       }
-      @if (editSession.handOverAsked()) {
+      @if (editSession.handOverAsked() !== null) {
         <bs-alert color="info" data-viewer-hand-over>
-          {{ 'app.handOverAsked' | t }}
+          {{ handOverText() }}
           <button type="button" [color]="colors.primary" (click)="editSession.handOver()" [title]="'app.viewerHandOverTitle' | t" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
           <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" [title]="'app.viewerKeepEditingTitle' | t" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
         </bs-alert>
@@ -770,6 +770,9 @@
             <spark-icon name="tool-pcbBoardExport" />
           }
           {{ layoutName(layout) }}
+          @if (parts().length > 1 && isElsewhere(layout)) {
+            <spark-icon name="lock" [title]="'app.partElsewhereTitle' | t" data-viewer-part-elsewhere />
+          }
         </button>
       }
       @if (isDesign() && barsOutside()) {

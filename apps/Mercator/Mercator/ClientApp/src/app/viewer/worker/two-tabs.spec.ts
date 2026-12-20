@@ -1,0 +1,144 @@
+import { EnvironmentInjector } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { PcbConnectionKind, seededRandom } from '@mintplayer/mercator-cad';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { partOfBoard, SCHEMATIC } from '../drawing-parts';
+import { NAMED, OpenDesign } from './pcb-design-test-kit';
+import { allSettled, DesignTab, DrawingServer, socketTo } from './two-tabs-test-kit';
+
+// Two tabs at work on one design at the same time (docs/mercator_multi_board_PRD.md D40, §8.2, S11): one at the schematic, the other at a board.
+// Whatever each of them does, both end up with the drawing the server has, and every board is in step with the schematic.
+
+describe('two tabs at work on one design', () => {
+  let server: DrawingServer;
+  let one: DesignTab;
+  let two: DesignTab;
+
+  /** The first tab has made a second board, Power, with R3 and R4 on it, and goes on at the schematic. The second one edits Power. */
+  beforeEach(async () => {
+    const [first, second] = [new OpenDesign(NAMED), new OpenDesign(NAMED)];
+    const random = seededRandom(7);
+    server = await DrawingServer.of(first, () => new Promise((resolve) => setTimeout(resolve, random() * 4)));
+    vi.stubGlobal('WebSocket', socketTo(server));
+    const injector = TestBed.inject(EnvironmentInjector);
+    one = new DesignTab(first, server, injector);
+    await vi.waitFor(() => expect(one.session.editing).toBe(true));
+    two = new DesignTab(second, server, injector);
+    await one.run((design) => design.boards({ do: 'new', board: { name: 'Power', copperLayers: 2 } }));
+    await one.run((design) => design.send(['R3', 'R4'], 'Power'));
+    await one.run((design) => design.placeAll());
+    await allSettled(one, two);
+    two.look('Power');
+    two.session.askToEdit();
+    await vi.waitFor(() => expect(two.session.editing).toBe(true));
+  });
+  afterEach(() => {
+    one.session.stop();
+    two.session.stop();
+    vi.unstubAllGlobals();
+  });
+
+  /** Both have what the server has, and nothing went wrong on the way. */
+  const same = async (): Promise<void> => {
+    await allSettled(one, two);
+    expect([one.failures, two.failures]).toEqual([[], []]);
+    const stored = server.opened();
+    expect(await one.records()).toEqual(stored);
+    expect(await two.records()).toEqual(stored);
+  };
+  const power = (): string => partOfBoard(one.design.board('Power').id);
+
+  it('share it: the one that came first has all but the board the other works on', () => {
+    expect([one.session.lease(), one.session.leads()]).toEqual(['editing', true]);
+    expect([two.session.lease(), two.session.leads()]).toEqual(['editing', false]);
+    expect([...one.session.elsewhere()]).toEqual([power()]);
+    expect([...two.session.elsewhere()].sort()).toEqual([partOfBoard(one.design.board('').id), SCHEMATIC].sort());
+  });
+
+  it('see what the other does, and take back only what they did themselves', async () => {
+    await Promise.all([one.run((design) => design.relabel('SIG', 'DATA')), two.run((design) => design.moveBoard('Power', 5, 0))]);
+    await same();
+    expect(one.design.design.nets.map(({ name }) => name)).toContain('DATA');
+    expect(two.design.design.nets.map(({ name }) => name)).toContain('DATA');
+    const moved = (await one.design.read('Power')).footprints.map(({ x }) => x);
+
+    await one.undo();
+    await same();
+    expect(two.design.design.nets.map(({ name }) => name)).toContain('SIG');
+    expect((await two.design.read('Power')).footprints.map(({ x }) => x)).toEqual(moved);
+  });
+
+  it('lend each other a board for one command: a part sent to it is there, as one step of who sent it', async () => {
+    expect(await one.run((design) => design.send(['R2'], 'Power', '', false))).toBe(true);
+    expect(await one.run((design) => design.placeAll())).toBe(true);
+    await same();
+    expect((await two.design.partsOn())['Power']).toContain('R2');
+    // The board is the second one's again.
+    expect([...one.session.elsewhere()]).toEqual([power()]);
+    expect(two.session.lease()).toBe('editing');
+  });
+
+  it('bring the board they have in step with a schematic that the other changes', async () => {
+    const before = (await two.design.partsOn())['Power'];
+    expect(before).toEqual(expect.arrayContaining(['R3', 'R4']));
+    await one.run((design) => design.eraseGates('R3'));
+    await same();
+    expect((await one.design.partsOn())['Power']).not.toContain('R3');
+    expect((await one.design.partsOn())['Power']).toContain('R4');
+    // The footprint was the second one's to take away, and it is no step of its user's.
+    expect(two.design.host.view.history.canUndo).toBe(false);
+  });
+
+  it('do what they were asked one after the other when each needs what the other has', async () => {
+    const connection = { do: 'new', kind: PcbConnectionKind.Stacked, nets: 2 } as const;
+    const boards = one.design.design.boards.map(({ id }) => id) as [number, number];
+    const done = await Promise.all([one, two].map((tab) => tab.run((design) => design.connection({ ...connection, boards }))));
+    expect(done).toEqual([true, true]);
+    await same();
+    expect(two.design.design.implementations[0].connections.filter(({ own }) => own)).toHaveLength(2);
+  });
+
+  /** One of the things a user does to a design, whatever the design is by now. */
+  const anything = (tab: DesignTab, random: () => number): Promise<boolean> => {
+    const pick = <T>(all: readonly T[]): T => all[Math.floor(random() * all.length)];
+    const { boards } = tab.design.design;
+    const placed = async (design: OpenDesign): Promise<string[]> => Object.values(await design.partsOn()).flat();
+    const changes: (() => Promise<boolean>)[] = [
+      () => tab.run((design) => design.moveBoard(pick(boards).name, Math.round(random() * 10), Math.round(random() * 10))),
+      () => tab.run((design) => (random() < 0.5 ? design.relabel('SIG', 'DATA') : design.relabel('DATA', 'SIG'))),
+      () =>
+        tab.run(async (design) => {
+          const parts = await placed(design);
+          if (parts.length > 0) await design.send([pick(parts)], pick(boards).name, '', random() < 0.5);
+        }),
+      () =>
+        tab.run(async (design) => {
+          const parts = (await placed(design)).filter((designator) => designator.startsWith('R'));
+          if (parts.length > 0) await design.eraseFootprints(pick(parts));
+        }),
+      () => tab.run((design) => design.placeAll()),
+      () => tab.run((design) => design.boards({ do: 'color', board: pick(boards).id, color: pick(['#ff0000', '#00ff00', '#0000ff']) })),
+      () => tab.run((design) => design.connection({ do: 'new', boards: boards.map(({ id }) => id) as [number, number], kind: PcbConnectionKind.Stacked, nets: 2 })),
+      () =>
+        tab.run(async (design) => {
+          const { connections } = design.design.implementations[0];
+          if (connections.length > 0) await design.connection({ do: 'delete', connection: pick(connections).id });
+        }),
+      () => tab.undo(),
+      () => tab.redo(),
+    ];
+    return pick(changes)();
+  };
+
+  it.each([11, 12])('end up with one and the same design after forty changes each, whatever they are (%i)', { timeout: 60_000 }, async (seed) => {
+    const random = seededRandom(seed);
+    const uncounted = server.entityCount! - server.entities;
+    const work = async (tab: DesignTab): Promise<void> => {
+      for (let i = 0; i < 40; i++) await anything(tab, random);
+    };
+    await Promise.all([work(one), work(two)]);
+    await same();
+    // What the saves said of the cells is what is in them.
+    expect(server.entityCount! - server.entities).toBe(uncounted);
+  });
+});

@@ -1,18 +1,11 @@
 import { boardOfOwner, designPieceMember, isDesignPiece, referenceKey, type CadDocument, type Command, type Operation, type PcbBoard, type RecordObject } from '@mintplayer/mercator-cad';
 import type { SaveOp } from '@mintplayer/mercator-render';
 import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { partOfBoard, SCHEMATIC, WHOLE } from '../drawing-parts';
 import type { Opened } from '../view.worker';
 
-// The parts of a drawing that tabs edit at the same time (docs/mercator_multi_board_PRD.md D40, §8.2). A PCB design has one for its schematic
-// (the sheets, the nets, the components, the implementations) and one for each board; any other drawing is one part. A tab changes what it
-// holds. The rest of the head (layers, styles, blocks' tables) is no part: what two tabs add to it is joined (`overtake`).
-
-/** The whole drawing: every drawing that is no design. Who holds it holds every part. */
-export const WHOLE = '';
-/** A design's schematic, with what belongs to no board. */
-export const SCHEMATIC = 's';
-
-export const partOfBoard = (board: number): string => `b${board}`;
+// Which parts of the drawing (../drawing-parts.ts) an operation changes, and which this tab may change. The rest of the head (layers, styles,
+// the blocks' tables) is no part: what two tabs add to it is joined (`overtake`).
 
 /** A command would change parts that another tab holds. Nothing of it is done then. */
 export class PartNeeded extends Error {

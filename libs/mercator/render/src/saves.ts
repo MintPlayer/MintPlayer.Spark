@@ -148,8 +148,6 @@ export class EditSaves {
   // The records that travel with an entity, by its handle.
   private readonly companions = new Map<string, Set<string>>();
   private readonly onServer = new Set<string>();
-  // The cells of the records other tabs saved, by handle (§5.37): where this tab finds them when a command changes one.
-  private readonly serverCells = new Map<string, string | null>();
   // The boxes a record had before a transform moved it, since its last save (M5b): the rasters there change too.
   private readonly former = new Map<string, Box[]>();
   // The cells that look different without a record of theirs changing, and where: their symbols' definition was replaced.
@@ -244,8 +242,7 @@ export class EditSaves {
 
   /** The cell a record is saved to, as far as the session knows: null for the head, undefined when it doesn't know. */
   cellOf(handle: string): string | null | undefined {
-    const place = this.places.get(handle);
-    return place === undefined ? this.serverCells.get(handle) : place.cell;
+    return this.places.get(handle)?.cell;
   }
 
   /** Operations the session applied (a command, an undo, a redo), and the header's handle seed after them. */
@@ -535,8 +532,11 @@ export class EditSaves {
     return overtaken;
   }
 
-  /** Another tab's save (§5.36): its version, its cells' numbers, and its cells in the trees. */
-  remote(save: RemoteSave): void {
+  /**
+   * Another tab's save (§5.36), after its records were applied here: its version, its cells' numbers, and its cells in the trees. Each record
+   * gets its place, which a command that changes it needs; `measure` says what an entity draws now, and its box.
+   */
+  remote(save: RemoteSave, measure: (handle: string) => { primitives: number; box: Box | null } | null = () => null): void {
     this.version = Math.max(this.version, save.version);
     // A state without a box leaves the cell's box as it was, as the server does.
     for (const cell of save.cells) this.noteCell({ ...cell, box: cell.box ?? this.numbers.get(cell.cell)?.box ?? null });
@@ -544,16 +544,28 @@ export class EditSaves {
       if (op.op === 'head') continue;
       if (op.op === 'upsert') {
         this.onServer.add(op.handle);
-        this.serverCells.set(op.handle, op.cell);
+        this.placeRemote(op.handle, op.cell, op.value, measure);
       } else {
         this.onServer.delete(op.handle);
-        this.serverCells.delete(op.handle);
       }
       if (op.cell === null) continue;
       const named = nodeOfName(op.cell);
       if (named !== null) this.placementOf(named.owner).add(named.node);
     }
     if (save.entityCount !== null) this.entities = save.entityCount;
+  }
+
+  private placeRemote(handle: string, cell: string | null, record: RecordObject, measure: (handle: string) => { primitives: number; box: Box | null } | null): void {
+    const owner = referenceKey(record['owner']);
+    if (cell !== null && typeof record['$k'] === 'number') {
+      const { primitives, box } = measure(handle) ?? { primitives: 0, box: null };
+      this.placed(handle, { cell, entity: true, primitives, box });
+    } else if (cell !== null && owner !== undefined) {
+      // It travels with its entity, as in `joinOwner`.
+      this.placed(handle, { cell, entity: false, primitives: 0, box: null, with: this.places.get(owner)?.with ?? owner });
+    } else {
+      this.placed(handle, { cell, entity: false, primitives: 0, box: null });
+    }
   }
 
   private noteCell(cell: CellNumbers): void {

@@ -7,6 +7,7 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import type { LeaseAnswer } from '../viewer/part-leases';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
 import { describeRefusal, type Say } from './refusal';
@@ -304,13 +305,14 @@ export class DrawingUploadService {
    * content under that tab's unsaved work; the lease also keeps any other tab from saving into the drawing meanwhile.
    */
   private async hold(existing: ListedStyleDrawing, origin: string, held: string[]): Promise<void> {
+    let answer: LeaseAnswer;
     try {
-      await this.lease(existing.key, origin, 'lease');
-      held.push(existing.key);
+      answer = (await this.lease(existing.key, origin, 'lease')) as LeaseAnswer;
     } catch (error) {
-      const code = error instanceof HttpErrorResponse ? (error.error as { code?: string } | null)?.code : undefined;
-      throw new Error(code === 'lease' ? fillText(this.lang.t('app.uploadLibraryOpen'), existing.name) : apiRefusal(error, this.refusalText));
+      throw new Error(apiRefusal(error, this.refusalText));
     }
+    if (answer.held.length === 0) throw new Error(fillText(this.lang.t('app.uploadLibraryOpen'), existing.name));
+    held.push(existing.key);
   }
 
   private lease(key: string, origin: string, action: 'lease' | 'lease/release'): Promise<unknown> {

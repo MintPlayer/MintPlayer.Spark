@@ -1,7 +1,7 @@
 import { ownersOf, type RecordObject } from '@mintplayer/mercator-cad';
 import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { SCHEMATIC } from '../drawing-parts';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
-import { SCHEMATIC } from './edit-parts';
 import { designPlan } from './pcb-board';
 import { applyDesignPlan } from './pcb-board-apply';
 import { symbolNamesCommand } from './pcb-board-symbols';

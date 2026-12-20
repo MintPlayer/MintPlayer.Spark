@@ -337,6 +337,8 @@ export type ViewResponse =
       linkMode: boolean | null;
       /** Styles PRD D23: a style drawing has the Styles panel and the Hotspot and Snap point commands. */
       kind: DrawingKind;
+      /** Whether its schematic and its boards are parts that tabs edit apart (multi-board PRD §8.2). */
+      parted: boolean;
       capPx: number;
       stats: ViewOpenStats;
     }

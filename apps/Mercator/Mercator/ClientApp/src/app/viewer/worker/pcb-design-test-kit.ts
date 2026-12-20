@@ -35,6 +35,7 @@ import { pcbFollowersInCommand } from './pcb-followers';
 import { pcbModify } from './pcb-modify';
 import { sheetItems } from './pcb-sheet';
 import { payloadHeads } from './payload-heads';
+import { historyStep } from './work-together';
 
 // A PCB design for the specs, open as the worker has it, and changed by what the page sends (`pcbModify`): the sync, the connectors and the undo
 // steps are the worker's own. The designs are invented, and written as EAGLE files, the shortest way to a schematic with wires.
@@ -147,22 +148,32 @@ export class OpenDesign {
     vi.stubGlobal('fetch', async () => new Response(newDrawingBytes() as BodyInit));
     const opened = reopened(surveyHostOver(importedDesignToDrawing(readDxf(newDrawingBytes()).document, design)).host);
     const { view } = opened;
+    // A board's layout, or a sheet, that came or went.
+    const layoutsNow = (): void => {
+      const tabs = layoutTabsOf(this.document.layouts(), this.document.blockRecords.entries(), this.document.header.pcb);
+      view.layoutOwners = tabs.map(({ owner }) => owner);
+      view.sheetOwners = new Set(tabs.filter(({ model }) => !model).map(({ owner }) => owner));
+    };
     this.host = {
       ...opened,
       associated: (owner, command) => pcbFollowersInCommand(this.host, owner, command),
       applyEdit: async (operations, owners, started, refused, said) => {
         await opened.applyEdit(operations, owners, started, refused, said);
         this.said.push(...(said ?? []));
-        // A board's layout that came or went.
-        const tabs = layoutTabsOf(this.document.layouts(), this.document.blockRecords.entries(), this.document.header.pcb);
-        view.layoutOwners = tabs.map(({ owner }) => owner);
-        view.sheetOwners = new Set(tabs.filter(({ model }) => !model).map(({ owner }) => owner));
+        layoutsNow();
+      },
+      take: (operations) => {
+        opened.take(operations);
+        layoutsNow();
       },
       freshDocument: async (owner, handles) => this.fresh(typeof owner === 'string' ? [owner] : (owner ?? []), handles),
       payloadBlocks: (payload, name, redefine) => {
         const { document } = this;
         const { command } = payloadHeads(view, payload, name, document, document.blockRecords.entries(), false, redefine);
-        if (command.operations.length > 0) view.builder.apply(command.operations);
+        if (command.operations.length > 0) {
+          view.parts.ahead.push(command);
+          view.builder.apply(command.operations);
+        }
         return command;
       },
     };
@@ -310,15 +321,15 @@ export class OpenDesign {
   }
 
   async undo(): Promise<void> {
-    const command = this.host.view.history.undo();
-    if (command === null) throw new Error('There is nothing to undo.');
-    await this.host.applyEdit(command.inverses, [], 0);
+    const step = historyStep(this.host.view, 'undo');
+    if (step === null) throw new Error('There is nothing to undo.');
+    await this.host.applyEdit(step.operations, [], 0);
   }
 
   async redo(): Promise<void> {
-    const command = this.host.view.history.redo();
-    if (command === null) throw new Error('There is nothing to redo.');
-    await this.host.applyEdit(command.operations, [], 0);
+    const step = historyStep(this.host.view, 'redo');
+    if (step === null) throw new Error('There is nothing to redo.');
+    await this.host.applyEdit(step.operations, [], 0);
   }
 
   layout(to: string | PcbBoard, from: string | PcbBoard | null) {

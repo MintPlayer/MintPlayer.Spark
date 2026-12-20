@@ -185,6 +185,82 @@ describe('a save (§5.36)', () => {
     // Another tab's record is on the server, in the cell its save named.
     expect(s.cellOf('64')).toBe(made);
   });
+
+  it('saves a change of what another tab made: in its cell, with what travels with it, and the head\'s in the head', () => {
+    const s = saves();
+    const cell = '1F:40:0:0';
+    s.remote(
+      {
+        version: 4,
+        ops: [
+          { op: 'upsert', handle: '64', cell, value: { $t: 'Insert', $k: 5 } },
+          { op: 'upsert', handle: '65', cell, value: { $t: 'AttributeEntity', owner: { $h: '64' } } },
+          { op: 'upsert', handle: '66', cell: null, value: { $t: 'Layer' } },
+        ],
+        cells: [{ cell, entities: 3, primitives: 16, box: [0, 0, 10, 10] }],
+        entityCount: 3,
+      },
+      (handle) => (handle === '64' ? { primitives: 6, box: [4, 4, 5, 5] } : null),
+    );
+    // It is moved: the rasters over where it was are drawn again too.
+    s.reshaped('64', [6, 6, 7, 7]);
+    s.note([put('64'), put('66')], 100);
+    const moved = s.take(head)!;
+    expect(moved.ops.map((op) => (op.op === 'head' ? null : [op.op, op.handle, op.cell]))).toEqual([['upsert', '66', null], ['upsert', '64', cell]]);
+    expect(moved.entityCount).toBe(3);
+    expect(s.saved(5)!.boxes).toEqual([[6, 6, 7, 7], [4, 4, 5, 5]]);
+
+    s.note([remove('64'), remove('65')], 100);
+    const erased = s.take(head)!;
+    expect(erased.ops).toEqual([{ op: 'delete', handle: '64', cell }, { op: 'delete', handle: '65', cell }]);
+    expect(erased.cells).toEqual([{ cell, entities: 2, primitives: 10, box: [0, 0, 10, 10] }]);
+    expect(erased.entityCount).toBe(2);
+  });
+});
+
+// docs/mercator_multi_board_PRD.md §8.2 item 4.
+describe('another tab\'s save while changes wait here', () => {
+  const layers = (...names: string[]): RecordObject => ({ $t: 'Table', items: names.map((name) => ({ $h: name })), byName: { $m: names.map((name, at) => [name, at]) as never } });
+  const open = (): EditSaves => {
+    const s = new EditSaves({ version: 3, cells: [] }, 100, [['3', layers('A')], ['A', { $t: 'Layer', name: 'A' }]]);
+    s.loaded('3', { cell: null, entity: false, primitives: 0, box: null });
+    return s;
+  };
+  const layer = (name: string): Operation => ({ op: 'put', handle: name, record: { $t: 'Layer', name } });
+  const list = (...names: string[]): Operation => ({ op: 'put', handle: '3', record: layers(...names) });
+  const inHead = { cell: null, entity: false, primitives: 0, box: null };
+
+  it('joins the lists, here and in the next save, also in one that is on its way and will be refused', () => {
+    const s = open();
+    s.placed('B', inHead);
+    s.note([layer('B'), list('A', 'B')], 100);
+    expect(s.listOf('3')).toEqual(layers('A', 'B'));
+    s.take(head);
+    const { operations, renamed } = s.overtaken([layer('C'), list('A', 'C')]);
+    expect(renamed).toBe(false);
+    expect(operations).toEqual([layer('C'), list('A', 'C', 'B')]);
+    expect(s.listOf('3')).toEqual(layers('A', 'C', 'B'));
+    // The server refused it: it was made on the drawing before the other's save.
+    s.failed();
+    s.remote({ version: 4, ops: [], cells: [], entityCount: null });
+    const again = s.take(head)!;
+    expect(again.version).toBe(4);
+    expect(again.ops).toEqual([
+      { op: 'upsert', handle: 'B', cell: null, value: { $t: 'Layer', name: 'B' } },
+      { op: 'upsert', handle: '3', cell: null, value: layers('A', 'C', 'B') },
+    ]);
+    // What the server has now is what the next one is compared with.
+    s.saved(5);
+    expect(s.overtaken([list('A', 'B')]).operations).toEqual([list('A', 'B')]);
+  });
+
+  it('keeps the header\'s members that this tab changed', () => {
+    const s = open();
+    s.note([{ op: 'header', set: { lineTypeScale: 2 }, unset: [] }], 100);
+    const both: Operation = { op: 'header', set: { lineTypeScale: 5, pointStyle: 1 }, unset: ['currentLayerName'] };
+    expect(s.overtaken([both]).operations).toEqual([{ op: 'header', set: { pointStyle: 1 }, unset: ['currentLayerName'] }]);
+    expect(s.overtaken([{ op: 'header', set: { lineTypeScale: 5 }, unset: [] }]).operations).toEqual([]);
+  });
 });
 
 describe('a save of loaded records (§5.37)', () => {

@@ -34,6 +34,8 @@ export interface SurveyHost extends StylesHost {
   /** The commands that were applied, one entry per undo. */
   readonly applied: Command[];
   readonly posted: ViewResponse[];
+  /** Operations that are no edit of this tab's: another one saved them. */
+  take(operations: readonly Operation[]): void;
 }
 
 type CellRecords = [string, RecordObject][];
@@ -179,6 +181,11 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
       if (handle === root) view.groupRecords.set(handle, record);
     }
   };
+  const take = (operations: readonly Operation[]): void => {
+    view.builder.apply(operations);
+    note(operations);
+    view.points.index.note(operations.filter((operation) => operation.op !== 'header'));
+  };
   return {
     view,
     applied,
@@ -195,10 +202,10 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
       view.builder.apply(command.operations);
       note(command.operations);
     },
+    take,
     applyEdit: async (operations) => {
-      view.builder.apply(operations);
-      note(operations);
-      view.points.index.note(operations.filter((operation) => operation.op !== 'header'));
+      take(operations);
+      view.saves.note(operations, view.seed.value);
     },
     readShapes: async (entities, track) =>
       entities.flatMap(({ handle, cell }) => {
