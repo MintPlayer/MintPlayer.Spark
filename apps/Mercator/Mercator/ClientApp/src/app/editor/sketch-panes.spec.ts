@@ -322,6 +322,13 @@ describe('the sketches a browser keeps (D88)', () => {
     expect(keepSketches(null, 'drawings/1', { root: stack(SECOND), active: SECOND }, PAPER)).toHaveLength(1);
   });
 
+  it('keeps which board a design was about while its sheet was in view', () => {
+    const sheet = { root: stack(PAPER), active: PAPER };
+    const about = keepSketches(null, 'drawings/1', { ...sheet, board: 8 }, PAPER);
+    expect(keptSketches(about, 'drawings/1')).toMatchObject({ ...sheet, board: 8 });
+    expect(keepSketches(about, 'drawings/1', sheet, PAPER)).toEqual([]);
+  });
+
   it('keeps fifty', () => {
     let store: unknown = null;
     for (let i = 0; i < 55; i++) store = keepSketches(store, `drawings/${i}`, { root, active: PAPER });
@@ -335,6 +342,7 @@ describe('the sketches a browser keeps (D88)', () => {
       'text',
       [null],
       kept({ active: 3 }),
+      kept({ board: '8' }),
       kept({ root: { kind: 'stack', panes: [] } }),
       kept({ root: { kind: 'stack', panes: [1] } }),
       kept({ root: { kind: 'split', direction: 'diagonal', children: [stack(PAPER)] } }),

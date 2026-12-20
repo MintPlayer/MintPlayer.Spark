@@ -75,6 +75,7 @@ export function boardRoom(sizes: readonly (readonly [number, number])[], more = 
   const up = (value: number): number => Math.ceil(value / 5) * 5;
   return [up(Math.max(widest, Math.sqrt((area * 4) / 3))), up(Math.max(Math.min(widest, 0.75 * Math.sqrt((area * 4) / 3) + 5), Math.sqrt((area * 3) / 4)))];
 }
+
 /** At most this many places along the board's longer side. */
 const MAX_PLACES = 180;
 /** A part that does not stand where it belongs costs as much as this many mm of connections. */

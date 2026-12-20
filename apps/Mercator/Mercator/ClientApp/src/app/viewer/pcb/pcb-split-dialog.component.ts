@@ -145,16 +145,13 @@ export class PcbSplitDialogComponent {
     return keys.size === 1 ? [...keys][0] : FREE;
   });
 
-  protected readonly valid = computed(() => {
+  protected readonly valid = computed(() => !this.busy() && this.proposed() !== null && this.apart());
+
+  /** Whether the implementation and its boards each have a name of their own. */
+  protected readonly apart = computed(() => {
     const names = this.boards().map(({ name }) => name.trim().toUpperCase());
     const name = this.name().trim().toUpperCase();
-    return (
-      !this.busy() &&
-      this.proposed() !== null &&
-      name !== '' &&
-      !this.implementations().some((one) => one.name.toUpperCase() === name) &&
-      names.every((each, at) => each !== '' && names.indexOf(each) === at)
-    );
+    return name !== '' && !this.implementations().some((one) => one.name.toUpperCase() === name) && names.every((each, at) => each !== '' && names.indexOf(each) === at);
   });
 
   protected readonly mayAdd = computed(() => this.boards().length < MOST_BOARDS);

@@ -202,9 +202,14 @@ describe('"Suggest a split"', () => {
   it('starts with the boards that are there when there are several, and wants a name for each', async () => {
     const { answers } = await splitting({ rows: BOARDS });
     expect([...document.querySelectorAll<HTMLInputElement>('[data-pcb-split-board-name]')].map(({ value }) => value)).toEqual(['Main', 'Display']);
+    expect(find('split-names')).toBeNull();
     await type('split-board-name', 'display');
-    expect(find<HTMLButtonElement>('split-apply')!.disabled).toBe(true);
+    expect([find<HTMLButtonElement>('split-apply')!.disabled, find('split-names') !== null]).toEqual([true, true]);
     await type('split-board-name', 'Base');
+    expect(find('split-names')).toBeNull();
+    await type('split-name', ' ');
+    expect([find<HTMLButtonElement>('split-apply')!.disabled, find('split-names') !== null]).toEqual([true, true]);
+    await type('split-name', 'Product');
     await press('split-apply');
     expect(answers).toEqual([expect.objectContaining({ boards: [expect.objectContaining({ name: 'Base', parts: [1, 2] }), expect.objectContaining({ name: 'Display', parts: [3, 4] })] })]);
   });

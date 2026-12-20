@@ -142,6 +142,9 @@
           <p class="note" data-pcb-split-together>{{ 'app.pcbSplitTogether' | t }} {{ facts.together.join(', ') }}</p>
         }
       }
+      @if (!apart()) {
+        <bs-alert color="warning" data-pcb-split-names>{{ 'app.pcbSplitNames' | t }}</bs-alert>
+      }
       <p class="status" role="status" data-pcb-split-status>{{ busy() || facts() === null ? ('app.pcbSplitBusy' | t) : '' }}</p>
     </bs-form>
   }

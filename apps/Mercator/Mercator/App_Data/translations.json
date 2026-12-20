@@ -17480,6 +17480,11 @@
       "fr": "Nom de la nouvelle réalisation",
       "nl": "Naam van de nieuwe uitvoering"
     },
+    "pcbSplitNames": {
+      "en": "The implementation and its boards each need a name of their own.",
+      "fr": "La réalisation et ses cartes ont chacune besoin d'un nom distinct.",
+      "nl": "De uitvoering en haar prints hebben elk een eigen naam nodig."
+    },
     "pcbSplitNoLinks": {
       "en": "Nothing has to run between the boards.",
       "fr": "Rien ne doit passer entre les cartes.",

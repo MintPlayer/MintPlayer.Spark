@@ -44,6 +44,7 @@ import {
   foldSketches,
   keepSketches,
   keptSketches,
+  type KeptSketches,
   openingPane,
   sketchesOf,
   sketchPaneOptions,
@@ -465,7 +466,10 @@ export default class EditorComponent {
       const root = sketchTree(snapshotOf(this.layout()));
       const active = this.sketches().find(({ owner }) => owner === this.viewer()?.activeOwner())?.pane;
       if (!this.sketched() || !drawing || root === null || active === undefined) return;
-      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active }, this.opening()));
+      const boards = this.viewer()?.boards;
+      const about = boards?.active();
+      const board = about === boards?.all()[0] ? undefined : about?.id;
+      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active, board }, this.opening()));
     });
     // Whoever signs out, or loses the connection while signing in again, has nothing to change.
     effect(() => {
@@ -535,12 +539,14 @@ export default class EditorComponent {
     const drawing = this.key();
     if (viewer === undefined || !drawing) return;
     const opening = this.opening();
-    const asOpened = opening === DRAWING_PANE ? null : { root: { kind: 'stack' as const, panes: [opening] }, active: opening };
+    const asOpened: KeptSketches | null = opening === DRAWING_PANE ? null : { root: { kind: 'stack', panes: [opening] }, active: opening };
     const kept = keptSketches(this.stored(SKETCHES_KEY), drawing) ?? asOpened;
     const layout = unfoldSketches(foldSketches(snapshotOf(this.layout())), kept?.root ?? null, this.sketchPanes());
     const open = dockOpenPanes(layout);
     const active = this.sketches().find(({ pane }) => pane === kept?.active && open.includes(pane)) ?? this.sketches().find(({ pane }) => open.includes(pane));
     this.layout.set(active === undefined ? layout : showDockPane(layout, active.pane, this.paneOptions()));
+    // The sheets are read for the implementation the user was in (multi-board PRD D42).
+    viewer.boards.entered(viewer.boards.byId(kept?.board ?? null)?.owner ?? null);
     if (active !== undefined) viewer.openLayout(active.owner);
     this.unfolded.set(id);
   }

@@ -2707,6 +2707,8 @@ export class DrawingViewerComponent implements PartsHost {
     const sketches = layouts.map((layout) => {
       const kept = sketchOf.get(layout.owner);
       const sketch = kept ?? this.sketchFor(layout, sketchOf.size === 0);
+      // What is in a layout made here was all drawn since the drawing was opened.
+      if (kept === undefined && sketchOf.size > 0) sketch.fitsDrawn = true;
       sketch.layout = layout;
       return sketch;
     });
@@ -2724,6 +2726,8 @@ export class DrawingViewerComponent implements PartsHost {
       // The sheet or the board that was open is gone: another board of the design, else the model tab, as a first opening has it.
       this.endMeasure();
       this.selection.clear();
+      // What stands in its place among the layouts now is not what the user was looking at.
+      this.activeLayout.set(-1);
       const next = this.boards.active()?.owner;
       this.activeLayout.set(Math.max(0, layouts.findIndex((layout) => layout.owner === next)));
       this.complete = false;
@@ -7392,6 +7396,8 @@ export class DrawingViewerComponent implements PartsHost {
         for (const said of message.said) {
           this.logMessage(said);
         }
+        // The boards of a proposal have their edges now (multi-board PRD D18). Their tab opened before that, on an empty board.
+        if (this.sketch.fitting && message.said.some((said) => said.startsWith('pcbSplitMade'))) this.zoomExtents();
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);

@@ -107,21 +107,34 @@ describe('a circuit over boards', () => {
     expect(closed[1].length + closed[2].length).toBe(5);
   });
 
-  it('cuts where the user put a symbol rather than beside it', () => {
+  /** The row with a symbol in D, between the fourth and the fifth: its wire stops at each side of it. */
+  function rowWithSymbol(): { s: Schematic; symbols: ReadonlyMap<string, readonly number[]> } {
     const s = row();
-    // D, between the fourth and the fifth, has a symbol: its wire stops at each side of it.
     const at = s.wires.findIndex(({ x0 }) => x0 === 120);
     s.wires.splice(at, 1);
     wire(s, 1, 120, 0, 128, 0);
     wire(s, 1, 132, 0, 140, 0);
-    const signal = wire(s, 1, 128, 0, 132, 0);
-    expect(parted(s, {}, { symbols: new Map([['S', [signal]]]) })).toEqual([[1, 2, 3, 4], [5, 6]]);
+    return { s, symbols: new Map([['S', [wire(s, 1, 128, 0, 132, 0)]]]) };
+  }
+
+  it('cuts where the user put a symbol rather than beside it', () => {
+    const { s, symbols } = rowWithSymbol();
+    expect(parted(s, {}, { symbols })).toEqual([[1, 2, 3, 4], [5, 6]]);
+  });
+
+  it('keeps a net whole that the user keeps, also where a symbol stands in it; one that nobody asked for gives way to the symbol', () => {
+    const { s, symbols } = rowWithSymbol();
+    const apart = parted(s, { kept: new Set(['D']) }, { symbols });
+    expect(apart.some((parts) => parts.includes(4) && parts.includes(5))).toBe(true);
+    expect(apart.every((parts) => parts.length > 0)).toBe(true);
+    expect(parted(s, {}, { symbols, pairs: new Set(['D']) })).toEqual([[1, 2, 3, 4], [5, 6]]);
   });
 
   it('leaves the signals of a crystal and of a pair on one board, as Send to board does', () => {
     const circuit = new Circuit({ schematic: row(), symbols: none, crystals: new Set([4]), pairs: new Set(['A']) });
     expect([...circuit.together].sort()).toEqual(['A', 'C', 'D']);
     expect(circuit.divisions([5]).flatMap(({ nets }) => nets.map(({ name }) => name)).filter((name) => circuit.together.has(name))).toEqual([]);
+    expect(parted(row(), { balance: 'few' }, { crystals: new Set([4]) }).some((parts) => [3, 4, 5].every((part) => parts.includes(part)))).toBe(true);
   });
 });
 

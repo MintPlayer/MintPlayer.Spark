@@ -834,6 +834,7 @@ on the owner's phone is theirs to see.
    that hangs on supplies only with its neighbour. Kept are the nets the user keeps, a crystal's signals and differential pairs. The last two now hold for "Send to board" as well: it never proposes to cut them.
    - A crystal is a part Y1 or XTAL1, or one that is called so ("Crystal_GND24"), or an X or Q with a frequency. X1 alone is often a connector.
    - What still joins the sides of a board connection symbol is said for every net, also for one that is kept: the user put the symbol there.
+   - In a proposal, a net the user keeps stays whole, also where a symbol stands in it: the user says so in the form that shows the result. One that nobody asked for (a crystal's, a pair's) gives way to a symbol.
 3. **What a cut costs.** A net costs a pin for every board beyond the first. A piece of it that has no board connection symbol costs as much again. So a place the user chose goes first, unless it takes more
    than twice the pins.
 4. **The connectors are those the design would get:** the proposal runs the same planning as the followers do (`planConnections`, D9) on boards that don't exist yet. Their room is only known after the division,

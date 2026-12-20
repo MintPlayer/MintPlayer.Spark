@@ -117,7 +117,7 @@ export async function splitFacts(host: StylesHost, document: CadDocument, design
       balance: ask.balance,
       areas: new Map([...rooms].map(([part, [w, h]]) => [part, w * h])),
       fixed: new Map(ask.fixed.filter(({ part }) => rooms.has(part)).map(({ part, board: at }) => [part, at])),
-      kept: new Set([...marked, ...circuit.together]),
+      kept: marked,
     });
     plan = connectionsFor(design, all, own, ask.boards.length, split);
     const now = connectorRooms(plan, ask.boards.length);

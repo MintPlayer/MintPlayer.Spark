@@ -20,7 +20,7 @@ export interface CircuitSplitAsk {
   readonly areas: ReadonlyMap<number, number>;
   /** The board a part has to be on, by its place among `boards`. */
   readonly fixed: ReadonlyMap<number, number>;
-  /** The nets that do not lead to another board, by name. */
+  /** The nets the user wants on one board, by name: whole, also where a board connection symbol stands in one. Those of {@link Circuit.together} come on top. */
   readonly kept: ReadonlySet<string>;
 }
 
@@ -46,11 +46,15 @@ function unitsOf(circuit: Circuit, schematic: Schematic, { areas, kept }: Circui
     const own = parts.filter((part) => areas.has(part));
     for (const part of own.slice(1)) root.set(find(part), find(own[0]));
   };
+  const whole = new Map<string, number[]>();
   for (const { net, name, supply, parts } of circuit.pieces) {
-    if (supply || parts.length < 2) continue;
-    if (kept.has(name)) join(parts);
-    else for (const group of fastenedParts(schematic, net)) join(group);
+    if (supply) continue;
+    if (kept.has(name)) whole.set(name, [...(whole.get(name) ?? []), ...parts]);
+    // Nobody asked for these: where the user put a symbol in one, that counts.
+    else if (circuit.together.has(name)) join(parts);
+    else if (parts.length > 1) for (const group of fastenedParts(schematic, net)) join(group);
   }
+  for (const parts of whole.values()) join(parts);
   for (const pair of circuit.follows) join(pair);
   const units = new Map<number, number[]>();
   for (const part of [...areas.keys()].sort((a, b) => a - b)) units.set(find(part), [...(units.get(find(part)) ?? []), part]);
