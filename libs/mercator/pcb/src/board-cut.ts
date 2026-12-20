@@ -1,4 +1,4 @@
-import { SheetLabelKind, type Schematic, type SchematicNet } from './generated/schematic';
+import { Schematic, SheetLabel, SheetLabelKind, type SchematicNet, type SheetPin } from './generated/schematic';
 import { FlowNetwork, NEVER } from './flow';
 
 // Where a board connection symbol goes (docs/mercator_multi_board_PRD.md D44, D49): on the wires of the nets that have to lead to another
@@ -111,8 +111,67 @@ const WIRE = 10;
 const SHORT_WIRE = 13;
 const NAME = 40;
 
-/** Cuts one net between two groups of places on it, where that takes the fewest cuts; null when nothing can be cut between them. */
-function cutNet(schematic: Schematic, net: SchematicNet, from: readonly Place[], to: readonly Place[], taken: Set<string>): { readonly runs: readonly WireRun[]; readonly name: NameCut | null } | null {
+/** Something that joins two places of a net where it is drawn, or a place and a name, and what cutting it costs. */
+interface NetEdge {
+  readonly a: string;
+  readonly b: string;
+  readonly cost: number;
+  readonly run?: WireRun;
+  readonly label?: SheetLabel;
+}
+
+const placeKey = ({ sheet, x, y }: Place): string => `${sheet}/${Math.round(x * 1e5)}/${Math.round(y * 1e5)}`;
+
+function netEdges(schematic: Schematic, net: SchematicNet): NetEdge[] {
+  const ids = new Set(net.labels);
+  return [
+    ...wireRuns(schematic, net).map((run): NetEdge => ({
+      a: placeKey({ sheet: run.sheet, x: run.x0, y: run.y0 }),
+      b: placeKey({ sheet: run.sheet, x: run.x1, y: run.y1 }),
+      cost: !takesSymbol(run) ? NEVER : lengthOf(run) >= 2 * SYMBOL_HALF - CLOSE ? WIRE : SHORT_WIRE,
+      run,
+    })),
+    ...schematic.labels.filter(({ id }) => ids.has(id)).map((label): NetEdge => ({ a: placeKey(label), b: hubOf(label), cost: label.kind === SheetLabelKind.Hierarchical ? NEVER : NAME, label })),
+    ...schematic.symbols.flatMap(({ sheet, child, pins }) =>
+      pins.filter(({ id }) => net.sheetPins.includes(id)).map(({ name, x, y }): NetEdge => ({ a: placeKey({ sheet, x, y }), b: `h/${child}/${name}`, cost: NEVER })),
+    ),
+  ];
+}
+
+/** The parts of a net that can't be parted where it is drawn, in groups: their pins stand on one point, or only wires without room for a symbol join them. */
+export function fastenedParts(schematic: Schematic, net: SchematicNet): number[][] {
+  const root = new Map<string, string>();
+  const find = (key: string): string => {
+    let at = key;
+    for (let up = root.get(at); up !== undefined; up = root.get(at)) at = up;
+    return at;
+  };
+  for (const { a, b, cost } of netEdges(schematic, net)) {
+    const [p, q] = [find(a), find(b)];
+    if (cost === NEVER && p !== q) root.set(p, q);
+  }
+  const ids = new Set(net.pins);
+  const groups = new Map<string, Set<number>>();
+  for (const pin of schematic.pins) {
+    if (!ids.has(pin.id)) continue;
+    const at = find(placeKey(pin));
+    groups.set(at, (groups.get(at) ?? new Set()).add(pin.part));
+  }
+  return [...groups.values()].filter((parts) => parts.size > 1).map((parts) => [...parts]);
+}
+
+interface NetCut {
+  readonly runs: readonly WireRun[];
+  readonly names: readonly NameCut[];
+}
+
+const runKey = ({ wire, x0, y0, x1, y1 }: WireRun): string => [wire, x0, y0, x1, y1].join('/');
+
+/**
+ * Cuts one net between two groups of places on it, where that takes the fewest cuts; null when nothing can be cut between them. The runs of `gone` are cut
+ * already.
+ */
+function cutNet(schematic: Schematic, net: SchematicNet, from: readonly Place[], to: readonly Place[], taken: Set<string>, gone: ReadonlySet<string> = new Set()): NetCut | null {
   const flow = new FlowNetwork();
   const [source, sink] = [flow.node(), flow.node()];
   const nodes = new Map<string, number>();
@@ -123,35 +182,25 @@ function cutNet(schematic: Schematic, net: SchematicNet, from: readonly Place[],
     nodes.set(key, made);
     return made;
   };
-  const at = ({ sheet, x, y }: Place): number => nodeAt(`${sheet}/${Math.round(x * 1e5)}/${Math.round(y * 1e5)}`);
-  for (const place of from) flow.edge(source, at(place), NEVER);
-  for (const place of to) flow.edge(at(place), sink, NEVER);
-  const own = wireRuns(schematic, net).map((run) => ({ run, a: at({ sheet: run.sheet, x: run.x0, y: run.y0 }), b: at({ sheet: run.sheet, x: run.x1, y: run.y1 }) }));
-  for (const { run, a, b } of own) {
-    const cost = !takesSymbol(run) ? NEVER : lengthOf(run) >= 2 * SYMBOL_HALF - CLOSE ? WIRE : SHORT_WIRE;
-    flow.edge(a, b, cost, cost);
-  }
-  const ids = new Set(net.labels);
-  const labels = schematic.labels.filter(({ id }) => ids.has(id)).map((label) => ({ label, node: at(label), hub: nodeAt(hubOf(label)) }));
-  for (const { label, node, hub } of labels) {
-    const cost = label.kind === SheetLabelKind.Hierarchical ? NEVER : NAME;
-    flow.edge(node, hub, cost, cost);
-  }
-  for (const { sheet, child, pins: ports } of schematic.symbols) {
-    for (const port of ports) if (net.sheetPins.includes(port.id)) flow.edge(at({ sheet, x: port.x, y: port.y }), nodeAt(`h/${child}/${port.name}`), NEVER, NEVER);
-  }
+  for (const place of from) flow.edge(source, nodeAt(placeKey(place)), NEVER);
+  for (const place of to) flow.edge(nodeAt(placeKey(place)), sink, NEVER);
+  const edges = netEdges(schematic, net).filter(({ run }) => run === undefined || !gone.has(runKey(run)));
+  for (const { a, b, cost } of edges) flow.edge(nodeAt(a), nodeAt(b), cost, cost);
   if (flow.separate(source, sink) === null) return null;
   const side = flow.sideOf(source);
-  const runs = own.filter(({ a, b }) => side.has(a) !== side.has(b)).map(({ run }) => run);
+  const cut = edges.filter(({ a, b }) => side.has(nodeAt(a)) !== side.has(nodeAt(b)));
   // The side the labels get another name on is the one that goes, whichever side of them the cut is.
-  const cut = labels.filter(({ node, hub }) => side.has(node) !== side.has(hub));
-  if (cut.length === 0) return { runs, name: null };
-  const [{ label }] = cut;
-  let n = 2;
-  while (taken.has(`${label.name}_${n}`)) n++;
-  const other = `${label.name}_${n}`;
-  taken.add(other);
-  return { runs, name: { name: label.name, other, kind: label.kind, labels: cut.map((one) => one.label.id), sheet: label.sheet } };
+  const byName = new Map<string, SheetLabel[]>();
+  for (const { b, label } of cut) if (label !== undefined) byName.set(b, [...(byName.get(b) ?? []), label]);
+  const names = [...byName.values()].map((labels): NameCut => {
+    const [{ name, kind, sheet }] = labels;
+    let n = 2;
+    while (taken.has(`${name}_${n}`)) n++;
+    const other = `${name}_${n}`;
+    taken.add(other);
+    return { name, other, kind, labels: labels.map(({ id }) => id), sheet };
+  });
+  return { runs: cut.flatMap(({ run }) => run ?? []), names };
 }
 
 /**
@@ -168,8 +217,52 @@ export function cutNets(schematic: Schematic, nets: readonly SchematicNet[], goi
     const pins = schematic.pins.filter(({ id }) => ids.has(id));
     const cut = cutNet(schematic, net, pins.filter(({ part }) => going.has(part)), pins.filter(({ part }) => !going.has(part)), taken);
     if (cut === null) failed.push(net.name);
-    else runs.push(...cut.runs);
-    if (cut !== null && cut.name !== null) names.push(cut.name);
+    else {
+      runs.push(...cut.runs);
+      names.push(...cut.names);
+    }
+  }
+  return { runs, names, failed };
+}
+
+/** The schematic with the names its labels have after a cut. */
+const withNames = (schematic: Schematic, names: readonly NameCut[]): Schematic => {
+  const nameOf = new Map(names.flatMap(({ other, labels }) => labels.map((id) => [id, other] as const)));
+  return Object.assign(new Schematic(), schematic, {
+    labels: schematic.labels.map((label) => (nameOf.has(label.id) ? Object.assign(new SheetLabel(), label, { name: nameOf.get(label.id) }) : label)),
+  });
+};
+
+/**
+ * Cuts nets between any number of groups of parts (D19): each group from those after it, the largest last, which keeps its names. `groupOf` says which
+ * group a part is in; null for one that is in none.
+ */
+export function cutApart(schematic: Schematic, nets: readonly SchematicNet[], groupOf: (part: number) => number | null): CutPlan {
+  const taken = new Set(schematic.labels.map(({ name }) => name));
+  const runs: WireRun[] = [];
+  const names: NameCut[] = [];
+  const failed: string[] = [];
+  for (const net of nets) {
+    const ids = new Set(net.pins);
+    const groups = new Map<number, SheetPin[]>();
+    for (const pin of schematic.pins) {
+      const group = ids.has(pin.id) ? groupOf(pin.part) : null;
+      if (group !== null) groups.set(group, [...(groups.get(group) ?? []), pin]);
+    }
+    const ordered = [...groups].sort(([a, p], [b, q]) => p.length - q.length || a - b).map(([, pins]) => pins);
+    const gone = new Set<string>();
+    let now = schematic;
+    for (const [at, pins] of ordered.slice(0, -1).entries()) {
+      const cut = cutNet(now, net, pins, ordered.slice(at + 1).flat(), taken, gone);
+      if (cut === null) {
+        failed.push(net.name);
+        break;
+      }
+      for (const run of cut.runs) gone.add(runKey(run));
+      if (cut.names.length > 0) now = withNames(now, cut.names);
+      runs.push(...cut.runs);
+      names.push(...cut.names);
+    }
   }
   return { runs, names, failed };
 }
@@ -203,7 +296,7 @@ export function cutRound(schematic: Schematic, net: SchematicNet, signal: number
   const to = wiredPins(schematic, net, { sheet: wire.sheet, x: wire.x1, y: wire.y1 });
   if (from.length === 0 || to.length === 0 || from.some((pin) => to.includes(pin))) return none;
   const cut = cutNet(schematic, net, from, to, new Set(schematic.labels.map(({ name }) => name)));
-  return cut === null ? none : { runs: cut.runs, names: cut.name === null ? [] : [cut.name], failed: [] };
+  return cut === null ? none : { ...cut, failed: [] };
 }
 
 /** What a label joins by its name: its own sheet's, the whole design's, or its port on the sheet above. */

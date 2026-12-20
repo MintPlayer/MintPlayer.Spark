@@ -658,7 +658,7 @@ async function sayOpenSymbols(host: StylesHost): Promise<void> {
   const document = documentOf(host.view);
   const read = await designSchematic(host, document);
   const designatorOf = (part: number): string => read.parts.get(part)?.designator ?? '';
-  for (const { state } of openSymbols(circuitOf(read, document.header.pcb!.nets), read.index).slice(0, 3)) {
+  for (const { state } of openSymbols(circuitOf(read, document.header.pcb!), read.index).slice(0, 3)) {
     if (state.samePart !== null) host.post({ type: 'said', message: `pcbBoardSymbolSamePart:${designatorOf(state.samePart)}` });
     for (const { name, from, to } of state.joins.slice(0, 5)) host.post({ type: 'said', message: `pcbBoardSymbolOpen:${name.replaceAll(':', ' ')}:${designatorOf(from)}:${designatorOf(to)}` });
   }
