@@ -221,15 +221,16 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
   /** One of the things a user does to a design, whatever the design is by now. */
   const anything = (tab: DesignTab, random: () => number, boardsCome: boolean): Promise<boolean> => {
     const pick = <T>(all: readonly T[]): T => all[Math.floor(random() * all.length)];
-    const { boards } = tab.design.design;
+    // Picked once it is this tab's turn: until then the other one may delete a board.
+    const board = (design: OpenDesign) => pick(design.design.boards);
     const placed = async (design: OpenDesign): Promise<string[]> => Object.values(await design.partsOn()).flat();
     const changes: (() => Promise<boolean>)[] = [
-      () => tab.run((design) => design.moveBoard(pick(boards).name, Math.round(random() * 10), Math.round(random() * 10))),
+      () => tab.run((design) => design.moveBoard(board(design).name, Math.round(random() * 10), Math.round(random() * 10))),
       () => tab.run((design) => (random() < 0.5 ? design.relabel('SIG', 'DATA') : design.relabel('DATA', 'SIG'))),
       () =>
         tab.run(async (design) => {
           const parts = await placed(design);
-          if (parts.length > 0) await design.send([pick(parts)], pick(boards).name, '', random() < 0.5);
+          if (parts.length > 0) await design.send([pick(parts)], board(design).name, '', random() < 0.5);
         }),
       () =>
         tab.run(async (design) => {
@@ -237,7 +238,7 @@ describe('two tabs at work on one design', { timeout: 30_000 }, () => {
           if (parts.length > 0) await design.eraseFootprints(pick(parts));
         }),
       () => tab.run((design) => design.placeAll()),
-      () => tab.run((design) => design.boards({ do: 'color', board: pick(boards).id, color: pick(['#ff0000', '#00ff00', '#0000ff']) })),
+      () => tab.run((design) => design.boards({ do: 'color', board: board(design).id, color: pick(['#ff0000', '#00ff00', '#0000ff']) })),
       () =>
         tab.run(async (design) => {
           const [first, second] = design.design.boards;
