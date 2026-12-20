@@ -2,8 +2,7 @@
 
 Issue: [#916](https://github.com/MintPlayer/MintPlayer.Spark/issues/916).
 
-**Status (2026-12-20):** researched, nothing built. D1 and D2 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; D3 changes Spark's public API, so it
-waits for the owner's word (§5, Q1).
+**Status (2026-12-20):** researched; the spikes S1 and S2 are answered (§7). D1, D2 and D3 are the owner's. Every other decision in §4 is Claude's and open to the owner's override.
 
 This file is both the PRD and the plan. It builds on:
 - `docs/guide-live-updates.md` and `docs/seo_analyzer_PRD.md` X4, D24, D33–D36: Spark's live socket;
@@ -12,7 +11,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Order:** after #915 (MB M3), which changes the channel this replaces, and before MB M4 (projects), whose page follows its documents over the same socket.
-- **NOW:** Q1, then the spikes (§7).
+- **NOW:** M1, the server part in Spark, which needs nothing of #915. S4 and S5 need a browser; S3 and S6 need M3.
 - One pull request, with this file in it (no pull request with only documents).
 
 ## 1. Goal
@@ -101,33 +100,36 @@ No source was found for replay per channel, for keeping a large message from hol
 
 - **D1 (owner).** One WebSocket per tab, in an issue and a pull request of its own, before MB M4.
 - **D2 (owner).** Plain WebSockets, no SignalR.
-- **D3.** `/spark/live` carries channels that an app defines. Mercator gets no socket of its own: the guide promises one per tab, the bell already holds one, and signing in again, the heartbeat,
+- **D3 (owner, 2026-12-20: Q1 = A).** `/spark/live` carries channels that an app defines. Mercator gets no socket of its own: the guide promises one per tab, the bell already holds one, and signing in again, the heartbeat,
   backoff and the slow client are solved there. *Not chosen: a second socket with the same shape in Mercator (Q1).*
 - **D4.** A channel goes one way, from the server to the tab. A tab says what it follows and from where; everything that changes something stays on HTTP, as the guide has it. Mercator sends nothing
   over its channel today either.
 - **D5.** The framework checks a channel as it checks any subscription: at the subscribe and again every `Revalidate`, each time in a fresh scope, with the app's answer. Refused is `unavailable`, the one
   answer for unknown and forbidden. One that may no longer be followed ends with `gone`.
-- **D6.** Each channel has an ordered queue of its own, apart from the worker that evaluates lists and objects, which may wait five seconds for an index. The two share only the lock on sending.
-- **D7.** The queue is bounded. A tab that falls too far behind gets `reset` for that channel, not a closed socket: "you missed something; read it again". The same answer is given when `since` is older than
-  what is kept (F1).
-- **D8.** A large message never holds the socket for longer than a small part of it. How is S2's to say: in parts, between which others get their turn, or a notice, with the save fetched over HTTP.
-- **D9.** The tab says `since` afresh at every subscribe, so after any reconnect, the half-hourly one included, it goes on from the version it has by then.
-- **D10.** Mercator's channels: `drawing` (everything, with `since`) for the one that is edited, and `drawing-news` (the version, and whether its entities changed) for linked drawings and enclosures. MB M4
-  adds `project`.
+- **D6.** A socket's channels share one ordered queue, apart from the worker that evaluates lists and objects, which may wait five seconds for an index. The two share only the lock on sending (S1).
+- **D7.** The queue is bounded by a number of messages. A tab that falls too far behind loses what waits for that channel, and the app's `Follow` is asked again: it says how things stand now. The socket stays open.
+- **D8 (S2).** **News goes over the socket, contents over HTTP.** A channel's message is small: at most 16 KB, and a larger one is an error of the app. A save is told in one line, and the tab fetches it, compressed. In
+  one frame, a save of 8 MB holds up the bell for ten seconds on a line of 10 Mbit/s; in parts of 16 or 64 KB still 0.3 to 0.5 s, because what is sent already stands in the buffers on the way. As news
+  with a fetch: 0.04 s, and the save itself is there in a third of the time, as HTTP compresses it.
+- **D9.** **A channel begins with how things stand,** at the subscribe and after every reconnect, the half-hourly one included: `Follow` writes that first, under the same lock that registers the tab. A list
+  does the same. So the protocol needs no `since` and no "you missed something": a tab that is behind sees the version it doesn't have, and fetches from its own. *Changed after S2; it was a `since` in the
+  subscribe, and a `reset`.*
+- **D10.** Mercator has one kind of channel, `drawing`, for the drawing that is edited, the linked ones and the enclosures alike: news is small, so nothing has to be left out for a tab that only wants to know that
+  something changed (F9). MB M4 adds `project`.
 - **D11.** Mercator allows 20 sockets per user, in its `appsettings.json`. With five, a user's sixth tab would not see what the others save.
 - **D12.** `/api/mercator/drawings/{key}/live` and `live-channels.ts` go. No backward compatibility.
 - **D13.** A channel's news reaches the sockets of the process that has it. Mercator is one process, and its leases are in memory too. The guide says so.
 
-## 5. Open question
+## 5. Questions
 
-**Q1. Extend Spark's live socket, or give Mercator a second one?**
+**Q1. Extend Spark's live socket, or give Mercator a second one? Answered: A, extend it** (the owner, 2026-12-20).
 
-- **A (recommended): extend `/spark/live` (D3).** Really one socket per tab, and any Spark app can define channels. It adds public API to Spark and to ng-spark that has to stay, and the bell and the lists
-  share their socket with an editor's saves, which is why D6 to D8 exist.
-- **B: one socket for all of Mercator's channels beside Spark's.** Two per tab instead of 2 + N. Nothing changes in Spark, and a fault in one doesn't touch the other. Mercator then keeps its own reconnect,
-  heartbeat, sign-in and limits, and the next app that needs a channel writes them again.
+- **A: extend `/spark/live` (D3).** Really one socket per tab, and any Spark app can define channels. It adds public API to Spark and to ng-spark that has to stay, and the bell and the lists
+  share their socket with an editor, which is why D6 to D8 exist.
+- *Not chosen, B: one socket for all of Mercator's channels beside Spark's.* Two per tab instead of 2 + N. Mercator then keeps its own reconnect, heartbeat, sign-in and limits, and the next app that needs a
+  channel writes them again.
 
-**The trap of A:** if the spikes show that large saves can't be kept out of the way of small messages, the bell and the lists get worse for an editor's sake. S1 and S2 come first for that reason, and B is the way back.
+**The trap of A** was that large saves could hold up the bell and the lists. S1 and S2 show that they don't when the contents stay off the socket.
 
 ## 6. Design (of D3)
 
@@ -143,34 +145,30 @@ public interface ISparkLiveChannel
     /// <summary>Whether the caller may follow this key: asked at the subscribe and again every Revalidate, in a fresh scope.</summary>
     Task<bool> MayFollowAsync(SparkLiveChannelRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Starts writing: first what the tab missed since request.Since, then what comes. Disposing the result stops it.</summary>
+    /// <summary>Starts following: writes how things stand, then what comes. Disposing the result stops it.</summary>
     IDisposable Follow(SparkLiveChannelRequest request, ISparkLiveChannelWriter writer);
 }
 
 public interface ISparkLiveChannelWriter
 {
-    /// <summary>Queues one JSON message. In order, never blocking.</summary>
+    /// <summary>Queues one small JSON message (D8). In order, never blocking.</summary>
     void Write(ReadOnlyMemory<byte> json);
-
-    /// <summary>The tab missed something that can't be given any more: it reads again.</summary>
-    void Reset();
 
     /// <summary>There is nothing left to follow: the document is gone.</summary>
     void End();
 }
 ```
 
-`SparkLiveChannelRequest` has the key, `Since` and the user. `Follow` is synchronous, so an app can replay and register under one lock of its own, as `DrawingChannels` does now.
+`SparkLiveChannelRequest` has the key and the user. `Follow` is synchronous, so an app can say how things stand and register under one lock of its own, as `DrawingChannels` does now.
 
 ### 6.2 The protocol
 
 ```jsonc
 // client
-{ "op": "subscribe", "sub": "s3", "channel": { "kind": "drawing", "key": "0f…", "since": 12 } }
+{ "op": "subscribe", "sub": "s3", "channel": { "kind": "drawing", "key": "0f…" } }
 // server
-{ "type": "open",    "sub": "s3" }                     // followed from here on
+{ "type": "open",    "sub": "s3" }                     // how things stand comes now; also after the server had to skip messages (D7)
 { "type": "message", "sub": "s3", "message": { … } }   // the app's own
-{ "type": "reset",   "sub": "s3" }                     // read it again; the subscription goes on
 { "type": "gone",    "sub": "s3" }                     // as for an object
 ```
 
@@ -179,18 +177,24 @@ public interface ISparkLiveChannelWriter
 ### 6.3 Client: `@mintplayer/ng-spark/services`
 
 ```ts
-watchChannel<T>(kind: string, key: string, options?: { since?: () => number | null }): Observable<LiveChannelEvent<T>>;
-// { type: 'open' } | { type: 'message', message: T } | { type: 'reset' } | { type: 'ended', reason: 'gone' | 'unavailable' | … }
+watchChannel<T>(kind: string, key: string): Observable<LiveChannelEvent<T>>;
+// { type: 'open' } | { type: 'message', message: T } | { type: 'gone' } | { type: 'error', code, message }
 ```
 
-`open` comes after every subscribe, also after a reconnect: the edit session then renews its leases, and a linked drawing is read again (F5).
+`open` comes after every subscribe, also after a reconnect: the edit session then renews its leases. Two watchers of one channel share its subscription. One that joins later can't be told how things stand, as the service doesn't know the app's
+messages, so the service subscribes anew then, and both hear it.
 
 ### 6.4 Mercator
 
-- `DrawingChannels` keeps the saves and who listens, and writes to `ISparkLiveChannelWriter` instead of to sockets. Its own queue goes.
-- `drawing-edit-session.ts` takes its messages from `watchChannel`; `document-links.ts` and `enclosures.ts` follow `drawing-news`.
-- F3: a changed coordinate system counts as a version of its own in what is replayed. F4: an open request for a part is part of the replay for as long as it waits. F6: a tab that hears of its own save, for
-  which it has no answer, takes it as saved.
+- `DrawingChannels` keeps the saves and who listens, and writes news to `ISparkLiveChannelWriter` instead of to sockets. Its own queue goes.
+- **How things stand:** `{ type: 'state', version, revision, requests }`: the content's version, a number that also counts what changes a drawing without a new version (F3), and the parts that a tab asked for and still waits
+  for (F4).
+- **News of a save:** `{ type: 'saved', version, origin, entities }`, where `entities` says whether anything but the head changed. `lease`, `restored` and `raster` stay as they are.
+- **`GET /api/mercator/drawings/{key}/saves?since=`** gives the saves after a version, or `409` when they are not all kept any more: then the tab opens the drawing again (F1), keeping what it can as today. Compressed once, when
+  a save is kept, and sent as it is kept. Kept for two minutes and up to a number of bytes (S6), but always the last one, as everybody who follows the drawing still has to fetch it (F2).
+- `drawing-edit-session.ts` takes its messages from `watchChannel`, and works them off one by one: the save before the lease that was let go after it. `document-links.ts` and `enclosures.ts` follow the same kind of
+  channel, and read a source again when its version is another one than they read, also after a reconnect (F5).
+- F6: a tab that sees its own save among those it fetches, for which it has no answer, takes it as saved.
 - With `4429`, the bar says that this tab doesn't see what others save. Saving still works.
 
 ## 7. Spikes
@@ -199,33 +203,49 @@ Each is small, has its answer written here, and leaves no code behind unless it 
 
 | | Question | How | Good enough |
 |---|---|---|---|
-| **S1** | Does a channel's message wait for a list that is being read again? | `LiveConnection` with a second pump (D6), a fake evaluation of 5 s, and a message every 100 ms | each message sent within 50 ms |
-| **S2** | Large saves: one frame, parts of 64 KB between which others get their turn, or a notice with a fetch over HTTP? | a save of 1, 8 and 32 MB to a tab at full speed and at 10 Mbit/s, with the bell's frames in between; the time of the save, the longest wait of a small frame, the memory on the server | a small frame waits at most 200 ms; no socket is aborted at 10 Mbit/s |
+| **S1** | Does a channel's message wait for a list that is being read again? | `LiveConnection` with a second pump (D6), a fake evaluation of 5 s, and a message every 100 ms | each message sent within 50 ms. **Yes: 0.3 ms as a rule, at most 4.9 ms** (111 messages) |
+| **S2** | Large saves: one frame, parts between which others get their turn, or a notice with a fetch over HTTP? | a save of 1, 8 and 32 MB to a tab at full speed and at 10 Mbit/s, with the bell's frames in between | a small frame waits at most 200 ms. **Only the notice with a fetch does that** (the table below) |
 | **S3** | Is nothing lost when the socket is replaced while two tabs edit? | the probe of MB S11 with a socket that is closed with `4401` every few seconds, and one that is away for longer than what is kept | the same drawing in both tabs and on the server; the long one ends in `reset`, never in silence |
 | **S4** | What does production's Traefik do with it? | in the browser, on the live site: HTTP/1.1 or HTTP/2, and whether an idle socket outlives ten minutes with the heartbeat | known, and written in `guide-docker-deployment.md` |
 | **S5** | Does the socket follow signing in and out, and a page that comes out of the back-forward cache? | in the running app: sign out in one tab, watch the other; go to another site and back | nothing is followed as the old user after a minute; everything is followed again after "back" |
 | **S6** | How long are the real saves of designs and drawings? | the lengths of the saves in the probe's log, and of a large paste and an ERASE ALL in the app | the bound of D7 and the size of a part follow from it |
 
-S1 and S2 decide whether D3 holds.
+S1 and S2 decided that D3 holds.
+
+**S2's numbers** (2026-12-20; a server and a client on one Windows machine, with a relay of 10 Mbit/s between them; a small message every 100 ms; "fetch" goes over a connection of its own through the same relay):
+
+| At 10 Mbit/s | 1 MB: save, longest wait | 8 MB | 32 MB | On the server, 32 MB |
+|---|---|---|---|---|
+| one frame | 1.3 s, 1211 ms | 10.3 s, 10,248 ms | 40.9 s, 40,883 ms | 92 MB |
+| parts of 64 KB | 1.3 s, 317 ms | 10.2 s, 385 ms | 41.2 s, 444 ms | 0.1 MB |
+| parts of 16 KB | 1.3 s, 432 ms | 10.2 s, 403 ms | 41.3 s, 493 ms | 0.2 MB |
+| notice, fetch | 1.3 s, 31 ms | 10.4 s, 38 ms | 40.1 s, 39 ms | 27 MB |
+| **notice, fetch compressed** | **0.4 s, 2 ms** | **3.1 s, 37 ms** | **12.0 s, 47 ms** | 0.4 MB |
+
+At full speed every way is fast enough (at most 92 ms, in one frame of 32 MB).
+
+- Parts are no answer: the wait is in the buffers of the two machines and of what is between them, which the server does not control. Only another connection goes past them.
+- **Also seen:** the frame of 32 MB took 41 s and the socket was not aborted, although `SendTimeout` is 10 s. The send was over long before the bytes were there, probably because Windows takes a whole
+  send into its own memory. Not measured on Linux. It matters little once every frame is small, but a page of a live list has no limit either.
 
 ## 8. Plan
 
 One pull request. Code and tests are written together and run in CI.
 
-- [ ] **M0** the spikes S1 to S6, their answers in §7, and Q1
-- [ ] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`/`reset`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
+- [ ] **M0** the spikes, their answers in §7, and Q1 (S1, S2 and Q1 are done)
+- [ ] **M1** the server: `ISparkLiveChannel`, the registration, the queue and pump, `open`/`message`, the re-check; tests in `tests/MintPlayer.Spark.Tests/Live`
 - [ ] **M2** the client: `watchChannel` with its spec; signing in and out reconnects
-- [ ] **M3** Mercator over it: the three channels' users, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests
+- [ ] **M3** Mercator over it: the channel's three users, the saves over HTTP, the old endpoint and `live-channels.ts` gone, F1 to F9, the route snapshot; its tests
 - [ ] **M4** `docs/guide-live-updates.md` (a chapter "Your own channel"), `docs/Spark-API-Specification.md`; the browser check with two tabs; an E2E test that counts the sockets of a tab
 
 ### Tests
 
 | What | Where |
 |---|---|
-| Subscribe, refuse, `gone`, re-check after a right is taken away; order; a full queue gives `reset`; a channel isn't held up by a list, nor a list by a large message | `MintPlayer.Spark.Tests/Live` |
+| Subscribe, refuse, `gone`, re-check after a right is taken away; order; a full queue says how things stand again; a channel isn't held up by a list; a large message is an error | `MintPlayer.Spark.Tests/Live` |
 | The same-origin guard covers it | `WebSocketOriginTests` (unchanged: the same endpoint) |
-| `since` asked afresh at each subscribe, `open` after a reconnect, `4401`, `4429` | `spark-live.service.spec.ts` |
-| Replay, "too old" gives `reset`, a delete gives `gone`, another user's drawing `unavailable`, news without operations | `Mercator.Tests/DrawingChannelsTests`, store-neutral |
+| `open` after a reconnect, two watchers of one channel, `4401`, `4429` | `spark-live.service.spec.ts` |
+| The saves after a version, "too old" is refused, the last one is always kept, a delete gives `gone`, another user's drawing `unavailable`, news without operations | `Mercator.Tests/DrawingChannelsTests`, store-neutral |
 | Two tabs over a channel that drops | `two-tabs.spec.ts`, with `two-tabs-test-kit.ts` on the new client API |
 | One socket in an editor tab with a linked drawing and an enclosure | `MintPlayer.Spark.E2E.Tests`, Mercator |
 
@@ -236,6 +256,9 @@ One pull request. Code and tests are written together and run in CI.
 - Several server processes (D13).
 
 ## 10. Log
+
+- **2026-12-20, S1 and S2, and Q1 = A.** S2 made the design smaller: with the contents off the socket, `since`, `reset`, the second kind of channel and the turns between parts are not needed (D8, D9, D10).
+  A save waits a second before it goes out (`SAVE_DELAY_MS`), so one more request for who follows it isn't noticed.
 
 - **2026-12-20** — The owner's question and decisions (§1). Three read-only investigators: Spark's live socket, Mercator's channel, and how others share one socket. Claude read Spark's endpoint, its
   connection and its guide itself.
