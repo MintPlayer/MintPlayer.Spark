@@ -37,11 +37,11 @@ describe('an enclosure with a board in it', () => {
     const [{ enclosure: made, boards }] = units;
     expect(made!.made!.defects).toEqual({ case: 0, lid: 0 });
     expect(made!.problems).toEqual([]);
-    // Half a millimetre of air and two of wall, on the left and on the right; the boards stand 5.5 mm above the floor.
+    // Half a millimetre of air and two of wall, on the left and on the right; the board stands clear of the floor by the leads of its connector.
     expect(rounded(made!.made!.outside)[0]).toBe(45);
     expect(made!.made!.openings.map(({ connector, side, found }) => [connector, side, found])).toEqual([['J1', CaseSide.Left, true]]);
     expect(boards).toHaveLength(1);
-    expect(boards[0]).toMatchObject({ design: DESIGN, designKey: 'design', height: 5.5, level: 0, upsideDown: false, inStack: false, connectors: [{ designator: 'J1', inside: false }] });
+    expect(boards[0]).toMatchObject({ design: DESIGN, designKey: 'design', height: 2, level: 0, upsideDown: false, inStack: false, connectors: [{ designator: 'J1', inside: false }] });
     // The copy in the drawing, which "Upside down" mirrors.
     const inserts = documentOf(host).modelSpace()!.entities.map((entity) => entity.handle.toString(16).toUpperCase());
     expect(reference().link!.sourceId).toBe(DESIGN);
