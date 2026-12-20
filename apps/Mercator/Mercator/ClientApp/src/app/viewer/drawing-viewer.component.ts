@@ -258,6 +258,7 @@ import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
+import { placeOf, type DrawingPlace } from '../projects/drawing-places';
 import { boardOfPart, partOfBoard, partsOfDesign, SCHEMATIC, WHOLE } from './drawing-parts';
 import { downloadFile } from './images/image-export-delivery';
 import { ImageExportController } from './images/image-export.controller';
@@ -2500,15 +2501,34 @@ export class DrawingViewerComponent implements PartsHost {
     if (target !== undefined) this.showLayout(target.owner);
   }
 
+  /** The projects that list this drawing (multi-board PRD D30): their names stand before its own. */
+  protected readonly projects = signal<DrawingPlace['projects']>([]);
+
+  private async findProjects(): Promise<void> {
+    const key = this.key();
+    // A starter lives in this browser only.
+    const place = this.editable() && !isStarterKey(key) ? await placeOf(this.http, key).catch(() => null) : null;
+    if (key === this.key()) this.projects.set(place?.projects ?? []);
+  }
+
+  /** The boards this drawing was made for and does not show yet. */
+  private boardsWaiting: Extract<ViewResponse, { type: 'opened' }>['boardsWaiting'] = null;
+
   /** The tab took the edit lease: the links catch up, the board a design sent along is shown, and its connectors follow their cut-outs. */
   private async linksLeased(): Promise<void> {
+    if (this.newBoardAsked) this.runCommand('pcbNewBoard');
+    this.newBoardAsked = false;
     await this.links.updateWaiting();
     this.enclosures.leased();
     // D56: opened from a design's Enclosure tab, which says so in the page's history. Once: a board the user takes out again stays out.
     const { boardOf, boards, ...state } = (history.state ?? {}) as { boardOf?: unknown; boards?: unknown };
-    if (typeof boardOf !== 'string' || this.pcbDesign) return;
-    history.replaceState(state, '');
-    if (!(await this.links.showBoards(boardOf, Array.isArray(boards) ? boards.filter((id) => typeof id === 'number') : []))) return;
+    // Multi-board PRD D29: or made with a project, for its boards.
+    const waiting = this.boardsWaiting;
+    this.boardsWaiting = null;
+    if (this.pcbDesign || (typeof boardOf !== 'string' && waiting === null)) return;
+    if (typeof boardOf === 'string') history.replaceState(state, '');
+    const [design, shown] = typeof boardOf === 'string' ? [boardOf, Array.isArray(boards) ? boards.filter((id) => typeof id === 'number') : []] : [waiting!.design, waiting!.boards];
+    if (!(await this.links.showBoards(design, shown))) return;
     this.sketch.fitsDrawn = true;
     this.zoomExtents();
   }
@@ -2528,7 +2548,7 @@ export class DrawingViewerComponent implements PartsHost {
     this.enclosureFailed.set(null);
     try {
       const name = this.lang.t('app.enclosureName').replace('{0}', this.name());
-      const { key } = await this.newDrawings.makeEnclosure(name, linkIdOf(this.key()));
+      const { key } = await this.newDrawings.makeEnclosure(name, { id: linkIdOf(this.key()), boards: this.enclosureState().boards });
       this.openEnclosure(key);
     } catch (error) {
       this.enclosureFailed.set(error instanceof Error ? error.message : String(error));
@@ -2557,12 +2577,24 @@ export class DrawingViewerComponent implements PartsHost {
     void this.router.navigate(['/d', design.id], { queryParams: { view }, queryParamsHandling: 'merge' });
   }
 
-  /** A design opened on one of its views, from its enclosure's tabs (D56): a sheet, the board, or the board in 3D. */
+  /**
+   * A design opened on one of its views, from its enclosure's tabs (D56) and from its project (multi-board PRD D26, D29): a sheet, the board, or the board in
+   * 3D; `board-3`, the board with that id; `new-board` and `new-board-2`, the form of a new board, in the implementation with that id.
+   */
   openDesignView(view: string): void {
     if (!this.pcbDesign) return;
-    this.showPcbSpace(view === 'sheet' ? 'sheet' : 'board');
+    const [, named, id] = /^(board|new-board)-(\d+)$/.exec(view) ?? [];
+    const isNew = view === 'new-board' || named === 'new-board';
+    const board = id === undefined ? null : isNew ? this.boards.all().find(({ implementation }) => implementation === Number(id)) : this.boards.byId(Number(id));
+    if (board !== null && board !== undefined) this.showLayout(board.owner);
+    else this.showPcbSpace(view === 'sheet' ? 'sheet' : 'board');
     if (view === '3d') this.runCommand(PCB_BOARD3D);
+    if (!isNew) return;
+    if (this.editSession.leads()) this.runCommand('pcbNewBoard');
+    else this.newBoardAsked = true;
   }
+  /** The form of a new board opens once this tab may edit the design. */
+  private newBoardAsked = false;
 
   /** D58: the enclosures' lines to the renderer, which lays them under the pours and the copper. */
   private showEnclosures(sets: readonly EnclosureLines[]): void {
@@ -7091,6 +7123,8 @@ export class DrawingViewerComponent implements PartsHost {
         // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
         this.pcbDesign = message.kind === 'PcbDesign';
         this.parted.set(message.parted);
+        this.boardsWaiting = message.boardsWaiting;
+        void this.findProjects();
         if (this.pcbDesign) void this.pcbLibrary.opened();
         this.pcbEdits.update((n) => n + 1);
         // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
@@ -7491,7 +7525,10 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       }
       case 'save':
-        void this.editSession.send(message.batch, message.unsaved, message.links, message, message.handles);
+        void this.editSession.send(message.batch, message.unsaved, message.stated, message, message.handles);
+        return;
+      case 'state':
+        this.editSession.state(message.version, message.stated);
         return;
       case 'borrow':
         void this.editSession.borrow(message.parts);

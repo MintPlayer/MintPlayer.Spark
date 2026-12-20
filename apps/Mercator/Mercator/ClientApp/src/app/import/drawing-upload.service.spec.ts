@@ -23,7 +23,7 @@ function emptyDocument(): CadDocument {
 
 /** Upload on My drawings (docs/mercator_drawing_folders_PRD.md D16, D7), over a stubbed API and import. */
 describe('DrawingUploadService', () => {
-  let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+  let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn>; patch: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
   let imports: { import: ReturnType<typeof vi.fn> };
   let service: DrawingUploadService;
   let made: number;
@@ -47,6 +47,7 @@ describe('DrawingUploadService', () => {
     http = {
       get: vi.fn(() => of({ drawings: [{ name: 'office' }], starter: { name: 'Mercator' } })),
       post: vi.fn((url: string) => (url === '/api/mercator/drawings' ? of({ key: `k${++made}`, version: 1 }) : lease())),
+      patch: vi.fn(() => of({ version: 2 })),
       delete: vi.fn(() => of(null)),
     };
     imports = { import: vi.fn(async () => ({})) };
@@ -397,6 +398,54 @@ describe('DrawingUploadService', () => {
       await service.upload(file(), 'folders/f1', options());
 
       expect(bodies()).toEqual([{ name: 'Bomen (2)', kind: 'StyleDrawing', folderId: 'folders/f1' }]);
+    });
+  });
+
+  // docs/mercator_multi_board_PRD.md D29: what "New project with boards…" and a project's "New enclosure" make.
+  describe('a design and its enclosure', () => {
+    const made = async () => readCadFile(new Uint8Array(await (imports.import.mock.calls[0][2] as Blob).arrayBuffer())).document;
+
+    beforeEach(() => {
+      const template = writeDxf(emptyDocument()).data;
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(template as BodyInit)));
+      imports.import.mockResolvedValue({ version: 2 });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('makes a design with as many boards as asked, each with a frame of its own', async () => {
+      const answer = await service.makeNewDesign('office', 3);
+      expect(bodies()).toEqual([{ name: 'office (2)', kind: 'PcbDesign', folderId: null }]);
+      const { boards, implementations } = (await made()).header.pcb!;
+      expect(boards.map(({ name }) => name)).toEqual(['', 'app.pcbBoardNumber', 'app.pcbBoardNumber']);
+      expect(implementations.map((one) => one.boards)).toEqual([boards.map(({ id }) => id)]);
+      expect(new Set(boards.map(({ layout }) => layout)).size).toBe(3);
+      expect(answer).toEqual({ key: 'k1', name: 'office (2)', boards: boards.map(({ id }) => id) });
+      // The project's page shows them before an editor opened the design.
+      const nothing = { implementation: implementations[0].id, implementationName: '', width: 0, height: 0, parts: 0, unplaced: 0, frozen: false, waiting: 0 };
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/api/mercator/drawings/k1/content', {
+        version: 2,
+        design: { boards: boards.map(({ id, name }) => ({ id, name, ...nothing })), connections: [] },
+      });
+    });
+
+    it('makes an enclosure that says at once which boards it is for, beside the design', async () => {
+      expect(await service.makeEnclosure('Case', { id: 'drawings/amp', boards: [1, 8] })).toEqual({ key: 'k1' });
+      expect(bodies()).toEqual([{ name: 'Case', folderId: null }]);
+      expect((await made()).header.pcb).toBeNull();
+      const link = { sourceId: 'drawings/amp', kind: 'reference', sourceModified: '1970-01-01T00:00:00.000Z', frozen: false, conflicts: 0 };
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/api/mercator/drawings/k1/content', { version: 2, links: [{ ...link, board: 1 }, { ...link, board: 8 }] });
+      expect(posted('/projects/beside')).toEqual([['/api/mercator/projects/beside', { drawing: 'drawings/k1', beside: 'drawings/amp' }]]);
+
+      // No boards are those of the first implementation: the link names the design alone.
+      await service.makeEnclosure('Case', { id: 'drawings/amp', boards: [] });
+      expect(http.patch).toHaveBeenLastCalledWith('/api/mercator/drawings/k2/content', { version: 2, links: [link] });
+    });
+
+    it('leaves no enclosure behind that does not know its boards', async () => {
+      http.patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { code: 'links.source', message: 'Not your drawing.' } })));
+      await expect(service.makeEnclosure('Case', { id: 'drawings/amp', boards: [1] })).rejects.toThrow('Not your drawing.');
+      expect(http.delete).toHaveBeenCalledExactlyOnceWith('/api/mercator/drawings/k1');
+      expect(posted('/projects/beside')).toEqual([]);
     });
   });
 

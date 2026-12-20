@@ -18,19 +18,23 @@
     <p class="working" data-project-loading>{{ 'app.projectLoading' | t }}</p>
   }
 
-  @if (overview(); as project) {
+  @if (map(); as project) {
     <div class="toolbar">
-      <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.projectAddTitle' | t" (click)="startAdd()" data-project-add>
+      <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.projectNewTitle' | t" data-project-new>
+        {{ 'app.projectNew' | t }}
+        <spark-icon name="chevron-down" />
+        <bs-dropdown-menu *bsDropdown (itemSelect)="pickNew($event.value)">
+          <bs-dropdown-item value="drawing" [title]="'app.projectNewDrawingTitle' | t" data-project-new-item="drawing">{{ 'app.projectNewDrawing' | t }}</bs-dropdown-item>
+          <bs-dropdown-item value="pcbDesign" [title]="'app.projectNewPcbDesignTitle' | t" data-project-new-item="pcbDesign">{{ 'app.projectNewPcbDesign' | t }}</bs-dropdown-item>
+          @if (builds().length > 0) {
+            <bs-dropdown-item value="board" [title]="'app.projectNewBoardTitle' | t" data-project-new-item="board">{{ 'app.cmdPcbNewBoard' | t }}</bs-dropdown-item>
+            <bs-dropdown-item value="enclosure" [title]="'app.projectNewEnclosureTitle' | t" data-project-new-item="enclosure">{{ 'app.projectNewEnclosure' | t }}</bs-dropdown-item>
+          }
+          <bs-dropdown-item value="component" [title]="'app.projectNewComponentTitle' | t" data-project-new-item="component">{{ 'app.projectNewComponent' | t }}</bs-dropdown-item>
+        </bs-dropdown-menu>
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectAddTitle' | t" (click)="startAdd()" data-project-add>
         {{ 'app.projectAdd' | t }}
-      </button>
-      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectNewDrawingTitle' | t" (click)="make('drawing')" data-project-new-drawing>
-        {{ 'app.projectNewDrawing' | t }}
-      </button>
-      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectNewPcbDesignTitle' | t" (click)="make('pcbDesign')" data-project-new-pcb-design>
-        {{ 'app.projectNewPcbDesign' | t }}
-      </button>
-      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectNewComponentTitle' | t" (click)="make('component')" data-project-new-component>
-        {{ 'app.projectNewComponent' | t }}
       </button>
       <button type="button" [color]="colors.secondary" [title]="'app.projectEditTitle' | t" (click)="edit()" data-project-edit>
         {{ 'app.projectEdit' | t }}
@@ -67,47 +71,115 @@
       </div>
     }
 
-    @if (groups().length === 0) {
+    @if (project.rows.length === 0 && groups().length === 0) {
       <p class="empty" data-project-empty>{{ 'app.projectEmpty' | t }}</p>
     }
+
+    <!-- The designs (multi-board PRD D26): a row each, of the schematic, the boards and the enclosures. The lines are drawn behind the cards. -->
+    @if (project.rows.length > 0) {
+      <div class="map-frame">
+        <div #mapElement class="map" data-project-map>
+          <svg class="lines" aria-hidden="true">
+            @for (line of lines(); track $index) {
+              <path [attr.d]="line.path" [attr.class]="line.kind" [attr.data-state]="line.state" />
+            }
+          </svg>
+          <div class="heading">{{ 'app.pcbSheetTab' | t }}</div>
+          <div class="heading">{{ 'app.projectBoards' | t }}</div>
+          <div class="heading">{{ 'app.projectEnclosures' | t }}</div>
+          @for (row of project.rows; track row.schematic.member.id) {
+            @let design = row.schematic.member;
+            <div class="column schematics">
+              <bs-card class="document" [attr.data-anchor]="row.schematic.anchor" [attr.data-project-design]="design.name">
+                <bs-card-header>
+                  <div class="title">
+                    <spark-icon name="diagram-2" />
+                    <a [routerLink]="commandsOf(design)" [queryParams]="paramsOf('sheet')" [title]="'app.pcbSheetTabTitle' | t" data-project-open>{{ labelOf(design) }}</a>
+                    <ng-container [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: design }" />
+                  </div>
+                </bs-card-header>
+                <bs-card-body>
+                  <span class="what">{{ 'app.pcbSheetTab' | t }}</span>
+                  <ng-container [ngTemplateOutlet]="chipList" [ngTemplateOutletContext]="{ $implicit: row.schematic.chips }" />
+                </bs-card-body>
+              </bs-card>
+            </div>
+            <div class="column boards">
+              @for (implementation of row.implementations; track implementation.anchor) {
+                <div class="implementation" [class.framed]="implementation.boards.length > 1 || implementation.name !== null" [class.joined]="isJoined(implementation)" [attr.data-anchor]="implementation.anchor" [attr.data-project-implementation]="implementation.name">
+                  @if (implementation.name !== null) {
+                    <div class="implementation-name">{{ implementation.name }}</div>
+                  }
+                  @for (board of implementation.boards; track board.anchor) {
+                    <bs-card [attr.data-anchor]="board.anchor" [attr.data-project-board]="board.name">
+                      <bs-card-header>
+                        <div class="title">
+                          <spark-icon name="motherboard" />
+                          <a [routerLink]="commandsOf(design)" [queryParams]="paramsOf(board.view)" [title]="'app.pcbLayoutTabTitle' | t" data-project-open>{{ board.name }}</a>
+                        </div>
+                      </bs-card-header>
+                      <bs-card-body>
+                        <div class="facts">
+                        @for (fact of factsOf(board); track $index) {
+                          <span>{{ fact }}</span>
+                        }
+                        @if (board.facts; as facts) {
+                          @if (facts.unplaced > 0) {
+                            <bs-badge color="warning" data-project-board-unplaced>{{ say('app.projectBoardUnplaced', facts.unplaced) }}</bs-badge>
+                          }
+                          @if (facts.frozen) {
+                            <bs-badge color="info" data-project-board-frozen>{{ 'app.projectLinkFrozen' | t }}</bs-badge>
+                          }
+                          @if (facts.waiting > 0) {
+                            <bs-badge color="warning" data-project-board-waiting>{{ say('app.projectBoardWaiting', facts.waiting) }}</bs-badge>
+                          }
+                        }
+                        @for (joint of board.joints; track $index) {
+                          <span class="joint" data-project-joint>{{ say(joint.cable ? 'app.projectBoardCable' : 'app.projectBoardPlugged', joint.others, joint.signals, joint.pins) }}</span>
+                        }
+                        </div>
+                      </bs-card-body>
+                    </bs-card>
+                  }
+                </div>
+              }
+            </div>
+            <div class="column enclosures">
+              @for (enclosure of row.enclosures; track enclosure.member.id) {
+                <bs-card class="document" [attr.data-anchor]="enclosure.anchor" [attr.data-project-enclosure]="enclosure.member.name">
+                  <bs-card-header>
+                    <div class="title">
+                      <spark-icon name="box" />
+                      <a [routerLink]="commandsOf(enclosure.member)" [queryParams]="paramsOf()" data-project-open>{{ labelOf(enclosure.member) }}</a>
+                      <ng-container [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: enclosure.member }" />
+                    </div>
+                  </bs-card-header>
+                  <bs-card-body>
+                    <span class="what">{{ 'app.enclosureTab' | t }}</span>
+                    <ng-container [ngTemplateOutlet]="chipList" [ngTemplateOutletContext]="{ $implicit: enclosure.chips }" />
+                  </bs-card-body>
+                </bs-card>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+
     @for (entry of groups(); track entry.group.kind) {
       <h2 [attr.data-project-group]="entry.group.kind">{{ entry.group.label | t }} <bs-badge color="secondary">{{ entry.members.length }}</bs-badge></h2>
       <bs-list-group>
-        @for (member of entry.members; track member.id) {
+        @for (row of entry.members; track row.member.id) {
           <bs-list-group-item>
-            <div class="member" [attr.data-project-member]="member.name ?? member.id">
-              <button type="button" class="name" [disabled]="!member.available" (click)="open(member)" data-project-open>{{ labelOf(member) }}</button>
-              @if (!member.available) {
+            <div class="member" [attr.data-project-member]="row.member.name ?? row.member.id">
+              @if (row.member.available) {
+                <a class="name" [routerLink]="commandsOf(row.member)" [queryParams]="paramsOf()" data-project-open>{{ labelOf(row.member) }}</a>
+              } @else {
+                <span class="name gone">{{ labelOf(row.member) }}</span>
                 <bs-badge color="secondary" data-project-gone>{{ 'app.projectLinkUnavailable' | t }}</bs-badge>
               }
-              <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectRemoveTitle' | t" (click)="remove(member)" data-project-remove>
-                {{ 'app.projectRemove' | t }}
-              </button>
-            </div>
-          </bs-list-group-item>
-        }
-      </bs-list-group>
-    }
-
-    <h2>{{ 'app.projectLinks' | t }}</h2>
-    @if (links().length === 0) {
-      <p class="empty" data-project-links-empty>{{ 'app.projectLinksNone' | t }}</p>
-    } @else {
-      <bs-list-group>
-        @for (link of links(); track $index) {
-          <bs-list-group-item>
-            <div class="link" [attr.data-project-link]="link.state">
-              <span class="holder">{{ link.holderName }}</span>
-              <span class="arrow">&larr;</span>
-              <span class="source">{{ link.sourceName ?? ('app.projectGone' | t) }}</span>
-              <bs-badge color="secondary">{{ kindLabel(link.kind) | t }}</bs-badge>
-              <bs-badge [color]="stateColor(link.state)" data-project-link-state>{{ stateLabel(link.state) | t }}</bs-badge>
-              @if (link.state === 'frozen' && link.updatesWaiting) {
-                <bs-badge color="warning" data-project-link-waiting>{{ 'app.projectLinkUpdatesWaiting' | t }}</bs-badge>
-              }
-              @if (link.conflicts > 0) {
-                <bs-badge color="danger" data-project-link-conflicts>{{ 'app.projectLinkConflicts' | t }}: {{ link.conflicts }}</bs-badge>
-              }
+              <ng-container [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: row.member }" />
+              <ng-container [ngTemplateOutlet]="chipList" [ngTemplateOutletContext]="{ $implicit: row.chips }" />
             </div>
           </bs-list-group-item>
         }
@@ -115,3 +187,62 @@
     }
   }
 </section>
+
+<ng-template #removeButton let-member>
+  <button
+    type="button"
+    class="remove"
+    [disabled]="working()"
+    [title]="'app.projectRemoveTitle' | t"
+    [attr.aria-label]="('app.projectRemove' | t) + ': ' + labelOf(member)"
+    (click)="remove(member)"
+    data-project-remove
+  >
+    <spark-icon name="x-lg" />
+  </button>
+</ng-template>
+
+<!-- A card's links in words. One that a line shows as well is there for a screen reader, and for a phone, where the cards stand under each other. -->
+<ng-template #chipList let-chips>
+  @if (chips.length > 0) {
+    <ul class="chips">
+      @for (chip of chips; track $index) {
+        <li [class.drawn]="chip.drawn && chip.link.state === 'upToDate' && chip.link.conflicts === 0" [attr.data-project-link]="chip.link.state">
+          @if (chip.open !== null) {
+            <a [routerLink]="['/d', 'drawings/' + chip.open]" [queryParams]="paramsOf()">{{ chip.text }}</a>
+          } @else {
+            <span>{{ chip.text }}</span>
+          }
+          <bs-badge color="secondary">{{ kindLabel(chip.link.kind) | t }}</bs-badge>
+          <bs-badge [color]="stateColor(chip.link.state)" data-project-link-state>{{ stateLabel(chip.link.state) | t }}</bs-badge>
+          @if (chip.link.state === 'frozen' && chip.link.updatesWaiting) {
+            <bs-badge color="warning" data-project-link-waiting>{{ 'app.projectLinkUpdatesWaiting' | t }}</bs-badge>
+          }
+          @if (chip.link.conflicts > 0) {
+            <bs-badge color="danger" data-project-link-conflicts>{{ 'app.projectLinkConflicts' | t }}: {{ chip.link.conflicts }}</bs-badge>
+          }
+        </li>
+      }
+    </ul>
+  }
+</ng-template>
+
+<bs-modal [open]="asking() !== null" (openChange)="$event || asking.set(null)">
+  <ng-container *bsModalHeader>{{ (asking() === 'board' ? 'app.cmdPcbNewBoard' : 'app.projectNewEnclosure') | t }}</ng-container>
+  @if (asking() !== null) {
+    <bs-form data-project-new-for>
+      <label>
+        {{ 'app.projectNewFor' | t }}
+        <bs-select [title]="'app.projectNewFor' | t" [ngModel]="chosen()" (ngModelChange)="chosen.set($event)" data-project-new-design>
+          @for (build of builds(); track $index) {
+            <option [ngValue]="$index">{{ build.name }}</option>
+          }
+        </bs-select>
+      </label>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="asking.set(null)">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" (click)="makeFor(asking(), chosen())" data-project-new-continue>{{ 'app.projectNewContinue' | t }}</button>
+  </ng-container>
+</bs-modal>

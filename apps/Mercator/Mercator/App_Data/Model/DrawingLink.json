@@ -9,6 +9,17 @@
     "groups": [],
     "attributes": [
       {
+        "id": "8641e694-936f-481d-ae95-8e8ddb4ad83f",
+        "name": "Board",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
         "id": "d84d0fb8-3821-4e44-addf-c221a30d5762",
         "name": "Conflicts",
         "dataType": "number",

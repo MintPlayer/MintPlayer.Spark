@@ -1,6 +1,7 @@
 import { computed, signal, type Signal } from '@angular/core';
 import { boardsOf, type CadDocument } from '@mintplayer/mercator-cad';
 import type { BoardTab, LayoutTab } from '@mintplayer/mercator-render';
+import { boardName, implementationName } from './board-names';
 
 // Which board of a design the page is about (docs/mercator_multi_board_PRD.md D2, D42): the one in view, or the one shown last while a
 // sheet is. Its tab says which that is, so nothing here waits for the worker.
@@ -22,17 +23,6 @@ export const BOARD_COLORS: readonly string[] = ['#1f77b4', '#e07b00', '#2a9d4a',
 
 /** The board of a part that was sent to none (D3), as the model has it. */
 export const ON_NO_BOARD = -1;
-
-const numbered = (text: (key: string) => string, key: string, at: number): string => text(key).replace('{n}', String(at + 1));
-
-/** A board's name among its implementation's: its own, else "PCB layout" for the only one and "Board 2" for one among others. */
-function boardName(text: (key: string) => string, { id, name }: { readonly id: number; readonly name: string }, boards: readonly { readonly id: number }[]): string {
-  if (name !== '') return name;
-  return boards.length < 2 ? text('app.pcbLayoutTab') : numbered(text, 'app.pcbBoardNumber', boards.findIndex((board) => board.id === id));
-}
-
-/** An implementation's name: its own, else its number. */
-const implementationName = (text: (key: string) => string, name: string, at: number): string => (name !== '' ? name : numbered(text, 'app.pcbImplementationNumber', at));
 
 /** The boards of a design that isn't the open one, by the names the page gives them; with several implementations, the implementation's comes first. */
 export function boardsIn(document: CadDocument, text: (key: string) => string): { readonly id: number; readonly name: string; readonly implementation: number }[] {

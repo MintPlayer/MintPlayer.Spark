@@ -79,6 +79,14 @@ public partial class Drawing : IAuditable
     // project page read it.
     public List<DrawingLink> Links { get; set; } = [];
 
+    /// <summary>The boards of a PCB design.</summary>
+    // docs/mercator_multi_board_PRD.md D27: stated by the editor as the links are, for the project page. None in a design that no editor has stated yet. Not on
+    // the drawing's form.
+    public List<DrawingBoard> Boards { get; set; } = [];
+
+    /// <summary>What joins the boards of a PCB design.</summary>
+    public List<DrawingConnection> Connections { get; set; } = [];
+
     /// <summary>When the drawing's entities last changed; null before the first such save.</summary>
     // docs/mercator_pcb_PRD.md §5.8 (the settle rule): a link compares its copy with this time, not ModifiedAt. A save of head
     // records only (a link's own bookkeeping: the time it copied at, its digest) changes ModifiedAt and not this, so a drawing and a
@@ -109,4 +117,66 @@ public partial class DrawingLink
 
     /// <summary>The conflicts the link has, as the editor counted them.</summary>
     public int Conflicts { get; set; }
+
+    /// <summary>The board the link is about, by its number in the design.</summary>
+    // docs/mercator_multi_board_PRD.md D27: the source's that a reference shows, or the holder's that takes its edge from the source. Null between two drawings.
+    public int? Board { get; set; }
+}
+
+/// <summary>A board of a PCB design as the project page shows it (docs/mercator_multi_board_PRD.md D27): stated by the editor, which alone reads the design.</summary>
+[ValueObject]
+public partial class DrawingBoard
+{
+    /// <summary>The board's number in the design.</summary>
+    public int Board { get; set; }
+
+    /// <summary>The board's name; empty for one that is numbered.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The number of the implementation the board belongs to.</summary>
+    public int Implementation { get; set; }
+
+    /// <summary>The implementation's name; empty for one that is numbered.</summary>
+    public string ImplementationName { get; set; } = string.Empty;
+
+    /// <summary>The width of the outline in millimetres; 0 without one.</summary>
+    public double Width { get; set; }
+
+    /// <summary>The height of the outline in millimetres; 0 without one.</summary>
+    public double Height { get; set; }
+
+    /// <summary>How many parts stand on the board.</summary>
+    public int Parts { get; set; }
+
+    /// <summary>How many parts of the board still wait for a place.</summary>
+    public int Unplaced { get; set; }
+
+    /// <summary>Whether the board takes no changes of the schematic.</summary>
+    public bool Frozen { get; set; }
+
+    /// <summary>How many changes of the schematic wait while the board is frozen.</summary>
+    public int Waiting { get; set; }
+}
+
+/// <summary>What joins boards of a PCB design (docs/mercator_multi_board_PRD.md D9, D27), as the editor states it.</summary>
+[ValueObject]
+public partial class DrawingConnection
+{
+    /// <summary>The connection's number in the design.</summary>
+    public int Connection { get; set; }
+
+    /// <summary>The connection's name; empty for one named by its boards.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Whether a cable joins the boards. Otherwise they are plugged into each other.</summary>
+    public bool Cable { get; set; }
+
+    /// <summary>How many pins the connection has.</summary>
+    public int Pins { get; set; }
+
+    /// <summary>How many pins carry a signal.</summary>
+    public int Signals { get; set; }
+
+    /// <summary>The boards the connection joins, by their numbers.</summary>
+    public List<int> Boards { get; set; } = [];
 }

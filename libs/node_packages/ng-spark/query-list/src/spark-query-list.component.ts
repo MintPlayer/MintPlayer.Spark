@@ -19,6 +19,7 @@ import {
   QueryResultItem,
   SparkDeletedFilter,
   type SparkSelectionModeSetting,
+  findEntityType,
 } from '@mintplayer/ng-spark/models';
 import { NgComponentOutlet } from '@angular/common';
 import {
@@ -297,7 +298,7 @@ export class SparkQueryListComponent {
       this.sparkService.getEntityTypes(),
       this.sparkService.getQueries(),
     ]);
-    const entityType = entityTypes.find(t => t.id === typeParam || t.alias === typeParam);
+    const entityType = findEntityType(entityTypes, typeParam);
     if (!entityType) {
       this.reportLoadFailure({ status: 404 } as HttpErrorResponse);
       return;

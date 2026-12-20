@@ -1,6 +1,7 @@
 import { BlockRecord, CadDocument, DocumentAnchor, DocumentLink, DocumentTie, type RecordObject } from '@mintplayer/mercator-cad';
+import { BOARD_REFERENCE_PRESET } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
-import { linkFacts, statedLinks, tieConflicts } from './document-links';
+import { boardsWaiting, linkFacts, statedLinks, tieConflicts } from './document-links';
 import { copyDigest } from './reference-links';
 
 // docs/mercator_pcb_PRD.md §5.8 J5, J7: the links the worker reads from the drawing, the conflicts of a reference's ties, the links a
@@ -55,6 +56,25 @@ describe('linkFacts and statedLinks', () => {
       { sourceId: 'drawings/board', kind: 'reference', sourceModified: '2026-12-17T10:00:00.000Z', frozen: false, conflicts: 1 },
       { sourceId: 'drawings/plan', kind: 'reference', sourceModified: '2026-12-17T09:00:00.000Z', frozen: false, conflicts: 0 },
     ]);
+  });
+
+  it('states a link per board that a drawing shows (multi-board PRD D27)', () => {
+    const document = new CadDocument();
+    const shown = { sourceId: 'drawings/design', sourceName: 'Design', preset: BOARD_REFERENCE_PRESET, sourceModified: '2026-12-20T10:00:00.000Z' };
+    withReference(document, 'Control', { ...shown, board: 1 });
+    withReference(document, 'Power', { ...shown, board: 2, frozen: true });
+    withReference(document, 'Power (2)', { ...shown, board: 2 });
+    expect(statedLinks(document)).toEqual([
+      { sourceId: 'drawings/design', kind: 'reference', sourceModified: '2026-12-20T10:00:00.000Z', frozen: false, conflicts: 0, board: 1 },
+      { sourceId: 'drawings/design', kind: 'reference', sourceModified: '2026-12-20T10:00:00.000Z', frozen: false, conflicts: 0, board: 2 },
+    ]);
+  });
+
+  it('knows the boards a new enclosure was made for, until they are in it (multi-board PRD D29)', () => {
+    const link = { sourceId: 'drawings/amp', kind: 'reference' as const, sourceModified: '1970-01-01T00:00:00+00:00', frozen: false, conflicts: 0 };
+    expect(boardsWaiting([{ ...link, board: 1 }, { ...link, board: 8 }, { ...link, sourceId: 'drawings/other', board: 3 }])).toEqual({ design: 'amp', boards: [1, 8] });
+    expect(boardsWaiting([link])).toEqual({ design: 'amp', boards: [] });
+    expect(boardsWaiting([{ ...link, sourceModified: '2026-12-20T10:00:00Z', board: 1 }])).toBeNull();
   });
 
   it('is empty for a drawing without links', () => {
