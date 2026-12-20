@@ -46,6 +46,10 @@ public class MercatorPcbBoardsTests : MercatorBrowserTest
         await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
 
+        // D33: a single board is listed too, so its form (and how many are made) can be reached; it can't be deleted.
+        await Pw.Expect(page.Locator("[data-pcb-board-row] [data-pcb-board-edit]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-board-delete]")).ToHaveCountAsync(0);
+
         // D2: a second board is a tab of its own, and the first one is now "Board 1".
         await page.Locator("[data-pcb-new-board]").ClickAsync();
         await page.Locator("[data-pcb-board-form-name]").FillAsync("Display");

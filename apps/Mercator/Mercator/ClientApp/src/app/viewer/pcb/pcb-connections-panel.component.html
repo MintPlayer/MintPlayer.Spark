@@ -90,7 +90,7 @@
           <label>
             {{ 'app.pcbConnectionConnector' | t }}
             <bs-select [title]="'app.pcbConnectionConnectorTitle' | t" [ngModel]="connectorOf(connection)" (ngModelChange)="change({ do: 'connector', connection: connection.id, family: $event.family, rows: $event.rows })" data-pcb-connection-connector>
-              @for (choice of connectors(); track choice) {
+              @for (choice of connectors(); track choice.family + '/' + choice.rows) {
                 <option [ngValue]="choice">{{ connectorText(choice) }}</option>
               }
             </bs-select>

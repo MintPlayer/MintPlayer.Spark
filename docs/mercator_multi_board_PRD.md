@@ -955,6 +955,13 @@ on the owner's phone is theirs to see.
 
 ## 11. Log
 
+- **2026-12-20, M7 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a panel of two boards, and of three with a board made twice, in each of the three ways apart, with a
+  strip; turning and moving a board with the keyboard, also on a panel of a fixed size; a panel too small, which names what doesn't fit; the panel kept, and its files made as one board with the second
+  copy's parts numbered `C1_2` in the parts list and the placement file alike; every kind of connection with its connector, what to order for it, and its length; a cable's drawing (pin 1 filled, the spare
+  wires grey, what it is made of); a board made twice standing twice in its enclosure, each copy with its own height. Found and fixed:
+  - A design with one board had no way to its board's form, so how many are made could not be set where it matters most: the Board window listed the boards only from two up. It lists one too now, without
+    a delete button.
+  - The list of connectors in the Connections window was built anew with every kind of connection (Angular's warning NG0956): it was tracked by the object instead of by its name.
 - **2026-12-20, M7.** Written on top of M6. Two things were wrong at first. Bare holes for wires stood in the parts list as a part to buy; marking them "not placed" would have taken them out of the 3D view, and
   their cable with them, so the board that the files are made from says it instead (`FabPart.bare`). And the first drawing of a cable let long texts run off the page, which only a picture of it showed.
 - **2026-12-20, M6.** Written on top of M5. One division counted a symbol of the user's as worth nothing, so it cut beside it just as gladly; hence the double price of §8.5 item 3. The first division of four equal parts
