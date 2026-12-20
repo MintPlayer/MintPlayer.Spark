@@ -38,7 +38,7 @@ export class NewProjectService {
       const id = `drawings/${design.key}`;
       await firstValueFrom(this.http.post(`/api/mercator/projects/${encodeURIComponent(project.key)}/members`, addBody([{ type: 'drawing', id }])));
       // It goes into the project of its design.
-      if (enclosure) await this.uploads.makeEnclosure(fillText(this.lang.t('app.enclosureName'), name), { id, boards: [] });
+      if (enclosure) await this.uploads.makeEnclosure(fillText(this.lang.t('app.enclosureName'), name), { id, boards: design.boards });
       return project.id;
     } catch (error) {
       for (const step of undo) await step().catch(() => undefined);

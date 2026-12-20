@@ -39,7 +39,7 @@ public class MercatorProjectTests : MercatorBrowserTest
         await Pw.Expect(project.Locator("[data-project-board='Board 1']")).ToHaveCountAsync(1);
         var card = project.Locator($"[data-project-enclosure='{EnclosureName}']");
         // Made for both boards, which are not in it yet.
-        await Pw.Expect(card.Locator("[data-project-link='updatesWaiting']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(card.Locator("[data-project-link='updatesWaiting']")).ToHaveCountAsync(2, new() { Timeout = Timeout });
         await Pw.Expect(project.Locator("[data-project-map] svg.lines path")).Not.ToHaveCountAsync(0, new() { Timeout = Timeout });
 
         // D31: opened in another tab, the enclosure takes the boards, and the page here says so by itself.

@@ -413,12 +413,19 @@ describe('DrawingUploadService', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     it('makes a design with as many boards as asked, each with a frame of its own', async () => {
-      expect(await service.makeNewDesign('office', 3)).toEqual({ key: 'k1', name: 'office (2)' });
+      const answer = await service.makeNewDesign('office', 3);
       expect(bodies()).toEqual([{ name: 'office (2)', kind: 'PcbDesign', folderId: null }]);
       const { boards, implementations } = (await made()).header.pcb!;
       expect(boards.map(({ name }) => name)).toEqual(['', 'app.pcbBoardNumber', 'app.pcbBoardNumber']);
       expect(implementations.map((one) => one.boards)).toEqual([boards.map(({ id }) => id)]);
       expect(new Set(boards.map(({ layout }) => layout)).size).toBe(3);
+      expect(answer).toEqual({ key: 'k1', name: 'office (2)', boards: boards.map(({ id }) => id) });
+      // The project's page shows them before an editor opened the design.
+      const nothing = { implementation: implementations[0].id, implementationName: '', width: 0, height: 0, parts: 0, unplaced: 0, frozen: false, waiting: 0 };
+      expect(http.patch).toHaveBeenCalledExactlyOnceWith('/api/mercator/drawings/k1/content', {
+        version: 2,
+        design: { boards: boards.map(({ id, name }) => ({ id, name, ...nothing })), connections: [] },
+      });
     });
 
     it('makes an enclosure that says at once which boards it is for, beside the design', async () => {

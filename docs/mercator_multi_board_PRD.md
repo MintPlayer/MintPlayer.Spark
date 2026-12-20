@@ -727,7 +727,7 @@ after eight seconds one of them hears "busy" and the rest goes on.
    again, at most once a second, and follows anew when the project's documents are others. The news comes from the store (`ISparkChangeFeed.OnCommitted`), so every way to change a document counts, a rename in
    a list too.
 4. **New** (D29). "New project…" on the list asks for a name, the number of boards and an enclosure. The page's "New" offers a drawing, an enclosure, a PCB design, a board and a component, and opens what it made.
-   - A design with several boards is made in the browser, with the plan that "New board" uses.
+   - A design with several boards is made in the browser, with the plan that "New board" uses. It states its boards as soon as it is stored, so the page shows them before an editor opened it.
    - A new board asks which design, and which implementation, and then opens that design with the form of "New board" (`?view=new-board-<implementation>`). Nothing is made behind the user's back in a design that another tab has open.
    - **An enclosure is made with its links stated,** as copies that were never taken (their time is 1970, `NEVER_COPIED`), and takes the boards in when it is first opened for editing. So the page shows
      "updates waiting" until then. Until now only the way through the design's Enclosure tab did that.

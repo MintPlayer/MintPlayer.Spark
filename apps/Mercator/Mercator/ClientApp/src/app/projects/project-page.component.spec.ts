@@ -156,7 +156,7 @@ describe('NewProjectService', () => {
   const setup = (makeEnclosure: () => Promise<{ key: string }>) => {
     const calls: string[] = [];
     const said = <T>(what: string, answer: T) => vi.fn(async (): Promise<T> => (calls.push(what), answer));
-    const uploads = { makeNewDesign: said('design', { key: 'amp', name: 'Amp' }), makeEnclosure: vi.fn(makeEnclosure), discard: said('discard', undefined) };
+    const uploads = { makeNewDesign: said('design', { key: 'amp', name: 'Amp', boards: [1, 4, 6] }), makeEnclosure: vi.fn(makeEnclosure), discard: said('discard', undefined) };
     const spark = { getEntityTypes: async () => types, create: said('project', { id: 'projects/p' }), get: async () => ({ etag: 'e2' }), delete: said('delete', undefined) };
     const http = { post: vi.fn(() => (calls.push('member'), of({ members: 1 }))) };
     TestBed.configureTestingModule({
@@ -175,7 +175,7 @@ describe('NewProjectService', () => {
     expect(await service.make({ name: 'Amp', boards: 3, enclosure: true })).toBe('projects/p');
     expect(uploads.makeNewDesign).toHaveBeenCalledWith('Amp', 3);
     expect(http.post).toHaveBeenCalledWith('/api/mercator/projects/p/members', { add: [{ type: 'drawing', id: 'drawings/amp' }] });
-    expect(uploads.makeEnclosure).toHaveBeenCalledWith('Amp enclosure', { id: 'drawings/amp', boards: [] });
+    expect(uploads.makeEnclosure).toHaveBeenCalledWith('Amp enclosure', { id: 'drawings/amp', boards: [1, 4, 6] });
     expect(uploads.discard).not.toHaveBeenCalled();
   });
 

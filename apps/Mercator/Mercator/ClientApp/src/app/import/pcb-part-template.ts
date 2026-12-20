@@ -1,4 +1,5 @@
 import type { CadDocument } from '@mintplayer/mercator-cad';
+import type { StatedDesign } from '../viewer/annotate/annotation.protocol';
 import type { DrawingKind } from '../viewer/style-protocol';
 
 /** Whether a drawing kind is a library part (a symbol or a footprint), which starts from a template of its own. */
@@ -43,5 +44,18 @@ export async function newDesignOf(text: (key: string) => string, boards: number)
       if (board === null) throw new Error('The drawing can hold no more boards.');
     }
     return document;
+  };
+}
+
+/** What the editor would state of such a design (`viewer/worker/stated-content.ts`): its boards, with nothing on them. */
+export function stateOfNewDesign(document: CadDocument): StatedDesign {
+  const { boards, implementations } = document.header.pcb!;
+  return {
+    boards: implementations.flatMap(({ id: implementation, name: implementationName, boards: own }) =>
+      boards
+        .filter(({ id }) => own.includes(id))
+        .map(({ id, name }) => ({ id, name, implementation, implementationName, width: 0, height: 0, parts: 0, unplaced: 0, frozen: false, waiting: 0 })),
+    ),
+    connections: [],
   };
 }
