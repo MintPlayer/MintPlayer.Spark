@@ -234,6 +234,19 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([first.held, second.held]).toEqual([[SCHEMATIC, MAIN], [POWER]]);
   });
 
+  it('come back too when a renewal took them before the news of the loan', async () => {
+    await open();
+    const answer = second.leases.borrow([SCHEMATIC]);
+    // The server has let it go for the second tab, which hears of that a moment later.
+    await passes(21);
+    void second.leases.take();
+    await passes(100);
+    expect((await answer).held).toEqual([SCHEMATIC]);
+    second.leases.commandDone();
+    await passes(100);
+    expect([first.held, second.held]).toEqual([PARTS, []]);
+  });
+
   it('come back when the tab that borrowed them is gone', async () => {
     await open();
     const answer = second.leases.borrow([SCHEMATIC]);

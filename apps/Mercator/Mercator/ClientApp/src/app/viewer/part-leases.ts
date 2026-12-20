@@ -302,13 +302,12 @@ export class PartLeases {
     }
     if (recipient !== null && recipient !== this.host.origin) return;
     const free = others.filter((part) => !this.held().has(part));
-    if (free.length === 0) return;
     const loan = recipient !== null && origin !== null && purpose === 'command';
-    for (const part of free) {
-      this.given.delete(part);
-      if (loan) this.borrowed.set(part, origin);
-    }
-    const taken = this.take(free);
+    for (const part of free) this.given.delete(part);
+    // A renewal may have taken it a moment before this news of it: it is a loan all the same.
+    if (loan) for (const part of others) this.borrowed.set(part, origin);
+    if (free.length === 0 && !loan) return;
+    const taken = free.length > 0 ? this.take(free) : Promise.resolve();
     // It came too late for the command it was lent for.
     if (loan) void taken.then(() => !this.atWork && this.giveBack(origin));
   }
