@@ -14,8 +14,7 @@ different boards now comes in (D34).
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
-  over it. M4, projects, is written (§8.3); left are the check by hand and its pull request. M5, the enclosure and the project in 3D, is written too (§8.4), on top of M4; left are the check by hand, S8's
-  frame rate and its pull request. Next is M6.
+  over it. M4, projects, is #918 (§8.3). M5, the enclosure and the project in 3D, is written (§8.4) and checked by hand (§11). M6 and M7 are written on top of it; their check by hand is left.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -776,7 +775,8 @@ after eight seconds one of them hears "busy" and the rest goes on.
 8. **The project's page gets a tab "3D"** (D36), `?view=3d`: every enclosure with its boards, and the boards that are in none, in one row, those joined by a cable next to each other. With "Move" on, a press
    takes hold of one and moves it. From then on every thing keeps the place it has, also those nobody moved: a row that closes up would move what the user didn't touch.
 9. **A board without an edge stands somewhere too:** the box round its parts is its plate until it has one. Without that its height was infinite, and a cable to it had no end (found with a design of two
-   boards that were just divided).
+   boards that were just divided). The picture shows that plate too, see-through, and names the boards: without it their parts hung in the air (found in the running app, with a stack of which three boards had
+   no outline yet). A board with neither an outline nor parts is not in the picture, which names it under itself; when every board is that empty, the picture says that there is nothing to show yet.
 10. **How deep something is in a bought case** is measured against the whole flat piece of wall and not against one triangle: out of a small triangle the way is always short, so a file with many triangles said 1.2 mm
     where it was 1.75 (found while measuring S8). Pieces count as one wall when they lie in one plane and hang together, so the two sides of an opening stay apart.
 
@@ -784,7 +784,7 @@ after eight seconds one of them hears "busy" and the rest goes on.
 angles in the plane. 3,000 random solids of up to nine shapes each, cut and added at random: not one open edge and no failure. Two that touch along a line only (1,155 of those random ones did) are
 counted apart, because a slicer can't tell which belongs to which; the case avoids it. Opening it in a slicer is left for the owner's first print.
 
-**S8, measured in Node (2026-12-20); the frame rate is not.** Two boards of 31 parts each (30 and the connector), plugged together, in a made case:
+**S8, measured in Node (2026-12-20).** Two boards of 31 parts each (30 and the connector), plugged together, in a made case:
 
 | | surface parts | parts with leads | limit |
 |---|---|---|---|
@@ -794,8 +794,9 @@ counted apart, because a slicer can't tell which belongs to which; the case avoi
 | the scene for the graphics card | 17 to 28 ms, 17,160 triangles | 27 to 28 ms, 40,311 triangles | |
 | a bought case of 202,800 triangles, checked | 53 to 124 ms | 138 to 256 ms | 1 s (for 100,000) |
 
-An opening is made from its connector's own box each time, so it follows it exactly. A part 1 mm too high is reported and one that just fits is not (`enclosure.test.ts`, `assembly-desk.spec.ts`). Smooth movement on the
-owner's phone is theirs to see.
+An opening is made from its connector's own box each time, so it follows it exactly. A part 1 mm too high is reported and one that just fits is not (`enclosure.test.ts`, `assembly-desk.spec.ts`). In the running app a
+real project is in 3D 1 to 3.5 s after its tab is pressed, reading and all, and an enclosure with its board turns at the screen's own rate (a frame every 6 ms) on a laptop's built-in graphics. Smooth movement
+on the owner's phone is theirs to see.
 
 
 ## 9. Out of scope
@@ -821,6 +822,18 @@ owner's phone is theirs to see.
 
 ## 11. Log
 
+- **2026-12-20, M5 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: four real projects in 3D, one with a stack of five boards; the case solid, see-through and hidden, the boards
+  taken apart, a thing moved; the case's numbers, an opening's side and size, a board on its edge and upside down, undo and redo, and all of it after a reload; the files for a printer (no open edge in either); a
+  bought case from a file, with its lid named, that says what it touches once it is moved; a board's own 3D window with everything round it. Found and fixed:
+  - Boards without an outline looked like parts in the air: a see-through plate stands in for them, with a line that names them, and a board with nothing on it yet is named instead of shown (§8.4 item 9).
+  - A case round a board that stands on its edge was 1.5 mm too thin: the leads of a connector were not counted when the connector comes out through a wall.
+  - "Upside down" did nothing after a reload, without a word. The window knows the board's copy by its handle, and the worker only found shapes by a handle once they had been touched. Every command looks them up now
+    (`readShapes` in `view.worker.ts`).
+  - A change of a number or a choice also arrived as the browser's own `change` event, because the outputs had that name, and failed in the worker. They are called `caseChange` now.
+  - A `.glb` from any of the 3D windows lay on its side in other programs, and here when it was read as a bought case: glTF files stand with y up. This was so for a board's file too, since the 3D view came
+    (`docs/mercator_pcb_PRD.md`, P7).
+  - When the worker's file could not be loaded, for instance because a release had taken it away under an open page, the window said "Putting it together…" for ever. It says so now, and to reload.
+  - A case that was shown again was larger than the view, which had closed in on the boards. The view takes it in again, unless the user has turned it.
 - **2026-12-20, M4.** Written on top of #916. Simpler than planned: no socket per project (§8.3 item 3). Found on the way: the Dutch and French texts called a PCB design two different names (F8), and a
   link from two boards to one drawing was stated as one.
 - **2026-12-20, M4 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a project with two boards and an enclosure made in one go; the enclosure opened in a second tab, after which

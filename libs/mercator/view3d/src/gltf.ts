@@ -8,13 +8,16 @@ import { type MeshData, computeNormals, transformMesh } from './mesh';
 import type { SceneNode } from './scene';
 
 // glTF 2.0 in and out (docs/mercator_pcb_PRD.md §5.10 T1). glTF counts in metres and Mercator in mm, so the reader scales by 1000
-// and the writer by 0.001. The axes are left as they are (glTF is y up); the caller turns a model if its source was y up.
+// and the writer by 0.001. A glTF file stands y up and a scene z up: the writer turns the scene, so that it stands upright in every other
+// program. The reader leaves the axes as they are, as readObj and stepModel do; the caller turns a model whose source was y up.
 
 export interface Model3D {
   readonly nodes: readonly { readonly name: string; readonly mesh: MeshData; readonly color: Rgba; readonly matrix: Mat4 }[];
 }
 
 const METRES_TO_MM = 1000;
+/** What is up in a scene is y in a file, and what is at its back is -z. Whole numbers, so that no coordinate is off by a rounding. */
+const Z_UP_TO_Y_UP: Mat4 = Float64Array.of(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 const GLB_MAGIC = 0x46546c67;
 const CHUNK_JSON = 0x4e4f534a;
 const CHUNK_BIN = 0x004e4942;
@@ -257,7 +260,7 @@ function pad4(n: number): number {
   return (n + 3) & ~3;
 }
 
-/** The visible nodes with meshes as a binary glTF: world matrices baked into the vertices, mm to metres, one material a colour. */
+/** The visible nodes with meshes as a binary glTF: world matrices baked into the vertices, upright, mm to metres, one material a colour. */
 export function writeGlb(root: SceneNode): Uint8Array {
   const accessors: Record<string, unknown>[] = [];
   const views: Record<string, unknown>[] = [];
@@ -318,7 +321,7 @@ export function writeGlb(root: SceneNode): Uint8Array {
     }
     for (const c of node.children) walk(c, world);
   };
-  walk(root, root.parent ? root.parent.worldMatrix() : mat4Identity());
+  walk(root, root.parent ? mat4Multiply(Z_UP_TO_Y_UP, root.parent.worldMatrix()) : Z_UP_TO_Y_UP);
 
   const json: Record<string, unknown> = {
     asset: { version: '2.0', generator: '@mintplayer/mercator-view3d' },

@@ -53,8 +53,8 @@ export const readerOf = (live: NewsSource, files: DrawingFilesService): Assembly
 export class AssemblyModel {
   /** Undefined until the first time. */
   readonly assembly = signal<Assembly | undefined>(undefined);
-  /** What went wrong the last time; empty when nothing did. */
-  readonly failed = signal('');
+  /** What went wrong the last time; null when nothing did, and empty when the worker's file could not be loaded: a browser says no more of that. */
+  readonly failed = signal<string | null>(null);
   readonly busy = signal(false);
   /** The parts' files that were read so far: each time there are more, what is shown is made again. */
   readonly modelsRead = signal(0);
@@ -122,7 +122,7 @@ export class AssemblyModel {
       this.busy.set(true);
       try {
         await this.work(this.wish);
-        this.failed.set('');
+        this.failed.set(null);
       } catch (error) {
         if (!this.stopped) this.failed.set(error instanceof Error ? error.message : String(error));
       }

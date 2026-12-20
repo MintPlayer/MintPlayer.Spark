@@ -10,6 +10,7 @@ import {
   caseOf,
   enclosureSolid,
   planOf,
+  plateRing,
   poseBoards,
   settingOfBoard,
   type Box2,
@@ -145,6 +146,9 @@ export class AssemblyDesk {
         const { design, read, implementation, copy } = own;
         const { matrix, group, level } = board;
         const lit = new Set(ask.lit[design.key] ?? []);
+        const plate = plateRing(board.body);
+        const unedged = board.body.outlines.length === 0;
+        const empty = unedged && board.body.parts.length === 0;
         return [
           {
             design: board.design,
@@ -158,11 +162,13 @@ export class AssemblyDesk {
             matrix: [...matrix],
             group,
             level,
-            height: Math.min(...bodyCorners({ ...board.body, parts: [] }).map((corner) => transformPoint(matrix, corner)[2])) - floor,
+            height: Math.min(...bodyCorners({ ...board.body, outlines: [plate], parts: [] }).map((corner) => transformPoint(matrix, corner)[2])) - floor,
             upsideDown: matrix[10] < -0.5,
             inStack: stacks.some((stack) => stack.design === board.design && stack.boards.length > 1 && stack.boards.some((one) => one.board === board.board)),
             connectors: board.body.connectors.map(({ designator, inside: hidden }) => ({ designator, inside: hidden })),
             lit: lit.size === 0 ? [] : litCopper(read.fab, lit, board.body.thickness),
+            plate: unedged && !empty ? boxOf([plate]) : null,
+            empty,
           },
         ];
       });

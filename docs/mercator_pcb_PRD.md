@@ -2603,7 +2603,8 @@ seen from the top.
   3D view looks like the board that will arrive.
 
 **P7's decisions, taken on the way:**
-- **A model's axes.** glTF is y-up by its spec, so a glTF model is turned to z-up as it is read. OBJ and STEP come as the ECAD tools
+- **A model's axes.** glTF is y-up by its spec, so a glTF model is turned to z-up as it is read, and a scene to y-up as it is written
+  (since 2026-12-20: before that an exported board lay on its side in every other program, and here when it was read back). OBJ and STEP come as the ECAD tools
   write them, z-up, and are taken as they are. A model that comes turned is set right with BODY3D's rotation.
 - **A modelled part keeps its body as a stand-in.** `board3d` gives a part with a model both the model and its generated body, named
   by the model. The page draws the body until the model is read, and keeps it when the model cannot be read (deleted, or not a

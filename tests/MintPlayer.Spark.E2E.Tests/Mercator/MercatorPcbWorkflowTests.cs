@@ -127,6 +127,19 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         triangles.Length.Should().Be(84 + (50 * BitConverter.ToInt32(triangles, 80)));
         triangles.Length.Should().BeGreaterThan(84);
 
+        // Opened anew, the board's copy is in the stored drawing and nobody has touched it: the window turns it over and back all the same.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await page.Locator("[data-viewer-case3d]").ClickAsync();
+        var turn = enclosure3d.Locator("[data-case-board-turn]");
+        await Pw.Expect(turn).ToHaveAttributeAsync("aria-pressed", "false", new() { Timeout = Timeout });
+        foreach (var pressed in new[] { "true", "false" })
+        {
+            await turn.ClickAsync();
+            await Pw.Expect(turn).ToHaveAttributeAsync("aria-pressed", pressed, new() { Timeout = Timeout });
+        }
+        await SavedAsync(page);
+
         await page.Locator("[data-viewer-design-view='board']").ClickAsync();
         await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == design, new() { Timeout = Timeout });
         await WaitForViewerAsync(page);

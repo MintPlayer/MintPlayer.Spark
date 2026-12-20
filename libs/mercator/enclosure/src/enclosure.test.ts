@@ -163,6 +163,17 @@ describe('openings', () => {
     const on = (stand: BoardStand): CaseSide => solid({ boards: [stands(1, main, here, { stand })] }).made!.openings[0].side;
     expect([BoardStand.OnBottomEdge, BoardStand.OnTopEdge, BoardStand.OnRightEdge, BoardStand.OnLeftEdge].map(on)).toEqual([CaseSide.Left, CaseSide.Left, CaseSide.Lid, CaseSide.Floor]);
   });
+
+  it('leave room in the case for a connector that does not come out, and for the leads of one that does', () => {
+    const header = [part('J2', rect(30, 20, 40, 30), 1.65, 10), { ...part('J2', rect(34, 24, 35, 25), -1.5, 4), lead: true }];
+    const socket = [usb, { ...part('J1', rect(2, 24, 3, 25), -1.5, 4), lead: true }];
+    for (const parts of [header, socket]) {
+      for (const stand of [BoardStand.Flat, BoardStand.OnBottomEdge, BoardStand.OnTopEdge]) {
+        const { problems } = solid({ boards: [stands(1, plate(80, 50, parts), here, { stand })] });
+        expect(kinds(problems).filter((kind) => kind.startsWith('touches'))).toEqual([]);
+      }
+    }
+  });
 });
 
 describe('what is wrong', () => {

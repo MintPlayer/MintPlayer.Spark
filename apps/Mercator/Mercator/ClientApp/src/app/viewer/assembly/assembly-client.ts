@@ -15,7 +15,7 @@ export type AssemblyStarter = (heard: (message: AssemblyResponse) => void, broke
 const inWorker: AssemblyStarter = (heard, broken) => {
   const worker = new Worker(new URL('./assembly.worker', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }: MessageEvent<AssemblyResponse>) => heard(data);
-  worker.onerror = ({ message }) => broken(message);
+  worker.onerror = ({ message }) => broken(message ?? '');
   return { post: (message) => worker.postMessage(message), stop: () => worker.terminate() };
 };
 

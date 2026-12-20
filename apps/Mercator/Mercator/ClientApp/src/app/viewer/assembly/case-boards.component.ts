@@ -49,7 +49,8 @@ export class CaseBoardsComponent {
   readonly boards = input.required<readonly (AssembledBoard & { readonly label: string })[]>();
   /** Another tab edits the drawing: what is set can be read. */
   readonly locked = input(false);
-  readonly change = output<EnclosureCase>();
+  /** Not `change`: the fields' own event of that name comes up to here too. */
+  readonly caseChange = output<EnclosureCase>();
   readonly turnOver = output<AssembledBoard>();
 
   protected readonly colors = Color;
@@ -91,11 +92,11 @@ export class CaseBoardsComponent {
   }
 
   protected setBoard(board: AssembledBoard, change: Parameters<typeof withBoard>[2]): void {
-    this.change.emit(withBoard(this.enclosure().settings, board, change));
+    this.caseChange.emit(withBoard(this.enclosure().settings, board, change));
   }
 
   protected setOpening(name: OpeningName, change: Parameters<typeof withOpening>[2]): void {
-    this.change.emit(withOpening(this.enclosure().settings, name, change));
+    this.caseChange.emit(withOpening(this.enclosure().settings, name, change));
   }
 
   protected rounded(value: number): string {

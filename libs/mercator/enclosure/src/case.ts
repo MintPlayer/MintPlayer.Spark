@@ -1,7 +1,7 @@
 import { BoardStand, CaseOutline, CaseSide, type EnclosureCase } from '@mintplayer/mercator-cad';
 import type { Prism } from '@mintplayer/mercator-view3d';
 import { fastenerFor, fastenerForHole, SCREW_PLAY, type Fastener } from './fasteners';
-import { openingsFor, REACH, type Opening, type Walls } from './openings';
+import { openingsFor, REACH, waysOut, type Opening, type Walls } from './openings';
 import type { PlanBoard, PlanPart } from './plan';
 import { boardKey, type BoardName, type StandingBoard } from './poses';
 import { boxOf, circle, distanceTo, edgesOf, fromEdge, holds, offset, pointsOf, roundedBox, type Box2, type Point2, type Ring } from './rings';
@@ -124,11 +124,24 @@ const everything = (boards: readonly PlanBoard[]): PlanPart[] => boards.flatMap(
 /** Whether something stands within a distance of a place. */
 const taken = (things: readonly PlanPart[], [x, y]: Point2, room: number): boolean => things.some(({ ring }) => distanceTo(ring, x, y) < room - CLOSE);
 
-/** The room in a box round the boards. A part that sticks out makes it larger, and a connector that comes out doesn't. */
+/** What of an outline stays within a box in these ways. */
+const heldIn = (ring: Ring, [x0, y0, x1, y1]: Box2, ways: readonly Point2[]): Ring => {
+  const on = (along: 0 | 1, sign: 1 | -1): boolean => ways.some((way) => way[along] * sign > 0.7);
+  const between = (value: number, least: number, most: number): number => Math.max(least, Math.min(most, value));
+  const [left, right] = [on(0, -1) ? x0 : -Infinity, on(0, 1) ? x1 : Infinity];
+  const [front, back] = [on(1, -1) ? y0 : -Infinity, on(1, 1) ? y1 : Infinity];
+  return ring.map((value, at) => (at % 2 === 0 ? between(value, left, right) : between(value, front, back)));
+};
+
+/**
+ * The room in a box round the boards. A part that sticks out makes it larger; a connector doesn't in the way it comes out. Its leads always do: of a board
+ * that stands on its edge they stick out at the back.
+ */
 function roomRound(settings: EnclosureCase, boards: readonly PlanBoard[]): Box2 | null {
-  const rings = boards.flatMap(({ plate, parts, connectors }) => {
-    const out = new Set(connectors.filter(({ inside }) => !inside).map(({ designator }) => designator));
-    return [plate.ring, ...parts.filter(({ designator }) => !out.has(designator)).map(({ ring }) => ring)];
+  const rings = boards.flatMap(({ board, plate, parts, connectors }) => {
+    const own = boxOf([plate.ring])!;
+    const ways = new Map(connectors.map((connector) => [connector.designator, waysOut(settings.openings, board, connector)] as const));
+    return [plate.ring, ...parts.map(({ designator, lead, ring }) => (lead ? ring : heldIn(ring, own, ways.get(designator) ?? [])))];
   });
   const box = boxOf(rings);
   if (box === null) return null;

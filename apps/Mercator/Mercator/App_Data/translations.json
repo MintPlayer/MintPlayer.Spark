@@ -833,6 +833,11 @@
       "fr": "Transparente",
       "nl": "Doorzichtig"
     },
+    "case3dEmpty": {
+      "en": "Not in the picture, because there is nothing on it yet:",
+      "fr": "Pas visible, car il n’y a encore rien dessus :",
+      "nl": "Niet te zien, omdat er nog niets op staat:"
+    },
     "case3dFailed": {
       "en": "The 3D view could not be made.",
       "fr": "La vue 3D n’a pas pu être créée.",
@@ -847,6 +852,11 @@
       "en": "This drawing shows no board: only an enclosure has a 3D view.",
       "fr": "Ce dessin ne montre aucune carte : seul un boîtier a une vue 3D.",
       "nl": "Deze tekening toont geen printplaat: alleen een behuizing heeft een 3D-weergave."
+    },
+    "case3dNotLoaded": {
+      "en": "A part of Mercator could not be loaded. Reload the page.",
+      "fr": "Une partie de Mercator n’a pas pu être chargée. Rechargez la page.",
+      "nl": "Een deel van Mercator kon niet geladen worden. Herlaad de pagina."
     },
     "case3dNothing": {
       "en": "There is nothing to show yet: no board with an outline or parts.",
@@ -874,14 +884,19 @@
       "nl": "Dicht"
     },
     "case3dTab": {
-      "en": "3D",
-      "fr": "3D",
-      "nl": "3D"
+      "en": "Enclosure 3D",
+      "fr": "Boîtier 3D",
+      "nl": "Behuizing 3D"
     },
     "case3dTabTitle": {
       "en": "The enclosure in 3D with its boards, its case and its files for a 3D printer",
       "fr": "Le boîtier en 3D avec ses cartes, sa coque et ses fichiers pour une imprimante 3D",
       "nl": "De behuizing in 3D met haar printplaten, haar kast en haar bestanden voor een 3D-printer"
+    },
+    "case3dUnedged": {
+      "en": "No outline yet, so a see-through plate round the parts stands in for the board:",
+      "fr": "Pas encore de contour : une plaque transparente autour des composants remplace la carte :",
+      "nl": "Nog geen omtrek, dus een doorzichtige plaat rond de onderdelen vervangt de print:"
     },
     "caseBoardApart": {
       "en": "Apart from its stack",

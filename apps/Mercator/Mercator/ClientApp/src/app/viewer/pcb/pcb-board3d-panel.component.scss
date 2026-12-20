@@ -14,3 +14,8 @@
 .switches bs-select {
   min-width: 8rem;
 }
+
+// With everything round the board there is more under the picture than the window is high: it scrolls, and the picture keeps its size.
+app-assembly3d {
+  --stage3d-picture-height: 16rem;
+}

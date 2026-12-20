@@ -125,7 +125,7 @@ describe('AssemblyModel', () => {
     expect([readings, model.busy()]).toEqual([['amp', 'box'], true]);
     at.answer(assemblyOf([unitOf([])]));
     await first;
-    expect([model.busy(), model.failed(), model.assembly()!.units.length]).toEqual([false, '', 1]);
+    expect([model.busy(), model.failed(), model.assembly()!.units.length]).toEqual([false, null, 1]);
 
     vi.useFakeTimers();
     channels.get('amp')!.next({ type: 'message', message: { type: 'state', version: 1, crs: null } });

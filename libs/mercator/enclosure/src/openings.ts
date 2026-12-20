@@ -113,12 +113,22 @@ function inPlate(ring: Ring, gap: number, room: number, set: CaseOpening | null,
   return { width, height, gap, ring: cut, z0, z1 };
 }
 
+const setFor = (openings: readonly CaseOpening[], { design, board }: BoardName, connector: string): CaseOpening | null =>
+  openings.find((one) => one.design === design && one.board === board && one.connector === connector) ?? null;
+
+/** The level ways in which a connector may come out of its case. */
+export function waysOut(openings: readonly CaseOpening[], board: BoardName, { designator, inside, faces }: PlanConnector): (readonly [number, number])[] {
+  const asked = setFor(openings, board, designator)?.side ?? CaseSide.Auto;
+  if (asked !== CaseSide.Auto) return [DIRECTIONS[asked]].filter((way) => way !== undefined);
+  return inside ? [] : faces.map(([x, y]): readonly [number, number] => [x, y]);
+}
+
 /** The openings for the connectors of the boards: those Mercator finds itself, as the user changed them, and those the user asked for. */
 export function openingsFor(settings: Pick<EnclosureCase, 'openings' | 'openingRoom' | 'floor' | 'lid'>, boards: readonly PlanBoard[], walls: Walls): Opening[] {
   const edges = edgesOf(walls.cavity);
   return boards.flatMap(({ board: { design, board }, connectors }) =>
     connectors.flatMap((connector): Opening[] => {
-      const set = settings.openings.find((one) => one.design === design && one.board === board && one.connector === connector.designator) ?? null;
+      const set = setFor(settings.openings, { design, board }, connector.designator);
       const asked = set?.side ?? CaseSide.Auto;
       if (asked === CaseSide.None || (asked === CaseSide.Auto && connector.inside)) return [];
       const { ring, z0, z1 } = connector;

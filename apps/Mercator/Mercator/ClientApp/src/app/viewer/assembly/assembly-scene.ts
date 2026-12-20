@@ -1,4 +1,4 @@
-import { cableBand, type CaseProblem } from '@mintplayer/mercator-enclosure';
+import { cableBand, type Box2, type CaseProblem } from '@mintplayer/mercator-enclosure';
 import { box, mat4Multiply, mat4Translate, SceneNode, type Model3D, type Rgba } from '@mintplayer/mercator-view3d';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import { boardScene } from '../pcb/board3d-scene';
@@ -26,6 +26,8 @@ const CASE_COLOR = [0.78, 0.8, 0.84] as const;
 const LID_COLOR = [0.62, 0.68, 0.78] as const;
 /** How much of a see-through case is seen. */
 const CLEAR = 0.3;
+/** The plate that stands in for a board's own while it has no outline. */
+const STAND_IN_COLOR: Rgba = [0.35, 0.65, 0.45, 0.35];
 const CABLE_COLOR: Rgba = [0.66, 0.67, 0.7, 1];
 const LIT_CABLE_COLOR: Rgba = [1, 0.82, 0.1, 1];
 const PROBLEM_COLOR: Rgba = [0.95, 0.1, 0.1, 1];
@@ -77,6 +79,7 @@ export class AssemblyScene {
       const facts = looks(board.look);
       if (before === undefined && facts?.board != null) {
         for (const layer of boardScene(facts.board, models(facts)).values()) node.add(layer);
+        if (board.plate !== null) node.add(standIn(board.plate, facts.board.thickness));
         made.set(board.look, node);
       }
       if (board.lit.length > 0) {
@@ -175,6 +178,9 @@ export class AssemblyScene {
     for (const { cable, node } of this.cables) node.visible = cable.ends.every(({ unit, board }) => shown.has(`${unit}|${board}`));
   }
 }
+
+const standIn = ([x0, y0, x1, y1]: Box2, thickness: number): SceneNode =>
+  Object.assign(new SceneNode(), { name: 'plate', mesh: box([x0, y0, 0], [x1, y1, thickness]), color: STAND_IN_COLOR });
 
 function markOf({ at }: CaseProblem): SceneNode[] {
   if (at === undefined) return [];

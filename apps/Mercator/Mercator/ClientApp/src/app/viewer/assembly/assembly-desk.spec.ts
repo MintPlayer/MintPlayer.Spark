@@ -41,7 +41,7 @@ describe('an enclosure with a board in it', () => {
     expect(rounded(made!.made!.outside)[0]).toBe(45);
     expect(made!.made!.openings.map(({ connector, side, found }) => [connector, side, found])).toEqual([['J1', CaseSide.Left, true]]);
     expect(boards).toHaveLength(1);
-    expect(boards[0]).toMatchObject({ design: DESIGN, designKey: 'design', height: 2, level: 0, upsideDown: false, inStack: false, connectors: [{ designator: 'J1', inside: false }] });
+    expect(boards[0]).toMatchObject({ design: DESIGN, designKey: 'design', height: 2, level: 0, upsideDown: false, inStack: false, plate: null, empty: false, connectors: [{ designator: 'J1', inside: false }] });
     // The copy in the drawing, which "Upside down" mirrors.
     const inserts = documentOf(host).modelSpace()!.entities.map((entity) => entity.handle.toString(16).toUpperCase());
     expect(reference().link!.sourceId).toBe(DESIGN);
@@ -153,6 +153,19 @@ describe('two boards of a design', () => {
     expect([main, display].map(({ name, level, inStack }) => [name, level, inStack])).toEqual([['', 0, true], ['Display', 1, true]]);
     // The board's thickness and the height of two pin headers that are plugged together: they have no edge yet, and stand all the same.
     expect(display.height - main.height).toBeCloseTo(1.6 + 11, 6);
+    // The picture has a plate for each, round its parts.
+    for (const { plate } of [main, display]) expect(plate![2] - plate![0]).toBeGreaterThan(1);
+    const scene = new AssemblyScene();
+    scene.build(assembly, (look) => assembly.looks.get(look), () => new Map());
+    expect(scene.root.children[0].children.map((board) => board.children.filter(({ name }) => name === 'plate').length)).toEqual([1, 1]);
+  });
+
+  it('without an outline and without parts have nothing to see, and no plate that stands in', async () => {
+    const open = new OpenDesign(CHAIN);
+    const desk = new AssemblyDesk();
+    desk.take({ key: 'chain', id: 'drawings/chain', name: 'Chain', version: '1', records: await open.records() });
+    const { units } = (await desk.assemble(ask({ enclosures: [], designs: ['chain'], others: ['chain'] })))!;
+    expect(units.flatMap(({ boards }) => boards.map(({ empty, plate }) => [empty, plate]))).toEqual(open.design.boards.map(() => [true, null]));
   });
 
   it('that a cable joins are two things, with the cable between their connectors, lit with its net', async () => {

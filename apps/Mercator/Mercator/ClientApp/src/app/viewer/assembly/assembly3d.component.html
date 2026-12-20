@@ -1,17 +1,24 @@
 <app-stage3d [scene]="scene.root" [beside]="scene.marks" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" data-assembly3d>
   @if (model().assembly() === undefined) {
-    <p stageNote class="note" data-assembly3d-reading>{{ (model().failed() === '' ? 'app.case3dReading' : 'app.case3dFailed') | t }}</p>
+    <p stageNote class="note" data-assembly3d-reading>{{ (model().failed() === null ? 'app.case3dReading' : 'app.case3dFailed') | t }}</p>
   } @else if (!ready()) {
     <p stageNote class="note" data-assembly3d-nothing>{{ nothing() | t }}</p>
   }
 
-  @if (model().failed() !== '') {
-    <p stageStatus class="status warn" data-assembly3d-failed>{{ 'app.case3dFailed' | t }} {{ model().failed() }}</p>
+  @if (model().failed() !== null) {
+    <p stageStatus class="status warn" data-assembly3d-failed>{{ 'app.case3dFailed' | t }} {{ model().failed() || ('app.case3dNotLoaded' | t) }}</p>
   } @else if (model().busy()) {
     <p stageStatus class="status" data-assembly3d-busy>{{ 'app.case3dReading' | t }}</p>
   }
   @if (missing().length > 0) {
     <p stageStatus class="status warn" data-assembly3d-missing>{{ 'app.pcbBoard3dMissing' | t }} {{ missing().join(', ') }}</p>
+  }
+
+  @if (unedged().length > 0) {
+    <p stageStatus class="status" data-assembly3d-unedged>{{ 'app.case3dUnedged' | t }} {{ unedged().join(', ') }}</p>
+  }
+  @if (ready() && empty().length > 0) {
+    <p stageStatus class="status" data-assembly3d-empty>{{ 'app.case3dEmpty' | t }} {{ empty().join(', ') }}</p>
   }
 
   @if (ready()) {

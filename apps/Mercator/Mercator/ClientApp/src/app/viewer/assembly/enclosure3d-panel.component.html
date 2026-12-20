@@ -16,8 +16,8 @@
           {{ 'app.caseOutside' | t }} {{ sizes.outside }} mm · {{ 'app.caseInside' | t }} {{ sizes.inside }} mm · {{ 'app.casePlastic' | t }} {{ sizes.plastic }} cm³
         </p>
       }
-      <app-case-boards [enclosure]="own" [boards]="boards()" [locked]="!viewer().holdsLease()" (change)="change($event)" (turnOver)="turnOver($event)" />
-      <app-case-settings [enclosure]="own" [drawingKey]="viewer().drawingKey()" [locked]="!viewer().holdsLease()" (change)="change($event)" />
+      <app-case-boards [enclosure]="own" [boards]="boards()" [locked]="!viewer().holdsLease()" (caseChange)="change($event)" (turnOver)="turnOver($event)" />
+      <app-case-settings [enclosure]="own" [drawingKey]="viewer().drawingKey()" [locked]="!viewer().holdsLease()" (caseChange)="change($event)" />
       @if (own.made !== null) {
         <section class="about" data-case-print>
           <h6 class="heading">{{ 'app.casePrint' | t }}</h6>

@@ -77,7 +77,8 @@ export class CaseSettingsComponent {
   readonly enclosure = input.required<AssembledCase>();
   readonly drawingKey = input.required<string>();
   readonly locked = input(false);
-  readonly change = output<EnclosureCase>();
+  /** Not `change`: the fields' own event of that name comes up to here too. */
+  readonly caseChange = output<EnclosureCase>();
 
   protected readonly colors = Color;
   protected readonly fields = FIELDS;
@@ -98,7 +99,7 @@ export class CaseSettingsComponent {
   });
 
   protected set(change: Partial<EnclosureCase>): void {
-    this.change.emit(Object.assign(caseOf(this.settings()), change));
+    this.caseChange.emit(Object.assign(caseOf(this.settings()), change));
   }
 
   protected setNumber({ member, least }: CaseField, event: Event): void {

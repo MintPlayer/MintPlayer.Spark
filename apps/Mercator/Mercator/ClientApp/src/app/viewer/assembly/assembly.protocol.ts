@@ -63,6 +63,10 @@ export interface AssembledBoard {
   /** Its connectors, for the openings. */
   readonly connectors: readonly { readonly designator: string; readonly inside: boolean }[];
   readonly lit: readonly Item3D[];
+  /** While it has parts and no outline: the box round them, which stands in for its plate. */
+  readonly plate: Box2 | null;
+  /** It has neither an outline nor parts: there is nothing of it to see. */
+  readonly empty: boolean;
 }
 
 export interface AssembledCase {

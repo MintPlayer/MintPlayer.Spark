@@ -55,7 +55,9 @@ export class Assembly3dComponent {
   protected readonly scene = new AssemblyScene();
   private readonly stage = viewChild.required(Stage3dComponent);
 
-  protected readonly boards = computed(() => (this.model().assembly()?.units ?? []).flatMap(({ boards }) => boards));
+  private readonly all = computed(() => (this.model().assembly()?.units ?? []).flatMap(({ boards }) => boards));
+  /** The boards there is something of to see. */
+  protected readonly boards = computed(() => this.all().filter(({ empty }) => !empty));
   protected readonly cases = computed(() => (this.model().assembly()?.units ?? []).some(({ enclosure }) => enclosure !== null));
   protected readonly ready = computed(() => this.boards().length > 0 || (this.model().assembly()?.units ?? []).some(({ enclosure }) => enclosure?.case != null));
   /** The parts whose file couldn't be read. */
@@ -64,6 +66,11 @@ export class Assembly3dComponent {
     this.model().assembly();
     return this.model().missing();
   });
+
+  /** The boards without an outline, whose plate is a stand-in. */
+  protected readonly unedged = computed(() => this.labelsOf(this.boards().filter(({ plate }) => plate !== null)));
+  /** The boards that are not in the picture, because they are still empty. */
+  protected readonly empty = computed(() => this.labelsOf(this.all().filter(({ empty }) => empty)));
 
   private readonly build = effect(() => {
     const model = this.model();
@@ -95,9 +102,19 @@ export class Assembly3dComponent {
     untracked(() => this.stage().redraw());
   });
 
+  /** A case that comes back is larger than its boards, which were in view alone. */
+  private readonly fit = effect(() => {
+    this.caseLook();
+    untracked(() => this.stage().reframe());
+  });
+
+  private labelsOf(boards: readonly AssembledBoard[]): string[] {
+    return [...new Set(boards.map((board) => this.boardLabel(board)))];
+  }
+
   protected boardLabel(board: AssembledBoard): string {
     const own = boardName((key) => this.language.t(key), { id: board.board, name: board.name }, board.among);
-    const several = new Set(this.boards().map(({ designKey }) => designKey)).size > 1;
+    const several = new Set(this.all().map(({ designKey }) => designKey)).size > 1;
     return several ? `${board.designName}: ${own}` : own;
   }
 
