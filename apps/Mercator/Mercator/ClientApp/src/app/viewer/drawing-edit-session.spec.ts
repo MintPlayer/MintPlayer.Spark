@@ -64,6 +64,17 @@ describe('DrawingEditSession.whenSaved', () => {
     vi.unstubAllGlobals();
   });
 
+  it('lets go of the drawing when its page closes, and takes it again when the browser shows the page once more', async () => {
+    const fetched = vi.fn(() => Promise.resolve(new Response()));
+    vi.stubGlobal('fetch', fetched);
+    const taken = post.mock.calls.length;
+    dispatchEvent(new PageTransitionEvent('pagehide'));
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('/api/mercator/drawings/key/lease/release', expect.objectContaining({ method: 'POST', keepalive: true, body: JSON.stringify({ origin: session.origin }) }));
+    expect(post.mock.calls.length).toBe(taken);
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    await vi.waitFor(() => expect(post.mock.calls.length).toBe(taken + 1));
+  });
+
   it('answers at once for a drawing nobody touched', async () => {
     expect(await session.whenSaved()).toBe(true);
     expect(asked).toBe(0);

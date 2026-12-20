@@ -45,14 +45,19 @@ export function takeRemote(view: Opened, save: RemoteSave): { readonly operation
  * Another tab's save as operations on this tab's drawing (multi-board PRD F27). A save that gives out handles sends the whole head, and
  * the header in it holds what has no record: a PCB design's nets and parts, the drawing's scale, its coordinate system. This tab has to
  * take that over too. It sent its own old head with its next save before, and the other tab's nets were gone.
+ *
+ * What the save takes away goes first, and the rest together: it is one state, and a record in it may name one that comes after it.
  */
 export function remoteOperations(head: Pick<CadRecords, 'document'>, save: RemoteSave): RemoteOperations {
-  const operations: RecordOperation[] = [];
+  const removes: RecordOperation[] = [];
+  const puts: RecordOperation[] = [];
   let last: RecordObject | null = null;
   for (const op of save.ops) {
     if (op.op === 'head') last = (op.value as { document?: RecordObject }).document ?? null;
-    else operations.push(op.op === 'upsert' ? { op: 'put', handle: op.handle, record: op.value as RecordObject } : { op: 'remove', handle: op.handle });
+    else if (op.op === 'upsert') puts.push({ op: 'put', handle: op.handle, record: op.value as RecordObject });
+    else removes.push({ op: 'remove', handle: op.handle });
   }
+  const operations = [...removes, ...puts];
   if (last === null) return { operations, header: null, seed: null };
   const header = last['header'] as RecordObject | undefined;
   const seed = header?.['handleSeed'];

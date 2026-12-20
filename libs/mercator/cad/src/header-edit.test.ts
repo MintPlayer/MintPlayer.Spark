@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CadDocument, EditHistory, PartialDocument, XYZ, applyOperations, headerChange, headerCommand, headerWith, toRecords, type Command, type RecordObject } from './index';
+import { CadDocument, EditHistory, PartialDocument, XYZ, applyOperations, headerChange, headerCommand, headerWith, toRecords, type Command, type Operation, type RecordObject } from './index';
 
 // styles PRD D37: the active coordinate system and the drawing's scale live in the header, which a command edits through
 // a header operation, as it edits a record through a put.
@@ -28,13 +28,22 @@ describe('the history under another tab\'s changes', () => {
     expect(history.depth).toBe(1);
   });
 
-  it('forgets them all when it changed one of theirs, also an undone one', () => {
+  it('forgets the one it changed and those that come after it in an undo or a redo, and keeps those that come before it', () => {
+    const changed: Operation[] = [{ op: 'put', handle: 'B', record: { $t: 'Line' } }];
     const history = new EditHistory();
-    history.record(put('A'));
-    history.record(put('B'));
-    history.undo();
-    expect(history.forgetOver([{ op: 'put', handle: 'B', record: { $t: 'Line' } }])).toBe(true);
-    expect([history.canUndo, history.canRedo]).toEqual([false, false]);
+    for (const handle of ['A', 'B', 'C']) history.record(put(handle));
+    expect(history.forgetOver(changed)).toBe(true);
+    expect([history.last?.name, history.depth]).toEqual(['PUT C', 1]);
+    expect(history.forgetOver(changed)).toBe(false);
+
+    const back = new EditHistory();
+    for (const handle of ['A', 'B', 'C', 'D']) back.record(put(handle));
+    for (let i = 0; i < 3; i++) back.undo();
+    // B is the first that a redo does, and D the last.
+    expect(back.forgetOver([{ op: 'put', handle: 'C', record: { $t: 'Line' } }])).toBe(true);
+    expect([back.last?.name, back.next?.name]).toEqual(['PUT A', 'PUT B']);
+    back.redo();
+    expect(back.canRedo).toBe(false);
   });
 
   it('forgets them when both changed the same member of the header', () => {

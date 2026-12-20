@@ -89,6 +89,40 @@ describe('two tabs at work on one design', () => {
     expect(two.design.host.view.history.canUndo).toBe(false);
   });
 
+  it('bring the footprints back to where they stood when the other takes back that it erased the symbols', async () => {
+    const standing = async (): Promise<string[]> => (await two.design.read('Power')).footprints.map(({ part, x, y }) => `${part.designator} ${x} ${y}`).sort();
+    await two.run((design) => design.moveBoard('Power', 3, 4));
+    await same();
+    const before = await standing();
+    expect(before).toHaveLength(3);
+    for (let i = 0; i < 2; i++) {
+      await one.run((design) => design.eraseGates('R3', 'R4'));
+      await same();
+      expect(await standing()).toEqual([]);
+      await one.undo();
+      await same();
+      expect(await standing()).toEqual(before);
+    }
+    // One that the board's own user takes off stays off.
+    await two.run((design) => design.eraseFootprints('R3'));
+    await one.run((design) => design.relabel('SIG', 'DATA'));
+    await same();
+    expect(await standing()).toEqual(before.filter((one) => !one.startsWith('R3')));
+  });
+
+  it('follow a connector to the same place again, after it was put back', async () => {
+    const height = async (tab: DesignTab): Promise<number> => (await tab.design.read('Power')).footprints.find(({ part }) => part.designator.startsWith('J'))!.y;
+    const before = await height(two);
+    for (let i = 0; i < 3; i++) {
+      await one.run((design) => design.moveBoard('', 0, 1));
+      await same();
+      expect([await height(one), await height(two)]).toEqual([before + 1, before + 1]);
+      await two.run((design) => design.moveBoard('Power', 0, -1));
+      await same();
+      expect([await height(one), await height(two)]).toEqual([before, before]);
+    }
+  });
+
   it('do what they were asked one after the other when each needs what the other has', async () => {
     const connection = { do: 'new', kind: PcbConnectionKind.Stacked, nets: 2 } as const;
     const boards = one.design.design.boards.map(({ id }) => id) as [number, number];

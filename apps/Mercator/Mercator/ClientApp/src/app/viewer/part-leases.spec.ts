@@ -125,6 +125,18 @@ describe('the parts of a drawing two tabs work on', () => {
     expect([second.held, second.leases.status(), second.leases.leads()]).toEqual([PARTS, 'editing', true]);
   });
 
+  it('are not taken by a tab that is closing too, unless the browser shows its page again', async () => {
+    await open();
+    first.leases.stop();
+    second.leases.leave();
+    server.call('first', 'lease/release', { parts: PARTS });
+    await passes(200);
+    expect([second.held, server.leases.size]).toEqual([[], 0]);
+    second.leases.comeBack();
+    await passes(50);
+    expect(second.held).toEqual(PARTS);
+  });
+
   it('come free when the tab that had them is gone without a word', async () => {
     await open();
     first.leases.stop();
@@ -175,6 +187,17 @@ describe('the parts of a drawing two tabs work on', () => {
     // The tab that gave it away does not take it back at its next renewal.
     await passes(60_000);
     expect([first.held, second.held]).toEqual([[MAIN, POWER], [SCHEMATIC]]);
+  });
+
+  it('go by themselves once the user leaves what another tab asked for', async () => {
+    await open();
+    first.leases.show(POWER, []);
+    void second.leases.ask();
+    await passes(100);
+    expect(first.leases.asked()).toEqual({ origin: 'second', part: POWER });
+    first.leases.show(SCHEMATIC, []);
+    await passes(100);
+    expect([first.leases.asked(), first.held, second.held]).toEqual([null, [SCHEMATIC, MAIN], [POWER]]);
   });
 
   it('go by themselves from a tab that is behind another one: nobody sees what it asks', async () => {

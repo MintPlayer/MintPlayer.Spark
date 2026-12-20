@@ -110,6 +110,7 @@ export class PartLeases {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private listeners: (() => void)[] = [];
   private stopped = false;
+  private away = false;
 
   constructor(private readonly host: PartLeasesHost) {}
 
@@ -129,16 +130,32 @@ export class PartLeases {
     void this.take();
   }
 
+  /** The page is closing: it takes nothing any more, as nobody would let that go again. */
+  leave(): void {
+    this.away = true;
+  }
+
+  /** The browser kept the page, and shows it again. */
+  comeBack(): void {
+    this.away = false;
+    void this.take();
+  }
+
   stop(): void {
     this.stopped = true;
     clearTimeout(this.timer);
     this.notify();
   }
 
-  /** The part in view: whether the user may edit is about this one. With sketches side by side there are more on screen. */
+  /**
+   * The part in view: whether the user may edit is about this one. With sketches side by side there are more on screen. A user who leaves the part
+   * that another tab asked for has answered.
+   */
   show(part: string, visible: readonly string[]): void {
     this.inView.set(part);
     this.visible = new Set([part, ...visible]);
+    const asked = this.asked();
+    if (asked !== null && !this.visible.has(asked.part)) this.handOver();
   }
 
   /** The drawing's parts are these from now on: a board came or went. */
@@ -345,7 +362,7 @@ export class PartLeases {
 
   private call(path: 'lease' | 'lease/request' | 'lease/release', call: LeaseCall): Promise<unknown> {
     const made = this.calls.then(async () => {
-      if (this.stopped) return;
+      if (this.stopped || this.away) return;
       try {
         const answer = await this.host.call(path, call);
         if (answer !== null) this.answered(answer);

@@ -132,9 +132,9 @@ export class EditHistory {
   }
 
   /**
-   * Forgets every command when one of them changed what these operations changed (multi-board PRD F27). They come from another tab, and a
-   * command's inverses hold its records as they were before both: an undo would put them back and take the other tab's work away. A
-   * command under or above it counts on the same records, so all of them go, and not that one alone. True when it forgot any.
+   * Forgets the commands that changed what these operations changed (multi-board PRD F27). They come from another tab, and a command's
+   * inverses hold its records as they were before both: an undo would put them back and take the other tab's work away. The commands that can
+   * only be undone, or done again, after such a one go with it; the ones before it stay. True when it forgot any.
    *
    * A list of layers or blocks is no such record: an undo takes the command's own entries out of it (`rebasedLists`).
    */
@@ -150,9 +150,15 @@ export class EditHistory {
       operation.op === 'header'
         ? Object.keys(operation.set).some((member) => members.has(member)) || operation.unset.some((member) => members.has(member))
         : handles.has(operation.handle);
-    if (![...this.done, ...this.undone].some((command) => command.operations.some(touches))) return false;
-    this.clear();
-    return true;
+    // Both lists end with the command whose turn is next.
+    let forgot = false;
+    for (const commands of [this.done, this.undone]) {
+      let gone = commands.length;
+      while (gone > 0 && !commands[gone - 1].operations.some(touches)) gone--;
+      commands.splice(0, gone);
+      forgot ||= gone > 0;
+    }
+    return forgot;
   }
 
   /** Forgets every command. */

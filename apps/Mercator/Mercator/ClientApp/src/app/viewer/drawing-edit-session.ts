@@ -110,7 +110,13 @@ export class DrawingEditSession {
   private connected = false;
   /** Who waits for the last edit to be saved: each looks again at every change. A hidden tab's timers run once a second, or a minute. */
   private readonly waiting = new Set<() => void>();
-  private readonly pageHide = (): void => this.releaseOnExit();
+  private readonly pageHide = (): void => {
+    this.leases.leave();
+    this.releaseOnExit();
+  };
+  private readonly pageShow = ({ persisted }: PageTransitionEvent): void => {
+    if (persisted) this.leases.comeBack();
+  };
 
   private get url(): string {
     return `/api/mercator/drawings/${encodeURIComponent(this.key)}`;
@@ -123,6 +129,7 @@ export class DrawingEditSession {
     this.version = opened.version;
     this.handles = opened.handles;
     addEventListener('pagehide', this.pageHide);
+    addEventListener('pageshow', this.pageShow);
     this.connect();
     this.leases.start(opened.parts, opened.inView);
   }
@@ -142,6 +149,7 @@ export class DrawingEditSession {
     if (this.stopped) return;
     this.stopped = true;
     removeEventListener('pagehide', this.pageHide);
+    removeEventListener('pageshow', this.pageShow);
     this.leases.stop();
     clearTimeout(this.saveTimer);
     clearTimeout(this.socketTimer);
@@ -312,9 +320,8 @@ export class DrawingEditSession {
     this.known = this.asks.shift() ?? this.known;
   }
 
-  /** The tab is closing: a `keepalive` request outlives it. HttpClient can't send one, so the token is read here. */
+  /** The tab is closing: a `keepalive` request outlives it. HttpClient can't send one, so the token is read here. It may be about to get a part. */
   private releaseOnExit(): void {
-    if (!this.leases.any) return;
     const token = xsrfToken();
     void fetch(`${this.url}/lease/release`, {
       method: 'POST',

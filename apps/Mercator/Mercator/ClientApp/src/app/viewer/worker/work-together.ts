@@ -5,7 +5,7 @@ import type { Opened } from '../view.worker';
 import type { ViewRequest, ViewResponse } from '../view.protocol';
 import { SCHEMATIC } from '../drawing-parts';
 import { PartNeeded } from './edit-parts';
-import { boardsFollowOthers } from './pcb-follow';
+import { BoardFollower } from './pcb-follow';
 
 // Several tabs at work on one drawing (docs/mercator_multi_board_PRD.md D40, §8.2). Each holds parts of it (./edit-parts.ts); the page asks the
 // server for them, and this is the worker's side: the other tabs' saves in their order, a command that needs another tab's part, and this tab's
@@ -47,8 +47,7 @@ export class WorkTogether {
   private followDue = false;
   /** The boards could not follow: the part they need was busy. They try again after a while, or with the next news of another tab. */
   private followTimer: ReturnType<typeof setTimeout> | undefined;
-  /** What the last follow did: the same again would never end. */
-  private lastFollow = '';
+  private readonly boards: BoardFollower;
   /** A command waits for another tab's part. The edits after it wait too, but not the bookkeeping: the other tab may need it to go on. */
   private waiting = false;
   private asked: ((answer: BorrowedMessage) => void) | null = null;
@@ -56,7 +55,9 @@ export class WorkTogether {
   /** The bookkeeping that has not had its turn yet, in its order. */
   private readonly jobs: Job[] = [];
 
-  constructor(private readonly host: TogetherHost) {}
+  constructor(private readonly host: TogetherHost) {
+    this.boards = new BoardFollower(host.styles);
+  }
 
   private get view(): Opened {
     return this.host.styles.view;
@@ -90,7 +91,12 @@ export class WorkTogether {
    * Runs a command, an undo or a redo. One that would change a part another tab holds is taken back as a whole; the page asks for the part, and the
    * command runs again on the drawing as it is by then. A part that was lent goes back afterwards.
    */
-  async command(run: () => Promise<void>): Promise<void> {
+  command(run: () => Promise<void>): Promise<void> {
+    this.boards.userDid();
+    return this.withParts(run);
+  }
+
+  private async withParts(run: () => Promise<void>): Promise<void> {
     let asked = false;
     try {
       for (let asks = 0; ; asks++) {
@@ -230,10 +236,7 @@ export class WorkTogether {
       this.followDue = false;
       clearTimeout(this.followTimer);
       try {
-        await this.command(async () => {
-          const done = await boardsFollowOthers(this.host.styles, this.lastFollow);
-          if (done !== null) this.lastFollow = done;
-        });
+        await this.withParts(() => this.boards.follow());
       } catch (error) {
         if (!(error instanceof PartNeeded)) throw error;
         this.followDue = true;
