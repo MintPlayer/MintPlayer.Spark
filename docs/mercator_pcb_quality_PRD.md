@@ -336,10 +336,10 @@ What Fusion's TopRouter does on the same boards (§2.5) is the goal beyond these
   - *As built:* AUTOROUTE asks nothing first. It starts at once with the settings of last time and draws its best board while it works; the bar over the drawing says how
     many connections, vias and millimetres that has. Stop (or Enter) at any moment gives that board, so there is no field for the time.
   - **Settings**, in the bar, opens a small form: few vias and short tracks, as few vias as possible, or as short as possible; and a checkbox for each copper
-    layer. Applying it routes again; dismissing it leaves the board that was found. What it goes for is remembered in the browser, the layers with the drawing while the
+    layer. Opening it stops the run; applying it routes again, and dismissing it leaves the best board there was. What it goes for is remembered in the browser, the layers with the drawing while the
     page is open.
-  - When it ends, the command line says for the first five open connections which nets are in their way, or that there is no way at all. Where they are, the
-    unrouted lines show, which stay for exactly those.
+  - When it ends, the bar and the command line name the nets that stay open: those for which there is no way at all, and those that others are in the way of, with
+    these others. Where they are, the unrouted lines show, which stay for exactly those.
 - **Q-D32. It knows the holes** (Q-D6) **and the soldering side** (Q-D19).
 - **Q-D33 (owner, 2026-12-19). The work goes on as long as the router still gets better, for up to about 18 hours.** The targets above are the least, not
   the end. Each change is measured on the whole bench and kept only when a number gets better and none gets worse; §11 gets a line with the numbers per
@@ -375,6 +375,9 @@ a share of allowance between 0.002 and 0.02.
 - **Around it:** P `src/autoroute-run.ts` runs it in slices of 30 ms with news at most every 0.4 s, and several runs together, each with another seed, of which the
   best board counts. The page starts up to four of them in workers (two cores are left for the rest of the computer) and routes by itself when no worker comes to
   a result (Q-D30). The command asks for a `CommandIo.autoroute`, so it knows nothing of workers.
+- **A line of the ratsnest may begin or end on a loose track, a via or filled copper**, not only on a pad: a stand-in pad on that copper is what the router gets
+  (`RatsnestConnection.spots`). Found in the browser: an older design whose tracks come to header pads that are soldered on the other side now. Ten of its 16 lines
+  had the same pad nearest to both ends, and were counted as open without being tried.
 - **It knows** (Q-D32) holes without plating as copper of no net on the layers where the pad has none, pads with copper on the soldering side alone, the distance between holes
   (`minHoleToHole`), each net's own clearance, existing vias with their drills, and layers that the user leaves out (a keep-out for tracks over the whole board).
 - **The bench** goes into the repository as P `src/autoroute-bench.ts`, from the probe in `tmp/pcb-quality/probe.ts`: the 14 boards of §2.5, and with them a
@@ -509,6 +512,11 @@ a share of allowance between 0.002 and 0.02.
   Beside Fusion's TopRouter (§2.5) it needs 267 vias against 383 at 160 parts, 55 against 50 on S9-4, 62 against 49 on the dense board with 13 % less track, and 11 against 5 on the
   small one, also with less track. Three seeds on each of six boards: nothing open in 18 runs, and 2 % between the best and the worst. **The plateau of Q-D33:** the last changes
   (rounds, the size of the allowance, the moment to stop negotiating) moved the cost by less than that 2 %.
+- **SP8 (2026-12-20, in the running app).** The board goes to a worker as it is, by structured clone: the generated classes hold fields alone. News comes back at most every 0.4 s,
+  a board only when it is a better one. A design of 80 parts (164 connections) with four workers: whole after 1.8 s, 49 to 64 vias later on, and the page's longest frame in 21 s was
+  150 ms. Stop gives its board within a second. A hidden tab could not be tried there (the browser under test calls a page behind another tab visible); a worker's timers
+  are not slowed down in one.
+  In the check, the routed design has no finding about copper; on the older design all 16 findings "is not routed here" went and none came.
 - **SP9 (2026-12-19, in the fabs' own pages; nothing ordered).** Two boards with 31 parts of 23 packages, on both sides and at different turns, their files made by the
   app in the browser.
   - **JLCPCB, the first board:** 14 of 15 LCSC numbers were found, the 15th was out of stock. With the table of Q-D34 as it was then, pin 1 was on pin 1 for SOT-23,
@@ -675,6 +683,7 @@ The makers and the sizes (all new, so there is nothing to fail today):
 | P `autoroute.test.ts` | Vias keep off the holes of any net; the larger clearance of two nets counts | F |
 | P `autoroute.test.ts` | Each board that it tells of is better than the last; the same seed gives the same board | |
 | P `autoroute-run.test.ts` | Stop, drop, news; several runs: other seeds, the best one counts, one that fails is left out | |
+| App `pcb-pour-via.spec.ts` | A line that begins or ends on a loose track or via becomes a connection | F |
 | S `pcb-autoroute.test.ts` | The best board while it works; Stop keeps it, Escape leaves the board as it was, one undo step; the settings and the layers left out; what is said of open connections | |
 | App `pcb-autoroute.spec.ts` | The form, the settings of last time, and the page that routes when no worker does | |
 | E2E `MercatorPcbWorkflowTests` | AUTOROUTE on a small board, then the check without errors | |

@@ -8,7 +8,7 @@ import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
 import type { PcbMakerLimits } from './pcb-rules';
 import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
 
-export { connectPad, connectTrack, connectVia, nearestOnTrack, onPad, routerOf } from './pcb-route-world';
+export { connectPad, connectTrack, connectVia, copperSpan, nearestOnTrack, onPad, routerOf, trackOfRun } from './pcb-route-world';
 export { rulesOf as routeRulesOf };
 
 // ROUTE and DRAG (docs/mercator_pcb_PRD.md §5.6 B5, D14). The router (pcb/router.pg) runs on the page, inside the command: a head
@@ -129,11 +129,21 @@ export interface AutorouteSettings {
   readonly layers: number;
 }
 
-/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. */
+/** A place on a track or a via of the net, where a connection begins or ends as it does on a pad. */
+export interface RatsnestSpot {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly layers: number;
+}
+
+/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. An end that is no pad is one of `spots`. */
 export interface RatsnestConnection {
   readonly net: number;
   readonly fromPad: number;
   readonly toPad: number;
+  readonly spots?: readonly RatsnestSpot[];
   readonly via?: { readonly x: number; readonly y: number; readonly diameter: number; readonly drill: number };
 }
 

@@ -212,16 +212,16 @@ describe('autorouter', () => {
 
   // docs/mercator_pcb_quality_PRD.md Q-D26 to Q-D33.
   it('branches off a track of its own net where that is shorter than from pad to pad', () => {
-    const i = input();
+    const i = input(30, 30);
     const a = circlePad(i, 1, 5, 5);
     const b = circlePad(i, 1, 25, 5);
-    const c = circlePad(i, 1, 20, 15);
+    const c = circlePad(i, 1, 15, 20);
     pair(i, 1, a, b);
     pair(i, 1, a, c);
     const { result } = runAll(i);
     expect(result.routed).toBe(2);
-    // From pad to pad it would be 39 mm.
-    expect(lengthOf(result)).toBeLessThan(30.5);
+    // From pad to pad it is 38.3 mm at the least.
+    expect(lengthOf(result)).toBeLessThan(35.5);
     expectClean(i, result);
     expect(openLinks(drcOf(i, result))).toBe(0);
   });
@@ -278,27 +278,23 @@ describe('autorouter', () => {
   });
 
   it('keeps a via as far from another hole as the rules ask, whatever the nets', () => {
-    const i = input(30, 12);
-    i.edgeClearance = 0;
-    i.holeToHole = 2;
-    const a = circlePad(i, 1, 0.6, 6, 1.2);
-    const b = circlePad(i, 1, 29.4, 6, 1.2);
-    const c = circlePad(i, 2, 15, 0.6, 1.2);
-    const d = circlePad(i, 2, 15, 11.4, 1.2);
-    // Holes of a third net, where the vias would like to be.
-    for (const x of [12, 18]) {
-      circlePad(i, 3, x, 6, 1.2, 3);
+    for (const apart of [0, 1.5]) {
+      const i = input();
+      i.holeToHole = apart;
+      // A pad with a hole, soldered on the bottom, and one on the top beside it: the via between them would like to be at the hole.
+      const a = circlePad(i, 1, 10, 10, 1.2, 2);
       i.pads.at(-1)!.drill = 0.8;
+      const b = circlePad(i, 1, 12, 10, 1.2);
+      pair(i, 1, a, b);
+      const { result } = runAll(i);
+      expect(result.routed).toBe(1);
+      expect(result.vias).toHaveLength(1);
+      const [{ x, y, drill }] = result.vias;
+      const between = Math.hypot(x - 10, y - 10) - drill / 2 - 0.4;
+      if (apart === 0) expect(between).toBeLessThan(1.5);
+      else expect(between).toBeGreaterThanOrEqual(apart - 1e-6);
+      expectClean(i, result);
     }
-    pair(i, 1, a, b);
-    pair(i, 2, c, d);
-    const { result } = runAll(i);
-    expect(result.routed).toBe(2);
-    expect(result.vias.length).toBeGreaterThan(0);
-    for (const { x, y, drill } of result.vias) {
-      for (const at of [12, 18]) expect(Math.hypot(x - at, y - 6) - drill / 2 - 0.4).toBeGreaterThanOrEqual(2 - 1e-6);
-    }
-    expectClean(i, result);
   });
 
   it('keeps the larger clearance of two nets', () => {

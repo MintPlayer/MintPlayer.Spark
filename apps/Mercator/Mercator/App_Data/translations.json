@@ -10131,14 +10131,14 @@
       "nl": "{0} van {1} verbindingen gerouteerd."
     },
     "messagePcbAutorouteInWay": {
-      "en": "{0} stays open: in its way are {1}.",
-      "fr": "{0} reste ouverte : sur son chemin se trouvent {1}.",
-      "nl": "{0} blijft open: in de weg zitten {1}."
+      "en": "Still open: {0}. In the way: {1}.",
+      "fr": "Encore ouvertes : {0}. Sur leur chemin : {1}.",
+      "nl": "Nog open: {0}. In de weg: {1}."
     },
     "messagePcbAutorouteNoWay": {
-      "en": "{0} stays open: there is no way for it, whatever is moved aside.",
-      "fr": "{0} reste ouverte : il n’y a pas de chemin, quoi que l’on écarte.",
-      "nl": "{0} blijft open: er is geen weg voor, wat er ook opzij gaat."
+      "en": "No way found, whatever is moved aside, for: {0}.",
+      "fr": "Aucun chemin trouvé, quoi que l’on écarte, pour : {0}.",
+      "nl": "Geen weg gevonden, wat er ook opzij gaat, voor: {0}."
     },
     "messagePcbAutorouteNothing": {
       "en": "There is nothing left to route.",

@@ -38,8 +38,8 @@ const SETTINGS: CommandOption = { key: 'settings', alias: 'T' };
 /** What a via is worth in track, in pitches of the router's grid, for each aim. */
 const VIA_WORTH: Readonly<Record<AutorouteSettings['aim'], number>> = { balanced: 25, vias: 100, length: 8 };
 
-/** How many of the connections that stay open are told of one by one. */
-const TOLD = 5;
+/** How many of the nets that stay open are named. */
+const NAMED = 8;
 
 const everyLayer = (copperCount: number): number => (1 << copperCount) - 1;
 
@@ -80,8 +80,9 @@ export function autoInput(board: RouteBoard, connections: readonly RatsnestConne
   }
   for (const net of board.nets) input.rules.push(Object.assign(new AutoNetRule(), { net: net.id, width: net.width, clearance: net.clearance, viaDiameter: net.viaDiameter, viaDrill: net.viaDrill }));
   // A via into a pour (followups PRD D5) stands in as a round pad on every layer, so the router routes the pad to it and keeps the
-  // other nets off it.
-  for (const { net, toPad, via } of connections) {
+  // other nets off it. So does a loose end of copper that is there: the router takes all that hangs together with a pad as that pad.
+  for (const { net, toPad, via, spots = [] } of connections) {
+    for (const { id, x, y, size, layers } of spots) input.pads.push(Object.assign(new AutoPad(), { id, net, layers, shape: 0, x, y, size, points: [], drill: 0 }));
     if (via !== undefined) input.pads.push(Object.assign(new AutoPad(), { id: toPad, net, layers: everyLayer(board.copperCount), shape: 0, x: via.x, y: via.y, size: via.diameter, points: [], drill: via.drill }));
   }
   for (const { net, fromPad, toPad } of connections) input.connections.push(Object.assign(new AutoConnection(), { net, fromPad, toPad }));
@@ -158,10 +159,14 @@ function made({ board, connections, left }: Task, result: AutoResult) {
   };
 }
 
-type Ended = AutoResult | 'cancelled' | 'settings';
+/** What a run came to: its best board, and whether the user asked for the settings instead of waiting for it. */
+interface Ended {
+  readonly board: AutoResult;
+  readonly settings: boolean;
+}
 
-/** Routes until the router finds nothing better or the user answers: its best board, or what was answered instead of Stop. */
-async function route(io: CommandIo, task: Task, settings: AutorouteSettings): Promise<Ended> {
+/** Routes until the router finds nothing better or the user stops it; null when they ended the command. */
+async function route(io: CommandIo, task: Task, settings: AutorouteSettings): Promise<Ended | null> {
   // The prompt stays while the router works.
   const work = atWork(io, 'pcbAutorouteRunning', [STOP, SETTINGS]);
   const tell = ({ progress, board }: AutorouteNews): void => {
@@ -172,23 +177,28 @@ async function route(io: CommandIo, task: Task, settings: AutorouteSettings): Pr
     } else if (progress.phase < 3) io.update?.({ prompt: 'pcbAutorouteNegotiating', fills: [String(progress.pass), String(progress.conflicts)] });
   };
   const run = (io.autoroute ?? runAutorouter)(autoInput(task.board, task.connections, settings), tell);
-  const answered = work.answer.then((answer): Ended | Promise<Ended> => {
-    if (answer === 'stop') {
-      run.stop();
-      return run.result;
+  const ended = run.result.then((board): Ended => ({ board, settings: work.ended === 'settings' }));
+  const answered = work.answer.then((answer) => {
+    if (answer === 'cancelled') {
+      run.drop();
+      return null;
     }
-    run.drop();
-    return answer === 'settings' ? answer : 'cancelled';
+    run.stop();
+    return ended;
   });
-  return Promise.race([run.result, answered]);
+  return Promise.race([ended, answered]);
 }
 
-/** Says which connections stay open, and what is in their way: the first few of them. */
-function sayOpen(io: CommandIo, { nets }: RouteBoard, { unrouted }: AutoResult): void {
-  const nameOf = (id: number): string => (nets.find((net) => net.id === id)?.name ?? String(id)).replaceAll(':', ' ');
-  for (const { net, inWay } of unrouted.slice(0, TOLD)) {
-    io.say(inWay.length === 0 ? `pcbAutorouteNoWay:${nameOf(net)}` : `pcbAutorouteInWay:${nameOf(net)}:${inWay.map(nameOf).join(', ')}`);
-  }
+/** Says which nets stay open: for which there is no way at all, and last, because the bar shows that one, for which others are in the way. */
+function sayOpen(io: CommandIo, { board: { nets }, left }: Task, { unrouted }: AutoResult): void {
+  const named = (ids: Iterable<number>): string => {
+    const names = [...new Set(ids)].map((id) => (nets.find((net) => net.id === id)?.name ?? String(id)).replaceAll(':', ' '));
+    return names.length > NAMED ? `${names.slice(0, NAMED).join(', ')}, …` : names.join(', ');
+  };
+  const shut = [...unrouted.filter(({ inWay }) => inWay.length === 0).map(({ net }) => net), ...left];
+  const hindered = unrouted.filter(({ inWay }) => inWay.length > 0);
+  if (shut.length > 0) io.say(`pcbAutorouteNoWay:${named(shut)}`);
+  if (hindered.length > 0) io.say(`pcbAutorouteInWay:${named(hindered.map(({ net }) => net))}:${named(hindered.flatMap(({ inWay }) => [...inWay]))}`);
 }
 
 /**
@@ -209,18 +219,21 @@ export const autorouteCommand: CommandRun = async (io) => {
   let settings: AutorouteSettings = board.autoroute ?? { aim: 'balanced', layers: everyLayer(board.copperCount) };
   let found: AutoResult | null = null;
   for (;;) {
-    const ended: Ended = found ?? (await route(io, task, settings));
-    if (ended === 'cancelled') return;
-    if (ended !== 'settings') {
-      found = ended;
-      const { tracks, vias, fills, shown, unrouted } = made(task, ended);
+    let asksSettings = false;
+    if (found === null) {
+      const ended = await route(io, task, settings);
+      if (ended === null) return;
+      [found, asksSettings] = [ended.board, ended.settings];
+    }
+    if (!asksSettings) {
+      const { tracks, vias, fills, shown, unrouted } = made(task, found);
       if (tracks.length === 0 && vias.length === 0) {
         io.say(`pcbAutorouteDone:${fills[0]}:${fills[1]}`);
-        sayOpen(io, board, ended);
+        sayOpen(io, task, found);
         return;
       }
       const asking = io.choice({ prompt: 'pcbAutorouteFound', fills, options: [KEEP, SETTINGS, DISCARD], default: 'keep', review: true, shown, unrouted });
-      sayOpen(io, board, ended);
+      sayOpen(io, task, found);
       const answer = await asking;
       if (answer === 'keep') {
         io.modify('pcbAutoroute', [], { kind: 'pcb', op: { op: 'route', net: tracks[0]?.net ?? vias[0]?.net ?? 0, tracks, vias, moved: [] } });

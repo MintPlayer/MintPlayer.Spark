@@ -146,11 +146,26 @@ describe('AUTOROUTE', { timeout: 60_000 }, () => {
     expect(ops).toHaveLength(1);
   });
 
-  it('says of the connections that stay open what is in their way', async () => {
+  it('says which nets stay open, each once, and what is in their way', async () => {
     const inWay = await run({ answers: ['discard'], autoroute: router().autoroute });
     expect(inWay.said).toEqual(['pcbAutorouteInWay:V 5:GND']);
-    const noWay = await run({ answers: ['discard'], autoroute: router({ ends: result({ reason: 'no path', inWay: [] }) }).autoroute });
-    expect(noWay.said).toEqual(['pcbAutorouteNoWay:V 5']);
+    const ends = result();
+    for (const net of [1, 1, 2]) ends.unrouted.push(Object.assign(new AutoUnrouted(), { net, fromPad: 1, toPad: 2, reason: 'no path' }));
+    const both = await run({ answers: ['discard'], autoroute: router({ ends }).autoroute });
+    expect(both.said).toEqual(['pcbAutorouteNoWay:GND, V 5', 'pcbAutorouteInWay:V 5:GND']);
+  });
+
+  it('names the nets whose line no connection stands for', async () => {
+    const { asked, said } = await run({ on: { ...board, ratsnestLeft: [2] }, answers: ['discard'], autoroute: router({ ends: result(null) }).autoroute });
+    expect(asked[0].fills).toEqual(['2', '3', '1', '10']);
+    expect(said).toEqual(['pcbAutorouteNoWay:V 5']);
+  });
+
+  it('names the first eight of many', async () => {
+    const ends = result({ reason: 'no path', inWay: [] });
+    for (let net = 10; net < 20; net++) ends.unrouted.push(Object.assign(new AutoUnrouted(), { net, fromPad: 1, toPad: 2, reason: 'no path' }));
+    const { said } = await run({ answers: ['discard'], autoroute: router({ ends }).autoroute });
+    expect(said).toEqual(['pcbAutorouteNoWay:V 5, 10, 11, 12, 13, 14, 15, 16, …']);
   });
 
   it('says so when it could route nothing at all', async () => {
@@ -172,9 +187,17 @@ describe('AUTOROUTE', { timeout: 60_000 }, () => {
       const { runs, autoroute } = router({ goesOn: true });
       const { dialogs, ops } = await run({ answers: ['keep'], working: ['settings', 'stop'], chosen: [{ aim: 'vias', layers: 2 }], autoroute });
       expect(dialogs[1]).toEqual([PCB_AUTOROUTE_DIALOG, { settings: { aim: 'balanced', layers: 3 }, copperCount: 2, layerNames: ['Top', 'Bottom'] }]);
-      expect(runs.map(({ did }) => did)).toEqual([['drop'], ['stop']]);
+      expect(runs.map(({ did }) => did)).toEqual([['stop'], ['stop']]);
       expect(runs[1].input.finalViaCost).toBeGreaterThan(runs[0].input.finalViaCost);
       expect(runs.map(({ input }) => input.keepouts.map(({ layers, noTracks, noVias }) => [layers, noTracks, noVias]))).toEqual([[], [[1, true, false]]]);
+      expect(ops).toHaveLength(1);
+    });
+
+    it('leave the best board so far when they are asked while it works and dismissed', async () => {
+      const { runs, autoroute } = router({ goesOn: true });
+      const { asked, ops } = await run({ answers: ['keep'], working: ['settings'], chosen: [null], autoroute });
+      expect(runs.map(({ did }) => did)).toEqual([['stop']]);
+      expect(asked.map(({ fills }) => fills)).toEqual([['1', '2', '1', '10']]);
       expect(ops).toHaveLength(1);
     });
 
@@ -206,6 +229,12 @@ describe('the autorouter\'s input', () => {
     expect(input.pads.map(({ drill }) => drill)).toEqual([0.8, 0]);
     expect(input.vias.map(({ drill }) => drill)).toEqual([0.3]);
     expect(input.holeToHole).toBe(0.25);
+  });
+
+  it('has a pad where a connection begins or ends on a loose track', () => {
+    const { pads, connections } = autoInput(board, [{ net: 1, fromPad: 1, toPad: 70, spots: [{ id: 70, x: 12, y: 5, size: 0.25, layers: 2 }] }]);
+    expect(pads.at(-1)).toMatchObject({ id: 70, net: 1, x: 12, y: 5, size: 0.25, layers: 2, drill: 0 });
+    expect(connections.map(({ fromPad, toPad }) => [fromPad, toPad])).toEqual([[1, 70]]);
   });
 
   it('keeps tracks off the layers that are left out, over the whole board and round it', () => {

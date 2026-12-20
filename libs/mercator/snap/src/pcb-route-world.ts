@@ -74,6 +74,9 @@ export function connectTrack(connectivity: Connectivity, track: Pick<BoardTrack,
   return ids;
 }
 
+/** The track that an item of {@link connectTrack} is a run of. */
+export const trackOfRun = (id: number): number => (id >= RUN_IDS ? Math.floor((id - RUN_IDS) / 1000) : id);
+
 export function connectVia(connectivity: Connectivity, via: Pick<BoardVia, 'id' | 'net' | 'x' | 'y' | 'diameter' | 'from' | 'to'>): number[] {
   connectivity.addCapsule(via.id, 0, copperSpan(via.from, via.to), via.x, via.y, via.x, via.y, via.diameter, via.net);
   return [via.id];
