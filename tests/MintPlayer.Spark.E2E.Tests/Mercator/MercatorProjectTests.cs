@@ -54,6 +54,17 @@ public class MercatorProjectTests : MercatorBrowserTest
         await editor.Locator("[data-viewer-project]").ClickAsync();
         await editor.WaitForURLAsync(new Regex("/projects/"), new() { Timeout = Timeout });
 
+        // D36: the whole project in 3D, with a button that hides its enclosures, and back to the overview.
+        await editor.Locator("[data-project-view='3d']").ClickAsync();
+        await editor.WaitForURLAsync(new Regex("view=3d"), new() { Timeout = Timeout });
+        await Pw.Expect(editor.Locator("[data-project-3d] [data-stage3d-drawn]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        var enclosures = editor.Locator("[data-project-3d-enclosures]");
+        await Pw.Expect(enclosures).ToHaveAttributeAsync("aria-pressed", "true");
+        await enclosures.ClickAsync();
+        await Pw.Expect(enclosures).ToHaveAttributeAsync("aria-pressed", "false");
+        await editor.Locator("[data-project-view='map']").ClickAsync();
+        await Pw.Expect(editor.Locator("[data-project-map]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+
         // D29: "New", "Board": the design opens with the form of a new board, and the project's page has it once it is saved.
         await editor.Locator("[data-project-new]").ClickAsync();
         await editor.Locator("[data-project-new-item='board']").ClickAsync();

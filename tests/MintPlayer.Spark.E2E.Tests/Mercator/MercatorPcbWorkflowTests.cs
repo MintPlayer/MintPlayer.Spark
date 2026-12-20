@@ -106,6 +106,27 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
         await CommandAsync(page, "LINKS");
         await Pw.Expect(page.Locator("[data-links] [data-link-kind='reference']")).ToHaveAttributeAsync("data-link-state", "upToDate", new() { Timeout = Timeout });
+
+        // Multi-board PRD D20, D23, D25: the case in 3D with the board in it, changed by a number, and its file for a 3D printer.
+        await page.Locator("[data-viewer-case3d]").ClickAsync();
+        var enclosure3d = page.Locator("[data-tool-window='case3d']");
+        await Pw.Expect(enclosure3d.Locator("[data-stage3d-drawn]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(enclosure3d.Locator("[data-case-board]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(enclosure3d.Locator("[data-case-not-whole]")).ToHaveCountAsync(0);
+        var size = enclosure3d.Locator("[data-case-size]");
+        var before = await size.InnerTextAsync();
+        var wall = enclosure3d.Locator("[data-case-field='wall']");
+        await wall.FillAsync("4");
+        await wall.BlurAsync();
+        await Pw.Expect(size).Not.ToHaveTextAsync(before, new() { Timeout = Timeout });
+        await SavedAsync(page);
+        var stl = await page.RunAndWaitForDownloadAsync(() => enclosure3d.Locator("[data-case-stl='case']").ClickAsync(), new() { Timeout = Timeout });
+        stl.SuggestedFilename.Should().EndWith(".stl");
+        var triangles = await File.ReadAllBytesAsync(await stl.PathAsync());
+        // A binary STL: a head of 80 bytes, the number of triangles, and 50 bytes for each.
+        triangles.Length.Should().Be(84 + (50 * BitConverter.ToInt32(triangles, 80)));
+        triangles.Length.Should().BeGreaterThan(84);
+
         await page.Locator("[data-viewer-design-view='board']").ClickAsync();
         await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == design, new() { Timeout = Timeout });
         await WaitForViewerAsync(page);

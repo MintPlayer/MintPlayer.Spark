@@ -194,6 +194,26 @@ describe('what is wrong', () => {
     expect(kinds(pins('U9'))).toEqual(['touches-board J2']);
   });
 
+  it('says the same depth of a bought case, however small its triangles are', () => {
+    // A lid at 16.5 mm, 3 mm under the top of C1, as two triangles and as 5,000.
+    const lidOf = (n: number) => {
+      const at = (i: number, j: number): number => i * (n + 1) + j;
+      const steps = Array.from({ length: n }, (_, i) => i);
+      return {
+        positions: Float32Array.from(Array.from({ length: (n + 1) ** 2 }, (_, k) => [-5 + (Math.floor(k / (n + 1)) * 90) / n, -5 + ((k % (n + 1)) * 60) / n, 16.5]).flat()),
+        normals: new Float32Array(3 * (n + 1) ** 2),
+        indices: Uint32Array.from(steps.flatMap((i) => steps.flatMap((j) => [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]))),
+      };
+    };
+    const depths = [1, 50].map((n) => {
+      const { problems } = solid({ settings: settings({ model: Object.assign(new CaseModel(), { floor: 7 }) }), boards: [stands(1, main, here)], bought: { case: lidOf(n), lid: null } });
+      expect(kinds(problems)).toEqual(['touches-case C1']);
+      return problems[0].amount!;
+    });
+    expect(depths[0]).toBeCloseTo(7.5 + 12 - 16.5, 5);
+    expect(depths[1]).toBeCloseTo(depths[0], 5);
+  });
+
   it('has nothing to say of a bought case but what its boards do to each other', () => {
     const bought = solid({ settings: settings({ model: Object.assign(new CaseModel(), { floor: 5 }) }), boards: [stands(1, main, here)] });
     expect([bought.made, bought.case, bought.problems]).toEqual([null, null, []]);

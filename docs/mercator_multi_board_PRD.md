@@ -14,7 +14,8 @@ different boards now comes in (D34).
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
-  over it. M4, projects, is written (§8.3); left are the check by hand and its pull request. Next is M5, the enclosure and the project in 3D.
+  over it. M4, projects, is written (§8.3); left are the check by hand and its pull request. M5, the enclosure and the project in 3D, is written too (§8.4), on top of M4; left are the check by hand, S8's
+  frame rate and its pull request. Next is M6.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -457,8 +458,11 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **What it needs:** a board's 3D is computed by the editor's worker from an open document (`worker/pcb-board-3d.ts`), so the project's view reads its documents one after the
     other, read-only and without an edit lock. The links already read other documents that way (`links/document-links.ts`, `readSource`).
   - It shows one implementation of each design, with a choice of which (D42): two of them together would show every part twice.
-  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and the implementation remembers it: that one change is saved, when nobody else holds the implementation. With the enclosures hidden
+  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and **the project remembers it**. With the enclosures hidden
     the boards stay where they were.
+  - **Changed while building M5 (2026-12-20):** the plan was that the implementation remembers the places. But they are of several designs and enclosures together, so no single design knows them, and a design would
+    have to be opened for editing to move a box in a picture. The project does know all of them: `Project.Places`, a list of "this thing stands there", saved by its own request
+    (`POST /api/mercator/projects/{key}/places`) without an edit lock and without changing the project's date.
 - **D47 (owner, 2026-12-19) — A bought case too.** The case that Mercator makes comes first, then one that the user loads as a STEP file. It belongs to the enclosure, as the made one does.
   - **The same for both:** the 3D view, where the boards stand (D21) and the checks (D24). The STEP reader exists already, for the 3D models of parts (`viewer/pcb/board3d-models.ts`).
   - **What a STEP file doesn't say:** what is a wall, a lid or a post. So Mercator makes no openings in it and reports only what touches. If the file has the lid as a body of its own, the user
@@ -648,7 +652,14 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the lists' columns and the project's name in the editor: `projects/drawing-places.ts`, `library/library-nodes.ts`;
   - [x] the specs, the server's tests, and the E2E (`MercatorProjectTests`);
   - [ ] the check by hand.
-- [ ] M5: the enclosure and the project in 3D.
+- [ ] M5: the enclosure and the project in 3D (§8.4).
+  - [x] a solid from prisms, with its files for a printer (S7, D25): `view3d/src/prisms.ts`, `print.ts`;
+  - [x] the case, where the boards stand, the openings, the checks, a bought case (D20-D22, D24, D47): `libs/mercator/enclosure`;
+  - [x] the worker that puts it all together, and the stage that shows it (D23): `viewer/assembly/`, `viewer/stage3d/`;
+  - [x] the enclosure's window, the board with everything round it, lit nets in 3D (D23, D45): `assembly/enclosure3d-panel.component.ts`, `pcb/pcb-board3d-panel.component.ts`;
+  - [x] the project in 3D, and where its things stand (D36): `projects/project-3d.component.ts`, `Project.Places`;
+  - [x] the texts, the specs, the E2E (`MercatorPcbWorkflowTests`, `MercatorProjectTests`), S8 in Node;
+  - [ ] the check by hand, at 1440 and 390 px.
 - [ ] M6: suggest a split.
 - [ ] M7: more.
 
@@ -762,11 +773,29 @@ after eight seconds one of them hears "busy" and the rest goes on.
    checked against, a wall, the lid, another board or a bought case, is triangles. So a bought case needs no other method (D47). Touching is allowed up to 0.1 mm: a board rests on its posts.
 7. **Files** (D25): STL (binary), one for the case and one for the lid, and a 3MF with both side by side; the lid lies on its outer face, as it is printed. Mercator looks at the mesh once more
    before it writes it, and refuses with the reason when an edge doesn't have exactly two faces.
-8. **The project's page gets a tab "3D"** (D36): every enclosure with its boards, those joined by a cable next to each other, and boards that are in no enclosure in front of them.
+8. **The project's page gets a tab "3D"** (D36), `?view=3d`: every enclosure with its boards, and the boards that are in none, in one row, those joined by a cable next to each other. With "Move" on, a press
+   takes hold of one and moves it. From then on every thing keeps the place it has, also those nobody moved: a row that closes up would move what the user didn't touch.
+9. **A board without an edge stands somewhere too:** the box round its parts is its plate until it has one. Without that its height was infinite, and a cable to it had no end (found with a design of two
+   boards that were just divided).
+10. **How deep something is in a bought case** is measured against the whole flat piece of wall and not against one triangle: out of a small triangle the way is always short, so a file with many triangles said 1.2 mm
+    where it was 1.75 (found while measuring S8). Pieces count as one wall when they lie in one plane and hang together, so the two sides of an opening stay apart.
 
 **S7, answered (2026-12-20).** A case of 104 × 56 × 32 mm with rounded corners, eight posts with holes and two openings: 5,196 triangles, every edge with exactly two faces, in 14 to 32 ms in Node, at four
 angles in the plane. 3,000 random solids of up to nine shapes each, cut and added at random: not one open edge and no failure. Two that touch along a line only (1,155 of those random ones did) are
 counted apart, because a slicer can't tell which belongs to which; the case avoids it. Opening it in a slicer is left for the owner's first print.
+
+**S8, measured in Node (2026-12-20); the frame rate is not.** Two boards of 31 parts each (30 and the connector), plugged together, in a made case:
+
+| | surface parts | parts with leads | limit |
+|---|---|---|---|
+| read both boards, make the case, check everything, first time | 238 to 273 ms | 133 to 203 ms | 2 s |
+| the same again, warm | 99 to 164 ms | 116 to 181 ms | |
+| after a change of the case only | 36 to 51 ms | 41 to 57 ms | |
+| the scene for the graphics card | 17 to 28 ms, 17,160 triangles | 27 to 28 ms, 40,311 triangles | |
+| a bought case of 202,800 triangles, checked | 53 to 124 ms | 138 to 256 ms | 1 s (for 100,000) |
+
+An opening is made from its connector's own box each time, so it follows it exactly. A part 1 mm too high is reported and one that just fits is not (`enclosure.test.ts`, `assembly-desk.spec.ts`). Smooth movement on the
+owner's phone is theirs to see.
 
 
 ## 9. Out of scope

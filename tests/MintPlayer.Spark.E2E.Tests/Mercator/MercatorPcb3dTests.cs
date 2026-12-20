@@ -76,10 +76,10 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         var window = page.Locator("[data-tool-window='board3d'] [data-pcb-board3d]");
         await Pw.Expect(window).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(window).ToHaveAttributeAsync("data-pcb-board3d-drawn", "", new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-pcb-board3d-unsupported]")).ToHaveCountAsync(0);
+        await Pw.Expect(window.Locator("[data-stage3d-unsupported]")).ToHaveCountAsync(0);
 
         // The view as PNG: a drawn picture has many colours (the board, its copper and the shading), an empty one has one.
-        var png = await page.RunAndWaitForDownloadAsync(() => page.Locator("[data-pcb-board3d-png]").ClickAsync(), new() { Timeout = Timeout });
+        var png = await page.RunAndWaitForDownloadAsync(() => window.Locator("[data-stage3d-png]").ClickAsync(), new() { Timeout = Timeout });
         png.SuggestedFilename.Should().EndWith(".png");
         var picture = await File.ReadAllBytesAsync(await png.PathAsync());
         var colours = await page.EvaluateAsync<int>(
@@ -100,7 +100,7 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         colours.Should().BeGreaterThan(8, "the canvas shows the board, not only its background");
 
         // The board as .glb: a binary glTF, its JSON chunk naming meshes.
-        var glb = await page.RunAndWaitForDownloadAsync(() => page.Locator("[data-pcb-board3d-glb]").ClickAsync(), new() { Timeout = Timeout });
+        var glb = await page.RunAndWaitForDownloadAsync(() => window.Locator("[data-stage3d-glb]").ClickAsync(), new() { Timeout = Timeout });
         glb.SuggestedFilename.Should().EndWith(".glb");
         var bytes = await File.ReadAllBytesAsync(await glb.PathAsync());
         Encoding.ASCII.GetString(bytes, 0, 4).Should().Be("glTF");

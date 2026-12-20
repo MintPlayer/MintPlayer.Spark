@@ -150,12 +150,43 @@ class Faces {
     const { boxes } = this;
     const [x0, y0, z0, x1, y1, z1] = thing.box;
     let deepest = 0;
+    const touched: Convex[] = [];
     for (let t = 0, i = 0; i < boxes.length; t++, i += 6) {
       if (boxes[i] >= x1 || boxes[i + 3] <= x0 || boxes[i + 1] >= y1 || boxes[i + 4] <= y0 || boxes[i + 2] >= z1 || boxes[i + 5] <= z0) continue;
-      deepest = Math.max(deepest, touching(thing, this.convex(t)));
+      const face = this.convex(t);
+      const depth = touching(thing, face);
+      if (depth === 0) continue;
+      deepest = Math.max(deepest, depth);
+      touched.push(face);
     }
+    // A file can cut a flat wall into small triangles, and out of one of those the way is always short: the wall is what counts.
+    for (const { corners, faces } of wallsOf(touched)) deepest = Math.max(deepest, touching(thing, { corners, faces, edges: [], box: boxRound(corners) }));
     return deepest;
   }
+}
+
+const rounded = (value: number): number => Math.round(value * 1e3) / 1e3 + 0;
+
+/** The flat pieces of surface that some triangles make together: those in one plane that hang together by their corners. */
+function wallsOf(triangles: readonly Convex[]): { readonly corners: readonly Vec3[]; readonly faces: readonly Vec3[] }[] {
+  const planes = new Map<string, Convex[]>();
+  for (const one of triangles) {
+    const [flat] = one.faces;
+    if (flat === undefined) continue;
+    const way = (flat.find((value) => Math.abs(value) > 1e-6) ?? 1) < 0 ? -1 : 1;
+    const key = [...flat.map((value) => rounded(way * value)), rounded(way * (flat[0] * one.corners[0][0] + flat[1] * one.corners[0][1] + flat[2] * one.corners[0][2]))].join();
+    planes.set(key, [...(planes.get(key) ?? []), one]);
+  }
+  return [...planes.values()].flatMap((all) => {
+    const walls: { corners: Vec3[]; faces: readonly Vec3[]; names: Set<string> }[] = [];
+    for (const { corners, faces } of all) {
+      const names = corners.map((corner) => corner.map(rounded).join());
+      const joined = walls.filter((wall) => names.some((name) => wall.names.has(name)));
+      for (const wall of joined) walls.splice(walls.indexOf(wall), 1);
+      walls.push({ corners: [...corners, ...joined.flatMap((wall) => wall.corners)], faces: faces.slice(0, 1), names: new Set([...names, ...joined.flatMap((wall) => [...wall.names])]) });
+    }
+    return walls.filter(({ corners }) => corners.length > 3);
+  });
 }
 
 /** A thing against a triangle, whose box can be flat. */
