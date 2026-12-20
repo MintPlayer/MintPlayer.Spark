@@ -94,8 +94,15 @@ export const facingOut = (edges: readonly Edge[], [x0, y0, x1, y1]: Box2): Point
     .filter(({ gap }) => gap <= AT_EDGE)
     .map(({ edge }) => edge.out);
 
+/** The edge of a board; the box round its parts while it has none, so that a board that was just begun stands somewhere too. */
+export function plateRing({ outlines, parts }: Pick<BoardBody, 'outlines' | 'parts'>): Ring {
+  if (outlines.length > 0) return outlines[0];
+  const [x0, y0, x1, y1] = boxOf(parts.map(({ ring }) => ring)) ?? [0, 0, 0, 0];
+  return [x0, y0, x1, y0, x1, y1, x0, y1];
+}
+
 /** The corners of everything on the board, its plate too: what a case must have room for. */
 export function bodyCorners({ outlines, thickness, parts }: Pick<BoardBody, 'outlines' | 'thickness' | 'parts'>): [number, number, number][] {
-  const prisms = [...outlines.slice(0, 1).map((ring) => ({ ring, z0: 0, z1: thickness })), ...parts];
+  const prisms = [{ ring: plateRing({ outlines, parts }), z0: 0, z1: thickness }, ...parts];
   return prisms.flatMap(({ ring, z0, z1 }) => pointsOf(ring).flatMap(([x, y]): [number, number, number][] => [[x, y, z0], [x, y, z1]]));
 }

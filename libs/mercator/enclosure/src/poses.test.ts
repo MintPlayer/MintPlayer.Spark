@@ -1,6 +1,7 @@
 import { BoardStand } from '@mintplayer/mercator-cad';
 import { transformPoint, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
+import { planOf } from './plan';
 import { poseBoards, type PosedBoard, type StandingBoard, type Stacked } from './poses';
 import { part, plate, rect, stands } from './testing';
 
@@ -32,6 +33,14 @@ describe('a board that lies', () => {
     expect(up(over)).toEqual([0, 0, -1]);
     expect(at(over, [0, 0, 1.6])).toEqual([80, 0, 2.5]);
     expect(at(over, [80, 50, 0])).toEqual([0, 50, 4.1]);
+  });
+
+  it('stands somewhere before it has an edge, with parts on it or without any', () => {
+    const bare = { ...plate(80, 50, [part('R1', rect(10, 10, 12, 12), 1.6, 3)]), outlines: [] };
+    expect(at(only(stands(1, bare, [1, 0, 0, 1, 0, 0])), [0, 0, 0])).toEqual([0, 0, 2.5]);
+    expect(planOf(only(stands(1, bare, [1, 0, 0, 1, 0, 0])))!.plate.ring).toEqual(rect(10, 10, 12, 12));
+    const empty = only(stands(1, { ...bare, parts: [] }, [1, 0, 0, 1, 0, 0]));
+    expect([at(empty, [0, 0, 0]), planOf(empty)]).toEqual([[0, 0, 2.5], null]);
   });
 
   it('is lifted by what hangs under it, and by what its screws need', () => {

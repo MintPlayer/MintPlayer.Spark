@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, RouterLink, type Params } from '@angular/router
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
+import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent, BsCardHeaderComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -26,6 +27,7 @@ import { DrawingUploadService } from '../import/drawing-upload.service';
 import { rowTypeResolver } from '../pcb/pcb-component-rows';
 import { failureText } from '../pcb/pcb-parts';
 import { followChannel } from '../viewer/drawing-news';
+import { Project3dComponent } from './project-3d.component';
 import { drawnLines, type Box, type DrawnLine } from './overview-lines';
 import { buildsOf, projectMap, type BoardCard, type DesignBuild, type ImplementationFrame } from './project-overview';
 import {
@@ -72,6 +74,7 @@ function placesIn(map: HTMLElement, cards: readonly HTMLElement[]): Map<string, 
   imports: [
     BsAlertComponent,
     BsBadgeComponent,
+    BsButtonGroupComponent,
     BsButtonTypeDirective,
     BsCardBodyComponent,
     BsCardComponent,
@@ -90,6 +93,7 @@ function placesIn(map: HTMLElement, cards: readonly HTMLElement[]): Map<string, 
     BsSelectOption,
     FormsModule,
     NgTemplateOutlet,
+    Project3dComponent,
     RouterLink,
     SparkIconComponent,
     TranslateKeyPipe,
@@ -109,6 +113,8 @@ export default class ProjectPageComponent {
   private readonly lang = inject(SparkLanguageService);
 
   private readonly key = toSignal(this.route.paramMap.pipe(map((p) => projectKeyOf(p.get('id')))), { initialValue: projectKeyOf(this.route.snapshot.paramMap.get('id')) });
+  /** The project as a map, or in 3D (docs/mercator_multi_board_PRD.md D36): the address says which, so that Back and a link work. */
+  protected readonly in3d = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('view') === '3d')), { initialValue: this.route.snapshot.queryParamMap.get('view') === '3d' });
   private readonly language = toSignal(this.route.queryParams.pipe(map(sparkLanguageParams)), { initialValue: {} as Params });
 
   protected readonly overview = signal<ProjectOverview | null>(null);
@@ -233,6 +239,10 @@ export default class ProjectPageComponent {
     } finally {
       if (load === this.loads) this.loading.set(false);
     }
+  }
+
+  protected show(view: '3d' | null): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { view }, queryParamsHandling: 'merge', preserveFragment: true });
   }
 
   private go(commands: string[], view: string | null = null): void {

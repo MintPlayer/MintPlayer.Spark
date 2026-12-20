@@ -8,6 +8,7 @@ import {
   arrangedLayout,
   BOARD_PANE,
   BOARD3D_PANE,
+  CASE3D_PANE,
   CHECKS_PANE,
   CONNECTIONS_PANE,
   CUSTOMIZE_PANE,
@@ -122,6 +123,14 @@ describe('toolWindows', () => {
     // Only the 3D view has the maximise button on its caption (followups PRD D10); every window maximises otherwise.
     expect(untitled(BOARD3D_PANE)).toEqual({ ...untitled(POINTS_PANE), maximizeButton: true });
     expect(options[POINTS_PANE]).not.toHaveProperty('maximizeButton');
+  });
+
+  it('has the 3D window of an enclosure only in a drawing that is one (multi-board PRD D23)', () => {
+    const { tree } = own();
+    expect([toolWindows(tree, false, t), toolWindows(tree, false, t, true)].some((windows) => windows.some((window) => window.pane === CASE3D_PANE))).toBe(false);
+    const enclosure = toolWindows(tree, false, t, false, false, true);
+    expect(enclosure.find((window) => window.pane === CASE3D_PANE)).toMatchObject({ title: 'app.windowCase3d' });
+    expect(toolPaneOptions(enclosure, false, t)[CASE3D_PANE]).toMatchObject({ maximizeButton: true });
   });
 
   it('has the Customize window only while customizing (D18)', () => {

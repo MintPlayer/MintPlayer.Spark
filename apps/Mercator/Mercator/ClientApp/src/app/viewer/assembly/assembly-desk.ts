@@ -30,8 +30,7 @@ import type { AssembledBoard, AssembledCable, AssembledCase, AssembledUnit, Asse
 // What stands in an enclosure, and what stands beside it (docs/mercator_multi_board_PRD.md D20-D25, D36, §8.4): the assembly worker's work, without
 // the worker. It keeps the drawings it was given, and what was read of them, until a newer one of the same comes.
 
-/** A lit net in 3D: the colour the 2D board lights it in. */
-/** How far in front of the enclosures the loose boards stand is the page's; here each is at its own origin. */
+/** Where the loose boards stand beside the enclosures is the page's; here each is at its own origin. */
 const LYING = [1, 0, 0, 1, 0, 0] as const;
 
 class EnclosureIn3D {

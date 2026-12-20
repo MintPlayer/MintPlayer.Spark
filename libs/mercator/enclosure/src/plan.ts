@@ -1,4 +1,5 @@
 import { transformDirection, transformPoint, type Mat4, type Vec3 } from '@mintplayer/mercator-view3d';
+import { plateRing } from './boards';
 import type { PosedBoard } from './poses';
 import { hull, pointsOf, type Ring } from './rings';
 
@@ -42,12 +43,13 @@ export function seenFromAbove(matrix: Mat4, ring: Ring, z0: number, z1: number):
   };
 }
 
+/** Null for a board with no edge and nothing on it. */
 export function planOf(board: PosedBoard): PlanBoard | null {
   const { body, matrix } = board;
-  if (body.outlines.length === 0) return null;
+  if (body.outlines.length === 0 && body.parts.length === 0) return null;
   return {
     board,
-    plate: { designator: '', lead: false, ...seenFromAbove(matrix, body.outlines[0], 0, body.thickness) },
+    plate: { designator: '', lead: false, ...seenFromAbove(matrix, plateRing(body), 0, body.thickness) },
     parts: body.parts.map(({ designator, lead, ring, z0, z1 }) => ({ designator, lead: lead === true, ...seenFromAbove(matrix, ring, z0, z1) })),
     connectors: body.connectors.map(({ designator, box: [x0, y0, x1, y1], z0, z1, inside, faces }) => ({
       designator,

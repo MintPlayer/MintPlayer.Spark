@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v20/model.schema.json",
+  "persistentObject": {
+    "id": "ec1b3de6-407a-4dd8-82a3-32509497a863",
+    "name": "ProjectPlace",
+    "clrType": "Mercator.Entities.ProjectPlace",
+    "breadcrumb": "{Unit}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "cb032adb-8efc-468d-9786-8005fac3084c",
+        "name": "Unit",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "6a2bd771-b922-4852-bc85-552b6dcbedba",
+        "name": "X",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "0c27cafe-ec43-4041-8f19-c706d7c1bc85",
+        "name": "Y",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}
