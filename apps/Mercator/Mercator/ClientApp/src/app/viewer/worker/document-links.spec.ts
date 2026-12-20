@@ -1,4 +1,5 @@
 import { BlockRecord, CadDocument, DocumentAnchor, DocumentLink, DocumentTie, type RecordObject } from '@mintplayer/mercator-cad';
+import { BOARD_REFERENCE_PRESET } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import { linkFacts, statedLinks, tieConflicts } from './document-links';
 import { copyDigest } from './reference-links';
@@ -54,6 +55,18 @@ describe('linkFacts and statedLinks', () => {
     expect(statedLinks(document)).toEqual([
       { sourceId: 'drawings/board', kind: 'reference', sourceModified: '2026-12-17T10:00:00.000Z', frozen: false, conflicts: 1 },
       { sourceId: 'drawings/plan', kind: 'reference', sourceModified: '2026-12-17T09:00:00.000Z', frozen: false, conflicts: 0 },
+    ]);
+  });
+
+  it('states a link per board that a drawing shows (multi-board PRD D27)', () => {
+    const document = new CadDocument();
+    const shown = { sourceId: 'drawings/design', sourceName: 'Design', preset: BOARD_REFERENCE_PRESET, sourceModified: '2026-12-20T10:00:00.000Z' };
+    withReference(document, 'Control', { ...shown, board: 1 });
+    withReference(document, 'Power', { ...shown, board: 2, frozen: true });
+    withReference(document, 'Power (2)', { ...shown, board: 2 });
+    expect(statedLinks(document)).toEqual([
+      { sourceId: 'drawings/design', kind: 'reference', sourceModified: '2026-12-20T10:00:00.000Z', frozen: false, conflicts: 0, board: 1 },
+      { sourceId: 'drawings/design', kind: 'reference', sourceModified: '2026-12-20T10:00:00.000Z', frozen: false, conflicts: 0, board: 2 },
     ]);
   });
 

@@ -79,8 +79,9 @@ public partial class Drawing : IAuditable
     // project page read it.
     public List<DrawingLink> Links { get; set; } = [];
 
-    /// <summary>The boards of a PCB design; none in another drawing, or in a design that no editor has stated yet.</summary>
-    // docs/mercator_multi_board_PRD.md D27: stated by the editor as the links are, for the project page. Not on the drawing's form.
+    /// <summary>The boards of a PCB design.</summary>
+    // docs/mercator_multi_board_PRD.md D27: stated by the editor as the links are, for the project page. None in a design that no editor has stated yet. Not on
+    // the drawing's form.
     public List<DrawingBoard> Boards { get; set; } = [];
 
     /// <summary>What joins the boards of a PCB design.</summary>
@@ -117,10 +118,8 @@ public partial class DrawingLink
     /// <summary>The conflicts the link has, as the editor counted them.</summary>
     public int Conflicts { get; set; }
 
-    /// <summary>
-    /// The board the link is about (docs/mercator_multi_board_PRD.md D27), by <see cref="DrawingBoard.Board"/>: the source's that a reference
-    /// shows, or the holder's that takes its edge from the source. Null for a link between two drawings.
-    /// </summary>
+    /// <summary>The board the link is about, by its number in the design.</summary>
+    // docs/mercator_multi_board_PRD.md D27: the source's that a reference shows, or the holder's that takes its edge from the source. Null between two drawings.
     public int? Board { get; set; }
 }
 
@@ -128,26 +127,34 @@ public partial class DrawingLink
 [ValueObject]
 public partial class DrawingBoard
 {
-    /// <summary>The board's id in the design.</summary>
+    /// <summary>The board's number in the design.</summary>
     public int Board { get; set; }
 
-    /// <summary>Its name; empty for one that the page numbers.</summary>
+    /// <summary>The board's name; empty for one that is numbered.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>The implementation it belongs to, by its id in the design, and that one's name, which is empty for one that the page numbers.</summary>
+    /// <summary>The number of the implementation the board belongs to.</summary>
     public int Implementation { get; set; }
+
+    /// <summary>The implementation's name; empty for one that is numbered.</summary>
     public string ImplementationName { get; set; } = string.Empty;
 
-    /// <summary>The size of its outline in millimetres; 0 without one.</summary>
+    /// <summary>The width of the outline in millimetres; 0 without one.</summary>
     public double Width { get; set; }
+
+    /// <summary>The height of the outline in millimetres; 0 without one.</summary>
     public double Height { get; set; }
 
-    /// <summary>How many parts stand on it, and how many still wait for a place.</summary>
+    /// <summary>How many parts stand on the board.</summary>
     public int Parts { get; set; }
+
+    /// <summary>How many parts of the board still wait for a place.</summary>
     public int Unplaced { get; set; }
 
-    /// <summary>Whether it takes no changes of the schematic, and how many wait for it then.</summary>
+    /// <summary>Whether the board takes no changes of the schematic.</summary>
     public bool Frozen { get; set; }
+
+    /// <summary>How many changes of the schematic wait while the board is frozen.</summary>
     public int Waiting { get; set; }
 }
 
@@ -155,19 +162,21 @@ public partial class DrawingBoard
 [ValueObject]
 public partial class DrawingConnection
 {
-    /// <summary>The connection's id in the design.</summary>
+    /// <summary>The connection's number in the design.</summary>
     public int Connection { get; set; }
 
-    /// <summary>Its name; empty for one that the page names by its boards.</summary>
+    /// <summary>The connection's name; empty for one named by its boards.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Whether it is a cable; otherwise the boards are plugged into each other.</summary>
+    /// <summary>Whether a cable joins the boards. Otherwise they are plugged into each other.</summary>
     public bool Cable { get; set; }
 
-    /// <summary>How many pins it has, and how many of them carry a signal.</summary>
+    /// <summary>How many pins the connection has.</summary>
     public int Pins { get; set; }
+
+    /// <summary>How many pins carry a signal.</summary>
     public int Signals { get; set; }
 
-    /// <summary>The boards it joins, by <see cref="DrawingBoard.Board"/>.</summary>
+    /// <summary>The boards the connection joins, by their numbers.</summary>
     public List<int> Boards { get; set; } = [];
 }

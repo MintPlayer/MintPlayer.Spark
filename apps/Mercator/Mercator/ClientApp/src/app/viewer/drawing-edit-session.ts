@@ -4,7 +4,7 @@ import type { HandleState } from '@mintplayer/mercator-cad';
 import type { RemoteSave, SaveBatch } from '@mintplayer/mercator-render';
 import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
 import { SparkLiveService } from '@mintplayer/ng-spark/services';
-import type { StatedLink } from './annotate/annotation.protocol';
+import type { StatedContent } from './annotate/annotation.protocol';
 import { firstValueFrom, type Subscription } from 'rxjs';
 import { followDrawing, type DrawingNews } from './drawing-news';
 import { PartLeases, type LeaseAnswer, type LeaseCall, type PartsNews } from './part-leases';
@@ -58,6 +58,12 @@ type KeptSave = RemoteSave & { readonly origin: string | null };
 
 const errorOf = (error: unknown): { readonly code?: string; readonly version?: number } =>
   error instanceof HttpErrorResponse ? ((error.error as { code?: string; version?: number } | null) ?? {}) : {};
+
+/** PCB PRD §5.8 J2, multi-board PRD D27: the links and the boards the drawing holds, as a request states them; what isn't sent leaves the server's as it is. */
+const statedIn = (stated: StatedContent | null): Partial<StatedContent> => ({
+  ...(stated === null || stated.links === null ? {} : { links: stated.links }),
+  ...(stated === null || stated.design === null ? {} : { design: stated.design }),
+});
 
 /** Whether the server said no. Without that a request may have gone through: its answer was lost, or a proxy gave one of its own. */
 const isRefused = (error: unknown): boolean => error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500;
@@ -212,7 +218,7 @@ export class DrawingEditSession {
   }
 
   /** The worker's batch: sent, or, without one, the edits are all saved (or one is on its way). */
-  async send(batch: SaveBatch | null, unsaved: boolean, links: readonly StatedLink[] | null, { parts, gone }: SavedParts, handles: HandleState): Promise<void> {
+  async send(batch: SaveBatch | null, unsaved: boolean, stated: StatedContent | null, { parts, gone }: SavedParts, handles: HandleState): Promise<void> {
     this.answered();
     this.unsaved = unsaved;
     this.handles = handles;
@@ -230,8 +236,7 @@ export class DrawingEditSession {
           ops: batch.ops,
           cells: batch.cells,
           entityCount: batch.entityCount,
-          // PCB PRD §5.8 J2: the links the drawing holds, stated with every save; none sent leaves the server's as they are.
-          ...(links === null ? {} : { links }),
+          ...statedIn(stated),
           parts,
           ...(gone.length === 0 ? {} : { gone }),
           origin: this.origin,
@@ -269,6 +274,11 @@ export class DrawingEditSession {
         this.scheduleSave(RETRY_MS);
       }
     }
+  }
+
+  /** What the drawing holds at `version`, which the server does not know yet. When it isn't taken, the next save says it. */
+  state(version: number, stated: StatedContent): void {
+    this.http.patch(`${this.url}/content`, { version, ...statedIn(stated), origin: this.origin }).subscribe({ error: () => undefined });
   }
 
   /** The worker could not make the save: the edits wait, the bar says it failed, and it is tried again. */

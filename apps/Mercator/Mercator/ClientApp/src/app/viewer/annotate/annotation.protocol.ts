@@ -339,6 +339,45 @@ export interface StatedLink {
   readonly sourceModified: string;
   readonly frozen: boolean;
   readonly conflicts: number;
+  /** The board it is about (multi-board PRD D27): the source's that a reference shows, or the drawing's own that has its edge from the source. */
+  readonly board?: number;
+}
+
+/** A board of a design as a save states it (docs/mercator_multi_board_PRD.md D27), for the project page. Its size is in millimetres, 0 without an outline. */
+export interface StatedBoard {
+  readonly id: number;
+  readonly name: string;
+  readonly implementation: number;
+  readonly implementationName: string;
+  readonly width: number;
+  readonly height: number;
+  /** How many parts stand on it, and how many of its own still wait for a place. */
+  readonly parts: number;
+  readonly unplaced: number;
+  /** Whether it takes no changes of the schematic, and how many wait for it then. */
+  readonly frozen: boolean;
+  readonly waiting: number;
+}
+
+/** What joins boards of a design: a cable, or they are plugged into each other. `signals`: how many of its pins carry one. */
+export interface StatedConnection {
+  readonly id: number;
+  readonly name: string;
+  readonly cable: boolean;
+  readonly pins: number;
+  readonly signals: number;
+  readonly boards: readonly number[];
+}
+
+export interface StatedDesign {
+  readonly boards: readonly StatedBoard[];
+  readonly connections: readonly StatedConnection[];
+}
+
+/** What a drawing holds, as a save states it: the links and a design's boards. Null leaves what the server has. */
+export interface StatedContent {
+  readonly links: readonly StatedLink[] | null;
+  readonly design: StatedDesign | null;
 }
 
 /** The formats BOARDEXPORT writes (§5.7 F6). */

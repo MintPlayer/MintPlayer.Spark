@@ -26293,6 +26293,30 @@
     },
     "Drawing": {
       "attributes": {
+        "Boards": {
+          "description": {
+            "en": "The boards of a PCB design.",
+            "fr": "Les cartes d’un projet de circuit imprimé.",
+            "nl": "De printplaten van een printontwerp."
+          },
+          "label": {
+            "en": "Boards",
+            "fr": "Cartes",
+            "nl": "Printplaten"
+          }
+        },
+        "Connections": {
+          "description": {
+            "en": "What joins the boards of a PCB design.",
+            "fr": "Ce qui relie les cartes d’un projet de circuit imprimé.",
+            "nl": "Wat de printplaten van een printontwerp verbindt."
+          },
+          "label": {
+            "en": "Connections",
+            "fr": "Connexions",
+            "nl": "Verbindingen"
+          }
+        },
         "ContentBytes": {
           "description": {
             "en": "How much room the drawing takes in your storage, in bytes. All your drawings together may use up to the storage quota.",
@@ -26469,8 +26493,230 @@
         "nl": "Tekening"
       }
     },
+    "DrawingBoard": {
+      "attributes": {
+        "Board": {
+          "description": {
+            "en": "The board’s number in the design.",
+            "fr": "Le numéro de la carte dans le projet.",
+            "nl": "Het nummer van de printplaat in het ontwerp."
+          },
+          "label": {
+            "en": "Number",
+            "fr": "Numéro",
+            "nl": "Nummer"
+          }
+        },
+        "Frozen": {
+          "description": {
+            "en": "Whether the board takes no changes of the schematic.",
+            "fr": "Si la carte n’accepte aucun changement du schéma.",
+            "nl": "Of de printplaat geen wijzigingen van het schema neemt."
+          },
+          "label": {
+            "en": "Frozen",
+            "fr": "Figée",
+            "nl": "Bevroren"
+          }
+        },
+        "Height": {
+          "description": {
+            "en": "The height of the outline in millimetres; 0 without one.",
+            "fr": "La hauteur du contour en millimètres ; 0 sans contour.",
+            "nl": "De hoogte van de omtrek in millimeter; 0 zonder omtrek."
+          },
+          "label": {
+            "en": "Height",
+            "fr": "Hauteur",
+            "nl": "Hoogte"
+          }
+        },
+        "Implementation": {
+          "description": {
+            "en": "The number of the implementation the board belongs to.",
+            "fr": "Le numéro de la réalisation à laquelle la carte appartient.",
+            "nl": "Het nummer van de uitvoering waar de printplaat bij hoort."
+          },
+          "label": {
+            "en": "Implementation",
+            "fr": "Réalisation",
+            "nl": "Uitvoering"
+          }
+        },
+        "ImplementationName": {
+          "description": {
+            "en": "The implementation’s name; empty for one that is numbered.",
+            "fr": "Le nom de la réalisation ; vide pour une réalisation numérotée.",
+            "nl": "De naam van de uitvoering; leeg voor een genummerde."
+          },
+          "label": {
+            "en": "Implementation name",
+            "fr": "Nom de la réalisation",
+            "nl": "Naam van de uitvoering"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The board’s name; empty for one that is numbered.",
+            "fr": "Le nom de la carte ; vide pour une carte numérotée.",
+            "nl": "De naam van de printplaat; leeg voor een genummerde."
+          },
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Parts": {
+          "description": {
+            "en": "How many parts stand on the board.",
+            "fr": "Le nombre de composants placés sur la carte.",
+            "nl": "Hoeveel onderdelen er op de printplaat staan."
+          },
+          "label": {
+            "en": "Parts",
+            "fr": "Composants",
+            "nl": "Onderdelen"
+          }
+        },
+        "Unplaced": {
+          "description": {
+            "en": "How many parts of the board still wait for a place.",
+            "fr": "Le nombre de composants de la carte qui attendent une place.",
+            "nl": "Hoeveel onderdelen van de printplaat nog op een plaats wachten."
+          },
+          "label": {
+            "en": "Waiting for a place",
+            "fr": "À placer",
+            "nl": "Te plaatsen"
+          }
+        },
+        "Waiting": {
+          "description": {
+            "en": "How many changes of the schematic wait while the board is frozen.",
+            "fr": "Le nombre de changements du schéma en attente tant que la carte est figée.",
+            "nl": "Hoeveel wijzigingen van het schema er wachten zolang de printplaat bevroren is."
+          },
+          "label": {
+            "en": "Changes waiting",
+            "fr": "Changements en attente",
+            "nl": "Wachtende wijzigingen"
+          }
+        },
+        "Width": {
+          "description": {
+            "en": "The width of the outline in millimetres; 0 without one.",
+            "fr": "La largeur du contour en millimètres ; 0 sans contour.",
+            "nl": "De breedte van de omtrek in millimeter; 0 zonder omtrek."
+          },
+          "label": {
+            "en": "Width",
+            "fr": "Largeur",
+            "nl": "Breedte"
+          }
+        }
+      },
+      "label": {
+        "en": "Board",
+        "fr": "Carte",
+        "nl": "Printplaat"
+      }
+    },
+    "DrawingConnection": {
+      "attributes": {
+        "Boards": {
+          "description": {
+            "en": "The boards the connection joins, by their numbers.",
+            "fr": "Les cartes reliées, par leurs numéros.",
+            "nl": "De printplaten die de verbinding samenbrengt, met hun nummers."
+          },
+          "label": {
+            "en": "Boards",
+            "fr": "Cartes",
+            "nl": "Printplaten"
+          }
+        },
+        "Cable": {
+          "description": {
+            "en": "Whether a cable joins the boards. Otherwise they are plugged into each other.",
+            "fr": "Si un câble relie les cartes. Sinon elles sont enfichées l’une dans l’autre.",
+            "nl": "Of een kabel de printplaten verbindt. Anders steken ze in elkaar."
+          },
+          "label": {
+            "en": "Cable",
+            "fr": "Câble",
+            "nl": "Kabel"
+          }
+        },
+        "Connection": {
+          "description": {
+            "en": "The connection’s number in the design.",
+            "fr": "Le numéro de la connexion dans le projet.",
+            "nl": "Het nummer van de verbinding in het ontwerp."
+          },
+          "label": {
+            "en": "Number",
+            "fr": "Numéro",
+            "nl": "Nummer"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The connection’s name; empty for one named by its boards.",
+            "fr": "Le nom de la connexion ; vide si elle est nommée par ses cartes.",
+            "nl": "De naam van de verbinding; leeg voor een die naar haar printplaten heet."
+          },
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Pins": {
+          "description": {
+            "en": "How many pins the connection has.",
+            "fr": "Le nombre de broches de la connexion.",
+            "nl": "Hoeveel pinnen de verbinding heeft."
+          },
+          "label": {
+            "en": "Pins",
+            "fr": "Broches",
+            "nl": "Pinnen"
+          }
+        },
+        "Signals": {
+          "description": {
+            "en": "How many pins carry a signal.",
+            "fr": "Le nombre de broches qui portent un signal.",
+            "nl": "Hoeveel pinnen een signaal voeren."
+          },
+          "label": {
+            "en": "Pins in use",
+            "fr": "Broches utilisées",
+            "nl": "Gebruikte pinnen"
+          }
+        }
+      },
+      "label": {
+        "en": "Board connection",
+        "fr": "Connexion de cartes",
+        "nl": "Printplaatverbinding"
+      }
+    },
     "DrawingLink": {
       "attributes": {
+        "Board": {
+          "description": {
+            "en": "The board the link is about, by its number in the design.",
+            "fr": "La carte concernée par le lien, par son numéro dans le projet.",
+            "nl": "De printplaat waar de koppeling over gaat, met haar nummer in het ontwerp."
+          },
+          "label": {
+            "en": "Board",
+            "fr": "Carte",
+            "nl": "Printplaat"
+          }
+        },
         "Conflicts": {
           "description": {
             "en": "The conflicts the link has, as the editor counted them.",

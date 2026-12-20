@@ -594,6 +594,21 @@ internal sealed partial class GetProjectEndpoint : IGetEndpoint
 }
 
 /// <summary>
+/// <c>GET /api/mercator/projects/around?drawings=key,key</c>, or <c>?kind=PcbDesign</c>: the projects and the linked drawings of each of these drawings,
+/// for the editor and the lists (docs/mercator_multi_board_PRD.md D30).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class AroundDrawingsEndpoint : IGetEndpoint
+{
+    public static string Path => "/around";
+    [QueryParam("drawings")] public string? Drawings { get; set; }
+    [QueryParam("kind")] public string? Kind { get; set; }
+    [Inject] private readonly ProjectService projects;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => projects.AroundAsync(Drawings, Kind, httpContext.RequestAborted);
+}
+
+/// <summary>
 /// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
 /// the caller's documents that the project does not list yet, for its Add picker.
 /// </summary>

@@ -14,6 +14,27 @@ public sealed record ProjectDocument(string? Type, string? Id);
 /// <summary>A change to a project's members (docs/mercator_pcb_PRD.md D21): the documents to add, and the ones to take out. Nothing is deleted.</summary>
 public sealed record ProjectMembersRequest(List<ProjectDocument>? Add, List<ProjectDocument>? Remove);
 
+/// <summary>
+/// A link of a drawing as the page shows it: what it copies from, and how it stands. <see cref="State"/> is <c>upToDate</c>, <c>updatesWaiting</c> (the source was
+/// modified after the copy), <c>frozen</c> or <c>unavailable</c> (the source is gone).
+/// </summary>
+public sealed record ProjectLink(
+    string HolderId,
+    string HolderKey,
+    string HolderName,
+    string? SourceId,
+    string? SourceKey,
+    string? SourceName,
+    bool SourceInProject,
+    string Kind,
+    int? Board,
+    DateTimeOffset SourceModified,
+    DateTimeOffset? CurrentModified,
+    bool Frozen,
+    bool UpdatesWaiting,
+    int Conflicts,
+    string State);
+
 /// <summary>A drawing to put in the projects of another (docs/mercator_command_ui_PRD.md D56): both by id.</summary>
 public sealed record ProjectBesideRequest(string? Drawing, string? Beside);
 
@@ -179,7 +200,7 @@ public sealed partial class ProjectService
             switch (type)
             {
                 case DrawingType when drawings.TryGetValue(id, out var d) && d.CreatedBy == userId:
-                    members.Add(new { type, kind = KindName(d.Kind), id = d.Id, key = KeyOfId(d.Id!), name = d.Name, modified = d.ModifiedAt, available = true });
+                    members.Add(new { type, kind = KindName(d.Kind), id = d.Id, key = KeyOfId(d.Id!), name = d.Name, modified = d.ModifiedAt, available = true, design = DesignOf(d) });
                     break;
                 case ComponentType when components.TryGetValue(id, out var c) && c.CreatedBy == userId:
                     members.Add(new { type, kind = "component", id = c.Id, key = KeyOfId(c.Id!), name = c.Name, modified = c.ModifiedAt, available = true });
@@ -193,41 +214,116 @@ public sealed partial class ProjectService
             }
         }
 
-        // The links the member drawings hold: the sources are read for their name and modified time only.
-        var held = drawings.Values.Where(d => d.CreatedBy == userId).SelectMany(d => d.Links.Select(link => (Holder: d, Link: link))).ToList();
-        var sourceIds = held.Select(h => h.Link.SourceId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var sources = new Dictionary<string, Drawing>(StringComparer.OrdinalIgnoreCase);
-        if (sourceIds.Count > 0)
-            foreach (var source in (await session.LoadAsync<Drawing>(sourceIds, ct)).Values)
+        var links = await LinksAsync([.. drawings.Values.Where(d => d.CreatedBy == userId)], userId, drawings.ContainsKey, ct);
+        return TypedResults.Ok(new { id = project.Id, key, name = project.Name, description = project.Description, members, links });
+    }
+
+    /// <summary>The links these drawings hold, with their state: the sources are read for their name and modified time only.</summary>
+    private async Task<List<ProjectLink>> LinksAsync(IReadOnlyCollection<Drawing> holders, string userId, Func<string, bool> inProject, CancellationToken ct)
+    {
+        var held = holders.SelectMany(d => d.Links.Select(link => (Holder: d, Link: link))).ToList();
+        var sources = holders.ToDictionary(d => d.Id!, StringComparer.OrdinalIgnoreCase);
+        var unread = held.Select(h => h.Link.SourceId).OfType<string>().Where(id => !sources.ContainsKey(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (unread.Count > 0)
+            foreach (var source in (await session.LoadAsync<Drawing>(unread, ct)).Values)
                 if (source is not null && MercatorAccess.CanEdit(source, userId)) sources[source.Id!] = source;
 
-        var links = held.Select(h =>
+        return [.. held.Select(h =>
         {
             var found = h.Link.SourceId is { } sid && sources.TryGetValue(sid, out var s) ? s : null;
             // The source's entities, not its last save (PCB PRD §5.8, the settle rule): a link's own bookkeeping changes nothing a copy shows.
             var current = found?.EntitiesModifiedAt ?? found?.ModifiedAt;
             var waiting = current is not null && current > h.Link.SourceModified;
-            var state = found is null ? "unavailable" : h.Link.Frozen ? "frozen" : waiting ? "updatesWaiting" : "upToDate";
-            return new
-            {
-                holderId = h.Holder.Id,
-                holderKey = KeyOfId(h.Holder.Id!),
-                holderName = h.Holder.Name,
-                sourceId = h.Link.SourceId,
-                sourceKey = h.Link.SourceId is { } id ? KeyOfId(id) : null,
-                sourceName = found?.Name,
-                sourceInProject = h.Link.SourceId is { } mine && drawings.ContainsKey(mine),
-                kind = h.Link.Kind,
-                sourceModified = h.Link.SourceModified,
-                currentModified = current,
-                frozen = h.Link.Frozen,
-                updatesWaiting = waiting,
-                conflicts = h.Link.Conflicts,
-                state,
-            };
-        }).ToList();
+            return new ProjectLink(
+                h.Holder.Id!,
+                KeyOfId(h.Holder.Id!),
+                h.Holder.Name,
+                h.Link.SourceId,
+                h.Link.SourceId is { } id ? KeyOfId(id) : null,
+                found?.Name,
+                h.Link.SourceId is { } mine && inProject(mine),
+                h.Link.Kind,
+                h.Link.Board,
+                h.Link.SourceModified,
+                current,
+                h.Link.Frozen,
+                waiting,
+                h.Link.Conflicts,
+                found is null ? "unavailable" : h.Link.Frozen ? "frozen" : waiting ? "updatesWaiting" : "upToDate");
+        })];
+    }
 
-        return TypedResults.Ok(new { id = project.Id, key, name = project.Name, description = project.Description, members, links });
+    /// <summary>What a PCB design holds, as its editor stated it (docs/mercator_multi_board_PRD.md D27); null for any other drawing.</summary>
+    internal static DrawingDesignState? DesignOf(Drawing drawing) => drawing.Kind != EMercatorDrawingKind.PcbDesign ? null : new DrawingDesignState(
+        [.. drawing.Boards.Select(b => new DrawingBoardState(b.Board, b.Name, b.Implementation, b.ImplementationName, b.Width, b.Height, b.Parts, b.Unplaced, b.Frozen, b.Waiting))],
+        [.. drawing.Connections.Select(c => new DrawingConnectionState(c.Connection, c.Name, c.Cable, c.Pins, c.Signals, [.. c.Boards]))]);
+
+    /// <summary>
+    /// The documents whose change the project's page shows (D31): the project, its members, and the drawings these copy from. Null for a project
+    /// that isn't the caller's.
+    /// </summary>
+    internal async Task<IReadOnlySet<string>?> DocumentsAsync(string key, CancellationToken ct)
+    {
+        if (await LoadOwnProjectAsync(key, ct) is not { } project) return null;
+        var members = project.Members.Select(Named).OfType<(string Type, string Id)>().ToList();
+        var drawings = members.Where(m => m.Type == DrawingType).Select(m => m.Id).ToList();
+        var links = drawings.Count == 0 ? [] : (await session.LoadAsync<Drawing>(drawings, ct)).Values.OfType<Drawing>().Where(d => d.CreatedBy == access.UserId).SelectMany(d => d.Links);
+        return new HashSet<string>([project.Id!, .. members.Select(m => m.Id), .. links.Select(l => l.SourceId).OfType<string>()], StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The most drawings that are asked about at once (<see cref="AroundAsync"/>): a page of a list.</summary>
+    public const int MaxAround = 100;
+
+    /// <summary>The most drawings read to see which of them have a link with those.</summary>
+    private const int MaxBeside = 1000;
+
+    /// <summary>
+    /// <c>GET /api/mercator/projects/around?drawings=key,key</c>, or <c>?kind=PcbDesign</c> for a whole list: where each of these drawings belongs
+    /// (docs/mercator_multi_board_PRD.md D30), for the lists and the editor. That is the projects that list it, and the links between it and another drawing:
+    /// its own, and those that the other drawings of these projects have with it. A drawing that isn't the caller's is left out, and of a list one that
+    /// belongs nowhere.
+    /// </summary>
+    public async Task<IResult> AroundAsync(string? keys, string? kind, CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        var ids = (keys ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => Guid.TryParse(k, out var id) ? $"drawings/{id:D}" : null).OfType<string>().Distinct().ToList();
+        if (ids.Count > MaxAround) return new MercatorRefusal(400, "project.around", $"At most {MaxAround} drawings are asked about at once.", MaxAround).ToResult();
+        EMercatorDrawingKind? listed = null;
+        if (!string.IsNullOrEmpty(kind))
+        {
+            if (!Enum.TryParse<EMercatorDrawingKind>(kind, ignoreCase: true, out var one) || !Enum.IsDefined(one))
+                return new MercatorRefusal(400, "project.kind", "Unknown kind of drawing.").ToResult();
+            if (!await PcbKinds.MayAsync(permissions, one, ct)) return TypedResults.Ok(new { drawings = Array.Empty<object>() });
+            listed = one;
+        }
+
+        async Task<List<Drawing>> Own(IEnumerable<string> wanted)
+        {
+            var list = wanted.ToList();
+            return list.Count == 0 ? [] : [.. (await session.LoadAsync<Drawing>(list, ct)).Values.OfType<Drawing>().Where(d => d.CreatedBy == userId)];
+        }
+        var asked = listed is { } of
+            ? await Pages(session.Query<Drawing>(DrawingService.IndexWait).Where(MercatorAccess.StoredFor(userId)).Where(PcbKinds.CountedWith(of)), d => d.Id!, ct)
+            : await Own(ids);
+        if (asked.Count == 0) return TypedResults.Ok(new { drawings = Array.Empty<object>() });
+        var here = new HashSet<string>(asked.Select(d => d.Id!), StringComparer.OrdinalIgnoreCase);
+        var projects = (await Pages(session.Query<Project>(DrawingService.IndexWait).Where(p => p.CreatedBy == userId), p => p.Id!, ct))
+            .Select(p => (Project: p, Drawings: p.Members.Select(m => m.Drawing).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)))
+            .Where(p => p.Drawings.Overlaps(here)).OrderBy(p => p.Project.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var beside = await Own(projects.SelectMany(p => p.Drawings).Where(id => !here.Contains(id)).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxBeside));
+        // Of the drawings beside these, only the links with one of these count, and only their sources are read.
+        List<Drawing> holders = [.. asked, .. beside.Where(d => d.Links.Any(l => l.SourceId is { } source && here.Contains(source)))];
+        var links = await LinksAsync(holders, userId, _ => true, ct);
+
+        static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        var rows = asked.Select(d => new
+        {
+            key = KeyOfId(d.Id!),
+            projects = projects.Where(p => p.Drawings.Contains(d.Id!)).Select(p => new { key = KeyOfId(p.Project.Id!), name = p.Project.Name }).ToList(),
+            links = links.Where(l => Same(l.HolderId, d.Id) || Same(l.SourceId, d.Id)).ToList(),
+        });
+        return TypedResults.Ok(new { drawings = rows.Where(row => listed is null || row.projects.Count + row.links.Count > 0) });
     }
 
     /// <summary>

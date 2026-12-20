@@ -2500,15 +2500,22 @@ export class DrawingViewerComponent implements PartsHost {
     if (target !== undefined) this.showLayout(target.owner);
   }
 
+  /** The boards this drawing was made for and does not show yet. */
+  private boardsWaiting: Extract<ViewResponse, { type: 'opened' }>['boardsWaiting'] = null;
+
   /** The tab took the edit lease: the links catch up, the board a design sent along is shown, and its connectors follow their cut-outs. */
   private async linksLeased(): Promise<void> {
     await this.links.updateWaiting();
     this.enclosures.leased();
     // D56: opened from a design's Enclosure tab, which says so in the page's history. Once: a board the user takes out again stays out.
     const { boardOf, boards, ...state } = (history.state ?? {}) as { boardOf?: unknown; boards?: unknown };
-    if (typeof boardOf !== 'string' || this.pcbDesign) return;
-    history.replaceState(state, '');
-    if (!(await this.links.showBoards(boardOf, Array.isArray(boards) ? boards.filter((id) => typeof id === 'number') : []))) return;
+    // Multi-board PRD D29: or made with a project, for its boards.
+    const waiting = this.boardsWaiting;
+    this.boardsWaiting = null;
+    if (this.pcbDesign || (typeof boardOf !== 'string' && waiting === null)) return;
+    if (typeof boardOf === 'string') history.replaceState(state, '');
+    const [design, shown] = typeof boardOf === 'string' ? [boardOf, Array.isArray(boards) ? boards.filter((id) => typeof id === 'number') : []] : [waiting!.design, waiting!.boards];
+    if (!(await this.links.showBoards(design, shown))) return;
     this.sketch.fitsDrawn = true;
     this.zoomExtents();
   }
@@ -7091,6 +7098,7 @@ export class DrawingViewerComponent implements PartsHost {
         // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
         this.pcbDesign = message.kind === 'PcbDesign';
         this.parted.set(message.parted);
+        this.boardsWaiting = message.boardsWaiting;
         if (this.pcbDesign) void this.pcbLibrary.opened();
         this.pcbEdits.update((n) => n + 1);
         // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
@@ -7491,7 +7499,10 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       }
       case 'save':
-        void this.editSession.send(message.batch, message.unsaved, message.links, message, message.handles);
+        void this.editSession.send(message.batch, message.unsaved, message.stated, message, message.handles);
+        return;
+      case 'state':
+        this.editSession.state(message.version, message.stated);
         return;
       case 'borrow':
         void this.editSession.borrow(message.parts);
