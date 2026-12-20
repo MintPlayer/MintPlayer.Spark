@@ -1,5 +1,7 @@
 import { headerChange, type CadRecords, type HeaderOperation, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import type { RemoteSave } from '@mintplayer/mercator-render';
+import type { Opened } from '../view.worker';
+import { partsOfSave } from './edit-parts';
 
 /** An operation on a record, so not a header operation. */
 export type RecordOperation = Exclude<Operation, { op: 'header' }>;
@@ -9,6 +11,24 @@ export interface RemoteOperations {
   readonly operations: RecordOperation[];
   readonly header: HeaderOperation | null;
   readonly seed: number | null;
+}
+
+/**
+ * Takes another tab's save into what this tab keeps: its handle seed, its waiting changes and its undo steps. `operations` are what the open
+ * drawing gets. `collides`: it changed a part that has changes of this tab waiting too, which only happens when this tab lost the part without
+ * knowing it (a computer that slept). The two can't be joined.
+ */
+export function takeRemote(view: Opened, save: RemoteSave): { readonly operations: readonly Operation[]; readonly collides: boolean } {
+  const { operations, header, seed } = remoteOperations(view.contentHead, save);
+  if (seed !== null) view.seed.raise(seed);
+  const collides = view.saves.unsaved && view.parts.waits(partsOfSave(view, save.ops));
+  const given: readonly Operation[] = header === null ? operations : [...operations, header];
+  const overtaken = view.saves.overtaken(given);
+  if (overtaken.renamed) view.history.clear();
+  else view.history.forgetOver(given);
+  // Opening an older design made records of it here, and the other tab has saved them.
+  for (const { handle } of operations) view.design.converted.delete(handle);
+  return { operations: overtaken.operations, collides };
 }
 
 /**

@@ -11,6 +11,7 @@ import { Polyline3D, PolylineFlags, Vertex3D } from './generated/entities/polyli
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
+import { isSharedList } from './shared-lists';
 import type { SurveyPointDraft } from './survey-points';
 import { PcbLayerRole, PcbShape } from './generated/pcb/pcb';
 import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol } from './generated/pcb/pcbentities';
@@ -134,6 +135,8 @@ export class EditHistory {
    * Forgets every command when one of them changed what these operations changed (multi-board PRD F27). They come from another tab, and a
    * command's inverses hold its records as they were before both: an undo would put them back and take the other tab's work away. A
    * command under or above it counts on the same records, so all of them go, and not that one alone. True when it forgot any.
+   *
+   * A list of layers or blocks is no such record: an undo takes the command's own entries out of it (`rebasedLists`).
    */
   forgetOver(operations: readonly Operation[]): boolean {
     if (this.done.length + this.undone.length === 0) return false;
@@ -141,21 +144,36 @@ export class EditHistory {
     const members = new Set<string>();
     for (const operation of operations) {
       if (operation.op === 'header') for (const member of [...Object.keys(operation.set), ...operation.unset]) members.add(member);
-      else handles.add(operation.handle);
+      else if (operation.op !== 'put' || !isSharedList(operation.record)) handles.add(operation.handle);
     }
     const touches = (operation: Operation): boolean =>
       operation.op === 'header'
         ? Object.keys(operation.set).some((member) => members.has(member)) || operation.unset.some((member) => members.has(member))
         : handles.has(operation.handle);
     if (![...this.done, ...this.undone].some((command) => command.operations.some(touches))) return false;
+    this.clear();
+    return true;
+  }
+
+  /** Forgets every command. */
+  clear(): void {
     this.done.length = 0;
     this.undone.length = 0;
-    return true;
+  }
+
+  /** The command done last was refused: it is taken back (apply its inverses) and can't be done again. Null when there is none. */
+  withdraw(): Command | null {
+    return this.done.pop() ?? null;
   }
 
   /** The command an undo would undo; null when there is none. */
   get last(): Command | null {
     return this.done.at(-1) ?? null;
+  }
+
+  /** The command a redo would do again; null when there is none. */
+  get next(): Command | null {
+    return this.undone.at(-1) ?? null;
   }
 
   get canUndo(): boolean {
@@ -180,24 +198,70 @@ export class EditHistory {
   }
 }
 
-/** New handles from the header's HANDSEED (D32): never given back, as in AutoCAD. */
+/**
+ * New handles from the header's HANDSEED (D32): never given back, as in AutoCAD.
+ *
+ * Tabs that work on one drawing at the same time each have a range of their own (docs/mercator_multi_board_PRD.md §8.2 item 6), which the
+ * server gives out. The seed in the header stays above every handle that any of them gave.
+ */
 export class HandleSeed {
-  constructor(private next: number) {}
+  private highest: number;
+  private end: number | null = null;
+  private ranged = false;
+
+  constructor(private next: number) {
+    this.highest = next;
+  }
 
   /** The next handle, which the seed then passes. */
   take(): number {
-    return this.next++;
+    if (this.end !== null && this.next >= this.end) throw new Error('This tab has no handles left. Open the drawing again.');
+    const handle = this.next++;
+    if (this.next > this.highest) this.highest = this.next;
+    return handle;
   }
 
-  /** The seed as the header stores it: the next handle to give. */
-  get value(): number {
+  /** The handle that `take` gives next. */
+  get upcoming(): number {
     return this.next;
+  }
+
+  /** Handles below `next` were given out by someone else, from `upcoming` on: a plan on a document of its own. */
+  passed(next: number): void {
+    if (next > this.next) this.next = next;
+    if (next > this.highest) this.highest = next;
+  }
+
+  /** The seed as the header stores it: above every handle given. */
+  get value(): number {
+    return this.highest;
   }
 
   /** Raises the seed to another tab's, whose save took the handles below it (§5.36); a lower one changes nothing. */
   raise(seed: number): void {
-    if (seed > this.next) this.next = seed;
+    if (seed > this.highest) this.highest = seed;
+    // With a range of its own the tab goes on in it: what the other gave is outside.
+    if (!this.ranged && seed > this.next) this.next = seed;
   }
+
+  /** The tab's own range: its handles from `from` on, below `end` when another tab's range begins there. */
+  range(from: number, end: number | null): void {
+    this.ranged = true;
+    this.end = end;
+    this.passed(from);
+  }
+
+  /** What the server hears when it gives out the ranges. */
+  get state(): HandleState {
+    return { next: this.next, end: this.end, seed: this.highest };
+  }
+}
+
+/** A tab's next handle, where its range ends (null: nowhere), and the drawing's seed as the tab knows it. */
+export interface HandleState {
+  readonly next: number;
+  readonly end: number | null;
+  readonly seed: number;
 }
 
 /**

@@ -43,6 +43,7 @@ import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
 import type { PcbBoardState, PcbPartPlace, PcbTrayPart } from '../annotate/annotation.protocol';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import type { StylesHost } from '../styles/styles-host';
+import { SCHEMATIC } from './edit-parts';
 import { ownerEntities } from './pcb-board-items';
 import { addSheet, isPlacedGate, isSchematicItem, newSheetIndex, sheetItems, type SheetIndex } from './pcb-sheet';
 import { connectionsState } from './pcb-connection-state';
@@ -239,7 +240,8 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
     side?.touched.push({ insert: entity as Insert, board: board! });
   }
 
-  const planned = planNets(design, sides, await heldNets(host, document, design));
+  // Without the schematic this tab gives no net its id: the tab that holds it did.
+  const planned = planNets(design, sides, await heldNets(host, document, design), !host.view.parts.holds(SCHEMATIC));
   const own = (handle: string): boolean => handle !== '';
   const circuit = circuitOf(read, planned.nets);
   let { nextId } = design;
@@ -271,11 +273,11 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
   };
 }
 
-/** The nets the frozen boards still have pads or copper on: they stay the design's while those boards do not follow (D4). */
+/** The nets the boards that are left alone still have pads or copper on: they stay the design's while those boards do not follow (D4, §8.2 item 8). */
 async function heldNets(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<Set<number>> {
   const held = new Set<number>();
   for (const board of design.boards) {
-    const owner = board.frozen ? boardOwner(document, board) : null;
+    const owner = host.view.parts.leavesAlone(board) ? boardOwner(document, board) : null;
     if (owner === null) continue;
     for (const { entity } of (await ownerEntities(host, owner)).values()) {
       if (entity.pcb === null || entity.pcb === undefined) continue;

@@ -11,7 +11,7 @@ import { applyConnectors, connectorBlocks } from './pcb-connect';
  * The command that applies `all` (named `name`) to the boards that follow, or an empty one: the footprints taken away, swapped (the part's
  * new block, its attributes made again keeping their values, its pads' nets from the plan) and given their pads' new nets, the connectors between the
  * boards (multi-board PRD D9), the copper of a net that is no net any more on the net that took its pads (followups PRD D1), and the design's own data.
- * A frozen board is left as it is (D4). `header` is the head's header record, which the design's command restores. The copper the command itself
+ * A frozen board is left as it is (D4), and so is one that another tab holds, which brings it in step itself (§8.2 item 8). `header` is the head's header record, which the design's command restores. The copper the command itself
  * changes (`overlay`) is left as the command leaves it. `edges` are the boards whose edge it moves.
  */
 export async function applyDesignPlan(
@@ -32,7 +32,7 @@ export async function applyDesignPlan(
   for (const { plan, footprints } of implementations) {
     const following = (handle: string): PlacedCopy | undefined => {
       const found = footprints.get(handle);
-      return found === undefined || found.board.frozen ? undefined : found.copy;
+      return found === undefined || host.view.parts.leavesAlone(found.board) ? undefined : found.copy;
     };
     erased.push(...plan.remove.flatMap((handle) => following(handle) ?? []));
     for (const { handle, footprint } of plan.swap) {
@@ -63,7 +63,7 @@ export async function applyDesignPlan(
   if (erased.length > 0) command = joined(command, eraseCommand(name, erased.map(({ records }) => records)));
 
   for (const board of nets.renumbered.size === 0 ? [] : design.boards) {
-    const owner = board.frozen ? null : boardOwner(document, board);
+    const owner = host.view.parts.leavesAlone(board) ? null : boardOwner(document, board);
     if (owner === null) continue;
     const gone = new Set(erased.map(({ records }) => records[0][0]));
     const copper = [...(await ownerEntities(host, owner))].filter(([handle, { entity }]) => !own.has(handle) && !changed.has(handle) && !gone.has(handle) && nets.renumbered.has(entity.pcb?.net ?? 0));

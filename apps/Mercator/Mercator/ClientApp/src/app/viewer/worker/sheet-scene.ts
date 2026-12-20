@@ -1,6 +1,6 @@
 import { AttributeBase, boardOfOwner, MText, TextEntity, Viewport, type CadDocument, type Command, type Layout } from '@mintplayer/mercator-cad';
 import { buildScene, sheetOf, viewportViewOf, type Tile } from '@mintplayer/mercator-render';
-import { editDocument, entityByKey, sheetsOf, unitsPerMetreOfDocument, viewportScaleOf } from '@mintplayer/mercator-snap';
+import { editDocument, entityByKey, numberFrom, sheetsOf, unitsPerMetreOfDocument, viewportScaleOf } from '@mintplayer/mercator-snap';
 import { mmPerUnitOf, type SheetInfo, type SheetViewInfo, type ViewEdit } from '../sheets/sheet-info';
 import { placeLoadedRecords, placeOperations } from './sheet-modify';
 import { applyViewEdit } from './view-edit';
@@ -69,7 +69,7 @@ export async function viewEdit(host: StylesHost, request: { owner: string; name:
     await host.applyEdit([], [], started, [], said);
   };
   const document = (await host.freshDocument?.(request.owner, [request.handle])) as CadDocument;
-  document.header.handleSeed = Math.max(document.header.handleSeed, host.view.seed.value);
+  numberFrom(document, host.view.seed.upcoming);
   const seed = document.header.handleSeed;
   const found = entityByKey(document, request.handle);
   if (found === null || !(found.entity instanceof Viewport) || !viewportsOf(document, request.owner).includes(found.entity)) return refuse('unknownView');
@@ -77,7 +77,7 @@ export async function viewEdit(host: StylesHost, request: { owner: string; name:
   const planned = editDocument(request.name, document, () => applyViewEdit(viewport, request.edit));
   if ('refused' in planned) return refuse(planned.refused);
   const command: Command = planned;
-  host.view.seed.raise(document.header.handleSeed);
+  host.view.seed.passed(document.header.handleSeed);
   if (command.operations.length === 0) return host.applyEdit([], [], started, [], said);
   await placeLoadedRecords(host, command, seed);
   placeOperations(host, command.operations, seed, document);

@@ -195,7 +195,7 @@ export async function applyConnectors(
       const open = connection.plugs.flatMap((plug) => {
         const [board, made] = [boardById(design, plug.board), wiring.plugs.get(plug.part)!];
         const block = document.blockRecords.get(made.part.footprint);
-        return plug.placed || board === null || board.frozen || block === null ? [] : [{ plug, board, made, block }];
+        return plug.placed || board === null || host.view.parts.leavesAlone(board) || block === null ? [] : [{ plug, board, made, block }];
       });
       if (open.length === 0) continue;
       if (stack !== null) {
@@ -222,7 +222,7 @@ export async function applyConnectors(
     const moves = new Map<string, { readonly board: PcbBoard; readonly motion: Similarity; readonly handles: Set<string>; readonly names: string[] }>();
     for (const made of wiring.plugs.values()) {
       const here = standing.get(made.part.id);
-      if (here === undefined || here.board.frozen) continue;
+      if (here === undefined || host.view.parts.leavesAlone(here.board)) continue;
       const insert = here.copy.entity as Insert;
       const part = insert.pcb!.part!;
       let differs = false;

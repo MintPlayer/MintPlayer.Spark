@@ -119,10 +119,13 @@ const partsByIdOf = (parts: readonly SchematicPartFacts[]): Map<number, Schemati
 /**
  * The design's nets after an edit, over every implementation's boards. The design is only read. A new net takes the id of the old net it
  * shares the most pads with (each old id once, the largest shares first, an old net of the same name first among equal shares: followups
- * PRD D1), else a new id past every id the design has used. `held` are the nets a frozen board still has copper on: they stay, whatever
- * the schematic says.
+ * PRD D1), else a new id past every id the design has used. `held` are the nets that a board which does not follow now still has copper on
+ * (a frozen one, or one that another tab holds): they stay, whatever the schematic says.
+ *
+ * `given`: another tab holds the schematic and has given the nets their ids (multi-board PRD §8.2 item 8). They are taken by name then, and
+ * the design's nets stay as they are.
  */
-export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: ReadonlySet<number> = new Set()): NetPlan {
+export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: ReadonlySet<number> = new Set(), given = false): NetPlan {
   // The netlist as pads of the boards. A part has a footprint in every implementation, so a pad counts once in each.
   const names = sides[0]?.nets.map(({ name }) => name) ?? [];
   const netPads = names.map((name) => ({ name, pads: [] as string[] }));
@@ -150,7 +153,7 @@ export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: Re
   shares.sort((a, b) => b.count - a.count || sameName(b) - sameName(a) || a.index - b.index || a.old - b.old);
   const idOf = new Map<number, number>();
   const taken = new Set<number>();
-  for (const { index, old } of shares) {
+  for (const { index, old } of given ? [] : shares) {
     if (idOf.has(index) || taken.has(old)) continue;
     idOf.set(index, old);
     taken.add(old);
@@ -169,6 +172,7 @@ export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: Re
   const ids = netPads.map(({ name, pads }, index) => {
     if (pads.length === 0) return 0;
     let id = idOf.get(index);
+    if (id === undefined && given) return 0;
     if (id === undefined) {
       id = next;
       next += 1;
@@ -177,7 +181,15 @@ export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: Re
     return id;
   });
   const now = new Set(newNets.map((net) => net.id));
-  for (const net of design.nets) if (held.has(net.id) && !now.has(net.id)) newNets.push(net);
+  // A net goes by its name in another tab, so one that only stays for a held board leaves its name to the net that has it now.
+  const inUse = new Set(newNets.map(({ name }) => name));
+  for (const net of design.nets) {
+    if (!held.has(net.id) || now.has(net.id)) continue;
+    let name = net.name;
+    for (let n = 2; inUse.has(name); n++) name = `${net.name} (${n})`;
+    inUse.add(name);
+    newNets.push(name === net.name ? net : Object.assign(new PcbNet(), net, { name }));
+  }
   newNets.sort((a, b) => a.id - b.id);
   // The copper of each old net the schematic has no more: the net that took most of its pads (the shares are sorted), else none. A net only
   // a frozen board holds is among them: the other boards' copper leaves it.
@@ -187,13 +199,13 @@ export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: Re
     const heir = shares.find((share) => share.old === old && idOf.has(share.index));
     renumbered.set(old, heir === undefined ? 0 : idOf.get(heir.index)!);
   }
-  const netsChanged =
+  const netsChanged = !given && (
     newNets.length !== design.nets.length ||
     newNets.some((net, i) => {
       const old = design.nets[i];
       return old === undefined || old.id !== net.id || old.name !== net.name || old.netClass !== net.netClass;
-    });
-  return { nets: newNets, netsChanged, ids, renumbered };
+    }));
+  return { nets: given ? design.nets : newNets, netsChanged, ids, renumbered };
 }
 
 /**
