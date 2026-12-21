@@ -29,7 +29,7 @@ describe('importPoints', () => {
   it('adds the points in the order of the file, as one command, and says where they are', async () => {
     const host = surveyHost();
     const done = await imported(host, [point('1', 10, { code: 'gb', height: 5.5 }), point('2', 20, { y: 3 })]);
-    expect(done).toMatchObject({ seq: 7, refused: null, added: 2, moved: 0, renumbered: [], same: 0, skipped: [], box: [10, 0, 20, 3] });
+    expect(done).toMatchObject({ seq: 7, refused: null, added: 2, moved: 0, renumbered: [], same: [], skipped: [], box: [10, 0, 20, 3] });
     expect(held(host)).toEqual(['1@10 gb 5.5', '2@20']);
     expect(host.applied).toHaveLength(1);
   });
@@ -87,7 +87,7 @@ describe('importPoints', () => {
     const host = surveyHost();
     await imported(host, [point('1', 10), point('2', 20)]);
     const done = await imported(host, [point('2', 99), point('1', 10), point('4', 40)]);
-    expect(done).toMatchObject({ added: 2, renumbered: [['2', '3']], same: 1 });
+    expect(done).toMatchObject({ added: 2, renumbered: [['2', '3']], same: [expect.any(String)] });
     expect(held(host)).toEqual(['1@10', '2@20', '3@99', '4@40']);
   });
 
@@ -107,7 +107,7 @@ describe('importPoints', () => {
     const host = surveyHost();
     await imported(host, [point('1', 10)]);
     const done = await imported(host, [point('1', 10)]);
-    expect(done).toMatchObject({ refused: null, added: 0, same: 1, box: null });
+    expect(done).toMatchObject({ refused: null, added: 0, same: [expect.any(String)], box: null });
     expect(host.applied).toHaveLength(1);
   });
 

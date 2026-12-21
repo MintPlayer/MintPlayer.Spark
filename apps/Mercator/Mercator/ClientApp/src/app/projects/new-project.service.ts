@@ -3,10 +3,12 @@ import { inject, Injectable } from '@angular/core';
 import { dictToNestedPo } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
+import { CodeLibraryImportService } from '../codes/code-library-import.service';
+import type { CodeLibrary } from '../codes/code-rows';
 import { fillText } from '../fill-text';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { rowTypeResolver } from '../pcb/pcb-component-rows';
-import { addBody, projectKeyOf } from './project-page';
+import { addBody, projectKeyOf, type MemberType } from './project-page';
 
 export interface NewProject {
   readonly name: string;
@@ -16,34 +18,83 @@ export interface NewProject {
   readonly enclosure: boolean;
 }
 
+export interface NewSurveyProject {
+  readonly name: string;
+  readonly survey: File;
+  readonly codeFiles: readonly File[];
+}
+
+/** A project that was made of a survey: what the surveyor has to know of the drawing, a line each; empty when all is well. */
+export interface SurveyProjectMade {
+  readonly id: string;
+  readonly notes: readonly string[];
+}
+
 /**
- * A project with a PCB design in it, its boards, and a drawing for the enclosure (docs/mercator_multi_board_PRD.md D29). All of it or nothing: what was
- * made before a step failed is deleted again.
+ * A project with something in it: a PCB design, its boards, and a drawing for the enclosure (docs/mercator_multi_board_PRD.md D29), or the drawing of a
+ * survey (docs/mercator_field_data_PRD.md §5). All of it or nothing: what was made before a step failed is deleted again.
  */
 @Injectable({ providedIn: 'root' })
 export class NewProjectService {
   private readonly http = inject(HttpClient);
   private readonly spark = inject(SparkService);
   private readonly uploads = inject(DrawingUploadService);
+  private readonly codes = inject(CodeLibraryImportService);
   private readonly lang = inject(SparkLanguageService);
 
   /** Makes it, and answers the project's id. */
   async make({ name, boards, enclosure }: NewProject): Promise<string> {
-    const undo: (() => Promise<unknown>)[] = [];
-    try {
+    return this.allOrNothing(async (undo) => {
       const project = await this.makeProject(name);
       undo.unshift(project.remove);
       const design = await this.uploads.makeNewDesign(name, boards);
       undo.unshift(() => this.uploads.discard(design.key));
       const id = `drawings/${design.key}`;
-      await firstValueFrom(this.http.post(`/api/mercator/projects/${encodeURIComponent(project.key)}/members`, addBody([{ type: 'drawing', id }])));
+      await this.addMembers(project.key, [{ type: 'drawing', id }]);
       // It goes into the project of its design.
       if (enclosure) await this.uploads.makeEnclosure(fillText(this.lang.t('app.enclosureName'), name), { id, boards: design.boards });
       return project.id;
+    });
+  }
+
+  /**
+   * A project of a survey: its drawing, with the lines of its codes, and the code library they were drawn with. A code file that was given is a library of
+   * the user's from then on, also when the project failed: the next try finds it (field data PRD D3).
+   */
+  async makeOfSurvey({ name, survey, codeFiles }: NewSurveyProject): Promise<SurveyProjectMade> {
+    const libraries: CodeLibrary[] = [];
+    for (const file of codeFiles) libraries.push((await this.codes.import(file, {})).library);
+    return this.allOrNothing(async (undo) => {
+      // The drawing first: a survey that can't be read is the likeliest to fail, and leaves nothing behind.
+      const { keys, notes, codes } = await this.uploads.upload(survey, null, {
+        signal: new AbortController().signal,
+        progress: () => undefined,
+        makeFolder: () => Promise.reject(new Error(this.lang.t('app.projectNewSurveyNone'))),
+        libraries,
+      });
+      undo.unshift(() => Promise.all(keys.map((key) => this.uploads.discard(key))));
+      const project = await this.makeProject(name);
+      undo.unshift(project.remove);
+      const members: { type: MemberType; id: string }[] = keys.map((key) => ({ type: 'drawing', id: `drawings/${key}` }));
+      // The starters are everyone's: a project has none of them.
+      if (codes && !codes.starter) members.push({ type: 'codeLibrary', id: codes.id });
+      await this.addMembers(project.key, members);
+      return { id: project.id, notes: notes ?? [] };
+    });
+  }
+
+  private async allOrNothing<T>(make: (undo: (() => Promise<unknown>)[]) => Promise<T>): Promise<T> {
+    const undo: (() => Promise<unknown>)[] = [];
+    try {
+      return await make(undo);
     } catch (error) {
       for (const step of undo) await step().catch(() => undefined);
       throw error;
     }
+  }
+
+  private async addMembers(project: string, members: readonly { readonly type: MemberType; readonly id: string }[]): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/mercator/projects/${encodeURIComponent(project)}/members`, addBody(members)));
   }
 
   private async makeProject(name: string): Promise<{ id: string; key: string; remove: () => Promise<void> }> {

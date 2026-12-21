@@ -24,4 +24,8 @@ export interface CodeLibrary {
   readonly writing: CodeWriting;
   readonly features: readonly CodeFeatureRow[];
   readonly words: readonly CodeWord[];
+  /** The file it was read from, if any: a survey names its code file (docs/mercator_field_data_PRD.md D4). */
+  readonly sourceName?: string | null;
+  /** What was read of that file (`codeFileFingerprint`): the same file given again is this library (D3). */
+  readonly sourceFingerprint?: string | null;
 }

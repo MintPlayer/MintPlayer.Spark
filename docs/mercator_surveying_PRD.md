@@ -8,6 +8,9 @@ This file is both the PRD and the plan of Stage 3 (`docs/mercator_PRD.md` §6). 
 - #759, projections: Pythagoras' "Plakken speciaal" (D31);
 - the main PRD's D6, D10, D11, D20 and D22, which it details or revises where it says so.
 
+What comes after this stage, on the way from the field controller to a drawing (one step for a survey and its code file, corrections, setting out), is in
+[mercator_field_data_PRD.md](mercator_field_data_PRD.md) (#928). It proposes to take back D33; that waits for the owner.
+
 Point clouds (#746, #762) stay in Stage 7. Parametric constraints (the main PRD's D19 and S11) wait for #699.
 
 ## 1. Goal

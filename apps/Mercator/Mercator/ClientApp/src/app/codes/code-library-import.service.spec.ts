@@ -5,7 +5,8 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingUploadService } from '../import/drawing-upload.service';
-import { CodeLibraryImportService } from './code-library-import.service';
+import { CodeLibrariesService } from './code-libraries.service';
+import { CodeLibraryImportService, isCodeFile } from './code-library-import.service';
 import { IMPORT_CODE_LIBRARY_METHOD, importCodeLibraryMethod } from './import-code-library';
 
 /** Import on Code libraries (docs/mercator_surveying_PRD.md D14), over a stubbed API and style drawing. */
@@ -17,7 +18,9 @@ describe('CodeLibraryImportService', () => {
   </FeatureCodingDefinitions>`;
   const PYTHAGORAS = 'A = CDF(LENGTE(2))\nHE = POLYLIJN(LAAG("Green") STIJL("Office", "Hedge/low"))\n';
 
-  let http: { post: ReturnType<typeof vi.fn> };
+  let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
+  /** The user's libraries, as the server lists them. */
+  let held: { id: string; name?: string; starter: boolean; sourceFingerprint?: string | null }[];
   let uploads: { makeStyleDrawing: ReturnType<typeof vi.fn>; discard: ReturnType<typeof vi.fn>; supported: ReturnType<typeof vi.fn> };
   let service: CodeLibraryImportService;
   let open: ReturnType<typeof vi.fn>;
@@ -25,7 +28,8 @@ describe('CodeLibraryImportService', () => {
 
   beforeEach(() => {
     TestBed.resetTestingModule();
-    http = { post: vi.fn(() => of({ id: 'CodeLibraries/1' })) };
+    held = [];
+    http = { get: vi.fn(() => of({ libraries: held })), post: vi.fn((_url: string, body: object) => of({ id: 'CodeLibraries/1', starter: false, ...body })) };
     uploads = {
       makeStyleDrawing: vi.fn(async () => ({ key: 'k1', name: 'Office (2)', itemNames: ['Well_ big'] })),
       discard: vi.fn(async () => undefined),
@@ -45,7 +49,7 @@ describe('CodeLibraryImportService', () => {
 
   it("puts a Trimble file's symbols in a style drawing, and names them as that drawing did", async () => {
     const options = { signal: new AbortController().signal, progress: vi.fn() };
-    expect(await service.import(new File([TRIMBLE], 'Office.fxl'), options)).toEqual({ id: 'CodeLibraries/1' });
+    expect(await service.import(new File([TRIMBLE], 'Office.fxl'), options)).toMatchObject({ id: 'CodeLibraries/1', isNew: true, library: { name: 'Office' } });
 
     const [name, seeds, given] = uploads.makeStyleDrawing.mock.calls[0];
     expect([name, seeds.length, given]).toEqual(['Office', 1, options]);
@@ -62,6 +66,31 @@ describe('CodeLibraryImportService', () => {
     // Named as the import of that library names its items: a layer name holds no slash.
     expect(body().features[0]).toMatchObject({ code: 'HE', lineStyle: 'Office$Hedge_low' });
     expect(body().notes).toBe('app.codesNoteGroups Office');
+  });
+
+  it('finds the library a file became before, whatever it is called now, and makes nothing (field data PRD D3)', async () => {
+    const { library } = await service.import(new File([TRIMBLE], 'Office.fxl'), {});
+    expect(library).toMatchObject({ sourceName: 'Office.fxl', sourceFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/u) });
+    // It is there without a new list, for whoever reads a survey next.
+    expect(TestBed.inject(CodeLibrariesService).libraries()).toEqual([library]);
+
+    // A system library can't be the user's own.
+    held = [{ id: 'starter', starter: true, sourceFingerprint: library.sourceFingerprint! }, { ...library, id: 'CodeLibraries/7', name: 'Ours' }];
+    const again = await service.import(new File([TRIMBLE.replaceAll('><', '>\n  <')], 'Copy of Office.fxl'), {});
+    expect(again).toMatchObject({ id: 'CodeLibraries/7', isNew: false, library: { name: 'Ours' } });
+    expect(http.post).toHaveBeenCalledTimes(1);
+    expect(uploads.makeStyleDrawing).toHaveBeenCalledTimes(1);
+
+    expect((await service.import(new File([TRIMBLE.replace('Code="we"', 'Code="wx"')], 'Office.fxl'), {})).isNew).toBe(true);
+  });
+
+  it('asks a visitor to sign in', async () => {
+    uploads.makeStyleDrawing.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
+    await expect(service.import(new File([TRIMBLE], 'Office.fxl'), {})).rejects.toThrow('app.codesSignIn');
+  });
+
+  it('knows a code file by its name', () => {
+    expect(['a.fxl', 'B.CDF', 'a.job', 'fxl', 'a.fxl.txt'].map(isCodeFile)).toEqual([true, true, false, false, false]);
   });
 
   it('refuses another file, and one without codes', async () => {
@@ -85,6 +114,6 @@ describe('CodeLibraryImportService', () => {
       expect(task.accept).toBe('.fxl,.cdf');
       return task.run(new File([PYTHAGORAS], 'Codes.CDF'), { signal: new AbortController().signal, progress: vi.fn(), note: '' });
     });
-    expect(await TestBed.runInInjectionContext(() => method.invoke(null))).toEqual({ id: 'CodeLibraries/1' });
+    expect(await TestBed.runInInjectionContext(() => method.invoke(null))).toMatchObject({ id: 'CodeLibraries/1' });
   });
 });

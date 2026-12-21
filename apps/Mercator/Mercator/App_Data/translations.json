@@ -168,241 +168,6 @@
     }
   },
   "app": {
-    "cloudAway": {
-      "en": "only its box is shown, because its points are not on this computer.",
-      "fr": "seul son cadre est montré, car ses points ne sont pas sur cet ordinateur.",
-      "nl": "alleen de omtrek wordt getoond, want de punten staan niet op deze computer."
-    },
-    "cloudColors": {
-      "en": "Colours",
-      "fr": "Couleurs",
-      "nl": "Kleuren"
-    },
-    "cloudColorsBrightness": {
-      "en": "Brightness",
-      "fr": "Intensité",
-      "nl": "Helderheid"
-    },
-    "cloudColorsByHeight": {
-      "en": "Everything has the colour of its height now.",
-      "fr": "Tout a maintenant la couleur de sa hauteur.",
-      "nl": "Alles heeft nu de kleur van zijn hoogte."
-    },
-    "cloudColorsKind": {
-      "en": "Class",
-      "fr": "Classe",
-      "nl": "Klasse"
-    },
-    "cloudColorsOwn": {
-      "en": "Their own",
-      "fr": "Les leurs",
-      "nl": "Hun eigen"
-    },
-    "cloudColorsPart": {
-      "en": "File",
-      "fr": "Fichier",
-      "nl": "Bestand"
-    },
-    "cloudColorsTitle": {
-      "en": "What the colours of the point clouds show. What a file has no colours or classes for is shown by brightness or height",
-      "fr": "Ce que montrent les couleurs des nuages de points. Ce qu'un fichier n'a pas est montré par l'intensité ou la hauteur",
-      "nl": "Wat de kleuren van de puntenwolken tonen. Wat een bestand niet heeft, wordt getoond volgens helderheid of hoogte"
-    },
-    "cloudFailed": {
-      "en": "its points could not be read.",
-      "fr": "ses points n'ont pas pu être lus.",
-      "nl": "de punten konden niet gelezen worden."
-    },
-    "cloudFilesTitle": {
-      "en": "Choose the files of the point cloud; several files become one cloud",
-      "fr": "Choisissez les fichiers du nuage de points ; plusieurs fichiers forment un seul nuage",
-      "nl": "Kies de bestanden van de puntenwolk; meerdere bestanden worden één wolk"
-    },
-    "cloudFound": {
-      "en": "Files with points: {0}. Points: about {1}.",
-      "fr": "Fichiers avec des points : {0}. Points : environ {1}.",
-      "nl": "Bestanden met punten: {0}. Punten: ongeveer {1}."
-    },
-    "cloudImpossible": {
-      "en": "This browser can't keep point clouds. Use a recent version of Chrome, Edge, Firefox or Safari, and not a private window.",
-      "fr": "Ce navigateur ne peut pas conserver de nuages de points. Utilisez une version récente de Chrome, Edge, Firefox ou Safari, et pas une fenêtre privée.",
-      "nl": "Deze browser kan geen puntenwolken bewaren. Gebruik een recente versie van Chrome, Edge, Firefox of Safari, en geen privévenster."
-    },
-    "cloudKinds": {
-      "en": "LAS, LAZ, COPC, E57, PTS, XYZ or another list of points. The .las.txt file that Trimble Business Center writes beside a cloud can be chosen with it: it says the coordinate system.",
-      "fr": "LAS, LAZ, COPC, E57, PTS, XYZ ou une autre liste de points. Le fichier .las.txt que Trimble Business Center écrit à côté d'un nuage peut être choisi avec lui : il indique le système de coordonnées.",
-      "nl": "LAS, LAZ, COPC, E57, PTS, XYZ of een andere lijst van punten. Het bestand .las.txt dat Trimble Business Center naast een wolk schrijft, kan mee gekozen worden: het zegt het coördinatenstelsel."
-    },
-    "cloudLead": {
-      "en": "The points stay on this computer, in this browser. Only the name, the size and the place of the cloud are saved in the project.",
-      "fr": "Les points restent sur cet ordinateur, dans ce navigateur. Seuls le nom, la taille et l'emplacement du nuage sont enregistrés dans le projet.",
-      "nl": "De punten blijven op deze computer, in deze browser. Alleen de naam, de grootte en de plaats van de wolk worden in het project bewaard."
-    },
-    "cloudLeadAgain": {
-      "en": "The points of {0} are not on this computer. Choose the same files as the first time; their names and their order don't matter.",
-      "fr": "Les points de {0} ne sont pas sur cet ordinateur. Choisissez les mêmes fichiers que la première fois ; leurs noms et leur ordre n'ont pas d'importance.",
-      "nl": "De punten van {0} staan niet op deze computer. Kies dezelfde bestanden als de eerste keer; hun namen en hun volgorde maken niet uit."
-    },
-    "cloudLooking": {
-      "en": "Looking into the files…",
-      "fr": "Examen des fichiers…",
-      "nl": "De bestanden worden bekeken…"
-    },
-    "cloudMaking": {
-      "en": "Reading the points…",
-      "fr": "Lecture des points…",
-      "nl": "De punten worden gelezen…"
-    },
-    "cloudName": {
-      "en": "Name",
-      "fr": "Nom",
-      "nl": "Naam"
-    },
-    "cloudNoFiles": {
-      "en": "None of these files has points that Mercator can read.",
-      "fr": "Aucun de ces fichiers ne contient de points que Mercator peut lire.",
-      "nl": "Geen van deze bestanden heeft punten die Mercator kan lezen."
-    },
-    "cloudNoRoom": {
-      "en": "There is not enough room: this cloud needs about {0} GB while it is read, and this browser has {1} GB left. Delete clouds that you don't need any more, or free some space on the disk.",
-      "fr": "Il n'y a pas assez de place : ce nuage demande environ {0} Go pendant sa lecture, et il reste {1} Go à ce navigateur. Supprimez des nuages dont vous n'avez plus besoin, ou libérez de l'espace sur le disque.",
-      "nl": "Er is niet genoeg plaats: deze wolk heeft ongeveer {0} GB nodig terwijl ze gelezen wordt, en deze browser heeft nog {1} GB. Verwijder wolken die u niet meer nodig hebt, of maak plaats vrij op de schijf."
-    },
-    "cloudOpen": {
-      "en": "Open a point cloud…",
-      "fr": "Ouvrir un nuage de points…",
-      "nl": "Een puntenwolk openen…"
-    },
-    "cloudOpenAgain": {
-      "en": "Open the files again…",
-      "fr": "Rouvrir les fichiers…",
-      "nl": "De bestanden opnieuw openen…"
-    },
-    "cloudOpenTitle": {
-      "en": "Open the files of a laser scanner or a drone and see them in the project's 3D view",
-      "fr": "Ouvrir les fichiers d'un scanner laser ou d'un drone et les voir dans la vue 3D du projet",
-      "nl": "De bestanden van een laserscanner of een drone openen en ze in de 3D-weergave van het project zien"
-    },
-    "cloudOtherFiles": {
-      "en": "These are not the files that {0} was made of.",
-      "fr": "Ce ne sont pas les fichiers dont {0} a été fait.",
-      "nl": "Dit zijn niet de bestanden waar {0} van gemaakt is."
-    },
-    "cloudParts": {
-      "en": "Files",
-      "fr": "Fichiers",
-      "nl": "Bestanden"
-    },
-    "cloudPartsTitle": {
-      "en": "Show or hide the files and scans that this cloud is made of",
-      "fr": "Montrer ou masquer les fichiers et les scans dont ce nuage est fait",
-      "nl": "De bestanden en scans waar deze wolk uit bestaat tonen of verbergen"
-    },
-    "cloudPoints": {
-      "en": "Number of points",
-      "fr": "Nombre de points",
-      "nl": "Aantal punten"
-    },
-    "cloudProblemDamaged": {
-      "en": "it is damaged, or was not copied completely",
-      "fr": "il est endommagé ou n'a pas été copié entièrement",
-      "nl": "het is beschadigd, of niet volledig gekopieerd"
-    },
-    "cloudProblemEmpty": {
-      "en": "there are no points in it",
-      "fr": "il ne contient aucun point",
-      "nl": "er zitten geen punten in"
-    },
-    "cloudProblemFull": {
-      "en": "The disk is full.",
-      "fr": "Le disque est plein.",
-      "nl": "De schijf is vol."
-    },
-    "cloudProblemGone": {
-      "en": "it can't be read any more: it was moved, changed or closed off",
-      "fr": "il ne peut plus être lu : il a été déplacé, modifié ou verrouillé",
-      "nl": "het kan niet meer gelezen worden: het is verplaatst, gewijzigd of afgesloten"
-    },
-    "cloudProblemKind": {
-      "en": "it is not a file of points",
-      "fr": "ce n'est pas un fichier de points",
-      "nl": "het is geen bestand met punten"
-    },
-    "cloudProblemUnsupported": {
-      "en": "it has a form that Mercator can't read yet",
-      "fr": "il a une forme que Mercator ne peut pas encore lire",
-      "nl": "het heeft een vorm die Mercator nog niet kan lezen"
-    },
-    "cloudRefused": {
-      "en": "These files are left out:",
-      "fr": "Ces fichiers sont laissés de côté :",
-      "nl": "Deze bestanden worden weggelaten:"
-    },
-    "cloudRefusedMore": {
-      "en": "and {0} more",
-      "fr": "et {0} autres",
-      "nl": "en nog {0} andere"
-    },
-    "cloudStart": {
-      "en": "Open",
-      "fr": "Ouvrir",
-      "nl": "Openen"
-    },
-    "cloudSystem": {
-      "en": "Coordinate system",
-      "fr": "Système de coordonnées",
-      "nl": "Coördinatenstelsel"
-    },
-    "cloudSystemFile": {
-      "en": "The files say so.",
-      "fr": "Les fichiers l'indiquent.",
-      "nl": "De bestanden zeggen dit."
-    },
-    "cloudSystemNone": {
-      "en": "The files don't say a system, and their coordinates lie outside Belgium.",
-      "fr": "Les fichiers n'indiquent pas de système, et leurs coordonnées sont hors de la Belgique.",
-      "nl": "De bestanden zeggen geen stelsel, en hun coördinaten liggen buiten België."
-    },
-    "cloudSystemNote": {
-      "en": "The .txt file beside the cloud says so.",
-      "fr": "Le fichier .txt à côté du nuage l'indique.",
-      "nl": "Het .txt-bestand naast de wolk zegt dit."
-    },
-    "cloudSystemOwn": {
-      "en": "Its own: it stands beside the rest",
-      "fr": "Le sien : il se place à côté du reste",
-      "nl": "Een eigen stelsel: de wolk staat naast de rest"
-    },
-    "cloudSystemPlace": {
-      "en": "The files don't say it, but their coordinates lie where this system is used.",
-      "fr": "Les fichiers ne l'indiquent pas, mais leurs coordonnées sont là où ce système est utilisé.",
-      "nl": "De bestanden zeggen het niet, maar hun coördinaten liggen waar dit stelsel gebruikt wordt."
-    },
-    "cloudUnit": {
-      "en": "Unit",
-      "fr": "Unité",
-      "nl": "Eenheid"
-    },
-    "cloudUnitFoot": {
-      "en": "Foot",
-      "fr": "Pied",
-      "nl": "Voet"
-    },
-    "cloudUnitMetre": {
-      "en": "Metre",
-      "fr": "Mètre",
-      "nl": "Meter"
-    },
-    "cloudUnitMillimetre": {
-      "en": "Millimetre",
-      "fr": "Millimètre",
-      "nl": "Millimeter"
-    },
-    "cloudUnitSurveyFoot": {
-      "en": "US survey foot",
-      "fr": "Pied topographique américain",
-      "nl": "Amerikaanse landmeetvoet"
-    },
     "LeaderCurve": {
       "en": "Curved line",
       "fr": "Ligne courbe",
@@ -1787,6 +1552,241 @@
       "en": "Walls (mm)",
       "fr": "Parois (mm)",
       "nl": "Wanden (mm)"
+    },
+    "cloudAway": {
+      "en": "only its box is shown, because its points are not on this computer.",
+      "fr": "seul son cadre est montré, car ses points ne sont pas sur cet ordinateur.",
+      "nl": "alleen de omtrek wordt getoond, want de punten staan niet op deze computer."
+    },
+    "cloudColors": {
+      "en": "Colours",
+      "fr": "Couleurs",
+      "nl": "Kleuren"
+    },
+    "cloudColorsBrightness": {
+      "en": "Brightness",
+      "fr": "Intensité",
+      "nl": "Helderheid"
+    },
+    "cloudColorsByHeight": {
+      "en": "Everything has the colour of its height now.",
+      "fr": "Tout a maintenant la couleur de sa hauteur.",
+      "nl": "Alles heeft nu de kleur van zijn hoogte."
+    },
+    "cloudColorsKind": {
+      "en": "Class",
+      "fr": "Classe",
+      "nl": "Klasse"
+    },
+    "cloudColorsOwn": {
+      "en": "Their own",
+      "fr": "Les leurs",
+      "nl": "Hun eigen"
+    },
+    "cloudColorsPart": {
+      "en": "File",
+      "fr": "Fichier",
+      "nl": "Bestand"
+    },
+    "cloudColorsTitle": {
+      "en": "What the colours of the point clouds show. What a file has no colours or classes for is shown by brightness or height",
+      "fr": "Ce que montrent les couleurs des nuages de points. Ce qu'un fichier n'a pas est montré par l'intensité ou la hauteur",
+      "nl": "Wat de kleuren van de puntenwolken tonen. Wat een bestand niet heeft, wordt getoond volgens helderheid of hoogte"
+    },
+    "cloudFailed": {
+      "en": "its points could not be read.",
+      "fr": "ses points n'ont pas pu être lus.",
+      "nl": "de punten konden niet gelezen worden."
+    },
+    "cloudFilesTitle": {
+      "en": "Choose the files of the point cloud; several files become one cloud",
+      "fr": "Choisissez les fichiers du nuage de points ; plusieurs fichiers forment un seul nuage",
+      "nl": "Kies de bestanden van de puntenwolk; meerdere bestanden worden één wolk"
+    },
+    "cloudFound": {
+      "en": "Files with points: {0}. Points: about {1}.",
+      "fr": "Fichiers avec des points : {0}. Points : environ {1}.",
+      "nl": "Bestanden met punten: {0}. Punten: ongeveer {1}."
+    },
+    "cloudImpossible": {
+      "en": "This browser can't keep point clouds. Use a recent version of Chrome, Edge, Firefox or Safari, and not a private window.",
+      "fr": "Ce navigateur ne peut pas conserver de nuages de points. Utilisez une version récente de Chrome, Edge, Firefox ou Safari, et pas une fenêtre privée.",
+      "nl": "Deze browser kan geen puntenwolken bewaren. Gebruik een recente versie van Chrome, Edge, Firefox of Safari, en geen privévenster."
+    },
+    "cloudKinds": {
+      "en": "LAS, LAZ, COPC, E57, PTS, XYZ or another list of points. The .las.txt file that Trimble Business Center writes beside a cloud can be chosen with it: it says the coordinate system.",
+      "fr": "LAS, LAZ, COPC, E57, PTS, XYZ ou une autre liste de points. Le fichier .las.txt que Trimble Business Center écrit à côté d'un nuage peut être choisi avec lui : il indique le système de coordonnées.",
+      "nl": "LAS, LAZ, COPC, E57, PTS, XYZ of een andere lijst van punten. Het bestand .las.txt dat Trimble Business Center naast een wolk schrijft, kan mee gekozen worden: het zegt het coördinatenstelsel."
+    },
+    "cloudLead": {
+      "en": "The points stay on this computer, in this browser. Only the name, the size and the place of the cloud are saved in the project.",
+      "fr": "Les points restent sur cet ordinateur, dans ce navigateur. Seuls le nom, la taille et l'emplacement du nuage sont enregistrés dans le projet.",
+      "nl": "De punten blijven op deze computer, in deze browser. Alleen de naam, de grootte en de plaats van de wolk worden in het project bewaard."
+    },
+    "cloudLeadAgain": {
+      "en": "The points of {0} are not on this computer. Choose the same files as the first time; their names and their order don't matter.",
+      "fr": "Les points de {0} ne sont pas sur cet ordinateur. Choisissez les mêmes fichiers que la première fois ; leurs noms et leur ordre n'ont pas d'importance.",
+      "nl": "De punten van {0} staan niet op deze computer. Kies dezelfde bestanden als de eerste keer; hun namen en hun volgorde maken niet uit."
+    },
+    "cloudLooking": {
+      "en": "Looking into the files…",
+      "fr": "Examen des fichiers…",
+      "nl": "De bestanden worden bekeken…"
+    },
+    "cloudMaking": {
+      "en": "Reading the points…",
+      "fr": "Lecture des points…",
+      "nl": "De punten worden gelezen…"
+    },
+    "cloudName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "cloudNoFiles": {
+      "en": "None of these files has points that Mercator can read.",
+      "fr": "Aucun de ces fichiers ne contient de points que Mercator peut lire.",
+      "nl": "Geen van deze bestanden heeft punten die Mercator kan lezen."
+    },
+    "cloudNoRoom": {
+      "en": "There is not enough room: this cloud needs about {0} GB while it is read, and this browser has {1} GB left. Delete clouds that you don't need any more, or free some space on the disk.",
+      "fr": "Il n'y a pas assez de place : ce nuage demande environ {0} Go pendant sa lecture, et il reste {1} Go à ce navigateur. Supprimez des nuages dont vous n'avez plus besoin, ou libérez de l'espace sur le disque.",
+      "nl": "Er is niet genoeg plaats: deze wolk heeft ongeveer {0} GB nodig terwijl ze gelezen wordt, en deze browser heeft nog {1} GB. Verwijder wolken die u niet meer nodig hebt, of maak plaats vrij op de schijf."
+    },
+    "cloudOpen": {
+      "en": "Open a point cloud…",
+      "fr": "Ouvrir un nuage de points…",
+      "nl": "Een puntenwolk openen…"
+    },
+    "cloudOpenAgain": {
+      "en": "Open the files again…",
+      "fr": "Rouvrir les fichiers…",
+      "nl": "De bestanden opnieuw openen…"
+    },
+    "cloudOpenTitle": {
+      "en": "Open the files of a laser scanner or a drone and see them in the project's 3D view",
+      "fr": "Ouvrir les fichiers d'un scanner laser ou d'un drone et les voir dans la vue 3D du projet",
+      "nl": "De bestanden van een laserscanner of een drone openen en ze in de 3D-weergave van het project zien"
+    },
+    "cloudOtherFiles": {
+      "en": "These are not the files that {0} was made of.",
+      "fr": "Ce ne sont pas les fichiers dont {0} a été fait.",
+      "nl": "Dit zijn niet de bestanden waar {0} van gemaakt is."
+    },
+    "cloudParts": {
+      "en": "Files",
+      "fr": "Fichiers",
+      "nl": "Bestanden"
+    },
+    "cloudPartsTitle": {
+      "en": "Show or hide the files and scans that this cloud is made of",
+      "fr": "Montrer ou masquer les fichiers et les scans dont ce nuage est fait",
+      "nl": "De bestanden en scans waar deze wolk uit bestaat tonen of verbergen"
+    },
+    "cloudPoints": {
+      "en": "Number of points",
+      "fr": "Nombre de points",
+      "nl": "Aantal punten"
+    },
+    "cloudProblemDamaged": {
+      "en": "it is damaged, or was not copied completely",
+      "fr": "il est endommagé ou n'a pas été copié entièrement",
+      "nl": "het is beschadigd, of niet volledig gekopieerd"
+    },
+    "cloudProblemEmpty": {
+      "en": "there are no points in it",
+      "fr": "il ne contient aucun point",
+      "nl": "er zitten geen punten in"
+    },
+    "cloudProblemFull": {
+      "en": "The disk is full.",
+      "fr": "Le disque est plein.",
+      "nl": "De schijf is vol."
+    },
+    "cloudProblemGone": {
+      "en": "it can't be read any more: it was moved, changed or closed off",
+      "fr": "il ne peut plus être lu : il a été déplacé, modifié ou verrouillé",
+      "nl": "het kan niet meer gelezen worden: het is verplaatst, gewijzigd of afgesloten"
+    },
+    "cloudProblemKind": {
+      "en": "it is not a file of points",
+      "fr": "ce n'est pas un fichier de points",
+      "nl": "het is geen bestand met punten"
+    },
+    "cloudProblemUnsupported": {
+      "en": "it has a form that Mercator can't read yet",
+      "fr": "il a une forme que Mercator ne peut pas encore lire",
+      "nl": "het heeft een vorm die Mercator nog niet kan lezen"
+    },
+    "cloudRefused": {
+      "en": "These files are left out:",
+      "fr": "Ces fichiers sont laissés de côté :",
+      "nl": "Deze bestanden worden weggelaten:"
+    },
+    "cloudRefusedMore": {
+      "en": "and {0} more",
+      "fr": "et {0} autres",
+      "nl": "en nog {0} andere"
+    },
+    "cloudStart": {
+      "en": "Open",
+      "fr": "Ouvrir",
+      "nl": "Openen"
+    },
+    "cloudSystem": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatenstelsel"
+    },
+    "cloudSystemFile": {
+      "en": "The files say so.",
+      "fr": "Les fichiers l'indiquent.",
+      "nl": "De bestanden zeggen dit."
+    },
+    "cloudSystemNone": {
+      "en": "The files don't say a system, and their coordinates lie outside Belgium.",
+      "fr": "Les fichiers n'indiquent pas de système, et leurs coordonnées sont hors de la Belgique.",
+      "nl": "De bestanden zeggen geen stelsel, en hun coördinaten liggen buiten België."
+    },
+    "cloudSystemNote": {
+      "en": "The .txt file beside the cloud says so.",
+      "fr": "Le fichier .txt à côté du nuage l'indique.",
+      "nl": "Het .txt-bestand naast de wolk zegt dit."
+    },
+    "cloudSystemOwn": {
+      "en": "Its own: it stands beside the rest",
+      "fr": "Le sien : il se place à côté du reste",
+      "nl": "Een eigen stelsel: de wolk staat naast de rest"
+    },
+    "cloudSystemPlace": {
+      "en": "The files don't say it, but their coordinates lie where this system is used.",
+      "fr": "Les fichiers ne l'indiquent pas, mais leurs coordonnées sont là où ce système est utilisé.",
+      "nl": "De bestanden zeggen het niet, maar hun coördinaten liggen waar dit stelsel gebruikt wordt."
+    },
+    "cloudUnit": {
+      "en": "Unit",
+      "fr": "Unité",
+      "nl": "Eenheid"
+    },
+    "cloudUnitFoot": {
+      "en": "Foot",
+      "fr": "Pied",
+      "nl": "Voet"
+    },
+    "cloudUnitMetre": {
+      "en": "Metre",
+      "fr": "Mètre",
+      "nl": "Meter"
+    },
+    "cloudUnitMillimetre": {
+      "en": "Millimetre",
+      "fr": "Millimètre",
+      "nl": "Millimeter"
+    },
+    "cloudUnitSurveyFoot": {
+      "en": "US survey foot",
+      "fr": "Pied topographique américain",
+      "nl": "Amerikaanse landmeetvoet"
     },
     "cmdAlign": {
       "en": "Align",
@@ -5600,6 +5600,11 @@
       "fr": "Et {0} autres.",
       "nl": "En nog {0}."
     },
+    "codesReading": {
+      "en": "The code file is being read…",
+      "fr": "Lecture du fichier de codes…",
+      "nl": "Het codebestand wordt gelezen…"
+    },
     "codesRedrawFailed": {
       "en": "The lines could not be worked out. The drawing is as it was.",
       "fr": "Les lignes n'ont pas pu être calculées. Le dessin est resté tel quel.",
@@ -5614,6 +5619,11 @@
       "en": "Take this off the list, and leave the codes as they are",
       "fr": "Retirer ceci de la liste, et laisser les codes tels quels",
       "nl": "Dit van de lijst halen, en de codes zo laten"
+    },
+    "codesSignIn": {
+      "en": "Sign in to use a code file: it becomes a code library of yours.",
+      "fr": "Connectez-vous pour utiliser un fichier de codes : il devient une de vos bibliothèques de codes.",
+      "nl": "Meld je aan om een codebestand te gebruiken: het wordt een codebibliotheek van jou."
     },
     "codesSurvey": {
       "en": "Survey {0}: {1} points",
@@ -9290,6 +9300,11 @@
       "fr": "Les numéros sont comparés à ceux du dessin",
       "nl": "De nummers worden vergeleken met die in de tekening"
     },
+    "importPointsCodeFile": {
+      "en": "This survey was made with the code file {0}. Choose that file too, and its lines are drawn.",
+      "fr": "Ce levé a été fait avec le fichier de codes {0}. Choisissez aussi ce fichier, et ses lignes sont dessinées.",
+      "nl": "Deze opmeting is gemaakt met het codebestand {0}. Kies ook dat bestand, en de lijnen worden getekend."
+    },
     "importPointsCodes": {
       "en": "Lines from the codes",
       "fr": "Lignes à partir des codes",
@@ -9471,9 +9486,9 @@
       "nl": "De punten liggen {0} km van wat er getekend is."
     },
     "importPointsFileTitle": {
-      "en": "A coordinate list (CSV, TXT), a Trimble job (.job) or its JobXML. You can also drop the file on the drawing.",
-      "fr": "Une liste de coordonnées (CSV, TXT), un job Trimble (.job) ou son JobXML. Vous pouvez aussi déposer le fichier sur le dessin.",
-      "nl": "Een coördinatenlijst (CSV, TXT), een Trimble-job (.job) of de JobXML ervan. Je kunt het bestand ook op de tekening loslaten."
+      "en": "A coordinate list (CSV, TXT), a Trimble job (.job) or its JobXML, and the code file (.fxl or .cdf) with it. You can also drop the files on the drawing.",
+      "fr": "Une liste de coordonnées (CSV, TXT), un job Trimble (.job) ou son JobXML, avec le fichier de codes (.fxl ou .cdf). Vous pouvez aussi déposer les fichiers sur le dessin.",
+      "nl": "Een coördinatenlijst (CSV, TXT), een Trimble-job (.job) of de JobXML ervan, met het codebestand (.fxl of .cdf) erbij. Je kunt de bestanden ook op de tekening loslaten."
     },
     "importPointsHeader": {
       "en": "Lines above",
@@ -21545,6 +21560,41 @@
       "fr": "Créer une conception PCB dans ce projet : son schéma et sa carte",
       "nl": "Maak een PCB-ontwerp in dit project: het schema en de print"
     },
+    "projectNewSurvey": {
+      "en": "New project from a survey…",
+      "fr": "Nouveau projet à partir d'un levé…",
+      "nl": "Nieuw project van een opmeting…"
+    },
+    "projectNewSurveyFiles": {
+      "en": "Survey and code file",
+      "fr": "Levé et fichier de codes",
+      "nl": "Opmeting en codebestand"
+    },
+    "projectNewSurveyFilesTitle": {
+      "en": "The survey (a Trimble .job, a JobXML or a list of points) and its code file (.fxl or .cdf). You can also drop them here",
+      "fr": "Le levé (un .job Trimble, un JobXML ou une liste de points) et son fichier de codes (.fxl ou .cdf). Vous pouvez aussi les déposer ici",
+      "nl": "De opmeting (een Trimble-.job, een JobXML of een puntenlijst) en het codebestand (.fxl of .cdf). Je kunt ze ook hier loslaten"
+    },
+    "projectNewSurveyHeading": {
+      "en": "New project from a survey",
+      "fr": "Nouveau projet à partir d'un levé",
+      "nl": "Nieuw project van een opmeting"
+    },
+    "projectNewSurveyNone": {
+      "en": "Choose a survey too: a Trimble .job, a JobXML or a list of points.",
+      "fr": "Choisissez aussi un levé : un .job Trimble, un JobXML ou une liste de points.",
+      "nl": "Kies ook een opmeting: een Trimble-.job, een JobXML of een puntenlijst."
+    },
+    "projectNewSurveyOpen": {
+      "en": "Open the project",
+      "fr": "Ouvrir le projet",
+      "nl": "Het project openen"
+    },
+    "projectNewSurveyTitle": {
+      "en": "Make a project of a survey: its drawing, with the lines of its codes, and its code library",
+      "fr": "Créer un projet à partir d’un levé : son dessin, avec les lignes de ses codes, et sa bibliothèque de codes",
+      "nl": "Maak een project van een opmeting: de tekening, met de lijnen van de codes, en de codebibliotheek"
+    },
     "projectNewTitle": {
       "en": "Make something new in this project, and open it",
       "fr": "Créer quelque chose dans ce projet, et l'ouvrir",
@@ -24559,6 +24609,11 @@
       "en": "The notes have at most {0} characters.",
       "fr": "Les notes comptent au plus {0} caractères.",
       "nl": "De notities hebben hoogstens {0} tekens."
+    },
+    "refusalCodeLibrarySource": {
+      "en": "The code file's name has at most {0} characters.",
+      "fr": "Le nom du fichier de codes compte au plus {0} caractères.",
+      "nl": "De naam van het codebestand heeft hoogstens {0} tekens."
     },
     "refusalCodeLibraryWordShape": {
       "en": "A word has 1 to {0} characters and no spaces.",
@@ -27777,15 +27832,25 @@
       "fr": "Mettre à jour cet élément",
       "nl": "Dit bijwerken"
     },
+    "uploadCodes": {
+      "en": "{0} is a code library of yours now: {1}, with {2} codes. A survey that names this file is drawn with it.",
+      "fr": "{0} est maintenant une de vos bibliothèques de codes : {1}, avec {2} codes. Un levé qui nomme ce fichier est dessiné avec elle.",
+      "nl": "{0} is nu een codebibliotheek van jou: {1}, met {2} codes. Een opmeting die dit bestand noemt, wordt ermee getekend."
+    },
+    "uploadCodesKnown": {
+      "en": "{0} was a code library of yours already: {1}, with {2} codes.",
+      "fr": "{0} était déjà une de vos bibliothèques de codes : {1}, avec {2} codes.",
+      "nl": "{0} was al een codebibliotheek van jou: {1}, met {2} codes."
+    },
     "uploadIsList": {
-      "en": "This file is text, and no drawing or survey. Is it a list of coordinates? Open a drawing and choose Import points: there you can say what its columns are.",
-      "fr": "Ce fichier est du texte, et non un dessin ou un levé. Est-ce une liste de coordonnées ? Ouvrez un dessin et choisissez Importer des points : vous pourrez y indiquer ce que sont les colonnes.",
-      "nl": "Dit bestand is tekst, en geen tekening of opmeting. Is het een lijst met coördinaten? Open een tekening en kies Punten importeren: daar kun je zeggen wat de kolommen zijn."
+      "en": "Mercator can’t tell what the columns of this text are, if it is a list of points. Open a drawing and choose Import points: there you can say so.",
+      "fr": "Mercator ne reconnaît pas les colonnes de ce texte, si c’est une liste de points. Ouvrez un dessin et choisissez Importer des points : vous pourrez les y indiquer.",
+      "nl": "Mercator herkent de kolommen van deze tekst niet, als het een puntenlijst is. Open een tekening en kies Punten importeren: daar kun je zeggen wat ze zijn."
     },
     "uploadKinds": {
-      "en": "Upload takes drawings (DWG, DXF and Pythagoras PYT), Pythagoras libraries (LIB) and Trimble surveys (.job or JobXML).",
-      "fr": "L'envoi accepte les dessins (DWG, DXF et Pythagoras PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
-      "nl": "Uploaden kan met tekeningen (DWG, DXF en Pythagoras PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
+      "en": "Upload takes drawings (DWG, DXF and Pythagoras PYT), Pythagoras libraries (LIB), surveys (Trimble .job or JobXML, or a list of points) and code files (.fxl or .cdf). Choose a survey together with its code file, and its lines are drawn too.",
+      "fr": "L'envoi accepte les dessins (DWG, DXF et Pythagoras PYT), les bibliothèques Pythagoras (LIB), les levés (.job ou JobXML Trimble, ou une liste de points) et les fichiers de codes (.fxl ou .cdf). Choisissez un levé avec son fichier de codes, et ses lignes sont dessinées aussi.",
+      "nl": "Uploaden kan met tekeningen (DWG, DXF en Pythagoras PYT), Pythagoras-bibliotheken (LIB), opmetingen (Trimble-.job of JobXML, of een puntenlijst) en codebestanden (.fxl of .cdf). Kies een opmeting samen met het codebestand, en de lijnen worden ook getekend."
     },
     "uploadLibraryAdded": {
       "en": "{0}: {1} symbols and styles added.",
@@ -27836,6 +27901,31 @@
       "en": "Before replacing the library {0}",
       "fr": "Avant le remplacement de la bibliothèque {0}",
       "nl": "Voor het vervangen van de bibliotheek {0}"
+    },
+    "uploadListBad": {
+      "en": "{0} lines of the list could not be read, and are left out: {1}",
+      "fr": "{0} lignes de la liste n’ont pas pu être lues et sont omises : {1}",
+      "nl": "{0} regels van de lijst konden niet gelezen worden en zijn weggelaten: {1}"
+    },
+    "uploadListBadOne": {
+      "en": "1 line of the list could not be read, and is left out: line {1}",
+      "fr": "1 ligne de la liste n’a pas pu être lue et est omise : la ligne {1}",
+      "nl": "1 regel van de lijst kon niet gelezen worden en is weggelaten: regel {1}"
+    },
+    "uploadListExchanged": {
+      "en": "The list has the Y coordinate first. X and Y were exchanged: otherwise the points lie outside Belgium.",
+      "fr": "La liste commence par la coordonnée Y. X et Y ont été échangés : sinon les points sont hors de Belgique.",
+      "nl": "De lijst heeft de Y-coördinaat eerst. X en Y zijn verwisseld: anders liggen de punten buiten België."
+    },
+    "uploadListLong": {
+      "en": "This list is too long to make survey points of: at most {0}. Is it a scan? Then open it in a project as a point cloud.",
+      "fr": "Cette liste est trop longue pour en faire des points de levé : {0} au plus. Est-ce un scan ? Ouvrez-la alors dans un projet comme nuage de points.",
+      "nl": "Deze lijst is te lang om er meetpunten van te maken: hoogstens {0}. Is het een scan? Open ze dan in een project als puntenwolk."
+    },
+    "uploadListZero": {
+      "en": "Height 0 in the list, so without a height in the drawing ({0}): {1}",
+      "fr": "Hauteur 0 dans la liste, donc sans hauteur dans le dessin ({0}) : {1}",
+      "nl": "Hoogte 0 in de lijst, dus zonder hoogte in de tekening ({0}): {1}"
     },
     "uploadReplaceBoth": {
       "en": "Keep both",
@@ -27937,15 +28027,60 @@
       "fr": "{0} : un dessin avec 1 point.",
       "nl": "{0}: een tekening met 1 punt."
     },
+    "uploadSurveyDrawing": {
+      "en": "Drawing the points and their lines",
+      "fr": "Dessin des points et de leurs lignes",
+      "nl": "De punten en hun lijnen tekenen"
+    },
     "uploadSurveyEmpty": {
       "en": "This survey has no points, so there is no drawing to make of it.",
       "fr": "Ce levé ne contient aucun point ; il n'y a donc pas de dessin à en faire.",
       "nl": "Deze opmeting heeft geen punten, dus er is geen tekening van te maken."
     },
+    "uploadSurveyFailed": {
+      "en": "The drawing of this survey could not be made.",
+      "fr": "Le dessin de ce levé n'a pas pu être fait.",
+      "nl": "De tekening van deze opmeting kon niet gemaakt worden."
+    },
+    "uploadSurveyLines": {
+      "en": "Drawn with the code library {0}: {1} lines.",
+      "fr": "Dessiné avec la bibliothèque de codes {0} : {1} lignes.",
+      "nl": "Getekend met de codebibliotheek {0}: {1} lijnen."
+    },
+    "uploadSurveyLinesOne": {
+      "en": "Drawn with the code library {0}: 1 line.",
+      "fr": "Dessiné avec la bibliothèque de codes {0} : 1 ligne.",
+      "nl": "Getekend met de codebibliotheek {0}: 1 lijn."
+    },
+    "uploadSurveyNoCodes": {
+      "en": "None of your code libraries knows the codes of this survey, so only its points were drawn. Upload the code file (.fxl or .cdf) together with the survey, and its lines are drawn too.",
+      "fr": "Aucune de vos bibliothèques de codes ne connaît les codes de ce levé ; seuls ses points ont été dessinés. Envoyez le fichier de codes (.fxl ou .cdf) avec le levé, et ses lignes sont dessinées aussi.",
+      "nl": "Geen van je codebibliotheken kent de codes van deze opmeting, dus alleen de punten zijn getekend. Upload het codebestand (.fxl of .cdf) samen met de opmeting, en de lijnen worden ook getekend."
+    },
+    "uploadSurveyNoCodesNamed": {
+      "en": "None of your code libraries knows the codes of this survey, so only its points were drawn. It was made with the code file {0}: upload that file together with the survey, and its lines are drawn too.",
+      "fr": "Aucune de vos bibliothèques de codes ne connaît les codes de ce levé ; seuls ses points ont été dessinés. Il a été fait avec le fichier de codes {0} : envoyez ce fichier avec le levé, et ses lignes sont dessinées aussi.",
+      "nl": "Geen van je codebibliotheken kent de codes van deze opmeting, dus alleen de punten zijn getekend. Ze is gemaakt met het codebestand {0}: upload dat bestand samen met de opmeting, en de lijnen worden ook getekend."
+    },
+    "uploadSurveyOtherCodes": {
+      "en": "This survey has none of the codes of {0}.",
+      "fr": "Ce levé n’a aucun des codes de {0}.",
+      "nl": "Deze opmeting heeft geen enkele code van {0}."
+    },
     "uploadSurveyOwnSystem": {
       "en": "This survey has coordinates of its own, in no Belgian system. They stay as they are, in a drawing that says Belgian Lambert 72, so it does not lie in its real place on the map.",
       "fr": "Ce levé a ses propres coordonnées, dans aucun système belge. Elles restent telles quelles, dans un dessin qui indique Lambert belge 72 ; il n'est donc pas à sa vraie place sur la carte.",
       "nl": "Deze opmeting heeft eigen coördinaten, in geen enkel Belgisch stelsel. Ze blijven zoals ze zijn, in een tekening die Belgisch Lambert 72 zegt, dus ze ligt niet op haar echte plaats op de kaart."
+    },
+    "uploadSurveyProblems": {
+      "en": "The codes leave {0} questions open: see \"Lines from codes\" in the points list of the drawing.",
+      "fr": "Les codes laissent {0} questions ouvertes : voir « Lignes à partir des codes » dans la liste des points du dessin.",
+      "nl": "De codes laten {0} vragen open: zie \"Lijnen uit codes\" in de puntenlijst van de tekening."
+    },
+    "uploadSurveyProblemsOne": {
+      "en": "The codes leave 1 question open: see \"Lines from codes\" in the points list of the drawing.",
+      "fr": "Les codes laissent 1 question ouverte : voir « Lignes à partir des codes » dans la liste des points du dessin.",
+      "nl": "De codes laten 1 vraag open: zie \"Lijnen uit codes\" in de puntenlijst van de tekening."
     },
     "uploadSurveyReferences": {
       "en": "The base stations are not in the drawing ({0}): {1}. Import points can add them.",
@@ -27963,9 +28098,9 @@
       "nl": "Geen enkel punt van deze opmeting heeft een positie, dus er is geen tekening van te maken ({0}): {1}"
     },
     "uploadUnknown": {
-      "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB) and Trimble surveys (.job or JobXML).",
-      "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
-      "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
+      "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB), surveys (Trimble .job or JobXML, or a list of points) and code files (.fxl, .cdf).",
+      "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB), les levés (.job ou JobXML Trimble, ou une liste de points) et les fichiers de codes (.fxl, .cdf).",
+      "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB), opmetingen (Trimble-.job of JobXML, of een puntenlijst) en codebestanden (.fxl, .cdf)."
     },
     "viewer3dTabTitle": {
       "en": "Show the board in 3D, beside the drawing",
@@ -28570,6 +28705,30 @@
             "en": "Notes",
             "fr": "Remarques",
             "nl": "Opmerkingen"
+          }
+        },
+        "SourceFingerprint": {
+          "description": {
+            "en": "Tells whether a file that is given again is the same one.",
+            "fr": "Indique si un fichier donné à nouveau est le même.",
+            "nl": "Zegt of een bestand dat opnieuw gegeven wordt hetzelfde is."
+          },
+          "label": {
+            "en": "Fingerprint",
+            "fr": "Empreinte",
+            "nl": "Vingerafdruk"
+          }
+        },
+        "SourceName": {
+          "description": {
+            "en": "The file it was read from: a survey names its code file.",
+            "fr": "Le fichier dont elle a été lue : un levé nomme son fichier de codes.",
+            "nl": "Het bestand waaruit ze gelezen is: een opmeting noemt haar codebestand."
+          },
+          "label": {
+            "en": "Read from",
+            "fr": "Lue de",
+            "nl": "Gelezen uit"
           }
         },
         "Words": {

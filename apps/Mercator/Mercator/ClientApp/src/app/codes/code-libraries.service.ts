@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
-import { apiRefusal } from '../import/drawing-upload.service';
+import { describeRefusal } from '../import/refusal';
 import type { CodeFeatureRow, CodeLibrary } from './code-rows';
 
 const API = '/api/mercator/code-libraries';
@@ -23,6 +23,11 @@ export class CodeLibrariesService {
     return this.pending;
   }
 
+  /** A library that was made just now, among the others: nobody has to wait for a new list. */
+  hold(made: CodeLibrary): void {
+    this.all.update((all) => [made, ...all.filter(({ id }) => id !== made.id)]);
+  }
+
   /** Adds codes to a library of the user's. Answers why not, or null when it was done. */
   async add(library: string, features: readonly CodeFeatureRow[]): Promise<string | null> {
     try {
@@ -30,7 +35,7 @@ export class CodeLibrariesService {
       this.all.update((all) => all.map((held) => (held.id === changed.id ? changed : held)));
       return null;
     } catch (error) {
-      return apiRefusal(error, (key, fallback) => this.lang.t(key, fallback));
+      return describeRefusal(error, (key, fallback) => this.lang.t(key, fallback));
     }
   }
 

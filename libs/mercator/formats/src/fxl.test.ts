@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import type { CodeFeature, CodeFile } from './code-file';
+import { codeFileFingerprint, type CodeFeature, type CodeFile } from './code-file';
 import { isFxl, readFxl } from './fxl';
 
 // Code files of the shape Trimble writes (docs/mercator_surveying_PRD.md F13), with made-up codes.
@@ -44,6 +44,19 @@ const only = (file: CodeFile): CodeFeature => {
   expect(file.features).toHaveLength(1);
   return file.features[0];
 };
+
+describe('codeFileFingerprint (field data PRD D3)', () => {
+  const coded = (features: string, words = '') => file({ features, words });
+  const point = (code: string): string => `<PointFeatureDefinition Code="${code}" Name="Well" />`;
+
+  it('is the same for a file that only looks otherwise, and another one when a code changes', async () => {
+    const of = async (text: string): Promise<string> => codeFileFingerprint(readFxl(text)!);
+    const first = await of(coded(point('we')));
+    expect(first).toMatch(/^[0-9a-f]{64}$/u);
+    expect(await of(coded(point('we')).replaceAll('><', '>\n    <'))).toBe(first);
+    expect(await of(coded(point('wx')))).not.toBe(first);
+  });
+});
 
 describe('readFxl', () => {
   it('knows its file, and refuses another XML', () => {

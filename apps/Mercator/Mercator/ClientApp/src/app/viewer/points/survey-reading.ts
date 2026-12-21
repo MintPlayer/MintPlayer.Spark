@@ -163,4 +163,33 @@ export function bestLibrary(codes: readonly string[], libraries: readonly CodeLi
   return best;
 }
 
+/** What a survey says of its codes. */
+export interface SurveyCodeSource {
+  readonly codes: readonly string[];
+  /** The code file its job names; null for a list, or a job that names none. */
+  readonly codeFile: string | null;
+}
+
+/** The libraries that know any of the codes, the one that reads the most of them first. Of two that read as much, the first stays first. */
+const byFit = (codes: readonly string[], libraries: readonly CodeLibrary[]): LibraryFit[] =>
+  libraries
+    .map((library): LibraryFit => ({ library, fit: codeFit(codes, tableOf(library)) }))
+    .filter(({ fit }) => fit.known > 0)
+    .sort((a, b) => fitScore(b.fit) - fitScore(a.fit));
+
+/** What a code file and its library are both called: without a folder, an extension or capitals. */
+const bareName = (name: string): string => (name.split(/[\\/]/u).at(-1) ?? '').replace(/\.[^.]*$/u, '').trim().toLowerCase();
+
+/** Whether a library is the code file of this name: it came from it, or is called like it. */
+const isNamed = ({ name, sourceName }: CodeLibrary, codeFile: string): boolean => bareName(sourceName ?? '') === bareName(codeFile) || name.trim().toLowerCase() === bareName(codeFile);
+
+/**
+ * The library a survey is read with (docs/mercator_field_data_PRD.md D4): the code file that was given with it, else the one its job
+ * names, else the one that fits its codes. A library that knows none of the codes is none of these. Null when there is none.
+ */
+export function libraryForSurvey({ codes, codeFile }: SurveyCodeSource, given: readonly CodeLibrary[], libraries: readonly CodeLibrary[]): LibraryFit | null {
+  const named = (among: readonly CodeLibrary[]): LibraryFit | undefined => (codeFile === null ? undefined : byFit(codes, among.filter((library) => isNamed(library, codeFile)))[0]);
+  return named(given) ?? byFit(codes, given)[0] ?? named(libraries) ?? bestLibrary(codes, libraries);
+}
+
 export const tableOf = ({ writing, features, words }: CodeLibrary): CodeTable<CodeFeatureRow> => ({ writing, rows: features, words });

@@ -99,12 +99,13 @@ public class MercatorSurveyingTests : MercatorBrowserTest
     }
 
     [Fact]
-    public async Task Upload_reads_a_survey_by_its_content_and_refuses_a_list_without_making_a_drawing()
+    public async Task Upload_reads_a_survey_by_its_content_and_refuses_a_text_whose_columns_it_cannot_tell_without_making_a_drawing()
     {
         var page = await SignedInPageAsync(Devices["desktop"], "content");
         await page.GotoAsync("/query/my-drawings");
-        await UploadAsync(page, new FilePayload { Name = "points.csv", MimeType = "text/csv", Buffer = Encoding.ASCII.GetBytes("1;152001.00;168004.00;21.10\n") });
-        await Pw.Expect(page.Locator("bs-file-manager")).ToContainTextAsync("This file is text, and no drawing or survey", new() { Timeout = Timeout });
+        // A list whose columns can be told is read since field data PRD D18; a text without a single point is not, and the import window is named.
+        await UploadAsync(page, new FilePayload { Name = "points.csv", MimeType = "text/csv", Buffer = Encoding.ASCII.GetBytes("Survey notes\nno points in here\n") });
+        await Pw.Expect(page.Locator("bs-file-manager")).ToContainTextAsync("can’t tell what the columns of this text are", new() { Timeout = Timeout });
 
         // Trimble Business Center keeps a JobXML without an extension. With nothing to check, its drawing opens as any other does.
         const string jobXml = """

@@ -7255,7 +7255,8 @@ Its PRD and plan: [mercator_point_clouds_PRD.md](mercator_point_clouds_PRD.md) (
 - **Road design:** horizontal alignments (lines, arcs, clothoids), vertical profiles, templates and cross
   sections.
 - **Sewer design:** manholes, pipes and gradients, with the profile drawing.
-- **Setting out:** stake-out lists exported to instruments (CSV, GSI, JobXML).
+- **Setting out:** stake-out lists exported to instruments (CSV, GSI, JobXML). For Trimble it is phase 4 of
+  [mercator_field_data_PRD.md](mercator_field_data_PRD.md), as CSV and DXF: the controller takes no JobXML into a job.
 
 ### Stage 9: automation and more regions (PR 10)
 

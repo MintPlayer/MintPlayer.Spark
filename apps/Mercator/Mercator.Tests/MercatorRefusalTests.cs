@@ -63,6 +63,7 @@ public sealed partial class MercatorRefusalTests
         ("codeLibrary.notFound", 0),
         ("codeLibrary.name", 1),
         ("codeLibrary.notes", 1),
+        ("codeLibrary.source", 1),
         ("codeLibrary.codes", 1),
         ("codeLibrary.words", 1),
         ("codeLibrary.codeShape", 1),

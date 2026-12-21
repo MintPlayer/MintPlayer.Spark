@@ -978,7 +978,7 @@
   (planFollowsChange)="ucs.setPlanFollows($event)"
 />
 <app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" [dropped]="importFile()" (pointsPicked)="importPointsOf($event)" />
-<app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFile()" (imported)="pointsImported($event)" />
+<app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFiles()" (imported)="pointsImported($event)" />
 <app-layers-panel
   [(open)]="layersOpen"
   [layers]="layersHere()"

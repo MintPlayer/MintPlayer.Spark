@@ -32,7 +32,9 @@ public sealed record CodeLibraryRequest(
     [property: JsonConverter(typeof(JsonStringEnumConverter<EMercatorCodeWriting>))] EMercatorCodeWriting Writing,
     string? Notes,
     List<CodeFeatureRow>? Features,
-    List<CodeWordRow>? Words);
+    List<CodeWordRow>? Words,
+    string? SourceName = null,
+    string? SourceFingerprint = null);
 
 /// <summary>Codes for a library the caller has (docs/mercator_surveying_PRD.md D18).</summary>
 public sealed record CodeFeaturesRequest(string? Library, List<CodeFeatureRow>? Features);
@@ -44,7 +46,9 @@ public sealed record CodeLibraryAnswer(
     bool Starter,
     [property: JsonConverter(typeof(JsonStringEnumConverter<EMercatorCodeWriting>))] EMercatorCodeWriting Writing,
     IReadOnlyList<CodeFeatureRow> Features,
-    IReadOnlyList<CodeWordRow> Words);
+    IReadOnlyList<CodeWordRow> Words,
+    string? SourceName,
+    string? SourceFingerprint);
 
 /// <summary>
 /// The rules of a user's code libraries (docs/mercator_surveying_PRD.md D13, D32), for every way one is made or changed:
@@ -69,6 +73,9 @@ public sealed partial class CodeLibraryService
 
     [GeneratedRegex("^#[0-9a-f]{6}$")]
     private static partial Regex Hex();
+
+    [GeneratedRegex("^[0-9a-f]{64}$")]
+    private static partial Regex Sha256();
 
     /// <summary>The " (2)" of a name that was taken.</summary>
     [GeneratedRegex(@" \([0-9]{1,4}\)$")]
@@ -95,6 +102,11 @@ public sealed partial class CodeLibraryService
             throw Refused(new(400, "codeLibrary.name", $"A code library's name has 1 to {MaxNameLength} characters.", MaxNameLength), nameof(CodeLibrary.Name));
         if (library.Notes?.Length > MaxNotesLength)
             throw Refused(new(400, "codeLibrary.notes", $"The notes have at most {MaxNotesLength} characters.", MaxNotesLength), nameof(CodeLibrary.Notes));
+
+        library.SourceName = Clean(library.SourceName);
+        library.SourceFingerprint = Clean(library.SourceFingerprint);
+        if (library.SourceName?.Length > MaxNameLength || (library.SourceFingerprint is { } fingerprint && !Sha256().IsMatch(fingerprint)))
+            throw Refused(new(400, "codeLibrary.source", $"The file's name has at most {MaxNameLength} characters, and its fingerprint is a SHA-256.", MaxNameLength), nameof(CodeLibrary.SourceName));
 
         library.Features ??= [];
         library.Words ??= [];
@@ -175,6 +187,8 @@ public sealed partial class CodeLibraryService
                 Notes = request.Notes,
                 Features = (request.Features ?? []).ConvertAll(FeatureOf),
                 Words = (request.Words ?? []).ConvertAll(w => new CodeWord { Word = w.Word ?? string.Empty, Action = w.Action }),
+                SourceName = request.SourceName,
+                SourceFingerprint = request.SourceFingerprint,
             }, userId, ct);
             return TypedResults.Ok(Answer(library));
         }
@@ -246,7 +260,7 @@ public sealed partial class CodeLibraryService
     internal static Task<List<CodeLibrary>> OfAsync(ISparkSession session, string ownerId, CancellationToken ct)
         => session.ToListAsync(session.Query<CodeLibrary>(DrawingService.IndexWait).Where(l => l.CreatedBy == ownerId), ct);
 
-    /// <summary>The rows anew, each with a key of its own.</summary>
+    /// <summary>The rows anew, each with a key of its own. A copy is made to be changed, so it is not the file's library.</summary>
     private static CodeLibrary CopyOf(CodeLibrary source) => new()
     {
         Name = source.Name,
@@ -300,5 +314,7 @@ public sealed partial class CodeLibraryService
         CodeLibraryStarters.IsStarter(library.Id),
         library.Writing,
         library.Features.ConvertAll(f => new CodeFeatureRow(f.Code, f.Name, f.Kind, f.Layer, f.Color, f.LineWeight, f.LineStyle, f.Symbol, f.SymbolSize)),
-        library.Words.ConvertAll(w => new CodeWordRow(w.Word, w.Action)));
+        library.Words.ConvertAll(w => new CodeWordRow(w.Word, w.Action)),
+        library.SourceName,
+        library.SourceFingerprint);
 }

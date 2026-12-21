@@ -80,6 +80,7 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
             projection: lambert ? BELGIAN_LAMBERT_72_ORIGIN : null,
             // The record of the login (0x97) is never read, only counted.
             hasLogin: read.frames.some((frame) => frame.type === 0x97),
+            codeFile: codeFileOf(read.frames),
             stations: station.stations,
             hasOlderHeights: system.hasOlderHeights,
           },
@@ -87,6 +88,16 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
       },
     },
   };
+}
+
+/** A name that ends in `.fxl`, without its folders, and without the byte that can stand before it. */
+// eslint-disable-next-line no-control-regex
+const CODE_FILE = /([^\0-\x1f\\/]+\.fxl)\0/iu;
+
+/** The code file the job names: the last one, for a job that was given another. The name is the only text of its record that ends so. */
+function codeFileOf(frames: readonly JobFrame[]): string | null {
+  const names = frames.filter(({ type }) => type === 0x36).map(({ body }) => CODE_FILE.exec(String.fromCharCode(...body))?.[1]);
+  return names.filter((name) => name !== undefined).at(-1) ?? null;
 }
 
 /** What the surveyor has to look at, as a point holds it: nothing at all when there is nothing. */

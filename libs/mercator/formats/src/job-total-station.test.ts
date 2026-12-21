@@ -309,6 +309,19 @@ describe('what a total station job is refused for', () => {
     expect(refusal(plain().map((f) => (f.type === 0x29 ? { ...correctionsFrame(), body: [...f.body.slice(0, 10), 9, ...f.body.slice(11)] } : f)))?.reason).toBe('system');
   });
 
+  // docs/mercator_trimble_files.md §3: what a job holds about a point that was set out, and what belongs to a new name.
+  it('reads a job with setting out in it, and the points are the same', () => {
+    const more: BuiltFrame[] = [0x34, 0x5e, 0x5f, 0x62].map((type, i) => ({ type, seq: 900 + i, body: [0, 1, 2, 3] }));
+    expect(read(plain(more)).job!.points).toEqual(read(plain()).job!.points);
+  });
+
+  it('names the last code file the job was given (field data PRD D4)', () => {
+    const codes = (seq: number, name: string): BuiltFrame => ({ type: 0x36, seq, body: [0, 1, 0, ...text('Library'), 0, 7, ...text(name), 0, 3] });
+    expect(read(plain([codes(900, 'Old.fxl'), codes(901, 'Office 2.FXL')])).job!.codeFile).toBe('Office 2.FXL');
+    expect(read(plain([codes(900, 'Office.fxl'), codes(901, '')])).job!.codeFile).toBe('Office.fxl');
+    expect(read(plain()).job!.codeFile).toBeNull();
+  });
+
   it('refuses a job with a record no real file has', () => {
     expect(refusal(plain([{ type: 0x5d, seq: 410, body: [0, 1] }]))).toEqual({ reason: 'unknownRecord', found: '0x5d' });
   });

@@ -23,6 +23,7 @@ import { ImportPcbDesignActionComponent } from './pcb/import-pcb-design-action.c
 import { NewPcbComponentActionComponent } from './pcb/new-pcb-component-action.component';
 import { PcbPinsPanelComponent } from './pcb/pcb-pins-panel.component';
 import { NewProjectActionComponent } from './projects/new-project-action.component';
+import { NewSurveyProjectActionComponent } from './projects/new-survey-project-action.component';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -57,6 +58,8 @@ export const appConfig: ApplicationConfig = {
       withQueryListActions({ id: 'mercator-pcb-import-design', component: ImportPcbDesignActionComponent, priority: 10 }),
       // Multi-board PRD D29: a project with a design, its boards and an enclosure in it.
       withQueryListActions({ id: 'mercator-new-project', component: NewProjectActionComponent, priority: 10 }),
+      // Field data PRD, phase 1: a project of a survey, with its drawing and its code library in it.
+      withQueryListActions({ id: 'mercator-new-survey-project', component: NewSurveyProjectActionComponent, priority: 11 }),
     ),
     provideZonelessChangeDetection(),
     // A new version of the terms and privacy policy reaches the bell once per account (D31).
