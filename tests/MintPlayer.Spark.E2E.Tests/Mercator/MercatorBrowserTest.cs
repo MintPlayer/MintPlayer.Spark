@@ -556,6 +556,49 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         return new Seen(seen[0], seen[1], seen[2], seen[3], seen[4]);
     }
 
+    /// <summary>
+    /// How two PNGs of one size differ: the pixels that aren't the same, those of them whose colour isn't next to them in the other
+    /// picture either, and the largest difference in one channel. A line's edge that falls a hair further makes the first, not the second.
+    /// </summary>
+    protected sealed record Difference(int Pixels, int Elsewhere, int Largest);
+
+    protected static async Task<Difference> DifferenceAsync(IPage page, byte[] one, byte[] other)
+    {
+        var found = await page.EvaluateAsync<int[]>(
+        """
+        async (images) => {
+          const [a, b] = await Promise.all(images.map(async (base64) => {
+            const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+            const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+            const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+            g.drawImage(bitmap, 0, 0);
+            return g.getImageData(0, 0, bitmap.width, bitmap.height);
+          }));
+          if (a.width !== b.width || a.height !== b.height) return [-1, -1, -1];
+          const apart = (p, i, q, j) => Math.max(...[0, 1, 2, 3].map((k) => Math.abs(p.data[i + k] - q.data[j + k])));
+          const beside = (p, i, q, x, y) => {
+            for (let v = Math.max(0, y - 1); v <= Math.min(q.height - 1, y + 1); v++)
+              for (let u = Math.max(0, x - 1); u <= Math.min(q.width - 1, x + 1); u++) if (apart(p, i, q, (v * q.width + u) * 4) <= 64) return true;
+            return false;
+          };
+          let [pixels, elsewhere, largest] = [0, 0, 0];
+          for (let y = 0; y < a.height; y++) {
+            for (let x = 0; x < a.width; x++) {
+              const i = (y * a.width + x) * 4;
+              const by = apart(a, i, b, i);
+              if (by === 0) continue;
+              pixels++;
+              largest = Math.max(largest, by);
+              if (!beside(a, i, b, x, y) || !beside(b, i, a, x, y)) elsewhere++;
+            }
+          }
+          return [pixels, elsewhere, largest];
+        }
+        """,
+        new[] { Convert.ToBase64String(one), Convert.ToBase64String(other) });
+        return new Difference(found[0], found[1], found[2]);
+    }
+
     private static async Task ClickInNavAsync(IPage page, string selector, string bar)
     {
         var button = page.Locator(selector).Filter(new() { Visible = true });

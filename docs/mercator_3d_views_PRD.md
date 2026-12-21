@@ -625,6 +625,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 
 ## 11. Log
 
+- **2026-12-21, a camera's picture after a reload:** the same but for rounding. A shape that was drawn since the drawing was opened is counted from another origin than the same shape in the drawing's cells, so one pixel of two
+  million was one step of 255 off. `MercatorDrawing3dTests` therefore compares the pixels and not the files: nothing may stand anywhere else, and at most 200 pixels may be rounded otherwise.
 - **2026-12-21, M2: *Extrude* and *3D face*.** D25 "As built". Looked at in the browser: a wall and a roof of two faces, a rectangle that became a body and flat again, a roof's corner moved by its grip, undo, the plan's
   layers in 3D, and an image through a drawing's camera and through a project's. Found on the way:
   - The keymap left out `3F` without a word, so typing it did nothing. A spec that catches this existed already (`keymap-dispatch.spec.ts`), and wasn't among the ones that were run first.
