@@ -1,21 +1,4 @@
-import {
-  type Bounds3,
-  type Mat4,
-  type Vec3,
-  boundsCenter,
-  boundsRadius,
-  mat4Invert,
-  mat4LookAt,
-  mat4Multiply,
-  mat4Ortho,
-  mat4Perspective,
-  transformPoint,
-  vec3Add,
-  vec3Cross,
-  vec3Normalize,
-  vec3Scale,
-  vec3Sub,
-} from './math';
+import { type Bounds3, type Vec3, boundsCenter, vec3Add, vec3Cross, vec3Normalize, vec3Scale, vec3Sub } from './math';
 
 // The orbit camera as pure functions (docs/mercator_pcb_PRD.md §5.10 T1). The camera sits on a sphere round `target`: yaw turns
 // round z (0 puts the eye on +x, seen looking back along -x), pitch lifts it (+90 degrees is straight above). Perspective and
@@ -54,42 +37,12 @@ export function cameraEye(c: OrbitCamera): Vec3 {
   ];
 }
 
-export function cameraView(c: OrbitCamera): Mat4 {
-  return mat4LookAt(cameraEye(c), c.target, [0, 0, 1]);
-}
-
 /** The screen's right and up directions in the world, and the way the camera looks. */
 export function cameraAxes(c: OrbitCamera): { right: Vec3; up: Vec3; forward: Vec3 } {
   const forward = vec3Normalize(vec3Sub(c.target, cameraEye(c)));
   const right = vec3Normalize(vec3Cross(forward, [0, 0, 1]));
   const up = vec3Cross(right, forward);
   return { right, up, forward };
-}
-
-/** Near and far for the scene: the sphere round the bounds decides, and an empty scene gets a range round the target. */
-export function cameraClip(c: OrbitCamera, bounds: Bounds3 | null): { near: number; far: number } {
-  if (!bounds) return { near: c.distance * 0.01, far: c.distance * 100 };
-  const eye = cameraEye(c);
-  const centre = boundsCenter(bounds);
-  const r = boundsRadius(bounds) * 1.01 + 1e-6;
-  const d = Math.hypot(centre[0] - eye[0], centre[1] - eye[1], centre[2] - eye[2]);
-  const far = Math.max(d + r, 1e-3);
-  // An orthographic view may keep geometry behind the eye; a perspective one cannot, and a tiny near wrecks the depth precision.
-  const near = c.orthographic ? d - r : Math.max(d - r, far * 1e-4);
-  return { near, far };
-}
-
-export function cameraProjection(c: OrbitCamera, aspect: number, near: number, far: number): Mat4 {
-  if (c.orthographic) {
-    const h = c.distance * Math.tan(c.fov / 2);
-    return mat4Ortho(-h * aspect, h * aspect, -h, h, near, far);
-  }
-  return mat4Perspective(c.fov, aspect, near, far);
-}
-
-export function cameraViewProjection(c: OrbitCamera, aspect: number, bounds: Bounds3 | null): Mat4 {
-  const { near, far } = cameraClip(c, bounds);
-  return mat4Multiply(cameraProjection(c, aspect, near, far), cameraView(c));
 }
 
 /** The camera turned to look along an axis (or iso: from the front, right and above); the target and distance are kept. */
@@ -188,14 +141,4 @@ export function zoomAt(c: OrbitCamera, factor: number, ndcX: number, ndcY: numbe
   const { right, up } = cameraAxes(c);
   const offset = vec3Add(vec3Scale(right, ndcX * aspect * half), vec3Scale(up, ndcY * half));
   return { ...c, distance, target: vec3Add(c.target, vec3Scale(offset, 1 - f)) };
-}
-
-/** The ray through a pixel's normalised position: where it starts (on the near plane) and which way it goes. */
-export function pixelRay(viewProjection: Mat4, ndcX: number, ndcY: number): { origin: Vec3; direction: Vec3 } | null {
-  const inv = mat4Invert(viewProjection);
-  if (!inv) return null;
-  const near = transformPoint(inv, [ndcX, ndcY, -1]);
-  const far = transformPoint(inv, [ndcX, ndcY, 1]);
-  const direction = vec3Normalize(vec3Sub(far, near));
-  return { origin: near, direction };
 }

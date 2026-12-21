@@ -131,10 +131,14 @@ export class DrawingEditSession {
   private handles: HandleState = { next: 0, end: null, seed: 0 };
   /** How many requests that may have edited the drawing went to the worker. */
   private sent = 0;
-  /** For each save asked of the worker and not answered yet: how many had gone before it. */
-  private readonly asks: number[] = [];
+  /** Of those, how many change the drawing for sure (`changing`): the page reads "unsaved" from the moment one goes. */
+  private changes = 0;
+  /** For each save asked of the worker and not answered yet: how many requests, and how many changes, had gone before it. */
+  private readonly asks: { readonly sent: number; readonly changes: number }[] = [];
   /** How many the worker had handled when it last answered: of a later one the page does not know yet whether it left edits to save. */
   private known = 0;
+  /** How many changes the worker had handled when it last answered: a later one is on its way, and nothing says "saved" before it is. */
+  private changesKnown = 0;
   private connected = false;
   /** Who waits for the last edit to be saved: each looks again at every change. A hidden tab's timers run once a second, or a minute. */
   private readonly waiting = new Set<() => void>();
@@ -200,11 +204,28 @@ export class DrawingEditSession {
     this.sent++;
   }
 
+  /**
+   * A request went to the worker that changes the drawing (`changesDrawing`): the page reads "unsaved" from now on, though the worker has not
+   * told of the edit yet, so leaving the page asks first and a wait for "saved" waits for this edit too. Read "saved" in between, the last
+   * edit was left behind by a page that went at once (found in an E2E run of #921: a rectangle drawn just before the page was left never
+   * reached the server). A command that is refused leaves nothing to save: the save asked a moment later says so, and it reads saved again.
+   */
+  changing(): void {
+    this.mayEdit();
+    if (!this.editing) return;
+    this.changes++;
+    if (this.save() === 'saved') this.saveIs('unsaved');
+    this.scheduleSave(SAVE_DELAY_MS);
+  }
+
   /** The worker applied an edit; `unsaved` is whether edits wait now. */
   edited(unsaved: boolean): void {
     this.unsaved = unsaved;
     if (!unsaved) {
-      if (this.save() !== 'saving') this.saveIs('saved');
+      if (this.save() === 'saving') return;
+      // An edit of this page's that the worker has not handled yet is still to be saved: asked now, the worker answers once it has.
+      if (this.changesKnown >= this.changes) this.saveIs('saved');
+      else this.scheduleSave(0);
       return;
     }
     if (this.save() === 'saved') this.saveIs('unsaved');
@@ -223,8 +244,10 @@ export class DrawingEditSession {
     this.unsaved = unsaved;
     this.handles = handles;
     if (batch === null) {
-      this.saveIs(unsaved ? this.save() : 'saved');
-      if (!unsaved) this.leases.settled();
+      // A change that went after this save was asked is on its way to the worker: not saved yet, and its own save follows.
+      const settled = !unsaved && this.changesKnown >= this.changes;
+      this.saveIs(settled ? 'saved' : unsaved ? this.save() : 'unsaved');
+      if (settled) this.leases.settled();
       return;
     }
     this.saveIs('saving');
@@ -365,12 +388,15 @@ export class DrawingEditSession {
 
   private askSave(): void {
     if (this.unanswered !== null) return void this.findOut();
-    this.asks.push(this.sent);
+    this.asks.push({ sent: this.sent, changes: this.changes });
     this.host?.takeSave();
   }
 
   private answered(): void {
-    this.known = this.asks.shift() ?? this.known;
+    const ask = this.asks.shift();
+    if (ask === undefined) return;
+    this.known = ask.sent;
+    this.changesKnown = ask.changes;
   }
 
   /** The tab is closing: a `keepalive` request outlives it. HttpClient can't send one, so the token is read here. It may be about to get a part. */

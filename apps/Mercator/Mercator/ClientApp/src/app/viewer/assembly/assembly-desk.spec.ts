@@ -15,9 +15,12 @@ import type { Assembly, AssemblyAsk } from './assembly.protocol';
 
 const ask = (over: Partial<AssemblyAsk> = {}): AssemblyAsk => ({ enclosures: ['box'], designs: ['design'], others: ['design'], implementations: {}, lit: {}, have: [], ...over });
 
-async function boxed() {
+/** `count`: how many of the board the design has. */
+async function boxed(count = 1) {
   const desk = new AssemblyDesk();
-  const source = toRecords(design(2, 10));
+  const made = design(2, 10);
+  made.header.pcb!.boards[0].count = count;
+  const source = toRecords(made);
   const drawing = enclosure();
   await drawing.link({ op: 'attach', source: { id: DESIGN, name: 'Design', modified: '2026-12-18T10:00:00.000Z' }, layers: [], preset: BOARD_PRESET, boards: [], records: source });
   desk.take({ key: 'design', id: DESIGN, name: 'Design', version: '1', records: source });
@@ -34,9 +37,9 @@ describe('an enclosure with a board in it', () => {
     const { assemble, reference, host } = await boxed();
     const { units, cables, looks } = await assemble();
     expect(units.map(({ key, name }) => [key, name])).toEqual([['box', 'Box']]);
-    const [{ enclosure: made, boards }] = units;
+    const [{ enclosure: made, boards, problems }] = units;
     expect(made!.made!.defects).toEqual({ case: 0, lid: 0 });
-    expect(made!.problems).toEqual([]);
+    expect(problems).toEqual([]);
     // Half a millimetre of air and two of wall, on the left and on the right; the board stands clear of the floor by the leads of its connector.
     expect(rounded(made!.made!.outside)[0]).toBe(45);
     expect(made!.made!.openings.map(({ connector, side, found }) => [connector, side, found])).toEqual([['J1', CaseSide.Left, true]]);
@@ -75,16 +78,23 @@ describe('an enclosure with a board in it', () => {
   it('holds a board twice when its drawing shows it twice, each with its own place and its own height', async () => {
     const { assemble, host, link } = await boxed();
     await link({ op: 'attach', source: { id: DESIGN, name: 'Design', modified: '2026-12-18T10:00:00.000Z' }, layers: [], preset: BOARD_PRESET, boards: [], records: toRecords(design(2, 10)) });
-    const [{ boards, enclosure: made }] = (await assemble()).units;
+    const [{ boards, problems }] = (await assemble()).units;
     expect(new Set(boards.map(({ board }) => board)).size).toBe(1);
     expect(new Set(boards.map(({ copy }) => copy)).size).toBe(2);
     expect(new Set(boards.map(({ matrix }) => `${matrix[12]},${matrix[13]}`)).size).toBe(2);
     expect(new Set(boards.map(({ look }) => look)).size).toBe(1);
-    expect(made!.problems.filter(({ kind }) => kind === 'touches-board')).toEqual([]);
+    expect(problems.filter(({ kind }) => kind === 'touches-board')).toEqual([]);
 
     const second = Object.assign(new CaseBoard(), { design: DESIGN, board: boards[1].board, copy: boards[1].copy, height: 12 });
     await caseModify(host, 'case', Object.assign(new EnclosureCase(), { boards: [second] }));
     expect((await assemble()).units[0].boards.map(({ height }) => height)).toEqual([2, 12]);
+  });
+
+  // D33: four equal sensor boards.
+  it('holds as many of a board as the design has, beside each other', async () => {
+    const [{ boards }] = (await (await boxed(3)).assemble()).units;
+    expect(boards.map(({ matrix }) => matrix[12])).toEqual([0, 50, 100]);
+    expect(new Set(boards.map(({ copy }) => copy)).size).toBe(3);
   });
 
   it('gives only the looks the page has not, and the copper of a net that is lit', async () => {
@@ -106,10 +116,10 @@ describe('an enclosure with a board in it', () => {
     const body = (name: string, z0: number, z1: number): SceneNode => Object.assign(new SceneNode(), { name, mesh: box([-5, -5, z0], [45, 25, z1]) });
     const nodes = [body('Bottom', 0, 3), body('Top', 40, 42)].map(({ name, mesh, matrix }) => ({ name, mesh, matrix }));
     desk.takeModel('box/case.glb', { nodes } as unknown as Model3D);
-    const [{ enclosure: shown, boards }] = (await assemble()).units;
+    const [{ enclosure: shown, boards, problems }] = (await assemble()).units;
     expect([shown!.model!.state, shown!.model!.bodies, shown!.made]).toEqual(['read', ['Bottom', 'Top'], null]);
     expect([shown!.case, shown!.lid].map((mesh) => mesh!.indices.length)).toEqual([36, 36]);
-    expect(shown!.problems).toEqual([]);
+    expect(problems).toEqual([]);
     expect(boards[0].height).toBeGreaterThan(0);
     desk.takeModel('box/case.glb', null);
     expect((await assemble()).units[0].enclosure!.model!.state).toBe('failed');
@@ -180,6 +190,18 @@ describe('two boards of a design', () => {
     for (const { at, up } of ends) expect([at.every(Number.isFinite), [...up]]).toEqual([true, [0, 0, 1]]);
   });
 
+  it('that a flat cable joins: it leaves each connector along its board, at the side without pads', async () => {
+    const { assembly } = await divided(PcbConnectionKind.Flat);
+    const [{ ends, thickness, width }] = assembly.cables;
+    expect(thickness).toBeLessThan(0.5);
+    expect(width).toBeLessThan(10);
+    expect(ends).toHaveLength(2);
+    for (const { up, along } of ends) {
+      expect(up[2]).toBeCloseTo(0, 9);
+      expect(Math.abs(up[0] * along[0] + up[1] * along[1])).toBeCloseTo(0, 9);
+    }
+  });
+
   it('make a scene that is shown, hidden, moved and taken apart without being made again', async () => {
     const { assembly } = await divided(PcbConnectionKind.Ribbon);
     const scene = new AssemblyScene();
@@ -227,7 +249,7 @@ describe('the scene of an enclosure', () => {
     const { assemble, host } = await boxed();
     await caseModify(host, 'case', Object.assign(new EnclosureCase(), { height: 6 }));
     const assembly = await assemble();
-    const found = assembly.units[0].enclosure!.problems.filter(({ at }) => at !== undefined);
+    const found = assembly.units[0].problems.filter(({ at }) => at !== undefined);
     expect(found.length).toBeGreaterThan(0);
     const scene = new AssemblyScene();
     scene.build(assembly, (look) => assembly.looks.get(look), () => new Map());

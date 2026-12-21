@@ -1,0 +1,86 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when C1 goes 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when J1 goes 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when J1 moves along its edge 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when J1 moves to the front 1`] = `
+[
+  "how high the opening of J1 begins",
+]
+`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when U1 moves past J1 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when a part takes the place of a screw of the lid 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when another connector comes before J1 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when h1 and h3 change places 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when h1 gets larger 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when h1 goes 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when h1 goes and another comes at the end 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when much at once 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when nothing 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board gets a notch 1`] = `
+[
+  "the air between the wall and the board",
+  "the width of the board",
+  "from the edge of the board to h1",
+]
+`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board gets deeper than wide 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board gets larger 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board gets no posts 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board is drawn the other way round 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board is turned in the case 1`] = `
+[
+  "how high the opening of J1 begins",
+]
+`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the board starts at another corner 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the case gets a height 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the corners become rounder 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the corners become sharp 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the floor gets thicker 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the holes come in another order 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the lid gets no screws 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the lid gets thicker 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the lid gets two screws 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the opening of J1 gets a size 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the parts come in another order 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the section goes elsewhere 1`] = `[]`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the section misses J1 1`] = `
+[
+  "the height of the opening of J1",
+  "how high the opening of J1 begins",
+]
+`;
+
+exports[`dimensions on views of a board in its case > measure the same thing or are lost when the walls get thicker 1`] = `[]`;

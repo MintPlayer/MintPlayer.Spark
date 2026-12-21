@@ -230,7 +230,7 @@ export class OpenDesign {
   /** The wires of a net on the sheets, by handle. */
   async wires(net: string): Promise<string[]> {
     const read = await designSchematic(this.host, this.document);
-    const found = circuitOf(read, this.design.nets).nets.find(({ name }) => name === net);
+    const found = circuitOf(read, this.design).nets.find(({ name }) => name === net);
     return [...new Set((found?.wires ?? []).map((wire) => read.index.handles.get(wire)!))];
   }
 

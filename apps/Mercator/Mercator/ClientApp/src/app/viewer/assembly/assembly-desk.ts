@@ -8,6 +8,7 @@ import {
   boxOf,
   cableEnd,
   caseOf,
+  contacts,
   enclosureSolid,
   planOf,
   plateRing,
@@ -21,12 +22,12 @@ import {
   type StandingBoard,
 } from '@mintplayer/mercator-enclosure';
 import { connectorFamily, litCopper } from '@mintplayer/mercator-pcb';
-import { linkShapeOf, referencePlacement, ringOf, shownReferences, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
+import { countsBack, isCable, linkShapeOf, referencePlacement, ringOf, shownReferences, unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
 import { meshBounds, meshDefects, meshVolume, transformPoint, type MeshData, type Model3D } from '@mintplayer/mercator-view3d';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import { CASE_FLOOR_LAYER, CASE_LID_LAYER } from './case-layers';
 import { DesignIn3D, plugOnBoard, stacksOf, type BoardIn3D } from './read-design';
-import type { AssembledBoard, AssembledCable, AssembledCase, AssembledUnit, Assembly, AssemblyAsk, AssemblyDrawing } from './assembly.protocol';
+import type { AssembledBoard, AssembledCable, AssembledCase, AssembledUnit, Assembly, AssemblyAsk, AssemblyDrawing, DesignChecks } from './assembly.protocol';
 
 // What stands in an enclosure, and what stands beside it (docs/mercator_multi_board_PRD.md D20-D25, D36, §8.4): the assembly worker's work, without
 // the worker. It keeps the drawings it was given, and what was read of them, until a newer one of the same comes.
@@ -196,7 +197,14 @@ export class AssemblyDesk {
       });
       const floor = solid.made?.floorTop ?? settings.model?.floor ?? settings.floor;
       units.push({
-        unit: { key, name: enclosure.name, box: boxRound(solid), enclosure: this.caseOf(enclosure, settings, givesEdge, solid), boards: boardsOf(stands, solid.boards, stacks, floor) },
+        unit: {
+          key,
+          name: enclosure.name,
+          box: boxRound(solid),
+          enclosure: this.caseOf(enclosure, settings, givesEdge, solid),
+          boards: boardsOf(stands, solid.boards, stacks, floor),
+          problems: solid.problems,
+        },
         stands,
         posed: solid.boards,
       });
@@ -222,16 +230,37 @@ export class AssemblyDesk {
           { floor: 0, least: 0 },
         );
         units.push({
-          unit: { key: `${design.key}/${first.id}`, name: design.name, box: boxOfBoards(posed), enclosure: null, boards: boardsOf(stands, posed, stacks, 0) },
+          unit: {
+            key: `${design.key}/${first.id}`,
+            name: design.name,
+            box: boxOfBoards(posed),
+            enclosure: null,
+            boards: boardsOf(stands, posed, stacks, 0),
+            // D50: boards that are plugged together are checked without a case too.
+            problems: posed.length < 2 ? [] : contacts({ boards: posed, case: null, lid: null, posts: [] }),
+          },
           stands,
           posed,
         });
       }
     }
-    return { units: units.map(({ unit }) => unit), cables: cablesOf(units, ask.lit), looks };
+    // D50: the boards of the designs that aren't open in the page are checked here, once for each state of a design.
+    const checks: DesignChecks[] = [];
+    for (const key of ask.checks ?? []) {
+      const design = this.designOf(key);
+      if (design === null) continue;
+      if (!(await goOn())) return null;
+      // A check that fails leaves that design's boards without findings; the picture stands all the same.
+      try {
+        checks.push(await design.checks());
+      } catch (error) {
+        console.error(`The checks of ${key} failed.`, error);
+      }
+    }
+    return { units: units.map(({ unit }) => unit), cables: cablesOf(units, ask.lit), looks, checks };
   }
 
-  private caseOf(enclosure: EnclosureIn3D, settings: EnclosureCase, givesEdge: boolean, { made, case: body, lid, shape, problems }: EnclosureSolid): AssembledCase {
+  private caseOf(enclosure: EnclosureIn3D, settings: EnclosureCase, givesEdge: boolean, { made, case: body, lid, shape }: EnclosureSolid): AssembledCase {
     const sizeOf = (ring: Ring): [number, number] => {
       const [x0, y0, x1, y1] = boxOf([ring]) ?? [0, 0, 0, 0];
       return [x1 - x0, y1 - y0];
@@ -266,7 +295,6 @@ export class AssemblyDesk {
               defects: { case: defectsOf(body), lid: defectsOf(lid) },
               plastic: { case: plastic(body), lid: plastic(lid) },
             },
-      problems,
       model: model === null ? null : { state: read === undefined ? 'wanted' : read === null ? 'failed' : 'read', file: model, bodies: read == null ? [] : bodiesOf(read) },
     };
   }
@@ -325,26 +353,34 @@ function boxRound({ boards, made, case: body }: EnclosureSolid): Box2 {
   return boxOf([...all, [bounds.min[0], bounds.min[1], bounds.max[0], bounds.max[1]]]) ?? NOTHING;
 }
 
-/** The ribbon cables between the boards that are here, also from one enclosure to another. */
+/** How thick a cable is: a foil, or the insulation round its wires. */
+const FOIL_THICK = 0.3;
+const WIRES_THICK = 0.9;
+
+/** The cables between the boards that are here, also from one enclosure to another. */
 function cablesOf(units: readonly { readonly unit: AssembledUnit; readonly stands: readonly Stands[]; readonly posed: readonly PosedBoard[] }[], lit: AssemblyAsk['lit']): AssembledCable[] {
   const implementations = new Map<PcbImplementation, DesignIn3D>();
   for (const { stands } of units) for (const { implementation, design } of stands) if (implementation !== null) implementations.set(implementation, design);
   return [...implementations].flatMap(([{ connections }, design]) => {
     const litNets = new Set(design.design!.nets.filter((net) => lit[design.key]?.includes(net.name)).map(({ id }) => id));
     return connections
-      .filter(({ kind }) => kind === PcbConnectionKind.Ribbon)
-      .flatMap(({ name, family, rows, pins, length, plugs, contacts }): AssembledCable[] => {
+      .filter(isCable)
+      .flatMap((connection): AssembledCable[] => {
+        const { name, kind, family, rows, pins, length, plugs, contacts } = connection;
+        const flat = kind === PcbConnectionKind.Flat;
         const ends = plugs.flatMap(({ board, designator }) => {
           for (const { unit, stands, posed } of units) {
             const at = posed.find((one) => one.design === design.id && one.board === board);
             const read = stands.find(({ standing }) => standing.design === design.id && standing.board === board)?.read;
-            const plug = read === undefined ? null : plugOnBoard(read, designator);
-            if (at !== undefined && plug !== null) return [{ unit: unit.key, board: `${design.id}/${board}`, ...cableEnd(at.matrix, plug) }];
+            const plug = read === undefined ? null : plugOnBoard(read, designator, flat);
+            if (at === undefined || plug === null) continue;
+            const [ahead, aside] = plug.along;
+            return [{ unit: unit.key, board: `${design.id}/${board}`, ...cableEnd(at.matrix, countsBack(connection, board) ? { ...plug, along: [-ahead, -aside] } : plug) }];
           }
           return [];
         });
         // A wire for each contact: its pitch is half of the plug's, for a plug with two rows.
-        return ends.length < 2 ? [] : [{ name, width: (pins * connectorFamily(family).pitch) / rows, length, lit: contacts.some(({ net }) => litNets.has(net)), ends }];
+        return ends.length < 2 ? [] : [{ name, width: (pins * connectorFamily(family).pitch) / rows, thickness: flat ? FOIL_THICK : WIRES_THICK, length, lit: contacts.some(({ net }) => litNets.has(net)), ends }];
       });
   });
 }

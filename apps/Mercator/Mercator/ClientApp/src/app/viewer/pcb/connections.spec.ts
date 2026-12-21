@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PcbConnectionRow, PcbNetAbout } from '../annotate/annotation.protocol';
-import { connectionTitle, connectorChoices, netLines, passing, sizesOf } from './connections';
+import { CONNECTION_KINDS, connectionOrder, connectionTitle, connectorChoices, connectorTitle, netLines, passing, sizesOf } from './connections';
 
 // docs/mercator_multi_board_PRD.md D17, D45: how the page names the connections between boards.
 
@@ -17,6 +17,19 @@ describe('a connection', () => {
     expect(connectorChoices('ribbon')).toEqual([{ family: 'idc254', rows: 2, pitch: 2.54 }]);
     expect(connectorChoices('stacked').map(({ family, rows }) => `${family}/${rows}`)).toContain('p127/1');
     expect(sizesOf({ family: 'idc254', rows: 2, contacts: contacts([1, 2, 0, 0, 0, 0, 3, 0, 0, 0]) }).slice(0, 3)).toEqual([8, 10, 12]);
+  });
+
+  it('has a connector for every kind, named as its maker does', () => {
+    const texts: Record<string, string> = { 'app.pcbConnectorHoles': '{0} mm, holes of {1} mm', 'app.pcbConnectorOneRow': '{0} mm, 1 row', 'app.pcbConnectorTwoRows': '{0} mm, 2 rows' };
+    const titles = CONNECTION_KINDS.slice(1).flatMap(({ name }) => connectorChoices(name).map((choice) => connectorTitle(choice, (key) => texts[key], 'en')));
+    expect(titles).toEqual(['2.54 mm, 2 rows', 'JST XH, 2.50 mm', 'JST PH, 2.00 mm', '2.54 mm, holes of 1 mm', '5.08 mm, holes of 1.5 mm', 'Hirose FH12, 0.50 mm']);
+  });
+
+  it('says what to buy', () => {
+    const text = (key: string): string => (key === 'app.pcbConnectionOrderCable' ? '{0} / {1} / {2}' : 'only {0}');
+    expect(connectionOrder({ family: 'xh250', pins: 5 }, text)).toBe('B5B-XH-A / XHP-5 / SXH-001T-P0.6');
+    expect(connectionOrder({ family: 'fh12', pins: 10 }, text)).toBe('only FH12-10S-0.5SH');
+    expect(connectionOrder({ family: 'idc254', pins: 10 }, text)).toBeNull();
   });
 
   it('says how many pins only pass', () => {

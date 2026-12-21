@@ -1,7 +1,11 @@
 <!-- The picture first and the tools under it: a short window (a phone's docked pane) shows the picture, and scrolls to the tools. -->
 <div #whole class="stage3d" [attr.data-stage3d-drawn]="ready() && !blind() ? '' : null">
   <div class="picture">
-    <canvas #canvas [attr.aria-label]="label()" (pointerdown)="userMoved()" (wheel)="userMoved()" data-stage3d-canvas></canvas>
+    <canvas #canvas [attr.aria-label]="label()" (pointerdown)="press(true)" (pointerup)="press(false)" (pointercancel)="press(false)" (wheel)="userMoved()" data-stage3d-canvas></canvas>
+    @if (frame(); as part) {
+      <!-- 3D views PRD D7: what is outside the camera's picture is darkened. -->
+      <div class="frame" [style.left.px]="part.left" [style.top.px]="part.top" [style.width.px]="part.width" [style.height.px]="part.height" data-stage3d-frame></div>
+    }
     @if (blind()) {
       <p class="note" data-stage3d-unsupported>{{ 'app.pcbBoard3dNoWebgl' | t }}</p>
     } @else {
@@ -33,10 +37,16 @@
         <spark-icon [name]="fullScreen() ? 'fullscreen-exit' : 'fullscreen'" />
       </button>
     }
-    <bs-checkbox [checked]="orthographic()" (checkedChange)="setOrthographic($event === true)" [title]="'app.pcbBoard3dOrthographicTitle' | t" data-stage3d-orthographic>
+    <bs-checkbox [checked]="orthographic()" [disabled]="through() !== null" (checkedChange)="setOrthographic($event === true)" [title]="'app.pcbBoard3dOrthographicTitle' | t" data-stage3d-orthographic>
       {{ 'app.pcbBoard3dOrthographic' | t }}
     </bs-checkbox>
   </div>
+
+  @if (cameras(); as own) {
+    @if (own.usable() && view() !== null && !blind()) {
+      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
+    }
+  }
 
   <ng-content />
 

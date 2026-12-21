@@ -1,4 +1,6 @@
-<app-assembly3d [model]="model" [fileName]="overview().name" nothing="app.project3dNothing" [places]="moves()" [moving]="moving()" [(enclosure)]="casesShown" [enclosureSwitch]="false" (moved)="moved($event)" data-project-3d>
+<!-- Multi-board PRD D50: beside the picture, the project's assembly as a tree, with what each board's checks found and the physical conflicts. -->
+<div class="pictured">
+<app-assembly3d [model]="model" [fileName]="overview().name" nothing="app.project3dNothing" [places]="moves()" [moving]="moving()" [(enclosure)]="casesShown" [enclosureSwitch]="false" (moved)="moved($event)" [cameras]="images.cameras" [implementations]="wish().implementations" [choose]="chooseAll" data-project-3d>
   <bs-form class="choices">
     <button type="button" [color]="casesShown() ? colors.primary : colors.secondary" [attr.aria-pressed]="casesShown()" [title]="'app.project3dEnclosuresTitle' | t" (click)="casesShown.set(!casesShown())" data-project-3d-enclosures>
       <spark-icon name="box" />
@@ -20,3 +22,6 @@
     }
   </bs-form>
 </app-assembly3d>
+<app-assembly-tree-panel class="tree" [assembly]="model" (pressed)="pressed($event)" data-project-assembly />
+</div>
+<app-image-export-dialog [controller]="images.controller" [(open)]="images.open" />

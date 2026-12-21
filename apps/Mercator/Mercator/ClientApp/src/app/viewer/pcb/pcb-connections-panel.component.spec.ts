@@ -14,7 +14,7 @@ const contact = (number: number, net: number, over: Partial<PcbContactRow> = {})
   number, net, name: net === 0 ? '' : `N${net}`, supply: false, extra: false, users: [1, 2], pads: [`${number}`, `${number}`], uses: net === 0 ? ['idle', 'idle'] : ['used', 'used'], ...over,
 });
 const connection = (id: number, over: Partial<PcbConnectionRow> = {}): PcbConnectionRow => ({
-  id, name: '', kind: 'stacked', family: 'p254', rows: 2, pins: 4, current: 1, ownCurrent: false, stack: 9, own: false,
+  id, name: '', kind: 'stacked', family: 'p254', rows: 2, pins: 4, current: 1, ownCurrent: false, length: 0, oppositeSides: false, stack: 9, own: false,
   plugs: [1, 2].map((board) => ({ part: id * 10 + board, board, designator: `J${id * 10 + board}`, connector: 'Pin_header_2x02_P2.54mm', state: 'placed' as const })),
   contacts: [contact(1, 5), contact(2, 6, { supply: true, name: 'GND', extra: true }), contact(3, 0), contact(4, 0)],
   ...over,
@@ -119,6 +119,30 @@ describe('PcbConnectionsPanelComponent', () => {
     ]);
   });
 
+  it('says of a cable how long it is, what to buy for it, and which pin goes to which', async () => {
+    const flat = connection(1, { kind: 'flat', family: 'fh12', rows: 1, pins: 6, stack: null });
+    await show(wiring({ connections: [flat], stacks: [] }));
+    expect(find('connection-order')!.textContent).toContain('app.pcbConnectionOrderBoard');
+    expect(find('connection-note')!.textContent).toContain('app.pcbConnectionFlatNote');
+    await chooseIn('connection-sides', 'app.pcbConnectionOppositeSides {0} {1}');
+    await typeIn('connection-length', '120');
+    await typeIn('connection-length', '');
+    const drawn: number[] = [];
+    fixture.componentInstance.draw.subscribe(({ id }) => drawn.push(id));
+    await press(find('connection-draw')!);
+    expect(drawn).toEqual([1]);
+    expect(changes).toEqual([
+      { do: 'sides', connection: 1, opposite: true },
+      { do: 'length', connection: 1, length: 120 },
+      { do: 'length', connection: 1, length: 0 },
+    ]);
+    await show(wiring({ connections: [{ ...flat, oppositeSides: true }], stacks: [] }));
+    expect(find('connection-note')!.textContent).toContain('app.pcbConnectionFlatOppositeNote');
+
+    await show(wiring());
+    expect([find('connection-length'), find('connection-sides'), find('connection-note'), find('connection-order'), find('connection-draw')]).toEqual([null, null, null, null, null]);
+  });
+
   it('lets two pins change places, an extra pin of a supply go, and a net take another connection', async () => {
     await show(wiring({ connections: [connection(1), connection(2)] }));
     const swaps = all('pin-swap');
@@ -158,7 +182,7 @@ describe('PcbConnectionsPanelComponent', () => {
     const made = connection(4, { own: true, kind: 'ribbon', family: 'idc254', stack: null, pins: 10 });
     await show(wiring({ connections: [connection(1), made] }));
     expect(find<HTMLInputElement>('connection-name')!.placeholder).toBe('J41 – J42');
-    expect(find('connection-unmeasured')).not.toBeNull();
+    expect(find('connection-note')!.textContent).toContain('app.pcbConnectionRibbonNote');
     expect(find('stack')).toBeNull();
   });
 

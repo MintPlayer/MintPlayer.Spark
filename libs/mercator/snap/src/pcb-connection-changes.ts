@@ -1,12 +1,12 @@
 import { PcbConnection, PcbConnectionKind, PcbContact, PcbPlug, PcbStack, PcbStackBoard, type PcbDesign, type PcbImplementation } from '@mintplayer/mercator-cad';
-import { CONNECTOR_FAMILIES, connectorFamily, connectorSize } from '@mintplayer/mercator-pcb';
-import { onStackBoard, plugConnector, putContact, sizeConnection, stackOfConnection } from './pcb-connections';
+import { CONNECTOR_FAMILIES, connectorFamily, connectorSize, type ConnectorFamily } from '@mintplayer/mercator-pcb';
+import { connectionKind, isCable, mostBoards, onStackBoard, plugConnector, putContact, sizeConnection, stackOfConnection } from './pcb-connections';
 
 // What the user changes about the connections between boards (docs/mercator_multi_board_PRD.md D11, D13, D17, D41), on the implementation itself. The plan
 // (`planConnections`) then works out the rest: the supplies, the connectors each board needs, and which signals still wait.
 
 export type ConnectionChange =
-  /** A connection of the user's own, beside those Mercator makes: for so many nets, or with ten pins when nobody knows yet. */
+  /** A connection of the user's own, beside those Mercator makes: for so many nets, or as many pins as its kind starts with. */
   | { readonly do: 'new'; readonly boards: readonly [number, number]; readonly kind: PcbConnectionKind; readonly nets?: number }
   /** Without it, its signals go over another connection, or over a new one. */
   | { readonly do: 'delete'; readonly connection: number }
@@ -16,6 +16,10 @@ export type ConnectionChange =
   | { readonly do: 'pins'; readonly connection: number; readonly pins: number }
   /** What a pin of it carries, in ampere; 0 = its family's careful default. */
   | { readonly do: 'current'; readonly connection: number; readonly current: number }
+  /** How long its cable is, in the drawing's unit; 0 = not known. */
+  | { readonly do: 'length'; readonly connection: number; readonly length: number }
+  /** Whether a flat cable has its contacts on opposite sides at its ends, or on the same side. */
+  | { readonly do: 'sides'; readonly connection: number; readonly opposite: boolean }
   /** Two contacts change nets; one of them may be spare. */
   | { readonly do: 'swap'; readonly connection: number; readonly contacts: readonly [number, number] }
   /** A contact that its net has beside another one becomes spare. A supply takes it again when its current needs it. */
@@ -29,8 +33,18 @@ export type ConnectionChange =
   /** A board of a stack the other way up. */
   | { readonly do: 'flip'; readonly stack: number; readonly board: number };
 
-/** Why a change is not made: it is about something that is gone; the connector has too few pins; or each board is in a stack of its own. */
-export type ConnectionRefusal = 'unknown' | 'full' | 'twoStacks';
+/**
+ * Why a change is not made: it is about something that is gone; the connector has too few pins; each board is in a stack of its own; or the cable has two ends
+ * and the connection is on more boards.
+ */
+export type ConnectionRefusal = 'unknown' | 'full' | 'twoStacks' | 'twoEnds';
+
+/** How many pins a connection of the user's own starts with, when nobody knows yet: a cable that is made by hand has few wires. */
+const startPins = (kind: PcbConnectionKind): number => (kind === PcbConnectionKind.Cable || kind === PcbConnectionKind.Wires ? 4 : 10);
+
+const familyOf = (kind: PcbConnectionKind): ConnectorFamily => CONNECTOR_FAMILIES.find((family) => family.kind === connectionKind(kind))!;
+/** Two rows where there are. */
+const rowsOf = ({ rows }: ConnectorFamily): number => Math.max(...rows);
 
 /** The names of the connectors between boards, which no part of the schematic gets (D9). */
 export const connectorNames = (design: PcbDesign): string[] => design.implementations.flatMap(({ connections }) => connections.flatMap(({ plugs }) => plugs.map(({ designator }) => designator)));
@@ -60,9 +74,10 @@ export function changeConnection(implementation: PcbImplementation, change: Conn
     const stacked = change.kind === PcbConnectionKind.Stacked;
     const stack = stacked ? stackFor(implementation, change.boards, take) : null;
     if (stacked && stack === null) return 'twoStacks';
-    const family = CONNECTOR_FAMILIES.find(({ kind }) => kind === (stacked ? 'stacked' : 'ribbon'))!;
+    const family = familyOf(change.kind);
+    const rows = rowsOf(family);
     const plugs = change.boards.map((board) => Object.assign(new PcbPlug(), { part: take(), board }));
-    const made = Object.assign(new PcbConnection(), { id: take(), kind: change.kind, family: family.key, rows: 2, pins: connectorSize(family, 2, 10), plugs, stack: stack?.id ?? 0, own: true });
+    const made = Object.assign(new PcbConnection(), { id: take(), kind: change.kind, family: family.key, rows, pins: connectorSize(family, rows, startPins(change.kind)), plugs, stack: stack?.id ?? 0, own: true });
     if (change.nets !== undefined) sizeConnection(made, change.nets);
     implementation.connections.push(made);
     return null;
@@ -85,6 +100,8 @@ export function changeConnection(implementation: PcbImplementation, change: Conn
   if (change.do === 'delete') implementation.connections = implementation.connections.filter((one) => one !== connection);
   else if (change.do === 'name') connection.name = change.name.trim();
   else if (change.do === 'current') connection.pinCurrent = Number.isFinite(change.current) ? Math.max(0, change.current) : 0;
+  else if (change.do === 'length') connection.length = Number.isFinite(change.length) ? Math.max(0, change.length) : 0;
+  else if (change.do === 'sides') connection.oppositeSides = change.opposite;
   else if (change.do === 'again') for (const plug of connection.plugs) plug.placed = false;
   else if (change.do === 'kind') return otherKind(implementation, connection, change.kind, take);
   else if (change.do === 'connector') {
@@ -124,12 +141,13 @@ function sized(connection: PcbConnection, family: string, rows: number): Connect
 /** Plugged into each other, or over a cable (D15). The nets keep their contacts. */
 function otherKind(implementation: PcbImplementation, connection: PcbConnection, kind: PcbConnectionKind, take: () => number): ConnectionRefusal | null {
   if (connection.kind === kind) return null;
-  const ribbon = kind === PcbConnectionKind.Ribbon;
-  const family = CONNECTOR_FAMILIES.find((one) => one.kind === (ribbon ? 'ribbon' : 'stacked'))!;
-  const [was, stack] = [stackOfConnection(implementation.stacks, connection), ribbon ? null : stackFor(implementation, connection.plugs.map(({ board }) => board), take)];
-  if (!ribbon && stack === null) return 'twoStacks';
-  // A connector on the side that is up has the same pins at the same places as the one for a cable: it stays, with its tracks.
-  const stays = new Set(connection.plugs.filter(({ board }) => ribbon && was !== null && !plugConnector(connection, was, board).bottom && !was.boards.some((one) => one.board === board && one.flipped)));
+  if (connection.plugs.length > mostBoards(kind)) return 'twoEnds';
+  const cable = isCable({ kind });
+  const family = familyOf(kind);
+  const [was, stack] = [stackOfConnection(implementation.stacks, connection), cable ? null : stackFor(implementation, connection.plugs.map(({ board }) => board), take)];
+  if (!cable && stack === null) return 'twoStacks';
+  // A connector on the side that is up has the same pins at the same places as the one for a ribbon cable: it stays, with its tracks.
+  const stays = new Set(connection.plugs.filter(({ board }) => kind === PcbConnectionKind.Ribbon && was !== null && !plugConnector(connection, was, board).bottom && !was.boards.some((one) => one.board === board && one.flipped)));
   const refused = sized(connection, family.key, family.rows.includes(connection.rows) ? connection.rows : family.rows[0]);
   if (refused !== null) return refused;
   Object.assign(connection, { kind, stack: stack?.id ?? 0, plugs: connection.plugs.map((plug) => (stays.has(plug) ? plug : anew(plug, take))) });

@@ -14,7 +14,10 @@ different boards now comes in (D34).
 
 - **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
-  over it. M4, projects, is in master (#918, §8.3). M5 is the enclosure and the project in 3D (§8.4; what its check by hand found is in §11). M6 and M7 are written on top of it; their check by hand is left.
+  over it. M4, projects, is in master (#918, §8.3). M5, the enclosure and the project in 3D, is in master (#920, §8.4). M6, "Suggest a split", is in master (#921, §8.5). M7,
+  panels, more kinds of cable and a board made several times, is in master (#922, §8.6). M8, the assembly's tree with the collisions in it and checks that follow
+  every change (owner, 2026-12-20, D50), is this pull request (§8.7; what its check by hand found is in §11).
+- **What is left after M8** is with the owner (§7, "What only the owner can do"); what stays out is in §9.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -471,6 +474,41 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - It is checked by its real surface and not by its box, because the boards are inside that box. S8 measures what that takes.
 - **D24 — Checks in 3D:** a part touches the lid, a wall or another board; a connector doesn't reach its opening; a post stands under a part. Generated bodies are
   exact prisms, so this needs no geometry library. A part with a 3D model is checked by its box, a bought case by its surface (D47).
+- **D50 (owner, 2026-12-20) — A tree of the assembly, with what is wrong in it.** The owner asked whether collisions in 3D are reported "similar to how on a PCB layout we report trace collisions/too-close's". They
+  were not: M5 names them in the enclosure's 3D window only, knows no "too close", sees two boards that are plugged together only when they stand in an enclosure, and no finding can be accepted. Claude
+  proposed to add them to the board's list of checks. The owner: "I think we could probably do it better in a tree-view panel of sorts: the panel shows a tree with the assembly as the root element; each board +
+  enclosure is shown as child of that root; the conflicts we currently render inside a PCB editor, could also be shown in that panel under its board (probably keep the conflicts listed where they currently are
+  too)". That is the better shape: a collision belongs to the assembly and not to one board.
+  - **The owner's:** the assembly is the root, its boards and its enclosure are the children, a board's own checks stand under it, and the Checks window stays as it is.
+  - **The owner's, a moment later:** "A collision between boards => a single entry", in a branch of its own beside the boards:
+
+    ```text
+    assembly
+      board 1
+        trace/pad conflict 1A
+      board 2
+        trace/pad conflict 2A
+      physical board conflicts
+        physical conflict 1
+    ```
+  - **The owner's, also:** the tree follows every change by itself, without a button to press. The owner asked why the Checks window "now has to carry a button which the user needs to click, rather than
+    having the list updated automatically". That window is older: the PCB work made ERC and DRC commands with a marker window (PCB PRD D13), because a whole DRC took 0.5 to 0.8 s on a board of
+    100 × 100 mm. For the tree, the 3D findings come with each assembly the worker makes anyway, and a board's checks run in the worker once the user has stopped changing it, for that board only.
+  - **The owner's, 2026-12-20:** "yes, make the Checks window automatic too". The same run fills both, and the Checks window loses its button. This changes PCB PRD D13, in M8.
+  - **Claude's, to be changed when they don't please** (they follow from that, or have an ordinary default):
+    - A window "Assembly" in a design, in an enclosure's drawing and beside the project's 3D picture, made with `bs-treeview`. A project has a root for each of its assemblies. Boards that are plugged together
+      without an enclosure are an assembly too, so they are checked as well.
+    - Each line has the number of errors and warnings under it, so a closed branch still says that something is wrong.
+    - Everything that touches in 3D is one line in "Physical conflicts": two boards, a board and the case, the lid or a post, and a connector that stays behind its opening. The
+      branch is there only when it has something in it. The enclosure's line holds what is wrong with the case itself: no closed shape in its drawing, no room for the lid's screws.
+    - Pressing a board's check goes to that board and zooms to it, as in the Checks window. Pressing a collision shows it in the 3D window.
+    - Touching is an error. Accepting a physical finding with a reason is left out after all (§8.7, 3).
+  - **The owner's, 2026-12-20, on "too close" in 3D:** "Actually physical clearance doesn't really concern me. clearance Is more important for the pcb traces. BUt if you think this is relevant, you can
+    implement that". It is left out. Measured before it was: with the default box (rounding 3 mm outside, wall 2 mm, so 1 mm inside, and 0.5 mm of room) a board's
+    square corner is 0.29 mm from the rounded inside corner, so every default case would have been too close. The gap test that the contacts use is short of the
+    true distance where two corners come nearest, by up to √3, so it would also have warned of things that are further apart. Both can be mended (an inside
+    rounding no larger than the room, and the distance between corners and from a corner to an edge as well), for warnings that the owner doesn't need.
+    - The checks of a schematic's sheets belong to no board. They stay in the Checks window.
 - **D25 — Files for printing:** STL and 3MF, case and lid apart, each one closed solid (F24). S7 says whether our own building blocks are enough. Otherwise
   `manifold-3d` joins them (Apache-2.0, 0.8 MB unpacked, loaded only when needed). Writing a case as STEP is not in this work: it needs a library of several MB. Reading one is (D47).
 
@@ -562,7 +600,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     the numbers are the same. Flat cable is M7's. On a ribbon cable pin n of every plug is conductor n, whichever side it is on; the meter is still to come.
   - **Fail for a kind:** that kind is not made automatically; the user fills in the table.
 - **S5 — Connector data from the library** (D14). **Dropped (2026-12-19):** Mercator makes the connectors between boards itself, so their data is known. It comes back if a library's connector may be
-  used for one (M7, with the JST plugs).
+  used for one. The JST plugs of M7 didn't need it: Mercator makes those too, from the maker's own drawings (§8.6 item 6).
 - **S6 — A connection that stays right** (D11). A script adds, renames and removes nets, swaps pins, moves parts and undoes it all. **Pass:** no net ever changes pin by itself, the
   header grows when it is full, and undo ends exactly where it began.
 - **S7 — A printable case** (D20, D25). A rounded outline, four posts, two openings, a lid. **Pass:** case and lid are closed solids (every edge has two faces), built
@@ -573,6 +611,20 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   with waiting changes at a glance.
 - **S10 — A good split** (D19). The 30-part sample design, and made-up ones of 100 and 300 parts. **Pass:** under 1 s for 300 parts; every board within its area; no more connector
   pins than the best of 1,000 random tries; on the sample, no more than a split made by hand.
+  - **Answer (2026-12-20): yes, as far as a machine can say** (measured in Node; the tests are `pcb/src/board-split.test.ts` and `worker/pcb-split.spec.ts`). The division itself, on made-up designs, each
+    board between half and one and a half times its fair share:
+
+    | Parts / nets | Boards | Pins | Best of 1,000 random | Time |
+    |---|---|---|---|---|
+    | 30 / 30 | 2, 3, 4 | 3, 6, 9 | 7, 15, 19 | 19, 4, 6 ms |
+    | 100 / 95 | 2, 3, 4 | 3, 6, 9 | 35, 53, 67 | 19, 32, 31 ms |
+    | 300 / 280 | 2, 3, 4 | 3, 6, 9 | 119, 163, 198 | 88, 125, 217 ms |
+
+    The whole proposal as the form asks for it, with its connectors and sizes: 8 ms for 30 parts, 43 ms for 100 over 4 boards, 261 ms for 300 over 4. Accepting it takes 0.3 to 2.9 s, most of it Place all.
+    Those were rows of ten parts with one net from each row to the next, where the fewest cuts are known: one for each board beyond the first, and that is what it found.
+  - **How full a board can be.** Place all on a board with an edge needs the parts' area with their room times 1.4 (10 parts; at 1.25 one part is left over), 1.1 for 30 and 80 parts. So a board with a size counts
+    as full at 1/1.4 of it, and a board of any size gets 1.7 times the area, as Place all gives a board without an edge.
+  - **Left:** a split of a real design beside one made by hand. That is the owner's to judge.
 - **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored; it stays as an automated test. Two tabs each make 200 changes at once, in their own part.
   - **Answer (2026-12-20): yes** (`worker/two-tabs.spec.ts`, §11). A save may be refused because the other tab saved first; it is made anew and goes through.
   - **Pass:** nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
@@ -599,6 +651,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | **M5** | **The enclosure and the project in 3D.** D20–D25, D36, the light of D45 in 3D, then D47 | S7, S8 | L | 4 |
 | **M6** | **Suggest a split.** D18, D19 | S10 | M | 5 |
 | **M7** | **More.** Panels; JST, wires and flat cable; cable drawing; the same board several times (D33–D35, D15) | | M | 6 |
+| **M8** | **The assembly's tree.** The boards and the enclosure with everything that is wrong in them; checks that follow every change; stacked boards without an enclosure (D50; accepting a physical finding is left out, §8.7) | | M | 7 |
 
 - **The order** (owner, 2026-12-19): one pull request per milestone, with M1 and M2 together. M3 is built although sharing (#849) isn't near ("we'll do everything now anyway"): until then it is
   tested, and used, with two tabs of one account.
@@ -660,14 +713,26 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the project in 3D, and where its things stand (D36): `projects/project-3d.component.ts`, `Project.Places`;
   - [x] the texts, the specs, the E2E (`MercatorPcbWorkflowTests`, `MercatorProjectTests`), S8 in Node;
   - [ ] the check by hand, at 1440 and 390 px.
-- [ ] M6: suggest a split.
-- [ ] M7: more.
+- [ ] M6: suggest a split (§8.5).
+  - [x] the division, in Polyglot (S10, D19): `Mercator.Pcb/pg/split.pg`;
+  - [x] what stays together, and a net cut for any number of boards: `pcb/src/board-split.ts`, `board-cut.ts`, `board-blocks.ts`;
+  - [x] the proposal and its acceptance, in the worker: `worker/pcb-split.ts`, `worker/pcb-boards-modify.ts`;
+  - [x] the command and its form: `snap/src/pcb-split.ts`, `pcb/pcb-split-dialog.component.ts`;
+  - [x] the texts, the specs, the E2E (`MercatorPcbBoardsTests`);
+  - [ ] the check by hand, at 1440 and 390 px.
+- [ ] M7: more (§8.6).
+  - [x] the panel: `pcb/src/panel-pack.ts`, `panel.ts`, `panel-fab.ts`, `snap/src/pcb-panel.ts`, `worker/pcb-panel.ts`, `pcb/pcb-panel-dialog.component.ts`;
+  - [x] its files, and the number of a board in the parts lists (D33): `pcb/pcb-outputs.ts`, `worker/pcb-fab.ts`;
+  - [x] cables with plugs, loose wires, flat cables (D15): `pcb/src/connectors.ts`, `snap/src/pcb-connections.ts`, `pcb-connector-place.ts`, `enclosure/src/cables.ts`;
+  - [x] the drawing of a cable and what it is made of (D35): `pcb/src/cable-drawing.ts`, `pcb/cables.ts`;
+  - [x] several copies of a board in an enclosure (D33): `worker/reference-links.ts`, `enclosure/src/settings.ts`, `assembly/assembly-desk.ts`;
+  - [x] the texts, the specs, the E2E (`MercatorPcbBoardsTests`);
+  - [ ] the check by hand, at 1440 and 390 px.
 
 ### 8.1 Open ends of M1 and M2
 
 Known and not done yet. A line goes when it is.
 
-- **Nets in the interface:** marking a net as one to keep together (the op `netMarks` can do it, nothing starts it). It comes with "Suggest a split" (M6). A supply is marked in the Connections window.
 - **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so). An OUTLINE with two corners in one line ends
   without a word, and "Pin R1-2 () is not connected" shows empty brackets; both were so before.
 - **Only on a developer's machine:** the Angular development server stops serving the import's worker after it rebuilt, so an import, or a new enclosure, then says "The import stopped". A fresh start serves it.
@@ -804,8 +869,114 @@ real project is in 3D 1 to 3.5 s after its tab is pressed, reading and all, and 
 on the owner's phone is theirs to see.
 
 
+### 8.5 M6: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **The form asks, the worker answers** (D18). SUGGESTSPLIT opens a form with two boards of any size. Each change in it (a board, a size, a part put on a board, a signal kept on one) is a new question;
+   while one is being answered only the newest waits. Nothing is stored before "Accept". The question holds everything the answer follows from, so the same input gives the same answer.
+   - A board whose width or height is left empty is as large as its parts need, with their connectors; the form shows that size in grey.
+   - "Equally full boards" keeps each between 85 and 115% of its fair share, "Something in between" (the start) between 50 and 150%, "Few connections" gives each at least 15%. The fair share follows the sizes.
+   - Boards that are alike are numbered by their parts: the first part of the schematic is on the first board.
+2. **What moves as one** (D19, D44): the parts on a net that is kept; parts whose pins stand on one point, or that only a wire without room for a symbol joins, because the schematic can't be cut there; and a part
+   that hangs on supplies only with its neighbour. Kept are the nets the user keeps, a crystal's signals and differential pairs. The last two now hold for "Send to board" as well: it never proposes to cut them.
+   - A crystal is a part Y1 or XTAL1, or one that is called so ("Crystal_GND24"), or an X or Q with a frequency. X1 alone is often a connector.
+   - What still joins the sides of a board connection symbol is said for every net, also for one that is kept: the user put the symbol there.
+   - In a proposal, a net the user keeps stays whole, also where a symbol stands in it: the user says so in the form that shows the result. One that nobody asked for (a crystal's, a pair's) gives way to a symbol.
+3. **What a cut costs.** A net costs a pin for every board beyond the first. A piece of it that has no board connection symbol costs as much again. So a place the user chose goes first, unless it takes more
+   than twice the pins.
+4. **The connectors are those the design would get:** the proposal runs the same planning as the followers do (`planConnections`, D9) on boards that don't exist yet. Their room is only known after the division,
+   so it is made again with that room kept free, at most four times.
+5. **Accepting** is one step, joined from several: the new implementation with its boards, with the copper and the rules of the board in view; their edges; the schematic cut and the parts sent, which brings the
+   symbols and, through the followers, the connectors; and Place all on each board, at most 1.5 s each. What finds no room waits in the tray, and the command line says how many on which board.
+   - A part that is for no board (D3) stays so, and the footprints chosen for the implementation in view come along (D12).
+   - It is refused when the schematic has other parts than the proposal, or when a net can't be cut. Both are looked at before anything is made.
+   - A net that goes to three boards is cut twice. Where only a name joins the parts, each board but one gets a name of its own (SIG_2, SIG_3).
+6. **A signal pressed in the form is kept on one board** from then on: accepting stores it with the net (`PcbNet.keep`). This closes the open end of M2, where nothing in the interface could set it.
+
+### 8.6 M7: how it is built (Claude's, 2026-12-20, after reading the code it starts from)
+
+1. **A panel is one board that is made of others** (D34). The implementation keeps only the size, the way the boards come apart, the gap, the strip and the places (`PcbPanel`). Each time files are asked for,
+   `panelFabBoard` joins the boards as they are then into one `FabBoard`, and everything that writes files takes that like any other. Nothing of a panel can go stale.
+   - The second copy of a part is `R1_2`, on the panel and in the total parts list alike. A board's number (D33) is how many of it are on the panel at first, and how often its parts count in the total.
+   - Boards that can't be made together are named with the reason: layers, thickness, copper, finish, colour of the mask or of the print.
+2. **Three ways apart.** The gap starts where the way needs it and can be changed.
+
+   | Way | Gap | What is drawn | Only |
+   |---|---|---|---|
+   | Printed lines, to saw | 2 mm | the outline is the whole panel; a line of silk round each board | any shape |
+   | V-cuts | 0 | a line across the whole panel per cut | rectangles, side by side |
+   | Tabs, to break | 2 mm, 1.6 at least | the outline goes round the boards; tabs of 5 mm with 6 holes of 0.6 mm, one per 50 mm of side | any shape |
+
+   - A strip round the panel can be added, for a machine that places the parts.
+   - No hole of a tab comes within 0.2 mm of copper: the tab goes elsewhere, and Mercator says it when there is no such place.
+3. **Arranging** (`panel-pack.ts`) lays boxes so that straight cuts from side to side part them one after another: somebody who saws does just that. For V-cuts, boards of one height stand in rows. A board
+   of another shape can be dragged into the room another leaves. With the keyboard the arrows move it, and R turns it.
+4. **What the fabs want** (read 2026-12-20):
+   - JLCPCB (https://jlcpcb.com/help/article/pcb-panelization, updated 2026-11-10): a panel with V-cuts is 70 × 70 to 475 × 475 mm, its boards have no gap, two cuts that run beside each other are 2 mm apart, at
+     most 25 each way, and not in a board of 0.4 mm. More than 5 designs cost extra, more than 10 are refused. Not for its Economic assembly.
+   - JLCPCB (https://jlcpcb.com/blog/v-cut-panelization-standards): the cuts belong on the layer of the outline, marked "V-CUT", and only straight. So that is where they go for JLCPCB; another fab gets a file of
+     its own with the Gerber function `Vcut`.
+   - JLCPCB (https://jlcpcb.com/help/article/different-design-in-your-pcb-files, 2026-11-16): boards in one outline with only printed lines between them are one design. That is why that way is the first.
+   - PCBWay (https://www.pcbway.com/helpcenter/panel_issues/Instructions_and_methods_for_panel_PCB___FPC_flexible_PCB.html): 1.6 mm between boards that are milled apart, 5 or 6 holes to a tab of 0.55 to
+     0.6 mm with at least 0.35 mm between them, strips of 5 mm or more; copper 0.4 mm away from a V-cut, and a board of more than 0.6 mm.
+   - Eurocircuits (https://www.eurocircuits.com/technical-guidelines/panel-guidelines/customer-panel-by-customer/): 2 mm between boards that are milled, none for V-cuts. Of AISLER nothing was found.
+5. **The kinds of connection** (D15) are now: plugged into each other, ribbon cable, cable with plugs, loose wires, flat cable. The last three join two boards and no more. All of them keep the pin table, the
+   checks and the growing of M2; only the connector differs (`ConnectorMount` 'cable').
+   - The connector that Mercator draws has its cable on the side that looks over the edge of its board. A flat connector lies on its board, so it is turned to the edge it stands at.
+   - In 3D a flat cable leaves its connector along the board, and other cables leave upwards.
+6. **Their connectors:**
+   - JST XH, 2.5 mm, 2 to 16 pins, 3 A (https://www.jst-mfg.com/product/pdf/eng/eXH.pdf): holes of 1.0 mm. The sheet gives 0.9 mm from 3 pins up, and advises larger ones in glass fibre. Plug XHP-n, contact
+     SXH-001T-P0.6.
+   - JST PH, 2.0 mm, 2 to 16 pins, 2 A (https://www.jst-mfg.com/product/pdf/eng/ePH.pdf): holes of 0.8 mm for the sheet's 0.7 +0.1. Plug PHR-n, contact SPH-002T-P0.5S.
+   - Hirose FH12, 0.5 mm, contacts below. The maker's site refused, so its footprint is what two others agree on: KiCad's `Hirose_FH12` and the one LCSC publishes for C506791 (fixing pads of 1.8 × 2.2 and
+     1.8 × 2.3 mm; Mercator has the first). **Not confirmed by a source:** its 0.5 A per pin and its height of 2 mm.
+   - Holes for wires: 2.54 mm apart with 1.0 mm drills (2 A), and 5.08 mm apart with 1.5 mm drills (5 A). Those are Claude's careful figures. They are no part, so no parts list and no machine gets them.
+   - The makers' numbers stand with each connector as `Manufacturer` and `MPN`, where the parts lists look for them.
+7. **A flat cable turns its pins round.** With the contacts on the same side at both ends, pin 1 of one connector meets the last pin of the other; with them on opposite sides, pin 1 meets pin 1. Both kinds are
+   sold and look alike. The connection says which one it is made for (`oppositeSides`), and the second board's connector is wired for it, so the signals meet. The window and the drawing say which to buy.
+   **The owner should check one with a meter** before a board is ordered with it (S4).
+8. **The drawing of a cable** (D35) is one page of A4: both connectors as they stand on their boards with pin 1 filled, each wire with its signal and its pin at both ends, the length, and what it is made of. A
+   ribbon and a flat cable come as a whole, so their spare wires are drawn; other cables do without those. The page is made by the plot library from a drawing (`cable-drawing.ts`), with the user's own texts.
+   - "Cable drawing" in the Connections window gives one. "All boards" puts every drawing in the folder `cables`, with a list to buy from: plugs, contacts, and wires with their length (D32).
+9. **Several copies of a board in an enclosure** (D33). Putting a design in an enclosure sets as many copies beside each other as the board's number says, at most 20; more or fewer are made by copying or erasing
+   them like any shape. Each copy has its own place, height and side (`CaseBoard.copy`, the handle of its insert). What is set of a connector's opening counts for all copies: the boards are the same.
+   A stack and a cable go to the first copy. Connections to each copy come later, as D33 says.
+
+### 8.7 M8: how it is built (Claude's, 2026-12-20, before writing it; D50)
+
+What is there to start from: a check covers the whole design, every sheet and every board, and only runs when asked (`runErc` in the page, `pcbErc` in
+the worker, answered by `pcbCheck` and a `pcbDrc` for each board). DRC fills every pour first, 0.5 to 0.8 s for a board of 100 × 100 mm. The page
+hears of every change (`edited`), and nothing re-runs a check on it. The 3D findings (`contacts`) are made only for boards in an enclosure.
+
+1. **Checks follow the changes** (owner, D50; PCB D13 changed). After a change and 0.8 s without another, the page asks the worker to check. A change
+   on a sheet checks every board, since the board follows the schematic; one on a board's own tab checks that board and the design's own rules. The
+   answer replaces the markers of what was checked and keeps the others. One check runs at a time; a change during it asks for one more afterwards.
+   Opening a design checks it once. The Checks window has no button any more: it says "Checking…" while it does, and its counts stay.
+2. **The assembly worker checks the other designs.** In an enclosure's drawing and on a project's page, the boards belong to designs that are not
+   open there. The assembly worker already reads them with the editor's own readers (`closedDrawing` in `read-design.ts`); it runs `pcbCheck` and
+   `pcbDrc` the same way, with the assembly when the window asks for it (`AssemblyAsk.checks`), once for each state of a design (`DesignIn3D.checks`).
+   Nothing is stored: two tabs can't disagree about a result, and a design that changes is checked again. The page's own design gives its live markers
+   instead. A sheet's findings belong to no board and stay in that design's Checks window.
+3. **The physical findings** come with every assembly, also for boards that are plugged together without an enclosure (`contacts` for those units
+   too). They move from the case to the unit (`AssembledUnit.problems`).
+   - **Not "too close":** the owner doesn't need it (D50). Touching is an error, a connector behind its opening and a case without its shape are warnings.
+   - **Accepting one is left out** (Claude's, 2026-12-20, taking back its own pick in D50). A collision is something to change. What is meant to be in
+     something else, the plugs of boards that are plugged together, is left out of the check already. Accepting one would need stored data in the
+     enclosure's drawing and in the design.
+4. **The tree** is made by a pure function from the units and the markers (`assemblyTree`), so a spec can follow it without a page:
+   - a root per assembly: the enclosure's name, or the design's for boards without one;
+   - under it each board ("Design: Board" when the tree holds more than one design, as the enclosure's window says it), with its markers, errors first;
+   - the enclosure, with what is wrong with the case itself (no closed shape, no room for the lid's screws, a post too low or in the way);
+   - "Physical conflicts", only when there is one, with one line for each: both things named, and by how much.
+   - Each line carries its count of errors and warnings, and a closed branch adds up what is under it.
+5. **Where:** a tool window "Assembly" in a design and in an enclosure's drawing (`ASSEMBLY_PANE`), and a panel beside the project's 3D picture. A
+   design shows the assemblies its boards stand in, and its own boards without an enclosure.
+6. **Pressing a line:** a marker of the open design shows it, as the Checks window does, and a board goes to its tab. A board or a marker of another
+   design opens that design on that board's tab (`?view=board-N`), where its own Assembly window lists the marker. A physical finding, the case's line
+   and "Physical conflicts" open the 3D window, where the marks are red already (D24).
+
 ## 9. Out of scope
 
+- A cable to each copy of a board that is there several times (D33).
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.
 - Rigid-flex boards; simulation; signal quality through a connector.
 - Sheet-metal cases, snap fits and sliding lids; writing a case as STEP.
@@ -827,6 +998,44 @@ on the owner's phone is theirs to see.
 
 ## 11. Log
 
+- **2026-12-20, M8 tried in the running app** (1440 × 900 and 390 px; English and Dutch). It passed:
+  - the tree beside a project's 3D picture, in an enclosure's drawing and in a design. A design that isn't open had the same findings as on its own page:
+    31 errors and 49 warnings on one board. Its sheets' findings stay in its own Checks window.
+  - a board pressed in the project opens its design on that board's tab, and a marker pressed in a design shows it.
+  - a case 3 mm high: "PCB layout goes 0.6 mm into the lid" and the connectors' lines appear in "Physical conflicts", each once. Pressing one opens the 3D
+    window, and with the height back to its own the branch goes.
+  - after the autorouter's result is kept, both windows say "Checking…" with the counts kept, then show 36 errors (the board 15) instead of 52 (31). Undo
+    brings 52 back, with no button pressed.
+
+  Found and fixed:
+  - The designs that aren't open could not be checked, and with them the whole 3D picture failed ("view.layoutOwners is not iterable"). The check reads the
+    placed parts as the worker's edit layer has them, and the stand-in for a closed drawing had only the board's readers. It now names the parts of every
+    space, with their records, as the worker's scan of the cells' text does.
+  - A check that fails no longer takes the picture with it: that design's boards are left without findings.
+- **2026-12-20, M8.** Written on top of M7. The checks follow every change: a change on a board's tab checks that board, any other checks them all, and one runs at a time; the Checks window and the
+  to-do line have no button left but "Show", for what was found. The Assembly window is a tree made by a pure function (`assemblyTree`, with a spec), in a design, in an enclosure's drawing, and beside
+  the project's 3D picture. The other designs are checked by the assembly worker with the editor's own readers, once for each state of a design, and their markers go into the tree. The physical findings
+  moved from the case to each unit, so boards that are plugged together without an enclosure get theirs too. Left out: "too close" (the owner, D50) and accepting a physical finding (§8.7, 3).
+- **2026-12-20, M7 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: a panel of two boards, and of three with a board made twice, in each of the three ways apart, with a
+  strip; turning and moving a board with the keyboard, also on a panel of a fixed size; a panel too small, which names what doesn't fit; the panel kept, and its files made as one board with the second
+  copy's parts numbered `C1_2` in the parts list and the placement file alike; every kind of connection with its connector, what to order for it, and its length; a cable's drawing (pin 1 filled, the spare
+  wires grey, what it is made of); a board made twice standing twice in its enclosure, each copy with its own height. Found and fixed:
+  - A design with one board had no way to its board's form, so how many are made could not be set where it matters most: the Board window listed the boards only from two up. It lists one too now, without
+    a delete button.
+  - The list of connectors in the Connections window was built anew with every kind of connection (Angular's warning NG0956): it was tracked by the object instead of by its name.
+- **2026-12-20, M7.** Written on top of M6. Two things were wrong at first. Bare holes for wires stood in the parts list as a part to buy; marking them "not placed" would have taken them out of the 3D view, and
+  their cable with them, so the board that the files are made from says it instead (`FabPart.bare`). And the first drawing of a cable let long texts run off the page, which only a picture of it showed.
+- **2026-12-20, M6.** Written on top of M5. One division counted a symbol of the user's as worth nothing, so it cut beside it just as gladly; hence the double price of §8.5 item 3. The first division of four equal parts
+  put R3 and R4 on the first board: nobody expects that, so boards that are alike are numbered by their parts.
+- **2026-12-20, M6 tried in the running app** (1440 × 900 and 390 px; English, Dutch and French). It passed: the form on nine designs, each answered within 0.3 s, also one of 80 parts; a design without parts, which
+  says so; what matters most, a part put on the other board, several parts at once, a size that is too small, a board that takes only what is put on it, a third board and its removal; a signal kept on one board and let
+  go; a proposal of two and of three boards accepted (80 parts in half a second, every part placed, the outlines closed, one connector per board at one place, a stacking header in the middle one); one undo that takes
+  all of it back, also right after accepting, and redo; all of it after a reload. Found and fixed:
+  - A signal that the user keeps on one board still crossed when a board connection symbol already stood in it (§8.5 item 2).
+  - After accepting, the new boards stood tiny in a corner: the view was fitted before anything stood on them.
+  - After a reload on a sheet, the page went back to the first implementation; after an undo of the proposal too. It now remembers the board it was about, and goes back to the one before when that one is gone (D42).
+  - The message about the new connection named the implementation as "()", because the page hears of an implementation later than of its connectors. The message carries the name now.
+  - "Accept" was disabled without a reason when a name was missing or used twice. The form says so.
 - **2026-12-20, the switch "Enclosure" tried in the running app** (D23, §8.4 item 11; 1440 × 900 and 390 px; English, Dutch and French). It passed: the case round a board, there 1.7 s after the first press, with the
   layers' switches beside it, and the board alone again after; each board of a stack of five in the same case, where it lies in it; the same switch with everything round the board and in the enclosure's own
   window; the project's button. Found by the owner's question: the window had a switch with this name already, but only for the flat lines of an enclosure, from before it had a case.

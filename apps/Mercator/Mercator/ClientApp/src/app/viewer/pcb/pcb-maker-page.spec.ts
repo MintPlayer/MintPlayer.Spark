@@ -16,7 +16,7 @@ const sizes = (clearance: number, trackWidth: number, viaDiameter: number, viaDr
 const NONE = makerOf(new PcbRules());
 const facts = (id: string, over: Partial<PcbMakerFacts> = {}): PcbMakerFacts => ({ ...NONE, id, name: id.toUpperCase(), checked: '2026-12-01', start: sizes(0.4, 0.6, 3, 1), ...over });
 const row = (id: number, maker: PcbMakerCopy = NONE): PcbBoardRow => ({
-  id, owner: 'M', name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, maker, sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0,
+  id, owner: 'M', name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, count: 1, maker, sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0,
 });
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));

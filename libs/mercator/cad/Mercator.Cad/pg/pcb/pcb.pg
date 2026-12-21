@@ -485,6 +485,8 @@ class PcbBoard {
   var exclusions: List<PcbExclusion> = List<PcbExclusion>()
   // What its parts are marked with on the sheets (D7), as #rrggbb; empty takes the next of the page's own colours.
   var color: string = ""
+  // How many of it are made (D33): four equal sensor boards are one board here.
+  var count: i32 = 1
 }
 
 // Which board a placed part is on, in one implementation (D3).
@@ -513,8 +515,14 @@ class PcbPartFootprint {
 enum PcbConnectionKind {
   // Plugged into each other, in a stack (D41).
   Stacked = 0,
-  // A flat cable with a plug on each conductor: pin n of every plug is conductor n.
-  Ribbon = 1
+  // A ribbon cable with a plug pressed on each conductor: pin n of every plug is conductor n.
+  Ribbon = 1,
+  // A wire for each pin, with a plug at both ends (JST).
+  Cable = 2,
+  // A wire for each pin, soldered into a hole at both ends.
+  Wires = 3,
+  // A flat foil cable, pushed into a connector at both ends (FFC).
+  Flat = 4
 }
 
 // A connector of a connection (D9): a part on a board that the schematic does not have.
@@ -561,6 +569,9 @@ class PcbConnection {
   var rotation: f64 = 0.0
   // A cable's length in the drawing's unit; 0 = not known.
   var length: f64 = 0.0
+  // A flat cable whose contacts are on opposite sides at its ends: conductor n is at pin n of both connectors. With them on the same side
+  // the two connectors face each other, so the second one counts from its other end.
+  var oppositeSides: bool = false
   // Made by the user: it stays when no signal needs it.
   var own: bool = false
 }
@@ -583,6 +594,40 @@ class PcbStack {
   var boards: List<PcbStackBoard> = List<PcbStackBoard>()
 }
 
+// How the boards of a panel come apart (D34).
+enum PcbParting {
+  // The fab delivers one piece with lines printed on it, to saw along.
+  Lines = 0,
+  // V-cuts, straight across the whole panel, to break.
+  VCuts = 1,
+  // Milled all round, but for tabs with small holes, to break.
+  Tabs = 2
+}
+
+// A board on a panel, once for each time it is on it.
+class PcbPanelBoard {
+  // PcbBoard.id.
+  var board: i32 = 0
+  // The lower left corner of its edge's box on the panel, in mm from the panel's own.
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // Quarter turns, counter-clockwise.
+  var turns: i32 = 0
+}
+
+// Several boards made as one (D34). Only where they lie: the panel is made of the boards each time its files are.
+class PcbPanel {
+  // In mm; 0 = as small as the boards allow.
+  var width: f64 = 0.0
+  var height: f64 = 0.0
+  var parting: PcbParting = PcbParting.Lines
+  // The room between two boards, for the saw or the milling cutter.
+  var gap: f64 = 2.0
+  // A strip along the four edges, for a machine that places parts; 0 = none.
+  var rail: f64 = 0.0
+  var boards: List<PcbPanelBoard> = List<PcbPanelBoard>()
+}
+
 // One way to build the whole schematic (D42): its boards, and which part is on which. Every part is on exactly one of them, or on none.
 class PcbImplementation {
   // Unique in the design, from PcbDesign.nextId.
@@ -596,6 +641,8 @@ class PcbImplementation {
   var footprints: List<PcbPartFootprint> = List<PcbPartFootprint>()
   var connections: List<PcbConnection> = List<PcbConnection>()
   var stacks: List<PcbStack> = List<PcbStack>()
+  // The boards ordered as one; null when each is ordered by itself.
+  var panel: PcbPanel? = null
 }
 
 // The PCB side of a drawing: a PCB design's nets, components and boards, or a library part's own data. Null in a survey drawing.

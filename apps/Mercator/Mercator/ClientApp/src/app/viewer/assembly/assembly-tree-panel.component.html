@@ -1,0 +1,29 @@
+<!-- Multi-board PRD D50: the assembly, its boards with what their checks found, its case, and the physical conflicts, each once. It follows every change. -->
+@if (model()?.busy()) {
+  <p class="busy" data-assembly-busy>{{ 'app.pcbChecksChecking' | t }}</p>
+}
+@if (roots().length === 0) {
+  <p class="none" data-assembly-empty>{{ 'app.assemblyEmpty' | t }}</p>
+} @else {
+  <div class="tree">
+    <bs-treeview [items]="roots()" [(expandedIds)]="expanded" selectionMode="single" [hideBorders]="true" [inputLabel]="'app.windowAssembly' | t" (nodeSelect)="selected($event)" data-assembly-tree>
+      <ng-template bsTreeviewNode let-node>
+        @let meta = metaOf(node);
+        <span class="line" [class.error]="meta.severity === 'error'" [attr.data-assembly-line]="meta.line.kind" [attr.data-assembly-severity]="meta.severity">
+          @if (meta.severity !== null) {
+            <spark-icon [name]="meta.severity === 'error' ? 'tool-pcbErc' : 'tool-pcbErcWarning'" [title]="(meta.severity === 'error' ? 'app.pcbChecksError' : 'app.pcbChecksWarning') | t" />
+          }
+          <span class="label" data-assembly-label>{{ node.label }}</span>
+          @if (meta.severity === null) {
+            @if (meta.errors > 0) {
+              <bs-badge color="danger" [unit]="'app.pcbChecksErrors' | t" data-assembly-errors>{{ meta.errors }}</bs-badge>
+            }
+            @if (meta.warnings > 0) {
+              <bs-badge color="warning" [unit]="'app.pcbChecksWarnings' | t" data-assembly-warnings>{{ meta.warnings }}</bs-badge>
+            }
+          }
+        </span>
+      </ng-template>
+    </bs-treeview>
+  </div>
+}

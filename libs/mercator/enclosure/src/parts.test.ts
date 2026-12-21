@@ -96,6 +96,15 @@ describe('a cable', () => {
     expect(top(10)).toBe(top(0));
   });
 
+  it('leaves a flat connector along the board, and is as thin as its foil', () => {
+    const from = cableEnd(same, { x: 0, y: 0, top: 1, below: false, along: [0, 1], out: [1, 0] });
+    const to = cableEnd(same, { x: 60, y: 0, top: 1, below: false, along: [0, 1], out: [-1, 0] });
+    expect([...from.up]).toEqual([1, 0, 0]);
+    const { min, max } = meshBounds(cableBand(from, to, 5, 0, 0.3))!;
+    expect(max[2] - min[2]).toBeCloseTo(0.3, 3);
+    expect(max[0] - min[0]).toBeCloseTo(60, 3);
+  });
+
   it('turns over when the plugs stand the other way round', () => {
     const other = { ...end(60), along: [0, -1, 0] as [number, number, number] };
     expect(meshDefects(cableBand(end(0), other, 12.7)).open).toBe(0);

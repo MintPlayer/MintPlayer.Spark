@@ -12,8 +12,8 @@ import {
   type PcbDesign,
   type PcbPart,
 } from '@mintplayer/mercator-cad';
-import { BOARD_LAYER_NAMES, boardDocument, copperLayerName, drawnPads, FAB_HOUSES, fabBomFile, fabFiles, fabTurn, litCopper, type FabFile, type FabHouse, type FabPart } from '@mintplayer/mercator-pcb';
-import { documentSource, plotPdf } from '@mintplayer/mercator-plot';
+import { BOARD_LAYER_NAMES, boardDocument, cableDocument, copperLayerName, copyName, drawnPads, FAB_HOUSES, fabBomFile, fabFiles, fabTurn, isWireHoles, litCopper, type CableSheet, type FabFile, type FabHouse, type FabPart } from '@mintplayer/mercator-pcb';
+import { documentSource, plotPdf, type ZoneSheet } from '@mintplayer/mercator-plot';
 import { isPcbDesign } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { workerFonts } from '../fonts/drawing-fonts';
@@ -22,6 +22,7 @@ import { boardFootprints, designPlan, onBoard, placedParts, planOf } from './pcb
 import { readBoard, type BoardModel } from './pcb-board-items';
 import { board3dFacts } from './pcb-board-3d';
 import { pcbKicadProject } from './pcb-kicad';
+import { panelFab } from './pcb-panel';
 import { boardStackup } from './pcb-stackup';
 import { fabPartsOf, pcbFabBoard } from './pcb-fab-board';
 
@@ -34,12 +35,13 @@ import { fabPartsOf, pcbFabBoard } from './pcb-fab-board';
 // production-build.test.mjs).
 
 /** The PCB outputs' questions (§5.7 F4-F6), answered here rather than with the other annotation questions. */
-export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbTotalBom' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' | 'pcbLitCopper' | 'pcbKicad' }>;
+export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbTotalBom' | 'pcbCable' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' | 'pcbLitCopper' | 'pcbKicad' }>;
 
 export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuery =>
   query.kind === 'pcbFabFacts' ||
   query.kind === 'pcbFab' ||
   query.kind === 'pcbTotalBom' ||
+  query.kind === 'pcbCable' ||
   query.kind === 'pcbBom' ||
   query.kind === 'pcbBoardExport' ||
   query.kind === 'pcbBoard3d' ||
@@ -55,6 +57,7 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null || board === null ? null : await pcbFabFacts(host, document, design, board) };
     if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null || board === null ? [] : await pcbFab(host, document, design, board, query.request) };
     if (query.kind === 'pcbTotalBom') return { kind: 'pcbTotalBom', file: design === null || board === null ? null : await pcbTotalBom(host, document, design, board, query.name, query.fab) };
+    if (query.kind === 'pcbCable') return { kind: 'pcbCable', parts: await pcbCablePdf(query.sheet) };
     if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null || board === null ? [] : await pcbBom(host, document, design, board) };
     // §5.10 T7: the board in 3D, from the same board the fab files take.
     if (query.kind === 'pcbBoard3d') {
@@ -78,7 +81,11 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
  */
 export async function pcbTotalBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string, fab: PcbFabRequest['fab']): Promise<FabFile> {
   const parts: FabPart[] = [];
-  for (const each of boardsBeside(design, board)) parts.push(...fabPartsOf(document, design, (await readBoard(host, document, each)).footprints));
+  for (const each of boardsBeside(design, board)) {
+    const own = fabPartsOf(document, design, (await readBoard(host, document, each)).footprints);
+    // A board that is made several times has its parts as often (D33), under the names they have on a panel.
+    for (let copy = 1; copy <= each.count; copy++) parts.push(...own.map((part) => ({ ...part, designator: copyName(part.designator, copy) })));
+  }
   const gates = new Map<number, PcbPart>();
   if (implementationOf(design, board)?.parts.some((choice) => choice.board === ON_NO_BOARD)) {
     const places = planOf(await designPlan(host, document, design), board)?.places;
@@ -89,6 +96,18 @@ export async function pcbTotalBom(host: StylesHost, document: CadDocument, desig
   }
   parts.push(...fabPartsOf(document, design, [...gates.values()].map((part) => ({ part, block: part.footprint, x: 0, y: 0, rotation: 0 }))));
   return fabBomFile(name, parts, fab);
+}
+
+/** A cable's drawing on a page of A4 (multi-board PRD D35). */
+export async function pcbCablePdf(sheet: CableSheet): Promise<(Blob | Uint8Array)[]> {
+  const { document, width, height } = cableDocument(sheet);
+  return pagePdf(document, { centre: { x: width / 2, y: height / 2 }, width, height, angle: 0 }, sheet.title);
+}
+
+/** A part of a drawing in mm as a PDF at its real size, the page as large as the part. */
+async function pagePdf(document: CadDocument, zone: ZoneSheet, name: string): Promise<(Blob | Uint8Array)[]> {
+  const plotted = await plotPdf(documentSource(document, { drawingScale: 1 }), [{ kind: 'zone', zone, name }], { fonts: workerFonts().set, lineweights: true, title: name, creationDate: new Date() });
+  return plotted.output;
 }
 
 /** The software the fab files name (`.GenerationSoftware`). */
@@ -139,9 +158,11 @@ export async function pcbFabFacts(host: StylesHost, document: CadDocument, desig
   };
 }
 
-/** The fab files of the board (§5.7 F4), for the fab and the files asked for. */
+/** The fab files of the board (§5.7 F4), for the fab and the files asked for; or of the panel it is on (multi-board PRD D34), none for one that can't be made. */
 export async function pcbFab(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, request: PcbFabRequest): Promise<FabFile[]> {
-  const made = await pcbFabBoard(host, document, design, board, request.name);
+  const panel = request.panel === true ? await panelFab(host, document, design, board, request.name) : null;
+  if (request.panel === true && panel === null) return [];
+  const made = panel?.made ?? (await pcbFabBoard(host, document, design, board, request.name));
   return fabFiles(made, {
     fab: request.fab,
     date: request.date,
@@ -156,7 +177,7 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
     rotationOffsets: request.rotationOffsets,
     ...(request.bottomParts === '' ? {} : { bottomParts: request.bottomParts }),
     // §5.9 A4: the job file's MaterialStackup, the board's own or the generic one.
-    stackup: boardStackup(board, made.copperCount),
+    stackup: boardStackup(panel?.board ?? board, made.copperCount),
   });
 }
 
@@ -194,7 +215,7 @@ export async function pcbBom(host: StylesHost, document: CadDocument, design: Pc
       defaults: Object.fromEntries((component?.parameters ?? []).map((parameter) => [parameter.name, parameter.value])),
     });
   }
-  return [...parts.values()].filter(({ part }) => implementation === null || onSheets.has(part) || onBoards.has(part)).sort((a, b) => a.designator.localeCompare(b.designator, 'en', { numeric: true }));
+  return [...parts.values()].filter(({ part, footprint }) => !isWireHoles(footprint) && (implementation === null || onSheets.has(part) || onBoards.has(part))).sort((a, b) => a.designator.localeCompare(b.designator, 'en', { numeric: true }));
 }
 
 /**
@@ -217,11 +238,5 @@ export async function pcbBoardExport(host: StylesHost, document: CadDocument, de
   }
   const zone = { centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, width: x1 - x0 + 2 * PAGE_MARGIN, height: y1 - y0 + 2 * PAGE_MARGIN, angle: 0 };
   // One model unit is one millimetre on the page.
-  const plotted = await plotPdf(documentSource(drawing, { drawingScale: 1 }), [{ kind: 'zone', zone, name: 'Board' }], {
-    fonts: workerFonts().set,
-    lineweights: true,
-    title: 'Board',
-    creationDate: new Date(),
-  });
-  return plotted.output;
+  return pagePdf(drawing, zone, 'Board');
 }

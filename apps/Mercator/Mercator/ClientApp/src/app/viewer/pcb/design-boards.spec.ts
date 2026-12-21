@@ -40,6 +40,19 @@ describe('the board the page is about', () => {
     expect(boards.active()).toBeNull();
   });
 
+  it('is the one that was shown before, when the one in view is gone', () => {
+    const { boards, layouts, show } = page([tab('M', MAIN), tab('D', DISPLAY), tab('P', PRODUCT), tab('S', null)]);
+    show('M');
+    show('D');
+    show('P');
+    layouts.set([tab('M', MAIN), tab('D', DISPLAY), tab('S', null)]);
+    expect(boards.active()?.id).toBe(5);
+    // Back again, by a redo: the page stays where it is.
+    show('D');
+    layouts.set([tab('M', MAIN), tab('D', DISPLAY), tab('P', PRODUCT), tab('S', null)]);
+    expect(boards.active()?.id).toBe(5);
+  });
+
   it('says which boards are beside it: those of its implementation', () => {
     const { boards, show } = page([tab('M', MAIN), tab('D', DISPLAY), tab('P', PRODUCT)]);
     expect(boards.beside().map(({ id }) => id)).toEqual([2, 5]);

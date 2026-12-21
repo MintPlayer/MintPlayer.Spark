@@ -14,7 +14,7 @@ import {
 import { type MeshData, meshBounds } from './mesh';
 
 // The scene graph: nodes with a matrix, an optional mesh and optional line segments, a colour and children
-// (docs/mercator_pcb_PRD.md §5.10 T1). Also the pure parts of drawing it: which nodes draw and in which order, and the CPU raycast.
+// (docs/mercator_pcb_PRD.md §5.10 T1), and the raycast through it. How it is drawn beside other things is in source.ts.
 
 export class SceneNode {
   name = '';
@@ -82,47 +82,6 @@ function transformedBounds(coords: Float32Array, m: Mat4): Bounds3 | null {
   return { min: [x0, y0, z0], max: [x1, y1, z1] };
 }
 
-/** One node to draw, with its world matrix and the centre of its bounds (for sorting). */
-export interface Drawable {
-  readonly node: SceneNode;
-  readonly world: Mat4;
-  readonly center: Vec3;
-}
-
-export interface DrawPlan {
-  /** The box round everything drawn (a little loose for turned nodes: it comes from their local boxes' corners). */
-  readonly bounds: Bounds3 | null;
-  readonly opaque: Drawable[];
-  /** Back to front from the eye. */
-  readonly transparent: Drawable[];
-}
-
-/** Walks the visible nodes that have something to draw: opaque ones in scene order, transparent ones sorted far to near. */
-export function planDraw(root: SceneNode, eye: Vec3): DrawPlan {
-  const opaque: Drawable[] = [];
-  const transparent: Drawable[] = [];
-  let all: Bounds3 | null = null;
-  const walk = (node: SceneNode, world: Mat4): void => {
-    if (!node.visible) return;
-    if (node.mesh || node.lines) {
-      let b: Bounds3 | null = null;
-      if (node.mesh) b = unionBounds(b, cornerBounds(node.mesh.positions, world));
-      if (node.lines) b = unionBounds(b, cornerBounds(node.lines, world));
-      if (b) {
-        all = unionBounds(all, b);
-        const center: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
-        (node.color[3] < 1 ? transparent : opaque).push({ node, world, center });
-      }
-    }
-    for (const c of node.children) walk(c, mat4Multiply(world, c.matrix));
-  };
-  walk(root, mat4Multiply(root.parent ? root.parent.worldMatrix() : mat4Identity(), root.matrix));
-  const dist = (d: Drawable): number =>
-    (d.center[0] - eye[0]) ** 2 + (d.center[1] - eye[1]) ** 2 + (d.center[2] - eye[2]) ** 2;
-  transparent.sort((a, b) => dist(b) - dist(a));
-  return { bounds: all, opaque, transparent };
-}
-
 export interface RayHit {
   point: Vec3;
   node: SceneNode;
@@ -180,7 +139,7 @@ function localBounds(mesh: MeshData): Bounds3 | null {
 }
 
 /** The box round the eight corners of the local box, through the matrix: cheap, and exact unless the node is turned. */
-function cornerBounds(coords: Float32Array, m: Mat4): Bounds3 | null {
+export function boundsIn(coords: Float32Array, m: Mat4): Bounds3 | null {
   const lb = coordsBounds(coords);
   if (!lb) return null;
   let b: Bounds3 | null = null;

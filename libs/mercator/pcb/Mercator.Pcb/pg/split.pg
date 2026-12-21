@@ -1,0 +1,452 @@
+// Which board each part of a design goes on (docs/mercator_multi_board_PRD.md D18, D19, S10). The parts that stay together are one unit; a net
+// joins units, and every board it has a unit on beyond the first costs a pin of a connector. The units are moved between the boards, the one
+// that saves most first, also when a move costs something for a while; each moves once, and then the best point on the way is kept
+// (Fiduccia and Mattheyses, 1982, here for any number of boards). That starts from several divisions, and goes on from the best one.
+//
+// - What a board holds is an area. More than its room is never the answer while there is another way; more or less than its share costs too, but
+//   less, so a board is rather a bit too full for its share than too full for its edge.
+// - The same input gives the same answer, in C# and in TypeScript.
+
+import "std.collections"
+import { Math } from "std.math"
+
+// ---- The input ----
+
+class SplitUnit {
+  var area: f64 = 0.0
+  // The board it has to be on, by its place in the list; -1 = any.
+  var fixed: i32 = -1
+}
+
+class SplitNet {
+  // The units it joins, each once.
+  var units: List<i32> = List<i32>()
+  // What every board beyond the first costs.
+  var weight: f64 = 1.0
+}
+
+class SplitBoard {
+  // The area its parts can take.
+  var room: f64 = 1.0e300
+  // Its share of all parts: at least, at most, and best of all.
+  var least: f64 = 0.0
+  var most: f64 = 1.0e300
+  var wanted: f64 = 0.0
+  // It takes nothing but the units that have to be on it.
+  var closed: bool = false
+}
+
+class SplitInput {
+  var units: List<SplitUnit> = List<SplitUnit>()
+  var nets: List<SplitNet> = List<SplitNet>()
+  var boards: List<SplitBoard> = List<SplitBoard>()
+  // How many divisions it starts from, and how often it goes on from the best one.
+  var starts: i32 = 16
+  var kicks: i32 = 24
+}
+
+// ---- The output ----
+
+class SplitResult {
+  // The board of each unit, by its place in the list.
+  var boardOf: List<i32> = List<i32>()
+  // What the nets cost together.
+  var cost: f64 = 0.0
+  // The area that boards have no room for.
+  var over: f64 = 0.0
+}
+
+// ---- Inside ----
+
+// What an area costs that is all the parts together, in pins: past the room, past the share, and away from the best share.
+let OVER_PRICE: f64 = 1000000.0
+let SHARE_PRICE: f64 = 10000.0
+let AWAY_PRICE: f64 = 0.01
+// A gain below this is none.
+let LITTLE: f64 = 0.0000001
+
+class Splitter {
+  private var input: SplitInput
+  private var units: i32 = 0
+  private var boards: i32 = 0
+  private var total: f64 = 0.0
+  // The nets of each unit.
+  private var netsOf: List<List<i32>> = List<List<i32>>()
+  private var boardOf: List<i32> = List<i32>()
+  private var area: List<f64> = List<f64>()
+  // Per net and board: how many of its units are there.
+  private var count: List<i32> = List<i32>()
+  // Per unit and board: what the nets save when it goes there.
+  private var gains: List<f64> = List<f64>()
+  private var locked: List<bool> = List<bool>()
+  private var best: List<i32> = List<i32>()
+  private var bestPrice: f64 = 1.0e300
+  private var chance: i53 = 1
+
+  constructor(input: SplitInput) {
+    this.input = input
+    this.units = input.units.count
+    this.boards = input.boards.count
+  }
+
+  fn run(): SplitResult {
+    for unit in this.input.units {
+      this.total += unit.area
+      this.netsOf.add(List<i32>())
+      this.boardOf.add(-1)
+      this.locked.add(false)
+    }
+    if this.total <= 0.0 {
+      this.total = 1.0
+    }
+    for n in 0..this.input.nets.count {
+      for u in this.input.nets[n].units {
+        this.netsOf[u].add(n)
+      }
+    }
+    if this.boards > 0 {
+      for start in 0..this.input.starts {
+        this.begin(start)
+        this.settle()
+      }
+      for kick in 0..this.input.kicks {
+        this.disturb()
+        this.settle()
+      }
+    }
+    let result = SplitResult()
+    for u in 0..this.best.count {
+      result.boardOf.add(this.best[u])
+    }
+    this.assign(this.best)
+    result.cost = this.netsPrice()
+    for b in 0..this.boards {
+      result.over += Math.max(0.0, this.area[b] - this.input.boards[b].room)
+    }
+    return result
+  }
+
+  // A number from 0 up to `n`, the same ones in every run.
+  private fn random(n: i32): i32 {
+    this.chance = (this.chance * 16807) % 2147483647
+    return (i32)(this.chance % (i53)n)
+  }
+
+  // ---- What a division costs ----
+
+  private fn areaPrice(b: i32, area: f64): f64 {
+    let board = this.input.boards[b]
+    let past = Math.max(0.0, area - board.room)
+    let uneven = Math.max(0.0, area - board.most) + Math.max(0.0, board.least - area)
+    return (past * OVER_PRICE + uneven * SHARE_PRICE + Math.abs(area - board.wanted) * AWAY_PRICE) / this.total
+  }
+
+  private fn netsPrice(): f64 {
+    var price = 0.0
+    for n in 0..this.input.nets.count {
+      var on = 0
+      for b in 0..this.boards {
+        if this.count[n * this.boards + b] > 0 {
+          on += 1
+        }
+      }
+      if on > 1 {
+        price += this.input.nets[n].weight * (f64)(on - 1)
+      }
+    }
+    return price
+  }
+
+  private fn price(): f64 {
+    var price = this.netsPrice()
+    for b in 0..this.boards {
+      price += this.areaPrice(b, this.area[b])
+    }
+    return price
+  }
+
+  // ---- A division ----
+
+  private fn empty() {
+    this.area = List<f64>()
+    this.count = List<i32>()
+    for b in 0..this.boards {
+      this.area.add(0.0)
+    }
+    for i in 0..(this.input.nets.count * this.boards) {
+      this.count.add(0)
+    }
+    for u in 0..this.units {
+      this.boardOf[u] = -1
+    }
+  }
+
+  private fn put(u: i32, b: i32) {
+    this.boardOf[u] = b
+    this.area[b] = this.area[b] + this.input.units[u].area
+    for n in this.netsOf[u] {
+      let at = n * this.boards + b
+      this.count[at] = this.count[at] + 1
+    }
+  }
+
+  private fn take(u: i32) {
+    let b = this.boardOf[u]
+    this.boardOf[u] = -1
+    this.area[b] = this.area[b] - this.input.units[u].area
+    for n in this.netsOf[u] {
+      let at = n * this.boards + b
+      this.count[at] = this.count[at] - 1
+    }
+  }
+
+  // Puts every unit where a list says. A unit it does not know goes nowhere.
+  private fn assign(boardOf: List<i32>) {
+    let wanted = List<i32>()
+    for b in boardOf {
+      wanted.add(b)
+    }
+    this.empty()
+    for u in 0..wanted.count {
+      this.put(u, wanted[u])
+    }
+  }
+
+  // How full a board is for its share; a closed one is full.
+  private fn filled(b: i32): f64 {
+    let board = this.input.boards[b]
+    if board.closed {
+      return 1.0e300
+    }
+    return (this.area[b] + 0.000001) / Math.max(0.000001, board.wanted)
+  }
+
+  private fn emptiest(): i32 {
+    var found = -1
+    for b in 0..this.boards {
+      if !this.input.boards[b].closed && (found < 0 || this.filled(b) < this.filled(found)) {
+        found = b
+      }
+    }
+    return found
+  }
+
+  // A first division: the units that have their board, and then the emptiest board takes the unit that is joined to it most. A board with nothing yet
+  // starts with one by chance. Every third one is by chance altogether.
+  private fn begin(start: i32) {
+    this.empty()
+    let waiting = List<i32>()
+    for u in 0..this.units {
+      let fixed = this.input.units[u].fixed
+      if fixed >= 0 && fixed < this.boards {
+        this.put(u, fixed)
+      } else {
+        waiting.add(u)
+      }
+    }
+    while waiting.count > 0 {
+      let b = this.emptiest()
+      if b < 0 {
+        // Every board is closed: the first one takes what is left.
+        this.put(waiting[0], 0)
+        waiting.removeAt(0)
+        continue
+      }
+      var pick = this.random(waiting.count)
+      if start % 3 != 2 {
+        var most = 0.0
+        // From a place by chance, so one that is as good as another is not always the first.
+        let from = pick
+        for i in 0..waiting.count {
+          let at = (from + i) % waiting.count
+          let pull = this.pull(waiting[at], b)
+          if pull > most + LITTLE {
+            most = pull
+            pick = at
+          }
+        }
+      }
+      this.put(waiting[pick], b)
+      waiting.removeAt(pick)
+    }
+  }
+
+  // How much a unit is joined to what a board has: a net that is nowhere else counts most.
+  private fn pull(u: i32, b: i32): f64 {
+    var sum = 0.0
+    for n in this.netsOf[u] {
+      let there = this.count[n * this.boards + b]
+      if there > 0 {
+        sum += this.input.nets[n].weight * (f64)there / (f64)this.input.nets[n].units.count
+      }
+    }
+    return sum
+  }
+
+  // The best division with some units elsewhere: one by chance with what it is joined to.
+  private fn disturb() {
+    this.assign(this.best)
+    if this.units == 0 {
+      return
+    }
+    let to = this.random(this.boards)
+    if this.input.boards[to].closed {
+      return
+    }
+    let seed = this.random(this.units)
+    var left = 1 + this.random(1 + this.units / 8)
+    let queue = List<i32>()
+    queue.add(seed)
+    var at = 0
+    while at < queue.count && left > 0 {
+      let u = queue[at]
+      at += 1
+      if this.input.units[u].fixed >= 0 || this.boardOf[u] == to {
+        continue
+      }
+      this.take(u)
+      this.put(u, to)
+      left -= 1
+      for n in this.netsOf[u] {
+        for other in this.input.nets[n].units {
+          if !this.has(queue, other) {
+            queue.add(other)
+          }
+        }
+      }
+    }
+  }
+
+  private fn has(list: List<i32>, value: i32): bool {
+    for v in list {
+      if v == value {
+        return true
+      }
+    }
+    return false
+  }
+
+  // ---- Moving ----
+
+  // What the nets of a unit save when it goes to another board.
+  private fn netGain(u: i32, to: i32): f64 {
+    let from = this.boardOf[u]
+    if from == to {
+      return 0.0
+    }
+    var gain = 0.0
+    for n in this.netsOf[u] {
+      let weight = this.input.nets[n].weight
+      if this.count[n * this.boards + from] == 1 {
+        gain += weight
+      }
+      if this.count[n * this.boards + to] == 0 {
+        gain -= weight
+      }
+    }
+    return gain
+  }
+
+  private fn findGains(u: i32) {
+    for b in 0..this.boards {
+      this.gains[u * this.boards + b] = this.netGain(u, b)
+    }
+  }
+
+  // Moves units until no round makes it better, and keeps the division when it is the best so far.
+  private fn settle() {
+    this.gains = List<f64>()
+    for i in 0..(this.units * this.boards) {
+      this.gains.add(0.0)
+    }
+    for u in 0..this.units {
+      this.findGains(u)
+    }
+    var rounds = 0
+    while rounds < 30 && this.round() {
+      rounds += 1
+    }
+    let price = this.price()
+    if price < this.bestPrice - LITTLE {
+      this.bestPrice = price
+      this.best = List<i32>()
+      for b in this.boardOf {
+        this.best.add(b)
+      }
+    }
+  }
+
+  // Every unit moves once at most, always the one that saves most; then what came after the best point is taken back. True when it got better.
+  private fn round(): bool {
+    for u in 0..this.units {
+      this.locked[u] = this.input.units[u].fixed >= 0
+    }
+    let moved = List<i32>()
+    let from = List<i32>()
+    var sum = 0.0
+    var bestSum = 0.0
+    var bestAt = 0
+    // After so many moves without a better point there is none to come.
+    let patience = 40 + this.units / 4
+    while moved.count - bestAt < patience {
+      var unit = -1
+      var board = -1
+      var gain = 0.0
+      for u in 0..this.units {
+        if this.locked[u] {
+          continue
+        }
+        let own = this.boardOf[u]
+        let size = this.input.units[u].area
+        let leaving = this.areaPrice(own, this.area[own]) - this.areaPrice(own, this.area[own] - size)
+        for b in 0..this.boards {
+          if b == own || this.input.boards[b].closed {
+            continue
+          }
+          let g = this.gains[u * this.boards + b] + leaving + this.areaPrice(b, this.area[b]) - this.areaPrice(b, this.area[b] + size)
+          if unit < 0 || g > gain + LITTLE {
+            unit = u
+            board = b
+            gain = g
+          }
+        }
+      }
+      if unit < 0 {
+        break
+      }
+      moved.add(unit)
+      from.add(this.boardOf[unit])
+      this.move(unit, board)
+      this.locked[unit] = true
+      sum += gain
+      if sum > bestSum + LITTLE {
+        bestSum = sum
+        bestAt = moved.count
+      }
+    }
+    var i = moved.count - 1
+    while i >= bestAt {
+      this.move(moved[i], from[i])
+      i -= 1
+    }
+    return bestAt > 0
+  }
+
+  private fn move(u: i32, to: i32) {
+    this.take(u)
+    this.put(u, to)
+    this.findGains(u)
+    for n in this.netsOf[u] {
+      for other in this.input.nets[n].units {
+        if other != u {
+          this.findGains(other)
+        }
+      }
+    }
+  }
+}
+
+// The board of each unit.
+fn splitUnits(input: SplitInput): SplitResult {
+  return Splitter(input).run()
+}

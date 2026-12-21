@@ -1,30 +1,52 @@
-import { fromRecords, PcbConnectionKind, type CadDocument, type PcbBoard, type PcbConnection, type PcbDesign, type PcbImplementation } from '@mintplayer/mercator-cad';
+import { fromRecords, PcbConnectionKind, type CadDocument, type CadRecords, type Entity, type PcbBoard, type RecordObject, type PcbConnection, type PcbDesign, type PcbImplementation } from '@mintplayer/mercator-cad';
 import { boardBody, type BoardBody, type Stacked } from '@mintplayer/mercator-enclosure';
 import { connectorFamily, type FabBoard } from '@mintplayer/mercator-pcb';
-import type { Board3DFacts } from '../annotate/annotation.protocol';
+import type { Board3DFacts, PcbMarker } from '../annotate/annotation.protocol';
 import { workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
 import { board3dFacts } from '../worker/pcb-board-3d';
 import { pcbFabBoard } from '../worker/pcb-fab-board';
-import type { AssemblyDrawing } from './assembly.protocol';
+import { pcbDrc } from '../worker/pcb-board-view';
+import { pcbCheck } from '../worker/pcb-check';
+import type { AssemblyDrawing, DesignChecks } from './assembly.protocol';
 
 // A design's boards for 3D, from its records alone (docs/mercator_multi_board_PRD.md §8.4): nothing of it is open here. The board's readers are those of
 // the editor's worker. They take the drawing that is open there; a document that is whole stands in for it.
 
-/** The little of an open drawing that reading a board takes, of a document that nobody edits. */
-function closedDrawing(document: CadDocument): StylesHost {
+const hexOf = (entity: Entity): string => entity.handle.toString(16).toUpperCase();
+
+/**
+ * The little of an open drawing that reading a board and checking the design take, of a document that nobody edits. Everything is in the
+ * document, so there is no cell to read: each space holds what it holds, as an edit layer does.
+ */
+function closedDrawing(records: CadRecords, document: CadDocument): StylesHost {
+  const spaces = document.blockRecords.entries();
   const entitiesOf = (owner: string) => {
-    const space = document.blockRecords.entries().find((block) => block.handle.toString(16).toUpperCase() === owner);
-    return (space?.entities ?? []).map((entity) => [entity.handle.toString(16).toUpperCase(), entity] as const);
+    const space = spaces.find((block) => block.handle.toString(16).toUpperCase() === owner);
+    return (space?.entities ?? []).map((entity) => [hexOf(entity), entity] as const);
   };
+  const byHandle = new Map(spaces.flatMap(({ entities }) => entities.map((entity) => [hexOf(entity), entity] as const)));
+  const shape = (handle: string) => ({ entity: byHandle.get(handle)!, records: [[handle, records.records.get(handle)!]] as [string, RecordObject][] });
   const view = {
     cells: [],
     cellVersions: new Map(),
-    builder: { entities: () => ({ document, entities: [] }), editEntities: (owner: string) => ({ entities: entitiesOf(owner) }) },
+    // The placed parts are read from every space (`placedCopies`); a closed drawing names only them, as the worker's scan of the cells' text does.
+    layoutOwners: spaces.map((space) => space.handle.toString(16).toUpperCase()),
+    builder: {
+      entities: () => ({ document, entities: [] }),
+      editEntities: (owner: string) => ({ entities: entitiesOf(owner) }),
+      placesOf: (owner: string) => entitiesOf(owner).flatMap(([handle, entity]) => (entity.pcb?.part ? [{ handle }] : [])),
+      record: (handle: string) => records.records.get(handle),
+      detached: (found: readonly [string, RecordObject][]) => [byHandle.get(found[0][0])],
+    },
     parts: { holds: () => false, leavesAlone: () => false },
     fonts: workerFonts(),
   };
-  return { view, cellRecords: async () => [] } as unknown as StylesHost;
+  return {
+    view,
+    cellRecords: async () => [],
+    readShapes: async (entities: readonly { readonly handle: string }[]) => entities.map(({ handle }) => shape(handle)),
+  } as unknown as StylesHost;
 }
 
 /** Where a cable or a stack goes into a connector, on its board. */
@@ -36,6 +58,8 @@ export interface PlugOnBoard {
   readonly below: boolean;
   /** From its first pin along its length. */
   readonly along: readonly [number, number];
+  /** The way out of its side, for a flat cable. */
+  readonly out?: readonly [number, number];
 }
 
 export interface BoardIn3D {
@@ -54,6 +78,7 @@ export class DesignIn3D {
   private readonly document: CadDocument;
   private readonly host: StylesHost;
   private readonly read = new Map<number, Promise<BoardIn3D>>();
+  private checked: Promise<DesignChecks> | null = null;
 
   constructor({ key, id, name, version, records }: AssemblyDrawing) {
     this.key = key;
@@ -62,7 +87,7 @@ export class DesignIn3D {
     this.version = version;
     this.document = fromRecords(records);
     this.design = this.document.header.pcb;
-    this.host = closedDrawing(this.document);
+    this.host = closedDrawing(records, this.document);
   }
 
   /** Names how a board looks: another state of the design can look different. */
@@ -74,6 +99,20 @@ export class DesignIn3D {
     let read = this.read.get(board.id);
     if (read === undefined) this.read.set(board.id, (read = this.readBoard(board)));
     return read;
+  }
+
+  /** What the design's checks find on each board, as its own page finds it (D50, §8.7): once for this state of the design. */
+  checks(): Promise<DesignChecks> {
+    return (this.checked ??= this.check());
+  }
+
+  private async check(): Promise<DesignChecks> {
+    const design = this.design;
+    if (design === null) return { design: this.key, boards: [] };
+    const own = await pcbCheck(this.host);
+    const boards: { board: number; markers: PcbMarker[] }[] = [];
+    for (const board of design.boards) boards.push({ board: board.id, markers: [...own.filter((marker) => marker.board === board.id), ...(await pcbDrc(this.host, this.document, design, board))] });
+    return { design: this.key, boards };
   }
 
   private async readBoard(board: PcbBoard): Promise<BoardIn3D> {
@@ -129,8 +168,8 @@ export function stacksOf(design: string, { stacks, connections }: PcbImplementat
   });
 }
 
-/** Where a cable goes into a connector; null when the board doesn't have it yet. */
-export function plugOnBoard({ fab, body }: BoardIn3D, designator: string): PlugOnBoard | null {
+/** Where a cable goes into a connector; null when the board doesn't have it yet. `flat`: it goes in at the side, away from the pads. */
+export function plugOnBoard({ fab, body }: BoardIn3D, designator: string, flat = false): PlugOnBoard | null {
   const connector = body.connectors.find((one) => one.designator === designator);
   if (connector === undefined) return null;
   const [x0, y0, x1, y1] = connector.box;
@@ -139,5 +178,12 @@ export function plugOnBoard({ fab, body }: BoardIn3D, designator: string): PlugO
   const lengthways = x1 - x0 >= y1 - y0;
   const ahead = first === undefined || last === undefined ? 1 : Math.sign(lengthways ? last.x - first.x : last.y - first.y) || 1;
   const below = fab.parts.find((part) => part.designator === designator)?.side === 1;
+  if (flat && first !== undefined && last !== undefined) {
+    const upright = Math.abs(last.y - first.y) >= Math.abs(last.x - first.x);
+    const [x, y, top] = [(x0 + x1) / 2, (y0 + y1) / 2, (connector.z0 + connector.z1) / 2];
+    const way = Math.sign(upright ? x - first.x : y - first.y) || 1;
+    if (upright) return { x: way > 0 ? x1 : x0, y, top, below, along: [0, Math.sign(last.y - first.y) || 1], out: [way, 0] };
+    return { x, y: way > 0 ? y1 : y0, top, below, along: [Math.sign(last.x - first.x) || 1, 0], out: [0, way] };
+  }
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, top: below ? connector.z0 : connector.z1, below, along: lengthways ? [ahead, 0] : [0, ahead] };
 }

@@ -139,6 +139,46 @@ public class RelTeam
     public List<string> JobTitles { get; set; } = [];
 }
 
+/// <summary>
+/// A base class that is not stored itself, as Mercator's <c>ImageSetup</c> and MintPlayer's <c>Subject</c>: each class
+/// derived from it has a table of its own, with every property of this one in it.
+/// </summary>
+public abstract class RelSheet
+{
+    public Id<RelSheet> Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Objects without a key of their own, nested: a JSON column.</summary>
+    public List<RelFrame> Frames { get; set; } = [];
+    public RelAddress? Address { get; set; }
+
+    /// <summary>A <c>[ValueObject]</c> list: a child table.</summary>
+    public List<RelPart> Parts { get; set; } = [];
+
+    /// <summary>A reference list: a join table.</summary>
+    [Reference(typeof(RelSkill))]
+    public List<string> SkillIds { get; set; } = [];
+
+    // O13, on the base class.
+    public string Heading => Name.ToUpperInvariant();
+#pragma warning disable CS0169
+    private string? __stored_Heading;
+#pragma warning restore CS0169
+}
+
+public class RelFrame
+{
+    public string Title { get; set; } = string.Empty;
+    public RelAddress Place { get; set; } = new();
+}
+
+public class RelPlan : RelSheet
+{
+    public int Scale { get; set; }
+}
+
+public class RelReport : RelSheet;
+
 /// <summary>A whole-text id (a <see cref="string"/> <c>Id</c>), as documents written before #536 M2 have.</summary>
 public class RelNote
 {
@@ -166,7 +206,7 @@ public abstract class RelationalStoreTests : IAsyncLifetime
     {
         if (Server is { } server)
             database = await RelationalTestDatabase.CreateAsync(
-                server, [typeof(RelCompany), typeof(RelSkill), typeof(RelPerson), typeof(RelNote), typeof(RelVehicle), typeof(RelTruck), typeof(RelTeam)],
+                server, [typeof(RelCompany), typeof(RelSkill), typeof(RelPerson), typeof(RelNote), typeof(RelVehicle), typeof(RelTruck), typeof(RelTeam), typeof(RelPlan), typeof(RelReport)],
                 configureContext: options => options.AddInterceptors(commands));
     }
 
@@ -535,6 +575,54 @@ public abstract class RelationalStoreTests : IAsyncLifetime
         reads.Should().NotContain(sql => childTables.All(table => sql.Contains(table)), "each child table is read in a statement of its own");
         foreach (var table in childTables)
             reads.Count(sql => sql.Contains(table)).Should().Be(2, $"the load and the query each read {table} once");
+    }
+
+    /// <summary>
+    /// What a base class that is not stored declares is stored with each class derived from it: its embedded objects, its
+    /// child and reference lists and its stored getters.
+    /// </summary>
+    [SkippableFact]
+    public async Task What_an_unstored_base_class_declares_is_stored_with_the_derived_types()
+    {
+        RequireServer();
+        await SeedAsync();
+        var plan = new RelPlan
+        {
+            Id = NewId<RelSheet>("relplans"),
+            Name = "Ground floor",
+            Scale = 50,
+            Frames = [new RelFrame { Title = "A", Place = new RelAddress { Street = "Main", Number = 1, Level = RelLevel.Senior } }, new RelFrame { Title = "B" }],
+            Address = new RelAddress { Street = "Side", Number = 2 },
+            Parts = [new RelPart { Name = "p1" }, new RelPart { Name = "p2" }],
+            SkillIds = ["relskills/sql", "relskills/csharp"],
+        };
+        using (var session = Store.OpenSession())
+        {
+            await session.StoreAsync(plan);
+            await session.StoreAsync(new RelReport { Id = NewId<RelSheet>("relreports"), Name = "Report", Frames = [new RelFrame { Title = "C" }] });
+            await session.SaveChangesAsync();
+        }
+
+        using (var session = Store.OpenSession())
+        {
+            var loaded = (await session.LoadAsync<RelPlan>(plan.Id.Value))!;
+            loaded.Name.Should().Be("Ground floor");
+            loaded.Scale.Should().Be(50);
+            loaded.Frames.Select(f => f.Title).Should().Equal("A", "B");
+            loaded.Frames[0].Place.Street.Should().Be("Main");
+            loaded.Frames[0].Place.Level.Should().Be(RelLevel.Senior);
+            loaded.Address!.Number.Should().Be(2);
+            loaded.Parts.Select(p => p.Name).Should().Equal("p1", "p2");
+            loaded.SkillIds.Should().Equal("relskills/sql", "relskills/csharp");
+            (await session.CountAsync(session.Query<RelPlan>().Where(p => p.Heading == "GROUND FLOOR"))).Should().Be(1);
+            (await session.ToListAsync(session.Query<RelReport>())).Single().Frames.Single().Title.Should().Be("C");
+
+            loaded.Frames.RemoveAt(0);
+            await session.SaveChangesAsync();
+        }
+
+        using (var session = Store.OpenSession())
+            (await session.LoadAsync<RelPlan>(plan.Id.Value))!.Frames.Single().Title.Should().Be("B");
     }
 
     /// <summary>

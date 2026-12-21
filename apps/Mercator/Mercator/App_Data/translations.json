@@ -413,6 +413,21 @@
       "fr": "Sommet",
       "nl": "Hoekpunt"
     },
+    "assemblyCase": {
+      "en": "Case",
+      "fr": "Boîtier",
+      "nl": "Behuizing"
+    },
+    "assemblyEmpty": {
+      "en": "No board stands here yet.",
+      "fr": "Aucune carte ne s’y trouve encore.",
+      "nl": "Hier staat nog geen print."
+    },
+    "assemblyPhysical": {
+      "en": "Physical conflicts",
+      "fr": "Conflits physiques",
+      "nl": "Fysieke conflicten"
+    },
     "attributeApply": {
       "en": "OK",
       "fr": "OK",
@@ -817,6 +832,131 @@
       "en": "Bearing",
       "fr": "Gisement",
       "nl": "Richtingshoek"
+    },
+    "camBackground": {
+      "en": "Background colour",
+      "fr": "Couleur du fond",
+      "nl": "Achtergrondkleur"
+    },
+    "camCameras": {
+      "en": "Cameras",
+      "fr": "Caméras",
+      "nl": "Camera's"
+    },
+    "camCamerasTitle": {
+      "en": "Show the cameras in the picture and in a list. Drag a camera to move it, or the block that it aims at to turn it",
+      "fr": "Montrer les caméras dans l'image et dans une liste. Glissez une caméra pour la déplacer, ou le bloc qu'elle vise pour la tourner",
+      "nl": "De camera's tonen in het beeld en in een lijst. Sleep een camera om ze te verplaatsen, of het blokje waarop ze gericht is om ze te draaien"
+    },
+    "camElsewhere": {
+      "en": "The drawing can't be changed in this tab now",
+      "fr": "Le dessin ne peut pas être modifié dans cet onglet pour le moment",
+      "nl": "De tekening kan in dit tabblad nu niet gewijzigd worden"
+    },
+    "camExportTitle": {
+      "en": "Make images of the cameras: PNG, JPEG, BMP, icons",
+      "fr": "Créer des images des caméras : PNG, JPEG, BMP, icônes",
+      "nl": "Afbeeldingen maken van de camera's: PNG, JPEG, BMP, pictogrammen"
+    },
+    "camFrame": {
+      "en": "Frame",
+      "fr": "Cadre",
+      "nl": "Kader"
+    },
+    "camFrameOwn": {
+      "en": "Own size",
+      "fr": "Taille propre",
+      "nl": "Eigen formaat"
+    },
+    "camFrame_16x9": {
+      "en": "16:9 (1920 × 1080)",
+      "fr": "16:9 (1920 × 1080)",
+      "nl": "16:9 (1920 × 1080)"
+    },
+    "camFrame_1x1": {
+      "en": "1:1 (1024 × 1024)",
+      "fr": "1:1 (1024 × 1024)",
+      "nl": "1:1 (1024 × 1024)"
+    },
+    "camFrame_4x3": {
+      "en": "4:3 (1600 × 1200)",
+      "fr": "4:3 (1600 × 1200)",
+      "nl": "4:3 (1600 × 1200)"
+    },
+    "camFrame_a3": {
+      "en": "A3 (4961 × 3508)",
+      "fr": "A3 (4961 × 3508)",
+      "nl": "A3 (4961 × 3508)"
+    },
+    "camFrame_a4": {
+      "en": "A4 (3508 × 2480)",
+      "fr": "A4 (3508 × 2480)",
+      "nl": "A4 (3508 × 2480)"
+    },
+    "camFrame_icon": {
+      "en": "Icon (256 × 256)",
+      "fr": "Icône (256 × 256)",
+      "nl": "Pictogram (256 × 256)"
+    },
+    "camFrame_social": {
+      "en": "Social preview (1280 × 640)",
+      "fr": "Aperçu social (1280 × 640)",
+      "nl": "Voorbeeld voor sociale media (1280 × 640)"
+    },
+    "camHere": {
+      "en": "Camera here",
+      "fr": "Caméra ici",
+      "nl": "Camera hier"
+    },
+    "camHereTitle": {
+      "en": "Place a camera that sees what this window shows now (CAMERA)",
+      "fr": "Placer une caméra qui voit ce que cette fenêtre montre maintenant (CAMERA)",
+      "nl": "Een camera plaatsen die ziet wat dit venster nu toont (CAMERA)"
+    },
+    "camHint": {
+      "en": "You look through this camera: turn, pan and zoom to change it. What you show or hide here goes with it.",
+      "fr": "Vous regardez à travers cette caméra : tournez, déplacez et zoomez pour la modifier. Ce que vous montrez ou masquez ici l'accompagne.",
+      "nl": "U kijkt door deze camera: draai, verschuif en zoom om ze te wijzigen. Wat u hier toont of verbergt, hoort bij de camera."
+    },
+    "camLens": {
+      "en": "Lens (mm)",
+      "fr": "Focale (mm)",
+      "nl": "Lens (mm)"
+    },
+    "camLensTitle": {
+      "en": "The focal length: a low number sees a wide view, a high one comes nearer. 50 mm is close to what the eye sees",
+      "fr": "La focale : un petit nombre donne une vue large, un grand rapproche. 50 mm est proche de ce que voit l'œil",
+      "nl": "De brandpuntsafstand: een laag getal ziet breed, een hoog haalt dichterbij. 50 mm komt in de buurt van wat het oog ziet"
+    },
+    "camLook": {
+      "en": "Look through this camera",
+      "fr": "Regarder à travers cette caméra",
+      "nl": "Door deze camera kijken"
+    },
+    "camName": {
+      "en": "Camera",
+      "fr": "Caméra",
+      "nl": "Camera"
+    },
+    "camNo3d": {
+      "en": "There is nothing in 3D here yet to place a camera by.",
+      "fr": "Il n'y a encore rien en 3D ici pour placer une caméra.",
+      "nl": "Hier is nog niets in 3D om een camera bij te plaatsen."
+    },
+    "camRemove": {
+      "en": "Remove this camera",
+      "fr": "Supprimer cette caméra",
+      "nl": "Deze camera verwijderen"
+    },
+    "camStop": {
+      "en": "Stop looking through this camera",
+      "fr": "Ne plus regarder à travers cette caméra",
+      "nl": "Niet meer door deze camera kijken"
+    },
+    "camTransparent": {
+      "en": "Transparent",
+      "fr": "Transparent",
+      "nl": "Transparant"
     },
     "case3dApart": {
       "en": "Take apart",
@@ -1662,6 +1802,21 @@
       "en": "cut, gap, interrupt",
       "fr": "couper, interrompre",
       "nl": "knippen, doorknippen, opening"
+    },
+    "cmdCameraHere": {
+      "en": "Camera here",
+      "fr": "Caméra ici",
+      "nl": "Camera hier"
+    },
+    "cmdCameraHereTitle": {
+      "en": "Place a camera that sees what the 3D window shows now, to make images of it (CAMERA)",
+      "fr": "Placer une caméra qui voit ce que la fenêtre 3D montre maintenant, pour en faire des images (CAMERA)",
+      "nl": "Een camera plaatsen die ziet wat het 3D-venster nu toont, om er afbeeldingen van te maken (CAMERA)"
+    },
+    "cmdCameraHereWords": {
+      "en": "perspective, render, photo, picture of the board, viewpoint",
+      "fr": "perspective, rendu, photo, image de la carte, point de vue",
+      "nl": "perspectief, render, foto, afbeelding van de print, standpunt"
     },
     "cmdCase": {
       "en": "Case",
@@ -3318,6 +3473,16 @@
       "fr": "Placer des pastilles d'empreinte : traversantes, CMS, connecteur de bord, trou ou ouverture",
       "nl": "Footprintpads plaatsen: doorsteek, SMD, randconnector, gat of opening"
     },
+    "cmdPcbPanel": {
+      "en": "Panel",
+      "fr": "Panneau",
+      "nl": "Paneel"
+    },
+    "cmdPcbPanelTitle": {
+      "en": "Have several boards made as one, and take them apart yourself (PCBPANEL)",
+      "fr": "Faire fabriquer plusieurs cartes en une seule, et les séparer vous-même (PCBPANEL)",
+      "nl": "Meerdere printen als één laten maken, en ze zelf van elkaar halen (PCBPANEL)"
+    },
     "cmdPcbPin": {
       "en": "Pin",
       "fr": "Broche",
@@ -3518,10 +3683,20 @@
       "fr": "logo",
       "nl": "logo"
     },
+    "cmdPcbSplit": {
+      "en": "Suggest a split",
+      "fr": "Proposer une répartition",
+      "nl": "Verdeling voorstellen"
+    },
     "cmdPcbSplitOutline": {
       "en": "Make a board of the second outline",
       "fr": "Faire une carte du deuxième contour",
       "nl": "Een print maken van de tweede omtrek"
+    },
+    "cmdPcbSplitTitle": {
+      "en": "Let Mercator divide the parts over several boards, with the fewest connections (SUGGESTSPLIT)",
+      "fr": "Laisser Mercator répartir les composants sur plusieurs cartes, avec le moins de liaisons possible (SUGGESTSPLIT)",
+      "nl": "Laat Mercator de onderdelen over meerdere printen verdelen, met zo weinig mogelijk verbindingen (SUGGESTSPLIT)"
     },
     "cmdPcbStackup": {
       "en": "Stack-up",
@@ -7910,6 +8085,11 @@
       "fr": "La zone d'image n'a pas pu être modifiée.",
       "nl": "De afbeeldingszone kon niet worden gewijzigd."
     },
+    "imgCamera": {
+      "en": "Camera",
+      "fr": "Caméra",
+      "nl": "Camera"
+    },
     "imgChangeFolder": {
       "en": "Another folder",
       "fr": "Un autre dossier",
@@ -7985,6 +8165,16 @@
       "fr": "Exports",
       "nl": "Exports"
     },
+    "imgFail_cameraStill": {
+      "en": "SVG and animated formats are made from image zones only, not from a camera.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+    },
+    "imgFail_missingCamera": {
+      "en": "An image points at a camera that is gone.",
+      "fr": "Une image pointe vers une caméra qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
     "imgFail_missingZone": {
       "en": "An image points at a zone that is gone.",
       "fr": "Une image pointe vers une zone qui n'existe plus.",
@@ -8006,9 +8196,9 @@
       "nl": "De export is mislukt."
     },
     "imgFail_tooLarge": {
-      "en": "The animation is too large to hold in memory. Lower the frame rate or the size.",
-      "fr": "L'animation est trop grande pour tenir en mémoire. Réduisez la cadence ou la taille.",
-      "nl": "De animatie is te groot voor het geheugen. Verlaag de beeldsnelheid of het formaat."
+      "en": "The images are too large to hold in memory. Lower the size, the number of images or the frame rate.",
+      "fr": "Les images sont trop grandes pour tenir en mémoire. Réduisez la taille, le nombre d'images ou la cadence.",
+      "nl": "De afbeeldingen zijn te groot voor het geheugen. Verlaag het formaat, het aantal afbeeldingen of de beeldsnelheid."
     },
     "imgFail_webp": {
       "en": "This browser cannot make WebP files.",
@@ -8035,6 +8225,11 @@
       "fr": "PNG animé (APNG)",
       "nl": "Geanimeerde PNG (APNG)"
     },
+    "imgFormat_bmp": {
+      "en": "BMP at sizes",
+      "fr": "BMP à des tailles",
+      "nl": "BMP op formaten"
+    },
     "imgFormat_cur": {
       "en": "Cursor (.cur)",
       "fr": "Curseur (.cur)",
@@ -8049,6 +8244,11 @@
       "en": "Icon (.ico)",
       "fr": "Icône (.ico)",
       "nl": "Pictogram (.ico)"
+    },
+    "imgFormat_jpeg": {
+      "en": "JPEG at sizes",
+      "fr": "JPEG à des tailles",
+      "nl": "JPEG op formaten"
     },
     "imgFormat_png": {
       "en": "PNG at sizes",
@@ -8110,6 +8310,11 @@
       "fr": "Un GIF n'a qu'un bit de transparence : les bords doux sont fondus dans cette couleur.",
       "nl": "Een GIF heeft één bit transparantie: zachte randen worden in deze kleur gemengd."
     },
+    "imgMatteJpegHint": {
+      "en": "A JPEG has no transparency: this colour is behind the image. White when none is chosen",
+      "fr": "Un JPEG n'a pas de transparence : cette couleur est derrière l'image. Blanc si aucune n'est choisie",
+      "nl": "Een JPEG kent geen transparantie: deze kleur staat achter de afbeelding. Wit als er geen gekozen is"
+    },
     "imgModeImages": {
       "en": "Images and icons",
       "fr": "Images et icônes",
@@ -8156,9 +8361,9 @@
       "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
     },
     "imgNoZones": {
-      "en": "The drawing has no image zones yet. Place a zone on the drawing first; an export is made from zones.",
-      "fr": "Le dessin n'a pas encore de zone d'image. Placez d'abord une zone sur le dessin : un export se fait à partir de zones.",
-      "nl": "De tekening heeft nog geen beeldzones. Plaats eerst een zone op de tekening; een export wordt uit zones gemaakt."
+      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or a camera in the 3D window.",
+      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou une caméra dans la fenêtre 3D.",
+      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of een camera in het 3D-venster."
     },
     "imgPreset_cursor": {
       "en": "Cursor",
@@ -8169,6 +8374,11 @@
       "en": "Favicon",
       "fr": "Favicon",
       "nl": "Favicon"
+    },
+    "imgPreset_social": {
+      "en": "Social preview (1280 × 640)",
+      "fr": "Aperçu social (1280 × 640)",
+      "nl": "Voorbeeld voor sociale media (1280 × 640)"
     },
     "imgPreset_web-app": {
       "en": "Web app",
@@ -8186,9 +8396,9 @@
       "nl": "Voorinstellingen"
     },
     "imgPreview": {
-      "en": "Preview at 100 %",
-      "fr": "Aperçu à 100 %",
-      "nl": "Voorbeeld op 100 %"
+      "en": "Preview at 100 %, larger images smaller",
+      "fr": "Aperçu à 100 %, les grandes images réduites",
+      "nl": "Voorbeeld op 100 %, grote afbeeldingen verkleind"
     },
     "imgPreviewMaking": {
       "en": "Making the preview...",
@@ -8214,6 +8424,16 @@
       "en": "On light",
       "fr": "Sur clair",
       "nl": "Op licht"
+    },
+    "imgProblem_cameraStill": {
+      "en": "SVG and animated formats are made from image zones only, not from a camera.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+    },
+    "imgProblem_missingCamera": {
+      "en": "An image points at a camera that is gone.",
+      "fr": "Une image pointe vers une caméra qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
     },
     "imgProblem_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -8260,15 +8480,30 @@
       "fr": "PNG",
       "nl": "PNG"
     },
+    "imgRowHeight": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
     "imgRowMissing": {
       "en": "(zone is gone)",
       "fr": "(la zone n'existe plus)",
       "nl": "(zone bestaat niet meer)"
     },
+    "imgRowMissingCamera": {
+      "en": "(camera is gone)",
+      "fr": "(la caméra n'existe plus)",
+      "nl": "(camera bestaat niet meer)"
+    },
+    "imgRowMissingCameraNote": {
+      "en": "This image points at a camera that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une caméra supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde camera. Kies een andere bron, anders kan de export niet draaien."
+    },
     "imgRowMissingNote": {
-      "en": "This image points at a zone that was deleted. Choose another zone, or the export cannot run.",
-      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre zone, sinon l'export ne peut pas s'exécuter.",
-      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere zone, anders kan de export niet draaien."
+      "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere bron, anders kan de export niet draaien."
     },
     "imgRowRemove": {
       "en": "Remove this image",
@@ -8280,10 +8515,15 @@
       "fr": "Taille (px)",
       "nl": "Formaat (px)"
     },
-    "imgRowZone": {
-      "en": "Zone",
-      "fr": "Zone",
-      "nl": "Zone"
+    "imgRowSource": {
+      "en": "Made from",
+      "fr": "Créé à partir de",
+      "nl": "Gemaakt van"
+    },
+    "imgRowWidth": {
+      "en": "Width",
+      "fr": "Largeur",
+      "nl": "Breedte"
     },
     "imgRows": {
       "en": "Images",
@@ -8291,9 +8531,9 @@
       "nl": "Afbeeldingen"
     },
     "imgRowsWeb": {
-      "en": "Zones",
-      "fr": "Zones",
-      "nl": "Zones"
+      "en": "Made from",
+      "fr": "Créé à partir de",
+      "nl": "Gemaakt van"
     },
     "imgSaveFolder": {
       "en": "Save into a folder",
@@ -10875,6 +11115,11 @@
       "fr": "Cette carte n'est plus dans le circuit.",
       "nl": "Die print zit niet meer in het ontwerp."
     },
+    "messagePcbCableDrawn": {
+      "en": "The drawing of the cable was made: {0}.",
+      "fr": "Le plan du câble a été créé : {0}.",
+      "nl": "De tekening van de kabel is gemaakt: {0}."
+    },
     "messagePcbClassesRaised": {
       "en": "{0} net class(es) had sizes this maker cannot make: they were raised to the minimum.",
       "fr": "{0} classe(s) de nets avaient des tailles que ce fabricant ne peut pas faire : elles ont été portées au minimum.",
@@ -10915,10 +11160,15 @@
       "fr": "Nouvelle liaison : {0}, sur {1}.",
       "nl": "Nieuwe verbinding: {0}, op {1}."
     },
+    "messagePcbConnectionTwoEnds": {
+      "en": "This connection is on more than two boards. Only a ribbon cable takes more than two plugs.",
+      "fr": "Cette liaison se trouve sur plus de deux cartes. Seule une nappe accepte plus de deux connecteurs.",
+      "nl": "Deze verbinding zit op meer dan twee printplaten. Alleen een lintkabel kan meer dan twee stekkers hebben."
+    },
     "messagePcbConnectionTwoStacks": {
-      "en": "These boards are in two stacks. Connect them with a ribbon cable.",
-      "fr": "Ces cartes sont dans deux piles. Reliez-les par une nappe.",
-      "nl": "Deze printplaten zitten in twee stapels. Verbind ze met een lintkabel."
+      "en": "These boards are in two stacks. Connect them with a cable.",
+      "fr": "Ces cartes sont dans deux piles. Reliez-les par un câble.",
+      "nl": "Deze printplaten zitten in twee stapels. Verbind ze met een kabel."
     },
     "messagePcbConnectionUnknown": {
       "en": "That connection is no longer in the design.",
@@ -11230,6 +11480,26 @@
       "fr": "Le bord de la carte suit le dessin",
       "nl": "De rand van de printplaat volgt de tekening"
     },
+    "messagePcbPanelGone": {
+      "en": "There is no panel any more: each board is ordered by itself.",
+      "fr": "Il n'y a plus de panneau : chaque carte est commandée séparément.",
+      "nl": "Er is geen paneel meer: elke print wordt apart besteld."
+    },
+    "messagePcbPanelKept": {
+      "en": "The panel has {0} boards. The fab files can be made for it now.",
+      "fr": "Le panneau contient {0} cartes. Les fichiers de fabrication peuvent maintenant être créés pour lui.",
+      "nl": "Het paneel heeft {0} printen. De fabricagebestanden kunnen er nu voor gemaakt worden."
+    },
+    "messagePcbPanelNotMade": {
+      "en": "The panel can’t be made as it is. Open PCBPANEL to see why.",
+      "fr": "Le panneau ne peut pas être fabriqué tel quel. Ouvrez PCBPANEL pour voir pourquoi.",
+      "nl": "Het paneel kan zo niet gemaakt worden. Open PCBPANEL om te zien waarom."
+    },
+    "messagePcbPanelNothing": {
+      "en": "There is no board to put on a panel yet.",
+      "fr": "Il n'y a pas encore de carte à placer sur un panneau.",
+      "nl": "Er is nog geen print om op een paneel te leggen."
+    },
     "messagePcbPartPlaced": {
       "en": "That part is on the board already.",
       "fr": "Ce composant est déjà sur la carte.",
@@ -11444,6 +11714,26 @@
       "en": "The board's maker has these sizes: {0} mm.",
       "fr": "Le fabricant de la carte a ces tailles : {0} mm.",
       "nl": "De printfabrikant heeft deze maten: {0} mm."
+    },
+    "messagePcbSplitLeft": {
+      "en": "Parts that found no room on {1}: {0}. They wait in its tray: make the board larger, or place them yourself.",
+      "fr": "Composants qui n'ont pas trouvé de place sur {1} : {0}. Ils attendent dans le bac : agrandissez la carte, ou placez-les vous-même.",
+      "nl": "Onderdelen die geen plaats vonden op {1}: {0}. Ze wachten in de lade: maak de print groter, of plaats ze zelf."
+    },
+    "messagePcbSplitMade": {
+      "en": "The design is divided over {0} boards, as a new implementation. Undo takes all of it back.",
+      "fr": "Le projet est réparti sur {0} cartes, dans une nouvelle réalisation. Annuler reprend le tout.",
+      "nl": "Het ontwerp is verdeeld over {0} printen, als nieuwe uitvoering. Ongedaan maken neemt alles terug."
+    },
+    "messagePcbSplitNothing": {
+      "en": "There are no parts to divide yet. Place parts in the schematic first.",
+      "fr": "Il n'y a pas encore de composants à répartir. Placez d'abord des composants dans le schéma.",
+      "nl": "Er zijn nog geen onderdelen om te verdelen. Plaats eerst onderdelen in het schema."
+    },
+    "messagePcbSplitStale": {
+      "en": "The schematic changed while the proposal was open. Ask for a new one.",
+      "fr": "Le schéma a changé pendant que la proposition était ouverte. Demandez-en une nouvelle.",
+      "nl": "Het schema is gewijzigd terwijl het voorstel openstond. Vraag een nieuw voorstel."
     },
     "messagePcbStackKept": {
       "en": "Kept because they hold shapes: {0}.",
@@ -13936,14 +14226,24 @@
       "nl": "Boven"
     },
     "pcbBoard3dViews": {
-      "en": "Views",
-      "fr": "Vues",
-      "nl": "Aanzichten"
+      "en": "Standard views",
+      "fr": "Vues standard",
+      "nl": "Standaardaanzichten"
     },
     "pcbBoardColor": {
       "en": "Colour on the sheets",
       "fr": "Couleur sur les feuilles",
       "nl": "Kleur op de bladen"
+    },
+    "pcbBoardCount": {
+      "en": "How many",
+      "fr": "Combien",
+      "nl": "Hoeveel"
+    },
+    "pcbBoardCountTitle": {
+      "en": "How many of this board you make of one design: their parts are counted as often",
+      "fr": "Combien de cartes de ce type pour un projet : leurs composants sont comptés autant de fois",
+      "nl": "Hoeveel van deze print je voor één ontwerp maakt: de onderdelen tellen even vaak mee"
     },
     "pcbBoardDelete": {
       "en": "Delete this board",
@@ -14375,10 +14675,65 @@
       "fr": "La valeur appliquée à chaque composant choisi ; vide la retire",
       "nl": "De waarde voor elk gekozen onderdeel; leeg verwijdert ze"
     },
-    "pcbChecksAgain": {
-      "en": "Check again",
-      "fr": "Vérifier à nouveau",
-      "nl": "Opnieuw controleren"
+    "pcbCableColumns": {
+      "en": "Cable,Part,Part number,Quantity,Length (mm)",
+      "fr": "Câble,Composant,Référence,Quantité,Longueur (mm)",
+      "nl": "Kabel,Onderdeel,Artikelnummer,Aantal,Lengte (mm)"
+    },
+    "pcbCableDrawing": {
+      "en": "Cable drawing (PDF)",
+      "fr": "Plan du câble (PDF)",
+      "nl": "Kabeltekening (PDF)"
+    },
+    "pcbCableDrawingTitle": {
+      "en": "A page to make the cable by: both connectors with pin 1, each wire, the length, and what it is made of",
+      "fr": "Une page pour fabriquer le câble : les deux connecteurs avec la broche 1, chaque fil, la longueur et ses composants",
+      "nl": "Een pagina om de kabel naar te maken: beide connectoren met pin 1, elke draad, de lengte, en waar hij uit bestaat"
+    },
+    "pcbCableNoLength": {
+      "en": "Length: not filled in",
+      "fr": "Longueur : non renseignée",
+      "nl": "Lengte: niet ingevuld"
+    },
+    "pcbCablePartContact": {
+      "en": "Contact",
+      "fr": "Contact",
+      "nl": "Contact"
+    },
+    "pcbCablePartFlat": {
+      "en": "Flat cable (FFC), {0} contacts, {1} mm apart, contacts {2}",
+      "fr": "Câble plat (FFC), {0} contacts, pas de {1} mm, contacts {2}",
+      "nl": "Platte kabel (FFC), {0} contacten, {1} mm uit elkaar, contacten {2}"
+    },
+    "pcbCablePartPlug": {
+      "en": "Plug, {0} pins",
+      "fr": "Connecteur, {0} broches",
+      "nl": "Stekker, {0} pinnen"
+    },
+    "pcbCablePartRibbon": {
+      "en": "Ribbon cable, {0} wires, {1} mm apart",
+      "fr": "Nappe, {0} fils, pas de {1} mm",
+      "nl": "Lintkabel, {0} draden, {1} mm uit elkaar"
+    },
+    "pcbCablePartSocket": {
+      "en": "Socket for a ribbon cable, {0} pins, {1} mm",
+      "fr": "Connecteur pour nappe, {0} broches, {1} mm",
+      "nl": "Stekker voor een lintkabel, {0} pinnen, {1} mm"
+    },
+    "pcbCablePartWire": {
+      "en": "Wire",
+      "fr": "Fil",
+      "nl": "Draad"
+    },
+    "pcbCableParts": {
+      "en": "What it is made of",
+      "fr": "Composants",
+      "nl": "Waar hij uit bestaat"
+    },
+    "pcbCableSeen": {
+      "en": "On the board, seen from above",
+      "fr": "Sur la carte, vu du dessus",
+      "nl": "Op de printplaat, van boven gezien"
     },
     "pcbChecksChecking": {
       "en": "Checking…",
@@ -14449,16 +14804,6 @@
       "en": "Reason",
       "fr": "Raison",
       "nl": "Reden"
-    },
-    "pcbChecksRun": {
-      "en": "Check",
-      "fr": "Vérifier",
-      "nl": "Controleren"
-    },
-    "pcbChecksRunTitle": {
-      "en": "Run the electrical rules check over every sheet",
-      "fr": "Lancer la vérification des règles électriques sur toutes les feuilles",
-      "nl": "De controle van de elektrische regels over alle bladen uitvoeren"
     },
     "pcbChecksShowExcluded": {
       "en": "Show excluded",
@@ -14550,15 +14895,25 @@
       "fr": "Jaune",
       "nl": "Geel"
     },
+    "pcbConnectionCable": {
+      "en": "Cable with plugs",
+      "fr": "Câble avec connecteurs",
+      "nl": "Kabel met stekkers"
+    },
+    "pcbConnectionCableNote": {
+      "en": "Each wire joins two pins with the same number.",
+      "fr": "Chaque fil relie deux broches portant le même numéro.",
+      "nl": "Elke draad verbindt twee pinnen met hetzelfde nummer."
+    },
     "pcbConnectionConnector": {
       "en": "Connector",
       "fr": "Connecteur",
       "nl": "Connector"
     },
     "pcbConnectionConnectorTitle": {
-      "en": "The distance between the pins, and the number of rows",
-      "fr": "La distance entre les broches et le nombre de rangées",
-      "nl": "De afstand tussen de pinnen, en het aantal rijen"
+      "en": "Which connector is on the boards",
+      "fr": "Quel connecteur se trouve sur les cartes",
+      "nl": "Welke connector op de printplaten zit"
     },
     "pcbConnectionCurrent": {
       "en": "Ampere per pin",
@@ -14580,6 +14935,21 @@
       "fr": "Ses connecteurs disparaissent et ses signaux prennent les autres liaisons",
       "nl": "De connectoren verdwijnen, en de signalen nemen de andere verbindingen"
     },
+    "pcbConnectionFlat": {
+      "en": "Flat cable (FFC)",
+      "fr": "Câble plat (FFC)",
+      "nl": "Platte kabel (FFC)"
+    },
+    "pcbConnectionFlatNote": {
+      "en": "With the contacts on the same side at both ends, pin 1 goes to the last pin of the other connector. Mercator’s boards are made for that: buy this kind of cable.",
+      "fr": "Avec les contacts du même côté aux deux extrémités, la broche 1 va à la dernière broche de l’autre connecteur. Les cartes sont faites pour cela : achetez ce type de câble.",
+      "nl": "Met de contacten aan dezelfde kant op beide uiteinden gaat pin 1 naar de laatste pin van de andere connector. De printplaten worden daarvoor gemaakt: koop dit soort kabel."
+    },
+    "pcbConnectionFlatOppositeNote": {
+      "en": "With the contacts on opposite sides, pin 1 goes to pin 1. The boards are made for that: buy this kind of cable.",
+      "fr": "Avec les contacts sur des côtés opposés, la broche 1 va à la broche 1. Les cartes sont faites pour cela : achetez ce type de câble.",
+      "nl": "Met de contacten aan tegenovergestelde kanten gaat pin 1 naar pin 1. De printplaten worden daarvoor gemaakt: koop dit soort kabel."
+    },
     "pcbConnectionFrom": {
       "en": "From",
       "fr": "De",
@@ -14591,9 +14961,19 @@
       "nl": "Verbonden door"
     },
     "pcbConnectionKindTitle": {
-      "en": "The boards plug into each other, or a ribbon cable runs between them",
-      "fr": "Les cartes s'enfichent l'une dans l'autre, ou une nappe les relie",
-      "nl": "De printplaten worden in elkaar gestoken, of er loopt een lintkabel tussen"
+      "en": "How the boards are joined: plugged into each other, or with a cable or wires between them",
+      "fr": "Comment les cartes sont reliées : enfichées l’une dans l’autre, ou par un câble ou des fils",
+      "nl": "Hoe de printplaten verbonden zijn: in elkaar gestoken, of met een kabel of draden ertussen"
+    },
+    "pcbConnectionLength": {
+      "en": "Length of the cable (mm)",
+      "fr": "Longueur du câble (mm)",
+      "nl": "Lengte van de kabel (mm)"
+    },
+    "pcbConnectionLengthTitle": {
+      "en": "From plug to plug. The 3D view and the cable drawing use it",
+      "fr": "D’un connecteur à l’autre. La vue 3D et le plan du câble l’utilisent",
+      "nl": "Van stekker tot stekker. De 3D-weergave en de kabeltekening gebruiken het"
     },
     "pcbConnectionMake": {
       "en": "Make it",
@@ -14615,6 +14995,21 @@
       "fr": "Mettre un autre connecteur entre deux cartes",
       "nl": "Nog een connector tussen twee printplaten zetten"
     },
+    "pcbConnectionOppositeSides": {
+      "en": "On opposite sides",
+      "fr": "Sur des côtés opposés",
+      "nl": "Aan tegenovergestelde kanten"
+    },
+    "pcbConnectionOrderBoard": {
+      "en": "On each board: {0}.",
+      "fr": "Sur chaque carte : {0}.",
+      "nl": "Op elke printplaat: {0}."
+    },
+    "pcbConnectionOrderCable": {
+      "en": "On each board: {0}. On the cable: {1}, with a contact {2} on each wire.",
+      "fr": "Sur chaque carte : {0}. Sur le câble : {1}, avec un contact {2} sur chaque fil.",
+      "nl": "Op elke printplaat: {0}. Aan de kabel: {1}, met een contact {2} aan elke draad."
+    },
     "pcbConnectionPins": {
       "en": "Pins: {0}",
       "fr": "Broches : {0}",
@@ -14631,14 +15026,29 @@
       "nl": "Lintkabel"
     },
     "pcbConnectionRibbonNote": {
-      "en": "Pin 1 goes to pin 1. The length of the cable comes with the enclosure.",
-      "fr": "La broche 1 va à la broche 1. La longueur du câble viendra avec le boîtier.",
-      "nl": "Pin 1 gaat naar pin 1. De lengte van de kabel komt met de behuizing."
+      "en": "Pin 1 goes to pin 1, on every plug.",
+      "fr": "La broche 1 va à la broche 1, sur chaque connecteur.",
+      "nl": "Pin 1 gaat naar pin 1, op elke stekker."
+    },
+    "pcbConnectionSameSide": {
+      "en": "On the same side",
+      "fr": "Du même côté",
+      "nl": "Aan dezelfde kant"
     },
     "pcbConnectionShowTitle": {
       "en": "Show this connection",
       "fr": "Montrer cette liaison",
       "nl": "Deze verbinding tonen"
+    },
+    "pcbConnectionSides": {
+      "en": "Contacts at the two ends",
+      "fr": "Contacts aux deux extrémités",
+      "nl": "Contacten aan de twee uiteinden"
+    },
+    "pcbConnectionSidesTitle": {
+      "en": "Flat cables are sold in two kinds; with the wrong one every signal ends on another pin",
+      "fr": "Les câbles plats existent en deux types ; avec le mauvais, chaque signal arrive sur une autre broche",
+      "nl": "Platte kabels worden in twee soorten verkocht; met de verkeerde komt elk signaal op een andere pin uit"
     },
     "pcbConnectionSize": {
       "en": "Number of pins",
@@ -14659,6 +15069,16 @@
       "en": "To",
       "fr": "Vers",
       "nl": "Naar"
+    },
+    "pcbConnectionWires": {
+      "en": "Loose wires, soldered",
+      "fr": "Fils volants, soudés",
+      "nl": "Losse draden, gesoldeerd"
+    },
+    "pcbConnectionWiresNote": {
+      "en": "Solder each wire into the hole with the same number on both boards.",
+      "fr": "Soudez chaque fil dans le trou portant le même numéro sur les deux cartes.",
+      "nl": "Soldeer elke draad in het gat met hetzelfde nummer op beide printplaten."
     },
     "pcbConnectionsApart": {
       "en": "{0} is used on {1} and on {2}, but no connection takes it across.",
@@ -14689,6 +15109,11 @@
       "en": "No pin left for:",
       "fr": "Plus de broche pour :",
       "nl": "Geen pin meer voor:"
+    },
+    "pcbConnectorHoles": {
+      "en": "{0} mm, holes of {1} mm",
+      "fr": "{0} mm, trous de {1} mm",
+      "nl": "{0} mm, gaten van {1} mm"
     },
     "pcbConnectorOneRow": {
       "en": "{0} mm, 1 row",
@@ -14984,6 +15409,11 @@
       "en": "Each fab has its own zero for a package. The pick-and-place file adds these degrees (counter-clockwise) to each part with that footprint. What you fill in stays in the design, for this fab.",
       "fr": "Chaque fabricant a son propre zéro pour un boîtier. Le fichier de placement ajoute ces degrés (sens antihoraire) à chaque composant ayant cette empreinte. Ce que vous saisissez reste dans la conception, pour ce fabricant.",
       "nl": "Elke fabrikant heeft zijn eigen nulstand voor een behuizing. Het plaatsingsbestand telt deze graden (tegen de klok in) op bij elk onderdeel met die footprint. Wat je invult, blijft in het ontwerp, voor deze fabrikant."
+    },
+    "pcbFabPanel": {
+      "en": "The panel",
+      "fr": "Le panneau",
+      "nl": "Het paneel"
     },
     "pcbFabTurnsKnown": {
       "en": "The grey numbers are the turns of this fab's own parts, as far as they are known; leave a field empty to use them. Look at your first board in the fab's viewer, and above all at the way round of diodes, LEDs, electrolytic capacitors and connectors.",
@@ -16164,6 +16594,266 @@
       "en": "The length of a slotted hole along the pad's x axis; 0 for a round hole",
       "fr": "La longueur d'un trou oblong le long de l'axe x de la pastille ; 0 pour un trou rond",
       "nl": "De lengte van een sleufgat langs de x-as van de pad; 0 voor een rond gat"
+    },
+    "pcbPanelAgain": {
+      "en": "Arrange again",
+      "fr": "Replacer",
+      "nl": "Opnieuw schikken"
+    },
+    "pcbPanelAgainTitle": {
+      "en": "Let Mercator lay the boards anew",
+      "fr": "Laisser Mercator replacer les cartes",
+      "nl": "Laat Mercator de printen opnieuw leggen"
+    },
+    "pcbPanelApply": {
+      "en": "Keep the panel",
+      "fr": "Garder le panneau",
+      "nl": "Paneel bewaren"
+    },
+    "pcbPanelApplyTitle": {
+      "en": "Keep this panel with the design: the fab files can be made for it",
+      "fr": "Garder ce panneau avec le projet : les fichiers de fabrication peuvent être créés pour lui",
+      "nl": "Bewaar dit paneel bij het ontwerp: de fabricagebestanden kunnen ervoor gemaakt worden"
+    },
+    "pcbPanelBoardTitle": {
+      "en": "{0}: drag it, move it with the arrow keys, or turn it with R",
+      "fr": "{0} : faites-la glisser, déplacez-la avec les flèches, ou tournez-la avec R",
+      "nl": "{0}: sleep, verplaats met de pijltjestoetsen, of draai met R"
+    },
+    "pcbPanelBusy": {
+      "en": "Laying the boards…",
+      "fr": "Placement des cartes…",
+      "nl": "Printen leggen…"
+    },
+    "pcbPanelClear": {
+      "en": "No panel",
+      "fr": "Pas de panneau",
+      "nl": "Geen paneel"
+    },
+    "pcbPanelClearTitle": {
+      "en": "Order each board by itself again",
+      "fr": "Commander à nouveau chaque carte séparément",
+      "nl": "Elke print weer apart bestellen"
+    },
+    "pcbPanelClose": {
+      "en": "Less room than you asked for between these boards:",
+      "fr": "Moins d'espace que demandé entre ces cartes :",
+      "nl": "Minder ruimte dan je vroeg tussen deze printen:"
+    },
+    "pcbPanelCopper": {
+      "en": "Copper may come closer than 0.4 mm to a V-cut, where it can tear, on:",
+      "fr": "Du cuivre peut se trouver à moins de 0,4 mm d'une rainure en V, où il peut se déchirer, sur :",
+      "nl": "Koper kan dichter dan 0,4 mm bij een V-groef komen, waar het kan scheuren, op:"
+    },
+    "pcbPanelCopperThickness": {
+      "en": "copper thickness",
+      "fr": "épaisseur du cuivre",
+      "nl": "koperdikte"
+    },
+    "pcbPanelDesigns": {
+      "en": "Different designs on this panel: {0}. Fabs charge more for a panel with several designs.",
+      "fr": "Circuits différents sur ce panneau : {0}. Les fabricants facturent plus pour un panneau avec plusieurs circuits.",
+      "nl": "Verschillende ontwerpen op dit paneel: {0}. Fabrikanten rekenen meer voor een paneel met meerdere ontwerpen."
+    },
+    "pcbPanelDiffers": {
+      "en": "One panel is made in one way. These boards have other settings than the first:",
+      "fr": "Un panneau est fabriqué d'une seule manière. Ces cartes ont d'autres réglages que la première :",
+      "nl": "Een paneel wordt op één manier gemaakt. Deze printen hebben andere instellingen dan de eerste:"
+    },
+    "pcbPanelEdge": {
+      "en": "These boards have no edge yet. Draw it first:",
+      "fr": "Ces cartes n'ont pas encore de contour. Dessinez-le d'abord :",
+      "nl": "Deze printen hebben nog geen rand. Teken die eerst:"
+    },
+    "pcbPanelEuro": {
+      "en": "Eurocard, 160 × 100 mm",
+      "fr": "Carte Europe, 160 × 100 mm",
+      "nl": "Eurokaart, 160 × 100 mm"
+    },
+    "pcbPanelFinish": {
+      "en": "finish",
+      "fr": "finition",
+      "nl": "afwerking"
+    },
+    "pcbPanelFit": {
+      "en": "As small as it fits",
+      "fr": "Aussi petit que possible",
+      "nl": "Zo klein als het past"
+    },
+    "pcbPanelGap": {
+      "en": "Room between (mm)",
+      "fr": "Espace entre (mm)",
+      "nl": "Tussenruimte (mm)"
+    },
+    "pcbPanelGapTitle": {
+      "en": "The room between two boards: for your saw, or for the fab’s milling cutter",
+      "fr": "L'espace entre deux cartes : pour votre scie, ou pour la fraise du fabricant",
+      "nl": "De ruimte tussen twee printen: voor je zaag, of voor de frees van de fabrikant"
+    },
+    "pcbPanelHowMany": {
+      "en": "How many of each board",
+      "fr": "Combien de chaque carte",
+      "nl": "Hoeveel van elke print"
+    },
+    "pcbPanelLayers": {
+      "en": "copper layers",
+      "fr": "couches de cuivre",
+      "nl": "koperlagen"
+    },
+    "pcbPanelLines": {
+      "en": "A printed line to saw along",
+      "fr": "Une ligne imprimée à suivre à la scie",
+      "nl": "Een gedrukte lijn om langs te zagen"
+    },
+    "pcbPanelLinesNote": {
+      "en": "The fab makes one plain board, with a white line round each of yours. You saw them apart.",
+      "fr": "Le fabricant réalise une seule carte ordinaire, avec une ligne blanche autour de chacune des vôtres. Vous les sciez vous-même.",
+      "nl": "De fabrikant maakt één gewone print, met een witte lijn rond elk van de jouwe. Je zaagt ze zelf los."
+    },
+    "pcbPanelLoose": {
+      "en": "No tab holds these boards. Lay them closer to another one, or add a strip:",
+      "fr": "Aucune languette ne tient ces cartes. Placez-les plus près d’une autre, ou ajoutez une bande :",
+      "nl": "Geen lipje houdt deze printen vast. Leg ze dichter bij een andere, of voeg een rand toe:"
+    },
+    "pcbPanelMask": {
+      "en": "colour of the solder mask",
+      "fr": "couleur du vernis",
+      "nl": "kleur van het soldeermasker"
+    },
+    "pcbPanelNarrow": {
+      "en": "Two V-cuts less than 2 mm apart, which fabs can’t make, at:",
+      "fr": "Deux rainures en V à moins de 2 mm, ce que les fabricants ne peuvent pas faire, près de :",
+      "nl": "Twee V-groeven met minder dan 2 mm ertussen, dat kunnen fabrikanten niet, bij:"
+    },
+    "pcbPanelNoRoom": {
+      "en": "These don’t fit on this panel any more. Make it larger, or make fewer:",
+      "fr": "Celles-ci ne tiennent plus sur ce panneau. Agrandissez-le, ou faites-en moins :",
+      "nl": "Deze passen niet meer op dit paneel. Maak het groter, of maak er minder:"
+    },
+    "pcbPanelNote": {
+      "en": "Boards that are ordered as one panel are often cheaper, and come in one parcel. Mercator lays them; drag a board to move it.",
+      "fr": "Des cartes commandées en un seul panneau coûtent souvent moins cher, et arrivent dans un seul colis. Mercator les place ; faites glisser une carte pour la déplacer.",
+      "nl": "Printen die als één paneel besteld worden zijn vaak goedkoper, en komen in één pakket. Mercator legt ze; sleep een print om ze te verplaatsen."
+    },
+    "pcbPanelOff": {
+      "en": "Take off",
+      "fr": "Retirer",
+      "nl": "Eraf halen"
+    },
+    "pcbPanelOffTitle": {
+      "en": "Take the chosen board off the panel",
+      "fr": "Retirer la carte choisie du panneau",
+      "nl": "De gekozen print van het paneel halen"
+    },
+    "pcbPanelOneDesign": {
+      "en": "For the fab this is one design, so it is charged as one.",
+      "fr": "Pour le fabricant, c'est un seul circuit : vous n'en payez qu'un.",
+      "nl": "Voor de fabrikant is dit één ontwerp, dus betaal je er één."
+    },
+    "pcbPanelOutside": {
+      "en": "These boards reach past the panel or over its strip:",
+      "fr": "Ces cartes dépassent du panneau ou de sa bande :",
+      "nl": "Deze printen steken buiten het paneel of over de rand ervan:"
+    },
+    "pcbPanelOverlap": {
+      "en": "These boards lie over each other:",
+      "fr": "Ces cartes se chevauchent :",
+      "nl": "Deze printen liggen over elkaar:"
+    },
+    "pcbPanelOwn": {
+      "en": "Another size",
+      "fr": "Autre taille",
+      "nl": "Andere grootte"
+    },
+    "pcbPanelParting": {
+      "en": "How the boards come apart",
+      "fr": "Comment les cartes se séparent",
+      "nl": "Hoe de printen van elkaar komen"
+    },
+    "pcbPanelRail": {
+      "en": "Strip round it (mm)",
+      "fr": "Bande autour (mm)",
+      "nl": "Rand errond (mm)"
+    },
+    "pcbPanelRailTitle": {
+      "en": "A strip without a board along the edges, for machines that place parts; 5 mm is usual, 0 for none",
+      "fr": "Une bande sans carte le long des bords, pour les machines qui posent les composants ; 5 mm est courant, 0 pour aucune",
+      "nl": "Een rand zonder print langs de zijkanten, voor machines die onderdelen plaatsen; 5 mm is gebruikelijk, 0 voor geen"
+    },
+    "pcbPanelShape": {
+      "en": "V-cuts are only for rectangular boards. Choose another way for:",
+      "fr": "Les rainures en V ne conviennent qu’aux cartes rectangulaires. Choisissez une autre façon pour :",
+      "nl": "V-groeven zijn alleen voor rechthoekige printen. Kies een andere manier voor:"
+    },
+    "pcbPanelSilk": {
+      "en": "colour of the print",
+      "fr": "couleur de la sérigraphie",
+      "nl": "kleur van de opdruk"
+    },
+    "pcbPanelSize": {
+      "en": "Size of the panel",
+      "fr": "Taille du panneau",
+      "nl": "Grootte van het paneel"
+    },
+    "pcbPanelSmall": {
+      "en": "JLCPCB makes V-cuts only in panels of at least 70 × 70 mm. A strip round it can help.",
+      "fr": "JLCPCB ne fait des rainures en V que dans des panneaux d’au moins 70 × 70 mm. Une bande autour peut aider.",
+      "nl": "JLCPCB maakt V-groeven alleen in panelen van minstens 70 × 70 mm. Een rand errond kan helpen."
+    },
+    "pcbPanelSquare": {
+      "en": "100 × 100 mm",
+      "fr": "100 × 100 mm",
+      "nl": "100 × 100 mm"
+    },
+    "pcbPanelTabs": {
+      "en": "Milled apart, held by tabs",
+      "fr": "Fraisées, tenues par des languettes",
+      "nl": "Losgefreesd, vast met lipjes"
+    },
+    "pcbPanelTabsNote": {
+      "en": "The fab mills round each board and leaves small tabs with a row of holes. You break the tabs and file them smooth. For boards of any shape.",
+      "fr": "Le fabricant fraise autour de chaque carte et laisse de petites languettes percées. Vous les cassez, puis les limez. Pour des cartes de toute forme.",
+      "nl": "De fabrikant freest rond elke print en laat lipjes met een rij gaatjes staan. Je breekt de lipjes en vijlt ze glad. Voor printen van elke vorm."
+    },
+    "pcbPanelThickness": {
+      "en": "thickness",
+      "fr": "épaisseur",
+      "nl": "dikte"
+    },
+    "pcbPanelThin": {
+      "en": "Too thin for V-cuts (0.6 mm or more is advised):",
+      "fr": "Trop fines pour des rainures en V (0,6 mm ou plus est conseillé) :",
+      "nl": "Te dun voor V-groeven (0,6 mm of meer is aangeraden):"
+    },
+    "pcbPanelThrough": {
+      "en": "A V-cut goes across the whole panel, and would cut through:",
+      "fr": "Une rainure en V traverse tout le panneau, et couperait :",
+      "nl": "Een V-groef loopt over het hele paneel, en zou snijden door:"
+    },
+    "pcbPanelTooMany": {
+      "en": "JLCPCB takes at most 10 different designs on one panel.",
+      "fr": "JLCPCB accepte au maximum 10 circuits différents sur un panneau.",
+      "nl": "JLCPCB aanvaardt hoogstens 10 verschillende ontwerpen op één paneel."
+    },
+    "pcbPanelTurn": {
+      "en": "Turn",
+      "fr": "Tourner",
+      "nl": "Draaien"
+    },
+    "pcbPanelTurnTitle": {
+      "en": "Turn the chosen board a quarter turn (R)",
+      "fr": "Tourner la carte choisie d'un quart de tour (R)",
+      "nl": "De gekozen print een kwartslag draaien (R)"
+    },
+    "pcbPanelVCuts": {
+      "en": "V-cuts to break along",
+      "fr": "Rainures en V à casser",
+      "nl": "V-groeven om langs te breken"
+    },
+    "pcbPanelVCutsNote": {
+      "en": "The fab scores straight lines across the whole panel, on both sides. You break the boards apart by hand. Only for rectangular boards, side by side.",
+      "fr": "Le fabricant trace des rainures droites sur tout le panneau, des deux côtés. Vous cassez les cartes à la main. Uniquement pour des cartes rectangulaires, côte à côte.",
+      "nl": "De fabrikant kerft rechte lijnen over het hele paneel, aan beide kanten. Je breekt de printen met de hand los. Alleen voor rechthoekige printen, naast elkaar."
     },
     "pcbPartsAttribution": {
       "en": "Credits",
@@ -17360,6 +18050,196 @@
       "fr": "Le schéma de la carte",
       "nl": "Het schema van de print"
     },
+    "pcbSplitAdd": {
+      "en": "One more board",
+      "fr": "Une carte de plus",
+      "nl": "Nog een print"
+    },
+    "pcbSplitApply": {
+      "en": "Accept",
+      "fr": "Accepter",
+      "nl": "Aanvaarden"
+    },
+    "pcbSplitApplyTitle": {
+      "en": "Make these boards as a new implementation, with the parts placed, as one step",
+      "fr": "Créer ces cartes comme nouvelle réalisation, avec les composants placés, en une seule étape",
+      "nl": "Maak deze printen als een nieuwe uitvoering, met de onderdelen geplaatst, als één stap"
+    },
+    "pcbSplitBalance": {
+      "en": "What matters most",
+      "fr": "Ce qui compte le plus",
+      "nl": "Wat het belangrijkst is"
+    },
+    "pcbSplitBalanceTitle": {
+      "en": "Few connections between the boards, or boards that are about equally full",
+      "fr": "Peu de liaisons entre les cartes, ou des cartes à peu près aussi remplies",
+      "nl": "Weinig verbindingen tussen de printen, of printen die ongeveer even vol zijn"
+    },
+    "pcbSplitBetween": {
+      "en": "Something in between",
+      "fr": "Un compromis",
+      "nl": "Iets ertussenin"
+    },
+    "pcbSplitBusy": {
+      "en": "Making a proposal…",
+      "fr": "Préparation de la proposition…",
+      "nl": "Voorstel maken…"
+    },
+    "pcbSplitClear": {
+      "en": "Choose nothing",
+      "fr": "Ne rien choisir",
+      "nl": "Niets kiezen"
+    },
+    "pcbSplitClosed": {
+      "en": "Only the parts I put on it",
+      "fr": "Seulement les composants que j'y mets",
+      "nl": "Enkel de onderdelen die ik erop zet"
+    },
+    "pcbSplitClosedTitle": {
+      "en": "Mercator puts no other parts on this board",
+      "fr": "Mercator ne met pas d'autres composants sur cette carte",
+      "nl": "Mercator zet geen andere onderdelen op deze print"
+    },
+    "pcbSplitEven": {
+      "en": "Equally full boards",
+      "fr": "Des cartes aussi remplies",
+      "nl": "Even volle printen"
+    },
+    "pcbSplitFew": {
+      "en": "Few connections",
+      "fr": "Peu de liaisons",
+      "nl": "Weinig verbindingen"
+    },
+    "pcbSplitFixedTitle": {
+      "en": "You put this part here. Choose it to change that",
+      "fr": "Vous avez mis ce composant ici. Choisissez-le pour changer cela",
+      "nl": "Jij hebt dit onderdeel hier gezet. Kies het om dat te wijzigen"
+    },
+    "pcbSplitFree": {
+      "en": "Let Mercator choose",
+      "fr": "Laisser Mercator choisir",
+      "nl": "Laat Mercator kiezen"
+    },
+    "pcbSplitHeight": {
+      "en": "Height (mm)",
+      "fr": "Hauteur (mm)",
+      "nl": "Hoogte (mm)"
+    },
+    "pcbSplitKeepTitle": {
+      "en": "Keep this signal on one board",
+      "fr": "Garder ce signal sur une seule carte",
+      "nl": "Dit signaal op één print houden"
+    },
+    "pcbSplitKept": {
+      "en": "Kept on one board:",
+      "fr": "Gardés sur une seule carte :",
+      "nl": "Op één print gehouden:"
+    },
+    "pcbSplitName": {
+      "en": "Name of the new implementation",
+      "fr": "Nom de la nouvelle réalisation",
+      "nl": "Naam van de nieuwe uitvoering"
+    },
+    "pcbSplitNames": {
+      "en": "The implementation and its boards each need a name of their own.",
+      "fr": "La réalisation et ses cartes ont chacune besoin d'un nom distinct.",
+      "nl": "De uitvoering en haar prints hebben elk een eigen naam nodig."
+    },
+    "pcbSplitNoLinks": {
+      "en": "Nothing has to run between the boards.",
+      "fr": "Rien ne doit passer entre les cartes.",
+      "nl": "Er hoeft niets tussen de printen te lopen."
+    },
+    "pcbSplitNote": {
+      "en": "Mercator proposes which part goes on which board. Change what you want: the proposal follows. Nothing happens to the design until you accept it.",
+      "fr": "Mercator propose quel composant va sur quelle carte. Changez ce que vous voulez : la proposition suit. Rien ne change dans le projet avant que vous l'acceptiez.",
+      "nl": "Mercator stelt voor welk onderdeel op welke print komt. Wijzig wat je wil: het voorstel volgt. Er verandert niets aan het ontwerp tot je het aanvaardt."
+    },
+    "pcbSplitOver": {
+      "en": "More than fits on this board. Make it larger, add a board, or put fewer parts on it.",
+      "fr": "Plus que ce que cette carte peut recevoir. Agrandissez-la, ajoutez une carte, ou mettez-y moins de composants.",
+      "nl": "Meer dan er op deze print past. Maak hem groter, voeg een print toe, of zet er minder onderdelen op."
+    },
+    "pcbSplitPartTitle": {
+      "en": "Choose this part, to put it on a board yourself",
+      "fr": "Choisir ce composant, pour le mettre vous-même sur une carte",
+      "nl": "Kies dit onderdeel, om het zelf op een print te zetten"
+    },
+    "pcbSplitParts": {
+      "en": "Parts: {0}. Room taken: {1}%",
+      "fr": "Composants : {0}. Place occupée : {1} %",
+      "nl": "Onderdelen: {0}. Plaats ingenomen: {1}%"
+    },
+    "pcbSplitPins": {
+      "en": "pins used: {0} of {1}",
+      "fr": "broches utilisées : {0} sur {1}",
+      "nl": "gebruikte pinnen: {0} van {1}"
+    },
+    "pcbSplitProposal": {
+      "en": "Proposal",
+      "fr": "Proposition",
+      "nl": "Voorstel"
+    },
+    "pcbSplitPut": {
+      "en": "Put these on",
+      "fr": "Mettre ceux-ci sur",
+      "nl": "Zet deze op"
+    },
+    "pcbSplitRelease": {
+      "en": "Let {0} run between boards again",
+      "fr": "Laisser {0} passer de nouveau entre les cartes",
+      "nl": "Laat {0} weer tussen printen lopen"
+    },
+    "pcbSplitReleaseTitle": {
+      "en": "This signal may run between boards again",
+      "fr": "Ce signal peut de nouveau passer entre les cartes",
+      "nl": "Dit signaal mag weer tussen printen lopen"
+    },
+    "pcbSplitRemove": {
+      "en": "Take this board out of the proposal",
+      "fr": "Retirer cette carte de la proposition",
+      "nl": "Deze print uit het voorstel halen"
+    },
+    "pcbSplitSheetTitle": {
+      "en": "Choose all parts on this sheet, to put them on a board",
+      "fr": "Choisir tous les composants de cette feuille, pour les mettre sur une carte",
+      "nl": "Kies alle onderdelen op dit blad, om ze op een print te zetten"
+    },
+    "pcbSplitSheets": {
+      "en": "Choose a whole sheet:",
+      "fr": "Choisir une feuille entière :",
+      "nl": "Kies een heel blad:"
+    },
+    "pcbSplitSignals": {
+      "en": "Signals:",
+      "fr": "Signaux :",
+      "nl": "Signalen:"
+    },
+    "pcbSplitSizeTitle": {
+      "en": "Leave it empty for a board that is as large as its parts need",
+      "fr": "Laissez vide pour une carte aussi grande que ses composants le demandent",
+      "nl": "Laat leeg voor een print die zo groot wordt als de onderdelen nodig hebben"
+    },
+    "pcbSplitSupplies": {
+      "en": "Supplies:",
+      "fr": "Alimentations :",
+      "nl": "Voedingen:"
+    },
+    "pcbSplitSymbolNote": {
+      "en": "These signals get a board connection symbol in the schematic. Choose a signal to keep it on one board.",
+      "fr": "Ces signaux reçoivent un symbole de liaison dans le schéma. Choisissez un signal pour le garder sur une seule carte.",
+      "nl": "Deze signalen krijgen een printverbindingssymbool in het schema. Kies een signaal om het op één print te houden."
+    },
+    "pcbSplitTogether": {
+      "en": "These always stay on one board, as they belong to a crystal or to a pair:",
+      "fr": "Ceux-ci restent toujours sur une seule carte, car ils appartiennent à un quartz ou à une paire :",
+      "nl": "Deze blijven altijd op één print, want ze horen bij een kristal of bij een paar:"
+    },
+    "pcbSplitWidth": {
+      "en": "Width (mm)",
+      "fr": "Largeur (mm)",
+      "nl": "Breedte (mm)"
+    },
     "pcbStack": {
       "en": "The stack, from top to bottom",
       "fr": "La pile, de haut en bas",
@@ -17691,14 +18571,14 @@
       "nl": "Nog niet gecontroleerd"
     },
     "pcbTodoCheckButton": {
-      "en": "Check",
-      "fr": "Vérifier",
-      "nl": "Controleren"
+      "en": "Show",
+      "fr": "Afficher",
+      "nl": "Tonen"
     },
     "pcbTodoCheckButtonTitle": {
-      "en": "Check the board against its rules",
-      "fr": "Vérifier la carte selon ses règles",
-      "nl": "De print met zijn regels vergelijken"
+      "en": "Show what the checks found",
+      "fr": "Afficher ce que les vérifications ont trouvé",
+      "nl": "Tonen wat de controles gevonden hebben"
     },
     "pcbTodoCheckDone": {
       "en": "Checked: nothing wrong",
@@ -21495,6 +22375,11 @@
       "fr": "Placer la pastille [Entrée pour terminer]",
       "nl": "Plaats de pad [Enter om te stoppen]"
     },
+    "promptPcbPanel": {
+      "en": "Panel",
+      "fr": "Panneau",
+      "nl": "Paneel"
+    },
     "promptPcbPin": {
       "en": "Pin",
       "fr": "Broche",
@@ -21694,6 +22579,11 @@
       "en": "Silkscreen side",
       "fr": "Face de sérigraphie",
       "nl": "Zijde van de zeefdruk"
+    },
+    "promptPcbSplit": {
+      "en": "Suggest a split",
+      "fr": "Proposer une répartition",
+      "nl": "Verdeling voorstellen"
     },
     "promptPcbStackup": {
       "en": "Stack-up",
@@ -26626,6 +27516,11 @@
       "en": "Annotate",
       "fr": "Annoter",
       "nl": "Annoteren"
+    },
+    "windowAssembly": {
+      "en": "Assembly",
+      "fr": "Assemblage",
+      "nl": "Samenstelling"
     },
     "windowBoard": {
       "en": "Board",

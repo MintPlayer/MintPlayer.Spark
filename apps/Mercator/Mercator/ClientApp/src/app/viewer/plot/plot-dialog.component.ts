@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -79,7 +79,7 @@ export class PlotDialogComponent {
   /** The image export (#850 M8): given by the viewer beside the plot's controller. Without it the dialog is the plot alone. */
   readonly images = input<ImageExportController | null>(null);
   /** What the dialog does: plots a sheet, or exports the drawing's image zones as icons, cursors and images. */
-  protected readonly mode = signal<'plot' | 'images'>('plot');
+  readonly mode = model<'plot' | 'images'>('plot');
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;

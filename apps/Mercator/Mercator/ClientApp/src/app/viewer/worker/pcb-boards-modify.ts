@@ -39,8 +39,10 @@ import {
   divideCopper,
   newBoardPlan,
   newImplementationPlan,
+  panelOf,
   renameBoardPlan,
   renameImplementationPlan,
+  setPanel,
   type BoardsChange,
   type NewBoard,
   type PlanRefusal,
@@ -48,14 +50,17 @@ import {
 } from '@mintplayer/mercator-snap';
 import { hasCopperOf } from '@mintplayer/mercator-pcb';
 import type { PcbLayoutFacts } from '../annotate/annotation.protocol';
+import { boardRef } from '../pcb/board-refs';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { designSchematic, padNetsOf, padNumbers } from './pcb-board';
+import { arrangeCommand } from './pcb-arrange';
 import { addToBoard, copiesOf } from './pcb-board-edits';
 import { fillFootprint, footprintValues, ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { stackCommand } from './pcb-board-setup';
+import { arrangedParts, splitCommand, splitEdges, splitRefusal } from './pcb-split';
 import { connectorParts } from './pcb-wiring';
 import { documentFor, oneStep, store } from './sheet-modify';
 
@@ -107,6 +112,7 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     return planned(board === null ? [] : ownersOf([board]), (document) => deleteBoardPlan(document, change.board));
   }
   if (change.do === 'newImplementation') return newImplementation(host, request, change, planned);
+  if (change.do === 'split') return splitDesign(host, request, change, shown, planned);
   if (change.do === 'renameImplementation') return planned([], (document) => renameImplementationPlan(document, change.implementation, change.name));
   if (change.do === 'deleteImplementation') {
     const gone = design.implementations.find(({ id }) => id === change.implementation);
@@ -122,6 +128,15 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     const board = boardById(design, change.board);
     if (board === null || board.color === change.color) return null;
     board.color = change.color;
+  } else if (change.do === 'count') {
+    const board = boardById(design, change.board);
+    if (board === null || board.count === change.count || !Number.isInteger(change.count) || change.count < 1) return null;
+    board.count = change.count;
+  } else if (change.do === 'panel') {
+    const implementation = implementationOf(design, shown);
+    if (implementation === null) return 'pcbBoardUnknown';
+    setPanel(implementation, change.panel);
+    said.push(implementation.panel === null ? 'pcbPanelGone' : `pcbPanelKept:${implementation.panel.boards.length}`);
   } else if (change.do === 'sheet') {
     const implementation = implementationOf(design, shown);
     if (implementation === null) return 'pcbBoardUnknown';
@@ -204,15 +219,65 @@ async function newImplementation(
   made.parts = original.parts.map(({ part, board: at }) => Object.assign(new PcbPartBoard(), { part, board: idOf.get(at) ?? at }));
   made.sheets = original.sheets.map(({ sheet, board: at }) => Object.assign(new PcbSheetBoard(), { sheet, board: idOf.get(at) ?? at }));
   made.footprints = original.footprints.map(({ part, footprint }) => Object.assign(new PcbPartFootprint(), { part, footprint }));
+  const panel = panelOf(original);
+  if (panel !== null) setPanel(made, { ...panel, places: panel.places.map((place) => ({ ...place, board: idOf.get(place.board)! })) });
   const plugs = copyConnections(now, original, made, idOf);
   let command = emptyCommand(request.name);
   for (const [was, is] of idOf) {
     const [old, target] = [boardById(now, was)!, boardById(now, is)!];
     target.color = old.color;
+    target.count = old.count;
     target.copperThickness = [...old.copperThickness];
     command = joined(command, await copyOfBoard(host, document, old, target, request.name, plugs));
   }
   await finish(host, request, joined(command, headerCommand(request.name, header, { pcb: recordValueOf(now) }, [])), performance.now(), []);
+  oneStep(host, mark);
+  return null;
+}
+
+/**
+ * A proposal of "Suggest a split" taken over (D18), as one step: the new implementation with its boards and their edges; the schematic cut and the parts
+ * sent, which brings the connectors; and then each board arranged by Place all.
+ */
+async function splitDesign(
+  host: StylesHost,
+  request: ModifyRequest,
+  change: Extract<BoardsChange, { do: 'split' }>,
+  shown: PcbBoard,
+  planned: (owners: readonly string[], plan: (document: CadDocument) => Command | PlanRefusal) => Promise<string | null>,
+): Promise<string | null> {
+  const { name } = request;
+  const design = documentNow(host).header.pcb!;
+  const like = implementationOf(design, shown)?.id;
+  const mark = host.view.history.last;
+  const before = new Set(design.boards.map(({ id }) => id));
+  const made: NewBoard[] = change.boards.map((board) => ({ name: board.name, copperLayers: shown.copperLayers, copperBottom: shown.copperBottom, like: shown.id }));
+  const refusal = (await splitRefusal(host, documentNow(host), design, shown, change)) ?? (await planned([], (document) => newImplementationPlan(document, change.name, made)));
+  if (refusal !== null) return refusal;
+  const now = () => {
+    const document = documentNow(host);
+    const own = document.header.pcb!;
+    const implementation = own.implementations.find(({ boards }) => boards.some((id) => !before.has(id)))!;
+    return { document, design: own, header: headerNow(host), implementation, boards: boardsOf(own, implementation) };
+  };
+  const { document, boards } = now();
+  await finish(host, request, splitEdges(host, document, boards, change, name), performance.now(), []);
+
+  const sent = now();
+  const source = sent.design.implementations.find(({ id }) => id === like)!;
+  const command = await splitCommand(host, sent.document, sent.design, sent.implementation, source, change, name);
+  // It was looked at before anything was made.
+  if (typeof command === 'string') throw new Error(command);
+  await finish(host, request, joined(command, headerCommand(name, sent.header, { pcb: recordValueOf(sent.design) }, [])), performance.now(), [`pcbSplitMade:${change.boards.length}`]);
+
+  for (const { id } of boards) {
+    const { document: drawing, design: own, header } = now();
+    const board = boardById(own, id)!;
+    const { place, left } = await arrangedParts(host, drawing, own, board);
+    const said = left > 0 ? [`pcbSplitLeft:${left}:${boardRef(id)}`] : [];
+    const { command: arranged } = await arrangeCommand(host, drawing, own, board, header, name, { place, move: [] });
+    if (arranged.operations.length > 0 || said.length > 0) await finish(host, request, arranged, performance.now(), said);
+  }
   oneStep(host, mark);
   return null;
 }

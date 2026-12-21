@@ -1,0 +1,125 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbPanel' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-panel>
+      <p class="note">{{ 'app.pcbPanelNote' | t }}</p>
+      <div class="fields" role="group" [attr.aria-label]="'app.pcbPanelHowMany' | t">
+        @for (row of rows(); track row.id) {
+          <label class="count">
+            {{ row.name }}
+            <input type="number" min="0" [max]="mostCopies" step="1" [title]="'app.pcbPanelHowMany' | t" [value]="counts().get(row.id) ?? 0" (change)="count(row.id, $any($event.target))" [attr.data-pcb-panel-count]="row.name" />
+          </label>
+        }
+      </div>
+      <div class="fields">
+        <label>
+          {{ 'app.pcbPanelSize' | t }}
+          <bs-select [title]="'app.pcbPanelSize' | t" [ngModel]="size()" (ngModelChange)="choose($event)" data-pcb-panel-size>
+            @for (one of sizes; track one.key) {
+              <option [ngValue]="one.key">{{ one.text | t }}</option>
+            }
+          </bs-select>
+        </label>
+        @if (size() === 'own') {
+          <label class="small">
+            {{ 'app.pcbSplitWidth' | t }}
+            <input type="number" min="1" step="any" [value]="width() || ''" (change)="resize('width', $any($event.target).value)" data-pcb-panel-width />
+          </label>
+          <label class="small">
+            {{ 'app.pcbSplitHeight' | t }}
+            <input type="number" min="1" step="any" [value]="height() || ''" (change)="resize('height', $any($event.target).value)" data-pcb-panel-height />
+          </label>
+        }
+        <label>
+          {{ 'app.pcbPanelParting' | t }}
+          <bs-select [title]="'app.pcbPanelParting' | t" [ngModel]="parting()" (ngModelChange)="part($event)" data-pcb-panel-parting>
+            @for (one of partings; track one.key) {
+              <option [ngValue]="one.key">{{ one.text | t }}</option>
+            }
+          </bs-select>
+        </label>
+        @if (parting() !== 'vcuts') {
+          <label class="small">
+            {{ 'app.pcbPanelGap' | t }}
+            <input type="number" [min]="parting() === 'tabs' ? tabGap : 0" step="any" [title]="'app.pcbPanelGapTitle' | t" [value]="gap()" (change)="room('gap', $any($event.target))" data-pcb-panel-gap />
+          </label>
+        }
+        <label class="small">
+          {{ 'app.pcbPanelRail' | t }}
+          <input type="number" min="0" step="any" [title]="'app.pcbPanelRailTitle' | t" [value]="rail()" (change)="room('rail', $any($event.target))" data-pcb-panel-rail />
+        </label>
+      </div>
+      <p class="note">{{ note() | t }}</p>
+
+      @if (cuts(); as cuts) {
+        @if (drawn().length > 0) {
+          <svg
+            class="picture"
+            role="group"
+            [attr.aria-label]="'app.cmdPcbPanel' | t"
+            [attr.viewBox]="-around + ' ' + -around + ' ' + (cuts.width + 2 * around) + ' ' + (cuts.height + 2 * around)"
+            data-pcb-panel-picture
+          >
+            <g [attr.transform]="'translate(0 ' + cuts.height + ') scale(1 -1)'">
+              <path class="plate" [attr.d]="cuts.plate" fill-rule="evenodd" />
+              @for (one of drawn(); track one.at) {
+                <path
+                  class="board"
+                  [class.chosen]="one.at === chosen()"
+                  [attr.d]="one.path"
+                  [style.--board]="one.color"
+                  fill-rule="evenodd"
+                  tabindex="0"
+                  role="button"
+                  [attr.aria-label]="filled('app.pcbPanelBoardTitle', one.name)"
+                  [attr.aria-pressed]="one.at === chosen()"
+                  (pointerdown)="grab(one.at, $event)"
+                  (pointermove)="pull($event)"
+                  (pointerup)="drop()"
+                  (pointercancel)="letGo()"
+                  (keydown)="key(one.at, $event)"
+                  [attr.data-pcb-panel-board]="one.name"
+                />
+              }
+              <path class="sawn" [attr.d]="cuts.sawn" data-pcb-panel-sawn />
+              <path class="scored" [attr.d]="cuts.scored" data-pcb-panel-scored />
+              @for (hole of cuts.holes; track $index) {
+                <circle class="hole" [attr.cx]="hole.x" [attr.cy]="hole.y" [attr.r]="hole.drill / 2" />
+              }
+            </g>
+            @for (one of drawn(); track one.at) {
+              <text class="name" [attr.x]="one.x" [attr.y]="one.y" [attr.font-size]="one.size" aria-hidden="true">{{ one.name }}</text>
+            }
+          </svg>
+        }
+      }
+      <div class="tools">
+        <button type="button" [color]="colors.secondary" [title]="'app.pcbPanelAgainTitle' | t" (click)="again()" data-pcb-panel-again>{{ 'app.pcbPanelAgain' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.pcbPanelTurnTitle' | t" (click)="turn()" data-pcb-panel-turn>{{ 'app.pcbPanelTurn' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.pcbPanelOffTitle' | t" (click)="off()" data-pcb-panel-off>{{ 'app.pcbPanelOff' | t }}</button>
+        <span class="measures" data-pcb-panel-measures>{{ measures() }}</span>
+      </div>
+
+      @for (line of notes(); track line.text) {
+        <bs-alert [color]="line.stops ? 'danger' : 'warning'" [attr.data-pcb-panel-note]="line.text">{{ line.text | t }} {{ line.about }}</bs-alert>
+      }
+      @if (facts(); as facts) {
+        @if (facts.places.length > 0) {
+          <p class="note" data-pcb-panel-designs>{{ parting() === 'lines' ? ('app.pcbPanelOneDesign' | t) : filled('app.pcbPanelDesigns', facts.designs) }}</p>
+        }
+        @if (tooMany()) {
+          <bs-alert color="warning" data-pcb-panel-many>{{ 'app.pcbPanelTooMany' | t }}</bs-alert>
+        }
+      }
+      <p class="status" role="status" data-pcb-panel-status>{{ busy() ? ('app.pcbPanelBusy' | t) : '' }}</p>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    @if (stored() !== null) {
+      <button type="button" class="apart" [color]="colors.secondary" [title]="'app.pcbPanelClearTitle' | t" (click)="clear()" data-pcb-panel-clear>{{ 'app.pcbPanelClear' | t }}</button>
+    }
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!valid()" [title]="'app.pcbPanelApplyTitle' | t" (click)="apply()" data-pcb-panel-apply>{{ 'app.pcbPanelApply' | t }}</button>
+  </ng-container>
+</bs-modal>

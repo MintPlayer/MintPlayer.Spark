@@ -279,8 +279,9 @@ internal sealed partial class ListDrawingFilesEndpoint : IGetEndpoint
 }
 
 /// <summary>
-/// <c>GET /api/mercator/drawings/{key}/image-setup</c>: the drawing's image zones and named exports (image export PRD D3, D4), for
-/// whoever may read it: <c>{ zones: [{ id, name, centre: { x, y }, width, height, angle }], exports: [{ id, name, format, rows: [{ size, zone, imageFormat }], clip, fps, loop, matte, hotspot }] }</c>.
+/// <c>GET /api/mercator/drawings/{key}/image-setup</c>: the drawing's image zones, cameras and named exports (image export PRD D3, D4, 3D views PRD
+/// D6–D9), for whoever may read it: <c>{ zones: [{ id, name, centre: { x, y }, width, height, angle }], cameras: [{ id, name, position: { x, y, z }, aim,
+/// up, lens, width, height, background, scene }], exports: [{ id, name, format, rows: [{ width, height, source: { kind, id }, imageFormat }], clip, fps, loop, matte, hotspot }] }</c>.
 /// </summary>
 [MemberOf<MercatorDrawingsGroup>]
 internal sealed partial class GetImageSetupEndpoint : IGetEndpoint
@@ -292,7 +293,7 @@ internal sealed partial class GetImageSetupEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetAsync(Key, httpContext.RequestAborted);
 }
 
-/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, exports }</c>: saves both lists whole, for whoever may edit the drawing.</summary>
+/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, cameras, exports }</c>: saves the lists whole, for whoever may edit the drawing.</summary>
 [MemberOf<MercatorDrawingsGroup>]
 internal sealed partial class SetImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
 {
@@ -654,6 +655,30 @@ internal sealed partial class SetProjectPlacesEndpoint : IPostEndpoint<ProjectPl
 
     public override Task<IResult> HandleAsync(ProjectPlacesRequest request, CancellationToken cancellationToken)
         => projects.SetPlacesAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>GET /api/mercator/projects/{key}/image-setup</c>: the project's own cameras and named exports (docs/mercator_3d_views_PRD.md D9), as a drawing's.</summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class GetProjectImageSetupEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/image-setup";
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingImageSetupService setups;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetOfProjectAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary><c>PUT /api/mercator/projects/{key}/image-setup</c> with <c>{ zones: [], cameras, exports }</c>: saves the lists whole.</summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class SetProjectImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
+{
+    public static string Path => "/{key}/image-setup";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingImageSetupService setups;
+
+    public override Task<IResult> HandleAsync(ImageSetupRequest request, CancellationToken cancellationToken)
+        => setups.SetOfProjectAsync(Key, request, cancellationToken);
 }
 
 /// <summary>

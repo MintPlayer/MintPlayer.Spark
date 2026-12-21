@@ -40,12 +40,18 @@ export function boardsIn(document: CadDocument, text: (key: string) => string): 
 export class DesignBoards {
   /** The design's boards, of every implementation. */
   readonly all = computed<readonly BoardPlace[]>(() => this.host.layouts().flatMap(({ owner, board }) => (board === null ? [] : [{ ...board, owner }])));
-  private readonly shownLast = signal<string | null>(null);
+  /** The boards that were in view, the last one first. */
+  private readonly shown = signal<readonly string[]>([]);
 
-  /** The board the page is about: the one in view, else the one that was last, else the first. Null for a drawing that is no design. */
+  /**
+   * The board the page is about: the one in view, else the one that was last, else the first. One that is gone, by an undo for instance, gives way to the
+   * one before it. Null for a drawing that is no design.
+   */
   readonly active = computed<BoardPlace | null>(() => {
     const all = this.all();
-    return all.find(({ owner }) => owner === this.host.activeOwner()) ?? all.find(({ owner }) => owner === this.shownLast()) ?? all[0] ?? null;
+    const places = new Map(all.map((board) => [board.owner, board]));
+    const last = [this.host.activeOwner(), ...this.shown()].find((owner) => owner !== null && places.has(owner));
+    return (last == null ? undefined : places.get(last)) ?? all[0] ?? null;
   });
 
   /** The boards of the implementation that board is of: the ones the tabs show. */
@@ -58,7 +64,7 @@ export class DesignBoards {
 
   /** A layout came in view. */
   entered(owner: string | null): void {
-    if (this.all().some((board) => board.owner === owner)) this.shownLast.set(owner);
+    if (owner !== null && this.all().some((board) => board.owner === owner)) this.shown.update((before) => [owner, ...before.filter((one) => one !== owner)]);
   }
 
   byId(id: number | null): BoardPlace | null {

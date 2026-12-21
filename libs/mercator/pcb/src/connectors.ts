@@ -1,16 +1,38 @@
-import { PackBody, type PackFootprint } from './generated/pack';
-import { headerPreset, makeFootprint } from './generated/wizard';
+import { PackBody, PackFootprint, PackPadShape } from './generated/pack';
+import { decorate, headerPreset, holePad, makeFootprint, smdPad, WizardDensity } from './generated/wizard';
 
 // The connectors Mercator makes itself for a connection between boards (docs/mercator_multi_board_PRD.md D9, D12, D14): their families, their
 // footprints, and which pin of one meets which pin of another. Every footprint has its pin 1 at the origin and its further pins away from it, so
 // a larger one leaves the pins that were there in their place (D11).
 
-/** How a connector stands on its board: its pins, a socket, a socket whose pins go on through the board, or pins in a box for a cable. */
-export type ConnectorMount = 'pins' | 'socket' | 'through' | 'box';
+/** How a connector stands on its board: its pins, a socket, a socket whose pins go on through the board, or what a cable goes into. */
+export type ConnectorMount = 'pins' | 'socket' | 'through' | 'cable';
+
+/** What joins two boards (D15): plugged together, a ribbon cable, wires with plugs, wires that are soldered, or a flat foil cable. */
+export type ConnectorKind = 'stacked' | 'ribbon' | 'cable' | 'wires' | 'flat';
+
+/** What a cable goes into on a board, when that is no box header: a single row of pins or pads, with a body about it. In mm. */
+export interface CableEndShape {
+  /** From the row of pins to the left and to the right, with pin 1 at the top; past the first and the last pin; and up. */
+  readonly left: number;
+  readonly right: number;
+  readonly past: number;
+  readonly height: number;
+  /** The hole of a pin; without one it has pads on the surface, and one at each end that holds it. */
+  readonly drill?: number;
+}
+
+/** What to order for a cable with so many pins: the connector on the board, what the cable ends in, and the contact of each wire. */
+export interface ConnectorOrder {
+  readonly maker: string;
+  readonly board: string;
+  readonly cable?: string;
+  readonly contact?: string;
+}
 
 export interface ConnectorFamily {
   readonly key: string;
-  readonly kind: 'stacked' | 'ribbon';
+  readonly kind: ConnectorKind;
   /** In mm. */
   readonly pitch: number;
   readonly rows: readonly number[];
@@ -20,18 +42,67 @@ export interface ConnectorFamily {
   readonly current: number;
   /** How far apart two boards stand, in mm: the socket and the plastic of the pins. A typical figure, which a connection can change. */
   readonly height: number;
+  readonly end?: CableEndShape;
+  /** The maker's name of it, the same in every language. */
+  readonly series?: string;
+  readonly order?: (pins: number) => ConnectorOrder;
 }
 
 const upTo = (most: number) => (rows: number): number[] => Array.from({ length: most - (rows === 1 ? 1 : 0) }, (_, at) => (at + (rows === 1 ? 2 : 1)) * rows).filter((pins) => pins > 2 || rows === 1);
 
 /** The sizes a ribbon cable's plugs are made in. */
 const PLUG_SIZES = [6, 8, 10, 12, 14, 16, 20, 24, 26, 30, 34, 40, 50, 60, 64];
+/** The sizes that both a 0.5 mm flat cable and a connector for it are made in. */
+const FOIL_SIZES = [6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 50];
+const fromTwo = (most: number) => (): number[] => Array.from({ length: most - 1 }, (_, at) => at + 2);
 
 export const CONNECTOR_FAMILIES: readonly ConnectorFamily[] = [
   { key: 'p254', kind: 'stacked', pitch: 2.54, rows: [1, 2], sizes: upTo(40), current: 1, height: 11 },
   { key: 'p200', kind: 'stacked', pitch: 2, rows: [1, 2], sizes: upTo(40), current: 1, height: 6.5 },
   { key: 'p127', kind: 'stacked', pitch: 1.27, rows: [1, 2], sizes: upTo(40), current: 0.5, height: 6 },
   { key: 'idc254', kind: 'ribbon', pitch: 2.54, rows: [2], sizes: () => PLUG_SIZES, current: 1, height: 0 },
+  // JST's drawings of the headers B2B-XH-A to B16B-XH-A and B2B-PH-K-S to B16B-PH-K-S (eXH.pdf, ePH.pdf). Their holes are for paper board and larger for glass
+  // fibre, as their notes say; their currents are for the thickest wire (AWG 22 and AWG 24).
+  {
+    key: 'xh250',
+    kind: 'cable',
+    pitch: 2.5,
+    rows: [1],
+    sizes: fromTwo(16),
+    current: 3,
+    height: 0,
+    end: { left: 3.4, right: 2.35, past: 2.45, height: 9.8, drill: 1 },
+    series: 'JST XH',
+    order: (pins) => ({ maker: 'JST', board: `B${pins}B-XH-A`, cable: `XHP-${pins}`, contact: 'SXH-001T-P0.6' }),
+  },
+  {
+    key: 'ph200',
+    kind: 'cable',
+    pitch: 2,
+    rows: [1],
+    sizes: fromTwo(16),
+    current: 2,
+    height: 0,
+    end: { left: 2.8, right: 1.7, past: 1.95, height: 8, drill: 0.8 },
+    series: 'JST PH',
+    order: (pins) => ({ maker: 'JST', board: `B${pins}B-PH-K-S`, cable: `PHR-${pins}`, contact: 'SPH-002T-P0.5S' }),
+  },
+  // A hole for a wire of 0.5 mm² (AWG 20) and one of 1 mm² (AWG 17), with a careful current for a wire among others.
+  { key: 'wire254', kind: 'wires', pitch: 2.54, rows: [1], sizes: fromTwo(20), current: 2, height: 0, end: { left: 1.27, right: 1.27, past: 1.27, height: 1.5, drill: 1 } },
+  { key: 'wire508', kind: 'wires', pitch: 5.08, rows: [1], sizes: fromTwo(12), current: 5, height: 0, end: { left: 2.54, right: 2.54, past: 2.54, height: 2, drill: 1.5 } },
+  // Contacts at the bottom, the cable goes in from the left. Two footprints made independently of each other, KiCad's and EasyEDA's, have the same pads.
+  {
+    key: 'fh12',
+    kind: 'flat',
+    pitch: 0.5,
+    rows: [1],
+    sizes: () => FOIL_SIZES,
+    current: 0.5,
+    height: 0,
+    end: { left: 6.25, right: -0.65, past: 1.8, height: 2 },
+    series: 'Hirose FH12',
+    order: (pins) => ({ maker: 'Hirose', board: `FH12-${pins}S-0.5SH` }),
+  },
 ];
 
 /** A family by its key; the first for one this version does not know. */
@@ -70,37 +141,75 @@ const BOX_HEIGHT = 9;
 /** How high a socket is, by its pitch; the plastic of its pins is as high as the pitch. */
 const SOCKET_HEIGHT: Readonly<Record<number, number>> = { 2.54: 8.5, 2: 4.5, 1.27: 4.4 };
 
-const MOUNT_NAMES: Readonly<Record<ConnectorMount, string>> = { pins: 'Pin_header', socket: 'Pin_socket', through: 'Stacking_header', box: 'Box_header' };
+const MOUNT_NAMES: Readonly<Record<ConnectorMount, string>> = { pins: 'Pin header', socket: 'Pin socket', through: 'Stacking header', cable: 'Box header' };
+
+const WIRE_HOLES = 'Wire holes';
+
+/** Whether a footprint is only holes that Mercator made for wires: there is no part in it. */
+export const isWireHoles = (footprint: string): boolean => footprint.startsWith(`${WIRE_HOLES.replace(' ', '_')}_`);
+
+/** What a connector is called: "Pin header", "JST XH", "Wire holes". */
+const titleOf = ({ family, mount }: Pick<Connector, 'family' | 'mount'>): string => {
+  const { end, series } = connectorFamily(family);
+  return mount === 'cable' && end !== undefined ? (series ?? WIRE_HOLES) : MOUNT_NAMES[mount];
+};
 
 /** A connector's name, which is its footprint's too: Pin_header_2x05_P2.54mm. */
-export const connectorName = ({ family, rows, pins, mount }: Connector): string =>
-  `${MOUNT_NAMES[mount]}_${rows}x${String(pins / rows).padStart(2, '0')}_P${connectorFamily(family).pitch.toFixed(2)}mm`;
+export const connectorName = (connector: Connector): string =>
+  `${titleOf(connector).replace(' ', '_')}_${connector.rows}x${String(connector.pins / connector.rows).padStart(2, '0')}_P${connectorFamily(connector.family).pitch.toFixed(2)}mm`;
+
+/** The pads of a flat cable's connector, along the row and across it, and those that hold it: their middle from the last pin and from the row. */
+const FOIL = { along: 0.3, across: 1.3, holdAlong: 1.8, holdAcross: 2.2, holdPast: 1.9, holdLeft: 3.25 };
 
 /** The box of a connector about its pin 1, with the room it needs: x0, y0, x1, y1. */
 export function connectorBox(connector: Pick<Connector, 'family' | 'rows' | 'pins' | 'mount'>): readonly [number, number, number, number] {
-  const { pitch } = connectorFamily(connector.family);
+  const { pitch, end } = connectorFamily(connector.family);
   const [across, along] = [(connector.rows - 1) * pitch, (connector.pins / connector.rows - 1) * pitch];
-  const [sideways, past] = connector.mount === 'box' ? [(BOX_WIDTH - across) / 2, BOX_PAST] : [pitch / 2, pitch / 2];
   const room = 0.5;
+  if (connector.mount === 'cable' && end !== undefined) {
+    const onSurface = end.drill === undefined;
+    const past = onSurface ? FOIL.holdPast + FOIL.holdAlong / 2 : end.past;
+    return [-end.left - room, -along - past - room, (onSurface ? FOIL.across / 2 : end.right) + room, past + room];
+  }
+  const [sideways, past] = connector.mount === 'cable' ? [(BOX_WIDTH - across) / 2, BOX_PAST] : [pitch / 2, pitch / 2];
   return [-sideways - room, -along - past - room, across + sideways + room, past + room];
+}
+
+/** What a cable goes into that is no box header: a row of pins, drawn about the middle of its body as the wizard draws. */
+function cableEnd({ pins }: Connector, pitch: number, { left, right, past, drill }: CableEndShape): PackFootprint {
+  const footprint = new PackFootprint();
+  const [x, top] = [(left - right) / 2, ((pins - 1) * pitch) / 2];
+  for (let at = 0; at < pins; at++) {
+    const [number, y] = [String(at + 1), top - at * pitch];
+    footprint.pads.push(
+      drill === undefined
+        ? smdPad(number, x, y, FOIL.across, FOIL.along)
+        : holePad(number, at === 0 ? PackPadShape.Rect : PackPadShape.Oblong, x, y, drill + 1, Math.min(drill + 0.7, pitch - 0.6), drill),
+    );
+  }
+  if (drill === undefined) for (const y of [top + FOIL.holdPast, -top - FOIL.holdPast]) footprint.pads.push(smdPad('', x - FOIL.holdLeft, y, FOIL.holdAcross, FOIL.holdAlong));
+  decorate(footprint, WizardDensity.Nominal, left + right, 2 * top + 2 * past, 0);
+  return footprint;
 }
 
 /** The footprint of a connector, its pin 1 at the origin. */
 export function connectorFootprint(connector: Connector): PackFootprint {
-  const { pitch } = connectorFamily(connector.family);
+  const { pitch, end, order } = connectorFamily(connector.family);
   const { rows, pins, mount } = connector;
+  const special = mount === 'cable' ? end : undefined;
   const input = headerPreset(rows, pins / rows, pitch);
-  if (mount === 'box') {
+  if (mount === 'cable') {
     input.bodyX = BOX_WIDTH;
     input.bodyY = (pins / rows - 1) * pitch + 2 * BOX_PAST;
   }
-  const footprint = makeFootprint(input);
+  const footprint = special === undefined ? makeFootprint(input) : cableEnd(connector, pitch, special);
   const first = footprint.pads[0];
   const [dx, dy] = [-first.x, -first.y];
+  const places = connectorPins(connector);
   for (const pad of footprint.pads) {
     // As `connectorPins` has them: without the wizard's rounding, so a pin of one board is exactly above its pin of the other.
-    const at = connectorPins(connector)[Number(pad.number) - 1];
-    [pad.x, pad.y] = [at.x, at.y];
+    const at = places[Number(pad.number) - 1];
+    [pad.x, pad.y] = at === undefined ? [pad.x + dx, pad.y + dy] : [at.x, at.y];
   }
   for (const shape of footprint.shapes) shape.points = shape.points.map((value, at) => value + (at % 2 === 0 ? dx : dy));
   footprint.name = connectorName(connector);
@@ -110,9 +219,10 @@ export function connectorFootprint(connector: Connector): PackFootprint {
     if (shape.text === '{Value}') Object.assign(shape, { rotation: Math.PI / 2, height: Math.max(0.3, Math.min(0.8, (y1 - y0) / footprint.name.length)) });
   }
   footprint.keywords = footprint.name;
-  footprint.description = `${MOUNT_NAMES[mount].replace('_', ' ')} ${rows}x${pins / rows}, ${pitch} mm pitch, made by Mercator`;
+  const part = special === undefined ? undefined : order?.(pins).board;
+  footprint.description = `${titleOf(connector)}${part === undefined ? '' : ` ${part}`} ${rows}x${pins / rows}, ${pitch} mm pitch, made by Mercator`;
   // A plain box in the fab outline: the wizard's own header is built about the middle, and this one's middle is elsewhere.
-  footprint.body = Object.assign(new PackBody(), { height: mount === 'box' ? BOX_HEIGHT : mount === 'pins' ? pitch : (SOCKET_HEIGHT[pitch] ?? 8.5) });
+  footprint.body = Object.assign(new PackBody(), { height: special?.height ?? (mount === 'cable' ? BOX_HEIGHT : mount === 'pins' ? pitch : (SOCKET_HEIGHT[pitch] ?? 8.5)) });
   return footprint;
 }
 

@@ -129,7 +129,7 @@
         <app-typed-numbers-panel [rows]="v.annotate.rows()" [reading]="v.annotate.reading()" [styleDrawing]="styleDrawing()" (zoom)="v.typedZoom($event)" (act)="v.typedAct($event)" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === checksPane) {
-      <!-- PCB PRD §5.5 C7: the ERC's markers of the open design; the viewer keeps them, and checks again on request. -->
+      <!-- PCB PRD §5.5 C7: the ERC's markers of the open design; the viewer keeps them, and checks again after every change (multi-board PRD §8.7). -->
       @if (open().has(pane) && viewer(); as v) {
         <app-pcb-checks-panel
           [markers]="v.pcbMarkers()"
@@ -139,7 +139,6 @@
           [boardName]="v.pcbBoards.markerBoard"
           [withNames]="v.pcbBoards.withNames"
           [plates]="v.platesHoles"
-          (run)="v.runErc()"
           (repair)="v.repairMarker($event)"
           (show)="v.showMarker($event)"
           (exclude)="v.excludeMarker($event)"
@@ -184,10 +183,15 @@
       @if (open().has(pane) && viewer(); as v) {
         <app-enclosure3d-panel [viewer]="v.enclosure3d" [edits]="v.edits()" [attr.data-tool-window]="pane" />
       }
+    } @else if (pane === assemblyPane) {
+      <!-- Multi-board PRD D50: the assembly's tree, each board with what its checks found, and the physical conflicts; it follows every change. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-assembly-tree-panel [source]="v.assemblyTree" [edits]="v.edits()" (pressed)="assemblyPressed(v, $event)" [attr.data-tool-window]="pane" />
+      }
     } @else if (pane === connectionsPane) {
       <!-- Multi-board PRD D17: what joins the design's boards; the worker says it with the board's state, after each edit. -->
       @if (open().has(pane) && viewer(); as v) {
-        <app-pcb-connections-panel [state]="v.pcbBoard()" [boards]="v.pcbBoards" [attr.data-tool-window]="pane" />
+        <app-pcb-connections-panel [state]="v.pcbBoard()" [boards]="v.pcbBoards" (draw)="v.pcbOutputs.drawCable($event)" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === linksPane) {
       <!-- PCB PRD §5.8 J7: the links the drawing holds; the viewer keeps their rows, read again after each edit. -->

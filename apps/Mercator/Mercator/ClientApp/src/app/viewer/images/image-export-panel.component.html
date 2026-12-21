@@ -6,7 +6,7 @@
   <div class="images-form">
     <!-- The exports of the drawing (D3) -->
     <h3 class="section">{{ 'app.imgExports' | t }}</h3>
-    @if (c.zones().length === 0) {
+    @if (c.zones().length === 0 && c.cameras().length === 0) {
       <p class="hint" data-image-no-zones>{{ 'app.imgNoZones' | t }}</p>
     }
     <bs-grid stopFullWidthAt="never">
@@ -26,19 +26,19 @@
         <label [xxs]="12" [sm]="4" for="image-export-new-format">{{ 'app.imgNew' | t }}</label>
         <div [xxs]="8" [sm]="5">
           <bs-select id="image-export-new-format" [ngModel]="newFormat()" (ngModelChange)="setNewFormat($event)" data-image-new-format>
-            @for (f of formats; track f) {
+            @for (f of c.formats; track f) {
               <option [ngValue]="f" [disabled]="formatDisabled(f)">{{ ('app.imgFormat_' + f) | t }}</option>
             }
           </bs-select>
         </div>
         <div [xxs]="4" [sm]="3">
-          <button type="button" [color]="colors.secondary" [disabled]="c.zones().length === 0 || formatDisabled(newFormat()) || running" (click)="c.create(newFormat())" data-image-new>
+          <button type="button" [color]="colors.secondary" [disabled]="!canCreate(newFormat()) || running" (click)="c.create(newFormat())" data-image-new>
             <spark-icon name="plus-square" /> {{ 'app.imgNewButton' | t }}
           </button>
         </div>
       </div>
     </bs-grid>
-    @if (c.clips().length === 0) {
+    @if (c.hasDrawing && c.clips().length === 0) {
       <p class="hint" data-image-no-clips>{{ 'app.imgNoClips' | t }}</p>
     }
 
@@ -61,7 +61,7 @@
           <label [xxs]="12" [sm]="4" for="image-export-format">{{ 'app.imgFormat' | t }}</label>
           <div [xxs]="12" [sm]="8">
             <bs-select id="image-export-format" [ngModel]="exp.format" (ngModelChange)="setFormat($event)" [disabled]="running" data-image-format>
-              @for (f of formats; track f) {
+              @for (f of c.formats; track f) {
                 <option [ngValue]="f" [disabled]="formatDisabled(f)">{{ ('app.imgFormat_' + f) | t }}</option>
               }
             </bs-select>
@@ -73,7 +73,7 @@
         <p class="hint" data-image-webset>{{ 'app.imgWebsetHint' | t }}</p>
       }
 
-      <!-- The images: a size, a zone and, in an icon or a cursor, BMP or PNG (D3, D12) -->
+      <!-- The images: a size, a zone or a camera and, in an icon or a cursor, BMP or PNG (D3, D12, 3D views PRD D8) -->
       <h3 class="section">{{ (exp.format === 'webset' ? 'app.imgRowsWeb' : 'app.imgRows') | t }}</h3>
       @if (fittingPresets().length > 0) {
         <div class="inline-actions" data-image-presets>
@@ -85,20 +85,34 @@
       }
       <ul class="rows" data-image-rows>
         @for (row of exp.rows; track $index) {
-          @let missing = isMissing(row.zone);
-          <li class="row" [class.missing]="missing" [attr.data-image-row]="row.size">
-            <label class="cell size">
-              <span class="label">{{ 'app.imgRowSize' | t }}</span>
-              <input type="number" min="1" [max]="maxSize(exp.format)" step="1" inputmode="numeric" [value]="row.size" [disabled]="running" [attr.aria-label]="'app.imgRowSize' | t" (change)="onSize($index, $event)" data-image-row-size />
-            </label>
+          @let missing = isMissing(row);
+          <li class="row" [class.missing]="missing" [attr.data-image-row]="row.width === row.height ? row.width : row.width + 'x' + row.height">
+            @if (isSquare(exp.format)) {
+              <label class="cell size">
+                <span class="label">{{ 'app.imgRowSize' | t }}</span>
+                <input type="number" min="1" [max]="maxSize(exp.format)" step="1" inputmode="numeric" [value]="row.width" [disabled]="running" [attr.aria-label]="'app.imgRowSize' | t" (change)="onSize($index, row, 'both', $event)" data-image-row-size />
+              </label>
+            } @else {
+              <label class="cell size">
+                <span class="label">{{ 'app.imgRowWidth' | t }}</span>
+                <input type="number" min="1" [max]="maxSize(exp.format)" step="1" inputmode="numeric" [value]="row.width" [disabled]="running" [attr.aria-label]="'app.imgRowWidth' | t" (change)="onSize($index, row, 'width', $event)" data-image-row-width />
+              </label>
+              <label class="cell size">
+                <span class="label">{{ 'app.imgRowHeight' | t }}</span>
+                <input type="number" min="1" [max]="maxSize(exp.format)" step="1" inputmode="numeric" [value]="row.height" [disabled]="running" [attr.aria-label]="'app.imgRowHeight' | t" (change)="onSize($index, row, 'height', $event)" data-image-row-height />
+              </label>
+            }
             <div class="cell zone">
-              <span class="label">{{ 'app.imgRowZone' | t }}</span>
-              <bs-select [ngModel]="row.zone" (ngModelChange)="setRowZone($index, $event)" [disabled]="running" [attr.aria-label]="'app.imgRowZone' | t" data-image-row-zone>
+              <span class="label">{{ 'app.imgRowSource' | t }}</span>
+              <bs-select [ngModel]="valueOf(row.source)" (ngModelChange)="setRowSource($index, $event)" [disabled]="running" [attr.aria-label]="'app.imgRowSource' | t" data-image-row-source>
                 @if (missing) {
-                  <option [ngValue]="row.zone">{{ 'app.imgRowMissing' | t }}</option>
+                  <option [ngValue]="valueOf(row.source)">{{ (row.source.kind === 'camera' ? 'app.imgRowMissingCamera' : 'app.imgRowMissing') | t }}</option>
                 }
                 @for (z of c.zones(); track z.id) {
-                  <option [ngValue]="z.id">{{ z.name }}</option>
+                  <option [ngValue]="'zone/' + z.id">{{ z.name }}</option>
+                }
+                @for (camera of c.cameras(); track camera.id) {
+                  <option [ngValue]="'camera/' + camera.id">{{ camera.name }} ({{ 'app.imgCamera' | t }})</option>
                 }
               </bs-select>
             </div>
@@ -116,8 +130,8 @@
               <spark-icon name="trash" />
             </button>
             @if (missing) {
-              <small class="problem row-note" data-image-row-missing>{{ 'app.imgRowMissingNote' | t }}</small>
-            } @else if (isSized(exp.format) && row.imageFormat === 'bmp' && row.size >= 256) {
+              <small class="problem row-note" data-image-row-missing>{{ (row.source.kind === 'camera' ? 'app.imgRowMissingCameraNote' : 'app.imgRowMissingNote') | t }}</small>
+            } @else if (isSized(exp.format) && row.imageFormat === 'bmp' && row.width >= 256) {
               <small class="hint row-note">{{ 'app.imgRowBmp256' | t }}</small>
             }
           </li>
@@ -125,9 +139,17 @@
       </ul>
       @if (exp.format !== 'webset') {
         <div class="inline-actions">
-          <button type="button" [color]="colors.secondary" [disabled]="running || c.zones().length === 0" (click)="c.addRow()" data-image-row-add>
+          <button type="button" [color]="colors.secondary" [disabled]="running || c.firstSource(exp.format) === null" (click)="c.addRow()" data-image-row-add>
             <spark-icon name="plus-square" /> {{ 'app.imgRowAdd' | t }}
           </button>
+        </div>
+      }
+
+      <!-- A JPEG has no transparency (3D views PRD D8) -->
+      @if (exp.format === 'jpeg') {
+        <div class="inline-actions">
+          <label class="label" for="image-export-jpeg-matte">{{ 'app.imgMatte' | t }}</label>
+          <input id="image-export-jpeg-matte" class="no-form-control" type="color" [value]="exp.matte ?? '#ffffff'" [disabled]="running" [title]="'app.imgMatteJpegHint' | t" (change)="onMatte($event)" data-image-matte />
         </div>
       }
 
@@ -190,7 +212,7 @@
       @if (c.fileNames().length > 0) {
         <p class="hint" data-image-names>{{ c.fileNames().join(', ') }}</p>
       }
-    } @else if (c.zones().length > 0) {
+    } @else if (c.zones().length > 0 || c.cameras().length > 0) {
       <p class="hint" data-image-no-exports>{{ 'app.imgNoExports' | t }}</p>
     }
   </div>
@@ -207,11 +229,13 @@
           <div class="swatch" [class.dark]="theme === 'dark'" [attr.data-image-swatch]="theme">
             <span class="label">{{ ('app.imgPreview_' + theme) | t }}</span>
             <div class="pictures">
-              @for (row of preview.rows; track row.size + row.zone) {
+              @for (row of preview.rows; track $index) {
                 @if (frameUrl(row.urls); as url) {
+                  @let shown = previewSize(row);
+                  @let size = row.width === row.height ? '' + row.width : row.width + ' × ' + row.height;
                   <figure>
-                    <img [src]="url" [width]="row.size" [height]="row.size" [alt]="row.size + ' px'" [class.stale]="preview.state === 'busy'" />
-                    <figcaption>{{ row.size }}</figcaption>
+                    <img [src]="url" [width]="shown.width" [height]="shown.height" [alt]="size + ' px'" [class.stale]="preview.state === 'busy'" [class.large]="shown.width > 256" />
+                    <figcaption>{{ size }}</figcaption>
                   </figure>
                 }
               }

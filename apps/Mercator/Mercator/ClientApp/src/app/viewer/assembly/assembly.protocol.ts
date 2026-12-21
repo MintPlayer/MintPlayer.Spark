@@ -2,7 +2,7 @@ import type { CadRecords, CaseModel, EnclosureCase } from '@mintplayer/mercator-
 import type { Box2, CableEnd, CaseProblem, Opening } from '@mintplayer/mercator-enclosure';
 import type { Item3D } from '@mintplayer/mercator-pcb';
 import type { MeshData, Model3D } from '@mintplayer/mercator-view3d';
-import type { Board3DFacts } from '../annotate/annotation.protocol';
+import type { Board3DFacts, PcbMarker } from '../annotate/annotation.protocol';
 
 // What a page and the assembly worker say to each other (docs/mercator_multi_board_PRD.md §8.4): the drawings go in as they are stored or open, and
 // what stands in them in 3D comes out. Lengths are in mm, z is up.
@@ -30,6 +30,14 @@ export interface AssemblyAsk {
   readonly lit: Readonly<Record<string, readonly string[]>>;
   /** What the page has already of how boards look (`AssembledBoard.look`). */
   readonly have: readonly string[];
+  /** The designs, by key, whose boards are checked too (D50, §8.7): those that are not open in the page, which checks its own. */
+  readonly checks?: readonly string[];
+}
+
+/** What a design's checks found on each of its boards (D50); a sheet's findings belong to no board and stay in the design's Checks window. */
+export interface DesignChecks {
+  readonly design: string;
+  readonly boards: readonly { readonly board: number; readonly markers: readonly PcbMarker[] }[];
 }
 
 export type AssemblyRequest =
@@ -91,7 +99,6 @@ export interface AssembledCase {
     /** In cm³. */
     readonly plastic: { readonly case: number; readonly lid: number };
   } | null;
-  readonly problems: readonly CaseProblem[];
   /** Of a bought case: its file wasn't read yet, or can't be. */
   readonly model: { readonly state: 'wanted' | 'failed' | 'read'; readonly file: CaseModel; readonly bodies: readonly string[] } | null;
 }
@@ -104,11 +111,17 @@ export interface AssembledUnit {
   readonly box: Box2;
   readonly enclosure: AssembledCase | null;
   readonly boards: readonly AssembledBoard[];
+  /**
+   * What is wrong in 3D (D24, D50): what is in something else, and of an enclosure what is wrong with the case itself. Boards that are plugged together
+   * without an enclosure are checked too.
+   */
+  readonly problems: readonly CaseProblem[];
 }
 
 export interface AssembledCable {
   readonly name: string;
   readonly width: number;
+  readonly thickness: number;
   /** 0 is not known. */
   readonly length: number;
   /** One of its wires carries a net that is lit. */
@@ -122,6 +135,8 @@ export interface Assembly {
   readonly cables: readonly AssembledCable[];
   /** How the boards look that the page didn't have. */
   readonly looks: ReadonlyMap<string, Board3DFacts>;
+  /** What the checks of the designs that were asked for (`AssemblyAsk.checks`) found. */
+  readonly checks?: readonly DesignChecks[];
 }
 
 export type AssemblyResponse =

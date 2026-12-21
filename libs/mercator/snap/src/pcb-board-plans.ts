@@ -87,6 +87,10 @@ function removeBoard(document: CadDocument, design: PcbDesign, board: PcbBoard):
     implementation.boards = implementation.boards.filter((id) => id !== board.id);
     implementation.parts = implementation.parts.filter((choice) => choice.board !== board.id);
     implementation.sheets = implementation.sheets.filter((choice) => choice.board !== board.id);
+    const { panel } = implementation;
+    if (panel === null) continue;
+    panel.boards = panel.boards.filter((place) => place.board !== board.id);
+    if (panel.boards.length === 0) implementation.panel = null;
   }
 }
 

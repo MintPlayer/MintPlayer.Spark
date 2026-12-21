@@ -130,6 +130,51 @@ describe('DrawingEditSession', () => {
     expect(asked).toBe(0);
   });
 
+  // Found in an E2E run of #921: "saved" was still read between a command's end and the worker's word of its edit, so the page was left
+  // without the question, and the rectangle just drawn never reached the server.
+  it('reads unsaved from the moment a change goes to the worker, before the worker tells of it', async () => {
+    session.changing();
+    waiting++;
+    expect(session.save()).toBe('unsaved');
+    session.saveNow();
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    expect(session.save()).toBe('saving');
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    expect(session.save()).toBe('saved');
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read saved from a save asked before a change went: the change is still on its way', async () => {
+    session.saveNow();
+    await vi.waitFor(() => expect(asked).toBe(1));
+    session.changing();
+    // The worker answers the save it was asked first: nothing to save, for the change comes after it.
+    answer();
+    expect(session.save()).toBe('unsaved');
+    waiting++;
+    session.edited(true);
+    session.saveNow();
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    expect(session.save()).toBe('saved');
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads saved again at once when the worker refuses the change', async () => {
+    session.changing();
+    // Refused: the worker tells of the command with nothing to save, and is asked at once to be sure.
+    session.edited(false);
+    expect(session.save()).toBe('unsaved');
+    await vi.waitFor(() => expect(asked).toBe(1));
+    answer();
+    expect(session.save()).toBe('saved');
+    expect(patch).not.toHaveBeenCalled();
+  });
+
   it('says so at once when the save fails, and tries again when it is asked again', async () => {
     patch.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 429 })));
     edit();

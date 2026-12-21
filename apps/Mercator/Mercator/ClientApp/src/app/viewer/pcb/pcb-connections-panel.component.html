@@ -55,8 +55,9 @@
           <label>
             {{ 'app.pcbConnectionKind' | t }}
             <bs-select [title]="'app.pcbConnectionKind' | t" [ngModel]="form.kind" (ngModelChange)="adding.set({ from: form.from, to: form.to, kind: $event })" data-pcb-connection-new-kind>
-              <option [ngValue]="kinds.Stacked">{{ 'app.pcbConnectionStacked' | t }}</option>
-              <option [ngValue]="kinds.Ribbon">{{ 'app.pcbConnectionRibbon' | t }}</option>
+              @for (one of kinds; track one.kind) {
+                <option [ngValue]="one.kind">{{ one.text | t }}</option>
+              }
             </bs-select>
           </label>
           <span class="buttons">
@@ -80,15 +81,16 @@
           </label>
           <label>
             {{ 'app.pcbConnectionKind' | t }}
-            <bs-select [title]="'app.pcbConnectionKindTitle' | t" [ngModel]="connection.kind === 'ribbon' ? kinds.Ribbon : kinds.Stacked" (ngModelChange)="change({ do: 'kind', connection: connection.id, kind: $event })" data-pcb-connection-kind>
-              <option [ngValue]="kinds.Stacked">{{ 'app.pcbConnectionStacked' | t }}</option>
-              <option [ngValue]="kinds.Ribbon">{{ 'app.pcbConnectionRibbon' | t }}</option>
+            <bs-select [title]="'app.pcbConnectionKindTitle' | t" [ngModel]="kindOf(connection)" (ngModelChange)="change({ do: 'kind', connection: connection.id, kind: $event })" data-pcb-connection-kind>
+              @for (one of kinds; track one.kind) {
+                <option [ngValue]="one.kind">{{ one.text | t }}</option>
+              }
             </bs-select>
           </label>
           <label>
             {{ 'app.pcbConnectionConnector' | t }}
             <bs-select [title]="'app.pcbConnectionConnectorTitle' | t" [ngModel]="connectorOf(connection)" (ngModelChange)="change({ do: 'connector', connection: connection.id, family: $event.family, rows: $event.rows })" data-pcb-connection-connector>
-              @for (choice of connectors(); track choice) {
+              @for (choice of connectors(); track choice.family + '/' + choice.rows) {
                 <option [ngValue]="choice">{{ connectorText(choice) }}</option>
               }
             </bs-select>
@@ -103,11 +105,34 @@
           </label>
           <label>
             {{ 'app.pcbConnectionCurrent' | t }}
-            <input type="number" min="0" step="any" [title]="'app.pcbConnectionCurrentTitle' | t" [value]="connection.ownCurrent ? connection.current : ''" [placeholder]="connection.current" (change)="change({ do: 'current', connection: connection.id, current: ampereOf($event) })" data-pcb-connection-current />
+            <input type="number" min="0" step="any" [title]="'app.pcbConnectionCurrentTitle' | t" [value]="connection.ownCurrent ? connection.current : ''" [placeholder]="connection.current" (change)="change({ do: 'current', connection: connection.id, current: numberOf($event) })" data-pcb-connection-current />
           </label>
+          @if (connection.kind === 'flat') {
+            <label>
+              {{ 'app.pcbConnectionSides' | t }}
+              <bs-select [title]="'app.pcbConnectionSidesTitle' | t" [ngModel]="connection.oppositeSides" (ngModelChange)="change({ do: 'sides', connection: connection.id, opposite: $event })" data-pcb-connection-sides>
+                <option [ngValue]="false">{{ 'app.pcbConnectionSameSide' | t }}</option>
+                <option [ngValue]="true">{{ 'app.pcbConnectionOppositeSides' | t }}</option>
+              </bs-select>
+            </label>
+          }
+          @if (connection.kind !== 'stacked') {
+            <label>
+              {{ 'app.pcbConnectionLength' | t }}
+              <input type="number" min="0" step="any" [title]="'app.pcbConnectionLengthTitle' | t" [value]="connection.length > 0 ? connection.length : ''" (change)="change({ do: 'length', connection: connection.id, length: numberOf($event) })" data-pcb-connection-length />
+            </label>
+          }
         </div>
-        @if (connection.kind === 'ribbon') {
-          <p class="note" data-pcb-connection-unmeasured>{{ 'app.pcbConnectionRibbonNote' | t }}</p>
+        @if (noteOf(connection); as note) {
+          <p class="note" data-pcb-connection-note>{{ note | t }}</p>
+        }
+        @if (orderOf(connection); as order) {
+          <p class="note" data-pcb-connection-order>{{ order }}</p>
+        }
+        @if (connection.kind !== 'stacked') {
+          <span class="buttons">
+            <button type="button" [color]="colors.secondary" [title]="'app.pcbCableDrawingTitle' | t" (click)="draw.emit(connection)" data-pcb-connection-draw>{{ 'app.pcbCableDrawing' | t }}</button>
+          </span>
         }
 
         <ul class="plugs">
@@ -248,7 +273,7 @@
           @for (net of supplies(); track net.id) {
             <li [attr.data-pcb-supply]="net.name">
               <span class="what"><span>{{ net.name }}</span></span>
-              <input type="number" min="0" step="any" class="ampere" [title]="'app.pcbSupplyCurrentTitle' | t" [attr.aria-label]="filled('app.pcbSupplyCurrent', net.name)" [value]="net.current > 0 ? net.current : ''" (change)="boards().markNet(net.name, { current: ampereOf($event) })" data-pcb-supply-current />
+              <input type="number" min="0" step="any" class="ampere" [title]="'app.pcbSupplyCurrentTitle' | t" [attr.aria-label]="filled('app.pcbSupplyCurrent', net.name)" [value]="net.current > 0 ? net.current : ''" (change)="boards().markNet(net.name, { current: numberOf($event) })" data-pcb-supply-current />
               <span aria-hidden="true">A</span>
               @if (net.marked) {
                 <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbSupplyUnmark' | t" [attr.aria-label]="'app.pcbSupplyUnmark' | t" (click)="boards().markNet(net.name, { supply: false })" data-pcb-supply-unmark><spark-icon name="trash" /></button>

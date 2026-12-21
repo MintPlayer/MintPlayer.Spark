@@ -23,8 +23,10 @@ import {
   BOARD_GRID,
   boardSync,
   footprintOutline,
+  isCrystal,
   isPcbDesign,
   makerOf,
+  panelOf,
   PartBoards,
   partGoesBelow,
   planChanges,
@@ -88,14 +90,19 @@ export interface DesignSheets {
   readonly partSheets: ReadonlyMap<number, ReadonlySet<string>>;
 }
 
-/** The parts that stay together, and what joins them (multi-board PRD D44): the nets' marks are the design's. */
-export const circuitOf = ({ schematic, index }: Pick<DesignSheets, 'schematic' | 'index'>, nets: readonly PcbNet[]): Circuit =>
-  new Circuit({
+/** The parts that stay together, and what joins them (multi-board PRD D44): the nets' marks, the crystals and the pairs are the design's. */
+export function circuitOf({ schematic, index, parts }: Pick<DesignSheets, 'schematic' | 'index' | 'parts'>, { nets, components, diffPairs }: Pick<PcbDesign, 'nets' | 'components' | 'diffPairs'>): Circuit {
+  const component = new Map(components.map((each) => [each.id, each]));
+  const paired = new Set(diffPairs.flatMap(({ positive, negative }) => [positive, negative]));
+  return new Circuit({
     schematic,
     symbols: index.symbols,
     supplies: new Set(nets.filter(({ supply }) => supply).map(({ name }) => name)),
     kept: new Set(nets.filter(({ keep }) => keep).map(({ name }) => name)),
+    crystals: new Set([...parts.values()].filter((part) => isCrystal(part.designator, component.get(part.component))).map(({ id }) => id)),
+    pairs: new Set(nets.filter(({ id }) => paired.has(id)).map(({ name }) => name)),
   });
+}
 
 export async function designSchematic(host: StylesHost, document: CadDocument, overlay: Overlay = new Map()): Promise<DesignSheets> {
   const sheets = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
@@ -178,6 +185,7 @@ export interface DesignPlan {
   readonly implementations: readonly ImplementationPlan[];
   readonly parts: ReadonlyMap<number, PcbPart>;
   readonly anchors: DesignSheets['anchors'];
+  readonly partSheets: DesignSheets['partSheets'];
   readonly circuit: Circuit;
   readonly index: SheetIndex;
   readonly schematic: Schematic;
@@ -243,7 +251,7 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
   // Without the schematic this tab gives no net its id: the tab that holds it did.
   const planned = planNets(design, sides, await heldNets(host, document, design), !host.view.parts.holds(SCHEMATIC));
   const own = (handle: string): boolean => handle !== '';
-  const circuit = circuitOf(read, planned.nets);
+  const circuit = circuitOf(read, { nets: [...planned.nets], components: design.components, diffPairs: design.diffPairs });
   let { nextId } = design;
   const take = (): number => nextId++;
   const implementations = sides.map((side): ImplementationPlan => {
@@ -266,6 +274,7 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
     nextId,
     parts,
     anchors,
+    partSheets,
     circuit,
     index,
     schematic,
@@ -387,6 +396,7 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
         color: each.color,
         layers: boardCopperLayers(document, each).map(({ name }) => name),
         copperBottom: each.copperBottom,
+        count: each.count,
         maker: makerOf(each.rules),
         sizes: sizesOf(each.rules),
         frozen: each.frozen,
@@ -395,7 +405,13 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
         waiting: wants.get(each)?.waiting.filter(({ sent }) => sent).length ?? 0,
       };
     }),
-    implementations: design.implementations.map(({ id, name, boards, sheets }) => ({ id, name, boards: [...boards], sheets: sheets.map(({ sheet, board: of }) => ({ sheet, board: of })) })),
+    implementations: design.implementations.map((one) => ({
+      id: one.id,
+      name: one.name,
+      boards: [...one.boards],
+      sheets: one.sheets.map(({ sheet, board: of }) => ({ sheet, board: of })),
+      panel: panelOf(one),
+    })),
     frozen: board?.frozen ?? false,
     pending: board === null ? 0 : pendingOf(board),
     unplaced,

@@ -13,7 +13,7 @@ import type { AssembledBoard, AssembledUnit, Assembly, AssemblyRequest, Assembly
 
 const facts = (models: Board3DFacts['models'] = [], items: readonly object[] = []): Board3DFacts => ({ board: { items, min: [0, 0, 0], max: [1, 1, 1], thickness: 1.6 }, models, maskColor: '', silkColor: '' }) as unknown as Board3DFacts;
 const boardOf = (look: string): AssembledBoard => ({ look, designKey: look.split('/')[0], board: 1 }) as unknown as AssembledBoard;
-const unitOf = (looks: readonly string[], over: Partial<AssembledUnit> = {}): AssembledUnit => ({ key: 'u', name: 'U', box: [0, 0, 1, 1], enclosure: null, boards: looks.map(boardOf), ...over });
+const unitOf = (looks: readonly string[], over: Partial<AssembledUnit> = {}): AssembledUnit => ({ key: 'u', name: 'U', box: [0, 0, 1, 1], enclosure: null, boards: looks.map(boardOf), problems: [], ...over });
 const assemblyOf = (units: readonly AssembledUnit[], looks: readonly (readonly [string, Board3DFacts])[] = []): Assembly => ({ units, cables: [], looks: new Map(looks) });
 
 /** A worker that keeps what it was told, and answers when the spec says. */
@@ -194,6 +194,25 @@ describe('AssemblyModel', () => {
     expect(model.assembly()).toBeDefined();
     await vi.waitFor(() => expect(model.modelsRead()).toBe(1));
     expect(model.missing()).toEqual(['U2', 'U10']);
+  });
+
+  it('is whole once the parts are read too, for the last thing that was asked, and not when that failed', async () => {
+    const models = [{ key: 'amp/u1.glb', drawing: 'amp', file: 'u1.glb', format: 'glb' }] as unknown as Board3DFacts['models'];
+    void model.show(wish());
+    await settled();
+    // Asked again before the first answer came: that is waited for as well.
+    void model.show(wish({ implementations: { amp: 2 } }));
+    const whole = model.whole().then(() => model.modelsRead());
+    at.answer(assemblyOf([unitOf(['amp/1@1'])], [['amp/1@1', facts()]]));
+    await vi.waitFor(() => expect(at.asked()).toHaveLength(2));
+    at.answer(assemblyOf([unitOf(['amp/2@1'])], [['amp/2@1', facts(models)]]));
+    expect(await whole).toBe(1);
+
+    void model.show(wish({ implementations: { amp: 3 } }));
+    const refused = expect(model.whole()).rejects.toThrow('No board.');
+    await vi.waitFor(() => expect(at.asked()).toHaveLength(3));
+    at.refuse('No board.');
+    await refused;
   });
 
   it('asks nothing more once it is stopped', async () => {

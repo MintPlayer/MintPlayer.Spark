@@ -315,6 +315,8 @@ export interface KeptSketches {
   readonly root: DockLayoutNode;
   /** The active one's pane. */
   readonly active: string;
+  /** The board the page was about, by its id, also while a sheet was in view; absent for a design's first one (multi-board PRD D42). */
+  readonly board?: number;
 }
 
 interface KeptDrawing extends KeptSketches {
@@ -342,6 +344,7 @@ function isNode(value: unknown): value is DockLayoutNode {
 
 const isKeptDrawing = (value: unknown): value is KeptDrawing => {
   if (!isRecord(value) || typeof value['drawing'] !== 'string' || typeof value['active'] !== 'string' || !isNode(value['root'])) return false;
+  if (value['board'] !== undefined && typeof value['board'] !== 'number') return false;
   const panes = panesOf(value['root']);
   // The dock shows a pane once.
   return new Set(panes).size === panes.length;
@@ -363,8 +366,8 @@ export const openingPane = (sketches: readonly Sketch[], design: boolean): strin
   (design ? sketches.find(({ sheet }) => sheet)?.pane : undefined) ?? DRAWING_PANE;
 
 /** The store with a drawing's sketches as they are now; with the pane it opens on alone (`opening`), there is nothing to keep. */
-export function keepSketches(store: unknown, drawing: string, { root, active }: KeptSketches, opening: string = DRAWING_PANE): readonly KeptDrawing[] {
+export function keepSketches(store: unknown, drawing: string, { root, active, board }: KeptSketches, opening: string = DRAWING_PANE): readonly KeptDrawing[] {
   const others = keptDrawings(store).filter((kept) => kept.drawing !== drawing);
-  const asOpened = root.kind === 'stack' && root.panes.length === 1 && root.panes[0] === opening;
-  return asOpened ? others : [{ drawing, root, active }, ...others].slice(0, KEPT_DRAWINGS);
+  const asOpened = board === undefined && root.kind === 'stack' && root.panes.length === 1 && root.panes[0] === opening;
+  return asOpened ? others : [{ drawing, root, active, ...(board === undefined ? {} : { board }) }, ...others].slice(0, KEPT_DRAWINGS);
 }

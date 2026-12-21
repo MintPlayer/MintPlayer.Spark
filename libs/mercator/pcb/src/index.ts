@@ -24,6 +24,7 @@ export * from './fab';
 export { drawnPads, fabTurn, type DrawnPad } from './fab-turns';
 export { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
 export * from './board-document';
+export * from './cable-drawing';
 export * from './board-reference';
 // What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
 export { chipPreset, headerPreset, makeFootprint, sodPreset, WizardChipKind, WizardDensity, WizardFamily, WizardInput, wizardPreset } from './generated/wizard';
@@ -39,13 +40,20 @@ export * from './teardrops';
 export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 export * from './generated/autoroute';
+// Which board each part goes on (docs/mercator_multi_board_PRD.md D18, D19, S10).
+export { SplitBoard, SplitInput, SplitNet, SplitResult, SplitUnit, splitUnits } from './generated/split';
 export * from './autoroute-run';
 export * from './auto-place';
 // Several boards from one schematic (docs/mercator_multi_board_PRD.md D44): what stays together, and where a board connection symbol goes.
 export * from './board-blocks';
+export * from './board-split';
 export * from './board-cut';
 // The connectors between boards (D9, D12): what Mercator makes itself, and which pin meets which.
 export * from './connectors';
+// Several boards made as one (D34).
+export * from './panel-pack';
+export * from './panel';
+export * from './panel-fab';
 // The board in 3D (§5.10 T3): what the 3D view draws of a fab board.
 export * from './board-3d';
 // The KiCad 8 project export (#851 P8 I1): the plain model it takes, and its writer.
