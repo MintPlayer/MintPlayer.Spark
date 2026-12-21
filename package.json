@@ -42,6 +42,7 @@
     "libs/mercator/pcb",
     "libs/mercator/view3d",
     "libs/mercator/enclosure",
+    "libs/mercator/project3d",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

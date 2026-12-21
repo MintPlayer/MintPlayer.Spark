@@ -12,8 +12,8 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M0. S1, S2 and S10 passed on 2026-12-21, and their code is M1's renderer already. NEXT: S3 and S4 in a new `libs/mercator/project3d`, S6 on their output, then the rest of M1. The harness for the browser
-  is in the git-ignored `tmp/views-3d/harness/`. The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left
+- **NOW:** M0. S1, S2, S3 and S10 passed on 2026-12-21. The renderer of M1 is built with them, and `libs/mercator/project3d` gives the lines of a view. NEXT: S4 (circles) and S6 (dimensions) there, then the rest of
+  M1. The harnesses are in the git-ignored `tmp/views-3d/harness/` (`harness.ts` for the browser, `measure.ts` for lines). The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left
   every other choice to Claude: "You can do whatever you wish. No backward compat. If we first want to tackle the point-clouds feature, go for it."
 - **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
   profiles (M6) → more (M7).
@@ -347,6 +347,17 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
   - **Pass:** at most 2 s for the large one. In 5,000 samples per scene, at most 0.1 % differ from the ray cast, **and no line is missing**, checked the other way round: every edge that a ray finds visible is drawn.
     Six small scenes made by hand are exactly right.
   - **Fail on time:** the view shows a quick picture while the lines are calculated.
+  - **Passed (2026-12-21)** (`project3d/src/lines.ts`; the judge is `test-judge.ts`, which sends rays and knows nothing of edges). In Node on the owner's laptop, four measurements at the same time:
+
+    | Scene | Triangles | Time, first and again | Wrong pieces | Missing lines |
+    |---|---|---|---|---|
+    | Two real boards of 31 parts, from four sides | 131,860 | 0.6 to 1.9 s, 0.3 to 1.1 s | 0 of 20,000 | 0 of 20,000 |
+    | The same in their made case without its lid, two sides | 134,460 | 0.7 to 1.6 s, 0.7 to 1.2 s | 0 of 10,000 | 0 of 10,000 |
+    | Pads, boxes and rods through each other, 1,120 bodies, four sides | 202,160 | 0.6 to 1.5 s, 0.3 to 0.8 s | 2 of 20,000 | 0 of 20,000 |
+
+    The two aren't wrong: they lie 0.003 and 0.014 mm behind something, which is within the judge's own margin.
+  - **Found by the judge on the way:** a line that starts at a triangle's corner and leaves it was hidden for the first 0.00007 mm by nothing. Now only a line that runs along a side has that tolerance.
+  - **For M4:** a board gives 80,000 pieces of hidden line, most of them inside its own parts and layers. A view needs a choice of what is shown, and pieces that lie in line have to become one line.
 - **S4 — Circles** (D14). **Pass:** every hole, pad and round part that Mercator makes comes out as one circle, arc or ellipse, within 0.005 mm. Of the circles in a STEP model, at least 95 % do. A DXF of it opens in another
   program with circles.
   - **Fail for models:** their round edges stay short lines, and only our own bodies have circles.
@@ -427,7 +438,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 **M0**
 - [x] S10 first, on paper and in types: `SceneSource`, `Renderer3D`, `renderStill`, `Cut`. Then its made-up cloud (2026-12-21). `SceneRef` (D29) is a list of `{ kind, id, layers? }` and comes with the server in M1.
 - [x] S1 and S2 in `view3d` (2026-12-21). The software rendering of S1 is left to M1's E2E.
-- [ ] S3 and S4 in `libs/mercator/project3d`, with the probe's ray cast as the test's judge. S6 on its output.
+- [x] S3 in `libs/mercator/project3d`, with a ray cast as the test's judge (2026-12-21).
+- [ ] S4 there too. S6 on its output.
 - [ ] §4 revised, with the numbers in §6.
 
 **M1**
