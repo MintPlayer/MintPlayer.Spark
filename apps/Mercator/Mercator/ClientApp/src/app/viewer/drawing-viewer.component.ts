@@ -735,7 +735,7 @@ interface SketchFrame {
 const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
 
 /** The worker's requests that never leave an edit of this tab's to save: what the frames ask for, and the saves' own (D65). */
-const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
+const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'space', 'spaceEdits', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
 
 /** What is said of the parts of a drawing that another tab edits. */
 const PART_TEXTS = {

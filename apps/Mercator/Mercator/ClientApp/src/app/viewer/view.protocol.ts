@@ -1,5 +1,6 @@
 import type { SheetTemplate } from '@mintplayer/mercator-snap';
 import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, SkippedShapes } from '@mintplayer/mercator-cad';
+import type { SpaceContent } from '@mintplayer/mercator-drawing3d';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
   Grip,
@@ -142,6 +143,9 @@ export type ViewRequest =
   | { type: 'correctedCells'; correction: number; cells: number[] }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
   | { type: 'snaps'; cells: number[] }
+  /** 3D views PRD D24: cells in space, and what a layout's edit layer holds; the answer to both is `space`. */
+  | { type: 'space'; seq: number; cells: number[] }
+  | { type: 'spaceEdits'; seq: number; owner: string }
   /**
    * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
    * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
@@ -361,6 +365,8 @@ export type ViewResponse =
   | { type: 'correctedCells'; correction: number; cells: { cell: number; tiles: Tile[] }[] }
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
+  /** One for each cell, in the order asked; one for an edit layer. */
+  | { type: 'space'; seq: number; contents: readonly SpaceContent[]; error: string | null }
   /**
    * After a command, an undo or a redo (§5.33): the edit layer of each layout it changed (its tiles, drawn over the
    * layout's cells and rasters, and its snaps), the cells it changed drawn again without what the edit layer stands for

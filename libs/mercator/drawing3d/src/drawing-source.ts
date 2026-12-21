@@ -61,8 +61,8 @@ export class DrawingSource implements SceneSource {
   /** Content that is in no cell: what was edited since the drawing was opened. */
   private readonly extra = new Map<string, Loaded>();
   private readonly listeners = new Set<() => void>();
-  /** Cells whose content changed while they were being read. */
-  private readonly stale = new Set<number>();
+  /** Cells whose content changed since it was read. They are shown as they were until they are read again, so an edit doesn't flicker. */
+  private readonly outdated = new Set<number>();
   private corners = 0;
   private reading: Promise<void> | null = null;
   /** The heights that most of what was read has, in the drawing's unit; undefined when that has to be found again. */
@@ -87,11 +87,8 @@ export class DrawingSource implements SceneSource {
   }
 
   /** These cells changed: they are read again when they are wanted. */
-  forget(cells: Iterable<number>): void {
-    for (const id of cells) {
-      if (this.reading !== null) this.stale.add(id);
-      this.drop(id);
-    }
+  changed(cells: Iterable<number>): void {
+    for (const id of cells) this.outdated.add(id);
     this.tell();
   }
 
@@ -156,7 +153,7 @@ export class DrawingSource implements SceneSource {
 
   /** What is still to be read for a picture, the nearest first; what is in it goes before what isn't. */
   private wanted(ask: SceneAsk): { missing: SpaceCell[]; full: boolean } {
-    const missing = this.store.cells.filter((cell) => !this.loaded.has(cell.id));
+    const missing = this.store.cells.filter((cell) => !this.loaded.has(cell.id) || this.outdated.has(cell.id));
     if (missing.length === 0) return { missing, full: false };
     const heights = this.heights();
     const seen = this.seenIn(ask);
@@ -173,7 +170,7 @@ export class DrawingSource implements SceneSource {
     if (this.corners < this.kept) return { missing: near.map((n) => n.cell), full: false };
     // Full: only what is in the picture is worth the place of something that isn't.
     const outside = [...this.loaded.values()].some(({ content }) => content.bounds !== null && !seen(placed(content.bounds, this.place)));
-    return { missing: outside ? near.filter((n) => n.inside).map((n) => n.cell) : [], full: true };
+    return { missing: near.filter((n) => (outside && n.inside) || this.loaded.has(n.cell.id)).map((n) => n.cell), full: true };
   }
 
   private seenIn({ look, width, height, part, cut }: SceneAsk): (box: Bounds3) => boolean {
@@ -184,22 +181,32 @@ export class DrawingSource implements SceneSource {
 
   /** The next few cells. One batch at a time, whoever asks: the nearest ones of the last look go first. */
   private read(ask: SceneAsk): Promise<void> {
-    return (this.reading ??= this.readBatch(ask).finally(() => {
-      this.reading = null;
-      this.stale.clear();
-    }).then(() => this.tell())); // Not after a failure: whoever draws then would ask again at once, without an end.
+    return (this.reading ??= this.readBatch(ask)
+      .finally(() => (this.reading = null))
+      // Not after a failure: whoever draws then would ask again at once, without an end.
+      .then(() => this.tell()));
   }
 
   private async readBatch(ask: SceneAsk): Promise<void> {
-    const batch = this.wanted(ask).missing.slice(0, BATCH);
-    const contents = await this.store.read(batch.map((cell) => cell.id));
-    batch.forEach(({ id }, i) => {
-      if (this.stale.has(id)) return;
+    const batch = this.wanted(ask).missing.slice(0, BATCH).map((cell) => cell.id);
+    const again = batch.filter((id) => this.outdated.delete(id));
+    let contents: readonly SpaceContent[];
+    try {
+      contents = await this.store.read(batch);
+    } catch (error) {
+      this.changedAgain(again);
+      throw error;
+    }
+    batch.forEach((id, i) => {
       const loaded = loadedOf(contents[i]);
+      this.corners += loaded.corners - (this.loaded.get(id)?.corners ?? 0);
       this.loaded.set(id, loaded);
-      this.corners += loaded.corners;
     });
-    this.makeRoom(ask, new Set(batch.map((cell) => cell.id)));
+    this.makeRoom(ask, new Set(batch));
+  }
+
+  private changedAgain(cells: readonly number[]): void {
+    for (const id of cells) this.outdated.add(id);
   }
 
   private makeRoom(ask: SceneAsk, needed: ReadonlySet<number>): void {

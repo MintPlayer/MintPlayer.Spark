@@ -12,7 +12,7 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M2, ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`; its plan and what is done are in §8. M0 and M1 are one pull request, #925, which this branch builds on. S1, S2, S3, S4, S6 and S10 all
+- **NOW:** M2, ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`; its plan and what is done are in §8. M0 and M1 were merged on 2026-12-21 (#925). S1, S2, S3, S4, S6 and S10 all
   passed on 2026-12-21, without a fallback.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
@@ -541,9 +541,11 @@ The owner left room for these. "Out" means that Claude advises against it for no
 **M2** (worked out 2026-12-21, on branch `feat/911-mercator-drawings-3d`)
 - [x] S9's count, and the cost of the largest drawings in Node (2026-12-21).
 - [x] `libs/mercator/drawing3d`: a drawing's entities in space, with colours and layers (2026-12-21).
-- [ ] `view3d`: a colour at each corner of a line; faces in their own colour without light, behind the lines on them; colouring by height.
-- [ ] `drawing3d`: a source of cells, nearest first and within a budget, with layers that can be hidden, and a frame on the heights that most of it has, not on the strangest one.
-- [ ] The worker gives a drawing's cells in space, edits included; the page shows them in a 3D window with M1's stage, cameras and exports.
+- [x] `view3d`: a colour at each corner of a line; faces in their own colour without light, behind the lines on them; colouring by height (2026-12-21).
+- [x] `drawing3d`: a source of cells, nearest first and within a budget, with layers that can be hidden, and a frame on the heights that most of it has, not on the strangest one (2026-12-21). An edited cell is shown
+  as it was until it is read again, so an edit doesn't flicker.
+- [x] The worker gives a drawing's cells in space, and what was edited (`space`, `spaceEdits`; 2026-12-21). Both are in the page's `NEVER_EDITS`: without that, looking at a drawing in 3D would count as a possible edit.
+- [ ] The page shows them in a 3D window, with M1's stage, cameras and exports.
 - [ ] S9 in the browser with the largest drawings.
 - [ ] Heights shown larger (×2, ×5, ×10), colour by height with its scale.
 - [ ] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33), and a time for a case's settings (F28).

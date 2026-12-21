@@ -1,6 +1,7 @@
 import { type OrbitCamera, type ViewName, createCamera, fitCamera, viewCamera } from './camera';
 import { type ControlHost, Controls, type Held } from './controls';
 import type { CutPlane } from './cut';
+import type { HeightRange } from './height-colors';
 import { clipRange, lookOfOrbit, rayThrough, type Look } from './look';
 import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Scale, vec3Sub } from './math';
 import { Renderer3D } from './renderer';
@@ -41,6 +42,8 @@ export class Viewer3D {
   /** The size of a point in pixels, and the most points in a frame. */
   pointSize = 2;
   points = 2_000_000;
+  /** Shows the heights between these two in colour, of what has heights to show; `render` shows a change. */
+  heights: HeightRange | null = null;
 
   private readonly gl: WebGL2RenderingContext;
   private readonly background: Rgba;
@@ -243,6 +246,7 @@ export class Viewer3D {
         points: this.points,
         spacing: this.pointSize,
         pointSize: this.pointSize,
+        heights: this.heights,
         background: this.background,
         sources: [this.nodes, ...this.sources.keys()],
       },

@@ -79,6 +79,7 @@ import {
   type Operation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
+import { buffersOfSpace, drawPiece } from '@mintplayer/mercator-drawing3d';
 import {
   ByteCache,
   cacheFileName,
@@ -3411,6 +3412,26 @@ async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
   }
 }
 
+/** Cells, or a layout's edit layer, in space (3D views PRD D24). A print-size symbol is drawn as it is: only the plan has instances for it. */
+async function answerSpace(view: Opened, request: Extract<ViewRequest, { type: 'space' | 'spaceEdits' }>): Promise<void> {
+  const { seq } = request;
+  try {
+    let pieces: { document: CadDocument; entities: [string, Entity][][] };
+    if (request.type === 'spaceEdits') {
+      const { document, entities } = view.builder.editEntities(request.owner);
+      pieces = { document, entities: [entities] };
+    } else {
+      const names = request.cells.map((cell) => view.cells[cell].name);
+      pieces = view.builder.entities(await Promise.all(names.map(async (key) => ({ key, records: await editedCellOf(view, key) }))));
+    }
+    const context = new DrawContext(pieces.document, { text: view.fonts.engine });
+    const contents = pieces.entities.map((entities) => drawPiece(entities.map(([, entity]) => entity), context));
+    post({ type: 'space', seq, contents, error: null }, contents.flatMap(buffersOfSpace));
+  } catch (error) {
+    post({ type: 'space', seq, contents: [], error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 function buffersOfSnaps(snaps: PackedSnaps): ArrayBuffer[] {
   return [snaps.itemEntity, snaps.boxes, snaps.starts, snaps.data].map((array) => array.buffer as ArrayBuffer);
 }
@@ -3613,6 +3634,10 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       // The page asks again for what did not come.
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
     }
+    return;
+  }
+  if (data.type === 'space' || data.type === 'spaceEdits') {
+    if (current !== null) await answerSpace(current, data);
     return;
   }
   if (data.type === 'readPoints') {

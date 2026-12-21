@@ -118,10 +118,17 @@ describe('a drawing in a 3D scene', () => {
     const source = new DrawingSource(store);
     await source.load(ALL);
     store.asked.length = 0;
-    source.forget([3]);
-    expect(source.ask(ALL).complete).toBe(false);
+    store.content = (id) => cellContent(id, 60);
+    source.changed([3]);
+    // Until it is there, the cell is shown as it was.
+    const meanwhile = source.ask(ALL);
+    expect(meanwhile.complete).toBe(false);
+    expect(meanwhile.parts.length).toBe(10);
     await waiting();
     expect(store.asked).toEqual([[3]]);
+    const after = source.ask(ALL);
+    expect(after.complete).toBe(true);
+    expect(after.parts.map((p) => p.bounds.max[2]).sort((a, b) => a - b)).toEqual([40, 41, 42, 44, 45, 46, 47, 48, 49, 60]);
     source.putExtra('edits', contentOf([X + 5000, Y, 0], 77));
     expect(source.ask({ ...ALL, look: lookAt([X + 5000, Y - 300, 80], [X + 5000, Y, 77], [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }) }).parts.length).toBe(1);
     expect(source.bounds()!.max[0]).toBe(X + 5001);
@@ -129,11 +136,11 @@ describe('a drawing in a 3D scene', () => {
     expect(source.bounds()!.max[0]).toBe(X + 1000);
   });
 
-  it('does not keep what it was reading of a cell that changed meanwhile', async () => {
+  it('reads a cell again that changed while it was being read', async () => {
     const store = new Store();
     const source = new DrawingSource(store);
     source.ask(WEST);
-    source.forget([1]);
+    source.changed([1]);
     await waiting();
     await source.load(ALL);
     expect(store.asked.flat().filter((id) => id === 1).length).toBe(2);
@@ -150,6 +157,20 @@ describe('a drawing in a 3D scene', () => {
     const last = source.ask(east);
     expect(last.complete).toBe(true);
     expect(last.parts.some((p) => p.bounds.min[0] >= X + 900)).toBe(true);
+  });
+
+  it('reads an edited cell again when its memory is full, and after a failure too', async () => {
+    const store = new Store();
+    const source = new DrawingSource(store, 20);
+    await source.load(ALL);
+    store.asked.length = 0;
+    source.changed([5]);
+    store.fails = true;
+    await expect(source.load(ALL)).rejects.toThrow('no net');
+    store.fails = false;
+    await source.load(ALL);
+    expect(store.asked).toEqual([[5], [5]]);
+    expect(source.ask(ALL).parts.length).toBe(10);
   });
 
   it('leaves a gap when a cell cannot be read, tells who needs the whole picture, and does not ask again by itself', async () => {
