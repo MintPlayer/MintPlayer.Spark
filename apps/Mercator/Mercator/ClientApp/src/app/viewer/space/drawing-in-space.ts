@@ -1,21 +1,28 @@
 import { DrawingSource } from '@mintplayer/mercator-drawing3d';
 import type { LayerState } from '@mintplayer/mercator-render';
-import { mat4Scale } from '@mintplayer/mercator-view3d';
+import { mat4Scale, type HeightRange, type Mat4 } from '@mintplayer/mercator-view3d';
 import type { WorkerSpace } from './worker-space';
 
 /** How a window or a camera wants to see the drawing. */
 export interface DrawingLook {
-  /** Millimetres in one of the drawing's units: everything in 3D is in millimetres. */
-  readonly unit: number;
-  /** How many times larger its heights are shown than they are. */
-  readonly stretch: number;
+  /** From the drawing's units to where it stands, in millimetres, with its heights as much larger as they are shown. */
+  readonly place: Mat4;
   readonly layers: readonly LayerState[];
   /** The names of the layers that are left out. */
   readonly hidden: ReadonlySet<string>;
 }
 
+/** From a drawing's units, of so many millimetres, to millimetres: everything in 3D is in those. `stretch`: how many times larger its heights are shown than they are. */
+export const inMillimetres = (unit: number, stretch: number): Mat4 => mat4Scale(unit, unit, unit * stretch);
+
 /** The names of the layers that the plan hides. */
 export const hiddenInPlan = (layers: readonly LayerState[]): ReadonlySet<string> => new Set(layers.filter(({ mode }) => mode === 'hidden').map(({ name }) => name));
+
+/** The heights that most of these have together, in the scene; null when they are all flat. */
+export function heightsOf(sources: readonly DrawingSource[]): HeightRange | null {
+  const all = sources.flatMap((source) => source.heights3d() ?? []);
+  return all.length === 0 ? null : { low: Math.min(...all.map(({ low }) => low)), high: Math.max(...all.map(({ high }) => high)) };
+}
 
 /**
  * The open drawing in 3D (docs/mercator_3d_views_PRD.md D24), as it is now: it follows every edit, saved or not. A window has one, and so has
@@ -26,7 +33,7 @@ export class DrawingInSpace {
   private readonly unfollow: () => void;
   private edits: Promise<void>;
   private asked = 0;
-  private scale = [0, 0];
+  private place: Mat4 | null = null;
 
   constructor(private readonly space: WorkerSpace) {
     this.source = new DrawingSource(space);
@@ -38,12 +45,12 @@ export class DrawingInSpace {
     });
   }
 
-  look({ unit, stretch, layers, hidden }: DrawingLook): void {
+  look({ place, layers, hidden }: DrawingLook): void {
     const off = new Set(layers.flatMap(({ name }, i) => (hidden.has(name) ? [i] : [])));
     this.source.hides = (layer, top) => off.has(layer) || off.has(top);
-    if (this.scale[0] === unit && this.scale[1] === stretch) return this.source.changed([]);
-    this.scale = [unit, stretch];
-    this.source.put(mat4Scale(unit, unit, unit * stretch));
+    if (this.place?.every((value, i) => value === place[i])) return this.source.changed([]);
+    this.place = place;
+    this.source.put(place);
   }
 
   /** Everything is read, or as much as fits, with what was edited: for a picture, which can't wait for more. */

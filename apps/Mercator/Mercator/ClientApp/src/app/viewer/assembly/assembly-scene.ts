@@ -1,5 +1,5 @@
 import { cableBand, type Box2, type CaseProblem } from '@mintplayer/mercator-enclosure';
-import { box, mat4Invert, mat4Multiply, mat4Translate, SceneNode, type Model3D, type Rgba } from '@mintplayer/mercator-view3d';
+import { box, mat4Identity, mat4Invert, mat4Multiply, mat4Translate, SceneNode, transformDirection, transformPoint, type Mat4, type Model3D, type Rgba } from '@mintplayer/mercator-view3d';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import { boardScene } from '../pcb/board3d-scene';
 import type { AssembledBoard, AssembledCable, AssembledUnit, Assembly } from './assembly.protocol';
@@ -66,7 +66,7 @@ export class AssemblyScene {
   readonly marks = new SceneNode();
   private units: UnitNodes[] = [];
   private cables: { readonly cable: AssembledCable; readonly node: SceneNode }[] = [];
-  private places: ReadonlyMap<string, readonly [number, number]> = new Map();
+  private places: ReadonlyMap<string, Mat4> = new Map();
   private look: AssemblyLook = { case: 'clear', lid: true, hidden: new Set(), apart: 0 };
 
   /** Everything made again. `looks` gives how a board looks, `models` the parts' files that were read. */
@@ -128,7 +128,7 @@ export class AssemblyScene {
   }
 
   /** Where each unit stands; a unit that is not named stays where its drawing has it. The cables go along. */
-  place(places: ReadonlyMap<string, readonly [number, number]>): void {
+  place(places: ReadonlyMap<string, Mat4>): void {
     this.places = places;
     this.arrange();
   }
@@ -153,8 +153,7 @@ export class AssemblyScene {
 
   private arrange(): void {
     for (const { unit, node, marks, lid, boards } of this.units) {
-      const [x, y] = this.places.get(unit.key) ?? [0, 0];
-      node.matrix = mat4Translate(x, y, 0);
+      node.matrix = this.places.get(unit.key) ?? mat4Identity();
       marks.matrix = node.matrix;
       marks.visible = this.look.apart === 0;
       for (const { board, node: own } of boards) own.matrix = mat4Multiply(mat4Translate(0, 0, this.liftOf(board)), Float64Array.from(board.matrix));
@@ -162,9 +161,10 @@ export class AssemblyScene {
     }
     for (const { cable, node } of this.cables) {
       const ends = cable.ends.map((end) => {
-        const [x, y] = this.places.get(end.unit) ?? [0, 0];
+        const place = this.places.get(end.unit) ?? mat4Identity();
         const board = this.units.find(({ unit }) => unit.key === end.unit)?.boards.find((one) => `${one.board.design}/${one.board.board}` === end.board);
-        return { ...end, at: [end.at[0] + x, end.at[1] + y, end.at[2] + (board === undefined ? 0 : this.liftOf(board.board))] as [number, number, number] };
+        const [x, y, z] = end.at;
+        return { ...end, at: transformPoint(place, [x, y, z + (board === undefined ? 0 : this.liftOf(board.board))]), up: transformDirection(place, end.up), along: transformDirection(place, end.along) };
       });
       for (const old of [...node.children]) node.remove(old);
       for (let at = 1; at < ends.length; at++) node.add(Object.assign(new SceneNode(), { mesh: cableBand(ends[at - 1], ends[at], cable.width, cable.length, cable.thickness), color: node.color }));

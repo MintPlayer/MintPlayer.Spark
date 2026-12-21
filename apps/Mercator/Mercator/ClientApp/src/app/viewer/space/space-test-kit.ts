@@ -1,6 +1,7 @@
 import type { SpaceContent } from '@mintplayer/mercator-drawing3d';
 import type { LayerState } from '@mintplayer/mercator-render';
-import type { OpenedLayout, ViewRequest } from '../view.protocol';
+import type { OpenedLayout, ViewRequest, ViewResponse } from '../view.protocol';
+import type { DrawingStarter } from './stored-drawings';
 import { WorkerSpace } from './worker-space';
 
 // A drawing of three cells for the tests: a worker that answers at once, unless it is told to fail.
@@ -18,6 +19,46 @@ export const lineAt = (x: number, height: number | null): SpaceContent => ({
 });
 
 const NOTHING: SpaceContent = { origin: [0, 0, 0], bounds: null, layers: [], heights: new Float32Array(), solids: 0, trimmed: false };
+
+/** A stored drawing for the tests: three cells in a row, the middle one at `at`. */
+export interface FakeDrawing {
+  readonly crs?: string;
+  readonly at?: readonly [number, number];
+  /** 6: metres, 4: millimetres. */
+  readonly insUnits?: number;
+  readonly heights?: readonly (number | null)[];
+  readonly layers?: readonly LayerState[];
+  /** It can't be opened. */
+  readonly error?: string;
+}
+
+/** What stands in for the workers of stored drawings, which answer at once. */
+export class FakeDrawings {
+  readonly opened: string[] = [];
+  readonly stopped: string[] = [];
+  readonly drawings = new Map<string, FakeDrawing>();
+
+  readonly start: DrawingStarter = (heard) => {
+    let key = '';
+    const answer = (...messages: unknown[]): void => queueMicrotask(() => messages.forEach((message) => heard(message as ViewResponse)));
+    return {
+      post: (request) => {
+        if (request.type === 'open') {
+          key = request.key;
+          this.opened.push(key);
+          const { crs = 'EPSG:31370', at: [x, y] = [0, 0], insUnits = 6, layers = [layer('0')], error } = this.drawings.get(key) ?? {};
+          if (error !== undefined) return answer({ type: 'failed', message: error, fatal: true, throttled: false });
+          const cells = [-100, 0, 100].map((far) => ({ box: [x + far - 5, y - 5, x + far + 5, y + 5] }));
+          return answer({ type: 'opened', crs, layers, layouts: [{ owner: '1F', firstCell: 0, cells }] }, { type: 'drawingUnit', insUnits });
+        }
+        const { at = [0, 0], heights = [40, 41, 42] } = this.drawings.get(key) ?? {};
+        if (request.type === 'space') answer({ type: 'space', seq: request.seq, contents: request.cells.map((cell) => lineAt(at[0] + (cell - 1) * 100 - 5, heights[cell])), error: null });
+        if (request.type === 'spaceEdits') answer({ type: 'space', seq: request.seq, contents: [NOTHING], error: null });
+      },
+      stop: () => this.stopped.push(key),
+    };
+  };
+}
 
 export class FakeWorker {
   readonly asked: ViewRequest[] = [];

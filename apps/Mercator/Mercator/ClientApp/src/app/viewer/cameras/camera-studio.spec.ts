@@ -1,15 +1,16 @@
 import type { DrawingSource } from '@mintplayer/mercator-drawing3d';
-import { box, lookAt, mat4Identity, type PlacedCamera, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
+import { box, lookAt, mat4Identity, mat4Translate, type PlacedCamera, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it, vi } from 'vitest';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/assembly-model';
 import type { AssembledBoard, AssembledCase, Assembly } from '../assembly/assembly.protocol';
 import type { CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
+import { inMillimetres } from '../space/drawing-in-space';
 import { FakeWorker, layer } from '../space/space-test-kit';
 import { colorOf, type PictureContent, type PictureSize } from './camera-pictures';
 import { cameraMark } from './camera-marks';
-import { CameraStudio } from './camera-studio';
+import { CameraStudio, type StudioSource } from './camera-studio';
 import { placedOf } from './scene-cameras';
 
 // The pictures of cameras without a window (docs/mercator_3d_views_PRD.md D8). jsdom has no WebGL: what is looked at is which scene is drawn, by which camera.
@@ -63,7 +64,7 @@ function studio(key: string | null = 'amp', failed: string | null = null) {
   const drawn: { camera: PlacedCamera; background: string | null; seen: string[]; size: PictureSize; left: number }[] = [];
   const made = new CameraStudio(
     {} as AssemblyReader,
-    { wish: () => WISH, drawingKey: () => key, places: () => new Map([['box', [1000, 0]]]) },
+    { wish: () => WISH, drawingKey: () => key, places: () => new Map([['box', mat4Translate(1000, 0, 0)]]) },
     () => model,
     async (camera, background, { nodes }, size) => {
       drawn.push({ camera, background, seen: seen(nodes), size, left: nodes[0].worldBounds()!.min[0] });
@@ -123,10 +124,19 @@ describe('CameraStudio', () => {
 });
 
 describe('the pictures of a drawing\'s own cameras', () => {
-  const picturesOf = async (worker: FakeWorker | null, scene: Partial<CameraScene>): Promise<PictureContent> => {
+  const closed = vi.fn();
+  const picturesOf = async (worker: FakeWorker, scene: Partial<CameraScene>, key: string | null = 'k1'): Promise<PictureContent> => {
     const drawn: PictureContent[] = [];
-    const source = { wish: () => WISH, drawingKey: () => 'k1', drawing: () => (worker === null ? null : { space: worker.space, unit: 1000, layers: [layer('0'), layer('Trees')] }) };
-    const made = new CameraStudio({} as AssemblyReader, source, undefined, async (_camera, _background, content, { width, height }) => {
+    const source: StudioSource = {
+      wish: () => WISH,
+      drawingKey: () => key,
+      drawings: async ({ drawing, hidden }) => [
+        { space: worker.space, look: { place: inMillimetres(1000, drawing!.stretch), layers: [layer('0'), layer('Trees')], hidden: new Set(hidden.flatMap(({ layers = [] }) => layers)) } },
+      ],
+      closed,
+    };
+    const model = { show: async () => undefined, stop: () => undefined, whole: async () => undefined, assembly: () => ASSEMBLY, lookOf: () => FACTS, modelsOf: () => new Map() } as unknown as AssemblyModel;
+    const made = new CameraStudio({} as AssemblyReader, source, () => model, async (_camera, _background, content, { width, height }) => {
       drawn.push(content);
       return { width, height, data: new Uint8ClampedArray(width * height * 4), trimmed: false };
     });
@@ -146,11 +156,18 @@ describe('the pictures of a drawing\'s own cameras', () => {
     worker.asked.length = 0;
     worker.space.changed('all');
     expect(worker.asked).toEqual([]);
+    expect(closed).toHaveBeenCalled();
   });
 
-  it('shows heights in colour only when the camera did, and says so when there is no drawing', async () => {
+  it('shows heights in colour only when the camera did', async () => {
     expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } })).heights).toBeNull();
-    await expect(picturesOf(null, { drawing: { stretch: 1, byHeight: false } })).rejects.toThrow(/not open/);
+  });
+
+  it('has the boards and the drawings together in a project', async () => {
+    const { nodes, sources } = await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } }, null);
+    expect([seen(nodes).includes('box'), sources!.length]).toEqual([true, 1]);
+    // One from before drawings were shown there has none.
+    expect((await picturesOf(new FakeWorker(), {}, null)).sources).toBeUndefined();
   });
 });
 

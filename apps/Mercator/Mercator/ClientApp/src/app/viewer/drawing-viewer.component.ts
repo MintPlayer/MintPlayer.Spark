@@ -379,7 +379,9 @@ import { ToolFinderService } from './tool-finder.service';
 import { findTools, toolPlaces, toolSearch } from './tool-search';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import type { Drawing3DSource } from './space/drawing3d-panel.component';
+import { inMillimetres } from './space/drawing-in-space';
 import { WorkerSpace } from './space/worker-space';
+import { startViewWorker } from './view-worker';
 import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
@@ -981,9 +983,10 @@ export class DrawingViewerComponent implements PartsHost {
       const open = { key, edits: this.edits(), read: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records };
       return { ...(this.treeWish() ?? alone), open, lit: {} };
     },
-    drawing: () => {
+    drawings: async ({ drawing, hidden }) => {
       const space = this.space();
-      return space === null ? null : { space, unit: this.unitInMm(), layers: this.layers() };
+      if (space === null) throw new Error('The drawing that this camera shows is not open.');
+      return [{ space, look: { place: inMillimetres(this.unitInMm(), drawing?.stretch ?? 1), layers: this.layers(), hidden: new Set(hidden.flatMap(({ layers = [] }) => layers)) } }];
     },
   });
 
@@ -2524,7 +2527,7 @@ export class DrawingViewerComponent implements PartsHost {
     });
     afterNextRender(() => {
       this.started = performance.now();
-      const worker = new Worker(new URL('./view.worker', import.meta.url), { type: 'module' });
+      const worker = startViewWorker();
       this.worker = worker;
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
       // A worker that could not load, or threw where nothing caught it: the drawing fails to open, not waits for ever.

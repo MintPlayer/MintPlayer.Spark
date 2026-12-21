@@ -48,7 +48,7 @@ describe('ProjectPageComponent', () => {
   const readings = (): number => http.get.mock.calls.length;
 
   beforeEach(() => {
-    overview = { id: 'projects/p', key: 'p', name: 'Job', description: null, members: [member('amp', 'pcbDesign', { design: stated(2) }), member('plan', 'drawing')], links: [], places: [] };
+    overview = { id: 'projects/p', key: 'p', name: 'Job', description: null, members: [member('amp', 'pcbDesign', { design: stated(2) }), member('plan', 'drawing')], links: [], places: [], origin: null };
     http = {
       get: vi.fn(() => of(overview)),
       post: vi.fn((path: string) => of(path.endsWith('/members') ? { members: 3 } : { key: 'made', id: 'drawings/made' })),

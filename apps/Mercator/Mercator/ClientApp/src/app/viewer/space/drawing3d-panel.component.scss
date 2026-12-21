@@ -15,29 +15,3 @@
 :host {
   --stage3d-picture-height: 16rem;
 }
-
-.switches bs-select {
-  min-width: 5rem;
-}
-
-// What the colours of the heights mean.
-.scale {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.5rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.colors {
-  flex: 1 1 6rem;
-  max-width: 14rem;
-  height: 0.75rem;
-  border-radius: 0.25rem;
-}
-
-.outside {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 0.25rem;
-}

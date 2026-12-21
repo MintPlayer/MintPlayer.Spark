@@ -1,6 +1,6 @@
-<app-stage3d [scene]="scene.root" [beside]="scene.marks" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" [cameras]="cameras()" [view]="view" data-assembly3d>
-  @if (model().assembly() === undefined) {
-    <p stageNote class="note" data-assembly3d-reading>{{ (model().failed() === null ? 'app.case3dReading' : 'app.case3dFailed') | t }}</p>
+<app-stage3d [scene]="scene.root" [beside]="scene.marks" [sources]="drawings()?.sources() ?? []" [heights]="drawings()?.heights() ?? null" [keepsGlb]="built() || drawings() === null" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" [cameras]="cameras()" [view]="view" data-assembly3d>
+  @if (reading(); as text) {
+    <p stageNote class="note" data-assembly3d-reading>{{ text | t }}</p>
   } @else if (!ready()) {
     <p stageNote class="note" data-assembly3d-nothing>{{ nothing() | t }}</p>
   }
@@ -17,11 +17,11 @@
   @if (unedged().length > 0) {
     <p stageStatus class="status" data-assembly3d-unedged>{{ 'app.case3dUnedged' | t }} {{ unedged().join(', ') }}</p>
   }
-  @if (ready() && empty().length > 0) {
+  @if (built() && empty().length > 0) {
     <p stageStatus class="status" data-assembly3d-empty>{{ 'app.case3dEmpty' | t }} {{ empty().join(', ') }}</p>
   }
 
-  @if (ready()) {
+  @if (built()) {
     <bs-form class="tools">
       <div class="switches">
         @if (cases()) {

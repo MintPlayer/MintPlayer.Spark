@@ -1,15 +1,20 @@
-import type { LayerState } from '@mintplayer/mercator-render';
-import type { SceneNode } from '@mintplayer/mercator-view3d';
+import type { Mat4, SceneNode } from '@mintplayer/mercator-view3d';
 import { AssemblyModel, type AssemblyReader, type AssemblyWish } from '../assembly/assembly-model';
 import { AssemblyScene, caseRound } from '../assembly/assembly-scene';
 import type { Assembly } from '../assembly/assembly.protocol';
 import type { CameraPicture, CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
 import { boardScene } from '../pcb/board3d-scene';
-import { DrawingInSpace } from '../space/drawing-in-space';
+import { DrawingInSpace, heightsOf, type DrawingLook } from '../space/drawing-in-space';
 import type { WorkerSpace } from '../space/worker-space';
 import { pictureOf, type PictureContent } from './camera-pictures';
 import { placedOf } from './scene-cameras';
+
+/** A drawing in a camera's picture, and how the camera sees it. */
+export interface StudioDrawing {
+  readonly space: WorkerSpace;
+  readonly look: DrawingLook;
+}
 
 /** Whose cameras these are. */
 export interface StudioSource {
@@ -18,9 +23,11 @@ export interface StudioSource {
   /** The drawing whose boards a camera shows alone; null in a project. */
   drawingKey(): string | null;
   /** Where the units stand, in a project. */
-  places?(assembly: Assembly): ReadonlyMap<string, readonly [number, number]>;
-  /** The drawing itself, for the cameras of its own 3D window; none in a project. */
-  drawing?(): { readonly space: WorkerSpace; readonly unit: number; readonly layers: readonly LayerState[] } | null;
+  places?(assembly: Assembly, scene: CameraScene): ReadonlyMap<string, Mat4>;
+  /** The drawings that a camera sees: in a drawing's own 3D window the drawing alone, and in a project those that stand among the boards. */
+  drawings?(scene: CameraScene): Promise<readonly StudioDrawing[]>;
+  /** What `drawings` gave isn't needed any more. */
+  closed?(): void;
 }
 
 /**
@@ -29,7 +36,7 @@ export interface StudioSource {
  */
 export class CameraStudio {
   private model: AssemblyModel | null = null;
-  private drawing: { readonly space: WorkerSpace; readonly shown: DrawingInSpace } | null = null;
+  private readonly shown = new Map<WorkerSpace, DrawingInSpace>();
 
   constructor(
     private readonly reader: AssemblyReader,
@@ -56,23 +63,36 @@ export class CameraStudio {
   close(): void {
     this.model?.stop();
     this.model = null;
-    this.drawing?.shown.stop();
-    this.drawing = null;
+    this.keep([]);
+    this.source.closed?.();
   }
 
   private async contentFor(scene: CameraScene, signal: AbortSignal): Promise<PictureContent> {
-    if (scene.drawing == null) return { nodes: await this.nodesFor(scene, signal) };
-    const now = this.source.drawing?.() ?? null;
-    if (now === null) throw new Error('The drawing that this camera shows is not open.');
-    if (this.drawing?.space !== now.space) {
-      this.drawing?.shown.stop();
-      this.drawing = { space: now.space, shown: new DrawingInSpace(now.space) };
+    const { drawing = null } = scene;
+    // A drawing's own 3D window shows the drawing and nothing else.
+    const nodes = drawing !== null && this.source.drawingKey() !== null ? [] : await this.nodesFor(scene, signal);
+    if (drawing === null) return { nodes };
+    const drawings = (await this.source.drawings?.(scene)) ?? [];
+    signal.throwIfAborted();
+    this.keep(drawings.map(({ space }) => space));
+    const seen = drawings.map(({ space, look }) => {
+      const one = this.shown.get(space) ?? new DrawingInSpace(space);
+      this.shown.set(space, one);
+      one.look(look);
+      return one;
+    });
+    await Promise.all(seen.map((one) => one.whole(signal)));
+    const sources = seen.map(({ source }) => source);
+    return { nodes, sources, heights: drawing.byHeight ? heightsOf(sources) : null };
+  }
+
+  /** What was read of any other drawing is let go. */
+  private keep(spaces: readonly WorkerSpace[]): void {
+    for (const [space, one] of [...this.shown]) {
+      if (spaces.includes(space)) continue;
+      one.stop();
+      this.shown.delete(space);
     }
-    const { shown } = this.drawing;
-    const { stretch, byHeight } = scene.drawing;
-    shown.look({ unit: now.unit, layers: now.layers, stretch, hidden: new Set(scene.hidden.flatMap(({ layers = [] }) => layers)) });
-    await shown.whole(signal);
-    return { nodes: [], sources: [shown.source], heights: byHeight ? shown.source.heights3d() : null };
   }
 
   private async nodesFor(scene: CameraScene, signal: AbortSignal): Promise<SceneNode[]> {
@@ -86,14 +106,15 @@ export class CameraStudio {
     return scene.board === null ? [this.together(scene, model, assembly)] : this.alone(scene, scene.board, model, assembly);
   }
 
-  private together({ cases, lids, hidden, apart }: CameraScene, model: AssemblyModel, assembly: Assembly): SceneNode {
+  private together(camera: CameraScene, model: AssemblyModel, assembly: Assembly): SceneNode {
+    const { cases, lids, hidden, apart } = camera;
     const scene = new AssemblyScene();
     scene.build(
       assembly,
       (look) => model.lookOf(look),
       (facts) => model.modelsOf(facts),
     );
-    scene.place(this.source.places?.(assembly) ?? new Map());
+    scene.place(this.source.places?.(assembly, camera) ?? new Map());
     scene.show({ case: cases, lid: lids, hidden: new Set(hidden.map(({ id }) => id)), apart });
     return scene.root;
   }

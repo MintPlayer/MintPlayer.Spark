@@ -20730,6 +20730,21 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
+    "project3dDrawings": {
+      "en": "Drawings",
+      "fr": "Dessins",
+      "nl": "Tekeningen"
+    },
+    "project3dDrawingsFailed": {
+      "en": "Could not be opened:",
+      "fr": "N'ont pas pu être ouverts :",
+      "nl": "Kon niet geopend worden:"
+    },
+    "project3dElsewhere": {
+      "en": "{0} has its coordinates in {1}, and this project is shown in {2}, so it stands beside the rest. Open it and use “Convert coordinates”, or show the project in {1}.",
+      "fr": "{0} a ses coordonnées en {1}, et ce projet est montré en {2} : il se trouve donc à côté du reste. Ouvrez-le et utilisez « Convertir les coordonnées », ou montrez le projet en {1}.",
+      "nl": "{0} heeft zijn coördinaten in {1}, en dit project wordt getoond in {2}, dus het staat naast de rest. Open het en gebruik “Coördinaten omzetten”, of toon het project in {1}."
+    },
     "project3dEnclosuresTitle": {
       "en": "Show or hide the enclosures. The boards stay where they are.",
       "fr": "Montrer ou masquer les boîtiers. Les cartes restent où elles sont.",
@@ -20746,14 +20761,44 @@
       "nl": "Verplaatsen"
     },
     "project3dMoveTitle": {
-      "en": "Drag an enclosure to another place; the project remembers it",
-      "fr": "Glisser un boîtier à un autre endroit ; le projet s’en souvient",
-      "nl": "Sleep een behuizing naar een andere plaats; het project onthoudt het"
+      "en": "Move what has no coordinates: drag an enclosure, or type where something stands. The project remembers it.",
+      "fr": "Déplacer ce qui n'a pas de coordonnées : glissez un boîtier, ou tapez où quelque chose se trouve. Le projet s'en souvient.",
+      "nl": "Verplaats wat geen coördinaten heeft: sleep een behuizing, of typ waar iets staat. Het project onthoudt het."
     },
     "project3dNothing": {
-      "en": "No design of this project has a board with an outline or parts yet.",
-      "fr": "Aucun circuit de ce projet n’a encore de carte avec un contour ou des composants.",
-      "nl": "Geen ontwerp van dit project heeft al een printplaat met een omtrek of onderdelen."
+      "en": "Nothing to show yet: no design of this project has a board with an outline or parts, and no drawing is switched on.",
+      "fr": "Rien à montrer pour l'instant : aucun circuit de ce projet n'a de carte avec un contour ou des composants, et aucun dessin n'est affiché.",
+      "nl": "Nog niets te tonen: geen ontwerp van dit project heeft een printplaat met een omtrek of onderdelen, en er staat geen tekening aan."
+    },
+    "project3dPlaceTurn": {
+      "en": "Turn (°)",
+      "fr": "Rotation (°)",
+      "nl": "Draaiing (°)"
+    },
+    "project3dPlaceWhat": {
+      "en": "What",
+      "fr": "Quoi",
+      "nl": "Wat"
+    },
+    "project3dPlaceX": {
+      "en": "X (mm)",
+      "fr": "X (mm)",
+      "nl": "X (mm)"
+    },
+    "project3dPlaceY": {
+      "en": "Y (mm)",
+      "fr": "Y (mm)",
+      "nl": "Y (mm)"
+    },
+    "project3dPlaceZ": {
+      "en": "Height (mm)",
+      "fr": "Hauteur (mm)",
+      "nl": "Hoogte (mm)"
+    },
+    "project3dShowIn": {
+      "en": "Show the project in {0}",
+      "fr": "Montrer le projet en {0}",
+      "nl": "Toon het project in {0}"
     },
     "projectAdd": {
       "en": "Add…",
@@ -30930,11 +30975,23 @@
             "nl": "Naam"
           }
         },
+        "Origin": {
+          "description": {
+            "en": "The point of the ground that lies at 0 in the 3D view.",
+            "fr": "Le point du terrain qui se trouve à 0 dans la vue 3D.",
+            "nl": "Het punt van het terrein dat op 0 ligt in het 3D-beeld."
+          },
+          "label": {
+            "en": "Point at 0 in 3D",
+            "fr": "Point à 0 en 3D",
+            "nl": "Punt op 0 in 3D"
+          }
+        },
         "Places": {
           "description": {
-            "en": "Where its enclosures and loose boards stand in 3D.",
-            "fr": "Où se trouvent ses boîtiers et ses cartes libres en 3D.",
-            "nl": "Waar de behuizingen en losse printplaten in 3D staan."
+            "en": "Where its enclosures, loose boards and drawings without coordinates stand in 3D.",
+            "fr": "Où se trouvent ses boîtiers, ses cartes libres et ses dessins sans coordonnées en 3D.",
+            "nl": "Waar de behuizingen, losse printplaten en tekeningen zonder coördinaten in 3D staan."
           },
           "label": {
             "en": "Places in 3D",
@@ -30994,13 +31051,82 @@
         "nl": "Document"
       }
     },
+    "ProjectOrigin": {
+      "attributes": {
+        "Crs": {
+          "description": {
+            "en": "Its EPSG code.",
+            "fr": "Son code EPSG.",
+            "nl": "De EPSG-code ervan."
+          },
+          "label": {
+            "en": "Coordinate system",
+            "fr": "Système de coordonnées",
+            "nl": "Coördinatensysteem"
+          }
+        },
+        "X": {
+          "description": {
+            "en": "In that system, in metres.",
+            "fr": "Dans ce système, en mètres.",
+            "nl": "In dat systeem, in meter."
+          },
+          "label": {
+            "en": "X",
+            "fr": "X",
+            "nl": "X"
+          }
+        },
+        "Y": {
+          "description": {
+            "en": "In that system, in metres.",
+            "fr": "Dans ce système, en mètres.",
+            "nl": "In dat systeem, in meter."
+          },
+          "label": {
+            "en": "Y",
+            "fr": "Y",
+            "nl": "Y"
+          }
+        },
+        "Z": {
+          "description": {
+            "en": "The height that lies at 0, in metres.",
+            "fr": "La hauteur qui se trouve à 0, en mètres.",
+            "nl": "De hoogte die op 0 ligt, in meter."
+          },
+          "label": {
+            "en": "Height",
+            "fr": "Hauteur",
+            "nl": "Hoogte"
+          }
+        }
+      },
+      "label": {
+        "en": "Point at 0 in 3D",
+        "fr": "Point à 0 en 3D",
+        "nl": "Punt op 0 in 3D"
+      }
+    },
     "ProjectPlace": {
       "attributes": {
+        "Turn": {
+          "description": {
+            "en": "How far it is turned about its left front corner, in degrees.",
+            "fr": "De combien il est tourné autour de son coin avant gauche, en degrés.",
+            "nl": "Hoe ver het rond zijn hoek linksvoor gedraaid is, in graden."
+          },
+          "label": {
+            "en": "Turn",
+            "fr": "Rotation",
+            "nl": "Draaiing"
+          }
+        },
         "Unit": {
           "description": {
-            "en": "The enclosure’s drawing, or the design and the number of its board.",
-            "fr": "Le dessin du boîtier, ou le circuit et le numéro de sa carte.",
-            "nl": "De tekening van de behuizing, of het ontwerp en het nummer van de printplaat."
+            "en": "The drawing, or the design and the number of its board.",
+            "fr": "Le dessin, ou le circuit et le numéro de sa carte.",
+            "nl": "De tekening, of het ontwerp en het nummer van de printplaat."
           },
           "label": {
             "en": "What",
@@ -31030,6 +31156,18 @@
             "en": "Y",
             "fr": "Y",
             "nl": "Y"
+          }
+        },
+        "Z": {
+          "description": {
+            "en": "How high its own height 0 stands, in millimetres.",
+            "fr": "À quelle hauteur se trouve sa propre hauteur 0, en millimètres.",
+            "nl": "Hoe hoog zijn eigen hoogte 0 staat, in millimeter."
+          },
+          "label": {
+            "en": "Height",
+            "fr": "Hauteur",
+            "nl": "Hoogte"
           }
         }
       },

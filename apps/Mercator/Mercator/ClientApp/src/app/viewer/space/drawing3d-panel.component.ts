@@ -1,20 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, input, signal, untracked, viewChild } from '@angular/core';
 import type { LayerState } from '@mintplayer/mercator-render';
-import { HEIGHT_OUTSIDE, HEIGHT_STOPS, SceneNode } from '@mintplayer/mercator-view3d';
+import { SceneNode } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
-import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
-import { STRETCHES, type CameraScene } from '../images/image-setup';
+import type { CameraScene } from '../images/image-setup';
 import { linkIdOf } from '../links/document-links';
 import { drawingBaseName } from '../plot/plot-settings';
 import { Stage3dComponent } from '../stage3d/stage3d.component';
-import { DrawingInSpace, hiddenInPlan } from './drawing-in-space';
+import { DrawingInSpace, hiddenInPlan, inMillimetres } from './drawing-in-space';
+import { HeightToolsComponent } from './height-tools.component';
 import type { WorkerSpace } from './worker-space';
 
 /** What the 3D window asks of the drawing's viewer. */
@@ -31,7 +27,6 @@ export interface Drawing3DSource {
   layers(): readonly LayerState[];
 }
 
-const css = (color: readonly number[]): string => `rgb(${color.join(' ')})`;
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((name) => b.has(name));
 
 /**
@@ -40,20 +35,15 @@ const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size
  */
 @Component({
   selector: 'app-drawing3d-panel',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, Stage3dComponent, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, HeightToolsComponent, Stage3dComponent, TranslateKeyPipe],
   templateUrl: './drawing3d-panel.component.html',
   styleUrl: './drawing3d-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Drawing3dPanelComponent {
-  private readonly language = inject(SparkLanguageService);
-
   readonly viewer = input.required<Drawing3DSource>();
 
   protected readonly colors = Color;
-  protected readonly stretches = STRETCHES;
-  protected readonly gradient = `linear-gradient(to right, ${HEIGHT_STOPS.map(css).join(', ')})`;
-  protected readonly outside = css(HEIGHT_OUTSIDE);
   /** The stage's own scene stays empty: a drawing is not made of nodes. */
   protected readonly scene = new SceneNode();
   private readonly stage = viewChild.required(Stage3dComponent);
@@ -85,12 +75,10 @@ export class Drawing3dPanelComponent {
   protected readonly ready = computed(() => this.facts()?.some === true);
   protected readonly heights = computed(() => (this.byHeight() ? (this.facts()?.heights ?? null) : null));
   /** The ends of the scale of colours, in the drawing's unit. */
-  protected readonly scale = computed(() => {
+  protected readonly ends = computed(() => {
     const heights = this.heights();
-    if (heights === null) return null;
     const each = this.viewer().unit() * this.stretch();
-    const said = new Intl.NumberFormat(this.language.language(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return { low: said.format(heights.low / each), high: said.format(heights.high / each) };
+    return heights === null ? null : { low: heights.low / each, high: heights.high / each };
   });
   protected readonly fileName = computed(() => drawingBaseName(this.viewer().name()));
 
@@ -130,7 +118,7 @@ export class Drawing3dPanelComponent {
 
   private readonly look = effect(() => {
     const [shown, viewer] = [this.shown(), this.viewer()];
-    const look = { unit: viewer.unit(), layers: viewer.layers(), stretch: this.stretch(), hidden: this.hidden() };
+    const look = { place: inMillimetres(viewer.unit(), this.stretch()), layers: viewer.layers(), hidden: this.hidden() };
     untracked(() => shown?.look(look));
   });
 

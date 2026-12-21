@@ -31,7 +31,7 @@ const link = (holder: string, source: string, over: Partial<ProjectLink> = {}): 
   state: 'upToDate',
   ...over,
 });
-const project = (members: readonly ProjectMember[], links: readonly ProjectLink[] = []): ProjectOverview => ({ id: 'projects/p', key: 'p', name: 'Job', description: null, members, links, places: [] });
+const project = (members: readonly ProjectMember[], links: readonly ProjectLink[] = []): ProjectOverview => ({ id: 'projects/p', key: 'p', name: 'Job', description: null, members, links, places: [], origin: null });
 
 describe('projectMap', () => {
   const amplifier = design('amp', {

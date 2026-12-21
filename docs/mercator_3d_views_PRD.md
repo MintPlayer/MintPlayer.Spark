@@ -332,6 +332,24 @@ One scene, three ways out of it:
   - **What stays in Stage 6:** the terrain model itself, contours, volumes. It becomes one more source for the same profile. "A 3D view" and "profiles and cross sections" move from Stage 6 to here.
 - **D27 — Drawings together in a project's 3D.** Drawings with the same coordinate system stand at their own coordinates. One without a coordinate system gets a place, a height and a turn by hand, as an enclosure has
   now (`Project.Places`, MB D36). One with another system isn't moved silently: it says so, and offers what CONVERT does. A board in millimetres and a survey in metres each keep their unit.
+  - **As built (2026-12-21)** (`projects/project-drawings.ts`, `project-coordinates.ts`, `viewer/space/stored-drawings.ts`):
+    - **The project has a point that lies at 0,** `Project.Origin`: a coordinate system, and a place and a height in it, in metres. The first drawing with coordinates that is shown gives it: the middle of the drawing and
+      the height that most things have there, in whole metres. So an enclosure at 0 and a survey 230 km from where its coordinates start stand together, a camera keeps its place when drawings come and go, and a point cloud will use the same
+      point. The server keeps the first one it is given, so two tabs end up with the same.
+    - **Whether a drawing has coordinates is seen, not asked:** every new drawing says Lambert 72, also one of a case of 100 mm. Its coordinates count when its middle lies where that system is used (`areaOf`). The
+      middle is of most of its cells, because one stray at 0,0 pulls the middle of its box away.
+    - **Any other drawing stands beside the rest,** in a row that grows to the left, while the enclosures' row grows to the right: neither moves the other. The row begins to the left of the drawings that stand at their
+      coordinates (seen in the browser: a house plan stood in the middle of a survey). Where it stands is kept the first time, so it doesn't jump when another one is switched off.
+    - **Its own height 0 is at 0,** so a drawing without coordinates whose heights are above the sea hangs that much too high, until a height is typed. Guessing would sink a house plan of 2.70 m into the ground.
+      One that has coordinates in another system is put as high above the sea as the rest.
+    - **One in another system** stands there too, and the window says so. It names *Convert coordinates*, and has a button that shows the whole project in that drawing's system: the point at 0 is worked out in it, so the cameras
+      still see the same ground.
+    - **A place has a height and a turn too,** for a drawing, an enclosure and a loose board, typed in fields while *Move* is on. Dragging stays for enclosures and boards. When heights are shown larger, the height of a
+      place is too, so what was put on the ground stays on it; an enclosure itself keeps its shape.
+    - **Which are shown:** none at first beside boards and enclosures, and otherwise the first four. Each open drawing is a worker of its own, so a project of forty doesn't open forty. A camera names what it leaves out (D29).
+    - **It follows every save.** A drawing that was saved in another tab is read again, and what was read before stays in the picture until then.
+    - *Rejected:* places at Lambert coordinates (they would be 230 km off when no drawing is shown), and a scene for the drawings apart from the boards (then the project isn't in one picture).
+    - **A time for a case's settings (F28) moves to M4,** where the first view reads it. Nothing would use it now, and a field that may be missing needs no migration then.
 
 ### 4.6 Words, storage, files
 
@@ -566,7 +584,7 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] The page shows them in a 3D window, with M1's stage, cameras and exports (2026-12-21, D24 "As built").
 - [x] S9 in the browser, with made-up drawings as heavy as the largest (2026-12-21).
 - [x] Heights shown larger (×2, ×5, ×10), colour by height with its scale (2026-12-21).
-- [ ] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33), and a time for a case's settings (F28).
+- [ ] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33). A time for a case's settings (F28) moved to M4.
 - [ ] *Extrude* and *3D face* (D25).
 - [ ] Texts in three languages, commands, E2E, browser check.
 
@@ -593,6 +611,11 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, M2: the project's 3D shows its drawings.** D27 "As built". Looked at in the browser with an enclosure, a made-up survey, a house plan and a street in another system. That found what the specs couldn't:
+  - The house plan was put in the middle of the survey. The row of drawings without coordinates now begins beside those that have them.
+  - The street, in another system, hung 41 m in the air, because its heights are above the sea. It now stands as high above the sea as the rest.
+  - The height of the point at 0 came out as the lowest height near the middle, which one wrong point decides. It is now the middle one of those heights.
 
 - **2026-12-21, M2: the window for ordinary drawings.** D24 "As built", and S9 passed (§6). The hand check found two things: the shared buttons under every 3D picture spoke of "the board", and the picture was only a third of
   its window. Both are put right.
