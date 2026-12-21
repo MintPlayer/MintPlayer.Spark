@@ -1,3 +1,5 @@
+@use '../viewer/stage3d/stage3d-tools';
+
 // The project in 3D: as high as the window leaves, with its tools under the picture.
 :host {
   display: flex;
@@ -36,4 +38,40 @@ label {
   display: flex;
   align-items: center;
   gap: 0.375rem;
+}
+
+/* Where the thing that is being moved stands. */
+.place {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+
+  input {
+    width: 7rem;
+  }
+}
+
+.warn button {
+  margin-inline-start: 0.5rem;
+}
+
+/* A long list scrolls in itself: the picture stays in view. */
+.drawings {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  max-height: 8rem;
+  margin: 0;
+  overflow-y: auto;
+
+  legend {
+    float: none;
+    width: auto;
+    margin: 0;
+    font-size: inherit;
+  }
 }

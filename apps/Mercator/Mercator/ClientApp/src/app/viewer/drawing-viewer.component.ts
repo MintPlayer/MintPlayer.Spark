@@ -378,7 +378,11 @@ import { ToolSetService } from '../editor/tool-set.service';
 import { ToolFinderService } from './tool-finder.service';
 import { findTools, toolPlaces, toolSearch } from './tool-search';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
-import { AID_COMMANDS, CAMERA_HERE, CASE3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import type { Drawing3DSource } from './space/drawing3d-panel.component';
+import { inMillimetres } from './space/drawing-in-space';
+import { WorkerSpace } from './space/worker-space';
+import { startViewWorker } from './view-worker';
+import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
 import { AtlasMirror } from './fonts/atlas-pages';
@@ -735,7 +739,7 @@ interface SketchFrame {
 const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
 
 /** The worker's requests that never leave an edit of this tab's to save: what the frames ask for, and the saves' own (D65). */
-const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
+const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'space', 'spaceEdits', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
 
 /** What is said of the parts of a drawing that another tab edits. */
 const PART_TEXTS = {
@@ -979,6 +983,11 @@ export class DrawingViewerComponent implements PartsHost {
       const open = { key, edits: this.edits(), read: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records };
       return { ...(this.treeWish() ?? alone), open, lit: {} };
     },
+    drawings: async ({ drawing, hidden }) => {
+      const space = this.space();
+      if (space === null) throw new Error('The drawing that this camera shows is not open.');
+      return [{ space, look: { place: inMillimetres(this.unitInMm(), drawing?.stretch ?? 1), layers: this.layers(), hidden: new Set(hidden.flatMap(({ layers = [] }) => layers)) } }];
+    },
   });
 
   /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
@@ -1051,6 +1060,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly handOverText = computed(() => this.partText('handOverAsked', this.editSession.handOverAsked() ?? WHOLE));
   protected readonly board3dCommand = PCB_BOARD3D;
   protected readonly case3dCommand = CASE3D;
+  protected readonly drawing3dCommand = DRAWING3D;
   /** Model space's sketch, there before the drawing opens: its pane shows the drawing opening. */
   private readonly model = new SketchView('model', (sketch, elements) => this.paneShown(sketch, elements));
   /** The layouts as their panes show them (§5.56), in the order of `layouts`. */
@@ -1322,6 +1332,8 @@ export class DrawingViewerComponent implements PartsHost {
   readonly board3dRequested = output<void>();
   /** Multi-board PRD D20: the enclosure's own 3D window is asked for. */
   readonly case3dRequested = output<void>();
+  /** 3D views PRD D24: an ordinary drawing's own 3D window is asked for. */
+  readonly drawing3dRequested = output<void>();
   /** Multi-board PRD D17: CONNECTIONS ran; the page that docks the windows opens the Connections window. */
   readonly connectionsRequested = output<void>();
   /** §5.10 T7: counts a design's edits (and its opening), so the 3D window draws the board again after each. */
@@ -1897,6 +1909,18 @@ export class DrawingViewerComponent implements PartsHost {
     }
     return line.kind !== 'assembly';
   }
+
+  /** Model space in 3D (3D views PRD D24), from the worker that has the drawing open; null until it is. */
+  private readonly space = signal<WorkerSpace | null>(null);
+  private readonly unitInMm = computed(() => 1000 / unitsPerMetreOf(this.stylesPage.insUnits()));
+  readonly drawing3d: Drawing3DSource = {
+    cameras: this.cameras,
+    name: () => this.name(),
+    drawingKey: () => this.key(),
+    space: this.space,
+    unit: this.unitInMm,
+    layers: this.layers,
+  };
 
   /** What the enclosure's 3D window asks of this drawing (multi-board PRD §8.4). */
   readonly enclosure3d: EnclosureSource = {
@@ -2503,7 +2527,7 @@ export class DrawingViewerComponent implements PartsHost {
     });
     afterNextRender(() => {
       this.started = performance.now();
-      const worker = new Worker(new URL('./view.worker', import.meta.url), { type: 'module' });
+      const worker = startViewWorker();
       this.worker = worker;
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
       // A worker that could not load, or threw where nothing caught it: the drawing fails to open, not waits for ever.
@@ -2555,6 +2579,7 @@ export class DrawingViewerComponent implements PartsHost {
         cancelAnimationFrame(this.frameHandle);
         cancelAnimationFrame(this.coordinateHandle);
         worker.terminate();
+        this.space()?.close();
         this.renderer?.dispose();
         this.layer().nativeElement.remove();
       });
@@ -4678,11 +4703,14 @@ export class DrawingViewerComponent implements PartsHost {
         if (this.enclosures.designs().length > 0) this.case3dRequested.emit();
         else this.log(this.lang.t('app.case3dNoBoards'));
         return;
+      case DRAWING3D:
+        // 3D views PRD D24. A design's board has a 3D window of its own.
+        (this.pcbDesign ? this.board3dRequested : this.drawing3dRequested).emit();
+        return;
       case CAMERA_HERE:
         // 3D views PRD D7: from what the 3D window shows; without one it is opened, and the camera is placed once there is a picture.
         if (!this.cameras.editable()) this.log(this.elsewhereText());
-        else if (!this.pcbDesign && this.enclosures.designs().length === 0) this.log(this.lang.t('app.camNo3d'));
-        else if (!this.cameras.placeHere()) (this.pcbDesign ? this.board3dRequested : this.case3dRequested).emit();
+        else if (!this.cameras.placeHere()) (this.pcbDesign ? this.board3dRequested : this.enclosures.designs().length > 0 ? this.case3dRequested : this.drawing3dRequested).emit();
         return;
       case PCB_BELOW:
         this.turnBoard(!this.boardBelow());
@@ -7372,6 +7400,8 @@ export class DrawingViewerComponent implements PartsHost {
         void this.loadLinkedByDefault();
         this.renderer = renderer;
         this.layouts.set(message.layouts);
+        this.space()?.close();
+        this.space.set(message.layouts.length === 0 ? null : new WorkerSpace(message.layouts[0], (request) => this.send(request)));
         this.sketches.set(
           message.layouts.map((layout) => {
             // The worker always gives model space's layout, first.
@@ -7448,7 +7478,11 @@ export class DrawingViewerComponent implements PartsHost {
           this.queuedCells.add(cell);
           this.snaps.add(cell, snaps);
         }
+        this.space()?.changed('letters');
         this.schedule();
+        return;
+      case 'space':
+        this.space()?.answered(message);
         return;
       case 'cells': {
         this.failuresInARow = 0;
@@ -7545,6 +7579,7 @@ export class DrawingViewerComponent implements PartsHost {
           this.queuedCells.add(cell);
           this.snaps.add(cell, snaps);
         }
+        this.space()?.changed(message.touched ?? 'all');
         // A transform leaves the types it has no rules for as they were (M5b): the line names them.
         if (message.refused.length > 0) this.log(`${this.lang.t(keyOf('message', 'refused'))} ${[...new Set(message.refused)].join(', ')}`);
         // What a kernel tool could not do (M5c): trim found nothing to cut, a fillet's radius is too large.

@@ -1,6 +1,6 @@
 import { CaseBoard, CaseModel, CaseOutline, CaseSide, Circle, EnclosureCase, PcbConnectionKind, toRecords, XYZ } from '@mintplayer/mercator-cad';
 import { BOARD_PRESET } from '@mintplayer/mercator-pcb';
-import { box, SceneNode, type Model3D } from '@mintplayer/mercator-view3d';
+import { box, mat4Translate, SceneNode, type Model3D } from '@mintplayer/mercator-view3d';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { caseModify } from '../worker/case-modify';
 import { BOX, DESIGN, design, documentOf, enclosure, recordsOf, rounded } from '../worker/enclosure-test-kit';
@@ -216,8 +216,8 @@ describe('two boards of a design', () => {
 
     const before = boardNode.matrix[14];
     const band = cable.children[0];
-    scene.place(new Map([[two.key, [100, 5]]]));
-    expect([...nodes[1].matrix].slice(12, 14)).toEqual([100, 5]);
+    scene.place(new Map([[two.key, mat4Translate(100, 5, 7)]]));
+    expect([...nodes[1].matrix].slice(12, 15)).toEqual([100, 5, 7]);
     // The cable went along: its band is another one, on the same node.
     expect(cable.children[0]).not.toBe(band);
     scene.show({ case: 'clear', lid: true, hidden: new Set(), apart: 1 });

@@ -79,6 +79,7 @@ import {
   type Operation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
+import { buffersOfSpace, drawPiece } from '@mintplayer/mercator-drawing3d';
 import {
   ByteCache,
   cacheFileName,
@@ -2909,12 +2910,15 @@ async function applyEdit(
   }
   view.saves.note(operations, view.seed.value);
   const cells = new Set<number>();
+  const touched = new Set<number>();
   for (const operation of recordOps) {
     const cell = view.changedCells.get(operation.handle);
-    if (cell !== undefined && view.drawnCells.has(cell)) cells.add(cell);
+    if (cell === undefined) continue;
+    touched.add(cell);
+    if (view.drawnCells.has(cell)) cells.add(cell);
   }
   const users = replaced === null || held === null ? null : await redefined(view, replaced, held, null, (name) => cellTextOf(view, name), FETCHES_AT_ONCE);
-  await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null);
+  await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null, users === null ? [...touched] : null);
   // S9: an open clip's frame follows the edit (its shapes, its rest poses left out, its rows).
   await refreshAnimation(animationHost(view));
   // After `edited`, which tells the page that edits wait: the list sent before it showed "Checked" done while the page still
@@ -2935,6 +2939,7 @@ async function postEdited(
   refused: readonly string[] = [],
   said: readonly string[] = [],
   instances = false,
+  touched: number[] | null = [...cells],
 ): Promise<void> {
   const redrawn = await redrawCells(view, cells, instances);
   const layers = owners.map((owner) => {
@@ -2954,7 +2959,7 @@ async function postEdited(
     for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
   }
   post(
-    { type: 'edited', layers, cells: redrawn, refused: [...refused], said: [...said], history: view.history.names, depth: view.history.depth, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    { type: 'edited', layers, cells: redrawn, touched, refused: [...refused], said: [...said], history: view.history.names, depth: view.history.depth, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
     [...transfer],
   );
 }
@@ -3411,6 +3416,26 @@ async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
   }
 }
 
+/** Cells, or a layout's edit layer, in space (3D views PRD D24). A print-size symbol is drawn as it is: only the plan has instances for it. */
+async function answerSpace(view: Opened, request: Extract<ViewRequest, { type: 'space' | 'spaceEdits' }>): Promise<void> {
+  const { seq } = request;
+  try {
+    let pieces: { document: CadDocument; entities: [string, Entity][][] };
+    if (request.type === 'spaceEdits') {
+      const { document, entities } = view.builder.editEntities(request.owner);
+      pieces = { document, entities: [entities] };
+    } else {
+      const names = request.cells.map((cell) => view.cells[cell].name);
+      pieces = view.builder.entities(await Promise.all(names.map(async (key) => ({ key, records: await editedCellOf(view, key) }))));
+    }
+    const context = new DrawContext(pieces.document, { text: view.fonts.engine });
+    const contents = pieces.entities.map((entities) => drawPiece(entities.map(([, entity]) => entity), context));
+    post({ type: 'space', seq, contents, error: null }, contents.flatMap(buffersOfSpace));
+  } catch (error) {
+    post({ type: 'space', seq, contents: [], error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 function buffersOfSnaps(snaps: PackedSnaps): ArrayBuffer[] {
   return [snaps.itemEntity, snaps.boxes, snaps.starts, snaps.data].map((array) => array.buffer as ArrayBuffer);
 }
@@ -3613,6 +3638,10 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       // The page asks again for what did not come.
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
     }
+    return;
+  }
+  if (data.type === 'space' || data.type === 'spaceEdits') {
+    if (current !== null) await answerSpace(current, data);
     return;
   }
   if (data.type === 'readPoints') {

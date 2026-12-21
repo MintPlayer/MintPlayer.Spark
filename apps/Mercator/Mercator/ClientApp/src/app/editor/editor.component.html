@@ -20,6 +20,7 @@
     (partsRequested)="showWindow(partsPane)"
     (board3dRequested)="showWindow(board3dPane)"
     (case3dRequested)="showWindow(case3dPane)"
+    (drawing3dRequested)="showWindow(drawing3dPane)"
     (connectionsRequested)="showWindow(connectionsPane)"
     (linksRequested)="showWindow(linksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
@@ -182,6 +183,11 @@
       <!-- Multi-board PRD D20-D25: the enclosure in 3D with its boards, and what its case is made from. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-enclosure3d-panel [viewer]="v.enclosure3d" [edits]="v.edits()" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === drawing3dPane) {
+      <!-- 3D views PRD D24: an ordinary drawing in 3D; it follows each edit by itself. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-drawing3d-panel [viewer]="v.drawing3d" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === assemblyPane) {
       <!-- Multi-board PRD D50: the assembly's tree, each board with what its checks found, and the physical conflicts; it follows every change. -->

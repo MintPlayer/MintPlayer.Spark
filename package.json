@@ -43,6 +43,7 @@
     "libs/mercator/view3d",
     "libs/mercator/enclosure",
     "libs/mercator/project3d",
+    "libs/mercator/drawing3d",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

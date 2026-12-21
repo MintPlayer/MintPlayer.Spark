@@ -1,6 +1,6 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) is built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
+**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) and M2 (ordinary drawings and the whole project in 3D) are built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
 open to override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,12 +12,16 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M0 and M1 are built, and go in as one pull request. S1, S2, S3, S4, S6 and S10 all passed on 2026-12-21, without a fallback. NEXT: M2, ordinary drawings and the whole project in 3D. Work out its plan in §8
-  first, after reading the code it starts from (§7), and on a branch of its own.
+- **M2 is built (2026-12-21),** ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`: D24, D25 and D27, "As built". M0 and M1 were merged on 2026-12-21 (#925). S1, S2, S3, S4, S6, S9 and
+  S10 all passed on 2026-12-21, without a fallback.
+- **NEXT:** M3, cutting in 3D (D19–D21). It starts with S7 (dragging a cut) and with working out its steps in §8. `view3d/src/cut.ts` has the renderer's cuts already; the filled faces are what is missing. After it come the
+  point clouds, with a PRD of their own.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
+  - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
+    height tools, the worker's cells (`WorkerSpace`) and the drawings of a project (`stored-drawings.ts`). Where they stand in a project is in `projects/project-drawings.ts` and `project-coordinates.ts`.
   - **Cameras** are in `ClientApp/src/app/viewer/cameras/`: `SceneCameras` holds which one is looked through and what the hand changed, and every 3D window gives the shared stage a `SceneView` to read and show what is in the
-    picture. A new kind of 3D window (M2) needs only that. `CameraStudio` makes the pictures for the exports without a window. How it behaves is in D7, D8 and D9, "As built".
+    picture. A new kind of 3D window needs only that, and M2's did. `CameraStudio` makes the pictures for the exports without a window. How it behaves is in D7, D8 and D9, "As built".
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
@@ -185,8 +189,10 @@ One scene, three ways out of it:
     project: when it is deleted, the others lose their place.
   - **Accepted with it:** two drawings that hold the same line can disagree, and 3D shows both.
 - **D33 — What is stored changes now, and in one go.** The owner (2026-12-21): "for today no backward compat is required yet. But it may be required before we deal with point clouds or meshes (although I think that's the
-  next phase I want to tackle)". So the changes that clouds and meshes will need are made in this work, before the first of them: heights in a drawing's cells (F17), an origin and unit for everything in a scene (D4), the
-  project's coordinate system and places with a height and a turn (D27), one way to say what is shown (D29), and a time for a case's settings (F28).
+  next phase I want to tackle)". So the changes that clouds and meshes will need are made in this work, before the first of them: an origin and unit for everything in a scene (D4), the project's coordinate system and
+  places with a height and a turn (D27), one way to say what is shown (D29), and a time for a case's settings (F28).
+  - Heights in a drawing's cells (F17) were on this list. S9 showed that they aren't needed: a whole drawing in space is 7 to 70 MB, and a cell tells its heights once it is read. *Rejected:* storing them anyway. Every
+    drawing would need a new import, for a number that nothing asks.
   - Drawings that are stored today may need a new import. That is in line with 2026-12-12 ("The data in the database isn't important") and MB D39. Nothing is deleted without asking.
 
 - **D1 (owner, 2026-12-21) — One 3D renderer for the entire project.** Drawings, boards, enclosures, terrain and later point clouds stand in one scene. Point clouds themselves stay in Stage 7. What must not
@@ -310,16 +316,52 @@ One scene, three ways out of it:
 
 - **D24 — A 3D window for every drawing,** offered when there is something to see in it. Lines, 3D polylines, 3D faces and meshes, points, shapes at their elevation and with their thickness, hatches, blocks turned in
   space, texts lying flat. Layers show and hide as in the plan. An AutoCAD solid shows its wireframe if the file has one, and otherwise its place, with a note (F16).
-  - The data comes from the cells, by place and budget (F17), never from the whole drawing at once.
+  - The data comes from the cells, nearest first and within a budget (F17). A cell's heights are known once it is read (S9).
+  - **One drawing code for the plan and for space (2026-12-21).** What lies in a plane is drawn by the plan's own code in that plane and lifted from there: a circle, a text, a hatch, a dimension, a block. Only what has a height at
+    each corner has code of its own. So a style, a layer or a font can't look different in the two, and seen from above the drawing in space is the plan, which is a test. It is in `libs/mercator/drawing3d`; the plan's
+    `draw.ts` has one hook for it (`Space`). *Rejected:* a second drawing code beside the plan's 1,700 lines, and projecting everything with a 3D matrix, which can't draw an upright plane as the plan's code sees it.
+  - **Not as in the plan, on purpose:** a dashed line is drawn whole, a line has no width, and construction lines without an end are left out.
+  - **As built (2026-12-21):** `VIEW3D`, a button beside the layouts and the Windows menu open it, for every drawing that is no design. It is always offered: whether a drawing has heights is only known once it is read, and
+    then the window says so ("everything lies flat").
+    - It follows every edit, saved or not, also where the plan shows a raster (`touched` in the worker's `edited`).
+    - Its layers are the plan's. A camera keeps its own hidden layers, how large the heights are and whether they are in colour (`CameraScene.drawing`). While one is looked through, a switch in the plan still counts.
+    - The colours run from the 2nd to the 98th hundredth of the heights, and what lies outside has a colour of its own. So one point that was left at 0 stands out and doesn't spoil the scale.
+    - No `.glb`: that file is made of a model's parts, and a drawing has none.
   - Heights can be shown larger than they are (×2, ×5, ×10), and points and lines coloured by height. A point with height 0 among others then stands out, which is a common mistake.
 - **D25 — Making something in 3D:** *Extrude* gives a closed shape a thickness, a field that exists and can be typed today but shows nowhere (F14). *3D face* makes a surface of three or four corners. No more
   solid modelling than that: the Mercator PRD keeps it out of scope.
+  - **As built (2026-12-21):** one flyout, "extrude" and "3D face", behind *Plane*. Both are off in a PCB design, where a height means nothing.
+    - *Extrude* asks a height, or two points whose distance it is. Below 0 the shape goes down, and 0 makes it flat again. It takes what has a thickness: lines, circles, arcs, flat polylines and solids. An open shape
+      becomes a wall. What can't have one (a text, a 3D polyline) is named. A shape that is turned upside down gets a negative thickness, because a thickness runs along the shape's own normal.
+    - *3D face* asks four corners, and Enter after the third leaves it at three. Every corner takes the height of what it is put on, or a typed one, as a line's does. A corner may be right above another one, so a wall
+      can be drawn too. Only the same place at the same height is asked for again.
+    - A face now has what a 3D polyline has: a grip and a height at each corner, corners that can be linked to survey points, and heights to snap to along its edges. A face of three corners has its last one twice
+      in the file, and stays a triangle when that corner is moved.
+    - `EXT` and `EXTRUDE` are typed as in AutoCAD. Its `3F` can't be: an alias starts with a letter, so that it isn't taken for a coordinate (shortcuts PRD). The command is `FACE3D`, and the tool search finds it by "3DFACE".
 - **D26 — Profiles without a terrain model.** A line over the drawing gives a long profile, and a distance ("every 20 m", so far left and right) gives cross profiles along it. The heights come from the lines and
   faces that the line crosses, and from points within a chosen distance, marked as projected. The drawing gets the ground line, a reference height, rows with distances and heights, and its own scale for heights.
   - It is a section view (D22) with another way of drawing, so it follows its source and is placed on a sheet like one.
   - **What stays in Stage 6:** the terrain model itself, contours, volumes. It becomes one more source for the same profile. "A 3D view" and "profiles and cross sections" move from Stage 6 to here.
 - **D27 — Drawings together in a project's 3D.** Drawings with the same coordinate system stand at their own coordinates. One without a coordinate system gets a place, a height and a turn by hand, as an enclosure has
   now (`Project.Places`, MB D36). One with another system isn't moved silently: it says so, and offers what CONVERT does. A board in millimetres and a survey in metres each keep their unit.
+  - **As built (2026-12-21)** (`projects/project-drawings.ts`, `project-coordinates.ts`, `viewer/space/stored-drawings.ts`):
+    - **The project has a point that lies at 0,** `Project.Origin`: a coordinate system, and a place and a height in it, in metres. The first drawing with coordinates that is shown gives it: the middle of the drawing and
+      the height that most things have there, in whole metres. So an enclosure at 0 and a survey 230 km from where its coordinates start stand together, a camera keeps its place when drawings come and go, and a point cloud will use the same
+      point. The server keeps the first one it is given, so two tabs end up with the same.
+    - **Whether a drawing has coordinates is seen, not asked:** every new drawing says Lambert 72, also one of a case of 100 mm. Its coordinates count when its middle lies where that system is used (`areaOf`). The
+      middle is of most of its cells, because one stray at 0,0 pulls the middle of its box away.
+    - **Any other drawing stands beside the rest,** in a row that grows to the left, while the enclosures' row grows to the right: neither moves the other. The row begins to the left of the drawings that stand at their
+      coordinates (seen in the browser: a house plan stood in the middle of a survey). Where it stands is kept the first time, so it doesn't jump when another one is switched off.
+    - **Its own height 0 is at 0,** so a drawing without coordinates whose heights are above the sea hangs that much too high, until a height is typed. Guessing would sink a house plan of 2.70 m into the ground.
+      One that has coordinates in another system is put as high above the sea as the rest.
+    - **One in another system** stands there too, and the window says so. It names *Convert coordinates*, and has a button that shows the whole project in that drawing's system: the point at 0 is worked out in it, so the cameras
+      still see the same ground.
+    - **A place has a height and a turn too,** for a drawing, an enclosure and a loose board, typed in fields while *Move* is on. Dragging stays for enclosures and boards. When heights are shown larger, the height of a
+      place is too, so what was put on the ground stays on it; an enclosure itself keeps its shape.
+    - **Which are shown:** none at first beside boards and enclosures, and otherwise the first four. Each open drawing is a worker of its own, so a project of forty doesn't open forty. A camera names what it leaves out (D29).
+    - **It follows every save.** A drawing that was saved in another tab is read again, and what was read before stays in the picture until then.
+    - *Rejected:* places at Lambert coordinates (they would be 230 km off when no drawing is shown), and a scene for the drawings apart from the boards (then the project isn't in one picture).
+    - **A time for a case's settings (F28) moves to M4,** where the first view reads it. Nothing would use it now, and a field that may be missing needs no migration then.
 
 ### 4.6 Words, storage, files
 
@@ -430,6 +472,36 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 - **S9 — A large drawing in 3D** (D24). First count over the owner's drawings, anonymously and outside the repository, how many have heights, faces, thickness and solids: F15's count was too small. Then the largest
   drawing in 3D.
   - **Pass:** something to see within 2 s, at least 30 frames per second on the desktop, and the worker under 512 MB, as the import is (Mercator S14).
+  - **The count (2026-12-21):** 384 DWG files, 382 read, 2.70 million entities; 400 of 2,383 DXF files, evenly over the folders and up to 25 MB, 399 read, 10.2 million entities.
+
+    | | DWG | DXF |
+    |-|-|-|
+    | Heights that differ | 318 files (83%) | 376 files (94%) |
+    | Blocks at a height | 846,000 of 1.37 million (251 files) | 6,500 of 16,800 (39 files) |
+    | Points | 313,000 (144 files) | 10.2 million (262 files) |
+    | Sloped lines | 74,500 (296 files) | 1,600 (29 files) |
+    | 3D polylines | 4,700 (186 files) | 930 (145 files) |
+    | On an elevation / tilted / upright / on its back | 3,949 / 500 / 8 / 1,576 | 10 / 32 / 0 / 0 |
+    | 3D faces / with a thickness | 1,001 (5 files) / 43 (2 files) | none |
+    | Meshes, solids, regions | none | none |
+
+    Points and blocks at a height come first, then. In 329 of the DWG files some things have a height and others 0, and one has a height of 1e100, which survey programs write for "not measured": it counts as no height.
+  - **The cost of drawing them, in Node (2026-12-21):** the drawing with the most in it (383,434 entities) becomes 22.6 MB in 1.4 s, 10 ms for each piece of up to 4,096 entities. The largest file (13.4 MB) becomes 68 MB in
+    2.7 s, and 520,000 points 7.4 MB. One drawing has everything in one block: 81 entities, 4.3 s, and cut off at 4 million corners.
+  - **What follows:** a whole drawing fits. The heights of a cell needn't be known before it is read, so they aren't stored (D24, D33).
+  - **Passed in the browser (2026-12-21),** in Chrome on a laptop with an Intel Iris Xe and no graphics card of its own, on the development build. The drawings were made up, as heavy as the largest ones counted: no
+    real one was brought in for it.
+
+    | | 385,000 entities, most of them points | 2 million segments of contour lines |
+    |-|-|-|
+    | A first picture | 0.2 s | 0.2 s |
+    | All of it | 10 s (163 cells) | 5.6 s (123 cells) |
+    | A frame at 1920 × 1080: middle, slowest 5% | 16 ms, 18 ms | 18 ms, 22 ms |
+
+    - **The worker's memory couldn't be read from outside.** The whole page grew by 329 MB at most. The 512 MB is a mark of ours and nothing enforces it: Chrome gives a page's JavaScript 4 GB.
+    - **The time goes to the worker's own work,** some 50 ms for a cell of 2,400 entities to be read, decoded and drawn. The nearest cells come first and the window counts along, so it wasn't made faster.
+    - **The budget went from 12 to 6 million corners.** 4 million take 18 ms, so 12 million would be under 30 frames per second. The largest drawing has some 4.2 million and still fits whole.
+    - *A trap for the next measurement:* Chrome gives a window that others cover one frame a second. So the drawing itself is timed, until the graphics card is done with it.
 - **S10 — Ready for point clouds** (D1, D5, D19). A made-up cloud of 10 million points in tiles, beside a board and a drawing, in the same scene. A camera's picture, a slice, and a view with the cloud as a picture under
   its lines.
   - **Pass:** no type that callers or stored data use has to change for it. The picture waits for its tiles. The slice holds exactly the points that lie in it.
@@ -448,7 +520,7 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 |---|---|---|---|
 | **M0** | The spikes that decide the foundation. Revise §4 from their answers | S1–S4, S6, S10 | M |
 | **M1** | **Cameras.** The renderer apart from its window, origins, pictures of any size (D3–D5). Cameras in the 3D windows of a board, an enclosure and a project; the named exports take them; BMP and JPEG (D6–D9) | | L |
-| **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): heights in the cells, the project's coordinate system and places. The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
+| **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): the project's point at 0, and places with a height and a turn. Heights in the cells turned out not to be needed (S9). The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
 | **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
 | → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
 | **M4** | **Views.** `project3d` in full; first view, its neighbours, isometric; scale, hidden lines, captions; in the same drawing, in another one, and *Save as a drawing*; following the model (F28); dimensions; SVG and pictures of a view (D11–D17) | S5, S8 | L |
@@ -514,7 +586,22 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] Commands, icons, search words, texts in three languages. English "Views" becomes "Standard views" in the 3D window (2026-12-21).
 - [x] E2E: place a camera, export at 1280 × 640 and as an icon, check size and transparency; reload and export again (`MercatorPcb3dTests`, 2026-12-21; a JPEG too). It draws in software, which is what was left of S1.
 
-**M2 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
+**M2** (worked out 2026-12-21, on branch `feat/911-mercator-drawings-3d`)
+- [x] S9's count, and the cost of the largest drawings in Node (2026-12-21).
+- [x] `libs/mercator/drawing3d`: a drawing's entities in space, with colours and layers (2026-12-21).
+- [x] `view3d`: a colour at each corner of a line; faces in their own colour without light, behind the lines on them; colouring by height (2026-12-21).
+- [x] `drawing3d`: a source of cells, nearest first and within a budget, with layers that can be hidden, and a frame on the heights that most of it has, not on the strangest one (2026-12-21). An edited cell is shown
+  as it was until it is read again, so an edit doesn't flicker.
+- [x] The worker gives a drawing's cells in space, and what was edited (`space`, `spaceEdits`; 2026-12-21). Both are in the page's `NEVER_EDITS`: without that, looking at a drawing in 3D would count as a possible edit.
+- [x] The page shows them in a 3D window, with M1's stage, cameras and exports (2026-12-21, D24 "As built").
+- [x] S9 in the browser, with made-up drawings as heavy as the largest (2026-12-21).
+- [x] Heights shown larger (×2, ×5, ×10), colour by height with its scale (2026-12-21).
+- [x] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33; 2026-12-21). A time for a case's settings (F28)
+  moved to M4.
+- [x] *Extrude* and *3D face* (D25; 2026-12-21).
+- [x] Texts in three languages, commands, E2E, browser check (2026-12-21).
+
+**M3 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
 
 ## 9. Out of scope
 
@@ -531,12 +618,32 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Built for clouds that aren't there.** Too much and M1 is never finished; too little and it is done again. S10 is the measure: the types have to fit, nothing more is built.
 - **Models from the internet** are often not closed. They are drawn, named and never filled wrongly (D20, S5).
 - **Two kinds of "view" in one program:** a sheet's window on the drawing, and a view of a model. The words (D28) and different icons must keep them apart. The owner sees them first in M4.
-- **A large drawing in 3D** can take the browser's memory. It is loaded by place and budget, and S9 measures the largest one.
+- **A large drawing in 3D** can take the browser's memory. It is loaded by place and budget; S9 measured the largest one, and the window keeps 6 million corners at most.
 - **Views in many places at once** make every change of a board slower. They are made again a moment after the last change, in a worker, and only those on an open sheet.
 - **M2, M4 and M5 are large.** M1 and M3 are useful without M4 and M5.
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, a camera's picture after a reload:** the same but for rounding. A shape that was drawn since the drawing was opened is counted from another origin than the same shape in the drawing's cells, so one pixel of two
+  million was one step of 255 off. `MercatorDrawing3dTests` therefore compares the pixels and not the files: nothing may stand anywhere else, and at most 200 pixels may be rounded otherwise.
+- **2026-12-21, M2: *Extrude* and *3D face*.** D25 "As built". Looked at in the browser: a wall and a roof of two faces, a rectangle that became a body and flat again, a roof's corner moved by its grip, undo, the plan's
+  layers in 3D, and an image through a drawing's camera and through a project's. Found on the way:
+  - The keymap left out `3F` without a word, so typing it did nothing. A spec that catches this existed already (`keymap-dispatch.spec.ts`), and wasn't among the ones that were run first.
+  - "Not changed, no transform for: POINT" made no sense for a tool that isn't a transform. The text fits every tool now.
+  - An export of a project's 3D failed once, because the dev server had lost the worker's file after a rebuild. With a freshly started app it works.
+  - **As in the plan:** one symbol left at 0,0 makes the 3D window start so far away that the survey is a dot, just as the plan does. A window that starts where the plan looks would solve it.
+
+- **2026-12-21, M2: the project's 3D shows its drawings.** D27 "As built". Looked at in the browser with an enclosure, a made-up survey, a house plan and a street in another system. That found what the specs couldn't:
+  - The house plan was put in the middle of the survey. The row of drawings without coordinates now begins beside those that have them.
+  - The street, in another system, hung 41 m in the air, because its heights are above the sea. It now stands as high above the sea as the rest.
+  - The height of the point at 0 came out as the lowest height near the middle, which one wrong point decides. It is now the middle one of those heights.
+
+- **2026-12-21, M2: the window for ordinary drawings.** D24 "As built", and S9 passed (§6). The hand check found two things: the shared buttons under every 3D picture spoke of "the board", and the picture was only a third of
+  its window. Both are put right.
+
+- **2026-12-21, M2 begun.** S9's count and its cost in Node are done (§6), and `drawing3d` stands (D24). Found on the way: the plan draws a circle or a text of a tilted plane at the wrong place when it also has an elevation, because
+  `draw.ts` leaves the elevation out of its projection (500 tilted things in 37 of the 382 DWG files). In space they stand right.
 
 - **2026-12-21, M1 built: cameras.** How it came out is in D7, D8 and D9, "As built". What was found on the way:
   - The images of a camera come from the model and not from the window (D8). The window's own picture would have had the window's size, and an export would have needed an open 3D window.

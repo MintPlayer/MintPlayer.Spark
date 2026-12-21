@@ -516,5 +516,7 @@ export function transformDraft(draft: Draft, m: Similarity): Draft {
     }
     case 'spline':
       return { kind: 'spline', fit: draft.fit.map(at), closed: draft.closed };
+    case 'face':
+      return { kind: 'face', corners: draft.corners.map(at) };
   }
 }

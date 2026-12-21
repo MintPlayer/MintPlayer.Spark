@@ -222,6 +222,31 @@ const polyline: CommandRun = async (io) => {
   done(false);
 };
 
+const FACE_PROMPTS = ['firstCorner', 'secondCorner', 'thirdCorner', 'fourthCorner'] as const;
+
+/**
+ * FACE3D (docs/mercator_3d_views_PRD.md D25): a surface of three corners, or of four, each at its own height. One corner may be right above
+ * another, so that a wall can be made too.
+ */
+const face3d: CommandRun = async (io) => {
+  const corners: { readonly at: Vec2; readonly height: number | null }[] = [];
+  const draft = (...next: readonly Vec2[]): Draft => ({ kind: 'face', corners: [...corners.map((one) => one.at), ...next] });
+  while (corners.length < FACE_PROMPTS.length) {
+    const answer = await io.point({
+      prompt: FACE_PROMPTS[corners.length],
+      from: corners.at(-1)?.at,
+      enter: corners.length === 3,
+      corner,
+      preview: (to) => (corners.length === 0 ? [] : [draft(to)]),
+    });
+    if (!isPoint(answer)) break;
+    const height = io.height?.() ?? null;
+    // The same corner again bounds nothing: it is asked for once more.
+    if (!corners.some((one) => same(one.at, answer) && one.height === height)) corners.push({ at: answer, height });
+  }
+  if (corners.length > 2) io.draw('face3d', [draft()]);
+};
+
 /** The active user coordinate system (D37); World for a page without one. */
 const ucsOf = (io: CommandIo): Ucs => io.ucs?.() ?? WORLD_UCS;
 
@@ -906,4 +931,5 @@ export const DRAFTING_COMMANDS: readonly DraftingCommand[] = [
   { id: 'text', group: 'annotate', aliases: ['T', 'DT'], run: text },
   { id: 'mtext', group: 'annotate', aliases: ['MT'], run: mtext },
   { id: 'plane', group: 'draw', aliases: ['POLYGOON'], run: plane },
+  { id: 'face3d', group: 'draw', aliases: [], run: face3d, pcb: 'refuse' },
 ];

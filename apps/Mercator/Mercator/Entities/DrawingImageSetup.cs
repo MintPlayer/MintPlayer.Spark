@@ -121,15 +121,28 @@ public class CameraScene
 
     /// <summary>Of a design with several implementations, the one that is shown.</summary>
     public List<SceneImplementation> Implementations { get; set; } = [];
+
+    /// <summary>Of a camera in the drawing's own 3D window (D24): how its heights are shown. Null: it was placed among boards and cases.</summary>
+    public CameraDrawing? Drawing { get; set; }
+}
+
+/// <summary>How a camera shows a drawing's heights (3D views PRD D24).</summary>
+public class CameraDrawing
+{
+    /// <summary>How many times larger they are shown than they are.</summary>
+    public double Stretch { get; set; } = 1;
+
+    /// <summary>They are shown in colour.</summary>
+    public bool ByHeight { get; set; }
 }
 
 /// <summary>One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds).</summary>
 public class SceneRef
 {
-    /// <summary><c>board</c>.</summary>
+    /// <summary><c>board</c> or <c>drawing</c>.</summary>
     public string Kind { get; set; } = string.Empty;
 
-    /// <summary>Of a board: its design, its number, and its copy in the enclosure's drawing.</summary>
+    /// <summary>Of a board: its design, its number, and its copy in the enclosure's drawing. Of a drawing: its id.</summary>
     public string Id { get; set; } = string.Empty;
 
     /// <summary>Only these layers of it; empty: all of it.</summary>

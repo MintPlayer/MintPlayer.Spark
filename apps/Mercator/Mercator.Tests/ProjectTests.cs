@@ -413,12 +413,16 @@ public sealed class ProjectTests : MercatorTest
         async Task<int> Place(string key, params ProjectPlaceState[] places) => Status(await Call(sp, s => s.SetPlacesAsync(key, new([.. places]), default)));
 
         (await Place(project, new("a", 0, 0), new("b/2", 120, -30))).Should().Be(204);
-        (await Place(project, new ProjectPlaceState("a", 40, 5))).Should().Be(204);
-        (await ReadProjectAsync(project)).Places.Select(p => (p.Unit, p.X, p.Y)).Should().BeEquivalentTo([("b/2", 120d, -30d), ("a", 40d, 5d)]);
+        (await Place(project, new ProjectPlaceState("a", 40, 5, 12.5, -90))).Should().Be(204);
+        (await ReadProjectAsync(project)).Places.Select(p => (p.Unit, p.X, p.Y, p.Z, p.Turn)).Should().BeEquivalentTo([("b/2", 120d, -30d, 0d, 0d), ("a", 40d, 5d, 12.5d, -90d)]);
+        var places = Body(await Call(sp, s => s.OverviewAsync(project, default))).GetProperty("places").EnumerateArray();
+        places.Select(p => (p.GetProperty("unit").GetString(), p.GetProperty("z").GetDouble(), p.GetProperty("turn").GetDouble())).Should().BeEquivalentTo([("b/2", 0d, 0d), ("a", 12.5d, -90d)]);
 
         (await Place(project)).Should().Be(400);
         (await Place(project, new ProjectPlaceState("", 1, 1))).Should().Be(400);
         (await Place(project, new ProjectPlaceState("a", double.NaN, 1))).Should().Be(400);
+        (await Place(project, new ProjectPlaceState("a", 1, 1, double.NaN))).Should().Be(400);
+        (await Place(project, new ProjectPlaceState("a", 1, 1, 0, 361))).Should().Be(400);
         (await Place(project, [.. Enumerable.Range(0, ProjectService.MaxPlaces + 1).Select(i => new ProjectPlaceState($"u{i}", i, 0))])).Should().Be(400);
 
         // Past the most, what was moved longest ago is forgotten.
@@ -428,6 +432,33 @@ public sealed class ProjectTests : MercatorTest
         kept.Select(p => p.Unit).Should().NotContain("a");
 
         Status(await Call(Container(Bob), s => s.SetPlacesAsync(project, new([new("a", 1, 1)]), default))).Should().Be(404);
+    }
+
+    [Fact]
+    public async Task The_point_that_lies_at_0_in_3D_is_kept_once_and_only_another_system_replaces_it()
+    {
+        // docs/mercator_3d_views_PRD.md D27: two tabs that show their first drawing at once end up with the same point.
+        var project = await SeedProjectAsync(Alice.Id!, "Street");
+        var sp = Container(Alice);
+        async Task<string> Origin(string crs, double x, string? replaces = null)
+        {
+            var origin = Body(await Call(sp, s => s.SetOriginAsync(project, new(new(crs, x, 168000, 12), replaces), default))).GetProperty("origin");
+            return $"{origin.GetProperty("crs").GetString()} {origin.GetProperty("x").GetDouble()} {origin.GetProperty("z").GetDouble()}";
+        }
+        async Task<JsonElement> Shown() => Body(await Call(sp, s => s.OverviewAsync(project, default))).GetProperty("origin");
+
+        (await Shown()).ValueKind.Should().Be(JsonValueKind.Null);
+        (await Origin("EPSG:31370", 152000)).Should().Be("EPSG:31370 152000 12");
+        (await Origin("EPSG:31370", 99000)).Should().Be("EPSG:31370 152000 12");
+        (await Origin("EPSG:3812", 652000, "EPSG:4326")).Should().Be("EPSG:31370 152000 12");
+        (await Origin("EPSG:3812", 652000, "EPSG:31370")).Should().Be("EPSG:3812 652000 12");
+        (await Shown()).GetProperty("x").GetDouble().Should().Be(652000);
+
+        async Task<int> Refused(ProjectOriginState? origin) => Status(await Call(sp, s => s.SetOriginAsync(project, new(origin), default)));
+        (await Refused(null)).Should().Be(400);
+        (await Refused(new("Lambert", 1, 1, 1))).Should().Be(400);
+        (await Refused(new("EPSG:3812", 1, double.NaN, 1))).Should().Be(400);
+        Status(await Call(Container(Bob), s => s.SetOriginAsync(project, new(new("EPSG:3812", 1, 1, 1)), default))).Should().Be(404);
     }
 
     [Fact]

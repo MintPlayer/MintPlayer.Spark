@@ -96,6 +96,15 @@ describe('the drawing tools (PRD §5.35)', () => {
     expect(drawn).toEqual([[{ kind: 'polyline', vertices: [[X, Y, 0], [X + 4, Y, 0], [X + 4, Y + 3, 0], [X, Y + 3, 0]], closed: true }]]);
   });
 
+  it('FACE3D: four corners, or three and Enter; the same corner again is asked for once more', async () => {
+    const four = await drive('face3d', [type(at(0, 0)), type(at(4, 0)), type(at(4, 3)), type(at(0, 3))]);
+    expect(four.drawn).toEqual([[{ kind: 'face', corners: [[X, Y], [X + 4, Y], [X + 4, Y + 3], [X, Y + 3]] }]]);
+    const three = await drive('face3d', [type(at(0, 0)), type(at(4, 0)), type(at(0, 0)), type(at(4, 3)), (s) => s.enter()]);
+    expect(three.drawn).toEqual([[{ kind: 'face', corners: [[X, Y], [X + 4, Y], [X + 4, Y + 3]] }]]);
+    const none = await drive('face3d', [type(at(0, 0)), type(at(4, 0)), (s) => s.escape()]);
+    expect(none.drawn).toEqual([]);
+  });
+
   it('POLYGON: Enter takes 4 sides and Inscribed, a vertex at the radius point', async () => {
     const { drawn } = await drive('polygon', [type(''), type(at(0, 0)), type(''), type(at(1, 0))]);
     const polygon = drawn[0][0] as Extract<Draft, { kind: 'polyline' }>;

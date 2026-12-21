@@ -1,0 +1,17 @@
+@use '../stage3d/stage3d-tools';
+
+/* An ordinary drawing in 3D (3D views PRD D24): the stage, with the drawing's own notes and switches on it. */
+:host,
+.drawing3d {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+// A window with every note and switch on it still has a picture to look at; the rest scrolls.
+:host {
+  --stage3d-picture-height: 16rem;
+}

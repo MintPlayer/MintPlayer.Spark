@@ -134,6 +134,8 @@ const MODIFY_ICONS: Readonly<Record<string, string>> = {
   rotate: icon(dashed('M6 7H12V13H6Z') + path('M6 13L10.24 8.76L6 4.51L1.76 8.76Z') + dot(6, 13)),
   scale: icon(dashed('M2 9H7V14H2Z') + path('M2 3H13V14H2ZM7 9L11 5M11 5H8.5M11 5V7.5') + dot(2, 14)),
   mirror: icon(dashed('M8 1.5V14.5') + ref('M6 4L2 12H6Z') + path('M10 4L14 12H10Z')),
+  extrude: icon(ref('M2 11.5L8 14L14 11.5L8 9Z') + path('M2 5L8 7.5L14 5L8 2.5ZM2 5V11.5M8 7.5V14M14 5V11.5')),
+  face3d: icon(`<path d="M2 11.5L6 3L13.5 5L12 13Z" fill="${ACCENT}" fill-opacity="0.2"/>` + path('M2 11.5L6 3L13.5 5L12 13Z') + dot(2, 11.5) + dot(6, 3) + dot(13.5, 5) + dot(12, 13)),
   offset: icon(ref('M2.5 13.5A11 11 0 0 1 13.5 2.5') + path('M6 13.5A7.5 7.5 0 0 1 13.5 6')),
   trim: icon(ref('M9 2V14') + path('M2 8H9') + dashed('M9 8H14', 'currentColor')),
   extend: icon(ref('M13 2V14') + path('M2 8H8') + dashed('M8 8H13', 'currentColor')),

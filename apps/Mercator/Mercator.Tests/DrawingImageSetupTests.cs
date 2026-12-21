@@ -233,6 +233,10 @@ public sealed class DrawingImageSetupTests : MercatorTest
         [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, [new SceneRefRequest("ghost", "1")]) })],
         [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, [new SceneRefRequest("board", "1", ["Silk Screen"])]) })],
         [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, null, [new SceneImplementationRequest("k1", null)]) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, Drawing: new CameraDrawingRequest(null, true)) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, Drawing: new CameraDrawingRequest(0.5, false)) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, Drawing: new CameraDrawingRequest(double.NaN, false)) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, [new SceneRefRequest("drawing", "k1", ["Trees\n"])], Drawing: new CameraDrawingRequest(1, false)) })],
         [Setup(Export("ani", Row(512)))],
         [Setup(Export("png", Row(16), Row(16)))],
         [Setup(Export("png", Row(16, "Z1")))],
@@ -267,6 +271,25 @@ public sealed class DrawingImageSetupTests : MercatorTest
         DrawingFileFlowTests.Code(result).Should().StartWith("imageSetup.");
         using var session = Store.OpenSession();
         (await session.LoadAsync<DrawingImageSetup>(DrawingImageSetup.IdOf(key))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_camera_of_the_drawing_itself_keeps_its_heights_and_its_layers()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        // Where a survey is, in millimetres, with a layer named as a surveyor names it.
+        var scene = new CameraSceneRequest(null, "off", true, 0, [new SceneRefRequest("drawing", key, ["Bâtiment existant (toit)", "0"])], Drawing: new CameraDrawingRequest(5, true));
+        var field = Camera() with { Position = new ScenePointRequest(152_345_678.5, 171_234_567.25, 90_000), Scene = scene };
+
+        Status(await Put(sp, key, new ImageSetupRequest([], [field, Camera("c2")], []))).Should().Be(200);
+
+        var cameras = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras");
+        cameras[0].GetProperty("position").GetProperty("x").GetDouble().Should().Be(152_345_678.5);
+        var kept = cameras[0].GetProperty("scene");
+        (kept.GetProperty("drawing").GetProperty("stretch").GetDouble(), kept.GetProperty("drawing").GetProperty("byHeight").GetBoolean()).Should().Be((5d, true));
+        kept.GetProperty("hidden")[0].GetProperty("layers")[0].GetString().Should().Be("Bâtiment existant (toit)");
+        cameras[1].GetProperty("scene").GetProperty("drawing").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

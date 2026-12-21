@@ -35,11 +35,17 @@ public sealed record ProjectLink(
     int Conflicts,
     string State);
 
-/// <summary>Where one thing stands in the project's 3D view, in millimetres (docs/mercator_multi_board_PRD.md D36).</summary>
-public sealed record ProjectPlaceState(string? Unit, double X, double Y);
+/// <summary>Where one thing stands in the project's 3D view, in millimetres and degrees (docs/mercator_multi_board_PRD.md D36).</summary>
+public sealed record ProjectPlaceState(string? Unit, double X, double Y, double Z = 0, double Turn = 0);
 
 /// <summary>Things that the user moved in the project's 3D view.</summary>
 public sealed record ProjectPlacesRequest(List<ProjectPlaceState>? Places);
+
+/// <summary>The point that lies at 0 in the project's 3D view, in metres (docs/mercator_3d_views_PRD.md D27).</summary>
+public sealed record ProjectOriginState(string? Crs, double X, double Y, double Z);
+
+/// <summary>That point for a project that has none, or for one whose point is in the system <paramref name="Replaces"/>.</summary>
+public sealed record ProjectOriginRequest(ProjectOriginState? Origin, string? Replaces = null);
 
 /// <summary>A drawing to put in the projects of another (docs/mercator_command_ui_PRD.md D56): both by id.</summary>
 public sealed record ProjectBesideRequest(string? Drawing, string? Beside);
@@ -221,9 +227,11 @@ public sealed partial class ProjectService
         }
 
         var links = await LinksAsync([.. drawings.Values.Where(d => d.CreatedBy == userId)], userId, drawings.ContainsKey, ct);
-        var places = project.Places.Select(p => new ProjectPlaceState(p.Unit, p.X, p.Y)).ToList();
-        return TypedResults.Ok(new { id = project.Id, key, name = project.Name, description = project.Description, members, links, places });
+        var places = project.Places.Select(p => new ProjectPlaceState(p.Unit, p.X, p.Y, p.Z, p.Turn)).ToList();
+        return TypedResults.Ok(new { id = project.Id, key, name = project.Name, description = project.Description, members, links, places, origin = StateOf(project.Origin) });
     }
+
+    private static ProjectOriginState? StateOf(ProjectOrigin? origin) => origin is null ? null : new(origin.Crs, origin.X, origin.Y, origin.Z);
 
     /// <summary>The links these drawings hold, with their state: the sources are read for their name and modified time only.</summary>
     private async Task<List<ProjectLink>> LinksAsync(IReadOnlyCollection<Drawing> holders, string userId, Func<string, bool> inProject, CancellationToken ct)
@@ -424,8 +432,8 @@ public sealed partial class ProjectService
     /// <summary>The longest name of a thing in the 3D view: a drawing's key and a board's number.</summary>
     private const int MaxUnit = 60;
 
-    /// <summary>How far from the middle a thing may stand, in millimetres.</summary>
-    private const double Farthest = 100_000;
+    /// <summary>How far from the middle a thing may stand, in millimetres: 100 km, since a survey can be all round it.</summary>
+    private const double Farthest = 100_000_000;
 
     /// <summary>
     /// <c>POST /api/mercator/projects/{key}/places</c>: where things stand in the project's 3D view (docs/mercator_multi_board_PRD.md D36), as the user
@@ -436,7 +444,8 @@ public sealed partial class ProjectService
         if (access.UserId is null) return TypedResults.Unauthorized();
         if (await LoadOwnProjectAsync(key, ct) is not { } project) return TypedResults.NotFound();
         var places = request.Places ?? [];
-        static bool Valid(ProjectPlaceState p) => p.Unit is { Length: > 0 and <= MaxUnit } && Math.Abs(p.X) <= Farthest && Math.Abs(p.Y) <= Farthest;
+        static bool Valid(ProjectPlaceState p) =>
+            p.Unit is { Length: > 0 and <= MaxUnit } && Math.Abs(p.X) <= Farthest && Math.Abs(p.Y) <= Farthest && Math.Abs(p.Z) <= Farthest && Math.Abs(p.Turn) <= 360;
         if (places.Count is 0 or > MaxPlaces || !places.All(Valid))
             return new MercatorRefusal(400, "project.places", $"Between 1 and {MaxPlaces} places, each of a named thing.", MaxPlaces).ToResult();
 
@@ -444,11 +453,35 @@ public sealed partial class ProjectService
         project.Places =
         [
             .. project.Places.Where(p => !moved.Contains(p.Unit)),
-            .. places.DistinctBy(p => p.Unit).Select(p => new ProjectPlace { Unit = p.Unit!, X = p.X, Y = p.Y }),
+            .. places.DistinctBy(p => p.Unit).Select(p => new ProjectPlace { Unit = p.Unit!, X = p.X, Y = p.Y, Z = p.Z, Turn = p.Turn }),
         ];
         if (project.Places.Count > MaxPlaces) project.Places = project.Places[^MaxPlaces..];
         await session.SaveChangesAsync(ct);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>How far from the origin of its coordinate system a project may lie, in metres.</summary>
+    private const double FarthestOrigin = 100_000_000;
+
+    /// <summary>
+    /// <c>POST /api/mercator/projects/{key}/origin</c>: the point that lies at 0 in the project's 3D view (docs/mercator_3d_views_PRD.md D27). A project keeps the
+    /// first one it is given, so two tabs that show their first drawing at once end up with the same: the answer is the one it has. A page that shows the
+    /// project in another coordinate system says which one it <c>replaces</c>. It changes no document, so the project's own time stays.
+    /// </summary>
+    public async Task<IResult> SetOriginAsync(string key, ProjectOriginRequest request, CancellationToken ct)
+    {
+        if (access.UserId is null) return TypedResults.Unauthorized();
+        if (await LoadOwnProjectAsync(key, ct) is not { } project) return TypedResults.NotFound();
+        if (request.Origin is not { Crs: { } crs } origin || !DrawingService.EpsgCode().IsMatch(crs)
+            || !(Math.Abs(origin.X) <= FarthestOrigin && Math.Abs(origin.Y) <= FarthestOrigin && Math.Abs(origin.Z) <= FarthestOrigin))
+            return new MercatorRefusal(400, "project.origin", "A point has a coordinate system, as an EPSG code, and three coordinates in metres.").ToResult();
+
+        if (project.Origin is null || project.Origin.Crs == request.Replaces)
+        {
+            project.Origin = new ProjectOrigin { Crs = crs, X = origin.X, Y = origin.Y, Z = origin.Z };
+            await session.SaveChangesAsync(ct);
+        }
+        return TypedResults.Ok(new { origin = StateOf(project.Origin) });
     }
 
     /// <summary>

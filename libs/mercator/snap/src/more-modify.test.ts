@@ -1,4 +1,4 @@
-import { Arc, Circle, Layer, Line, LwPolyline, LwPolylineVertex, Point, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { Arc, Circle, Layer, Line, LwPolyline, LwPolylineVertex, Point, Polyline3D, Solid, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import type { TangentCurve, Vec2 } from '@mintplayer/mercator-core';
 import { describe, expect, it } from 'vitest';
 import { entityPolyline } from './entity-polyline';
@@ -298,6 +298,30 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect', () => {
   it('connectTrim of parallel lines says so', () => {
     const out = runKernel([line(0, 0, 4, 0)], { op: 'connect', picks: [at(3.5, 0), at(2, 3)], boundary: { kind: 'line', a: at(0, 3), b: at(4, 3) }, both: false });
     expect(out.said).toEqual(['connectNothing']);
+  });
+});
+
+describe('extrude (3D views PRD D25)', () => {
+  it('gives what is flat, or a straight line, a thickness, and 0 takes it away', () => {
+    const shapes = [line(0, 0, 4, 0), arc(0, 0, 2, 0, 1), new Circle(), polyline([[0, 0], [4, 0], [4, 3]], true), new Solid()];
+    const outcome = runKernel(shapes, { op: 'extrude', height: 2.5 });
+    expect(shapes.map(({ thickness }) => thickness)).toEqual([2.5, 2.5, 2.5, 2.5, 2.5]);
+    expect(outcome.replaced.map(({ original }) => original)).toEqual(shapes);
+    runKernel(shapes, { op: 'extrude', height: 0 });
+    expect(shapes.map(({ thickness }) => thickness)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('raises what is turned down as well: its thickness runs along its normal', () => {
+    const turned = polyline([[0, 0], [4, 0], [4, 3]], true);
+    turned.normal = new XYZ(0, 0, -1);
+    runKernel([turned], { op: 'extrude', height: 3 });
+    expect(turned.thickness).toBe(-3);
+    runKernel([turned], { op: 'extrude', height: 0 });
+    expect(turned.thickness).toBe(0);
+  });
+
+  it('refuses what has no thickness, by name', () => {
+    expect(runKernel([new TextEntity(), new Polyline3D()], { op: 'extrude', height: 1 }).refused).toEqual(['TEXT', 'POLYLINE']);
   });
 });
 

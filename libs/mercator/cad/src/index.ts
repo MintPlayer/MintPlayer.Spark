@@ -109,6 +109,7 @@ export * from './generated/io/dxf/dxfwriter';
 export * from './records';
 export * from './sheet-viewports';
 export * from './edits';
+export * from './face-corners';
 export * from './pcb-records';
 export * from './shared-lists';
 export * from './pcb-design-after';

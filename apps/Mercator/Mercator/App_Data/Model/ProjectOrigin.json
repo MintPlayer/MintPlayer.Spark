@@ -1,0 +1,59 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "26ad21ad-9280-4bca-bfd3-0de66411b098",
+    "name": "ProjectOrigin",
+    "clrType": "Mercator.Entities.ProjectOrigin",
+    "breadcrumb": "{Crs}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "cb047dca-e469-486f-ad2b-811ae6f69abc",
+        "name": "Crs",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ef84c9b5-3d67-4068-91de-0bf5142066fa",
+        "name": "X",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ea2f52de-6c74-4d6b-b671-2b612e9de437",
+        "name": "Y",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "4da69406-f938-48ce-80dc-d30bcfaa80cb",
+        "name": "Z",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

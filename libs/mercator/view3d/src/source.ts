@@ -31,7 +31,20 @@ export interface ScenePart {
   readonly mesh?: MeshData;
   /** Line segments, x, y, z of both ends one after the other. */
   readonly lines?: Float32Array;
+  /** Red, green, blue for each end of `lines`, 0..255; `color` is multiplied with it. */
+  readonly lineColors?: Uint8Array;
+  readonly flat?: FlatFaces;
   readonly points?: PointBlock;
+  /** It takes the colour of its height when the picture shows heights in colour (`Picture.heights`). */
+  readonly byHeight?: boolean;
+}
+
+/** Faces in their own colour, without light on them, and just behind the lines that lie on them: a letter, a hatch, a drawing on the ground. */
+export interface FlatFaces {
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
+  /** Red, green, blue a corner, 0..255; the part's `color` is multiplied with it. */
+  readonly colors: Uint8Array;
 }
 
 export interface SceneAnswer {

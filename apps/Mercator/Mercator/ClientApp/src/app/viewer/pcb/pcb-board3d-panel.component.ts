@@ -151,6 +151,7 @@ export class PcbBoard3dPanelComponent {
       this.enclosureShown.set(scene.cases !== 'off');
     },
     sees: (scene: CameraScene) => {
+      if (scene.drawing != null) return false;
       if (scene.board !== null) return scene.board === this.viewer().rest.board();
       const now = this.implementations();
       return this.hasRest() && scene.implementations.every(({ design, implementation }) => (now[design] ?? implementation) === implementation);
