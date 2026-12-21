@@ -5,9 +5,13 @@ of `docs/mercator_PRD.md` §6, brought forward by the owner on 2026-12-21 (`docs
 
 ## 0. Where it stands
 
-- **NOW:** building the first pull request (§5), branch `feat/762-mercator-point-clouds`. In `libs/mercator/cloud`: LAS, LAZ and COPC are read (`las.ts`, `laz/`). Next: E57, lists of points, the tiles (C2's four steps), then the app.
-  C2's numbers in a real browser and C4 on a phone are still to be measured.
-- **The spikes' code** is not in the repository: `cloud-spike/` in the session's scratchpad (`chunk-table.mjs`, `laz-js.mjs`, `chunks.mjs`, `tiles.mjs`). What has to be known of it is in D3, D4 and D6.
+- **The first pull request (§5) is built,** branch `feat/762-mercator-point-clouds`: a cloud is opened from its files and stands in the project's 3D. NEXT: the second one, slices as DXF, snapping and measuring.
+- **Where it is:**
+  - `libs/mercator/cloud` reads the files and makes the tiles, and knows nothing of the app: `open.ts` (which kind of file), `las.ts` with `laz/`, `e57/`, `text.ts`, `look.ts` (what is in the chosen files, and their fingerprint),
+    `crs.ts`, `tiles/` (`make.ts` says who does what, `worker.ts` does it, `crew.ts` carries it to other workers), `kept.ts` (the folder's last file), `measure.ts` and `view.ts` (the tiles as the renderer wants them).
+  - `libs/mercator/view3d`: `tiled-cloud.ts` draws them, and `ray-points.ts` finds the point under a press.
+  - The app: `ClientApp/src/app/clouds/` (the window to open one, the worker, the folders), `projects/project-clouds.ts` with its tools, and `PointCloud` with its endpoints on the server.
+- **Still open:** C4 on a phone (§6), and C5.
 - **What it builds on:** the one 3D renderer with cuts and cameras (`libs/mercator/view3d`: `TiledCloud`, `SceneSource`, `Cut`), the project's origin and coordinate system (`ProjectOrigin`), and the 3D window that every kind of
   thing shares (`stage3d`). All of it is in #925, #926 and #927.
 
@@ -50,8 +54,14 @@ All of them are Claude's proposals, unless the owner is named.
 - **D2 — The points stay on the user's own computer** (#762 Q-B's first option). The server never gets them. On another computer the project shows the cloud's box and asks for the file; the fingerprint says whether it is the
   same one.
   - *Rejected for now:* on the server. A cloud of 100 million points is 0.8 GB (F4), and a user has 500 MB.
-- **D3 — A COPC file is read where it is, and everything else becomes tiles of our own** in the browser's private storage. Our tiles hold the file's whole numbers, by columns, deflated (F4, F5). *Rejected:* COPC for everything,
-  because the browser can't write it (F2).
+  - **As built:** the tiles are in the browser's private storage, in one folder for each cloud, named by its fingerprint. So two projects with the same files share it, and opening them again takes no time.
+    - The fingerprint is made of a digest of each file, in the order of the digests: the names and the order of the files don't matter.
+    - A folder counts only when its last file, `index.json`, is in it. Cancel, or a fault while tiles are made, throws it away. When only the server didn't answer, the tiles stay for the next try.
+    - Folders that no cloud of the user is named after are cleared once a visit, except one that is being made (a Web Lock). At a sign-out, or for another account, all of them are (F7).
+    - Before it begins there has to be room for 28 bytes a point, and the browser is asked not to clear the storage by itself (`navigator.storage.persist()`).
+    - Whose tiles are gone while it is shown, becomes its box again, with "Open the files again…".
+- **D3 — Every file becomes tiles of our own,** in the browser's private storage. Our tiles hold the file's whole numbers, by columns, deflated (F4, F5). *Rejected:* COPC as the format of all tiles, because the browser can't write it (F2).
+  - *Changed:* COPC files were to be read where they are. But then the user has to choose the file again at every visit, and there would be two ways to draw a cloud. Making tiles of one takes a second for each million points.
   - **How they are made (C2),** in four steps, so that memory doesn't follow the size of the cloud:
     1. Each worker decodes chunks and appends their points to a file of its own, sorted by cell of a grid of 64 × 64 × 64. No two workers write the same file, so nothing has to wait.
     2. Cells are put together to units of at most 2 million points. A cell with more is sorted again into its own 64 × 64 × 64. That is what a stray point far away does: it puts the whole cloud into a few cells.
@@ -59,6 +69,8 @@ All of them are Claude's proposals, unless the owner is named.
        with their parent.
     4. The tiles above the units take their points from the units' top tiles.
   - **A tile's side is a power of two of the file's own whole numbers,** so which tile a point is in is found by shifting bits, and is exact.
+  - **What was added to the spike's way:** the units' top tiles go to the disk too, so that nothing grows with the cloud. The box in a file's header is only a guess: when points are outside it, they are sorted again in the right one. Every
+    point knows of which file it is (D8). A point that is too far away to be counted in 32 bits is left out, and counted.
 - **D4 — Several workers read,** each with chunks of its own (F3). For that we read the chunk table ourselves (F6, C3).
 - **D6 — Everything in TypeScript, and no WebAssembly** (the owner's question). LAS, XYZ and PTS need no decoder, and E57 is whole numbers packed in bits beside an XML text. Only LAZ needs one, and in plain JavaScript it is as
   fast as laz-perf's WASM (C6). So there is one language, no package at version 0.0.7, no 214 KB binary, and none of its traps (F6).
@@ -66,8 +78,23 @@ All of them are Claude's proposals, unless the owner is named.
   - *Rejected:* laz-perf itself. It works, and stays what our decoder is compared with in the spikes.
 - **D7 — LAS, LAZ and E57 are all in the first pull request** (owner, 2026-12-21), with XYZ and PTS.
 - **D8 — Many files can be opened at once, and make one cloud with parts** (F9: 231 files for one job). A part can be hidden, and keeps its name.
+  - **As built:** a part is a file, or a scan in an E57 file. Each says itself whether it has colours, brightness or classes. A file that can't be read is left out, with the reason; the others still make the cloud.
 - **D9 — TBC's note beside a file is read when it is chosen too:** it has the coordinate system, which its LAS file may not have. Otherwise Mercator asks.
+  - **As built:** the files' own text goes first, then the note, and then the system in whose area the points lie. The window says which of the three it was, and the user can choose another system and unit. A system without a number is
+    known by its false origin (TBC writes Lambert 72 that way).
+  - The unit is read from the text, or from the file's own number for it. Older programs (libLAS) wrote the text under another name than LAS 1.4 does; that one is read too.
 - **D5 — A slice is the cut that is there already,** with a thickness (3D views PRD, D19 and D20). `TiledCloud.pointsAfter` gives its points at full detail.
+- **D10 — A cloud in the project's 3D:**
+  - It stands at its coordinates among the drawings when it has a system, and in the row beside them when it hasn't. In a project without an origin it gives one: the middle of nearly all its points, at the height where most are lowest.
+  - Its colours are its own, or by brightness, class or file. *Colour by height* of the drawings goes for clouds too, and before the others.
+  - A project without boards shows all its clouds. Beside boards they are off until switched on, because a street is a thousand times as large as a board; one that was just opened is shown.
+  - A camera keeps which clouds and which of their files it leaves out, and their colours. Its picture fails, and says so, when the points of a cloud in it are not in this browser: without them it would be another picture.
+- **D11 — Pointing at a cloud.** A press takes the point that is seen within 6 pixels, and never what is behind the gaps of a wall. What the surface is like there is told by the points round it. So:
+  - A cut starts at a press on a cloud. It is level on ground that is nearly level and upright on a wall (within 9°): scanned points are never exactly either. A roof keeps its slope.
+  - A double click looks at a point. Both work on drawings now too.
+  - **One stray point doesn't decide the view.** The first view, *Fit* and "through the middle" go by a box round nearly all points: without the outermost thousandth at each end, and with half its size as room. It is measured on the
+    10,000 points of the coarsest tiles. With one point 95 m up in the air, "through the middle" of a street had been at 53 m.
+  - A class or a file has one colour, with the points' brightness in it. Without that a house is a blob.
 
 ## 4. Spikes
 
@@ -81,7 +108,7 @@ All of them are Claude's proposals, unless the owner is named.
   | deflate, level 3 | 3.4 million |
 
 - [x] **C2 — Can a LAZ file of any size become tiles within a fixed memory?** Passes when a worker's heap stays under 512 MB (as S14 did for drawings), every point is in exactly one tile, and the time for 100 million
-  points is known. **Passed in Node (2026-12-21);** the browser is still to be measured. The points were read back from the tiles and compared with those of the file by a sum over all their values.
+  points is known. **Passed in Node, and in the browser (2026-12-21).** The points were read back from the tiles and compared with those of the file by a sum over all their values.
 
   | Cloud | Points | Workers | Time | Memory of the whole process |
   |---|---|---|---|---|
@@ -91,6 +118,15 @@ All of them are Claude's proposals, unless the owner is named.
 
   - So 100 million points take a little over a minute. Two thirds of it is decoding.
   - The tiles have 12,000 points as a rule, and 88,000 at most. They take 5.4 to 8.2 bytes a point.
+  - **In Chrome,** through the app, from the press on *Open* to the cloud in the project:
+
+    | Cloud | Points | Time |
+    |---|---|---|
+    | two made-up LAS files, 77 MB | 2.3 million | 2.5 s |
+    | `autzen-classified.copc.laz` | 10.7 million | 10.2 s |
+    | `autzen.laz` | 10.7 million | 10.0 s |
+
+    The same files once more, in another project: 0.1 s. The page itself never waited longer than 21 ms. The memory of the browser's process with the page and all its workers grew by 330 MB at most.
 - [x] **C3 — The chunk table** (F6), read by our own code, and the chunks decoded by several workers at once. Passes when the points are the same as laz-perf's own reading of the whole file. **Passed (2026-12-21):** the same
   278 chunks, and no point different of 10,653,336. Four workers decode 2.8 million points a second, one 0.87 million.
 - [x] **C6 — Is WebAssembly needed for LAZ?** Passes when plain JavaScript gives the same bytes, at half the speed or better. **Passed for the point formats 0 to 3 (2026-12-21):** 72 chunks of `autzen.laz` are the same byte for
@@ -98,7 +134,8 @@ All of them are Claude's proposals, unless the owner is named.
   - The formats 6 to 8 (COPC, and newer drones) keep each kind of value apart, so the time, the angle and the scan line are passed over.
   - **As built:** 3.7 million points of both samples (formats 3 and 7) are the same as laz-perf's: place, brightness, class and colour. 0.81 to 0.85 million points a second against 0.91 to 0.95.
   - Files whose scanner has several channels are read as LASzip's version 3 or 4 says, but none was at hand to try.
-- [ ] **C7 — E57,** read by our own code: several scans with their own place and turn. Passes when the points are those that another reader gives, on public samples.
+- [x] **C7 — E57,** read by our own code: several scans with their own place and turn. Passes when the points are those that another reader gives, on public samples. **Done otherwise (2026-12-21):** no other reader was at hand. 25 public
+  samples were read. The same shape is among them in six kinds of number, and is the same within 0.1 mm. Every page is compared with its checksum, and the sample with a damaged page is refused.
 - [ ] **C4 — How much can a phone draw?** The points per frame at 30 fps, on the owner's phone.
 - [ ] **C5 — Lines from a slice.** Can the points of a slice of 10 mm become lines for a DXF, and how far are they from the points?
 
@@ -113,8 +150,9 @@ One pull request for each.
 
 ## 6. Questions for the owner
 
-- Is it right that a cloud stays on the computer where it was opened (D2)?
+- Is it right that a cloud stays on the computer where it was opened (D2)? It is built that way.
 - One or two real LAS files from TBC, and one E57, to try. They stay out of the repository.
+- C4: a cloud on your phone. Open one there, and turn it: does it follow your finger?
 
 ## 7. Log
 
@@ -124,3 +162,9 @@ One pull request for each.
     script once now: 66 ms a reading instead of 573, on a script of 2.4 MB, with the same report.
   - The owner asked whether everything can be in ECMAScript. C6 says yes (D6). They pointed to an example of a surveyor's office (F9), and want LAZ and E57 in the first pull request (D7).
   - C2's first comparison said that points differed. The sums were at fault: they passed 2^53, where whole numbers are rounded, so the order counted.
+  - The owner showed what comes from the field after a survey: a list of points and a code file, which together have the points, lines and shapes. That is another import than a cloud's, so it is #928.
+  - The first pull request's work is built, and tried in the browser with made-up scans, the two public samples and an E57 file. What was found by looking, and not by the tests:
+    - one stray point decided the first view, and a press on points did nothing (D11);
+    - a cut on the ground followed its slope of 1° (D11);
+    - `autzen.laz` stood 3.3 times too large: it says its unit, feet, by a number only, which wasn't read (D9);
+    - a cloud whose tiles were thrown away while it was shown stayed invisible, without a word (D2).

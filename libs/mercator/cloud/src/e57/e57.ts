@@ -59,7 +59,7 @@ export async function openE57(file: ByteFile): Promise<E57Part[]> {
   const root = readXml(new TextDecoder().decode(await bytesOf(paged, paged.logical(long(24)), long(32))));
   if (root === null) throw new CloudFileError('damaged', 'The description of the scans cannot be read.');
   const metadata = childOf(root, 'coordinateMetadata')?.text.trim() ?? '';
-  const crs: CloudCrs | null = metadata === '' ? null : { epsg: null, verticalEpsg: null, wkt: metadata };
+  const crs: CloudCrs | null = metadata === '' ? null : { epsg: null, verticalEpsg: null, wkt: metadata, unit: null };
 
   const parts: E57Part[] = [];
   for (const scan of childOf(root, 'data3D')?.children ?? []) {

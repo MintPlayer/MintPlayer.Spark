@@ -116,6 +116,8 @@ export interface CloudCrs {
   readonly epsg: number | null;
   readonly verticalEpsg: number | null;
   readonly wkt: string | null;
+  /** How many metres its unit is, when the file says so beside the system. */
+  readonly unit: number | null;
 }
 
 /**

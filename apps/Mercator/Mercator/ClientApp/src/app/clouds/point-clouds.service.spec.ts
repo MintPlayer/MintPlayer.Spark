@@ -60,6 +60,16 @@ describe('PointCloudsService', () => {
     expect(await clouds.open('another')).toBeNull();
   });
 
+  it('has no cloud whose tiles are thrown away while it opens it', async () => {
+    const kept = keptOf([60, 40]);
+    const tile = { level: 0, x: 0, y: 0, z: 0, count: 100, box: kept.index.box, file: 'tiles.bin', at: 0, bytes: 10 };
+    const [clouds, folder] = [new FakeFolder(), new FakeFolder()];
+    storage.root.entries.set('mercator-clouds', clouds);
+    clouds.entries.set('f00d', folder);
+    folder.entries.set('index.json', bytesOf({ ...kept, index: { ...kept.index, tiles: [tile] } }));
+    expect(await service().open('f00d')).toBeNull();
+  });
+
   it('doesn\'t read files again whose tiles are there, also after the server refused the cloud', async () => {
     http.post.mockReturnValueOnce(throwError(() => new Error('no net')));
     const clouds = service();

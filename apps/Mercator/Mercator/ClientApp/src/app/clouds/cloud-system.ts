@@ -20,8 +20,7 @@ function crsOfText(wkt: string): string | null {
 
 export function systemOf({ files, notes }: Pick<FoundCloud, 'files' | 'notes'>): CloudSystem {
   const parts = files.flatMap((file) => file.parts);
-  const texts = parts.flatMap(({ crs }) => crs?.wkt ?? []);
-  const unit = agreed(texts.map((wkt) => readWkt(wkt).unit)) ?? agreed(notes.map((note) => note.unit)) ?? 1;
+  const unit = agreed(parts.map(({ crs }) => (crs?.wkt == null ? null : readWkt(crs.wkt).unit) ?? crs?.unit ?? null)) ?? agreed(notes.map((note) => note.unit)) ?? 1;
   const inFiles = agreed(parts.map(({ crs }) => (crs === null ? null : crs.epsg !== null ? `EPSG:${crs.epsg}` : crs.wkt === null ? null : crsOfText(crs.wkt))));
   if (inFiles !== null) return { crs: inFiles, unit, from: 'file' };
   const inNotes = agreed(notes.map(({ wkt }) => (wkt === null ? null : crsOfText(wkt))));

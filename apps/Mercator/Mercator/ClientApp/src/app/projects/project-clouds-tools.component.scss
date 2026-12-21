@@ -17,9 +17,11 @@ label,
   font-variant-numeric: tabular-nums;
 }
 
-/* A job can have hundreds of files: the list scrolls in itself. */
+/* On a row of its own, under its cloud. A job can have hundreds of files: the list scrolls in itself. */
 .parts {
   display: flex;
+  flex: 1 0 100%;
+  padding-inline-start: 1.5rem;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   max-height: 10rem;

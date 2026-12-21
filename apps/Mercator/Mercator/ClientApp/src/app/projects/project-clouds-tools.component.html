@@ -12,6 +12,16 @@
           </button>
         }
       </span>
+      @if (unfoldedCloud()?.key === cloud.key) {
+        <div class="parts" role="group" [attr.aria-label]="cloud.name">
+          @for (part of cloud.parts; track part.number) {
+            <span class="cloud">
+              <bs-checkbox [checked]="part.shown" (checkedChange)="clouds().switchPart(cloud.key, part.number, $event === true)" [attr.data-project-cloud-part]="part.name">{{ part.name }}</bs-checkbox>
+              <span class="count">{{ points(part.points) }}</span>
+            </span>
+          }
+        </div>
+      }
     }
     @if (clouds().shown().size > 0) {
       <label>
@@ -24,16 +34,6 @@
       </label>
     }
   </div>
-  @if (unfoldedCloud(); as cloud) {
-    <div class="parts" role="group" [attr.aria-label]="cloud.name">
-      @for (part of cloud.parts; track part.number) {
-        <span class="cloud">
-          <bs-checkbox [checked]="part.shown" (checkedChange)="clouds().switchPart(cloud.key, part.number, $event === true)" [attr.data-project-cloud-part]="part.name">{{ part.name }}</bs-checkbox>
-          <span class="count">{{ points(part.points) }}</span>
-        </span>
-      }
-    </div>
-  }
   @for (cloud of away(); track cloud.key) {
     <p class="status warn" data-project-cloud-away>
       {{ cloud.name }}: {{ 'app.cloudAway' | t }}

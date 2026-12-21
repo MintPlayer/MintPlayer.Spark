@@ -35,7 +35,7 @@ const UNITS: readonly { readonly metres: number; readonly label: string }[] = [
 /** Files that are left out are named, but not hundreds of them. */
 const NAMED = 5;
 
-const baseOf = (name: string): string => name.replace(/\.[^.]*$/u, '');
+const baseOf = (name: string): string => name.replace(/(?:\.copc)?\.[^.]*$/iu, '');
 
 /** The file's name, or what the names of several begin with. */
 export function cloudNameOf(names: readonly string[]): string {

@@ -18,7 +18,7 @@ const part = (more: Partial<CloudPart> = {}): CloudPart => ({
   ...more,
 });
 const files = (...parts: CloudPart[]): FoundFile[] => parts.map((one, i) => ({ name: `${i}.las`, file: { size: 1, read: async () => new Uint8Array() }, parts: [one] }));
-const crs = (more: Partial<CloudCrs>): CloudCrs => ({ epsg: null, verticalEpsg: null, wkt: null, ...more });
+const crs = (more: Partial<CloudCrs>): CloudCrs => ({ epsg: null, verticalEpsg: null, wkt: null, unit: null, ...more });
 /** As Trimble Business Center writes Lambert 2008: without its code. */
 const WKT = 'PROJCS["Lambert",GEOGCS["x",UNIT["Degree",0.0174]],PROJECTION["Lambert_Conformal_Conic_2SP"],PARAMETER["false_easting",649328],PARAMETER["false_northing",665262],UNIT["Meter",1]]';
 
@@ -41,6 +41,13 @@ describe('systemOf', () => {
     const inMillimetres = part({ offset: [152_000_000, 168_000_000, 0], scale: [1, 1, 1] });
     expect(systemOf({ files: files(inMillimetres), notes: [{ unit: 0.001, wkt: null }] })).toEqual({ crs: 'EPSG:31370', unit: 0.001, from: 'place' });
     expect(systemOf({ files: files(part({ offset: [0, 0, 0] })), notes: [] })).toEqual({ crs: null, unit: 1, from: null });
+  });
+
+  it('takes the unit from the files, also when they name no system', () => {
+    const feet = systemOf({ files: files(part({ crs: crs({ unit: 0.3048 }), offset: [0, 0, 0] })), notes: [{ unit: 1, wkt: null }] });
+    expect(feet).toEqual({ crs: null, unit: 0.3048, from: null });
+    // The text is about the system itself, so it goes before the number beside it.
+    expect(systemOf({ files: files(part({ crs: crs({ wkt: WKT, unit: 0.3048 }) })), notes: [] })).toEqual({ crs: 'EPSG:3812', unit: 1, from: 'file' });
   });
 
   it('believes nobody when the files say different things', () => {

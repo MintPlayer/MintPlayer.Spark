@@ -190,15 +190,23 @@ async function laterRecordsOf(file: ByteFile, from: number, count: number): Prom
 /** 32767 is "defined by the user": then the numbers say nothing. */
 const known = (value: number | undefined): number | null => (value === undefined || value === 0 || value >= 32767 ? null : value);
 
+/** The units of length by their EPSG codes: the metre, the foot and the foot of American surveyors. */
+const UNITS: ReadonlyMap<number, number> = new Map([
+  [9001, 1],
+  [9002, 0.3048],
+  [9003, 1200 / 3937],
+]);
+
 function crsOf(records: readonly HeaderRecord[]): CloudCrs | null {
-  const of = (id: number): Uint8Array | undefined => records.find((record) => record.user === 'LASF_Projection' && record.id === id)?.bytes;
-  const wkt = of(2112);
-  const keys = of(34735);
+  const of = (id: number, ...users: readonly string[]): Uint8Array | undefined => records.find((record) => record.id === id && users.includes(record.user))?.bytes;
+  // libLAS wrote the text under its own name, before LAS 1.4 gave it a place.
+  const wkt = of(2112, 'LASF_Projection', 'liblas');
+  const keys = of(34735, 'LASF_Projection');
   const values = new Map<number, number>();
   if (keys !== undefined && keys.length >= 8) {
     const view = viewOf(keys);
     for (let i = 0, at = 8; i < view.getUint16(6, true) && at + 8 <= keys.length; i++, at += 8) if (view.getUint16(at + 2, true) === 0) values.set(view.getUint16(at, true), view.getUint16(at + 6, true));
   }
-  const crs: CloudCrs = { epsg: known(values.get(3072)) ?? known(values.get(2048)), verticalEpsg: known(values.get(4096)), wkt: wkt === undefined ? null : textOf(wkt).trim() || null };
-  return crs.epsg === null && crs.verticalEpsg === null && crs.wkt === null ? null : crs;
+  const crs: CloudCrs = { epsg: known(values.get(3072)) ?? known(values.get(2048)), verticalEpsg: known(values.get(4096)), wkt: wkt === undefined ? null : textOf(wkt).trim() || null, unit: UNITS.get(values.get(3076) ?? 0) ?? null };
+  return Object.values(crs).every((said) => said === null) ? null : crs;
 }

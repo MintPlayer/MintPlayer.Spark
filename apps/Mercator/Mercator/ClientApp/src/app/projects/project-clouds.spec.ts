@@ -105,6 +105,41 @@ describe('ProjectClouds', () => {
     expect(clouds.list().map(({ state, parts }) => [state, parts])).toEqual([['here', []], ['here', []]]);
   });
 
+  it('is only a box from the moment that its tiles turn out to be gone', async () => {
+    const clouds = made();
+    await settle();
+    clouds.put(new Map([['site', PLACE]]));
+    await settle();
+    const { kept, measure } = opened([60, 40]);
+    const tile = { level: 0, x: 0, y: 0, z: 0, count: 100, box: kept.index.box, file: 'tiles.bin', at: 0, bytes: 10 };
+    let problem = new DOMException('Too slow.', 'TimeoutError');
+    const cloud = new OpenCloud({ ...kept, index: { ...kept.index, tiles: [tile] } }, measure, {
+      open: async () => ({
+        size: 10,
+        read: async () => {
+          throw problem;
+        },
+      }),
+    });
+    here.set('print of site', cloud);
+    clouds.again('site');
+    await settle();
+    const tiles = cloud.tiles();
+    // Another trouble says nothing about the tiles.
+    await expect(tiles.read(tiles.root)).rejects.toThrow('Too slow.');
+    await settle();
+    expect([clouds.list()[0].state, clouds.sources()[0] instanceof TiledCloud]).toEqual(['here', true]);
+    problem = new DOMException('It is gone.', 'NotReadableError');
+    await expect(tiles.read(tiles.root)).rejects.toThrow('It is gone.');
+    await settle();
+    expect([clouds.list()[0].state, clouds.sources()[0] instanceof NodeSource]).toEqual(['away', true]);
+    await expect(clouds.pictured('site', PLACE, SCENE)).rejects.toThrow('SITE');
+    here.set('print of site', opened([60, 40]));
+    clouds.again('site');
+    await settle();
+    expect(clouds.list()[0].state).toBe('here');
+  });
+
   it('gives its points otherwise when its colours or its parts are others', async () => {
     const clouds = made();
     await settle();

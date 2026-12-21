@@ -139,6 +139,12 @@ export class ProjectClouds {
       for (const key of this.shown()) if (!opened.has(key)) untracked(() => void this.read(key).catch(() => undefined));
     });
     effect(() => {
+      const gone = [...this.opened()].flatMap(([key, cloud]) => (cloud instanceof OpenCloud && cloud.gone() ? [key] : []));
+      if (gone.length === 0) return;
+      for (const key of gone) this.opening.set(key, Promise.resolve(null));
+      this.opened.update((now) => new Map([...now, ...gone.map((key) => [key, 'away'] as const)]));
+    });
+    effect(() => {
       const [places, opened, colors, without] = [this.places(), this.opened(), this.colors(), this.without()];
       untracked(() => this.build(places, opened, (key) => ({ colors, hidden: without.get(key) ?? NOTHING })));
     });

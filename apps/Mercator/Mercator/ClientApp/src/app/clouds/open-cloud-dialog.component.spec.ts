@@ -14,7 +14,7 @@ const TEXTS: Readonly<Record<string, string>> = { 'app.cloudFound': '{0} files, 
 
 describe('cloudNameOf', () => {
   it('is the file\'s name, or what the names of several begin with', () => {
-    expect(cloudNameOf(['Station.e57'])).toBe('Station');
+    expect([cloudNameOf(['Station.e57']), cloudNameOf(['Field 1.0.copc.laz'])]).toEqual(['Station', 'Field 1.0']);
     expect(cloudNameOf(['Street 38 Scan 1.las', 'Street 38 Scan 12.las', 'Street 38 Scan 2.las'])).toBe('Street 38 Scan');
     expect(cloudNameOf(['north.las', 'south.las'])).toBe('north');
     expect(cloudNameOf([])).toBe('');

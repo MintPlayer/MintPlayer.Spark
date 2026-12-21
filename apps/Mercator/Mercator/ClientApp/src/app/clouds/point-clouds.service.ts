@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { CloudTiles, errorOf, folderDisk, keptIn, measureCloud, type CloudDisk, type CloudMeasure, type CloudProblem, type KeptCloud } from '@mintplayer/mercator-cloud';
 import { firstValueFrom } from 'rxjs';
 import { alone, canKeepClouds, cloudFolder, dropCloud, sweepClouds } from './cloud-folders';
@@ -8,17 +8,37 @@ import type { CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
 /** While the tiles are made, the points are on the disk about twice: 28 bytes each. */
 const BYTES_A_POINT = 28;
 
+/** A file isn't there, or was thrown away after it was opened. */
+const isGone = (error: unknown): boolean => error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'NotReadableError');
+
 /** A cloud whose tiles are in this browser. */
 export class OpenCloud {
+  private readonly missed = signal(false);
+  /** Its tiles were thrown away while it was open: at a sign-out in another tab, or by the browser. */
+  readonly gone = this.missed.asReadonly();
+
   constructor(
     readonly kept: KeptCloud,
     readonly measure: CloudMeasure,
-    private readonly disk: CloudDisk,
+    private readonly disk: Pick<CloudDisk, 'open'>,
   ) {}
 
   /** A window and a camera's picture each have some of their own, because each shows them in its own colours. */
   tiles(): CloudTiles {
-    return new CloudTiles(this.kept.index, this.disk, this.measure);
+    const open: CloudDisk['open'] = async (name) => {
+      const file = await this.watched(this.disk.open(name));
+      return { size: file.size, read: (at, length) => this.watched(file.read(at, length)) };
+    };
+    return new CloudTiles(this.kept.index, { open }, this.measure);
+  }
+
+  private async watched<T>(work: Promise<T>): Promise<T> {
+    try {
+      return await work;
+    } catch (error) {
+      if (isGone(error)) this.missed.set(true);
+      throw error;
+    }
   }
 }
 
@@ -127,7 +147,13 @@ export class PointCloudsService {
     if (folder === null) return null;
     const disk = folderDisk(folder);
     const kept = await keptIn(disk);
-    return kept === null ? null : new OpenCloud(kept, await measureCloud(kept.index, disk), disk);
+    if (kept === null) return null;
+    try {
+      return new OpenCloud(kept, await measureCloud(kept.index, disk), disk);
+    } catch (error) {
+      if (isGone(error)) return null;
+      throw error;
+    }
   }
 
   /** Makes the tiles, unless they are there already, and then a document of the cloud. */
