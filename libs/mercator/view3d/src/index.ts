@@ -57,7 +57,7 @@ export type { PlacedCamera, WindowFrame } from './placed-camera';
 export { MAX_FRAME, MAX_LENS, MIN_LENS, cameraAfterWindow, cameraFromWindow, cornersAt, frameInWindow, lookOfCamera, movedCamera, windowThrough } from './placed-camera';
 
 export type { Lens, Look, PicturePart } from './look';
-export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThrough } from './look';
+export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, onScreen, pixelSize, rayThrough } from './look';
 
 export type { Cut, CutPlane } from './cut';
 export { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter } from './cut';

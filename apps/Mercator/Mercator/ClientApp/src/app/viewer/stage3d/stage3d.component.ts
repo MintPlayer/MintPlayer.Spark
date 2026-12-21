@@ -24,6 +24,7 @@ import {
   type CutPlane,
   type Drag,
   type HeightRange,
+  type Look,
   type OrbitCamera,
   type PlacedCamera,
   type RayHit,
@@ -39,7 +40,8 @@ import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { cameraMark, type CameraMark } from '../cameras/camera-marks';
+import { cameraMark, cameraPoints, type CameraMark } from '../cameras/camera-marks';
+import { boundsWithCameras, cameraNames, type CameraName } from '../cameras/camera-names';
 import { pictureOf, pngOf } from '../cameras/camera-pictures';
 import { CameraToolsComponent } from '../cameras/camera-tools.component';
 import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/scene-cameras';
@@ -134,8 +136,12 @@ export class Stage3dComponent {
   /** The cameras that this window can show, and the one that is looked through. */
   protected readonly listed = computed(() => (this.cameras()?.all() ?? []).filter(({ scene }) => this.view()?.sees(scene) === true));
   protected readonly through = computed(() => this.listed().find(({ id }) => id === this.cameras()?.through()?.id) ?? null);
-  /** The cameras are seen in the picture. */
+  /** The cameras are listed under the picture, and seen in it with blocks that move them. */
   protected readonly camerasOpen = signal(false);
+  /** They are seen in the picture, also while the list is closed. */
+  protected readonly camerasShown = signal(false);
+  /** Their names in the picture. They are made again for every frame, and mostly the same. */
+  protected readonly names = signal<readonly CameraName[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   /** Where the picture of the camera that is looked through lies in the window. */
   protected readonly frame = signal<WindowFrame | null>(null);
   /** What the user takes hold of. It is never cut, and never in an image. */
@@ -174,6 +180,7 @@ export class Stage3dComponent {
           moved: () => this.placeThrough(),
           beforeDraw: (look, height) => {
             this.marked.forEach(({ mark }) => mark.sized(look, height, this.handleSize));
+            this.nameCameras(look, height);
             this.cutMark?.sized(look, height, this.handleSize);
           },
         });
@@ -262,7 +269,7 @@ export class Stage3dComponent {
     const viewer = this.viewer;
     const [bounds, camera] = [this.bounds(), this.through()];
     if (viewer === null) return;
-    if (camera === null) return viewer.fit(bounds ?? undefined);
+    if (camera === null) return viewer.fit((this.camerasShown() ? boundsWithCameras(bounds, this.listed().map((one) => cameraPoints(placedOf(one)))) : bounds) ?? undefined);
     const placed = placedOf(camera);
     const { lens } = lookOfCamera(placed);
     if (bounds === null || lens.kind !== 'perspective') return;
@@ -440,10 +447,12 @@ export class Stage3dComponent {
   });
 
   private readonly followMarks = effect(() => {
-    const shown = this.camerasOpen() && this.through() === null ? this.listed() : [];
+    const open = this.camerasOpen();
+    const shown = (open || this.camerasShown()) && this.through() === null ? this.listed() : [];
+    const movable = open && this.cameras()?.editable() === true;
     if (!this.drawing()) return;
     untracked(() => {
-      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera)) }));
+      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera), movable) }));
       this.placeMarks();
     });
   });
@@ -509,6 +518,18 @@ export class Stage3dComponent {
     this.cameras()?.openExports();
   }
 
+  /** A new camera stands where the window looks from, so the window steps back to show it. */
+  protected showCameras(on: boolean): void {
+    this.camerasShown.set(on);
+    if (on) this.fit();
+    else this.reframe();
+  }
+
+  private nameCameras(look: Look, height: number): void {
+    const named = this.marked.map(({ camera: { id, name }, mark: { points } }) => ({ id, name, points }));
+    this.names.set(cameraNames(named, look, this.windowSize().width, height));
+  }
+
   private placeMarks(): void {
     // While they are still there: what the graphics card has of them goes with them.
     this.viewer?.changed(this.marks);
@@ -532,7 +553,7 @@ export class Stage3dComponent {
       to: (point) => {
         const by = vec3Sub(point, hit.point);
         now = movedCamera(from, { [taken.what]: [start[0] + by[0], start[1] + by[1], start[2] + by[2]] as Vec3 });
-        this.marked = this.marked.map((one) => (one.camera === taken.camera ? { ...one, mark: cameraMark(now) } : one));
+        this.marked = this.marked.map((one) => (one.camera === taken.camera ? { ...one, mark: cameraMark(now, true) } : one));
         this.placeMarks();
       },
       end: () => {

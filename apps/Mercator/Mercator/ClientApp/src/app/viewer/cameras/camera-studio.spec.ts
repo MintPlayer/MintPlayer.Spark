@@ -181,7 +181,7 @@ describe('the pictures of a drawing\'s own cameras', () => {
 describe('a camera seen from outside', () => {
   it('has a block where it stands and one on its aim, to take hold of, also far from the origin', () => {
     const camera: PlacedCamera = { ...placedOf(cameraOf('c1')), position: [150_000_000, 210_000_000, 50], aim: [150_000_000, 210_000_100, 0] };
-    const { node, handles, sized } = cameraMark(camera);
+    const { node, handles, sized } = cameraMark(camera, true);
     // From 1 m beside it, where a picture of 500 pixels high covers 1 m: a pixel is 2 mm there.
     const eye: Vec3 = [150_001_000, 210_000_000, 50];
     sized(lookAt(eye, camera.position, [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }), 500, 4);

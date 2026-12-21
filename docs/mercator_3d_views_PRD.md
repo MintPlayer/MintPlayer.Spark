@@ -231,6 +231,12 @@ One scene, three ways out of it:
   - A board's window lists that board's cameras and those of everything together, and shows the one or the other for them. Cameras of another implementation of the design are not listed until that one is in view; a
     project shows them, because the implementation is chosen there.
   - The PNG button of a window that looks through a camera gives the camera's picture, in its own size.
+  - **Shown (owner, 2026-12-21: "i would be interested in showing them on the 3D viewer"):** *Show cameras*, a switch beside the list, shows every camera with its name, also while the list is closed. The marks were there
+    before, but only while the list was open, and a new camera stands exactly where the window looks from, so nobody saw them.
+    - The window steps back until the cameras fit, and so do *Fit* and the standard views while the switch is on. What is more than 20 times farther away than the scene is large doesn't count: a project has cameras of a whole
+      survey beside those of an 8 cm case.
+    - They can be moved only while the list is open, and then have the block on their aim. *Rejected:* handles whenever they are shown, because a turn of the view that starts on one moves the camera.
+    - Names that would lie over each other stand under each other. They are text over the picture, so they are in no image.
   - The command `CAMERA` opens the 3D window when there is none, and places the camera once something is drawn. The window has the button, so no tool set does (as for `ENCLOSURE3D`).
 - **D8 — Pictures go through the named exports that exist** (IMG D3). A row's source becomes an image zone **or** a camera **or** a view, as one field with a kind, so more kinds can follow. All that exports can do
   works at once: icons with several sizes, transparency, the zip, "Save into a folder", running it again in one click.
@@ -672,6 +678,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 
 ## 11. Log
 
+- **2026-12-21, the cameras shown in every 3D window** (owner's question; D7, "Shown"), in the same pull request as M3. Looked at in a project with four cameras: two of a case and two of a survey of 200 m. The window steps back
+  for the first two only, and a drag that starts on a camera turns the view and moves nothing.
 - **2026-12-21, M3: cutting in 3D.** D20, D21 and D34, "As built". Looked at in the browser with a case and its board, a made-up survey with heights five times larger, and the project with both, in three languages and on a phone:
   - The handle of a slice could not be seen or taken hold of, because it is in the middle of the slice and the model stood before it. Handles, also those of cameras, are now drawn over everything.
   - What was right at once: a plane exactly on the face that was clicked doesn't flicker (one colour from six sides), and a level plane keeps its height when heights are exaggerated.

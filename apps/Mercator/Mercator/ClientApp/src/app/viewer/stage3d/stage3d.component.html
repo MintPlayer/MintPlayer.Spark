@@ -6,6 +6,9 @@
       <!-- 3D views PRD D7: what is outside the camera's picture is darkened. -->
       <div class="frame" [style.left.px]="part.left" [style.top.px]="part.top" [style.width.px]="part.width" [style.height.px]="part.height" data-stage3d-frame></div>
     }
+    @for (one of names(); track one.id) {
+      <span class="camera-name" [style.left.px]="one.x" [style.top.px]="one.y" [attr.data-camera-named]="one.name">{{ one.name }}</span>
+    }
     @if (blind()) {
       <p class="note" data-stage3d-unsupported>{{ 'app.pcbBoard3dNoWebgl' | t }}</p>
     } @else {
@@ -48,7 +51,7 @@
 
   @if (cameras(); as own) {
     @if (own.usable() && view() !== null && !blind()) {
-      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
+      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" [shown]="camerasShown()" (show)="showCameras($event)" (here)="placeHere()" (exports)="openExports()" />
     }
   }
 
