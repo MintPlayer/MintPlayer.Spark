@@ -833,6 +833,131 @@
       "fr": "Gisement",
       "nl": "Richtingshoek"
     },
+    "camBackground": {
+      "en": "Background colour",
+      "fr": "Couleur du fond",
+      "nl": "Achtergrondkleur"
+    },
+    "camCameras": {
+      "en": "Cameras",
+      "fr": "Caméras",
+      "nl": "Camera's"
+    },
+    "camCamerasTitle": {
+      "en": "Show the cameras in the picture and in a list. Drag a camera to move it, or the block that it aims at to turn it",
+      "fr": "Montrer les caméras dans l'image et dans une liste. Glissez une caméra pour la déplacer, ou le bloc qu'elle vise pour la tourner",
+      "nl": "De camera's tonen in het beeld en in een lijst. Sleep een camera om ze te verplaatsen, of het blokje waarop ze gericht is om ze te draaien"
+    },
+    "camElsewhere": {
+      "en": "The drawing can't be changed in this tab now",
+      "fr": "Le dessin ne peut pas être modifié dans cet onglet pour le moment",
+      "nl": "De tekening kan in dit tabblad nu niet gewijzigd worden"
+    },
+    "camExportTitle": {
+      "en": "Make images of the cameras: PNG, JPEG, BMP, icons",
+      "fr": "Créer des images des caméras : PNG, JPEG, BMP, icônes",
+      "nl": "Afbeeldingen maken van de camera's: PNG, JPEG, BMP, pictogrammen"
+    },
+    "camFrame": {
+      "en": "Frame",
+      "fr": "Cadre",
+      "nl": "Kader"
+    },
+    "camFrameOwn": {
+      "en": "Own size",
+      "fr": "Taille propre",
+      "nl": "Eigen formaat"
+    },
+    "camFrame_16x9": {
+      "en": "16:9 (1920 × 1080)",
+      "fr": "16:9 (1920 × 1080)",
+      "nl": "16:9 (1920 × 1080)"
+    },
+    "camFrame_1x1": {
+      "en": "1:1 (1024 × 1024)",
+      "fr": "1:1 (1024 × 1024)",
+      "nl": "1:1 (1024 × 1024)"
+    },
+    "camFrame_4x3": {
+      "en": "4:3 (1600 × 1200)",
+      "fr": "4:3 (1600 × 1200)",
+      "nl": "4:3 (1600 × 1200)"
+    },
+    "camFrame_a3": {
+      "en": "A3 (4961 × 3508)",
+      "fr": "A3 (4961 × 3508)",
+      "nl": "A3 (4961 × 3508)"
+    },
+    "camFrame_a4": {
+      "en": "A4 (3508 × 2480)",
+      "fr": "A4 (3508 × 2480)",
+      "nl": "A4 (3508 × 2480)"
+    },
+    "camFrame_icon": {
+      "en": "Icon (256 × 256)",
+      "fr": "Icône (256 × 256)",
+      "nl": "Pictogram (256 × 256)"
+    },
+    "camFrame_social": {
+      "en": "Social preview (1280 × 640)",
+      "fr": "Aperçu social (1280 × 640)",
+      "nl": "Voorbeeld voor sociale media (1280 × 640)"
+    },
+    "camHere": {
+      "en": "Camera here",
+      "fr": "Caméra ici",
+      "nl": "Camera hier"
+    },
+    "camHereTitle": {
+      "en": "Place a camera that sees what this window shows now (CAMERA)",
+      "fr": "Placer une caméra qui voit ce que cette fenêtre montre maintenant (CAMERA)",
+      "nl": "Een camera plaatsen die ziet wat dit venster nu toont (CAMERA)"
+    },
+    "camHint": {
+      "en": "You look through this camera: turn, pan and zoom to change it. What you show or hide here goes with it.",
+      "fr": "Vous regardez à travers cette caméra : tournez, déplacez et zoomez pour la modifier. Ce que vous montrez ou masquez ici l'accompagne.",
+      "nl": "U kijkt door deze camera: draai, verschuif en zoom om ze te wijzigen. Wat u hier toont of verbergt, hoort bij de camera."
+    },
+    "camLens": {
+      "en": "Lens (mm)",
+      "fr": "Focale (mm)",
+      "nl": "Lens (mm)"
+    },
+    "camLensTitle": {
+      "en": "The focal length: a low number sees a wide view, a high one comes nearer. 50 mm is close to what the eye sees",
+      "fr": "La focale : un petit nombre donne une vue large, un grand rapproche. 50 mm est proche de ce que voit l'œil",
+      "nl": "De brandpuntsafstand: een laag getal ziet breed, een hoog haalt dichterbij. 50 mm komt in de buurt van wat het oog ziet"
+    },
+    "camLook": {
+      "en": "Look through this camera",
+      "fr": "Regarder à travers cette caméra",
+      "nl": "Door deze camera kijken"
+    },
+    "camName": {
+      "en": "Camera",
+      "fr": "Caméra",
+      "nl": "Camera"
+    },
+    "camNo3d": {
+      "en": "There is nothing in 3D here yet to place a camera by.",
+      "fr": "Il n'y a encore rien en 3D ici pour placer une caméra.",
+      "nl": "Hier is nog niets in 3D om een camera bij te plaatsen."
+    },
+    "camRemove": {
+      "en": "Remove this camera",
+      "fr": "Supprimer cette caméra",
+      "nl": "Deze camera verwijderen"
+    },
+    "camStop": {
+      "en": "Stop looking through this camera",
+      "fr": "Ne plus regarder à travers cette caméra",
+      "nl": "Niet meer door deze camera kijken"
+    },
+    "camTransparent": {
+      "en": "Transparent",
+      "fr": "Transparent",
+      "nl": "Transparant"
+    },
     "case3dApart": {
       "en": "Take apart",
       "fr": "Éclater",
@@ -1677,6 +1802,21 @@
       "en": "cut, gap, interrupt",
       "fr": "couper, interrompre",
       "nl": "knippen, doorknippen, opening"
+    },
+    "cmdCameraHere": {
+      "en": "Camera here",
+      "fr": "Caméra ici",
+      "nl": "Camera hier"
+    },
+    "cmdCameraHereTitle": {
+      "en": "Place a camera that sees what the 3D window shows now, to make images of it (CAMERA)",
+      "fr": "Placer une caméra qui voit ce que la fenêtre 3D montre maintenant, pour en faire des images (CAMERA)",
+      "nl": "Een camera plaatsen die ziet wat het 3D-venster nu toont, om er afbeeldingen van te maken (CAMERA)"
+    },
+    "cmdCameraHereWords": {
+      "en": "perspective, render, photo, picture of the board, viewpoint",
+      "fr": "perspective, rendu, photo, image de la carte, point de vue",
+      "nl": "perspectief, render, foto, afbeelding van de print, standpunt"
     },
     "cmdCase": {
       "en": "Case",
@@ -7945,6 +8085,11 @@
       "fr": "La zone d'image n'a pas pu être modifiée.",
       "nl": "De afbeeldingszone kon niet worden gewijzigd."
     },
+    "imgCamera": {
+      "en": "Camera",
+      "fr": "Caméra",
+      "nl": "Camera"
+    },
     "imgChangeFolder": {
       "en": "Another folder",
       "fr": "Un autre dossier",
@@ -8020,6 +8165,16 @@
       "fr": "Exports",
       "nl": "Exports"
     },
+    "imgFail_cameraStill": {
+      "en": "SVG and animated formats are made from image zones only, not from a camera.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+    },
+    "imgFail_missingCamera": {
+      "en": "An image points at a camera that is gone.",
+      "fr": "Une image pointe vers une caméra qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
     "imgFail_missingZone": {
       "en": "An image points at a zone that is gone.",
       "fr": "Une image pointe vers une zone qui n'existe plus.",
@@ -8041,9 +8196,9 @@
       "nl": "De export is mislukt."
     },
     "imgFail_tooLarge": {
-      "en": "The animation is too large to hold in memory. Lower the frame rate or the size.",
-      "fr": "L'animation est trop grande pour tenir en mémoire. Réduisez la cadence ou la taille.",
-      "nl": "De animatie is te groot voor het geheugen. Verlaag de beeldsnelheid of het formaat."
+      "en": "The images are too large to hold in memory. Lower the size, the number of images or the frame rate.",
+      "fr": "Les images sont trop grandes pour tenir en mémoire. Réduisez la taille, le nombre d'images ou la cadence.",
+      "nl": "De afbeeldingen zijn te groot voor het geheugen. Verlaag het formaat, het aantal afbeeldingen of de beeldsnelheid."
     },
     "imgFail_webp": {
       "en": "This browser cannot make WebP files.",
@@ -8070,6 +8225,11 @@
       "fr": "PNG animé (APNG)",
       "nl": "Geanimeerde PNG (APNG)"
     },
+    "imgFormat_bmp": {
+      "en": "BMP at sizes",
+      "fr": "BMP à des tailles",
+      "nl": "BMP op formaten"
+    },
     "imgFormat_cur": {
       "en": "Cursor (.cur)",
       "fr": "Curseur (.cur)",
@@ -8084,6 +8244,11 @@
       "en": "Icon (.ico)",
       "fr": "Icône (.ico)",
       "nl": "Pictogram (.ico)"
+    },
+    "imgFormat_jpeg": {
+      "en": "JPEG at sizes",
+      "fr": "JPEG à des tailles",
+      "nl": "JPEG op formaten"
     },
     "imgFormat_png": {
       "en": "PNG at sizes",
@@ -8145,6 +8310,11 @@
       "fr": "Un GIF n'a qu'un bit de transparence : les bords doux sont fondus dans cette couleur.",
       "nl": "Een GIF heeft één bit transparantie: zachte randen worden in deze kleur gemengd."
     },
+    "imgMatteJpegHint": {
+      "en": "A JPEG has no transparency: this colour is behind the image. White when none is chosen",
+      "fr": "Un JPEG n'a pas de transparence : cette couleur est derrière l'image. Blanc si aucune n'est choisie",
+      "nl": "Een JPEG kent geen transparantie: deze kleur staat achter de afbeelding. Wit als er geen gekozen is"
+    },
     "imgModeImages": {
       "en": "Images and icons",
       "fr": "Images et icônes",
@@ -8191,9 +8361,9 @@
       "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
     },
     "imgNoZones": {
-      "en": "The drawing has no image zones yet. Place a zone on the drawing first; an export is made from zones.",
-      "fr": "Le dessin n'a pas encore de zone d'image. Placez d'abord une zone sur le dessin : un export se fait à partir de zones.",
-      "nl": "De tekening heeft nog geen beeldzones. Plaats eerst een zone op de tekening; een export wordt uit zones gemaakt."
+      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or a camera in the 3D window.",
+      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou une caméra dans la fenêtre 3D.",
+      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of een camera in het 3D-venster."
     },
     "imgPreset_cursor": {
       "en": "Cursor",
@@ -8204,6 +8374,11 @@
       "en": "Favicon",
       "fr": "Favicon",
       "nl": "Favicon"
+    },
+    "imgPreset_social": {
+      "en": "Social preview (1280 × 640)",
+      "fr": "Aperçu social (1280 × 640)",
+      "nl": "Voorbeeld voor sociale media (1280 × 640)"
     },
     "imgPreset_web-app": {
       "en": "Web app",
@@ -8221,9 +8396,9 @@
       "nl": "Voorinstellingen"
     },
     "imgPreview": {
-      "en": "Preview at 100 %",
-      "fr": "Aperçu à 100 %",
-      "nl": "Voorbeeld op 100 %"
+      "en": "Preview at 100 %, larger images smaller",
+      "fr": "Aperçu à 100 %, les grandes images réduites",
+      "nl": "Voorbeeld op 100 %, grote afbeeldingen verkleind"
     },
     "imgPreviewMaking": {
       "en": "Making the preview...",
@@ -8249,6 +8424,16 @@
       "en": "On light",
       "fr": "Sur clair",
       "nl": "Op licht"
+    },
+    "imgProblem_cameraStill": {
+      "en": "SVG and animated formats are made from image zones only, not from a camera.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+    },
+    "imgProblem_missingCamera": {
+      "en": "An image points at a camera that is gone.",
+      "fr": "Une image pointe vers une caméra qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
     },
     "imgProblem_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -8295,15 +8480,30 @@
       "fr": "PNG",
       "nl": "PNG"
     },
+    "imgRowHeight": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
     "imgRowMissing": {
       "en": "(zone is gone)",
       "fr": "(la zone n'existe plus)",
       "nl": "(zone bestaat niet meer)"
     },
+    "imgRowMissingCamera": {
+      "en": "(camera is gone)",
+      "fr": "(la caméra n'existe plus)",
+      "nl": "(camera bestaat niet meer)"
+    },
+    "imgRowMissingCameraNote": {
+      "en": "This image points at a camera that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une caméra supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde camera. Kies een andere bron, anders kan de export niet draaien."
+    },
     "imgRowMissingNote": {
-      "en": "This image points at a zone that was deleted. Choose another zone, or the export cannot run.",
-      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre zone, sinon l'export ne peut pas s'exécuter.",
-      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere zone, anders kan de export niet draaien."
+      "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere bron, anders kan de export niet draaien."
     },
     "imgRowRemove": {
       "en": "Remove this image",
@@ -8315,10 +8515,15 @@
       "fr": "Taille (px)",
       "nl": "Formaat (px)"
     },
-    "imgRowZone": {
-      "en": "Zone",
-      "fr": "Zone",
-      "nl": "Zone"
+    "imgRowSource": {
+      "en": "Made from",
+      "fr": "Créé à partir de",
+      "nl": "Gemaakt van"
+    },
+    "imgRowWidth": {
+      "en": "Width",
+      "fr": "Largeur",
+      "nl": "Breedte"
     },
     "imgRows": {
       "en": "Images",
@@ -8326,9 +8531,9 @@
       "nl": "Afbeeldingen"
     },
     "imgRowsWeb": {
-      "en": "Zones",
-      "fr": "Zones",
-      "nl": "Zones"
+      "en": "Made from",
+      "fr": "Créé à partir de",
+      "nl": "Gemaakt van"
     },
     "imgSaveFolder": {
       "en": "Save into a folder",
@@ -14021,9 +14226,9 @@
       "nl": "Boven"
     },
     "pcbBoard3dViews": {
-      "en": "Views",
-      "fr": "Vues",
-      "nl": "Aanzichten"
+      "en": "Standard views",
+      "fr": "Vues standard",
+      "nl": "Standaardaanzichten"
     },
     "pcbBoardColor": {
       "en": "Colour on the sheets",

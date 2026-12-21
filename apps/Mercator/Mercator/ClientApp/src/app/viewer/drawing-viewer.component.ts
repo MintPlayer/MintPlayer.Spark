@@ -310,7 +310,10 @@ import { EnclosureDialogComponent } from './links/enclosure-dialog.component';
 import { DESIGN_VIEWS, designsBeside, Enclosures, enclosuresOf, type EnclosureLines } from './links/enclosures';
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
 import { recordsOfDrawing } from '../import/drawing-records';
+import { readerOf } from './assembly/assembly-model';
 import type { EnclosureSource } from './assembly/enclosure3d-panel.component';
+import { CameraStudio } from './cameras/camera-studio';
+import { SceneCameras } from './cameras/scene-cameras';
 import type { AssemblyTreeSource } from './assembly/assembly-tree-panel.component';
 import type { AssemblyLine } from './assembly/assembly-tree';
 import type { Board3DSource } from './pcb/pcb-board3d-panel.component';
@@ -375,7 +378,7 @@ import { ToolSetService } from '../editor/tool-set.service';
 import { ToolFinderService } from './tool-finder.service';
 import { findTools, toolPlaces, toolSearch } from './tool-search';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
-import { AID_COMMANDS, CASE3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { AID_COMMANDS, CAMERA_HERE, CASE3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
 import { AtlasMirror } from './fonts/atlas-pages';
@@ -926,6 +929,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly exportUnsaved = computed(() => this.editSession.save() !== 'saved');
   private exportName = '';
   protected readonly plotOpen = signal(false);
+  protected readonly plotMode = signal<'plot' | 'images'>('plot');
   /** The check of the plan was asked from the plot dialog (annotation PRD D12): its window goes back to the plot when it closes. */
   protected readonly plotCheckFromPlot = signal(false);
   /** Annotation PRD M7, M13: the plot dialog's state; its requests go to the worker, its answers come back through `receive`. */
@@ -949,11 +953,32 @@ export class DrawingViewerComponent implements PartsHost {
 
   /** Image export (#850 M8): the plot dialog's second mode. Its requests go to the worker, its answers come back through `receive`. */
   protected readonly imageExport = new ImageExportController({
-    post: (request) => this.send(request),
+    post: (request, transfer) => this.send(request, transfer),
+    pictures: (asks, signal) => this.studio.pictures(asks, this.imageSetup.cameras(), signal),
     store: this.imageSetup,
     drawingKey: () => this.key(),
     newName: (n) => `${this.lang.t('app.imgNewName')} ${n}`,
     pickHotspot: () => this.pickImageHotspot(),
+  });
+
+  /** The cameras in the drawing's 3D windows (docs/mercator_3d_views_PRD.md D6, D7), and what makes their pictures for the exports. */
+  readonly cameras = new SceneCameras({
+    store: this.imageSetup,
+    editable: () => this.holdsLease(),
+    openExports: () => {
+      this.plotMode.set('images');
+      this.openPlot();
+    },
+  });
+  private readonly studio = new CameraStudio(readerOf(this.live, inject(DrawingFilesService)), {
+    drawingKey: () => this.key(),
+    wish: () => {
+      const key = this.key();
+      const active = this.boards.active();
+      const alone = { enclosures: [], designs: [{ key, id: linkIdOf(key), name: this.name() }], others: [key], implementations: active === null ? {} : { [key]: active.implementation } };
+      const open = { key, edits: this.edits(), read: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records };
+      return { ...(this.treeWish() ?? alone), open, lit: {} };
+    },
   });
 
   /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
@@ -1872,6 +1897,7 @@ export class DrawingViewerComponent implements PartsHost {
 
   /** What the enclosure's 3D window asks of this drawing (multi-board PRD §8.4). */
   readonly enclosure3d: EnclosureSource = {
+    cameras: this.cameras,
     live: this.live,
     drawingKey: () => this.key(),
     name: () => this.name(),
@@ -2349,6 +2375,11 @@ export class DrawingViewerComponent implements PartsHost {
     this.frames.setVisible(this.aids().frames);
     // A change of the image zones or exports, from the frames or the export dialog, is the latest step for the one Ctrl+Z.
     this.imageSetup.onChange(() => this.historyLedger.record('zone'));
+    // What the cameras' pictures were made from is let go with the dialog.
+    effect(() => {
+      if (!this.plotOpen()) untracked(() => this.studio.close());
+    });
+    destroyRef.onDestroy(() => this.studio.close());
     // How lines show their weights, the user's choice (styles PRD D55): a change on the Display page redraws at once.
     effect(() => {
       const display = this.displayPreferences.lineWeights();
@@ -4641,6 +4672,12 @@ export class DrawingViewerComponent implements PartsHost {
         if (this.enclosures.designs().length > 0) this.case3dRequested.emit();
         else this.log(this.lang.t('app.case3dNoBoards'));
         return;
+      case CAMERA_HERE:
+        // 3D views PRD D7: from what the 3D window shows; without one it is opened, and the camera is placed once there is a picture.
+        if (!this.cameras.editable()) this.log(this.elsewhereText());
+        else if (!this.pcbDesign && this.enclosures.designs().length === 0) this.log(this.lang.t('app.camNo3d'));
+        else if (!this.cameras.placeHere()) (this.pcbDesign ? this.board3dRequested : this.case3dRequested).emit();
+        return;
       case PCB_BELOW:
         this.turnBoard(!this.boardBelow());
         return;
@@ -6405,6 +6442,7 @@ export class DrawingViewerComponent implements PartsHost {
     wholeDrawing: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records,
     wish: () => this.boardsWish(),
     board: () => this.boards.active()?.id ?? null,
+    implementation: () => this.boards.active()?.implementation ?? null,
   };
 
   /** §5.10 T7: the mask's and the silkscreen's colours set in the design, as one step (the 3D window's choice). */
@@ -7362,7 +7400,7 @@ export class DrawingViewerComponent implements PartsHost {
           });
           // The image zones and exports (#850 D4) are the server's, so a starter that lives only in this browser has none.
           this.historyLedger.clear();
-          if (!isStarterKey(this.key())) this.imageSetup.open(this.key()).catch((error: unknown) => console.error('The image zones could not be read:', error));
+          if (!isStarterKey(this.key())) this.imageSetup.open({ kind: 'drawing', key: this.key() }).catch((error: unknown) => console.error('The image zones could not be read:', error));
         }
         return;
       }
@@ -7835,11 +7873,11 @@ export class DrawingViewerComponent implements PartsHost {
     }
   }
 
-  private send(request: ViewRequest): void {
+  private send(request: ViewRequest, transfer: Transferable[] = []): void {
     // A change reads "unsaved" from the moment it goes, so leaving the page asks first (D65's question, before the worker tells of it).
     if (changesDrawing(request)) this.editSession.changing();
     else if (!NEVER_EDITS.has(request.type)) this.editSession.mayEdit();
-    this.worker?.postMessage(request);
+    this.worker?.postMessage(request, transfer);
   }
 
   /** Draws a sketch in the next frame (D86), or every one on screen: after an edit, a layer's state, an arriving cell. */

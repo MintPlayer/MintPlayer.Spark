@@ -278,6 +278,7 @@ import type { RelaidCell } from './annotate/annotation.protocol';
 import { isPlotRequest } from './plot/plot-types';
 import { PlotWorker } from './worker/plot/plot-worker';
 import { isImageExportRequest } from './images/image-export-types';
+import { jobsOfDrawing } from './worker/plot/image-export-run';
 import { ImageExportWorker } from './worker/plot/image-export-worker';
 import type { PlotHost } from './worker/plot/plot-source';
 
@@ -3570,7 +3571,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     return;
   }
   if (isImageExportRequest(data)) {
-    imageExportWorker.handle(data, () => (current === null ? null : plotHost(current)), post);
+    imageExportWorker.handle(data, () => (current === null ? null : jobsOfDrawing(plotHost(current))), post);
     return;
   }
   if (data.type === 'exportCancel') {

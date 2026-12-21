@@ -56,7 +56,7 @@ export interface PlotPngOptions extends PlotOptions, Omit<PngSizeOptions, 'dpi'>
   /**
    * An exact size in pixels (icons and cursors, D5): the page is scaled to fill exactly these pixels, with no rounding drift, so
    * a 32 mm page is 16 pixels wide at 0.5 px per mm. Wins over `dpi`. A page of another shape than this is stretched to it, so
-   * give a square zone a square size.
+   * give a zone the same `aspect`.
    */
   sizePx?: { width: number; height: number };
   /**
@@ -201,10 +201,9 @@ export async function plotPixels(source: PlotSource, request: SheetRequest, opti
 }
 
 /**
- * A square the size of an icon holds a zone that is not square (D4): a zone centred on a square page of the longer side, at an exact
- * size. The same as `plotPixels` with the zone's `square` set and a square `sizePx`.
+ * A zone in a picture of an exact size, also of another shape (D4): it lies in the middle of it, as large as it can.
  */
-export function plotZonePixels(source: PlotSource, zone: ZoneSheet, sidePx: number, options: Omit<PlotPngOptions, 'sizePx'> = {}): Promise<PlotResult<RgbaPixels>> {
-  return plotPixels(source, { kind: 'zone', zone: { ...zone, square: true } }, { background: 'transparent', ...options, sizePx: { width: sidePx, height: sidePx } });
+export function plotZonePixels(source: PlotSource, zone: ZoneSheet, sizePx: { width: number; height: number }, options: Omit<PlotPngOptions, 'sizePx'> = {}): Promise<PlotResult<RgbaPixels>> {
+  return plotPixels(source, { kind: 'zone', zone: { ...zone, aspect: sizePx.width / sizePx.height } }, { background: 'transparent', ...options, sizePx });
 }
 

@@ -8,10 +8,13 @@ import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
+import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
 import { AssemblyModel, readerOf, type AssemblySource, type AssemblyWish } from '../assembly/assembly-model';
-import { caseRound } from '../assembly/assembly-scene';
+import { caseRound, nameOfBoard } from '../assembly/assembly-scene';
 import { Assembly3dComponent } from '../assembly/assembly3d.component';
 import { DrawingFilesService } from '../files/drawing-files.service';
+import type { CameraScene } from '../images/image-setup';
+import { linkIdOf } from '../links/document-links';
 import { drawingBaseName } from '../plot/plot-settings';
 import { Stage3dComponent } from '../stage3d/stage3d.component';
 import { ModelCache } from './board3d-models';
@@ -19,6 +22,7 @@ import { BOARD3D_LAYERS, boardScene } from './board3d-scene';
 
 /** What the 3D window asks of the drawing's viewer: the board as the worker reads it now, and the colours set in the design. */
 export interface Board3DSource {
+  readonly cameras?: SceneCameras;
   board3d(): Promise<Board3DFacts>;
   setBoardColors(mask: string, silk: string): void;
   /** The drawing's name, which the exports take. */
@@ -31,8 +35,9 @@ export interface Board3DSource {
   /** What the board belongs to (docs/mercator_multi_board_PRD.md D23): its enclosures and the other boards; null when it stands alone. */
   readonly rest: AssemblySource & {
     wish(): Omit<AssemblyWish, 'open' | 'lit'> | null;
-    /** The board in view, by its PcbBoard.id. */
+    /** The board in view, by its PcbBoard.id, and the implementation it is of. */
     board(): number | null;
+    implementation(): number | null;
   };
 }
 
@@ -121,6 +126,36 @@ export class PcbBoard3dPanelComponent {
   protected readonly withRest = signal(false);
   protected readonly restShown = computed(() => this.withRest() && this.hasRest());
   protected readonly rest = signal<AssemblyModel | null>(null);
+  protected readonly implementations = computed<Readonly<Record<string, number>>>(() => this.viewer().rest.wish()?.implementations ?? {});
+  /** The board alone, as a camera keeps it. */
+  protected readonly view: SceneView = {
+    scene: () => {
+      const { rest } = this.viewer();
+      const [key, board, implementation] = [rest.drawingKey(), rest.board() ?? 0, rest.implementation()];
+      const layers = BOARD3D_LAYERS.filter((layer) => this.hidden().has(layer));
+      return {
+        board,
+        cases: this.enclosureOn() ? 'clear' : 'off',
+        lids: true,
+        apart: 0,
+        hidden: layers.length === 0 ? [] : [{ kind: 'board', id: nameOfBoard({ design: linkIdOf(key), board, copy: null }), layers }],
+        implementations: implementation === null ? [] : [{ design: key, implementation }],
+      };
+    },
+    // A camera of everything is shown by the other picture, which takes this one's place.
+    show: (scene: CameraScene) => {
+      this.withRest.set(scene.board === null);
+      if (scene.board === null) return;
+      this.hidden.set(new Set(BOARD3D_LAYERS.filter((layer) => scene.hidden.some(({ layers }) => layers?.includes(layer)))));
+      for (const [layer, node] of this.layerNodes) node.visible = this.shown(layer);
+      this.enclosureShown.set(scene.cases !== 'off');
+    },
+    sees: (scene: CameraScene) => {
+      if (scene.board !== null) return scene.board === this.viewer().rest.board();
+      const now = this.implementations();
+      return this.hasRest() && scene.implementations.every(({ design, implementation }) => (now[design] ?? implementation) === implementation);
+    },
+  };
   /** What stands round the board in view; undefined until it is known. */
   private readonly round = computed(() => {
     const { rest } = this.viewer();

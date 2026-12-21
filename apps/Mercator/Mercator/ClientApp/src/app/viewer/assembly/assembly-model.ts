@@ -66,6 +66,8 @@ export class AssemblyModel {
   private readonly stored = new Map<string, string>();
   private wish: AssemblyWish | null = null;
   private running: Promise<void> = Promise.resolve();
+  /** The parts' files that are being read. */
+  private reading: Promise<void> = Promise.resolve();
   private asked = 0;
   private stopped = false;
 
@@ -86,6 +88,17 @@ export class AssemblyModel {
     this.wish = wish;
     this.followed.follow(new Set([...wish.enclosures, ...wish.designs].map(({ key }) => key).filter((key) => key !== wish.open?.key)));
     return this.again();
+  }
+
+  /** Resolves once what was asked for last is there, with its parts' files; rejects when it couldn't be put together. */
+  async whole(): Promise<void> {
+    for (let seen: Promise<void> | null = null; seen !== this.running; ) {
+      seen = this.running;
+      await seen;
+    }
+    const failed = this.failed();
+    if (failed !== null) throw new Error(failed || 'The program that puts the boards together could not be loaded.');
+    await this.reading;
   }
 
   lookOf(look: string): Board3DFacts | undefined {
@@ -165,7 +178,7 @@ export class AssemblyModel {
     const files = assembly.units.flatMap(({ boards }) => boards.flatMap(({ look }) => this.client.lookOf(look)?.models ?? []));
     if (this.models.settled(files)) return;
     // The boards show their parts as boxes meanwhile.
-    void this.models.read(files).then(() => {
+    this.reading = this.models.read(files).then(() => {
       if (!this.stopped) this.modelsRead.update((times) => times + 1);
     });
   }

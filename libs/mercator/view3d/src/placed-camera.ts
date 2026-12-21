@@ -27,8 +27,13 @@ function tanHalfOf(lens: number, width: number, height: number): number {
   return (FILM / 2 / lens) * (height / Math.max(width, height));
 }
 
-export function lookOfCamera({ position, aim, up, lens, width, height }: PlacedCamera): Look {
-  return lookAt(position, aim, up, { kind: 'perspective', tanHalf: tanHalfOf(lens, width, height) });
+/**
+ * What the camera sees. A `picture` of another shape than its frame holds all of the frame and what is beside it, with `room` round it as a
+ * part of the picture (0.1: a tenth on every side).
+ */
+export function lookOfCamera(camera: PlacedCamera, picture: { readonly width: number; readonly height: number } = camera, room = 0): Look {
+  const tanHalf = tanHalfOf(camera.lens, camera.width, camera.height) * (picture.height / frameInWindow(camera, picture.width, picture.height, room).height);
+  return lookAt(camera.position, camera.aim, camera.up, { kind: 'perspective', tanHalf });
 }
 
 /**

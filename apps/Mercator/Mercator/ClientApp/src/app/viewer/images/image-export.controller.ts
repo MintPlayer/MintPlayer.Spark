@@ -11,19 +11,25 @@ import {
   type DirectoryLike,
   type HandleStore,
 } from './image-export-delivery';
-import { DEFAULT_FPS, exportFileNames, exportProblems, safeStem, takesClip, hotspotFraction, insideZone, type ExportProblem } from './image-export-plan';
-import type { ClipInfo, ImageExportFailure, ImageExportFile, ImageExportJob, ImageExportRequest, ImageExportResponse } from './image-export-types';
+import { cameraPicturesOf, DEFAULT_FPS, exportFileNames, exportProblems, safeStem, takesClip, hotspotFraction, insideZone, onlyZones, type ExportProblem } from './image-export-plan';
+import type { CameraPicture, CameraPictureAsk, ClipInfo, ImageExportFailure, ImageExportFile, ImageExportJob, ImageExportRequest, ImageExportResponse, ImagePreviewRow } from './image-export-types';
+import { ImageJobError, imageFailureOf } from './image-files';
 import {
   defaultImageFormat,
+  imageKey,
   isCursorFormat,
   isSizedFormat,
+  isSquareFormat,
   maxSizeOf,
+  missingRows,
+  rowOf,
   rowsForPreset,
   type ImageExport,
   type ImageExportFormat,
   type ImageExportRow,
   type ImagePoint,
   type ImagePreset,
+  type ImageSource,
   type ImageZone,
   type RowImageFormat,
 } from './image-setup';
@@ -33,11 +39,10 @@ import { WEBP_WASM_URL } from './webp-encoders';
 // The image export's state and its talk with the drawing's worker (docs/mercator_image_icon_export_PRD.md D3, D7, D11, D12, D18, D19). A plain
 // class over signals, like the plot's controller: the viewer makes one beside its worker and gives it to the plot dialog. Every change to an
 // export goes through the `ImageSetupStore`, which saves it with the drawing; this keeps only what is not part of the drawing (the choice
-// of export, the preview, the run).
+// of export, the preview, the run). The pictures of cameras are made here in the page, and go to the worker with the job
+// (docs/mercator_3d_views_PRD.md D8).
 
-export interface PreviewRowState {
-  readonly size: number;
-  readonly zone: string;
+export interface PreviewRowState extends Omit<ImagePreviewRow, 'frames'> {
   /** Object URLs of the frames: one for a still, the clip's frames for an animated export. */
   readonly urls: readonly string[];
 }
@@ -70,14 +75,20 @@ const IDLE_PREVIEW: ImagePreviewState = { state: 'idle', rows: [], fps: null, re
 const IDLE_RUN: ImageRunState = { state: 'idle', fraction: 0, reason: null, message: null };
 
 export const IMAGE_PREVIEW_DELAY_MS = 350;
+/** The most memory the pictures of an export's cameras may take together: one of the largest there is (8192 by 8192), and some beside it. */
+export const MAX_PICTURE_BYTES = 400 * 1024 * 1024;
 
 /** The part of the store the export uses, so that a spec gives its own. */
-export type ImageSetupSource = Pick<ImageSetupStore, 'zones' | 'exports' | 'zone' | 'export' | 'addExport' | 'changeExport' | 'removeExport'>;
+export type ImageSetupSource = Pick<ImageSetupStore, 'zones' | 'cameras' | 'exports' | 'zone' | 'camera' | 'export' | 'addExport' | 'changeExport' | 'removeExport'>;
 
 export interface ImageExportControllerOptions {
-  post(request: ImageExportRequest): void;
+  /** Sends to the worker; what is in `transfer` moves there instead of being copied. */
+  post(request: ImageExportRequest, transfer?: Transferable[]): void;
   readonly store: ImageSetupSource;
+  /** The key of the drawing or the project, which a remembered folder is kept by. */
   readonly drawingKey: () => string;
+  /** Makes the pictures of cameras. */
+  readonly pictures?: (asks: readonly CameraPictureAsk[], signal: AbortSignal) => Promise<readonly CameraPicture[]>;
   /** The name of a new export, `n` counting from 1. */
   readonly newName?: (n: number) => string;
   readonly previewDelayMs?: number;
@@ -115,6 +126,8 @@ export class ImageExportController {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private player: ReturnType<typeof setInterval> | null = null;
   private opened = false;
+  /** The pictures of cameras that are being made, for the preview and for the export. */
+  private readonly making: Record<'imagePreview' | 'imageExport', AbortController | null> = { imagePreview: null, imageExport: null };
 
   constructor(options: ImageExportControllerOptions) {
     this.options = options;
@@ -126,6 +139,7 @@ export class ImageExportController {
 
   readonly exports = computed(() => this.options.store.exports());
   readonly zones = computed(() => this.options.store.zones());
+  readonly cameras = computed(() => this.options.store.cameras());
 
   readonly selected = computed<ImageExport | null>(() => {
     const exports = this.exports();
@@ -135,18 +149,17 @@ export class ImageExportController {
 
   readonly problems = computed<ExportProblem[]>(() => {
     const exp = this.selected();
-    return exp === null ? [] : exportProblems(exp, this.zones(), this.clips());
+    return exp === null ? [] : exportProblems(exp, { zones: this.zones(), cameras: this.cameras() }, this.clips());
   });
 
   readonly missingRows = computed<ImageExportRow[]>(() => {
     const exp = this.selected();
-    const ids = new Set(this.zones().map((z) => z.id));
-    return exp === null ? [] : exp.rows.filter((row) => !ids.has(row.zone));
+    return exp === null ? [] : missingRows(exp, { zones: this.zones(), cameras: this.cameras() });
   });
 
   readonly fileNames = computed<string[]>(() => {
     const exp = this.selected();
-    return exp === null ? [] : exportFileNames(exp, exp.name, new Map(this.zones().map((z) => [z.id, z.name])));
+    return exp === null ? [] : exportFileNames(exp, exp.name, new Map([...this.zones(), ...this.cameras()].map(({ id, name }) => [id, name])));
   });
 
   /** The animated formats need a clip to play. */
@@ -154,12 +167,27 @@ export class ImageExportController {
 
   readonly canExport = computed(() => this.selected() !== null && this.problems().length === 0 && this.run().state !== 'running');
 
-  /** The zone a cursor's hot spot is picked in: its first row's. */
+  /** The zone a cursor's hot spot is picked in: its largest image's. A camera's picture isn't on the drawing to pick in. */
   hotspotZone(): ImageZone | null {
     const exp = this.selected();
     if (exp === null || !isCursorFormat(exp.format)) return null;
-    const row = [...exp.rows].sort((a, b) => b.size - a.size)[0];
-    return row === undefined ? null : (this.options.store.zone(row.zone) ?? null);
+    const row = [...exp.rows].sort((a, b) => b.width - a.width)[0];
+    return row?.source.kind === 'zone' ? (this.options.store.zone(row.source.id) ?? null) : null;
+  }
+
+  /** What a new export of `format` is made from: the first zone, or else the first camera where the format can be made from one. */
+  firstSource(format: ImageExportFormat): ImageSource | null {
+    const [zone] = this.zones();
+    if (zone !== undefined) return { kind: 'zone', id: zone.id };
+    const [camera] = this.cameras();
+    return camera === undefined || onlyZones(format) ? null : { kind: 'camera', id: camera.id };
+  }
+
+  /** One image from `source`, at the size that suits it: a camera's own frame, or a size that fits the format. */
+  private rowFrom(format: ImageExportFormat, source: ImageSource): ImageExportRow {
+    const camera = source.kind === 'camera' ? this.options.store.camera(source.id) : undefined;
+    if (camera !== undefined && !isSquareFormat(format)) return rowOf(format, source, camera.width, camera.height);
+    return rowOf(format, source, isSizedFormat(format) ? 32 : 256);
   }
 
   // ------------------------------------------------------------------------------------------------ opening
@@ -176,6 +204,7 @@ export class ImageExportController {
   close(): void {
     this.opened = false;
     this.cancel();
+    this.making.imagePreview?.abort();
     this.clearTimer();
     this.stopPlayer();
     this.setPreview(IDLE_PREVIEW);
@@ -200,13 +229,12 @@ export class ImageExportController {
     return takesClip(format) ? (this.clips()[0]?.name ?? null) : null;
   }
 
-  /** A new export of `format` from the first zone, with `preset`'s sizes when given. Answers false when there is no zone to make it from. */
-  create(format: ImageExportFormat, preset?: ImagePreset): boolean {
-    const zone = this.zones()[0];
-    if (zone === undefined) return false;
+  /** A new export of `format` from `source`, with `preset`'s sizes when given. Answers false when there is nothing to make it from. */
+  create(format: ImageExportFormat, preset?: ImagePreset, source: ImageSource | null = this.firstSource(format)): boolean {
+    if (source === null) return false;
     const n = this.exports().length + 1;
-    const sizes = preset?.format === format ? rowsForPreset(preset, zone.id) : defaultRows(format, zone.id);
-    const clip = this.defaultClip(format);
+    const sizes = preset?.format === format ? rowsForPreset(preset, source) : [this.rowFrom(format, source)];
+    const clip = source.kind === 'zone' ? this.defaultClip(format) : null;
     const added = this.options.store.addExport({
       name: this.options.newName?.(n) ?? `Export ${n}`,
       format,
@@ -239,51 +267,53 @@ export class ImageExportController {
     this.schedulePreview(0);
   }
 
-  /** Changes the export's format: its rows keep their zone and take the sizes and image formats the new one allows. */
+  /** Changes the export's format: its rows keep what they are made from and take the sizes and image formats the new one allows. */
   setFormat(format: ImageExportFormat): void {
     const exp = this.selected();
     if (exp === null || exp.format === format) return;
     const cap = maxSizeOf(format);
-    const seen = new Set<number>();
-    const rows: ImageExportRow[] = [];
-    for (const row of exp.rows) {
-      const size = Math.min(row.size, cap);
-      if (seen.has(size)) continue;
-      seen.add(size);
-      rows.push({ size, zone: row.zone, imageFormat: defaultImageFormat(format, size) });
-    }
-    const wantsClip = takesClip(format);
+    const rows = uniqueRows(
+      format,
+      exp.rows.map(({ source, width, height }) => {
+        const side = Math.min(Math.max(width, height), cap);
+        return isSquareFormat(format) ? rowOf(format, source, side) : rowOf(format, source, width, height);
+      }),
+    );
+    const wantsClip = takesClip(format) && !rows.some(({ source }) => source.kind === 'camera');
     this.change({
       format,
       rows,
       clip: wantsClip ? (exp.clip ?? this.defaultClip(format)) : null,
       fps: wantsClip ? exp.fps : null,
       loop: wantsClip ? exp.loop : null,
-      matte: format === 'gif' ? exp.matte : null,
+      matte: format === 'gif' || format === 'jpeg' ? exp.matte : null,
       hotspot: isCursorFormat(format) ? (exp.hotspot ?? { x: 0, y: 0 }) : null,
     });
   }
 
-  /** Replaces the rows with a preset's sizes, all from `zone`. */
-  applyPreset(preset: ImagePreset, zone: string): void {
+  /** Replaces the rows with a preset's sizes, all from `source`. */
+  applyPreset(preset: ImagePreset, source: ImageSource): void {
     const exp = this.selected();
     if (exp === null) return;
-    const sizes = preset.sizes.map((size) => ({ size: Math.min(size, maxSizeOf(exp.format)), zone, imageFormat: defaultImageFormat(exp.format, Math.min(size, maxSizeOf(exp.format))) }));
-    const unique = sizes.filter((row, i) => sizes.findIndex((other) => other.size === row.size) === i);
-    this.change({ rows: unique });
+    const cap = maxSizeOf(exp.format);
+    this.change({ rows: uniqueRows(exp.format, rowsForPreset(preset, source).map(({ width, height }) => rowOf(exp.format, source, Math.min(width, cap), Math.min(height, cap)))) });
   }
 
-  /** Adds a row at the smallest size not in the export yet that is not smaller than the last one, from the last row's zone. */
+  /** Adds a row from the last row's source: at the first of the usual sizes that isn't there yet, or, after a picture that isn't square, half or twice as large. */
   addRow(): void {
     const exp = this.selected();
     if (exp === null) return;
-    const zone = exp.rows[exp.rows.length - 1]?.zone ?? this.zones()[0]?.id;
-    if (zone === undefined) return;
-    const taken = new Set(exp.rows.map((row) => row.size));
+    const last = exp.rows.at(-1);
+    const source = last?.source ?? this.firstSource(exp.format);
+    if (source === null) return;
     const cap = maxSizeOf(exp.format);
-    const size = [16, 24, 32, 48, 64, 128, 256, 512, 1024].find((s) => s <= cap && !taken.has(s));
-    if (size === undefined) return;
-    this.change({ rows: [...exp.rows, { size, zone, imageFormat: defaultImageFormat(exp.format, size) }] });
+    const taken = new Set(exp.rows.map((row) => imageKey(exp.format, row)));
+    const sizes: (readonly [number, number])[] =
+      last === undefined || last.width === last.height
+        ? [16, 24, 32, 48, 64, 128, 256, 512, 1024, 2048, 4096].map((side) => [side, side])
+        : [1 / 2, 2, 1 / 4, 4, 1 / 8, 8].map((times) => [Math.round(last.width * times), Math.round(last.height * times)]);
+    const added = sizes.filter((sides) => Math.min(...sides) >= 1 && Math.max(...sides) <= cap).map(([width, height]) => rowOf(exp.format, source, width, height)).find((row) => !taken.has(imageKey(exp.format, row)));
+    if (added !== undefined) this.change({ rows: [...exp.rows, added] });
   }
 
   changeRow(index: number, patch: Partial<ImageExportRow>): void {
@@ -293,12 +323,25 @@ export class ImageExportController {
   }
 
   /** A new size for a row: its image format follows the default for the size unless the user chose one (a BMP at 256 is valid, so it stays). */
-  setRowSize(index: number, size: number): void {
+  setRowSize(index: number, width: number, height = width): void {
     const exp = this.selected();
     const row = exp?.rows[index];
-    if (exp === undefined || exp === null || row === undefined || !Number.isFinite(size)) return;
-    const wasDefault = row.imageFormat === defaultImageFormat(exp.format, row.size);
-    this.changeRow(index, { size: Math.round(size), ...(wasDefault ? { imageFormat: defaultImageFormat(exp.format, Math.round(size)) } : {}) });
+    if (exp === undefined || exp === null || row === undefined || !Number.isFinite(width) || !Number.isFinite(height)) return;
+    const wasDefault = row.imageFormat === defaultImageFormat(exp.format, row.width);
+    this.changeRow(index, { width: Math.round(width), height: Math.round(height), ...(wasDefault ? { imageFormat: defaultImageFormat(exp.format, Math.round(width)) } : {}) });
+  }
+
+  /** Another zone or camera for a row. A camera brings the size of its own frame, and stands still, so a clip that isn't needed goes. */
+  setRowSource(index: number, source: ImageSource): void {
+    const exp = this.selected();
+    const row = exp?.rows[index];
+    if (exp === undefined || exp === null || row === undefined) return;
+    const camera = source.kind === 'camera' ? this.options.store.camera(source.id) : undefined;
+    const size = camera === undefined || isSquareFormat(exp.format) ? {} : { width: camera.width, height: camera.height };
+    this.change({
+      rows: exp.rows.map((one, i) => (i === index ? { ...one, source, ...size } : one)),
+      ...(camera !== undefined && !onlyZones(exp.format) ? { clip: null } : {}),
+    });
   }
 
   setRowFormat(index: number, imageFormat: RowImageFormat): void {
@@ -364,8 +407,35 @@ export class ImageExportController {
 
   // ------------------------------------------------------------------------------------------------ the preview
 
-  private jobOf(exp: ImageExport): ImageExportJob {
-    return { export: exp, zones: this.zones(), stem: safeStem(exp.name), wasmUrl: WEBP_WASM_URL };
+  private jobOf(exp: ImageExport, pictures: readonly CameraPicture[]): ImageExportJob {
+    return { export: exp, zones: this.zones(), cameras: this.cameras().map(({ id, name }) => ({ id, name })), pictures, stem: safeStem(exp.name), wasmUrl: WEBP_WASM_URL };
+  }
+
+  /** Has the pictures of the export's cameras made, when it has any, and sends the job to the worker. */
+  private ask(type: 'imagePreview' | 'imageExport', id: number, exp: ImageExport): void {
+    this.making[type]?.abort();
+    this.making[type] = null;
+    const asks = cameraPicturesOf(exp, type === 'imagePreview');
+    if (asks.length === 0) {
+      this.options.post({ type, id, job: this.jobOf(exp, []) });
+      return;
+    }
+    const stop = (this.making[type] = new AbortController());
+    void this.picturesOf(asks, stop.signal).then(
+      (pictures) => {
+        if (stop.signal.aborted) return;
+        // The pictures move to the worker: a large one is not in the memory twice.
+        this.options.post({ type, id, job: this.jobOf(exp, pictures) }, pictures.map(({ data }) => data.buffer));
+      },
+      (error: unknown) => this.handle({ type: 'imageFailed', id, ...imageFailureOf(error, stop.signal) }),
+    );
+  }
+
+  private async picturesOf(asks: readonly CameraPictureAsk[], signal: AbortSignal): Promise<readonly CameraPicture[]> {
+    const bytes = asks.reduce((sum, { width, height }) => sum + width * height * 4, 0);
+    if (bytes > MAX_PICTURE_BYTES) throw new ImageJobError('tooLarge', `The pictures of the cameras take ${Math.round(bytes / 1024 / 1024)} MB together.`);
+    if (this.options.pictures === undefined) throw new Error('There is nothing here to make a picture in 3D with.');
+    return this.options.pictures(asks, signal);
   }
 
   schedulePreview(delay = this.options.previewDelayMs ?? IMAGE_PREVIEW_DELAY_MS): void {
@@ -382,6 +452,13 @@ export class ImageExportController {
     this.timer = null;
   }
 
+  /** The worker stopped: nothing that was asked of it will come. */
+  broken(message: string): void {
+    const failure = { type: 'imageFailed', cancelled: false, reason: 'other', message } as const;
+    if (this.run().state === 'running') this.handle({ ...failure, id: this.runId });
+    if (this.preview().state === 'busy') this.preview.update((p) => ({ ...p, state: 'failed', reason: failure.reason, message }));
+  }
+
   /** Asks the worker for every row at 100 %; the worker stops an older preview that is still being made. */
   requestPreview(): void {
     const exp = this.selected();
@@ -391,7 +468,7 @@ export class ImageExportController {
     }
     const id = ++this.previewId;
     this.preview.update((p) => ({ ...p, state: 'busy', reason: null, message: null }));
-    this.options.post({ type: 'imagePreview', id, job: this.jobOf(exp) });
+    this.ask('imagePreview', id, exp);
   }
 
   private setPreview(next: ImagePreviewState): void {
@@ -422,12 +499,16 @@ export class ImageExportController {
     this.run.set({ state: 'running', fraction: 0, reason: null, message: null });
     // A preview that is still being made would only slow the export down.
     this.clearTimer();
-    if (this.preview().state === 'busy') this.options.post({ type: 'imageCancel', id: this.previewId });
-    this.options.post({ type: 'imageExport', id, job: this.jobOf(exp) });
+    if (this.preview().state === 'busy') {
+      this.making.imagePreview?.abort();
+      this.options.post({ type: 'imageCancel', id: this.previewId });
+    }
+    this.ask('imageExport', id, exp);
   }
 
   cancel(): void {
     if (this.run().state !== 'running') return;
+    this.making.imageExport?.abort();
     this.options.post({ type: 'imageCancel', id: this.runId });
     this.run.set(IDLE_RUN);
   }
@@ -445,7 +526,7 @@ export class ImageExportController {
         return true;
       case 'imagePreviewed': {
         if (response.id !== this.previewId) return true;
-        const rows = response.rows.map((row) => ({ size: row.size, zone: row.zone, urls: row.frames.map((blob) => URL.createObjectURL(blob)) }));
+        const rows = response.rows.map(({ frames, ...row }) => ({ ...row, urls: frames.map((blob) => URL.createObjectURL(blob)) }));
         this.setPreview({ state: 'ready', rows, fps: response.fps, reason: null, message: null });
         return true;
       }
@@ -559,8 +640,8 @@ export class ImageExportController {
   }
 }
 
-/** The rows a new export of `format` starts with: one image at a size that fits, from `zone`. */
-function defaultRows(format: ImageExportFormat, zone: string): ImageExportRow[] {
-  const size = isSizedFormat(format) ? 32 : 256;
-  return [{ size, zone, imageFormat: defaultImageFormat(format, size) }];
+/** The rows with each image once: the first of two that are the same in `format`. */
+function uniqueRows(format: ImageExportFormat, rows: readonly ImageExportRow[]): ImageExportRow[] {
+  const taken = new Set<string>();
+  return rows.filter((row) => !taken.has(imageKey(format, row)) && taken.add(imageKey(format, row)));
 }

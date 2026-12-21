@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
@@ -10,7 +11,8 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 /// <summary>
 /// The board in 3D end to end (<c>docs/mercator_pcb_PRD.md</c> §5.10 T8). A part from the wizard goes on the sheet and on the board, the
 /// board gets its edge; BOARD3D opens the 3D window, whose PNG is a drawn picture and whose <c>.glb</c> is a binary glTF with meshes; the
-/// mask's colour chosen there stays in the design.
+/// mask's colour chosen there stays in the design. A camera is placed there too, and images are made of it (<c>docs/mercator_3d_views_PRD.md</c>
+/// M1): in software here, as WebGL is.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
 public class MercatorPcb3dTests : MercatorBrowserTest
@@ -38,10 +40,10 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         await IdleAsync(page);
     }
 
-    [Fact]
-    public async Task BOARD3D_shows_the_board_drawn_and_exports_it_as_a_PNG_and_a_GLB()
+    /// <summary>A design with one part on a board of 40 by 30 mm, and its 3D window with the board drawn.</summary>
+    private async Task<(IPage Page, ILocator Window)> OpenBoardIn3dAsync(string user)
     {
-        var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-3d")).Page;
+        var page = (await SignInNewUserAsync(Devices["desktop"], user)).Page;
 
         await page.GotoAsync("/query/my-components");
         await ClickInActionBarAsync(page, "[data-pcb-new-open]");
@@ -77,27 +79,109 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         await Pw.Expect(window).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(window).ToHaveAttributeAsync("data-pcb-board3d-drawn", "", new() { Timeout = Timeout });
         await Pw.Expect(window.Locator("[data-stage3d-unsupported]")).ToHaveCountAsync(0);
+        return (page, window);
+    }
+
+    /// <summary>What a browser reads in an image: its size, the alpha in its corner, how many pixels hide what is behind them, and its colours.</summary>
+    private sealed record Seen(int Width, int Height, int Corner, int Opaque, int Colours);
+
+    private static async Task<Seen> LookAtAsync(IPage page, byte[] image, string type)
+    {
+        var seen = await page.EvaluateAsync<int[]>(
+        """
+        async ([base64, type]) => {
+          const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type }));
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          const g = canvas.getContext('2d');
+          g.drawImage(bitmap, 0, 0);
+          const data = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+          const seen = new Set();
+          let opaque = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 255) opaque++;
+            seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+          }
+          return [bitmap.width, bitmap.height, data[3], opaque, seen.size];
+        }
+        """,
+        new[] { Convert.ToBase64String(image), type });
+        return new Seen(seen[0], seen[1], seen[2], seen[3], seen[4]);
+    }
+
+    [Fact]
+    public async Task A_camera_placed_in_the_3D_window_makes_a_PNG_a_JPEG_and_an_icon_again_after_a_reload()
+    {
+        var (page, window) = await OpenBoardIn3dAsync("pcb-camera");
+
+        // From here, and through it at once: the window darkens what is outside its frame.
+        var here = window.Locator("[data-camera-here]");
+        await Pw.Expect(here).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await here.ClickAsync();
+        await Pw.Expect(window.Locator("[data-stage3d-frame]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await window.Locator("[data-camera-frame] select").SelectOptionAsync(new SelectOptionValue { Label = "Social preview (1280 × 640)" });
+        await Pw.Expect(window.Locator("[data-camera-width]")).ToHaveValueAsync("1280", new() { Timeout = Timeout });
+        var name = window.Locator("[data-camera-name]");
+        await name.FillAsync("Front");
+        await name.PressAsync("Tab");
+
+        // Its images, from the button beside it. The first export takes the camera, in the camera's own size.
+        await window.Locator("[data-camera-exports]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-image-export]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await NewExportAsync(page, "PNG at sizes");
+        await Pw.Expect(page.Locator("[data-image-row-width]")).ToHaveValueAsync("1280", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-image-row-height]")).ToHaveValueAsync("640", new() { Timeout = Timeout });
+        var (pngName, png) = await ExportOneFileAsync(page);
+        pngName.Should().EndWith("-1280x640.png");
+        png[25].Should().Be(6, "its colour type is RGBA");
+        var picture = await LookAtAsync(page, png, "image/png");
+        (picture.Width, picture.Height).Should().Be((1280, 640));
+        picture.Corner.Should().Be(0, "there is nothing behind the board");
+        picture.Opaque.Should().BeGreaterThan(1280 * 640 / 50, "the board is in the picture");
+        picture.Colours.Should().BeGreaterThan(8, "it is drawn with its copper, its part and the light on them");
+
+        // A JPEG has no transparency: white is behind it.
+        await NewExportAsync(page, "JPEG at sizes");
+        var (jpegName, jpeg) = await ExportOneFileAsync(page);
+        jpegName.Should().EndWith("-1280x640.jpg");
+        jpeg.AsSpan(0, 2).ToArray().Should().Equal(new byte[] { 0xFF, 0xD8 }, "a JPEG starts with this");
+        var photo = await LookAtAsync(page, jpeg, "image/jpeg");
+        (photo.Width, photo.Height, photo.Opaque).Should().Be((1280, 640, 1280 * 640));
+
+        // The icon, with everything saved before the page is opened again.
+        await page.RunAndWaitForResponseAsync(
+            () => NewExportAsync(page, "Icon (.ico)"),
+            response => response.Url.EndsWith("/image-setup") && response.Request.Method == "PUT" && response.Ok,
+            new() { Timeout = Timeout });
+        var (iconName, icon) = await ExportOneFileAsync(page);
+        iconName.Should().EndWith(".ico");
+        // Its one image, of 32 pixels, with an alpha channel; the corner is the first pixel of the last row, since a BMP runs bottom up.
+        BinaryPrimitives.ReadUInt16LittleEndian(icon.AsSpan(4)).Should().Be(1);
+        icon[6].Should().Be(32);
+        var bitmap = icon.AsSpan(BinaryPrimitives.ReadInt32LittleEndian(icon.AsSpan(18)) + 40, 32 * 32 * 4).ToArray();
+        bitmap[(31 * 32 * 4) + 3].Should().Be(0, "the icon's corner is transparent");
+        Enumerable.Range(0, 32 * 32).Count(i => bitmap[(i * 4) + 3] == 255).Should().BeGreaterThan(20, "the board is in the icon");
+
+        // Opened again, the first export makes the same picture, without a word about the 3D window.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await OpenImagesAsync(page);
+        await Pw.Expect(page.Locator("[data-image-export-pick] option")).ToHaveCountAsync(3, new() { Timeout = Timeout });
+        var (againName, again) = await ExportOneFileAsync(page);
+        againName.Should().Be(pngName);
+        again.Should().Equal(png, "the same camera of the same board makes the same picture");
+    }
+
+    [Fact]
+    public async Task BOARD3D_shows_the_board_drawn_and_exports_it_as_a_PNG_and_a_GLB()
+    {
+        var (page, window) = await OpenBoardIn3dAsync("pcb-3d");
 
         // The view as PNG: a drawn picture has many colours (the board, its copper and the shading), an empty one has one.
         var png = await page.RunAndWaitForDownloadAsync(() => window.Locator("[data-stage3d-png]").ClickAsync(), new() { Timeout = Timeout });
         png.SuggestedFilename.Should().EndWith(".png");
         var picture = await File.ReadAllBytesAsync(await png.PathAsync());
-        var colours = await page.EvaluateAsync<int>(
-            """
-            async (base64) => {
-              const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-              const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-              const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-              const g = canvas.getContext('2d');
-              g.drawImage(bitmap, 0, 0);
-              const data = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
-              const seen = new Set();
-              for (let i = 0; i < data.length; i += 4 * 7) seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
-              return seen.size;
-            }
-            """,
-            Convert.ToBase64String(picture));
-        colours.Should().BeGreaterThan(8, "the canvas shows the board, not only its background");
+        (await LookAtAsync(page, picture, "image/png")).Colours.Should().BeGreaterThan(8, "the canvas shows the board, not only its background");
 
         // The board as .glb: a binary glTF, its JSON chunk naming meshes.
         var glb = await page.RunAndWaitForDownloadAsync(() => window.Locator("[data-stage3d-glb]").ClickAsync(), new() { Timeout = Timeout });

@@ -8,4 +8,5 @@ export { readPenTable, writePenTable, newPenTable, ownPenStyle, allBlackPen, gre
 export type { PenTable, PenStyle, PenEnd, PenJoin } from './pen-table';
 export { pngLimits, PlotImageTooLargeError } from './png';
 export type { PngLimits, PngSizeOptions } from './png';
+export { emptyNotes } from './types';
 export type { PlotNotes } from './types';

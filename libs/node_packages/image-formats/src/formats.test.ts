@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate';
-import { decodeAni, decodeDib, decodeIcon, encodeAni, encodeApng, encodeBmp, encodeDib, encodeGif, encodeIcon, encodePng, decodePng, crc32, zipFiles, type Rgba } from './index.js';
+import { decodeAni, decodeDib, decodeIcon, encodeAni, encodeApng, encodeBmp, encodeDib, encodeGif, encodeIcon, encodePng, decodePng, crc32, flattenOnto, zipFiles, type Rgba } from './index.js';
 
 /** A small image with every alpha class: opaque red, half-transparent green, transparent, opaque blue. */
 function sample(width = 3, height = 2): Rgba {
@@ -67,6 +67,14 @@ describe('BMP', () => {
     expect([54, 58, 62, 66].map((o) => u32le(bmp, o))).toEqual([0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000]);
     expect(i32(bmp, 38)).toBe(11811);
     expect(read(bmp)).toEqual(pixels(image));
+  });
+});
+
+describe('an image on a colour, for a format without transparency', () => {
+  it('blends each pixel onto it, and leaves the image itself', () => {
+    const image: Rgba = { width: 3, height: 1, data: Uint8ClampedArray.of(255, 0, 0, 255, 255, 0, 0, 0, 255, 0, 0, 51) };
+    expect([...flattenOnto(image, '#0000ff').data]).toEqual([255, 0, 0, 255, 0, 0, 255, 255, 51, 0, 204, 255]);
+    expect(image.data[7]).toBe(0);
   });
 });
 

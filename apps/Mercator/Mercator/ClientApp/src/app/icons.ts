@@ -9,6 +9,7 @@ import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import box from 'bootstrap-icons/icons/box.svg';
+import camera from 'bootstrap-icons/icons/camera.svg';
 import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
 import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
@@ -21,6 +22,7 @@ import grid3x3 from 'bootstrap-icons/icons/grid-3x3.svg';
 import motherboard from 'bootstrap-icons/icons/motherboard.svg';
 import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
 import download from 'bootstrap-icons/icons/download.svg';
+import eye from 'bootstrap-icons/icons/eye.svg';
 import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
 import fileEarmark from 'bootstrap-icons/icons/file-earmark.svg';
 import flag from 'bootstrap-icons/icons/flag.svg';
@@ -118,6 +120,9 @@ export const APP_ICONS: Record<string, string> = {
   // Groups and hidden objects (§5.41): the group selection toggle, and showing what was hidden again.
   'collection': collection,
   'eye-slash': eyeSlash,
+  // The cameras in 3D (docs/mercator_3d_views_PRD.md D7): one from here, and looking through one.
+  'camera': camera,
+  'eye': eye,
   // The library (§5.26): Upload on My drawings; Import and Copy on the code libraries (surveying PRD D13).
   'upload': upload,
   'copy': copy,

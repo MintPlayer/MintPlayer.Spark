@@ -36,6 +36,16 @@ describe('a placed camera', () => {
     near(cornersAt(camera, 77).flatMap((p) => seen(look, 2, p)), [-1, -1, 1, -1, 1, 1, -1, 1]);
   });
 
+  it('shows all of its frame in a picture of another shape, and room round it when asked', () => {
+    for (const [width, height] of [[256, 256], [100, 900], [4000, 100]]) {
+      const look = lookOfCamera(camera, { width, height });
+      const corners = cornersAt(camera, 77).flatMap((p) => seen(look, width / height, p).map(Math.abs));
+      expect(Math.max(...corners)).toBeCloseTo(1, 9);
+    }
+    const [x] = seen(lookOfCamera(camera, { width: 256, height: 256 }, 0.1), 1, cornersAt(camera, 77)[1]);
+    expect(x).toBeCloseTo(0.8, 9);
+  });
+
   it('can look straight down, with north up, and be tilted', () => {
     const down = lookOfCamera({ ...camera, position: [10, 20, 100] });
     near(down.right, [1, 0, 0]);

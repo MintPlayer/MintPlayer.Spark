@@ -1,0 +1,138 @@
+import { box, mat4Identity, type PlacedCamera, type SceneNode } from '@mintplayer/mercator-view3d';
+import { describe, expect, it, vi } from 'vitest';
+import type { Board3DFacts } from '../annotate/annotation.protocol';
+import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/assembly-model';
+import type { AssembledBoard, AssembledCase, Assembly } from '../assembly/assembly.protocol';
+import type { CameraPictureAsk } from '../images/image-export-types';
+import type { CameraScene, ImageCamera } from '../images/image-setup';
+import { colorOf, type PictureSize } from './camera-pictures';
+import { cameraMark } from './camera-marks';
+import { CameraStudio } from './camera-studio';
+import { placedOf } from './scene-cameras';
+
+// The pictures of cameras without a window (docs/mercator_3d_views_PRD.md D8). jsdom has no WebGL: what is looked at is which scene is drawn, by which camera.
+
+const FACTS = {
+  board: {
+    items: [
+      { kind: 'slab', layer: 'board', pieces: [[[0, 0, 50, 0, 50, 40, 0, 40]]], z0: 0, z1: 1.6, color: [0, 0.5, 0, 1] },
+      { kind: 'slab', layer: 'copper', pieces: [[[1, 1, 5, 1, 5, 5, 1, 5]]], z0: 1.6, z1: 1.7, color: [1, 0.5, 0, 1] },
+    ],
+    min: [0, 0, 0],
+    max: [50, 40, 1.7],
+    thickness: 1.6,
+  },
+  models: [],
+  maskColor: 'green',
+  silkColor: 'white',
+} as unknown as Board3DFacts;
+const boardOf = (board: number): AssembledBoard =>
+  ({ design: 'drawings/amp', designKey: 'amp', designName: 'Amp', board, name: `B${board}`, among: [{ id: 1 }, { id: 2 }], look: `amp/${board}`, copy: null, matrix: [...mat4Identity()], level: 0, lit: [], plate: null, empty: false }) as unknown as AssembledBoard;
+const ASSEMBLY: Assembly = {
+  units: [{ key: 'box', name: 'Box', box: [-5, -5, 55, 45], enclosure: { case: box([-5, -5, -5], [55, 45, 20]), lid: null } as unknown as AssembledCase, boards: [boardOf(1), boardOf(2)], problems: [] }],
+  cables: [],
+  looks: new Map(),
+};
+const WISH: AssemblyWish = { enclosures: [], designs: [], others: ['amp'], implementations: { amp: 1 }, lit: {}, open: null };
+
+const SCENE: CameraScene = { board: null, cases: 'solid', lids: true, apart: 0, hidden: [], implementations: [] };
+const cameraOf = (id: string, scene: Partial<CameraScene> = {}): ImageCamera => ({
+  id,
+  name: id,
+  position: { x: 0, y: -100, z: 50 },
+  aim: { x: 0, y: 0, z: 0 },
+  up: { x: 0, y: 0, z: 1 },
+  lens: 50,
+  width: 200,
+  height: 100,
+  background: '#ffffff',
+  scene: { ...SCENE, ...scene },
+});
+const ask = (camera: string): CameraPictureAsk => ({ camera, width: 20, height: 10, maskable: false });
+const seen = (nodes: readonly SceneNode[]): string[] => nodes.flatMap((node) => (node.visible ? [node.tag || node.name, ...seen(node.children)].filter(Boolean) : []));
+
+function studio(key: string | null = 'amp', failed: string | null = null) {
+  const show = vi.fn(async (_wish: AssemblyWish) => undefined);
+  const stop = vi.fn();
+  const whole = async (): Promise<void> => {
+    if (failed !== null) throw new Error(failed);
+  };
+  const model = { show, stop, whole, assembly: () => ASSEMBLY, lookOf: () => FACTS, modelsOf: () => new Map() } as unknown as AssemblyModel;
+  const drawn: { camera: PlacedCamera; background: string | null; seen: string[]; size: PictureSize; left: number }[] = [];
+  const made = new CameraStudio(
+    {} as AssemblyReader,
+    { wish: () => WISH, drawingKey: () => key, places: () => new Map([['box', [1000, 0]]]) },
+    () => model,
+    async (camera, background, nodes, size) => {
+      drawn.push({ camera, background, seen: seen(nodes), size, left: nodes[0].worldBounds()!.min[0] });
+      return { width: size.width, height: size.height, data: new Uint8ClampedArray(size.width * size.height * 4), trimmed: false };
+    },
+  );
+  return { made, show, stop, drawn };
+}
+const { signal } = new AbortController();
+
+describe('CameraStudio', () => {
+  it('draws everything that belongs together, as the camera keeps it', async () => {
+    const { made, drawn } = studio();
+    const pictures = await made.pictures([ask('c1')], [cameraOf('c1', { hidden: [{ kind: 'board', id: 'drawings/amp/2/' }] })], signal);
+    expect(pictures.map(({ camera, width, height, data }) => [camera, width, height, data.length])).toEqual([['c1', 20, 10, 800]]);
+    expect(drawn[0].seen).toEqual(expect.arrayContaining(['box', 'case', 'drawings/amp/1/']));
+    expect(drawn[0].seen).not.toContain('drawings/amp/2/');
+    // Where the project has it.
+    expect([drawn[0].left, drawn[0].background, drawn[0].camera]).toEqual([995, '#ffffff', placedOf(cameraOf('c1'))]);
+  });
+
+  it('draws one board alone, without the layers that are off, with its case or without', async () => {
+    const { made, drawn } = studio();
+    const hidden = [{ kind: 'board', id: 'drawings/amp/2/', layers: ['copper'] }] as const;
+    await made.pictures([ask('c1'), ask('c2')], [cameraOf('c1', { board: 2, cases: 'off', hidden }), cameraOf('c2', { board: 2, cases: 'clear' })], signal);
+    expect(drawn[0].seen).toContain('board');
+    expect(drawn[0].seen).not.toContain('copper');
+    expect(drawn[0].seen).not.toContain('case');
+    expect(drawn[1].seen).toEqual(expect.arrayContaining(['board', 'copper', 'case']));
+  });
+
+  it('puts the boards together for the implementations that each camera was placed by', async () => {
+    const { made, show } = studio();
+    await made.pictures([ask('c1'), ask('c2')], [cameraOf('c1', { implementations: [{ design: 'amp', implementation: 2 }] }), cameraOf('c2')], signal);
+    expect(show.mock.calls.map(([wish]) => wish.implementations).sort((a, b) => a['amp'] - b['amp'])).toEqual([{ amp: 1 }, { amp: 2 }]);
+  });
+
+  it('makes only what is asked, and says why it could not', async () => {
+    const { made, drawn } = studio();
+    expect(await made.pictures([ask('c1')], [cameraOf('c1'), cameraOf('c2')], signal)).toHaveLength(1);
+    expect(drawn).toHaveLength(1);
+    await expect(made.pictures([ask('c1')], [cameraOf('c1', { board: 9 })], signal)).rejects.toThrow(/board/);
+    // A project has no board of its own.
+    await expect(studio(null).made.pictures([ask('c1')], [cameraOf('c1', { board: 1 })], signal)).rejects.toThrow(/board/);
+    await expect(studio('amp', 'offline').made.pictures([ask('c1')], [cameraOf('c1')], signal)).rejects.toThrow('offline');
+    await expect(made.pictures([ask('c1')], [cameraOf('c1')], AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('lets what was read go when it closes', async () => {
+    const { made, stop } = studio();
+    made.close();
+    expect(stop).not.toHaveBeenCalled();
+    await made.pictures([ask('c1')], [cameraOf('c1')], signal);
+    made.close();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a camera seen from outside', () => {
+  it('has a block where it stands and one on its aim, to take hold of, also far from the origin', () => {
+    const camera: PlacedCamera = { ...placedOf(cameraOf('c1')), position: [150_000_000, 210_000_000, 50], aim: [150_000_000, 210_000_100, 0] };
+    const { node, handles } = cameraMark(camera, 2);
+    const at = new Map([...handles].map(([handle, what]) => [what, handle.worldBounds()!]));
+    expect([at.get('position')!.min, at.get('position')!.max]).toEqual([[149_999_998, 209_999_998, 48], [150_000_002, 210_000_002, 52]]);
+    const aim = at.get('aim')!;
+    for (const i of [0, 1, 2]) expect((aim.min[i] + aim.max[i]) / 2).toBeCloseTo(camera.aim[i], 5);
+    // Its lines are a pyramid with a roof: eight edges and two.
+    expect(node.lines!.length / 6).toBe(10);
+  });
+
+  it('takes the background as the renderer does', () => {
+    expect(colorOf('#ff8000')).toEqual([1, 128 / 255, 0, 1]);
+  });
+});

@@ -2,7 +2,7 @@ import { type OrbitCamera, type ViewName, createCamera, fitCamera, viewCamera } 
 import { type ControlHost, Controls, type Held } from './controls';
 import type { CutPlane } from './cut';
 import { clipRange, lookOfOrbit, rayThrough } from './look';
-import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Scale } from './math';
+import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Scale, vec3Sub } from './math';
 import { Renderer3D } from './renderer';
 import { type RayHit, SceneNode, forgetBounds, raycast } from './scene';
 import { NodeSource, type SceneSource } from './source';
@@ -16,10 +16,16 @@ export interface ViewerOptions {
   controls?: boolean;
   /** Asked what a press on the scene takes hold of, to move it instead of turning the view; null turns the view. */
   grab?: (hit: RayHit) => Drag | null;
+  /** A node of the scene whose meshes a press finds first, also when something stands before them: what is there to be taken hold of. */
+  handles?: SceneNode;
+  /** The user turned, panned or zoomed. */
+  moved?: () => void;
 }
 
-/** Something that follows the pointer over the level where it was taken hold of. */
+/** Something that follows the pointer, from where it was taken hold of. */
 export interface Drag {
+  /** Over which plane: the level (the default), or the one that faces the eye, on which it can go up and down as well. */
+  readonly over?: 'level' | 'facing';
   to(point: Vec3): void;
   end(): void;
 }
@@ -38,6 +44,8 @@ export class Viewer3D {
   private readonly background: Rgba;
   private readonly controls: Controls | null;
   private readonly grab: ViewerOptions['grab'];
+  private readonly handles: SceneNode | null;
+  private readonly moved: ViewerOptions['moved'];
   private readonly nodes = new NodeSource(this.root);
   /** What is shown beside the nodes, each with how to stop listening to it. */
   private readonly sources = new Map<SceneSource, () => void>();
@@ -58,6 +66,8 @@ export class Viewer3D {
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     this.renderer = new Renderer3D(gl);
     this.grab = options.grab;
+    this.handles = options.handles ?? null;
+    this.moved = options.moved;
     this.controls = options.controls === false ? null : new Controls(this.host());
     this.resize();
   }
@@ -164,6 +174,7 @@ export class Viewer3D {
       },
       set camera(c: OrbitCamera) {
         self.camera = c;
+        self.moved?.();
       },
       invalidate: () => this.render(),
       pick: (x, y) => this.hit(x, y)?.point ?? null,
@@ -184,15 +195,18 @@ export class Viewer3D {
   }
 
   private hold(x: number, y: number): Held | null {
-    const hit = this.grab === undefined ? null : this.hit(x, y);
-    const drag = hit === null ? null : (this.grab?.(hit) ?? null);
+    if (this.grab === undefined) return null;
+    const from = this.ray(x, y);
+    const hit = (this.handles?.visible ? raycast(this.handles, from.origin, from.direction) : null) ?? raycast(this.root, from.origin, from.direction);
+    const drag = hit === null ? null : this.grab(hit);
     if (hit === null || drag === null) return null;
-    const level = hit.point[2];
+    const normal: Vec3 = drag.over === 'facing' ? lookOfOrbit(this.camera).forward : [0, 0, 1];
     return {
       to: (toX, toY) => {
         const ray = this.ray(toX, toY);
-        // A look along the level meets it nowhere, or behind the eye.
-        const far = Math.abs(ray.direction[2]) < 1e-3 ? -1 : (level - ray.origin[2]) / ray.direction[2];
+        const slope = vec3Dot(ray.direction, normal);
+        // A look along the plane meets it nowhere, or behind the eye.
+        const far = Math.abs(slope) < 1e-3 ? -1 : vec3Dot(vec3Sub(hit.point, ray.origin), normal) / slope;
         if (far > 0) drag.to(vec3Add(ray.origin, vec3Scale(ray.direction, far)));
       },
       end: () => drag.end(),

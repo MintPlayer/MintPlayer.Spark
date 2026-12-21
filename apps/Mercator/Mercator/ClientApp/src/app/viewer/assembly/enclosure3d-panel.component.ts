@@ -6,6 +6,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import type { SceneCameras } from '../cameras/scene-cameras';
 import { DrawingFilesService } from '../files/drawing-files.service';
 import { downloadFile, zipOf } from '../images/image-export-delivery';
 import { linkIdOf } from '../links/document-links';
@@ -20,6 +21,7 @@ import { boardNames, problemText, tenths } from './case-texts';
 
 /** What the enclosure's window asks of the drawing's viewer. */
 export interface EnclosureSource extends AssemblySource {
+  readonly cameras?: SceneCameras;
   name(): string;
   /** The designs whose boards stand in it. */
   designsIn(): readonly NamedDrawing[];

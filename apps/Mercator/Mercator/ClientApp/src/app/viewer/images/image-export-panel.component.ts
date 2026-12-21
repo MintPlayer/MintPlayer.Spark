@@ -13,8 +13,11 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { fill } from '../plot/plot-notes';
 import { ImageExportController } from './image-export.controller';
-import type { ExportProblem } from './image-export-plan';
-import { IMAGE_EXPORT_FORMATS, IMAGE_PRESETS, isAnimatedFormat, isCursorFormat, isSizedFormat, maxSizeOf, type ImageExportFormat, type ImagePreset, type RowImageFormat } from './image-setup';
+import { previewSizeOf, type ExportProblem } from './image-export-plan';
+import { IMAGE_EXPORT_FORMATS, IMAGE_PRESETS, isAnimatedFormat, isCursorFormat, isSizedFormat, isSquareFormat, maxSizeOf, missingRows, type ImageExportFormat, type ImageExportRow, type ImagePreset, type ImageSource, type RowImageFormat } from './image-setup';
+
+/** What a row is made from, as the value of its choice in the list. */
+const sourceValue = ({ kind, id }: ImageSource): string => `${kind}/${id}`;
 
 /**
  * The image export section of the plot dialog (docs/mercator_image_icon_export_PRD.md D3, D7, D11, D12, D18, D19): named exports with their format,
@@ -54,11 +57,12 @@ export class ImageExportPanelComponent {
       const c = this.controller();
       untracked(() => c.open());
     });
-    // A change to the exports or the zones (here, an undo, a frame on Model) makes the preview again.
+    // A change to the exports, the zones or the cameras (here, an undo, a frame on Model) makes the preview again.
     effect(() => {
       const c = this.controller();
       c.exports();
       c.zones();
+      c.cameras();
       untracked(() => c.schedulePreview());
     });
     inject(DestroyRef).onDestroy(() => this.controller().close());
@@ -82,6 +86,9 @@ export class ImageExportPanelComponent {
   });
 
   protected isSized = isSizedFormat;
+  protected isSquare = isSquareFormat;
+  protected previewSize = previewSizeOf;
+  protected valueOf = sourceValue;
   protected isAnimated = isAnimatedFormat;
   protected isCursor = isCursorFormat;
   protected maxSize = maxSizeOf;
@@ -112,12 +119,12 @@ export class ImageExportPanelComponent {
     return error;
   }
 
-  protected isMissing(zone: string): boolean {
-    return !this.controller().zones().some((z) => z.id === zone);
+  protected isMissing(row: ImageExportRow): boolean {
+    return missingRows({ rows: [row] }, { zones: this.controller().zones(), cameras: this.controller().cameras() }).length > 0;
   }
 
-  protected zoneName(id: string): string {
-    return this.controller().zones().find((zone) => zone.id === id)?.name ?? this.lang.t('app.imgRowMissing');
+  protected canCreate(format: ImageExportFormat): boolean {
+    return this.controller().firstSource(format) !== null && !this.formatDisabled(format);
   }
 
   protected percent(fraction: number): number {
@@ -145,8 +152,10 @@ export class ImageExportPanelComponent {
     this.controller().rename((event.target as HTMLInputElement).value);
   }
 
-  protected onSize(index: number, event: Event): void {
-    this.controller().setRowSize(index, Number.parseInt((event.target as HTMLInputElement).value, 10));
+  protected onSize(index: number, row: ImageExportRow, side: 'both' | 'width' | 'height', event: Event): void {
+    const pixels = Number.parseInt((event.target as HTMLInputElement).value, 10);
+    if (side === 'both') this.controller().setRowSize(index, pixels);
+    else this.controller().setRowSize(index, side === 'width' ? pixels : row.width, side === 'height' ? pixels : row.height);
   }
 
   protected onFps(event: Event): void {
@@ -174,8 +183,11 @@ export class ImageExportPanelComponent {
     this.controller().setClip(typeof clip === 'string' && clip !== '' ? clip : null);
   }
 
-  protected setRowZone(index: number, zone: unknown): void {
-    if (typeof zone === 'string') this.controller().changeRow(index, { zone });
+  protected setRowSource(index: number, value: unknown): void {
+    const c = this.controller();
+    const sources = [...c.zones().map(({ id }): ImageSource => ({ kind: 'zone', id })), ...c.cameras().map(({ id }): ImageSource => ({ kind: 'camera', id }))];
+    const source = sources.find((one) => sourceValue(one) === value);
+    if (source !== undefined) c.setRowSource(index, source);
   }
 
   protected setRowFormat(index: number, format: unknown): void {
@@ -183,8 +195,8 @@ export class ImageExportPanelComponent {
   }
 
   protected applyPreset(preset: ImagePreset): void {
-    const zone = this.controller().selected()?.rows[0]?.zone ?? this.controller().zones()[0]?.id;
-    if (zone !== undefined) this.controller().applyPreset(preset, zone);
+    const source = this.controller().selected()?.rows[0]?.source ?? this.controller().firstSource(preset.format);
+    if (source !== null) this.controller().applyPreset(preset, source);
   }
 
   /** The frame of a row's preview that is showing. */

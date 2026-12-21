@@ -1,9 +1,23 @@
 import type { PlotNotes } from '@mintplayer/mercator-plot/settings';
-import type { ImageExport, ImageZone } from './image-setup';
+import type { ImageExport, ImageExportRow, ImageZone } from './image-setup';
 
 // What the image export, the page and the drawing's worker say to each other (docs/mercator_image_icon_export_PRD.md D7, D11, D18,
-// D19). Nothing here knows Angular or the DOM, so the page and the worker share it. The page sends the export as the user set it up
-// and the zones its rows point at; the worker reads the drawing itself, as the plot does.
+// D19). Nothing here knows Angular or the DOM, so the page and the worker share it. The page sends the export as the user set it up,
+// the zones its rows point at and the pictures of its cameras; the worker reads the drawing itself, as the plot does.
+
+/** A camera's picture that an export needs. */
+export interface CameraPictureAsk {
+  readonly camera: string;
+  readonly width: number;
+  readonly height: number;
+  /** With the room round it that a launcher cuts off (D11). */
+  readonly maskable: boolean;
+}
+
+export interface CameraPicture extends CameraPictureAsk {
+  /** Red, green, blue and alpha a pixel, from the top left. */
+  readonly data: Uint8ClampedArray<ArrayBuffer>;
+}
 
 /** A clip of the drawing, as the dialog lists it. */
 export interface ClipInfo {
@@ -17,6 +31,10 @@ export interface ImageExportJob {
   readonly export: ImageExport;
   /** The zones of the drawing: the worker finds each row's zone here, and reports a row whose zone is not. */
   readonly zones: readonly ImageZone[];
+  /** The cameras there are, by their names. */
+  readonly cameras: readonly { readonly id: string; readonly name: string }[];
+  /** The pictures of the rows that are made by a camera: `cameraPicturesOf` says which. */
+  readonly pictures: readonly CameraPicture[];
   /** The base of the file names. */
   readonly stem: string;
   /** Where `webp_enc.wasm` is served from, for a browser that cannot encode WebP; null leaves WebP to the browser. */
@@ -30,12 +48,10 @@ export interface ImageExportFile {
 }
 
 /** Why an export cannot be made, so that the page words it. */
-export type ImageExportFailure = 'missingZone' | 'noRows' | 'noClip' | 'tooLarge' | 'webp' | 'other';
+export type ImageExportFailure = 'missingZone' | 'missingCamera' | 'cameraStill' | 'noRows' | 'noClip' | 'tooLarge' | 'webp' | 'other';
 
-/** One row of a preview: the picture at its own size, and for a clip the frames in order. */
-export interface ImagePreviewRow {
-  readonly size: number;
-  readonly zone: string;
+/** One row of a preview: the picture at its own size (`previewSizeOf`), and for a clip the frames in order. */
+export interface ImagePreviewRow extends Pick<ImageExportRow, 'width' | 'height' | 'source'> {
   readonly frames: readonly Blob[];
 }
 

@@ -1,4 +1,4 @@
-<app-stage3d [scene]="scene.root" [beside]="scene.marks" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" data-assembly3d>
+<app-stage3d [scene]="scene.root" [beside]="scene.marks" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" [cameras]="cameras()" [view]="view" data-assembly3d>
   @if (model().assembly() === undefined) {
     <p stageNote class="note" data-assembly3d-reading>{{ (model().failed() === null ? 'app.case3dReading' : 'app.case3dFailed') | t }}</p>
   } @else if (!ready()) {

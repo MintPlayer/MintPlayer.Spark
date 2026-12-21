@@ -215,12 +215,27 @@ One scene, three ways out of it:
   - *Look through* shows its picture, with everything outside the frame darkened. Turning and zooming then moves the camera.
   - Seen from outside, it is a small camera with its field of view, and handles for where it stands and what it aims at. It never appears in a picture.
   - Frames to choose from: 16:9, 4:3, 1:1, A4 and A3, 1280 × 640 for a README, the icon sizes, or typed.
+  - **As built (2026-12-21)** (`ClientApp/src/app/viewer/cameras/`, on the shared `Stage3dComponent`): a new camera is looked through at once. While one is, the window's own switches (case, lid, boards, layers, apart,
+    implementation) belong to the camera too. A change by hand is kept when the hand has been still for 0.4 s, so a turn is one step of the drawing's own Ctrl+Z. Leaving it brings back the window as it was.
+  - The handles are blocks on the camera and on its aim. They move over the plane that faces the eye, and a press finds them also behind the case. A camera from a parallel window gets perspective, with the same size at its aim.
+  - A board's window lists that board's cameras and those of everything together, and shows the one or the other for them. Cameras of another implementation of the design are not listed until that one is in view; a
+    project shows them, because the implementation is chosen there.
+  - The PNG button of a window that looks through a camera gives the camera's picture, in its own size.
+  - The command `CAMERA` opens the 3D window when there is none, and places the camera once something is drawn. The window has the button, so no tool set does (as for `ENCLOSURE3D`).
 - **D8 — Pictures go through the named exports that exist** (IMG D3). A row's source becomes an image zone **or** a camera **or** a view, as one field with a kind, so more kinds can follow. All that exports can do
   works at once: icons with several sizes, transparency, the zip, "Save into a folder", running it again in one click.
   - **New:** a row has a width and a height; up to 8192 px for a camera; **BMP** and **JPEG** as formats of their own (F3). JPEG has no transparency, so it takes the background colour.
+  - **As built (2026-12-21):** a row is `{ width, height, source: { kind, id }, imageFormat? }`. Icons, cursors and the web set stay square. An image appears once: for those a size, elsewhere a size of one source.
+  - **The page makes a camera's pictures and moves them to the worker** with the job. They come from the model (`CameraStudio`), not from a window: no 3D window has to be open, and what is not saved yet is in them.
+    At most 400 MB of pictures in one export, which is one of 8192 × 8192 and some beside it.
+  - **A picture of another shape than the camera's frame** holds all of the frame, and shows more of the scene beside it. So one camera serves a banner and an icon. An image zone has nothing beside it: it lies in the middle.
+  - The maskable icon of the web set has the room round it that a launcher cuts off. SVG and the animated formats are refused for a camera; its web set has no `icon.svg`, also not in the lines to paste.
+  - The preview shows an image at 100 % up to 512 px, and a larger one smaller.
+  - JPEG is written by the browser's canvas in the worker, on the background colour or on white.
 - **D9 — Cameras are kept in the database, beside the image zones.** The owner decided this for zones (IMG D4): "The page position, exports and sizes don't need to be stored in the dwg, just in the database." A camera
   is the same thing in 3D, and the exports that name it are there. A project gets the same document for its own cameras and exports.
   - They go with the drawing's or the project's deletion, with the account's, and into "Download my data", as the zones do.
+  - **As built (2026-12-21):** a project's page has the exports in a dialog of its own, and a small worker for the files (`project-images.worker.ts`), since it has no drawing's worker.
   - *Rejected:* in the drawing's header, as the animation clips are. An export would then point from the database into the drawing.
 - **D10 — A turning picture.** A camera that goes round its aim once, in a given time, as GIF, WebP or APNG, through the encoders that exist (IMG D18). A path along several cameras uses the same.
 
@@ -487,13 +502,13 @@ The owner left room for these. "Out" means that Claude advises against it for no
     stood too near once perspective came back.
 - [x] A camera's type and its maths: position, aim, up, lens and frame, to and from the window's camera (`view3d/src/placed-camera.ts`, 2026-12-21). The lens is that of a camera with 36 mm film along the longer
   side. A camera from an orthographic window keeps the size of what is aimed at, and stands outside what is shown: that window's own eye can be inside the case.
-- [ ] `image-formats`: a standalone BMP from the ICO's own writer, and JPEG.
+- [x] `image-formats`: a standalone BMP from the ICO's own writer, and an image put on a colour for JPEG, which the canvas writes (2026-12-21).
 - [x] Server: `Cameras` beside the zones, for a drawing and for a project; the same rules as in the client; deletion and "Download my data"; route snapshot (2026-12-21). `ImageSetup` is the base of
   `DrawingImageSetup` and `ProjectImageSetup`. Rows are carried over by `M_202612211500`, so the exports that users made keep working. An image appears once in an export; for icons that is a size, elsewhere a size of one source.
-- [ ] Export: a row's source as one field with a kind; width × height; a camera that is gone is reported as a missing zone is. The page renders a camera's rows and gives the worker the pixels.
-- [ ] 3D window: *Camera here*, the list, looking through, the frame, the handles; the same on a phone.
-- [ ] Commands, icons, search words, texts in three languages. English "Views" becomes "Standard views" in the 3D window.
-- [ ] E2E: place a camera, export at 1280 × 640 and as an icon, check size and transparency; reload and export again.
+- [x] Export: a row's source as one field with a kind; width × height; a camera that is gone is reported as a missing zone is. The page renders a camera's rows and gives the worker the pixels (2026-12-21, D8 "As built").
+- [x] 3D window: *Camera here*, the list, looking through, the frame, the handles; the same on a phone (2026-12-21, D7 "As built").
+- [x] Commands, icons, search words, texts in three languages. English "Views" becomes "Standard views" in the 3D window (2026-12-21).
+- [x] E2E: place a camera, export at 1280 × 640 and as an icon, check size and transparency; reload and export again (`MercatorPcb3dTests`, 2026-12-21; a JPEG too). It draws in software, which is what was left of S1.
 
 **M2 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
 

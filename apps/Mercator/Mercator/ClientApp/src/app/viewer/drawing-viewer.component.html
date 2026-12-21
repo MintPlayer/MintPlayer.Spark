@@ -998,7 +998,7 @@
   />
 }
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
-<app-plot-dialog [open]="plotOpen()" [controller]="plot" [images]="imageExport" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
+<app-plot-dialog [open]="plotOpen()" [controller]="plot" [images]="imageExport" [(mode)]="plotMode" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
 <app-export-dialog
   [(open)]="exportOpen"
   [unsaved]="exportUnsaved()"

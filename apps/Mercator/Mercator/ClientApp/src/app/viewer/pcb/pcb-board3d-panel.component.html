@@ -8,12 +8,12 @@
   @if (restShown()) {
     <!-- Multi-board PRD D23: the board with what it belongs to. -->
     @if (rest(); as model) {
-      <app-assembly3d [model]="model" [fileName]="fileName()" [(enclosure)]="enclosureShown">
+      <app-assembly3d [model]="model" [fileName]="fileName()" [(enclosure)]="enclosureShown" [cameras]="viewer().cameras ?? null" [implementations]="implementations()" [alone]="view">
         <ng-container [ngTemplateOutlet]="restSwitch" />
       </app-assembly3d>
     }
   } @else {
-    <app-stage3d [scene]="scene" [beside]="beside" [framing]="framing" [ready]="ready()" [label]="'app.windowBoard3d' | t" [fileName]="fileName()">
+    <app-stage3d [scene]="scene" [beside]="beside" [framing]="framing" [ready]="ready()" [label]="'app.windowBoard3d' | t" [fileName]="fileName()" [cameras]="viewer().cameras ?? null" [view]="view">
       @if (board() === null) {
         <p stageNote class="note" data-pcb-board3d-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
       } @else if (board() === undefined) {

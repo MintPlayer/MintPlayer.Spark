@@ -47,6 +47,15 @@
   flex: 1 1 0;
   // A window with more under its picture than it is high says how high the picture is.
   min-height: var(--stage3d-picture-height, 10rem);
+  // The shade round a camera's picture ends here.
+  overflow: hidden;
+}
+
+.frame {
+  position: absolute;
+  outline: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.6);
+  pointer-events: none;
 }
 
 canvas {
