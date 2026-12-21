@@ -100,7 +100,7 @@ function copyTile(
 
 function stillContext(): WebGL2RenderingContext {
   const canvas = typeof OffscreenCanvas === 'undefined' ? document.createElement('canvas') : new OffscreenCanvas(1, 1);
-  const gl = canvas.getContext('webgl2', { antialias: false, depth: false }) as WebGL2RenderingContext | null;
+  const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false }) as WebGL2RenderingContext | null;
   if (!gl) throw new Error('WebGL2 is not available.');
   return gl;
 }
@@ -120,7 +120,7 @@ class Surface {
     const drawn = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
     this.attach(gl.COLOR_ATTACHMENT0, gl.RGBA8, samples);
-    this.attach(gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24, samples);
+    this.attach(gl.DEPTH_STENCIL_ATTACHMENT, gl.DEPTH24_STENCIL8, samples);
     this.resolved = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.resolved);
     this.attach(gl.COLOR_ATTACHMENT0, gl.RGBA8, 0);

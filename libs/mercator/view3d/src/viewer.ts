@@ -64,7 +64,7 @@ export class Viewer3D {
     private readonly canvas: HTMLCanvasElement,
     options: ViewerOptions = {},
   ) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true });
     if (!gl) throw new Error('WebGL2 is not available.');
     this.gl = gl;
     this.background = options.background ?? [0.12, 0.13, 0.15, 1];

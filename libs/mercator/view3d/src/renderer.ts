@@ -1,4 +1,5 @@
-import { MAX_CUT_PLANES, planesIn } from './cut';
+import { MAX_CUT_PLANES, boxAfterCut, planesIn } from './cut';
+import { CutPainter } from './cut-painter';
 import { type Look, lookMatrix } from './look';
 import {
   type Bounds3,
@@ -176,8 +177,13 @@ export class Renderer3D {
   private readonly copies = new Map<object, Copy>();
   private bytes = 0;
   private picture = 0;
+  private readonly solidCuts: CutPainter;
+  private readonly clearCuts: CutPainter;
 
+  /** The cut faces need a stencil in what is drawn on. */
   constructor(private readonly gl: WebGL2RenderingContext) {
+    this.solidCuts = new CutPainter(gl);
+    this.clearCuts = new CutPainter(gl);
     this.programs = {
       mesh: this.compile(MESH_VS, MESH_FS, ['uMvp', 'uNormal', 'uColor', 'uLight', 'uFlip', 'uCuts', 'uCut', 'uRise', 'uRange']),
       line: this.compile(LINE_VS, LINE_FS, ['uMvp', 'uColor', 'uCuts', 'uCut', 'uRise', 'uRange']),
@@ -204,10 +210,11 @@ export class Renderer3D {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
 
     const light = lightOf(look);
     const drawPart = (part: ScenePart): void => {
+      if (boxAfterCut(picture.cut, part.bounds) === 'goes') return;
       if (part.mesh) this.drawMesh(programs.mesh, part, part.mesh, matrix, light, picture);
       if (part.flat) this.drawFlat(programs.line, part, part.flat, matrix, picture);
       if (part.lines) this.drawLines(programs.line, part, part.lines, matrix, picture);
@@ -215,11 +222,13 @@ export class Renderer3D {
     };
     const { solid, clear } = drawingOrder(parts, look);
     solid.forEach(drawPart);
+    this.drawCuts(programs.line, this.solidCuts, solid, matrix, picture);
     if (clear.length > 0) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       clear.forEach(drawPart);
+      this.drawCuts(programs.line, this.clearCuts, clear, matrix, picture);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
@@ -230,6 +239,8 @@ export class Renderer3D {
 
   /** A mesh, lines or points were edited in place, or won't be drawn again: their copy goes. */
   forget(data: object): void {
+    this.solidCuts.forget(data);
+    this.clearCuts.forget(data);
     const copy = this.copies.get(data);
     if (!copy) return;
     this.gl.deleteVertexArray(copy.vao);
@@ -244,6 +255,8 @@ export class Renderer3D {
 
   dispose(): void {
     this.forgetAll();
+    this.solidCuts.dispose();
+    this.clearCuts.dispose();
     for (const p of Object.values(this.programs)) this.gl.deleteProgram(p.program);
   }
 
@@ -280,6 +293,16 @@ export class Renderer3D {
     gl.bindVertexArray(copy.vao);
     if (!copy.hasColors) gl.vertexAttrib4f(2, 1, 1, 1, 1);
     gl.drawElements(gl.TRIANGLES, copy.count, gl.UNSIGNED_INT, 0);
+  }
+
+  /** The faces where the cuts open these bodies, in the body's colour and without light on them, and the lines where they go through a sheet. */
+  private drawCuts(p: Program, painter: CutPainter, parts: readonly ScenePart[], matrix: Mat4, picture: Picture): void {
+    const gl = this.gl;
+    painter.paint(parts, picture.cut, (part, others) => {
+      this.start(p, part, matrix, { ...picture, cut: others });
+      gl.uniform4fv(p.uniforms['uColor'], [...part.color]);
+      return (whole) => gl.uniform1i(p.uniforms['uCuts'], whole ? 0 : others.length);
+    });
   }
 
   private drawLines(p: Program, part: ScenePart, lines: Float32Array, matrix: Mat4, picture: Picture): void {
