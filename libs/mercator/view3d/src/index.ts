@@ -62,8 +62,10 @@ export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThro
 export type { Cut, CutPlane } from './cut';
 export { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter } from './cut';
 
-export type { SceneAnswer, SceneAsk, ScenePart, SceneSource } from './source';
-export { NodeSource } from './source';
+export type { FlatFaces, SceneAnswer, SceneAsk, ScenePart, SceneSource } from './source';
+export { NodeSource, distanceToBox } from './source';
+export type { HeightRange } from './height-colors';
+export { HEIGHT_OUTSIDE, HEIGHT_STOPS, heightColor, heightRange } from './height-colors';
 
 export type { Model3D } from './gltf';
 export { readGltf, writeGlb } from './gltf';
@@ -72,6 +74,7 @@ export type { OcctMesh, OcctNode, OcctResult } from './step';
 export { stepModel } from './step';
 
 export type { PointBlock } from './points';
+export { boxInFrustum, frustumPlanes } from './points';
 export type { CloudStore, CloudTile } from './tiled-cloud';
 export { TiledCloud } from './tiled-cloud';
 

@@ -1,0 +1,267 @@
+import {
+  type Bounds3,
+  boundsCenter,
+  boxAfterCut,
+  boxInFrustum,
+  distanceToBox,
+  frustumPlanes,
+  type HeightRange,
+  heightRange,
+  lookMatrix,
+  type Mat4,
+  mat4Identity,
+  mat4Multiply,
+  mat4Translate,
+  type SceneAnswer,
+  type SceneAsk,
+  type ScenePart,
+  type SceneSource,
+  transformPoint,
+  unionBounds,
+  vec3Dot,
+  vec3Length,
+  vec3Scale,
+  vec3Sub,
+} from '@mintplayer/mercator-view3d';
+import type { LayerContent, SpaceContent } from './content';
+
+// A drawing in a 3D scene (docs/mercator_3d_views_PRD.md D24, S9). Its cells are read nearest first, until everything is there or the budget is
+// full: a whole drawing mostly fits. What was read stays, so turning the drawing asks for nothing.
+
+/** A piece of the drawing that can be read on its own. */
+export interface SpaceCell {
+  readonly id: number;
+  /** Round it in the plan: left, bottom, right, top, in the drawing's unit. */
+  readonly box: readonly [number, number, number, number];
+}
+
+export interface SpaceStore {
+  readonly cells: readonly SpaceCell[];
+  /** The content of these cells, in the same order. */
+  read(cells: readonly number[], signal?: AbortSignal): Promise<readonly SpaceContent[]>;
+}
+
+/** The most corners that are kept, about 180 MB of them on the graphics card. */
+const KEPT = 12_000_000;
+/** How many cells are asked for at once: the first are there soon, and the drawing's worker still answers others in between. */
+const BATCH = 4;
+
+interface Loaded {
+  readonly content: SpaceContent;
+  readonly corners: number;
+  /** For the place that the drawing had when they were made. */
+  parts: { readonly place: Mat4; readonly made: readonly { layer: LayerContent; part: ScenePart }[] } | null;
+}
+
+export class DrawingSource implements SceneSource {
+  /** Whether what is on a layer is hidden: \`top\` is the layer of the INSERT that brought it, or the same one. */
+  hides: (layer: number, top: number) => boolean = () => false;
+  private place = mat4Identity();
+  private readonly loaded = new Map<number, Loaded>();
+  /** Content that is in no cell: what was edited since the drawing was opened. */
+  private readonly extra = new Map<string, Loaded>();
+  private readonly listeners = new Set<() => void>();
+  /** Cells whose content changed while they were being read. */
+  private readonly stale = new Set<number>();
+  private corners = 0;
+  private reading: Promise<void> | null = null;
+  /** The heights that most of what was read has, in the drawing's unit; undefined when that has to be found again. */
+  private range: HeightRange | null | undefined;
+
+  constructor(
+    private readonly store: SpaceStore,
+    private readonly kept = KEPT,
+  ) {}
+
+  /** Where the drawing stands in the scene, its unit and its exaggerated heights included. */
+  put(place: Mat4): void {
+    this.place = place;
+    this.tell();
+  }
+
+  /** What was edited, under a name; null takes it away. */
+  putExtra(name: string, content: SpaceContent | null): void {
+    if (content === null) this.extra.delete(name);
+    else this.extra.set(name, loadedOf(content));
+    this.tell();
+  }
+
+  /** These cells changed: they are read again when they are wanted. */
+  forget(cells: Iterable<number>): void {
+    for (const id of cells) {
+      if (this.reading !== null) this.stale.add(id);
+      this.drop(id);
+    }
+    this.tell();
+  }
+
+  bounds(): Bounds3 | null {
+    const heights = this.heights();
+    let all: Bounds3 | null = null;
+    for (const { box } of this.store.cells) all = unionBounds(all, this.boxOf(box, heights));
+    for (const { content } of this.extra.values()) if (content.bounds) all = unionBounds(all, placed(content.bounds, this.place));
+    return all;
+  }
+
+  /** The heights that most of what was read has, in the scene; null when it is all flat. Heights that nobody gave (0) don't count. */
+  heights3d(): HeightRange | null {
+    const range = this.heights();
+    if (range === null) return null;
+    const at = (z: number): number => transformPoint(this.place, [0, 0, z])[2];
+    return { low: at(range.low), high: at(range.high) };
+  }
+
+  /** Solids that are only marked where they stand. */
+  get solids(): number {
+    let n = 0;
+    for (const { content } of [...this.loaded.values(), ...this.extra.values()]) n += content.solids;
+    return n;
+  }
+
+  ask(ask: SceneAsk): SceneAnswer {
+    const { missing, full } = this.wanted(ask);
+    const seen = this.seenIn(ask);
+    const parts: ScenePart[] = [];
+    let trimmed = full;
+    for (const loaded of [...this.loaded.values(), ...this.extra.values()]) {
+      trimmed ||= loaded.content.trimmed;
+      for (const { layer, part } of this.partsOf(loaded)) if (!this.hides(layer.layer, layer.top) && seen(part.bounds)) parts.push(part);
+    }
+    // A cell that can't be read leaves a gap on the screen; whoever needs the picture whole asks \`load\`, which tells.
+    if (missing.length > 0) void this.read(ask).catch(() => undefined);
+    return { parts, complete: missing.length === 0, trimmed };
+  }
+
+  async load(ask: SceneAsk, signal?: AbortSignal): Promise<void> {
+    while (this.wanted(ask).missing.length > 0) {
+      signal?.throwIfAborted();
+      await this.read(ask);
+    }
+  }
+
+  arrived(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private tell(): void {
+    this.range = undefined;
+    for (const listener of this.listeners) listener();
+  }
+
+  private heights(): HeightRange | null {
+    if (this.range === undefined) this.range = heightRange([...this.loaded.values(), ...this.extra.values()].flatMap(({ content }) => [...content.heights]));
+    return this.range;
+  }
+
+  /** What is still to be read for a picture, the nearest first; what is in it goes before what isn't. */
+  private wanted(ask: SceneAsk): { missing: SpaceCell[]; full: boolean } {
+    const missing = this.store.cells.filter((cell) => !this.loaded.has(cell.id));
+    if (missing.length === 0) return { missing, full: false };
+    const heights = this.heights();
+    const seen = this.seenIn(ask);
+    const { eye, forward, lens } = ask.look;
+    const near = missing
+      .map((cell) => {
+        const box = this.boxOf(cell.box, heights);
+        // Without perspective the eye stands anywhere on its line: there it counts how far from the middle of the picture something is.
+        const from = vec3Sub(boundsCenter(box), eye);
+        const distance = lens.kind === 'parallel' ? vec3Length(vec3Sub(from, vec3Scale(forward, vec3Dot(from, forward)))) : distanceToBox(eye, box);
+        return { cell, inside: seen(box), distance };
+      })
+      .sort((a, b) => Number(b.inside) - Number(a.inside) || a.distance - b.distance);
+    if (this.corners < this.kept) return { missing: near.map((n) => n.cell), full: false };
+    // Full: only what is in the picture is worth the place of something that isn't.
+    const outside = [...this.loaded.values()].some(({ content }) => content.bounds !== null && !seen(placed(content.bounds, this.place)));
+    return { missing: outside ? near.filter((n) => n.inside).map((n) => n.cell) : [], full: true };
+  }
+
+  private seenIn({ look, width, height, part, cut }: SceneAsk): (box: Bounds3) => boolean {
+    // Its four sides. Near and far follow from what is drawn, not the other way round.
+    const frustum = frustumPlanes(lookMatrix(look, width / height, null, part)).slice(0, 4);
+    return (box) => boxInFrustum(frustum, box) && boxAfterCut(cut, box) !== 'goes';
+  }
+
+  /** The next few cells. One batch at a time, whoever asks: the nearest ones of the last look go first. */
+  private read(ask: SceneAsk): Promise<void> {
+    return (this.reading ??= this.readBatch(ask).finally(() => {
+      this.reading = null;
+      this.stale.clear();
+    }).then(() => this.tell())); // Not after a failure: whoever draws then would ask again at once, without an end.
+  }
+
+  private async readBatch(ask: SceneAsk): Promise<void> {
+    const batch = this.wanted(ask).missing.slice(0, BATCH);
+    const contents = await this.store.read(batch.map((cell) => cell.id));
+    batch.forEach(({ id }, i) => {
+      if (this.stale.has(id)) return;
+      const loaded = loadedOf(contents[i]);
+      this.loaded.set(id, loaded);
+      this.corners += loaded.corners;
+    });
+    this.makeRoom(ask, new Set(batch.map((cell) => cell.id)));
+  }
+
+  private makeRoom(ask: SceneAsk, needed: ReadonlySet<number>): void {
+    if (this.corners <= this.kept) return;
+    const seen = this.seenIn(ask);
+    for (const [id, { content }] of [...this.loaded]) {
+      if (this.corners <= this.kept) return;
+      if (!needed.has(id) && content.bounds !== null && !seen(placed(content.bounds, this.place))) this.drop(id);
+    }
+  }
+
+  private drop(id: number): void {
+    this.corners -= this.loaded.get(id)?.corners ?? 0;
+    this.loaded.delete(id);
+  }
+
+  private boxOf([left, bottom, right, top]: SpaceCell['box'], heights: HeightRange | null): Bounds3 {
+    return placed({ min: [left, bottom, heights?.low ?? 0], max: [right, top, heights?.high ?? 0] }, this.place);
+  }
+
+  private partsOf(loaded: Loaded): readonly { layer: LayerContent; part: ScenePart }[] {
+    if (loaded.parts?.place !== this.place) loaded.parts = { place: this.place, made: partsOf(loaded.content, this.place) };
+    return loaded.parts.made;
+  }
+}
+
+const loadedOf = (content: SpaceContent): Loaded => {
+  let corners = 0;
+  for (const layer of content.layers) for (const places of [layer.lines, layer.points, layer.faces, layer.flats, ...(layer.washes ?? [])]) corners += (places?.positions.length ?? 0) / 3;
+  return { content, corners, parts: null };
+};
+
+function partsOf(content: SpaceContent, drawing: Mat4): { layer: LayerContent; part: ScenePart }[] {
+  if (content.bounds === null) return [];
+  const { origin } = content;
+  const place = mat4Multiply(drawing, mat4Translate(origin[0], origin[1], origin[2]));
+  const bounds = placed(content.bounds, drawing);
+  return content.layers.flatMap((layer) => {
+    const { lines, points, faces, flats, washes } = layer;
+    const common = { place, bounds, color: [1, 1, 1, 1], byHeight: true } as const;
+    const parts: ScenePart[] = [];
+    if (faces) parts.push({ ...common, mesh: { positions: faces.positions, normals: faces.normals, indices: faces.indices, colors: rgbaOf(faces.colors) } });
+    if (flats) parts.push({ ...common, flat: flats });
+    if (lines) parts.push({ ...common, lines: lines.positions, lineColors: lines.colors });
+    if (points) parts.push({ ...common, points: { origin, positions: points.positions, colors: points.colors } });
+    for (const wash of washes ?? []) parts.push({ ...common, color: [1, 1, 1, wash.alpha], flat: wash });
+    return parts.map((part) => ({ layer, part }));
+  });
+}
+
+function rgbaOf(colors: Uint8Array): Float32Array {
+  const out = new Float32Array((colors.length / 3) * 4);
+  for (let i = 0, o = 0; i < colors.length; i += 3, o += 4) out.set([colors[i] / 255, colors[i + 1] / 255, colors[i + 2] / 255, 1], o);
+  return out;
+}
+
+/** The box round a box that was moved, turned or stretched. */
+function placed(box: Bounds3, place: Mat4): Bounds3 {
+  let all: Bounds3 | null = null;
+  for (let i = 0; i < 8; i++) {
+    const at = transformPoint(place, [i & 1 ? box.max[0] : box.min[0], i & 2 ? box.max[1] : box.min[1], i & 4 ? box.max[2] : box.min[2]]);
+    all = unionBounds(all, { min: at, max: at });
+  }
+  return all!;
+}

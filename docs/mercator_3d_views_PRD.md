@@ -12,8 +12,8 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M0 and M1 are built, and go in as one pull request. S1, S2, S3, S4, S6 and S10 all passed on 2026-12-21, without a fallback. NEXT: M2, ordinary drawings and the whole project in 3D. Work out its plan in §8
-  first, after reading the code it starts from (§7), and on a branch of its own.
+- **NOW:** M2, ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`; its plan and what is done are in §8. M0 and M1 are one pull request, #925, which this branch builds on. S1, S2, S3, S4, S6 and S10 all
+  passed on 2026-12-21, without a fallback.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Cameras** are in `ClientApp/src/app/viewer/cameras/`: `SceneCameras` holds which one is looked through and what the hand changed, and every 3D window gives the shared stage a `SceneView` to read and show what is in the
@@ -185,8 +185,10 @@ One scene, three ways out of it:
     project: when it is deleted, the others lose their place.
   - **Accepted with it:** two drawings that hold the same line can disagree, and 3D shows both.
 - **D33 — What is stored changes now, and in one go.** The owner (2026-12-21): "for today no backward compat is required yet. But it may be required before we deal with point clouds or meshes (although I think that's the
-  next phase I want to tackle)". So the changes that clouds and meshes will need are made in this work, before the first of them: heights in a drawing's cells (F17), an origin and unit for everything in a scene (D4), the
-  project's coordinate system and places with a height and a turn (D27), one way to say what is shown (D29), and a time for a case's settings (F28).
+  next phase I want to tackle)". So the changes that clouds and meshes will need are made in this work, before the first of them: an origin and unit for everything in a scene (D4), the project's coordinate system and
+  places with a height and a turn (D27), one way to say what is shown (D29), and a time for a case's settings (F28).
+  - Heights in a drawing's cells (F17) were on this list. S9 showed that they aren't needed: a whole drawing in space is 7 to 70 MB, and a cell tells its heights once it is read. *Rejected:* storing them anyway. Every
+    drawing would need a new import, for a number that nothing asks.
   - Drawings that are stored today may need a new import. That is in line with 2026-12-12 ("The data in the database isn't important") and MB D39. Nothing is deleted without asking.
 
 - **D1 (owner, 2026-12-21) — One 3D renderer for the entire project.** Drawings, boards, enclosures, terrain and later point clouds stand in one scene. Point clouds themselves stay in Stage 7. What must not
@@ -310,7 +312,11 @@ One scene, three ways out of it:
 
 - **D24 — A 3D window for every drawing,** offered when there is something to see in it. Lines, 3D polylines, 3D faces and meshes, points, shapes at their elevation and with their thickness, hatches, blocks turned in
   space, texts lying flat. Layers show and hide as in the plan. An AutoCAD solid shows its wireframe if the file has one, and otherwise its place, with a note (F16).
-  - The data comes from the cells, by place and budget (F17), never from the whole drawing at once.
+  - The data comes from the cells, nearest first and within a budget (F17). A cell's heights are known once it is read (S9).
+  - **One drawing code for the plan and for space (2026-12-21).** What lies in a plane is drawn by the plan's own code in that plane and lifted from there: a circle, a text, a hatch, a dimension, a block. Only what has a height at
+    each corner has code of its own. So a style, a layer or a font can't look different in the two, and seen from above the drawing in space is the plan, which is a test. It is in `libs/mercator/drawing3d`; the plan's
+    `draw.ts` has one hook for it (`Space`). *Rejected:* a second drawing code beside the plan's 1,700 lines, and projecting everything with a 3D matrix, which can't draw an upright plane as the plan's code sees it.
+  - **Not as in the plan, on purpose:** a dashed line is drawn whole, a line has no width, and construction lines without an end are left out.
   - Heights can be shown larger than they are (×2, ×5, ×10), and points and lines coloured by height. A point with height 0 among others then stands out, which is a common mistake.
 - **D25 — Making something in 3D:** *Extrude* gives a closed shape a thickness, a field that exists and can be typed today but shows nowhere (F14). *3D face* makes a surface of three or four corners. No more
   solid modelling than that: the Mercator PRD keeps it out of scope.
@@ -430,6 +436,24 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 - **S9 — A large drawing in 3D** (D24). First count over the owner's drawings, anonymously and outside the repository, how many have heights, faces, thickness and solids: F15's count was too small. Then the largest
   drawing in 3D.
   - **Pass:** something to see within 2 s, at least 30 frames per second on the desktop, and the worker under 512 MB, as the import is (Mercator S14).
+  - **The count (2026-12-21):** 384 DWG files, 382 read, 2.70 million entities; 400 of 2,383 DXF files, evenly over the folders and up to 25 MB, 399 read, 10.2 million entities.
+
+    | | DWG | DXF |
+    |-|-|-|
+    | Heights that differ | 318 files (83%) | 376 files (94%) |
+    | Blocks at a height | 846,000 of 1.37 million (251 files) | 6,500 of 16,800 (39 files) |
+    | Points | 313,000 (144 files) | 10.2 million (262 files) |
+    | Sloped lines | 74,500 (296 files) | 1,600 (29 files) |
+    | 3D polylines | 4,700 (186 files) | 930 (145 files) |
+    | On an elevation / tilted / upright / on its back | 3,949 / 500 / 8 / 1,576 | 10 / 32 / 0 / 0 |
+    | 3D faces / with a thickness | 1,001 (5 files) / 43 (2 files) | none |
+    | Meshes, solids, regions | none | none |
+
+    Points and blocks at a height come first, then. In 329 of the DWG files some things have a height and others 0, and one has a height of 1e100, which survey programs write for "not measured": it counts as no height.
+  - **The cost of drawing them, in Node (2026-12-21):** the drawing with the most in it (383,434 entities) becomes 22.6 MB in 1.4 s, 10 ms for each piece of up to 4,096 entities. The largest file (13.4 MB) becomes 68 MB in
+    2.7 s, and 520,000 points 7.4 MB. One drawing has everything in one block: 81 entities, 4.3 s, and cut off at 4 million corners.
+  - **What follows:** a whole drawing fits. The heights of a cell needn't be known before it is read, so they aren't stored (D24, D33).
+  - **Still open:** the browser's part, frames per second and the first picture.
 - **S10 — Ready for point clouds** (D1, D5, D19). A made-up cloud of 10 million points in tiles, beside a board and a drawing, in the same scene. A camera's picture, a slice, and a view with the cloud as a picture under
   its lines.
   - **Pass:** no type that callers or stored data use has to change for it. The picture waits for its tiles. The slice holds exactly the points that lie in it.
@@ -514,7 +538,19 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] Commands, icons, search words, texts in three languages. English "Views" becomes "Standard views" in the 3D window (2026-12-21).
 - [x] E2E: place a camera, export at 1280 × 640 and as an icon, check size and transparency; reload and export again (`MercatorPcb3dTests`, 2026-12-21; a JPEG too). It draws in software, which is what was left of S1.
 
-**M2 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
+**M2** (worked out 2026-12-21, on branch `feat/911-mercator-drawings-3d`)
+- [x] S9's count, and the cost of the largest drawings in Node (2026-12-21).
+- [x] `libs/mercator/drawing3d`: a drawing's entities in space, with colours and layers (2026-12-21).
+- [ ] `view3d`: a colour at each corner of a line; faces in their own colour without light, behind the lines on them; colouring by height.
+- [ ] `drawing3d`: a source of cells, nearest first and within a budget, with layers that can be hidden, and a frame on the heights that most of it has, not on the strangest one.
+- [ ] The worker gives a drawing's cells in space, edits included; the page shows them in a 3D window with M1's stage, cameras and exports.
+- [ ] S9 in the browser with the largest drawings.
+- [ ] Heights shown larger (×2, ×5, ×10), colour by height with its scale.
+- [ ] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33), and a time for a case's settings (F28).
+- [ ] *Extrude* and *3D face* (D25).
+- [ ] Texts in three languages, commands, E2E, browser check.
+
+**M3 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
 
 ## 9. Out of scope
 
@@ -537,6 +573,9 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, M2 begun.** S9's count and its cost in Node are done (§6), and `drawing3d` stands (D24). Found on the way: the plan draws a circle or a text of a tilted plane at the wrong place when it also has an elevation, because
+  `draw.ts` leaves the elevation out of its projection (500 tilted things in 37 of the 382 DWG files). In space they stand right.
 
 - **2026-12-21, M1 built: cameras.** How it came out is in D7, D8 and D9, "As built". What was found on the way:
   - The images of a camera come from the model and not from the window (D8). The window's own picture would have had the window's size, and an export would have needed an open 3D window.
