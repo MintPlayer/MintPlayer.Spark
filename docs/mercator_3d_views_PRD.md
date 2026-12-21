@@ -1,6 +1,6 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) is built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
+**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) and M2 (ordinary drawings and the whole project in 3D) are built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
 open to override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,12 +12,16 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M2, ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`; its plan and what is done are in §8. M0 and M1 were merged on 2026-12-21 (#925). S1, S2, S3, S4, S6 and S10 all
-  passed on 2026-12-21, without a fallback.
+- **M2 is built (2026-12-21),** ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`: D24, D25 and D27, "As built". M0 and M1 were merged on 2026-12-21 (#925). S1, S2, S3, S4, S6, S9 and
+  S10 all passed on 2026-12-21, without a fallback.
+- **NEXT:** M3, cutting in 3D (D19–D21). It starts with S7 (dragging a cut) and with working out its steps in §8. `view3d/src/cut.ts` has the renderer's cuts already; the filled faces are what is missing. After it come the
+  point clouds, with a PRD of their own.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
+  - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
+    height tools, the worker's cells (`WorkerSpace`) and the drawings of a project (`stored-drawings.ts`). Where they stand in a project is in `projects/project-drawings.ts` and `project-coordinates.ts`.
   - **Cameras** are in `ClientApp/src/app/viewer/cameras/`: `SceneCameras` holds which one is looked through and what the hand changed, and every 3D window gives the shared stage a `SceneView` to read and show what is in the
-    picture. A new kind of 3D window (M2) needs only that. `CameraStudio` makes the pictures for the exports without a window. How it behaves is in D7, D8 and D9, "As built".
+    picture. A new kind of 3D window needs only that, and M2's did. `CameraStudio` makes the pictures for the exports without a window. How it behaves is in D7, D8 and D9, "As built".
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
@@ -516,7 +520,7 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 |---|---|---|---|
 | **M0** | The spikes that decide the foundation. Revise §4 from their answers | S1–S4, S6, S10 | M |
 | **M1** | **Cameras.** The renderer apart from its window, origins, pictures of any size (D3–D5). Cameras in the 3D windows of a board, an enclosure and a project; the named exports take them; BMP and JPEG (D6–D9) | | L |
-| **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): heights in the cells, the project's coordinate system and places. The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
+| **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): the project's point at 0, and places with a height and a turn. Heights in the cells turned out not to be needed (S9). The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
 | **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
 | → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
 | **M4** | **Views.** `project3d` in full; first view, its neighbours, isometric; scale, hidden lines, captions; in the same drawing, in another one, and *Save as a drawing*; following the model (F28); dimensions; SVG and pictures of a view (D11–D17) | S5, S8 | L |
@@ -614,7 +618,7 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Built for clouds that aren't there.** Too much and M1 is never finished; too little and it is done again. S10 is the measure: the types have to fit, nothing more is built.
 - **Models from the internet** are often not closed. They are drawn, named and never filled wrongly (D20, S5).
 - **Two kinds of "view" in one program:** a sheet's window on the drawing, and a view of a model. The words (D28) and different icons must keep them apart. The owner sees them first in M4.
-- **A large drawing in 3D** can take the browser's memory. It is loaded by place and budget, and S9 measures the largest one.
+- **A large drawing in 3D** can take the browser's memory. It is loaded by place and budget; S9 measured the largest one, and the window keeps 6 million corners at most.
 - **Views in many places at once** make every change of a board slower. They are made again a moment after the last change, in a worker, and only those on an open sheet.
 - **M2, M4 and M5 are large.** M1 and M3 are useful without M4 and M5.
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
