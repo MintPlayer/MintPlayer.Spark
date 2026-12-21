@@ -1,7 +1,8 @@
-import type { Mat4, SceneNode } from '@mintplayer/mercator-view3d';
+import { cutPlanes, stretchedCut, type CutPlane, type Mat4, type SceneNode } from '@mintplayer/mercator-view3d';
 import { AssemblyModel, type AssemblyReader, type AssemblyWish } from '../assembly/assembly-model';
 import { AssemblyScene, caseRound } from '../assembly/assembly-scene';
 import type { Assembly } from '../assembly/assembly.protocol';
+import { cutOf } from '../cuts/scene-cuts';
 import type { CameraPicture, CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
 import { boardScene } from '../pcb/board3d-scene';
@@ -15,6 +16,9 @@ export interface StudioDrawing {
   readonly space: WorkerSpace;
   readonly look: DrawingLook;
 }
+
+/** The planes that a camera's picture is cut by: with heights as large as it shows them. */
+const planesOf = ({ cuts = [], drawing }: CameraScene): CutPlane[] => cutPlanes(cuts.map((cut) => stretchedCut(cutOf(cut), drawing?.stretch ?? 1)));
 
 /** Whose cameras these are. */
 export interface StudioSource {
@@ -69,9 +73,10 @@ export class CameraStudio {
 
   private async contentFor(scene: CameraScene, signal: AbortSignal): Promise<PictureContent> {
     const { drawing = null } = scene;
+    const cut = planesOf(scene);
     // A drawing's own 3D window shows the drawing and nothing else.
     const nodes = drawing !== null && this.source.drawingKey() !== null ? [] : await this.nodesFor(scene, signal);
-    if (drawing === null) return { nodes };
+    if (drawing === null) return { nodes, cut };
     const drawings = (await this.source.drawings?.(scene)) ?? [];
     signal.throwIfAborted();
     this.keep(drawings.map(({ space }) => space));
@@ -83,7 +88,7 @@ export class CameraStudio {
     });
     await Promise.all(seen.map((one) => one.whole(signal)));
     const sources = seen.map(({ source }) => source);
-    return { nodes, sources, heights: drawing.byHeight ? heightsOf(sources) : null };
+    return { nodes, sources, heights: drawing.byHeight ? heightsOf(sources) : null, cut };
   }
 
   /** What was read of any other drawing is let go. */

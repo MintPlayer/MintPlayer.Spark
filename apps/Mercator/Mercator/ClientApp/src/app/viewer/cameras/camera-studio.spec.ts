@@ -163,6 +163,13 @@ describe('the pictures of a drawing\'s own cameras', () => {
     expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } })).heights).toBeNull();
   });
 
+  it('is cut open as the camera keeps it, also where heights are shown larger', async () => {
+    const cuts = [{ kind: 'plane', at: { x: 0, y: 0, z: 40_000 }, normal: { x: 0, y: 0, z: 1 } }] as const;
+    expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 5, byHeight: false }, cuts })).cut).toEqual([{ at: [0, 0, 200_000], normal: [0, 0, 1] }]);
+    expect((await picturesOf(new FakeWorker(), { cuts }, null)).cut).toEqual([{ at: [0, 0, 40_000], normal: [0, 0, 1] }]);
+    expect((await picturesOf(new FakeWorker(), {}, null)).cut).toEqual([]);
+  });
+
   it('has the boards and the drawings together in a project', async () => {
     const { nodes, sources } = await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } }, null);
     expect([seen(nodes).includes('box'), sources!.length]).toEqual([true, 1]);

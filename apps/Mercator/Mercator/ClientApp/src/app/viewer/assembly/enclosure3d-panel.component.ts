@@ -57,6 +57,7 @@ export class Enclosure3dPanelComponent {
   protected readonly colors = Color;
   protected readonly model = signal<AssemblyModel | null>(null);
   protected readonly fileName = computed(() => drawingBaseName(this.viewer().name()));
+  protected readonly remembers = computed(() => `enclosure/${this.viewer().drawingKey()}`);
   protected readonly unit = computed(() => this.model()?.assembly()?.units[0] ?? null);
   protected readonly enclosure = computed(() => this.unit()?.enclosure ?? null);
   protected readonly boards = computed(() => (this.unit()?.boards ?? []).map((board) => ({ ...board, label: this.labelOf(board) })));

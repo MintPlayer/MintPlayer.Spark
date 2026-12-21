@@ -62,7 +62,8 @@ export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThro
 export type { Cut, CutPlane } from './cut';
 export { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter } from './cut';
 export type { CutGrip, CutNumbers } from './cut-shape';
-export { cutGrips, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
+export { THINNEST_CUT, cutGrips, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
+export { openBodies } from './open-bodies';
 export type { BodyCut, CutBody } from './cut-faces';
 export { cutBodies, cutMesh, cutPieces, isClosedMesh } from './cut-faces';
 

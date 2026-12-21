@@ -13,7 +13,7 @@ export interface CutGrip {
 }
 
 /** What a side of a box, or a slice, can't get thinner than. */
-const THINNEST = 1e-3;
+export const THINNEST_CUT = 1e-3;
 
 export function cutGrips(cut: Cut): CutGrip[] {
   switch (cut.kind) {
@@ -26,7 +26,7 @@ export function cutGrips(cut: Cut): CutGrip[] {
       return [
         { at: cut.at, along, moved: (by) => ({ ...cut, at: vec3Add(cut.at, vec3Scale(along, by)) }) },
         // Its middle stays where it is.
-        { at: vec3Add(cut.at, vec3Scale(along, cut.thickness / 2)), along, moved: (by) => ({ ...cut, thickness: Math.max(THINNEST, cut.thickness + 2 * by) }) },
+        { at: vec3Add(cut.at, vec3Scale(along, cut.thickness / 2)), along, moved: (by) => ({ ...cut, thickness: Math.max(THINNEST_CUT, cut.thickness + 2 * by) }) },
       ];
     }
     case 'box':
@@ -38,7 +38,7 @@ export function cutGrips(cut: Cut): CutGrip[] {
             along,
             // The side across from it stays where it is.
             moved: (by) => {
-              const grown = Math.max(THINNEST - cut.size[a], by);
+              const grown = Math.max(THINNEST_CUT - cut.size[a], by);
               const size: [number, number, number] = [...cut.size];
               size[a] += grown;
               return { ...cut, size, center: vec3Add(cut.center, vec3Scale(along, grown / 2)) };
@@ -123,7 +123,7 @@ export const flipped = (cut: Cut): Cut => (cut.kind === 'plane' ? { ...cut, norm
 
 /** Without a thickness a plane, with one a slice. */
 export function withThickness({ at, normal }: Flat, thickness: number | null): Flat {
-  return thickness === null ? { kind: 'plane', at, normal } : { kind: 'slice', at, normal, thickness: Math.max(THINNEST, thickness) };
+  return thickness === null ? { kind: 'plane', at, normal } : { kind: 'slice', at, normal, thickness: Math.max(THINNEST_CUT, thickness) };
 }
 
 /** The same cut in a scene whose heights are shown so many times larger. */

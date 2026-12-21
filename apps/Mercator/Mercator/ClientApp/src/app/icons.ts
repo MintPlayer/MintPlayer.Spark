@@ -4,6 +4,7 @@ import { SparkIconRegistry } from '@mintplayer/ng-spark/services';
 import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
 import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
 import arrowDown from 'bootstrap-icons/icons/arrow-down.svg';
+import arrowLeftRight from 'bootstrap-icons/icons/arrow-left-right.svg';
 import arrowUp from 'bootstrap-icons/icons/arrow-up.svg';
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
@@ -42,6 +43,7 @@ import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
 import tags from 'bootstrap-icons/icons/tags.svg';
 import threeDots from 'bootstrap-icons/icons/three-dots.svg';
+import scissors from 'bootstrap-icons/icons/scissors.svg';
 import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
@@ -123,6 +125,9 @@ export const APP_ICONS: Record<string, string> = {
   // The cameras in 3D (docs/mercator_3d_views_PRD.md D7): one from here, and looking through one.
   'camera': camera,
   'eye': eye,
+  // The cuts in 3D (D34): a section, and its other side.
+  'scissors': scissors,
+  'arrow-left-right': arrowLeftRight,
   // The library (§5.26): Upload on My drawings; Import and Copy on the code libraries (surveying PRD D13).
   'upload': upload,
   'copy': copy,
