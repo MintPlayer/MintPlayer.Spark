@@ -6,8 +6,10 @@ using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 
@@ -37,6 +39,7 @@ public sealed class PointCloudTests : MercatorTest
     {
         var services = new ServiceCollection();
         AddAppStore(services);
+        services.AddLogging();
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
         services.AddSingleton<IPermissionService>(new HeldRights());
@@ -45,6 +48,13 @@ public sealed class PointCloudTests : MercatorTest
         services.AddScoped<MercatorAccess>();
         services.AddScoped<ProjectService>();
         services.AddScoped<PointCloudService>();
+        // What goes with an account takes its drawings too.
+        services.AddSingleton<DrawingChannels>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DrawingLeases>();
+        services.AddScoped<DrawingService>();
+        services.AddScoped<FolderService>();
+        AddTiles(services);
         // The actions' base takes a mapper; the filter under test never uses it.
         services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, DrawingServiceTests.Unused>());
         return services.BuildServiceProvider();
@@ -200,5 +210,75 @@ public sealed class PointCloudTests : MercatorTest
         (await May(Visitor, "Query")).Should().BeFalse();
         (await May(Administrator, "Read")).Should().BeTrue();
         (await May(Administrator, "Edit")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task The_list_has_the_callers_own_clouds_for_an_administrator_too()
+    {
+        await OpenAsync(Alice);
+        await OpenAsync(Bob, "Theirs");
+        async Task<IEnumerable<string>> ListOf(User user)
+        {
+            await using var services = Container(user);
+            using var scope = services.CreateScope();
+            var query = await ActivatorUtilities.CreateInstance<PointCloudActions>(scope.ServiceProvider).My_PointClouds(null!);
+            return user.IsAuthenticated ? (await scope.ServiceProvider.GetRequiredService<ISparkSession>().ToListAsync(query)).Select(c => c.Name) : query.Select(c => c.Name);
+        }
+
+        (await ListOf(Alice)).Should().BeEquivalentTo(["Street"]);
+        (await ListOf(Administrator)).Should().BeEmpty();
+        (await ListOf(Visitor)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_cloud_is_saved_with_a_name_and_not_without()
+    {
+        var (id, _) = await OpenAsync(Alice);
+        using var session = Store.OpenSession();
+        var cloud = (await session.LoadAsync<PointCloud>(id))!;
+        await using var services = Container(Alice);
+        using var scope = services.CreateScope();
+        var actions = ActivatorUtilities.CreateInstance<PointCloudActions>(scope.ServiceProvider);
+
+        cloud.Name = "  Street, north side ";
+        await actions.OnBeforeSaveAsync(cloud, null!);
+        cloud.Name.Should().Be("Street, north side");
+
+        cloud.Name = " ";
+        var save = async () => await actions.OnBeforeSaveAsync(cloud, null!);
+        await save.Should().ThrowAsync<SparkValidationException>();
+    }
+
+    private sealed record Account(string Id) : ISparkAccount
+    {
+        public string? UserName => null;
+        public string? Email => null;
+        public bool EmailConfirmed => false;
+        public string? PreferredCulture => null;
+    }
+
+    [Fact]
+    public async Task An_accounts_clouds_are_in_its_data_and_go_with_it()
+    {
+        var mine = await OpenAsync(Alice);
+        var theirs = await OpenAsync(Bob, "Theirs");
+
+        await using (var services = Container(Alice))
+        {
+            using var scope = services.CreateScope();
+            var export = JsonSerializer.SerializeToElement(
+                await ActivatorUtilities.CreateInstance<MercatorPointCloudsPersonalData>(scope.ServiceProvider).GetPersonalDataAsync(new Account(Alice.Id!), default),
+                JsonSerializerOptions.Web);
+            var cloud = export.EnumerateArray().Should().ContainSingle().Which;
+            cloud.GetProperty("name").GetString().Should().Be("Street");
+            cloud.GetProperty("cloud").GetProperty("crs").GetString().Should().Be("EPSG:31370");
+            cloud.GetProperty("cloud").GetProperty("files").GetArrayLength().Should().Be(2);
+
+            await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account(Alice.Id!), default);
+        }
+
+        using var session = Store.OpenSession();
+        (await session.LoadAsync<PointCloud>(mine.Id)).Should().BeNull();
+        (await session.LoadAsync<PointCloud>(theirs.Id)).Should().NotBeNull();
     }
 }
