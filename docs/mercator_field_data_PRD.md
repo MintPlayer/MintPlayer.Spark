@@ -165,8 +165,8 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | D9 | **Setting out has its own export** for the controller: chosen points as CSV in the controller's order, chosen lines as DXF, both in the job's coordinate system | F6. *Coordinates to CSV* is for a plan's appendix, with column names and a chosen number of decimals. A line without a height must go out without one, not with 0: the controller then says that the surveyor is as far off as the ground is high, 98 m in the job of S9 |
 | D10 | **`.t02` and `.t04` are not taken apart** | F8: there is none among the controller's 5,414 files. Until the real files came, this said the same of `.rwcx` |
 | D11 | **A new version of the format is refused, as now,** and the text says to export a JobXML | A misread file gives numbers that look right (`libs/mercator/formats/README.md`) |
-| D12 | **Scans come with their survey:** the `.job` is chosen together with its folder `<job> Files`. Every scan becomes a cloud in its place, and the points stay on the user's computer, as with every cloud | F7. The point clouds PRD's D2. A `.rwcx` alone has no place: it is opened like a LAS without coordinates |
-| D13 | **A scan that was deleted on the controller, or whose station has no place, is left out and named** | F7: 4 and 2 of the 238. Nothing is dropped silently |
+| D12 | **Scans come with their survey:** the `.job` is chosen together with its folder `<job> Files`. ~~Every scan becomes a cloud~~ The scans become one cloud with a part for each, each in its place (field scans PRD D20, Q4), and the points stay on the user's computer, as with every cloud | F7. The point clouds PRD's D2. A `.rwcx` alone has no place: it is opened like a LAS without coordinates |
+| D13 | **A scan that was deleted on the controller, or whose station has no place, is left out and named** | F7: 4 and 2 of the 238; 4 and 1, once the stations that only scan are read (field scans PRD F13). Nothing is dropped silently |
 | D14 | **Upload draws a survey with the import window's own code,** on a drawing that is in memory alone (`drawing-in-memory.ts`), **in a worker of its own** (`survey-drawing.worker.ts`). The page reads the file and looks up the style drawings; the worker fills the new-drawing template and writes the DXF, which is imported as any upload | The same points, marks and lines as an import into an open drawing, from one piece of code: the older `addSurveyPoints` drew points only, and was removed. On the page, 50,000 points stood the page still for 19 s; in the worker its longest pause is 0.46 s (§8). The owner asked for the worker (2026-12-21) |
 | D15 | **A code file is known again by a fingerprint of what Mercator read out of it:** SHA-256 over the codes, words, symbols and line styles, kept on the library with the file's name (`SourceFingerprint`, `SourceName`). A system library and a copy have none, so a file given again is never a library of the system's | D3, F3: the bytes differ by their indents alone, and one name stands for two contents. The server checks that the fingerprint is 64 hexadecimal characters and the name at most 200, and refuses other values (`codeLibrary.source`) |
 | D16 | **Which library draws a survey:** the code file given with it; of several given, the one the job names, else the one that knows most codes; without one, the user's library that has the job's code file's name (as file or as name), else the one that knows most codes. **A library that knows none of the codes is never taken**, also when it was given | D4. A code file of another survey, dropped by mistake, would otherwise leave every point without its line |
@@ -207,9 +207,11 @@ One pull request each. Every phase is useful without the next.
 
 ### Phase 2 — The scans of the survey
 
-1. `libs/mercator/cloud`: a reader for `.rwcx`, beside those for LAS and E57. The first slab gives a rough picture of the whole at once.
+Planned in its own file: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) (findings F10 to F18, decisions D20 to D31, spikes S8a to S14). In short:
+
+1. `libs/mercator/cloud`: a reader for `.rwcx`, beside those for LAS and E57. ~~The first slab gives a rough picture of the whole at once.~~ Too thin, and not needed (D29).
 2. `libs/mercator/formats`: the scans, stations and panoramas out of the `.job` (`0x8b`, `0x8e`), and the stations' places, which the reader computes and doesn't give out yet.
-3. The folder `<job> Files` chosen or dropped with the `.job` (D12). The scans become clouds of the project, each in its place.
+3. The folder `<job> Files` chosen or dropped with the `.job` (D12). The scans become one cloud of the project, each scan a part in its place (D20).
 4. S8. When it passes: colours from the photographs.
 
 ### Phase 3 — Corrections (needs Q1)

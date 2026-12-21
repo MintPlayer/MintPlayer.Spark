@@ -210,7 +210,7 @@ Height = the station's height + the height of the instrument + z / 1000
 ```
 
 **Nothing has to be turned.** The instrument was pointed north when the station was set up, and the scan's x is east and its y is north. The height of the instrument is the station's (`0x1d`). The station's place isn't in the file:
-Mercator computes it from the network of nails (`job-network.ts`), with NGI's grids for a nail that was measured with GPS. That gives 236 of the 238 scans a place. The other two belong to stations without a place.
+Mercator computes it from the network of nails (`job-network.ts`), with NGI's grids for a nail that was measured with GPS. That gives 236 of the 238 scans a place. The other two stand on stations where the surveyor only scanned, which Mercator's reader leaves out today: one of them is on a nail and gets its place from it (237), the other is a free station without readings and has none ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) F13).
 
 ### The proof
 
@@ -239,7 +239,7 @@ Two scans from different stations see the same walls and floors. Placed by the r
 | `WIN_<date>_<time>_Panorama.jpg` | 1 | 1280 × 648 | The controller's own camera |
 
 - **No photograph belongs to a point.** Each of the 4,815 belongs to a panorama, and each panorama to a station.
-- A panorama has 24 photographs for a full circle, 40 for the full dome, and 1 to 12 for a part. 235 panoramas in all, most often one per station.
+- A panorama has most often 24 photographs for a full circle (65 of 93; also 32, 16 or 8) and 40 for the full dome (51 of 53; also 14 or 8), and 1 to 33 for a part. 235 panoramas in all, most often one per station. 9 of the 238 scans have none.
 - **The files are slightly out of the standard:** the length of the Exif part is 2 bytes too short, and the mark at the end of the file is missing. Python's and .NET's decoders read them all the same. *Not tried in a
   browser.*
 - The Exif part has the time, the exposure and the instrument, but no direction and no place.
@@ -307,7 +307,7 @@ For the pixel in column *c* and row *r*, counted from the top left:
 2. *x* = *r* + 0.5 + the main point's row, *y* = *c* + 0.5 + its column, *d* = √(*x*² + *y*²).
 3. *t₀* = *d* / the focal length without its sign. *t* = *t₀* (1 + *k3 t₀*² + *k5 t₀*⁴ + *k7 t₀*⁶).
 4. In the camera: (sin *t* · *x*/*d*, sin *t* · *y*/*d*, −cos *t*).
-5. Turn it by the camera's rotation vector, and then by the telescope's. The result has z up, and the horizontal angle goes clockwise from y.
+5. Turn it by the camera's rotation vector, and then by the telescope's, both as they are stored. The result has z up, and the horizontal angle goes clockwise from y. *Found by trying all eight orders and signs on one dome: only this one fits (field scans PRD F18).*
 6. The camera isn't in the axis but 8 cm beside it. Turn its place by the telescope's rotation too. For what is near, that matters.
 
 **Checked on photographs that overlap:** the same detail comes out in the same direction, within 0.3 to 0.6 pixel for half of the details and about 1 pixel for nine in ten. A pixel is 0.022°. That is measured on 6 pairs. *Not checked:* whether the
