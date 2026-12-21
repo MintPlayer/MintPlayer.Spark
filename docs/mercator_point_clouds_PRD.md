@@ -5,7 +5,8 @@ of `docs/mercator_PRD.md` §6, brought forward by the owner on 2026-12-21 (`docs
 
 ## 0. Where it stands
 
-- **NOW:** draft. Spikes C1, C2, C3 and C6 are done, in Node (§4). Next: C2's numbers in a real browser, and C4 on a phone. Nothing is built, and nothing is decided by the owner but the order.
+- **NOW:** building the first pull request (§5), branch `feat/762-mercator-point-clouds`. In `libs/mercator/cloud`: LAS, LAZ and COPC are read (`las.ts`, `laz/`). Next: E57, lists of points, the tiles (C2's four steps), then the app.
+  C2's numbers in a real browser and C4 on a phone are still to be measured.
 - **The spikes' code** is not in the repository: `cloud-spike/` in the session's scratchpad (`chunk-table.mjs`, `laz-js.mjs`, `chunks.mjs`, `tiles.mjs`). What has to be known of it is in D3, D4 and D6.
 - **What it builds on:** the one 3D renderer with cuts and cameras (`libs/mercator/view3d`: `TiledCloud`, `SceneSource`, `Cut`), the project's origin and coordinate system (`ProjectOrigin`), and the 3D window that every kind of
   thing shares (`stage3d`). All of it is in #925, #926 and #927.
@@ -94,7 +95,9 @@ All of them are Claude's proposals, unless the owner is named.
   278 chunks, and no point different of 10,653,336. Four workers decode 2.8 million points a second, one 0.87 million.
 - [x] **C6 — Is WebAssembly needed for LAZ?** Passes when plain JavaScript gives the same bytes, at half the speed or better. **Passed for the point formats 0 to 3 (2026-12-21):** 72 chunks of `autzen.laz` are the same byte for
   byte, at 0.93 million points a second against 0.91 for laz-perf's WASM.
-  - The formats 6 to 8 (COPC, and newer drones) are not ported yet. They keep each kind of value apart, so what we don't use, such as the time, can be left out.
+  - The formats 6 to 8 (COPC, and newer drones) keep each kind of value apart, so the time, the angle and the scan line are passed over.
+  - **As built:** 3.7 million points of both samples (formats 3 and 7) are the same as laz-perf's: place, brightness, class and colour. 0.81 to 0.85 million points a second against 0.91 to 0.95.
+  - Files whose scanner has several channels are read as LASzip's version 3 or 4 says, but none was at hand to try.
 - [ ] **C7 — E57,** read by our own code: several scans with their own place and turn. Passes when the points are those that another reader gives, on public samples.
 - [ ] **C4 — How much can a phone draw?** The points per frame at 30 fps, on the owner's phone.
 - [ ] **C5 — Lines from a slice.** Can the points of a slice of 10 mm become lines for a DXF, and how far are they from the points?
