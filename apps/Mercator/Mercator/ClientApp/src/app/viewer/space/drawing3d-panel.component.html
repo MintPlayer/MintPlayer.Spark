@@ -1,0 +1,40 @@
+<div class="drawing3d" data-drawing3d [attr.data-drawing3d-read]="facts()?.read" [attr.data-drawing3d-done]="facts()?.done ? '' : null">
+  <app-stage3d
+    [scene]="scene"
+    [sources]="sources()"
+    [heights]="heights()"
+    [ready]="ready()"
+    [keepsGlb]="false"
+    [label]="'app.windowDrawing3d' | t"
+    [fileName]="fileName()"
+    [cameras]="viewer().cameras ?? null"
+    [view]="view"
+  >
+    @if (!ready()) {
+      <p stageNote class="note" data-drawing3d-empty>{{ (facts() === null ? 'app.drawing3dReading' : 'app.drawing3dEmpty') | t }}</p>
+    }
+
+    @if (failed()) {
+      <p stageStatus class="status warn" role="alert" data-drawing3d-failed>
+        {{ 'app.drawing3dFailed' | t }}
+        <button type="button" [color]="colors.secondary" (click)="retry()" data-drawing3d-retry>{{ 'app.drawing3dRetry' | t }}</button>
+      </p>
+    }
+    @if (facts(); as now) {
+      @if (!now.done && !failed()) {
+        <p stageStatus class="status" data-drawing3d-reading>{{ 'app.drawing3dReading' | t }} {{ now.read }} / {{ now.all }}</p>
+      }
+      @if (now.full) {
+        <p stageStatus class="status warn" data-drawing3d-full>{{ 'app.drawing3dFull' | t }}</p>
+      }
+      @if (now.done && now.some && now.heights === null) {
+        <p stageStatus class="status" data-drawing3d-flat>{{ 'app.drawing3dFlat' | t }}</p>
+      }
+      @if (now.solids > 0) {
+        <p stageStatus class="status warn" data-drawing3d-solids>{{ 'app.drawing3dSolids' | t }} {{ now.solids }}</p>
+      }
+    }
+
+    <app-height-tools [(stretch)]="stretch" [(byHeight)]="byHeight" [ends]="ends()" />
+  </app-stage3d>
+</div>

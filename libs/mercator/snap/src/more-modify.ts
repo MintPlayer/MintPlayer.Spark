@@ -10,6 +10,7 @@ import {
   Polyline2D,
   Polyline3D,
   rotationAbout,
+  Solid,
   Spline,
   TextEntity,
   isAnnotation,
@@ -100,6 +101,8 @@ export type MoreOp =
    */
   | { readonly op: 'split'; readonly pick: Vec2; readonly places: readonly Place[]; readonly link?: boolean }
   | { readonly op: 'reverse' }
+  /** How high each entity stands on its own plane; 0 makes it flat again. */
+  | { readonly op: 'extrude'; readonly height: number }
   /** The first entity into `parts` equal parts, a point at each division. */
   | { readonly op: 'divide'; readonly parts: number }
   /** A point every `length` along the first entity from its end nearest `pick`. */
@@ -132,6 +135,8 @@ export function runMore(entities: readonly Entity[], op: MoreOp): KernelOutcome 
       return split(entities[0], op.pick, op.places);
     case 'reverse':
       return reverse(entities);
+    case 'extrude':
+      return extrude(entities, op.height);
     case 'divide':
       return divide(entities[0], op.parts);
     case 'measure':
@@ -582,6 +587,21 @@ function reverse(entities: readonly Entity[]): KernelOutcome {
   for (const entity of entities) {
     if (reverseEntity(entity)) outcome.replaced.push({ original: entity, pieces: [entity] });
     else outcome.refused.push(entity.objectName());
+  }
+  return outcome;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// EXTRUDE
+
+/** Gives each entity that is flat, or a straight line, a thickness. A thickness goes along the normal, so what is turned down gets a negative one. */
+function extrude(entities: readonly Entity[], height: number): KernelOutcome {
+  const outcome = none();
+  for (const entity of entities) {
+    if (entity instanceof Line || entity instanceof Circle || entity instanceof LwPolyline || entity instanceof Polyline2D || entity instanceof Solid) {
+      entity.thickness = entity.normal.z < 0 ? 0 - height : height;
+      outcome.replaced.push({ original: entity, pieces: [entity] });
+    } else outcome.refused.push(entity.objectName());
   }
   return outcome;
 }

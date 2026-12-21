@@ -1,4 +1,5 @@
 import type { StatedDesign } from '../viewer/annotate/annotation.protocol';
+import type { ProjectOrigin } from './project-coordinates';
 import type { DocumentCard } from './project-overview';
 
 // The pure half of the project page (docs/mercator_pcb_PRD.md D21, §5.8 J3): what the server's overview says, grouped and named for
@@ -45,12 +46,16 @@ export interface ProjectLink {
   readonly state: LinkState;
 }
 
-/** Where something stands in the project's 3D view (docs/mercator_multi_board_PRD.md D36): its left and its front side, in mm. */
+/** Where something stands in the project's 3D view (docs/mercator_multi_board_PRD.md D36): its left front corner, in mm. */
 export interface ProjectPlace {
-  /** The key of an enclosure's drawing, or a design's key with a board's number. */
+  /** The key of a drawing, or a design's key with a board's number. */
   readonly unit: string;
   readonly x: number;
   readonly y: number;
+  /** How high its own height 0 stands, in mm. */
+  readonly z: number;
+  /** How far it is turned about that corner, in degrees, counter-clockwise seen from above. */
+  readonly turn: number;
 }
 
 /** The overview of a project. */
@@ -62,6 +67,8 @@ export interface ProjectOverview {
   readonly members: readonly ProjectMember[];
   readonly links: readonly ProjectLink[];
   readonly places: readonly ProjectPlace[];
+  /** The point that lies at 0 in its 3D view; null until a drawing with coordinates was shown there. */
+  readonly origin: ProjectOrigin | null;
 }
 
 /** What the project's channel says (D31): how it stands from now on, and then each document that was stored or deleted. */

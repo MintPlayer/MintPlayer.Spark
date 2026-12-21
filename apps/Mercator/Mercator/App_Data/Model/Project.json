@@ -89,6 +89,18 @@
         "rules": []
       },
       {
+        "id": "bb053a86-5ac3-4c53-ac2f-648d4f2fc0a3",
+        "name": "Origin",
+        "dataType": "AsDetail",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 9,
+        "asDetailType": "Mercator.Entities.ProjectOrigin",
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "feb10e38-a472-4f17-ac84-ee7827ef3c0b",
         "name": "Places",
         "dataType": "AsDetail",

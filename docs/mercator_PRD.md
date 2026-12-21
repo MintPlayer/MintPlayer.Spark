@@ -5085,7 +5085,7 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
   - FILLET takes single lines and arcs and ends after one pair; circles and polylines are refused by name.
   - OFFSET's `Through` takes the side point as the distance too.
   - BREAK at a point is typed `@0,0`, because `parsePointEntry` takes no bare `@`.
-  - A refusal reuses `messageRefused` ("no transform for"), which reads oddly for these tools.
+  - A refusal reuses `messageRefused`. Since *Extrude* (3D views PRD D25) its text fits every tool: "this can't be done with".
 - **M5d** (`mercator-core`'s `splines.ts`, the `ellipse` and `spline` drafts, ELLIPSE and SPLINE): see the plan's log of
   2026-12-03. It differs from the design in these ways:
   - degree 1 or 2 for two or three fit points;

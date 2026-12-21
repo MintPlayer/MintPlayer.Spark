@@ -149,6 +149,8 @@ const DRAW = group(
     'rectangle',
     'polygon',
     'plane',
+    // What has a height (3D views PRD D25).
+    flyout('space', 'extrude', 'face3d'),
     'point',
     'insertSymbol',
     flyout('text', 'text', 'mtext'),

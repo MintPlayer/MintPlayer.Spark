@@ -21,16 +21,43 @@ public partial class Project : IAuditable
     /// <summary>The documents of the project, each named by one reference. A deleted document leaves its row.</summary>
     public List<ProjectMember> Members { get; set; } = [];
 
-    /// <summary>Where the enclosures and the loose boards stand in the project's 3D view.</summary>
-    // docs/mercator_multi_board_PRD.md D36: set by dragging them there, through its own endpoint and never by a save of the project.
+    /// <summary>Where the enclosures, the loose boards and the drawings without coordinates stand in the project's 3D view.</summary>
+    // docs/mercator_multi_board_PRD.md D36: set by moving them there, through its own endpoint and never by a save of the project.
     public List<ProjectPlace> Places { get; set; } = [];
+
+    /// <summary>The point of the ground that lies at 0 in the project's 3D view; null until a drawing with coordinates was shown there.</summary>
+    // docs/mercator_3d_views_PRD.md D27: set by the page that shows the first one, through its own endpoint and never by a save of the project.
+    public ProjectOrigin? Origin { get; set; }
 }
 
-/// <summary>Where one thing stands in a project's 3D view (docs/mercator_multi_board_PRD.md D36): an enclosure, or boards that stand in none.</summary>
+/// <summary>
+/// The point that lies at 0 in a project's 3D view (docs/mercator_3d_views_PRD.md D27). A drawing with coordinates in the same system stands at its own
+/// coordinates from there, so what has no coordinates, such as an enclosure, stands near it.
+/// </summary>
+[ValueObject]
+public partial class ProjectOrigin
+{
+    /// <summary>The coordinate system, as an EPSG code.</summary>
+    public string Crs { get; set; } = string.Empty;
+
+    /// <summary>In that system, in metres.</summary>
+    public double X { get; set; }
+
+    /// <summary>In that system, in metres.</summary>
+    public double Y { get; set; }
+
+    /// <summary>The height that lies at 0, in metres.</summary>
+    public double Z { get; set; }
+}
+
+/// <summary>
+/// Where one thing stands in a project's 3D view (docs/mercator_multi_board_PRD.md D36): an enclosure, boards that stand in none, or a drawing that has no
+/// coordinates to stand at.
+/// </summary>
 [ValueObject]
 public partial class ProjectPlace
 {
-    /// <summary>What stands there: the key of the enclosure's drawing, or the design's key with a board's number.</summary>
+    /// <summary>What stands there: the key of a drawing, or a design's key with a board's number.</summary>
     public string Unit { get; set; } = string.Empty;
 
     /// <summary>The left side of what stands there, in millimetres.</summary>
@@ -38,6 +65,12 @@ public partial class ProjectPlace
 
     /// <summary>The front side of what stands there, in millimetres.</summary>
     public double Y { get; set; }
+
+    /// <summary>How high its own height 0 stands, in millimetres.</summary>
+    public double Z { get; set; }
+
+    /// <summary>How far it is turned about its left front corner, in degrees, counter-clockwise seen from above.</summary>
+    public double Turn { get; set; }
 }
 
 /// <summary>

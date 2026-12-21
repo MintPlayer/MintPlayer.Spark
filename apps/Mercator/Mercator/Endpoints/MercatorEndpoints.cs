@@ -642,7 +642,7 @@ internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<Proje
 }
 
 /// <summary>
-/// <c>POST /api/mercator/projects/{key}/places</c> with <c>{ places: [{ unit, x, y }] }</c>: where things stand in the project's 3D view
+/// <c>POST /api/mercator/projects/{key}/places</c> with <c>{ places: [{ unit, x, y, z, turn }] }</c>: where things stand in the project's 3D view
 /// (docs/mercator_multi_board_PRD.md D36).
 /// </summary>
 [MemberOf<MercatorProjectsGroup>]
@@ -655,6 +655,22 @@ internal sealed partial class SetProjectPlacesEndpoint : IPostEndpoint<ProjectPl
 
     public override Task<IResult> HandleAsync(ProjectPlacesRequest request, CancellationToken cancellationToken)
         => projects.SetPlacesAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/projects/{key}/origin</c> with <c>{ origin: { crs, x, y, z }, replaces? }</c>: the point that lies at 0 in the project's 3D view
+/// (docs/mercator_3d_views_PRD.md D27).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class SetProjectOriginEndpoint : IPostEndpoint<ProjectOriginRequest>
+{
+    public static string Path => "/{key}/origin";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectOriginRequest request, CancellationToken cancellationToken)
+        => projects.SetOriginAsync(Key, request, cancellationToken);
 }
 
 /// <summary><c>GET /api/mercator/projects/{key}/image-setup</c>: the project's own cameras and named exports (docs/mercator_3d_views_PRD.md D9), as a drawing's.</summary>

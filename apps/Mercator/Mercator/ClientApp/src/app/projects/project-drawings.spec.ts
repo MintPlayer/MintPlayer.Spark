@@ -1,0 +1,169 @@
+import { computed, signal, type WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { transformPoint } from '@mintplayer/mercator-view3d';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CameraScene } from '../viewer/images/image-setup';
+import { FakeDrawings, layer } from '../viewer/space/space-test-kit';
+import { StoredDrawings } from '../viewer/space/stored-drawings';
+import type { ProjectOrigin } from './project-coordinates';
+import { ProjectDrawings } from './project-drawings';
+import type { ProjectMember, ProjectPlace } from './project-page';
+
+// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27).
+
+const member = (key: string): ProjectMember => ({ type: 'drawing', kind: 'drawing', id: `drawings/${key}`, key, name: key.toUpperCase(), modified: '1', available: true });
+const SCENE: CameraScene = { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [] };
+
+describe('ProjectDrawings', () => {
+  let workers: FakeDrawings;
+  let members: WritableSignal<readonly ProjectMember[]>;
+  let alone: WritableSignal<boolean>;
+  let places: WritableSignal<readonly ProjectPlace[]>;
+  let origin: WritableSignal<ProjectOrigin | null>;
+  let kept: ProjectPlace[];
+
+  const made = (): ProjectDrawings =>
+    TestBed.runInInjectionContext(
+      () =>
+        new ProjectDrawings(
+          {
+            drawings: members,
+            alone,
+            placed: () => true,
+            places,
+            origin,
+            keepOrigin: async (found) => origin.set(found),
+            keepPlaces: (all) => {
+              kept.push(...all);
+              places.update((now) => [...now, ...all]);
+            },
+          },
+          new StoredDrawings(workers.start),
+        ),
+    );
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 4; i++) {
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  };
+
+  beforeEach(() => {
+    workers = new FakeDrawings();
+    workers.drawings.set('street', { at: [152_000, 168_000] });
+    workers.drawings.set('pipes', { at: [152_010, 168_000], heights: [30, 30, 30] });
+    workers.drawings.set('new', { at: [652_000, 668_000], crs: 'EPSG:3812' });
+    workers.drawings.set('plan', { at: [500, 300], insUnits: 4, heights: [null, null, null] });
+    members = signal(['street', 'pipes', 'plan', 'new', 'five'].map(member));
+    alone = signal(true);
+    places = signal([]);
+    origin = signal(null);
+    kept = [];
+  });
+
+  it('shows the first four in a project of drawings alone, and none beside boards until one is switched on', async () => {
+    const drawings = made();
+    expect([...drawings.shown()]).toEqual(['street', 'pipes', 'plan', 'new']);
+    alone.set(false);
+    await settle();
+    expect([drawings.shown().size, workers.opened, drawings.facts()]).toEqual([0, [], { read: 0, all: 0, solids: 0, full: false, reading: false, some: false, heights: null }]);
+    drawings.switch('street', true);
+    await settle();
+    expect([workers.opened, drawings.sources().length, drawings.facts().some]).toEqual([['street'], 1, true]);
+    drawings.switch('street', false);
+    await settle();
+    expect([workers.stopped, drawings.sources()]).toEqual([['street'], []]);
+  });
+
+  it('puts those with the project\'s system at their coordinates, about a point that the first one gives', async () => {
+    const drawings = made();
+    await settle();
+    // The ground in the middle of the street, of the cells nearest to it.
+    expect(origin()).toEqual({ crs: 'EPSG:31370', x: 152_000, y: 168_000, z: 41 });
+    const place = (key: string) => drawings.standing().find((one) => one.key === key)!.place!;
+    expect(transformPoint(place('street'), [152_000, 168_001, 42])).toEqual([0, 1000, 1000]);
+    expect(transformPoint(place('pipes'), [152_010, 168_000, 30])).toEqual([10_000, 0, -11_000]);
+    drawings.stretch.set(5);
+    expect(transformPoint(place('pipes'), [152_010, 168_000, 30])).toEqual([10_000, 0, -55_000]);
+  });
+
+  it('puts the others beside the rest, says which of them has coordinates in another system, and keeps where they stand', async () => {
+    const drawings = made();
+    await settle();
+    // The one with coordinates stands as high above the sea as the rest does.
+    expect(kept.map(({ unit, y, z, turn }) => [unit, y, z, turn])).toEqual([['plan', -5, 0, 0], ['new', -5000, -41_000, 0]]);
+    expect(drawings.elsewhere().map(({ key }) => key)).toEqual(['new']);
+    // The plan is 210 mm wide, and to the left of the street.
+    const street = drawings.standing().find(({ key }) => key === 'street')!;
+    expect(kept[0].x).toBe(street.box[0] - 152_000_000 - 240);
+    expect(kept[1].x).toBeLessThan(-210_000);
+
+    // Another one of them is hidden: this one stays. The project is shown in its system: it goes to its coordinates, and the street beside the rest.
+    drawings.switch('plan', false);
+    await settle();
+    expect(kept.length).toBe(2);
+    origin.set({ crs: 'EPSG:3812', x: 652_000, y: 668_000, z: 40 });
+    await settle();
+    expect(drawings.elsewhere().map(({ key }) => key)).toEqual(['street', 'pipes']);
+    expect(drawings.standing().find(({ key }) => key === 'new')!.stand).toBeNull();
+  });
+
+  it('gives the heights of all of them together, in metres at the ends of the colours', async () => {
+    members.set([member('street'), member('pipes')]);
+    const drawings = made();
+    await settle();
+    // jsdom has no WebGL, so nothing asks for the cells by drawing.
+    await Promise.all(drawings.sources().map((source) => (source as unknown as { whole(): Promise<void> }).whole()));
+    expect([drawings.heights(), drawings.facts().reading]).toEqual([null, false]);
+    drawings.byHeight.set(true);
+    drawings.stretch.set(2);
+    await settle();
+    expect(drawings.heights()).toEqual({ low: -22_000, high: 2000 });
+    expect(drawings.ends()).toEqual({ low: 30, high: 42 });
+  });
+
+  it('names for a camera what it leaves out, and shows what a camera kept', async () => {
+    const drawings = made();
+    expect(drawings.scene()).toEqual({ hidden: [{ kind: 'drawing', id: 'drawings/five' }], drawing: { stretch: 1, byHeight: false } });
+    const scene: CameraScene = { ...SCENE, hidden: ['street', 'new', 'five'].map((key) => ({ kind: 'drawing', id: `drawings/${key}` })), drawing: { stretch: 5, byHeight: true } };
+    drawings.show(scene);
+    expect([[...drawings.shown()], drawings.stretch(), drawings.byHeight()]).toEqual([['pipes', 'plan'], 5, true]);
+    // What was added to the project since is in the camera's picture.
+    members.update((now) => [...now, member('later')]);
+    drawings.show(scene);
+    expect([...drawings.shown()]).toEqual(['pipes', 'plan', 'later']);
+    // One that was placed before drawings were shown here has none.
+    drawings.show(SCENE);
+    expect([drawings.shown().size, drawings.stretched()]).toEqual([0, 1]);
+  });
+
+  it('opens a camera\'s drawings for its picture, also when the window shows none, and closes them after', async () => {
+    alone.set(false);
+    workers.drawings.set('street', { at: [152_000, 168_000], layers: [layer('0'), layer('Trees', 'hidden')] });
+    const drawings = made();
+    await settle();
+    const hidden = ['pipes', 'plan', 'new', 'five'].map((key) => ({ kind: 'drawing', id: `drawings/${key}` }) as const);
+    const seen = await drawings.forCamera({ ...SCENE, hidden, drawing: { stretch: 2, byHeight: false } });
+    expect(seen.length).toBe(1);
+    expect(transformPoint(seen[0].look.place, [152_000, 168_000, 42])).toEqual([0, 0, 2000]);
+    expect([...seen[0].look.hidden]).toEqual(['Trees']);
+    expect([drawings.sources(), workers.stopped]).toEqual([[], []]);
+    drawings.camerasClosed();
+    expect(workers.stopped).toEqual(['street']);
+    expect(await drawings.forCamera(SCENE)).toEqual([]);
+  });
+
+  it('says which one could not be opened, and tries it again', async () => {
+    members.set([member('street'), member('plan')]);
+    workers.drawings.set('plan', { error: 'gone' });
+    const drawings = made();
+    await settle();
+    expect([drawings.failed(), drawings.sources().length, drawings.incomplete()]).toEqual([['PLAN'], 1, false]);
+    workers.drawings.delete('plan');
+    drawings.retry();
+    await settle();
+    expect([drawings.failed(), drawings.sources().length]).toEqual([[], 2]);
+    drawings.stop();
+    expect(workers.stopped.length).toBe(3);
+  });
+});

@@ -1618,9 +1618,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - **Stages:** P0–P8, one pull request each, behind a flag until P4 (the MVP).
     - P0–P8 are merged (#864–#875), and so are the follow-ups (#902, #905) and the tools (#907, #908).
   - **Several boards from one schematic** (the owner, 2026-12-19), with their connections, the enclosure in 3D and a better project page:
-    [mercator_multi_board_PRD.md](mercator_multi_board_PRD.md), PRD and plan in one. Grilled on 2026-12-19. NEXT: its first pull request (§7), starting with the spikes.
-  - **Cameras, views and sections in 3D, for the whole project** (#911, 2026-12-21): [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md), PRD and plan in one. Grilled on 2026-12-21, nothing built.
-    It takes the 3D view and the profiles over from Stage 6, and goes the road to the point clouds (Stage 7) first. NEXT: its spikes (M0).
+    [mercator_multi_board_PRD.md](mercator_multi_board_PRD.md), PRD and plan in one. M1–M8 are merged (#910–#923, 2026-12-20). What is left is the owner's (its §7).
+  - **Cameras, views and sections in 3D, for the whole project** (#911, 2026-12-21): [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md), PRD and plan in one. Its spikes and
+    cameras (M0, M1) are merged (#925), and ordinary drawings and the whole project in 3D (M2) are built. It takes the 3D view and the profiles over from Stage 6, and goes the road to the point clouds (Stage 7) first. NEXT: cutting in
+    3D (M3).
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,

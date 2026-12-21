@@ -789,6 +789,12 @@
           {{ 'app.case3dTab' | t }}
         </button>
       }
+      @if (!isDesign() && enclosures.designs().length === 0 && barsOutside()) {
+        <button type="button" [color]="colors.secondary" (click)="runCommand(drawing3dCommand)" [title]="'app.cmdDrawing3dTitle' | t" data-viewer-drawing3d>
+          <spark-icon name="tool-pcbBoard3d" />
+          {{ 'app.pcb3dTab' | t }}
+        </button>
+      }
       @if (isDesign() && barsOutside()) {
         <button type="button" [color]="colors.secondary" (click)="runCommand(board3dCommand)" [title]="'app.viewer3dTabTitle' | t" data-viewer-3d>
           <spark-icon name="tool-pcbBoard3d" />

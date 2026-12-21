@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** researched and grilled; M1 and M2 are built (§8). D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
+**Status (2026-12-20):** researched and grilled; M1 to M8 are built (§8). D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
 decision in §4 is Claude's and open to the owner's override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,11 +12,11 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** M0, M1 and M2 are in master (#910). The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
+- **Finished:** M0 to M8 are in master (2026-12-20). M0, M1 and M2 came with #910. The quality of the board itself (owner, 2026-12-19, `docs/mercator_pcb_quality_PRD.md`) came between, in #913 and #914.
   M3 is in master (#915; its design is in §8.2, what two tabs taught is in §11). The single WebSocket per tab (#916, `docs/spark_live_channels_PRD.md`) goes before M4, because the project page is live
   over it. M4, projects, is in master (#918, §8.3). M5, the enclosure and the project in 3D, is in master (#920, §8.4). M6, "Suggest a split", is in master (#921, §8.5). M7,
   panels, more kinds of cable and a board made several times, is in master (#922, §8.6). M8, the assembly's tree with the collisions in it and checks that follow
-  every change (owner, 2026-12-20, D50), is this pull request (§8.7; what its check by hand found is in §11).
+  every change (owner, 2026-12-20, D50), is in master (#923, §8.7; what its check by hand found is in §11).
 - **What is left after M8** is with the owner (§7, "What only the owner can do"); what stays out is in §9.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".

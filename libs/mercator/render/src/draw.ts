@@ -300,7 +300,7 @@ export class DrawContext {
   }
 
   /** Whether the drawing's own layer state hides a primitive: its layer off or frozen, or its top-level layer frozen. */
-  hides(style: DrawStyle): boolean {
+  hides(style: Pick<DrawStyle, 'layer' | 'top'>): boolean {
     return this.hidden(this.layers[style.layer] ?? null) || this.frozen(this.layers[style.top] ?? null);
   }
 
@@ -399,9 +399,33 @@ interface Parent {
   flip: boolean;
   // Inside a footprint on a board: that board, whose maker can plate the hole of a lead or not.
   board: PcbBoard | null;
+  // Set where the drawing is drawn in space: it takes every entity, and the matrix is not used.
+  space: Space | null;
 }
 
-const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [], flip: false, board: null };
+const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [], flip: false, board: null, space: null };
+
+/**
+ * Who draws in space instead of in the plan (docs/mercator_3d_views_PRD.md D24). The walk through the blocks, the layers and the styles is
+ * the plan's; only the places differ. It keeps its own place, since a matrix here has two dimensions.
+ */
+export interface Space {
+  /**
+   * An entity that is no INSERT and no DIMENSION, whose blocks are walked here. `flat` draws one that lies in a plane as the plan would, into
+   * the given sink: give it with its coordinates in that plane, the normal Z and no elevation.
+   */
+  entity(entity: Entity, style: DrawStyle, flat: (lying: Entity, sink: DrawSink) => void): void;
+  /** The space inside one copy of an INSERT's block. */
+  within(insert: Insert, column: number, row: number): Space;
+}
+
+// What a sink gets where a space takes everything.
+const NOWHERE: DrawSink = { segment: () => undefined, arc: () => undefined, point: () => undefined, glyph: () => undefined, fill: () => undefined };
+
+/** Draws one entity in space, whatever its layer's state: `style` has the layers (`DrawContext.hides`). */
+export function drawEntityInSpace(entity: Entity, space: Space, context: DrawContext): void {
+  draw(entity, NOWHERE, context, { ...TOP, space });
+}
 
 /** Draws one entity of a block record (model space, a layout, a block definition) into the sink. */
 export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext, mode: LayerMode = 'shown'): void {
@@ -667,6 +691,10 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   }
   if (entity instanceof Dimension) {
     if (entity.block !== null) block(entity.block, IDENTITY, sink, context, parent, layer, style, linetypeOf);
+    return;
+  }
+  if (parent.space !== null) {
+    parent.space.entity(entity, style, (lying, plane) => draw(lying, plane, context, { ...parent, matrix: IDENTITY, space: null }));
     return;
   }
   if (entity instanceof Line) {
@@ -1078,7 +1106,7 @@ function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: Dr
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < columns; c++) {
       const cell = multiply(place, multiply(translate(c * entity.columnSpacing, r * entity.rowSpacing), shape));
-      block(record, cell, sink, context, within, layer, style, linetype);
+      block(record, cell, sink, context, parent.space === null ? within : { ...within, space: parent.space.within(entity, c, r) }, layer, style, linetype);
     }
   }
 }
@@ -1096,6 +1124,7 @@ function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: Dra
     top: parent.top ?? layer,
     depth: parent.depth + 1,
     blocks: [...parent.blocks, record],
+    space: parent.space,
   };
   if (sink.block?.(record, inner.matrix)) return;
   for (const entity of context.blockOrder.of(record)) draw(entity, sink, context, inner);

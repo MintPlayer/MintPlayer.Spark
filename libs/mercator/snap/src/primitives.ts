@@ -5,6 +5,7 @@ import {
   Leader,
   MultiLeader,
   Ellipse,
+  Face3D,
   Insert,
   isSurveyPoint,
   Line,
@@ -193,6 +194,10 @@ function heightPlanOf(entity: Entity, survey: boolean): HeightPlan {
     return height === null ? {} : { survey: height };
   }
   if (entity instanceof Line) return { pieces: [pieceHeights(entity.startPoint, entity.endPoint)] };
+  if (entity instanceof Face3D) {
+    const corners = [entity.firstCorner, entity.secondCorner, entity.thirdCorner, entity.fourthCorner];
+    return { pieces: corners.map((from, i) => pieceHeights(from, corners[(i + 1) % 4])) };
+  }
   if (entity instanceof Polyline3D) {
     if ((entity.flags & (PolylineFlags.SplineFit | PolylineFlags.CurveFit)) !== 0) return {};
     // The pieces the drawing code draws: between the corners that are not a spline's control points.

@@ -15,7 +15,8 @@ import {
 } from './math';
 import type { MeshData } from './mesh';
 import type { PointBlock } from './points';
-import { type SceneAsk, type ScenePart, type SceneSource, drawingOrder } from './source';
+import { HEIGHT_GLSL, type HeightRange, heightUniforms } from './height-colors';
+import { type FlatFaces, type SceneAsk, type ScenePart, type SceneSource, drawingOrder } from './source';
 
 // Draws a scene for a look into a target (docs/mercator_3d_views_PRD.md D3). It knows no window, mouse or canvas size, so the
 // window, a picture of an exact size and later a worker all draw through it. Everything that can be decided without WebGL (the
@@ -40,10 +41,11 @@ uniform mat3 uNormal;
 out vec3 vPos;
 out vec3 vNormal;
 out vec4 vColor;
+${HEIGHT_GLSL}
 void main() {
   vPos = aPos;
   vNormal = uNormal * aNormal;
-  vColor = aColor;
+  vColor = vec4(byHeight(aColor.rgb, aPos), aColor.a);
   gl_Position = uMvp * vec4(aPos, 1.0);
 }`;
 
@@ -67,12 +69,17 @@ void main() {
   outColor = vec4(c.rgb * (0.35 + 0.65 * diffuse) * c.a, c.a);
 }`;
 
+// Lines, and faces without light.
 const LINE_VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aColor;
 uniform mat4 uMvp;
 out vec3 vPos;
+out vec3 vColor;
+${HEIGHT_GLSL}
 void main() {
   vPos = aPos;
+  vColor = byHeight(aColor, aPos);
   gl_Position = uMvp * vec4(aPos, 1.0);
 }`;
 
@@ -80,12 +87,13 @@ const LINE_FS = `#version 300 es
 precision highp float;
 precision highp int;
 in vec3 vPos;
+in vec3 vColor;
 uniform vec4 uColor;
 out vec4 outColor;
 ${CUT}
 void main() {
   if (cutAway(vPos)) discard;
-  outColor = vec4(uColor.rgb * uColor.a, uColor.a);
+  outColor = vec4(uColor.rgb * vColor * uColor.a, uColor.a);
 }`;
 
 // A point is there or it isn't: the cut looks at its place, not at the pixels round it.
@@ -98,8 +106,9 @@ uniform mat4 uMvp;
 uniform float uSize;
 out vec3 vColor;
 ${CUT}
+${HEIGHT_GLSL}
 void main() {
-  vColor = aColor;
+  vColor = byHeight(aColor, aPos);
   gl_Position = cutAway(aPos) ? vec4(2.0, 2.0, 2.0, 1.0) : uMvp * vec4(aPos, 1.0);
   gl_PointSize = uSize;
 }`;
@@ -139,6 +148,8 @@ export interface Picture extends SceneAsk {
   readonly background: Rgba | null;
   /** The size of a point, in pixels of the target. */
   readonly pointSize: number;
+  /** Show the heights of the parts that are `byHeight` in colour, between these two. */
+  readonly heights?: HeightRange | null;
 }
 
 export interface Target {
@@ -168,9 +179,9 @@ export class Renderer3D {
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.programs = {
-      mesh: this.compile(MESH_VS, MESH_FS, ['uMvp', 'uNormal', 'uColor', 'uLight', 'uFlip', 'uCuts', 'uCut']),
-      line: this.compile(LINE_VS, LINE_FS, ['uMvp', 'uColor', 'uCuts', 'uCut']),
-      point: this.compile(POINT_VS, POINT_FS, ['uMvp', 'uSize', 'uCuts', 'uCut']),
+      mesh: this.compile(MESH_VS, MESH_FS, ['uMvp', 'uNormal', 'uColor', 'uLight', 'uFlip', 'uCuts', 'uCut', 'uRise', 'uRange']),
+      line: this.compile(LINE_VS, LINE_FS, ['uMvp', 'uColor', 'uCuts', 'uCut', 'uRise', 'uRange']),
+      point: this.compile(POINT_VS, POINT_FS, ['uMvp', 'uSize', 'uCuts', 'uCut', 'uRise', 'uRange']),
     };
   }
 
@@ -198,6 +209,7 @@ export class Renderer3D {
     const light = lightOf(look);
     const drawPart = (part: ScenePart): void => {
       if (part.mesh) this.drawMesh(programs.mesh, part, part.mesh, matrix, light, picture);
+      if (part.flat) this.drawFlat(programs.line, part, part.flat, matrix, picture);
       if (part.lines) this.drawLines(programs.line, part, part.lines, matrix, picture);
       if (part.points) this.drawPoints(programs.point, part, part.points, matrix, picture);
     };
@@ -242,6 +254,9 @@ export class Renderer3D {
     gl.uniformMatrix4fv(p.uniforms['uMvp'], false, Float32Array.from(mat4Multiply(matrix, part.place)));
     gl.uniform1i(p.uniforms['uCuts'], picture.cut.length);
     if (picture.cut.length > 0) gl.uniform4fv(p.uniforms['uCut'], Float32Array.from(planesIn(picture.cut, part.place)));
+    const { rise, range } = heightUniforms(part.byHeight ? picture.heights ?? null : null, part.place);
+    gl.uniform4fv(p.uniforms['uRise'], rise);
+    gl.uniform2fv(p.uniforms['uRange'], range);
   }
 
   private drawMesh(p: Program, part: ScenePart, mesh: MeshData, matrix: Mat4, light: Vec3, picture: Picture): void {
@@ -271,13 +286,34 @@ export class Renderer3D {
     const gl = this.gl;
     const copy = this.copyOf(lines, (make) => {
       make.attribute(0, lines, 3);
-      return { count: Math.floor(lines.length / 3), hasColors: false };
+      if (part.lineColors) make.attribute(1, part.lineColors, 3);
+      return { count: Math.floor(lines.length / 3), hasColors: !!part.lineColors };
     });
     if (!copy || copy.count === 0) return;
     this.start(p, part, matrix, picture);
     gl.uniform4fv(p.uniforms['uColor'], [...part.color]);
     gl.bindVertexArray(copy.vao);
+    if (!copy.hasColors) gl.vertexAttrib3f(1, 1, 1, 1);
     gl.drawArrays(gl.LINES, 0, copy.count);
+  }
+
+  private drawFlat(p: Program, part: ScenePart, flat: FlatFaces, matrix: Mat4, picture: Picture): void {
+    const gl = this.gl;
+    const copy = this.copyOf(flat, (make) => {
+      make.attribute(0, flat.positions, 3);
+      make.attribute(1, flat.colors, 3);
+      make.indices(flat.indices);
+      return { count: flat.indices.length, hasColors: true };
+    });
+    if (!copy || copy.count === 0) return;
+    this.start(p, part, matrix, picture);
+    gl.uniform4fv(p.uniforms['uColor'], [...part.color]);
+    gl.bindVertexArray(copy.vao);
+    // A little further away than it is: a line that lies on it would flicker through it.
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 1);
+    gl.drawElements(gl.TRIANGLES, copy.count, gl.UNSIGNED_INT, 0);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
   private drawPoints(p: Program, part: ScenePart, points: PointBlock, matrix: Mat4, picture: Picture): void {

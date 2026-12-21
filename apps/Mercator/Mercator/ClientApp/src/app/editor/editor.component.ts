@@ -36,6 +36,7 @@ import { AssemblyTreePanelComponent } from '../viewer/assembly/assembly-tree-pan
 import type { AssemblyLine } from '../viewer/assembly/assembly-tree';
 import { Enclosure3dPanelComponent } from '../viewer/assembly/enclosure3d-panel.component';
 import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
+import { Drawing3dPanelComponent } from '../viewer/space/drawing3d-panel.component';
 import { PcbConnectionsPanelComponent } from '../viewer/pcb/pcb-connections-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
 import { LinksPanelComponent } from '../viewer/links/links-panel.component';
@@ -92,6 +93,7 @@ import {
   ASSEMBLY_PANE,
   BOARD3D_PANE,
   CASE3D_PANE,
+  DRAWING3D_PANE,
   CHECKS_PANE,
   LINKS_PANE,
   STYLES_PANE,
@@ -166,6 +168,7 @@ const SIZE_TOOL = 'cycleSize';
     Enclosure3dPanelComponent,
     AssemblyTreePanelComponent,
     PcbBoard3dPanelComponent,
+    Drawing3dPanelComponent,
     PcbConnectionsPanelComponent,
     PcbChecksPanelComponent,
     LinksPanelComponent,
@@ -211,6 +214,7 @@ export default class EditorComponent {
   protected readonly connectionsPane = CONNECTIONS_PANE;
   protected readonly board3dPane = BOARD3D_PANE;
   protected readonly case3dPane = CASE3D_PANE;
+  protected readonly drawing3dPane = DRAWING3D_PANE;
   protected readonly assemblyPane = ASSEMBLY_PANE;
   protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;

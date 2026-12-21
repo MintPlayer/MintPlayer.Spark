@@ -820,6 +820,18 @@ async function lengthen(io: CommandIo): Promise<void> {
   }
 }
 
+/**
+ * EXTRUDE (docs/mercator_3d_views_PRD.md D25): how high the selected shapes stand. A closed one is a body with a lid, an open one a wall, and 0
+ * makes them flat again. Below 0 they go down.
+ */
+async function extrude(io: CommandIo): Promise<void> {
+  const entities = await io.select({ prompt: 'selectObjects' });
+  if (entities.length === 0) return;
+  const typed = await io.length({ prompt: 'extrudeHeight' });
+  const height = isPoint(typed) ? await io.distance({ prompt: 'offsetDistanceSecond', from: typed }) : typed;
+  if (typeof height === 'number') io.modify('extrude', entities, { kind: 'kernel', op: { op: 'extrude', height } });
+}
+
 /** REVERSE: the direction of each selected line, arc, polyline and spline. */
 async function reverse(io: CommandIo): Promise<void> {
   const entities = await io.select({ prompt: 'selectObjects' });
@@ -909,6 +921,7 @@ export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'stretch', group: 'modify', aliases: ['S'], run: stretch },
   { id: 'lengthen', group: 'modify', aliases: ['LEN'], run: lengthen },
   { id: 'reverse', group: 'modify', aliases: [], run: reverse },
+  { id: 'extrude', group: 'modify', aliases: ['EXT'], run: extrude, pcb: 'refuse' },
   { id: 'align', group: 'modify', aliases: ['AL'], run: align },
   // Divide and measure make points along a shape, and overkill could take a pad for a duplicate (PCB PRD S1).
   { id: 'divide', group: 'modify', aliases: ['DIV'], run: divide, pcb: 'refuse' },

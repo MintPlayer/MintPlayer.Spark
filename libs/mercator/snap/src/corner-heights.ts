@@ -1,4 +1,4 @@
-import { isSurveyPoint, Line, LwPolyline, Point, Polyline3D, polyline3D, setSurveyPoint, surveyPointOf, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { Face3D, faceCorners, isSurveyPoint, Line, LwPolyline, Point, Polyline3D, polyline3D, setFaceCorners, setSurveyPoint, surveyPointOf, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import { entityPolyline } from './entity-polyline';
 import { elevationOf, isLevel, turnedHeight } from './heights';
 import { like } from './kernel-edits';
@@ -19,6 +19,7 @@ export const sameHeight = (a: number | null, b: number | null): boolean => (a ==
 export function cornerHeights(entity: Entity): (number | null)[] {
   if (entity instanceof Line) return [given(entity.startPoint.z), given(entity.endPoint.z)];
   if (entity instanceof Polyline3D) return entityPolyline(entity) === null ? [] : entity.vertices.map((vertex) => given(vertex.location.z));
+  if (entity instanceof Face3D) return faceCorners(entity).map(({ z }) => given(z));
   if (entity instanceof LwPolyline) {
     const height = given(turnedHeight(entity, elevationOf(entity)));
     return entity.vertices.map(() => height);
@@ -46,6 +47,13 @@ export function withCornerHeights(entity: Entity, heights: ReadonlyMap<number, n
     entity.vertices.forEach((vertex, index) => {
       vertex.location = new XYZ(vertex.location.x, vertex.location.y, of(index, vertex.location.z));
     });
+    return entity;
+  }
+  if (entity instanceof Face3D) {
+    setFaceCorners(
+      entity,
+      faceCorners(entity).map(({ x, y, z }, index) => new XYZ(x, y, of(index, z))),
+    );
     return entity;
   }
   if (entity instanceof LwPolyline) return flatWith(entity, of);

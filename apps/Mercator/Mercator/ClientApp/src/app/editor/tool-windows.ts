@@ -72,6 +72,9 @@ export const CONNECTIONS_PANE = 'connections';
 /** The enclosure's 3D window (docs/mercator_multi_board_PRD.md D20, D23): its case with the boards that stand in it. Only a drawing that shows a board has it. */
 export const CASE3D_PANE = 'case3d';
 
+/** An ordinary drawing's 3D window (docs/mercator_3d_views_PRD.md D24). Every drawing but a design has it. */
+export const DRAWING3D_PANE = 'drawing3d';
+
 /**
  * The Assembly window (docs/mercator_multi_board_PRD.md D50): the assembly a design's boards stand in, or an enclosure's, with what is wrong in each board and
  * the physical conflicts. A design and an enclosure's drawing have it.
@@ -92,6 +95,7 @@ const isListPane = (pane: string): boolean =>
   pane === BOARD3D_PANE ||
   pane === CONNECTIONS_PANE ||
   pane === CASE3D_PANE ||
+  pane === DRAWING3D_PANE ||
   pane === ASSEMBLY_PANE ||
   pane === LINKS_PANE;
 
@@ -131,6 +135,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: ASSEMBLY_PANE, title: t('app.windowAssembly'), icon: 'tool-pcbAssembly' },
         ]
       : []),
+    ...(design ? [] : [{ pane: DRAWING3D_PANE, title: t('app.windowDrawing3d'), icon: 'tool-pcbBoard3d' }]),
     { pane: LINKS_PANE, title: t('app.windowLinks'), icon: 'tool-links' },
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
@@ -156,7 +161,7 @@ export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boo
     ...(PANELS.has(pane) ? { size: PANEL_WIDTH } : {}),
     // A 3D view is a picture to look at: its caption has the dock's maximise button (followups PRD D10). Every
     // other window still maximises by a double-click on its caption, its menu or Shift+Alt+Enter.
-    ...(pane === BOARD3D_PANE || pane === CASE3D_PANE ? { maximizeButton: true } : {}),
+    ...(pane === BOARD3D_PANE || pane === CASE3D_PANE || pane === DRAWING3D_PANE ? { maximizeButton: true } : {}),
   });
   return {
     [DRAWING_PANE]: { title: t('app.windowDrawing'), chrome: 'none', closable: false, movable: false, floatable: false },
