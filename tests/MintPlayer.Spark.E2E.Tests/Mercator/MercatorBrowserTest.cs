@@ -529,6 +529,33 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         return (download.SuggestedFilename, await File.ReadAllBytesAsync(await download.PathAsync()));
     }
 
+    /// <summary>What a browser reads in an image: its size, the alpha in its corner, how many pixels hide what is behind them, and its colours.</summary>
+    protected sealed record Seen(int Width, int Height, int Corner, int Opaque, int Colours);
+
+    protected static async Task<Seen> LookAtAsync(IPage page, byte[] image, string type)
+    {
+        var seen = await page.EvaluateAsync<int[]>(
+        """
+        async ([base64, type]) => {
+          const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type }));
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          const g = canvas.getContext('2d');
+          g.drawImage(bitmap, 0, 0);
+          const data = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
+          const seen = new Set();
+          let opaque = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 255) opaque++;
+            seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+          }
+          return [bitmap.width, bitmap.height, data[3], opaque, seen.size];
+        }
+        """,
+        new[] { Convert.ToBase64String(image), type });
+        return new Seen(seen[0], seen[1], seen[2], seen[3], seen[4]);
+    }
+
     private static async Task ClickInNavAsync(IPage page, string selector, string bar)
     {
         var button = page.Locator(selector).Filter(new() { Visible = true });

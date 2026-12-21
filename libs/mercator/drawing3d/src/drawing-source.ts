@@ -41,8 +41,8 @@ export interface SpaceStore {
   read(cells: readonly number[], signal?: AbortSignal): Promise<readonly SpaceContent[]>;
 }
 
-/** The most corners that are kept, about 180 MB of them on the graphics card. */
-const KEPT = 12_000_000;
+/** The most corners that are kept: about 90 MB on the graphics card, and some 26 ms a frame on a laptop without a card of its own (S9). */
+const KEPT = 6_000_000;
 /** How many cells are asked for at once: the first are there soon, and the drawing's worker still answers others in between. */
 const BATCH = 4;
 

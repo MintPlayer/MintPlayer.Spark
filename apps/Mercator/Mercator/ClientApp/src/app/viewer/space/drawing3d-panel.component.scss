@@ -11,6 +11,11 @@
   font-size: 0.875rem;
 }
 
+// A window with every note and switch on it still has a picture to look at; the rest scrolls.
+:host {
+  --stage3d-picture-height: 16rem;
+}
+
 .switches bs-select {
   min-width: 5rem;
 }

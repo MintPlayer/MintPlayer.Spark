@@ -14131,14 +14131,14 @@
       "nl": "Toon de kast waarin deze print staat, doorzichtig, rond de print"
     },
     "pcbBoard3dFitTitle": {
-      "en": "Frame the whole board",
-      "fr": "Cadrer toute la carte",
-      "nl": "De hele print in beeld brengen"
+      "en": "Frame everything",
+      "fr": "Tout cadrer",
+      "nl": "Alles in beeld brengen"
     },
     "pcbBoard3dFullScreen": {
-      "en": "Show the board on the whole screen",
-      "fr": "Afficher la carte en plein écran",
-      "nl": "De print schermvullend tonen"
+      "en": "Show the 3D picture on the whole screen",
+      "fr": "Afficher l'image 3D en plein écran",
+      "nl": "Het 3D-beeld schermvullend tonen"
     },
     "pcbBoard3dFullScreenExit": {
       "en": "Leave full screen",
@@ -14286,9 +14286,9 @@
       "nl": "Rechts"
     },
     "pcbBoard3dViewTitle": {
-      "en": "See the board from this side, framed whole",
-      "fr": "Voir la carte de ce côté, cadrée entière",
-      "nl": "De print van deze kant bekijken, helemaal in beeld"
+      "en": "See it from this side, with everything in the frame",
+      "fr": "Voir de ce côté, avec tout dans le cadre",
+      "nl": "Van deze kant bekijken, met alles in beeld"
     },
     "pcbBoard3dViewTop": {
       "en": "Top",

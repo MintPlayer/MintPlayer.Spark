@@ -317,6 +317,12 @@ One scene, three ways out of it:
     each corner has code of its own. So a style, a layer or a font can't look different in the two, and seen from above the drawing in space is the plan, which is a test. It is in `libs/mercator/drawing3d`; the plan's
     `draw.ts` has one hook for it (`Space`). *Rejected:* a second drawing code beside the plan's 1,700 lines, and projecting everything with a 3D matrix, which can't draw an upright plane as the plan's code sees it.
   - **Not as in the plan, on purpose:** a dashed line is drawn whole, a line has no width, and construction lines without an end are left out.
+  - **As built (2026-12-21):** `VIEW3D`, a button beside the layouts and the Windows menu open it, for every drawing that is no design. It is always offered: whether a drawing has heights is only known once it is read, and
+    then the window says so ("everything lies flat").
+    - It follows every edit, saved or not, also where the plan shows a raster (`touched` in the worker's `edited`).
+    - Its layers are the plan's. A camera keeps its own hidden layers, how large the heights are and whether they are in colour (`CameraScene.drawing`). While one is looked through, a switch in the plan still counts.
+    - The colours run from the 2nd to the 98th hundredth of the heights, and what lies outside has a colour of its own. So one point that was left at 0 stands out and doesn't spoil the scale.
+    - No `.glb`: that file is made of a model's parts, and a drawing has none.
   - Heights can be shown larger than they are (×2, ×5, ×10), and points and lines coloured by height. A point with height 0 among others then stands out, which is a common mistake.
 - **D25 — Making something in 3D:** *Extrude* gives a closed shape a thickness, a field that exists and can be typed today but shows nowhere (F14). *3D face* makes a surface of three or four corners. No more
   solid modelling than that: the Mercator PRD keeps it out of scope.
@@ -453,7 +459,19 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
   - **The cost of drawing them, in Node (2026-12-21):** the drawing with the most in it (383,434 entities) becomes 22.6 MB in 1.4 s, 10 ms for each piece of up to 4,096 entities. The largest file (13.4 MB) becomes 68 MB in
     2.7 s, and 520,000 points 7.4 MB. One drawing has everything in one block: 81 entities, 4.3 s, and cut off at 4 million corners.
   - **What follows:** a whole drawing fits. The heights of a cell needn't be known before it is read, so they aren't stored (D24, D33).
-  - **Still open:** the browser's part, frames per second and the first picture.
+  - **Passed in the browser (2026-12-21),** in Chrome on a laptop with an Intel Iris Xe and no graphics card of its own, on the development build. The drawings were made up, as heavy as the largest ones counted: no
+    real one was brought in for it.
+
+    | | 385,000 entities, most of them points | 2 million segments of contour lines |
+    |-|-|-|
+    | A first picture | 0.2 s | 0.2 s |
+    | All of it | 10 s (163 cells) | 5.6 s (123 cells) |
+    | A frame at 1920 × 1080: middle, slowest 5% | 16 ms, 18 ms | 18 ms, 22 ms |
+
+    - **The worker's memory couldn't be read from outside.** The whole page grew by 329 MB at most. The 512 MB is a mark of ours and nothing enforces it: Chrome gives a page's JavaScript 4 GB.
+    - **The time goes to the worker's own work,** some 50 ms for a cell of 2,400 entities to be read, decoded and drawn. The nearest cells come first and the window counts along, so it wasn't made faster.
+    - **The budget went from 12 to 6 million corners.** 4 million take 18 ms, so 12 million would be under 30 frames per second. The largest drawing has some 4.2 million and still fits whole.
+    - *A trap for the next measurement:* Chrome gives a window that others cover one frame a second. So the drawing itself is timed, until the graphics card is done with it.
 - **S10 — Ready for point clouds** (D1, D5, D19). A made-up cloud of 10 million points in tiles, beside a board and a drawing, in the same scene. A camera's picture, a slice, and a view with the cloud as a picture under
   its lines.
   - **Pass:** no type that callers or stored data use has to change for it. The picture waits for its tiles. The slice holds exactly the points that lie in it.
@@ -545,9 +563,9 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] `drawing3d`: a source of cells, nearest first and within a budget, with layers that can be hidden, and a frame on the heights that most of it has, not on the strangest one (2026-12-21). An edited cell is shown
   as it was until it is read again, so an edit doesn't flicker.
 - [x] The worker gives a drawing's cells in space, and what was edited (`space`, `spaceEdits`; 2026-12-21). Both are in the page's `NEVER_EDITS`: without that, looking at a drawing in 3D would count as a possible edit.
-- [ ] The page shows them in a 3D window, with M1's stage, cameras and exports.
-- [ ] S9 in the browser with the largest drawings.
-- [ ] Heights shown larger (×2, ×5, ×10), colour by height with its scale.
+- [x] The page shows them in a 3D window, with M1's stage, cameras and exports (2026-12-21, D24 "As built").
+- [x] S9 in the browser, with made-up drawings as heavy as the largest (2026-12-21).
+- [x] Heights shown larger (×2, ×5, ×10), colour by height with its scale (2026-12-21).
 - [ ] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33), and a time for a case's settings (F28).
 - [ ] *Extrude* and *3D face* (D25).
 - [ ] Texts in three languages, commands, E2E, browser check.
@@ -575,6 +593,9 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, M2: the window for ordinary drawings.** D24 "As built", and S9 passed (§6). The hand check found two things: the shared buttons under every 3D picture spoke of "the board", and the picture was only a third of
+  its window. Both are put right.
 
 - **2026-12-21, M2 begun.** S9's count and its cost in Node are done (§6), and `drawing3d` stands (D24). Found on the way: the plan draws a circle or a text of a tilted plane at the wrong place when it also has an elevation, because
   `draw.ts` leaves the elevation out of its projection (500 tilted things in 37 of the 382 DWG files). In space they stand right.
