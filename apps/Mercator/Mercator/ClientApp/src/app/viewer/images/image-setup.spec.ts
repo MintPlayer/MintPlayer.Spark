@@ -12,6 +12,7 @@ import {
   type ImageCamera,
   type ImageExport,
   type ImageZone,
+  type SceneCut,
 } from './image-setup';
 
 const ZONE: ImageZone = { id: 'z1', name: 'Logo', centre: { x: 0, y: 0 }, width: 10, height: 10, angle: 0 };
@@ -95,6 +96,21 @@ describe('validation', () => {
     expect(validateCamera({ ...CAMERA, background: 'white' })).not.toBeNull();
     expect(validateCamera({ ...CAMERA, scene: { ...CAMERA.scene, apart: 2 } })).not.toBeNull();
     expect(validateImageSetup({ zones: [], cameras: [CAMERA, CAMERA], exports: [] })).toMatch(/same id/);
+  });
+
+  it('accepts cuts of each kind in a camera, and refuses one without a place, a direction or a size', () => {
+    const [at, up] = [{ x: 1, y: 2, z: 3 }, { x: 0, y: 0, z: 1 }];
+    const block: SceneCut = { kind: 'box', at, size: { x: 5, y: 6, z: 7 }, turn: 0.5 };
+    const check = (...cuts: SceneCut[]): string | null => validateCamera({ ...CAMERA, scene: { ...CAMERA.scene, cuts } });
+    expect(check({ kind: 'plane', at, normal: up }, { kind: 'slice', at, normal: up, thickness: 2 }, block)).toBeNull();
+    expect(check({ kind: 'cone' as 'box', at })).not.toBeNull();
+    expect(check({ kind: 'plane', at })).not.toBeNull();
+    expect(check({ kind: 'plane', at: { ...at, y: Number.NaN }, normal: up })).not.toBeNull();
+    expect(check({ kind: 'plane', at, normal: { x: 0, y: 0, z: 0 } })).not.toBeNull();
+    expect(check({ kind: 'slice', at, normal: up, thickness: null })).not.toBeNull();
+    expect(check({ ...block, size: { x: 5, y: 0, z: 7 } })).not.toBeNull();
+    expect(check(block, block)).toBeNull();
+    expect(check(block, block, { kind: 'plane', at, normal: up })).toMatch(/12 cutting planes/);
   });
 
   it('refuses sizes out of range, over 256 in an icon, and twice', () => {

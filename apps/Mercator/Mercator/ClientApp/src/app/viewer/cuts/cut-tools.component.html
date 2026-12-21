@@ -1,0 +1,62 @@
+@let c = cuts();
+<div class="bar" role="group" [attr.aria-label]="'app.cutCuts' | t" data-cuts>
+  <button type="button" [color]="c.waiting() ? colors.primary : colors.secondary" [disabled]="!ready() || !c.room('plane')" [attr.aria-pressed]="c.waiting()" [title]="'app.cutSectionTitle' | t" (click)="c.waiting.set(!c.waiting())" data-cut-section>
+    <spark-icon name="scissors" />
+    {{ 'app.cutSection' | t }}
+  </button>
+  <button type="button" [color]="colors.secondary" [disabled]="!ready() || !c.room('box')" [title]="'app.cutBoxTitle' | t" (click)="around.emit()" data-cut-box>
+    <spark-icon name="bounding-box" />
+    {{ 'app.cutBox' | t }}
+  </button>
+  @for (cut of c.all(); track $index) {
+    <button type="button" [color]="c.chosen() === $index && !c.off() ? colors.primary : colors.secondary" [attr.aria-pressed]="c.chosen() === $index && !c.off()" [title]="'app.cutPick' | t" (click)="c.choose($index)" [attr.data-cut]="cut.kind">
+      {{ 'app.cutKind_' + cut.kind | t }} {{ $index + 1 }}
+    </button>
+  }
+  @if (c.all().length > 0) {
+    <button type="button" [color]="c.off() ? colors.primary : colors.secondary" [attr.aria-pressed]="c.off()" [title]="'app.cutOff' | t" [attr.aria-label]="'app.cutOff' | t" (click)="c.off.set(!c.off())" data-cut-off>
+      <spark-icon [name]="c.off() ? 'eye-slash' : 'eye'" />
+    </button>
+  }
+</div>
+
+@if (c.waiting()) {
+  <div class="bar" data-cut-waiting>
+    <span class="hint">{{ 'app.cutWaiting' | t }}</span>
+    @for (one of middles; track one) {
+      <button type="button" [color]="colors.secondary" (click)="middle.emit(one)" [attr.data-cut-middle]="one">{{ 'app.cutMiddle_' + one | t }}</button>
+    }
+  </div>
+}
+
+@if (fields().length > 0) {
+  <bs-form class="settings" data-cut-settings>
+    <div class="fields">
+      @for (one of fields(); track one.key) {
+        <label>
+          <span>{{ 'app.cutField_' + one.key | t }}@if (one.angle) { (°) } @else if (unit() !== '') { ({{ unit() }}) }</span>
+          <input type="number" step="any" inputmode="decimal" autocomplete="off" [value]="one.value ?? ''" [disabled]="one.disabled" [title]="'app.cutFieldTitle_' + one.key | t" (change)="set(one.key, $event)" [attr.data-cut-field]="one.key" />
+        </label>
+      }
+      <span class="bar">
+        @if (c.cut()?.kind === 'plane') {
+          <button type="button" [color]="colors.secondary" [title]="'app.cutFlipTitle' | t" (click)="flip()" data-cut-flip>
+            <spark-icon name="arrow-left-right" />
+            {{ 'app.cutFlip' | t }}
+          </button>
+        }
+        @if (c.cut()?.kind !== 'box') {
+          <button type="button" [color]="colors.secondary" [title]="'app.cutFacingTitle' | t" (click)="facing.emit()" data-cut-facing>
+            {{ 'app.cutFacing' | t }}
+          </button>
+        }
+        <button type="button" [color]="colors.secondary" [title]="'app.cutRemove' | t" [attr.aria-label]="'app.cutRemove' | t" (click)="c.remove()" data-cut-remove>
+          <spark-icon name="trash" />
+        </button>
+      </span>
+    </div>
+  </bs-form>
+}
+@if (unfilled().length > 0) {
+  <p class="hint" data-cut-unfilled>{{ 'app.cutUnfilled' | t }} {{ unfilled().join(', ') }}</p>
+}

@@ -124,6 +124,31 @@ public class CameraScene
 
     /// <summary>Of a camera in the drawing's own 3D window (D24): how its heights are shown. Null: it was placed among boards and cases.</summary>
     public CameraDrawing? Drawing { get; set; }
+
+    /// <summary>What its picture is cut open by (D21). The model isn't changed by it.</summary>
+    public List<SceneCut> Cuts { get; set; } = [];
+}
+
+/// <summary>A cut in 3D (3D views PRD D19), in millimetres, with heights as they are and not as large as they are shown.</summary>
+public class SceneCut
+{
+    /// <summary><c>plane</c>, <c>slice</c> or <c>box</c>.</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Where a plane or a slice is held, or the middle of a box.</summary>
+    public ScenePoint At { get; set; } = new();
+
+    /// <summary>Of a plane it points to what is taken away; a slice lies as much on one side as on the other. A box has none.</summary>
+    public ScenePoint? Normal { get; set; }
+
+    /// <summary>Of a slice.</summary>
+    public double? Thickness { get; set; }
+
+    /// <summary>Of a box: what lies in it stays.</summary>
+    public ScenePoint? Size { get; set; }
+
+    /// <summary>How far a box is turned round the way up, in radians.</summary>
+    public double? Turn { get; set; }
 }
 
 /// <summary>How a camera shows a drawing's heights (3D views PRD D24).</summary>

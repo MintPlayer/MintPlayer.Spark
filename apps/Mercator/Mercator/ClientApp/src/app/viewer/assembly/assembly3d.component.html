@@ -1,4 +1,4 @@
-<app-stage3d [scene]="scene.root" [beside]="scene.marks" [sources]="drawings()?.sources() ?? []" [heights]="drawings()?.heights() ?? null" [keepsGlb]="built() || drawings() === null" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" [cameras]="cameras()" [view]="view" data-assembly3d>
+<app-stage3d [scene]="scene.root" [beside]="scene.marks" [sources]="drawings()?.sources() ?? []" [heights]="drawings()?.heights() ?? null" [keepsGlb]="built() || drawings() === null" [ready]="ready()" [label]="'app.case3dPicture' | t" [fileName]="fileName()" [grab]="grab" [cameras]="cameras()" [view]="view" [measure]="measure()" [stretch]="stretch()" [remembers]="remembers()" data-assembly3d>
   @if (reading(); as text) {
     <p stageNote class="note" data-assembly3d-reading>{{ text | t }}</p>
   } @else if (!ready()) {

@@ -9,6 +9,9 @@
     [fileName]="fileName()"
     [cameras]="viewer().cameras ?? null"
     [view]="view"
+    [measure]="measure()"
+    [stretch]="stretch()"
+    [remembers]="remembers()"
   >
     @if (!ready()) {
       <p stageNote class="note" data-drawing3d-empty>{{ (facts() === null ? 'app.drawing3dReading' : 'app.drawing3dEmpty') | t }}</p>

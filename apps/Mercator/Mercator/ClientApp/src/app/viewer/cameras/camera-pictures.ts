@@ -1,4 +1,4 @@
-import { lookOfCamera, NodeSource, renderStill, type HeightRange, type PlacedCamera, type Rgba, type SceneNode, type SceneSource, type StillPicture } from '@mintplayer/mercator-view3d';
+import { lookOfCamera, NodeSource, renderStill, type CutPlane, type HeightRange, type PlacedCamera, type Rgba, type SceneNode, type SceneSource, type StillPicture } from '@mintplayer/mercator-view3d';
 import { MASKABLE_ROOM } from '../images/image-export-plan';
 
 /** `#rrggbb` as the renderer takes it. */
@@ -20,16 +20,18 @@ export interface PictureContent {
   readonly sources?: readonly SceneSource[];
   /** The heights between these two are shown in colour. */
   readonly heights?: HeightRange | null;
+  /** What these take away isn't seen. */
+  readonly cut?: readonly CutPlane[];
 }
 
 /** A camera's picture. In a picture of another shape than its frame there is more to be seen beside the frame. */
-export function pictureOf(camera: PlacedCamera, background: string | null, { nodes, sources = [], heights = null }: PictureContent, { width, height, maskable = false }: PictureSize, signal?: AbortSignal): Promise<StillPicture> {
+export function pictureOf(camera: PlacedCamera, background: string | null, { nodes, sources = [], heights = null, cut = [] }: PictureContent, { width, height, maskable = false }: PictureSize, signal?: AbortSignal): Promise<StillPicture> {
   return renderStill(
     {
       look: lookOfCamera(camera, { width, height }, maskable ? MASKABLE_ROOM : 0),
       width,
       height,
-      cut: [],
+      cut,
       points: 20_000_000,
       spacing: 1,
       pointSize: 2,

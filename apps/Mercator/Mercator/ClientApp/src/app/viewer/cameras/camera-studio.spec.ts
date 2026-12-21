@@ -163,6 +163,13 @@ describe('the pictures of a drawing\'s own cameras', () => {
     expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } })).heights).toBeNull();
   });
 
+  it('is cut open as the camera keeps it, also where heights are shown larger', async () => {
+    const cuts = [{ kind: 'plane', at: { x: 0, y: 0, z: 40_000 }, normal: { x: 0, y: 0, z: 1 } }] as const;
+    expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 5, byHeight: false }, cuts })).cut).toEqual([{ at: [0, 0, 200_000], normal: [0, 0, 1] }]);
+    expect((await picturesOf(new FakeWorker(), { cuts }, null)).cut).toEqual([{ at: [0, 0, 40_000], normal: [0, 0, 1] }]);
+    expect((await picturesOf(new FakeWorker(), {}, null)).cut).toEqual([]);
+  });
+
   it('has the boards and the drawings together in a project', async () => {
     const { nodes, sources } = await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } }, null);
     expect([seen(nodes).includes('box'), sources!.length]).toEqual([true, 1]);
@@ -174,7 +181,7 @@ describe('the pictures of a drawing\'s own cameras', () => {
 describe('a camera seen from outside', () => {
   it('has a block where it stands and one on its aim, to take hold of, also far from the origin', () => {
     const camera: PlacedCamera = { ...placedOf(cameraOf('c1')), position: [150_000_000, 210_000_000, 50], aim: [150_000_000, 210_000_100, 0] };
-    const { node, handles, sized } = cameraMark(camera);
+    const { node, handles, sized } = cameraMark(camera, true);
     // From 1 m beside it, where a picture of 500 pixels high covers 1 m: a pixel is 2 mm there.
     const eye: Vec3 = [150_001_000, 210_000_000, 50];
     sized(lookAt(eye, camera.position, [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }), 500, 4);

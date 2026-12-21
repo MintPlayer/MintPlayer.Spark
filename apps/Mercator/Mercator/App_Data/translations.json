@@ -943,6 +943,16 @@
       "fr": "Supprimer cette caméra",
       "nl": "Deze camera verwijderen"
     },
+    "camShow": {
+      "en": "Show cameras",
+      "fr": "Montrer les caméras",
+      "nl": "Camera's tonen"
+    },
+    "camShowTitle": {
+      "en": "Show every camera in the picture, with its name and what it sees, and step back until they fit. They can only be moved while their list is open",
+      "fr": "Montrer chaque caméra dans l'image, avec son nom et ce qu'elle voit, et reculer jusqu'à ce qu'elles y tiennent. On ne peut les déplacer que quand leur liste est ouverte",
+      "nl": "Elke camera tonen in het beeld, met haar naam en wat ze ziet, en achteruitgaan tot ze erin passen. Verplaatsen kan alleen terwijl hun lijst open is"
+    },
     "camStop": {
       "en": "Stop looking through this camera",
       "fr": "Ne plus regarder à travers cette caméra",
@@ -4228,6 +4238,21 @@
       "fr": "redimensionner, agrandir, réduire",
       "nl": "vergroten, verkleinen, grootte wijzigen"
     },
+    "cmdSection3d": {
+      "en": "Section in 3D",
+      "fr": "Coupe en 3D",
+      "nl": "Doorsnede in 3D"
+    },
+    "cmdSection3dTitle": {
+      "en": "Cut open what the 3D window shows: click a face, and drag the cutting plane (SECTIONPLANE)",
+      "fr": "Couper ce que montre la fenêtre 3D : cliquez sur une face et faites glisser le plan de coupe (SECTIONPLANE)",
+      "nl": "Opensnijden wat het 3D-venster toont: klik op een vlak en versleep het snijvlak (SECTIONPLANE)"
+    },
+    "cmdSection3dWords": {
+      "en": "cut open, cutaway, slice, clipping plane, inside, box",
+      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte",
+      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok"
+    },
     "cmdSelect": {
       "en": "Select (rectangle)",
       "fr": "Sélectionner (rectangle)",
@@ -5829,6 +5854,176 @@
       "en": "unverified",
       "fr": "non vérifié",
       "nl": "niet geverifieerd"
+    },
+    "cutBox": {
+      "en": "Box",
+      "fr": "Boîte",
+      "nl": "Blok"
+    },
+    "cutBoxTitle": {
+      "en": "Show only what lies in a box, and drag its sides",
+      "fr": "Montrer seulement ce qui se trouve dans une boîte, et faire glisser ses côtés",
+      "nl": "Alleen tonen wat in een blok ligt, en de zijden ervan verslepen"
+    },
+    "cutCuts": {
+      "en": "Cuts",
+      "fr": "Coupes",
+      "nl": "Sneden"
+    },
+    "cutFacing": {
+      "en": "Look straight at it",
+      "fr": "Regarder de face",
+      "nl": "Recht erop kijken"
+    },
+    "cutFacingTitle": {
+      "en": "Turn the view straight to the cut",
+      "fr": "Tourner la vue droit vers la coupe",
+      "nl": "Het beeld recht naar de snede draaien"
+    },
+    "cutFieldTitle_depth": {
+      "en": "How deep the box is",
+      "fr": "La profondeur de la boîte",
+      "nl": "Hoe diep het blok is"
+    },
+    "cutFieldTitle_height": {
+      "en": "How high the box is",
+      "fr": "La hauteur de la boîte",
+      "nl": "Hoe hoog het blok is"
+    },
+    "cutFieldTitle_position": {
+      "en": "How far the plane lies from 0, in the direction it faces: of a level plane its height",
+      "fr": "La distance du plan à 0, dans la direction qu'il regarde : sa hauteur pour un plan horizontal",
+      "nl": "Hoe ver het vlak van 0 ligt, in de richting waarin het kijkt: van een horizontaal vlak de hoogte"
+    },
+    "cutFieldTitle_thickness": {
+      "en": "Shows only a slice of this thickness. Empty: everything behind the plane stays",
+      "fr": "Montre seulement une tranche de cette épaisseur. Vide : tout ce qui est derrière le plan reste",
+      "nl": "Toont alleen een plak van deze dikte. Leeg: alles achter het vlak blijft staan"
+    },
+    "cutFieldTitle_tilt": {
+      "en": "0 is level, 90 is upright",
+      "fr": "0 est horizontal, 90 est vertical",
+      "nl": "0 is horizontaal, 90 is verticaal"
+    },
+    "cutFieldTitle_turn": {
+      "en": "Which way it is turned, counter-clockwise: 0 is to the right",
+      "fr": "De quel côté il est tourné, dans le sens antihoraire : 0 est vers la droite",
+      "nl": "Naar welke kant het gedraaid is, tegen de klok in: 0 is naar rechts"
+    },
+    "cutFieldTitle_width": {
+      "en": "How wide the box is",
+      "fr": "La largeur de la boîte",
+      "nl": "Hoe breed het blok is"
+    },
+    "cutField_depth": {
+      "en": "Depth",
+      "fr": "Profondeur",
+      "nl": "Diepte"
+    },
+    "cutField_height": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
+    "cutField_position": {
+      "en": "Position",
+      "fr": "Position",
+      "nl": "Positie"
+    },
+    "cutField_thickness": {
+      "en": "Thickness",
+      "fr": "Épaisseur",
+      "nl": "Dikte"
+    },
+    "cutField_tilt": {
+      "en": "Tilt",
+      "fr": "Inclinaison",
+      "nl": "Helling"
+    },
+    "cutField_turn": {
+      "en": "Turn",
+      "fr": "Rotation",
+      "nl": "Draaiing"
+    },
+    "cutField_width": {
+      "en": "Width",
+      "fr": "Largeur",
+      "nl": "Breedte"
+    },
+    "cutFlip": {
+      "en": "Flip",
+      "fr": "Inverser",
+      "nl": "Omkeren"
+    },
+    "cutFlipTitle": {
+      "en": "Keep the other side",
+      "fr": "Garder l'autre côté",
+      "nl": "De andere kant laten staan"
+    },
+    "cutKind_box": {
+      "en": "Box",
+      "fr": "Boîte",
+      "nl": "Blok"
+    },
+    "cutKind_plane": {
+      "en": "Plane",
+      "fr": "Plan",
+      "nl": "Vlak"
+    },
+    "cutKind_slice": {
+      "en": "Slice",
+      "fr": "Tranche",
+      "nl": "Plak"
+    },
+    "cutMiddle_front": {
+      "en": "Seen from the front",
+      "fr": "Vue de face",
+      "nl": "Van voren gezien"
+    },
+    "cutMiddle_level": {
+      "en": "Seen from above",
+      "fr": "Vue de dessus",
+      "nl": "Van boven gezien"
+    },
+    "cutMiddle_side": {
+      "en": "Seen from the right",
+      "fr": "Vue de droite",
+      "nl": "Van rechts gezien"
+    },
+    "cutOff": {
+      "en": "Show everything whole for a moment",
+      "fr": "Tout montrer entier un instant",
+      "nl": "Alles even heel tonen"
+    },
+    "cutPick": {
+      "en": "Show or hide the handles and the numbers of this cut",
+      "fr": "Afficher ou masquer les poignées et les nombres de cette coupe",
+      "nl": "De handgrepen en getallen van deze snede tonen of verbergen"
+    },
+    "cutRemove": {
+      "en": "Remove this cut",
+      "fr": "Supprimer cette coupe",
+      "nl": "Deze snede verwijderen"
+    },
+    "cutSection": {
+      "en": "Section",
+      "fr": "Coupe",
+      "nl": "Doorsnede"
+    },
+    "cutSectionTitle": {
+      "en": "Cut it open: click a face to put a cutting plane there, then drag the plane (SECTIONPLANE)",
+      "fr": "Couper : cliquez sur une face pour y poser un plan de coupe, puis faites glisser le plan (SECTIONPLANE)",
+      "nl": "Opensnijden: klik op een vlak om er een snijvlak op te leggen, en versleep het (SECTIONPLANE)"
+    },
+    "cutUnfilled": {
+      "en": "Cut, but not filled, because it is not a closed body:",
+      "fr": "Coupé, mais pas rempli, car ce n'est pas un corps fermé :",
+      "nl": "Doorgesneden maar niet gevuld, omdat het geen gesloten lichaam is:"
+    },
+    "cutWaiting": {
+      "en": "Click the face where the cut starts, or cut through the middle:",
+      "fr": "Cliquez sur la face où la coupe commence, ou coupez par le milieu :",
+      "nl": "Klik op het vlak waar de snede begint, of snijd door het midden:"
     },
     "dimArrow_arch-tick": {
       "en": "Architect's stroke",

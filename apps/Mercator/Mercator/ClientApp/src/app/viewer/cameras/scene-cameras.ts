@@ -51,6 +51,31 @@ export const keptOf = ({ position, aim, up, lens, width, height }: PlacedCamera)
   height,
 });
 
+/** Something that a command asks of the 3D window. When there is none, the first that comes does it. */
+export class WindowWish {
+  private does: (() => void) | null = null;
+  private wanted = false;
+
+  /** A window can do it now. Answers how it says that it no longer can. */
+  ready(does: () => void): () => void {
+    this.does = does;
+    if (this.wanted) {
+      this.wanted = false;
+      does();
+    }
+    return () => {
+      if (this.does === does) this.does = null;
+    };
+  }
+
+  /** False: there is no such window yet. */
+  ask(): boolean {
+    this.wanted = this.does === null;
+    this.does?.();
+    return !this.wanted;
+  }
+}
+
 export class SceneCameras {
   readonly all = computed(() => this.options.store.cameras());
   /** Whether there can be any: not in a starter drawing, and not before they were read. */
@@ -59,10 +84,10 @@ export class SceneCameras {
   /** The rule that a change broke. */
   readonly error = signal<string | null>(null);
 
-  /** The window that a camera is placed in. */
-  private window: (() => void) | null = null;
-  /** A camera is wanted, of a window that isn't there yet. */
-  private wanted = false;
+  /** The command: a camera from what the 3D window shows. */
+  readonly here = new WindowWish();
+  /** The command: a cut in the 3D window. */
+  readonly section = new WindowWish();
 
   private readonly chosen = signal<string | null>(null);
   /** The camera that is looked through. */
@@ -91,25 +116,6 @@ export class SceneCameras {
   redo(): void {
     this.commit();
     this.history?.redo();
-  }
-
-  /** A window can place a camera now. Answers how it says that it no longer can. */
-  windowReady(place: () => void): () => void {
-    this.window = place;
-    if (this.wanted) {
-      this.wanted = false;
-      place();
-    }
-    return () => {
-      if (this.window === place) this.window = null;
-    };
-  }
-
-  /** The command: a camera from what the 3D window shows. False: there is no such window, and the first that comes places it. */
-  placeHere(): boolean {
-    this.wanted = this.window === null;
-    this.window?.();
-    return !this.wanted;
   }
 
   look(id: string | null): void {

@@ -3,6 +3,7 @@ import type { Box2 } from '@mintplayer/mercator-enclosure';
 import { mat4Multiply, type HeightRange, type Mat4, type SceneSource } from '@mintplayer/mercator-view3d';
 import type { AssemblyDrawings } from '../viewer/assembly/assembly3d.component';
 import type { StudioDrawing } from '../viewer/cameras/camera-studio';
+import { MILLIMETRES, type SceneMeasure } from '../viewer/cuts/scene-cuts';
 import type { CameraScene } from '../viewer/images/image-setup';
 import { heightsOf, hiddenInPlan, inMillimetres } from '../viewer/space/drawing-in-space';
 import { FollowedInSpace } from '../viewer/space/followed-in-space';
@@ -67,6 +68,12 @@ export class ProjectDrawings implements AssemblyDrawings {
   );
   /** The stretch of everything's height above 0: without a drawing there is none. */
   readonly stretched = computed(() => (this.shown().size === 0 ? 1 : this.stretch()));
+
+  /** In metres and as the coordinates of the drawings are, as the heights; without drawings in a board's millimetres. */
+  readonly measure = computed<SceneMeasure>(() => {
+    const { x, y, z } = this.host.origin() ?? { x: 0, y: 0, z: 0 };
+    return this.shown().size === 0 ? MILLIMETRES : { unit: 1000, origin: [x, y, z] };
+  });
 
   private readonly seen = new Map<string, FollowedInSpace>();
   readonly sources = signal<readonly SceneSource[]>([]);
