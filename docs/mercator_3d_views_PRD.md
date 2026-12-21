@@ -1,6 +1,6 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 is being built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
+**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) is built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
 open to override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,16 +12,19 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M1. M0 is finished: S1, S2, S3, S4, S6 and S10 all passed on 2026-12-21, without a fallback. NEXT: the open boxes of M1 in §8, from the top. M0 and M1 go in as one pull request.
+- **NOW:** M0 and M1 are built, and go in as one pull request. S1, S2, S3, S4, S6 and S10 all passed on 2026-12-21, without a fallback. NEXT: M2, ordinary drawings and the whole project in 3D. Work out its plan in §8
+  first, after reading the code it starts from (§7), and on a branch of its own.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
+  - **Cameras** are in `ClientApp/src/app/viewer/cameras/`: `SceneCameras` holds which one is looked through and what the hand changed, and every 3D window gives the shared stage a `SceneView` to read and show what is in the
+    picture. A new kind of 3D window (M2) needs only that. `CameraStudio` makes the pictures for the exports without a window. How it behaves is in D7, D8 and D9, "As built".
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
 - **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
   profiles (M6) → more (M7).
 - **Easy to forget:** what is stored changes in M1 and M2, before the first cloud (D33). A link misses a change of a case's settings (F28).
-- Branch `feat/911-mercator-3d-views`, from master `f28551baf`. No pull request yet: this file goes in with the first milestone, because every merge starts release runs (owner, 2026-12-19).
+- Branch `feat/911-mercator-3d-views`, from master `f28551baf`, for M0 and M1. This file goes in with them, because every merge starts release runs (owner, 2026-12-19).
 - The five investigators' reports, with a file and line or a URL per claim, are in the git-ignored `tmp/views-3d/` (`v3-1` to `v3-5`), with the probe of F13 in `tmp/views-3d/probe/`.
 
 ## 1. Goal
@@ -217,7 +220,7 @@ One scene, three ways out of it:
   - Frames to choose from: 16:9, 4:3, 1:1, A4 and A3, 1280 × 640 for a README, the icon sizes, or typed.
   - **As built (2026-12-21)** (`ClientApp/src/app/viewer/cameras/`, on the shared `Stage3dComponent`): a new camera is looked through at once. While one is, the window's own switches (case, lid, boards, layers, apart,
     implementation) belong to the camera too. A change by hand is kept when the hand has been still for 0.4 s, so a turn is one step of the drawing's own Ctrl+Z. Leaving it brings back the window as it was.
-  - The handles are blocks on the camera and on its aim. They move over the plane that faces the eye, and a press finds them also behind the case. A camera from a parallel window gets perspective, with the same size at its aim.
+  - The handles are blocks on the camera and on its aim, always 14 px on the screen (28 px for a finger). They move over the plane that faces the eye, and a press finds them also behind the case. A camera from a parallel window gets perspective, with the same size at its aim.
   - A board's window lists that board's cameras and those of everything together, and shows the one or the other for them. Cameras of another implementation of the design are not listed until that one is in view; a
     project shows them, because the implementation is chosen there.
   - The PNG button of a window that looks through a camera gives the camera's picture, in its own size.
@@ -235,7 +238,8 @@ One scene, three ways out of it:
 - **D9 — Cameras are kept in the database, beside the image zones.** The owner decided this for zones (IMG D4): "The page position, exports and sizes don't need to be stored in the dwg, just in the database." A camera
   is the same thing in 3D, and the exports that name it are there. A project gets the same document for its own cameras and exports.
   - They go with the drawing's or the project's deletion, with the account's, and into "Download my data", as the zones do.
-  - **As built (2026-12-21):** a project's page has the exports in a dialog of its own, and a small worker for the files (`project-images.worker.ts`), since it has no drawing's worker.
+  - **As built (2026-12-21):** a project's page has the exports in a dialog of its own, and a small worker for the files (`project-images.worker.ts`), since it has no drawing's worker. The formats that take lines or a clip
+    are not offered there. It has no toolbar either, so undo and redo are among the cameras' tools, and on Ctrl+Z and Ctrl+Y.
   - *Rejected:* in the drawing's header, as the animation clips are. An export would then point from the database into the drawing.
 - **D10 — A turning picture.** A camera that goes round its aim once, in a given time, as GIF, WebP or APNG, through the encoders that exist (IMG D18). A path along several cameras uses the same.
 
@@ -533,6 +537,14 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, M1 built: cameras.** How it came out is in D7, D8 and D9, "As built". What was found on the way:
+  - The images of a camera come from the model and not from the window (D8). The window's own picture would have had the window's size, and an export would have needed an open 3D window.
+  - Undo and redo of a camera's place left the window behind, because the window took the camera for its own last change. It now follows whenever another change came between.
+  - A window that opened while another had just changed the camera showed its own view under the camera's frame. It now always shows the camera first.
+  - The camera's tools stood under the board's switches, below the fold of a small window. They stand right under the standard views now.
+  - The browser check of all three windows found four more. Zoomed out, the handles were a few pixels large. The toolbar's undo and redo looked at the drawing's edits alone, so without a keyboard an image zone could never be
+    undone either. A project had no undo at all. And a preview of 512 px was wider than its column.
 
 - **2026-12-21, S3, S4 and S6 passed: M0 is finished** (§6). The judge of S3 found a real fault on the way, and so did a drawn ellipse in S4 (it became 16 arcs). S6 showed that a case with rounded corners has no edge at its
   ends, so a dimension can also hold on to a side or a limb.

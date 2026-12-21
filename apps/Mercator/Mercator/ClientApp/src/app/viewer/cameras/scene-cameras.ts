@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { computed, signal, type Signal } from '@angular/core';
 import type { PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
 import type { CameraScene, ImageCamera, ScenePoint } from '../images/image-setup';
 import type { ImageSetupStore } from '../images/image-setup.store';
@@ -16,12 +16,22 @@ export interface SceneView {
   sees(scene: CameraScene): boolean;
 }
 
+/** The steps back and forward, where no other history has them. */
+export interface CameraHistory {
+  readonly canUndo: Signal<boolean>;
+  readonly canRedo: Signal<boolean>;
+  undo(): boolean;
+  redo(): boolean;
+}
+
 export interface SceneCamerasOptions {
   readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded'>;
   /** Whether the user may change them now. */
   readonly editable: () => boolean;
   /** Opens the exports, which make images of the cameras. */
   readonly openExports: () => void;
+  /** A drawing has one history for everything, in its toolbar; a project gives its own here. */
+  readonly history?: CameraHistory;
 }
 
 /** A change made by hand is kept once the hand has been still for this long: a turn of the view is one step to undo. */
@@ -65,7 +75,23 @@ export class SceneCameras {
   /** The camera as the last change by hand left it: the window that made the change shows it already. */
   private own: ImageCamera | null = null;
 
-  constructor(private readonly options: SceneCamerasOptions) {}
+  /** The buttons for it are among the cameras' tools. */
+  readonly history: CameraHistory | null;
+
+  constructor(private readonly options: SceneCamerasOptions) {
+    this.history = options.history ?? null;
+  }
+
+  /** A turn that isn't kept yet is the latest change, so it is kept first. */
+  undo(): void {
+    this.commit();
+    this.history?.undo();
+  }
+
+  redo(): void {
+    this.commit();
+    this.history?.redo();
+  }
 
   /** A window can place a camera now. Answers how it says that it no longer can. */
   windowReady(place: () => void): () => void {

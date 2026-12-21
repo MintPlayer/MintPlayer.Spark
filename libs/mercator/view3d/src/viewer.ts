@@ -1,7 +1,7 @@
 import { type OrbitCamera, type ViewName, createCamera, fitCamera, viewCamera } from './camera';
 import { type ControlHost, Controls, type Held } from './controls';
 import type { CutPlane } from './cut';
-import { clipRange, lookOfOrbit, rayThrough } from './look';
+import { clipRange, lookOfOrbit, rayThrough, type Look } from './look';
 import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Scale, vec3Sub } from './math';
 import { Renderer3D } from './renderer';
 import { type RayHit, SceneNode, forgetBounds, raycast } from './scene';
@@ -20,6 +20,8 @@ export interface ViewerOptions {
   handles?: SceneNode;
   /** The user turned, panned or zoomed. */
   moved?: () => void;
+  /** Before every frame, with the look it is drawn from and its height in CSS pixels: for what keeps its size on the screen. */
+  beforeDraw?: (look: Look, height: number) => void;
 }
 
 /** Something that follows the pointer, from where it was taken hold of. */
@@ -46,6 +48,7 @@ export class Viewer3D {
   private readonly grab: ViewerOptions['grab'];
   private readonly handles: SceneNode | null;
   private readonly moved: ViewerOptions['moved'];
+  private readonly beforeDraw: ViewerOptions['beforeDraw'];
   private readonly nodes = new NodeSource(this.root);
   /** What is shown beside the nodes, each with how to stop listening to it. */
   private readonly sources = new Map<SceneSource, () => void>();
@@ -68,6 +71,7 @@ export class Viewer3D {
     this.grab = options.grab;
     this.handles = options.handles ?? null;
     this.moved = options.moved;
+    this.beforeDraw = options.beforeDraw;
     this.controls = options.controls === false ? null : new Controls(this.host());
     this.resize();
   }
@@ -228,9 +232,11 @@ export class Viewer3D {
   private draw(): void {
     if (this.disposed || !this.renderer) return;
     const { width, height } = this.canvas;
+    const look = lookOfOrbit(this.camera);
+    this.beforeDraw?.(look, Math.max(1, this.canvas.clientHeight));
     this.renderer.draw(
       {
-        look: lookOfOrbit(this.camera),
+        look,
         width,
         height,
         cut: this.cut,

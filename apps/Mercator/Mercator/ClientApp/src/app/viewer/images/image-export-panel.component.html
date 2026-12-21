@@ -26,7 +26,7 @@
         <label [xxs]="12" [sm]="4" for="image-export-new-format">{{ 'app.imgNew' | t }}</label>
         <div [xxs]="8" [sm]="5">
           <bs-select id="image-export-new-format" [ngModel]="newFormat()" (ngModelChange)="setNewFormat($event)" data-image-new-format>
-            @for (f of formats; track f) {
+            @for (f of c.formats; track f) {
               <option [ngValue]="f" [disabled]="formatDisabled(f)">{{ ('app.imgFormat_' + f) | t }}</option>
             }
           </bs-select>
@@ -38,7 +38,7 @@
         </div>
       </div>
     </bs-grid>
-    @if (c.clips().length === 0) {
+    @if (c.hasDrawing && c.clips().length === 0) {
       <p class="hint" data-image-no-clips>{{ 'app.imgNoClips' | t }}</p>
     }
 
@@ -61,7 +61,7 @@
           <label [xxs]="12" [sm]="4" for="image-export-format">{{ 'app.imgFormat' | t }}</label>
           <div [xxs]="12" [sm]="8">
             <bs-select id="image-export-format" [ngModel]="exp.format" (ngModelChange)="setFormat($event)" [disabled]="running" data-image-format>
-              @for (f of formats; track f) {
+              @for (f of c.formats; track f) {
                 <option [ngValue]="f" [disabled]="formatDisabled(f)">{{ ('app.imgFormat_' + f) | t }}</option>
               }
             </bs-select>
@@ -234,7 +234,7 @@
                   @let shown = previewSize(row);
                   @let size = row.width === row.height ? '' + row.width : row.width + ' × ' + row.height;
                   <figure>
-                    <img [src]="url" [width]="shown.width" [height]="shown.height" [alt]="size + ' px'" [class.stale]="preview.state === 'busy'" />
+                    <img [src]="url" [width]="shown.width" [height]="shown.height" [alt]="size + ' px'" [class.stale]="preview.state === 'busy'" [class.large]="shown.width > 256" />
                     <figcaption>{{ size }}</figcaption>
                   </figure>
                 }

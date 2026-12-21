@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import type { AssemblyReader } from '../viewer/assembly/assembly-model';
 import { CameraStudio, type StudioSource } from '../viewer/cameras/camera-studio';
 import { SceneCameras } from '../viewer/cameras/scene-cameras';
+import { typesItself } from '../viewer/command-line.component';
 import { ImageExportController } from '../viewer/images/image-export.controller';
 import type { ImageExportRequest, ImageExportResponse } from '../viewer/images/image-export-types';
 import type { ImageSetupStore } from '../viewer/images/image-setup.store';
@@ -27,14 +28,26 @@ export class ProjectImages {
 
   constructor({ store, reader, source, key, newName }: ProjectImagesOptions) {
     this.studio = new CameraStudio(reader, source);
-    this.cameras = new SceneCameras({ store, editable: () => true, openExports: () => this.open.set(true) });
+    this.cameras = new SceneCameras({ store, editable: () => true, openExports: () => this.open.set(true), history: store });
     this.controller = new ImageExportController({
       post: (request, transfer) => this.post(request, transfer),
       pictures: (asks, signal) => this.studio.pictures(asks, store.cameras(), signal),
       store,
       drawingKey: key,
+      drawing: false,
       newName,
     });
+  }
+
+  /** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), but not in a field, which has its own. */
+  key(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || typesItself(event.target)) return;
+    const key = event.key.toLowerCase();
+    const redo = key === 'y' || (key === 'z' && event.shiftKey);
+    if (!redo && key !== 'z') return;
+    event.preventDefault();
+    if (redo) this.cameras.redo();
+    else this.cameras.undo();
   }
 
   /** The dialog was closed: what the pictures were made from is let go. */

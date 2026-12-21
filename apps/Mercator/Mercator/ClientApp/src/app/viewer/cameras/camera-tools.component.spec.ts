@@ -102,6 +102,27 @@ describe('CameraToolsComponent', () => {
     expect(front().background).toBe('#123456');
   });
 
+  it('has the steps back and forward where no toolbar has them, also when no camera is left', async () => {
+    cameras.add(FRONT);
+    await settle();
+    expect(find('camera-undo')).toBeNull();
+    const store = TestBed.inject(ImageSetupStore);
+    cameras = new SceneCameras({ store, editable, openExports: () => undefined, history: store });
+    fixture.componentRef.setInput('cameras', cameras);
+    await settle();
+    expect([find<HTMLButtonElement>('camera-undo')!.disabled, find<HTMLButtonElement>('camera-redo')!.disabled]).toEqual([false, true]);
+    find('camera-remove')?.click();
+    if (cameras.all().length > 0) cameras.remove(front().id);
+    await settle();
+    expect(find('camera-list-toggle')).toBeNull();
+    find('camera-undo')!.click();
+    await settle();
+    expect(front().name).toBe('Front');
+    find('camera-redo')!.click();
+    await settle();
+    expect(cameras.all()).toEqual([]);
+  });
+
   it('shows what is kept again when nothing useful was typed', async () => {
     cameras.add(FRONT);
     await settle();

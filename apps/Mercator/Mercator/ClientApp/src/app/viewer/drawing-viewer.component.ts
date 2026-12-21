@@ -1162,6 +1162,9 @@ export class DrawingViewerComponent implements PartsHost {
   private groups: GroupInfo[] = [];
   /** What an undo and a redo would do next (D12, §5.33): the commands' names, or null. */
   readonly history = signal<EditHistoryState>({ undo: null, redo: null });
+  /** The drawing's edits, and the image zones, cameras and exports kept beside it: one Ctrl+Z, and one button, for both (#850 D10). */
+  protected readonly canUndo = computed(() => this.history().undo !== null || this.imageSetup.canUndo());
+  protected readonly canRedo = computed(() => this.history().redo !== null || this.imageSetup.canRedo());
   /** The toolbar's Draw menu (D30, §5.34). */
   protected readonly drawCommands = VIEWER_COMMANDS.filter((command) => command.group === 'draw');
   protected readonly modifyCommands = VIEWER_COMMANDS.filter((command) => command.group === 'modify');
@@ -4297,6 +4300,8 @@ export class DrawingViewerComponent implements PartsHost {
   /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
   undo(): void {
     if (!this.editSession.editing) return;
+    // A turn of the camera that isn't kept yet is the latest change.
+    this.cameras.commit();
     // #850 D10 (M4): the latest change, an image zone's or the drawing's.
     const kind = this.historyLedger.undo({ zone: this.imageSetup.canUndo(), drawing: this.history().undo !== null });
     if (kind === 'zone') this.imageSetup.undo();
@@ -4309,6 +4314,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** Does the last command undone again (D12). */
   redo(): void {
     if (!this.editSession.editing) return;
+    this.cameras.commit();
     const kind = this.historyLedger.redo({ zone: this.imageSetup.canRedo(), drawing: this.history().redo !== null });
     if (kind === 'zone') this.imageSetup.redo();
     else if (kind === 'drawing') {

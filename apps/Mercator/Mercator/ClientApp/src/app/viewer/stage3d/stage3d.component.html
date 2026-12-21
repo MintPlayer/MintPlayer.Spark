@@ -42,13 +42,13 @@
     </bs-checkbox>
   </div>
 
-  <ng-content />
-
   @if (cameras(); as own) {
     @if (own.usable() && view() !== null && !blind()) {
       <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
     }
   }
+
+  <ng-content />
 
   <div class="exports">
     <button type="button" [color]="colors.secondary" [disabled]="!ready() || blind()" [title]="'app.pcbBoard3dPngTitle' | t" (click)="exportPng()" data-stage3d-png>

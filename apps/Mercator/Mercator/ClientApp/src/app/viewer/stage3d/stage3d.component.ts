@@ -9,7 +9,6 @@ import {
   movedCamera,
   SceneNode,
   unionBounds,
-  vec3Length,
   vec3Sub,
   Viewer3D,
   windowThrough,
@@ -107,6 +106,8 @@ export class Stage3dComponent {
   protected readonly frame = signal<WindowFrame | null>(null);
   private readonly marks = new SceneNode();
   private marked: { readonly camera: ImageCamera; readonly mark: CameraMark }[] = [];
+  /** Half a side of the blocks that a camera is moved by, in pixels: more for a finger. */
+  private readonly handleSize = this.document.defaultView?.matchMedia?.('(pointer: coarse)').matches === true ? 14 : 7;
   /** How the window was before a camera was looked through. */
   private before: { readonly window: OrbitCamera; readonly moved: boolean; readonly scene: CameraScene } | null = null;
   /** What the window shows of the camera's scene: another one is the user's change. */
@@ -127,6 +128,7 @@ export class Stage3dComponent {
           grab: (hit) => this.takeCamera(hit) ?? this.grab()?.(hit) ?? null,
           handles: this.marks,
           moved: () => this.placeThrough(),
+          beforeDraw: (look, height) => this.marked.forEach(({ mark }) => mark.sized(look, height, this.handleSize)),
         });
       } catch {
         this.blind.set(true);
@@ -263,7 +265,7 @@ export class Stage3dComponent {
     const shown = this.camerasOpen() && this.through() === null ? this.listed() : [];
     if (!this.drawing()) return;
     untracked(() => {
-      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera), this.markSize()) }));
+      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera)) }));
       this.placeMarks();
     });
   });
@@ -328,11 +330,6 @@ export class Stage3dComponent {
     this.cameras()?.openExports();
   }
 
-  private markSize(): number {
-    const bounds = this.bounds();
-    return bounds === null ? 1 : Math.max(0.5, vec3Length(vec3Sub(bounds.max, bounds.min)) * 0.012);
-  }
-
   private placeMarks(): void {
     for (const old of [...this.marks.children]) this.marks.remove(old);
     for (const { mark } of this.marked) this.marks.add(mark.node);
@@ -355,7 +352,7 @@ export class Stage3dComponent {
       to: (point) => {
         const by = vec3Sub(point, hit.point);
         now = movedCamera(from, { [taken.what]: [start[0] + by[0], start[1] + by[1], start[2] + by[2]] as Vec3 });
-        this.marked = this.marked.map((one) => (one.camera === taken.camera ? { ...one, mark: cameraMark(now, this.markSize()) } : one));
+        this.marked = this.marked.map((one) => (one.camera === taken.camera ? { ...one, mark: cameraMark(now) } : one));
         this.placeMarks();
       },
       end: () => {

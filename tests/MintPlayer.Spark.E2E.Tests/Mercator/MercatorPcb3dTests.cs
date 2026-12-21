@@ -160,7 +160,8 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         icon[6].Should().Be(32);
         var bitmap = icon.AsSpan(BinaryPrimitives.ReadInt32LittleEndian(icon.AsSpan(18)) + 40, 32 * 32 * 4).ToArray();
         bitmap[(31 * 32 * 4) + 3].Should().Be(0, "the icon's corner is transparent");
-        Enumerable.Range(0, 32 * 32).Count(i => bitmap[(i * 4) + 3] == 255).Should().BeGreaterThan(20, "the board is in the icon");
+        // The frame is twice as wide as it is high, so the board takes some 40 of the 1024 pixels, and its edges are half transparent.
+        Enumerable.Range(0, 32 * 32).Count(i => bitmap[(i * 4) + 3] == 255).Should().BeGreaterThan(5, "the board is in the icon");
 
         // Opened again, the first export makes the same picture, without a word about the 3D window.
         await page.ReloadAsync();

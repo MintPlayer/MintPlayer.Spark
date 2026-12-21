@@ -69,7 +69,6 @@ export class ImageExportPanelComponent {
   }
 
   protected readonly colors = Color;
-  protected readonly formats = IMAGE_EXPORT_FORMATS;
   protected readonly presets = IMAGE_PRESETS;
   protected readonly rowFormats: readonly RowImageFormat[] = ['bmp', 'png'];
   /** The format a new export starts as. */

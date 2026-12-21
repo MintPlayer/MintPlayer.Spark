@@ -1,4 +1,4 @@
-import { box, mat4Identity, type PlacedCamera, type SceneNode } from '@mintplayer/mercator-view3d';
+import { box, lookAt, mat4Identity, type PlacedCamera, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it, vi } from 'vitest';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/assembly-model';
@@ -123,11 +123,23 @@ describe('CameraStudio', () => {
 describe('a camera seen from outside', () => {
   it('has a block where it stands and one on its aim, to take hold of, also far from the origin', () => {
     const camera: PlacedCamera = { ...placedOf(cameraOf('c1')), position: [150_000_000, 210_000_000, 50], aim: [150_000_000, 210_000_100, 0] };
-    const { node, handles } = cameraMark(camera, 2);
-    const at = new Map([...handles].map(([handle, what]) => [what, handle.worldBounds()!]));
-    expect([at.get('position')!.min, at.get('position')!.max]).toEqual([[149_999_998, 209_999_998, 48], [150_000_002, 210_000_002, 52]]);
-    const aim = at.get('aim')!;
+    const { node, handles, sized } = cameraMark(camera);
+    // From 1 m beside it, where a picture of 500 pixels high covers 1 m: a pixel is 2 mm there.
+    const eye: Vec3 = [150_001_000, 210_000_000, 50];
+    sized(lookAt(eye, camera.position, [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }), 500, 4);
+    const boxes = new Map([...handles].map(([handle, what]) => [what, handle.worldBounds()!]));
+    expect([boxes.get('position')!.min, boxes.get('position')!.max]).toEqual([[149_999_992, 209_999_992, 42], [150_000_008, 210_000_008, 58]]);
+    const aim = boxes.get('aim')!;
     for (const i of [0, 1, 2]) expect((aim.min[i] + aim.max[i]) / 2).toBeCloseTo(camera.aim[i], 5);
+    // Ten times as far away it is ten times as large, so as large on the screen; behind the eye it is nothing.
+    sized(lookAt([150_010_000, 210_000_000, 50], camera.position, [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }), 500, 4);
+    const widthOf = (): number => {
+      const { min, max } = [...handles.keys()][0].worldBounds()!;
+      return max[0] - min[0];
+    };
+    expect(widthOf()).toBeCloseTo(160, 5);
+    sized(lookAt(eye, [150_002_000, 210_000_000, 50], [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }), 500, 4);
+    expect(widthOf()).toBeLessThan(0.001);
     // Its lines are a pyramid with a roof: eight edges and two.
     expect(node.lines!.length / 6).toBe(10);
   });

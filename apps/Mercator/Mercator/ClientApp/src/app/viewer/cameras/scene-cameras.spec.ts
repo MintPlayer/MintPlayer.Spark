@@ -38,7 +38,7 @@ describe('SceneCameras', () => {
     editable.set(true);
     TestBed.configureTestingModule({ providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => EMPTY_IMAGE_SETUP, put: async (_owner: unknown, setup: unknown) => setup } }] });
     store = TestBed.inject(ImageSetupStore);
-    cameras = new SceneCameras({ store, editable, openExports: () => undefined });
+    cameras = new SceneCameras({ store, editable, openExports: () => undefined, history: store });
     expect(cameras.editable()).toBe(false);
     await store.open({ kind: 'drawing', key: 'abc' });
     cameras.add(FRONT);
@@ -113,6 +113,17 @@ describe('SceneCameras', () => {
     expect([cameras.all(), cameras.through()]).toEqual([[], null]);
     store.undo();
     expect([cameras.all().length, cameras.through()]).toEqual([1, null]);
+  });
+
+  it('keeps a turn that is still waiting before it is undone, so that is the step taken back', () => {
+    cameras.change(front().id, { lens: 60 });
+    cameras.later('place', () => ({ lens: 70 }));
+    cameras.undo();
+    expect(front().lens).toBe(60);
+    vi.advanceTimersByTime(CAMERA_IDLE_MS * 2);
+    expect(front().lens).toBe(60);
+    cameras.redo();
+    expect(front().lens).toBe(70);
   });
 
   it('places a camera in the window that is there, else in the first that comes, once', () => {

@@ -14,6 +14,16 @@
       {{ 'app.imgModeImages' | t }}
     </button>
   }
+  @if (c.history; as history) {
+    @if (history.canUndo() || history.canRedo()) {
+      <button type="button" [color]="colors.secondary" [disabled]="!history.canUndo()" [title]="'app.cmdUndo' | t" [attr.aria-label]="'app.cmdUndo' | t" (click)="c.undo()" data-camera-undo>
+        <spark-icon name="arrow-counterclockwise" />
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="!history.canRedo()" [title]="'app.cmdRedo' | t" [attr.aria-label]="'app.cmdRedo' | t" (click)="c.redo()" data-camera-redo>
+        <spark-icon name="arrow-clockwise" />
+      </button>
+    }
+  }
 </div>
 
 @if (open() && listed().length > 0) {

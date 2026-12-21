@@ -16,6 +16,7 @@ import type { CameraPicture, CameraPictureAsk, ClipInfo, ImageExportFailure, Ima
 import { ImageJobError, imageFailureOf } from './image-files';
 import {
   defaultImageFormat,
+  IMAGE_EXPORT_FORMATS,
   imageKey,
   isCursorFormat,
   isSizedFormat,
@@ -87,6 +88,8 @@ export interface ImageExportControllerOptions {
   readonly store: ImageSetupSource;
   /** The key of the drawing or the project, which a remembered folder is kept by. */
   readonly drawingKey: () => string;
+  /** False for a project: it has cameras alone, no lines and no clips. */
+  readonly drawing?: boolean;
   /** Makes the pictures of cameras. */
   readonly pictures?: (asks: readonly CameraPictureAsk[], signal: AbortSignal) => Promise<readonly CameraPicture[]>;
   /** The name of a new export, `n` counting from 1. */
@@ -118,6 +121,10 @@ export class ImageExportController {
   readonly folderName = signal<string | null>(null);
 
   readonly foldersSupported: boolean;
+  /** Whether there is a drawing, with image zones and clips. */
+  readonly hasDrawing: boolean;
+  /** The formats there can be: without a drawing, not those that take its lines or a clip. */
+  readonly formats: readonly ImageExportFormat[];
 
   private readonly options: ImageExportControllerOptions;
   private readonly handles: HandleStore;
@@ -133,6 +140,8 @@ export class ImageExportController {
     this.options = options;
     this.handles = options.handles ?? indexedDbHandleStore();
     this.foldersSupported = options.folderSupported ?? folderSupported();
+    this.hasDrawing = options.drawing ?? true;
+    this.formats = this.hasDrawing ? IMAGE_EXPORT_FORMATS : IMAGE_EXPORT_FORMATS.filter((format) => !onlyZones(format));
   }
 
   // ------------------------------------------------------------------------------------------------ what the choices make

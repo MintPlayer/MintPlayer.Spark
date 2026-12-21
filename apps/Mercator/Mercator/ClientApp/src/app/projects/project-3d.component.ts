@@ -34,6 +34,7 @@ import type { ProjectOverview, ProjectPlace } from './project-page';
   providers: [ImageSetupStore],
   templateUrl: './project-3d.component.html',
   styleUrl: './project-3d.component.scss',
+  host: { '(document:keydown)': 'images.key($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Project3dComponent {
