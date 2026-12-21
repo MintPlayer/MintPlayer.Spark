@@ -361,6 +361,19 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 - **S4 — Circles** (D14). **Pass:** every hole, pad and round part that Mercator makes comes out as one circle, arc or ellipse, within 0.005 mm. Of the circles in a STEP model, at least 95 % do. A DXF of it opens in another
   program with circles.
   - **Fail for models:** their round edges stay short lines, and only our own bodies have circles.
+  - **Passed (2026-12-21)** (`project3d/src/features.ts` finds the lines and arcs of a body, `drawing.ts` makes the shapes of a view from them):
+    - **Own bodies:** on the two boards of S3 every hole (120 of 0.8 mm and 2 of 0.9 mm a board), every pad on both sides, every pin, and the case's screws, corners and slots are whole circles or arcs. In a
+      test with 200 small holes up to 300 mm from the origin, centre and radius are within 0.005 mm.
+    - **STEP models:** the files say themselves which edges are circles. All 26 that could be held against their place are found, with all their 1,106 chords. In four files in inches or with placed parts the
+      radii of all 124 arcs are the file's.
+    - **Another program:** ezdxf 1.4.3 reads the DXF of two views (1,692 arcs, 456 parts of ellipses, 3,086 lines) without an error, and the sum of all radii is equal.
+    - **Time:** the arcs of a board's largest layer take 61 ms, once for each body. A view as shapes takes as long as its lines.
+  - **What is a circle:** at least 4 chords of at most 31° each, within a ten-thousandth of the radius. A curve that goes on past the arc's end in like steps is an ellipse or another free curve, and stays short lines.
+  - **Known, for M4:**
+    - A lead that a STEP file gives as a spline can still get arcs, where it bends like a circle to that precision. A dimension there says a radius that the file doesn't.
+    - The STEP reader cuts some roundings so coarsely that a ring inside them looks sharp. The model's faces are in its result (`brep_faces`): an edge within one face has to be left out.
+    - Edges that lie exactly under one another (a barrel under its pad) are drawn double, sometimes in pieces. The clean-up drops what lies under a visible line.
+    - Silk has to be drawn from the drawing's own strokes: as a body it is a union of short strokes.
 - **S5 — Where bodies meet** (D13). A lead through a hole, a screw in a post, a part sunk into the case. **Pass:** the line where they meet is there, and it costs at most 30 % more time.
   - **And models from files:** 100 STEP models from the KiCad pack are cut. At least 90 give closed outlines; the others are named, not filled wrongly, and nothing hangs.
 - **S6 — Dimensions that survive** (D17). Twenty dimensions on a front view and a section. Then twenty changes: a connector moves, a hole gets larger, a wall thicker, a part goes, a part comes.
@@ -439,7 +452,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] S10 first, on paper and in types: `SceneSource`, `Renderer3D`, `renderStill`, `Cut`. Then its made-up cloud (2026-12-21). `SceneRef` (D29) is a list of `{ kind, id, layers? }` and comes with the server in M1.
 - [x] S1 and S2 in `view3d` (2026-12-21). The software rendering of S1 is left to M1's E2E.
 - [x] S3 in `libs/mercator/project3d`, with a ray cast as the test's judge (2026-12-21).
-- [ ] S4 there too. S6 on its output.
+- [x] S4 there too (2026-12-21).
+- [ ] S6 on its output.
 - [ ] §4 revised, with the numbers in §6.
 
 **M1**

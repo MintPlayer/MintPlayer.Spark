@@ -151,6 +151,9 @@ function seenBody(body: Body, { right, up, forward, origin }: Facing): SeenBody 
     normals[t + 1] = ny / length;
     normals[t + 2] = nd / length;
   }
+  topology.stands.forEach((other, t) => {
+    if (other !== t) normals.copyWithin(t * 3, other * 3, other * 3 + 3);
+  });
   return { topology, indices, xyd, normals };
 }
 

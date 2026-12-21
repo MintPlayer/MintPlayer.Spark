@@ -27,6 +27,11 @@ export interface Topology {
   readonly sides: Int32Array;
   /** 1 where the two triangles run the same way along the edge, so that one of them lies inside out. */
   readonly twisted: Uint8Array;
+  /**
+   * For each triangle the one whose direction it takes: itself, but for one whose corners lie in line the neighbour at its long
+   * side. It has no direction of its own, and it would make sharp edges in the middle of a flat side.
+   */
+  readonly stands: Int32Array;
   /** Every edge has two triangles that agree: it has an inside, so what faces away can never be seen. */
   readonly closed: boolean;
   /** 1, or -1 when its triangles are wound the other way round. */
@@ -93,9 +98,33 @@ function makeTopology(positions: ArrayLike<number>, indices: Uint32Array): Topol
     ends: ends.slice(0, edges * 2),
     sides: sides.slice(0, edges * 2),
     twisted: twisted.slice(0, edges),
+    stands: standIns(positions, corner, indices, ends, sides, edges),
     closed,
     outward: volume < 0 ? -1 : 1,
   };
+}
+
+function standIns(positions: ArrayLike<number>, corner: Int32Array, indices: Uint32Array, ends: Int32Array, sides: Int32Array, edges: number): Int32Array {
+  const stands = Int32Array.from({ length: Math.floor(indices.length / 3) }, (_, t) => t);
+  const far = (a: number, b: number): number => Math.hypot(positions[a * 3] - positions[b * 3], positions[a * 3 + 1] - positions[b * 3 + 1], positions[a * 3 + 2] - positions[b * 3 + 2]);
+  const flat = new Map<number, number>();
+  for (let t = 0; t < stands.length; t++) {
+    const [a, b, c] = [far(corner[indices[t * 3]], corner[indices[t * 3 + 1]]), far(corner[indices[t * 3 + 1]], corner[indices[t * 3 + 2]]), far(corner[indices[t * 3 + 2]], corner[indices[t * 3]])];
+    const long = Math.max(a, b, c);
+    // How much longer the way over the third corner is: a height of a thousandth of the long side makes a few millionths.
+    if (a + b + c - 2 * long <= long * 1e-6) flat.set(t, long);
+  }
+  if (flat.size === 0) return stands;
+  for (let e = 0; e < edges; e++) {
+    const long = far(ends[e * 2], ends[e * 2 + 1]);
+    for (let k = 0; k < 2; k++) {
+      const [own, other] = [sides[e * 2 + k], sides[e * 2 + 1 - k]];
+      if (other !== NONE && flat.get(own) === long) stands[own] = other;
+    }
+  }
+  // The neighbour may be such a one as well.
+  for (const t of flat.keys()) for (let i = 0; i < 16 && stands[t] !== stands[stands[t]]; i++) stands[t] = stands[stands[t]];
+  return stands;
 }
 
 /** Gives every corner the first one within a millionth of the body's size. */
