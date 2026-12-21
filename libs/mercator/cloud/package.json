@@ -2,8 +2,8 @@
   "name": "@mintplayer/mercator-cloud",
   "version": "0.0.0-PLACEHOLDER",
   "private": true,
-  "description": "Point clouds (docs/mercator_point_clouds_PRD.md): reads LAS, LAZ, COPC, E57 and lists of points piece by piece, and makes tiles of them within a fixed memory. No DOM, so it runs in a worker.",
-  "keywords": ["point-cloud", "las", "laz", "copc", "e57", "lidar", "mercator", "mintplayer"],
+  "description": "Point clouds (docs/mercator_point_clouds_PRD.md): reads LAS, LAZ, COPC, E57, Trimble SX10 scans (.rwcx) and lists of points piece by piece, and makes tiles of them within a fixed memory. No DOM, so it runs in a worker.",
+  "keywords": ["point-cloud", "las", "laz", "copc", "e57", "rwcx", "lidar", "mercator", "mintplayer"],
   "repository": {
     "type": "git",
     "url": "https://github.com/MintPlayer/MintPlayer.Spark",

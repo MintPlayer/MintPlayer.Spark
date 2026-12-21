@@ -125,7 +125,7 @@ export interface CloudCrs {
  * given it and needn't look through the file again.
  */
 export interface CloudPart<How = unknown> {
-  readonly kind: 'las' | 'laz' | 'copc' | 'e57' | 'text';
+  readonly kind: 'las' | 'laz' | 'copc' | 'e57' | 'rwcx' | 'text';
   /** The scan's own name, in a file that has one. */
   readonly name: string | null;
   /** As the file says, and null when it doesn't. Reading gives fewer when some of them have no place. */

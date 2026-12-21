@@ -132,3 +132,100 @@ export function packedBits(values: readonly number[], bits: number): Uint8Array 
   });
   return bytes;
 }
+
+/** A point of a made-up scan: millimetres from the instrument's axis, x east, y north, z up, and how bright it was, 0 to 255. */
+export interface ScanPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly brightness: number;
+}
+
+/** How many points of a cell a slab has: 256 in the first, 512, 1,024, 2,048, and 4,096 in every one after that. */
+const capOf = (slab: number): number => [256, 512, 1024, 2048][slab] ?? 4096;
+
+/**
+ * A `.rwcx` laid out as docs/mercator_trimble_files.md §5 says: the head with its four blocks, and the points of the cells spread over the
+ * slabs by the rule, each slab filled up to a multiple of 4,096 bytes. `change` writes a head that isn't so.
+ */
+export function rwcxFile(cells: readonly (readonly ScanPoint[])[], change: { readonly version?: number; readonly count?: number } = {}): Uint8Array {
+  const slabs: ScanPoint[][] = [];
+  const lasts = cells.map((cell) => {
+    for (let k = 0, from = 0; ; k++) {
+      const taken = cell.slice(from, from + capOf(k));
+      (slabs[k] ??= []).push(...taken);
+      from += taken.length;
+      if (from >= cell.length) return { last: k, inLast: taken.length };
+    }
+  });
+  const all = cells.flat();
+  const box = (of: readonly ScanPoint[]): number[] => {
+    if (of.length === 0) return [0, 0, 0, 0, 0, 0];
+    const limits = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const { x, y, z } of of)
+      [x, y, z].forEach((value, axis) => {
+        if (!Number.isFinite(value)) return;
+        limits[axis] = Math.min(limits[axis], value);
+        limits[axis + 3] = Math.max(limits[axis + 3], value);
+      });
+    return limits;
+  };
+  const padded = (points: number): number => Math.ceil((20 * points) / 4096) * 4096;
+  const size = 65_536 + slabs.reduce((sum, slab) => sum + padded(slab.length), 0);
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  bytes.set([0x52, 0x57, 0x5a, 0xf4, 0x51, 0xfb, 0xa7, 0x27]);
+  view.setUint32(8, change.version ?? 300, true);
+  view.setUint32(12, 40, true);
+  const said = 'Survey.exe 1/1/2026 - 12:00';
+  const blocks: readonly (readonly [id: string, write: (at: number) => number])[] = [
+    ['79740b8dbfca73ba', (at) => {
+      view.setUint32(at, said.length, true);
+      for (let i = 0; i < said.length; i++) view.setUint16(at + 4 + 2 * i, said.charCodeAt(i), true);
+      view.setUint32(at + 4 + 2 * said.length, 1_767_268_800, true);
+      return 4 + 2 * said.length + 4 + 8;
+    }],
+    ['bdbe9e6216e3d79d', (at) => {
+      view.setUint32(at, change.count ?? all.length, true);
+      box(all).forEach((value, i) => view.setFloat64(at + 8 + 8 * i, value, true));
+      return 56;
+    }],
+    ['3f6b8c00fd02c297', (at) => {
+      view.setUint32(at, slabs.length, true);
+      view.setUint32(at + 4, slabs.length, true);
+      let from = 65_536;
+      slabs.forEach((slab, k) => {
+        [from, padded(slab.length), capOf(k)].forEach((value, i) => view.setBigUint64(at + 8 + 24 * k + 8 * i, BigInt(value), true));
+        slab.forEach((point, i) => {
+          const p = from + 20 * i;
+          view.setFloat32(p, point.x, true);
+          view.setFloat32(p + 4, point.y, true);
+          view.setFloat32(p + 8, point.z, true);
+          view.setUint32(p + 16, point.brightness, true);
+        });
+        from += padded(slab.length);
+      });
+      return 8 + 24 * slabs.length + 8;
+    }],
+    ['5fd3499cd616508e', (at) => {
+      view.setUint32(at, cells.length, true);
+      view.setUint32(at + 4, cells.length, true);
+      cells.forEach((cell, c) => {
+        const p = at + 8 + 64 * c;
+        [cell.length, lasts[c].last, lasts[c].inLast, 0].forEach((value, i) => view.setUint32(p + 4 * i, value, true));
+        box(cell).forEach((value, i) => view.setFloat64(p + 16 + 8 * i, value, true));
+      });
+      return 8 + 64 * cells.length + 8;
+    }],
+  ];
+  let at = 56;
+  blocks.forEach(([id, write], i) => {
+    view.setBigUint64(16 + 8 * i, BigInt(at), true);
+    for (let b = 0; b < 8; b++) bytes[at + b] = parseInt(id.slice(2 * b, 2 * b + 2), 16);
+    view.setUint32(at + 8, 100, true);
+    const length = write(at + 16);
+    view.setUint32(at + 12, length, true);
+    at += 16 + length;
+  });
+  return bytes;
+}

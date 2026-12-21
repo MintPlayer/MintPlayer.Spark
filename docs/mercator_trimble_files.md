@@ -117,12 +117,13 @@ A scan has the points as the instrument saw them. **It has no colour, no name of
 | 12 | u32 | 40, always |
 | 16 | 5 × u64 | Where the four blocks begin, and a 0 |
 
-**Each block** begins with an id of 8 bytes, a u32 that is always 100, and the length of what follows as a u32.
+**Each block** begins with an id of 8 bytes, a u32 that is always 100, and the length of what follows as a u32. The ids below are the bytes in the
+order the file has them.
 
 | Block | Id | Holds |
 |---|---|---|
 | 0 | `79740b8dbfca73ba` | A text: u32 number of characters, then UTF-16, `Survey.exe <day>/<month>/<year> - <time>`. Then a u32 with a time in seconds since 1970, and 8 zero bytes |
-| 1 | `bdbe9e6216e3d79d` | u32 number of points; u32 0; six f64: the smallest x, y, z and the largest x, y, z |
+| 1 | `bdbe9e6216e3d79d` | u32 number of points; u32 0; six f64: the smallest x, y, z and the largest x, y, z, in millimetres as the points are |
 | 2 | `3f6b8c00fd02c297` | The slabs: their number twice (u32), then for each three u64: where it begins, its length in bytes, and `cap`. Then 8 zero bytes |
 | 3 | `5fd3499cd616508e` | The cells: their number twice (u32), then 64 bytes for each (below). Then 8 zero bytes |
 
@@ -145,7 +146,7 @@ To read slab *k*, go through the cells in their order:
 - a cell whose last slab is *k* has the number from offset 8;
 - the others have none.
 
-They follow each other without a gap. The slab is filled up with zeros to a multiple of 4,096 bytes.
+They follow each other without a gap. The slab is filled up with zeros to a multiple of 4,096 bytes, and the length in block 2 includes that.
 
 **A point has 20 bytes:**
 

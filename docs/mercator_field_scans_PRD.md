@@ -11,13 +11,13 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 ## 0. Where it stands
 
 - **2026-12-21: investigated and planned,** by four investigators and checks of my own (§8). **2026-12-22: grilled with the owner** (D20 to D37).
-  **2026-12-22: M1 built**, the scans and the stations out of the job; S11 passed on the 59 jobs (§8).
+  **2026-12-22: M1 and M2 built**, the scans and the stations out of the job, and the reader of `.rwcx`; S11 and S10 passed on the real files (§8).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** a reader for `.rwcx`, the place of each scan, a way to hand over the job's folder
+- **What is missing:** the place of each scan, a way to hand over the job's folder
   (`<bs-file-upload>` gets folders first, in its own repository), the job kept on the server, corrections with their switch, and the adjustment
   of the stations from the scans.
 
@@ -49,7 +49,7 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   | deflated, level 3 | 5 to 10 million |
 
   - The slabs' points add up to the file's number of points in all four. They follow each other and end with the file, with less than 4,096
-    bytes between them. All four have 36 slabs.
+    bytes between them. All four have 36 slabs; other scans have 35, so the reader takes the number from the head.
   - So nothing has to be decoded, as LAZ has to (0.87 million a second, clouds PRD F3). With C2's four workers, the middle survey (8 scans,
     22 million points) takes about 5 to 8 s, and the largest (31 scans, 185 million) 40 to 60 s. *An estimate:* S13 measures it.
 
@@ -193,7 +193,7 @@ S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator o
 | S8a | Does a colour land on the right point? | A scan at 0.0125 m and its photographs: a picture of the distances from the scan against the edges in the photograph, shifted ±3 pixels in steps of 0.25. Then each guess of D31 in turn | The best shift is within 1 pixel (0.022°) in at least 30 of 40 photographs |
 | S8b | Does a browser open the photographs? | The first five of a station, through `createImageBitmap` in a worker in Chrome, Edge and Firefox | Every one opens without a repair, in under 0.2 s. If not: the repair of the header, and the same again |
 | S8c | How long does colouring take? | 22 million points in four workers | Under 10 s, with less than 300 MB more |
-| S10 | Does our reader read every scan? | `rwcx.ts` over all 238 | Each gives its number of points, its box, and the same sum of its values as the prototype. A made-up `.rwcx` in the tests |
+| S10 | Does our reader read every scan? | `rwcx.ts` over all 238 | Each gives its number of points, its box, and the same sum of its values as the prototype. A made-up `.rwcx` in the tests. **Passed 2026-12-22**, point by point (§8) |
 | S11 | Does the job give every scan's station? | The scans and stations out of all 59 jobs (D24) | 238 scans, 237 placed, 4 deleted, 1 without a place; the same shape from a made-up job (`job-builder.testing.ts`). **Passed 2026-12-22** (§8) |
 | S12 | Do the scans stand where they should, and what did the instrument correct already? | The 50 pairs of the files document's proof, placed by D21, counted apart for near and unchecked stations. Pairs where one station sees a surface from far and the other from near. A scan's distances against readings to the same points | Half within 2.1 mm and all within 9.3 mm; a height difference that grows with the distance shows a correction made twice, and is gone. And where the +152 ppm comes from (F14) |
 | S13 | Can the largest survey be opened? | 31 scans, 185 million points, 3.7 GB, from its folder, in Chrome | It finishes; a worker stays under 512 MB; the time and the most room used on the disk are known, and D30 asks for that |
@@ -212,8 +212,9 @@ One pull request. Each step has its tests; the checks with real files are run he
 
 - [x] **M1 — The scans and stations out of the job** (`libs/mercator/formats`, D24). `0x8b` taken apart (`job-scans.ts`); the stations that only scan added to
   the network; every station given out with its place (`stationPlaces`). S11 passed. The README's row for `0x8b`; `0x8e` and `0x8c` follow with M11, which reads them.
-- [ ] **M2 — The reader** (`libs/mercator/cloud`): `rwcx.ts` with `openRwcx` and `readRwcx`, `CloudPart.kind` `'rwcx'`, `.rwcx` in
-  `CLOUD_EXTENSIONS`, and each point placed from outside (D21). S10. A made-up `.rwcx` writer for the tests.
+- [x] **M2 — The reader** (`libs/mercator/cloud`): `rwcx.ts` with `openRwcx` and `readRwcx`, `CloudPart.kind` `'rwcx'`, `.rwcx` in
+  `CLOUD_EXTENSIONS`. It gives a scan where the instrument saw it, in metres from its axis, as a lone file opens; M3 places it from the job (D21).
+  S10 passed. A made-up `.rwcx` writer for the tests (`rwcxFile`). The open dialog's hint, which names the kinds, changes with M5.
 - [ ] **M3 — The places** (D21 to D23): every scan point through `placeOf`; the parts' coordinate system; the measured places in the
   fingerprint; a matrix per part in the renderer and in the picking of points. S12, S19.
 - [ ] **M4 — The folder** (D26, D27). In `mintplayer-ng-bootstrap`: folders in `<bs-file-upload>`, [MintPlayer/mintplayer-ng-bootstrap#517](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/517) (filed 2026-12-22; the owner starts there).
@@ -280,3 +281,13 @@ One pull request. Each step has its tests; the checks with real files are run he
     one on a nail. States: 192 confirmed, 30 near, 15 unchecked, 1 nowhere; 8 scans on a doubtful station.
   - **No point moved:** master's reader and the branch's give the same 10,176 points, 50 references, 8 without a place and 22 named stations on the
     59 jobs, with the same digest over all of them.
+- **2026-12-22, M2 built.** `rwcx.ts` in `libs/mercator/cloud`, a fourth kind of file beside LAS, E57 and lists. A piece is at most 65,536 points,
+  because a slab of a large scan holds millions. The places are whole numbers of 0.1 mm (D23), from the instrument's axis. Tests: 5 new in
+  `rwcx.test.ts`, the cloud library 56 of 56.
+  - **Settled on three real scans first:** the block ids are the bytes in the file's order; the box is in millimetres, as the points are, and
+    holds them; every slab's length is filled up to 4,096 bytes; a scan can have 35 slabs (F10 saw 36). No point at 0, 0, 0 and none that is no number.
+  - **S10, on all 238 scans** (20.4 GB): every one opened as one part of the kind `rwcx`; 1,018,519,654 points, none lost; each scan's number as the
+    prototype's; every point within the box. Compared point by point with the raw bytes, by the prototype's own layout: every place within 0.05 mm
+    (the rounding to 0.1 mm), every brightness the same.
+  - Three processes side by side read it in 41 s each: 8 million points a second each, with the disk read in it. The parse alone was 26 million (F10).
+    How long it takes in the browser is S13's.
