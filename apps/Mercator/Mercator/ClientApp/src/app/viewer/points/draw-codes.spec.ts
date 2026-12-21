@@ -146,7 +146,7 @@ describe('an import with a code library', () => {
     const host = surveyHost();
     await importing(host, survey('gbs, gb'));
     const again = await importing(host, survey('gbs, gb, gb, gbe'));
-    expect(again).toMatchObject({ added: 2, same: 2, drawn: { added: 0, changed: 1 } });
+    expect(again).toMatchObject({ added: 2, same: ['1', '2'], drawn: { added: 0, changed: 1 } });
     expect(lines(host).map(told)).toEqual(['BUILDINGS 10-20-30-40']);
     await importing(host, survey('gb, gbe', 11));
     expect(lines(host).map(told)).toEqual(['BUILDINGS 10-20-30-40', 'BUILDINGS 110-120']);

@@ -62,13 +62,14 @@ Projects/
   System Files/                   the settings, and the code file (.fxl)         §8
 ```
 
-**Mercator's reader on the 59 jobs:** 57 are read, with 10,099 points. All are of version 4.19.7. 30 of the 59 weren't seen before.
+**Mercator's reader on the 59 jobs:** all 59 are read since phase 1 of the field data PRD (#928), with 10,176 points. Before, 57 were, with 10,099. All are of
+version 4.19.7. 30 of the 59 weren't seen before. 48 of them name their code file (`0x36`), which Mercator now uses to pick the code library.
 
 - **Against JobXML:** 16 of the jobs have one in the older archive. All 4,961 points have the same name, and lie within 1.1 mm in plan and 0.2 mm in height. 108 have another code, and
   Mercator marks all 108 with "check the code" already.
 - **Against Business Center:** of one survey with GPS and a total station, which the reader had never seen, there is Business Center's own list. All 76 points are in both, with the same names, within 2.1 mm in plan
   and 0.5 mm in height. 74 have the same code, and 3 are marked. It is the first of the two jobs below, read with its unknown record allowed.
-- **Two are refused**, each for a type of record that no earlier job had:
+- **Two were refused until phase 1**, each for a type of record that no earlier job had. Those records are allowed now, and change no point:
 
 | Record | Where | What is known |
 |---|---|---|
@@ -77,7 +78,7 @@ Projects/
 
 ### A point that was set out
 
-Known from a JobXML that the surveyor exported on the controller for one of the two refused jobs. The records belong to the measured point (`0x1f`). All values are f64, in metres, and 1e308 or more means "not given".
+Known from a JobXML that the surveyor exported on the controller for one of the two jobs that were refused. The records belong to the measured point (`0x1f`). All values are f64, in metres, and 1e308 or more means "not given".
 
 | Record | Offset | What | In the JobXML |
 |---|---|---|---|

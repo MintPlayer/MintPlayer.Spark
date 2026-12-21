@@ -81,6 +81,15 @@ describe('readJobXml', () => {
     expect(readJobXml(job([], projection('', '')))!.projection).toBeNull();
   });
 
+  it('names the last code file the job was given, without its folder', () => {
+    const given = (...files: string[]) => files.map((file) => `<FeatureCodingRecord><LibraryName>L</LibraryName><SourceFilename>${file}</SourceFilename></FeatureCodingRecord>`).join('');
+    const read = (more: string) => readJobXml(job([{ id: '1', name: '1' }], more))!.codeFile;
+    // A job starts without one.
+    expect(read(given('', 'Old.fxl', 'C:\\ProgramData\\Office 2.fxl'))).toBe('Office 2.fxl');
+    expect(read(given('Office.fxl', ''))).toBe('Office.fxl');
+    expect([read(given('')), read('')]).toEqual([null, null]);
+  });
+
   it('refuses a file that was cut off', () => {
     expect(readJobXml('<?xml version="1.0"?><JOBFile><FieldBook>')).toBeNull();
     expect(isJobXml('1,2.5,3.5')).toBe(false);

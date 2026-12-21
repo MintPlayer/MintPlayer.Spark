@@ -7,7 +7,6 @@ import {
   dimensionAssociationOf,
   dimensionOverridesOf,
   eraseCommand,
-  fromRecords,
   Line,
   readDwg,
   readDxf,
@@ -17,6 +16,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
+import { documentOfMemory } from '../../points/drawing-in-memory';
 import { surveyHostOver, type SurveyHost } from '../../points/survey-host.testing';
 import { contextOf } from './apply-annotate';
 import { applyDimension, followedBy, releaseShapes, type DimensionContext } from './apply-dimensions';
@@ -49,13 +49,7 @@ async function made(): Promise<Made> {
   return { host, model, line, context };
 }
 
-const documentOf = (host: SurveyHost): CadDocument => {
-  const { head, blocks } = host.view.builder.currentRecords();
-  const document = fromRecords({ ...head, records: new Map([...head.records, ...blocks]) });
-  // The header's seed is the template's: the session handed out its own handles after it (the export does the same).
-  document.header.handleSeed = host.view.seed.take();
-  return document;
-};
+const documentOf = (host: SurveyHost): CadDocument => documentOfMemory(host);
 
 const facts = (document: CadDocument) => {
   const model = document.modelSpace()!;

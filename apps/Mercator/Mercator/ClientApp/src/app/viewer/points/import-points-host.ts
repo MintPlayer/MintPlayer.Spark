@@ -32,7 +32,7 @@ export interface ImportPointsPage {
   heights(): Promise<boolean>;
 }
 
-const FAILED = { type: 'pointsImported', refused: 'failed', added: 0, moved: 0, renumbered: [], same: 0, skipped: [], drawn: null, box: null } as const;
+const FAILED = { type: 'pointsImported', refused: 'failed', added: 0, moved: 0, renumbered: [], same: [], skipped: [], drawn: null, box: null } as const;
 
 export class ImportPointsHost {
   private asked = 0;

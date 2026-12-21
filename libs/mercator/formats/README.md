@@ -76,8 +76,9 @@ job's own state (id 16, type `0x33` or `0x55`) is the only one whose checksum is
 | `0x5c`, `0x76`, `0x78` | how far the instrument found itself off on known points |
 | `0x87` | the target: the height and the constant of the prism |
 | `0xcd`, `0xce`, `0xd0` | a point deleted or brought back, a target changed afterwards, a new name or a note |
-| `0x5e`, `0x5f`, `0x62` | a point that was set out: how far off it was, the same along a line, and the line. *Not read yet*, and **a job with one of the last two is still refused**; their fields are in `docs/mercator_trimble_files.md` |
-| `0x36` | the settings of the codes, with the name of the `.fxl` the job was made with. *Not read yet* |
+| `0x5e`, `0x5f`, `0x62` | a point that was set out: how far off it was, the same along a line, and the line. *Not read yet*; their fields are in `docs/mercator_trimble_files.md`. A job with them is read, and agrees with its JobXML within 1.1 mm |
+| `0x34` | 4 bytes, owned by a `0xd0`. *What it says isn't known*; a job with it agrees with Trimble Business Center in all its points |
+| `0x36` | the settings of the codes. The name of the `.fxl` the job was made with is read (`codeFile`, the last one); the rest is *not read yet* |
 | `0xd1` | the values of a code's attributes. Only counted, *not read yet* |
 | `0x01` | a note. *Not read yet* |
 | `0x8b`, `0x8e`, `0x8c`, `0xb0`, `0xb1` | a scan, a panorama, a photograph, and the cameras. *Not read yet*; their fields are in `docs/mercator_trimble_files.md` |

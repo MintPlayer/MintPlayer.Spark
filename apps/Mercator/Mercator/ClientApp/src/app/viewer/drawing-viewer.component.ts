@@ -360,6 +360,7 @@ import { SetCrsDialogComponent } from './crs/set-crs-dialog.component';
 import { SurveyCodesHost } from './points/survey-codes-host';
 import type { CodesDrawn } from './points/survey-codes.protocol';
 import { CodeLibrariesService } from '../codes/code-libraries.service';
+import { isCodeFile } from '../codes/code-library-import.service';
 import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
@@ -1737,7 +1738,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** The drawing that was dropped, for the Import dialog. */
   protected readonly importFile = signal<File | null>(null);
   protected readonly importPointsOpen = signal(false);
-  protected readonly importPointsFile = signal<File | null>(null);
+  protected readonly importPointsFiles = signal<readonly File[] | null>(null);
   /** The sketch a file is held over. */
   protected readonly fileOver = signal<SketchView | null>(null);
   /** The name the readout shows with its coordinates: the active system's, none in the World system. */
@@ -5699,7 +5700,9 @@ export class DrawingViewerComponent implements PartsHost {
       await this.dropPart(event, sketch, this.draggedPart);
       return;
     }
-    const file = event.dataTransfer?.files[0];
+    const files = [...(event.dataTransfer?.files ?? [])];
+    // A survey can come with its code file, in any order.
+    const file = files.find(({ name }) => !isCodeFile(name)) ?? files[0];
     this.fileOver.set(null);
     if (file === undefined) return;
     event.preventDefault();
@@ -5708,7 +5711,7 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     if (!isDrawingFile(file.name, latin1(await headOf(file)))) {
-      this.openPointsImport(file);
+      this.openPointsImport(files);
       return;
     }
     this.importMessage.set(null);
@@ -5719,16 +5722,16 @@ export class DrawingViewerComponent implements PartsHost {
   /** The Import dialog was given a file that is no drawing. */
   protected importPointsOf(file: File): void {
     this.importOpen.set(false);
-    this.openPointsImport(file);
+    this.openPointsImport([file]);
   }
 
-  private openPointsImport(file: File | null): void {
+  private openPointsImport(files: readonly File[] | null): void {
     // A style drawing has no survey points (surveying PRD D1).
     if (this.styles.isStyleDrawing()) {
       this.log(this.lang.t('app.pointsStyleDrawing'));
       return;
     }
-    this.importPointsFile.set(file);
+    this.importPointsFiles.set(files);
     this.importPointsOpen.set(true);
   }
 
@@ -5738,7 +5741,7 @@ export class DrawingViewerComponent implements PartsHost {
     if (moved > 0) this.log(this.clipText('pointsMoved', moved));
     const some = (texts: readonly string[]): string => texts.slice(0, 12).join(', ') + (texts.length > 12 ? ' …' : '');
     if (renumbered.length > 0) this.log(this.clipText('pointsRenumbered', renumbered.length, some(renumbered.map(([from, to]) => `${from} → ${to}`))));
-    if (same > 0) this.log(this.clipText('pointsSame', same));
+    if (same.length > 0) this.log(this.clipText('pointsSame', same.length));
     if (skipped.length > 0) this.log(this.clipText('pointsSkipped', skipped.length, some(skipped)));
     if (drawn !== null) this.codesDrawn(drawn, 'codesDrawn', drawn.added + drawn.changed);
     this.showImported(box);

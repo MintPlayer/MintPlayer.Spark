@@ -36,8 +36,9 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { CodeLibraryImportService, isCodeFile } from '../../codes/code-library-import.service';
 import type { CodeFeatureRow } from '../../codes/code-rows';
-import { showFile } from '../file-field';
+import { showFiles } from '../file-field';
 import { CodeLibraryChoiceComponent } from './code-library-choice.component';
 import { CodeProblemsComponent } from './code-problems.component';
 import type { ImportPointsHost, PointsImported } from './import-points-host';
@@ -45,7 +46,7 @@ import { qualityText } from './quality-text';
 import { boxOfPoints, crsName, placementFor, placementNote, placementsIn, strayed, systemOf, type PlacedPoints, type PointPlacement } from './points-file';
 import type { SurveyCodesHost } from './survey-codes-host';
 import { named, readSurveyFile, surveyNotes } from './survey-file';
-import { bestLibrary, readSurvey, tableOf, type CodeCorrection, type SurveyPoint } from './survey-reading';
+import { libraryForSurvey, readSurvey, tableOf, type CodeCorrection, type SurveyPoint } from './survey-reading';
 
 /** The lines the preview shows. */
 const PREVIEW = 8;
@@ -78,7 +79,8 @@ interface PreviewLine {
  * The import of survey points (docs/mercator_surveying_PRD.md D8 to D12, D29, D30): a coordinate list, a `.job` or a JobXML. What a list
  * looks like is told from its lines, shown in a table, and can be changed. Every line that can't be read is there to be
  * corrected, and the numbers the drawing has already are named, before anything is imported. So are the codes, which the
- * lines are drawn from (D15, D18): what they leave open can be solved here, or later in the points window.
+ * lines are drawn from (D15, D18): what they leave open can be solved here, or later in the points window. The code file can be given
+ * with the survey, or after it (docs/mercator_field_data_PRD.md D2): it becomes a library of the user's, and the survey is read with it.
  */
 @Component({
   selector: 'app-import-points-dialog',
@@ -109,13 +111,14 @@ interface PreviewLine {
 })
 export class ImportPointsDialogComponent {
   private readonly lang = inject(SparkLanguageService);
+  private readonly codeFiles = inject(CodeLibraryImportService);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
   readonly open = model(false);
   readonly host = input.required<ImportPointsHost>();
   readonly codes = input.required<SurveyCodesHost>();
-  /** A file that was dropped on the drawing: the dialog opens with it. */
-  readonly dropped = input<File | null>(null);
+  /** The files that were dropped on the drawing: the dialog opens with them. */
+  readonly dropped = input<readonly File[] | null>(null);
   readonly imported = output<PointsImported>();
 
   protected readonly colors = Color;
@@ -126,6 +129,8 @@ export class ImportPointsDialogComponent {
   protected readonly encodingNames = ENCODING_NAMES;
   protected readonly choices: readonly ExistingPoints[] = ['renumber', 'skip', 'move'];
 
+  /** The files the field shows: the survey, and the code files that were given with it or after it. */
+  private readonly given = signal<readonly File[]>([]);
   protected readonly file = signal<OpenedFile | null>(null);
   protected readonly encoding = signal<TextEncoding>('utf-8');
   protected readonly format = signal<ListFormat | null>(null);
@@ -155,6 +160,8 @@ export class ImportPointsDialogComponent {
   protected readonly trouble = signal<'grid' | 'numbers' | null>(null);
   private working = 0;
   private taking = 0;
+  /** Counts the times the dialog was closed: what a code file became belongs to the opening it was given in. */
+  private opening = 0;
 
   private readonly text = computed(() => {
     const file = this.file();
@@ -185,15 +192,34 @@ export class ImportPointsDialogComponent {
   });
 
   // ---- the codes ----
+  /** The code files that were given here, by the ids of their libraries. */
+  private readonly givenCodes = signal<ReadonlySet<string>>(new Set());
+  /** How many code files are being read and stored. */
+  protected readonly addingCodes = signal(0);
+  protected readonly codesFailed = signal<string | null>(null);
   private readonly chosenLibrary = signal<string | null | undefined>(undefined);
   private readonly chosenWriting = signal<CodeWriting | undefined>(undefined);
   /** The codes as the file has them: a correction doesn't change which library fits them best. */
   private readonly written = computed(() => this.own().flatMap(({ code }) => (code === '' ? [] : [code])));
   protected readonly coded = computed(() => this.written().length > 0);
-  /** Of two libraries that read as much, the one the drawing was drawn with, then the user's own. */
+  /**
+   * The code file that was given, the one the job names, or the library that fits (field data PRD D4). Of two that read as much, the one
+   * the drawing was drawn with, then the user's own.
+   */
   private readonly best = computed(() => {
-    const { libraries } = this.codes().libraries;
-    return this.coded() ? bestLibrary(this.written(), [...libraries()].sort((a, b) => Number(this.codes().keeps(b.id)) - Number(this.codes().keeps(a.id)))) : null;
+    if (!this.coded()) return null;
+    const libraries = [...this.codes().libraries.libraries()].sort((a, b) => Number(this.codes().keeps(b.id)) - Number(this.codes().keeps(a.id)));
+    const given = libraries.filter(({ id }) => this.givenCodes().has(id));
+    return libraryForSurvey({ codes: this.written(), codeFile: this.job()?.codeFile ?? null }, given, libraries);
+  });
+  /** What the user can do about a survey whose lines no library draws, or not the one they gave. */
+  protected readonly codesHint = computed(() => {
+    if (this.waiting() || this.chosenLibrary() !== undefined) return null;
+    const { library } = this.best() ?? { library: null };
+    const given = this.codes().libraries.libraries().filter(({ id }) => this.givenCodes().has(id));
+    if (given.length > 0 && !given.some(({ id }) => id === library?.id)) return this.say('app.uploadSurveyOtherCodes', given.map(({ name }) => name).join(', '));
+    const codeFile = this.job()?.codeFile ?? null;
+    return library === null && codeFile !== null ? this.say('app.importPointsCodeFile', codeFile) : null;
   });
   protected readonly library = computed(() => {
     const chosen = this.chosenLibrary();
@@ -264,7 +290,7 @@ export class ImportPointsDialogComponent {
 
   /** The libraries are read once, at the opening: without them the points would come in without their lines. */
   private readonly waiting = computed(() => this.coded() && ['none', 'loading'].includes(this.codes().libraries.state()));
-  protected readonly ready = computed(() => !this.running() && !this.checking() && !this.waiting() && this.trouble() !== 'grid' && this.points().length > 0);
+  protected readonly ready = computed(() => !this.running() && !this.checking() && !this.waiting() && this.addingCodes() === 0 && this.trouble() !== 'grid' && this.points().length > 0);
 
   constructor() {
     effect(() => {
@@ -273,12 +299,12 @@ export class ImportPointsDialogComponent {
     });
     effect(() => {
       const field = this.field();
-      const dropped = this.dropped();
-      if (field !== undefined && dropped !== null) showFile(field.nativeElement, dropped);
+      const given = this.given();
+      if (field !== undefined && given.length > 0) showFiles(field.nativeElement, given);
     });
     // A closed dialog keeps nothing: the file is the client's.
     effect(() => {
-      if (!this.open()) untracked(() => this.clear());
+      if (!this.open()) untracked(() => this.clearAll());
       else untracked(() => void this.codes().libraries.load());
     });
     effect(() => {
@@ -289,17 +315,13 @@ export class ImportPointsDialogComponent {
   }
 
   protected pick(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (file !== undefined) void this.take(file);
+    void this.take([...((event.target as HTMLInputElement).files ?? [])]);
   }
 
-  /** A file let go on the dialog: without this, the browser would leave the drawing for it. */
+  /** Files let go on the dialog: without this, the browser would leave the drawing for them. */
   protected drop(event: DragEvent): void {
     event.preventDefault();
-    const file = event.dataTransfer?.files[0];
-    if (file === undefined || this.running()) return;
-    showFile(this.field()!.nativeElement, file);
-    void this.take(file);
+    if (!this.running()) void this.take([...(event.dataTransfer?.files ?? [])]);
   }
 
   protected setEncoding(encoding: TextEncoding): void {
@@ -447,7 +469,37 @@ export class ImportPointsDialogComponent {
     this.format.set(listFormatFor(this.text(), separator, decimal));
   }
 
-  private async take(file: File): Promise<void> {
+  /** Takes a survey, its code files, or both. A code file that is given alone goes with the survey that is here, or the next one. */
+  private async take(files: readonly File[]): Promise<void> {
+    if (files.length === 0) return;
+    const codeFiles = files.filter(({ name }) => isCodeFile(name));
+    const survey = files.find(({ name }) => !isCodeFile(name));
+    this.given.update((held) => [...(survey === undefined ? held.filter(({ name }) => !isCodeFile(name)) : [survey]), ...held.filter(({ name }) => isCodeFile(name) && !codeFiles.some((file) => file.name === name)), ...codeFiles]);
+    await Promise.all([survey === undefined ? undefined : this.takeSurvey(survey), this.takeCodes(codeFiles)]);
+  }
+
+  private async takeCodes(files: readonly File[]): Promise<void> {
+    if (files.length === 0) return;
+    const { opening } = this;
+    this.codesFailed.set(null);
+    this.addingCodes.update((count) => count + 1);
+    try {
+      for (const file of files) {
+        const { library } = await this.codeFiles.import(file, {});
+        // The library is the user's, also when the dialog was closed meanwhile.
+        if (opening !== this.opening) return;
+        this.givenCodes.update((held) => new Set([...held, library.id]));
+        this.chosenLibrary.set(undefined);
+        this.chosenWriting.set(undefined);
+      }
+    } catch (error) {
+      if (opening === this.opening) this.codesFailed.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (opening === this.opening) this.addingCodes.update((count) => count - 1);
+    }
+  }
+
+  private async takeSurvey(file: File): Promise<void> {
     this.clear();
     const taking = this.taking;
     const { page } = this.host();
@@ -503,6 +555,15 @@ export class ImportPointsDialogComponent {
 
   protected again(): void {
     void this.prepare(this.points(), this.placement());
+  }
+
+  private clearAll(): void {
+    this.opening++;
+    this.given.set([]);
+    this.givenCodes.set(new Set());
+    this.addingCodes.set(0);
+    this.codesFailed.set(null);
+    this.clear();
   }
 
   private clear(): void {

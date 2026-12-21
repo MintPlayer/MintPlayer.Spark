@@ -6,7 +6,8 @@ import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkLiveService, SparkService } from '@mintplayer/ng-spark/services';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DrawingUploadService } from '../import/drawing-upload.service';
+import { DrawingUploadService, type UploadOutcome } from '../import/drawing-upload.service';
+import { CodeLibraryImportService } from '../codes/code-library-import.service';
 import { NewProjectService } from './new-project.service';
 import ProjectPageComponent from './project-page.component';
 import type { ProjectMember, ProjectNews, ProjectOverview } from './project-page';
@@ -183,7 +184,9 @@ describe('NewProjectService', () => {
   const setup = (makeEnclosure: () => Promise<{ key: string }>) => {
     const calls: string[] = [];
     const said = <T>(what: string, answer: T) => vi.fn(async (): Promise<T> => (calls.push(what), answer));
-    const uploads = { makeNewDesign: said('design', { key: 'amp', name: 'Amp', boards: [1, 4, 6] }), makeEnclosure: vi.fn(makeEnclosure), discard: said('discard', undefined) };
+    const library = { id: 'codelibraries/c', name: 'Office', starter: false };
+    const uploads = { upload: vi.fn(async (): Promise<UploadOutcome> => (calls.push('drawing'), { keys: ['s'], folderId: null, notes: [], codes: library as never })), makeNewDesign: said('design', { key: 'amp', name: 'Amp', boards: [1, 4, 6] }), makeEnclosure: vi.fn(makeEnclosure), discard: said('discard', undefined) };
+    const codeFiles = { import: vi.fn(async () => (calls.push('codes'), { id: library.id, library, isNew: true })) };
     const spark = { getEntityTypes: async () => types, create: said('project', { id: 'projects/p' }), get: async () => ({ etag: 'e2' }), delete: said('delete', undefined) };
     const http = { post: vi.fn(() => (calls.push('member'), of({ members: 1 }))) };
     TestBed.configureTestingModule({
@@ -191,10 +194,11 @@ describe('NewProjectService', () => {
         { provide: HttpClient, useValue: http },
         { provide: SparkService, useValue: spark },
         { provide: DrawingUploadService, useValue: uploads },
+        { provide: CodeLibraryImportService, useValue: codeFiles },
         { provide: SparkLanguageService, useValue: { t: () => '{0} enclosure' } },
       ],
     });
-    return { service: TestBed.inject(NewProjectService), calls, uploads, spark, http };
+    return { service: TestBed.inject(NewProjectService), calls, uploads, spark, http, codeFiles, library };
   };
 
   it('makes the project, its design with the boards, and the enclosure that shows them', async () => {
@@ -204,6 +208,37 @@ describe('NewProjectService', () => {
     expect(http.post).toHaveBeenCalledWith('/api/mercator/projects/p/members', { add: [{ type: 'drawing', id: 'drawings/amp' }] });
     expect(uploads.makeEnclosure).toHaveBeenCalledWith('Amp enclosure', { id: 'drawings/amp', boards: [1, 4, 6] });
     expect(uploads.discard).not.toHaveBeenCalled();
+  });
+
+  // docs/mercator_field_data_PRD.md §5, phase 1.
+  describe('of a survey', () => {
+    const [survey, codeFile] = [new File(['x'], 'Street 1.job'), new File(['x'], 'Office.fxl')];
+    const none = () => Promise.reject(new Error('unused'));
+
+    it('has the drawing in it, and the code library it was drawn with', async () => {
+      const { service, calls, uploads, http, library } = setup(none);
+      expect(await service.makeOfSurvey({ name: 'Street 1', survey, codeFiles: [codeFile] })).toEqual({ id: 'projects/p', notes: [] });
+      expect(calls).toEqual(['codes', 'drawing', 'project', 'member']);
+      expect(uploads.upload).toHaveBeenCalledWith(survey, null, expect.objectContaining({ libraries: [library] }));
+      expect(http.post).toHaveBeenCalledWith('/api/mercator/projects/p/members', { add: [{ type: 'drawing', id: 'drawings/s' }, { type: 'codeLibrary', id: 'codelibraries/c' }] });
+    });
+
+    it('leaves out a library of the system, and passes on what there is to know', async () => {
+      const { service, uploads, http } = setup(none);
+      uploads.upload.mockResolvedValue({ keys: ['s'], folderId: null, notes: ['3 points'], codes: { starter: true } as never });
+      expect((await service.makeOfSurvey({ name: 'Street 1', survey, codeFiles: [] })).notes).toEqual(['3 points']);
+      expect(http.post).toHaveBeenCalledWith('/api/mercator/projects/p/members', { add: [{ type: 'drawing', id: 'drawings/s' }] });
+    });
+
+    it('is not made of a survey that cannot be read, and takes the drawing back when the project fails', async () => {
+      const { service, calls, uploads, spark } = setup(none);
+      uploads.upload.mockRejectedValueOnce(new Error('No points.'));
+      await expect(service.makeOfSurvey({ name: 'Street 1', survey, codeFiles: [] })).rejects.toThrow('No points.');
+      expect(calls).toEqual([]);
+      spark.create.mockRejectedValueOnce(new Error('You have 50 projects.'));
+      await expect(service.makeOfSurvey({ name: 'Street 1', survey, codeFiles: [] })).rejects.toThrow('You have 50 projects.');
+      expect(calls).toEqual(['drawing', 'discard']);
+    });
   });
 
   it('leaves nothing behind when a step fails', async () => {

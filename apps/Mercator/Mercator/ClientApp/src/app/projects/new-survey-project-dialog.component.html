@@ -1,0 +1,39 @@
+<bs-modal [open]="true" (openChange)="$event || close()">
+  <ng-container *bsModalHeader>{{ 'app.projectNewSurveyHeading' | t }}</ng-container>
+  @if (made(); as project) {
+    <bs-alert color="warning" data-new-survey-project-notes>
+      @for (note of project.notes; track $index) {
+        <p class="note">{{ note }}</p>
+      }
+    </bs-alert>
+  } @else {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form (dragover)="$event.preventDefault()" (drop)="drop($event)" data-new-survey-project-form>
+      @if (failed(); as message) {
+        <bs-alert color="danger" data-new-survey-project-failed>{{ message }}</bs-alert>
+      }
+      <div class="fields">
+        <label>
+          {{ 'app.projectNewSurveyFiles' | t }}
+          <!-- No `accept` (survey upload PRD D4): a JobXML out of Trimble Business Center has no extension. -->
+          <input #field type="file" multiple [title]="'app.projectNewSurveyFilesTitle' | t" [disabled]="working()" (change)="pick($event)" data-new-survey-project-files />
+        </label>
+        <label>
+          {{ 'app.projectNewBoardsName' | t }}
+          <input type="text" autocomplete="off" maxlength="200" [disabled]="working()" [value]="name()" (input)="rename($any($event.target).value)" (keydown.enter)="make()" data-new-survey-project-name />
+        </label>
+      </div>
+      @if (lacksSurvey()) {
+        <bs-alert color="info" data-new-survey-project-lacks>{{ 'app.projectNewSurveyNone' | t }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    @if (made(); as project) {
+      <button type="button" [color]="colors.primary" (click)="openProject(project.id)" data-new-survey-project-go>{{ 'app.projectNewSurveyOpen' | t }}</button>
+    } @else {
+      <button type="button" [color]="colors.secondary" [disabled]="working()" (click)="close()">{{ 'common.cancel' | t }}</button>
+      <button type="button" [color]="colors.primary" [disabled]="!valid()" (click)="make()" data-new-survey-project-make>{{ (working() ? 'app.projectNewBoardsMaking' : 'app.projectNewBoardsMake') | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

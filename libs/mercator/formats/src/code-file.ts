@@ -91,6 +91,15 @@ export interface CodeFile {
   readonly notes: readonly CodeNote[];
 }
 
+/**
+ * Tells whether two files say the same (docs/mercator_field_data_PRD.md D3): a hash of what was read of them, and not of their bytes. Real files with
+ * the same codes differ in their indents, and two real files with one name differ in their codes.
+ */
+export async function codeFileFingerprint({ writing, features, words, items }: CodeFile): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([writing, features, words, items])));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** Collects the notes of a file, each thing once, in the order it was met. */
 export class CodeNotes {
   private readonly found = new Map<CodeNoteKind, Set<string>>();

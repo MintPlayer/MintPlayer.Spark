@@ -10,7 +10,10 @@ built up is in [libs/mercator/formats/README.md](../libs/mercator/formats/README
 ## 0. Where it stands
 
 2026-12-21: investigated and planned, by four investigators and checks of my own. Then the owner copied everything off the controller, and four more investigators worked out its
-files. **That changed one thing: the SX10's scans can be read** (F7). Nothing of the plan is built yet.
+files. **That changed one thing: the SX10's scans can be read** (F7).
+
+**Phase 1 is built** (#928): a survey and its code file in one step, on *Upload*, in the import window and as a new project (§5). All 59 jobs of the
+controller are read now. What was decided while building it is D14 to D19, and what was measured is in the log (§8).
 
 **Most of it is there already.** A `.job` can be copied off the controller, and *Upload* makes a drawing of it. Five things are missing,
 in the order proposed (§5):
@@ -61,7 +64,7 @@ it says.
 - Jobs without a JobXML were compared with the office's own drawings: 97.5 to 100 % on the spot, none at another place
   (survey upload PRD F12, which also has the exception: jobs of 2019 with a nail's name used twice, which are marked).
 - **Against Business Center itself** (S1, passed): of a survey that the reader had never seen, with GPS and a total station, all 76 points are in Business Center's list too, with the same names, within 2.1 mm in plan and 0.5 mm in
-  height. 74 have the same code, and 3 are marked. Mercator refuses that job today, for a record (`0x34`) that turns out to change nothing.
+  height. 74 have the same code, and 3 are marked. Mercator refused that job until phase 1, for a record (`0x34`) that turns out to change nothing.
 
 ### F3 — A job names its code file
 
@@ -164,6 +167,12 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | D11 | **A new version of the format is refused, as now,** and the text says to export a JobXML | A misread file gives numbers that look right (`libs/mercator/formats/README.md`) |
 | D12 | **Scans come with their survey:** the `.job` is chosen together with its folder `<job> Files`. Every scan becomes a cloud in its place, and the points stay on the user's computer, as with every cloud | F7. The point clouds PRD's D2. A `.rwcx` alone has no place: it is opened like a LAS without coordinates |
 | D13 | **A scan that was deleted on the controller, or whose station has no place, is left out and named** | F7: 4 and 2 of the 238. Nothing is dropped silently |
+| D14 | **Upload draws a survey with the import window's own code,** on a drawing that is in memory alone (`drawing-in-memory.ts`), **in a worker of its own** (`survey-drawing.worker.ts`). The page reads the file and looks up the style drawings; the worker fills the new-drawing template and writes the DXF, which is imported as any upload | The same points, marks and lines as an import into an open drawing, from one piece of code: the older `addSurveyPoints` drew points only, and was removed. On the page, 50,000 points stood the page still for 19 s; in the worker its longest pause is 0.46 s (§8). The owner asked for the worker (2026-12-21) |
+| D15 | **A code file is known again by a fingerprint of what Mercator read out of it:** SHA-256 over the codes, words, symbols and line styles, kept on the library with the file's name (`SourceFingerprint`, `SourceName`). A system library and a copy have none, so a file given again is never a library of the system's | D3, F3: the bytes differ by their indents alone, and one name stands for two contents. The server checks that the fingerprint is 64 hexadecimal characters and the name at most 200, and refuses other values (`codeLibrary.source`) |
+| D16 | **Which library draws a survey:** the code file given with it; of several given, the one the job names, else the one that knows most codes; without one, the user's library that has the job's code file's name (as file or as name), else the one that knows most codes. **A library that knows none of the codes is never taken**, also when it was given | D4. A code file of another survey, dropped by mistake, would otherwise leave every point without its line |
+| D17 | **Upload stays on *My drawings* when there is something to tell,** as it did (survey upload PRD D7). New: no library knows the codes (the text names the code file when the job does), a code file was given in vain, and how many questions the codes leave open | The surveyor has to know why there are no lines. A survey whose codes are all known and whose points are all certain opens at once |
+| D18 | **A list of points on Upload is read when it says itself what its columns are,** with at most 50,000 points. A height of 0 is none (surveying PRD D2), X and Y are exchanged when only the other way lies in Belgium, and a line that isn't a point is named. **A text whose columns can't be told goes to the import window,** as before | The import window lets the user choose the columns; Upload can't ask. 50,000 points take 19 s in the worker in a development build, and the drawing still opens (§8) |
+| D19 | **New project from a survey** makes the drawing first and the project after it, and adds the code library that drew it as a member, unless it is the system's. A step that fails takes back what was made | A project of a survey whose file can't be read is never made. The system's libraries belong to everyone, not to one project |
 
 ## 4. Spikes
 
@@ -187,13 +196,14 @@ One pull request each. Every phase is useful without the next.
 
 ### Phase 1 — A survey and its code file, in one step (#928)
 
-1. `libs/mercator/formats`: the name of the code file out of the `.job` (`0x36`) and the JobXML (D4).
-2. A code file recognised by its contents (D3).
-3. *Upload* and the import window take both files at once, and draw the lines, areas and symbols (D2, D5).
-4. A list of points on *Upload* too, which refuses it today.
-5. *New project from a survey*: the drawing and the code library as its members.
-6. The records `0x34`, `0x5f` and `0x62` allowed. A job with the first agrees with Business Center (F2), and one with the others with its JobXML (S9). Then all 59 jobs of the controller are read.
-7. S2.
+1. ✓ `libs/mercator/formats`: the name of the code file out of the `.job` (`0x36`) and the JobXML (D4): `codeFile`, the last one the job was given.
+2. ✓ A code file recognised by its contents (D3, D15).
+3. ✓ *Upload* and the import window take both files at once, and draw the lines, areas and symbols (D2, D5, D14, D16, D17). The import window
+   takes the code file also after the survey, and names the code file the job was made with when no library knows its codes.
+4. ✓ A list of points on *Upload* too, which refused it before (D18).
+5. ✓ *New project from a survey*: the drawing and the code library as its members (D19).
+6. ✓ The records `0x34`, `0x5f` and `0x62` allowed. A job with the first agrees with Business Center (F2), and one with the others with its JobXML (S9). All 59 jobs of the controller are read.
+7. S2, once phase 1 is released: it needs the surveyor and their controller.
 
 ### Phase 2 — The scans of the survey
 
@@ -257,3 +267,12 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
   - the controller's `.fxl` against the archive's (F3).
 - **2026-12-21, evening:** the surveyor exported the job for setting out as JobXML on the TSC7. That named the last unknown records but `0x34` (S9). The documentation said that one job has setting out: it is four, because `0x5e` was
   known to the reader and nobody had looked at what it means.
+- **2026-12-21, night: phase 1 built.** Measured:
+  - **All 59 jobs of the controller are read,** with 10,176 points, 50 references and 8 points without a position. Before, 57 were, with 10,099 points: the
+    two that were refused add the 76 points of S1 and the one that was set out. 48 of the 59 name their code file. A script of my own with the branch's reader
+    and NGI's grids; it printed counts only.
+  - **Upload of a list with its code file, in a development build on the owner's computer:** 2,000 points open in about 2 s. Drawn on the page, 10,000 points
+    stood the page still for 3.7 s and 50,000 for 19 s, which grows with the number of points. In the worker (D14), 50,000 points leave pauses of 0.24 and 0.46 s
+    while the file is read, and the drawing opens after 29 s. A code file given again was the library it became (D15), and a project of a survey has the
+    drawing and the library (D19).
+  - The made-up survey of 19 points with its made-up code file: walls, kerbs and wells drawn at once, on their layers, in the import window's colours.

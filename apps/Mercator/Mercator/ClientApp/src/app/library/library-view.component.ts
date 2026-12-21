@@ -32,6 +32,8 @@ import type { SparkQueryViewContext } from '@mintplayer/ng-spark/panels';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom, map } from 'rxjs';
+import { CodeLibraryImportService, isCodeFile } from '../codes/code-library-import.service';
+import type { CodeLibrary } from '../codes/code-rows';
 import { drawingNameOf, DrawingUploadService, isLibrary } from '../import/drawing-upload.service';
 import { refusalText, type Refusal } from '../import/refusal';
 import { fillText } from '../fill-text';
@@ -140,6 +142,7 @@ export class LibraryViewComponent {
   private readonly lang = inject(SparkLanguageService);
   private readonly pendingTasks = inject(PendingTasks);
   private readonly uploader = inject(DrawingUploadService);
+  private readonly codeFiles = inject(CodeLibraryImportService);
 
   /**
    * The PCB kind this list shows, or null for My drawings (PCB PRD §5.4 L8). The PCB lists share the PCB folder tree, have no
@@ -468,8 +471,8 @@ export class LibraryViewComponent {
   /**
    * The file manager's Upload, or files dropped from the OS, into a folder (D16). The file manager has added them to the
    * upload panel, pending; they go one at a time, behind any still under way. Afterwards (D7) a single drawing opens, unless
-   * it is a survey with something to tell, which the user could not read there (survey upload PRD D7); the
-   * folder a library made opens with its style drawings selected, and otherwise the new drawings are selected.
+   * it is a survey with something to tell, which the user could not read there (survey upload PRD D7); the code files become
+   * libraries first, and the surveys that came with them are drawn with them (field data PRD D2); the folder a library made opens with its style drawings selected, and otherwise the new drawings are selected.
    */
   protected upload(event: UploadRequestEventDetail): Promise<void> {
     const run = this.uploading.then(() => this.uploadAll(event));
@@ -484,18 +487,28 @@ export class LibraryViewComponent {
 
   private async uploadAll(event: UploadRequestEventDetail): Promise<void> {
     const made: { file: File; keys: string[]; folderId: string | null; notes?: readonly string[] }[] = [];
-    for (const entry of event.uploads) {
+    const libraries: CodeLibrary[] = [];
+    const [codeFiles, others] = [event.uploads.filter(({ file }) => isCodeFile(file.name)), event.uploads.filter(({ file }) => !isCodeFile(file.name))];
+    for (const entry of [...codeFiles, ...others]) {
       // Cancelled before its turn.
       if ((this.uploads().find((u) => u.id === entry.id) ?? entry).status !== 'pending') continue;
       const abort = new AbortController();
       this.aborts.set(entry.id, abort);
       this.patchUpload(entry.id, { status: 'uploading', progress: 0, phase: null });
+      const running = { signal: abort.signal, progress: (progress: SparkProgress) => this.progressOf.update((all) => new Map(all).set(entry.id, progress)) };
       try {
+        if (codeFiles.includes(entry)) {
+          const { library, isNew } = await this.codeFiles.import(entry.file, running);
+          libraries.push(library);
+          this.tell({ lines: [fillText(this.lang.t(isNew ? 'app.uploadCodes' : 'app.uploadCodesKnown'), entry.file.name, library.name, library.features.length)], warns: false, drawingId: null });
+          this.patchUpload(entry.id, { status: 'done', progress: 100, phase: null });
+          continue;
+        }
         const outcome = await this.uploader.upload(entry.file, entry.targetFolderId, {
-          signal: abort.signal,
-          progress: (progress) => this.progressOf.update((all) => new Map(all).set(entry.id, progress)),
+          ...running,
           makeFolder: (name, parentId) => this.makeFolder(name, parentId),
           ask: (question) => this.askLibrary(question),
+          libraries,
         });
         made.push({ file: entry.file, ...outcome });
         if (outcome.library) this.tell({ lines: this.resultLines(entry.file.name, outcome.library), warns: false, drawingId: null });
@@ -519,7 +532,8 @@ export class LibraryViewComponent {
     // Awaited here, not through `PendingTasks.run`, which answers before its task ends.
     await this.load();
     if (made.length === 0) return;
-    const only = event.uploads.length === 1 ? made[0] : undefined;
+    // A code file that failed is no reason to leave: its message is here.
+    const only = others.length === 1 && libraries.length === codeFiles.length ? made[0] : undefined;
     const ids = made.flatMap((m) => m.keys.map(drawingIdOf));
     if (only && !isLibrary(only.file.name) && !only.notes?.length && ids.length === 1) {
       const row = this.rowsById().get(ids[0]);

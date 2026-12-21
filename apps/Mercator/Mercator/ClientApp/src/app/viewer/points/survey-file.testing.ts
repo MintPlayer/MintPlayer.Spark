@@ -24,12 +24,16 @@ export function totalStationJob(miss = 0, [east, north]: readonly [number, numbe
 /** A job without a single record of a point. */
 export const emptyJob = (): Uint8Array => buildJob(plainFrames());
 
-/** A JobXML with these points: number, east, north. */
-export function jobXml(...points: readonly (readonly [string, number, number])[]): string {
+/** The JobXML of a job that was made with this code file. */
+export const withCodeFile = (xml: string, codeFile: string): string =>
+  xml.replace('<FieldBook>', `<FieldBook><FeatureCodingRecord><LibraryName>L</LibraryName><SourceFilename>${codeFile}</SourceFilename></FeatureCodingRecord>`);
+
+/** A JobXML with these points: number, east, north, code. */
+export function jobXml(...points: readonly (readonly [string, number, number, string?])[]): string {
   const records = points.map(([name], i) => `<PointRecord ID="0000000${i + 1}" TimeStamp="2026-01-02T10:00:00"><Name>${name}</Name><Method>DirectReading</Method><SurveyMethod>Fix</SurveyMethod></PointRecord>`);
   const reduced = points.map(
-    ([name, east, north], i) =>
-      `<Point><ID>0000000${i + 1}</ID><Name>${name}</Name><Code></Code><SurveyMethod>Fix</SurveyMethod><Grid><North>${north}</North><East>${east}</East><Elevation>12.5</Elevation></Grid></Point>`,
+    ([name, east, north, code = ''], i) =>
+      `<Point><ID>0000000${i + 1}</ID><Name>${name}</Name><Code>${code}</Code><SurveyMethod>Fix</SurveyMethod><Grid><North>${north}</North><East>${east}</East><Elevation>12.5</Elevation></Grid></Point>`,
   );
   return `<?xml version="1.0" encoding="UTF-8"?><JOBFile jobName="a" version="5.72"><FieldBook>${records.join('')}</FieldBook><Reductions>${reduced.join('')}</Reductions></JOBFile>`;
 }
