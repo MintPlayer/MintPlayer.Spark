@@ -47,26 +47,20 @@ export { meshDefects, meshVolume, prismSolid } from './prisms';
 export type { PrintPart } from './print';
 export { threeMfFiles, writeStl } from './print';
 
-export type { Drawable, DrawPlan, RayHit } from './scene';
-export { SceneNode, planDraw, raycast } from './scene';
+export type { RayHit } from './scene';
+export { SceneNode, raycast } from './scene';
 
 export type { OrbitCamera, ViewName } from './camera';
-export {
-  MAX_PITCH,
-  cameraAxes,
-  cameraClip,
-  cameraEye,
-  cameraProjection,
-  cameraView,
-  cameraViewProjection,
-  createCamera,
-  fitCamera,
-  orbitBy,
-  panBy,
-  pixelRay,
-  viewCamera,
-  zoomAt,
-} from './camera';
+export { MAX_PITCH, cameraAxes, cameraEye, createCamera, fitCamera, orbitBy, panBy, viewCamera, zoomAt } from './camera';
+
+export type { Lens, Look, PicturePart } from './look';
+export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThrough } from './look';
+
+export type { Cut, CutPlane } from './cut';
+export { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter } from './cut';
+
+export type { SceneAnswer, SceneAsk, ScenePart, SceneSource } from './source';
+export { NodeSource } from './source';
 
 export type { Model3D } from './gltf';
 export { readGltf, writeGlb } from './gltf';
@@ -74,8 +68,14 @@ export { parseMtl, readObj } from './obj';
 export type { OcctMesh, OcctNode, OcctResult } from './step';
 export { stepModel } from './step';
 
-export type { PointChunk } from './points';
-export { PointCloud, boxInFrustum, chunksToDraw, frustumPlanes } from './points';
+export type { PointBlock } from './points';
+export type { CloudStore, CloudTile } from './tiled-cloud';
+export { TiledCloud } from './tiled-cloud';
+
+export type { Drawn, Picture, Target } from './renderer';
+export { Renderer3D } from './renderer';
+export type { Still, StillPicture } from './still';
+export { renderStill } from './still';
 
 export type { Drag, ViewerOptions } from './viewer';
 export { Viewer3D } from './viewer';

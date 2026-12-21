@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cameraViewProjection, createCamera, viewCamera } from './camera';
+import { lookAt, lookMatrix, type Look } from './look';
 import { mat4RotateZ, mat4Translate, type Bounds3, type Vec3 } from './math';
 import { box } from './mesh';
-import { PointCloud, boxInFrustum, chunksToDraw, frustumPlanes, type PointChunk } from './points';
-import { SceneNode, planDraw, raycast } from './scene';
+import { boxInFrustum, frustumPlanes } from './points';
+import { SceneNode, raycast } from './scene';
+import { NodeSource, drawingOrder } from './source';
 
 const boxNode = (min: Vec3, max: Vec3, name = 'box'): SceneNode => {
   const n = new SceneNode();
@@ -56,8 +57,10 @@ describe('SceneNode', () => {
   });
 });
 
-describe('planDraw', () => {
-  it('draws opaque nodes first in scene order, transparent ones after, far to near', () => {
+describe('a tree of nodes as a source', () => {
+  const from = (y: number): Look => lookAt([0, y, 0], [0, 50, 0], [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 });
+
+  it('is drawn with what is solid first, as it comes, and then what shines through, far to near', () => {
     const root = new SceneNode();
     const near = root.add(boxNode([0, 1, 0], [1, 2, 1], 'near glass'));
     const far = root.add(boxNode([0, 50, 0], [1, 51, 1], 'far glass'));
@@ -66,25 +69,37 @@ describe('planDraw', () => {
     near.color = [1, 0, 0, 0.5];
     far.color = [0, 1, 0, 0.5];
     hidden.visible = false;
-    const plan = planDraw(root, [0, -10, 0]);
-    expect(plan.opaque.map((d) => d.node)).toEqual([solid]);
-    expect(plan.transparent.map((d) => d.node)).toEqual([far, near]);
-    expect(plan.bounds).toEqual({ min: [0, 1, 0], max: [1, 101, 1] });
+    const { parts } = new NodeSource(root).ask();
+    const order = drawingOrder(parts, from(-10));
+    expect(order.solid.map((p) => p.mesh)).toEqual([solid.mesh]);
+    expect(order.clear.map((p) => p.mesh)).toEqual([far.mesh, near.mesh]);
     // From the other side the order turns round.
-    expect(planDraw(root, [0, 200, 0]).transparent.map((d) => d.node)).toEqual([near, far]);
+    expect(drawingOrder(parts, from(200)).clear.map((p) => p.mesh)).toEqual([near.mesh, far.mesh]);
   });
 
-  it('skips nodes with nothing to draw, and gives the world matrix of nested nodes', () => {
+  it('skips nodes with nothing to draw, and gives the place of nested nodes', () => {
     const root = new SceneNode();
     const group = root.add(new SceneNode());
     group.matrix = mat4Translate(5, 0, 0);
     const leaf = group.add(boxNode([0, 0, 0], [1, 1, 1]));
-    const plan = planDraw(root, [0, 0, 0]);
-    expect(plan.opaque).toHaveLength(1);
-    expect(plan.opaque[0].node).toBe(leaf);
-    expect(plan.opaque[0].world[12]).toBe(5);
-    expect(plan.opaque[0].center).toEqual([5.5, 0.5, 0.5]);
-    expect(planDraw(new SceneNode(), [0, 0, 0]).bounds).toBeNull();
+    const source = new NodeSource(root);
+    const { parts, complete, trimmed } = source.ask();
+    expect({ complete, trimmed, count: parts.length }).toEqual({ complete: true, trimmed: false, count: 1 });
+    expect(parts[0].mesh).toBe(leaf.mesh);
+    expect(parts[0].place[12]).toBe(5);
+    expect(parts[0].bounds).toEqual({ min: [5, 0, 0], max: [6, 1, 1] });
+    expect(source.bounds()).toEqual({ min: [5, 0, 0], max: [6, 1, 1] });
+    expect(new NodeSource(new SceneNode()).ask().parts).toEqual([]);
+  });
+
+  it('gives a node with a mesh and lines as two things to draw', () => {
+    const node = boxNode([0, 0, 0], [1, 1, 1]);
+    node.lines = new Float32Array([0, 0, 0, 0, 0, 5]);
+    const { parts } = new NodeSource(node).ask();
+    expect(parts.map((p) => [p.mesh !== undefined, p.lines !== undefined, p.bounds.max[2]])).toEqual([
+      [true, false, 1],
+      [false, true, 5],
+    ]);
   });
 });
 
@@ -129,53 +144,13 @@ describe('raycast', () => {
   });
 });
 
-describe('point chunks', () => {
-  const chunk = (x: number, y: number, z: number, count = 100): PointChunk => ({
-    positions: new Float32Array(count * 3),
-    bounds: { min: [x, y, z], max: [x + 1, y + 1, z + 1] },
-  });
-  // The front view looks along +y from y = -100.
-  const cam = viewCamera({ ...createCamera(), distance: 100, fov: Math.PI / 3 }, 'front');
-  const vp = cameraViewProjection(cam, 1, { min: [-500, -500, -500], max: [500, 500, 500] });
-  const eye: Vec3 = [0, -100, 0];
-
-  it('skips chunks behind the eye and outside the view', () => {
-    const inView = chunk(0, 0, 0);
-    const behind = chunk(0, -300, 0);
-    const aside = chunk(400, 0, 0);
-    const above = chunk(0, 0, 400);
-    const out = chunksToDraw([behind, aside, inView, above], vp, eye, 1000);
-    expect(out).toEqual([inView]);
-  });
-
-  it('draws the nearest first', () => {
-    const a = chunk(0, 300, 0);
-    const b = chunk(0, 0, 0);
-    const c = chunk(0, 100, 0);
-    expect(chunksToDraw([a, b, c], vp, eye, 1000)).toEqual([b, c, a]);
-  });
-
-  it('keeps to the budget, dropping the farthest chunks', () => {
-    const a = chunk(0, 300, 0, 100);
-    const b = chunk(0, 0, 0, 100);
-    const c = chunk(0, 100, 0, 100);
-    expect(chunksToDraw([a, b, c], vp, eye, 250)).toEqual([b, c]);
-    expect(chunksToDraw([a, b, c], vp, eye, 99)).toEqual([]);
-    expect(chunksToDraw([], vp, eye, 100)).toEqual([]);
-  });
-
-  it('tests a box against the frustum planes', () => {
-    const planes = frustumPlanes(vp);
+describe('what a picture sees', () => {
+  it('tests a box against its planes', () => {
+    const look = lookAt([0, -100, 0], [0, 0, 0], [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 });
+    const planes = frustumPlanes(lookMatrix(look, 1, { min: [-500, -500, -500], max: [500, 500, 500] }));
     expect(planes).toHaveLength(6);
     expect(boxInFrustum(planes, { min: [-1, -1, -1], max: [1, 1, 1] })).toBe(true);
     expect(boxInFrustum(planes, { min: [1000, 0, 0], max: [1001, 1, 1] })).toBe(false);
-  });
-
-  it('knows its bounds as a cloud', () => {
-    const cloud = new PointCloud([chunk(0, 0, 0), chunk(5, 6, 7)]);
-    expect(cloud.bounds()).toEqual({ min: [0, 0, 0], max: [6, 7, 8] });
-    expect(cloud.pointSize).toBe(2);
-    expect(cloud.budget).toBeGreaterThan(0);
-    expect(new PointCloud([]).bounds()).toBeNull();
+    expect(boxInFrustum(planes, { min: [0, -300, 0], max: [1, -299, 1] })).toBe(false);
   });
 });

@@ -12,7 +12,8 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M0, the spikes (§6, §8), starting with S10's types. Then M1. The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left
+- **NOW:** M0. S1, S2 and S10 passed on 2026-12-21, and their code is M1's renderer already. NEXT: S3 and S4 in a new `libs/mercator/project3d`, S6 on their output, then the rest of M1. The harness for the browser
+  is in the git-ignored `tmp/views-3d/harness/`. The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left
   every other choice to Claude: "You can do whatever you wish. No backward compat. If we first want to tackle the point-clouds feature, go for it."
 - **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
   profiles (M6) → more (M7).
@@ -193,6 +194,9 @@ One scene, three ways out of it:
 - **D4 — Everything has its own origin.** A thing's shapes are stored as small numbers from an origin in 64-bit, and the origin and the camera are subtracted before anything goes to the graphics card (F18). For
   meshes that is a few lines now. For points the stored form changes, so it has to come before the first cloud.
 - **D5 — A scene is asked for what a camera sees, at a level of detail,** also when the answer is "all of it", as for a board. Cells of a drawing and tiles of a cloud then fit without changing the callers.
+  - **As built for S10** (`libs/mercator/view3d/src`): a `Look` is a place, three directions and a lens, perspective or parallel (`look.ts`); the window's camera, a placed camera and a view all become one. A
+    `SceneSource` answers `ask` at once with what it has, and `load` settles when it has everything (`source.ts`). A `Cut` is a plane, a slice or a box, and comes down to at most 12 planes (`cut.ts`).
+  - Near and far now follow from the depth of the scene. By the distance, as before, a thing at the edge of a wide window could be cut off.
 
 ### 4.2 Cameras
 
@@ -331,8 +335,14 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 - **S1 — A picture of an exact size** (D3, D8). A board at 16, 256, 1280 × 640 and 8192 × 8192, with and without a background.
   - **Pass:** the size is exact. On white, black and red, a transparent picture has no dark or light rim (compared with one rendered on that colour: at most 2 of 255 apart). The tiles of the large one show no seam. It
     works in the E2E's software rendering.
+  - **Passed (2026-12-21), except the last line, which M1's E2E checks.** All four sizes are exact; 8192 × 8192 takes 1.7 s on the owner's laptop (Intel Iris Xe). On white, black and red the rim is at most 1 of 255
+    off. A picture of 3000 × 3000 in four tiles was compared with one canvas of that size: 35 of 9 million pixels differ by more than 2, one of them near a tile's edge, so there is no seam. Forty pictures in a row don't
+    run out of contexts.
+  - **How:** colours are drawn multiplied by their alpha; each tile has a border of 16 pixels that is thrown away; a picture below 2016 pixels is drawn up to four times as large and averaged, which an icon needs.
 - **S2 — Far from the origin** (D4). The same enclosure at 0 and at Lambert coordinates (150 km, 170 km).
   - **Pass:** the two pictures are equal within 1 of 255 per pixel, and picking a corner gives the same place within 0.01 mm.
+  - **Passed (2026-12-21):** the pictures (1280 × 640, a board) are the same in every pixel, and 77 picks differ by at most 0.00000002 mm. The same scene with its place in the 32-bit positions, as a check on the
+    check, has 67,746 wrong pixels.
 - **S3 — Lines of a real board** (D13). F13's probe as a library in a worker, on the 31-part sample boards in their case and on a scene of 200,000 triangles.
   - **Pass:** at most 2 s for the large one. In 5,000 samples per scene, at most 0.1 % differ from the ray cast, **and no line is missing**, checked the other way round: every edge that a ray finds visible is drawn.
     Six small scenes made by hand are exactly right.
@@ -356,6 +366,11 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
   its lines.
   - **Pass:** no type that callers or stored data use has to change for it. The picture waits for its tiles. The slice holds exactly the points that lie in it.
   - It isn't about speed: 100 million points at 30 frames per second stays Stage 7's own spike.
+  - **Passed (2026-12-21),** with 10,000,166 made-up points at Lambert coordinates, in 341 tiles of five levels (`view3d/src/tiled-cloud.ts`, its test with `CLOUD_POINTS=10000000`).
+    - The picture waits: with tiles that take 5 to 45 ms each it is the same in every pixel as with all tiles ready (1.9 s against 0.35 s).
+    - A slice, a slanted slice, a turned box and a plane keep exactly the points that a separate count of all 10 million keeps. The graphics card's slice is the same in every pixel as a picture of only those points.
+    - A budget that leaves something out says so (`trimmed`), so a coarser picture is never taken for the full one.
+  - **What changed because of it:** a block of points has its own 64-bit origin; `PointCloud` and its flat list of chunks are gone, for one form that boards, drawings and clouds all answer in (`SceneSource`).
 - **S11 — A profile without a terrain model** (D26). Five real drawings with heights. **Pass:** at every line that is crossed the height is right within 1 mm, and the owner finds the profile usable beside one from
   Pythagoras.
 
@@ -410,13 +425,14 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] The owner's answers to §5, into §4 and the log (2026-12-21).
 
 **M0**
-- [ ] S10 first, on paper and in types: `SceneSource`, `Renderer3D`, `renderStill`, `Cut`, `SceneRef`. Then its made-up cloud.
-- [ ] S1 and S2 in `view3d`.
+- [x] S10 first, on paper and in types: `SceneSource`, `Renderer3D`, `renderStill`, `Cut`. Then its made-up cloud (2026-12-21). `SceneRef` (D29) is a list of `{ kind, id, layers? }` and comes with the server in M1.
+- [x] S1 and S2 in `view3d` (2026-12-21). The software rendering of S1 is left to M1's E2E.
 - [ ] S3 and S4 in `libs/mercator/project3d`, with the probe's ray cast as the test's judge. S6 on its output.
 - [ ] §4 revised, with the numbers in §6.
 
 **M1**
-- [ ] `view3d`: `Renderer3D` apart from `Viewer3D`; matrices multiplied in 64-bit for meshes and points; an origin per point block; transparency with its own alpha; tiles; `renderStill`.
+- [x] `view3d`: `Renderer3D` apart from `Viewer3D`; matrices multiplied in 64-bit for meshes and points; an origin per point block; transparency with its own alpha; tiles; `renderStill` (2026-12-21, with M0's spikes).
+  - [ ] The three 3D windows checked in the app: they run on the new renderer.
 - [ ] A camera's type and its maths: position, aim, up, lens and frame, to and from the window's camera. Tests without a graphics card.
 - [ ] `image-formats`: a standalone BMP from the ICO's own writer, and JPEG.
 - [ ] Server: `Cameras` beside the zones, for a drawing and for a project; the same rules as in the client; deletion and "Download my data"; route snapshot.
@@ -448,6 +464,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, S1, S2 and S10 passed** (§6). Boards, drawings and clouds are now drawn by one renderer, through one kind of source, at any distance from the origin and at any size of picture.
 
 - **2026-12-21, grilled.** Four questions. A view may stand in its own drawing, in another one, or become one, and stays in step everywhere (D12, D16). The model is the source of truth (D31), and a project's documents
   together are the model (D32). Point clouds and meshes are likely the next phase, so storage changes come now (D33) and the milestones were put in another order (§7). The owner then left the rest to Claude.
