@@ -8,8 +8,8 @@ namespace Mercator.Tests;
 /// </summary>
 public sealed partial class MercatorAccessTests
 {
-    // These files hold CreatedBy of something that is not a drawing's access: the owner of a folder, of a code library or
-    // of a PCB component, the starter's stamp, and the storage index's owner key. MercatorAccess itself is the one place
+    // These files hold CreatedBy of something that is not a drawing's access: the owner of a folder, of a code library, of
+    // a point cloud or of a PCB component, the starter's stamp, and the storage index's owner key. MercatorAccess itself is the one place
     // for drawings.
     private static readonly string[] Allowed =
     [
@@ -26,6 +26,8 @@ public sealed partial class MercatorAccessTests
         "PcbMakerActions.cs",
         "PcbMakerService.cs",
         "PcbMakerStarters.cs",
+        "PointCloudActions.cs",
+        "PointCloudService.cs",
         "ProjectActions.cs",
         "ProjectService.cs",
         "Storage_ByOwner.cs",

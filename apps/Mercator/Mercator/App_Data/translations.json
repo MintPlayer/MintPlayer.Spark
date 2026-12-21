@@ -21130,6 +21130,11 @@
       "fr": "Symboles",
       "nl": "Symbolen"
     },
+    "projectGroupPointCloud": {
+      "en": "Point clouds",
+      "fr": "Nuages de points",
+      "nl": "Puntenwolken"
+    },
     "projectGroupStyleDrawing": {
       "en": "Style drawings",
       "fr": "Dessins de styles",
@@ -24525,6 +24530,26 @@
       "fr": "Une adresse web commence par https://.",
       "nl": "Een webadres begint met https://."
     },
+    "refusalPointCloudCrs": {
+      "en": "The coordinate system is an EPSG code, such as EPSG:31370.",
+      "fr": "Le système de coordonnées est un code EPSG, comme EPSG:31370.",
+      "nl": "Het coördinatensysteem is een EPSG-code, zoals EPSG:31370."
+    },
+    "refusalPointCloudName": {
+      "en": "A point cloud has a name of at most {0} characters.",
+      "fr": "Un nuage de points a un nom de {0} caractères au maximum.",
+      "nl": "Een puntenwolk heeft een naam van hoogstens {0} tekens."
+    },
+    "refusalPointCloudNotes": {
+      "en": "The notes have at most {0} characters.",
+      "fr": "Les notes ont {0} caractères au maximum.",
+      "nl": "De notities hebben hoogstens {0} tekens."
+    },
+    "refusalPointCloudShape": {
+      "en": "What the browser says about the point cloud is not complete.",
+      "fr": "Ce que le navigateur dit du nuage de points est incomplet.",
+      "nl": "Wat de browser over de puntenwolk zegt, is niet volledig."
+    },
     "refusalProjectKind": {
       "en": "Unknown kind of document.",
       "fr": "Type de document inconnu.",
@@ -24604,6 +24629,11 @@
       "en": "You have {0} schematic symbols, the most allowed is {1}. Delete one first.",
       "fr": "Vous avez {0} symboles schématiques, le maximum autorisé est {1}. Supprimez-en un d'abord.",
       "nl": "Je hebt {0} schemasymbolen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPointClouds": {
+      "en": "You have {0} point clouds, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} nuages de points, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} puntenwolken, het maximum is {1}. Verwijder er eerst een."
     },
     "refusalQuotaProjects": {
       "en": "You have {0} projects, the most allowed is {1}. Delete one first.",
@@ -31164,6 +31194,208 @@
         "nl": "Ontbrekende fabrikant"
       }
     },
+    "PointCloud": {
+      "attributes": {
+        "Box": {
+          "description": {
+            "en": "Round all points, in its own unit.",
+            "fr": "Autour de tous les points, dans sa propre unité.",
+            "nl": "Rond alle punten, in de eigen eenheid."
+          },
+          "label": {
+            "en": "Extent",
+            "fr": "Étendue",
+            "nl": "Omvang"
+          }
+        },
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "Crs": {
+          "description": {
+            "en": "As an EPSG code, such as EPSG:31370; empty when nobody knows.",
+            "fr": "Sous forme de code EPSG, comme EPSG:31370 ; vide si personne ne le sait.",
+            "nl": "Als EPSG-code, zoals EPSG:31370; leeg als niemand het weet."
+          },
+          "label": {
+            "en": "Coordinate system",
+            "fr": "Système de coordonnées",
+            "nl": "Coördinatensysteem"
+          }
+        },
+        "Files": {
+          "description": {
+            "en": "The files that it was made of.",
+            "fr": "Les fichiers dont il est fait.",
+            "nl": "De bestanden waarvan hij gemaakt is."
+          },
+          "label": {
+            "en": "Files",
+            "fr": "Fichiers",
+            "nl": "Bestanden"
+          }
+        },
+        "Fingerprint": {
+          "description": {
+            "en": "Tells whether files that are opened again are the same ones.",
+            "fr": "Indique si des fichiers rouverts sont les mêmes.",
+            "nl": "Zegt of bestanden die opnieuw geopend worden dezelfde zijn."
+          },
+          "label": {
+            "en": "Fingerprint",
+            "fr": "Empreinte",
+            "nl": "Vingerafdruk"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Notes": {
+          "description": {
+            "en": "Your own notes.",
+            "fr": "Vos propres remarques.",
+            "nl": "Je eigen opmerkingen."
+          },
+          "label": {
+            "en": "Notes",
+            "fr": "Remarques",
+            "nl": "Opmerkingen"
+          }
+        },
+        "Points": {
+          "description": {
+            "en": "How many points it has.",
+            "fr": "Le nombre de points.",
+            "nl": "Hoeveel punten hij heeft."
+          },
+          "label": {
+            "en": "Points",
+            "fr": "Points",
+            "nl": "Punten"
+          }
+        },
+        "Unit": {
+          "description": {
+            "en": "How many metres one of its units is.",
+            "fr": "Combien de mètres fait une de ses unités.",
+            "nl": "Hoeveel meter een van zijn eenheden is."
+          },
+          "label": {
+            "en": "Unit (m)",
+            "fr": "Unité (m)",
+            "nl": "Eenheid (m)"
+          }
+        }
+      },
+      "label": {
+        "en": "Point cloud",
+        "fr": "Nuage de points",
+        "nl": "Puntenwolk"
+      }
+    },
+    "PointCloudBox": {
+      "attributes": {
+        "MaxX": {
+          "label": {
+            "en": "Highest X",
+            "fr": "X le plus haut",
+            "nl": "Hoogste X"
+          }
+        },
+        "MaxY": {
+          "label": {
+            "en": "Highest Y",
+            "fr": "Y le plus haut",
+            "nl": "Hoogste Y"
+          }
+        },
+        "MaxZ": {
+          "label": {
+            "en": "Highest Z",
+            "fr": "Z le plus haut",
+            "nl": "Hoogste Z"
+          }
+        },
+        "MinX": {
+          "label": {
+            "en": "Lowest X",
+            "fr": "X le plus bas",
+            "nl": "Laagste X"
+          }
+        },
+        "MinY": {
+          "label": {
+            "en": "Lowest Y",
+            "fr": "Y le plus bas",
+            "nl": "Laagste Y"
+          }
+        },
+        "MinZ": {
+          "label": {
+            "en": "Lowest Z",
+            "fr": "Z le plus bas",
+            "nl": "Laagste Z"
+          }
+        }
+      },
+      "label": {
+        "en": "Extent of a point cloud",
+        "fr": "Étendue d'un nuage de points",
+        "nl": "Omvang van een puntenwolk"
+      }
+    },
+    "PointCloudFile": {
+      "attributes": {
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Points": {
+          "label": {
+            "en": "Points",
+            "fr": "Points",
+            "nl": "Punten"
+          }
+        }
+      },
+      "label": {
+        "en": "File of a point cloud",
+        "fr": "Fichier d'un nuage de points",
+        "nl": "Bestand van een puntenwolk"
+      }
+    },
     "Project": {
       "attributes": {
         "CreatedAt": {
@@ -31287,6 +31519,18 @@
             "en": "Drawing",
             "fr": "Dessin",
             "nl": "Tekening"
+          }
+        },
+        "PointCloud": {
+          "description": {
+            "en": "The point cloud, when the member is one.",
+            "fr": "Le nuage de points, quand le membre en est un.",
+            "nl": "De puntenwolk, wanneer het lid er een is."
+          },
+          "label": {
+            "en": "Point cloud",
+            "fr": "Nuage de points",
+            "nl": "Puntenwolk"
           }
         }
       },
@@ -31491,6 +31735,11 @@
       "fr": "Symboles schématiques",
       "nl": "Schemasymbolen"
     },
+    "pointClouds": {
+      "en": "Point clouds",
+      "fr": "Nuages de points",
+      "nl": "Puntenwolken"
+    },
     "reports": {
       "en": "File reports",
       "fr": "Fichiers signalés",
@@ -31545,6 +31794,13 @@
         "en": "PCB makers",
         "fr": "Fabricants de circuits imprimés",
         "nl": "Printfabrikanten"
+      }
+    },
+    "GetPointClouds": {
+      "label": {
+        "en": "Point clouds",
+        "fr": "Nuages de points",
+        "nl": "Puntenwolken"
       }
     },
     "GetProjects": {
@@ -31615,6 +31871,13 @@
         "en": "Schematic symbols",
         "fr": "Symboles schématiques",
         "nl": "Schemasymbolen"
+      }
+    },
+    "My_PointClouds": {
+      "label": {
+        "en": "Point clouds",
+        "fr": "Nuages de points",
+        "nl": "Puntenwolken"
       }
     },
     "My_Projects": {

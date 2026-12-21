@@ -75,7 +75,7 @@ public partial class ProjectPlace
 
 /// <summary>
 /// One document of a project (D21): a drawing of any kind (a drawing, a style drawing, a PCB design, a symbol, a footprint), a PCB
-/// component or a code library. A row names exactly one, through the reference of its kind.
+/// component, a code library or a point cloud. A row names exactly one, through the reference of its kind.
 /// </summary>
 [ValueObject]
 public partial class ProjectMember
@@ -91,4 +91,8 @@ public partial class ProjectMember
     /// <summary>The code library, when the member is one.</summary>
     [Reference(typeof(CodeLibrary))]
     public string? CodeLibrary { get; set; }
+
+    /// <summary>The point cloud, when the member is one.</summary>
+    [Reference(typeof(PointCloud))]
+    public string? PointCloud { get; set; }
 }

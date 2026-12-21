@@ -39,6 +39,8 @@ GET /api/mercator/library/component-versions
 POST /api/mercator/library/move | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/library/pcb-usage
 GET /api/mercator/models/{id} | rate-limit=budget:mercator-content
+GET /api/mercator/point-clouds
+POST /api/mercator/point-clouds | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/projects/around
 POST /api/mercator/projects/beside | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/projects/{key}

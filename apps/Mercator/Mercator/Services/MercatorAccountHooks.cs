@@ -66,6 +66,14 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await libraries.SaveChangesAsync(cancellationToken);
         }
 
+        // And what is known of the user's point clouds (docs/mercator_point_clouds_PRD.md D1). Their points are in the browser, which empties itself.
+        using (var clouds = store.OpenSession())
+        {
+            foreach (var cloud in await PointCloudService.OfAsync(clouds, account.Id, cancellationToken))
+                clouds.Delete(cloud);
+            await clouds.SaveChangesAsync(cancellationToken);
+        }
+
         // And the user's own makers of circuit boards and their reports about them (docs/mercator_pcb_quality_PRD.md Q-D21h). A maker
         // that was shared is everyone's, and stays.
         using (var makers = store.OpenSession())
@@ -289,7 +297,7 @@ public sealed partial class MercatorProjectsPersonalData : ISparkPersonalDataCon
             {
                 name = p.Name,
                 description = p.Description,
-                members = p.Members.Select(m => m.Drawing ?? m.Component ?? m.CodeLibrary),
+                members = p.Members.Select(m => m.Drawing ?? m.Component ?? m.CodeLibrary ?? m.PointCloud),
                 createdAt = p.CreatedAt,
                 modifiedAt = p.ModifiedAt,
             })
@@ -328,6 +336,31 @@ public sealed partial class MercatorPcbComponentsPersonalData : ISparkPersonalDa
                 footprints = c.Footprints.Select(f => new { name = f.Name, footprint = f.Footprint }),
                 pinPads = c.PinPads.Select(p => new { package = p.Package, gate = p.Gate, pin = p.Pin, pad = p.Pad }),
                 parameters = c.Parameters.Select(p => new { name = p.Name, value = p.Value }),
+                createdAt = c.CreatedAt,
+                modifiedAt = c.ModifiedAt,
+            })
+            .ToList();
+    }
+}
+
+/// <summary>The account's point clouds in "Download my data" (docs/mercator_point_clouds_PRD.md D1): all that is here of them.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorPointCloudsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "pointClouds";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        return (await PointCloudService.OfAsync(session, account.Id, cancellationToken))
+            .OrderBy(c => c.Name, StringComparer.Ordinal)
+            .Select(c => new
+            {
+                name = c.Name,
+                notes = c.Notes,
+                cloud = PointCloudService.StateOf(c),
                 createdAt = c.CreatedAt,
                 modifiedAt = c.ModifiedAt,
             })

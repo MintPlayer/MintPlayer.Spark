@@ -30,6 +30,9 @@ public partial class MercatorContext : SparkContext
     /// <summary>A user's projects, the groupings of their documents (docs/mercator_pcb_PRD.md D21).</summary>
     public IQueryable<Project> Projects => Session.Query<Project>();
 
+    /// <summary>What is known of a user's point clouds, whose points stay in the browser (docs/mercator_point_clouds_PRD.md D1).</summary>
+    public IQueryable<PointCloud> PointClouds => Session.Query<PointCloud>();
+
     /// <summary>"Didn't open right" reports (§5.28): the administrator's query page only.</summary>
     public IQueryable<ImportReport> ImportReports => Session.Query<ImportReport>();
 
