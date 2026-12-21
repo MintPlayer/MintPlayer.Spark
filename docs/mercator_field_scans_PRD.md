@@ -1,7 +1,8 @@
 # Mercator: the scans of a survey, straight from the controller
 
 Phase 2 of [mercator_field_data_PRD.md](mercator_field_data_PRD.md) (#928): the SX10's scans (`.rwcx`) come off the controller with their survey,
-and stand in a project's 3D in their place, without Trimble Business Center. PRD and plan in one.
+and stand in a project's 3D in their place, without Trimble Business Center. Since the grill of 2026-12-22 it also takes in the corrections (that
+PRD's phase 3) and the adjustment of the stations (part of its phase 6): the scans show where a station is off. PRD and plan in one.
 
 The numbers go on from the field data PRD's, so that a D, an F or an S says the same thing in both files. The formats are in
 [mercator_trimble_files.md](mercator_trimble_files.md) §4 to §6. The clouds themselves (reading, tiles, storage, drawing) are
@@ -9,13 +10,16 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 
 ## 0. Where it stands
 
-- **2026-12-21: investigated and planned,** by four investigators and checks of my own (§8). Nothing is built yet.
+- **2026-12-21: investigated and planned,** by four investigators and checks of my own (§8). **2026-12-22: grilled with the owner** (D20 to D37).
+  Nothing is built yet.
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** a reader for `.rwcx`, the scans out of the `.job`, the place of each scan, and a way to hand over the job's folder.
+- **What is missing:** a reader for `.rwcx`, the scans out of the `.job`, the place of each scan, a way to hand over the job's folder
+  (`<bs-file-upload>` gets folders first, in its own repository), the job kept on the server, corrections with their switch, and the adjustment
+  of the stations from the scans.
 
 ## 1. What was asked
 
@@ -23,6 +27,8 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 - 2026-12-21, after phase 1: "start phase 2, launch a new team to further investigate, then create a new PRD/Plan file, which may include several spikes".
 - Phase 2 as the field data PRD has it (§5): a reader for `.rwcx`; the scans, stations and panoramas out of the `.job`; the folder `<job> Files` chosen
   or dropped with the `.job` (D12), and the scans clouds of the project, each in its place; colours from the photographs when S8 passes.
+- 2026-12-22, in the grill (§3 has each answer): "The correct solution - not the cheap or easy one"; and on a scan that doesn't fit, "Maybe we could
+  add a checkbox somewhere to toggle to corrections on/off and let the 2D and 3D viewers update accordingly?"
 
 ## 2. Findings
 
@@ -92,7 +98,7 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 - An E57 part keeps a pose, a 3 × 4 matrix, and every point goes through it while it is read (`e57/e57.ts:197`, `:224`). The part's offset is the
   middle of its box after the pose (`:125-126`). So tiles, storage and the renderer don't know where a part came from.
 - A scan is the same: x and y times the scale, the station added. Nothing has to be turned (files document §5).
-- A cloud's fingerprint is made of a digest of each file (`look.ts:64-78`), from stretches of it, so 3.7 GB is known again quickly. A pose isn't in it.
+- A cloud's fingerprint is made of a digest of each file (`look.ts:64-78`), from stretches of it, so 3.7 GB is known again quickly. A pose isn't in it (D23).
 
 ### F16 — The app can't take a folder yet, and every browser can
 
@@ -135,39 +141,70 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   point more (`colors` in the tiles already): 555 MB for the largest survey.
 - *Not tried:* whether a browser decodes these JPEGs, whose Exif part is 2 bytes too short and which have no end mark.
 
+### F19 — A moved point already takes everything tied to it along, on two paths
+
+- **Lines linked to a point** (LINK mode, `docs/mercator_PRD.md` §5.42: the links are xdata of the application `MERCATOR`, `link-mode.ts:11`)
+  follow through the shared nodes when points are moved: `moveSharedNodes` → `followNodes` (`viewer/view.worker.ts:2834-2841`). Phase 1's
+  lines from the codes are linked that way (`setLineMark`, `coded-lines.ts:35`; at most 400 linked vertices a line, `:70`).
+- **The rest follows in `withAssociates`** (`view.worker.ts:1361-1373`), which every edit passes through: wires and junctions (PCB PRD §5.5 C4),
+  dimensions (annotation PRD D6, D28), a view's north arrow and scale bar, and associative hatches (styles PRD D35). All in the same command,
+  so one undo step.
+- What is not linked (a line drawn with LINK mode off, a text beside a point) stays where it is when a point is dragged.
+
+### F20 — Keeping the jobs costs next to nothing
+
+- The 59 jobs are 3 kB to 670 kB, 44 kB in the middle, 4.8 MB together. A user has 500 MB.
+- Mercator already reads every reading again from them: the stations among the nails, the scale, sea level and the bend of the earth with the
+  job's own refraction (`placeOf`, `job-station.ts:79-91`; the refraction is read at `job-total-station.ts:307`).
+
 ## 3. Decisions
 
-All of them are Claude's proposals, unless the owner is named.
+All of them were taken with the owner in a grill on 2026-12-22, unless marked as Claude's.
 
 | # | Decision | Why |
 |---|---|---|
-| D20 | **A survey's scans are one cloud, and each scan is a part of it.** A part can be hidden and keeps its name. *Takes back D12's "every scan becomes a cloud"* (Q4) | F15, clouds PRD D8: many files are already one cloud with parts, and a part that can't be read is left out with the reason. On another computer it is one folder to give again. Rejected: a cloud per scan, 31 members and 31 files to ask for |
-| D21 | **A scan's place is a pose from the job:** east = E + k·x, north = N + k·y, height = H + the instrument's height + z, with k the scale of the projection and of sea level at the station. The reader of `.rwcx` takes the pose as E57's does | F14, F15. The scale is as large as the noise between scans. Rejected: no scale (−2.4 mm on 50 m); the bend of the earth, which can't be in a matrix and is under 1 mm within 100 m (§7) |
-| D22 | **A scan has the job's coordinate system:** Lambert 72 and Ostend heights for a job in Lambert 72. For a job in coordinates of its own, none and k = 1, as its drawing | The project places it as every cloud (`originFrom`, `placeByCoordinates` in `projects/project-coordinates.ts:68`, `:85`) |
-| D23 | **The fingerprint of a survey's cloud has the poses in it,** to 0.1 mm | The same scans placed otherwise, such as after a correction (phase 3), are another cloud. Rejected: the `.job`'s digest, which changes with every point measured later |
-| D24 | **`libs/mercator/formats` gives out the scans** (`0x8b`: file, station, kind, points, spacing, deleted) **and the stations,** also those that only scan: place, state, doubt, instrument height and scale | F13 |
-| D25 | **Left out and named:** a deleted scan (4) and a scan whose station has no place (1). A scan on a doubtful station is placed, and named as that station's points are (phase 1) | D13, now with its numbers (F13) |
-| D26 | **The scans are the files the job names,** found by their path below `<job> Files`. Nothing else in the folder is read | F13: every file named is there. The folder also has 179 photographs and the scan program's own files (F16) |
-| D27 | **The folder is given in one of three ways:** dropped with its `.job`; the project's folder dropped; or the project's folder chosen. A folder with several jobs asks which one. Only what all four browsers have | F16. Rejected: `showDirectoryPicker`, Chrome and Edge only |
-| D28 | **Where:** *New project from a survey…* makes the drawing, the code library and the survey's cloud. A project's *Open a point cloud…* takes a `.job` with its folder too. *Upload* on *My drawings* makes the drawing, and says that the scans go into a project | A cloud is a member of a project (clouds PRD D1). Upload has no project |
-| D29 | **No picture from the first slab** | F12: too thin, and the tiles are there in seconds |
-| D30 | **The room asked before the tiles is measured for scans** (S13), not LAZ's 28 bytes | F17: 5.2 GB asked for 1.5 GB of tiles |
-| D31 | **Colours from the photographs only when S8a and S8b pass.** Until then: brightness, and a colour per scan. If they don't pass, the colours are out of this plan, with the reason in the log | F18 |
+| D20 | **A survey's scans are one cloud, and each scan is a part of it.** A part can be hidden and keeps its name. All clouds stand in the project's one 3D window. *Takes back D12's "every scan becomes a cloud"* | Owner (Q4): "A - all point clouds should show up on the single 3D viewer". F15, clouds PRD D8. On another computer it is one folder to give again. Rejected: a cloud per scan (31 members and 31 files to ask for), a cloud per station |
+| D21 | **Every point of a scan is placed exactly as a reading is,** through the same `placeOf`: its horizontal distance and azimuth from the station, the projection's scale half way along the line, sea level, the bend of the earth with the job's refraction, and a target height of 0. **Which of those the instrument already made is measured, not assumed** (S12): the bend of the earth, and the weather correction the scan's record carries (`0x8b` at 21) | Owner: "The correct solution - not the cheap or easy one". F14, F20. A scan and a reading of the same wall then agree. Rejected: one scale per station in a matrix (D21 as first written), which leaves 6 mm at 300 m out in height; no correction at all (−2.4 mm on 50 m) |
+| D22 | **A scan has the job's coordinate system:** Lambert 72 and Ostend heights for a job in Lambert 72. For a job in coordinates of its own, none, and no scale, as its drawing. *Claude's* | The project places it as every cloud (`originFrom`, `placeByCoordinates` in `projects/project-coordinates.ts:68`, `:85`) |
+| D23 | **The tiles hold each scan as measured** (D21). **A correction moves a scan rigidly** (a shift, a height, a turn about its station), as a matrix per part that the renderer and the picking of points apply. The fingerprint has the measured places in it, to 0.1 mm, and not the corrections. *Claude's* | A correction moves a station by centimetres: the scale changes by less than 0.001 mm over that. So switching a correction is at once in 3D, instead of 40 to 60 s of new tiles. The same scans placed by another job are another cloud |
+| D24 | **`libs/mercator/formats` gives out the scans** (`0x8b`: file, station, kind, points, spacing, deleted, the weather correction) **and the stations,** also those that only scan: place, state, doubt, instrument height. *Claude's* | F13 |
+| D25 | **A scan stands where its station puts it, and is measured against the scans it overlaps.** Its misfit and how certain that is are named. A scan is never moved on its own: what is off is its station, and that is corrected (D35, D37). Left out and named: a deleted scan (4) and one whose station has no place (1) | Owner (grill question 5): C, the station corrected, "Maybe we could add a checkbox somewhere to toggle the corrections on/off". Moving the scan alone would hide the fault: the station's points stay off |
+| D26 | **The scans are the files the job names,** found by their path below `<job> Files`. Nothing else in the folder is read, except a scan's photographs for its colours. *Claude's* | F13: every file named is there. The folder also holds hundreds of photographs and the scan program's own files (F16) |
+| D27 | **The folder comes in through `<bs-file-upload>`,** which gets folders: a dropped folder read through `webkitGetAsEntry`, a `directory` choice (`webkitdirectory`), every file with its path, and a filter for what it lists. Three ways: the `.job` dropped with its folder, the project's folder dropped, or chosen. A folder with several jobs asks which one. Only what Blink, WebKit and Gecko all have | Owner: "Can we use the <bs-file-upload> component for this?", then A. The component reads `dataTransfer.files` only (`@mintplayer/ui-core/file-upload` 1.23.0, `index.mjs:105`, `:113`), so the feature is asked for in its own repository (§5, M4). Rejected: `showDirectoryPicker`, Blink only (caniuse) |
+| D28 | **Where:** *New project from a survey…* makes the drawing, the code library and the survey's cloud. A project's *Open a point cloud…* takes a `.job` with its folder too. *Upload* on *My drawings* makes the drawing, and says that the scans go into a project. **A cloud that fails doesn't undo the project:** it is named, and can be made again from *Open a point cloud…* | Owner: A. A cloud is a member of a project (clouds PRD D1). Unlike phase 1's D19, the project and its drawing are worth keeping without their scans |
+| D29 | **No picture from the first slab.** *Claude's* | F12: too thin, and the tiles are there in seconds |
+| D30 | **The room asked before the tiles is measured for scans** (S13), not LAZ's 28 bytes a point. *Claude's* | F17: 5.2 GB asked for 1.5 GB of tiles |
+| D31 | **Colours from the photographs are part of phase 2. The model is made right until S8a passes:** the decentering distortion, the camera's offset, face 2 and the parallax are each measured. If S8a still fails after all of them, the owner is asked before the colours are dropped | Owner: B. F18. Rejected: dropping them at the first failure; colours that are off at every edge |
+| D32 | **The `.job` is kept with the drawing on the server, without its login and the job's properties** (`0x97`, `0x80`): in the account's download of personal data, gone with the drawing and with the account, and shared with whoever may edit the drawing. **Before any job is kept, S15 lists every text field of the 59 jobs** | Owner (field data Q1): A. *Takes back D33 of the surveying PRD* ("Mercator computes with coordinates, not with measurements"). F20. Field data D6 |
+| D33 | **A correction is stored beside the job, and never changes it.** The points, and the stations of the network with them, are computed again from the measurements and the corrections that are on | Field data D7, now in phase 2. A surveyor must be able to show what was measured and what was changed |
+| D34 | **Switching a correction on or off is an edit of the drawing,** built as the move that dragging those points makes: through the shared nodes, then through `withAssociates`, in one command and one undo step. The state is stored in the drawing, as LINK mode is. The 2D view, the project's 3D view with the survey's cloud, the export and everyone who opens the drawing see it. A point that was moved by hand since is named first, and the user chooses (field data D8) | Owner: "If this will properly work together with the other link mechanisms, A". F19. Rejected: a switch of the view only, which shows one state and exports the other; both states over each other, which is a comparison and not a switch |
+| D35 | **Two kinds of correction:** a station's shift, height or turn proposed from the scans (D37), and the ones the user types in: a prism or target height, an instrument height, a station's nail or that nail's coordinates, a bearing back. **Each kind ships only when S3 passes for it;** one that fails is left out with the reason | Owner: B. Business Center's corrections (field data F9). The machinery (D32 to D34) is the same for all of them |
+| D36 | **The corrections are a list, each with its own checkbox, under one checkbox that selects or deselects all,** and shows a dash when only some are on. A proposed correction keeps what it was computed with, and is marked when a correction it rested on is switched off | Owner: "B + a select/deselect all checkbox/toggle". What is shown is computed again for any choice (D33) |
+| D37 | **The stations' corrections come from one adjustment:** every overlap between two scans and every reading to a nail in one least-squares solution, for every station's shift, height and turn, with how certain each is. Only a correction clearly larger than its uncertainty is proposed. The weights come from the instrument's own precision | Owner: "The most resilient, I guess that's B". Rejected: one scan at a time against confirmed stations, which passes a confirmed station's error on; the user choosing the reference. It brings the field data PRD's phase 6 adjustment, and S7, into this plan |
 
 ## 4. Spikes
 
-S8 of the field data PRD is split in three. S2 (Mercator on the controller) stays there, after the release.
+S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator on the controller) stays there, after the release.
 
 | # | Question | How | Passed when |
 |---|---|---|---|
-| S8a | Does a colour land on the right point? | A scan at 0.0125 m and its photographs: a picture of the distances from the scan against the edges in the photograph, shifted ±3 pixels in steps of 0.25 | The best shift is within 1 pixel (0.022°) in at least 30 of 40 photographs |
-| S8b | Does a browser open the photographs? | The first five of a station, through `createImageBitmap` in a worker in Chrome, Edge and Firefox | Every one opens without a repair, in under 0.2 s |
+| S3 | Does a correction give the instrument's own result? | Jobs that were changed on the controller afterwards (a target `0xce`, a name `0xd0`) and have a JobXML: leave that change out, and make it again as a correction. For each kind of D35 | Every point within 5 mm of the JobXML |
+| S7 | Can our adjustment be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm, standard deviations within 1 % |
+| S8a | Does a colour land on the right point? | A scan at 0.0125 m and its photographs: a picture of the distances from the scan against the edges in the photograph, shifted ±3 pixels in steps of 0.25. Then each guess of D31 in turn | The best shift is within 1 pixel (0.022°) in at least 30 of 40 photographs |
+| S8b | Does a browser open the photographs? | The first five of a station, through `createImageBitmap` in a worker in Chrome, Edge and Firefox | Every one opens without a repair, in under 0.2 s. If not: the repair of the header, and the same again |
 | S8c | How long does colouring take? | 22 million points in four workers | Under 10 s, with less than 300 MB more |
 | S10 | Does our reader read every scan? | `rwcx.ts` over all 238 | Each gives its number of points, its box, and the same sum of its values as the prototype. A made-up `.rwcx` in the tests |
 | S11 | Does the job give every scan's station? | The scans and stations out of all 59 jobs (D24) | 238 scans, 237 placed, 4 deleted, 1 without a place; the same shape from a made-up job (`job-builder.testing.ts`) |
-| S12 | Do the scans stand where they should? | The 50 pairs of the files document's proof, placed by D21 | Half within 2.1 mm and all within 9.3 mm; counted apart for near and unchecked stations. And where the +152 ppm comes from (F14) |
+| S12 | Do the scans stand where they should, and what did the instrument correct already? | The 50 pairs of the files document's proof, placed by D21, counted apart for near and unchecked stations. Pairs where one station sees a surface from far and the other from near. A scan's distances against readings to the same points | Half within 2.1 mm and all within 9.3 mm; a height difference that grows with the distance shows a correction made twice, and is gone. And where the +152 ppm comes from (F14) |
 | S13 | Can the largest survey be opened? | 31 scans, 185 million points, 3.7 GB, from its folder, in Chrome | It finishes; a worker stays under 512 MB; the time and the most room used on the disk are known, and D30 asks for that |
-| S14 | Does the folder arrive in every browser? | The three ways of D27, in Chrome, Edge and Firefox | The scans are found by the job's paths, nothing else is read, and the page's memory doesn't grow with the folder |
+| S14 | Does the folder arrive in every browser? | The three ways of D27, through `<bs-file-upload>`, in Chrome, Edge and Firefox | The scans are found by the job's paths, nothing else is read, and the page's memory doesn't grow with the folder |
+| S15 | Is there anything personal in a job besides `0x97` and `0x80`? | Every text field of the 59 jobs, by kind of record: how many, how long, and whether it looks like a name, never the value | Every text field is accounted for. One that can hold a person's name or a login is stripped too, before D32 keeps anything |
+| S16 | Can two scans be matched where they overlap? | The 50 pairs of the proof, and pairs with an error put in on purpose (30 mm, 20 mm in height, 0.1°) | The misfit is the proof's (2.1 mm in the middle); the errors are found back in at least 14 of 15; the time a pair takes is known |
+| S17 | Does the adjustment find a station that is off, and only that one? | The 28 jobs with scans, as they are and with an error put in on one station at a time | The station with the error is proposed, within its uncertainty, and no other. On the jobs as they are, the proposals are counted and each is explained |
+| S18 | Does switching a correction off give the drawing back exactly? | A made-up drawing with linked coded lines, a dimension on a point, an associative hatch bounded by a coded line, a wire, and a point moved by hand: switch a correction on, off, on, off | Off is the drawing before, record for record and byte for byte, because the places are computed from the measurements and not moved back by the difference. Each switch is one undo step |
+| S19 | Can the renderer move one scan of a cloud? | A cloud of 31 parts, each with its own matrix in the shader, in the project's 3D; a point picked on a moved part | The frame time doesn't change; a picked point is where it is drawn; the box of the cloud follows the moved parts |
+| S20 | Does computing again without corrections give phase 1's points? | All 59 jobs: the points as Upload made them, against the points computed again from the kept job with no correction on | The same to the last bit. Otherwise switching every correction off would move points that were never corrected |
+| S21 | Where does a job keep the instrument's precision? | The records of the 59 jobs against their JobXML (the instrument's angle and distance precision) | Found, for each instrument in the archive. Otherwise the weights of D37 come from the instrument's sheet, named per model |
 
 ## 5. Plan
 
@@ -176,31 +213,47 @@ One pull request. Each step has its tests; the checks with real files are run he
 - [ ] **M1 — The scans and stations out of the job** (`libs/mercator/formats`, D24). `0x8b` taken apart; the stations that only scan added to the network;
   the places given out. S11. The formats README's rows for `0x8b`, `0x8e` and `0x8c`.
 - [ ] **M2 — The reader** (`libs/mercator/cloud`): `rwcx.ts` with `openRwcx` and `readRwcx`, `CloudPart.kind` `'rwcx'`, `.rwcx` in
-  `CLOUD_EXTENSIONS`, and a pose given from outside (D21). S10. A made-up `.rwcx` writer for the tests.
-- [ ] **M3 — The poses** (D21 to D23): from a station and its scale to a part's pose, the parts' coordinate system, and the poses in the
-  fingerprint. S12.
-- [ ] **M4 — The folder** (D26, D27): one helper that takes dropped entries or a chosen folder and gives the `.job` and the scans it names;
-  the choice of job when there are several. S14.
+  `CLOUD_EXTENSIONS`, and each point placed from outside (D21). S10. A made-up `.rwcx` writer for the tests.
+- [ ] **M3 — The places** (D21 to D23): every scan point through `placeOf`; the parts' coordinate system; the measured places in the
+  fingerprint; a matrix per part in the renderer and in the picking of points. S12, S19.
+- [ ] **M4 — The folder** (D26, D27). In `mintplayer-ng-bootstrap`: folders in `<bs-file-upload>` (its own issue; the owner starts there).
+  Here: one helper that takes `File`s with their paths, from wherever they come, and gives the `.job` and the scans it names; the choice of job
+  when there are several. S14 once the component is released.
 - [ ] **M5 — In the app** (D20, D25, D28): *New project from a survey…* and *Open a point cloud…* take the folder; the cloud of the survey with its
-  scans as parts; what was left out, named; Upload says where scans go. Texts in English, French and Dutch.
+  scans as parts; what was left out, named; a cloud that fails keeps the project; Upload says where scans go. Texts in English, French and Dutch.
 - [ ] **M6 — The largest survey** (D30): S13, and the room asked before the tiles set to what it measures.
-- [ ] **M7 — Colours** (D31), only when S8a and S8b pass: the photographs of each scan, one at a time in a worker. S8c.
-- [ ] **M8 — The documents:** the field data PRD (§0, phase 2), the clouds PRD (a fifth kind of file), `mercator_plan.md`, and this file's §0.
+- [ ] **M7 — The job kept** (D32): S15 first. The job without what S15 strips, with the drawing on the server; in the download of personal data;
+  gone with the drawing and the account; shared with the drawing.
+- [ ] **M8 — Computing again** (D33, D35): the network and the points from the job and the corrections; the typed-in corrections in a window with
+  the survey's stations and prisms, which shows beforehand which points move and how far. S20 first, then S3 for each kind.
+- [ ] **M9 — The switch** (D34, D36): the list with its checkboxes; each change an edit through the shared nodes and `withAssociates`; the scans
+  of the survey's cloud moved by their matrices. S18, on a drawing with linked lines, a dimension, an associative hatch, a wire and a point moved by hand.
+- [ ] **M10 — Matching and the adjustment** (D25, D37): the overlaps (S16), the weights (S21), the adjustment (S7, S17), the proposals with their uncertainty, and
+  each scan's misfit named.
+- [ ] **M11 — Colours** (D31): S8b, S8a through every guess, then the photographs of each scan, one at a time in a worker. S8c.
+- [ ] **M12 — The documents:** the field data PRD (§0, phases 2, 3 and 6), the clouds PRD (a fifth kind of file), the surveying PRD (D33 taken
+  back), `mercator_plan.md`, the files document, and this file's §0.
 
 ## 6. Questions
 
 | # | For | Question | Proposed |
 |---|---|---|---|
-| Q4 | The owner | A survey's scans as one cloud with a part for each scan (D20), and not a cloud per scan (D12)? | Yes |
-| Q5 | The surveyor | Do you move scans in Business Center after the survey, so that they fit better? Do you colour them with the photographs? What do you draw from them? | The answers decide whether the controller's places are enough (D21) and how much the colours are worth (D31) |
+| ~~Q4~~ | The owner | ~~A survey's scans as one cloud with a part for each scan (D20), and not a cloud per scan (D12)?~~ | Answered 2026-12-22: one cloud (D20) |
+| Q5 | The surveyor | Which corrections do you make in Business Center most often? Do you move scans there beyond what the stations give, to make them fit? | Doesn't block: D35 and D37 cover both. The answers can order M8 and M10 |
 
 ## 7. Risks
 
-- **The bend of the earth is left out** (D21): 0.8 mm at 100 m, 7 mm at 300 m, 78 mm at 1 km. Points that far are few in a survey of streets
-  and buildings; how few isn't counted.
-- **A scan is as good as its station.** 30 scans stand on a near station (a nail up to 10 cm off) and 15 on an unchecked one. S12 counts them apart.
-- **Room in Firefox** on a small disk: 10 % of it, unless the user allows more.
-- **The photographs** may not open in a browser (S8b); then there are no colours.
+- **This is the largest pull request of the work:** phase 3 (corrections) and part of phase 6 (the adjustment) came into it (D35, D37). Each
+  spike that fails leaves its part out with the reason, rather than holding the rest back half done.
+- **Few jobs were changed on the controller afterwards,** so S3 may have only a handful of cases for a kind of correction. A kind without a single
+  case is left out (D35).
+- **A wrong weighting pulls good stations toward a bad one** (D37). S17 puts errors in on purpose to see that it doesn't.
+- **The server keeps raw measurements now** (D32). S15 comes before anything is kept.
+- **A scan is as good as its station.** 30 scans stand on a near station (a nail up to 10 cm off) and 15 on an unchecked one. S12 counts them apart;
+  D37 is what corrects them.
+- **Room in Firefox** on a small disk: 10 % of it, unless the user allows more. Colours add 3 bytes a point.
+- **`<bs-file-upload>` lives in another repository,** so M5 waits for its release. M4's helper takes plain `File`s with their paths so that it
+  doesn't.
 - **Trimble can change the format.** A `.rwcx` that doesn't start as these do is refused, never guessed (D11).
 
 ## 8. Log
@@ -213,3 +266,10 @@ One pull request. Each step has its tests; the checks with real files are run he
   - the photographs per panorama, with a script of my own over all 59 jobs: the counts in F18. That corrected the files document;
   - where the scans are: all 238 in a folder ending in `.rwi`.
 - *Not checked by hand:* the speeds in F10 and the test on the dome in F18. They are the investigators' measurements, and S10, S13 and S8a measure them again.
+- **2026-12-22: grilled with the owner,** eleven questions; the decisions are D20 to D37. Looked up for it:
+  - `<bs-file-upload>` takes no folder (`@mintplayer/ui-core/file-upload` 1.23.0 reads `dataTransfer.files` and `input.files` only);
+  - which browsers have what: caniuse (`input-file-directory`: Chrome 30, Edge 14, Firefox 50, Safari 11.1, Safari on iOS 18.4;
+    `native-filesystem-api`: Chrome and Edge only), and TypeScript 6.0.3's DOM types, which have `webkitGetAsEntry` and `FileSystemDirectoryReader`;
+  - `placeOf` already has the bend of the earth with the job's refraction (F20), which turned D21 round;
+  - the two paths along which a moved point takes its followers (F19);
+  - the sizes of the jobs (F20).

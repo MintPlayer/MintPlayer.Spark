@@ -20,7 +20,7 @@ in the order proposed (§5). The first is built:
 
 1. ~~The lines, areas and symbols, in the same step as the points.~~ Phase 1.
 2. The scans of the survey, in their place, straight from the controller.
-3. Correcting a measurement afterwards, such as a prism height that was typed in wrong.
+3. Correcting a measurement afterwards, such as a prism height that was typed in wrong. *Moved into phase 2* ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37).
 4. Points and lines back to the controller, for setting out.
 5. What the surveyor noted in the field: attributes, notes, photographs. And a report of how good the measurements are.
 
@@ -135,12 +135,12 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | Business Center | Mercator | Here |
 |---|---|---|
 | Points and lines from a job in one step | One step too, since phase 1. Before, two steps, and the code file on another page | Phase 1, built |
-| Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 3 |
+| Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 2 (field scans PRD D35) |
 | Send points and lines to the controller | CSV and DXF, never tried on a controller | Phase 4 |
 | Photographs, notes, attributes | Left out | Phase 5 |
 | Reports of stations and precision | A summary at Upload, marks on points | Phase 5 |
 | Merge points at the same place under two names | Only the same name twice | Phase 6 |
-| Adjust a network or a traverse | None. The nails are checked, not moved (survey upload PRD F11) | Phase 6 |
+| Adjust a network or a traverse | None. The nails are checked, not moved (survey upload PRD F11) | The stations from the scans and readings: phase 2 (field scans PRD D37). A traverse: phase 6 |
 | LandXML | None | Phase 6, or with the terrain |
 | Surfaces, contours, volumes | None | Stage 6 of `mercator_plan.md` |
 | Scans from the SX10's own files | LAS, LAZ, E57 | Phase 2 (F7) |
@@ -159,9 +159,9 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | D3 | **A code file that the user has already is that library,** by what Mercator reads out of it: the codes, symbols and line styles. It never becomes a second one | F3: 95 files, 2 different ones. Rejected: comparing the bytes, which differ by the indents alone |
 | D4 | **Without a code file, the library is found by the name in the job,** and otherwise by the codes, as today (surveying PRD D13). The summary says which one was used | F3. The name says what the surveyor worked with. The codes only say what fits. When two libraries have that name, the one that knows most of the codes is taken |
 | D5 | **Upload draws the lines, areas and symbols at once.** What the codes leave open is in the same list of problems as now (D18) | The surveyor's own words: "the points, lines and shapes" |
-| D6 | **The measurements are kept with the drawing: the `.job` without the login and the job's properties** (`0x97`, `0x80`). The user can delete them, and they go with the drawing. *Needs Q1* | F5. Without them nothing can be corrected later. Rejected: the whole file, because of the login; asking for the file again at every correction, because it is on another computer by then |
-| D7 | **A correction is stored beside the measurements and never changes them.** The points are computed again from both, and it can be undone. *Needs Q1* | A surveyor must be able to show what was measured and what was changed |
-| D8 | **A corrected point moves in the drawing, and its lines with it.** A point that was moved by hand since is named, and the user chooses. *Needs Q1* | Otherwise a correction silently undoes work, or work silently hides a correction |
+| D6 | **The measurements are kept with the drawing: the `.job` without the login and the job's properties** (`0x97`, `0x80`). The user can delete them, and they go with the drawing. *Q1 answered: yes. Built in phase 2* (field scans PRD D32 to D34) | F5. Without them nothing can be corrected later. Rejected: the whole file, because of the login; asking for the file again at every correction, because it is on another computer by then |
+| D7 | **A correction is stored beside the measurements and never changes them.** The points are computed again from both, and it can be undone. *Q1 answered: yes. Built in phase 2* (field scans PRD D32 to D34) | A surveyor must be able to show what was measured and what was changed |
+| D8 | **A corrected point moves in the drawing, and its lines with it.** A point that was moved by hand since is named, and the user chooses. *Q1 answered: yes. Built in phase 2* (field scans PRD D32 to D34) | Otherwise a correction silently undoes work, or work silently hides a correction |
 | D9 | **Setting out has its own export** for the controller: chosen points as CSV in the controller's order, chosen lines as DXF, both in the job's coordinate system | F6. *Coordinates to CSV* is for a plan's appendix, with column names and a chosen number of decimals. A line without a height must go out without one, not with 0: the controller then says that the surveyor is as far off as the ground is high, 98 m in the job of S9 |
 | D10 | **`.t02` and `.t04` are not taken apart** | F8: there is none among the controller's 5,414 files. Until the real files came, this said the same of `.rwcx` |
 | D11 | **A new version of the format is refused, as now,** and the text says to export a JobXML | A misread file gives numbers that look right (`libs/mercator/formats/README.md`) |
@@ -186,7 +186,7 @@ Each says what "passed" means. S2 and S4 need the surveyor's controller.
 | S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 4 |
 | ~~S5~~ | ~~Does the controller have *LAS Export*?~~ | Not needed any more: the scans themselves can be read (F7) | | |
 | S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 5 |
-| S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 6, if it comes |
+| S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 2 (field scans PRD D37) |
 | S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | The colours of phase 2 |
 | S9 | What are the records `0x5f` and `0x62`, for which the job for setting out is refused? | Export that job as JobXML on the controller, and compare | **Passed, 2026-12-21:** the line that was set out, and how far off the point was. With them allowed, Mercator reads the job within 1.1 mm of its JobXML | Done |
 
@@ -216,6 +216,8 @@ Planned in its own file: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.
 
 ### Phase 3 — Corrections (needs Q1)
 
+**Moved into phase 2** on 2026-12-22, when the owner answered Q1 and chose station corrections from the scans: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37, M7 to M10. What follows is kept as it was planned.
+
 1. S3 first. When it fails, this phase stops there.
 2. The measurements kept with the drawing (D6), in its download of personal data, and gone with the account.
 3. A window with the survey's stations, prisms, antennas and bases, in which a value can be corrected. It shows beforehand which points move, and how far.
@@ -236,13 +238,13 @@ Planned in its own file: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.
 
 ### Phase 6 — Only when the surveyor asks for it
 
-Merging points at the same place, adjusting a network or a traverse (S7 first), and LandXML.
+Merging points at the same place, adjusting a traverse, and LandXML. The adjustment of the stations from scans and readings, with S7, went into phase 2 ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D37).
 
 ## 6. Questions
 
 | # | For | Question | Proposed |
 |---|---|---|---|
-| Q1 | The owner | May Mercator compute with measurements again, and keep them on the server? That takes back D33 of the surveying PRD ("Mercator computes with coordinates, not with measurements") | Yes. The reason for D33 was the work, and most of it is done (F5) |
+| ~~Q1~~ | The owner | **Answered 2026-12-22: yes, the `.job` is kept with the drawing** (field scans PRD D32). May Mercator compute with measurements again, and keep them on the server? That takes back D33 of the surveying PRD ("Mercator computes with coordinates, not with measurements") | Yes. The reason for D33 was the work, and most of it is done (F5) |
 | Q2 | The surveyor | How often do you correct a height, a station or a base in Business Center? Do you set out, and what do you send to the controller? Which reports do you hand over? | The answers can change the order of phases 3, 4 and 5 |
 | ~~Q3~~ | The surveyor | ~~Can you export the job for setting out as JobXML, on the controller (S9)?~~ | Done, 2026-12-21 |
 

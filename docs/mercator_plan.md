@@ -1620,7 +1620,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Several boards from one schematic** (the owner, 2026-12-19), with their connections, the enclosure in 3D and a better project page:
     [mercator_multi_board_PRD.md](mercator_multi_board_PRD.md), PRD and plan in one. M1–M8 are merged (#910–#923, 2026-12-20). What is left is the owner's (its §7).
   - **From the field controller to a drawing, without Trimble Business Center** (#928, 2026-12-21): [mercator_field_data_PRD.md](mercator_field_data_PRD.md), PRD and
-    plan in one. Its first phase is built (#928): a survey and its code file in one step, on Upload, in the import window and as a new project. Its second takes the scans: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md), planned 2026-12-21. Its phase 4 is the export for setting out of
+    plan in one. Its first phase is built (#928): a survey and its code file in one step, on Upload, in the import window and as a new project. Its second takes the scans, and since the grill of 2026-12-22 the corrections and the adjustment of the stations too: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md). Its phase 4 is the export for setting out of
     Stage 8. What a controller delivers, file by file: [mercator_trimble_files.md](mercator_trimble_files.md).
   - **Cameras, views and sections in 3D, for the whole project** (#911, 2026-12-21): [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md), PRD and plan in one. Its spikes and
     cameras (M0, M1) are merged (#925), and ordinary drawings and the whole project in 3D (M2) are built. It takes the 3D view and the profiles over from Stage 6, and goes the road to the point clouds (Stage 7) first. NEXT: cutting in

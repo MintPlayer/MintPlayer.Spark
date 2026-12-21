@@ -9,7 +9,7 @@ This file is both the PRD and the plan of Stage 3 (`docs/mercator_PRD.md` §6). 
 - the main PRD's D6, D10, D11, D20 and D22, which it details or revises where it says so.
 
 What comes after this stage, on the way from the field controller to a drawing (one step for a survey and its code file, corrections, setting out), is in
-[mercator_field_data_PRD.md](mercator_field_data_PRD.md) (#928). It proposes to take back D33; that waits for the owner.
+[mercator_field_data_PRD.md](mercator_field_data_PRD.md) (#928). The owner took D33 back on 2026-12-22: the job is kept, and corrections compute with its measurements ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32, D33).
 
 Point clouds (#746, #762) stay in Stage 7. Parametric constraints (the main PRD's D19 and S11) wait for #699.
 
@@ -826,7 +826,7 @@ a row before that.
 | D22 | **A report for every adjustment**, to save as text or HTML. | A surveyor has to be able to show it. |
 | D23 | **Dividing a parcel to an area:** move a side parallel, or turn it around a point, until the area is right. The side follows the pointer while the target is shown. | Pythagoras has none. |
 | D24 | **The cadastral coordinate file is an export** of chosen parcels: F5's three parts, with the coordinate system in the header. | Required with every plan, and small. The rest of that plan is Stage 4 and 5. |
-| D33 | **Mercator computes with coordinates, not with measurements** (owner, grill 6, 2026-12-13).<ul><li>No free station, no traverse, and no angles and distances from a job file in this stage. This revises the main PRD's Stage 3; they can come later, when a user asks.</li><li>The points window raises or lowers the heights of the selected points at once, for a prism height entered wrong. A wrong station is corrected in Trimble's program and exported again.</li></ul> | The 88 total station jobs have 807 setups: 751 on a known point, 50 free stations and 6 scan stations. The instrument had computed every one, and no job holds an adjusted traverse. Rejected: a form to type angles and distances; computing jobs again, which is the largest piece of work of all and which Trimble's program does. |
+| D33 | ~~**Mercator computes with coordinates, not with measurements** (owner, grill 6, 2026-12-13).~~ *Taken back by the owner on 2026-12-22* ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32).<ul><li>No free station, no traverse, and no angles and distances from a job file in this stage. This revises the main PRD's Stage 3; they can come later, when a user asks.</li><li>The points window raises or lowers the heights of the selected points at once, for a prism height entered wrong. A wrong station is corrected in Trimble's program and exported again.</li></ul> | The 88 total station jobs have 807 setups: 751 on a known point, 50 free stations and 6 scan stations. The instrument had computed every one, and no job holds an adjusted traverse. Rejected: a form to type angles and distances; computing jobs again, which is the largest piece of work of all and which Trimble's program does. |
 
 **What building the constructions decided (M6, 2026-12-13):**
 
