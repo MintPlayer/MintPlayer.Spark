@@ -545,6 +545,9 @@ The owner left room for these. "Out" means that Claude advises against it for no
   - The camera's tools stood under the board's switches, below the fold of a small window. They stand right under the standard views now.
   - The browser check of all three windows found four more. Zoomed out, the handles were a few pixels large. The toolbar's undo and redo looked at the drawing's edits alone, so without a keyboard an image zone could never be
     undone either. A project had no undo at all. And a preview of 512 px was wider than its column.
+  - The setups of a drawing and of a project have a base class now, `ImageSetup`, which is not stored itself. Spark's relational stores mapped only what a stored type declares, so on PostgreSQL every one of Mercator's
+    tests failed on "CameraScene requires a primary key", and MintPlayer's media and tags (its `Subject` is such a class) were not mapped as lists of their own either, without an error. RavenDB, and so production,
+    was never affected. Fixed in the framework (`SparkRelationalModel.StoredProperties`), not by repeating the properties in Mercator. The local runs were on RavenDB alone, so only the PostgreSQL job could show it.
 
 - **2026-12-21, S3, S4 and S6 passed: M0 is finished** (§6). The judge of S3 found a real fault on the way, and so did a drawn ellipse in S4 (it became 16 arcs). S6 showed that a case with rounded corners has no edge at its
   ends, so a dimension can also hold on to a side or a limb.

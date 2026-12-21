@@ -49,6 +49,29 @@ public class SparkModelIdentityTests
         one.Setup.RenderedViews!.ContainsKey(nameof(VwPeopleWithCompany)).Should().BeTrue();
     }
 
+    /// <summary>
+    /// A base class that is not stored: its lists of plain objects are columns of each derived type's table, not relations
+    /// that EF's conventions make of them (and refuse, when the object has no key).
+    /// </summary>
+    [Fact]
+    public void What_an_unstored_base_class_declares_is_mapped_on_each_derived_types_table()
+    {
+        foreach (var dialect in new SparkRelationalDialect[] { new PostgreSqlSparkDialect(), new SqlServerSparkDialect() })
+        {
+            var model = Models(Store(types: [.. People, typeof(RelSkill), typeof(RelPlan), typeof(RelReport)], dialect: dialect)).Runtime;
+
+            model.FindEntityType(typeof(RelSheet)).Should().BeNull();
+            model.FindEntityType(typeof(RelFrame)).Should().BeNull();
+            foreach (var type in new[] { typeof(RelPlan), typeof(RelReport) })
+            {
+                var entity = model.FindEntityType(type)!;
+                string[] columns = [nameof(RelSheet.Name), nameof(RelSheet.Frames), nameof(RelSheet.Address), nameof(RelSheet.Heading)];
+                columns.Where(c => entity.FindProperty(c) is null).Should().BeEmpty();
+                entity.GetNavigations().Select(n => n.Name).Should().Equal(nameof(RelSheet.Parts));
+            }
+        }
+    }
+
     [Fact]
     public void A_store_whose_model_differs_in_any_part_has_an_EF_model_of_its_own()
     {
