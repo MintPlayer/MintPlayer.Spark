@@ -484,6 +484,51 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     /// </summary>
     protected static Task ClickInActionBarAsync(IPage page, string selector) => ClickInNavAsync(page, selector, ".spark-actionbar");
 
+    /// <summary>The plot dialog, switched to its Images mode.</summary>
+    protected static async Task OpenImagesAsync(IPage page)
+    {
+        await CommandAsync(page, "PLOT");
+        await Pw.Expect(page.Locator("[data-plot]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Locator("[data-plot-mode='images']").ClickAsync();
+        await Pw.Expect(page.Locator("[data-image-export]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    /// <summary>
+    /// A new export of the format whose option has this label, with the zone as it is: the export is selected afterwards, so its
+    /// rows are shown. "Icon (.ico)" is the form's own default, so it needs no choice.
+    /// </summary>
+    protected static async Task NewExportAsync(IPage page, string? formatLabel)
+    {
+        if (formatLabel is not null)
+        {
+            await page.Locator("[data-image-new-format] select").First.SelectOptionAsync(new SelectOptionValue { Label = formatLabel });
+        }
+        var create = page.Locator("[data-image-new]");
+        await Pw.Expect(create).ToBeEnabledAsync(new() { Timeout = Timeout });
+        var listed = page.Locator("[data-image-export-pick] option");
+        var before = await listed.CountAsync();
+        await create.ClickAsync();
+        // The fields of the export shown before stay on screen and are reused for the new one: until the panel lists and shows the new
+        // export, a field typed into would be the old export's, and Angular would then overwrite it with the new export's value. A run
+        // that typed the ANI's frame rate in that window read 12, the default, where it typed 10 (2026-12-16).
+        await Pw.Expect(listed).ToHaveCountAsync(before + 1, new() { Timeout = Timeout });
+        if (formatLabel is not null)
+        {
+            await Pw.Expect(page.Locator("[data-image-format] select option:checked")).ToHaveTextAsync(formatLabel, new() { Timeout = Timeout });
+        }
+        await Pw.Expect(page.Locator("[data-image-rows]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    /// <summary>Presses Export and takes the one file the browser downloads (one file is downloaded as it is, not zipped).</summary>
+    protected static async Task<(string Name, byte[] Bytes)> ExportOneFileAsync(IPage page)
+    {
+        var start = page.Locator("[data-image-start]");
+        await Pw.Expect(start).ToBeEnabledAsync(new() { Timeout = Timeout });
+        var download = await page.RunAndWaitForDownloadAsync(() => start.ClickAsync(), new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-image-failed], [data-image-error]")).ToHaveCountAsync(0);
+        return (download.SuggestedFilename, await File.ReadAllBytesAsync(await download.PathAsync()));
+    }
+
     private static async Task ClickInNavAsync(IPage page, string selector, string bar)
     {
         var button = page.Locator(selector).Filter(new() { Visible = true });

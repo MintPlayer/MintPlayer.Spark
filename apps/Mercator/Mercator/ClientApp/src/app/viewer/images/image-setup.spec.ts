@@ -1,18 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CAMERA_FRAMES,
   defaultImageFormat,
   IMAGE_PRESETS,
-  missingZoneRows,
+  missingRows,
   rowsForPreset,
+  validateCamera,
   validateExport,
   validateImageSetup,
   validateZone,
+  type ImageCamera,
   type ImageExport,
   type ImageZone,
 } from './image-setup';
 
 const ZONE: ImageZone = { id: 'z1', name: 'Logo', centre: { x: 0, y: 0 }, width: 10, height: 10, angle: 0 };
-const EXPORT: ImageExport = { id: 'e1', name: 'app', format: 'png', rows: [{ size: 16, zone: 'z1' }] };
+const CAMERA: ImageCamera = {
+  id: 'c1',
+  name: 'Front',
+  position: { x: 0, y: -100, z: 50 },
+  aim: { x: 0, y: 0, z: 0 },
+  up: { x: 0, y: 0, z: 1 },
+  lens: 50,
+  width: 1920,
+  height: 1080,
+  background: null,
+  scene: { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [] },
+};
+const EXPORT: ImageExport = { id: 'e1', name: 'app', format: 'png', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }] };
 
 describe('presets', () => {
   it('have the sizes of D3', () => {
@@ -21,18 +36,19 @@ describe('presets', () => {
     expect(sizes['Favicon']).toEqual([16, 32]);
     expect(sizes['Web app']).toEqual([180, 192, 512]);
     expect(sizes['Cursor']).toEqual([32, 48, 64]);
+    expect(sizes['Social preview']).toEqual([[1280, 640]]);
   });
 
   it('fill their rows from one zone, BMP below 256 and PNG at 256 in an icon', () => {
-    const rows = rowsForPreset(IMAGE_PRESETS[0], 'z1');
-    expect(rows.every(r => r.zone === 'z1')).toBe(true);
-    expect(rows.find(r => r.size === 64)?.imageFormat).toBe('bmp');
-    expect(rows.find(r => r.size === 256)?.imageFormat).toBe('png');
+    const rows = rowsForPreset(IMAGE_PRESETS[0], { kind: 'zone', id: 'z1' });
+    expect(rows.every(r => r.source.id === 'z1' && r.width === r.height)).toBe(true);
+    expect(rows.find(r => r.width === 64)?.imageFormat).toBe('bmp');
+    expect(rows.find(r => r.width === 256)?.imageFormat).toBe('png');
   });
 
   it('are valid exports', () => {
     for (const preset of IMAGE_PRESETS) {
-      expect(validateExport({ id: 'e', name: preset.name, format: preset.format, rows: rowsForPreset(preset, 'z1') })).toBeNull();
+      expect(validateExport({ id: 'e', name: preset.name, format: preset.format, rows: rowsForPreset(preset, { kind: 'camera', id: 'c1' }) })).toBeNull();
     }
   });
 });
@@ -48,27 +64,54 @@ describe('defaultImageFormat', () => {
 
 describe('validation', () => {
   it('accepts a plain setup', () => {
-    expect(validateImageSetup({ zones: [ZONE], exports: [EXPORT] })).toBeNull();
+    expect(validateImageSetup({ zones: [ZONE], cameras: [], exports: [EXPORT] })).toBeNull();
   });
 
   it('keeps a row whose zone is gone, and reports it', () => {
-    const exp = { ...EXPORT, rows: [{ size: 16, zone: 'gone' }] };
-    expect(validateImageSetup({ zones: [ZONE], exports: [exp] })).toBeNull();
-    expect(missingZoneRows(exp, [ZONE])).toHaveLength(1);
-    expect(missingZoneRows(EXPORT, [ZONE])).toHaveLength(0);
+    const exp: ImageExport = { ...EXPORT, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'gone' } }] };
+    expect(validateImageSetup({ zones: [ZONE], cameras: [], exports: [exp] })).toBeNull();
+    expect(missingRows(exp, { zones: [ZONE], cameras: [] })).toHaveLength(1);
+    expect(missingRows(EXPORT, { zones: [ZONE], cameras: [] })).toHaveLength(0);
+  });
+
+  it('knows a zone from a camera with the same id', () => {
+    const exp: ImageExport = { ...EXPORT, rows: [{ width: 16, height: 16, source: { kind: 'camera', id: 'z1' } }] };
+    expect(missingRows(exp, { zones: [ZONE], cameras: [] })).toHaveLength(1);
+    expect(missingRows(exp, { zones: [], cameras: [{ id: 'z1' }] })).toHaveLength(0);
+  });
+
+  it('takes a width and a height, but an icon and a site\'s icons are square', () => {
+    const wide = { width: 1280, height: 640, source: { kind: 'camera', id: 'c1' } } as const;
+    for (const format of ['png', 'jpeg', 'bmp', 'webp'] as const) expect(validateExport({ ...EXPORT, format, rows: [wide] }), format).toBeNull();
+    for (const format of ['ico', 'cur', 'webset'] as const) expect(validateExport({ ...EXPORT, format, rows: [{ ...wide, width: 128, height: 64 }] }), format).toMatch(/as wide as/);
+  });
+
+  it('accepts a camera in each frame that is offered, and refuses one that sees nothing', () => {
+    for (const { width, height } of CAMERA_FRAMES) expect(validateCamera({ ...CAMERA, width, height })).toBeNull();
+    expect(validateCamera({ ...CAMERA, aim: CAMERA.position })).not.toBeNull();
+    expect(validateCamera({ ...CAMERA, up: { x: 0, y: 0, z: 0 } })).not.toBeNull();
+    expect(validateCamera({ ...CAMERA, lens: 7 })).not.toBeNull();
+    expect(validateCamera({ ...CAMERA, width: 8193 })).not.toBeNull();
+    expect(validateCamera({ ...CAMERA, background: 'white' })).not.toBeNull();
+    expect(validateCamera({ ...CAMERA, scene: { ...CAMERA.scene, apart: 2 } })).not.toBeNull();
+    expect(validateImageSetup({ zones: [], cameras: [CAMERA, CAMERA], exports: [] })).toMatch(/same id/);
   });
 
   it('refuses sizes out of range, over 256 in an icon, and twice', () => {
-    expect(validateExport({ ...EXPORT, rows: [{ size: 0, zone: 'z1' }] })).not.toBeNull();
-    expect(validateExport({ ...EXPORT, rows: [{ size: 1025, zone: 'z1' }] })).not.toBeNull();
-    expect(validateExport({ ...EXPORT, rows: [{ size: 1024, zone: 'z1' }] })).toBeNull();
-    expect(validateExport({ ...EXPORT, format: 'ico', rows: [{ size: 257, zone: 'z1' }] })).not.toBeNull();
-    expect(validateExport({ ...EXPORT, rows: [{ size: 16, zone: 'z1' }, { size: 16, zone: 'z2' }] })).toMatch(/once/);
+    expect(validateExport({ ...EXPORT, rows: [{ width: 0, height: 0, source: { kind: 'zone', id: 'z1' } }] })).not.toBeNull();
+    expect(validateExport({ ...EXPORT, rows: [{ width: 8193, height: 8193, source: { kind: 'zone', id: 'z1' } }] })).not.toBeNull();
+    expect(validateExport({ ...EXPORT, rows: [{ width: 8192, height: 8192, source: { kind: 'zone', id: 'z1' } }] })).toBeNull();
+    expect(validateExport({ ...EXPORT, format: 'ico', rows: [{ width: 257, height: 257, source: { kind: 'zone', id: 'z1' } }] })).not.toBeNull();
+    const two = [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }, { width: 16, height: 16, source: { kind: 'zone', id: 'z2' } }] as const;
+    // An icon has one image of a size; files of their own can have the same size.
+    expect(validateExport({ ...EXPORT, format: 'ico', rows: two })).toMatch(/once/);
+    expect(validateExport({ ...EXPORT, rows: two })).toBeNull();
+    expect(validateExport({ ...EXPORT, rows: [two[0], two[0]] })).toMatch(/once/);
   });
 
   it('allows an image format only in an icon, cursor or animated cursor', () => {
-    expect(validateExport({ ...EXPORT, rows: [{ size: 16, zone: 'z1', imageFormat: 'png' }] })).not.toBeNull();
-    expect(validateExport({ ...EXPORT, format: 'ani', rows: [{ size: 16, zone: 'z1', imageFormat: 'bmp' }] })).toBeNull();
+    expect(validateExport({ ...EXPORT, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'png' }] })).not.toBeNull();
+    expect(validateExport({ ...EXPORT, format: 'ani', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] })).toBeNull();
   });
 
   it('allows clip, frame rate and loop only in an animated format, and a hot spot only in a cursor', () => {
@@ -87,7 +130,7 @@ describe('validation', () => {
     expect(validateExport({ ...EXPORT, format: 'jpg' as never })).not.toBeNull();
     expect(validateZone({ ...ZONE, width: 0 })).not.toBeNull();
     expect(validateZone({ ...ZONE, centre: { x: NaN, y: 0 } })).not.toBeNull();
-    expect(validateImageSetup({ zones: [ZONE, ZONE], exports: [] })).toMatch(/same id/);
-    expect(validateImageSetup({ zones: [], exports: [EXPORT, EXPORT] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [ZONE, ZONE], cameras: [], exports: [] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [], cameras: [], exports: [EXPORT, EXPORT] })).toMatch(/same id/);
   });
 });

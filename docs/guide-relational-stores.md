@@ -42,6 +42,10 @@ save is still a 409), the change stamp that live updates and subscriptions read,
 property named `Version` of its own keeps that property in the `Version` column, and Spark's token moves to
 `SparkVersion`. A generated id is the collection and a Guid with dashes (`drawings/0f8f…-…`), as on RavenDB.
 
+A class derived from another stored class shares its table. A base class that is not stored itself (an abstract
+`Subject` with the properties that `Person` and `Song` have in common) has no table: each derived type's table has
+its properties too, with their JSON columns, child tables and reference lists.
+
 Values keep the meaning they have in a RavenDB document:
 - **Text:** string comparisons ignore case (on PostgreSQL through the ICU collation `spark_ignore_case`, so the server
   needs ICU).

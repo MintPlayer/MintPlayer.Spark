@@ -50,6 +50,8 @@ export interface ViewerCommand extends CommandInfo {
 
 /** The enclosure's 3D window (docs/mercator_multi_board_PRD.md D20): its tab and the Windows menu have it, so no tool set does. */
 export const CASE3D = 'case3d';
+/** A camera where the 3D window looks from (docs/mercator_3d_views_PRD.md D7): that window has the button, so no tool set does. */
+export const CAMERA_HERE = 'cameraHere';
 
 /**
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
@@ -136,6 +138,7 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: LINKS_WINDOW, group: 'view', aliases: ['LINKS', 'XREFMANAGER'], name: keyOf('cmd', LINKS_WINDOW) },
   // Multi-board PRD D20: an enclosure in 3D with its boards, in a window of its own.
   { id: CASE3D, group: 'view', aliases: ['ENCLOSURE3D'], name: keyOf('cmd', CASE3D) },
+  { id: CAMERA_HERE, group: 'view', aliases: ['CAMERA'], name: keyOf('cmd', CAMERA_HERE) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },

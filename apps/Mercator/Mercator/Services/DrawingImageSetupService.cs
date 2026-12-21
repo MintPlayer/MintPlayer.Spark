@@ -9,7 +9,35 @@ public sealed record ImagePointRequest(double? X, double? Y);
 
 public sealed record ImageZoneRequest(string? Id, string? Name, ImagePointRequest? Centre, double? Width, double? Height, double? Angle);
 
-public sealed record ImageExportRowRequest(int? Size, string? Zone, string? ImageFormat = null);
+public sealed record ScenePointRequest(double? X, double? Y, double? Z);
+
+public sealed record SceneRefRequest(string? Kind, string? Id, List<string>? Layers = null);
+
+public sealed record SceneImplementationRequest(string? Design, int? Implementation);
+
+public sealed record CameraSceneRequest(
+    int? Board,
+    string? Cases,
+    bool? Lids,
+    double? Apart,
+    List<SceneRefRequest>? Hidden = null,
+    List<SceneImplementationRequest>? Implementations = null);
+
+public sealed record ImageCameraRequest(
+    string? Id,
+    string? Name,
+    ScenePointRequest? Position,
+    ScenePointRequest? Aim,
+    ScenePointRequest? Up,
+    double? Lens,
+    int? Width,
+    int? Height,
+    string? Background,
+    CameraSceneRequest? Scene);
+
+public sealed record ImageSourceRequest(string? Kind, string? Id);
+
+public sealed record ImageExportRowRequest(int? Width, int? Height, ImageSourceRequest? Source, string? ImageFormat = null);
 
 public sealed record ImageExportRequest(
     string? Id,
@@ -22,30 +50,38 @@ public sealed record ImageExportRequest(
     string? Matte = null,
     ImagePointRequest? Hotspot = null);
 
-/// <summary>The whole of a drawing's image zones and named exports, as the editor saves them.</summary>
-public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageExportRequest>? Exports);
+/// <summary>The whole of a drawing's or a project's image zones, cameras and named exports, as the page saves them.</summary>
+public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports);
 
 /// <summary>
-/// A drawing's image zones and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12): read by whoever may read the
-/// drawing, saved whole by whoever may edit it, both through <see cref="MercatorAccess"/> (a refusal is a 404, Mercator PRD D26).
-/// The client's <c>image-setup.ts</c> mirrors these rules.
+/// A drawing's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12, docs/mercator_3d_views_PRD.md D6–D9):
+/// read by whoever may read the drawing, saved whole by whoever may edit it, both through <see cref="MercatorAccess"/> (a refusal is a 404,
+/// Mercator PRD D26). A project has the same, without zones, for its owner. The client's <c>image-setup.ts</c> mirrors these rules.
 /// </summary>
 [Register(ServiceLifetime.Scoped)]
 public sealed partial class DrawingImageSetupService
 {
     public const int MaxZones = 200;
+    public const int MaxCameras = 200;
     public const int MaxExports = 100;
     public const int MaxRowsPerExport = 64;
     public const int MaxNameLength = 80;
-    public const int MaxSize = 1024;
+    /// <summary>The most pixels a side: what a picture in tiles is made of without trouble (3D views PRD S1).</summary>
+    public const int MaxSize = 8192;
     public const int MaxIconSize = 256;
     public const double MaxCoordinate = 1e12;
     public const double MaxFps = 120;
+    public const double MinLens = 8;
+    public const double MaxLens = 600;
+    public const int MaxHidden = 500;
+    public const int MaxLayers = 32;
+    public const int MaxImplementations = 200;
 
-    public static readonly string[] Formats = ["ico", "cur", "png", "webset", "ani", "gif", "apng", "svg", "webp"];
+    public static readonly string[] Formats = ["ico", "cur", "png", "webset", "ani", "gif", "apng", "svg", "webp", "bmp", "jpeg"];
 
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly MercatorAccess access;
+    [Inject] private readonly ProjectService projects;
 
     /// <summary>An id the client made: lower case letters, digits and hyphens.</summary>
     [GeneratedRegex(@"^[a-z0-9][a-z0-9-]{0,63}\z")]
@@ -55,6 +91,7 @@ public sealed partial class DrawingImageSetupService
     internal static partial Regex Matte();
 
     private static bool Sized(string format) => format is "ico" or "cur" or "ani";
+    private static bool Square(string format) => Sized(format) || format is "webset";
     private static bool Animated(string format) => format is "ani" or "gif" or "apng" or "svg" or "webp";
     private static bool Cursor(string format) => format is "cur" or "ani";
 
@@ -78,6 +115,35 @@ public sealed partial class DrawingImageSetupService
             setup = new DrawingImageSetup { Id = id, DrawingId = drawing.Id! };
             await session.StoreAsync(setup, id, ct);
         }
+        return await SaveAsync(setup, request, ct);
+    }
+
+    public async Task<IResult> GetOfProjectAsync(string key, CancellationToken ct)
+    {
+        if (access.UserId is null) return TypedResults.Unauthorized();
+        if (await projects.LoadOwnProjectAsync(key, ct) is not { } project) return TypedResults.NotFound();
+        return TypedResults.Ok(Shape(await session.LoadAsync<ProjectImageSetup>(ProjectImageSetup.IdOf(ProjectService.KeyOfId(project.Id!)), ct)));
+    }
+
+    public async Task<IResult> SetOfProjectAsync(string key, ImageSetupRequest request, CancellationToken ct)
+    {
+        if (access.UserId is null) return TypedResults.Unauthorized();
+        if (await projects.LoadOwnProjectAsync(key, ct) is not { } project) return TypedResults.NotFound();
+        if (Validate(request) is { } refusal) return refusal;
+        if (request.Zones!.Count > 0) return Refuse("zones.project", "A project has no image zones.");
+
+        var id = ProjectImageSetup.IdOf(ProjectService.KeyOfId(project.Id!));
+        var setup = await session.LoadAsync<ProjectImageSetup>(id, ct);
+        if (setup is null)
+        {
+            setup = new ProjectImageSetup { Id = id, ProjectId = project.Id! };
+            await session.StoreAsync(setup, id, ct);
+        }
+        return await SaveAsync(setup, request, ct);
+    }
+
+    private async Task<IResult> SaveAsync(ImageSetup setup, ImageSetupRequest request, CancellationToken ct)
+    {
         setup.Zones = request.Zones!
             .Select(z => new ImageZone
             {
@@ -89,6 +155,29 @@ public sealed partial class DrawingImageSetupService
                 Angle = z.Angle ?? 0,
             })
             .ToList();
+        setup.Cameras = request.Cameras!
+            .Select(c => new ImageCamera
+            {
+                Id = c.Id!,
+                Name = c.Name!.Trim(),
+                Position = PointOf(c.Position!),
+                Aim = PointOf(c.Aim!),
+                Up = PointOf(c.Up!),
+                Lens = c.Lens!.Value,
+                Width = c.Width!.Value,
+                Height = c.Height!.Value,
+                Background = c.Background,
+                Scene = new CameraScene
+                {
+                    Board = c.Scene!.Board,
+                    Cases = c.Scene.Cases!,
+                    Lids = c.Scene.Lids ?? true,
+                    Apart = c.Scene.Apart ?? 0,
+                    Hidden = [.. (c.Scene.Hidden ?? []).Select(h => new SceneRef { Kind = h.Kind!, Id = h.Id!, Layers = [.. h.Layers ?? []] })],
+                    Implementations = [.. (c.Scene.Implementations ?? []).Select(i => new SceneImplementation { Design = i.Design!, Implementation = i.Implementation!.Value })],
+                },
+            })
+            .ToList();
         setup.Exports = request.Exports!
             .Select(e => new ImageExport
             {
@@ -96,7 +185,13 @@ public sealed partial class DrawingImageSetupService
                 Name = e.Name!.Trim(),
                 Format = e.Format!,
                 Rows = e.Rows!
-                    .Select(r => new ImageExportRow { Size = r.Size!.Value, Zone = r.Zone!, ImageFormat = r.ImageFormat })
+                    .Select(r => new ImageExportRow
+                    {
+                        Width = r.Width!.Value,
+                        Height = r.Height!.Value,
+                        Source = new ImageSource { Kind = r.Source!.Kind!, Id = r.Source.Id! },
+                        ImageFormat = r.ImageFormat,
+                    })
                     .ToList(),
                 Clip = e.Clip?.Trim(),
                 Fps = e.Fps,
@@ -110,7 +205,11 @@ public sealed partial class DrawingImageSetupService
         return TypedResults.Ok(Shape(setup));
     }
 
-    internal static object Shape(DrawingImageSetup? setup) => new
+    private static ScenePoint PointOf(ScenePointRequest point) => new() { X = point.X!.Value, Y = point.Y!.Value, Z = point.Z!.Value };
+
+    private static object Shape(ScenePoint point) => new { x = point.X, y = point.Y, z = point.Z };
+
+    internal static object Shape(ImageSetup? setup) => new
     {
         zones = (setup?.Zones ?? []).Select(z => new
         {
@@ -121,12 +220,33 @@ public sealed partial class DrawingImageSetupService
             height = z.Height,
             angle = z.Angle,
         }),
+        cameras = (setup?.Cameras ?? []).Select(c => new
+        {
+            id = c.Id,
+            name = c.Name,
+            position = Shape(c.Position),
+            aim = Shape(c.Aim),
+            up = Shape(c.Up),
+            lens = c.Lens,
+            width = c.Width,
+            height = c.Height,
+            background = c.Background,
+            scene = new
+            {
+                board = c.Scene.Board,
+                cases = c.Scene.Cases,
+                lids = c.Scene.Lids,
+                apart = c.Scene.Apart,
+                hidden = c.Scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
+                implementations = c.Scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
+            },
+        }),
         exports = (setup?.Exports ?? []).Select(e => new
         {
             id = e.Id,
             name = e.Name,
             format = e.Format,
-            rows = e.Rows.Select(r => new { size = r.Size, zone = r.Zone, imageFormat = r.ImageFormat }),
+            rows = e.Rows.Select(r => new { width = r.Width, height = r.Height, source = new { kind = r.Source.Kind, id = r.Source.Id }, imageFormat = r.ImageFormat }),
             clip = e.Clip,
             fps = e.Fps,
             loop = e.Loop,
@@ -139,13 +259,19 @@ public sealed partial class DrawingImageSetupService
 
     private static bool Finite(double? value) => value is { } v && double.IsFinite(v) && Math.Abs(v) <= MaxCoordinate;
 
+    private static bool Finite(ScenePointRequest? point) => point is not null && Finite(point.X) && Finite(point.Y) && Finite(point.Z);
+
+    private static double Apart(ScenePointRequest one, ScenePointRequest other)
+        => Math.Sqrt(Math.Pow(one.X!.Value - other.X!.Value, 2) + Math.Pow(one.Y!.Value - other.Y!.Value, 2) + Math.Pow(one.Z!.Value - other.Z!.Value, 2));
+
     private static bool GoodName(string? name)
         => name is not null && name.Trim() is { Length: > 0 and <= MaxNameLength } trimmed && !trimmed.Any(char.IsControl);
 
     internal static IResult? Validate(ImageSetupRequest request)
     {
-        if (request.Zones is null || request.Exports is null) return Refuse("shape", "Send both the zones and the exports.");
+        if (request.Zones is null || request.Cameras is null || request.Exports is null) return Refuse("shape", "Send the zones, the cameras and the exports.");
         if (request.Zones.Count > MaxZones) return Refuse("zones.count", $"A drawing has at most {MaxZones} image zones.");
+        if (request.Cameras.Count > MaxCameras) return Refuse("cameras.count", $"A drawing has at most {MaxCameras} cameras.");
         if (request.Exports.Count > MaxExports) return Refuse("exports.count", $"A drawing has at most {MaxExports} exports.");
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -160,6 +286,14 @@ public sealed partial class DrawingImageSetupService
         }
 
         ids.Clear();
+        foreach (var c in request.Cameras)
+        {
+            if (c is null || c.Id is null || !ItemId().IsMatch(c.Id)) return Refuse("camera.id", "A camera's id is lower case letters, digits and hyphens, at most 64.");
+            if (!ids.Add(c.Id)) return Refuse("camera.id", "Two cameras have the same id.");
+            if (Validate(c) is { } refusal) return refusal;
+        }
+
+        ids.Clear();
         foreach (var e in request.Exports)
         {
             if (e is null || e.Id is null || !ItemId().IsMatch(e.Id)) return Refuse("export.id", "An export's id is lower case letters, digits and hyphens, at most 64.");
@@ -168,13 +302,15 @@ public sealed partial class DrawingImageSetupService
             if (e.Format is null || !Formats.Contains(e.Format)) return Refuse("export.format", $"An export's format is {string.Join(", ", Formats)}.");
             if (e.Rows is null || e.Rows.Count > MaxRowsPerExport) return Refuse("export.rows", $"An export has at most {MaxRowsPerExport} rows.");
 
-            var sizes = new HashSet<int>();
+            var images = new HashSet<(int, int, string?, string?)>();
             foreach (var r in e.Rows)
             {
-                if (r is null || r.Size is not { } size || size < 1 || size > MaxSize) return Refuse("row.size", $"A size is 1 to {MaxSize} pixels.");
-                if (Sized(e.Format) && size > MaxIconSize) return Refuse("row.size", $"A size in {e.Format} is at most {MaxIconSize} pixels.");
-                if (!sizes.Add(size)) return Refuse("row.size", "A size appears once in an export.");
-                if (r.Zone is null || !ItemId().IsMatch(r.Zone)) return Refuse("row.zone", "A row names a zone by its id.");
+                if (r is null || r.Width is not { } width || r.Height is not { } height || width < 1 || width > MaxSize || height < 1 || height > MaxSize)
+                    return Refuse("row.size", $"A width and a height are 1 to {MaxSize} pixels.");
+                if (Square(e.Format) && width != height) return Refuse("row.size", $"An image in {e.Format} is as wide as it is high.");
+                if (Sized(e.Format) && width > MaxIconSize) return Refuse("row.size", $"A size in {e.Format} is at most {MaxIconSize} pixels.");
+                if (r.Source is not { Kind: "zone" or "camera", Id: { } source } || !ItemId().IsMatch(source)) return Refuse("row.source", "A row names a zone or a camera by its id.");
+                if (!images.Add(Square(e.Format) ? (width, height, null, null) : (width, height, r.Source.Kind, source))) return Refuse("row.size", "An image appears once in an export.");
                 if (r.ImageFormat is { } imageFormat && (!Sized(e.Format) || imageFormat is not ("bmp" or "png")))
                     return Refuse("row.imageFormat", "Only a row of an icon, a cursor or an animated cursor has an image format, bmp or png.");
             }
@@ -192,4 +328,30 @@ public sealed partial class DrawingImageSetupService
         }
         return null;
     }
+
+    private static IResult? Validate(ImageCameraRequest c)
+    {
+        if (!GoodName(c.Name)) return Refuse("camera.name", $"A camera's name is 1 to {MaxNameLength} characters.");
+        if (!Finite(c.Position) || !Finite(c.Aim) || !Finite(c.Up)) return Refuse("camera.place", "A camera's place, aim and way up are three finite numbers each.");
+        if (Apart(c.Position!, c.Aim!) < 1e-6) return Refuse("camera.place", "A camera stands somewhere else than what it aims at.");
+        if (Apart(c.Up!, new ScenePointRequest(0, 0, 0)) < 1e-6) return Refuse("camera.place", "A camera's way up points somewhere.");
+        if (c.Lens is not { } lens || !(lens >= MinLens && lens <= MaxLens)) return Refuse("camera.lens", $"A lens is {MinLens} to {MaxLens} mm.");
+        if (c.Width is not { } width || c.Height is not { } height || width < 1 || width > MaxSize || height < 1 || height > MaxSize)
+            return Refuse("camera.size", $"A camera's width and height are 1 to {MaxSize} pixels.");
+        if (c.Background is { } background && !Matte().IsMatch(background)) return Refuse("camera.background", "A background is a colour as #rrggbb in lower case.");
+
+        if (c.Scene is not { } scene) return Refuse("camera.scene", "A camera says what it sees.");
+        if (scene.Board is < 0) return Refuse("camera.scene", "A board has a number.");
+        if (scene.Cases is not ("solid" or "clear" or "off")) return Refuse("camera.scene", "The cases are solid, clear or off.");
+        if (scene.Apart is { } apart && !(apart >= 0 && apart <= 1)) return Refuse("camera.scene", "How far apart things are is 0 to 1.");
+        if (scene.Hidden is { } hidden && (hidden.Count > MaxHidden || !hidden.All(Good))) return Refuse("camera.scene", $"At most {MaxHidden} things are left out, each named by its kind and its id.");
+        if (scene.Implementations is { } shown && (shown.Count > MaxImplementations || shown.Any(i => i is null || !GoodId(i.Design) || i.Implementation is null or < 0)))
+            return Refuse("camera.scene", $"At most {MaxImplementations} designs name the implementation that is shown.");
+        return null;
+    }
+
+    private static bool Good(SceneRefRequest? thing)
+        => thing is { Kind: "board" } && GoodId(thing.Id) && (thing.Layers is null || (thing.Layers.Count <= MaxLayers && thing.Layers.All(layer => layer is not null && ItemId().IsMatch(layer))));
+
+    private static bool GoodId(string? id) => id is { Length: > 0 and <= 200 } && !id.Any(char.IsControl);
 }

@@ -7,6 +7,8 @@ import type { Board3DFacts } from '../annotate/annotation.protocol';
 import type { AssemblyModel } from '../assembly/assembly-model';
 import type { AssembledBoard, AssembledCase, AssembledUnit, Assembly } from '../assembly/assembly.protocol';
 import { DrawingFilesService } from '../files/drawing-files.service';
+import type { SceneView } from '../cameras/scene-cameras';
+import type { CameraScene } from '../images/image-setup';
 import { PcbBoard3dPanelComponent, type Board3DSource } from './pcb-board3d-panel.component';
 
 // The enclosure in the board's 3D window (docs/mercator_multi_board_PRD.md D23): one switch, for the board alone and with everything round it. jsdom has no WebGL,
@@ -66,6 +68,7 @@ describe('PcbBoard3dPanelComponent', () => {
         wholeDrawing: async () => ({}) as never,
         wish: () => (enclosures().length === 0 ? null : { enclosures: enclosures(), designs: [], others: ['amp'], implementations: { amp: 1 } }),
         board: () => 1,
+        implementation: () => 1,
       },
     };
     vi.stubGlobal('ResizeObserver', class {
@@ -120,6 +123,31 @@ describe('PcbBoard3dPanelComponent', () => {
     enclosures.set([]);
     await settle();
     expect([find('pcb-board3d-enclosure'), state()]).toEqual([null, null]);
+  });
+
+  it('says what it shows as a camera keeps it, and shows that again (3D views PRD D7)', async () => {
+    const view = (fixture.componentInstance as unknown as { view: SceneView }).view;
+    const plain: CameraScene = { board: 1, cases: 'off', lids: true, apart: 0, hidden: [], implementations: [{ design: 'amp', implementation: 1 }] };
+    expect(view.scene()).toEqual(plain);
+    await press("pcb-board3d-layer='copper'");
+    await press('pcb-board3d-enclosure');
+    const kept = view.scene();
+    expect(kept).toEqual({ ...plain, cases: 'clear', hidden: [{ kind: 'board', id: 'drawings/amp/1/', layers: ['copper'] }] });
+    view.show(plain);
+    await settle();
+    expect([box3d("pcb-board3d-layer='copper'").checked, box3d('pcb-board3d-enclosure').checked]).toEqual([true, false]);
+    view.show(kept);
+    await settle();
+    expect([box3d("pcb-board3d-layer='copper'").checked, box3d('pcb-board3d-enclosure').checked]).toEqual([false, true]);
+
+    // This board's cameras, and those of everything in the same implementation.
+    expect([view.sees({ ...plain, board: 2 }), view.sees({ ...plain, board: null }), view.sees({ ...plain, board: null, implementations: [{ design: 'amp', implementation: 2 }] })]).toEqual([false, true, false]);
+    // One of everything brings the other picture.
+    view.show({ ...plain, board: null });
+    await settle();
+    expect(find('assembly3d')).not.toBeNull();
+    enclosures.set([]);
+    expect(view.sees({ ...plain, board: null })).toBe(false);
   });
 
   it('has the same switch with everything round the board', async () => {

@@ -1,10 +1,11 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageExport, type ImageSetup, type ImageZone } from './image-setup';
-import { ImageSetupService } from './image-setup.service';
+import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageZone } from './image-setup';
+import { ImageSetupService, type ImageSetupOwner } from './image-setup.service';
 
-// The open drawing's image zones and named exports (docs/mercator_image_icon_export_PRD.md D3, D4). They are kept in the database
-// beside the drawing, not in its records, so they have a history of their own: the frames on Model (M4) and the export (M8) both
-// change them through here, and every change is saved whole a second after the last one.
+// The open drawing's or project's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4,
+// docs/mercator_3d_views_PRD.md D9). They are kept in the database beside the drawing, not in its records, so they have a history of their
+// own: the frames on Model (M4), the 3D windows and the export (M8) change them through here, and every change is saved whole a second
+// after the last one.
 
 /** A save goes a second after the last change, as the drawing's own saves do. */
 const SAVE_DELAY_MS = 1_000;
@@ -19,7 +20,7 @@ export type ImageSetupSaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 export class ImageSetupStore {
   private readonly service = inject(ImageSetupService);
 
-  private key: string | null = null;
+  private owner: ImageSetupOwner | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> | null = null;
   private readonly undoStack: ImageSetup[] = [];
@@ -29,24 +30,25 @@ export class ImageSetupStore {
   /** The setup as the page shows it, ahead of the server while a save waits. */
   readonly setup = signal<ImageSetup>(EMPTY_IMAGE_SETUP);
   readonly zones = computed(() => this.setup().zones);
+  readonly cameras = computed(() => this.setup().cameras);
   readonly exports = computed(() => this.setup().exports);
-  /** True once the drawing's setup has been read. */
+  /** True once the setup has been read. */
   readonly loaded = signal(false);
   readonly status = signal<ImageSetupSaveStatus>('saved');
   private readonly depth = signal({ undo: 0, redo: 0 });
   readonly canUndo = computed(() => this.depth().undo > 0);
   readonly canRedo = computed(() => this.depth().redo > 0);
 
-  /** Reads the drawing's setup; a drawing opened again starts from what the server has, with an empty history. */
-  async open(drawingKey: string): Promise<void> {
+  /** Reads the setup of a drawing or a project; one that is opened again starts from what the server has, with an empty history. */
+  async open(owner: ImageSetupOwner): Promise<void> {
     await this.flush();
-    this.key = drawingKey;
+    this.owner = owner;
     this.undoStack.length = 0;
     this.redoStack.length = 0;
     this.depth.set({ undo: 0, redo: 0 });
     this.loaded.set(false);
-    const stored = await this.service.get(drawingKey);
-    if (this.key !== drawingKey) return;
+    const stored = await this.service.get(owner);
+    if (this.owner !== owner) return;
     this.setup.set(stored);
     this.status.set('saved');
     this.loaded.set(true);
@@ -62,6 +64,10 @@ export class ImageSetupStore {
 
   zone(id: string): ImageZone | undefined {
     return this.zones().find((zone) => zone.id === id);
+  }
+
+  camera(id: string): ImageCamera | undefined {
+    return this.cameras().find((camera) => camera.id === id);
   }
 
   export(id: string): ImageExport | undefined {
@@ -99,6 +105,20 @@ export class ImageSetupStore {
   /** Removes a zone. Rows that pointed at it stay, shown as missing until they are pointed elsewhere (D3). */
   removeZone(id: string): string | null {
     return this.change((setup) => ({ ...setup, zones: setup.zones.filter((zone) => zone.id !== id) }));
+  }
+
+  addCamera(camera: Omit<ImageCamera, 'id'>): ImageCamera | string {
+    const added: ImageCamera = { ...camera, id: newImageSetupId() };
+    return this.change((setup) => ({ ...setup, cameras: [...setup.cameras, added] })) ?? added;
+  }
+
+  changeCamera(id: string, patch: Partial<Omit<ImageCamera, 'id'>>): string | null {
+    return this.change((setup) => ({ ...setup, cameras: setup.cameras.map((camera) => (camera.id === id ? { ...camera, ...patch } : camera)) }));
+  }
+
+  /** Removes a camera. Rows that pointed at it stay, as they do for a zone. */
+  removeCamera(id: string): string | null {
+    return this.change((setup) => ({ ...setup, cameras: setup.cameras.filter((camera) => camera.id !== id) }));
   }
 
   addExport(exp: Omit<ImageExport, 'id'>): ImageExport | string {
@@ -161,16 +181,16 @@ export class ImageSetupStore {
    */
   private async save(): Promise<void> {
     while (this.saving) await this.saving;
-    const key = this.key;
-    if (key === null || this.timer !== null || this.status() === 'saved') return;
+    const owner = this.owner;
+    if (owner === null || this.timer !== null || this.status() === 'saved') return;
     const sent = this.setup();
     this.status.set('saving');
     const run = (async () => {
       try {
-        await this.service.put(key, sent);
-        if (this.key === key && this.setup() === sent) this.status.set('saved');
+        await this.service.put(owner, sent);
+        if (this.owner === owner && this.setup() === sent) this.status.set('saved');
       } catch {
-        if (this.key === key) {
+        if (this.owner === owner) {
           this.status.set('failed');
           this.schedule(RETRY_MS);
         }

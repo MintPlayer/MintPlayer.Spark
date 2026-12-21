@@ -8,6 +8,8 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { boardName } from '../pcb/board-names';
+import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
+import type { CameraScene } from '../images/image-setup';
 import { Stage3dComponent } from '../stage3d/stage3d.component';
 import type { AssemblyModel } from './assembly-model';
 import { AssemblyScene, nameOfBoard, type CaseLook } from './assembly-scene';
@@ -46,6 +48,13 @@ export class Assembly3dComponent {
   readonly enclosureSwitch = input(true);
   /** A press on a unit moves it. */
   readonly moving = input(false);
+  /** The cameras of the drawing or the project. */
+  readonly cameras = input<SceneCameras | null>(null);
+  /** The implementation shown of each design, by its key, and how another is chosen; null when it is not chosen here. */
+  readonly implementations = input<Readonly<Record<string, number>>>({});
+  readonly choose = input<((implementations: Readonly<Record<string, number>>) => void) | null>(null);
+  /** The window that shows one board alone, for the cameras that do. */
+  readonly alone = input<Pick<SceneView, 'sees' | 'show'> | null>(null);
   /** A unit was let go, this far from where its own drawing has it. */
   readonly moved = output<{ readonly unit: string; readonly by: readonly [number, number] }>();
 
@@ -129,6 +138,31 @@ export class Assembly3dComponent {
       return next;
     });
   }
+
+  protected readonly view: SceneView = {
+    scene: () => ({
+      board: null,
+      cases: this.enclosure() ? this.caseLook() : 'off',
+      lids: this.lid(),
+      apart: this.apart() / 100,
+      hidden: [...this.hidden()].sort().map((id) => ({ kind: 'board', id })),
+      implementations: Object.entries(this.implementations()).map(([design, implementation]) => ({ design, implementation })),
+    }),
+    show: (scene: CameraScene) => {
+      if (scene.board !== null) return this.alone()?.show(scene);
+      this.enclosure.set(scene.cases !== 'off');
+      if (scene.cases !== 'off') this.caseLook.set(scene.cases);
+      this.lid.set(scene.lids);
+      this.apart.set(Math.round(scene.apart * 100));
+      this.hidden.set(new Set(scene.hidden.map(({ id }) => id)));
+      this.choose()?.(Object.fromEntries(scene.implementations.map(({ design, implementation }) => [design, implementation])));
+    },
+    sees: (scene: CameraScene) => {
+      if (scene.board !== null) return this.alone()?.sees(scene) ?? false;
+      const now = this.implementations();
+      return this.choose() !== null || scene.implementations.every(({ design, implementation }) => (now[design] ?? implementation) === implementation);
+    },
+  };
 
   /** A press on an enclosure, or on a board that stands in none, takes hold of it. */
   protected readonly grab = (hit: RayHit): Drag | null => {

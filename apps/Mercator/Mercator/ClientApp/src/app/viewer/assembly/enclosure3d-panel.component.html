@@ -1,5 +1,5 @@
 @if (model(); as shown) {
-  <app-assembly3d class="picture" [model]="shown" [fileName]="fileName()">
+  <app-assembly3d class="picture" [model]="shown" [fileName]="fileName()" [cameras]="viewer().cameras ?? null">
     @if (problems().length > 0) {
       <section class="about" data-case-problems>
         <h6 class="heading">{{ 'app.caseProblems' | t }}</h6>

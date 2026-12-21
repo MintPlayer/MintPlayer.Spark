@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Reflection;
@@ -178,7 +179,7 @@ public sealed class SparkDbContext : DbContext
 
     private void MapMembers(EntityTypeBuilder entity, Type type, SparkTable table)
     {
-        foreach (var property in SparkRelationalModel.DeclaredStoredProperties(type))
+        foreach (var property in Setup.Model.StoredProperties(type))
         {
             if (type == table.Root && property.Name == table.IdProperty.Name)
                 continue;
@@ -216,7 +217,7 @@ public sealed class SparkDbContext : DbContext
         }
 
         // D24: the column remembers its attribute, so a rename (same attribute, new name) can't pass as a drop and an add.
-        foreach (var property in SparkRelationalModel.DeclaredStoredProperties(type))
+        foreach (var property in Setup.Model.StoredProperties(type))
             if (entity.Metadata.FindDeclaredProperty(property.Name) is { } column && Setup.AttributeId(type, property.Name) is { } attributeId)
                 column.SetAnnotation(AttributeIdAnnotation, attributeId.ToString("D"));
     }
@@ -246,9 +247,13 @@ public sealed class SparkDbContext : DbContext
             return;
         }
 
-        PropertyBuilder Column() => storedField is null
-            ? column(property.Name)
-            : column(property.Name).HasField(storedField).UsePropertyAccessMode(PropertyAccessMode.PreferFieldDuringConstruction);
+        PropertyBuilder Column()
+        {
+            var built = column(property.Name);
+            if (storedField is not null)
+                UseField(built.Metadata, storedField);
+            return built;
+        }
 
         if (SparkIdValues.TargetOf(property.PropertyType) is not null)
         {
@@ -270,7 +275,7 @@ public sealed class SparkDbContext : DbContext
                 return; // EF maps a settable primitive collection itself
             var primitives = list(property.Name);
             if (storedField is not null)
-                primitives.HasField(storedField).UsePropertyAccessMode(PropertyAccessMode.PreferFieldDuringConstruction);
+                UseField(primitives.Metadata, storedField);
             if (IsNamedEnum(element))
                 primitives.ElementType(e => e.HasConversion<string>()); // O21: a list of enums holds their names, as the document does
         }
@@ -281,10 +286,17 @@ public sealed class SparkDbContext : DbContext
     }
 
     /// <summary>O13: the generated backing field of a get-only member, on the type that declares the member.</summary>
-    private static string? StoredField(PropertyInfo property)
+    private static FieldInfo? StoredField(PropertyInfo property)
         => property.DeclaringType?.GetField(
             SparkStoredGetterAttribute.FieldPrefix + property.Name,
-            BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)?.Name;
+            BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+
+    /// <summary>The field itself, not its name (<c>HasField</c>): by name EF doesn't find a private field of a base class.</summary>
+    private static void UseField(IMutableProperty column, FieldInfo field)
+    {
+        column.FieldInfo = field;
+        column.SetPropertyAccessMode(PropertyAccessMode.PreferFieldDuringConstruction);
+    }
 
     /// <summary>
     /// A scalar column's shape where it differs from EF's default: text compares ignoring case (O20), and an enum is

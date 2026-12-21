@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cameraClip,
+  cameraAxes,
   cameraEye,
-  cameraView,
-  cameraViewProjection,
   createCamera,
   fitCamera,
   orbitBy,
   panBy,
-  pixelRay,
   viewCamera,
   zoomAt,
+  type OrbitCamera,
   type ViewName,
 } from './camera';
+import { clipRange, lookMatrix, lookOfOrbit, rayThrough } from './look';
 import {
   mat4Identity,
   mat4Invert,
@@ -26,6 +25,8 @@ import {
   mat4Scale,
   mat4Translate,
   transformPoint,
+  type Bounds3,
+  type Mat4,
   type Vec3,
 } from './math';
 
@@ -33,6 +34,8 @@ const near = (a: ArrayLike<number>, b: ArrayLike<number>, eps = 1e-9): void => {
   expect(a.length).toBe(b.length);
   for (let i = 0; i < a.length; i++) expect(Math.abs(a[i] - b[i])).toBeLessThan(eps);
 };
+
+const matrixOf = (c: OrbitCamera, aspect: number, bounds: Bounds3 | null): Mat4 => lookMatrix(lookOfOrbit(c), aspect, bounds);
 
 describe('matrix maths', () => {
   it('multiplies with the right operand applied first', () => {
@@ -114,20 +117,16 @@ describe('the orbit camera', () => {
 
   it('shows x to the right and y up in the top view', () => {
     const c = viewCamera({ ...createCamera(), distance: 10 }, 'top');
-    const view = cameraView(c);
-    const a = transformPoint(view, [0, 0, 0]);
-    const x = transformPoint(view, [1, 0, 0]);
-    const y = transformPoint(view, [0, 1, 0]);
-    expect(x[0] - a[0]).toBeGreaterThan(0.99);
-    expect(y[1] - a[1]).toBeGreaterThan(0.99);
+    const { right, up } = cameraAxes(c);
+    expect(right[0]).toBeGreaterThan(0.99);
+    expect(up[1]).toBeGreaterThan(0.99);
   });
 
   it('turns the board over as a page in the bottom view: x to the left, y still up (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
     const c = viewCamera({ ...createCamera(), distance: 10 }, 'bottom');
-    const view = cameraView(c);
-    const a = transformPoint(view, [0, 0, 0]);
-    expect(transformPoint(view, [1, 0, 0])[0] - a[0]).toBeLessThan(-0.99);
-    expect(transformPoint(view, [0, 1, 0])[1] - a[1]).toBeGreaterThan(0.99);
+    const { right, up } = cameraAxes(c);
+    expect(right[0]).toBeLessThan(-0.99);
+    expect(up[1]).toBeGreaterThan(0.99);
   });
 
   it('fits the bounds: the target is their centre, every corner is in the picture and the picture is filled', () => {
@@ -139,7 +138,7 @@ describe('the orbit camera', () => {
         for (const aspect of [2, 0.5]) {
           const c = fitCamera({ ...viewCamera(createCamera(), view), orthographic }, bounds, aspect);
           near(c.target, [50, 25, 5]);
-          const vp = cameraViewProjection(c, aspect, bounds);
+          const vp = matrixOf(c, aspect, bounds);
           const reach = Math.max(...corners().map((p) => Math.max(Math.abs(transformPoint(vp, p)[0]), Math.abs(transformPoint(vp, p)[1]))));
           // Inside, with the margin to spare, and not a loose sphere's fit: the widest corner reaches most of the way out.
           expect(reach).toBeLessThan(1);
@@ -161,10 +160,10 @@ describe('the orbit camera', () => {
   it('sets near and far from the bounds so that every corner is between them', () => {
     const bounds = { min: [-50, -50, 0] as Vec3, max: [50, 50, 2] as Vec3 };
     const c = fitCamera(createCamera(), bounds, 1.5);
-    const { near: n, far: f } = cameraClip(c, bounds);
+    const { near: n, far: f } = clipRange(lookOfOrbit(c), bounds);
     expect(n).toBeGreaterThan(0);
     expect(f).toBeGreaterThan(n);
-    const vp = cameraViewProjection(c, 1.5, bounds);
+    const vp = matrixOf(c, 1.5, bounds);
     for (const x of [-50, 50]) {
       for (const y of [-50, 50]) {
         for (const z of [0, 2]) {
@@ -195,23 +194,23 @@ describe('the orbit camera', () => {
   it('zooms about the pointer: the point under it stays under it', () => {
     const c = viewCamera({ ...createCamera(), distance: 100 }, 'front');
     const aspect = 1.5;
-    const before = cameraViewProjection(c, aspect, null);
+    const before = matrixOf(c, aspect, null);
     // The point on the target's plane that sits at ndc (0.5, 0.25).
     const half = Math.tan(c.fov / 2) * c.distance;
     const P: Vec3 = [0.5 * aspect * half, 0, 0.25 * half];
     near(transformPoint(before, P).slice(0, 2), [0.5, 0.25], 1e-9);
     const z = zoomAt(c, 0.5, 0.5, 0.25, aspect);
     expect(z.distance).toBeCloseTo(50);
-    near(transformPoint(cameraViewProjection(z, aspect, null), P).slice(0, 2), [0.5, 0.25], 1e-9);
+    near(transformPoint(matrixOf(z, aspect, null), P).slice(0, 2), [0.5, 0.25], 1e-9);
   });
 
   it('unprojects a pixel to a ray that runs through the target at the centre', () => {
     const c = viewCamera({ ...createCamera(), distance: 100 }, 'front');
-    const ray = pixelRay(cameraViewProjection(c, 1, null), 0, 0)!;
+    const ray = rayThrough(lookOfOrbit(c), 1, 0, 0);
     near(ray.direction, [0, 1, 0], 1e-6);
     expect(Math.abs(ray.origin[0])).toBeLessThan(1e-6);
     // The same in orthographic.
-    const ray2 = pixelRay(cameraViewProjection({ ...c, orthographic: true }, 1, null), 0, 0)!;
+    const ray2 = rayThrough(lookOfOrbit({ ...c, orthographic: true }), 1, 0, 0);
     near(ray2.direction, [0, 1, 0], 1e-6);
   });
 });

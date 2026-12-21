@@ -1,10 +1,12 @@
+import { MAX_FRAME, MAX_LENS, MIN_LENS } from '@mintplayer/mercator-view3d';
+
 /**
- * A drawing's image zones and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12). They are kept in Mercator's
- * database beside the drawing, not in its file, and saved whole. The validation here mirrors `DrawingImageSetupService` on the
- * server, which has the last word.
+ * A drawing's or a project's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12,
+ * docs/mercator_3d_views_PRD.md D6–D9). They are kept in Mercator's database beside the drawing, not in its file, and saved whole. The
+ * validation here mirrors `DrawingImageSetupService` on the server, which has the last word.
  */
 
-export type ImageExportFormat = 'ico' | 'cur' | 'png' | 'webset' | 'ani' | 'gif' | 'apng' | 'svg' | 'webp';
+export type ImageExportFormat = 'ico' | 'cur' | 'png' | 'webset' | 'ani' | 'gif' | 'apng' | 'svg' | 'webp' | 'bmp' | 'jpeg';
 export type RowImageFormat = 'bmp' | 'png';
 
 export interface ImagePoint {
@@ -22,10 +24,67 @@ export interface ImageZone {
   readonly angle: number;
 }
 
-/** One image of an export. A `zone` that is no longer there is reported as missing (D3). */
+/** A place in 3D: millimetres, z up. */
+export interface ScenePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds). */
+export interface SceneRef {
+  readonly kind: 'board';
+  readonly id: string;
+  /** Only these layers of it; none: all of it. */
+  readonly layers?: readonly string[];
+}
+
+/** What a camera sees (3D views PRD D29). It names what is left out, so what is added to the model later is in its picture. */
+export interface CameraScene {
+  /** The board that it was placed by, alone and lying where the board's own drawing has it; null: everything that belongs together. */
+  readonly board: number | null;
+  readonly cases: 'solid' | 'clear' | 'off';
+  readonly lids: boolean;
+  /** 0: as it is put together; 1: as far apart as it goes. */
+  readonly apart: number;
+  readonly hidden: readonly SceneRef[];
+  /** Of a design with several implementations, the one that is shown. */
+  readonly implementations: readonly { readonly design: string; readonly implementation: number }[];
+}
+
+/** A camera in 3D, always with perspective. */
+export interface ImageCamera {
+  readonly id: string;
+  readonly name: string;
+  readonly position: ScenePoint;
+  readonly aim: ScenePoint;
+  readonly up: ScenePoint;
+  /** The focal length in mm, with 36 mm of film along the picture's longer side. */
+  readonly lens: number;
+  readonly width: number;
+  readonly height: number;
+  /** `#rrggbb`; null for none. */
+  readonly background: string | null;
+  readonly scene: CameraScene;
+}
+
+/** What there is to make images from. */
+export interface ImageSources {
+  readonly zones: readonly { readonly id: string }[];
+  readonly cameras: readonly { readonly id: string }[];
+}
+
+/** What an image is made from. */
+export interface ImageSource {
+  readonly kind: 'zone' | 'camera';
+  readonly id: string;
+}
+
+/** One image of an export. A `source` that is no longer there is reported as missing (D3). */
 export interface ImageExportRow {
-  readonly size: number;
-  readonly zone: string;
+  readonly width: number;
+  readonly height: number;
+  readonly source: ImageSource;
   /** For a row of an icon, a cursor or an animated cursor (D12). */
   readonly imageFormat?: RowImageFormat | null;
 }
@@ -47,31 +106,34 @@ export interface ImageExport {
 
 export interface ImageSetup {
   readonly zones: readonly ImageZone[];
+  readonly cameras: readonly ImageCamera[];
   readonly exports: readonly ImageExport[];
 }
 
-export const EMPTY_IMAGE_SETUP: ImageSetup = { zones: [], exports: [] };
+export const EMPTY_IMAGE_SETUP: ImageSetup = { zones: [], cameras: [], exports: [] };
 
-export const IMAGE_EXPORT_FORMATS: readonly ImageExportFormat[] = ['ico', 'cur', 'png', 'webset', 'ani', 'gif', 'apng', 'svg', 'webp'];
+export const IMAGE_EXPORT_FORMATS: readonly ImageExportFormat[] = ['ico', 'cur', 'png', 'jpeg', 'bmp', 'webset', 'ani', 'gif', 'apng', 'svg', 'webp'];
 
 export const MAX_ZONES = 200;
+export const MAX_CAMERAS = 200;
 export const MAX_EXPORTS = 100;
 export const MAX_ROWS_PER_EXPORT = 64;
 export const MAX_NAME_LENGTH = 80;
-export const MAX_SIZE = 1024;
+export const MAX_SIZE = MAX_FRAME;
 /** The most pixels in an `ico`, `cur` or `ani`. */
 export const MAX_ICON_SIZE = 256;
 export const MAX_FPS = 120;
+const MAX_HIDDEN = 500;
 
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MATTE = /^#[0-9a-f]{6}$/;
 
-/** The sizes of each preset (D3); all of them are made from one zone. */
+/** The sizes of each preset (D3), each a side or a width and a height; all of them are made from one source. */
 export interface ImagePreset {
   readonly id: string;
   readonly name: string;
   readonly format: ImageExportFormat;
-  readonly sizes: readonly number[];
+  readonly sizes: readonly (number | readonly [number, number])[];
 }
 
 export const IMAGE_PRESETS: readonly ImagePreset[] = [
@@ -79,10 +141,28 @@ export const IMAGE_PRESETS: readonly ImagePreset[] = [
   { id: 'favicon', name: 'Favicon', format: 'ico', sizes: [16, 32] },
   { id: 'web-app', name: 'Web app', format: 'png', sizes: [180, 192, 512] },
   { id: 'cursor', name: 'Cursor', format: 'cur', sizes: [32, 48, 64] },
+  // What GitHub asks for a repository's picture in links to it, and the size other sites cut theirs from.
+  { id: 'social', name: 'Social preview', format: 'png', sizes: [[1280, 640]] },
+];
+
+/** The shapes a camera's picture is offered in (3D views PRD D7); any other is typed. The papers are at 300 dots an inch. */
+export const CAMERA_FRAMES: readonly { readonly id: string; readonly width: number; readonly height: number }[] = [
+  { id: '16x9', width: 1920, height: 1080 },
+  { id: '4x3', width: 1600, height: 1200 },
+  { id: '1x1', width: 1024, height: 1024 },
+  { id: 'a4', width: 3508, height: 2480 },
+  { id: 'a3', width: 4961, height: 3508 },
+  { id: 'social', width: 1280, height: 640 },
+  { id: 'icon', width: 256, height: 256 },
 ];
 
 export function isSizedFormat(format: ImageExportFormat): boolean {
   return format === 'ico' || format === 'cur' || format === 'ani';
+}
+
+/** An icon, a cursor and a site's icons are as wide as they are high. */
+export function isSquareFormat(format: ImageExportFormat): boolean {
+  return isSizedFormat(format) || format === 'webset';
 }
 
 export function isAnimatedFormat(format: ImageExportFormat): boolean {
@@ -104,15 +184,25 @@ export function defaultImageFormat(format: ImageExportFormat, size: number): Row
   return size >= 256 ? 'png' : 'bmp';
 }
 
-/** The rows of a preset's sizes, all from `zone`, each with its default image format. */
-export function rowsForPreset(preset: ImagePreset, zone: string): ImageExportRow[] {
-  return preset.sizes.map(size => ({ size, zone, imageFormat: defaultImageFormat(preset.format, size) }));
+/** A row of this size in an export of `format`, with the image format that size has by default. */
+export function rowOf(format: ImageExportFormat, source: ImageSource, width: number, height = width): ImageExportRow {
+  return { width, height, source, imageFormat: defaultImageFormat(format, width) };
 }
 
-/** Whether a row points at a zone that is gone (D3): the export refuses to run until it points at one again. */
-export function missingZoneRows(exp: ImageExport, zones: readonly ImageZone[]): ImageExportRow[] {
-  const ids = new Set(zones.map(z => z.id));
-  return exp.rows.filter(row => !ids.has(row.zone));
+/** The rows of a preset's sizes, all from `source`, each with its default image format. */
+export function rowsForPreset(preset: ImagePreset, source: ImageSource): ImageExportRow[] {
+  return preset.sizes.map(size => (typeof size === 'number' ? rowOf(preset.format, source, size) : rowOf(preset.format, source, ...size)));
+}
+
+/** What a row's image is known by: an icon has one image of a size, any other export one of a size and a source. */
+export function imageKey(format: ImageExportFormat, { width, height, source }: ImageExportRow): string {
+  return isSquareFormat(format) ? `${width}` : `${width}x${height}/${source.kind}/${source.id}`;
+}
+
+/** The rows whose zone or camera is gone (D3): the export refuses to run until they point at one again. */
+export function missingRows(exp: Pick<ImageExport, 'rows'>, { zones, cameras }: ImageSources): ImageExportRow[] {
+  const ids = { zone: new Set(zones.map(z => z.id)), camera: new Set(cameras.map(c => c.id)) };
+  return exp.rows.filter(({ source }) => !ids[source.kind].has(source.id));
 }
 
 /** A new id as the server wants them: lower case letters and digits. */
@@ -141,29 +231,50 @@ export function validateZone(zone: ImageZone): string | null {
   return null;
 }
 
+const goodPoint = ({ x, y, z }: ScenePoint): boolean => finite(x) && finite(y) && finite(z);
+const goodSide = (pixels: number): boolean => Number.isInteger(pixels) && pixels >= 1 && pixels <= MAX_SIZE;
+
+/** The first rule a camera breaks, or null. */
+export function validateCamera(camera: ImageCamera): string | null {
+  if (!ID.test(camera.id)) return 'A camera\'s id is lower case letters, digits and hyphens, at most 64.';
+  if (!goodName(camera.name)) return `A camera's name is 1 to ${MAX_NAME_LENGTH} characters.`;
+  const { position, aim, up, lens, width, height, background, scene } = camera;
+  if (!goodPoint(position) || !goodPoint(aim) || !goodPoint(up)) return 'A camera\'s place, aim and way up are three finite numbers each.';
+  if (Math.hypot(position.x - aim.x, position.y - aim.y, position.z - aim.z) < 1e-6) return 'A camera stands somewhere else than what it aims at.';
+  if (Math.hypot(up.x, up.y, up.z) < 1e-6) return 'A camera\'s way up points somewhere.';
+  if (!(lens >= MIN_LENS && lens <= MAX_LENS)) return `A lens is ${MIN_LENS} to ${MAX_LENS} mm.`;
+  if (!goodSide(width) || !goodSide(height)) return `A camera's width and height are 1 to ${MAX_SIZE} pixels.`;
+  if (background !== null && !MATTE.test(background)) return 'A background is a colour as #rrggbb in lower case.';
+  if (scene.board !== null && (!Number.isInteger(scene.board) || scene.board < 0)) return 'A board has a number.';
+  if (!(scene.apart >= 0 && scene.apart <= 1)) return 'How far apart things are is 0 to 1.';
+  if (scene.hidden.length > MAX_HIDDEN) return `At most ${MAX_HIDDEN} things are left out.`;
+  return null;
+}
+
 /** The first rule a row breaks in an export of `format`, or null. */
 export function validateRow(format: ImageExportFormat, row: ImageExportRow): string | null {
-  if (!Number.isInteger(row.size) || row.size < 1 || row.size > MAX_SIZE) return `A size is 1 to ${MAX_SIZE} pixels.`;
-  if (isSizedFormat(format) && row.size > MAX_ICON_SIZE) return `A size in ${format} is at most ${MAX_ICON_SIZE} pixels.`;
-  if (!ID.test(row.zone)) return 'A row names a zone by its id.';
+  if (!goodSide(row.width) || !goodSide(row.height)) return `A width and a height are 1 to ${MAX_SIZE} pixels.`;
+  if (isSquareFormat(format) && row.width !== row.height) return `An image in ${format} is as wide as it is high.`;
+  if (isSizedFormat(format) && row.width > MAX_ICON_SIZE) return `A size in ${format} is at most ${MAX_ICON_SIZE} pixels.`;
+  if (!ID.test(row.source.id)) return 'A row names a zone or a camera by its id.';
   if (row.imageFormat != null && (!isSizedFormat(format) || (row.imageFormat !== 'bmp' && row.imageFormat !== 'png'))) {
     return 'Only a row of an icon, a cursor or an animated cursor has an image format, bmp or png.';
   }
   return null;
 }
 
-/** The first rule an export breaks, or null. A row whose zone is gone is not a rule: see `missingZoneRows`. */
+/** The first rule an export breaks, or null. A row whose source is gone is not a rule: see `missingRows`. */
 export function validateExport(exp: ImageExport): string | null {
   if (!ID.test(exp.id)) return 'An export\'s id is lower case letters, digits and hyphens, at most 64.';
   if (!goodName(exp.name)) return `An export's name is 1 to ${MAX_NAME_LENGTH} characters.`;
   if (!IMAGE_EXPORT_FORMATS.includes(exp.format)) return `An export's format is ${IMAGE_EXPORT_FORMATS.join(', ')}.`;
   if (exp.rows.length > MAX_ROWS_PER_EXPORT) return `An export has at most ${MAX_ROWS_PER_EXPORT} rows.`;
-  const sizes = new Set<number>();
+  const images = new Set<string>();
   for (const row of exp.rows) {
     const refusal = validateRow(exp.format, row);
     if (refusal) return refusal;
-    if (sizes.has(row.size)) return 'A size appears once in an export.';
-    sizes.add(row.size);
+    if (images.has(imageKey(exp.format, row))) return 'An image appears once in an export.';
+    images.add(imageKey(exp.format, row));
   }
   const animated = isAnimatedFormat(exp.format);
   if (exp.clip != null && (!animated || !goodName(exp.clip))) return `Only an animated export names a clip, 1 to ${MAX_NAME_LENGTH} characters.`;
@@ -183,6 +294,7 @@ export function validateExport(exp: ImageExport): string | null {
 /** The first rule the whole setup breaks, or null. */
 export function validateImageSetup(setup: ImageSetup): string | null {
   if (setup.zones.length > MAX_ZONES) return `A drawing has at most ${MAX_ZONES} image zones.`;
+  if (setup.cameras.length > MAX_CAMERAS) return `A drawing has at most ${MAX_CAMERAS} cameras.`;
   if (setup.exports.length > MAX_EXPORTS) return `A drawing has at most ${MAX_EXPORTS} exports.`;
   const zoneIds = new Set<string>();
   for (const zone of setup.zones) {
@@ -190,6 +302,13 @@ export function validateImageSetup(setup: ImageSetup): string | null {
     if (refusal) return refusal;
     if (zoneIds.has(zone.id)) return 'Two zones have the same id.';
     zoneIds.add(zone.id);
+  }
+  const cameraIds = new Set<string>();
+  for (const camera of setup.cameras) {
+    const refusal = validateCamera(camera);
+    if (refusal) return refusal;
+    if (cameraIds.has(camera.id)) return 'Two cameras have the same id.';
+    cameraIds.add(camera.id);
   }
   const exportIds = new Set<string>();
   for (const exp of setup.exports) {

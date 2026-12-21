@@ -94,7 +94,11 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             using var projects = store.OpenSession();
             var page = await ProjectService.OfAsync(projects, account.Id, cancellationToken);
             if (page.Count == 0) break;
-            foreach (var project in page) projects.Delete(project);
+            foreach (var project in page)
+            {
+                projects.Delete(typeof(ProjectImageSetup), ProjectImageSetup.IdOf(ProjectService.KeyOfId(project.Id!)));
+                projects.Delete(project);
+            }
             await projects.SaveChangesAsync(cancellationToken);
         }
 
@@ -185,8 +189,8 @@ public sealed partial class MercatorFilesPersonalData : ISparkPersonalDataContri
 }
 
 /// <summary>
-/// The account's drawings' image zones and named exports in "Download my data" (image export PRD D4): the whole setup of each
-/// drawing that has one, under the drawing's name.
+/// The image zones, cameras and named exports of the account's drawings and projects in "Download my data" (image export PRD D4, 3D views PRD
+/// D9): the whole setup of each that has one, under its name.
 /// </summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorImageSetupPersonalData : ISparkPersonalDataContributor
@@ -203,17 +207,29 @@ public sealed partial class MercatorImageSetupPersonalData : ISparkPersonalDataC
             var key = drawing.Id!["Drawings/".Length..];
             using var session = store.OpenSession();
             var setup = await session.LoadAsync<DrawingImageSetup>(DrawingImageSetup.IdOf(key), cancellationToken);
-            if (setup is null || (setup.Zones.Count == 0 && setup.Exports.Count == 0)) continue;
+            if (Empty(setup)) continue;
             result.Add(new
             {
                 drawing = drawing.Name,
                 setup = DrawingImageSetupService.Shape(setup),
-                modifiedAt = setup.ModifiedAt,
+                modifiedAt = setup!.ModifiedAt,
                 link = DrawingService.ViewerPath(key),
             });
         }
+
+        using var projects = store.OpenSession();
+        var owned = (await ProjectService.OfAsync(projects, account.Id, cancellationToken))
+            .ToDictionary(p => ProjectImageSetup.IdOf(ProjectService.KeyOfId(p.Id!)), StringComparer.OrdinalIgnoreCase);
+        if (owned.Count == 0) return result;
+        foreach (var (id, setup) in await projects.LoadAsync<ProjectImageSetup>(owned.Keys.ToList(), cancellationToken))
+        {
+            if (Empty(setup)) continue;
+            result.Add(new { project = owned[id].Name, setup = DrawingImageSetupService.Shape(setup), modifiedAt = setup!.ModifiedAt });
+        }
         return result;
     }
+
+    private static bool Empty(ImageSetup? setup) => setup is null || (setup.Zones.Count == 0 && setup.Cameras.Count == 0 && setup.Exports.Count == 0);
 }
 
 /// <summary>The account's own fonts and pen tables in "Download my data" (annotation PRD D2, D15): each one's name, kind and size.</summary>

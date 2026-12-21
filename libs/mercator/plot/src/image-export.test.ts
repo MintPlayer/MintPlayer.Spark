@@ -178,10 +178,14 @@ describe('zones', () => {
     expect(at(10, 23)[1]).toBeCloseTo(2, 12);
   });
 
-  it('centres a zone that is not square on a square page when asked', () => {
-    const g = zoneGeometry({ centre: { x: 0, y: 0 }, width: 8, height: 4, angle: 0, square: true })!;
-    expect([g.widthMm, g.heightMm]).toEqual([8, 8]);
-    expect(g.frame).toEqual([0, 2, 8, 2, 8, 6, 0, 6]);
+  it('centres a zone on a page of another shape when asked', () => {
+    const wide = { centre: { x: 0, y: 0 }, width: 8, height: 4, angle: 0 };
+    const square = zoneGeometry({ ...wide, aspect: 1 })!;
+    expect([square.widthMm, square.heightMm]).toEqual([8, 8]);
+    expect(square.frame).toEqual([0, 2, 8, 2, 8, 6, 0, 6]);
+    const wider = zoneGeometry({ ...wide, aspect: 4 })!;
+    expect([wider.widthMm, wider.heightMm]).toEqual([16, 4]);
+    expect(wider.frame).toEqual([4, 0, 12, 0, 12, 4, 4, 4]);
   });
 
   it('refuses an empty zone', () => {

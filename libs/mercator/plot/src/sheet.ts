@@ -457,8 +457,8 @@ export interface ZoneSheet {
   width: number;
   height: number;
   angle: number;
-  /** A non-square zone is centred on a square page (icons and cursors need one): the page is as long as the longer side, and what lies beyond the frame stays empty. */
-  square?: boolean;
+  /** The page's width over its height, for a picture of another shape than the zone (an icon is square: 1): the zone lies in its middle, as large as it can, and what lies beyond the frame stays empty. */
+  aspect?: number;
 }
 
 export interface ZoneGeometry {
@@ -472,9 +472,9 @@ export interface ZoneGeometry {
 
 export function zoneGeometry(zone: ZoneSheet): ZoneGeometry | null {
   if (!(zone.width > 0) || !(zone.height > 0)) return null;
-  const side = Math.max(zone.width, zone.height);
-  const widthMm = zone.square === true ? side : zone.width;
-  const heightMm = zone.square === true ? side : zone.height;
+  const { width, height, aspect = width / height } = zone;
+  const widthMm = Math.max(width, height * aspect);
+  const heightMm = Math.max(height, width / aspect);
   const c = Math.cos(zone.angle);
   const s = Math.sin(zone.angle);
   // The page point of a world point is the offset from the centre turned by -angle, then put in the page's middle.

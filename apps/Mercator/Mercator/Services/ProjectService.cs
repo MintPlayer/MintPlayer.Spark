@@ -164,14 +164,14 @@ public sealed partial class ProjectService
 
     // ---------------------------------------------------------------- the page's endpoints
 
-    private async Task<Project?> LoadOwnProjectAsync(string key, CancellationToken ct)
+    internal async Task<Project?> LoadOwnProjectAsync(string key, CancellationToken ct)
     {
         if (access.UserId is not { } userId || !Guid.TryParse(key, out _)) return null;
         var project = await session.LoadAsync<Project>($"Projects/{key.ToLowerInvariant()}", ct);
         return project is not null && project.CreatedBy == userId ? project : null;
     }
 
-    private static string KeyOfId(string id) => id[(id.IndexOf('/') + 1)..];
+    internal static string KeyOfId(string id) => id[(id.IndexOf('/') + 1)..];
 
     private static string KindName(EMercatorDrawingKind kind) => JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 

@@ -528,7 +528,7 @@
     *sparkPriorityNavItem="1"
     type="button"
     class="tool"
-    [disabled]="history().undo === null || editSession.lease() !== 'editing'"
+    [disabled]="!canUndo() || editSession.lease() !== 'editing'"
     [title]="('app.viewerUndoTitle' | t) + keyTip('undo')"
     [attr.aria-label]="'app.cmdUndo' | t"
     (click)="undo()"
@@ -540,7 +540,7 @@
     *sparkPriorityNavItem="1"
     type="button"
     class="tool"
-    [disabled]="history().redo === null || editSession.lease() !== 'editing'"
+    [disabled]="!canRedo() || editSession.lease() !== 'editing'"
     [title]="('app.viewerRedoTitle' | t) + keyTip('redo')"
     [attr.aria-label]="'app.cmdRedo' | t"
     (click)="redo()"
@@ -998,7 +998,7 @@
   />
 }
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
-<app-plot-dialog [open]="plotOpen()" [controller]="plot" [images]="imageExport" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
+<app-plot-dialog [open]="plotOpen()" [controller]="plot" [images]="imageExport" [(mode)]="plotMode" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
 <app-export-dialog
   [(open)]="exportOpen"
   [unsaved]="exportUnsaved()"

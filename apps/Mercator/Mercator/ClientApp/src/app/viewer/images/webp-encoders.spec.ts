@@ -44,7 +44,7 @@ describe('the WebP encoder', () => {
       constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {}
     };
     try {
-      await expect(browserWebpEncoder()!(pixel)).rejects.toThrow(/cannot encode WebP/);
+      await expect(browserWebpEncoder()!(pixel)).rejects.toThrow(/cannot encode image\/webp/);
     } finally {
       (globalThis as { OffscreenCanvas: unknown }).OffscreenCanvas = original;
     }

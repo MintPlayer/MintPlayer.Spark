@@ -17,19 +17,24 @@ import { AssemblyTreePanelComponent } from '../viewer/assembly/assembly-tree-pan
 import type { AssemblyLine } from '../viewer/assembly/assembly-tree';
 import { linkIdOf } from '../viewer/links/document-links';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import { ImageExportDialogComponent } from '../viewer/images/image-export-dialog.component';
+import { ImageSetupStore } from '../viewer/images/image-setup.store';
 import { choicesOf, movesOf, placesAfter, wishOf } from './project-3d';
+import { ProjectImages } from './project-images';
 import type { ProjectOverview, ProjectPlace } from './project-page';
 
 /**
  * The whole project in 3D (docs/mercator_multi_board_PRD.md D36): every enclosure with its boards, the boards that stand in none, and the cables between them, one
  * implementation of each design. A button shows and hides the enclosures. With "Move" on, a press takes hold of an enclosure and moves it; the project
- * remembers where.
+ * remembers where. Its cameras and the images made of them are the project's own (docs/mercator_3d_views_PRD.md D9).
  */
 @Component({
   selector: 'app-project-3d',
-  imports: [Assembly3dComponent, AssemblyTreePanelComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  imports: [Assembly3dComponent, AssemblyTreePanelComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, ImageExportDialogComponent, SparkIconComponent, TranslateKeyPipe],
+  providers: [ImageSetupStore],
   templateUrl: './project-3d.component.html',
   styleUrl: './project-3d.component.scss',
+  host: { '(document:keydown)': 'images.key($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Project3dComponent {
@@ -42,7 +47,9 @@ export class Project3dComponent {
   readonly failed = output<string>();
 
   protected readonly colors = Color;
-  protected readonly model = new AssemblyModel(readerOf(inject(SparkLiveService), inject(DrawingFilesService)));
+  private readonly reader = readerOf(inject(SparkLiveService), inject(DrawingFilesService));
+  private readonly setup = inject(ImageSetupStore);
+  protected readonly model = new AssemblyModel(this.reader);
   protected readonly casesShown = signal(true);
   protected readonly moving = signal(false);
 
@@ -51,7 +58,7 @@ export class Project3dComponent {
     this.language.language();
     return choicesOf(this.overview(), (key) => this.language.t(key));
   });
-  private readonly wish = computed(() => wishOf(this.overview(), this.chosen()), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  protected readonly wish = computed(() => wishOf(this.overview(), this.chosen()), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
 
   /** Where things stand: as the project has them, with what the user moved here since. */
   private readonly stored = linkedSignal<readonly ProjectPlace[]>(() => this.overview().places);
@@ -60,13 +67,36 @@ export class Project3dComponent {
     return assembly === undefined ? new Map<string, readonly [number, number]>() : movesOf(assembly, this.stored());
   });
 
+  protected readonly images = new ProjectImages({
+    store: this.setup,
+    reader: this.reader,
+    source: { wish: () => this.wish(), drawingKey: () => null, places: (assembly) => movesOf(assembly, this.stored()) },
+    key: () => this.overview().key,
+    newName: (n) => `${this.language.t('app.imgNewName')} ${n}`,
+  });
+  private readonly key = computed(() => this.overview().key);
+
   constructor() {
     effect(() => {
       const wish = this.wish();
       untracked(() => void this.model.show(wish));
     });
-    inject(DestroyRef).onDestroy(() => this.model.stop());
+    effect(() => {
+      const key = this.key();
+      untracked(() => void this.setup.open({ kind: 'project', key }).catch((error: unknown) => console.error('The cameras could not be read:', error)));
+    });
+    effect(() => {
+      if (!this.images.open()) untracked(() => this.images.closed());
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.images.stop();
+      this.model.stop();
+      void this.setup.flush();
+    });
   }
+
+  /** A camera shows the implementations that it was placed by. */
+  protected readonly chooseAll = (implementations: Readonly<Record<string, number>>): void => this.chosen.update((now) => new Map([...now, ...Object.entries(implementations)]));
 
   /** A board or a marker of the tree opens its design on that board (D50); a collision is in the picture beside it already. */
   protected pressed(line: AssemblyLine): void {
