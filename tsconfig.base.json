@@ -28,7 +28,8 @@
       "@mintplayer/mercator-view3d": ["./libs/mercator/view3d/src/index.ts"],
       "@mintplayer/mercator-enclosure": ["./libs/mercator/enclosure/src/index.ts"],
       "@mintplayer/mercator-project3d": ["./libs/mercator/project3d/src/index.ts"],
-      "@mintplayer/mercator-drawing3d": ["./libs/mercator/drawing3d/src/index.ts"]
+      "@mintplayer/mercator-drawing3d": ["./libs/mercator/drawing3d/src/index.ts"],
+      "@mintplayer/mercator-cloud": ["./libs/mercator/cloud/src/index.ts"]
     }
   }
 }

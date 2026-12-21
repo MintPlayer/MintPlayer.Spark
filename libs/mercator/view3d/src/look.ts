@@ -69,6 +69,15 @@ export function pixelSize(look: Look, height: number, depth: number): number {
   return (2 * half) / Math.max(1, height);
 }
 
+/** Where a point is seen in a picture, in its pixels from the left top; null for what a lens has behind it. It can lie beside the picture. */
+export function onScreen(look: Look, width: number, height: number, point: Vec3): { readonly x: number; readonly y: number } | null {
+  const depth = depthOf(look, point);
+  if (look.lens.kind === 'perspective' && depth <= 0) return null;
+  const size = pixelSize(look, height, depth);
+  const from = vec3Sub(point, look.eye);
+  return { x: width / 2 + vec3Dot(from, look.right) / size, y: height / 2 - vec3Dot(from, look.up) / size };
+}
+
 /** Near and far that take in all of the scene. An empty one gets a range that any lens can work with. */
 export function clipRange(look: Look, bounds: Bounds3 | null): { near: number; far: number } {
   if (!bounds) return { near: 0.01, far: 100 };

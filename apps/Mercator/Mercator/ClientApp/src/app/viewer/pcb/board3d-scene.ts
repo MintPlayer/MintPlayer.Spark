@@ -62,6 +62,7 @@ export function boardScene(board: Board3D, models: ReadonlyMap<string, Model3D>)
   }
   for (const group of groups.values()) {
     const node = new SceneNode();
+    node.sheet = true;
     node.mesh = mergeMeshes(group.meshes);
     node.color = group.color;
     layers.get(group.layer)?.add(node);

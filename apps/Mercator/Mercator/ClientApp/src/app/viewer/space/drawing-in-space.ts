@@ -19,8 +19,11 @@ export const inMillimetres = (unit: number, stretch: number): Mat4 => mat4Scale(
 export const hiddenInPlan = (layers: readonly LayerState[]): ReadonlySet<string> => new Set(layers.filter(({ mode }) => mode === 'hidden').map(({ name }) => name));
 
 /** The heights that most of these have together, in the scene; null when they are all flat. */
-export function heightsOf(sources: readonly DrawingSource[]): HeightRange | null {
-  const all = sources.flatMap((source) => source.heights3d() ?? []);
+export const heightsOf = (sources: readonly DrawingSource[]): HeightRange | null => together(sources.map((source) => source.heights3d()));
+
+/** From the lowest of these to the highest; null when there are none. */
+export function together(ranges: readonly (HeightRange | null)[]): HeightRange | null {
+  const all = ranges.filter((range) => range !== null);
   return all.length === 0 ? null : { low: Math.min(...all.map(({ low }) => low)), high: Math.max(...all.map(({ high }) => high)) };
 }
 

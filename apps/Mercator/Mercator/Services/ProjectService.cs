@@ -8,7 +8,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 
 namespace Mercator.Services;
 
-/// <summary>One document of a project, as the page names it: its type (<c>drawing</c>, <c>component</c> or <c>codeLibrary</c>) and its id.</summary>
+/// <summary>One document of a project, as the page names it: its type (<c>drawing</c>, <c>component</c>, <c>codeLibrary</c> or <c>pointCloud</c>) and its id.</summary>
 public sealed record ProjectDocument(string? Type, string? Id);
 
 /// <summary>A change to a project's members (docs/mercator_pcb_PRD.md D21): the documents to add, and the ones to take out. Nothing is deleted.</summary>
@@ -63,6 +63,7 @@ public sealed partial class ProjectService
     public const string DrawingType = "drawing";
     public const string ComponentType = "component";
     public const string CodeLibraryType = "codeLibrary";
+    public const string PointCloudType = "pointCloud";
 
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
@@ -93,6 +94,7 @@ public sealed partial class ProjectService
         if (!string.IsNullOrWhiteSpace(member.Drawing)) named.Add((DrawingType, member.Drawing));
         if (!string.IsNullOrWhiteSpace(member.Component)) named.Add((ComponentType, member.Component));
         if (!string.IsNullOrWhiteSpace(member.CodeLibrary)) named.Add((CodeLibraryType, member.CodeLibrary));
+        if (!string.IsNullOrWhiteSpace(member.PointCloud)) named.Add((PointCloudType, member.PointCloud));
         return named.Count == 1 ? named[0] : null;
     }
 
@@ -100,6 +102,7 @@ public sealed partial class ProjectService
     {
         DrawingType => new ProjectMember { Drawing = id },
         ComponentType => new ProjectMember { Component = id },
+        PointCloudType => new ProjectMember { PointCloud = id },
         _ => new ProjectMember { CodeLibrary = id },
     };
 
@@ -165,6 +168,7 @@ public sealed partial class ProjectService
         await Each<Drawing>(DrawingType, d => (d.Id, new Loaded(d.CreatedBy, !MercatorAccess.CanEdit(d, d.CreatedBy))));
         await Each<PcbComponent>(ComponentType, c => (c.Id, new Loaded(c.CreatedBy, false)));
         await Each<CodeLibrary>(CodeLibraryType, l => (l.Id, new Loaded(l.CreatedBy, false)));
+        await Each<PointCloud>(PointCloudType, c => (c.Id, new Loaded(c.CreatedBy, false)));
         return found;
     }
 
@@ -205,6 +209,7 @@ public sealed partial class ProjectService
         var drawings = await Many<Drawing>(DrawingType, d => d.Id!);
         var components = await Many<PcbComponent>(ComponentType, c => c.Id!);
         var libraries = await Many<CodeLibrary>(CodeLibraryType, l => l.Id!);
+        var clouds = await Many<PointCloud>(PointCloudType, c => c.Id!);
 
         var members = new List<object>();
         foreach (var (type, id) in named)
@@ -219,6 +224,9 @@ public sealed partial class ProjectService
                     break;
                 case CodeLibraryType when libraries.TryGetValue(id, out var l) && l.CreatedBy == userId:
                     members.Add(new { type, kind = "codeLibrary", id = l.Id, key = KeyOfId(l.Id!), name = l.Name, modified = l.ModifiedAt, available = true });
+                    break;
+                case PointCloudType when clouds.TryGetValue(id, out var c) && c.CreatedBy == userId:
+                    members.Add(new { type, kind = "pointCloud", id = c.Id, key = KeyOfId(c.Id!), name = c.Name, modified = c.ModifiedAt, available = true, cloud = PointCloudService.StateOf(c) });
                     break;
                 default:
                     members.Add(new { type, kind = type, id, key = KeyOfId(id), name = (string?)null, modified = (DateTimeOffset?)null, available = false });
@@ -369,6 +377,9 @@ public sealed partial class ProjectService
                 foreach (var l in await Pages(session.Query<CodeLibrary>(DrawingService.IndexWait).Where(l => l.CreatedBy == userId), l => l.Id!, ct))
                     rows.Add((l.Id!, l.Name, "codeLibrary"));
                 break;
+            case PointCloudType:
+                foreach (var c in await PointCloudService.OfAsync(session, userId, ct)) rows.Add((c.Id!, c.Name, "pointCloud"));
+                break;
             default:
                 return new MercatorRefusal(400, "project.kind", "Unknown kind of document.").ToResult();
         }
@@ -400,7 +411,7 @@ public sealed partial class ProjectService
         if (access.UserId is null) return TypedResults.Unauthorized();
         if (await LoadOwnProjectAsync(key, ct) is not { } project) return TypedResults.NotFound();
 
-        static bool Valid(ProjectDocument d) => d.Type is DrawingType or ComponentType or CodeLibraryType && !string.IsNullOrWhiteSpace(d.Id);
+        static bool Valid(ProjectDocument d) => d.Type is DrawingType or ComponentType or CodeLibraryType or PointCloudType && !string.IsNullOrWhiteSpace(d.Id);
         var remove = request.Remove ?? [];
         var add = request.Add ?? [];
         if (remove.Concat(add).Any(d => !Valid(d)))

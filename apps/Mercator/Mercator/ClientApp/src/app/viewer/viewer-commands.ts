@@ -54,6 +54,8 @@ export const CASE3D = 'case3d';
 export const DRAWING3D = 'drawing3d';
 /** A camera where the 3D window looks from (docs/mercator_3d_views_PRD.md D7): that window has the button, so no tool set does. */
 export const CAMERA_HERE = 'cameraHere';
+/** A cut in the 3D window (docs/mercator_3d_views_PRD.md D34): that window has the button, so no tool set does. */
+export const SECTION_3D = 'section3d';
 
 /**
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
@@ -73,6 +75,7 @@ export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([
   LINKS_WINDOW,
   CASE3D,
   DRAWING3D,
+  SECTION_3D,
   ...READING_ANNOTATE_IDS,
 ]);
 
@@ -143,6 +146,7 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: CASE3D, group: 'view', aliases: ['ENCLOSURE3D'], name: keyOf('cmd', CASE3D) },
   { id: DRAWING3D, group: 'view', aliases: ['VIEW3D'], name: keyOf('cmd', DRAWING3D) },
   { id: CAMERA_HERE, group: 'view', aliases: ['CAMERA'], name: keyOf('cmd', CAMERA_HERE) },
+  { id: SECTION_3D, group: 'view', aliases: ['SECTIONPLANE'], name: keyOf('cmd', SECTION_3D) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },

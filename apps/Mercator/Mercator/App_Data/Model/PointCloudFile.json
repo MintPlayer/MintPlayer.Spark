@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "7155544c-26ee-4e0d-99ee-c84dee7cb1c8",
+    "name": "PointCloudFile",
+    "clrType": "Mercator.Entities.PointCloudFile",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "cae56cbb-687b-452d-b7a5-6ab94e92056c",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "7d8f12cc-c4cd-4f8c-8b9c-60a71eac0d20",
+        "name": "Points",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

@@ -39,8 +39,8 @@ const LEVEL = 35;
 /** The same thing in another place: the meshes are shared. */
 function copyOf(node: SceneNode): SceneNode {
   const copy = new SceneNode();
-  const { name, matrix, mesh, lines, color, visible, tag } = node;
-  Object.assign(copy, { name, matrix, mesh, lines, color, visible, tag });
+  const { name, matrix, mesh, lines, color, visible, sheet, tag } = node;
+  Object.assign(copy, { name, matrix, mesh, lines, color, visible, sheet, tag });
   for (const child of node.children) copy.add(copyOf(child));
   return copy;
 }

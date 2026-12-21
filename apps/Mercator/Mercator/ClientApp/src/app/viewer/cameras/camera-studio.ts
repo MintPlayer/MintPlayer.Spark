@@ -1,11 +1,12 @@
-import type { Mat4, SceneNode } from '@mintplayer/mercator-view3d';
+import { cutPlanes, stretchedCut, type CutPlane, type HeightRange, type Mat4, type SceneNode, type SceneSource } from '@mintplayer/mercator-view3d';
 import { AssemblyModel, type AssemblyReader, type AssemblyWish } from '../assembly/assembly-model';
 import { AssemblyScene, caseRound } from '../assembly/assembly-scene';
 import type { Assembly } from '../assembly/assembly.protocol';
+import { cutOf } from '../cuts/scene-cuts';
 import type { CameraPicture, CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
 import { boardScene } from '../pcb/board3d-scene';
-import { DrawingInSpace, heightsOf, type DrawingLook } from '../space/drawing-in-space';
+import { DrawingInSpace, heightsOf, together, type DrawingLook } from '../space/drawing-in-space';
 import type { WorkerSpace } from '../space/worker-space';
 import { pictureOf, type PictureContent } from './camera-pictures';
 import { placedOf } from './scene-cameras';
@@ -16,6 +17,18 @@ export interface StudioDrawing {
   readonly look: DrawingLook;
 }
 
+/** A point cloud in a camera's picture, as the camera sees it. */
+export interface StudioCloud {
+  readonly source: SceneSource;
+  /** The heights in the scene that most of its points are at. */
+  readonly heights: HeightRange;
+}
+
+const isCloud = (one: StudioDrawing | StudioCloud): one is StudioCloud => 'source' in one;
+
+/** The planes that a camera's picture is cut by: with heights as large as it shows them. */
+const planesOf = ({ cuts = [], drawing }: CameraScene): CutPlane[] => cutPlanes(cuts.map((cut) => stretchedCut(cutOf(cut), drawing?.stretch ?? 1)));
+
 /** Whose cameras these are. */
 export interface StudioSource {
   /** What belongs together, as the 3D windows show it. */
@@ -24,8 +37,8 @@ export interface StudioSource {
   drawingKey(): string | null;
   /** Where the units stand, in a project. */
   places?(assembly: Assembly, scene: CameraScene): ReadonlyMap<string, Mat4>;
-  /** The drawings that a camera sees: in a drawing's own 3D window the drawing alone, and in a project those that stand among the boards. */
-  drawings?(scene: CameraScene): Promise<readonly StudioDrawing[]>;
+  /** The drawings that a camera sees: in a drawing's own 3D window the drawing alone, and in a project those that stand among the boards, with its point clouds. */
+  drawings?(scene: CameraScene): Promise<readonly (StudioDrawing | StudioCloud)[]>;
   /** What `drawings` gave isn't needed any more. */
   closed?(): void;
 }
@@ -69,10 +82,13 @@ export class CameraStudio {
 
   private async contentFor(scene: CameraScene, signal: AbortSignal): Promise<PictureContent> {
     const { drawing = null } = scene;
+    const cut = planesOf(scene);
     // A drawing's own 3D window shows the drawing and nothing else.
     const nodes = drawing !== null && this.source.drawingKey() !== null ? [] : await this.nodesFor(scene, signal);
-    if (drawing === null) return { nodes };
-    const drawings = (await this.source.drawings?.(scene)) ?? [];
+    if (drawing === null) return { nodes, cut };
+    const things = (await this.source.drawings?.(scene)) ?? [];
+    const clouds = things.filter(isCloud);
+    const drawings = things.filter((one): one is StudioDrawing => !isCloud(one));
     signal.throwIfAborted();
     this.keep(drawings.map(({ space }) => space));
     const seen = drawings.map(({ space, look }) => {
@@ -83,7 +99,8 @@ export class CameraStudio {
     });
     await Promise.all(seen.map((one) => one.whole(signal)));
     const sources = seen.map(({ source }) => source);
-    return { nodes, sources, heights: drawing.byHeight ? heightsOf(sources) : null };
+    const heights = drawing.byHeight ? together([heightsOf(sources), ...clouds.map((cloud) => cloud.heights)]) : null;
+    return { nodes, sources: [...sources, ...clouds.map((cloud) => cloud.source)], heights, cut };
   }
 
   /** What was read of any other drawing is let go. */

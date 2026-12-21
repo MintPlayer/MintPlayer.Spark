@@ -2,14 +2,17 @@ import { computed, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { transformPoint } from '@mintplayer/mercator-view3d';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StudioDrawing } from '../viewer/cameras/camera-studio';
 import type { CameraScene } from '../viewer/images/image-setup';
 import { FakeDrawings, layer } from '../viewer/space/space-test-kit';
 import { StoredDrawings } from '../viewer/space/stored-drawings';
+import type { OpenCloud } from '../clouds/point-clouds.service';
+import { ProjectClouds } from './project-clouds';
 import type { ProjectOrigin } from './project-coordinates';
 import { ProjectDrawings } from './project-drawings';
 import type { ProjectMember, ProjectPlace } from './project-page';
 
-// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27).
+// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27), and its point clouds among them.
 
 const member = (key: string): ProjectMember => ({ type: 'drawing', kind: 'drawing', id: `drawings/${key}`, key, name: key.toUpperCase(), modified: '1', available: true });
 const SCENE: CameraScene = { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [] };
@@ -21,6 +24,8 @@ describe('ProjectDrawings', () => {
   let places: WritableSignal<readonly ProjectPlace[]>;
   let origin: WritableSignal<ProjectOrigin | null>;
   let kept: ProjectPlace[];
+  let clouds: ProjectClouds;
+  let cloudMembers: WritableSignal<readonly ProjectMember[]>;
 
   const made = (): ProjectDrawings =>
     TestBed.runInInjectionContext(
@@ -28,6 +33,7 @@ describe('ProjectDrawings', () => {
         new ProjectDrawings(
           {
             drawings: members,
+            clouds,
             alone,
             placed: () => true,
             places,
@@ -59,6 +65,8 @@ describe('ProjectDrawings', () => {
     places = signal([]);
     origin = signal(null);
     kept = [];
+    cloudMembers = signal([]);
+    clouds = TestBed.runInInjectionContext(() => new ProjectClouds({ members: cloudMembers, alone, open: async (): Promise<OpenCloud | null> => null }));
   });
 
   it('shows the first four in a project of drawings alone, and none beside boards until one is switched on', async () => {
@@ -124,7 +132,7 @@ describe('ProjectDrawings', () => {
 
   it('names for a camera what it leaves out, and shows what a camera kept', async () => {
     const drawings = made();
-    expect(drawings.scene()).toEqual({ hidden: [{ kind: 'drawing', id: 'drawings/five' }], drawing: { stretch: 1, byHeight: false } });
+    expect(drawings.scene()).toEqual({ hidden: [{ kind: 'drawing', id: 'drawings/five' }], drawing: { stretch: 1, byHeight: false, cloudColors: 'own' } });
     const scene: CameraScene = { ...SCENE, hidden: ['street', 'new', 'five'].map((key) => ({ kind: 'drawing', id: `drawings/${key}` })), drawing: { stretch: 5, byHeight: true } };
     drawings.show(scene);
     expect([[...drawings.shown()], drawings.stretch(), drawings.byHeight()]).toEqual([['pipes', 'plan'], 5, true]);
@@ -145,12 +153,44 @@ describe('ProjectDrawings', () => {
     const hidden = ['pipes', 'plan', 'new', 'five'].map((key) => ({ kind: 'drawing', id: `drawings/${key}` }) as const);
     const seen = await drawings.forCamera({ ...SCENE, hidden, drawing: { stretch: 2, byHeight: false } });
     expect(seen.length).toBe(1);
-    expect(transformPoint(seen[0].look.place, [152_000, 168_000, 42])).toEqual([0, 0, 2000]);
-    expect([...seen[0].look.hidden]).toEqual(['Trees']);
+    const { look } = seen[0] as StudioDrawing;
+    expect(transformPoint(look.place, [152_000, 168_000, 42])).toEqual([0, 0, 2000]);
+    expect([...look.hidden]).toEqual(['Trees']);
     expect([drawings.sources(), workers.stopped]).toEqual([[], []]);
     drawings.camerasClosed();
     expect(workers.stopped).toEqual(['street']);
     expect(await drawings.forCamera(SCENE)).toEqual([]);
+  });
+
+  it('stands point clouds among them: at their coordinates, or in the same row', async () => {
+    const cloud = (key: string, x: number, y: number): ProjectMember => ({
+      ...member(key),
+      type: 'pointCloud',
+      kind: 'pointCloud',
+      id: `pointclouds/${key}`,
+      cloud: { points: 9, crs: 'EPSG:31370', unit: 1, box: { minX: x, minY: y, minZ: 35.5, maxX: x + 20, maxY: y + 10, maxZ: 50 }, files: [], fingerprint: key },
+    });
+    members.set([member('plan')]);
+    cloudMembers.set([cloud('site', 152_100, 168_000), cloud('machine', 0, 0)]);
+    const drawings = made();
+    await settle();
+    // The points aren't here, so the lowest of its box is the ground.
+    expect(origin()).toEqual({ crs: 'EPSG:31370', x: 152_110, y: 168_005, z: 35 });
+    const standing = new Map(drawings.standing().map((one) => [one.key, one]));
+    expect(transformPoint(standing.get('site')!.place!, [152_110, 168_005, 36])).toEqual([0, 0, 1000]);
+    // The site begins 10 m left of 0, then the plan of 210 mm, and then the machine of 20 m.
+    expect(kept.map(({ unit, x }) => [unit, x])).toEqual([['plan', -10_240], ['machine', -10_240 - 21_000]]);
+    expect([drawings.sources().length, drawings.facts().some, drawings.some()]).toEqual([3, true, true]);
+    expect(drawings.scene().hidden).toEqual([]);
+
+    members.set([]);
+    clouds.switch('machine', false);
+    await settle();
+    expect([drawings.sources().length, drawings.measure()]).toEqual([1, { unit: 1000, origin: [152_110, 168_005, 35] }]);
+    // A picture of what isn't here would be another picture.
+    await expect(drawings.forCamera({ ...SCENE, drawing: { stretch: 1, byHeight: false } })).rejects.toThrow('The points of SITE are not in this browser.');
+    clouds.switch('site', false);
+    expect([drawings.some(), drawings.stretched(), drawings.measure().unit]).toEqual([false, 1, 1]);
   });
 
   it('says which one could not be opened, and tries it again', async () => {

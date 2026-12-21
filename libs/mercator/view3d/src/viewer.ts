@@ -1,12 +1,13 @@
-import { type OrbitCamera, type ViewName, createCamera, fitCamera, viewCamera } from './camera';
+import { type OrbitCamera, type ViewName, createCamera, facingCamera, fitCamera, viewCamera } from './camera';
 import { type ControlHost, Controls, type Held } from './controls';
 import type { CutPlane } from './cut';
 import type { HeightRange } from './height-colors';
-import { clipRange, lookOfOrbit, rayThrough, type Look } from './look';
-import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Scale, vec3Sub } from './math';
+import { clipRange, depthOf, lookOfOrbit, pixelSize, rayThrough, type Look } from './look';
+import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Normalize, vec3Scale, vec3Sub } from './math';
 import { Renderer3D } from './renderer';
-import { type RayHit, SceneNode, forgetBounds, raycast } from './scene';
-import { NodeSource, type SceneSource } from './source';
+import { nearestOnLine } from './ray';
+import { type RayHit, SceneNode, type SurfacePoint, forgetBounds, raycast } from './scene';
+import { NodeSource, rayOnParts, type SceneAsk, type SceneSource } from './source';
 
 // The 3D window (docs/mercator_pcb_PRD.md §5.10 T1): a canvas with its context, the orbit camera, the mouse and the finger, and a
 // frame when something changed. What it shows is drawn by the renderer, which other pictures use as well
@@ -27,8 +28,8 @@ export interface ViewerOptions {
 
 /** Something that follows the pointer, from where it was taken hold of. */
 export interface Drag {
-  /** Over which plane: the level (the default), or the one that faces the eye, on which it can go up and down as well. */
-  readonly over?: 'level' | 'facing';
+  /** Over which plane: the level (the default), or the one that faces the eye, on which it can go up and down as well. Or along a line, of length 1. */
+  readonly over?: 'level' | 'facing' | { readonly along: Vec3 };
   to(point: Vec3): void;
   end(): void;
 }
@@ -39,6 +40,8 @@ export class Viewer3D {
   camera: OrbitCamera = createCamera();
   /** What is taken away from the scene; `render` shows a change. */
   cut: readonly CutPlane[] = [];
+  /** While there is one, a press that doesn't move tells it what it was on, and takes hold of nothing. */
+  tapped: ((on: SurfacePoint | null) => void) | null = null;
   /** The size of a point in pixels, and the most points in a frame. */
   pointSize = 2;
   points = 2_000_000;
@@ -64,7 +67,7 @@ export class Viewer3D {
     private readonly canvas: HTMLCanvasElement,
     options: ViewerOptions = {},
   ) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true });
     if (!gl) throw new Error('WebGL2 is not available.');
     this.gl = gl;
     this.background = options.background ?? [0.12, 0.13, 0.15, 1];
@@ -102,6 +105,12 @@ export class Viewer3D {
 
   setView(view: ViewName): void {
     this.camera = viewCamera(this.camera, view);
+    this.render();
+  }
+
+  /** Straight at a plane, from the side that its normal points to. */
+  face(normal: Vec3): void {
+    this.camera = facingCamera(this.camera, normal);
     this.render();
   }
 
@@ -184,8 +193,9 @@ export class Viewer3D {
         self.moved?.();
       },
       invalidate: () => this.render(),
-      pick: (x, y) => this.hit(x, y)?.point ?? null,
-      hold: (x, y) => this.hold(x, y),
+      pick: (x, y) => this.surface(x, y)?.point ?? null,
+      hold: (x, y) => (this.tapped === null ? this.hold(x, y) : null),
+      tap: (x, y) => this.tapped?.(this.surface(x, y)),
     };
   }
 
@@ -198,16 +208,39 @@ export class Viewer3D {
 
   private hit(x: number, y: number): RayHit | null {
     const ray = this.ray(x, y);
-    return raycast(this.root, ray.origin, ray.direction);
+    return raycast(this.root, ray.origin, ray.direction, this.cut);
+  }
+
+  /** What is seen at a pixel, also of what isn't made of nodes. */
+  private surface(x: number, y: number): SurfacePoint | null {
+    const { origin, direction } = this.ray(x, y);
+    const ask = this.ask();
+    const { look } = ask;
+    const across = (depth: number): number => pixelSize(look, this.canvas.clientHeight, depth);
+    const [start, slope] = [depthOf(look, origin), vec3Dot(vec3Normalize(direction), look.forward)];
+    const pixel = { start: across(start), per: across(start + slope) - across(start) };
+    const hits = [this.hit(x, y), ...[...this.sources.keys()].map((source) => rayOnParts(source.ask(ask).parts, origin, direction, this.cut, pixel))];
+    return hits.reduce<SurfacePoint | null>((best, hit) => (hit !== null && (best === null || hit.distance < best.distance) ? hit : best), null);
   }
 
   private hold(x: number, y: number): Held | null {
     if (this.grab === undefined) return null;
     const from = this.ray(x, y);
-    const hit = (this.handles?.visible ? raycast(this.handles, from.origin, from.direction) : null) ?? raycast(this.root, from.origin, from.direction);
+    const hit = (this.handles?.visible ? raycast(this.handles, from.origin, from.direction) : null) ?? raycast(this.root, from.origin, from.direction, this.cut);
     const drag = hit === null ? null : this.grab(hit);
     if (hit === null || drag === null) return null;
-    const normal: Vec3 = drag.over === 'facing' ? lookOfOrbit(this.camera).forward : [0, 0, 1];
+    const { over } = drag;
+    if (typeof over === 'object') {
+      return {
+        to: (toX, toY) => {
+          const ray = this.ray(toX, toY);
+          const point = nearestOnLine(hit.point, over.along, ray.origin, ray.direction);
+          if (point !== null) drag.to(point);
+        },
+        end: () => drag.end(),
+      };
+    }
+    const normal: Vec3 = over === 'facing' ? lookOfOrbit(this.camera).forward : [0, 0, 1];
     return {
       to: (toX, toY) => {
         const ray = this.ray(toX, toY);
@@ -232,19 +265,19 @@ export class Viewer3D {
     return b;
   }
 
+  private ask(): SceneAsk {
+    const { width, height } = this.canvas;
+    return { look: lookOfOrbit(this.camera), width, height, cut: this.cut, points: this.points, spacing: this.pointSize };
+  }
+
   private draw(): void {
     if (this.disposed || !this.renderer) return;
-    const { width, height } = this.canvas;
-    const look = lookOfOrbit(this.camera);
-    this.beforeDraw?.(look, Math.max(1, this.canvas.clientHeight));
+    const ask = this.ask();
+    const { width, height } = ask;
+    this.beforeDraw?.(ask.look, Math.max(1, this.canvas.clientHeight));
     this.renderer.draw(
       {
-        look,
-        width,
-        height,
-        cut: this.cut,
-        points: this.points,
-        spacing: this.pointSize,
+        ...ask,
         pointSize: this.pointSize,
         heights: this.heights,
         background: this.background,

@@ -114,6 +114,18 @@ describe('ProjectPageComponent', () => {
     expect(page.querySelector('[data-project-map]')).not.toBeNull();
   });
 
+  it('adds a point cloud that was opened, and shows it in 3D', async () => {
+    overview = { ...overview, members: [member('photo', 'pcbSymbol')] };
+    const component = await open();
+    expect([page.querySelector('[data-project-view]'), page.querySelector('[data-project-open-cloud]') !== null]).toEqual([null, true]);
+    overview = { ...overview, members: [...overview.members, member('site', 'pointCloud', { type: 'pointCloud', id: 'pointclouds/site' })] };
+    await (component as unknown as { cloudOpened(cloud: { id: string }): Promise<void> }).cloudOpened({ id: 'pointclouds/site' });
+    await settle();
+    expect(http.post).toHaveBeenCalledWith('/api/mercator/projects/p/members', { add: [{ type: 'pointCloud', id: 'pointclouds/site' }] });
+    expect(url()).toBe('/projects/projects%2Fp?lang=nl&view=3d');
+    expect([page.querySelector('[data-project-3d]') !== null, page.querySelector('[data-project-group="pointCloud"]') !== null]).toEqual([true, true]);
+  });
+
   it('reads the project again at its news, not more than once a second, and follows it anew when its documents are others', async () => {
     await open();
     expect(channels.map(({ kind, key, events }) => [kind, key, events.observed])).toEqual([['project', 'p', true]]);

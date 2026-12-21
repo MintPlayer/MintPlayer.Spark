@@ -128,13 +128,13 @@ describe('SceneCameras', () => {
 
   it('places a camera in the window that is there, else in the first that comes, once', () => {
     const place = vi.fn();
-    expect(cameras.placeHere()).toBe(false);
-    const gone = cameras.windowReady(place);
+    expect(cameras.here.ask()).toBe(false);
+    const gone = cameras.here.ready(place);
     expect(place).toHaveBeenCalledTimes(1);
-    expect(cameras.placeHere()).toBe(true);
+    expect(cameras.here.ask()).toBe(true);
     expect(place).toHaveBeenCalledTimes(2);
     gone();
-    cameras.windowReady(place);
+    cameras.here.ready(place);
     expect(place).toHaveBeenCalledTimes(2);
   });
 

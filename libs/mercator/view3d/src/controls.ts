@@ -13,6 +13,8 @@ export interface ControlHost {
   pick(x: number, y: number): Vec3 | null;
   /** What a press there takes hold of, to move it instead of turning the view; null for nothing. */
   hold?(x: number, y: number): Held | null;
+  /** A press that didn't move is over. */
+  tap?(x: number, y: number): void;
 }
 
 /** Something that follows a pointer, in canvas coordinates. */
@@ -32,6 +34,8 @@ const DOUBLE_TAP_PX = 30;
 export class Controls {
   private readonly pointers = new Map<number, Pt>();
   private mode: 'orbit' | 'pan' = 'orbit';
+  /** More than one finger was down since the first. */
+  private several = false;
   private lastTap: { t: number; x: number; y: number } | null = null;
   private moved = 0;
   private held: { readonly pointer: number; readonly what: Held } | null = null;
@@ -90,10 +94,14 @@ export class Controls {
     if (this.pointers.size === 1) {
       this.mode = e.pointerType === 'mouse' && e.button !== 0 ? 'pan' : 'orbit';
       this.moved = 0;
+      this.several = false;
       const { x, y } = this.local(e);
       const what = this.mode === 'orbit' ? (this.host.hold?.(x, y) ?? null) : null;
       this.held = what === null ? null : { pointer: e.pointerId, what };
-    } else this.letGo();
+    } else {
+      this.several = true;
+      this.letGo();
+    }
   };
 
   private readonly move = (e: PointerEvent): void => {
@@ -142,6 +150,10 @@ export class Controls {
       this.host.canvas.releasePointerCapture(e.pointerId);
     } catch {
       // Already released.
+    }
+    if (e.type === 'pointerup' && was === 1 && this.mode === 'orbit' && !this.several && this.moved < 8) {
+      const { x, y } = this.local(e);
+      this.host.tap?.(x, y);
     }
     // A double tap: a touch that did not drag, close in time and place to the one before.
     if (e.type === 'pointerup' && e.pointerType === 'touch' && was === 1 && this.moved < 8) {

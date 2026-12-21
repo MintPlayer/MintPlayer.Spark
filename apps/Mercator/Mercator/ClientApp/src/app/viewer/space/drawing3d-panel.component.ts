@@ -5,6 +5,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
+import type { SceneMeasure } from '../cuts/scene-cuts';
 import type { CameraScene } from '../images/image-setup';
 import { linkIdOf } from '../links/document-links';
 import { drawingBaseName } from '../plot/plot-settings';
@@ -81,6 +82,8 @@ export class Drawing3dPanelComponent {
     return heights === null ? null : { low: heights.low / each, high: heights.high / each };
   });
   protected readonly fileName = computed(() => drawingBaseName(this.viewer().name()));
+  protected readonly measure = computed<SceneMeasure>(() => ({ unit: this.viewer().unit(), origin: [0, 0, 0] }));
+  protected readonly remembers = computed(() => `drawing/${this.viewer().drawingKey()}`);
 
   protected readonly view: SceneView = {
     scene: () => ({

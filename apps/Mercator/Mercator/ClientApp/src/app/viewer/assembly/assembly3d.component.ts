@@ -9,6 +9,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { boardName } from '../pcb/board-names';
 import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
+import { MILLIMETRES, type SceneMeasure } from '../cuts/scene-cuts';
 import type { CameraScene } from '../images/image-setup';
 import { Stage3dComponent } from '../stage3d/stage3d.component';
 import type { AssemblyModel } from './assembly-model';
@@ -31,6 +32,10 @@ export interface AssemblyDrawings {
   /** What a camera keeps of them. */
   scene(): Pick<CameraScene, 'hidden' | 'drawing'>;
   show(scene: CameraScene): void;
+  /** How many times larger than they are all heights are shown. */
+  stretched(): number;
+  /** What the places of cuts are shown in. */
+  measure(): SceneMeasure;
 }
 
 /**
@@ -69,11 +74,15 @@ export class Assembly3dComponent {
   readonly choose = input<((implementations: Readonly<Record<string, number>>) => void) | null>(null);
   /** The window that shows one board alone, for the cameras that do. */
   readonly alone = input<Pick<SceneView, 'sees' | 'show'> | null>(null);
+  /** What the browser keeps this window's cuts by; null: it doesn't. */
+  readonly remembers = input<string | null>(null);
   /** A unit was let go, this far from where it stood. */
   readonly moved = output<{ readonly unit: string; readonly by: readonly [number, number] }>();
 
   protected readonly looks = CASE_LOOKS;
   protected readonly nameOf = nameOfBoard;
+  protected readonly measure = computed(() => this.drawings()?.measure() ?? MILLIMETRES);
+  protected readonly stretch = computed(() => this.drawings()?.stretched() ?? 1);
   protected readonly caseLook = signal<CaseLook>('clear');
   protected readonly lid = signal(true);
   protected readonly hidden = signal<ReadonlySet<string>>(new Set());

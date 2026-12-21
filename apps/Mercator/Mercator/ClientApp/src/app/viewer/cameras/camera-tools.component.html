@@ -13,6 +13,9 @@
       <spark-icon name="download" />
       {{ 'app.imgModeImages' | t }}
     </button>
+    <bs-checkbox [checked]="shown()" [disabled]="!ready() || looking !== null" (checkedChange)="show.emit($event === true)" [title]="'app.camShowTitle' | t" data-camera-show>
+      {{ 'app.camShow' | t }}
+    </bs-checkbox>
   }
   @if (c.history; as history) {
     @if (history.canUndo() || history.canRedo()) {

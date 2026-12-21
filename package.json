@@ -44,6 +44,7 @@
     "libs/mercator/enclosure",
     "libs/mercator/project3d",
     "libs/mercator/drawing3d",
+    "libs/mercator/cloud",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

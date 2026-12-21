@@ -2215,8 +2215,10 @@ that file says what is done in which order, and which parts the owner is asked a
 
 ## Stage 7: point clouds (PR 8)
 
-- [ ] **S10** point-cloud pipeline and storage cost.
-- [ ] LAS/LAZ/COPC/E57 import into a tiled store.
+**Plan and state:** [mercator_point_clouds_PRD.md](mercator_point_clouds_PRD.md), PRD and plan in one (#762).
+
+- [x] **S10** point-cloud pipeline and storage cost: its spikes C1–C3.
+- [x] LAS/LAZ/COPC/E57 import into a tiled store, and in the project's 3D.
 - [ ] Plan and 3D views, slices, sections, snapping to points.
 - [ ] Ground filter, points to TIN.
 
