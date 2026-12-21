@@ -5,11 +5,13 @@ import { Ellipse, Ray, Spline, SplineFlags, SplineFlags1, XLine } from './genera
 import { Entity } from './generated/entities/entity';
 import { Arc, Circle, Line, Point } from './generated/entities/line';
 import { Seqend } from './generated/entities/insert';
+import { Face3D } from './generated/entities/solid';
 import { TextEntity } from './generated/entities/text';
 import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
 import { Polyline3D, PolylineFlags, Vertex3D } from './generated/entities/polyline';
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
+import { setFaceCorners } from './face-corners';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
 import { isSharedList, putsOn, removedBy } from './shared-lists';
 import type { SurveyPointDraft } from './survey-points';
@@ -338,7 +340,9 @@ export type Draft =
   // radius over the major, `start` and `end` the parameters of the arc (0 and 2π: the whole ellipse).
   | { readonly kind: 'ellipse'; readonly center: readonly [number, number]; readonly major: readonly [number, number]; readonly ratio: number; readonly start: number; readonly end: number }
   // A cubic spline through its fit points; the control points and knots come from them (`draftEntity`).
-  | { readonly kind: 'spline'; readonly fit: readonly (readonly [number, number])[]; readonly closed: boolean };
+  | { readonly kind: 'spline'; readonly fit: readonly (readonly [number, number])[]; readonly closed: boolean }
+  // A surface of three or four corners.
+  | { readonly kind: 'face'; readonly corners: readonly (readonly [number, number])[] };
 
 /**
  * The layer of a PCB role (and for copper, the stack place: a negative one is the bottom-most copper layer); null when the drawing has
@@ -482,6 +486,11 @@ export function draftEntity(draft: Draft): Entity {
       spline.flags = SplineFlags.Planar | (closed ? SplineFlags.Closed | SplineFlags.Periodic : 0);
       spline.flags1 = SplineFlags1.MethodFitPoints | (closed ? SplineFlags1.Closed : 0);
       return spline;
+    }
+    case 'face': {
+      const face = new Face3D();
+      setFaceCorners(face, draft.corners.map(xyz));
+      return face;
     }
   }
 }

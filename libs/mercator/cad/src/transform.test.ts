@@ -337,6 +337,7 @@ describe('transformDraft (§5.37)', () => {
     close(arc.center[0], -2);
     angle(arc.start, Math.PI / 2);
     angle(arc.end, Math.PI);
+    expect(transformDraft({ kind: 'face', corners: [[0, 0], [1, 0], [1, 1]] }, translation(2, 3))).toEqual({ kind: 'face', corners: [[2, 3], [3, 3], [3, 4]] });
     const polyline = transformDraft({ kind: 'polyline', vertices: [[0, 0, 0.5], [1, 0, 0]], closed: false }, mirrorY);
     expect(polyline.kind === 'polyline' && polyline.vertices[0][2]).toBe(-0.5);
   });

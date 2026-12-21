@@ -43,6 +43,11 @@ public class MercatorDrawing3dTests : MercatorBrowserTest
         await Pw.Expect(window.Locator("[data-drawing3d-high]")).ToHaveTextAsync("50.00", new() { Timeout = Timeout });
         await SavedAsync(page);
 
+        // So is a wall of one 3D face (D25): two of its corners stand right above the other two.
+        await RunAsync(page, "FACE3D", "152002,168005,40", "152008,168005,40", "152008,168005,60", "152002,168005,60");
+        await Pw.Expect(window.Locator("[data-drawing3d-high]")).ToHaveTextAsync("60.00", new() { Timeout = Timeout });
+        await SavedAsync(page);
+
         // A camera from here, and a picture of it.
         var here = window.Locator("[data-camera-here]");
         await Pw.Expect(here).ToBeEnabledAsync(new() { Timeout = Timeout });

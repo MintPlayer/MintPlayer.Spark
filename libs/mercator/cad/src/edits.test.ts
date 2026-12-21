@@ -8,6 +8,7 @@ import {
   CadDocument,
   Circle,
   Ellipse,
+  Face3D,
   Layer,
   Line,
   LwPolyline,
@@ -29,6 +30,7 @@ import {
   EditHistory,
   entityRecordHandles,
   eraseCommand,
+  faceCorners,
   HandleSeed,
   NEW_PLACE_BASE,
   newEntitiesCommand,
@@ -37,6 +39,7 @@ import {
   polyline3D,
   PartialDocument,
   replaceCommand,
+  setFaceCorners,
   toRecords,
   transformEntity,
   translation,
@@ -491,6 +494,26 @@ describe('a tab beside others', () => {
     history.record({ name: 'Two', operations: [{ op: 'remove', handle: 'A1' }], inverses: [] });
     expect(history.withdraw()?.name).toBe('Two');
     expect([history.last?.name, history.canRedo, history.depth]).toEqual(['One', false, 1]);
+  });
+});
+
+describe('a 3D face from a draft (3D views PRD D25)', () => {
+  const at = ({ x, y, z }: XYZ) => [x, y, z];
+
+  it('has three corners or four', () => {
+    const four = draftEntity({ kind: 'face', corners: [[0, 0], [4, 0], [4, 3], [0, 3]] }) as Face3D;
+    expect(faceCorners(four).map(at)).toEqual([[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]]);
+    const three = draftEntity({ kind: 'face', corners: [[0, 0], [4, 0], [4, 3]] }) as Face3D;
+    expect(at(three.fourthCorner)).toEqual([4, 3, 0]);
+    expect(faceCorners(three)).toHaveLength(3);
+  });
+
+  it('stays a triangle when its last corner moves, and keeps a fourth corner that is right above the third', () => {
+    const face = draftEntity({ kind: 'face', corners: [[0, 0], [4, 0], [4, 3]] }) as Face3D;
+    setFaceCorners(face, [new XYZ(0, 0, 0), new XYZ(4, 0, 0), new XYZ(5, 5, 5)]);
+    expect(faceCorners(face)).toHaveLength(3);
+    setFaceCorners(face, [new XYZ(0, 0, 0), new XYZ(4, 0, 0), new XYZ(4, 0, 5), new XYZ(4, 0, 6)]);
+    expect(faceCorners(face)).toHaveLength(4);
   });
 });
 

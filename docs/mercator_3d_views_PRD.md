@@ -326,6 +326,14 @@ One scene, three ways out of it:
   - Heights can be shown larger than they are (×2, ×5, ×10), and points and lines coloured by height. A point with height 0 among others then stands out, which is a common mistake.
 - **D25 — Making something in 3D:** *Extrude* gives a closed shape a thickness, a field that exists and can be typed today but shows nowhere (F14). *3D face* makes a surface of three or four corners. No more
   solid modelling than that: the Mercator PRD keeps it out of scope.
+  - **As built (2026-12-21):** one flyout, "extrude" and "3D face", behind *Plane*. Both are off in a PCB design, where a height means nothing.
+    - *Extrude* asks a height, or two points whose distance it is. Below 0 the shape goes down, and 0 makes it flat again. It takes what has a thickness: lines, circles, arcs, flat polylines and solids. An open shape
+      becomes a wall. What can't have one (a text, a 3D polyline) is named. A shape that is turned upside down gets a negative thickness, because a thickness runs along the shape's own normal.
+    - *3D face* asks four corners, and Enter after the third leaves it at three. Every corner takes the height of what it is put on, or a typed one, as a line's does. A corner may be right above another one, so a wall
+      can be drawn too. Only the same place at the same height is asked for again.
+    - A face now has what a 3D polyline has: a grip and a height at each corner, corners that can be linked to survey points, and heights to snap to along its edges. A face of three corners has its last one twice
+      in the file, and stays a triangle when that corner is moved.
+    - `EXT` and `EXTRUDE` are typed as in AutoCAD. Its `3F` can't be: an alias starts with a letter, so that it isn't taken for a coordinate (shortcuts PRD). The command is `FACE3D`, and the tool search finds it by "3DFACE".
 - **D26 — Profiles without a terrain model.** A line over the drawing gives a long profile, and a distance ("every 20 m", so far left and right) gives cross profiles along it. The heights come from the lines and
   faces that the line crosses, and from points within a chosen distance, marked as projected. The drawing gets the ground line, a reference height, rows with distances and heights, and its own scale for heights.
   - It is a section view (D22) with another way of drawing, so it follows its source and is placed on a sheet like one.
@@ -584,9 +592,10 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] The page shows them in a 3D window, with M1's stage, cameras and exports (2026-12-21, D24 "As built").
 - [x] S9 in the browser, with made-up drawings as heavy as the largest (2026-12-21).
 - [x] Heights shown larger (×2, ×5, ×10), colour by height with its scale (2026-12-21).
-- [ ] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33). A time for a case's settings (F28) moved to M4.
-- [ ] *Extrude* and *3D face* (D25).
-- [ ] Texts in three languages, commands, E2E, browser check.
+- [x] A project's 3D: drawings with one coordinate system at their own coordinates, a place, height and turn by hand for the others; what is stored for it (D27, D33; 2026-12-21). A time for a case's settings (F28)
+  moved to M4.
+- [x] *Extrude* and *3D face* (D25; 2026-12-21).
+- [x] Texts in three languages, commands, E2E, browser check (2026-12-21).
 
 **M3 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
 
@@ -611,6 +620,13 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, M2: *Extrude* and *3D face*.** D25 "As built". Looked at in the browser: a wall and a roof of two faces, a rectangle that became a body and flat again, a roof's corner moved by its grip, undo, the plan's
+  layers in 3D, and an image through a drawing's camera and through a project's. Found on the way:
+  - The keymap left out `3F` without a word, so typing it did nothing. A spec that catches this existed already (`keymap-dispatch.spec.ts`), and wasn't among the ones that were run first.
+  - "Not changed, no transform for: POINT" made no sense for a tool that isn't a transform. The text fits every tool now.
+  - An export of a project's 3D failed once, because the dev server had lost the worker's file after a rebuild. With a freshly started app it works.
+  - **As in the plan:** one symbol left at 0,0 makes the 3D window start so far away that the survey is a dot, just as the plan does. A window that starts where the plan looks would solve it.
 
 - **2026-12-21, M2: the project's 3D shows its drawings.** D27 "As built". Looked at in the browser with an enclosure, a made-up survey, a house plan and a street in another system. That found what the specs couldn't:
   - The house plan was put in the middle of the survey. The row of drawings without coordinates now begins beside those that have them.

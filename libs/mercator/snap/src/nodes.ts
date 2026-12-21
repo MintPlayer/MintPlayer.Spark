@@ -1,4 +1,4 @@
-import { AppId, ExtendedData, Line, LwPolyline, Point, Polyline3D, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
+import { AppId, ExtendedData, Face3D, faceCorners, Line, LwPolyline, Point, Polyline3D, setFaceCorners, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { FLOOR_LEVEL, ROOT_LEVEL } from '@mintplayer/mercator-render';
 import { cornerHeights, sameHeight, withCornerHeights } from './corner-heights';
@@ -45,7 +45,7 @@ export interface VertexSlot {
   move(to: Vec2): void;
 }
 
-/** The vertices an entity can link: a line's two ends, a polyline's vertices, flat or 3D, a point's location. Others have none. */
+/** The vertices an entity can link: a line's two ends, a polyline's vertices, flat or 3D, a 3D face's corners, a point's location. Others have none. */
 export function vertexSlots(entity: Entity): VertexSlot[] {
   const slots = planSlots(entity);
   if (slots.length === 0) return [];
@@ -78,6 +78,17 @@ function planSlots(entity: Entity): Omit<VertexSlot, 'height'>[] {
       at: [vertex.location.x, vertex.location.y] as Vec2,
       move: (to: Vec2) => {
         vertex.location = new XYZ(to[0], to[1], vertex.location.z);
+      },
+    }));
+  }
+  if (entity instanceof Face3D) {
+    return faceCorners(entity).map(({ x, y }, index) => ({
+      index,
+      at: [x, y] as Vec2,
+      move: (to: Vec2) => {
+        const corners = faceCorners(entity);
+        corners[index] = new XYZ(to[0], to[1], corners[index].z);
+        setFaceCorners(entity, corners);
       },
     }));
   }

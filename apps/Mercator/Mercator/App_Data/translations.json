@@ -2393,6 +2393,36 @@
       "fr": "allonger, rallonger",
       "nl": "langer maken, doortrekken"
     },
+    "cmdExtrude": {
+      "en": "Extrude",
+      "fr": "Extruder",
+      "nl": "Extruderen"
+    },
+    "cmdExtrudeTitle": {
+      "en": "Give shapes a height, seen in 3D: a closed shape becomes a body, an open one a wall",
+      "fr": "Donner une hauteur à des formes, visible en 3D : une forme fermée devient un volume, une forme ouverte un mur",
+      "nl": "Vormen een hoogte geven, te zien in 3D: een gesloten vorm wordt een lichaam, een open vorm een wand"
+    },
+    "cmdExtrudeWords": {
+      "en": "thickness, wall, volume, building, 3D",
+      "fr": "épaisseur, mur, volume, bâtiment, 3D",
+      "nl": "dikte, wand, muur, volume, gebouw, optrekken, 3D"
+    },
+    "cmdFace3d": {
+      "en": "3D face",
+      "fr": "Face 3D",
+      "nl": "3D-vlak"
+    },
+    "cmdFace3dTitle": {
+      "en": "Draw a surface of three or four corners, each at its own height",
+      "fr": "Tracer une surface de trois ou quatre coins, chacun à sa propre hauteur",
+      "nl": "Een vlak van drie of vier hoekpunten tekenen, elk op zijn eigen hoogte"
+    },
+    "cmdFace3dWords": {
+      "en": "3DFACE, surface, triangle, slope, roof",
+      "fr": "3DFACE, surface, triangle, pente, toit",
+      "nl": "3DFACE, oppervlak, driehoek, helling, dak"
+    },
     "cmdFillet": {
       "en": "Fillet",
       "fr": "Raccord",
@@ -11986,9 +12016,9 @@
       "nl": "Geen enkele lijn raakt de grenslijn."
     },
     "messageRefused": {
-      "en": "Not changed, no transform for:",
-      "fr": "Inchangé, pas de transformation pour :",
-      "nl": "Niet gewijzigd, geen transformatie voor:"
+      "en": "Not changed, this can't be done with:",
+      "fr": "Inchangé, impossible avec :",
+      "nl": "Niet gewijzigd, dit kan niet met:"
     },
     "messageRemoveSliceNothing": {
       "en": "Nothing lies between those two places.",
@@ -21810,6 +21840,11 @@
       "fr": "Objet à prolonger (Maj ajuste) ou <quitter>",
       "nl": "Te verlengen object (Shift snijdt bij) of <stoppen>"
     },
+    "promptExtrudeHeight": {
+      "en": "Height (or two points; 0 makes it flat)",
+      "fr": "Hauteur (ou deux points ; 0 pour aplatir)",
+      "nl": "Hoogte (of twee punten; 0 maakt het plat)"
+    },
     "promptFilletFirst": {
       "en": "First object or <exit>",
       "fr": "Premier objet ou <quitter>",
@@ -21864,6 +21899,11 @@
       "en": "Click in the view this belongs to",
       "fr": "Cliquez dans la vue à laquelle cela appartient",
       "nl": "Klik in de weergave waar dit bij hoort"
+    },
+    "promptFourthCorner": {
+      "en": "Fourth corner (Enter: three corners)",
+      "fr": "Quatrième coin (Entrée : trois coins)",
+      "nl": "Vierde hoekpunt (Enter: drie hoekpunten)"
     },
     "promptGripBase": {
       "en": "Specify base point",
@@ -22965,6 +23005,11 @@
       "fr": "Facteur d'échelle",
       "nl": "Schaalfactor"
     },
+    "promptSecondCorner": {
+      "en": "Second corner",
+      "fr": "Deuxième coin",
+      "nl": "Tweede hoekpunt"
+    },
     "promptSecondPoint": {
       "en": "Second point",
       "fr": "Deuxième point",
@@ -23409,6 +23454,11 @@
       "en": "Text",
       "fr": "Texte",
       "nl": "Tekst"
+    },
+    "promptThirdCorner": {
+      "en": "Third corner",
+      "fr": "Troisième coin",
+      "nl": "Derde hoekpunt"
     },
     "promptThirdPoint": {
       "en": "Third point",

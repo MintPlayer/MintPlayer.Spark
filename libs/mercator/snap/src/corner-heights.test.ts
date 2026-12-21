@@ -1,4 +1,4 @@
-import { Insert, Line, LwPolyline, LwPolylineVertex, Point, Polyline3D, polyline3D, Vertex3D, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import { Face3D, faceCorners, Insert, Line, LwPolyline, LwPolylineVertex, Point, Polyline3D, polyline3D, setFaceCorners, Vertex3D, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { cornerHeights, sameHeight, withCornerHeights } from './corner-heights';
 import { detachRaised, followNodes, linkNew, linksOf, moveNode, setLinks, vertexSlots } from './nodes';
@@ -110,6 +110,18 @@ describe('withCornerHeights', () => {
     expect(p.elevation).toBe(1);
     expect(withCornerHeights(p, new Map([[0, 9], [1, 9]]))).toBe(p);
     expect(p.elevation).toBe(9);
+  });
+
+  it('gives a 3D face the height of each corner, and moves one corner alone', () => {
+    const face = placed(new Face3D());
+    setFaceCorners(face, [new XYZ(0, 0, 1), new XYZ(4, 0, 0), new XYZ(4, 3, 2)]);
+    expect(cornerHeights(face)).toEqual([1, null, 2]);
+    expect(withCornerHeights(face, new Map([[2, 7]]))).toBe(face);
+    expect(cornerHeights(face)).toEqual([1, null, 7]);
+    const slots = vertexSlots(face);
+    expect(slots.map(({ at }) => at)).toEqual([[0, 0], [4, 0], [4, 3]]);
+    slots[2].move([5, 5]);
+    expect(faceCorners(face).map(({ x, y, z }) => [x, y, z])).toEqual([[0, 0, 1], [4, 0, 0], [5, 5, 7]]);
   });
 
   it('has nothing for an entity without corners', () => {

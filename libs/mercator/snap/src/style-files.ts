@@ -115,6 +115,8 @@ function boundingPoints(draft: SeedDraft): (readonly [number, number])[] {
     }
     case 'spline':
       return [...draft.fit];
+    case 'face':
+      return [...draft.corners];
     case 'fill':
       return draft.rings.flatMap((ring) => ring.map(([x, y]) => [x, y] as const));
     case 'text':

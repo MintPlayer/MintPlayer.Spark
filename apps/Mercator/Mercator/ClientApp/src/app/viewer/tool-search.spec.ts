@@ -32,6 +32,8 @@ const QUESTIONS: Readonly<Record<string, readonly (readonly [question: string, t
     ['parts list', 'pcbBom'],
     ['round a corner', 'fillet'],
     ['bevel', 'chamfer'],
+    ['3dface', 'face3d'],
+    ['raise a wall', 'extrude'],
     ['duplicate', 'copy duplicate'],
     ['delete', 'erase'],
     ['flip', 'mirror pcbFlip'],
