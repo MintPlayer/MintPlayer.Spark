@@ -3,12 +3,43 @@ import { fileURLToPath } from 'node:url';
 import type { ByteFile, CloudFileError, CloudProblem } from './file';
 import { openCloudFile, readCloudPiece } from './open';
 import { checksumOf } from './e57/pages';
+import type { CloudDisk } from './tiles/disk';
 
 // Only for tests: files of the fixtures, made-up ones, and all points of a file at once.
 
 export const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))));
 
 export const memoryFile = (bytes: Uint8Array): ByteFile => ({ size: bytes.length, read: async (at, length) => bytes.slice(at, at + length) });
+
+/** A disk in memory, which is as strict as the browser's: what is still being written can't be read. */
+export function memoryDisk(): CloudDisk & { readonly names: () => string[] } {
+  const files = new Map<string, { bytes: number[]; open: boolean }>();
+  return {
+    names: () => [...files.keys()].sort(),
+    create: async (name) => {
+      if (files.get(name)?.open === true) throw new Error(`${name} is being written.`);
+      const file = { bytes: [] as number[], open: true };
+      files.set(name, file);
+      return {
+        append: (bytes) => {
+          const at = file.bytes.length;
+          for (const byte of bytes) file.bytes.push(byte);
+          return at;
+        },
+        close: () => void (file.open = false),
+      };
+    },
+    open: async (name) => {
+      const file = files.get(name);
+      if (file === undefined || file.open) throw new Error(`${name} can't be read.`);
+      return memoryFile(Uint8Array.from(file.bytes));
+    },
+    remove: async (name) => {
+      if (files.get(name)?.open !== false) throw new Error(`${name} can't be removed.`);
+      files.delete(name);
+    },
+  };
+}
 
 export const textFile = (text: string): Uint8Array => new TextEncoder().encode(text);
 
