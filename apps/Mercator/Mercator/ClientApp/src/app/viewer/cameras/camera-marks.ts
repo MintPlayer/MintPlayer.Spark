@@ -29,7 +29,7 @@ export function cameraMark(camera: PlacedCamera): CameraMark {
   const lines = [...corners.flatMap((corner, i) => [eye, corner, corner, corners[(i + 1) % 4]]), leftTop, roof, roof, rightTop];
   node.lines = Float32Array.from(lines.flat());
   node.color = COLOR;
-  const block = (at: Vec3, color: Rgba): SceneNode => node.add(Object.assign(new SceneNode(), { matrix: mat4Translate(...at), mesh: box([-1, -1, -1], [1, 1, 1]), color }));
+  const block = (at: Vec3, color: Rgba): SceneNode => node.add(Object.assign(new SceneNode(), { matrix: mat4Translate(...at), mesh: box([-1, -1, -1], [1, 1, 1]), color, inFront: true }));
   const [body, aim] = [block(eye, COLOR), block(from(camera.aim), AIM_COLOR)];
   return {
     node,

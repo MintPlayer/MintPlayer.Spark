@@ -12,15 +12,17 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **M2 is built (2026-12-21),** ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`: D24, D25 and D27, "As built". M0 and M1 were merged on 2026-12-21 (#925). S1, S2, S3, S4, S6, S9 and
-  S10 all passed on 2026-12-21, without a fallback.
-- **NOW:** M3, cutting in 3D (D19–D21), on branch `feat/911-mercator-cuts-3d`; its steps are in §8. S7 (dragging a cut) passed on 2026-12-21, with exact faces. After it come the point clouds, with a PRD of their own.
+- **M3 is built (2026-12-21),** cutting in 3D, on branch `feat/911-mercator-cuts-3d`: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
+  all passed that day, without a fallback.
+- **NOW:** the point clouds and the meshes made from them, with a PRD of their own (§7). It starts from the renderer, the project's real coordinates and the cuts that are there now.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
     height tools, the worker's cells (`WorkerSpace`) and the drawings of a project (`stored-drawings.ts`). Where they stand in a project is in `projects/project-drawings.ts` and `project-coordinates.ts`.
   - **Cameras** are in `ClientApp/src/app/viewer/cameras/`: `SceneCameras` holds which one is looked through and what the hand changed, and every 3D window gives the shared stage a `SceneView` to read and show what is in the
     picture. A new kind of 3D window needs only that, and M2's did. `CameraStudio` makes the pictures for the exports without a window. How it behaves is in D7, D8 and D9, "As built".
+  - **Cuts** are in `view3d` (`cut.ts`, `cut-faces.ts`, `cut-painter.ts`, `cut-shape.ts`, `open-bodies.ts`, `ray.ts`) and in `ClientApp/src/app/viewer/cuts/`: `SceneCuts` holds them, `cut-tools` are the buttons and numbers,
+    `cut-marks.ts` is the outline with its handles. The shared stage ties them together, so a new kind of 3D window has them without doing anything.
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
@@ -311,6 +313,9 @@ One scene, three ways out of it:
     - *Rejected:* triangles for each face (too slow while dragging, and wrong for overlapping bodies in one mesh); a rough fill while dragging (not needed).
   - A body that isn't closed is shown open and is named, never filled wrongly.
 - **D21 — A cut is kept with what uses it:** a camera (for a cutaway picture) or a section view. The 3D window remembers its last one as a setting of the window, not of the drawing.
+  - **As built (2026-12-21):** a camera has them in `CameraScene.cuts`, at most 12 planes together (a box is six). A cut that is made or moved while a camera is looked through is the camera's, and the window has its own back when the
+    camera is left. A camera that is placed while the cuts are off gets none.
+  - The browser keeps the cuts of the last 30 windows that had some (`localStorage`). *Rejected:* on the server, where a look inside would be a change of a shared document.
 - **D34 — How a cut is handled in the 3D windows** (worked out for M3, 2026-12-21). The four windows share one stage (`viewer/stage3d`), so it is there once.
   - *Section* waits for a click on a face: the plane lies on it, and what is before it goes. As long as it waits there are also three planes through the middle (level, and upright in two directions), because a survey of lines and
     points has no face to click.
@@ -319,7 +324,14 @@ One scene, three ways out of it:
   - A position is counted from the scene's 0 in the unit of the window, so a level plane in a survey reads as a height. *Rejected:* counted from the clicked face, which nobody can read back later.
   - **Kept without the exaggeration of heights** (D24). The plane at 40 m stays at 40 m when heights are shown five times larger.
   - What is taken away can't be clicked, and a cut face can.
-  - Handles, outlines and the marks of cameras are never cut.
+  - Handles, outlines and the marks of cameras are never cut. The handles are also seen through everything that stands before them: the one of a slice is in the middle of the slice, inside the model.
+  - **As built (2026-12-21):**
+    - The three planes through the middle are named by where they are seen from: *Seen from above*, *from the front*, *from the right*.
+    - A box starts a little larger than everything in the window, so it takes nothing away until a side is pulled in. A slice has two handles: one moves it, the green one beside it makes it thicker.
+    - In a project that shows drawings, positions are in the project's coordinates in metres, so the same level plane reads 45.528 m there and in the drawing's own window. Without drawings they are millimetres.
+    - The window's *PNG* and a camera's pictures are cut, and never show the handles. The `.glb` isn't cut: it is the model.
+    - `SECTIONPLANE` (`SECTION3D`) opens the 3D window and waits for the click. Escape stops waiting.
+    - The middle is the middle of everything in the window. A point that was left at 0,0 puts it somewhere between, as it does with the window's first look (§11, M2).
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
 - **D23 — Hatching:** each part has its own hatch at 45°, turned or spaced differently from its neighbour, the same in every section. Screws and pins aren't cut, by drawing convention, with a switch per part. Mercator
@@ -627,16 +639,16 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] *Extrude* and *3D face* (D25; 2026-12-21).
 - [x] Texts in three languages, commands, E2E, browser check (2026-12-21).
 
-**M3 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
+**M4 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
 
 **M3** (worked out 2026-12-21, on branch `feat/911-mercator-cuts-3d`)
 - [x] S7: cut faces in `view3d`, exact while dragging (2026-12-21, D20 "As built").
-- [ ] `view3d`: a ray that sees the cut (what is gone is not hit, a cut face is, with its direction); a drag along a line; what is never cut; a cut under exaggerated heights; a look straight at a plane.
-- [ ] The stage: *Section*, a box, the list, handles and numbers; the same on a phone (D34).
-- [ ] A cut kept with a camera, in the page and on the server, and in its pictures (D21). The window remembers its last cut.
-- [ ] Bodies that aren't closed are named (D20).
-- [ ] Command, icons, search words, texts in three languages.
-- [ ] E2E: cut a case, drag, a camera's picture with the cut, the same after a reload.
+- [x] `view3d`: a ray that sees the cut (what is gone is not hit, a cut face is, with its direction); a drag along a line; what is never cut; a cut under exaggerated heights; a look straight at a plane.
+- [x] The stage: *Section*, a box, the list, handles and numbers; the same on a phone (D34).
+- [x] A cut kept with a camera, in the page and on the server, and in its pictures (D21). The window remembers its last cut.
+- [x] Bodies that aren't closed are named (D20).
+- [x] Command, icons, search words, texts in three languages.
+- [x] E2E: a board cut, dragged, a camera's picture with the cut, the same after a reload (`MercatorPcb3dTests`). Looked at in the browser too, at 1440 and 390 px (§11).
 
 ## 9. Out of scope
 
@@ -659,6 +671,10 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, M3: cutting in 3D.** D20, D21 and D34, "As built". Looked at in the browser with a case and its board, a made-up survey with heights five times larger, and the project with both, in three languages and on a phone:
+  - The handle of a slice could not be seen or taken hold of, because it is in the middle of the slice and the model stood before it. Handles, also those of cameras, are now drawn over everything.
+  - What was right at once: a plane exactly on the face that was clicked doesn't flicker (one colour from six sides), and a level plane keeps its height when heights are exaggerated.
 
 - **2026-12-21, a camera's picture after a reload:** the same but for rounding. A shape that was drawn since the drawing was opened is counted from another origin than the same shape in the drawing's cells, so one pixel of two
   million was one step of 255 off. `MercatorDrawing3dTests` therefore compares the pixels and not the files: nothing may stand anywhere else, and at most 200 pixels may be rounded otherwise.

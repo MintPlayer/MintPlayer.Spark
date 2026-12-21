@@ -40,6 +40,8 @@ export interface ScenePart {
   readonly byHeight?: boolean;
   /** It stays whole when the scene is cut. */
   readonly uncut?: boolean;
+  /** It is seen through everything that stands before it. */
+  readonly inFront?: boolean;
 }
 
 /** Faces in their own colour, without light on them, and just behind the lines that lie on them: a letter, a hatch, a drawing on the ground. */
@@ -83,11 +85,11 @@ export class NodeSource implements SceneSource {
       if (!node.visible) return;
       const uncut = whole || node.uncut;
       const place = mat4Multiply(above, node.matrix);
-      const { color, mesh, lines } = node;
+      const { color, mesh, lines, inFront } = node;
       const meshBounds = mesh && boundsIn(mesh.positions, place);
-      if (mesh && meshBounds) parts.push({ place, bounds: meshBounds, color, mesh, uncut });
+      if (mesh && meshBounds) parts.push({ place, bounds: meshBounds, color, mesh, uncut, inFront });
       const lineBounds = lines && boundsIn(lines, place);
-      if (lines && lineBounds) parts.push({ place, bounds: lineBounds, color, lines, uncut });
+      if (lines && lineBounds) parts.push({ place, bounds: lineBounds, color, lines, uncut, inFront });
       for (const child of node.children) walk(child, place, uncut);
     };
     walk(this.root, this.root.parent ? this.root.parent.worldMatrix() : mat4Identity(), false);
@@ -120,16 +122,18 @@ export function rayOnParts(parts: readonly ScenePart[], origin: Vec3, direction:
   return best;
 }
 
-/** The order to draw in: what is solid as it comes, then what shines through, from far to near. */
-export function drawingOrder(parts: readonly ScenePart[], look: Look): { solid: ScenePart[]; clear: ScenePart[] } {
+/** The order to draw in: what is solid as it comes, then what shines through, from far to near, and then what is seen through all of that. */
+export function drawingOrder(parts: readonly ScenePart[], look: Look): { solid: ScenePart[]; clear: ScenePart[]; front: ScenePart[] } {
   const solid: ScenePart[] = [];
+  const front: ScenePart[] = [];
   const clear: { part: ScenePart; depth: number }[] = [];
   for (const part of parts) {
-    if (part.color[3] >= 1) solid.push(part);
+    if (part.inFront) front.push(part);
+    else if (part.color[3] >= 1) solid.push(part);
     else clear.push({ part, depth: depthOf(look, boundsCenter(part.bounds)) });
   }
   clear.sort((a, b) => b.depth - a.depth);
-  return { solid, clear: clear.map(({ part }) => part) };
+  return { solid, clear: clear.map(({ part }) => part), front };
 }
 
 /** How far a place is from a box; 0 inside it. */

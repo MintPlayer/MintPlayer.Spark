@@ -25,7 +25,7 @@ export function cutMark(cut: Cut, shown: Bounds3): CutMark {
     // A slice is moved by its middle, and gets thicker by its side.
     const side = cut.kind === 'slice' && i === 1;
     const ends = [vec3Scale(grip.along, -REACH), vec3Scale(grip.along, REACH)];
-    const handle = node.add(Object.assign(new SceneNode(), { mesh: BLOCK, lines: Float32Array.from(ends.flat()), color: side ? SIDE_COLOR : COLOR }));
+    const handle = node.add(Object.assign(new SceneNode(), { mesh: BLOCK, lines: Float32Array.from(ends.flat()), color: side ? SIDE_COLOR : COLOR, inFront: true }));
     return { handle, grip, side };
   });
   return {
@@ -36,7 +36,7 @@ export function cutMark(cut: Cut, shown: Bounds3): CutMark {
         // One at the eye itself or behind it has no size, and a matrix of nothing can't be turned round.
         const size = Math.max(1e-6, pixelSize(look, height, depthOf(look, grip.at)) * half);
         // Clear of the block in the middle, however thin the slice is.
-        const at = side ? vec3Add(grip.at, vec3Scale(grip.along, size * (2 * REACH + 1))) : grip.at;
+        const at = side ? vec3Add(grip.at, vec3Scale(grip.along, size * (REACH + 1))) : grip.at;
         handle.matrix = mat4Multiply(mat4Translate(...vec3Sub(at, origin)), mat4Scale(size, size, size));
       }
     },

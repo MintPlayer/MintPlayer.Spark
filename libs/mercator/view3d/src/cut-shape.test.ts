@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { cameraAxes, createCamera, facingCamera, viewCamera } from './camera';
 import { cutPlanes, staysAfter, type Cut } from './cut';
+import { lookAt } from './look';
 import { cutGrips, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
 import { mat4Translate, vec3Dot, type Vec3 } from './math';
 import { box, type MeshData } from './mesh';
 import { keptRay, nearestOnLine } from './ray';
 import { SceneNode, raycast } from './scene';
-import { NodeSource, rayOnParts } from './source';
+import { NodeSource, drawingOrder, rayOnParts } from './source';
 
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, digits = 6): void => {
   expect(a).toHaveLength(b.length);
@@ -198,5 +199,14 @@ describe('what stays whole', () => {
     inner.matrix = mat4Translate(5, 0, 0);
     root.add(nodeOf(box([0, 0, 0], [1, 1, 1])));
     expect(new NodeSource(root).ask().parts.map(({ uncut }) => uncut)).toEqual([true, false]);
+  });
+
+  it('is drawn last when it is seen through everything', () => {
+    const root = new SceneNode();
+    const handle = root.add(nodeOf(box([0, 0, 0], [1, 1, 1])));
+    handle.inFront = true;
+    const body = root.add(nodeOf(box([0, 0, 0], [9, 9, 9])));
+    const { solid, clear, front } = drawingOrder(new NodeSource(root).ask().parts, lookAt([0, -100, 0], [0, 0, 0], [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }));
+    expect([solid.map(({ mesh }) => mesh), clear, front.map(({ mesh }) => mesh)]).toEqual([[body.mesh], [], [handle.mesh]]);
   });
 });

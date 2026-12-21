@@ -29,6 +29,8 @@ export class SceneNode {
   visible = true;
   /** It and what is under it stay whole when the scene is cut: a handle, an outline. */
   uncut = false;
+  /** It is seen through everything that stands before it: something to take hold of. */
+  inFront = false;
   /** Its meshes are thin sheets, such as copper: they have no inside, and that is as it should be. */
   sheet = false;
   /** Free text for the owner of the scene, to find a node again (the viewer ignores it). */

@@ -220,7 +220,7 @@ export class Renderer3D {
       if (part.lines) this.drawLines(programs.line, part, part.lines, matrix, picture);
       if (part.points) this.drawPoints(programs.point, part, part.points, matrix, picture);
     };
-    const { solid, clear } = drawingOrder(parts, look);
+    const { solid, clear, front } = drawingOrder(parts, look);
     solid.forEach(drawPart);
     this.drawCuts(programs.line, this.solidCuts, solid, matrix, picture);
     if (clear.length > 0) {
@@ -231,6 +231,10 @@ export class Renderer3D {
       this.drawCuts(programs.line, this.clearCuts, clear, matrix, picture);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+    if (front.length > 0) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      front.forEach(drawPart);
     }
     gl.bindVertexArray(null);
     this.freeOldest();
