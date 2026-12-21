@@ -40,6 +40,8 @@ export type Triple = readonly [number, number, number];
 /** Points, each kind of value in a list of its own. A place is `whole number × scale + offset` of the file. */
 export interface PointColumns {
   count: number;
+  /** Points of the file that are not here, because their place is no number or too far from the others for whole numbers of 32 bits. */
+  lost: number;
   readonly x: Int32Array;
   readonly y: Int32Array;
   readonly z: Int32Array;
@@ -58,8 +60,31 @@ export interface PointValues {
   readonly colors: boolean;
 }
 
+/** Whole numbers of 32 bits end here, on both sides of 0. */
+export const FARTHEST = 2 ** 31;
+
+/** The usual limits that values fit in, when a file doesn't say them: a part of 1, 8 bits, the -2048 to 2047 of a PTS file, or 16 bits. */
+export function usualLimits(values: Iterable<number>): readonly [number, number] {
+  let [least, most] = [Infinity, -Infinity];
+  for (const value of values) {
+    if (value < least) least = value;
+    if (value > most) most = value;
+  }
+  const usual: readonly (readonly [number, number])[] = [
+    [0, 1],
+    [0, 255],
+    [-2048, 2047],
+    [0, 65535],
+  ];
+  return usual.find(([low, high]) => least >= low && most <= high) ?? (most > least ? [least, most] : [0, 1]);
+}
+
+/** A value of a colour as one of 256 steps. */
+export const toByte = (value: number, least: number, most: number): number => Math.min(Math.max(Math.round(((value - least) / (most - least)) * 255), 0), 255);
+
 export const columnsFor = (count: number, has: PointValues): PointColumns => ({
   count,
+  lost: 0,
   x: new Int32Array(count),
   y: new Int32Array(count),
   z: new Int32Array(count),
@@ -75,17 +100,24 @@ export interface CloudCrs {
   readonly wkt: string | null;
 }
 
-export interface CloudFile {
+/**
+ * What is known of a file before its points are read; an E57 file has one of these for each scan in it. It is plain data, so that a worker is
+ * given it and needn't look through the file again.
+ */
+export interface CloudPart<How = unknown> {
   readonly kind: 'las' | 'laz' | 'copc' | 'e57' | 'text';
-  /** As the file says. Reading gives fewer when some of them have no place. */
-  readonly points: number;
+  /** The scan's own name, in a file that has one. */
+  readonly name: string | null;
+  /** As the file says, and null when it doesn't. Reading gives fewer when some of them have no place. */
+  readonly points: number | null;
   readonly scale: Triple;
   readonly offset: Triple;
   /** The box round the points in whole numbers, as the file says; null when it doesn't. A file can be wrong about it. */
   readonly box: { readonly min: Triple; readonly max: Triple } | null;
   readonly has: PointValues;
   readonly crs: CloudCrs | null;
-  /** How many points each piece has at most. Pieces are read in any order, also by several readers at once. */
-  readonly pieces: readonly number[];
-  read(piece: number): Promise<PointColumns>;
+  /** In how many pieces it is read: in any order, also by several readers at once. */
+  readonly pieces: number;
+  /** For its own reader: where in the file everything is. */
+  readonly how: How;
 }

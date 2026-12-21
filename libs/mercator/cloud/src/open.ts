@@ -1,0 +1,28 @@
+import { CloudFileError, type ByteFile, type CloudPart, type PointColumns } from './file';
+import { isE57, openE57, readE57, type E57Part } from './e57/e57';
+import { isLas, openLas, readLas, type LasPart } from './las';
+import { openText, readText, type TextPart } from './text';
+
+/** The kinds of file that can have points, for a dialog that asks for some. What a file really is, is seen in its bytes. */
+export const CLOUD_EXTENSIONS = ['.las', '.laz', '.e57', '.xyz', '.pts', '.asc', '.txt', '.csv'] as const;
+
+/** What is in a file of points: one part, or one for each scan of an E57 file. Fails with a `CloudFileError`. */
+export async function openCloudFile(file: ByteFile): Promise<CloudPart[]> {
+  if (file.size === 0) throw new CloudFileError('empty', 'The file is empty.');
+  const start = await file.read(0, Math.min(8, file.size));
+  if (isLas(start)) return [await openLas(file)];
+  if (isE57(start)) return openE57(file);
+  return [await openText(file)];
+}
+
+/** One piece of a part, from the same file; also in another worker than the one that opened it. */
+export function readCloudPiece(file: ByteFile, part: CloudPart, piece: number): Promise<PointColumns> {
+  switch (part.kind) {
+    case 'e57':
+      return readE57(file, part as E57Part, piece);
+    case 'text':
+      return readText(file, part as TextPart, piece);
+    default:
+      return readLas(file, part as LasPart, piece);
+  }
+}

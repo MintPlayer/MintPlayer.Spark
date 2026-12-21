@@ -1,5 +1,5 @@
-import { bytesOf, CloudFileError, columnsFor, viewOf, type ByteFile, type CloudCrs, type CloudFile, type PointColumns, type PointValues, type Triple } from './file';
-import { chunksOf, laszipRecord, type Chunk, type LaszipRecord } from './laz/chunk-table';
+import { bytesOf, CloudFileError, columnsFor, viewOf, type ByteFile, type CloudCrs, type CloudPart, type PointColumns, type PointValues, type Triple } from './file';
+import { chunksOf, laszipRecord, type Chunk } from './laz/chunk-table';
 import { readChunk10 } from './laz/point10';
 import { readChunk14 } from './laz/point14';
 
@@ -26,7 +26,25 @@ const PIECE = 50_000;
 
 export const isLas = (start: Uint8Array): boolean => start.length >= 4 && start[0] === 0x4c && start[1] === 0x41 && start[2] === 0x53 && start[3] === 0x46;
 
-export async function openLas(file: ByteFile): Promise<CloudFile> {
+export interface LasHow {
+  readonly format: number;
+  /** Bytes that a program added to each point. */
+  readonly extra: number;
+  readonly pointsAt: number;
+  readonly count: number;
+  /** Null when the points aren't packed. */
+  readonly chunks: readonly Chunk[] | null;
+  /** Packed with each kind of value in a layer of its own. */
+  readonly layered: boolean;
+  /** LASzip's version 4 (see `laz/point14.ts`). */
+  readonly repaired: boolean;
+  /** How many bits a colour has above the 8 that are kept. */
+  readonly shift: number;
+}
+
+export type LasPart = CloudPart<LasHow>;
+
+export async function openLas(file: ByteFile): Promise<LasPart> {
   const head = await bytesOf(file, 0, 227);
   const view = viewOf(head);
   if (!isLas(head)) throw new CloudFileError('kind', 'Not a LAS file.');
@@ -55,25 +73,41 @@ export async function openLas(file: ByteFile): Promise<CloudFile> {
   if (newer !== null) records.push(...(await laterRecordsOf(file, Number(newer.getBigUint64(235, true)), newer.getUint32(243, true))));
   const zip = records.find(({ user, id }) => user === 'laszip encoded' && id === 22204);
   const has: PointValues = { brightness: true, kind: true, colors: format.colors !== null };
-  const facts = { points, scale, offset, box, has, crs: crsOf(records) };
+  const facts = { name: null, points, scale, offset, box, has, crs: crsOf(records) };
+  const how = { format: head[104] & 0x3f, extra: pointLength - format.length, pointsAt, count: points, shift: 0 };
 
-  if (!packed) {
-    const pieces = Array.from({ length: Math.ceil(points / PIECE) }, (_, i) => Math.min(PIECE, points - i * PIECE));
-    const raw = async (piece: number): Promise<{ columns: PointColumns; colors: Uint16Array | null }> =>
-      unpacked(await bytesOf(file, pointsAt + piece * PIECE * pointLength, pieces[piece] * pointLength), pieces[piece], pointLength, format.colors, (head[104] & 0x3f) >= 6, has);
-    return withColors({ ...facts, kind: 'las', pieces }, raw);
-  }
+  if (!packed) return withShift(file, { ...facts, kind: 'las', pieces: Math.ceil(points / PIECE), how: { ...how, chunks: null, layered: false, repaired: false } });
 
   if (zip === undefined) throw new CloudFileError('damaged', 'The points are packed, and nothing says how.');
   if (format.waves) throw new CloudFileError('unsupported', 'Packed points with waveforms.');
-  const how = laszipRecord(zip.bytes);
-  if (how.compressor !== 2 && how.compressor !== 3) throw new CloudFileError('unsupported', `LASzip compressor ${how.compressor}.`);
-  const chunks = await chunksOf(file, pointsAt, points, how.chunkSize);
+  const { compressor, chunkSize, version } = laszipRecord(zip.bytes);
+  if (compressor !== 2 && compressor !== 3) throw new CloudFileError('unsupported', `LASzip compressor ${compressor}.`);
+  const chunks = await chunksOf(file, pointsAt, points, chunkSize);
   const copc = records.some(({ user, id }) => user === 'copc' && id === 1);
-  return withColors({ ...facts, kind: copc ? 'copc' : 'laz', pieces: chunks.map(({ count }) => count) }, async (piece) => unzipped(file, chunks[piece], how, format, pointLength - format.length, has));
+  return withShift(file, { ...facts, kind: copc ? 'copc' : 'laz', pieces: chunks.length, how: { ...how, chunks, layered: compressor === 3, repaired: version >= 4 } });
 }
 
-function unpacked(bytes: Uint8Array, count: number, length: number, colorsAt: number | null, newer: boolean, has: PointValues): { columns: PointColumns; colors: Uint16Array | null } {
+export async function readLas(file: ByteFile, part: LasPart, piece: number): Promise<PointColumns> {
+  const { columns, colors } = await rawPiece(file, part, piece);
+  if (colors !== null) for (let i = 0; i < colors.length; i++) columns.colors![i] = Math.min(colors[i] >> part.how.shift, 255);
+  return columns;
+}
+
+interface RawPiece {
+  readonly columns: PointColumns;
+  /** As the file has them, in 16 bits. */
+  readonly colors: Uint16Array | null;
+}
+
+const rawPiece = (file: ByteFile, part: LasPart, piece: number): Promise<RawPiece> =>
+  part.how.chunks === null ? unpacked(file, part, piece) : unzipped(file, part, part.how.chunks[piece]);
+
+async function unpacked(file: ByteFile, { how, has }: LasPart, piece: number): Promise<RawPiece> {
+  const { length: least, colors: colorsAt } = FORMATS[how.format];
+  const length = least + how.extra;
+  const newer = how.format >= 6;
+  const count = Math.min(PIECE, how.count - piece * PIECE);
+  const bytes = await bytesOf(file, how.pointsAt + piece * PIECE * length, count * length);
   const view = viewOf(bytes);
   const columns = columnsFor(count, has);
   const colors = colorsAt === null ? null : new Uint16Array(3 * count);
@@ -88,14 +122,15 @@ function unpacked(bytes: Uint8Array, count: number, length: number, colorsAt: nu
   return { columns, colors };
 }
 
-async function unzipped(file: ByteFile, chunk: Chunk, how: LaszipRecord, format: (typeof FORMATS)[number], extra: number, has: PointValues): Promise<{ columns: PointColumns; colors: Uint16Array | null }> {
+async function unzipped(file: ByteFile, { how, has }: LasPart, chunk: Chunk): Promise<RawPiece> {
   const bytes = await bytesOf(file, chunk.at, chunk.length);
   const columns = columnsFor(chunk.count, has);
   const colors = has.colors ? new Uint16Array(3 * chunk.count) : null;
-  const layout = { time: format.time, colors: has.colors, infrared: format.infrared === true, extra, repaired: how.version >= 4 };
+  const { time, infrared } = FORMATS[how.format];
+  const layout = { time, colors: has.colors, infrared: infrared === true, extra: how.extra, repaired: how.repaired };
   let good: boolean;
   try {
-    good = how.compressor === 3 ? readChunk14(bytes, chunk.count, layout, columns, colors) : readChunk10(bytes, chunk.count, layout, columns, colors);
+    good = how.layered ? readChunk14(bytes, chunk.count, layout, columns, colors) : readChunk10(bytes, chunk.count, layout, columns, colors);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     good = false;
@@ -108,24 +143,13 @@ async function unzipped(file: ByteFile, chunk: Chunk, how: LaszipRecord, format:
  * Colours have 16 bits in a LAS file, but many programs write 0 to 255 in them. Which it is shows in the first, the middle and the last piece:
  * dark in all three is what a file of 8 bits looks like.
  */
-async function withColors(file: Omit<CloudFile, 'read'>, raw: (piece: number) => Promise<{ columns: PointColumns; colors: Uint16Array | null }>): Promise<CloudFile> {
-  let shift = 0;
-  if (file.has.colors)
-    for (const piece of new Set([0, file.pieces.length >> 1, file.pieces.length - 1])) {
-      const { colors } = await raw(piece);
-      if (colors!.some((value) => value > 255)) {
-        shift = 8;
-        break;
-      }
+async function withShift(file: ByteFile, part: LasPart): Promise<LasPart> {
+  if (part.has.colors)
+    for (const piece of new Set([0, part.pieces >> 1, part.pieces - 1])) {
+      const { colors } = await rawPiece(file, part, piece);
+      if (colors!.some((value) => value > 255)) return { ...part, how: { ...part.how, shift: 8 } };
     }
-  return {
-    ...file,
-    read: async (piece) => {
-      const { columns, colors } = await raw(piece);
-      if (colors !== null) for (let i = 0; i < colors.length; i++) columns.colors![i] = Math.min(colors[i] >> shift, 255);
-      return columns;
-    },
-  };
+  return part;
 }
 
 interface HeaderRecord {

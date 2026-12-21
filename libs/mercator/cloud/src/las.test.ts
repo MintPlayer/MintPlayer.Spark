@@ -1,24 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { ByteFile, CloudProblem } from './file';
-import { openLas } from './las';
+import type { ByteFile } from './file';
+import { openLas, readLas } from './las';
 import { chunksOf } from './laz/chunk-table';
-import { fixture, memoryFile, pointsOf } from './testing';
+import { fixture, memoryFile, pointsOf, problemOf } from './testing';
 
 const open = (name: string) => openLas(memoryFile(fixture(name)));
-const problemOf = async (bytes: Uint8Array): Promise<CloudProblem | null> => {
-  try {
-    const file = await openLas(memoryFile(bytes));
-    for (let i = 0; i < file.pieces.length; i++) await file.read(i);
-    return null;
-  } catch (error) {
-    return (error as { problem: CloudProblem }).problem;
-  }
-};
 
 describe('openLas', () => {
   it('reads what the header says', async () => {
     const { kind, points, scale, has, box, offset, pieces } = await open('simple.las');
-    expect({ kind, points, scale, has, pieces }).toEqual({ kind: 'las', points: 1065, scale: [0.01, 0.01, 0.01], has: { brightness: true, kind: true, colors: true }, pieces: [1065] });
+    expect({ kind, points, scale, has, pieces }).toEqual({ kind: 'las', points: 1065, scale: [0.01, 0.01, 0.01], has: { brightness: true, kind: true, colors: true }, pieces: 1 });
     const metres = [box!.min, box!.max].map((corner) => corner.map((value, i) => +(value * scale[i] + offset[i]).toFixed(2)));
     expect(metres).toEqual([
       [635619.85, 848899.7, 406.59],
@@ -29,15 +20,14 @@ describe('openLas', () => {
   it('reads the same points packed, in format 3', async () => {
     const packed = await open('simple.laz');
     expect(packed.kind).toBe('laz');
-    const points = await pointsOf(packed);
+    const points = await pointsOf(fixture('simple.laz'));
     expect(points).toHaveLength(1065);
-    expect(points).toEqual(await pointsOf(await open('simple.las')));
+    expect(points).toEqual(await pointsOf(fixture('simple.las')));
   });
 
   it('reads the same points packed, in format 7 and as COPC, which has them in another order', async () => {
-    const packed = await open('with-color.copc.laz');
-    expect(packed.kind).toBe('copc');
-    expect((await pointsOf(packed)).sort()).toEqual((await pointsOf(await open('with-color.las'))).sort());
+    expect((await open('with-color.copc.laz')).kind).toBe('copc');
+    expect((await pointsOf(fixture('with-color.copc.laz'))).sort()).toEqual((await pointsOf(fixture('with-color.las'))).sort());
   });
 
   it('takes colours of 8 bits and of 16 bits', async () => {
@@ -45,7 +35,7 @@ describe('openLas', () => {
     const view = new DataView(wide.buffer);
     const [start, length] = [view.getUint32(96, true), view.getUint16(105, true)];
     const first = async (bytes: Uint8Array): Promise<number[]> => {
-      const { colors } = await (await openLas(memoryFile(bytes))).read(0);
+      const { colors } = await readLas(memoryFile(bytes), await openLas(memoryFile(bytes)), 0);
       return [...colors!.slice(0, 3)];
     };
     const [r, g, b] = await first(wide);
