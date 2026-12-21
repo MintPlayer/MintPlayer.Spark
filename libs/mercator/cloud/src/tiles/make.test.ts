@@ -34,7 +34,7 @@ async function tiled(contents: readonly Uint8Array[], options: { sizes?: TileSiz
 const placeIn = ({ frame }: CloudIndex, points: TilePoints, i: number): number[] =>
   [points.x, points.y, points.z].map((axis, a) => (axis[i] + points.min[a]) * frame.step + frame.origin[a]);
 
-/** As \`pointsOf\` writes them. */
+/** As `pointsOf` writes them. */
 const written = (index: CloudIndex, tiles: readonly { points: TilePoints }[], { has } = index.parts[0]): string[] =>
   tiles.flatMap(({ points }) =>
     Array.from({ length: points.count }, (_, i) =>

@@ -12,8 +12,11 @@ export const blobFile = (blob: Blob): ByteFile => ({
   read: async (at, length) => new Uint8Array(await blob.slice(at, at + length).arrayBuffer()),
 });
 
-/** Why a file can't be opened: it is none of the kinds, it is cut off or damaged, or it has something that isn't supported. */
-export type CloudProblem = 'kind' | 'damaged' | 'unsupported' | 'empty';
+/**
+ * Why a cloud can't be opened: a file is none of the kinds, is cut off or damaged, has something that isn't supported, has no points, or can't be read any
+ * more because it was moved or changed after it was chosen; or there is no room for the tiles.
+ */
+export type CloudProblem = 'kind' | 'damaged' | 'unsupported' | 'empty' | 'gone' | 'full';
 
 export class CloudFileError extends Error {
   constructor(
@@ -23,6 +26,21 @@ export class CloudFileError extends Error {
     super(message);
     this.name = 'CloudFileError';
   }
+}
+
+/** An error as it goes from one worker to another. */
+export interface CloudTrouble {
+  /** Null for something that wasn't expected. */
+  readonly problem: CloudProblem | null;
+  readonly message: string;
+}
+
+/** What the browser says of a file that it can't read any more, and of a disk that is full. */
+const BROWSER_SAYS: Readonly<Record<string, CloudProblem>> = { NotFoundError: 'gone', NotReadableError: 'gone', QuotaExceededError: 'full' };
+
+export function cloudTrouble(error: unknown): CloudTrouble {
+  if (error instanceof CloudFileError) return { problem: error.problem, message: error.message };
+  return error instanceof Error ? { problem: BROWSER_SAYS[error.name] ?? null, message: error.message } : { problem: null, message: String(error) };
 }
 
 /** The bytes, all of them: a file that ends before them is cut off. */

@@ -99,7 +99,7 @@ export class CloudTiles implements CloudStore {
     }
   }
 
-  /** What \`read\` gives from now on. */
+  /** What `read` gives from now on. */
   show(look: CloudLook): void {
     this.look = look;
   }
