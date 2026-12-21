@@ -11,13 +11,13 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 ## 0. Where it stands
 
 - **2026-12-21: investigated and planned,** by four investigators and checks of my own (§8). **2026-12-22: grilled with the owner** (D20 to D37).
-  Nothing is built yet.
+  **2026-12-22: M1 built**, the scans and the stations out of the job; S11 passed on the 59 jobs (§8).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** a reader for `.rwcx`, the scans out of the `.job`, the place of each scan, a way to hand over the job's folder
+- **What is missing:** a reader for `.rwcx`, the place of each scan, a way to hand over the job's folder
   (`<bs-file-upload>` gets folders first, in its own repository), the job kept on the server, corrections with their switch, and the adjustment
   of the stations from the scans.
 
@@ -194,7 +194,7 @@ S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator o
 | S8b | Does a browser open the photographs? | The first five of a station, through `createImageBitmap` in a worker in Chrome, Edge and Firefox | Every one opens without a repair, in under 0.2 s. If not: the repair of the header, and the same again |
 | S8c | How long does colouring take? | 22 million points in four workers | Under 10 s, with less than 300 MB more |
 | S10 | Does our reader read every scan? | `rwcx.ts` over all 238 | Each gives its number of points, its box, and the same sum of its values as the prototype. A made-up `.rwcx` in the tests |
-| S11 | Does the job give every scan's station? | The scans and stations out of all 59 jobs (D24) | 238 scans, 237 placed, 4 deleted, 1 without a place; the same shape from a made-up job (`job-builder.testing.ts`) |
+| S11 | Does the job give every scan's station? | The scans and stations out of all 59 jobs (D24) | 238 scans, 237 placed, 4 deleted, 1 without a place; the same shape from a made-up job (`job-builder.testing.ts`). **Passed 2026-12-22** (§8) |
 | S12 | Do the scans stand where they should, and what did the instrument correct already? | The 50 pairs of the files document's proof, placed by D21, counted apart for near and unchecked stations. Pairs where one station sees a surface from far and the other from near. A scan's distances against readings to the same points | Half within 2.1 mm and all within 9.3 mm; a height difference that grows with the distance shows a correction made twice, and is gone. And where the +152 ppm comes from (F14) |
 | S13 | Can the largest survey be opened? | 31 scans, 185 million points, 3.7 GB, from its folder, in Chrome | It finishes; a worker stays under 512 MB; the time and the most room used on the disk are known, and D30 asks for that |
 | S14 | Does the folder arrive in every browser? | The three ways of D27, through `<bs-file-upload>`, in Chrome, Edge and Firefox | The scans are found by the job's paths, nothing else is read, and the page's memory doesn't grow with the folder |
@@ -210,8 +210,8 @@ S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator o
 
 One pull request. Each step has its tests; the checks with real files are run here and their numbers go in the log (§8).
 
-- [ ] **M1 — The scans and stations out of the job** (`libs/mercator/formats`, D24). `0x8b` taken apart; the stations that only scan added to the network;
-  the places given out. S11. The formats README's rows for `0x8b`, `0x8e` and `0x8c`.
+- [x] **M1 — The scans and stations out of the job** (`libs/mercator/formats`, D24). `0x8b` taken apart (`job-scans.ts`); the stations that only scan added to
+  the network; every station given out with its place (`stationPlaces`). S11 passed. The README's row for `0x8b`; `0x8e` and `0x8c` follow with M11, which reads them.
 - [ ] **M2 — The reader** (`libs/mercator/cloud`): `rwcx.ts` with `openRwcx` and `readRwcx`, `CloudPart.kind` `'rwcx'`, `.rwcx` in
   `CLOUD_EXTENSIONS`, and each point placed from outside (D21). S10. A made-up `.rwcx` writer for the tests.
 - [ ] **M3 — The places** (D21 to D23): every scan point through `placeOf`; the parts' coordinate system; the measured places in the
@@ -273,3 +273,10 @@ One pull request. Each step has its tests; the checks with real files are run he
   - `placeOf` already has the bend of the earth with the job's refraction (F20), which turned D21 round;
   - the two paths along which a moved point takes its followers (F19);
   - the sizes of the jobs (F20).
+- **2026-12-22, M1 built.** `readScans` (`job-scans.ts`) and `stationPlaces` on a read job; a station from which only scans were made joins the network
+  without shooting a nail. Tests: 8 new in `job-scans.test.ts`, the formats library 140 of 140.
+  - **S11, on the 59 jobs** with the branch's reader and NGI's grids: 28 jobs with scans, none refused; 238 scans, every file named is there, none
+    unreadable; 4 deleted; 237 placed, all with a height; 1 without a place (a station of another kind that only scanned). Two stations only scanned,
+    one on a nail. States: 192 confirmed, 30 near, 15 unchecked, 1 nowhere; 8 scans on a doubtful station.
+  - **No point moved:** master's reader and the branch's give the same 10,176 points, 50 references, 8 without a place and 22 named stations on the
+    59 jobs, with the same digest over all of them.

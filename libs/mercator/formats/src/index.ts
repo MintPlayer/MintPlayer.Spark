@@ -8,5 +8,6 @@ export * from './job-frames';
 export * from './job-gps';
 export * from './job-points';
 export * from './job-system';
-export type { StationDoubt } from './job-total-station';
+export * from './job-scans';
+export type { StationDoubt, StationPlace } from './job-total-station';
 export * from './jobxml';

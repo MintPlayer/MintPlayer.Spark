@@ -169,6 +169,40 @@ export function stationFrame(seq: number, name: string, measured: number, kind: 
   return { type: 0x1d, seq, body };
 }
 
+export interface ScanFrameValues {
+  /** 1 a part, 2 a full circle, 3 the full dome. */
+  readonly kind?: number;
+  readonly points?: number;
+  /** The spacing at 50 m, in metres, horizontally and vertically. */
+  readonly spacing?: number;
+  readonly ppm?: number;
+  readonly deleted?: boolean;
+  readonly id?: string;
+}
+
+/**
+ * A scan's record (docs/mercator_trimble_files.md §5): the station, the kind, the correction for the weather and the file, the scan's
+ * id, and then what stands after the id. An empty `file` makes the record of a scan that was planned and not done yet.
+ */
+export function scanFrame(seq: number, station: number, file: string, values: ScanFrameValues = {}): BuiltFrame {
+  const { kind = 2, points = 1000, spacing = 0.025, ppm = 0, deleted = false, id = '{00000000-0000-0000-0000-000000000001}' } = values;
+  const head = new Array<number>(29).fill(0);
+  head.splice(1, 4, ...u32(station));
+  head.splice(5, 4, ...u32(33));
+  head.splice(13, 4, ...u32(kind));
+  head.splice(21, 8, ...f64(ppm));
+  const tail = new Array<number>(62).fill(0);
+  tail.splice(0, 4, ...u32(points));
+  tail.splice(4, 8, ...f64(120));
+  tail.splice(12, 8, ...f64(50));
+  tail.splice(20, 8, ...f64(spacing / 50));
+  tail.splice(28, 8, ...f64(spacing / 50));
+  tail.splice(36, 8, ...f64(spacing));
+  tail.splice(44, 8, ...f64(spacing));
+  tail[61] = deleted ? 1 : 0;
+  return { type: 0x8b, seq, body: [...head, ...text(file), 0, ...text(id), 0, ...tail] };
+}
+
 /**
  * The made-up survey that Mercator's end-to-end test uploads (docs/mercator_survey_upload_PRD.md M8). A free station F1 that saw the
  * nails B1 and B2 and measured P9, and a station on S1, a name that two nails half a metre apart have, with no shot that says on which

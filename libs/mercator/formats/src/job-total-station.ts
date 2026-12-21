@@ -41,6 +41,32 @@ export interface StationDoubt {
   readonly points: number;
 }
 
+/**
+ * Where a station stood, as the network has it, and how its instrument was set up: a scan is placed from its station as a reading is
+ * (docs/mercator_field_scans_PRD.md D21, D24).
+ */
+export interface StationPlace {
+  /** The id of its record (`0x1d`), which its scans name. */
+  readonly record: number;
+  readonly name: string;
+  /** Set up on a known point (`nail`), a resection (`free`), or another kind, whose place the job doesn't have (`other`). */
+  readonly kind: 'nail' | 'free' | 'other';
+  /** Where its nail is: the instrument stood `instrumentHeight` above it. Null when the network can't place it (`far`, `nowhere`). */
+  readonly place: GridPlace | null;
+  readonly state: PlacedStation['state'];
+  /** Its place is a guess between two nails of one name, or hangs on one. */
+  readonly isDoubtful: boolean;
+  /** How far the nail that fits worst lies off, in metres; null when there is none. */
+  readonly miss: number | null;
+  readonly instrumentHeight: number;
+  /** The coefficient of refraction its readings were computed with. */
+  readonly refraction: number;
+  /** The correction for the weather its readings got, in millionths. */
+  readonly ppm: number;
+  /** Nothing but scans was done from it: no reading names it. */
+  readonly onlyScans: boolean;
+}
+
 export interface TotalStation {
   /** The points that count: measured with the total station, or keyed in, in the order they were made. */
   readonly points: readonly TotalStationPoint[];
@@ -48,6 +74,8 @@ export interface TotalStation {
   readonly withoutPosition: readonly string[];
   /** Each name and kind once. The first station of a job in coordinates of its own isn't here: it sets the direction they have. */
   readonly stations: readonly StationDoubt[];
+  /** Every station, also one that only scanned, in the order they were set up. */
+  readonly placed: readonly StationPlace[];
 }
 
 export type TotalStationResult = { readonly station: TotalStation; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly station?: undefined };
@@ -67,13 +95,18 @@ interface Entry extends NetworkPoint {
 
 interface Station extends NetworkStation {
   readonly shots: Entry[];
+  /** The id of its record. */
+  readonly record: number;
+  readonly details: StationDetails;
+  readonly onlyScans: boolean;
 }
 
 /**
  * The points of the total station in a job whose system was checked. `places` holds the GPS points' places on the grid, by record
  * (null for one outside NGI's grid); `lambert` says the job is on Lambert 72, which scales the distances and brings them to sea level.
+ * `scanned` holds the ids of the stations the job's scans name: one that no reading names is placed all the same.
  */
-export function readTotalStation(records: JobRecords, lambert: boolean, places: ReadonlyMap<number, GridPlace | null>): TotalStationResult {
+export function readTotalStation(records: JobRecords, lambert: boolean, places: ReadonlyMap<number, GridPlace | null>, scanned: readonly number[] = []): TotalStationResult {
   const grid: GridScale | null = lambert ? lambert72Scale() : null;
   const entries: Entry[] = [];
   const named = new Map<string, Entry[]>();
@@ -81,6 +114,12 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
   const withoutReading: Entry[] = [];
   const free = freeStations(records);
   const features = new Map<number, number>();
+  const setUp = (frame: JobFrame, details: StationDetails, onlyScans: boolean): Station => {
+    const { name, kind } = details;
+    // 1 is a station on a known point and 3 a free station (a resection). Of another kind, such as a scan's, the place is not known.
+    const order = records.orderOf(frame);
+    return { record: frame.seq, details, onlyScans, order, name, free: kind === 1 ? null : { place: kind === 3 ? free(name, order) : null }, shots: [] };
+  };
   for (const frame of records.frames) if (frame.type === 0xd1) features.set(frame.owner, (features.get(frame.owner) ?? 0) + 1);
 
   for (const record of records.points()) {
@@ -126,15 +165,19 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
     }
     let station = stations.get(read.station.seq);
     if (station === undefined) {
-      const { name, kind } = read.details;
-      // 1 is a station on a known point and 3 a free station (a resection). Of another kind, such as a scan's, the place is not known.
-      const order = records.orderOf(read.station);
-      station = { order, name, free: kind === 1 ? null : { place: kind === 3 ? free(name, order) : null }, shots: [] };
+      station = setUp(read.station, read.details, false);
       stations.set(read.station.seq, station);
     }
     const reduced = correctedReading(read.raw, read.setup, true);
     const entry = keep({ given: null, seen: { from: station, at: (from) => placeOf(from, reduced, reduced.azimuthOffset, read.setup, grid) }, counts });
     if (klass === 'backSight') station.shots.push(entry);
+  }
+  // A station from which only scans were made has no reading that names it, and its scans need its place all the same. It shoots no nail,
+  // so it changes no other station's place. Only the SX10's are known (docs/mercator_field_scans_PRD.md F13).
+  for (const record of scanned) {
+    const frame = stations.has(record) ? undefined : records.at(record, 0x1d);
+    const details = frame === undefined ? null : stationDetails(records, frame);
+    if (frame !== undefined && details !== null && details.model === 'SX10') stations.set(record, setUp(frame, details, true));
   }
 
   const network = solveNetwork(entries, [...stations.values()]);
@@ -170,7 +213,24 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
   }
   points.sort((a, b) => a.record - b.record);
   without.sort((a, b) => a.record - b.record);
-  return { station: { points, withoutPosition: without.map(({ number }) => number), stations: doubtsOf([...stations.values()], network.stations, measured, lambert) } };
+  const placed = [...stations.values()].sort((a, b) => a.order - b.order).map((station): StationPlace => {
+    const { state, place, miss, isDoubtful } = network.stations.get(station)!;
+    const { kind, instrumentHeight, refraction, ppm } = station.details;
+    return {
+      record: station.record,
+      name: station.name,
+      kind: kind === 1 ? 'nail' : kind === 3 ? 'free' : 'other',
+      place: isPlace(place) ? place : null,
+      state,
+      isDoubtful,
+      miss,
+      instrumentHeight,
+      refraction,
+      ppm,
+      onlyScans: station.onlyScans,
+    };
+  });
+  return { station: { points, withoutPosition: without.map(({ number }) => number), stations: doubtsOf([...stations.values()], network.stations, measured, lambert), placed } };
 }
 
 /** The stations to name, each name and kind once. One that no point was measured from has nothing to say. */

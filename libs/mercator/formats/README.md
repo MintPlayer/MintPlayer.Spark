@@ -81,7 +81,8 @@ job's own state (id 16, type `0x33` or `0x55`) is the only one whose checksum is
 | `0x36` | the settings of the codes. The name of the `.fxl` the job was made with is read (`codeFile`, the last one); the rest is *not read yet* |
 | `0xd1` | the values of a code's attributes. Only counted, *not read yet* |
 | `0x01` | a note. *Not read yet* |
-| `0x8b`, `0x8e`, `0x8c`, `0xb0`, `0xb1` | a scan, a panorama, a photograph, and the cameras. *Not read yet*; their fields are in `docs/mercator_trimble_files.md` |
+| `0x8b` | an SX10 scan: its station, kind, file, number of points, spacing, correction for the weather, and whether it was deleted (`readScans`, `job-scans.ts`; `scans` of a read job). Its station is placed even when no reading names it (`stationPlaces`). Fields in `docs/mercator_trimble_files.md` §5 |
+| `0x8e`, `0x8c`, `0xb0`, `0xb1` | a panorama, a photograph, and the cameras. *Not read yet*; their fields are in `docs/mercator_trimble_files.md` §6 |
 | `0x80`, `0x97` | the job's properties, and **the login of a correction service. Their bodies are never read, kept or shown** |
 
 `KNOWN_RECORDS` in `job-frames.ts` has all types that real files hold, also those whose meaning isn't used. What reading the rest would bring is planned in

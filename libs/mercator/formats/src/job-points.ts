@@ -4,8 +4,9 @@ import { checkSystem, gpsOfRecords, type JobGps } from './job-gps';
 import { JobRecords, NOTE, RENAMING } from './job-records';
 import type { JobXml } from './jobxml';
 import type { GridPlace } from './job-station';
+import { readScans, type JobScan } from './job-scans';
 import { BELGIAN_LAMBERT_72_ORIGIN, BELGIAN_LAMBERT_72_RECORDS, CORRECTIONS_RECORD, PLAIN_RECORDS, withOlderHeights } from './job-system';
-import { readTotalStation, type StationDoubt, type TotalStationPoint } from './job-total-station';
+import { readTotalStation, type StationDoubt, type StationPlace, type TotalStationPoint } from './job-total-station';
 
 // A Trimble `.job` as the import of survey points takes it (docs/mercator_surveying_PRD.md D27, D33, D34): the one path from the bytes
 // to the points. A job holds measurements, so there are two steps: the places of the GPS points on the grid come first, because a
@@ -21,6 +22,12 @@ export interface JobPoints extends JobXml {
   readonly stations: readonly StationDoubt[];
   /** Whether the job has the older height model HBG03: its own heights are about 2 cm above ours (the survey upload's F10). */
   readonly hasOlderHeights: boolean;
+  /** The SX10's scans, whose points are in the files below `<job> Files` (docs/mercator_field_scans_PRD.md D24). */
+  readonly scans: readonly JobScan[];
+  /** How many scan records aren't as every real one is, and are left out. */
+  readonly unreadableScans: number;
+  /** Every station of the total station, with where it stood: what a scan needs to be placed. Empty for a list or a JobXML. */
+  readonly stationPlaces: readonly StationPlace[];
 }
 
 export type JobPointsResult = { readonly job: JobPoints; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly job?: undefined };
@@ -57,13 +64,14 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
   const gps = gpsOfRecords(records);
   if (gps.refusal !== undefined) return { refusal: gps.refusal };
   const hasGps = gps.job.points.length > 0 || gps.job.references.length > 0;
+  const scans = readScans(records);
   return {
     job: {
       needsGrid: hasGps && lambert,
       read: (place) => {
         // A job in coordinates of its own can hold a GPS position, copied from elsewhere: it has no place in them, in the JobXML neither.
         const placed = placeGps(gps.job, lambert ? place : () => null);
-        const { station, refusal } = readTotalStation(records, lambert, placed.places);
+        const { station, refusal } = readTotalStation(records, lambert, placed.places, scans.scans.map((scan) => scan.station));
         if (refusal !== undefined) return { refusal };
         const items = [...placed.items, ...station.points.map((point) => ({ record: point.record, reference: false, point: fromStation(point) }))];
         items.sort((a, b) => a.record - b.record);
@@ -83,6 +91,9 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
             codeFile: codeFileOf(read.frames),
             stations: station.stations,
             hasOlderHeights: system.hasOlderHeights,
+            scans: scans.scans,
+            unreadableScans: scans.unreadable,
+            stationPlaces: station.placed,
           },
         };
       },
