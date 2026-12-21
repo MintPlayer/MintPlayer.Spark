@@ -1,4 +1,6 @@
 import { type JobRecords, viewOf } from './job-records';
+import { lambert72Scale, linearScale, placeAlong, type GridPlace, type PlacingSetup } from './job-station';
+import type { StationPlace } from './job-total-station';
 
 // The scans of a Trimble SX10 in a `.job` (docs/mercator_trimble_files.md §5, docs/mercator_field_scans_PRD.md D24): which file, from
 // which station, and how. The points are in the file (`.rwcx`); the record says where the instrument stood. A scan is stored twice,
@@ -74,6 +76,42 @@ function scanOf(records: JobRecords, record: number): JobScan | 'unreadable' | n
     spacing: { horizontal, vertical },
     ppm,
     isDeleted: deleted === 1,
+  };
+}
+
+/**
+ * Where a scan's station stood, and what placing its points needs (D21): plain data, so that it goes to the workers that read the scan.
+ * A scan's point is x east, y north and z up from the instrument's axis: nothing is turned (docs/mercator_trimble_files.md §5).
+ */
+export interface ScanStation {
+  /** The station's mark, with its height: the instrument's axis was `instrumentHeight` above it. */
+  readonly place: { readonly x: number; readonly y: number; readonly z: number };
+  readonly instrumentHeight: number;
+  /** The coefficient of refraction of the job, as for its readings. */
+  readonly refraction: number;
+  /** The job is on Lambert 72: the projection's scale and sea level apply, as to a reading. */
+  readonly lambert: boolean;
+}
+
+/** What a scan from this station needs to be placed; null for a station without a place or a height, whose scans can't stand anywhere. */
+export function scanStation(station: StationPlace, lambert: boolean): ScanStation | null {
+  const { place, instrumentHeight, refraction } = station;
+  if (place === null || place.z === null) return null;
+  return { place: { x: place.x, y: place.y, z: place.z }, instrumentHeight, refraction, lambert };
+}
+
+/**
+ * Places a scan's points: one, in metres east, north and up from the instrument's axis, goes where a reading to it would put it (D21),
+ * through the same computation as a reading's (`placeAlong`), with a target height of 0. The projection's scale is made linear round the
+ * station (`linearScale`).
+ */
+export function scanPlacer(station: ScanStation): (east: number, north: number, up: number) => GridPlace {
+  const grid = station.lambert ? linearScale(lambert72Scale(), station.place.y, station.place.x) : null;
+  const setup: PlacingSetup = { instrumentHeight: station.instrumentHeight, targetHeight: 0, refraction: station.refraction };
+  return (east, north, up) => {
+    const horizontal = Math.hypot(east, north);
+    // Straight above the instrument the direction doesn't matter: the point is on the axis.
+    return horizontal === 0 ? placeAlong(station.place, 0, up, 0, 1, setup, grid) : placeAlong(station.place, horizontal, up, east / horizontal, north / horizontal, setup, grid);
   };
 }
 

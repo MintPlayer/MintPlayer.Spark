@@ -9,6 +9,7 @@ export { keepCloud, keptIn } from './kept';
 export type { FoundCloud, FoundFile, NamedFile } from './look';
 export { digestOf, lookInto } from './look';
 export { CLOUD_EXTENSIONS, openCloudFile, readCloudPiece } from './open';
+export { placeScan } from './rwcx';
 export type { CrewAnswer, CrewAsk, CrewPort } from './tiles/crew';
 export { RemoteHand, doTask, errorOf } from './tiles/crew';
 export type { CloudDisk, CloudWriter } from './tiles/disk';

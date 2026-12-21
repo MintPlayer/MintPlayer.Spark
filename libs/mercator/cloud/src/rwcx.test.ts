@@ -1,6 +1,9 @@
+import type { ScanStation } from '@mintplayer/mercator-formats';
 import { describe, expect, it } from 'vitest';
+import { lookInto } from './look';
 import { CLOUD_EXTENSIONS, openCloudFile, readCloudPiece } from './open';
-import { memoryFile, pointsOf, problemOf, rwcxFile, type ScanPoint } from './testing';
+import { placeScan } from './rwcx';
+import { fixture, memoryFile, pointsOf, problemOf, rwcxFile, type ScanPoint } from './testing';
 
 // docs/mercator_field_scans_PRD.md M2, F10, F11: the SX10's scans, made up by the files document's layout. The proof against the 238 real
 // scans is a local script that prints counts only (S10).
@@ -67,5 +70,62 @@ describe('a scan of an SX10', () => {
     expect(await problemOf(rwcxFile([points(300)], { count: 301 }))).toBe('damaged');
     expect(await problemOf(rwcxFile([points(300)], { version: 301 }))).toBe('unsupported');
     expect(await problemOf(rwcxFile([[]]))).toBe('empty');
+  });
+});
+
+describe('a scan placed from its station', () => {
+  const EARTH = 6371000;
+  const station = (lambert: boolean, x = 150000): ScanStation => ({ place: { x, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert });
+  /** Each point read from the placed part, in metres. */
+  const placedPoints = async (bytes: Uint8Array, at: ScanStation): Promise<{ part: ReturnType<typeof placeScan>; points: number[][]; whole: number[][] }> => {
+    const file = memoryFile(bytes);
+    const [opened] = await openCloudFile(file);
+    const part = placeScan(opened, at);
+    const [points, whole]: number[][][] = [[], []];
+    for (let piece = 0; piece < part.pieces; piece++) {
+      const { count, x, y, z } = await readCloudPiece(file, part, piece);
+      for (let i = 0; i < count; i++) {
+        whole.push([x[i], y[i], z[i]]);
+        points.push([x[i], y[i], z[i]].map((value, a) => value * part.scale[a] + part.offset[a]));
+      }
+    }
+    return { part, points, whole };
+  };
+
+  it('puts each point where its station says, to a tenth of a millimetre', async () => {
+    const cells = [points(300), points(1000, 300)];
+    const { part, points: placed } = await placedPoints(rwcxFile(cells), station(false));
+    expect(part).toMatchObject({ kind: 'rwcx', points: 1300, offset: [150000, 170000, 20], crs: null });
+    const want = cells.flat().map(({ x, y, z }) => {
+      const [east, north, up] = [x / 1000, y / 1000, z / 1000];
+      return [150000 + east, 170000 + north, 20 + 1.6 + up + (0.87 * (east * east + north * north)) / (2 * EARTH)];
+    });
+    // The reader goes through the slabs, so the order is another; the places are the same. No two points are less than 3 mm apart in x.
+    const sorted = (all: readonly number[][]) => [...all].sort((a, b) => a[0] - b[0]);
+    const [got, wanted] = [sorted(placed), sorted(want)];
+    expect(got.length).toBe(1300);
+    got.forEach((point, i) => point.forEach((value, a) => expect(Math.abs(value - wanted[i][a])).toBeLessThanOrEqual(0.00005 + 1e-9)));
+  });
+
+  it('has a box that holds every point, and the system of the job on Lambert 72', async () => {
+    // Points up to 200 m away, below and above the instrument.
+    const far = Array.from({ length: 400 }, (_, i) => ({ x: Math.round(200_000 * Math.sin(i)), y: Math.round(200_000 * Math.cos(i)), z: ((i * 37) % 4000) - 2000, brightness: 7 }));
+    const { part, whole } = await placedPoints(rwcxFile([far]), station(true));
+    expect(part.crs).toEqual({ epsg: 31370, verticalEpsg: 5710, wkt: null, unit: null });
+    const { min, max } = part.box!;
+    for (const point of whole) point.forEach((value, a) => expect(value >= min[a] && value <= max[a]).toBe(true));
+  });
+
+  it('places only a scan of an SX10', async () => {
+    const [las] = await openCloudFile(memoryFile(fixture('simple.las')));
+    expect(() => placeScan(las, station(false))).toThrow();
+  });
+
+  it('is another cloud when another station places it, and the same one when the station is the same to a tenth of a millimetre', async () => {
+    const bytes = rwcxFile([points(300)]);
+    const print = async (at?: ScanStation) => (await lookInto([{ name: 'scan.rwcx', file: memoryFile(bytes), ...(at && { station: at }) }])).fingerprint;
+    const [alone, placed, again, nearly, moved] = await Promise.all([print(), print(station(true)), print(station(true)), print(station(true, 150000.00004)), print(station(true, 150000.0002))]);
+    expect(new Set([alone, placed, moved]).size).toBe(3);
+    expect([again, nearly]).toEqual([placed, placed]);
   });
 });

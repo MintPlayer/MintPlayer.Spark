@@ -13,6 +13,9 @@ import {
   type BuiltFrame,
 } from './job-builder.testing';
 import { openJob, type JobPoints, type PlaceOnGrid } from './job-points';
+import { scanPlacer, scanStation, type ScanStation } from './job-scans';
+import { lambert72Scale, linearScale, placeOf } from './job-station';
+import type { StationPlace } from './job-total-station';
 
 // docs/mercator_field_scans_PRD.md D24, F13: the SX10's scans out of a `.job`, and every station with its place, also one from which only
 // scans were made. The jobs are built from invented values. The proof against the real jobs is a local script that prints counts only (S11).
@@ -126,5 +129,52 @@ describe('the stations of a job, with their places', () => {
     const { scans, stationPlaces } = read(job([instrumentFrame(35, 'S7'), stationFrame(44, 'S4', 1.5, 1, 35, 30), scanFrame(470, 99, 'd.rwcx'), scanFrame(480, 44, 'e.rwcx')]));
     expect(scans.map((scan) => scan.station)).toEqual([99, 44]);
     expect(stationPlaces.map(({ record }) => record)).toEqual([34]);
+  });
+});
+
+describe('the points of a scan, placed from its station', () => {
+  const EARTH = 6371000;
+  const station = (lambert: boolean): ScanStation => ({ place: { x: 150000, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert });
+
+  it('puts x east and y north of the station, and z above the instrument, with the bend of the earth', () => {
+    const at = scanPlacer(station(false))(40, 30, 2);
+    expect(at.x).toBeCloseTo(150040, 9);
+    expect(at.y).toBeCloseTo(170030, 9);
+    expect(at.z!).toBeCloseTo(20 + 1.6 + 2 + (0.87 * 50 * 50) / (2 * EARTH), 9);
+    expect(scanPlacer(station(false))(0, 0, -1.6)).toEqual({ x: 150000, y: 170000, z: 20 });
+  });
+
+  it('puts a point where a reading to it would put it, on Lambert 72 too', () => {
+    // A reading from the same station to the same point: 40 m east, 30 m north and 2 m up from the instrument's axis, a target height of 0.
+    const [east, north, up] = [40, 30, 2];
+    const flat = Math.hypot(east, north);
+    const reading = { azimuthOffset: 0, zenith: Math.atan2(flat, up), distance: Math.hypot(flat, up), horizontalDistance: flat };
+    const setup = { instrumentHeight: 1.6, targetHeight: 0, prismConstant: 0, ppm: 0, refraction: 0.13 };
+    const read = placeOf(station(true).place, reading, Math.atan2(east, north), setup, lambert72Scale());
+    const scanned = scanPlacer(station(true))(east, north, up);
+    expect(Math.abs(scanned.x - read.x)).toBeLessThan(1e-7);
+    expect(Math.abs(scanned.y - read.y)).toBeLessThan(1e-7);
+    expect(Math.abs(scanned.z! - read.z!)).toBeLessThan(1e-9);
+    // On Lambert 72 the scale and sea level shorten the line here: a reading and a scan see the same.
+    expect(Math.hypot(scanned.x - 150000, scanned.y - 170000)).not.toBeCloseTo(50, 4);
+  });
+
+  it('makes the projection\'s scale linear round the station, off by less than 2e-9 within 300 m and 2e-8 within a kilometre', () => {
+    const exact = lambert72Scale();
+    for (const [north, east] of [[170000, 150000], [240000, 40000], [30000, 250000]])
+      for (const [reach, bound] of [[300, 2e-9], [1000, 2e-8]]) {
+        const linear = linearScale(exact, north, east);
+        let worst = 0;
+        for (let i = -10; i <= 10; i++)
+          for (let j = -10; j <= 10; j++) worst = Math.max(worst, Math.abs(linear.scale(north + (reach * i) / 10, east + (reach * j) / 10) - exact.scale(north + (reach * i) / 10, east + (reach * j) / 10)));
+        expect(worst).toBeLessThan(bound);
+      }
+  });
+
+  it('places a scan only from a station with a place and a height', () => {
+    const placed: StationPlace = { record: 34, name: 'S1', kind: 'nail', place: { x: 1, y: 2, z: 3 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.142, ppm: 0, onlyScans: false };
+    expect(scanStation(placed, true)).toEqual({ place: { x: 1, y: 2, z: 3 }, instrumentHeight: 1.5, refraction: 0.142, lambert: true });
+    expect(scanStation({ ...placed, place: { x: 1, y: 2, z: null } }, true)).toBeNull();
+    expect(scanStation({ ...placed, place: null, state: 'nowhere' }, false)).toBeNull();
   });
 });

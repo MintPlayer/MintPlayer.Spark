@@ -1,4 +1,5 @@
-import { bytesOf, CloudFileError, columnsFor, FARTHEST, viewOf, type ByteFile, type CloudPart, type PointColumns, type Triple } from './file';
+import { scanPlacer, type ScanStation } from '@mintplayer/mercator-formats';
+import { bytesOf, CloudFileError, columnsFor, FARTHEST, viewOf, type ByteFile, type CloudCrs, type CloudPart, type PointColumns, type Triple } from './file';
 
 // A scan of a Trimble SX10, `.rwcx` (docs/mercator_trimble_files.md §5, docs/mercator_field_scans_PRD.md F10, F11): a head of 64 kB with four
 // blocks, then the points in slabs. A point is three f32 in millimetres from the instrument's axis, x east, y north and z up, and how bright
@@ -21,6 +22,8 @@ export const isRwcx = (start: Uint8Array): boolean => start.length >= START.leng
 export interface RwcxHow {
   /** Where each piece begins in the file, and how many points it has. */
   readonly runs: readonly (readonly [at: number, count: number])[];
+  /** The station that places its points (`placeScan`); null for the scan as the instrument saw it. */
+  readonly station: ScanStation | null;
 }
 
 export type RwcxPart = CloudPart<RwcxHow>;
@@ -83,21 +86,69 @@ export async function openRwcx(file: ByteFile): Promise<RwcxPart> {
     has: { brightness: true, kind: false, colors: false },
     crs: null,
     pieces: runs.length,
-    how: { runs },
+    how: { runs, station: null },
   };
+}
+
+/** Belgian Lambert 72, and heights above Ostend: the system of a job on Lambert 72 (D22). */
+const LAMBERT_72: CloudCrs = { epsg: 31370, verticalEpsg: 5710, wkt: null, unit: null };
+/**
+ * What the box of a placed scan is widened by, besides a millimetre: the projection's scale and sea level change a distance by less than a
+ * ten-thousandth in Belgium.
+ */
+const WIDER = 2e-4;
+
+/**
+ * The scan placed from its station (docs/mercator_field_scans_PRD.md D21, D22): each point where a reading to it would put it, in the job's
+ * coordinates. The part is opened as the instrument saw it (`openCloudFile`); this one reads the same file.
+ */
+export function placeScan(part: CloudPart, station: ScanStation): CloudPart {
+  if (part.kind !== 'rwcx') throw new Error(`Only a scan of an SX10 is placed from a station, not a part of the kind ${part.kind}.`);
+  const scan = part as RwcxPart;
+  const place = scanPlacer(station);
+  const [scale] = scan.scale;
+  const { min, max } = scan.box!;
+  const offset = [station.place.x, station.place.y, station.place.z].map(Math.round) as unknown as Triple;
+  // The corners of the box as the instrument saw it, placed. The bend of the earth only raises a point, so the lowest is the lowest
+  // corner straight above the instrument.
+  const corners = Array.from({ length: 8 }, (_, i) => place(((i & 1 ? max : min)[0]) * scale, ((i & 2 ? max : min)[1]) * scale, ((i & 4 ? max : min)[2]) * scale));
+  const reach = Math.max(...corners.map((_, i) => Math.hypot(((i & 1 ? max : min)[0]) * scale, ((i & 2 ? max : min)[1]) * scale)));
+  const widen = 0.001 + WIDER * reach;
+  const low = [Math.min(...corners.map(({ x }) => x)), Math.min(...corners.map(({ y }) => y)), station.place.z + station.instrumentHeight + min[2] * scale];
+  const high = [Math.max(...corners.map(({ x }) => x)), Math.max(...corners.map(({ y }) => y)), Math.max(...corners.map(({ z }) => z!))];
+  const whole = (corner: readonly number[], by: number, round: (value: number) => number): Triple =>
+    corner.map((value, axis) => round((value + by - offset[axis]) / scale)) as unknown as Triple;
+  return {
+    ...scan,
+    offset,
+    box: { min: whole(low, -widen, Math.floor), max: whole(high, widen, Math.ceil) },
+    crs: station.lambert ? LAMBERT_72 : null,
+    how: { ...scan.how, station },
+  } satisfies RwcxPart;
 }
 
 export async function readRwcx(file: ByteFile, part: RwcxPart, piece: number): Promise<PointColumns> {
   const [at, count] = part.how.runs[piece];
   const view = viewOf(await bytesOf(file, at, count * POINT));
   const out = columnsFor(count, part.has);
-  // Millimetres to whole numbers of the part's scale.
-  const step = 1 / (1000 * part.scale[0]);
+  const [scale] = part.scale;
+  const [ox, oy, oz] = part.offset;
+  const place = part.how.station === null ? null : scanPlacer(part.how.station);
+  // Millimetres to whole numbers of the part's scale, for a scan where the instrument saw it.
+  const step = 1 / (1000 * scale);
   let kept = 0;
   for (let i = 0, p = 0; i < count; i++, p += POINT) {
-    const x = Math.round(view.getFloat32(p, true) * step);
-    const y = Math.round(view.getFloat32(p + 4, true) * step);
-    const z = Math.round(view.getFloat32(p + 8, true) * step);
+    let x: number, y: number, z: number;
+    if (place === null) {
+      x = Math.round(view.getFloat32(p, true) * step);
+      y = Math.round(view.getFloat32(p + 4, true) * step);
+      z = Math.round(view.getFloat32(p + 8, true) * step);
+    } else {
+      const placed = place(view.getFloat32(p, true) / 1000, view.getFloat32(p + 4, true) / 1000, view.getFloat32(p + 8, true) / 1000);
+      x = Math.round((placed.x - ox) / scale);
+      y = Math.round((placed.y - oy) / scale);
+      z = Math.round((placed.z! - oz) / scale);
+    }
     // Written this way round, it is also true of what is no number.
     if (!(Math.abs(x) < FARTHEST && Math.abs(y) < FARTHEST && Math.abs(z) < FARTHEST)) {
       out.lost++;

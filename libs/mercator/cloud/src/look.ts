@@ -1,13 +1,24 @@
+import type { ScanStation } from '@mintplayer/mercator-formats';
 import { isCloudNote, readCloudNote, type CloudNote } from './crs';
 import { cloudTrouble, type ByteFile, type CloudPart, type CloudProblem } from './file';
 import { openCloudFile } from './open';
+import { placeScan } from './rwcx';
 
 // What is in the files that somebody chose, before any point is read (docs/mercator_point_clouds_PRD.md D1, D8, D9).
 
 export interface NamedFile {
   readonly name: string;
   readonly file: ByteFile;
+  /**
+   * For a scan of an SX10 that comes with its job: the station that places its points (docs/mercator_field_scans_PRD.md D21). The file is
+   * then known by its station too (D23), so the same scan placed by another job is another cloud.
+   */
+  readonly station?: ScanStation;
 }
+
+/** Where a station puts a scan, to a tenth of a millimetre (D23): what makes a placed scan the same cloud again. */
+const stationKey = ({ place, instrumentHeight, refraction, lambert }: ScanStation): string =>
+  [...[place.x, place.y, place.z, instrumentHeight].map((value) => Math.round(value * 1e4)), refraction, lambert].join(' ');
 
 export interface FoundFile extends NamedFile {
   readonly parts: readonly CloudPart[];
@@ -54,14 +65,16 @@ export async function lookInto(chosen: readonly NamedFile[]): Promise<FoundCloud
   const queue = [...chosen];
   const look = async (): Promise<void> => {
     for (let one = queue.shift(); one !== undefined; one = queue.shift()) {
-      const { name, file } = one;
+      const { name, file, station } = one;
       try {
         if (isCloudNote(name)) {
           notes.push(readCloudNote(textOf(await file.read(0, file.size))));
           continue;
         }
-        const parts = await openCloudFile(file);
-        files.set(await digestOf(file), { name, file, parts });
+        const opened = await openCloudFile(file);
+        const digest = await digestOf(file);
+        if (station === undefined) files.set(digest, { name, file, parts: opened });
+        else files.set(await hex(new TextEncoder().encode(`${digest} ${stationKey(station)}`)), { name, file, parts: opened.map((part) => placeScan(part, station)) });
       } catch (error) {
         const { problem } = cloudTrouble(error);
         if (problem === null) throw error;

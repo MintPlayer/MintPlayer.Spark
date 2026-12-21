@@ -77,17 +77,42 @@ export interface GridScale {
 
 /** The point's place from a station's, along an azimuth (radians from north, clockwise). */
 export function placeOf(station: GridPlace, reading: ReducedReading, azimuth: number, setup: ReadingSetup, grid: GridScale | null): GridPlace {
+  return placeAlong(station, reading.horizontalDistance, reading.distance * Math.cos(reading.zenith), Math.sin(azimuth), Math.cos(azimuth), setup, grid);
+}
+
+/** What placing a point needs of its reading's setup. */
+export type PlacingSetup = Pick<ReadingSetup, 'instrumentHeight' | 'targetHeight' | 'refraction'>;
+
+/**
+ * The point's place from a station's, `horizontal` metres away and `vertical` metres above the instrument's axis, in the direction whose sine
+ * is `east` and cosine `north`. `placeOf` is this for a reading; a scan's points have their east and north, and an azimuth would cost them
+ * two angles and back (docs/mercator_field_scans_PRD.md D21). The same order of operations, so a reading gives the same place to the bit.
+ */
+export function placeAlong(station: GridPlace, horizontal: number, vertical: number, east: number, north: number, setup: PlacingSetup, grid: GridScale | null): GridPlace {
   let factor = 1;
   let seaLevel = 1;
   if (grid !== null) {
     // The scale is taken half way along the line, and the distance is brought to sea level at the station's height.
-    factor = grid.scale(station.y + 0.5 * reading.horizontalDistance * Math.cos(azimuth), station.x + 0.5 * reading.horizontalDistance * Math.sin(azimuth));
+    factor = grid.scale(station.y + 0.5 * horizontal * north, station.x + 0.5 * horizontal * east);
     seaLevel = EARTH_RADIUS / (EARTH_RADIUS + (station.z ?? 0));
   }
-  const ground = reading.horizontalDistance * factor * seaLevel;
-  const rise = setup.instrumentHeight + reading.distance * Math.cos(reading.zenith) + ((1 - setup.refraction) * reading.horizontalDistance ** 2) / (2 * EARTH_RADIUS);
+  const ground = horizontal * factor * seaLevel;
+  const rise = setup.instrumentHeight + vertical + ((1 - setup.refraction) * horizontal ** 2) / (2 * EARTH_RADIUS);
   const z = station.z === null || setup.targetHeight === null ? null : station.z + rise - setup.targetHeight;
-  return { x: station.x + ground * Math.sin(azimuth), y: station.y + ground * Math.cos(azimuth), z };
+  return { x: station.x + ground * east, y: station.y + ground * north, z };
+}
+
+/**
+ * A grid's scale made linear round a place, for the many points of a scan: the projection's own costs twelve steps a point. Within 300 m of
+ * the place it differs from Lambert 72's by less than 2e-9, and within a kilometre by less than 2e-8: 0.02 mm on a line of a kilometre,
+ * where a scan's points are kept to 0.1 mm (docs/mercator_field_scans_PRD.md D38; a test measures it).
+ */
+export function linearScale(grid: GridScale, north: number, east: number): GridScale {
+  const step = 100;
+  const scale = grid.scale(north, east);
+  const byNorth = (grid.scale(north + step, east) - grid.scale(north - step, east)) / (2 * step);
+  const byEast = (grid.scale(north, east + step) - grid.scale(north, east - step)) / (2 * step);
+  return { scale: (n, e) => scale + byNorth * (n - north) + byEast * (e - east) };
 }
 
 /** The scale of a Lambert conformal conic projection with two standard parallels, on an ellipsoid, at a grid position. */
