@@ -1,0 +1,152 @@
+import { lookAt, TiledCloud, type SceneAsk } from '@mintplayer/mercator-view3d';
+import { describe, expect, it } from 'vitest';
+import type { CloudPart } from './file';
+import { openCloudFile } from './open';
+import { fixture, memoryDisk, memoryFile, textFile } from './testing';
+import { makeTiles, tileJob, type CloudIndex } from './tiles/make';
+import { TileWorker, type TileSizes } from './tiles/worker';
+import { CloudTiles, type CloudLook } from './view';
+
+const SMALL: TileSizes = { batch: 700, unit: 900, leaf: 60, crumb: 8 };
+
+async function tilesOf(contents: readonly Uint8Array[]): Promise<{ index: CloudIndex; tiles: CloudTiles; opened: string[] }> {
+  const files = contents.map(memoryFile);
+  const parts: CloudPart[] = [];
+  const fileOf: number[] = [];
+  for (const [at, file] of files.entries())
+    for (const part of await openCloudFile(file)) {
+      parts.push(part);
+      fileOf.push(at);
+    }
+  const job = tileJob(parts, fileOf, SMALL);
+  const disk = memoryDisk();
+  const index = await makeTiles({ job, hands: [new TileWorker(0, disk, files, job), new TileWorker(1, disk, files, job)], remove: disk.remove });
+  const opened: string[] = [];
+  const tiles = new CloudTiles(JSON.parse(JSON.stringify(index)) as CloudIndex, {
+    open: (name) => {
+      opened.push(name);
+      return disk.open(name);
+    },
+  });
+  return { index, tiles, opened };
+}
+
+/** Everything that a cloud gives: its places, and its colours. */
+async function all(tiles: CloudTiles): Promise<{ places: string[]; colors: string[] }> {
+  const [places, colors]: [string[], string[]] = [[], []];
+  for await (const block of new TiledCloud(tiles).pointsAfter([]))
+    for (let i = 0; i < block.positions.length; i += 3) {
+      places.push([0, 1, 2].map((a) => (block.origin[a] + block.positions[i + a]).toFixed(2)).join(' '));
+      colors.push(block.colors!.slice(i, i + 3).join());
+    }
+  return { places, colors };
+}
+
+/** A field of 60 by 60 m at Belgian coordinates: a point each metre, each 2 cm where the scanner stood, and a pole of 9 m in the middle. */
+const field = (from: number, more: (n: number) => string = () => ''): string => {
+  const line = (n: number, x: number, y: number, z: number): string => `${(150000 + from + x).toFixed(2)} ${(170000 + y).toFixed(2)} ${(20 + z).toFixed(2)}${more(n)}\n`;
+  return [
+    ...Array.from({ length: 3600 }, (_, n) => line(n, n % 60, Math.floor(n / 60), (n % 60) / 60)),
+    ...Array.from({ length: 900 }, (_, n) => line(n, 10 + (n % 30) / 50, 10 + Math.floor(n / 30) / 50, 0.5)),
+    ...Array.from({ length: 90 }, (_, n) => line(n, 30, 30, n / 10)),
+  ].join('');
+};
+const POINTS = 4590;
+
+const show = (colors: CloudLook['colors'], ...hidden: number[]): CloudLook => ({ colors, hidden: new Set(hidden) });
+
+describe('CloudTiles', () => {
+  it('gives every point at its place in the files unit, from tiles that hold each other', async () => {
+    const text = field(0);
+    const { index, tiles, opened } = await tilesOf([textFile(text)]);
+    expect(index.tiles.length).toBeGreaterThan(8);
+    const expected = text.trim().split('\n').sort();
+    expect((await all(tiles)).places.sort()).toEqual(expected);
+    // Each file is opened once.
+    expect(new Set(opened).size).toBe(opened.length);
+
+    let found = 0;
+    const walk = (tile: CloudTiles['root'], spacing: number): void => {
+      if (tile.count > 0) found++;
+      expect(tile.spacing).toBe(spacing);
+      for (const child of tile.children) {
+        for (let a = 0; a < 3; a++) {
+          expect(child.bounds.min[a]).toBeGreaterThanOrEqual(tile.bounds.min[a]);
+          expect(child.bounds.max[a]).toBeLessThanOrEqual(tile.bounds.max[a]);
+        }
+        walk(child, spacing / 2);
+      }
+    };
+    walk(tiles.root, tiles.root.spacing);
+    expect(found).toBe(index.tiles.length);
+    expect(tiles.root.bounds.min.map((v) => v.toFixed(2))).toEqual(['150000.00', '170000.00', '20.00']);
+    expect(tiles.root.bounds.max.map((v) => v.toFixed(2))).toEqual(['150059.00', '170059.00', '28.90']);
+  });
+
+  it('has the tiles above one that stands alone, though they have no points', async () => {
+    const { index, tiles } = await tilesOf([textFile(field(0))]);
+    const deep = index.tiles.filter(({ level }) => level === Math.max(...index.tiles.map((tile) => tile.level))).slice(0, 2);
+    const alone = new CloudTiles({ ...index, tiles: deep }, { open: () => Promise.reject(new Error('not asked for')) });
+    let [level, tile] = [0, alone.root];
+    while (tile.count === 0) [level, tile] = [level + 1, tile.children[0]];
+    expect(level).toBe(deep[0].level);
+    expect(alone.root.count).toBe(0);
+    expect(tile.bounds).toEqual(find(tiles.root, tile.id)!.bounds);
+    expect((await alone.read(alone.root)).positions).toHaveLength(0);
+  });
+
+  it('colours the points by what is asked, and by the next best thing where a part has none', async () => {
+    // One list with colours, one that has only brightness, and one with nothing.
+    const { tiles } = await tilesOf([textFile(field(0, () => ' 100 10 20 30')), textFile(field(100, (n) => ` ${n % 200}`)), textFile(field(200))]);
+    const only = async (colors: CloudLook['colors'], part: number): Promise<Set<string>> => {
+      tiles.show(show(colors, ...[0, 1, 2].filter((one) => one !== part)));
+      const given = await all(tiles);
+      expect(given.places).toHaveLength(POINTS);
+      expect(given.places.every((place) => Math.floor((Number(place.split(' ')[0]) - 150000) / 100) === part)).toBe(true);
+      return new Set(given.colors);
+    };
+    const grey = (colors: Set<string>): boolean => [...colors].every((color) => new Set(color.split(',')).size === 1);
+
+    expect([...(await only('own', 0))]).toEqual(['10,20,30']);
+    const bright = await only('own', 1);
+    expect(grey(bright) && bright.size > 50).toBe(true);
+    const high = await only('own', 2);
+    expect(!grey(high) && high.size > 20).toBe(true);
+    expect(await only('brightness', 1)).toEqual(bright);
+    expect((await only('brightness', 0)).size).toBe(1);
+
+    const parts = [await only('part', 0), await only('part', 1), await only('part', 2)];
+    expect(parts.map((colors) => colors.size)).toEqual([1, 1, 1]);
+    expect(new Set(parts.map((colors) => [...colors][0])).size).toBe(3);
+    expect((await only('kind', 0)).size).toBe(1);
+  });
+
+  it('knows the colours of the classes, and the heights that most points are at', async () => {
+    const { tiles } = await tilesOf([fixture('simple.las')]);
+    tiles.show(show('kind'));
+    const { colors } = await all(tiles);
+    expect(new Set(colors).size).toBeGreaterThan(1);
+    expect(colors).toContain('176,132,84');
+
+    // The pole isn't what most points are at.
+    const { low, high } = await (await tilesOf([textFile(field(0))])).tiles.heights();
+    expect(low).toBeGreaterThanOrEqual(20);
+    expect(high).toBeLessThan(26);
+  });
+
+  it('is a cloud that the renderer can ask for a picture', async () => {
+    const { tiles } = await tilesOf([textFile(field(0))]);
+    const cloud = new TiledCloud(tiles);
+    const look = lookAt([150030, 170030, 500], [150030, 170030, 20], [0, 1, 0], { kind: 'parallel', halfHeight: 40 });
+    const ask: SceneAsk = { look, width: 1000, height: 1000, cut: [], points: Infinity, spacing: 1 };
+    await cloud.load(ask);
+    const { parts, complete } = cloud.ask(ask);
+    expect(complete).toBe(true);
+    expect(parts.reduce((sum, { points }) => sum + points!.positions.length / 3, 0)).toBeGreaterThan(500);
+    // A small picture takes the coarsest tile alone.
+    const small = { ...ask, width: 20, height: 20, spacing: 20 };
+    expect(cloud.ask(small).parts).toHaveLength(1);
+  });
+});
+
+const find = (tile: CloudTiles['root'], id: string): CloudTiles['root'] | undefined => (tile.id === id ? tile : tile.children.map((child) => find(child, id)).find((one) => one !== undefined));

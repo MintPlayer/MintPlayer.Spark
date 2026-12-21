@@ -14,6 +14,12 @@ export interface TileHand {
   run<Kind extends keyof TileTasks>(task: { readonly kind: Kind; readonly ask: TileTasks[Kind]['ask'] }): Promise<TileTasks[Kind]['answer']>;
 }
 
+/** One of the files that a cloud is made of, or one of the scans in it. */
+export interface IndexedPart {
+  readonly count: number;
+  readonly has: PointValues;
+}
+
 /** Everything that is needed to show the tiles, besides the files that they are in. */
 export interface CloudIndex {
   readonly version: 1;
@@ -24,9 +30,8 @@ export interface CloudIndex {
   readonly count: number;
   /** Points of the files that are too far away to be in it. */
   readonly lost: number;
-  readonly has: PointValues;
-  /** How many points each part has, in the order that they were given. */
-  readonly parts: readonly number[];
+  /** In the order that they were given. */
+  readonly parts: readonly IndexedPart[];
   readonly tiles: readonly TileEntry[];
 }
 
@@ -154,8 +159,7 @@ export async function makeTiles({ job, hands, remove, progress, signal }: MakeTi
   await turn(true);
   await drop([...written]);
   progress?.(1);
-  const any = (kind: keyof PointValues): boolean => parts.some(({ has }) => has[kind]);
-  return { version: 1, frame, cube, box, count: counts.reduce((sum, count) => sum + count, 0), lost, has: { brightness: any('brightness'), kind: any('kind'), colors: any('colors') }, parts: counts, tiles };
+  return { version: 1, frame, cube, box, count: counts.reduce((sum, count) => sum + count, 0), lost, parts: parts.map(({ has }, i) => ({ count: counts[i], has })), tiles };
 }
 
 const farCorner = ({ corner, bits }: CloudCube): StepBox['max'] => [corner[0] + 2 ** bits - 1, corner[1] + 2 ** bits - 1, corner[2] + 2 ** bits - 1];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cutPlanes, staysAfter, type Cut } from './cut';
 import { lookAt, type Look } from './look';
-import type { Vec3 } from './math';
+import { mat4Multiply, mat4RotateZ, mat4Scale, mat4Translate, transformPoint, type Vec3 } from './math';
 import type { SceneAsk } from './source';
 import { FAR, madeUpCloud } from './test-util';
 import { TiledCloud, type CloudTile } from './tiled-cloud';
@@ -118,6 +118,76 @@ describe('a cloud in tiles', () => {
     expect(expected).toBeGreaterThan(0);
     expect(found).toBe(expected);
     expect(foundSum / sum).toBeCloseTo(1, 9);
+  });
+
+  it('stands where it is put, as large as it is put, without reading anything again', async () => {
+    const store = madeUpCloud(POINTS);
+    const cloud = new TiledCloud(store);
+    const whole = ask(fromAbove(100_000, 100_000, 100_000));
+    await cloud.load(whole);
+    const before = cloud.ask(whole).parts;
+    const read = store.reads.length;
+
+    // In millimetres instead of metres, twice as high, a quarter turn round its corner, and that corner at 0.
+    const place = mat4Multiply(mat4Multiply(mat4RotateZ(Math.PI / 2), mat4Scale(1000, 1000, 2000)), mat4Translate(-FAR[0], -FAR[1], -FAR[2]));
+    let told = 0;
+    cloud.arrived(() => told++);
+    cloud.put(place);
+    expect(told).toBe(1);
+    const { min, max } = cloud.bounds()!;
+    [-200e6, 0, 0].forEach((low, a) => expect(min[a]).toBeCloseTo(low, 3));
+    [0, 200e6, 16e6].forEach((high, a) => expect(max[a]).toBeCloseTo(high, 3));
+
+    // The same look at it from there wants the same tiles, and each point is where the place puts it.
+    const eye: Vec3 = [-100e6, 100e6, 200e6];
+    const same = ask(lookAt(eye, [-100e6, 100e6, 0], [0, 1, 0], { kind: 'parallel', halfHeight: 100e6 }));
+    await cloud.load(same);
+    const after = cloud.ask(same).parts;
+    expect(after).toHaveLength(before.length);
+    expect(store.reads).toHaveLength(read);
+    after.forEach(({ place: there, points }, i) => {
+      const [x, y, z] = points!.positions;
+      const expected = transformPoint(place, transformPoint(before[i].place, [x, y, z]));
+      transformPoint(there, [x, y, z]).forEach((value, a) => expect(value).toBeCloseTo(expected[a], 3));
+    });
+  });
+
+  it('keeps showing what it has until it was read anew, and never goes back', async () => {
+    const store = madeUpCloud(POINTS);
+    let red = 1;
+    const slow: (() => void)[] = [];
+    let waits = false;
+    const cloud = new TiledCloud({
+      root: store.root,
+      read: async (tile) => {
+        const colour = red;
+        if (waits) await new Promise<void>((go) => slow.push(go));
+        const block = await store.read(tile);
+        return { ...block, colors: new Uint8Array(block.positions.length).fill(colour) };
+      },
+    });
+    const top = ask(fromAbove(100_000, 100_000, 100_000), { spacing: 1000 });
+    const shown = (): number | undefined => cloud.ask(top).parts[0]?.points!.colors![0];
+    await cloud.load(top);
+    expect(shown()).toBe(1);
+
+    waits = true;
+    red = 2;
+    cloud.renew();
+    expect(shown()).toBe(1);
+    expect(cloud.ask(top).complete).toBe(false);
+    red = 3;
+    cloud.renew();
+    const last = cloud.load(top);
+    // The later one arrives first.
+    expect(slow).toHaveLength(2);
+    slow[1]();
+    await last;
+    expect(shown()).toBe(3);
+    slow[0]();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(shown()).toBe(3);
+    expect(cloud.ask(top).complete).toBe(true);
   });
 
   it('leaves tiles out of a picture that a cut takes away', async () => {

@@ -137,15 +137,19 @@ export function forgetBounds(coords: Float32Array): void {
   boundsCache.delete(coords);
 }
 
-/** The box round the eight corners of the local box, through the matrix: cheap, and exact unless the node is turned. */
+/** The box round coordinates, through the matrix: cheap, and exact unless the node is turned. */
 export function boundsIn(coords: Float32Array, m: Mat4): Bounds3 | null {
   const lb = coordsBounds(coords);
-  if (!lb) return null;
+  return lb && boundsThrough(lb, m);
+}
+
+/** The box round the eight corners of a box, through the matrix. */
+export function boundsThrough({ min, max }: Bounds3, m: Mat4): Bounds3 {
   let b: Bounds3 | null = null;
   for (let i = 0; i < 8; i++) {
-    const p = transformPoint(m, [i & 1 ? lb.max[0] : lb.min[0], i & 2 ? lb.max[1] : lb.min[1], i & 4 ? lb.max[2] : lb.min[2]]);
+    const p = transformPoint(m, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
     b = unionBounds(b, { min: p, max: p });
   }
-  return b;
+  return b!;
 }
 

@@ -35,14 +35,14 @@ const placeIn = ({ frame }: CloudIndex, points: TilePoints, i: number): number[]
   [points.x, points.y, points.z].map((axis, a) => (axis[i] + points.min[a]) * frame.step + frame.origin[a]);
 
 /** As \`pointsOf\` writes them. */
-const written = (index: CloudIndex, tiles: readonly { points: TilePoints }[]): string[] =>
+const written = (index: CloudIndex, tiles: readonly { points: TilePoints }[], { has } = index.parts[0]): string[] =>
   tiles.flatMap(({ points }) =>
     Array.from({ length: points.count }, (_, i) =>
       [
         ...placeIn(index, points, i).map((value) => value.toFixed(3)),
-        index.has.brightness ? points.brightness[i] : undefined,
-        index.has.kind ? points.kind[i] : undefined,
-        index.has.colors ? points.colors.slice(3 * i, 3 * i + 3) : undefined,
+        has.brightness ? points.brightness[i] : undefined,
+        has.kind ? points.kind[i] : undefined,
+        has.colors ? points.colors.slice(3 * i, 3 * i + 3) : undefined,
       ].join(' '),
     ),
   );
@@ -113,7 +113,7 @@ describe('makeTiles', () => {
   it('makes one cloud of several files, and knows of which each point is', async () => {
     const [first, second] = [textFile(ground(2000)), textFile(ground(1500, 100).replaceAll('\n', '5\n'))];
     const { index, tiles } = await tiled([first, second]);
-    expect(index.parts).toEqual([2000, 1500]);
+    expect(index.parts.map(({ count }) => count)).toEqual([2000, 1500]);
     // The finest of their steps.
     expect(index.frame.step).toBeCloseTo(0.0001, 12);
     const of = (part: number): number[] => tiles.flatMap(({ points }) => [...points.part].flatMap((one, i) => (one === part ? [placeIn(index, points, i)[0]] : [])));
