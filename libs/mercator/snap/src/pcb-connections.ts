@@ -1,5 +1,5 @@
 import { PcbConnection, PcbConnectionKind, PcbContact, PcbPlug, PcbStack, PcbStackBoard } from '@mintplayer/mercator-cad';
-import { connectorFamily, connectorPins, connectorSize, mate, type Connector, type NumberedPoint } from '@mintplayer/mercator-pcb';
+import { connectorFamily, connectorPins, connectorSize, mate, type Connector, type ConnectorKind, type NumberedPoint } from '@mintplayer/mercator-pcb';
 
 // What joins the boards of an implementation (docs/mercator_multi_board_PRD.md D9, D11, D13, D41): which signal is on which contact of which connection, worked
 // out again after every change of the schematic or of where the parts are. A signal that has a contact keeps it, because somebody may have made
@@ -65,6 +65,23 @@ const copyOf = (connection: PcbConnection): PcbConnection =>
 
 const copyOfStack = (stack: PcbStack): PcbStack => Object.assign(new PcbStack(), stack, { boards: stack.boards.map((board) => Object.assign(new PcbStackBoard(), board)) });
 
+const KINDS: Readonly<Record<PcbConnectionKind, ConnectorKind>> = {
+  [PcbConnectionKind.Stacked]: 'stacked',
+  [PcbConnectionKind.Ribbon]: 'ribbon',
+  [PcbConnectionKind.Cable]: 'cable',
+  [PcbConnectionKind.Wires]: 'wires',
+  [PcbConnectionKind.Flat]: 'flat',
+};
+
+/** A kind of connection as the connector families call it. */
+export const connectionKind = (kind: PcbConnectionKind): ConnectorKind => KINDS[kind] ?? 'ribbon';
+
+/** Whether two boards are joined by a cable or wires, and not plugged into each other (D15). */
+export const isCable = ({ kind }: Pick<PcbConnection, 'kind'>): boolean => kind !== PcbConnectionKind.Stacked;
+
+/** How many boards a connection can join: a ribbon cable takes a plug anywhere, other cables have two ends. */
+export const mostBoards = (kind: PcbConnectionKind): number => (kind === PcbConnectionKind.Stacked || kind === PcbConnectionKind.Ribbon ? Infinity : 2);
+
 /** Whether a supply is a ground, by its name. */
 export const isGround = (name: string): boolean => /GND|VSS|GROUND|^0V$/i.test(name);
 
@@ -116,7 +133,7 @@ const ONE_ROW = 4;
 export function sizeConnection(connection: PcbConnection, contacts: number): void {
   const family = connectorFamily(connection.family);
   const pins = contacts + Math.max(1, Math.ceil(contacts / 10));
-  connection.rows = pins <= ONE_ROW && family.rows.includes(1) ? 1 : 2;
+  connection.rows = family.rows.includes(2) && (pins > ONE_ROW || !family.rows.includes(1)) ? 2 : 1;
   connection.pins = connectorSize(family, connection.rows, pins);
 }
 
@@ -137,12 +154,12 @@ class Wiring {
   }
 
   stackOf(connection: PcbConnection): PcbStack | undefined {
-    return connection.kind === PcbConnectionKind.Stacked ? this.stacks.find(({ id }) => id === connection.stack) : undefined;
+    return isCable(connection) ? undefined : this.stacks.find(({ id }) => id === connection.stack);
   }
 
   /** The boards it joins, or can: a cable's plugs, or all of its stack. */
   reach(connection: PcbConnection): number[] {
-    return connection.kind === PcbConnectionKind.Ribbon ? connection.plugs.map(({ board }) => board) : (this.stackOf(connection)?.boards.map(({ board }) => board) ?? []);
+    return isCable(connection) ? connection.plugs.map(({ board }) => board) : (this.stackOf(connection)?.boards.map(({ board }) => board) ?? []);
   }
 
   carries(connection: PcbConnection, net: number): boolean {
@@ -151,8 +168,7 @@ class Wiring {
 
   /** The boards that use a net here: those with a pad of it, and those from where another connection takes it on. */
   users(connection: PcbConnection, net: CrossingNet): number[] {
-    const stacked = (one: PcbConnection): boolean => one.kind === PcbConnectionKind.Stacked;
-    const others = this.connections.filter((other) => other !== connection && !(stacked(other) && stacked(connection)) && this.carries(other, net.id));
+    const others = this.connections.filter((other) => other !== connection && (isCable(other) || isCable(connection)) && this.carries(other, net.id));
     return this.reach(connection).filter((board) => net.boards.includes(board) || others.some((other) => this.reach(other).includes(board)));
   }
 
@@ -371,7 +387,7 @@ export function boardsApart(connections: readonly PcbConnection[], { id, boards 
 }
 
 export const stackOfConnection = (stacks: readonly PcbStack[], connection: PcbConnection): PcbStack | null =>
-  connection.kind === PcbConnectionKind.Stacked ? (stacks.find(({ id }) => id === connection.stack) ?? null) : null;
+  isCable(connection) ? null : (stacks.find(({ id }) => id === connection.stack) ?? null);
 
 /** The connector on a board, and whether it is on the bottom as that board is drawn. */
 export interface PlugConnector {
@@ -381,11 +397,11 @@ export interface PlugConnector {
 
 /**
  * Which connector a board gets. In a stack the lowest has a socket that looks up, the highest has pins that look down, and those between have a socket whose
- * pins go on through the board. A cable's plugs go in a box header.
+ * pins go on through the board. A cable goes into what its family has for it.
  */
 export function plugConnector(connection: PcbConnection, stack: PcbStack | null, board: number): PlugConnector {
   const size = { family: connection.family, rows: connection.rows, pins: connection.pins };
-  if (stack === null) return { connector: { ...size, mount: 'box' }, bottom: false };
+  if (stack === null) return { connector: { ...size, mount: 'cable' }, bottom: false };
   const standing = stack.boards.filter((one) => connection.plugs.some((plug) => plug.board === one.board));
   const at = standing.findIndex((one) => one.board === board);
   const highest = at === standing.length - 1;
@@ -462,10 +478,16 @@ export function plugPlace(connection: PcbConnection, stack: PcbStack, board: num
   return found === null ? null : { x: found.x, y: found.y, rotation: found.rotation, bottom, pinAt: found.pinAt };
 }
 
-/** The pad at each contact of a connection on one board, by the contact's number. On a cable, pin n of every plug is conductor n. */
+/** Whether a connector counts from the other end: the second one of a flat cable with its contacts on the same side at both ends, as the two face each other. */
+export const countsBack = ({ kind, oppositeSides, plugs }: Pick<PcbConnection, 'kind' | 'oppositeSides' | 'plugs'>, board: number): boolean =>
+  kind === PcbConnectionKind.Flat && !oppositeSides && plugs.findIndex((plug) => plug.board === board) === 1;
+
+/** The pad at each contact of a connection on one board, by the contact's number. On a cable, pin n of a plug is conductor n, unless it counts back. */
 export function plugPads(connection: PcbConnection, stack: PcbStack | null, board: number): ReadonlyMap<number, string> {
-  const pins = stack === null ? null : (plugPlace(connection, stack, board)?.pinAt ?? null);
-  return new Map(Array.from({ length: connection.pins }, (_, at) => [at + 1, String(pins?.get(at + 1) ?? at + 1)]));
+  const { pins } = connection;
+  const pinAt = stack === null ? null : (plugPlace(connection, stack, board)?.pinAt ?? null);
+  const back = countsBack(connection, board);
+  return new Map(Array.from({ length: pins }, (_, at) => [at + 1, String(pinAt?.get(at + 1) ?? (back ? pins - at : at + 1))]));
 }
 
 /** Where a connection is in its stack's frame when its connector stands here on a board (D37); null when it is on the wrong side. */

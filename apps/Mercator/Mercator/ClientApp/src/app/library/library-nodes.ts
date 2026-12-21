@@ -2,6 +2,7 @@ import type { FileManagerColumn, FileManagerMessages, FileSystemNode, OperationF
 import type { SparkProgressPhase } from '@mintplayer/ng-spark/files';
 import { formatFileSize, type EntityPermissions, type PersistentObject, type QueryColumn, type QueryResultItem } from '@mintplayer/ng-spark/models';
 import { fillText } from '../fill-text';
+import { linkedNames, projectNames, type DrawingPlace } from '../projects/drawing-places';
 
 // The pure half of the file manager on My drawings (docs/mercator_drawing_folders_PRD.md M4): the nodes from Spark's
 // rows, the columns from the query's, the messages, and what a delete takes with it.
@@ -162,6 +163,19 @@ export function libraryColumns(
   }
   if (!result.includes('name')) result.unshift('name');
   return result;
+}
+
+/**
+ * The columns "Project" and "Linked to" (docs/mercator_multi_board_PRD.md D30). They stand there when a drawing of the list belongs somewhere: a
+ * surveyor without projects has no use for two empty columns.
+ */
+export function placeColumns(places: ReadonlyMap<string, DrawingPlace>, textOf: (key: string) => string): FileManagerColumn[] {
+  const column = (name: string, label: string, cellOf: (place: DrawingPlace | undefined) => string): FileManagerColumn[] => {
+    if (![...places.values()].some((place) => cellOf(place) !== '')) return [];
+    const cell = (node: FileSystemNode): string => cellOf(places.get(node.id.slice(node.id.lastIndexOf('/') + 1)));
+    return [{ name, label, value: (node) => sortValue(cell(node)), format: (node, locale) => (node.type === 'folder' ? '' : cellText(cell(node), locale)) }];
+  };
+  return [...column('Project', textOf('app.libProject'), projectNames), ...column('LinkedTo', textOf('app.libLinkedTo'), linkedNames)];
 }
 
 function sortValue(value: unknown): string | number | null {

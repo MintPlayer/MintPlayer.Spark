@@ -12,7 +12,8 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { PcbFabFacts } from '../annotate/annotation.protocol';
-import type { FabChecks, FabChoice, OutputBoard } from './pcb-outputs';
+import type { PanelNote } from './panel-notes';
+import type { FabChecks, FabChoice, OutputBoard, OutputTarget } from './pcb-outputs';
 import { typedLength } from './pcb-zone-dialog.component';
 
 /** A fab as the form names it: the fabs by their own names, the plain set by a translated one. */
@@ -64,12 +65,15 @@ export class PcbFabDialogComponent {
   readonly facts = input<PcbFabFacts | null>(null);
   readonly checks = input<FabChecks | null>(null);
   readonly busy = input(false);
-  /** The boards to choose from, and the one whose files are made: null for every one of them (multi-board PRD D32). */
+  /** The boards to choose from, and what the files are made for. */
   readonly boards = input<readonly OutputBoard[]>([]);
-  readonly board = input<number | null>(null);
+  readonly board = input<OutputTarget>(null);
+  /** There is a panel to choose too (multi-board PRD D34), and what is wrong with it once it is chosen. */
+  readonly panelled = input(false);
+  readonly notes = input<readonly PanelNote[]>([]);
   /** The boards among those that have no outline. */
   readonly bare = input<readonly string[]>([]);
-  readonly boardChange = output<number | null>();
+  readonly boardChange = output<OutputTarget>();
   readonly submitted = output<FabChoice>();
   /** The board as a KiCad project in place of Gerbers: the only file from which AISLER places parts. */
   readonly kicad = output<void>();
@@ -95,7 +99,7 @@ export class PcbFabDialogComponent {
   protected readonly needsKicad = computed(() => this.fab() === 'aisler' && (this.bom() || this.cpl()));
   /** The turn of the fab's own parts is known for one of the footprints. */
   protected readonly knowsTurns = computed(() => Object.values(this.facts()?.turns ?? {}).some((turns) => turns[this.fab()] !== undefined));
-  protected readonly valid = computed(() => Object.values(this.offsets()).every((text) => text.trim() === '' || Number.isFinite(typedLength(text))));
+  protected readonly valid = computed(() => Object.values(this.offsets()).every((text) => text.trim() === '' || Number.isFinite(typedLength(text))) && !this.notes().some(({ stops }) => stops));
 
   constructor() {
     // The form starts from the design's fab and turns each time the facts come.

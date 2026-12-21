@@ -41,10 +41,14 @@ import { copperOnSide, sideOfCopper, type BottomParts, type FabBoard, type FabFi
 const UNTENTED_VIA_EXPANSION = 0.05;
 /** The profile's line (mm), as KiCad draws it. */
 const PROFILE_WIDTH = 0.1;
+/** A V-cut's line, how far it goes on past the panel, and the height of the word at its end (mm). */
+const VCUT_WIDTH = 0.3;
+const VCUT_PAST = 3;
+const VCUT_TEXT = 2;
 /** 1 mm is this many clipper units, for the offsets of polygons. */
 const SCALE = 1e6;
 
-type Role = 'copper' | 'mask' | 'paste' | 'silk' | 'profile';
+type Role = 'copper' | 'mask' | 'paste' | 'silk' | 'profile' | 'vcut';
 
 interface LayerSlot {
   /** The file's `.FileFunction` value. */
@@ -122,8 +126,15 @@ function layerSlots(board: FabBoard, fab: FabOptions['fab'], stem: string): Laye
     });
   }
   slots.push({ fileFunction: 'Profile,NP', role: 'profile', index: 0, name: named('GKO', 'Edge_Cuts', 'boardoutline') });
+  if ((board.vcuts?.length ?? 0) > 0 && !cutsOnOutline(fab)) slots.push({ fileFunction: 'Vcut', role: 'vcut', index: 0, name: named('GKO', 'V_Cut', 'vcut') });
   return slots;
 }
+
+/**
+ * Where a panel's V-cuts go (docs/mercator_multi_board_PRD.md D34). JLCPCB: "please mark "V-CUT" on the same layer as the board outline" (its V-Cut Panelization Standards, read
+ * 2026-12-20); PCBWay takes the same files. The others get the file that Gerber X2 has for them (.FileFunction Vcut).
+ */
+const cutsOnOutline = (fab: FabOptions['fab']): boolean => fab === 'jlcpcb' || fab === 'pcbway';
 
 function drillNames(fab: FabOptions['fab'], stem: string): { pth: string; npth: string } {
   if (fab === 'aisler') return { pth: `${stem}.drills_pth.xln`, npth: `${stem}.holes_npth.xln` };
@@ -270,7 +281,38 @@ function silkFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: s
 function profileFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
   const g = newGerber(board, options, slot, stem, guid);
   for (const outline of board.outlines) g.drawClosed(toList(outline), PROFILE_WIDTH, 'Profile');
+  if (cutsOnOutline(options.fab)) drawCuts(g, board);
   return g.text();
+}
+
+function vcutFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
+  const g = newGerber(board, options, slot, stem, guid);
+  drawCuts(g, board);
+  return g.text();
+}
+
+/** The letters of V-CUT as strokes, each in a square of one. */
+const VCUT_LETTERS: readonly (readonly (readonly number[])[])[] = [[[0, 1, 0.5, 0, 1, 1]], [[0.1, 0.5, 0.9, 0.5]], [[1, 1, 0, 1, 0, 0, 1, 0]], [[0, 1, 0, 0, 1, 0, 1, 1]], [[0, 1, 1, 1], [0.5, 1, 0.5, 0]]];
+
+/** The V-cuts, each on past both edges of the panel with the word at its end, outside it. */
+function drawCuts(g: GerberWriter, { vcuts = [] }: FabBoard): void {
+  const role = 'Other,V-CUT';
+  for (const [x0, y0, x1, y1] of vcuts) {
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    const [dx, dy] = [(x1 - x0) / length, (y1 - y0) / length];
+    g.drawLine(x0 - dx * VCUT_PAST, y0 - dy * VCUT_PAST, x1 + dx * VCUT_PAST, y1 + dy * VCUT_PAST, VCUT_WIDTH, role, '');
+    VCUT_LETTERS.forEach((strokes, letter) => {
+      for (const stroke of strokes) {
+        const points: number[] = [];
+        for (let at = 0; at < stroke.length; at += 2) {
+          const along = VCUT_PAST + VCUT_TEXT * (0.5 + letter * 1.3 + stroke[at] * 0.8);
+          const across = VCUT_TEXT * (stroke[at + 1] - 0.5);
+          points.push(x1 + dx * along - dy * across, y1 + dy * along + dx * across);
+        }
+        g.drawPath(points, PROFILE_WIDTH * 2, role, '');
+      }
+    });
+  }
 }
 
 interface DrillSet {
@@ -344,7 +386,7 @@ function drillFile(board: FabBoard, options: FabOptions, plated: boolean, stem: 
 export function fabBomLines(parts: readonly FabPart[]): BomLine[] {
   const groups = new Map<string, BomLine>();
   for (const p of parts) {
-    if (p.dnp) continue;
+    if (p.dnp || p.bare === true) continue;
     const { lcsc, ...fields } = partFields(p);
     const key = JSON.stringify([p.value, p.footprint, lcsc, fields]);
     let line = groups.get(key);
@@ -392,7 +434,7 @@ export function fabCplRows(board: Pick<FabBoard, 'parts' | 'pads'>, options: Pic
   const rows: CplRow[] = [];
   for (const p of board.parts) {
     const own = pins.get(p.designator) ?? [];
-    if (p.dnp || (options.fab === 'pcbway' && mountOf(p, own) === 'TH')) continue;
+    if (p.dnp || p.bare === true || (options.fab === 'pcbway' && mountOf(p, own) === 'TH')) continue;
     const offset = options.rotationOffsets[p.footprint] ?? fabTurn(options.fab, drawnPads(p, own)) ?? 0;
     const [x, y] = partMiddle(p, own);
     rows.push(
@@ -454,7 +496,9 @@ export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
             ? pasteFile(board, options, slot, stem, guid)
             : slot.role === 'silk'
               ? silkFile(board, options, slot, stem, guid)
-              : profileFile(board, options, slot, stem, guid);
+              : slot.role === 'vcut'
+                ? vcutFile(board, options, slot, stem, guid)
+                : profileFile(board, options, slot, stem, guid);
     files.push({ name: slot.name, text });
     job.add(slot.name, slot.fileFunction, 'Positive');
   }

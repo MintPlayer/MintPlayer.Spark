@@ -1,0 +1,37 @@
+// What a window puts over and under the 3D stage (stage3d.component): it is in that window's own template, so the styles are shared by this file.
+
+// A note in place of the picture.
+.note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 1rem;
+  text-align: center;
+  color: var(--bs-secondary-color);
+  pointer-events: none;
+}
+
+.status {
+  margin: 0;
+  color: var(--bs-secondary-color);
+}
+
+.warn {
+  color: var(--bs-warning-text-emphasis, #997404);
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}

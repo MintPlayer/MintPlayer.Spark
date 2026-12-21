@@ -7,11 +7,13 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import type { StatedDesign } from '../viewer/annotate/annotation.protocol';
 import type { LeaseAnswer } from '../viewer/part-leases';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
 import { describeRefusal, type Say } from './refusal';
 import { pointLabelNames } from '../viewer/points/point-label-names';
+import { NEVER_COPIED } from '../viewer/links/never-copied';
 import { headOf, isDrawingContent, isDrawingFile, latin1 } from './file-kind';
 import { drawingNamed, sumSummaries, type LibraryChoice, type LibraryQuestion, type LibrarySummary, type ListedStyleDrawing, type ReplacedLibrary } from './library-replace';
 
@@ -446,11 +448,16 @@ export class DrawingUploadService {
    * " (n)" after it among the user's designs. `build` gets the empty drawing template and returns the design made in it. A failed
    * import deletes the drawing it made.
    */
-  async makePcbDesign(
+  async makePcbDesign(name: string, build: (template: CadDocument) => CadDocument, options: ImportOptions = {}): Promise<{ key: string; name: string }> {
+    const { key, name: free } = await this.storeDesign(name, build, options);
+    return { key, name: free };
+  }
+
+  private async storeDesign(
     name: string,
     build: (template: CadDocument) => CadDocument,
-    { signal, progress }: ImportOptions = {},
-  ): Promise<{ key: string; name: string }> {
+    { signal, progress }: ImportOptions,
+  ): Promise<{ key: string; name: string; version: number; document: CadDocument }> {
     const [{ writeDocumentDxf }, { newDrawingTemplate }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('./new-drawing-template'),
@@ -460,15 +467,39 @@ export class DrawingUploadService {
     const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
     const document = build(await newDrawingTemplate());
     const created = await this.createDrawing({ name: free, kind: 'PcbDesign', folderId: null });
-    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
-    return { key: created.key, name: free };
+    const version = await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
+    return { key: created.key, name: free, version, document };
   }
 
   /**
-   * A new drawing for the enclosure of the design `designId` (command UI PRD D56): empty, in millimetres at full size, under `name` or the first
-   * free " (n)" after it, and in the design's project. A project that takes no more leaves it out of it, which is no reason to have none.
+   * A new PCB design with so many boards (multi-board PRD D29), as "New PCB design" and "New board" would make it. It states its boards at once: its project's
+   * page shows them before an editor opened it. The answer has the boards' ids.
    */
-  async makeEnclosure(name: string, designId: string): Promise<{ key: string }> {
+  async makeNewDesign(name: string, boards: number): Promise<{ key: string; name: string; boards: readonly number[] }> {
+    const { newDesignOf, stateOfNewDesign } = await import('./pcb-part-template');
+    const { key, name: free, version, document } = await this.storeDesign(name, await newDesignOf((text) => this.lang.t(text), boards), {});
+    const design = stateOfNewDesign(document);
+    await this.state(key, { version, design });
+    return { key, name: free, boards: design.boards.map(({ id }) => id) };
+  }
+
+  /** What a drawing that was just made holds, as its editor states it with a save. One that can't say it is deleted again. */
+  private async state(key: string, content: { readonly version: number; readonly links?: readonly unknown[]; readonly design?: StatedDesign }): Promise<void> {
+    try {
+      await firstValueFrom(this.http.patch(`/api/mercator/drawings/${encodeURIComponent(key)}/content`, content));
+    } catch (error) {
+      await this.discard(key);
+      throw new Error(apiRefusal(error, this.refusalText));
+    }
+  }
+
+  /**
+   * A new drawing for the enclosure of a design (command UI PRD D56): empty, in millimetres at full size, under `name` or the first free " (n)" after it, and
+   * in the design's project. A project that takes no more leaves it out of it, which is no reason to have none.
+   * It states at once that it shows the design's `boards` (multi-board PRD D29), as copies that were never taken: the editor puts them there when it opens. None
+   * of them names the design alone, and then it is the boards of its first implementation.
+   */
+  async makeEnclosure(name: string, { id: design, boards }: { readonly id: string; readonly boards: readonly number[] }): Promise<{ key: string }> {
     const [{ writeDocumentDxf }, { millimetreDrawing }, { newDrawingTemplate }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-pcb'),
@@ -477,8 +508,10 @@ export class DrawingUploadService {
     ]);
     const document = millimetreDrawing(await newDrawingTemplate());
     const created = await this.createDrawing({ name: freeName(name, listed.drawings.map((drawing) => drawing.name)), folderId: null });
-    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), {});
-    await firstValueFrom(this.http.post('/api/mercator/projects/beside', { drawing: `drawings/${created.key}`, beside: designId })).catch(() => undefined);
+    const version = await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), {});
+    const link = { sourceId: design, kind: 'reference', sourceModified: new Date(NEVER_COPIED).toISOString(), frozen: false, conflicts: 0 };
+    await this.state(created.key, { version, links: boards.length === 0 ? [link] : boards.map((board) => ({ ...link, board })) });
+    await firstValueFrom(this.http.post('/api/mercator/projects/beside', { drawing: `drawings/${created.key}`, beside: design })).catch(() => undefined);
     return { key: created.key };
   }
 
@@ -502,9 +535,9 @@ export class DrawingUploadService {
     return { keys: [created.key], folderId: null, notes };
   }
 
-  private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<void> {
+  private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {
     try {
-      await this.imports.import(created.key, created.version, content, options);
+      return (await this.imports.import(created.key, created.version, content, options)).version;
     } catch (error) {
       await this.discard(created.key);
       throw error;

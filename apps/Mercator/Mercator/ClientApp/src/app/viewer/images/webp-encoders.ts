@@ -1,4 +1,5 @@
 import { createWasmWebpEncoder, type Rgba, type WebpStillEncoder } from '@mintplayer/image-formats';
+import { encodeOnCanvas } from './canvas-encoder';
 
 // The WebP encoder an export uses (docs/mercator_image_icon_export_PRD.md D18, S6): the browser's own lossless encoder where it has one
 // (Chromium), else libwebp built to WebAssembly (Firefox and Safari cannot encode WebP from a canvas). The WebAssembly module is a 281 KB
@@ -10,16 +11,7 @@ export const WEBP_WASM_URL = '/webp/webp_enc.wasm';
 /** The browser's encoder: a canvas at quality 1 is lossless in Chromium. Null when there is no `OffscreenCanvas`. */
 export function browserWebpEncoder(): WebpStillEncoder | null {
   if (typeof OffscreenCanvas === 'undefined' || typeof ImageData === 'undefined') return null;
-  return async (image: Rgba) => {
-    const canvas = new OffscreenCanvas(image.width, image.height);
-    const context = canvas.getContext('2d');
-    if (context === null) throw new Error('No canvas to encode WebP with.');
-    context.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 1 });
-    // A browser that cannot encode WebP gives a PNG instead: that is no WebP.
-    if (blob.type !== 'image/webp') throw new Error('The browser cannot encode WebP.');
-    return new Uint8Array(await blob.arrayBuffer());
-  };
+  return (image: Rgba) => encodeOnCanvas(image, 'image/webp', 1);
 }
 
 /** The encoder to use: the browser's when it works (tested once on one pixel), else the WebAssembly one at `wasmUrl`. */

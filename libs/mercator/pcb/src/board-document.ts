@@ -1,24 +1,5 @@
-import {
-  blockModelSpaceName,
-  BlockRecord,
-  CadDocument,
-  Circle,
-  Color,
-  Hatch,
-  HatchBoundaryPath,
-  HatchPattern,
-  HatchPatternType,
-  HatchPolylineEdge,
-  Layer,
-  LwPolyline,
-  LwPolylineVertex,
-  PcbLayer,
-  PcbLayerRole,
-  UnitsType,
-  XY,
-  XYZ,
-  type Entity,
-} from '@mintplayer/mercator-cad';
+import { Circle, PcbLayerRole, type CadDocument, type Hatch, type XYZ } from '@mintplayer/mercator-cad';
+import { discHatch, DrawingBuilder, polygonHatch, polyline, solid, xyz } from './drawing-builder';
 import { copperOnSide, sideOfCopper, type FabBoard, type FabGraphicsLayer, type FabPad } from './fab-board';
 
 // The board as a CAD drawing (docs/mercator_pcb_PRD.md §5.7 F6): one layer per board layer, named as KiCad names them, in mm, model
@@ -97,78 +78,6 @@ export function boardLayerColor(name: string): readonly [number, number, number]
   return FIXED[name]?.color ?? null;
 }
 
-const xyz = (x: number, y: number, bulge = 0): XYZ => new XYZ(x, y, bulge);
-
-/** Adds layers and entities to the document's model space, with handles. */
-class Builder {
-  private seed: number;
-  private readonly layers = new Map<string, Layer>();
-
-  constructor(private readonly document: CadDocument, private readonly model: BlockRecord, private readonly wanted: ReadonlySet<string> | undefined) {
-    this.seed = document.header.handleSeed;
-  }
-
-  layer(name: string, role: PcbLayerRole, copper: number, color: readonly [number, number, number]): void {
-    const layer = new Layer(name);
-    layer.handle = this.seed++;
-    layer.color = Color.fromRgb(color[0], color[1], color[2]);
-    layer.pcb = Object.assign(new PcbLayer(), { role, copper });
-    this.document.layers.add(layer);
-    this.layers.set(name, layer);
-  }
-
-  has(name: string): boolean {
-    return this.wanted === undefined || this.wanted.has(name);
-  }
-
-  add(name: string, entity: Entity): void {
-    if (!this.has(name)) return;
-    entity.handle = this.seed++;
-    entity.owner = this.model;
-    entity.layer = this.layers.get(name)!;
-    this.model.entities.push(entity);
-  }
-
-  done(): void {
-    this.document.header.handleSeed = this.seed;
-  }
-}
-
-function polyline(points: readonly number[], closed: boolean, width = 0): LwPolyline {
-  const made = new LwPolyline();
-  for (let i = 0; i + 1 < points.length; i += 2) made.vertices.push(new LwPolylineVertex(new XY(points[i], points[i + 1])));
-  made.isClosed = closed;
-  made.constantWidth = width;
-  return made;
-}
-
-/** A solid hatch of one boundary: `vertices` are x, y, bulge triples. */
-function solid(vertices: readonly XYZ[]): Hatch {
-  const edge = new HatchPolylineEdge();
-  edge.isClosed = true;
-  edge.vertices = [...vertices];
-  const path = new HatchBoundaryPath();
-  path.edges.push(edge);
-  const hatch = new Hatch();
-  hatch.paths.push(path);
-  hatch.isSolid = true;
-  hatch.patternType = HatchPatternType.SolidFill;
-  hatch.pattern = new HatchPattern('SOLID');
-  return hatch;
-}
-
-const polygonHatch = (points: readonly number[]): Hatch => {
-  const vertices: XYZ[] = [];
-  for (let i = 0; i + 1 < points.length; i += 2) vertices.push(xyz(points[i], points[i + 1]));
-  return solid(vertices);
-};
-
-/** A circle as two half-circle arcs (bulge 1 each). */
-const discHatch = (x: number, y: number, diameter: number): Hatch => {
-  const r = diameter / 2;
-  return solid([xyz(x - r, y, 1), xyz(x + r, y, 1)]);
-};
-
 /** The polygon moved out by `grow` along each corner's bisector (a miter, capped); the corners of a pad are convex. */
 function grown(points: readonly number[], grow: number): number[] {
   const n = points.length / 2;
@@ -234,24 +143,15 @@ function padHatch(pad: FabPad, grow: number): Hatch {
  * drills, one layer each, in mm. `options.layers` names the layers that get entities, for a PDF of chosen ones.
  */
 export function boardDocument(board: FabBoard, options: BoardDocumentOptions = {}): CadDocument {
-  const document = new CadDocument();
-  document.header.insUnits = UnitsType.Millimeters;
-  const zero = new Layer('0');
-  zero.handle = document.header.handleSeed++;
-  document.layers.add(zero);
-  const model = new BlockRecord(blockModelSpaceName);
-  model.handle = document.header.handleSeed++;
-  document.blockRecords.add(model);
-
-  const builder = new Builder(document, model, options.layers);
+  const builder = new DrawingBuilder(options.layers);
   const count = Math.max(1, board.copperCount);
   const copperNames: string[] = [];
   for (let k = 0; k < count; k++) {
     const name = copperLayerName(k, count, board.copperBottom);
     copperNames.push(name);
-    builder.layer(name, PcbLayerRole.Copper, k, copperColor(k, count));
+    builder.layer(name, copperColor(k, count), PcbLayerRole.Copper, k);
   }
-  for (const name of BOARD_LAYER_NAMES) builder.layer(name, FIXED[name].role, -1, FIXED[name].color);
+  for (const name of BOARD_LAYER_NAMES) builder.layer(name, FIXED[name].color, FIXED[name].role);
 
   const copperOf = (layer: number): string => copperNames[Math.min(Math.max(layer, 0), count - 1)];
   const maskOf = (side: 0 | 1): string => (side === 0 ? 'F.Mask' : 'B.Mask');
@@ -290,6 +190,5 @@ export function boardDocument(board: FabBoard, options: BoardDocumentOptions = {
   }
   for (const fill of board.fills) builder.add(GRAPHICS_LAYER[fill.layer][fill.side === 0 ? 0 : 1], polygonHatch(fill.points));
 
-  builder.done();
-  return document;
+  return builder.done();
 }

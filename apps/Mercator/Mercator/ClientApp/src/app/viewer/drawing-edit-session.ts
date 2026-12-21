@@ -4,7 +4,7 @@ import type { HandleState } from '@mintplayer/mercator-cad';
 import type { RemoteSave, SaveBatch } from '@mintplayer/mercator-render';
 import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
 import { SparkLiveService } from '@mintplayer/ng-spark/services';
-import type { StatedLink } from './annotate/annotation.protocol';
+import type { StatedContent } from './annotate/annotation.protocol';
 import { firstValueFrom, type Subscription } from 'rxjs';
 import { followDrawing, type DrawingNews } from './drawing-news';
 import { PartLeases, type LeaseAnswer, type LeaseCall, type PartsNews } from './part-leases';
@@ -58,6 +58,12 @@ type KeptSave = RemoteSave & { readonly origin: string | null };
 
 const errorOf = (error: unknown): { readonly code?: string; readonly version?: number } =>
   error instanceof HttpErrorResponse ? ((error.error as { code?: string; version?: number } | null) ?? {}) : {};
+
+/** PCB PRD §5.8 J2, multi-board PRD D27: the links and the boards the drawing holds, as a request states them; what isn't sent leaves the server's as it is. */
+const statedIn = (stated: StatedContent | null): Partial<StatedContent> => ({
+  ...(stated === null || stated.links === null ? {} : { links: stated.links }),
+  ...(stated === null || stated.design === null ? {} : { design: stated.design }),
+});
 
 /** Whether the server said no. Without that a request may have gone through: its answer was lost, or a proxy gave one of its own. */
 const isRefused = (error: unknown): boolean => error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500;
@@ -125,10 +131,14 @@ export class DrawingEditSession {
   private handles: HandleState = { next: 0, end: null, seed: 0 };
   /** How many requests that may have edited the drawing went to the worker. */
   private sent = 0;
-  /** For each save asked of the worker and not answered yet: how many had gone before it. */
-  private readonly asks: number[] = [];
+  /** Of those, how many change the drawing for sure (`changing`): the page reads "unsaved" from the moment one goes. */
+  private changes = 0;
+  /** For each save asked of the worker and not answered yet: how many requests, and how many changes, had gone before it. */
+  private readonly asks: { readonly sent: number; readonly changes: number }[] = [];
   /** How many the worker had handled when it last answered: of a later one the page does not know yet whether it left edits to save. */
   private known = 0;
+  /** How many changes the worker had handled when it last answered: a later one is on its way, and nothing says "saved" before it is. */
+  private changesKnown = 0;
   private connected = false;
   /** Who waits for the last edit to be saved: each looks again at every change. A hidden tab's timers run once a second, or a minute. */
   private readonly waiting = new Set<() => void>();
@@ -194,11 +204,28 @@ export class DrawingEditSession {
     this.sent++;
   }
 
+  /**
+   * A request went to the worker that changes the drawing (`changesDrawing`): the page reads "unsaved" from now on, though the worker has not
+   * told of the edit yet, so leaving the page asks first and a wait for "saved" waits for this edit too. Read "saved" in between, the last
+   * edit was left behind by a page that went at once (found in an E2E run of #921: a rectangle drawn just before the page was left never
+   * reached the server). A command that is refused leaves nothing to save: the save asked a moment later says so, and it reads saved again.
+   */
+  changing(): void {
+    this.mayEdit();
+    if (!this.editing) return;
+    this.changes++;
+    if (this.save() === 'saved') this.saveIs('unsaved');
+    this.scheduleSave(SAVE_DELAY_MS);
+  }
+
   /** The worker applied an edit; `unsaved` is whether edits wait now. */
   edited(unsaved: boolean): void {
     this.unsaved = unsaved;
     if (!unsaved) {
-      if (this.save() !== 'saving') this.saveIs('saved');
+      if (this.save() === 'saving') return;
+      // An edit of this page's that the worker has not handled yet is still to be saved: asked now, the worker answers once it has.
+      if (this.changesKnown >= this.changes) this.saveIs('saved');
+      else this.scheduleSave(0);
       return;
     }
     if (this.save() === 'saved') this.saveIs('unsaved');
@@ -212,13 +239,15 @@ export class DrawingEditSession {
   }
 
   /** The worker's batch: sent, or, without one, the edits are all saved (or one is on its way). */
-  async send(batch: SaveBatch | null, unsaved: boolean, links: readonly StatedLink[] | null, { parts, gone }: SavedParts, handles: HandleState): Promise<void> {
+  async send(batch: SaveBatch | null, unsaved: boolean, stated: StatedContent | null, { parts, gone }: SavedParts, handles: HandleState): Promise<void> {
     this.answered();
     this.unsaved = unsaved;
     this.handles = handles;
     if (batch === null) {
-      this.saveIs(unsaved ? this.save() : 'saved');
-      if (!unsaved) this.leases.settled();
+      // A change that went after this save was asked is on its way to the worker: not saved yet, and its own save follows.
+      const settled = !unsaved && this.changesKnown >= this.changes;
+      this.saveIs(settled ? 'saved' : unsaved ? this.save() : 'unsaved');
+      if (settled) this.leases.settled();
       return;
     }
     this.saveIs('saving');
@@ -230,8 +259,7 @@ export class DrawingEditSession {
           ops: batch.ops,
           cells: batch.cells,
           entityCount: batch.entityCount,
-          // PCB PRD §5.8 J2: the links the drawing holds, stated with every save; none sent leaves the server's as they are.
-          ...(links === null ? {} : { links }),
+          ...statedIn(stated),
           parts,
           ...(gone.length === 0 ? {} : { gone }),
           origin: this.origin,
@@ -269,6 +297,11 @@ export class DrawingEditSession {
         this.scheduleSave(RETRY_MS);
       }
     }
+  }
+
+  /** What the drawing holds at `version`, which the server does not know yet. When it isn't taken, the next save says it. */
+  state(version: number, stated: StatedContent): void {
+    this.http.patch(`${this.url}/content`, { version, ...statedIn(stated), origin: this.origin }).subscribe({ error: () => undefined });
   }
 
   /** The worker could not make the save: the edits wait, the bar says it failed, and it is tried again. */
@@ -355,12 +388,15 @@ export class DrawingEditSession {
 
   private askSave(): void {
     if (this.unanswered !== null) return void this.findOut();
-    this.asks.push(this.sent);
+    this.asks.push({ sent: this.sent, changes: this.changes });
     this.host?.takeSave();
   }
 
   private answered(): void {
-    this.known = this.asks.shift() ?? this.known;
+    const ask = this.asks.shift();
+    if (ask === undefined) return;
+    this.known = ask.sent;
+    this.changesKnown = ask.changes;
   }
 
   /** The tab is closing: a `keepalive` request outlives it. HttpClient can't send one, so the token is read here. It may be about to get a part. */

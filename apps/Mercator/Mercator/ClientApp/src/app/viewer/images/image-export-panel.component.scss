@@ -160,6 +160,7 @@
   margin-top: 0.25rem;
 
   figure {
+    max-width: 100%;
     margin: 0;
     text-align: center;
   }
@@ -169,11 +170,16 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 100 %: one image pixel is one screen pixel. */
+  /* 100 %: one image pixel is one screen pixel. A large image fits in the column, and is made smaller smoothly. */
   img {
     display: block;
-    max-width: none;
+    max-width: 100%;
+    height: auto;
     image-rendering: pixelated;
+
+    &.large {
+      image-rendering: auto;
+    }
 
     &.stale {
       opacity: 0.5;

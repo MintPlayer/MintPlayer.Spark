@@ -1,0 +1,39 @@
+// The project in 3D: as high as the window leaves, with its tools under the picture.
+:host {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  --stage3d-picture-height: clamp(16rem, 60vh, 40rem);
+}
+
+/* The picture with the Assembly tree beside it (multi-board PRD D50); on a narrow screen the tree goes under it. */
+.pictured {
+  display: flex;
+  flex-wrap: wrap;
+
+  > app-assembly3d {
+    flex: 3 1 32rem;
+    min-width: 0;
+  }
+}
+
+.tree {
+  flex: 1 1 16rem;
+  max-height: var(--stage3d-picture-height);
+  border-left: 1px solid var(--bs-border-color);
+}
+
+.choices > ::ng-deep form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}

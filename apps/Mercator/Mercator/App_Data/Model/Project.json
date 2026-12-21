@@ -87,6 +87,18 @@
         "isArray": false,
         "showedOn": "Query, PersistentObject",
         "rules": []
+      },
+      {
+        "id": "feb10e38-a472-4f17-ac84-ee7827ef3c0b",
+        "name": "Places",
+        "dataType": "AsDetail",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 8,
+        "asDetailType": "Mercator.Entities.ProjectPlace",
+        "isArray": true,
+        "showedOn": "None",
+        "rules": []
       }
     ],
     "queries": []

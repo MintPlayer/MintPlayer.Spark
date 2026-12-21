@@ -1,0 +1,125 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "febc9d4f-0a10-4989-91eb-525a737ee0da",
+    "name": "DrawingBoard",
+    "clrType": "Mercator.Entities.DrawingBoard",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "af1690c0-1eeb-47eb-8d86-3668e3e0533e",
+        "name": "Board",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "994d25e1-e929-4d80-9523-a586f0dddcee",
+        "name": "Frozen",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 9,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "705e360b-9d95-4a8c-9068-915853411fcb",
+        "name": "Height",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "8a61eb7e-6b69-49c8-a027-bcd10c4e6eb9",
+        "name": "Implementation",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "15d325ec-08b2-48df-8a3e-6fba68b4b43b",
+        "name": "ImplementationName",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "88c3d2de-ad28-4272-92eb-148cf0deafb1",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "2a0da901-77c9-4d31-b7af-688d67a90a1b",
+        "name": "Parts",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ea30ab94-19e6-4959-a355-d9f492af5b22",
+        "name": "Unplaced",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "82b2216b-0b5b-402d-88c5-1def92b6665c",
+        "name": "Waiting",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 10,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "971b41c7-cbb4-4ed5-9783-4cc917b7d624",
+        "name": "Width",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

@@ -59,7 +59,7 @@ export class PcbBoardPanelComponent {
   readonly maker = input.required<PcbMakerPage>();
   readonly form = output<BoardFormRequest>();
   /** A command of the boards: NEWBOARD, SENDTOBOARD, IMPLEMENTATION, TAKELAYOUT, CONNECTIONS. */
-  readonly command = output<'pcbNewBoard' | 'pcbSend' | 'pcbNewImplementation' | 'pcbTakeLayout' | 'pcbConnections'>();
+  readonly command = output<'pcbNewBoard' | 'pcbSend' | 'pcbNewImplementation' | 'pcbSplit' | 'pcbTakeLayout' | 'pcbConnections' | 'pcbPanel'>();
   /** A part of the tray, by its id, to another board. */
   readonly send = output<number>();
 

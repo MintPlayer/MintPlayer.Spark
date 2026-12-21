@@ -19,13 +19,15 @@ export type DrawingNews =
 /** Where the news comes from: Spark's live service. */
 export type NewsSource = Pick<SparkLiveService, 'watchChannel'>;
 
-/** A drawing that can't be followed now is tried again after this: there were too many tabs, or the user was signed out. */
+/** What can't be followed now is tried again after this: there were too many tabs, or the user was signed out. */
 const AGAIN_MS = 30_000;
 
-/** Follows a drawing until it is gone. Coming back after its connection was away, it begins with `open` again. */
-export function followDrawing(live: NewsSource, key: string): Observable<LiveChannelEvent<DrawingNews>> {
-  return live.watchChannel<DrawingNews>('drawing', key).pipe(
+/** Follows one of Mercator's channels until what it is about is gone. Coming back after the connection was away, it begins with `open` again. */
+export function followChannel<T>(live: NewsSource, kind: string, key: string): Observable<LiveChannelEvent<T>> {
+  return live.watchChannel<T>(kind, key).pipe(
     repeat({ delay: () => timer(AGAIN_MS) }),
     takeWhile(({ type }) => type !== 'gone', true),
   );
 }
+
+export const followDrawing = (live: NewsSource, key: string): Observable<LiveChannelEvent<DrawingNews>> => followChannel(live, 'drawing', key);

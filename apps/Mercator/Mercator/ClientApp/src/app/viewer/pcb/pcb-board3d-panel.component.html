@@ -1,83 +1,72 @@
-<!-- The picture first and the tools under it: a short window (a phone's docked pane) shows the board, and scrolls to the tools. -->
-<div #board3d class="board3d" data-pcb-board3d [attr.data-pcb-board3d-drawn]="board() && !empty() ? '' : null">
-  <div class="stage">
-    <canvas #canvas [attr.aria-label]="'app.windowBoard3d' | t" (pointerdown)="userMoved()" (wheel)="userMoved()" data-pcb-board3d-canvas></canvas>
-    @if (unsupported()) {
-      <p class="note" data-pcb-board3d-unsupported>{{ 'app.pcbBoard3dNoWebgl' | t }}</p>
-    } @else if (board() === null) {
-      <p class="note" data-pcb-board3d-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
-    } @else if (board() === undefined) {
-      <p class="note" data-pcb-board3d-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
-    } @else if (empty()) {
-      <p class="note" data-pcb-board3d-no-board>{{ 'app.pcbBoard3dNoBoard' | t }}</p>
-    }
-  </div>
-
-  @if (loadingModels()) {
-    <p class="status" data-pcb-board3d-loading>{{ 'app.pcbBoard3dLoadingModels' | t }}</p>
+<ng-template #restSwitch>
+  @if (hasRest()) {
+    <bs-checkbox [checked]="withRest()" [title]="'app.pcbBoard3dRestTitle' | t" (checkedChange)="showRest($event === true)" data-pcb-board3d-rest>{{ 'app.pcbBoard3dRest' | t }}</bs-checkbox>
   }
-  @if (missing().length > 0) {
-    <p class="status warn" data-pcb-board3d-missing>{{ 'app.pcbBoard3dMissing' | t }} {{ missing().join(', ') }}</p>
-  }
+</ng-template>
 
-  <bs-form class="tools">
-    <div class="views" role="group" [attr.aria-label]="'app.pcbBoard3dViews' | t">
-      @for (v of views; track v.view) {
-        <button type="button" [color]="colors.secondary" [title]="'app.pcbBoard3dViewTitle' | t" (click)="setView(v.view)" [attr.data-pcb-board3d-view]="v.view">
-          {{ v.key | t }}
-        </button>
-      }
-      <!-- Its own icon, not Zoom Extents' arrows, which read as a maximise beside the dock's and full screen's (followups PRD D10). -->
-      <button type="button" [color]="colors.secondary" [title]="'app.pcbBoard3dFitTitle' | t" [attr.aria-label]="'app.pcbBoard3dFitTitle' | t" (click)="fit()" data-pcb-board3d-fit>
-        <spark-icon name="bounding-box-circles" />
-      </button>
-      @if (fullScreenAvailable) {
-        <button
-          type="button"
-          [color]="colors.secondary"
-          [title]="(fullScreen() ? 'app.pcbBoard3dFullScreenExit' : 'app.pcbBoard3dFullScreen') | t"
-          [attr.aria-label]="(fullScreen() ? 'app.pcbBoard3dFullScreenExit' : 'app.pcbBoard3dFullScreen') | t"
-          (click)="toggleFullScreen()"
-          data-pcb-board3d-fullscreen
-        >
-          <spark-icon [name]="fullScreen() ? 'fullscreen-exit' : 'fullscreen'" />
-        </button>
-      }
-    </div>
-    <div class="switches">
-      @for (layer of layers; track layer) {
-        <bs-checkbox [checked]="shown(layer)" (checkedChange)="toggle(layer, $event)" [attr.data-pcb-board3d-layer]="layer">{{ layerKeys[layer] | t }}</bs-checkbox>
-      }
-      @if (hasEnclosure()) {
-        <bs-checkbox [checked]="enclosureShown()" (checkedChange)="showEnclosure($event === true)" data-pcb-board3d-enclosure>{{ 'app.enclosureTab' | t }}</bs-checkbox>
-      }
-      <bs-checkbox [checked]="orthographic()" (checkedChange)="setOrthographic($event)" [title]="'app.pcbBoard3dOrthographicTitle' | t" data-pcb-board3d-orthographic>
-        {{ 'app.pcbBoard3dOrthographic' | t }}
-      </bs-checkbox>
-    </div>
-    @if (board()) {
-      <div class="colours">
-        <label for="pcb-board3d-mask">{{ 'app.pcbBoard3dMask' | t }}</label>
-        <bs-select id="pcb-board3d-mask" [title]="'app.pcbBoard3dMaskTitle' | t" [ngModel]="mask()" (ngModelChange)="chooseColors($event, silk())" data-pcb-board3d-mask>
-          @for (c of choices(maskColors, mask()); track c) {
-            <option [ngValue]="c">{{ label(c) | t }}</option>
-          }
-        </bs-select>
-        <label for="pcb-board3d-silk">{{ 'app.pcbBoard3dSilk' | t }}</label>
-        <bs-select id="pcb-board3d-silk" [title]="'app.pcbBoard3dSilkTitle' | t" [ngModel]="silk()" (ngModelChange)="chooseColors(mask(), $event)" data-pcb-board3d-silk>
-          @for (c of choices(silkColors, silk()); track c) {
-            <option [ngValue]="c">{{ label(c) | t }}</option>
-          }
-        </bs-select>
-      </div>
+<div class="board3d" data-pcb-board3d [attr.data-pcb-board3d-drawn]="ready() ? '' : null" [attr.data-pcb-board3d-enclosed]="enclosed()">
+  @if (restShown()) {
+    <!-- Multi-board PRD D23: the board with what it belongs to. -->
+    @if (rest(); as model) {
+      <app-assembly3d [model]="model" [fileName]="fileName()" [(enclosure)]="enclosureShown" [cameras]="viewer().cameras ?? null" [implementations]="implementations()" [alone]="view">
+        <ng-container [ngTemplateOutlet]="restSwitch" />
+      </app-assembly3d>
     }
-    <div class="exports">
-      <button type="button" [color]="colors.secondary" [disabled]="!board() || empty() || unsupported()" [title]="'app.pcbBoard3dPngTitle' | t" (click)="exportPng()" data-pcb-board3d-png>
-        {{ 'app.pcbBoard3dPng' | t }}
-      </button>
-      <button type="button" [color]="colors.secondary" [disabled]="!board() || empty()" [title]="'app.pcbBoard3dGlbTitle' | t" (click)="exportGlb()" data-pcb-board3d-glb>
-        {{ 'app.pcbBoard3dGlb' | t }}
-      </button>
-    </div>
-  </bs-form>
+  } @else {
+    <app-stage3d [scene]="scene" [beside]="beside" [framing]="framing" [ready]="ready()" [label]="'app.windowBoard3d' | t" [fileName]="fileName()" [cameras]="viewer().cameras ?? null" [view]="view">
+      @if (board() === null) {
+        <p stageNote class="note" data-pcb-board3d-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
+      } @else if (board() === undefined) {
+        <p stageNote class="note" data-pcb-board3d-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      } @else if (empty()) {
+        <p stageNote class="note" data-pcb-board3d-no-board>{{ 'app.pcbBoard3dNoBoard' | t }}</p>
+      }
+
+      @if (loadingModels()) {
+        <p stageStatus class="status" data-pcb-board3d-loading>{{ 'app.pcbBoard3dLoadingModels' | t }}</p>
+      }
+      @if (missing().length > 0) {
+        <p stageStatus class="status warn" data-pcb-board3d-missing>{{ 'app.pcbBoard3dMissing' | t }} {{ missing().join(', ') }}</p>
+      }
+      @switch (enclosureState()) {
+        @case ('failed') {
+          <p stageStatus class="status warn" data-pcb-board3d-enclosure-state="failed">{{ 'app.case3dFailed' | t }}</p>
+        }
+        @case ('busy') {
+          <p stageStatus class="status" data-pcb-board3d-enclosure-state="busy">{{ 'app.case3dReading' | t }}</p>
+        }
+        @case ('none') {
+          <p stageStatus class="status" data-pcb-board3d-enclosure-state="none">{{ 'app.pcbBoard3dNoEnclosure' | t }}</p>
+        }
+      }
+
+      <bs-form class="tools">
+        <div class="switches">
+          @for (layer of layers; track layer) {
+            <bs-checkbox [checked]="shown(layer)" (checkedChange)="toggle(layer, $event === true)" [attr.data-pcb-board3d-layer]="layer">{{ layerKeys[layer] | t }}</bs-checkbox>
+          }
+          @if (hasEnclosure()) {
+            <bs-checkbox [checked]="enclosureShown()" [title]="'app.pcbBoard3dEnclosureTitle' | t" (checkedChange)="enclosureShown.set($event === true)" data-pcb-board3d-enclosure>{{ 'app.enclosureTab' | t }}</bs-checkbox>
+          }
+          <ng-container [ngTemplateOutlet]="restSwitch" />
+        </div>
+        @if (board()) {
+          <div class="switches">
+            <label for="pcb-board3d-mask">{{ 'app.pcbBoard3dMask' | t }}</label>
+            <bs-select id="pcb-board3d-mask" [title]="'app.pcbBoard3dMaskTitle' | t" [ngModel]="mask()" (ngModelChange)="chooseColors($event, silk())" data-pcb-board3d-mask>
+              @for (c of choices(maskColors, mask()); track c) {
+                <option [ngValue]="c">{{ label(c) | t }}</option>
+              }
+            </bs-select>
+            <label for="pcb-board3d-silk">{{ 'app.pcbBoard3dSilk' | t }}</label>
+            <bs-select id="pcb-board3d-silk" [title]="'app.pcbBoard3dSilkTitle' | t" [ngModel]="silk()" (ngModelChange)="chooseColors(mask(), $event)" data-pcb-board3d-silk>
+              @for (c of choices(silkColors, silk()); track c) {
+                <option [ngValue]="c">{{ label(c) | t }}</option>
+              }
+            </bs-select>
+          </div>
+        }
+      </bs-form>
+    </app-stage3d>
+  }
 </div>

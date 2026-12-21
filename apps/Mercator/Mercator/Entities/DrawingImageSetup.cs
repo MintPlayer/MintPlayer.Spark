@@ -1,29 +1,44 @@
 namespace Mercator.Entities;
 
 /// <summary>
-/// A drawing's image zones and named exports (docs/mercator_image_icon_export_PRD.md D3, D4): one document per drawing,
-/// <c>DrawingImageSetups/{drawing key}</c>, holding both lists. They are saved whole (the editor sends the lists it has), so one
-/// document keeps a save one write, and zones and exports always agree with each other. It is deleted with the drawing
-/// (<see cref="Services.DrawingService.DeleteContentAsync"/>) and with the account, and listed in "Download my data".
+/// What pictures are made from, and which (docs/mercator_image_icon_export_PRD.md D3, D4, docs/mercator_3d_views_PRD.md D6–D9): image zones,
+/// cameras and named exports, in one document per drawing or project. The lists are saved whole (the editor sends what it has), so a save is
+/// one write and the lists always agree with each other. It is deleted with its drawing or project and with the account, and listed in
+/// "Download my data".
 /// </summary>
 /// <remarks>
 /// Outside Spark's model, like <see cref="DrawingFile"/>: only <see cref="Services.DrawingImageSetupService"/> reads and writes it.
-/// It is not in the drawing's records, so a DXF or DWG download carries none of it (D4). An absent document means no zones and no exports.
+/// It is not in the drawing's records, so a DXF or DWG download carries none of it (D4). An absent document means empty lists.
 /// </remarks>
-public class DrawingImageSetup
+public abstract class ImageSetup
 {
     public string? Id { get; set; }
 
-    /// <summary>The drawing's document id, <c>Drawings/{key}</c>.</summary>
-    public string DrawingId { get; set; } = string.Empty;
-
     public List<ImageZone> Zones { get; set; } = [];
+
+    public List<ImageCamera> Cameras { get; set; } = [];
 
     public List<ImageExport> Exports { get; set; } = [];
 
     public DateTimeOffset ModifiedAt { get; set; }
+}
+
+/// <summary>A drawing's, <c>DrawingImageSetups/{drawing key}</c>.</summary>
+public class DrawingImageSetup : ImageSetup
+{
+    /// <summary>The drawing's document id, <c>Drawings/{key}</c>.</summary>
+    public string DrawingId { get; set; } = string.Empty;
 
     public static string IdOf(string drawingKey) => $"DrawingImageSetups/{drawingKey}";
+}
+
+/// <summary>A project's, <c>ProjectImageSetups/{project key}</c>. It has no zones: a project has no drawing of its own.</summary>
+public class ProjectImageSetup : ImageSetup
+{
+    /// <summary>The project's document id, <c>Projects/{key}</c>.</summary>
+    public string ProjectId { get; set; } = string.Empty;
+
+    public static string IdOf(string projectKey) => $"ProjectImageSetups/{projectKey}";
 }
 
 /// <summary>The area of the drawing an image is made from: a page placed on it, in model units, turned by <see cref="Angle"/> radians.</summary>
@@ -49,14 +64,94 @@ public class ImagePoint
     public double Y { get; set; }
 }
 
-/// <summary>A named export (D3): a format and rows of size, zone and, in an icon or a cursor, the image's own format (D12).</summary>
+/// <summary>A camera in 3D (3D views PRD D6): always with perspective. Its numbers are millimetres, as everything is in a 3D window, with z up.</summary>
+public class ImageCamera
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Where it stands.</summary>
+    public ScenePoint Position { get; set; } = new();
+
+    /// <summary>What it looks at.</summary>
+    public ScenePoint Aim { get; set; } = new();
+
+    public ScenePoint Up { get; set; } = new() { Z = 1 };
+
+    /// <summary>The focal length in mm, as on a camera whose film is 36 mm along the picture's longer side.</summary>
+    public double Lens { get; set; }
+
+    /// <summary>Its picture's shape and size, in pixels.</summary>
+    public int Width { get; set; }
+
+    public int Height { get; set; }
+
+    /// <summary><c>#rrggbb</c>; null for none, which is transparent where a format can be.</summary>
+    public string? Background { get; set; }
+
+    public CameraScene Scene { get; set; } = new();
+}
+
+public class ScenePoint
+{
+    public double X { get; set; }
+
+    public double Y { get; set; }
+
+    public double Z { get; set; }
+}
+
+/// <summary>What a camera sees (3D views PRD D29).</summary>
+public class CameraScene
+{
+    /// <summary>The board that it was placed by, alone and lying where the board's own drawing has it; null: everything that belongs together.</summary>
+    public int? Board { get; set; }
+
+    /// <summary><c>solid</c>, <c>clear</c> (see-through) or <c>off</c>.</summary>
+    public string Cases { get; set; } = "clear";
+
+    public bool Lids { get; set; } = true;
+
+    /// <summary>0: as it is put together; 1: as far apart as it goes.</summary>
+    public double Apart { get; set; }
+
+    /// <summary>What is left out. Something that is added to the model later is in the picture.</summary>
+    public List<SceneRef> Hidden { get; set; } = [];
+
+    /// <summary>Of a design with several implementations, the one that is shown.</summary>
+    public List<SceneImplementation> Implementations { get; set; } = [];
+}
+
+/// <summary>One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds).</summary>
+public class SceneRef
+{
+    /// <summary><c>board</c>.</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Of a board: its design, its number, and its copy in the enclosure's drawing.</summary>
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Only these layers of it; empty: all of it.</summary>
+    public List<string> Layers { get; set; } = [];
+}
+
+public class SceneImplementation
+{
+    /// <summary>The design's key.</summary>
+    public string Design { get; set; } = string.Empty;
+
+    public int Implementation { get; set; }
+}
+
+/// <summary>A named export (D3): a format and rows of size, source and, in an icon or a cursor, the image's own format (D12).</summary>
 public class ImageExport
 {
     public string Id { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary><c>ico</c>, <c>cur</c>, <c>png</c>, <c>webset</c>, <c>ani</c>, <c>gif</c>, <c>apng</c>, <c>svg</c> or <c>webp</c>.</summary>
+    /// <summary><c>ico</c>, <c>cur</c>, <c>png</c>, <c>webset</c>, <c>ani</c>, <c>gif</c>, <c>apng</c>, <c>svg</c>, <c>webp</c>, <c>bmp</c> or <c>jpeg</c>.</summary>
     public string Format { get; set; } = string.Empty;
 
     public List<ImageExportRow> Rows { get; set; } = [];
@@ -75,13 +170,24 @@ public class ImageExport
     public ImagePoint? Hotspot { get; set; }
 }
 
-/// <summary>One image of an export. A <see cref="Zone"/> that is no longer there is allowed: the client reports it as missing (D3).</summary>
+/// <summary>One image of an export. A <see cref="Source"/> that is no longer there is allowed: the client reports it as missing (D3).</summary>
 public class ImageExportRow
 {
-    public int Size { get; set; }
+    public int Width { get; set; }
 
-    public string Zone { get; set; } = string.Empty;
+    public int Height { get; set; }
+
+    public ImageSource Source { get; set; } = new();
 
     /// <summary><c>bmp</c> or <c>png</c>, for a row of an icon, a cursor or an animated cursor (D12).</summary>
     public string? ImageFormat { get; set; }
+}
+
+/// <summary>What an image is made from (3D views PRD D8): one field with a kind, so that more kinds can follow.</summary>
+public class ImageSource
+{
+    /// <summary><c>zone</c> or <c>camera</c>.</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    public string Id { get; set; } = string.Empty;
 }

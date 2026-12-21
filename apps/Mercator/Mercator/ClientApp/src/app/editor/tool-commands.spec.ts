@@ -90,7 +90,7 @@ describe('toolShown (tool windows PRD D12)', () => {
     for (const tool of ['pcbWire', 'pcbPower', 'pcbGateSwap', 'pcbAnnotate', 'pcbErc', 'pcbBoardSymbol', 'pcbCompleteSymbol']) expect([tool, on(tool)]).toEqual([tool, ['sheet']]);
     for (const tool of ['pcbOutline', 'pcbRoute', 'pcbVia', 'pcbPlaceBoard', 'pcbRules', 'pcbDrc', 'pcbStackup', 'pcbTakeLayout']) expect([tool, on(tool)]).toEqual([tool, ['board']]);
     // Of use on both: placing a part, swapping its pins, the outputs, and what every drawing has.
-    for (const tool of ['pcbPlace', 'pcbPinSwap', 'pcbBom', 'pcbBoard3d', 'pcbUpdate', 'pcbSend', 'pcbNewBoard', 'pcbNewImplementation', 'pcbConnections', 'line', 'move', 'text']) expect([tool, on(tool)]).toEqual([tool, ['sheet', 'board']]);
+    for (const tool of ['pcbPlace', 'pcbPinSwap', 'pcbBom', 'pcbBoard3d', 'pcbUpdate', 'pcbSend', 'pcbNewBoard', 'pcbNewImplementation', 'pcbSplit', 'pcbConnections', 'pcbPanel', 'line', 'move', 'text']) expect([tool, on(tool)]).toEqual([tool, ['sheet', 'board']]);
     // A plain drawing has no tabs of that kind, and a tab brings no tools of another kind.
     expect([toolShown('line', false, false, 'Drawing', 'drawing'), toolShown('pcbRoute', false, false, 'Drawing', 'board')]).toEqual([true, false]);
   });

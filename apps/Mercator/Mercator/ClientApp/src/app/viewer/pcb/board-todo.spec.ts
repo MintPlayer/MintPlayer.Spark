@@ -59,8 +59,9 @@ describe('boardTodo', () => {
     ]);
   });
 
-  it('asks for the check again after a change, and counts what it found', () => {
-    expect(said(facts({ markers: [], changedSince: true })).at(-1)).toEqual(['check', false, 'CheckOld', 0, 'check']);
+  it('says a change is not checked yet, with nothing to press, and counts what was found', () => {
+    expect(said(facts({ markers: [], changedSince: true })).at(-1)).toEqual(['check', false, 'CheckOld', 0, '']);
+    expect(said(facts({ markers: null })).at(-1)).toEqual(['check', false, 'Check', 0, '']);
     const marker = (severity: string) => ({ severity, excluded: null }) as unknown as PcbMarker;
     expect(boardTodo(facts({ markers: [marker('error'), marker('warning'), marker('warning')] })).at(-1)).toMatchObject({ done: false, text: 'app.pcbTodoCheckFound', count: 1, more: 2 });
   });

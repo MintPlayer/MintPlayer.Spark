@@ -53,8 +53,7 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
     private static async Task DoneAsync(IPage page)
     {
         await Pw.Expect(Prompt(page)).ToHaveTextAsync("›", new() { Timeout = Timeout });
-        // The status goes to "saving" a moment after the command ends: without this pause the next line reads the old "saved".
-        await page.WaitForTimeoutAsync(500);
+        // The page reads "unsaved" from the moment the command's change goes to the worker, so "saved" here is the change stored.
         await SavedAsync(page);
     }
 
@@ -376,7 +375,6 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-grip][data-grip='hot']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await ClickAtAsync(page, screen(152007, 168005));
         await Pw.Expect(page.Locator("[data-viewer-grip][data-grip='hot']")).ToHaveCountAsync(0, new() { Timeout = Timeout });
-        await page.WaitForTimeoutAsync(500);
         await SavedAsync(page);
         await page.Keyboard.PressAsync("Escape");
 

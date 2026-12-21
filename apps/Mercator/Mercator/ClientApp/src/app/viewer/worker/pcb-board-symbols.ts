@@ -186,7 +186,7 @@ export async function boardSymbolCommand(
   selected: ReadonlySet<string>,
 ): Promise<{ readonly command: Command; readonly symbols: number; readonly short: number }> {
   const read = await designSchematic(host, document);
-  const circuit = circuitOf(read, design.nets);
+  const circuit = circuitOf(read, design);
   const signals = new Set([...read.index.symbols.values()].flat());
   const picked = new Set(read.schematic.wires.filter(({ id }) => !signals.has(id) && selected.has(read.index.handles.get(id)!)).map(({ id }) => id));
   const runs = circuit.pieces.flatMap(({ net }) => {
@@ -210,7 +210,7 @@ export async function completeSymbolCommand(
 ): Promise<{ readonly command: Command; readonly symbols: number; readonly failed: readonly string[] } | string> {
   const read = await designSchematic(host, document);
   if (!read.index.symbols.has(handle)) return 'pcbCompleteSymbolNone';
-  const circuit = circuitOf(read, design.nets);
+  const circuit = circuitOf(read, design);
   const state = circuit.symbolState(handle);
   if (state.complete) return 'pcbCompleteSymbolDone';
   if (state.samePart !== null && state.round.length === 0) return `pcbBoardSymbolSamePart:${read.parts.get(state.samePart)?.designator ?? ''}`;

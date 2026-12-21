@@ -1,45 +1,48 @@
-import { DOCUMENT } from '@angular/common';
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MASK_COLORS, SILK_COLORS, type Board3D, type Board3DLayer } from '@mintplayer/mercator-pcb';
-import { SceneNode, Viewer3D, writeGlb, type Rgba, type ViewName } from '@mintplayer/mercator-view3d';
-import { Color } from '@mintplayer/ng-bootstrap';
-import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { MASK_COLORS, SILK_COLORS, type Board3D, type Board3DLayer, type Item3D } from '@mintplayer/mercator-pcb';
+import { SceneNode, type Rgba } from '@mintplayer/mercator-view3d';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
-import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
+import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
+import { AssemblyModel, readerOf, type AssemblySource, type AssemblyWish } from '../assembly/assembly-model';
+import { caseRound, nameOfBoard } from '../assembly/assembly-scene';
+import { Assembly3dComponent } from '../assembly/assembly3d.component';
 import { DrawingFilesService } from '../files/drawing-files.service';
-import { downloadFile } from '../images/image-export-delivery';
+import type { CameraScene } from '../images/image-setup';
+import { linkIdOf } from '../links/document-links';
 import { drawingBaseName } from '../plot/plot-settings';
+import { Stage3dComponent } from '../stage3d/stage3d.component';
 import { ModelCache } from './board3d-models';
 import { BOARD3D_LAYERS, boardScene } from './board3d-scene';
 
 /** What the 3D window asks of the drawing's viewer: the board as the worker reads it now, and the colours set in the design. */
 export interface Board3DSource {
+  readonly cameras?: SceneCameras;
   board3d(): Promise<Board3DFacts>;
   setBoardColors(mask: string, silk: string): void;
   /** The drawing's name, which the exports take. */
   name(): string;
   /** The lines of the design's enclosure, x0, y0, x1, y1 each, on the board's plane (docs/mercator_command_ui_PRD.md D58); none without one. */
   enclosureRuns(): readonly number[];
+  /** The nets that are lit (docs/mercator_multi_board_PRD.md D45), and their copper on the board in view. */
+  litNets(): readonly string[];
+  litCopper(nets: readonly string[]): Promise<readonly Item3D[]>;
+  /** What the board belongs to (docs/mercator_multi_board_PRD.md D23): its enclosures and the other boards; null when it stands alone. */
+  readonly rest: AssemblySource & {
+    wish(): Omit<AssemblyWish, 'open' | 'lit'> | null;
+    /** The board in view, by its PcbBoard.id, and the implementation it is of. */
+    board(): number | null;
+    implementation(): number | null;
+  };
 }
 
 /** The colour of the enclosure's lines round the board. */
 const ENCLOSURE_COLOR: Rgba = [0.62, 0.68, 0.82, 1];
-
-/** The views the window offers, in its row of buttons, with their names. */
-export const BOARD3D_VIEWS: readonly { readonly view: ViewName; readonly key: string }[] = [
-  { view: 'iso', key: 'app.pcbBoard3dViewIso' },
-  { view: 'top', key: 'app.pcbBoard3dViewTop' },
-  { view: 'bottom', key: 'app.pcbBoard3dViewBottom' },
-  { view: 'front', key: 'app.pcbBoard3dViewFront' },
-  { view: 'back', key: 'app.pcbBoard3dViewBack' },
-  { view: 'left', key: 'app.pcbBoard3dViewLeft' },
-  { view: 'right', key: 'app.pcbBoard3dViewRight' },
-];
 
 /** The layers' names on their switches. */
 export const BOARD3D_LAYER_KEYS: Readonly<Record<Board3DLayer, string>> = {
@@ -57,14 +60,14 @@ const REFRESH_MS = 300;
 export const colorKey = (name: string): string => `app.pcbColor${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 
 /**
- * The 3D window (docs/mercator_pcb_PRD.md §5.10 T7, D20): the board in 3D, turned with the mouse or a finger (orbit, pan, zoom), seen
- * from the named views, with switches for its layers, the mask's and silkscreen's colours of the design, and its exports: the view as
- * PNG and the board as `.glb`. The parts' models are read once and kept; a part whose model cannot be read keeps its box, and the
- * window says which. The board is drawn again after each edit of the design.
+ * The 3D window (docs/mercator_pcb_PRD.md §5.10 T7, D20): the board in 3D on the shared stage, with switches for its layers and the mask's and
+ * silkscreen's colours of the design. The parts' models are read once and kept; a part whose model cannot be read keeps its box, and the
+ * window says which. The board is drawn again after each edit of the design. One switch puts the enclosure round the board, another adds
+ * everything else too: the other boards and the cables (docs/mercator_multi_board_PRD.md D23).
  */
 @Component({
   selector: 'app-pcb-board3d-panel',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  imports: [Assembly3dComponent, BsCheckboxComponent, BsFormComponent, BsSelectComponent, BsSelectOption, FormsModule, NgTemplateOutlet, Stage3dComponent, TranslateKeyPipe],
   templateUrl: './pcb-board3d-panel.component.html',
   styleUrl: './pcb-board3d-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,39 +79,33 @@ export class PcbBoard3dPanelComponent {
   /** The design's edits so far: each change draws the board again. */
   readonly edits = input(0);
 
-  protected readonly colors = Color;
-  protected readonly views = BOARD3D_VIEWS;
   protected readonly layers = BOARD3D_LAYERS;
   protected readonly layerKeys = BOARD3D_LAYER_KEYS;
   protected readonly maskColors = MASK_COLORS;
   protected readonly silkColors = SILK_COLORS;
   protected readonly colorKey = colorKey;
 
-  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private readonly board3d = viewChild.required<ElementRef<HTMLElement>>('board3d');
-  private readonly document = inject(DOCUMENT);
-  /**
-   * Full screen (followups PRD D10): the window, tools and all, through the browser's Fullscreen API. Hidden where there is
-   * none (iPhone Safari has it for video only).
-   */
-  protected readonly fullScreenAvailable = this.document.fullscreenEnabled === true;
-  /** Whether this window is in full screen: kept from the browser's event, since Esc leaves it without the button. */
-  protected readonly fullScreen = signal(false);
-  /** Null until the first board is drawn, and when the browser has no WebGL2. */
-  private view: Viewer3D | null = null;
-  /** The board's scene: the layers' nodes, under the viewer's root once there is a viewer. */
-  private readonly scene = new SceneNode();
+  /** There while the board is shown alone. */
+  private readonly stage = viewChild(Stage3dComponent);
+  /** The board's scene: the layers' nodes. */
+  protected readonly scene = new SceneNode();
+  /** The enclosure and the lit copper: beside the board's scene and not in it, so the `.glb` is the board's alone. */
+  protected readonly beside = new SceneNode();
+  /** The case that the board stands in, see-through, or the lines of the enclosure's drawing while it has no case. */
+  private readonly enclosure = this.beside.add(new SceneNode());
+  protected readonly framing: readonly SceneNode[] = [this.enclosure];
+  private lit: SceneNode | null = null;
   private layerNodes: ReadonlyMap<Board3DLayer, SceneNode> = new Map();
-  /** The enclosure's lines: beside the board's scene and not in it, so the view frames the board, and the `.glb` is the board's alone. */
-  private readonly enclosure = new SceneNode();
-  protected readonly hasEnclosure = computed(() => this.viewer().enclosureRuns().length > 0);
-  protected readonly enclosureShown = signal(true);
-  private framed = false;
-  /** The user turned, panned or zoomed the view: a resize keeps their view rather than framing the board again. */
-  private moved = false;
+  protected readonly hasEnclosure = computed(() => this.viewer().enclosureRuns().length > 0 || (this.viewer().rest.wish()?.enclosures.length ?? 0) > 0);
+  /** Off at first: the window is about the board, and the case takes other drawings to be read. */
+  protected readonly enclosureShown = signal(false);
+  private readonly enclosureOn = computed(() => this.enclosureShown() && this.hasEnclosure());
   private generation = 0;
+  private litGeneration = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private restTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly cache = new ModelCache((drawing, file) => this.files.download(drawing, file));
+  private facts: Board3DFacts | null = null;
 
   /** The board as last read; undefined while the first is read, null for a drawing that is no design. */
   protected readonly board = signal<Board3D | null | undefined>(undefined);
@@ -117,78 +114,135 @@ export class PcbBoard3dPanelComponent {
     const board = this.board();
     return board !== null && board !== undefined && board.items.length === 0;
   });
-  protected readonly unsupported = signal(false);
+  protected readonly ready = computed(() => this.board() != null && !this.empty());
   protected readonly hidden = signal<ReadonlySet<Board3DLayer>>(new Set());
-  protected readonly orthographic = signal(false);
   protected readonly mask = signal('');
   protected readonly silk = signal('');
   /** The parts whose model could not be read: they show their box. */
   protected readonly missing = signal<readonly string[]>([]);
   protected readonly loadingModels = signal(false);
 
+  protected readonly hasRest = computed(() => this.viewer().rest.wish() !== null);
+  protected readonly withRest = signal(false);
+  protected readonly restShown = computed(() => this.withRest() && this.hasRest());
+  protected readonly rest = signal<AssemblyModel | null>(null);
+  protected readonly implementations = computed<Readonly<Record<string, number>>>(() => this.viewer().rest.wish()?.implementations ?? {});
+  /** The board alone, as a camera keeps it. */
+  protected readonly view: SceneView = {
+    scene: () => {
+      const { rest } = this.viewer();
+      const [key, board, implementation] = [rest.drawingKey(), rest.board() ?? 0, rest.implementation()];
+      const layers = BOARD3D_LAYERS.filter((layer) => this.hidden().has(layer));
+      return {
+        board,
+        cases: this.enclosureOn() ? 'clear' : 'off',
+        lids: true,
+        apart: 0,
+        hidden: layers.length === 0 ? [] : [{ kind: 'board', id: nameOfBoard({ design: linkIdOf(key), board, copy: null }), layers }],
+        implementations: implementation === null ? [] : [{ design: key, implementation }],
+      };
+    },
+    // A camera of everything is shown by the other picture, which takes this one's place.
+    show: (scene: CameraScene) => {
+      this.withRest.set(scene.board === null);
+      if (scene.board === null) return;
+      this.hidden.set(new Set(BOARD3D_LAYERS.filter((layer) => scene.hidden.some(({ layers }) => layers?.includes(layer)))));
+      for (const [layer, node] of this.layerNodes) node.visible = this.shown(layer);
+      this.enclosureShown.set(scene.cases !== 'off');
+    },
+    sees: (scene: CameraScene) => {
+      if (scene.board !== null) return scene.board === this.viewer().rest.board();
+      const now = this.implementations();
+      return this.hasRest() && scene.implementations.every(({ design, implementation }) => (now[design] ?? implementation) === implementation);
+    },
+  };
+  /** What stands round the board in view; undefined until it is known. */
+  private readonly round = computed(() => {
+    const { rest } = this.viewer();
+    const [assembly, board] = [this.rest()?.assembly(), rest.board()];
+    return assembly === undefined || board === null ? undefined : caseRound(assembly, rest.drawingKey(), board);
+  });
+  /** What the picture of the board alone has round it. */
+  protected readonly enclosed = computed<'case' | 'lines' | null>(() => {
+    if (!this.enclosureOn() || this.restShown()) return null;
+    return this.round()?.case != null ? 'case' : this.viewer().enclosureRuns().length > 0 ? 'lines' : null;
+  });
+  /** What there is to say of the enclosure while it is asked for; null when it is simply there. */
+  protected readonly enclosureState = computed<'failed' | 'busy' | 'none' | null>(() => {
+    if (!this.enclosureOn()) return null;
+    const model = this.rest();
+    if (model !== null && model.failed() !== null) return 'failed';
+    if (this.round() === undefined) return 'busy';
+    return this.round()!.stands || this.viewer().enclosureRuns().length > 0 ? null : 'none';
+  });
+  /** The exports' name: the drawing's, without its extension, as the plot names its files. */
+  protected readonly fileName = computed(() => drawingBaseName(this.viewer().name()));
+
   constructor() {
-    const destroyed = inject(DestroyRef);
-    afterNextRender(() => {
-      try {
-        this.view = new Viewer3D(this.canvas().nativeElement, { background: [0.16, 0.17, 0.19, 1] });
-      } catch {
-        // No WebGL2: the window says so instead.
-        this.unsupported.set(true);
-        return;
-      }
-      // The dock resizes the window, and the notes under the stage take room from it: the drawing buffer follows the canvas's own box.
-      // Until the user moves the view, the board is framed again for the new size (the dock settles its panes after the first frame).
-      const resize = new ResizeObserver(() => {
-        this.view?.resize();
-        if (this.framed && !this.moved) this.frame();
-      });
-      resize.observe(this.canvas().nativeElement);
-      destroyed.onDestroy(() => resize.disconnect());
-      const fullScreenChanged = () => this.fullScreen.set(this.document.fullscreenElement === this.board3d().nativeElement);
-      this.document.addEventListener('fullscreenchange', fullScreenChanged);
-      destroyed.onDestroy(() => this.document.removeEventListener('fullscreenchange', fullScreenChanged));
-      this.draw();
-    });
-    destroyed.onDestroy(() => {
+    inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
+      clearTimeout(this.restTimer);
       this.generation++;
-      this.view?.dispose();
-      this.view = null;
+      this.rest()?.stop();
     });
   }
 
-  /** The enclosure's lines as they are read: drawn again without the board. */
+  /** The enclosure as it is read, shown or hidden: drawn again without the board. */
   private readonly followEnclosure = effect(() => {
+    const shown = this.enclosureOn();
+    const body = this.round()?.case ?? null;
     const runs = this.viewer().enclosureRuns();
     untracked(() => {
+      for (const before of [...this.enclosure.children]) this.enclosure.remove(before);
+      if (body !== null) this.enclosure.add(body);
       const points: number[] = [];
-      for (let i = 0; i + 1 < runs.length; i += 2) points.push(runs[i], runs[i + 1], 0);
+      if (body === null) for (let i = 0; i + 1 < runs.length; i += 2) points.push(runs[i], runs[i + 1], 0);
       this.enclosure.lines = points.length === 0 ? null : Float32Array.from(points);
       this.enclosure.color = ENCLOSURE_COLOR;
-      this.view?.changed(this.enclosure);
-      this.view?.render();
+      this.enclosure.visible = shown;
+      this.stage()?.redraw();
+      this.stage()?.reframe();
     });
   });
 
-  protected showEnclosure(on: boolean): void {
-    this.enclosureShown.set(on);
-    this.enclosure.visible = on;
-    this.view?.render();
+  /** Everything is with the enclosure too, until the user takes that away. */
+  protected showRest(on: boolean): void {
+    this.withRest.set(on);
+    if (on) this.enclosureShown.set(true);
   }
 
-  /** The whole board in view. */
-  private frame(): void {
-    this.view?.fit(this.scene.worldBounds() ?? undefined);
-  }
-
-  /** Each edit of the design: the board read again, once the edits pause. */
+  /** Each edit of the design: the board is read again, once the edits pause. */
   private readonly follow = effect(() => {
     this.edits();
+    const alone = !this.restShown();
     untracked(() => {
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => void this.load(), REFRESH_MS);
+      if (alone) this.timer = setTimeout(() => void this.load(), REFRESH_MS);
     });
   });
+
+  /** And what the board belongs to, while some of that is shown: also when another net is lit, for the other boards. */
+  private readonly followRest = effect(() => {
+    this.edits();
+    const all = this.restShown();
+    const wanted = all || this.enclosureOn();
+    if (wanted) this.viewer().rest.wish();
+    if (all) this.viewer().litNets();
+    untracked(() => {
+      clearTimeout(this.restTimer);
+      if (wanted) this.restTimer = setTimeout(() => void this.loadRest(), REFRESH_MS);
+    });
+  });
+
+  private async loadRest(): Promise<void> {
+    const viewer = this.viewer();
+    const wish = viewer.rest.wish();
+    if (wish === null) return;
+    const model = this.rest() ?? new AssemblyModel(readerOf(viewer.rest.live, this.files));
+    this.rest.set(model);
+    const key = viewer.rest.drawingKey();
+    await model.show({ ...wish, open: { key, edits: this.edits(), read: () => viewer.rest.wholeDrawing() }, lit: { [key]: viewer.litNets() } });
+  }
 
   private async load(): Promise<void> {
     const generation = ++this.generation;
@@ -204,6 +258,7 @@ export class PcbBoard3dPanelComponent {
     this.silk.set(facts.silkColor);
     this.facts = facts;
     this.draw();
+    void this.light(this.viewer().litNets());
     if (facts.board === null || this.cache.settled(facts.models)) return;
     // The models not read yet: the parts show their boxes meanwhile, and the board is drawn again once they are in.
     this.loadingModels.set(true);
@@ -213,11 +268,25 @@ export class PcbBoard3dPanelComponent {
     this.draw();
   }
 
-  private facts: Board3DFacts | null = null;
+  /** The nets that are lit (D45): their copper over the board's own. */
+  private readonly followNets = effect(() => {
+    const nets = this.viewer().litNets();
+    if (!this.restShown()) untracked(() => void this.light(nets));
+  });
+
+  private async light(nets: readonly string[]): Promise<void> {
+    const generation = ++this.litGeneration;
+    const items = nets.length === 0 || this.facts?.board == null ? [] : await this.viewer().litCopper(nets).catch(() => []);
+    if (generation !== this.litGeneration || (items.length === 0 && this.lit === null)) return;
+    if (this.lit !== null) this.beside.remove(this.lit);
+    this.lit = boardScene({ items, min: [0, 0, 0], max: [0, 0, 0], thickness: 0 }, new Map()).get('copper') ?? null;
+    if (this.lit !== null) this.beside.add(this.lit);
+    this.stage()?.redraw();
+  }
 
   /**
-   * The scene made again from the board and the models read so far, and shown; framed the first time. The scene is the window's own
-   * node, so the `.glb` export needs no WebGL.
+   * The scene made again from the board and the models read so far, and shown. The scene is the window's own node, so the `.glb` export
+   * needs no WebGL.
    */
   private draw(): void {
     const facts = this.facts;
@@ -236,47 +305,7 @@ export class PcbBoard3dPanelComponent {
       const designators = board.items.flatMap((item) => (item.kind === 'model' && failed.has(item.key) ? [item.designator] : []));
       this.missing.set([...new Set(designators)].sort());
     }
-    const view = this.view;
-    if (view === null) return;
-    if (this.scene.parent === null) view.root.add(this.scene);
-    if (this.enclosure.parent === null) view.root.add(this.enclosure);
-    view.changed();
-    // Framed once, when there is something to frame: a board started later is framed when it first has an item.
-    if (!this.framed && board !== null && board.items.length > 0) {
-      this.framed = true;
-      view.setView('iso');
-      this.frame();
-    }
-  }
-
-  protected setView(name: ViewName): void {
-    this.moved = false;
-    this.view?.setView(name);
-    this.frame();
-  }
-
-  protected fit(): void {
-    this.moved = false;
-    this.frame();
-  }
-
-  /** In or out of full screen. A refusal (no user gesture, a policy) leaves the window as it is; the button stays. */
-  protected toggleFullScreen(): void {
-    if (this.document.fullscreenElement === this.board3d().nativeElement) {
-      void this.document.exitFullscreen().catch(() => undefined);
-      return;
-    }
-    void this.board3d().nativeElement.requestFullscreen().catch(() => undefined);
-  }
-
-  /** A press or a wheel on the canvas: the user takes the view over (the viewer's own controls turn, pan and zoom it). */
-  protected userMoved(): void {
-    this.moved = true;
-  }
-
-  protected setOrthographic(on: boolean): void {
-    this.orthographic.set(on);
-    if (this.view !== null) this.view.projection = on ? 'orthographic' : 'perspective';
+    this.stage()?.redraw();
   }
 
   protected shown(layer: Board3DLayer): boolean {
@@ -292,7 +321,7 @@ export class PcbBoard3dPanelComponent {
     });
     const node = this.layerNodes.get(layer);
     if (node !== undefined) node.visible = on;
-    this.view?.render();
+    this.stage()?.render();
   }
 
   /** A colour chosen: the design's rules change (one step to undo), and the edit draws the board again. */
@@ -309,21 +338,5 @@ export class PcbBoard3dPanelComponent {
 
   protected label(name: string): string {
     return name.startsWith('#') ? name : colorKey(name);
-  }
-
-  protected async exportPng(): Promise<void> {
-    if (this.view === null) return;
-    downloadFile(await this.view.toBlob('image/png'), `${this.fileName()}.png`);
-  }
-
-  protected exportGlb(): void {
-    if (this.board() == null) return;
-    const bytes = writeGlb(this.scene);
-    downloadFile(new Blob([bytes as BlobPart], { type: 'model/gltf-binary' }), `${this.fileName()}.glb`);
-  }
-
-  /** The exports' name: the drawing's, without its extension, as the plot names its files. */
-  private fileName(): string {
-    return drawingBaseName(this.viewer().name());
   }
 }

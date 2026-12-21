@@ -615,15 +615,28 @@ canvas.loupe {
   }
 }
 
-.name {
+// The drawing's name, and before it the projects it belongs to.
+.name,
+.project {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 0 0.5rem 0 0.25rem;
 }
 
+.project {
+  max-width: 14rem;
+  margin-right: 0.25rem;
+  color: inherit;
+}
+
 // On a narrow dock a bar is one row, which scrolls (`editor.component.scss`): its parts keep their own size.
 @container editor-dock (max-width: 991.98px) {
+  .project {
+    flex: none;
+    max-width: 6rem;
+  }
+
   .name {
     flex: none;
     max-width: 8rem;

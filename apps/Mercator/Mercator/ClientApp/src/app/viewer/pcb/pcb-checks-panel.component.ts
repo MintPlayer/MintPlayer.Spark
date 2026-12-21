@@ -28,8 +28,8 @@ const REPAIR_TEXTS: Readonly<Record<PcbRepair, string>> = { otherSide: 'app.pcbR
 
 /**
  * The Checks window (docs/mercator_pcb_PRD.md §5.5 C7, D13): the ERC's markers, errors first. A marker's button shows it on its sheet; a
- * marker can be excluded with a reason, which the design keeps, and taken back. "Check again" runs the rules on the design as it is.
- * P3's DRC lists its markers here too.
+ * marker can be excluded with a reason, which the design keeps, and taken back. P3's DRC lists its markers here too. The page checks again after
+ * every change (multi-board PRD D50, §8.7), so the window has no button to run them.
  */
 @Component({
   selector: 'app-pcb-checks-panel',
@@ -57,7 +57,6 @@ export class PcbChecksPanelComponent {
   readonly withNames = input<(text: string) => string>((text) => text);
   /** Whether the maker of a marker's board can plate the hole of a component. */
   readonly plates = input<(board: number | null) => boolean>(() => false);
-  readonly run = output<void>();
   readonly repair = output<PcbRepairAction>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();

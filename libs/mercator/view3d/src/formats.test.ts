@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readGltf, writeGlb } from './gltf';
-import { mat4Identity, mat4Multiply, mat4RotateZ, mat4Scale, mat4Translate } from './math';
+import { mat4Identity, mat4Multiply, mat4RotateX, mat4RotateZ, mat4Scale, mat4Translate } from './math';
 import { box, meshBounds, transformMesh } from './mesh';
 import { parseMtl, readObj } from './obj';
 import { SceneNode } from './scene';
@@ -163,13 +163,19 @@ describe('writeGlb', () => {
     const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jl)));
     expect(json.asset.version).toBe('2.0');
     expect(json.materials[0].alphaMode).toBe('BLEND');
-    expect(json.accessors[0].min).toEqual([0, 0, 0]);
-    (json.accessors[0].max as number[]).forEach((v) => expect(v).toBeCloseTo(0.01, 7));
     const bl = dv.getUint32(20 + jl, true);
     expect(bl % 4).toBe(0);
     expect(dv.getUint32(24 + jl, true)).toBe(0x004e4942);
     expect(28 + jl + bl).toBe(glb.byteLength);
     expect(json.buffers[0].byteLength).toBeLessThanOrEqual(bl);
+  });
+
+  it('stands the scene up as a glTF file stands, with y up and the front towards z', () => {
+    const root = new SceneNode();
+    root.add(new SceneNode()).mesh = box([0, 0, 0], [10, 20, 30]);
+    const { min, max } = meshBounds(readGltf(writeGlb(root)).nodes[0].mesh)!;
+    [0, 0, -20].forEach((value, axis) => expect(min[axis]).toBeCloseTo(value, 4));
+    [10, 30, 0].forEach((value, axis) => expect(max[axis]).toBeCloseTo(value, 4));
   });
 
   it('round-trips through readGltf: the same triangles, in mm again, and the colour', () => {
@@ -192,13 +198,13 @@ describe('writeGlb', () => {
 
     const model = readGltf(writeGlb(root));
     expect(model.nodes.map((n) => n.name)).toEqual(['a', 'b']);
-    const world = mat4Multiply(root.matrix, a.matrix);
+    const world = mat4Multiply(mat4RotateX(-Math.PI / 2), mat4Multiply(root.matrix, a.matrix));
     const expected = transformMesh(a.mesh, world);
     expect(model.nodes[0].mesh.indices.length).toBe(expected.indices.length);
     expect(triangleSet(model.nodes[0].mesh, 2)).toEqual(triangleSet(expected, 2));
     expect(meshVolume(model.nodes[0].mesh)).toBeCloseTo(120, 3);
     expect(normalsMatchWinding(model.nodes[0].mesh)).toBe(true);
-    expect(meshBounds(model.nodes[1].mesh)!.min[2]).toBeCloseTo(2, 4);
+    expect(meshBounds(model.nodes[1].mesh)!.min[1]).toBeCloseTo(2, 4);
     // The baked world matrix means the nodes come back with the identity.
     expect(Array.from(model.nodes[0].matrix)).toEqual(Array.from(mat4Identity()));
     expect(model.nodes[0].color[1]).toBeCloseTo(0.4, 6);

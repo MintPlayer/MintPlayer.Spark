@@ -1,0 +1,62 @@
+<!-- The picture first and the tools under it: a short window (a phone's docked pane) shows the picture, and scrolls to the tools. -->
+<div #whole class="stage3d" [attr.data-stage3d-drawn]="ready() && !blind() ? '' : null">
+  <div class="picture">
+    <canvas #canvas [attr.aria-label]="label()" (pointerdown)="press(true)" (pointerup)="press(false)" (pointercancel)="press(false)" (wheel)="userMoved()" data-stage3d-canvas></canvas>
+    @if (frame(); as part) {
+      <!-- 3D views PRD D7: what is outside the camera's picture is darkened. -->
+      <div class="frame" [style.left.px]="part.left" [style.top.px]="part.top" [style.width.px]="part.width" [style.height.px]="part.height" data-stage3d-frame></div>
+    }
+    @if (blind()) {
+      <p class="note" data-stage3d-unsupported>{{ 'app.pcbBoard3dNoWebgl' | t }}</p>
+    } @else {
+      <ng-content select="[stageNote]" />
+    }
+  </div>
+
+  <ng-content select="[stageStatus]" />
+
+  <div class="views" role="group" [attr.aria-label]="'app.pcbBoard3dViews' | t">
+    @for (v of views; track v.view) {
+      <button type="button" [color]="colors.secondary" [title]="'app.pcbBoard3dViewTitle' | t" (click)="setView(v.view)" [attr.data-stage3d-view]="v.view">
+        {{ v.key | t }}
+      </button>
+    }
+    <!-- Its own icon, not Zoom Extents' arrows, which read as a maximise beside the dock's and full screen's (followups PRD D10). -->
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbBoard3dFitTitle' | t" [attr.aria-label]="'app.pcbBoard3dFitTitle' | t" (click)="fit()" data-stage3d-fit>
+      <spark-icon name="bounding-box-circles" />
+    </button>
+    @if (fullScreenAvailable) {
+      <button
+        type="button"
+        [color]="colors.secondary"
+        [title]="(fullScreen() ? 'app.pcbBoard3dFullScreenExit' : 'app.pcbBoard3dFullScreen') | t"
+        [attr.aria-label]="(fullScreen() ? 'app.pcbBoard3dFullScreenExit' : 'app.pcbBoard3dFullScreen') | t"
+        (click)="toggleFullScreen()"
+        data-stage3d-fullscreen
+      >
+        <spark-icon [name]="fullScreen() ? 'fullscreen-exit' : 'fullscreen'" />
+      </button>
+    }
+    <bs-checkbox [checked]="orthographic()" [disabled]="through() !== null" (checkedChange)="setOrthographic($event === true)" [title]="'app.pcbBoard3dOrthographicTitle' | t" data-stage3d-orthographic>
+      {{ 'app.pcbBoard3dOrthographic' | t }}
+    </bs-checkbox>
+  </div>
+
+  @if (cameras(); as own) {
+    @if (own.usable() && view() !== null && !blind()) {
+      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
+    }
+  }
+
+  <ng-content />
+
+  <div class="exports">
+    <button type="button" [color]="colors.secondary" [disabled]="!ready() || blind()" [title]="'app.pcbBoard3dPngTitle' | t" (click)="exportPng()" data-stage3d-png>
+      {{ 'app.pcbBoard3dPng' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" [disabled]="!ready()" [title]="'app.pcbBoard3dGlbTitle' | t" (click)="exportGlb()" data-stage3d-glb>
+      {{ 'app.pcbBoard3dGlb' | t }}
+    </button>
+    <ng-content select="[stageExport]" />
+  </div>
+</div>

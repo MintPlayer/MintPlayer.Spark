@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { invented, line } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
 import { diskLoader } from '../../../repo-files-test-kit';
 import { bytesOf } from '../../images/image-export-delivery';
-import type { ImageExportJob } from '../../images/image-export-types';
+import { imagesOf } from '../../images/image-export-plan';
+import type { CameraPicture, ImageExportJob } from '../../images/image-export-types';
+import { ImageJobError } from '../../images/image-files';
 import type { ImageExport, ImageZone } from '../../images/image-setup';
-import { ImageJobError, previewImageExport, previewRows, runImageExport } from './image-export-run';
+import { previewImageExport, runImageExport } from './image-export-run';
 import { hostOf } from './plot-test-kit';
 
 // The export in the worker, from a drawing the way the worker holds it (docs/mercator_image_icon_export_PRD.md D3, D5, D7, D11, D12, D18):
@@ -76,13 +78,13 @@ const exp = (patch: Partial<ImageExport> = {}): ImageExport => ({
   name: 'app',
   format: 'ico',
   rows: [
-    { size: 16, zone: 'z1', imageFormat: 'bmp' },
-    { size: 32, zone: 'z1', imageFormat: 'bmp' },
-    { size: 256, zone: 'z1', imageFormat: 'png' },
+    { width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' },
+    { width: 32, height: 32, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' },
+    { width: 256, height: 256, source: { kind: 'zone', id: 'z1' }, imageFormat: 'png' },
   ],
   ...patch,
 });
-const job = (patch: Partial<ImageExport> = {}, zones: ImageZone[] = [zone()]): ImageExportJob => ({ export: exp(patch), zones, stem: 'app', wasmUrl: null });
+const job = (patch: Partial<ImageExport> = {}, zones: ImageZone[] = [zone()]): ImageExportJob => ({ export: exp(patch), zones, cameras: [], pictures: [], stem: 'app', wasmUrl: null });
 const bytes = (file: { blob: Blob }): Promise<Uint8Array> => bytesOf(file.blob);
 const text = async (file: { blob: Blob }): Promise<string> => new TextDecoder().decode(await bytes(file));
 
@@ -111,7 +113,7 @@ describe('an icon, a cursor and PNGs', () => {
   });
 
   it('makes a PNG per row, named by its size, at exactly that size and with an alpha channel', async () => {
-    const { files } = await runImageExport(drawing(), job({ format: 'png', rows: [{ size: 24, zone: 'z1' }, { size: 64, zone: 'z1' }] }), hooks());
+    const { files } = await runImageExport(drawing(), job({ format: 'png', rows: [{ width: 24, height: 24, source: { kind: 'zone', id: 'z1' } }, { width: 64, height: 64, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     expect(files.map((f) => f.name)).toEqual(['app-24.png', 'app-64.png']);
     const small = decodePng(await bytes(files[0]));
     expect([small.width, small.height]).toEqual([24, 24]);
@@ -124,7 +126,7 @@ describe('an icon, a cursor and PNGs', () => {
       seen.push(w);
       return createCanvas(w, h);
     };
-    const two = job({ rows: [{ size: 16, zone: 'z1', imageFormat: 'bmp' }, { size: 32, zone: 'z2', imageFormat: 'bmp' }] }, [zone('z1'), zone('z2', { width: 40, height: 40 })]);
+    const two = job({ rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }, { width: 32, height: 32, source: { kind: 'zone', id: 'z2' }, imageFormat: 'bmp' }] }, [zone('z1'), zone('z2', { width: 40, height: 40 })]);
     await runImageExport(drawing(), two, { ...hooks(), createCanvas: turned });
     expect(seen).toEqual([16, 32]);
   });
@@ -148,9 +150,49 @@ describe('an icon, a cursor and PNGs', () => {
   });
 });
 
+describe('images of cameras beside those of zones (3D views PRD D8)', () => {
+  /** The page's picture: one colour, half of it to be seen through. */
+  const picture = (width: number, height: number, maskable = false): CameraPicture => ({ camera: 'c1', width, height, maskable, data: Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => [0, 0, 255, 128][i % 4]) });
+  const of3d = (width: number, height: number) => ({ width, height, source: { kind: 'camera', id: 'c1' } }) as const;
+  const withCamera = (patch: Partial<ImageExport>, pictures: CameraPicture[]): ImageExportJob => ({ ...job(patch), cameras: [{ id: 'c1', name: 'Front' }], pictures });
+
+  it('writes the picture that the page made as it is, and the zone from the drawing', async () => {
+    const mixed = withCamera({ format: 'png', rows: [{ width: 24, height: 24, source: { kind: 'zone', id: 'z1' } }, of3d(40, 20)] }, [picture(40, 20)]);
+    const { files } = await runImageExport(drawing(), mixed, hooks());
+    expect(files.map(({ name }) => name)).toEqual(['app-z1-24.png', 'app-Front-40x20.png']);
+    const image = decodePng(await bytes(files[1]));
+    expect([image.width, image.height, ...image.data.slice(0, 4)]).toEqual([40, 20, 0, 0, 255, 128]);
+  });
+
+  it('puts the background behind a JPEG, which has no alpha', async () => {
+    const seen: number[][] = [];
+    const jpeg = async (image: { data: Uint8ClampedArray | Uint8Array }) => {
+      seen.push([...image.data.slice(0, 4)]);
+      return new Uint8Array([0xff, 0xd8]);
+    };
+    for (const matte of [null, '#000000']) await runImageExport(drawing(), withCamera({ format: 'jpeg', matte, rows: [of3d(4, 4)] }, [picture(4, 4)]), { ...hooks(), jpeg });
+    expect(seen).toEqual([
+      [127, 127, 255, 255],
+      [0, 0, 128, 255],
+    ]);
+  });
+
+  it('writes a BMP', async () => {
+    const { files } = await runImageExport(drawing(), withCamera({ format: 'bmp', rows: [of3d(4, 2)] }, [picture(4, 2)]), hooks());
+    const bmp = await bytes(files[0]);
+    expect(files[0].name).toBe('app-4x2.bmp');
+    expect(String.fromCharCode(bmp[0], bmp[1])).toBe('BM');
+  });
+
+  it('refuses a camera that is gone', async () => {
+    const gone = { ...withCamera({ format: 'png', rows: [of3d(4, 2)] }, []), cameras: [] };
+    await expect(runImageExport(drawing(), gone, hooks())).rejects.toMatchObject({ reason: 'missingCamera' });
+  });
+});
+
 describe('the web set (D11)', () => {
   it('makes the files a site needs, the manifest and the lines to paste', async () => {
-    const result = await runImageExport(drawing(), job({ format: 'webset', rows: [{ size: 512, zone: 'z1' }] }), hooks());
+    const result = await runImageExport(drawing(), job({ format: 'webset', rows: [{ width: 512, height: 512, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     expect(result.files.map((f) => f.name)).toEqual(['favicon.ico', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'site.webmanifest']);
     expect(decodeIcon(await bytes(result.files[0])).entries.map((e) => e.width)).toEqual([16, 32, 48]);
     expect(decodePng(await bytes(result.files[2])).width).toBe(180);
@@ -163,7 +205,7 @@ describe('the web set (D11)', () => {
 
 describe('SVG and WebP stills', () => {
   it('writes a still SVG of the zone, transparent', async () => {
-    const { files } = await runImageExport(drawing(), job({ format: 'svg', rows: [{ size: 32, zone: 'z1' }] }), hooks());
+    const { files } = await runImageExport(drawing(), job({ format: 'svg', rows: [{ width: 32, height: 32, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     expect(files.map((f) => f.name)).toEqual(['app.svg']);
     const svg = await text(files[0]);
     expect(svg).toContain('<svg');
@@ -176,7 +218,7 @@ describe('SVG and WebP stills', () => {
       encoded.push(image.width);
       return new Uint8Array([0x52, 0x49, 0x46, 0x46]);
     };
-    const { files } = await runImageExport(drawing(), job({ format: 'webp', rows: [{ size: 16, zone: 'z1' }, { size: 48, zone: 'z1' }] }), { ...hooks(), webp });
+    const { files } = await runImageExport(drawing(), job({ format: 'webp', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }, { width: 48, height: 48, source: { kind: 'zone', id: 'z1' } }] }), { ...hooks(), webp });
     expect(files.map((f) => f.name)).toEqual(['app-16.webp', 'app-48.webp']);
     expect(encoded).toEqual([16, 48]);
   });
@@ -186,7 +228,7 @@ describe('a clip', () => {
   const clipJob = (patch: Partial<ImageExport> = {}): ImageExportJob => job({ clip: 'spin', fps: 4, ...patch });
 
   it('makes an animated cursor with a frame per 1/fps, each frame a cursor with the export\'s rows, at the right rate', async () => {
-    const { files } = await runImageExport(drawing(true), clipJob({ format: 'ani', hotspot: { x: 0, y: 0 }, rows: [{ size: 16, zone: 'z1', imageFormat: 'bmp' }, { size: 32, zone: 'z1', imageFormat: 'bmp' }] }), hooks());
+    const { files } = await runImageExport(drawing(true), clipJob({ format: 'ani', hotspot: { x: 0, y: 0 }, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }, { width: 32, height: 32, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] }), hooks());
     expect(files.map((f) => f.name)).toEqual(['app.ani']);
     const ani = decodeAni(await bytes(files[0]));
     // 2 s at 4 fps, looping: 8 frames, 15 jiffies (a quarter of a second) each.
@@ -196,7 +238,7 @@ describe('a clip', () => {
   });
 
   it('makes an APNG per row with the clip\'s frames and a loop that is forever', async () => {
-    const { files } = await runImageExport(drawing(true), clipJob({ format: 'apng', rows: [{ size: 16, zone: 'z1' }] }), hooks());
+    const { files } = await runImageExport(drawing(true), clipJob({ format: 'apng', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     const png = await bytes(files[0]);
     const at = findChunk(png, 'acTL')!;
     const view = new DataView(png.buffer, png.byteOffset + at + 8);
@@ -205,22 +247,22 @@ describe('a clip', () => {
   });
 
   it('makes a GIF with the matte it is given', async () => {
-    const { files } = await runImageExport(drawing(true), clipJob({ format: 'gif', matte: '#101010', rows: [{ size: 16, zone: 'z1' }] }), hooks());
+    const { files } = await runImageExport(drawing(true), clipJob({ format: 'gif', matte: '#101010', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     expect(files.map((f) => f.name)).toEqual(['app-16.gif']);
     expect(new TextDecoder().decode((await bytes(files[0])).slice(0, 6))).toBe('GIF89a');
   });
 
   it('refuses an animated format without its clip', async () => {
-    await expect(runImageExport(drawing(true), job({ format: 'gif', rows: [{ size: 16, zone: 'z1' }] }), hooks())).rejects.toMatchObject({ reason: 'noClip' });
+    await expect(runImageExport(drawing(true), job({ format: 'gif', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }] }), hooks())).rejects.toMatchObject({ reason: 'noClip' });
     await expect(runImageExport(drawing(true), clipJob({ format: 'gif', clip: 'gone' }), hooks())).rejects.toMatchObject({ reason: 'noClip' });
   });
 
   it('refuses frames that are more than an export can hold', async () => {
-    await expect(runImageExport(drawing(true), clipJob({ format: 'apng', fps: 120, rows: [{ size: 1024, zone: 'z1' }] }), hooks())).rejects.toMatchObject({ reason: 'tooLarge' });
+    await expect(runImageExport(drawing(true), clipJob({ format: 'apng', fps: 120, rows: [{ width: 1024, height: 1024, source: { kind: 'zone', id: 'z1' } }] }), hooks())).rejects.toMatchObject({ reason: 'tooLarge' });
   });
 
   it('writes an animated SVG: each kind of track an element of its own in the shape\'s group', async () => {
-    const { files } = await runImageExport(drawing(true), clipJob({ format: 'svg', rows: [{ size: 32, zone: 'z1' }] }), hooks());
+    const { files } = await runImageExport(drawing(true), clipJob({ format: 'svg', rows: [{ width: 32, height: 32, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     const svg = await text(files[0]);
     expect(svg).toContain('<animateTransform attributeName="transform" type="translate"');
     expect(svg).toContain('attributeName="stroke"');
@@ -232,20 +274,20 @@ describe('a clip', () => {
 describe('the preview', () => {
   it('draws every row at its size, as a PNG', async () => {
     const { rows, fps } = await previewImageExport(drawing(), job(), hooks());
-    expect(rows.map((r) => r.size)).toEqual([16, 32, 256]);
+    expect(rows.map((r) => r.width)).toEqual([16, 32, 256]);
     expect(rows.every((r) => r.frames.length === 1)).toBe(true);
     expect(fps).toBeNull();
     expect(decodePng(await bytes({ blob: rows[0].frames[0] })).width).toBe(16);
   });
 
   it('shows a clip\'s frames, at the export\'s rate', async () => {
-    const { rows, fps } = await previewImageExport(drawing(true), job({ clip: 'spin', fps: 4, format: 'gif', rows: [{ size: 16, zone: 'z1' }] }), hooks());
+    const { rows, fps } = await previewImageExport(drawing(true), job({ clip: 'spin', fps: 4, format: 'gif', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }] }), hooks());
     expect(rows[0].frames).toHaveLength(8);
     expect(fps).toBe(4);
   });
 
   it('shows the web set at its sizes', () => {
-    expect(previewRows(exp({ format: 'webset', rows: [{ size: 512, zone: 'z1' }] })).map((r) => r.size)).toEqual([16, 32, 48, 180, 192, 512]);
+    expect(imagesOf(exp({ format: 'webset', rows: [{ width: 512, height: 512, source: { kind: 'zone', id: 'z1' } }] })).map((r) => r.width)).toEqual([16, 32, 48, 180, 192, 512]);
   });
 });
 

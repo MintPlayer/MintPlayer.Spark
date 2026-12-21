@@ -14,6 +14,10 @@ export interface DividedSchematic {
   readonly supplies?: ReadonlySet<string>;
   /** The nets that are never proposed to lead to another board, by name. */
   readonly kept?: ReadonlySet<string>;
+  /** The crystals: their signals stay on one board too. */
+  readonly crystals?: ReadonlySet<number>;
+  /** The nets of differential pairs, by name, which do as well. */
+  readonly pairs?: ReadonlySet<string>;
 }
 
 /** A net that joins two parts, where it would have to be cut to part them. */
@@ -73,12 +77,14 @@ export class Circuit {
   private readonly blockAt = new Map<number, number>();
   /** The parts that go with another because they only hang on supplies, each with that part. */
   readonly follows: ReadonlyMap<number, number>;
+  /** The nets that stay on one board though nobody marked them (D44): a crystal's signals, and differential pairs. */
+  readonly together: ReadonlySet<string>;
   private readonly pinsOf = new Map<number, SheetPin[]>();
   /** The pieces at the two ends of each symbol signal, by its wire's id. */
   private readonly ends = new Map<number, readonly [number, number]>();
 
   constructor(private readonly sheets: DividedSchematic) {
-    const { schematic, symbols, supplies } = sheets;
+    const { schematic, symbols, supplies, crystals, pairs } = sheets;
     for (const pin of schematic.pins) this.pinsOf.set(pin.part, [...(this.pinsOf.get(pin.part) ?? []), pin]);
     const partOf = new Map(schematic.pins.map((pin) => [pin.id, pin.part]));
     this.nets = netlist(schematic).nets;
@@ -103,6 +109,9 @@ export class Circuit {
       const whole = wholeOf.get(idsOf(net)[0]) ?? net;
       return { net, name: whole.name, supply: isSupply(whole), parts: [...new Set(net.pins.map((pin) => partOf.get(pin)!))] };
     });
+    this.together = new Set(
+      this.pieces.filter(({ name, supply, parts }) => !supply && parts.length > 1 && (pairs?.has(name) === true || parts.some((part) => crystals?.has(part) === true))).map(({ name }) => name),
+    );
     const pieceAt = new Map(this.pieces.flatMap(({ net }, at) => idsOf(net).map((item) => [item, at] as const)));
     for (const [wire, [a, b]] of points) this.ends.set(wire, [pieceAt.get(a)!, pieceAt.get(b)!]);
 
@@ -121,6 +130,11 @@ export class Circuit {
     for (const part of [...this.pinsOf.keys()].sort((a, b) => a - b)) groups.set(find(part), [...(groups.get(find(part)) ?? []), part]);
     this.blocks = [...groups.values()];
     this.blocks.forEach((parts, at) => parts.forEach((part) => this.blockAt.set(part, at)));
+  }
+
+  /** Whether a net is never proposed to lead to another board. */
+  private keeps(name: string): boolean {
+    return this.sheets.kept?.has(name) === true || this.together.has(name);
   }
 
   /** The parts that go to a board with this one, itself among them; itself alone for a part without pins. */
@@ -162,8 +176,11 @@ export class Circuit {
     return follows;
   }
 
-  /** The fewest nets that part `from` from `to`, with the parts on the side of `from`; null when they can't be parted. */
-  fewest(from: ReadonlySet<number>, to: ReadonlySet<number>): Division | null {
+  /**
+   * The fewest nets that part `from` from `to`, with the parts on the side of `from`; null when they can't be parted. `all`: the nets that are kept
+   * together may be among them.
+   */
+  fewest(from: ReadonlySet<number>, to: ReadonlySet<number>, all = false): Division | null {
     if ([...from].some((part) => to.has(part))) return null;
     const flow = new FlowNetwork();
     const [source, sink] = [flow.node(), flow.node()];
@@ -180,7 +197,7 @@ export class Circuit {
     const nets = this.pieces.flatMap((piece, at) => {
       if (piece.supply || piece.parts.length < 2) return [];
       const [into, out] = [flow.node(), flow.node()];
-      flow.edge(into, out, this.sheets.kept?.has(piece.name) === true ? NEVER : 1);
+      flow.edge(into, out, !all && this.keeps(piece.name) ? NEVER : 1);
       for (const part of piece.parts) {
         flow.edge(node(part), into, NEVER);
         flow.edge(out, node(part), NEVER);
@@ -218,10 +235,10 @@ export class Circuit {
     for (const [a, b] of open) {
       const same = a.parts.find((part) => b.parts.includes(part));
       if (same !== undefined) return { complete: false, joins: [], samePart: same, going: [], round };
-      for (const net of this.fewest(new Set(a.parts), new Set(b.parts))?.nets ?? []) joins.set(net.piece, net);
+      for (const net of this.fewest(new Set(a.parts), new Set(b.parts), true)?.nets ?? []) joins.set(net.piece, net);
     }
     // One cut for all its signals together; signals that lead to and fro have no one side.
-    const whole = open.length === 0 ? null : this.fewest(new Set(open.flatMap(([a]) => a.parts)), new Set(open.flatMap(([, b]) => b.parts)));
+    const whole = open.length === 0 ? null : this.fewest(new Set(open.flatMap(([a]) => a.parts)), new Set(open.flatMap(([, b]) => b.parts)), true);
     for (const net of whole?.nets ?? []) joins.set(net.piece, net);
     return { complete: open.length === 0 && round.length === 0, joins: [...joins.values()], samePart: null, going: whole?.parts ?? [], round };
   }
@@ -265,7 +282,7 @@ export class Circuit {
       .sort((a, b) => a.nets.length - b.nets.length || a.parts.length - b.parts.length)
       .slice(0, 1)
       .map((division) => withFollowers({ ...division, parts: [...new Set([...division.parts, ...selected])] }));
-    const kept = (division: Division): boolean => division.nets.every(({ name }) => this.sheets.kept?.has(name) !== true);
+    const kept = (division: Division): boolean => division.nets.every(({ name }) => !this.keeps(name));
     const all = [...fewest, exact].filter(kept).sort((a, b) => a.nets.length - b.nets.length);
     return all.filter((division, at) => all.findIndex((other) => other.parts.join() === division.parts.join()) === at);
   }

@@ -238,7 +238,7 @@ public sealed class SparkRelationalModel
 
     private static IEnumerable<SparkJoinTable> JoinsOf(SparkRelationalModel model, Type type)
     {
-        foreach (var property in DeclaredStoredProperties(type))
+        foreach (var property in model.StoredProperties(type))
         {
             if (ReferenceListElement(property) is not { } element)
                 continue;
@@ -277,10 +277,20 @@ public sealed class SparkRelationalModel
         return null;
     }
 
-    /// <summary>The public instance properties a type declares itself, which TPH maps on the type that declares them.</summary>
-    internal static IEnumerable<PropertyInfo> DeclaredStoredProperties(Type type)
-        => type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(p => p.GetIndexParameters().Length == 0);
+    /// <summary>
+    /// The public instance properties a stored type brings to its table: those it declares, and those of its base classes up
+    /// to the nearest stored one, which maps its own (TPH). A base class that is not stored has no table to map its
+    /// properties on; left out, EF's conventions would take a list or an embedded object of it for a relation.
+    /// </summary>
+    internal IEnumerable<PropertyInfo> StoredProperties(Type type)
+    {
+        var stored = type.BaseType;
+        while (stored is not null && !byType.ContainsKey(stored))
+            stored = stored.BaseType;
+        return type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.GetIndexParameters().Length == 0 && (stored is null || !p.DeclaringType!.IsAssignableFrom(stored)))
+            .DistinctBy(p => p.Name); // one that hides a base class's comes first
+    }
 
     /// <summary>The table a stored type (or a stored derived type) lives in; <see langword="null"/> when it isn't stored.</summary>
     public SparkTable? TableOf(Type type)

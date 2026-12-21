@@ -1,0 +1,86 @@
+@let c = cameras();
+@let looking = through();
+<div class="bar" role="group" [attr.aria-label]="'app.camCameras' | t" data-cameras>
+  <button type="button" [color]="colors.secondary" [disabled]="!ready() || !c.editable()" [title]="(c.editable() ? 'app.camHereTitle' : 'app.camElsewhere') | t" (click)="here.emit()" data-camera-here>
+    <spark-icon name="camera" />
+    {{ 'app.camHere' | t }}
+  </button>
+  @if (listed().length > 0) {
+    <button type="button" [color]="open() ? colors.primary : colors.secondary" [attr.aria-pressed]="open()" [title]="'app.camCamerasTitle' | t" (click)="open.set(!open())" data-camera-list-toggle>
+      {{ 'app.camCameras' | t }} ({{ listed().length }})
+    </button>
+    <button type="button" [color]="colors.secondary" [title]="'app.camExportTitle' | t" (click)="exports.emit()" data-camera-exports>
+      <spark-icon name="download" />
+      {{ 'app.imgModeImages' | t }}
+    </button>
+  }
+  @if (c.history; as history) {
+    @if (history.canUndo() || history.canRedo()) {
+      <button type="button" [color]="colors.secondary" [disabled]="!history.canUndo()" [title]="'app.cmdUndo' | t" [attr.aria-label]="'app.cmdUndo' | t" (click)="c.undo()" data-camera-undo>
+        <spark-icon name="arrow-counterclockwise" />
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="!history.canRedo()" [title]="'app.cmdRedo' | t" [attr.aria-label]="'app.cmdRedo' | t" (click)="c.redo()" data-camera-redo>
+        <spark-icon name="arrow-clockwise" />
+      </button>
+    }
+  }
+</div>
+
+@if (open() && listed().length > 0) {
+  <ul class="list" data-camera-list>
+    @for (camera of listed(); track camera.id) {
+      <li [class.looking]="looking?.id === camera.id" [attr.data-camera]="camera.name">
+        <button type="button" class="name" [color]="looking?.id === camera.id ? colors.primary : colors.secondary" [attr.aria-pressed]="looking?.id === camera.id" [title]="(looking?.id === camera.id ? 'app.camStop' : 'app.camLook') | t" (click)="look(camera)" data-camera-look>
+          <spark-icon name="eye" />
+          {{ camera.name }}
+        </button>
+        <span class="size">{{ camera.width }} × {{ camera.height }}</span>
+        <button type="button" [color]="colors.secondary" [disabled]="!c.editable()" [title]="'app.camRemove' | t" [attr.aria-label]="'app.camRemove' | t" (click)="c.remove(camera.id)" data-camera-remove>
+          <spark-icon name="trash" />
+        </button>
+      </li>
+    }
+  </ul>
+}
+
+@if (looking !== null) {
+  <bs-form class="settings" data-camera-settings>
+    <p class="hint">{{ 'app.camHint' | t }}</p>
+    <div class="fields">
+      <label class="wide">
+        {{ 'app.imgName' | t }}
+        <input type="text" autocomplete="off" spellcheck="false" maxlength="80" [value]="looking.name" [disabled]="!c.editable()" (change)="rename(looking, $event)" data-camera-name />
+      </label>
+      <label>
+        {{ 'app.camFrame' | t }}
+        <bs-select [ngModel]="frameOf(looking)" (ngModelChange)="pickFrame(looking, $event)" [disabled]="!c.editable()" [attr.aria-label]="'app.camFrame' | t" data-camera-frame>
+          @for (frame of frames; track frame.id) {
+            <option [ngValue]="frame.id">{{ ('app.camFrame_' + frame.id) | t }}</option>
+          }
+          <option [ngValue]="own" disabled>{{ 'app.camFrameOwn' | t }}</option>
+        </bs-select>
+      </label>
+      <label>
+        {{ 'app.imgRowWidth' | t }}
+        <input type="number" min="1" [max]="maxSize" step="1" inputmode="numeric" [value]="looking.width" [disabled]="!c.editable()" (change)="setNumber(looking, 'width', $event)" data-camera-width />
+      </label>
+      <label>
+        {{ 'app.imgRowHeight' | t }}
+        <input type="number" min="1" [max]="maxSize" step="1" inputmode="numeric" [value]="looking.height" [disabled]="!c.editable()" (change)="setNumber(looking, 'height', $event)" data-camera-height />
+      </label>
+      <label>
+        {{ 'app.camLens' | t }}
+        <input type="number" [min]="minLens" [max]="maxLens" step="any" inputmode="decimal" [title]="'app.camLensTitle' | t" [value]="rounded(looking.lens)" [disabled]="!c.editable()" (change)="setNumber(looking, 'lens', $event)" data-camera-lens />
+      </label>
+      <span class="background">
+        <bs-checkbox [checked]="looking.background === null" [disabled]="!c.editable()" (checkedChange)="setBackground(looking, $event === true ? null : '#ffffff')" data-camera-transparent>{{ 'app.camTransparent' | t }}</bs-checkbox>
+        @if (looking.background !== null) {
+          <input type="color" class="no-form-control" [value]="looking.background" [disabled]="!c.editable()" [attr.aria-label]="'app.camBackground' | t" [title]="'app.camBackground' | t" (change)="setBackground(looking, colorIn($event))" data-camera-background />
+        }
+      </span>
+    </div>
+  </bs-form>
+}
+@if (c.error(); as message) {
+  <p class="problem" data-camera-error>{{ message }}</p>
+}

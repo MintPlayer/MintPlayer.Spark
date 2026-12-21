@@ -506,6 +506,7 @@ XREF shows the board in a drawing, and both follow what they show, within a seco
   around the board. They are lines, because an enclosure is a flat drawing: it says nothing about heights.
   - They are read from the enclosure and drawn over the design, never stored in it: no shapes to select, export, or check. The board that the enclosure
     shows is left out, and so are texts, fills and hidden layers.
+  - **Since the enclosure has a case** (2026-12-20, `docs/mercator_multi_board_PRD.md` §8.4 item 11), the board's 3D window shows that case. The lines are for an enclosure without one.
 - **D59 — Both at once, beside each other, in two browser tabs** (S8). Each saves within a second and the other follows it. With D58 the board already
   shows its enclosure, and the enclosure its board, so a second document in a pane would add little.
 

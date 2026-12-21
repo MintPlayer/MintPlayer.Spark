@@ -2,8 +2,8 @@
   "name": "@mintplayer/image-formats",
   "version": "0.0.0-PLACEHOLDER",
   "private": true,
-  "description": "Writes and reads image formats from plain RGBA pixels: ICO, CUR, ANI, PNG, APNG, GIF, WebP (still and animated) and zip, with no canvas and no Angular.",
-  "keywords": ["ico", "cur", "ani", "apng", "gif", "webp", "zip", "icon", "cursor", "mintplayer"],
+  "description": "Writes and reads image formats from plain RGBA pixels: ICO, CUR, ANI, BMP, PNG, APNG, GIF, WebP (still and animated) and zip, with no canvas and no Angular.",
+  "keywords": ["ico", "cur", "ani", "bmp", "apng", "gif", "webp", "zip", "icon", "cursor", "mintplayer"],
   "repository": {
     "type": "git",
     "url": "https://github.com/MintPlayer/MintPlayer.Spark",

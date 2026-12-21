@@ -1,0 +1,68 @@
+@use 'stage3d-tools';
+
+/*
+ * Something in 3D (PCB PRD §5.10 T7): the canvas first, taking what the window leaves, and its tools under it, so a short window (a
+ * phone's docked pane) shows the picture and scrolls to the tools (the hand check). The canvas takes the pointer whole: the orbit, the
+ * pan and the pinch are the viewer's.
+ */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.stage3d {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+}
+
+// Full screen (followups PRD D10): the stage, tools and all, on the page's background (the browser's default backdrop is black). The
+// picture then takes the screen's height.
+.stage3d:fullscreen {
+  overflow: auto;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.views,
+.exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+// The picture takes the room the tools leave; the canvas fills it from outside the flow, so the buffer's size, set from the canvas's
+// own box, never feeds back into the layout (the hand check saw a 286 px buffer in a 248 px box, the board squashed).
+.picture {
+  position: relative;
+  flex: 1 1 0;
+  // A window with more under its picture than it is high says how high the picture is.
+  min-height: var(--stage3d-picture-height, 10rem);
+  // The shade round a camera's picture ends here.
+  overflow: hidden;
+}
+
+.frame {
+  position: absolute;
+  outline: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}

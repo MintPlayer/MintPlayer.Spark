@@ -506,6 +506,8 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   The ratsnest is Prim's tree per net, O(n²), which is fine at a net's size. Delaunay is not needed.
 - **D13 (owner on the fab presets, grill Q16, 2026-12-16): ERC and DRC are commands with a marker window, and the fab presets are
   JLCPCB, PCBWay, Eurocircuits and Aisler.**
+  - **Changed by the owner on 2026-12-20** (`docs/mercator_multi_board_PRD.md` D50, M8): the Checks window fills itself, once the user stops changing the
+    board, and has no button to run the checks any more.
   - **Your own presets:** "Save as my preset" keeps a design's rules in the user's settings.
   - **Dating:** every preset carries the date it was checked, shown with the DRC result. A preset older than a year asks to be checked
     again, which is our upkeep.
@@ -2603,7 +2605,8 @@ seen from the top.
   3D view looks like the board that will arrive.
 
 **P7's decisions, taken on the way:**
-- **A model's axes.** glTF is y-up by its spec, so a glTF model is turned to z-up as it is read. OBJ and STEP come as the ECAD tools
+- **A model's axes.** glTF is y-up by its spec, so a glTF model is turned to z-up as it is read, and a scene to y-up as it is written
+  (since 2026-12-20: before that an exported board lay on its side in every other program, and here when it was read back). OBJ and STEP come as the ECAD tools
   write them, z-up, and are taken as they are. A model that comes turned is set right with BODY3D's rotation.
 - **A modelled part keeps its body as a stand-in.** `board3d` gives a part with a model both the model and its generated body, named
   by the model. The page draws the body until the model is read, and keeps it when the model cannot be read (deleted, or not a

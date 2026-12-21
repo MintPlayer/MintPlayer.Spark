@@ -90,7 +90,7 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         await page.Locator("[data-viewer-redo]").ClickAsync();
         await Pw.Expect(Todo(page, "connections")).ToContainTextAsync("Every connection is made", new() { Timeout = Timeout });
         await SavedAsync(page);
-        await TodoButton(page, "check").ClickAsync();
+        // Multi-board PRD D50: the checks follow every change by themselves, and the line has no button while nothing is found.
         await Pw.Expect(Todo(page, "check")).ToContainTextAsync(new Regex("^\\s*Checked"), new() { Timeout = Timeout });
 
         // SC14: the 3D view is one click away, from the schematic too.
@@ -106,11 +106,74 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
         await CommandAsync(page, "LINKS");
         await Pw.Expect(page.Locator("[data-links] [data-link-kind='reference']")).ToHaveAttributeAsync("data-link-state", "upToDate", new() { Timeout = Timeout });
+
+        // Multi-board PRD D20, D23, D25: the case in 3D with the board in it, changed by a number, and its file for a 3D printer.
+        await page.Locator("[data-viewer-case3d]").ClickAsync();
+        var enclosure3d = page.Locator("[data-tool-window='case3d']");
+        await Pw.Expect(enclosure3d.Locator("[data-stage3d-drawn]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(enclosure3d.Locator("[data-case-board]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(enclosure3d.Locator("[data-case-not-whole]")).ToHaveCountAsync(0);
+
+        // Multi-board PRD D50: the Assembly window, the enclosure as the root with its board under it and the case beside it; the board's design is
+        // checked by the assembly's worker, since it isn't open here.
+        await page.Locator("[data-tool-windows]").ClickAsync();
+        await page.Locator("[data-tool-window-toggle='assembly']").ClickAsync();
+        var assembly = page.Locator("[data-tool-window='assembly']");
+        await Pw.Expect(assembly.Locator("[data-assembly-line='assembly']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(assembly.Locator("[data-assembly-line='board']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(assembly.Locator("[data-assembly-line='case']")).ToHaveCountAsync(1);
+        await Pw.Expect(assembly.Locator("[data-assembly-line='physical']")).ToHaveCountAsync(0);
+        await Pw.Expect(assembly.Locator("[data-assembly-busy]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        // Closed again: it floats over the case's window, whose fields and buttons come next.
+        await page.Locator("[data-tool-windows]").ClickAsync();
+        await page.Locator("[data-tool-window-toggle='assembly']").ClickAsync();
+        await Pw.Expect(assembly).ToBeHiddenAsync(new() { Timeout = Timeout });
+
+        var size = enclosure3d.Locator("[data-case-size]");
+        var before = await size.InnerTextAsync();
+        var wall = enclosure3d.Locator("[data-case-field='wall']");
+        await wall.FillAsync("4");
+        await wall.BlurAsync();
+        await Pw.Expect(size).Not.ToHaveTextAsync(before, new() { Timeout = Timeout });
+        await SavedAsync(page);
+        var stl = await page.RunAndWaitForDownloadAsync(() => enclosure3d.Locator("[data-case-stl='case']").ClickAsync(), new() { Timeout = Timeout });
+        stl.SuggestedFilename.Should().EndWith(".stl");
+        var triangles = await File.ReadAllBytesAsync(await stl.PathAsync());
+        // A binary STL: a head of 80 bytes, the number of triangles, and 50 bytes for each.
+        triangles.Length.Should().Be(84 + (50 * BitConverter.ToInt32(triangles, 80)));
+        triangles.Length.Should().BeGreaterThan(84);
+
+        // Opened anew, the board's copy is in the stored drawing and nobody has touched it: the window turns it over and back all the same.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await page.Locator("[data-viewer-case3d]").ClickAsync();
+        var turn = enclosure3d.Locator("[data-case-board-turn]");
+        await Pw.Expect(turn).ToHaveAttributeAsync("aria-pressed", "false", new() { Timeout = Timeout });
+        foreach (var pressed in new[] { "true", "false" })
+        {
+            await turn.ClickAsync();
+            await Pw.Expect(turn).ToHaveAttributeAsync("aria-pressed", pressed, new() { Timeout = Timeout });
+        }
+        await SavedAsync(page);
+
         await page.Locator("[data-viewer-design-view='board']").ClickAsync();
         await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == design, new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         await Pw.Expect(layout).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-viewer-enclosure]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+
+        // Multi-board PRD D23: in the board's own 3D window one switch puts the case round the board, beside the switches of its layers.
+        var board3d = page.Locator("[data-tool-window='board3d']");
+        await page.Locator("[data-viewer-3d]").ClickAsync();
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d]")).ToHaveAttributeAsync("data-pcb-board3d-drawn", "", new() { Timeout = Timeout });
+        var enclosure = board3d.Locator("[data-pcb-board3d-enclosure] input");
+        await Pw.Expect(enclosure).Not.ToBeCheckedAsync(new() { Timeout = Timeout });
+        await enclosure.CheckAsync();
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d]")).ToHaveAttributeAsync("data-pcb-board3d-enclosed", "case", new() { Timeout = Timeout });
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d-enclosure-state]")).ToHaveCountAsync(0);
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d-layer='copper']")).ToHaveCountAsync(1);
+        await enclosure.UncheckAsync();
+        await Pw.Expect(board3d.Locator("[data-pcb-board3d-enclosed]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
 
         // SC3: a Dutch word for it finds the outline, with where its button stands, and Enter runs it.
         await page.GotoAsync($"{design}?lang=nl");

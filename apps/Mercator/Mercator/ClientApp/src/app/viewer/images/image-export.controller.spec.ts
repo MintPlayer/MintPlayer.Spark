@@ -2,13 +2,26 @@ import { computed, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectoryLike, HandleStore } from './image-export-delivery';
 import { ImageExportController, type ImageSetupSource } from './image-export.controller';
-import type { ImageExportRequest } from './image-export-types';
-import { EMPTY_IMAGE_SETUP, IMAGE_PRESETS, newImageSetupId, validateImageSetup, type ImageExport, type ImageSetup, type ImageZone } from './image-setup';
+import type { CameraPicture, CameraPictureAsk, ImageExportRequest } from './image-export-types';
+import { EMPTY_IMAGE_SETUP, IMAGE_PRESETS, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageZone } from './image-setup';
 
 // The image export's state (docs/mercator_image_icon_export_PRD.md D3, D7, D12, D19): what a change to an export does, what the worker's
 // answers do, and where the files go. The store is the real rules (`validateImageSetup`) over plain signals.
 
 const zone = (id: string, patch: Partial<ImageZone> = {}): ImageZone => ({ id, name: `Zone ${id}`, centre: { x: 50, y: 50 }, width: 100, height: 100, angle: 0, ...patch });
+
+const camera = (id: string, patch: Partial<ImageCamera> = {}): ImageCamera => ({ ...{
+  id: 'c1',
+  name: 'Front',
+  position: { x: 0, y: -100, z: 50 },
+  aim: { x: 0, y: 0, z: 0 },
+  up: { x: 0, y: 0, z: 1 },
+  lens: 50,
+  width: 1920,
+  height: 1080,
+  background: null,
+  scene: { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [] },
+}, id, ...patch });
 
 function fakeStore(setup: ImageSetup): ImageSetupSource & { setup: ReturnType<typeof signal<ImageSetup>> } {
   const state = signal(setup);
@@ -22,8 +35,10 @@ function fakeStore(setup: ImageSetup): ImageSetupSource & { setup: ReturnType<ty
   return {
     setup: state,
     zones: computed(() => state().zones),
+    cameras: computed(() => state().cameras),
     exports: computed(() => state().exports),
     zone: (id) => state().zones.find((z) => z.id === id),
+    camera: (id) => state().cameras.find((c) => c.id === id),
     export: (id) => state().exports.find((e) => e.id === id),
     addExport: (exp) => {
       const added = { ...exp, id: newImageSetupId() } as ImageExport;
@@ -55,12 +70,20 @@ function directory(name: string, permission: 'granted' | 'prompt' = 'granted'): 
   };
 }
 
-function make(options: { exports?: ImageExport[]; zones?: ImageZone[]; folders?: boolean; handles?: HandleStore } = {}) {
-  const store = fakeStore({ ...EMPTY_IMAGE_SETUP, zones: options.zones ?? [zone('z1')], exports: options.exports ?? [] });
+type Pictures = (asks: readonly CameraPictureAsk[], signal: AbortSignal) => Promise<readonly CameraPicture[]>;
+const blank: Pictures = async (asks) => asks.map((ask) => ({ ...ask, data: new Uint8ClampedArray(ask.width * ask.height * 4) }));
+
+function make(options: { exports?: ImageExport[]; zones?: ImageZone[]; cameras?: ImageCamera[]; pictures?: Pictures; folders?: boolean; handles?: HandleStore } = {}) {
+  const store = fakeStore({ ...EMPTY_IMAGE_SETUP, zones: options.zones ?? [zone('z1')], cameras: options.cameras ?? [], exports: options.exports ?? [] });
   const posted: ImageExportRequest[] = [];
+  const moved: Transferable[] = [];
   const downloads: string[] = [];
   const controller = new ImageExportController({
-    post: (request) => posted.push(request),
+    post: (request, transfer = []) => {
+      posted.push(request);
+      moved.push(...transfer);
+    },
+    pictures: options.pictures ?? blank,
     store,
     drawingKey: () => 'd1',
     previewDelayMs: 0,
@@ -68,7 +91,7 @@ function make(options: { exports?: ImageExport[]; zones?: ImageZone[]; folders?:
     folderSupported: options.folders ?? false,
     download: (_file, name) => downloads.push(name),
   });
-  return { controller, store, posted, downloads };
+  return { controller, store, posted, moved, downloads };
 }
 
 const icon = (patch: Partial<ImageExport> = {}): ImageExport => ({
@@ -76,8 +99,8 @@ const icon = (patch: Partial<ImageExport> = {}): ImageExport => ({
   name: 'app',
   format: 'ico',
   rows: [
-    { size: 16, zone: 'z1', imageFormat: 'bmp' },
-    { size: 256, zone: 'z1', imageFormat: 'png' },
+    { width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' },
+    { width: 256, height: 256, source: { kind: 'zone', id: 'z1' }, imageFormat: 'png' },
   ],
   ...patch,
 });
@@ -106,44 +129,44 @@ describe('the image export controller', () => {
     expect(controller.create('ico')).toBe(true);
     const made = store.exports()[0];
     expect(made.format).toBe('ico');
-    expect(made.rows).toEqual([{ size: 32, zone: 'z1', imageFormat: 'bmp' }]);
+    expect(made.rows).toEqual([{ width: 32, height: 32, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }]);
     expect(controller.selected()?.id).toBe(made.id);
   });
 
   it('makes a preset\'s rows from the zone (D3) and gives a new cursor its hot spot', () => {
     const { controller, store } = make();
     controller.create('cur', IMAGE_PRESETS.find((p) => p.id === 'cursor'));
-    expect(store.exports()[0].rows.map((r) => r.size)).toEqual([32, 48, 64]);
+    expect(store.exports()[0].rows.map((r) => r.width)).toEqual([32, 48, 64]);
     expect(store.exports()[0].hotspot).toEqual({ x: 0, y: 0 });
   });
 
-  it('refuses a new export when the drawing has no zone', () => {
+  it('refuses a new export when there is neither a zone nor a camera', () => {
     const { controller, store } = make({ zones: [] });
     expect(controller.create('ico')).toBe(false);
     expect(store.exports()).toEqual([]);
   });
 
   it('takes a format\'s limits when the format changes: 256 at most in an icon, no image format in a PNG', () => {
-    const { controller, store } = make({ exports: [icon({ format: 'png', rows: [{ size: 512, zone: 'z1', imageFormat: null }, { size: 300, zone: 'z1', imageFormat: null }] })] });
+    const { controller, store } = make({ exports: [icon({ format: 'png', rows: [{ width: 512, height: 512, source: { kind: 'zone', id: 'z1' }, imageFormat: null }, { width: 300, height: 300, source: { kind: 'zone', id: 'z1' }, imageFormat: null }] })] });
     controller.setFormat('ico');
     // Both sizes are cut to 256, which a size can appear once at: one row is left, as PNG (BMP below 256 only).
-    expect(store.exports()[0].rows).toEqual([{ size: 256, zone: 'z1', imageFormat: 'png' }]);
+    expect(store.exports()[0].rows).toEqual([{ width: 256, height: 256, source: { kind: 'zone', id: 'z1' }, imageFormat: 'png' }]);
     controller.setFormat('png');
     expect(store.exports()[0].rows[0].imageFormat).toBeNull();
   });
 
   it('keeps a size once: the second is refused with the store\'s rule', () => {
     const { controller, store } = make({ exports: [icon()] });
-    controller.setRowSize(0, 256);
+    controller.setRowSize(0, 256, 256);
     expect(controller.error()).toMatch(/once/);
-    expect(store.exports()[0].rows[0].size).toBe(16);
+    expect(store.exports()[0].rows[0].width).toBe(16);
   });
 
   it('follows the default image format when a row\'s size moves across 256, and keeps a choice the user made', () => {
-    const { controller, store } = make({ exports: [icon({ rows: [{ size: 16, zone: 'z1', imageFormat: 'bmp' }, { size: 32, zone: 'z1', imageFormat: 'png' }] })] });
-    controller.setRowSize(0, 256);
-    expect(store.exports()[0].rows[0]).toEqual({ size: 256, zone: 'z1', imageFormat: 'png' });
-    controller.setRowSize(1, 48);
+    const { controller, store } = make({ exports: [icon({ rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }, { width: 32, height: 32, source: { kind: 'zone', id: 'z1' }, imageFormat: 'png' }] })] });
+    controller.setRowSize(0, 256, 256);
+    expect(store.exports()[0].rows[0]).toEqual({ width: 256, height: 256, source: { kind: 'zone', id: 'z1' }, imageFormat: 'png' });
+    controller.setRowSize(1, 48, 48);
     expect(store.exports()[0].rows[1].imageFormat).toBe('png');
   });
 
@@ -161,13 +184,13 @@ describe('the image export controller', () => {
     controller.open();
     await vi.advanceTimersByTimeAsync(10);
     expect(posted.filter((r) => r.type === 'imagePreview')).toHaveLength(1);
-    controller.setRowSize(0, 24);
+    controller.setRowSize(0, 24, 24);
     await vi.advanceTimersByTimeAsync(10);
     expect(posted.filter((r) => r.type === 'imagePreview')).toHaveLength(2);
   });
 
   it('holds an export that needs a clip until the drawing has one', () => {
-    const { controller } = make({ exports: [icon({ format: 'gif', rows: [{ size: 32, zone: 'z1' }] })] });
+    const { controller } = make({ exports: [icon({ format: 'gif', rows: [{ width: 32, height: 32, source: { kind: 'zone', id: 'z1' } }] })] });
     expect(controller.problems()).toContain('noClip');
     controller.handle({ type: 'imageClipList', clips: [{ name: 'spin', durationS: 1, loops: true }] });
     controller.setClip('spin');
@@ -199,7 +222,7 @@ describe('the image export controller', () => {
     controller.open();
     controller.requestPreview();
     const asked = posted.filter((r) => r.type === 'imagePreview').at(-1) as Extract<ImageExportRequest, { type: 'imagePreview' }>;
-    controller.handle({ type: 'imagePreviewed', id: asked.id, rows: [{ size: 16, zone: 'z1', frames: [new Blob(['a']), new Blob(['b'])] }], fps: 10 });
+    controller.handle({ type: 'imagePreviewed', id: asked.id, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, frames: [new Blob(['a']), new Blob(['b'])] }], fps: 10 });
     expect(controller.preview().rows[0].urls).toHaveLength(2);
     expect(controller.frame()).toBe(0);
     vi.advanceTimersByTime(250);
@@ -212,7 +235,7 @@ describe('the image export controller', () => {
     const { controller } = make({ exports: [icon()] });
     controller.open();
     controller.requestPreview();
-    controller.handle({ type: 'imagePreviewed', id: 999, rows: [{ size: 16, zone: 'z1', frames: [new Blob(['a'])] }], fps: null });
+    controller.handle({ type: 'imagePreviewed', id: 999, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, frames: [new Blob(['a'])] }], fps: null });
     expect(controller.preview().rows).toEqual([]);
   });
 
@@ -223,6 +246,72 @@ describe('the image export controller', () => {
     controller.hotspotPicked({ x: 500, y: 50 });
     expect(controller.error()).toBe('outside');
     expect(store.exports()[0].hotspot).toEqual({ x: 0.25, y: 0.25 });
+  });
+
+  describe('the pictures of cameras (3D views PRD D8)', () => {
+    const row = (width: number, height: number) => ({ width, height, source: { kind: 'camera', id: 'c1' } }) as const;
+    const png = (...rows: ReturnType<typeof row>[]): ImageExport => ({ id: 'e1', name: 'app', format: 'png', rows });
+    const settle = () => vi.advanceTimersByTimeAsync(10);
+    const exported = (posted: ImageExportRequest[]) => posted.flatMap((r) => (r.type === 'imageExport' ? [r] : []));
+
+    it('makes a new export from a camera in its own frame, and an icon at a size that fits', () => {
+      const { controller, store } = make({ zones: [], cameras: [camera('c1')] });
+      expect(controller.create('png')).toBe(true);
+      expect(store.exports()[0].rows).toEqual([{ ...row(1920, 1080), imageFormat: null }]);
+      controller.create('ico');
+      expect(store.exports()[1].rows).toEqual([{ ...row(32, 32), imageFormat: 'bmp' }]);
+    });
+
+    it('starts a line drawing from a zone, though a camera is there', () => {
+      const { controller, store } = make({ cameras: [camera('c1')] });
+      controller.create('svg');
+      expect(store.exports()[0].rows[0].source).toEqual({ kind: 'zone', id: 'z1' });
+    });
+
+    it('makes them in the page and moves them to the worker with the job', async () => {
+      const { controller, posted, moved } = make({ cameras: [camera('c1')], exports: [png(row(64, 32))] });
+      controller.start();
+      expect(exported(posted)).toEqual([]);
+      await settle();
+      const [{ job }] = exported(posted);
+      expect(job.pictures.map(({ camera: of, width, height, data }) => [of, width, height, data.length])).toEqual([['c1', 64, 32, 64 * 32 * 4]]);
+      expect(moved).toEqual([job.pictures[0].data.buffer]);
+      expect(job.cameras.map(({ name }) => name)).toEqual(['Front']);
+    });
+
+    it('sends no job once the export was stopped', async () => {
+      let stopped = false;
+      const pictures: Pictures = async (asks, signal) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        stopped = signal.aborted;
+        return blank(asks, signal);
+      };
+      const { controller, posted } = make({ cameras: [camera('c1')], exports: [png(row(64, 32))], pictures });
+      controller.start();
+      controller.cancel();
+      await settle();
+      expect(stopped).toBe(true);
+      expect(exported(posted)).toEqual([]);
+      expect(controller.run().state).toBe('idle');
+    });
+
+    it('says why a picture could not be made, and refuses more than there is memory for', async () => {
+      const { controller } = make({ cameras: [camera('c1')], exports: [png(row(64, 32))], pictures: () => Promise.reject(new Error('no WebGL')) });
+      controller.start();
+      await settle();
+      expect(controller.run()).toMatchObject({ state: 'failed', message: 'no WebGL' });
+      const large = make({ cameras: [camera('c1')], exports: [png(row(8192, 8192), row(8192, 8191))] });
+      large.controller.start();
+      await settle();
+      expect(large.controller.run()).toMatchObject({ state: 'failed', reason: 'tooLarge' });
+    });
+
+    it('fails what waits when the worker stops', () => {
+      const { controller } = make({ exports: [icon()] });
+      controller.start();
+      controller.broken('gone');
+      expect(controller.run()).toMatchObject({ state: 'failed', message: 'gone' });
+    });
   });
 
   describe('the files (D19)', () => {

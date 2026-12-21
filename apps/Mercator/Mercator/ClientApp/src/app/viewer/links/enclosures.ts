@@ -44,6 +44,15 @@ export function designsOf(drawingKey: string, { links, known }: Rows): LinkSourc
   return [...new Set([...shown, ...edged])].filter((row) => row.kind === 'PcbDesign');
 }
 
+/** The other designs with a board in one of these enclosures: what stands beside a design's own boards in 3D (multi-board PRD D23). */
+export function designsBeside(designKey: string, enclosures: readonly LinkSourceRow[], known: ReadonlyMap<string, LinkSourceRow>): LinkSourceRow[] {
+  const ids = new Set(enclosures.map(({ id }) => id));
+  const shown = new Set(enclosures.flatMap(({ links }) => links.filter((link) => link.kind === 'reference').map(({ sourceId }) => linkKeyOf(sourceId))));
+  return [...known.values()].filter(
+    (row) => row.kind === 'PcbDesign' && row.key !== designKey && (shown.has(row.key) || row.links.some((link) => link.kind === 'boardOutline' && ids.has(link.sourceId))),
+  );
+}
+
 /** The places of one move each, together: connectors that go as far go at once, so the tracks between them stay as they are. */
 function byShift(places: readonly TiedPlace[]): TiedPlace[][] {
   const groups = new Map<string, TiedPlace[]>();
@@ -54,7 +63,7 @@ function byShift(places: readonly TiedPlace[]): TiedPlace[][] {
   return [...groups.values()];
 }
 
-/** A design's views, as the tabs of its enclosure name them: `view` is what the address says (`?view=board`). */
+/** A design's views, as the tabs of its enclosure name them: `view` is what the address says (`?view=board`). It may say one board too (`openDesignView`). */
 export const DESIGN_VIEWS = [
   { view: 'sheet', text: 'app.pcbSheetTab', title: 'app.pcbSheetTabTitle', icon: null },
   { view: 'board', text: 'app.pcbLayoutTab', title: 'app.pcbLayoutTabTitle', icon: 'tool-pcbBoardExport' },

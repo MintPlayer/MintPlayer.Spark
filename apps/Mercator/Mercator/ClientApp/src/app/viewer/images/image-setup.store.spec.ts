@@ -1,12 +1,26 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ImageSetup } from './image-setup';
-import { ImageSetupService } from './image-setup.service';
+import type { ImageCamera, ImageSetup } from './image-setup';
+import { ImageSetupService, type ImageSetupOwner } from './image-setup.service';
 import { ImageSetupStore } from './image-setup.store';
 
 const SETUP: ImageSetup = {
   zones: [{ id: 'z1', name: 'Logo', centre: { x: 1, y: 2 }, width: 10, height: 10, angle: 0 }],
-  exports: [{ id: 'e1', name: 'app', format: 'ico', rows: [{ size: 16, zone: 'z1', imageFormat: 'bmp' }] }],
+  cameras: [],
+  exports: [{ id: 'e1', name: 'app', format: 'ico', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] }],
+};
+
+const { id: _, ...CAMERA }: ImageCamera = {
+  id: 'c1',
+  name: 'Front',
+  position: { x: 0, y: -100, z: 50 },
+  aim: { x: 0, y: 0, z: 0 },
+  up: { x: 0, y: 0, z: 1 },
+  lens: 50,
+  width: 1920,
+  height: 1080,
+  background: null,
+  scene: { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [] },
 };
 
 /** A server in memory: answers what it was given, or fails while `failing` is set. */
@@ -17,7 +31,7 @@ class FakeImageSetupService {
   async get(): Promise<ImageSetup> {
     return this.stored;
   }
-  async put(_key: string, setup: ImageSetup): Promise<ImageSetup> {
+  async put(_owner: ImageSetupOwner, setup: ImageSetup): Promise<ImageSetup> {
     this.puts.push(setup);
     if (this.failing) throw new Error('offline');
     this.stored = setup;
@@ -34,7 +48,7 @@ describe('ImageSetupStore', () => {
     server = new FakeImageSetupService();
     TestBed.configureTestingModule({ providers: [ImageSetupStore, { provide: ImageSetupService, useValue: server }] });
     store = TestBed.inject(ImageSetupStore);
-    await store.open('abc');
+    await store.open({ kind: 'drawing', key: 'abc' });
   });
 
   afterEach(() => vi.useRealTimers());
@@ -94,7 +108,21 @@ describe('ImageSetupStore', () => {
     expect(typeof added).not.toBe('string');
     expect(store.zones()).toHaveLength(2);
     store.removeZone('z1');
-    expect(store.export('e1')?.rows[0].zone).toBe('z1');
+    expect(store.export('e1')?.rows[0].source).toEqual({ kind: 'zone', id: 'z1' });
+  });
+
+  it('keeps the cameras in the same history, and refuses one that breaks a rule', () => {
+    const added = store.addCamera(CAMERA);
+    if (typeof added === 'string') throw new Error(added);
+    expect(store.changeCamera(added.id, { lens: 5 })).toMatch(/lens/);
+    expect(store.changeCamera(added.id, { name: 'Back' })).toBeNull();
+    expect(store.camera(added.id)).toEqual({ ...CAMERA, id: added.id, name: 'Back' });
+    store.undo();
+    expect(store.camera(added.id)?.name).toBe('Front');
+    store.removeCamera(added.id);
+    expect(store.cameras()).toEqual([]);
+    store.undo();
+    expect(store.cameras()).toHaveLength(1);
   });
 
   it('tries a failed save again', async () => {

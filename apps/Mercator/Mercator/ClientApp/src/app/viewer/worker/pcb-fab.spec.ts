@@ -1,7 +1,7 @@
 import { PcbPadKind, PcbPadShape } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { BoardPadItem } from './pcb-board-items';
-import { fabPadOf } from './pcb-fab';
+import { fabPadOf } from './pcb-fab-board';
 
 // A pad of the board's reader as the fab files take it (docs/mercator_pcb_PRD.md §5.7 F3): its shape as a fab flashes it, and the
 // mask and paste openings a pad's kind has.

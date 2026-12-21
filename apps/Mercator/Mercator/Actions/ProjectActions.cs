@@ -14,9 +14,9 @@ namespace Mercator.Actions;
 
 /// <summary>
 /// A user's projects (docs/mercator_pcb_PRD.md D21). Like a drawing, one is its creator's, and an administrator reads every
-/// one. Deleting a project deletes no document: its members are references, and nothing here follows them.
+/// one. Deleting a project deletes none of its documents: its members are references, and nothing here follows them. Its cameras and exports go with it.
 /// </summary>
-public partial class ProjectActions : DefaultPersistentObjectActions<Project>, IBeforeSave<Project>
+public partial class ProjectActions : DefaultPersistentObjectActions<Project>, IBeforeSave<Project>, IAfterDelete<Project>
 {
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly ISparkSession session;
@@ -54,6 +54,13 @@ public partial class ProjectActions : DefaultPersistentObjectActions<Project>, I
         var previous = context.Operation == PersistentObjectOperation.New ? null : (context.Before as Project)?.Members;
         if (await projects.CheckMembersAsync(entity.Members, previous, CancellationToken.None) is { } refusal)
             throw refusal.ToException(translations, nameof(Project.Members));
+    }
+
+    /// <summary>What the project has beside itself (docs/mercator_3d_views_PRD.md D9).</summary>
+    public async ValueTask OnAfterDeleteAsync(Project entity, DeleteContext context)
+    {
+        session.Delete(typeof(ProjectImageSetup), ProjectImageSetup.IdOf(ProjectService.KeyOfId(context.Id)));
+        await session.SaveChangesAsync(CancellationToken.None);
     }
 
     /// <summary>

@@ -215,6 +215,7 @@ import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard
 import { boundaryChange, remapCopies } from './associative-change';
 import { editLayerFor, isMercatorAppId, layerModeEdit, ownersOnLayer } from './layer-mode-edit';
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
+import { SCHEMATIC } from './drawing-parts';
 import type { DrawingIndex, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 // Styles PRD D21, D25, D27, D29, D31: the styles work lives in ./styles; this file calls it at a few places.
@@ -263,11 +264,13 @@ import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { caseModify } from './worker/case-modify';
 import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
-import { statedLinks } from './worker/document-links';
+import { boardsWaiting } from './worker/document-links';
+import { ContentStatement } from './worker/stated-content';
 import { linkModify } from './worker/reference-links';
 import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures, viewFollowersInCommand } from './worker/annotations/worker-glue';
 import type { TransformedDimension } from './worker/annotations/transform-pictures';
@@ -275,6 +278,7 @@ import type { RelaidCell } from './annotate/annotation.protocol';
 import { isPlotRequest } from './plot/plot-types';
 import { PlotWorker } from './worker/plot/plot-worker';
 import { isImageExportRequest } from './images/image-export-types';
+import { jobsOfDrawing } from './worker/plot/image-export-run';
 import { ImageExportWorker } from './worker/plot/image-export-worker';
 import type { PlotHost } from './worker/plot/plot-source';
 
@@ -384,6 +388,8 @@ export interface Opened {
   design: DesignState;
   /** Which parts of the drawing this tab edits, beside other tabs (multi-board PRD §8.2). */
   parts: EditParts;
+  /** What the server is told of what the drawing holds (multi-board PRD D27). */
+  statement: ContentStatement;
   /** The survey points, read when something first needs them (surveying PRD D3). */
   points: DrawingPoints;
   /** Whether the page shows them, and so wants to know each change (surveying PRD D4). */
@@ -645,6 +651,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     styles: initStyles(head, document, rootHandle),
     design: designState(head, storedHandles),
     parts: new EditParts(),
+    statement: new ContentStatement(index.design),
     points: new DrawingPoints({
       appIds: () => opening.styles.appIds,
       cells: () => [...opening.cellVersions].filter(([cell]) => opening.layoutOwners.includes(cell.split(':')[0])),
@@ -691,6 +698,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
       linkMode: storedLinkMode(current),
       kind: current.kind,
       parted: isPcbDesign(document),
+      boardsWaiting: boardsWaiting(index.links ?? []),
       version: index.version,
       handles: opening.seed.state,
       stats: {
@@ -1041,8 +1049,15 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
  * The selected entities with their records as they stand, from the cell their snaps came from or the edit layer. With
  * `track` (a command that changes them) a record loaded from a cell is noted for the save, measured as the import measured
  * it, and its cell is drawn again afterwards; a copy only reads.
+ *
+ * Who knows a shape by its handle alone says no cell: the enclosure's window turns a board's copy over that nobody has touched since
+ * the drawing was opened. A command looks up where such a shape is, or it would find nothing, change nothing and say nothing.
  */
 async function readShapes(view: Opened, entities: readonly SelectedEntity[], track: boolean): Promise<{ entity: Entity; records: [string, RecordObject][] }[]> {
+  if (track) {
+    const unknown = entities.filter(({ handle, cell }) => cell === null && view.saves.cellOf(handle) === undefined && view.builder.record(handle) === undefined);
+    if (unknown.length > 0) await placeLoaded(view, view.layoutOwners, unknown.map(({ handle }) => handle));
+  }
   const found = await inCells(view, entities, ({ handle, cell }, name, records) => {
     const entity = view.builder.entityRecords(handle, records);
     if (entity === null || !track || name === null) return entity;
@@ -1153,6 +1168,11 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // PCB PRD §5.8 J5, J7: a drawing's references to other documents (./worker/reference-links.ts).
   if (request.change.kind === 'link') {
     await linkModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // Multi-board PRD D20: the numbers of an enclosure's case (./worker/case-modify.ts).
+  if (request.change.kind === 'case') {
+    await caseModify(stylesHost(view), request.name, request.change.settings);
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.
@@ -2997,9 +3017,17 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 async function takeSave(view: Opened): Promise<void> {
   const { batch, parts, gone } = nextSave(view);
   view.tightened = batch === null ? [] : await tightenCells(view, batch);
-  // PCB PRD §5.8 J2: the links the drawing holds go with each save, so the server knows them without reading the content (D32).
-  const links = batch === null ? null : statedLinks(view.builder.entities([]).document);
-  post({ type: 'save', batch, unsaved: view.saves.unsaved, links, parts, gone, handles: view.seed.state });
+  // PCB PRD §5.8 J2, multi-board PRD D27: what the drawing holds goes with each save, so the server knows it without reading the content (D32).
+  if (batch !== null) view.statement.changed([...batch.cells.map(({ cell }) => cell), ...batch.ops.flatMap((op) => (op.op === 'head' || op.cell === null ? [] : [op.cell]))]);
+  const stated = batch === null ? null : await view.statement.with(stylesHost(view));
+  post({ type: 'save', batch, unsaved: view.saves.unsaved, stated, parts, gone, handles: view.seed.state });
+}
+
+/** The tab that has the schematic says once what a design holds, when the server does not know. With edits under way their save does. */
+async function stateContent(view: Opened): Promise<void> {
+  if (view.kind !== 'PcbDesign' || !view.parts.holds(SCHEMATIC) || view.saves.unsaved) return;
+  const stated = await view.statement.missing(stylesHost(view));
+  if (stated !== null) post({ type: 'state', version: view.saves.version, stated });
 }
 
 /**
@@ -3117,6 +3145,7 @@ async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   });
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
+  view.statement.changed([...save.cells.map(({ cell }) => cell), ...save.ops.flatMap((op) => (op.op === 'head' || op.cell === null ? [] : [op.cell]))], true);
   // The points it changed are known by its records, so its cells need no second read.
   if (view.points.index.note(operations) && view.watchingPoints) postPoints(view, post);
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.points.index.saved(op.cell, save.version);
@@ -3542,7 +3571,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     return;
   }
   if (isImageExportRequest(data)) {
-    imageExportWorker.handle(data, () => (current === null ? null : plotHost(current)), post);
+    imageExportWorker.handle(data, () => (current === null ? null : jobsOfDrawing(plotHost(current))), post);
     return;
   }
   if (data.type === 'exportCancel') {
@@ -3808,6 +3837,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     const turns = together;
     if (data.type === 'remote') turns.receive(data.save);
     turns.queue(() => (data.type === 'remote' ? turns.drain() : turns.change(data)));
+    const view = current;
+    if (data.type === 'parts' && view !== null) turns.queue(() => stateContent(view));
     return;
   }
   if (data.type === 'borrowed') {
@@ -3827,6 +3858,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
           await turns.drain();
         } else if (data.type === 'saveFailed') {
           view.saves.failed();
+          view.statement.failed();
           view.tightened = [];
         } else await takeSave(view);
       } catch (error) {

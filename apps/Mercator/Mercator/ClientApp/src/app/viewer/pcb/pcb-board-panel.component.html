@@ -24,7 +24,8 @@
         }
       </bs-form>
     }
-    @if (rows.length > 1) {
+    <!-- One board is listed too: its pencil is the way to its name, colour and how many are made (multi-board PRD D33). -->
+    @if (rows.length > 0) {
       <ul class="boards" [attr.aria-label]="'app.pcbBoards' | t" data-pcb-boards>
         @for (row of rows; track row.id) {
           <li [class.active]="row.active" [attr.data-pcb-board-row]="row.name" [attr.aria-current]="row.active ? 'true' : null">
@@ -41,9 +42,11 @@
             <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbBoardFormBoard' | t" [attr.aria-label]="'app.pcbBoardFormBoard' | t" (click)="form.emit({ form: 'board', board: row.id })" data-pcb-board-edit>
               <spark-icon name="pencil" />
             </button>
-            <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbBoardDelete' | t" [attr.aria-label]="'app.pcbBoardDelete' | t" (click)="boards().change('pcbDeleteBoard', { do: 'delete', board: row.id })" data-pcb-board-delete>
-              <spark-icon name="trash" />
-            </button>
+            @if (rows.length > 1) {
+              <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbBoardDelete' | t" [attr.aria-label]="'app.pcbBoardDelete' | t" (click)="boards().change('pcbDeleteBoard', { do: 'delete', board: row.id })" data-pcb-board-delete>
+                <spark-icon name="trash" />
+              </button>
+            }
           </li>
         }
       </ul>
@@ -52,9 +55,11 @@
       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbNewBoardTitle' | t" (click)="command.emit('pcbNewBoard')" data-pcb-new-board>{{ 'app.cmdPcbNewBoard' | t }}</button>
       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbSendTitle' | t" (click)="command.emit('pcbSend')" data-pcb-send-command>{{ 'app.cmdPcbSend' | t }}</button>
       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbNewImplementationTitle' | t" (click)="command.emit('pcbNewImplementation')" data-pcb-new-implementation>{{ 'app.cmdPcbNewImplementation' | t }}</button>
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbSplitTitle' | t" (click)="command.emit('pcbSplit')" data-pcb-split-command>{{ 'app.cmdPcbSplit' | t }}</button>
       @if (rows.length > 1) {
         <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbConnectionsTitle' | t" (click)="command.emit('pcbConnections')" data-pcb-connections-command>{{ 'app.cmdPcbConnections' | t }}</button>
       }
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbPanelTitle' | t" (click)="command.emit('pcbPanel')" data-pcb-panel-command>{{ 'app.cmdPcbPanel' | t }}</button>
       @if (boards().others().length > 0) {
         <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbTakeLayoutTitle' | t" (click)="command.emit('pcbTakeLayout')" data-pcb-take-layout-command>{{ 'app.cmdPcbTakeLayout' | t }}</button>
       }

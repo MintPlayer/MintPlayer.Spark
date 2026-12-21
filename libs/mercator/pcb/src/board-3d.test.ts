@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { flatPolygon } from '@mintplayer/mercator-view3d';
 import { makePath } from 'clipper2-ts';
-import { board3d, coveredCopperColor, holeFreePieces, MASK_ALPHA, MASK_ALPHA_OVER_COPPER, maskedLooks, MASK_COLORS, SILK_COLORS, SCALE, type PourPolygon, type Board3DOptions, type FabBoard, type FabPad, type Item3D, type Part3D } from './index';
+import { board3d, coveredCopperColor, holeFreePieces, LIT_COPPER, litCopper, MASK_ALPHA, MASK_ALPHA_OVER_COPPER, maskedLooks, MASK_COLORS, SILK_COLORS, SCALE, type PourPolygon, type Board3DOptions, type FabBoard, type FabPad, type Item3D, type Part3D } from './index';
 
 // The board's 3D description (docs/mercator_pcb_PRD.md §5.10 T3), from small boards made by hand.
 
@@ -319,6 +319,22 @@ describe('board3d', () => {
     }
     expect(triangles).toBeGreaterThan(holes.length * 12);
     expect(meshArea).toBeCloseTo(expected, 0);
+  });
+
+  it('lights the copper of some nets, over the mask of their own side (multi-board PRD D45)', () => {
+    const board = boardOf({
+      pads: [pad({ x: 5, y: 5, net: 'GND' }), pad({ x: 9, y: 5, net: 'VCC' })],
+      tracks: [{ net: 'GND', layer: 0, width: 1, points: [5, 5, 15, 5] }, { net: 'VCC', layer: 1, width: 1, points: [2, 8, 18, 8] }],
+    });
+    expect(litCopper(board, new Set(), 1.6)).toEqual([]);
+    const lit = litCopper(board, new Set(['GND']), 1.6);
+    expect(lit.length).toBeGreaterThan(0);
+    expect(new Set(lit.map(({ layer }) => layer))).toEqual(new Set(['copper']));
+    // The track under the mask, and the pad that lies open in it.
+    const top = flats(lit, 'copper', 0);
+    expect(top.map(({ color }) => color)).toEqual([LIT_COPPER, LIT_COPPER]);
+    expect(Math.min(...top.map(({ z }) => z))).toBeGreaterThan(flats(board3d(board, options()).items, 'mask', 0)[0].z);
+    expect(flats(lit, 'copper', 1)).toEqual([]);
   });
 
   it('draws covered copper copper-toned and lets it show under every mask colour', () => {

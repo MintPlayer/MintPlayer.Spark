@@ -1,0 +1,20 @@
+{
+  "name": "@mintplayer/mercator-project3d",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Bodies in 3D as line drawings (docs/mercator_3d_views_PRD.md D13): the visible and hidden lines of a parallel view, calculated exactly from triangles. No DOM and no WebGL, so it runs in a worker.",
+  "keywords": ["3d", "hidden-line", "projection", "drawing", "mercator", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/project3d"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

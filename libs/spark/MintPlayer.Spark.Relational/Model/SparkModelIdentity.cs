@@ -47,7 +47,7 @@ internal sealed class SparkModelIdentity
             foreach (var type in table.Derived.Prepend(table.Root))
             {
                 yield return type;
-                foreach (var property in SparkRelationalModel.DeclaredStoredProperties(type))
+                foreach (var property in model.StoredProperties(type))
                     yield return attributeId(type, property.Name);
             }
         }

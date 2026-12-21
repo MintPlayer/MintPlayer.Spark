@@ -171,7 +171,7 @@ export function svgMappingOf(zone: ZoneSheet): {
   vector(dx: number, dy: number): [number, number];
   angleDeg(radians: number): number;
 } {
-  const geometry = zoneGeometry({ ...zone, square: true });
+  const geometry = zoneGeometry({ ...zone, aspect: 1 });
   if (geometry === null) throw new Error('The zone has no size.');
   const [a, b, c, d, e, f] = geometry.matrix;
   const height = geometry.heightMm;

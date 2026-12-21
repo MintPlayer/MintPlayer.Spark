@@ -54,13 +54,16 @@ public sealed class ProjectTests : MercatorTest
     private static readonly User Bob = new("users/bob");
     private static readonly User Admin = new("users/admin", MercatorAccess.AdministratorGroup);
 
-    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
+    /// <summary>What a user needs to make a PCB design (docs/mercator_pcb_PRD.md D25).</summary>
+    private static readonly HeldRights PcbDesigner = new($"{PcbKinds.NewPcbDesign}/Drawing");
+
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null, HeldRights? rights = null)
     {
         var services = new ServiceCollection();
         AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
-        services.AddSingleton<IPermissionService>(new HeldRights());
+        services.AddSingleton<IPermissionService>(rights ?? new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -71,6 +74,9 @@ public sealed class ProjectTests : MercatorTest
         AddTiles(services);
         services.AddScoped<FolderService>();
         services.AddScoped<ProjectService>();
+        services.AddSingleton(Services.GetRequiredService<ISparkChangeFeed>());
+        services.AddSingleton<ProjectNews>();
+        services.AddScoped<ProjectChannel>();
         // The actions' base takes a mapper; the hooks under test never use it.
         services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, DrawingServiceTests.Unused>());
         return services.BuildServiceProvider();
@@ -264,6 +270,114 @@ public sealed class ProjectTests : MercatorTest
         Status(await Call(Container(Bob), s => s.OverviewAsync(key, default))).Should().Be(404);
     }
 
+    // ---------------------------------------------------------------- docs/mercator_multi_board_PRD.md D26, D27, D30, D31
+
+    private static readonly DrawingDesignState TwoBoards = new(
+        [new(1, "Control", 2, "", 100, 80.5, 14, 2), new(8, "", 2, "", 60, 40, 5, Frozen: true, Waiting: 3)],
+        [new(10, "J1", false, 10, 8, [1, 8])]);
+
+    private async Task ChangeDrawingAsync(string key, Action<Drawing> change)
+    {
+        using var session = Store.OpenSession();
+        change((await session.LoadAsync<Drawing>($"drawings/{key}"))!);
+        await session.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task The_overview_has_what_a_design_holds_and_the_board_a_link_is_about()
+    {
+        var sp = Container(Alice, rights: PcbDesigner);
+        var design = Body(await CallDrawings(sp, s => s.CreateAsync(new CreateDrawingRequest("Amplifier", null, null, null, EMercatorDrawingKind.PcbDesign), default))).GetProperty("key").GetString()!;
+        Status(await CallDrawings(sp, s => s.ApplyAsync(design, new ApplyOpsRequest(1, null, null, null, null, Design: TwoBoards), default))).Should().Be(200);
+        var enclosure = await SeedDrawingAsync(Alice.Id!, "Enclosure");
+        await ChangeDrawingAsync(enclosure, d => d.Links = [new DrawingLink { Kind = "reference", SourceId = $"drawings/{design}", SourceModified = DateTimeOffset.UnixEpoch, Board = 8 }]);
+        var key = await SeedProjectAsync(Alice.Id!, "Job", Drawing(design), Drawing(enclosure));
+
+        var body = Body(await Call(sp, s => s.OverviewAsync(key, default)));
+
+        var members = body.GetProperty("members").EnumerateArray().ToDictionary(m => m.GetProperty("name").GetString()!);
+        JsonSerializer.Serialize(members["Amplifier"].GetProperty("design")).Should().Be(JsonSerializer.Serialize(TwoBoards, JsonSerializerOptions.Web));
+        members["Enclosure"].GetProperty("design").ValueKind.Should().Be(JsonValueKind.Null);
+        var link = body.GetProperty("links").EnumerateArray().Single();
+        link.GetProperty("board").GetInt32().Should().Be(8);
+        link.GetProperty("state").GetString().Should().Be("updatesWaiting", "the copy was never taken");
+    }
+
+    [Fact]
+    public async Task Around_a_drawing_are_its_projects_and_the_drawings_it_has_a_link_with()
+    {
+        var design = await SeedDrawingAsync(Alice.Id!, "Amplifier", EMercatorDrawingKind.PcbDesign);
+        var enclosure = await SeedDrawingAsync(Alice.Id!, "Enclosure");
+        var alone = await SeedDrawingAsync(Alice.Id!, "Alone");
+        var his = await SeedDrawingAsync(Bob.Id!, "His");
+        await ChangeDrawingAsync(enclosure, d => d.Links = [new DrawingLink { Kind = "reference", SourceId = $"drawings/{design}", SourceModified = DateTimeOffset.UtcNow }]);
+        var second = await SeedProjectAsync(Alice.Id!, "B", Drawing(design));
+        var first = await SeedProjectAsync(Alice.Id!, "A", Drawing(design), Drawing(enclosure));
+        await SeedProjectAsync(Bob.Id!, "Theirs", Drawing(design));
+        await Store.WaitForConsistencyAsync(null, [Store.GetCollectionName(typeof(Drawing))], DrawingService.IndexWait, null, default);
+        var sp = Container(Alice);
+
+        async Task<Dictionary<string, JsonElement>> Around(string? drawings, string? kind = null)
+            => Body(await Call(sp, s => s.AroundAsync(drawings, kind, default))).GetProperty("drawings").EnumerateArray().ToDictionary(d => d.GetProperty("key").GetString()!);
+        static IEnumerable<string?> Names(JsonElement place) => place.GetProperty("projects").EnumerateArray().Select(p => p.GetProperty("name").GetString());
+
+        // The design holds no link itself: the enclosure beside it in the project does.
+        var asked = await Around($"{design},{alone},{his},not-a-key");
+        asked.Keys.Order().Should().Equal(new[] { design, alone }.Order());
+        Names(asked[design]).Should().Equal("A", "B");
+        asked[design].GetProperty("projects").EnumerateArray().Select(p => p.GetProperty("key").GetString()).Should().Equal(first, second);
+        asked[design].GetProperty("links").EnumerateArray().Single().GetProperty("holderName").GetString().Should().Be("Enclosure");
+        asked[alone].GetProperty("links").GetArrayLength().Should().Be(0);
+
+        // A whole list leaves out what belongs nowhere.
+        var listed = await Around(null, "Drawing");
+        listed.Keys.Should().Equal(enclosure);
+        listed[enclosure].GetProperty("links").EnumerateArray().Single().GetProperty("sourceName").GetString().Should().Be("Amplifier");
+
+        Status(await Call(sp, s => s.AroundAsync(string.Join(',', Enumerable.Range(0, ProjectService.MaxAround + 1).Select(_ => Guid.NewGuid())), null, default))).Should().Be(400);
+        Status(await Call(sp, s => s.AroundAsync(null, "Tower", default))).Should().Be(400);
+        Status(await Call(Container(new User(null)), s => s.AroundAsync(design, null, default))).Should().Be(401);
+    }
+
+    [Fact]
+    public async Task A_projects_page_hears_of_the_documents_it_shows()
+    {
+        var design = await SeedDrawingAsync(Alice.Id!, "Amplifier", EMercatorDrawingKind.PcbDesign);
+        var source = await SeedDrawingAsync(Alice.Id!, "Outline");
+        var elsewhere = await SeedDrawingAsync(Alice.Id!, "Elsewhere");
+        await ChangeDrawingAsync(design, d => d.Links = [new DrawingLink { Kind = "boardOutline", SourceId = $"drawings/{source}", SourceModified = DateTimeOffset.UtcNow, Board = 1 }]);
+        var key = await SeedProjectAsync(Alice.Id!, "Job", Drawing(design));
+
+        async Task<Follower?> Follow(User user)
+        {
+            using var scope = Container(user).CreateScope();
+            var channel = scope.ServiceProvider.GetRequiredService<ProjectChannel>();
+            if (!await channel.MayFollowAsync(key, default)) return null;
+            var follower = new Follower();
+            follower.Following = channel.Follow(key, follower);
+            return follower;
+        }
+        (await Follow(Bob)).Should().BeNull("a project is its owner's");
+
+        using var page = (await Follow(Alice))!;
+        page.NextType().Should().Be("state");
+        page.HasMessage.Should().BeFalse();
+
+        await ChangeDrawingAsync(elsewhere, d => d.Name = "Not shown there");
+        page.HasMessage.Should().BeFalse();
+        // A member, what a member copies from, and the project itself.
+        await ChangeDrawingAsync(design, d => d.Name = "Amplifier 2");
+        page.Next().GetProperty("id").GetString().Should().Be($"drawings/{design}");
+        await ChangeDrawingAsync(source, d => d.Name = "Outline 2");
+        page.Next().GetProperty("id").GetString().Should().Be($"drawings/{source}");
+        Status(await Call(Container(Alice), s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"drawings/{elsewhere}")], null), default))).Should().Be(200);
+        page.Next().GetProperty("id").GetString().Should().Be($"projects/{key}");
+
+        page.Dispose();
+        await ChangeDrawingAsync(design, d => d.Name = "Amplifier 3");
+        page.HasMessage.Should().BeFalse();
+    }
+
     [Fact]
     public async Task Members_are_added_and_taken_out_and_taking_one_out_deletes_nothing()
     {
@@ -289,6 +403,31 @@ public sealed class ProjectTests : MercatorTest
         // The picker offers what the project does not list, of the kind asked, the caller's own only.
         var candidates = Body(await Call(sp, s => s.CandidatesAsync(key, "drawing", "Drawing", default))).GetProperty("documents").EnumerateArray().Select(d => d.GetProperty("name").GetString());
         candidates.Should().Equal("A");
+    }
+
+    [Fact]
+    public async Task Where_things_stand_in_3D_is_remembered_and_the_rest_stays_where_it_was()
+    {
+        var project = await SeedProjectAsync(Alice.Id!, "Radio");
+        var sp = Container(Alice);
+        async Task<int> Place(string key, params ProjectPlaceState[] places) => Status(await Call(sp, s => s.SetPlacesAsync(key, new([.. places]), default)));
+
+        (await Place(project, new("a", 0, 0), new("b/2", 120, -30))).Should().Be(204);
+        (await Place(project, new ProjectPlaceState("a", 40, 5))).Should().Be(204);
+        (await ReadProjectAsync(project)).Places.Select(p => (p.Unit, p.X, p.Y)).Should().BeEquivalentTo([("b/2", 120d, -30d), ("a", 40d, 5d)]);
+
+        (await Place(project)).Should().Be(400);
+        (await Place(project, new ProjectPlaceState("", 1, 1))).Should().Be(400);
+        (await Place(project, new ProjectPlaceState("a", double.NaN, 1))).Should().Be(400);
+        (await Place(project, [.. Enumerable.Range(0, ProjectService.MaxPlaces + 1).Select(i => new ProjectPlaceState($"u{i}", i, 0))])).Should().Be(400);
+
+        // Past the most, what was moved longest ago is forgotten.
+        (await Place(project, [.. Enumerable.Range(0, ProjectService.MaxPlaces).Select(i => new ProjectPlaceState($"u{i}", i, 0))])).Should().Be(204);
+        var kept = (await ReadProjectAsync(project)).Places;
+        kept.Should().HaveCount(ProjectService.MaxPlaces);
+        kept.Select(p => p.Unit).Should().NotContain("a");
+
+        Status(await Call(Container(Bob), s => s.SetPlacesAsync(project, new([new("a", 1, 1)]), default))).Should().Be(404);
     }
 
     [Fact]
@@ -386,6 +525,45 @@ public sealed class ProjectTests : MercatorTest
         (await LinksOfAsync(key)).Should().HaveCount(2);
         Status(await CallDrawings(sp, s => s.ApplyAsync(key, Save(3, []), default))).Should().Be(200);
         (await LinksOfAsync(key)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_statement_without_changes_leaves_the_version_and_the_time_alone_and_is_about_the_content_as_it_is()
+    {
+        var sp = Container(Alice, rights: PcbDesigner);
+        var key = Body(await CallDrawings(sp, s => s.CreateAsync(new CreateDrawingRequest("Amplifier", null, null, null, EMercatorDrawingKind.PcbDesign), default))).GetProperty("key").GetString()!;
+        async Task<Drawing> Read()
+        {
+            using var session = Store.OpenSession();
+            return (await session.LoadAsync<Drawing>($"drawings/{key}"))!;
+        }
+        async Task<int> State(long version, DrawingDesignState? design, List<DrawingLinkState>? links = null)
+            => Status(await CallDrawings(sp, s => s.ApplyAsync(key, new ApplyOpsRequest(version, null, null, null, null, links, Design: design), default)));
+        var before = await Read();
+
+        (await State(2, TwoBoards)).Should().Be(409, "it says what another version holds");
+        (await State(1, null)).Should().Be(400);
+        (await State(1, TwoBoards)).Should().Be(200);
+
+        var stated = await Read();
+        (stated.ModifiedAt, stated.EntitiesModifiedAt).Should().Be((before.ModifiedAt, before.EntitiesModifiedAt));
+        stated.Boards.Select(b => (b.Board, b.Name, b.Width, b.Height, b.Parts, b.Unplaced, b.Frozen, b.Waiting)).Should().Equal((1, "Control", 100, 80.5, 14, 2, false, 0), (8, "", 60, 40, 5, 0, true, 3));
+        stated.Connections.Single().Boards.Should().Equal(1, 8);
+
+        // Links alone leave the boards, and two boards of one drawing are two links.
+        var source = await SeedDrawingAsync(Alice.Id!, "Outline");
+        (await State(1, null, [new(source, "boardOutline", DateTimeOffset.UtcNow, false, 0, 1), new(source, "boardOutline", DateTimeOffset.UtcNow, false, 0, 8)])).Should().Be(200);
+        (await Read()).Boards.Should().HaveCount(2);
+        (await LinksOfAsync(key)).Select(l => l.Board).Should().Equal(1, 8);
+
+        // A shape that can't be a design's.
+        (await State(1, new([new(1, "A", 2, ""), new(1, "B", 2, "")], []))).Should().Be(400);
+        (await State(1, new([new(1, new string('x', 200), 2, "")], []))).Should().Be(400);
+        (await State(1, new([new(1, "A", 2, "", double.NaN)], []))).Should().Be(400);
+        (await State(1, new([new(1, "A", 2, "", Parts: -1)], []))).Should().Be(400);
+        (await State(1, new([new(1, "A", 2, "")], [new(10, "J1", false, 10, 8, [1, 5])]))).Should().Be(400, "it joins a board that is not there");
+        var plan = await SeedDrawingAsync(Alice.Id!, "Plan");
+        Status(await CallDrawings(sp, s => s.ApplyAsync(plan, new ApplyOpsRequest(1, null, null, null, null, Design: TwoBoards), default))).Should().Be(400, "a plan has no boards");
     }
 
     [Fact]

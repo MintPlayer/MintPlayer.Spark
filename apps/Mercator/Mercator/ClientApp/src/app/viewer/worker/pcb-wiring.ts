@@ -49,7 +49,15 @@ export const connectorParts = (design: PcbDesign | null, kind?: PcbConnectionKin
   new Set(design?.implementations.flatMap(({ connections }) => connections.filter((connection) => kind === undefined || connection.kind === kind).flatMap(({ plugs }) => plugs.map(({ part }) => part))));
 
 /** The nets as the connections need them: where each has a pad, or will have one. */
-function crossingNets(design: PcbDesign, implementation: PcbImplementation, planned: NetPlan, nets: readonly NetFacts[], parts: readonly SchematicPartFacts[], circuit: Circuit, places: PartBoards): CrossingNet[] {
+export function crossingNets(
+  design: PcbDesign,
+  implementation: PcbImplementation,
+  planned: NetPlan,
+  nets: readonly NetFacts[],
+  parts: readonly SchematicPartFacts[],
+  circuit: Circuit,
+  places: Pick<PartBoards, 'of'>,
+): CrossingNet[] {
   const boards = new Set(implementation.boards);
   const placed = new Set(parts.filter(({ footprint }) => footprint !== '').map(({ id }) => id));
   const marks = new Map(planned.nets.map((net) => [net.id, net]));

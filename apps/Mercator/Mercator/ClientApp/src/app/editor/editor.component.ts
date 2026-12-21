@@ -32,6 +32,9 @@ import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
 import { PcbPartsPanelComponent } from '../viewer/pcb/pcb-parts-panel.component';
+import { AssemblyTreePanelComponent } from '../viewer/assembly/assembly-tree-panel.component';
+import type { AssemblyLine } from '../viewer/assembly/assembly-tree';
+import { Enclosure3dPanelComponent } from '../viewer/assembly/enclosure3d-panel.component';
 import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
 import { PcbConnectionsPanelComponent } from '../viewer/pcb/pcb-connections-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
@@ -43,6 +46,7 @@ import {
   foldSketches,
   keepSketches,
   keptSketches,
+  type KeptSketches,
   openingPane,
   sketchesOf,
   sketchPaneOptions,
@@ -85,7 +89,9 @@ import {
   BOARD_PANE,
   CONNECTIONS_PANE,
   PARTS_PANE,
+  ASSEMBLY_PANE,
   BOARD3D_PANE,
+  CASE3D_PANE,
   CHECKS_PANE,
   LINKS_PANE,
   STYLES_PANE,
@@ -157,6 +163,8 @@ const SIZE_TOOL = 'cycleSize';
     TypedNumbersPanelComponent,
     PcbBoardPanelComponent,
     PcbPartsPanelComponent,
+    Enclosure3dPanelComponent,
+    AssemblyTreePanelComponent,
     PcbBoard3dPanelComponent,
     PcbConnectionsPanelComponent,
     PcbChecksPanelComponent,
@@ -202,6 +210,8 @@ export default class EditorComponent {
   protected readonly partsPane = PARTS_PANE;
   protected readonly connectionsPane = CONNECTIONS_PANE;
   protected readonly board3dPane = BOARD3D_PANE;
+  protected readonly case3dPane = CASE3D_PANE;
+  protected readonly assemblyPane = ASSEMBLY_PANE;
   protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
@@ -215,7 +225,8 @@ export default class EditorComponent {
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
-    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign', this.drawingKind() === 'PcbFootprint');
+    const isEnclosure = (this.viewer()?.enclosures.designs().length ?? 0) > 0;
+    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign', this.drawingKind() === 'PcbFootprint', isEnclosure);
   });
 
   /**
@@ -460,7 +471,10 @@ export default class EditorComponent {
       const root = sketchTree(snapshotOf(this.layout()));
       const active = this.sketches().find(({ owner }) => owner === this.viewer()?.activeOwner())?.pane;
       if (!this.sketched() || !drawing || root === null || active === undefined) return;
-      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active }, this.opening()));
+      const boards = this.viewer()?.boards;
+      const about = boards?.active();
+      const board = about === boards?.all()[0] ? undefined : about?.id;
+      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active, board }, this.opening()));
     });
     // Whoever signs out, or loses the connection while signing in again, has nothing to change.
     effect(() => {
@@ -530,12 +544,14 @@ export default class EditorComponent {
     const drawing = this.key();
     if (viewer === undefined || !drawing) return;
     const opening = this.opening();
-    const asOpened = opening === DRAWING_PANE ? null : { root: { kind: 'stack' as const, panes: [opening] }, active: opening };
+    const asOpened: KeptSketches | null = opening === DRAWING_PANE ? null : { root: { kind: 'stack', panes: [opening] }, active: opening };
     const kept = keptSketches(this.stored(SKETCHES_KEY), drawing) ?? asOpened;
     const layout = unfoldSketches(foldSketches(snapshotOf(this.layout())), kept?.root ?? null, this.sketchPanes());
     const open = dockOpenPanes(layout);
     const active = this.sketches().find(({ pane }) => pane === kept?.active && open.includes(pane)) ?? this.sketches().find(({ pane }) => open.includes(pane));
     this.layout.set(active === undefined ? layout : showDockPane(layout, active.pane, this.paneOptions()));
+    // The sheets are read for the implementation the user was in (multi-board PRD D42).
+    viewer.boards.entered(viewer.boards.byId(kept?.board ?? null)?.owner ?? null);
     if (active !== undefined) viewer.openLayout(active.owner);
     this.unfolded.set(id);
   }
@@ -653,6 +669,11 @@ export default class EditorComponent {
   }
 
   /** Styles PRD D54: an ordinary drawing's Layers command shows its Layers window: opened, or in front if it is open. */
+  /** A line of the Assembly window (multi-board PRD D50): the viewer shows a board or a marker; a collision is seen in the 3D window. */
+  protected assemblyPressed(viewer: DrawingViewerComponent, line: AssemblyLine): void {
+    if (viewer.assemblyPressed(line)) this.showWindow(this.drawingKind() === 'PcbDesign' ? BOARD3D_PANE : CASE3D_PANE);
+  }
+
   protected showWindow(pane: string): void {
     this.layout.set(withToolPaneShown(snapshotOf(this.layout()), pane, this.toolDock()));
   }

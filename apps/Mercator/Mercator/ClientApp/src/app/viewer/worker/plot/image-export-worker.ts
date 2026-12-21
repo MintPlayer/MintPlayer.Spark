@@ -1,26 +1,32 @@
-import { clipsOf } from '../../images/clip-frames';
-import type { ImageExportRequest, ImageExportResponse } from '../../images/image-export-types';
-import { imageFailureOf, previewImageExport, runImageExport } from './image-export-run';
-import { openForPlot, type PlotHost } from './plot-source';
+import type { PlotNotes } from '@mintplayer/mercator-plot';
+import type { ClipInfo, ImageExportFile, ImageExportJob, ImageExportRequest, ImageExportResponse, ImagePreviewRow } from '../../images/image-export-types';
+import { imageFailureOf, type ImageJobHooks } from '../../images/image-files';
 
-// The drawing's worker answers the image export's messages here (docs/mercator_image_icon_export_PRD.md D7): one preview at a time (a newer
-// one stops the older), and an export with its cancel. The worker's message listener calls `handle` for every `isImageExportRequest` message.
+// A worker answers the image export's messages here (docs/mercator_image_icon_export_PRD.md D7): one preview at a time (a newer one stops
+// the older), and an export with its cancel. The worker's message listener calls `handle` for every `isImageExportRequest` message.
+
+/** What does the work: `jobsOfDrawing` for an open drawing, or a project's own. */
+export interface ImageJobs {
+  clips(): readonly ClipInfo[];
+  preview(job: ImageExportJob, hooks: ImageJobHooks): Promise<{ readonly rows: readonly ImagePreviewRow[]; readonly fps: number | null }>;
+  run(job: ImageExportJob, hooks: ImageJobHooks): Promise<{ readonly files: readonly ImageExportFile[]; readonly snippet: string | null; readonly notes: PlotNotes }>;
+}
 
 export class ImageExportWorker {
   private readonly running = new Map<number, AbortController>();
   private previewing: { id: number; controller: AbortController } | null = null;
 
-  /** Answers one request about the open drawing. `host` is made when it is needed; `post` sends to the page. */
-  handle(request: ImageExportRequest, host: () => PlotHost | null, post: (response: ImageExportResponse) => void): void {
+  /** Answers one request. `jobs` are made when they are needed, and null while no drawing is open; `post` sends to the page. */
+  handle(request: ImageExportRequest, jobs: () => ImageJobs | null, post: (response: ImageExportResponse) => void): void {
     if (request.type === 'imageCancel') {
       this.running.get(request.id)?.abort();
       if (this.previewing?.id === request.id) this.previewing.controller.abort();
       return;
     }
-    const opened = host();
+    const opened = jobs();
     if (opened === null) return;
     if (request.type === 'imageClips') {
-      post({ type: 'imageClipList', clips: clipsOf(openForPlot(opened).document) });
+      post({ type: 'imageClipList', clips: opened.clips() });
       return;
     }
     const controller = new AbortController();
@@ -34,9 +40,9 @@ export class ImageExportWorker {
     void this.export(request, opened, controller, post);
   }
 
-  private async preview(request: Extract<ImageExportRequest, { type: 'imagePreview' }>, host: PlotHost, controller: AbortController, post: (response: ImageExportResponse) => void): Promise<void> {
+  private async preview(request: Extract<ImageExportRequest, { type: 'imagePreview' }>, jobs: ImageJobs, controller: AbortController, post: (response: ImageExportResponse) => void): Promise<void> {
     try {
-      const result = await previewImageExport(host, request.job, { signal: controller.signal });
+      const result = await jobs.preview(request.job, { signal: controller.signal });
       if (!controller.signal.aborted) post({ type: 'imagePreviewed', id: request.id, ...result });
     } catch (error) {
       const failure = imageFailureOf(error, controller.signal);
@@ -47,9 +53,9 @@ export class ImageExportWorker {
     }
   }
 
-  private async export(request: Extract<ImageExportRequest, { type: 'imageExport' }>, host: PlotHost, controller: AbortController, post: (response: ImageExportResponse) => void): Promise<void> {
+  private async export(request: Extract<ImageExportRequest, { type: 'imageExport' }>, jobs: ImageJobs, controller: AbortController, post: (response: ImageExportResponse) => void): Promise<void> {
     try {
-      const result = await runImageExport(host, request.job, {
+      const result = await jobs.run(request.job, {
         signal: controller.signal,
         progress: (p) => post({ type: 'imageProgress', id: request.id, ...p }),
       });

@@ -1,18 +1,24 @@
+using System.Reflection;
 using System.Text.Json;
+using Mercator.Actions;
 using Mercator.Entities;
 using Mercator.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Interceptors;
+using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 
 namespace Mercator.Tests;
 
 /// <summary>
-/// A drawing's image zones and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12): the save and the reload, the
-/// owner check, the validation, and the removal with the drawing and the account and the account export.
+/// A drawing's and a project's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12,
+/// docs/mercator_3d_views_PRD.md D6–D9): the save and the reload, the owner check, the validation, and the removal with the drawing, the
+/// project and the account and the account export.
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
 public sealed class DrawingImageSetupTests : MercatorTest
@@ -43,7 +49,10 @@ public sealed class DrawingImageSetupTests : MercatorTest
         services.AddScoped<DrawingService>();
         AddTiles(services);
         services.AddScoped<FolderService>();
+        services.AddScoped<ProjectService>();
         services.AddScoped<DrawingImageSetupService>();
+        // The actions' base takes a mapper; the hook under test never uses it.
+        services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, DrawingServiceTests.Unused>());
         return services.BuildServiceProvider();
     }
 
@@ -52,6 +61,22 @@ public sealed class DrawingImageSetupTests : MercatorTest
 
     private static Task<IResult> Put(ServiceProvider sp, string key, ImageSetupRequest request)
         => DrawingFileFlowTests.In(sp, s => s.GetRequiredService<DrawingImageSetupService>().SetAsync(key, request, default));
+
+    private static Task<IResult> GetOfProject(ServiceProvider sp, string key)
+        => DrawingFileFlowTests.In(sp, s => s.GetRequiredService<DrawingImageSetupService>().GetOfProjectAsync(key, default));
+
+    private static Task<IResult> PutOfProject(ServiceProvider sp, string key, ImageSetupRequest request)
+        => DrawingFileFlowTests.In(sp, s => s.GetRequiredService<DrawingImageSetupService>().SetOfProjectAsync(key, request, default));
+
+    private async Task<string> SeedProjectAsync(string owner)
+    {
+        var key = Guid.NewGuid().ToString("D");
+        using var session = Store.OpenSession();
+        await session.StoreAsync(new Project { Id = $"projects/{key}", Name = "Amplifier", CreatedBy = owner }, $"projects/{key}");
+        await session.SaveChangesAsync();
+        await Store.WaitForConsistencyAsync(null, [Store.GetCollectionName(typeof(Project))], DrawingService.IndexWait, null, default);
+        return key;
+    }
 
     private static int Status(IResult result) => DrawingFileFlowTests.Status(result);
 
@@ -62,9 +87,17 @@ public sealed class DrawingImageSetupTests : MercatorTest
         => new("e1", "app", format, [.. rows], Hotspot: null);
 
     private static ImageSetupRequest Setup(ImageExportRequest export, params ImageZoneRequest[] zones)
-        => new([.. (zones.Length == 0 ? [Zone()] : zones)], [export]);
+        => new([.. (zones.Length == 0 ? [Zone()] : zones)], [], [export]);
 
-    private static ImageExportRowRequest Row(int size, string zone = "z1", string? imageFormat = null) => new(size, zone, imageFormat);
+    private static ImageExportRowRequest Row(int size, string zone = "z1", string? imageFormat = null) => new(size, size, new ImageSourceRequest("zone", zone), imageFormat);
+
+    private static ImageExportRowRequest Shot(int width, int height, string camera = "c1") => new(width, height, new ImageSourceRequest("camera", camera));
+
+    private static ImageCameraRequest Camera(string id = "c1", string name = "Hero")
+        => new(id, name, new ScenePointRequest(120.5, -200, 90), new ScenePointRequest(10, 20, 5), new ScenePointRequest(0, 0, 1), 50, 1280, 640, "#101820",
+            new CameraSceneRequest(null, "clear", false, 0.25, [new SceneRefRequest("board", "Drawings/1/3/", ["silk", "parts"])], [new SceneImplementationRequest("k1", 2)]));
+
+    private static ImageSetupRequest With(ImageCameraRequest camera) => new([], [camera], []);
 
     [Fact]
     public async Task A_setup_is_saved_and_read_again()
@@ -89,11 +122,11 @@ public sealed class DrawingImageSetupTests : MercatorTest
         stored.GetProperty("hotspot").GetProperty("x").GetDouble().Should().Be(0.25);
         var rows = stored.GetProperty("rows").EnumerateArray().ToList();
         rows.Should().HaveCount(2);
-        rows[1].GetProperty("zone").GetString().Should().Be("gone", "a row whose zone is gone is kept, and reported as missing by the client");
+        rows[1].GetProperty("source").GetProperty("id").GetString().Should().Be("gone", "a row whose zone is gone is kept, and reported as missing by the client");
         rows[0].GetProperty("imageFormat").GetString().Should().Be("bmp");
 
         // A second save replaces both lists whole.
-        Status(await Put(sp, key, new ImageSetupRequest([], []))).Should().Be(200);
+        Status(await Put(sp, key, new ImageSetupRequest([], [], []))).Should().Be(200);
         DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("exports").GetArrayLength().Should().Be(0);
     }
 
@@ -107,16 +140,99 @@ public sealed class DrawingImageSetupTests : MercatorTest
 
         Status(await Get(other, key)).Should().Be(404);
         Status(await Put(other, key, Setup(Export("png", Row(32))))).Should().Be(404);
-        DrawingFileFlowTests.Body(await Get(owner, key)).GetProperty("exports")[0].GetProperty("rows")[0].GetProperty("size").GetInt32().Should().Be(16);
+        DrawingFileFlowTests.Body(await Get(owner, key)).GetProperty("exports")[0].GetProperty("rows")[0].GetProperty("width").GetInt32().Should().Be(16);
+    }
+
+    [Fact]
+    public async Task A_camera_and_the_pictures_from_it_are_saved_and_read_again()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        // The same size twice is no mistake when each is another picture.
+        var export = new ImageExportRequest("e1", "readme", "jpeg", [Shot(1280, 640), Shot(1280, 640, "c2"), Shot(8192, 1)], Matte: "#ffffff");
+
+        Status(await Put(sp, key, new ImageSetupRequest([Zone()], [Camera(), Camera("c2") with { Background = null }], [export]))).Should().Be(200);
+
+        var body = DrawingFileFlowTests.Body(await Get(sp, key));
+        var cameras = body.GetProperty("cameras").EnumerateArray().ToList();
+        cameras.Should().HaveCount(2);
+        cameras[0].GetProperty("position").GetProperty("x").GetDouble().Should().Be(120.5);
+        cameras[0].GetProperty("aim").GetProperty("y").GetDouble().Should().Be(20);
+        cameras[0].GetProperty("up").GetProperty("z").GetDouble().Should().Be(1);
+        (cameras[0].GetProperty("lens").GetDouble(), cameras[0].GetProperty("width").GetInt32(), cameras[0].GetProperty("height").GetInt32()).Should().Be((50d, 1280, 640));
+        cameras[0].GetProperty("background").GetString().Should().Be("#101820");
+        cameras[1].GetProperty("background").ValueKind.Should().Be(JsonValueKind.Null);
+        var scene = cameras[0].GetProperty("scene");
+        (scene.GetProperty("cases").GetString(), scene.GetProperty("lids").GetBoolean(), scene.GetProperty("apart").GetDouble()).Should().Be(("clear", false, 0.25));
+        scene.GetProperty("hidden")[0].GetProperty("id").GetString().Should().Be("Drawings/1/3/");
+        scene.GetProperty("hidden")[0].GetProperty("layers")[1].GetString().Should().Be("parts");
+        scene.GetProperty("implementations")[0].GetProperty("implementation").GetInt32().Should().Be(2);
+        var rows = body.GetProperty("exports")[0].GetProperty("rows");
+        rows.GetArrayLength().Should().Be(3);
+        rows[1].GetProperty("source").GetProperty("kind").GetString().Should().Be("camera");
+        (rows[2].GetProperty("width").GetInt32(), rows[2].GetProperty("height").GetInt32()).Should().Be((8192, 1));
+    }
+
+    [Fact]
+    public async Task A_project_has_cameras_of_its_own_for_its_owner_and_they_go_with_it()
+    {
+        var owner = Container("users/1");
+        var key = await SeedProjectAsync("users/1");
+        DrawingFileFlowTests.Body(await GetOfProject(owner, key)).GetProperty("cameras").GetArrayLength().Should().Be(0);
+
+        Status(await PutOfProject(owner, key, new ImageSetupRequest([], [Camera()], [Export("png", Shot(1280, 640))]))).Should().Be(200);
+        DrawingFileFlowTests.Body(await GetOfProject(owner, key)).GetProperty("cameras")[0].GetProperty("name").GetString().Should().Be("Hero");
+        Status(await PutOfProject(owner, key, new ImageSetupRequest([Zone()], [], []))).Should().Be(400, "a project has no drawing to lay a zone on");
+
+        var other = Container("users/2");
+        Status(await GetOfProject(other, key)).Should().Be(404);
+        Status(await PutOfProject(other, key, With(Camera()))).Should().Be(404);
+        Status(await GetOfProject(owner, "no-key")).Should().Be(404);
+
+        using (var scope = owner.CreateScope())
+        {
+            var actions = ActivatorUtilities.CreateInstance<ProjectActions>(scope.ServiceProvider);
+            var project = new Project { Id = $"projects/{key}" };
+            await actions.OnAfterDeleteAsync(project, new DeleteContext { EntityType = typeof(Project), Operation = PersistentObjectOperation.Delete, Entity = project, Id = project.Id });
+        }
+        using var session = Store.OpenSession();
+        (await session.LoadAsync<ProjectImageSetup>(ProjectImageSetup.IdOf(key))).Should().BeNull();
     }
 
     public static IEnumerable<object[]> Refusals() =>
     [
-        [new ImageSetupRequest(null, [])],
+        [new ImageSetupRequest(null, [], [])],
+        [new ImageSetupRequest([], null, [])],
         [Setup(Export("jpg", Row(16)))],
         [Setup(Export("png", Row(0)))],
-        [Setup(Export("png", Row(1025)))],
+        [Setup(Export("png", Row(8193)))],
+        [Setup(Export("png", Shot(1280, 0)))],
         [Setup(Export("ico", Row(257)))],
+        [Setup(Export("ico", Shot(32, 16)))],
+        [Setup(Export("webset", Shot(1280, 640)))],
+        [Setup(Export("ico", Row(16), Shot(16, 16)))],
+        [Setup(Export("png", Shot(1280, 640), Shot(1280, 640)))],
+        [Setup(Export("png", new ImageExportRowRequest(16, 16, null)))],
+        [Setup(Export("png", new ImageExportRowRequest(16, 16, new ImageSourceRequest("cloud", "c1"))))],
+        [With(Camera("C 1"))],
+        [With(Camera(name: ""))],
+        [new ImageSetupRequest([], [Camera(), Camera()], [])],
+        [new ImageSetupRequest([], [.. Enumerable.Range(0, 201).Select(i => Camera($"c{i}"))], [])],
+        [With(Camera() with { Position = new ScenePointRequest(1, 2, null) })],
+        [With(Camera() with { Position = new ScenePointRequest(1, double.NaN, 3) })],
+        [With(Camera() with { Position = new ScenePointRequest(10, 20, 5) })],
+        [With(Camera() with { Up = new ScenePointRequest(0, 0, 0) })],
+        [With(Camera() with { Lens = 7 })],
+        [With(Camera() with { Lens = double.NaN })],
+        [With(Camera() with { Width = 8193 })],
+        [With(Camera() with { Background = "white" })],
+        [With(Camera() with { Scene = null })],
+        [With(Camera() with { Scene = new CameraSceneRequest(-1, "clear", true, 0) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "glass", true, 0) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 1.5) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, [new SceneRefRequest("ghost", "1")]) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, [new SceneRefRequest("board", "1", ["Silk Screen"])]) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, null, [new SceneImplementationRequest("k1", null)]) })],
         [Setup(Export("ani", Row(512)))],
         [Setup(Export("png", Row(16), Row(16)))],
         [Setup(Export("png", Row(16, "Z1")))],
@@ -134,8 +250,8 @@ public sealed class DrawingImageSetupTests : MercatorTest
         [Setup(Export("png", Row(16)), Zone("z1"), Zone("z1"))],
         [Setup(Export("png", Row(16)), new ImageZoneRequest("z1", "a", new ImagePointRequest(0, 0), 0, 5, 0))],
         [Setup(Export("png", Row(16)), new ImageZoneRequest("z1", "a", null, 5, 5, 0))],
-        [new ImageSetupRequest([], [.. Enumerable.Range(0, 101).Select(i => Export("png") with { Id = $"e{i}" })])],
-        [new ImageSetupRequest([.. Enumerable.Range(0, 201).Select(i => Zone($"z{i}"))], [])],
+        [new ImageSetupRequest([], [], [.. Enumerable.Range(0, 101).Select(i => Export("png") with { Id = $"e{i}" })])],
+        [new ImageSetupRequest([.. Enumerable.Range(0, 201).Select(i => Zone($"z{i}"))], [], [])],
     ];
 
     [Theory]
@@ -159,9 +275,9 @@ public sealed class DrawingImageSetupTests : MercatorTest
         var sp = Container("users/1");
         var key = await DrawingFileFlowTests.CreateAsync(sp);
         var export = new ImageExportRequest("e1", "anim", "ani", [Row(256, "z1", "png"), Row(16, "z1", "bmp")], "spin", 60, true, "#ffffff", new ImagePointRequest(1, 0));
-        var web = new ImageExportRequest("e2", "web", "webp", [Row(1024)], "blink", 12.5, false);
+        var web = new ImageExportRequest("e2", "web", "webp", [Row(8192)], "blink", 12.5, false);
 
-        Status(await Put(sp, key, new ImageSetupRequest([Zone()], [export, web]))).Should().Be(200);
+        Status(await Put(sp, key, new ImageSetupRequest([Zone()], [Camera() with { Lens = 600, Width = 8192, Height = 1 }], [export, web]))).Should().Be(200);
     }
 
     [Fact]
@@ -183,22 +299,28 @@ public sealed class DrawingImageSetupTests : MercatorTest
         var sp = Container("users/1");
         var key = await DrawingFileFlowTests.CreateAsync(sp);
         var bare = await DrawingFileFlowTests.CreateAsync(sp);
+        var project = await SeedProjectAsync("users/1");
         Status(await Put(sp, key, Setup(Export("png", Row(16))))).Should().Be(200);
+        Status(await PutOfProject(sp, project, With(Camera()))).Should().Be(200);
 
         using (var scope = sp.CreateScope())
         {
             var exported = JsonSerializer.SerializeToElement(
                 await ActivatorUtilities.CreateInstance<MercatorImageSetupPersonalData>(scope.ServiceProvider).GetPersonalDataAsync(new Account("users/1"), default),
                 JsonSerializerOptions.Web);
-            var item = exported.EnumerateArray().Should().ContainSingle("a drawing without a setup is not listed").Which;
-            item.GetProperty("setup").GetProperty("exports").GetArrayLength().Should().Be(1);
-            item.GetProperty("link").GetString().Should().Contain(key);
+            var items = exported.EnumerateArray().ToList();
+            items.Should().HaveCount(2, "a drawing without a setup is not listed");
+            items[0].GetProperty("setup").GetProperty("exports").GetArrayLength().Should().Be(1);
+            items[0].GetProperty("link").GetString().Should().Contain(key);
+            items[1].GetProperty("project").GetString().Should().Be("Amplifier");
+            items[1].GetProperty("setup").GetProperty("cameras").GetArrayLength().Should().Be(1);
 
             await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
         }
 
         using var session = Store.OpenSession();
         (await session.LoadAsync<DrawingImageSetup>(DrawingImageSetup.IdOf(key))).Should().BeNull();
+        (await session.LoadAsync<ProjectImageSetup>(ProjectImageSetup.IdOf(project))).Should().BeNull();
         bare.Should().NotBeNullOrEmpty();
     }
 }

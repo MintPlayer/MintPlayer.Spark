@@ -6,6 +6,7 @@ import {
   PcbBody3D,
   PcbComponent,
   PcbFootprintChoice,
+  PcbParameter,
   rotationAbout,
   transformEntity,
   translation,
@@ -17,7 +18,7 @@ import {
   type PcbDesign,
   type Similarity,
 } from '@mintplayer/mercator-cad';
-import { connectorBox, connectorFootprint, footprintToDrawing, partTemplate } from '@mintplayer/mercator-pcb';
+import { connectorBox, connectorFamily, connectorFootprint, footprintToDrawing, partTemplate } from '@mintplayer/mercator-pcb';
 import {
   connectionFrom,
   contactPoints,
@@ -79,6 +80,9 @@ export async function connectorBlocks(host: StylesHost, document: CadDocument, d
     let component = connectorComponent(design, footprint);
     if (component === undefined) {
       component = Object.assign(new PcbComponent(), { id: design.nextId++, name: footprint, prefix: 'J', source: CONNECTOR_SOURCE, description: drawn.description });
+      // What to order, where the parts lists look for it.
+      const order = plugs[0].connector.mount === 'cable' ? connectorFamily(plugs[0].connector.family).order?.(plugs[0].connector.pins) : undefined;
+      if (order !== undefined) component.parameters = Object.entries({ Manufacturer: order.maker, MPN: order.board }).map(([name, value]) => Object.assign(new PcbParameter(), { name, value }));
       component.footprints = [Object.assign(new PcbFootprintChoice(), { block: footprint, body: Object.assign(new PcbBody3D(), { height: drawn.body?.height ?? 0 }) })];
       design.components.push(component);
       made = true;
@@ -181,7 +185,10 @@ export async function applyConnectors(
     const { implementation, wiring, footprints, touched, plan } = own;
     if (wiring === null) continue;
     const { connections, stacks, news } = wiring.plan;
-    const called = (names: readonly string[]): string => `${names.map(plain).join(', ')}${inImplementation(design, implementation.id)}`;
+    // By its own name when it has one: the page hears of an implementation that was just made later than of its connectors.
+    const several = design.implementations.length > 1;
+    const where = several && implementation.name !== '' ? ` (${plain(implementation.name)})` : inImplementation(design, implementation.id);
+    const called = (names: readonly string[]): string => `${names.map(plain).join(', ')}${where}`;
     const before = JSON.stringify([implementation.connections, implementation.stacks]);
     followUser(own, edges);
     const standing = new Map([...footprints].map(([handle, { copy, board }]) => [copy.entity.pcb!.part!.id, { handle, copy, board }]));

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cameraPicturesOf,
   delayMsOf,
   exportFileNames,
   exportProblems,
@@ -7,16 +8,20 @@ import {
   frameTimes,
   hotspotFraction,
   hotspotPx,
+  imagesOf,
   insideZone,
   jiffiesOf,
+  MASKABLE_ROOM,
   maskableZone,
+  previewSizeOf,
   rowImageFormat,
   safeStem,
   webManifest,
-  webSetZone,
+  webSetHasSvg,
+  webSetSource,
   webSnippet,
 } from './image-export-plan';
-import type { ImageExport, ImageZone } from './image-setup';
+import type { ImageExport, ImageExportRow, ImageZone } from './image-setup';
 
 const zone = (patch: Partial<ImageZone> = {}): ImageZone => ({ id: 'z1', name: 'Logo', centre: { x: 50, y: 50 }, width: 100, height: 100, angle: 0, ...patch });
 const exp = (patch: Partial<ImageExport> = {}): ImageExport => ({
@@ -24,29 +29,66 @@ const exp = (patch: Partial<ImageExport> = {}): ImageExport => ({
   name: 'app',
   format: 'ico',
   rows: [
-    { size: 32, zone: 'z1', imageFormat: 'bmp' },
-    { size: 16, zone: 'z1', imageFormat: 'bmp' },
+    { width: 32, height: 32, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' },
+    { width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' },
   ],
   ...patch,
 });
+
+const ofCamera = (width: number, height = width, id = 'c1'): ImageExportRow => ({ width, height, source: { kind: 'camera', id } });
+const sources = { zones: [zone()], cameras: [{ id: 'c1' }] };
 
 describe('what stops an export', () => {
   const clips = [{ name: 'spin', durationS: 2, loops: true }];
 
   it('lets an icon with rows and zones run', () => {
-    expect(exportProblems(exp(), [zone()], clips)).toEqual([]);
+    expect(exportProblems(exp(), sources, clips)).toEqual([]);
   });
 
   it('refuses no rows, a zone that is gone (D3), and an animated format without a clip', () => {
-    expect(exportProblems(exp({ rows: [] }), [zone()], clips)).toContain('noRows');
-    expect(exportProblems(exp(), [], clips)).toContain('missingZone');
-    expect(exportProblems(exp({ format: 'gif' }), [zone()], clips)).toContain('noClip');
+    expect(exportProblems(exp({ rows: [] }), sources, clips)).toContain('noRows');
+    expect(exportProblems(exp(), { zones: [], cameras: [] }, clips)).toContain('missingZone');
+    expect(exportProblems(exp({ format: 'gif' }), sources, clips)).toContain('noClip');
   });
 
   it('refuses a clip the drawing does not have, and lets a still SVG run without one', () => {
-    expect(exportProblems(exp({ format: 'gif', clip: 'gone' }), [zone()], clips)).toContain('unknownClip');
-    expect(exportProblems(exp({ format: 'svg' }), [zone()], clips)).toEqual([]);
-    expect(exportProblems(exp({ format: 'svg', clip: 'spin' }), [zone()], clips)).toEqual([]);
+    expect(exportProblems(exp({ format: 'gif', clip: 'gone' }), sources, clips)).toContain('unknownClip');
+    expect(exportProblems(exp({ format: 'svg' }), sources, clips)).toEqual([]);
+    expect(exportProblems(exp({ format: 'svg', clip: 'spin' }), sources, clips)).toEqual([]);
+  });
+});
+
+describe('what stops the pictures of cameras (3D views PRD D8)', () => {
+  const clips = [{ name: 'spin', durationS: 2, loops: true }];
+
+  it('lets a still of a camera run, and tells one that is gone from a zone that is', () => {
+    expect(exportProblems(exp({ format: 'png', rows: [ofCamera(1280, 640)] }), sources, clips)).toEqual([]);
+    expect(exportProblems(exp({ rows: [ofCamera(16, 16, 'gone')] }), sources, clips)).toEqual(['missingCamera']);
+  });
+
+  it('refuses a line drawing and a clip of a camera', () => {
+    for (const format of ['svg', 'gif', 'apng', 'ani'] as const) expect(exportProblems(exp({ format, rows: [ofCamera(32)] }), sources, clips), format).toEqual(['cameraStill']);
+    expect(exportProblems(exp({ format: 'webp', rows: [ofCamera(32)] }), sources, clips)).toEqual([]);
+    expect(exportProblems(exp({ format: 'webp', clip: 'spin', rows: [ofCamera(32)] }), sources, clips)).toEqual(['cameraStill']);
+  });
+
+  it('asks the page for the pictures of the cameras alone, each at its size', () => {
+    const mixed = exp({ format: 'png', rows: [ofCamera(1280, 640), { width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }] });
+    expect(cameraPicturesOf(mixed)).toEqual([{ camera: 'c1', width: 1280, height: 640, maskable: false }]);
+    expect(cameraPicturesOf(mixed, true)).toEqual([{ camera: 'c1', width: 512, height: 256, maskable: false }]);
+  });
+
+  it('asks for the web set\'s sizes, and once more with the room that a launcher cuts off', () => {
+    const asks = cameraPicturesOf(exp({ format: 'webset', rows: [ofCamera(512)] }));
+    expect(asks.map(({ width, maskable }) => [width, maskable])).toEqual([[16, false], [32, false], [48, false], [180, false], [192, false], [512, false], [512, true]]);
+    // Its frame's square lies in the safe circle: half its diagonal is 0.4 of the page.
+    expect((1 - 2 * MASKABLE_ROOM) * Math.SQRT1_2).toBeCloseTo(0.4);
+  });
+
+  it('shows a large image smaller in the preview, and never larger', () => {
+    expect(previewSizeOf({ width: 1920, height: 1080 })).toEqual({ width: 512, height: 288 });
+    expect(previewSizeOf({ width: 8192, height: 1 })).toEqual({ width: 512, height: 1 });
+    expect(previewSizeOf({ width: 48, height: 48 })).toEqual({ width: 48, height: 48 });
   });
 });
 
@@ -114,6 +156,25 @@ describe('the files of an export', () => {
     expect(exportFileNames(exp({ format: 'png' }), 'app')).toEqual(['app-16.png', 'app-32.png']);
   });
 
+  it('names an image that is not square by both its sides, and a JPEG as the world does', () => {
+    expect(exportFileNames(exp({ format: 'png', rows: [ofCamera(1280, 640)] }), 'app')).toEqual(['app-1280x640.png']);
+    expect(exportFileNames(exp({ format: 'jpeg', rows: [ofCamera(1024)] }), 'app')).toEqual(['app-1024.jpg']);
+    expect(exportFileNames(exp({ format: 'bmp', rows: [ofCamera(1024)] }), 'app')).toEqual(['app-1024.bmp']);
+  });
+
+  it('never gives two images one name: a camera can be called what a zone is', () => {
+    const both = exp({ format: 'png', rows: [{ width: 64, height: 64, source: { kind: 'zone', id: 'z1' } }, ofCamera(64)] });
+    expect(exportFileNames(both, 'app', new Map([['z1', 'Logo'], ['c1', 'logo']]))).toEqual(['app-Logo-64.png', 'app-logo-64 (2).png']);
+  });
+
+  it('has no SVG in the web set of a camera', () => {
+    const of3d = exp({ format: 'webset', rows: [ofCamera(512)] });
+    expect(webSetHasSvg(of3d)).toBe(false);
+    expect(exportFileNames(of3d, 'site')).not.toContain('icon.svg');
+    expect(webSnippet(false)).not.toContain('icon.svg');
+    expect(webSnippet()).toContain('icon.svg');
+  });
+
   it('names the web set as D11 lists it', () => {
     expect(exportFileNames(exp({ format: 'webset' }), 'site')).toEqual([
       'favicon.ico',
@@ -128,7 +189,7 @@ describe('the files of an export', () => {
 
   it('makes one SVG per zone, named by the zone when there are several', () => {
     expect(exportFileNames(exp({ format: 'svg' }), 'logo', names)).toEqual(['logo.svg']);
-    const two = exp({ format: 'svg', rows: [{ size: 16, zone: 'z1' }, { size: 32, zone: 'z2' }] });
+    const two = exp({ format: 'svg', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }, { width: 32, height: 32, source: { kind: 'zone', id: 'z2' } }] });
     expect(exportFileNames(two, 'logo', names)).toEqual(['logo-Logo.svg', 'logo-Mark.svg']);
   });
 
@@ -140,10 +201,14 @@ describe('the files of an export', () => {
 
 describe('the web set (D11)', () => {
   it('takes each size from its own row, else from the first row', () => {
-    const two = exp({ rows: [{ size: 16, zone: 'z2' }, { size: 512, zone: 'z1' }] });
-    expect(webSetZone(two, 512)).toBe('z1');
-    expect(webSetZone(two, 180)).toBe('z2');
-    expect(webSetZone(exp({ rows: [] }), 180)).toBeNull();
+    const two = exp({ rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z2' } }, { width: 512, height: 512, source: { kind: 'zone', id: 'z1' } }] });
+    expect(webSetSource(two, 512)?.id).toBe('z1');
+    expect(webSetSource(two, 180)?.id).toBe('z2');
+    expect(webSetSource(exp({ rows: [] }), 180)).toBeNull();
+  });
+
+  it('has its own sizes, whatever the rows are', () => {
+    expect(imagesOf(exp({ format: 'webset', rows: [ofCamera(300)] })).map(({ width }) => width)).toEqual([16, 32, 48, 180, 192, 512]);
   });
 
   it('writes a manifest with the 192, 512 and maskable icons, and the lines to paste', () => {
@@ -162,8 +227,8 @@ describe('the web set (D11)', () => {
 
 describe('a row\'s image format (D12)', () => {
   it('is the one it has, else BMP below 256 and PNG at 256', () => {
-    expect(rowImageFormat('ico', { size: 32, zone: 'z1' })).toBe('bmp');
-    expect(rowImageFormat('ico', { size: 256, zone: 'z1' })).toBe('png');
-    expect(rowImageFormat('ico', { size: 256, zone: 'z1', imageFormat: 'bmp' })).toBe('bmp');
+    expect(rowImageFormat('ico', { width: 32, height: 32, source: { kind: 'zone', id: 'z1' } })).toBe('bmp');
+    expect(rowImageFormat('ico', { width: 256, height: 256, source: { kind: 'zone', id: 'z1' } })).toBe('png');
+    expect(rowImageFormat('ico', { width: 256, height: 256, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' })).toBe('bmp');
   });
 });
