@@ -7242,6 +7242,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 
 ### Stage 7: point clouds (PR 8)
 
+Its PRD and plan: [mercator_point_clouds_PRD.md](mercator_point_clouds_PRD.md) (#762).
+
 - Spike S10.
 - LAS, LAZ, COPC and E57 import into a tiled level-of-detail store.
 - Views in plan and 3D, with slices and sections.

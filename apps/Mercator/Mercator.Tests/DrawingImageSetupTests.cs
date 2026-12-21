@@ -310,6 +310,28 @@ public sealed class DrawingImageSetupTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_camera_keeps_the_colours_of_point_clouds_and_the_parts_that_it_leaves_out()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        CameraSceneRequest Scene(string? colors, params string[] parts) =>
+            new(null, "off", true, 0, [new SceneRefRequest("cloud", "pointclouds/1", [.. parts])], Drawing: new CameraDrawingRequest(1, false, colors));
+        ImageSetupRequest Of(CameraSceneRequest scene) => new([], [Camera() with { Scene = scene }], []);
+
+        Status(await Put(sp, key, Of(Scene("kind", "0", "12")))).Should().Be(200);
+
+        var kept = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras")[0].GetProperty("scene");
+        kept.GetProperty("drawing").GetProperty("cloudColors").GetString().Should().Be("kind");
+        kept.GetProperty("hidden")[0].GetProperty("layers").EnumerateArray().Select(part => part.GetString()).Should().Equal("0", "12");
+        foreach (var wrong in new[] { Scene("rainbow"), Scene("own", "Scan 1"), Scene(null, "-1") })
+        {
+            var refused = await Put(sp, key, Of(wrong));
+            Status(refused).Should().Be(400);
+            DrawingFileFlowTests.Code(refused).Should().Be("imageSetup.camera.scene");
+        }
+    }
+
+    [Fact]
     public async Task A_camera_keeps_what_its_picture_is_cut_open_by()
     {
         var sp = Container("users/1");

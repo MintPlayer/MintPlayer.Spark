@@ -2,8 +2,8 @@ import { type OrbitCamera, type ViewName, createCamera, facingCamera, fitCamera,
 import { type ControlHost, Controls, type Held } from './controls';
 import type { CutPlane } from './cut';
 import type { HeightRange } from './height-colors';
-import { clipRange, lookOfOrbit, rayThrough, type Look } from './look';
-import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Scale, vec3Sub } from './math';
+import { clipRange, depthOf, lookOfOrbit, pixelSize, rayThrough, type Look } from './look';
+import { type Bounds3, type Rgba, type Vec3, unionBounds, vec3Add, vec3Dot, vec3Normalize, vec3Scale, vec3Sub } from './math';
 import { Renderer3D } from './renderer';
 import { nearestOnLine } from './ray';
 import { type RayHit, SceneNode, type SurfacePoint, forgetBounds, raycast } from './scene';
@@ -193,7 +193,7 @@ export class Viewer3D {
         self.moved?.();
       },
       invalidate: () => this.render(),
-      pick: (x, y) => this.hit(x, y)?.point ?? null,
+      pick: (x, y) => this.surface(x, y)?.point ?? null,
       hold: (x, y) => (this.tapped === null ? this.hold(x, y) : null),
       tap: (x, y) => this.tapped?.(this.surface(x, y)),
     };
@@ -215,7 +215,11 @@ export class Viewer3D {
   private surface(x: number, y: number): SurfacePoint | null {
     const { origin, direction } = this.ray(x, y);
     const ask = this.ask();
-    const hits = [this.hit(x, y), ...[...this.sources.keys()].map((source) => rayOnParts(source.ask(ask).parts, origin, direction, this.cut))];
+    const { look } = ask;
+    const across = (depth: number): number => pixelSize(look, this.canvas.clientHeight, depth);
+    const [start, slope] = [depthOf(look, origin), vec3Dot(vec3Normalize(direction), look.forward)];
+    const pixel = { start: across(start), per: across(start + slope) - across(start) };
+    const hits = [this.hit(x, y), ...[...this.sources.keys()].map((source) => rayOnParts(source.ask(ask).parts, origin, direction, this.cut, pixel))];
     return hits.reduce<SurfacePoint | null>((best, hit) => (hit !== null && (best === null || hit.distance < best.distance) ? hit : best), null);
   }
 

@@ -4,6 +4,7 @@ import {
   boundsCenter,
   cameraAfterWindow,
   cameraFromWindow,
+  cutOnSurface,
   cutPlanes,
   fitCamera,
   frameInWindow,
@@ -14,7 +15,6 @@ import {
   stretchedCut,
   unionBounds,
   vec3Dot,
-  vec3Normalize,
   vec3Sub,
   Viewer3D,
   windowThrough,
@@ -64,9 +64,6 @@ export const STAGE3D_VIEWS: readonly { readonly view: ViewName; readonly key: st
 
 /** Which way the planes through the middle face: what lies before them, seen from the first view, goes. */
 const MIDDLE_NORMALS: Readonly<Record<MiddlePlane, Vec3>> = { level: [0, 0, 1], front: [0, -1, 0], side: [1, 0, 0] };
-
-/** A face of a mesh in 32-bit numbers is a hair off level, and its plane would be too. */
-const straightened = (normal: Vec3): Vec3 => vec3Normalize(normal.map((v) => (Math.abs(v) < 1e-5 ? 0 : v)) as [number, number, number]);
 
 /**
  * Something in 3D (docs/mercator_pcb_PRD.md §5.10 T7, docs/mercator_multi_board_PRD.md §8.4): turned with the mouse or a finger (orbit, pan, zoom), seen from the
@@ -259,8 +256,9 @@ export class Stage3dComponent {
     if (this.framed && !this.moved && this.through() === null) this.frameAll();
   }
 
+  /** Round what the window shows and cuts: one point far from the others of a cloud doesn't count. */
   private bounds(): Bounds3 | null {
-    const boxes = [...[this.scene(), ...this.framing()].map((node) => node.worldBounds()), ...this.sources().map((source) => source.bounds())];
+    const boxes = [...[this.scene(), ...this.framing()].map((node) => node.worldBounds()), ...this.sources().map((source) => (source.main === undefined ? source.bounds() : source.main()))];
     return boxes.reduce<Bounds3 | null>((all, box) => unionBounds(all, box), null);
   }
 
@@ -352,9 +350,9 @@ export class Stage3dComponent {
     return stretchedCut(cut, 1 / this.stretch());
   }
 
-  /** A plane on the face that was clicked: what is before it goes. A click beside everything leaves the user another try. */
+  /** A plane on the face, or the points, that was clicked: what is before it goes. A click beside everything leaves the user another try. */
   private cutAt(on: SurfacePoint | null): void {
-    if (on !== null) this.cuts.add(this.inScene({ kind: 'plane', at: on.point, normal: straightened(on.normal) }));
+    if (on !== null) this.cuts.add(cutOnSurface(on, this.stretch()));
   }
 
   protected cutMiddle(which: MiddlePlane): void {

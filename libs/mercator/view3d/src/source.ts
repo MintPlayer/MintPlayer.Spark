@@ -4,6 +4,7 @@ import { type Bounds3, type Mat4, type Rgba, type Vec3, boundsCenter, mat4Identi
 import type { MeshData } from './mesh';
 import type { PointBlock } from './points';
 import { keptRay, rayOnMesh } from './ray';
+import { type PixelAlong, rayOnPoints } from './ray-points';
 import { type SceneNode, type SurfacePoint, boundsIn, coordsBounds } from './scene';
 
 // What a scene is asked for a picture (docs/mercator_3d_views_PRD.md D4, D5). A board answers with all of it; a point cloud or a
@@ -63,6 +64,11 @@ export interface SceneAnswer {
 export interface SceneSource {
   /** Round everything it holds, read or not, in the scene; null when it holds nothing. */
   bounds(): Bounds3 | null;
+  /**
+   * Round nearly everything it holds, without what stands far from the rest: what a window shows at first, and what a cut goes through the middle of.
+   * The same as `bounds` where it is left out.
+   */
+  main?(): Bounds3 | null;
   /** What there is to draw now. It never waits: what is still missing is started on, and `arrived` tells when it is there. */
   ask(ask: SceneAsk): SceneAnswer;
   /** Settles when the same ask would be answered completely; rejects when something can't be read, or on the signal. */
@@ -105,8 +111,8 @@ export class NodeSource implements SceneSource {
   }
 }
 
-/** The nearest place where a ray meets what a source gave: its bodies and its flat faces, not its lines and points. */
-export function rayOnParts(parts: readonly ScenePart[], origin: Vec3, direction: Vec3, cut: readonly CutPlane[]): SurfacePoint | null {
+/** The nearest place where a ray meets what a source gave: its bodies, its flat faces, and its points when is said what a pixel covers. Not its lines. */
+export function rayOnParts(parts: readonly ScenePart[], origin: Vec3, direction: Vec3, cut: readonly CutPlane[], pixel?: PixelAlong): SurfacePoint | null {
   const dir = vec3Normalize(direction);
   const [all, left] = [keptRay([], origin, dir), keptRay(cut, origin, dir)];
   let best: SurfacePoint | null = null;
@@ -119,7 +125,9 @@ export function rayOnParts(parts: readonly ScenePart[], origin: Vec3, direction:
       if (hit && (!best || hit.distance < best.distance)) best = { ...hit, point: vec3Add(origin, vec3Scale(dir, hit.distance)) };
     }
   }
-  return best;
+  const clouds = parts.flatMap(({ points, ...part }) => (points ? [{ ...part, points }] : []));
+  const point = pixel === undefined || clouds.length === 0 ? null : rayOnPoints(clouds, origin, dir, cut, pixel);
+  return point !== null && (best === null || point.distance < best.distance) ? point : best;
 }
 
 /** The order to draw in: what is solid as it comes, then what shines through, from far to near, and then what is seen through all of that. */
@@ -134,11 +142,4 @@ export function drawingOrder(parts: readonly ScenePart[], look: Look): { solid: 
   }
   clear.sort((a, b) => b.depth - a.depth);
   return { solid, clear: clear.map(({ part }) => part), front };
-}
-
-/** How far a place is from a box; 0 inside it. */
-export function distanceToBox(eye: Vec3, b: Bounds3): number {
-  let s = 0;
-  for (let a = 0; a < 3; a++) s += Math.max(b.min[a] - eye[a], 0, eye[a] - b.max[a]) ** 2;
-  return Math.sqrt(s);
 }

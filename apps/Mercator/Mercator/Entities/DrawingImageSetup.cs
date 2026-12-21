@@ -159,12 +159,15 @@ public class CameraDrawing
 
     /// <summary>They are shown in colour.</summary>
     public bool ByHeight { get; set; }
+
+    /// <summary>What the colours of point clouds say: <c>own</c>, <c>brightness</c>, <c>kind</c> or <c>part</c> (docs/mercator_point_clouds_PRD.md D10). Null: their own.</summary>
+    public string? CloudColors { get; set; }
 }
 
-/// <summary>One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds).</summary>
+/// <summary>One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain).</summary>
 public class SceneRef
 {
-    /// <summary><c>board</c> or <c>drawing</c>.</summary>
+    /// <summary><c>board</c>, <c>drawing</c> or <c>cloud</c>.</summary>
     public string Kind { get; set; } = string.Empty;
 
     /// <summary>Of a board: its design, its number, and its copy in the enclosure's drawing. Of a drawing: its id.</summary>

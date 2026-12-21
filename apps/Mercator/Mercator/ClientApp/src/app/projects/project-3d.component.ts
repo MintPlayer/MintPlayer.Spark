@@ -26,10 +26,15 @@ import { ImageExportDialogComponent } from '../viewer/images/image-export-dialog
 import { ImageSetupStore } from '../viewer/images/image-setup.store';
 import { HeightToolsComponent } from '../viewer/space/height-tools.component';
 import { choicesOf, drawingsOf, placeOf, placesAfter, standsOf, wishOf, type Stand } from './project-3d';
+import { OpenCloudDialogComponent } from '../clouds/open-cloud-dialog.component';
+import { PointCloudsService } from '../clouds/point-clouds.service';
+import { ProjectClouds, type ListedCloud } from './project-clouds';
+import { ProjectCloudsToolsComponent } from './project-clouds-tools.component';
 import { originIn, type ProjectOrigin } from './project-coordinates';
-import { ProjectDrawings, type StandingDrawing } from './project-drawings';
+import { ProjectDrawings } from './project-drawings';
 import { ProjectImages } from './project-images';
 import type { ProjectOverview, ProjectPlace } from './project-page';
+import type { Standing } from './project-standing';
 
 /** The fields of a place. */
 const PLACE = [
@@ -48,7 +53,7 @@ interface Movable {
 
 /**
  * The whole project in 3D (docs/mercator_multi_board_PRD.md D36, docs/mercator_3d_views_PRD.md D27): every enclosure with its boards, the boards that stand in none, and
- * the cables between them, one implementation of each design; and the ordinary drawings that are switched on. A button shows and hides the enclosures.
+ * the cables between them, one implementation of each design; and the ordinary drawings and the point clouds that are switched on. A button shows and hides the enclosures.
  * With "Move" on, a press takes hold of an enclosure and moves it, and fields say where each thing without coordinates stands; the project
  * remembers it. Its cameras and the images made of them are the project's own (docs/mercator_3d_views_PRD.md D9).
  */
@@ -66,6 +71,8 @@ interface Movable {
     FormsModule,
     HeightToolsComponent,
     ImageExportDialogComponent,
+    OpenCloudDialogComponent,
+    ProjectCloudsToolsComponent,
     RouterLink,
     SparkIconComponent,
     TranslateKeyPipe,
@@ -82,6 +89,8 @@ export class Project3dComponent {
   private readonly language = inject(SparkLanguageService);
 
   readonly overview = input.required<ProjectOverview>();
+  /** The id of the point cloud that was opened just now: it is shown at once, also beside boards. */
+  readonly opened = input<string | null>(null);
   /** A place couldn't be saved: why, in words. */
   readonly failed = output<string>();
 
@@ -104,9 +113,19 @@ export class Project3dComponent {
   private readonly origin = linkedSignal<ProjectOrigin | null>(() => this.overview().origin);
   /** The project's ordinary drawings, to switch on and off. */
   protected readonly listed = computed(() => drawingsOf(this.overview(), this.wish()));
+  private readonly alone = computed(() => this.wish().designs.length + this.wish().enclosures.length === 0);
+  private readonly pointClouds = inject(PointCloudsService);
+  protected readonly clouds = new ProjectClouds({
+    members: () => this.overview().members,
+    alone: this.alone,
+    open: (fingerprint) => this.pointClouds.open(fingerprint),
+  });
+  /** The cloud whose files are asked for, because its points aren't in this browser. */
+  protected readonly wanted = signal<ListedCloud | null>(null);
   protected readonly drawings = new ProjectDrawings({
     drawings: this.listed,
-    alone: () => this.wish().designs.length + this.wish().enclosures.length === 0,
+    clouds: this.clouds,
+    alone: this.alone,
     placed: () => this.model.assembly() !== undefined,
     places: this.stored,
     origin: this.origin,
@@ -162,6 +181,12 @@ export class Project3dComponent {
     effect(() => {
       if (!this.images.open()) untracked(() => this.images.closed());
     });
+    // By its key, so that it is shown once: the user may switch it off.
+    const opened = computed(() => this.overview().members.find(({ id }) => id === this.opened())?.key);
+    effect(() => {
+      const key = opened();
+      if (key !== undefined && !untracked(this.clouds.shown).has(key)) untracked(() => this.clouds.switch(key, true));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.images.stop();
       this.drawings.stop();
@@ -208,18 +233,26 @@ export class Project3dComponent {
     else field.value = String(this.shortened(stand[of]));
   }
 
-  /** Why a drawing isn't at its coordinates. */
-  protected elsewhereText({ name, drawing: { crs } }: StandingDrawing): string {
-    return fillText(this.language.t('app.project3dElsewhere'), name, crsName(crs), crsName(this.origin()?.crs ?? '')).replaceAll('{1}', () => crsName(crs));
+  /** Why something isn't at its coordinates. A point cloud can't be converted, so there it says less. */
+  protected elsewhereText({ key, name, crs }: Standing): string {
+    const cloud = this.clouds.shown().has(key);
+    const own = crsName(crs ?? '');
+    return fillText(this.language.t(cloud ? 'app.project3dCloudElsewhere' : 'app.project3dElsewhere'), name, own, crsName(this.origin()?.crs ?? '')).replaceAll('{1}', () => own);
   }
 
-  protected showInText({ drawing: { crs } }: StandingDrawing): string {
-    return fillText(this.language.t('app.project3dShowIn'), crsName(crs));
+  protected showInText({ crs }: Standing): string {
+    return fillText(this.language.t('app.project3dShowIn'), crsName(crs ?? ''));
   }
 
-  protected showIn({ drawing: { crs } }: StandingDrawing): void {
+  protected showIn({ crs }: Standing): void {
     const origin = this.origin();
-    if (origin !== null) void this.keepOrigin(originIn(crs, origin), origin.crs);
+    if (origin !== null && crs !== null) void this.keepOrigin(originIn(crs, origin), origin.crs);
+  }
+
+  /** The points of the cloud that was asked for came into this browser. */
+  protected restored(): void {
+    const cloud = this.wanted();
+    if (cloud !== null) this.clouds.again(cloud.key);
   }
 
   private placesOf(assembly: Assembly | undefined, stretch: number): ReadonlyMap<string, Mat4> {

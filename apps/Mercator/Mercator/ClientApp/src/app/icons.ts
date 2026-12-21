@@ -14,6 +14,7 @@ import camera from 'bootstrap-icons/icons/camera.svg';
 import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
 import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
+import cloud from 'bootstrap-icons/icons/cloud.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
 import cpu from 'bootstrap-icons/icons/cpu.svg';
@@ -133,6 +134,7 @@ export const APP_ICONS: Record<string, string> = {
   'copy': copy,
   // The menu (programUnits.json): its group, My drawings, Code libraries, and the administrator's file reports (§5.28).
   'map': map,
+  'cloud': cloud,
   'folder': folder,
   'tags': tags,
   'three-dots': threeDots,

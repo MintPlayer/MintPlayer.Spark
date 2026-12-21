@@ -610,7 +610,7 @@ internal sealed partial class AroundDrawingsEndpoint : IGetEndpoint
 }
 
 /// <summary>
-/// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
+/// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary|pointCloud[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
 /// the caller's documents that the project does not list yet, for its Add picker.
 /// </summary>
 [MemberOf<MercatorProjectsGroup>]
@@ -793,6 +793,34 @@ internal sealed partial class AddCodeFeaturesEndpoint : IPostEndpoint<CodeFeatur
 
     public override Task<IResult> HandleAsync(CodeFeaturesRequest request, CancellationToken cancellationToken)
         => libraries.AddFeaturesAsync(request, cancellationToken);
+}
+
+/// <summary>What is known of the caller's point clouds (docs/mercator_point_clouds_PRD.md D1, D2). No request has a point in it.</summary>
+internal sealed class MercatorPointCloudsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/point-clouds";
+}
+
+/// <summary><c>GET /api/mercator/point-clouds</c>: the fingerprints of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class ListPointCloudsEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [Inject] private readonly PointCloudService clouds;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => clouds.ListAsync(httpContext.RequestAborted);
+}
+
+/// <summary><c>POST /api/mercator/point-clouds</c>: a cloud that a browser made tiles of becomes a document of the caller's.</summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class CreatePointCloudEndpoint : IPostEndpoint<PointCloudRequest>
+{
+    public static string Path => "";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly PointCloudService clouds;
+
+    public override Task<IResult> HandleAsync(PointCloudRequest request, CancellationToken cancellationToken)
+        => clouds.CreateAsync(request, cancellationToken);
 }
 
 /// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>

@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "7aa88707-49c2-4d11-8798-cae36d66a2b3",
+    "name": "PointCloudBox",
+    "clrType": "Mercator.Entities.PointCloudBox",
+    "breadcrumb": "{MinX}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "e95dddf4-464e-4684-b8a2-ef15ff9c7c5d",
+        "name": "MaxX",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "f906d2ee-7cd4-474e-b5b6-de5f4062934a",
+        "name": "MaxY",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "fd659d26-6488-417a-87c0-f0f5cff8acf5",
+        "name": "MaxZ",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "412f109b-70ea-4aff-8a77-1ce64e955e2d",
+        "name": "MinX",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "5204f0fd-7496-4b95-983c-4f9ca9d254bd",
+        "name": "MinY",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "86b0fed7-98f6-47da-aa6a-1b98b5101016",
+        "name": "MinZ",
+        "dataType": "decimal",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

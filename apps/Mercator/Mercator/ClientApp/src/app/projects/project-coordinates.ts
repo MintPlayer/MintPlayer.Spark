@@ -42,11 +42,15 @@ function boxRound(cells: WorkerSpace['cells'], unit: number): Box2 | null {
  * drawing says Lambert 72, also one of an enclosure.
  */
 export function hasCoordinates({ space, crs, unit }: Pick<StoredDrawing, 'space' | 'crs' | 'unit'>): boolean {
-  const system = PROJECTED_CRS[crs];
   const at = middleOf(space);
-  if (system === undefined || at === null) return false;
+  return at !== null && liesIn(crs, (at[0] * unit) / 1000, (at[1] * unit) / 1000);
+}
+
+/** Whether a point, in metres, is where this system is used. */
+export function liesIn(crs: string, x: number, y: number): boolean {
+  const system = PROJECTED_CRS[crs];
+  if (system === undefined) return false;
   const [left, bottom, right, top] = areaOf(system);
-  const [x, y] = at.map((value) => (value * unit) / 1000);
   return x >= left && x <= right && y >= bottom && y <= top;
 }
 

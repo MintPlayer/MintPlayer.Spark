@@ -168,6 +168,241 @@
     }
   },
   "app": {
+    "cloudAway": {
+      "en": "only its box is shown, because its points are not on this computer.",
+      "fr": "seul son cadre est montré, car ses points ne sont pas sur cet ordinateur.",
+      "nl": "alleen de omtrek wordt getoond, want de punten staan niet op deze computer."
+    },
+    "cloudColors": {
+      "en": "Colours",
+      "fr": "Couleurs",
+      "nl": "Kleuren"
+    },
+    "cloudColorsBrightness": {
+      "en": "Brightness",
+      "fr": "Intensité",
+      "nl": "Helderheid"
+    },
+    "cloudColorsByHeight": {
+      "en": "Everything has the colour of its height now.",
+      "fr": "Tout a maintenant la couleur de sa hauteur.",
+      "nl": "Alles heeft nu de kleur van zijn hoogte."
+    },
+    "cloudColorsKind": {
+      "en": "Class",
+      "fr": "Classe",
+      "nl": "Klasse"
+    },
+    "cloudColorsOwn": {
+      "en": "Their own",
+      "fr": "Les leurs",
+      "nl": "Hun eigen"
+    },
+    "cloudColorsPart": {
+      "en": "File",
+      "fr": "Fichier",
+      "nl": "Bestand"
+    },
+    "cloudColorsTitle": {
+      "en": "What the colours of the point clouds show. What a file has no colours or classes for is shown by brightness or height",
+      "fr": "Ce que montrent les couleurs des nuages de points. Ce qu'un fichier n'a pas est montré par l'intensité ou la hauteur",
+      "nl": "Wat de kleuren van de puntenwolken tonen. Wat een bestand niet heeft, wordt getoond volgens helderheid of hoogte"
+    },
+    "cloudFailed": {
+      "en": "its points could not be read.",
+      "fr": "ses points n'ont pas pu être lus.",
+      "nl": "de punten konden niet gelezen worden."
+    },
+    "cloudFilesTitle": {
+      "en": "Choose the files of the point cloud; several files become one cloud",
+      "fr": "Choisissez les fichiers du nuage de points ; plusieurs fichiers forment un seul nuage",
+      "nl": "Kies de bestanden van de puntenwolk; meerdere bestanden worden één wolk"
+    },
+    "cloudFound": {
+      "en": "Files with points: {0}. Points: about {1}.",
+      "fr": "Fichiers avec des points : {0}. Points : environ {1}.",
+      "nl": "Bestanden met punten: {0}. Punten: ongeveer {1}."
+    },
+    "cloudImpossible": {
+      "en": "This browser can't keep point clouds. Use a recent version of Chrome, Edge, Firefox or Safari, and not a private window.",
+      "fr": "Ce navigateur ne peut pas conserver de nuages de points. Utilisez une version récente de Chrome, Edge, Firefox ou Safari, et pas une fenêtre privée.",
+      "nl": "Deze browser kan geen puntenwolken bewaren. Gebruik een recente versie van Chrome, Edge, Firefox of Safari, en geen privévenster."
+    },
+    "cloudKinds": {
+      "en": "LAS, LAZ, COPC, E57, PTS, XYZ or another list of points. The .las.txt file that Trimble Business Center writes beside a cloud can be chosen with it: it says the coordinate system.",
+      "fr": "LAS, LAZ, COPC, E57, PTS, XYZ ou une autre liste de points. Le fichier .las.txt que Trimble Business Center écrit à côté d'un nuage peut être choisi avec lui : il indique le système de coordonnées.",
+      "nl": "LAS, LAZ, COPC, E57, PTS, XYZ of een andere lijst van punten. Het bestand .las.txt dat Trimble Business Center naast een wolk schrijft, kan mee gekozen worden: het zegt het coördinatenstelsel."
+    },
+    "cloudLead": {
+      "en": "The points stay on this computer, in this browser. Only the name, the size and the place of the cloud are saved in the project.",
+      "fr": "Les points restent sur cet ordinateur, dans ce navigateur. Seuls le nom, la taille et l'emplacement du nuage sont enregistrés dans le projet.",
+      "nl": "De punten blijven op deze computer, in deze browser. Alleen de naam, de grootte en de plaats van de wolk worden in het project bewaard."
+    },
+    "cloudLeadAgain": {
+      "en": "The points of {0} are not on this computer. Choose the same files as the first time; their names and their order don't matter.",
+      "fr": "Les points de {0} ne sont pas sur cet ordinateur. Choisissez les mêmes fichiers que la première fois ; leurs noms et leur ordre n'ont pas d'importance.",
+      "nl": "De punten van {0} staan niet op deze computer. Kies dezelfde bestanden als de eerste keer; hun namen en hun volgorde maken niet uit."
+    },
+    "cloudLooking": {
+      "en": "Looking into the files…",
+      "fr": "Examen des fichiers…",
+      "nl": "De bestanden worden bekeken…"
+    },
+    "cloudMaking": {
+      "en": "Reading the points…",
+      "fr": "Lecture des points…",
+      "nl": "De punten worden gelezen…"
+    },
+    "cloudName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "cloudNoFiles": {
+      "en": "None of these files has points that Mercator can read.",
+      "fr": "Aucun de ces fichiers ne contient de points que Mercator peut lire.",
+      "nl": "Geen van deze bestanden heeft punten die Mercator kan lezen."
+    },
+    "cloudNoRoom": {
+      "en": "There is not enough room: this cloud needs about {0} GB while it is read, and this browser has {1} GB left. Delete clouds that you don't need any more, or free some space on the disk.",
+      "fr": "Il n'y a pas assez de place : ce nuage demande environ {0} Go pendant sa lecture, et il reste {1} Go à ce navigateur. Supprimez des nuages dont vous n'avez plus besoin, ou libérez de l'espace sur le disque.",
+      "nl": "Er is niet genoeg plaats: deze wolk heeft ongeveer {0} GB nodig terwijl ze gelezen wordt, en deze browser heeft nog {1} GB. Verwijder wolken die u niet meer nodig hebt, of maak plaats vrij op de schijf."
+    },
+    "cloudOpen": {
+      "en": "Open a point cloud…",
+      "fr": "Ouvrir un nuage de points…",
+      "nl": "Een puntenwolk openen…"
+    },
+    "cloudOpenAgain": {
+      "en": "Open the files again…",
+      "fr": "Rouvrir les fichiers…",
+      "nl": "De bestanden opnieuw openen…"
+    },
+    "cloudOpenTitle": {
+      "en": "Open the files of a laser scanner or a drone and see them in the project's 3D view",
+      "fr": "Ouvrir les fichiers d'un scanner laser ou d'un drone et les voir dans la vue 3D du projet",
+      "nl": "De bestanden van een laserscanner of een drone openen en ze in de 3D-weergave van het project zien"
+    },
+    "cloudOtherFiles": {
+      "en": "These are not the files that {0} was made of.",
+      "fr": "Ce ne sont pas les fichiers dont {0} a été fait.",
+      "nl": "Dit zijn niet de bestanden waar {0} van gemaakt is."
+    },
+    "cloudParts": {
+      "en": "Files",
+      "fr": "Fichiers",
+      "nl": "Bestanden"
+    },
+    "cloudPartsTitle": {
+      "en": "Show or hide the files and scans that this cloud is made of",
+      "fr": "Montrer ou masquer les fichiers et les scans dont ce nuage est fait",
+      "nl": "De bestanden en scans waar deze wolk uit bestaat tonen of verbergen"
+    },
+    "cloudPoints": {
+      "en": "Number of points",
+      "fr": "Nombre de points",
+      "nl": "Aantal punten"
+    },
+    "cloudProblemDamaged": {
+      "en": "it is damaged, or was not copied completely",
+      "fr": "il est endommagé ou n'a pas été copié entièrement",
+      "nl": "het is beschadigd, of niet volledig gekopieerd"
+    },
+    "cloudProblemEmpty": {
+      "en": "there are no points in it",
+      "fr": "il ne contient aucun point",
+      "nl": "er zitten geen punten in"
+    },
+    "cloudProblemFull": {
+      "en": "The disk is full.",
+      "fr": "Le disque est plein.",
+      "nl": "De schijf is vol."
+    },
+    "cloudProblemGone": {
+      "en": "it can't be read any more: it was moved, changed or closed off",
+      "fr": "il ne peut plus être lu : il a été déplacé, modifié ou verrouillé",
+      "nl": "het kan niet meer gelezen worden: het is verplaatst, gewijzigd of afgesloten"
+    },
+    "cloudProblemKind": {
+      "en": "it is not a file of points",
+      "fr": "ce n'est pas un fichier de points",
+      "nl": "het is geen bestand met punten"
+    },
+    "cloudProblemUnsupported": {
+      "en": "it has a form that Mercator can't read yet",
+      "fr": "il a une forme que Mercator ne peut pas encore lire",
+      "nl": "het heeft een vorm die Mercator nog niet kan lezen"
+    },
+    "cloudRefused": {
+      "en": "These files are left out:",
+      "fr": "Ces fichiers sont laissés de côté :",
+      "nl": "Deze bestanden worden weggelaten:"
+    },
+    "cloudRefusedMore": {
+      "en": "and {0} more",
+      "fr": "et {0} autres",
+      "nl": "en nog {0} andere"
+    },
+    "cloudStart": {
+      "en": "Open",
+      "fr": "Ouvrir",
+      "nl": "Openen"
+    },
+    "cloudSystem": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatenstelsel"
+    },
+    "cloudSystemFile": {
+      "en": "The files say so.",
+      "fr": "Les fichiers l'indiquent.",
+      "nl": "De bestanden zeggen dit."
+    },
+    "cloudSystemNone": {
+      "en": "The files don't say a system, and their coordinates lie outside Belgium.",
+      "fr": "Les fichiers n'indiquent pas de système, et leurs coordonnées sont hors de la Belgique.",
+      "nl": "De bestanden zeggen geen stelsel, en hun coördinaten liggen buiten België."
+    },
+    "cloudSystemNote": {
+      "en": "The .txt file beside the cloud says so.",
+      "fr": "Le fichier .txt à côté du nuage l'indique.",
+      "nl": "Het .txt-bestand naast de wolk zegt dit."
+    },
+    "cloudSystemOwn": {
+      "en": "Its own: it stands beside the rest",
+      "fr": "Le sien : il se place à côté du reste",
+      "nl": "Een eigen stelsel: de wolk staat naast de rest"
+    },
+    "cloudSystemPlace": {
+      "en": "The files don't say it, but their coordinates lie where this system is used.",
+      "fr": "Les fichiers ne l'indiquent pas, mais leurs coordonnées sont là où ce système est utilisé.",
+      "nl": "De bestanden zeggen het niet, maar hun coördinaten liggen waar dit stelsel gebruikt wordt."
+    },
+    "cloudUnit": {
+      "en": "Unit",
+      "fr": "Unité",
+      "nl": "Eenheid"
+    },
+    "cloudUnitFoot": {
+      "en": "Foot",
+      "fr": "Pied",
+      "nl": "Voet"
+    },
+    "cloudUnitMetre": {
+      "en": "Metre",
+      "fr": "Mètre",
+      "nl": "Meter"
+    },
+    "cloudUnitMillimetre": {
+      "en": "Millimetre",
+      "fr": "Millimètre",
+      "nl": "Millimeter"
+    },
+    "cloudUnitSurveyFoot": {
+      "en": "US survey foot",
+      "fr": "Pied topographique américain",
+      "nl": "Amerikaanse landmeetvoet"
+    },
     "LeaderCurve": {
       "en": "Curved line",
       "fr": "Ligne courbe",
@@ -20955,6 +21190,11 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
+    "project3dCloudElsewhere": {
+      "en": "{0} has its coordinates in {1}, and this project is shown in {2}, so it stands beside the rest. Show the project in {1} to put it in its place.",
+      "fr": "{0} a ses coordonnées en {1}, et ce projet est montré en {2} : il se trouve donc à côté du reste. Montrez le projet en {1} pour le mettre à sa place.",
+      "nl": "{0} heeft zijn coördinaten in {1}, en dit project wordt getoond in {2}, dus het staat naast de rest. Toon het project in {1} om het op zijn plaats te zetten."
+    },
     "project3dDrawings": {
       "en": "Drawings",
       "fr": "Dessins",
@@ -21129,6 +21369,11 @@
       "en": "Symbols",
       "fr": "Symboles",
       "nl": "Symbolen"
+    },
+    "projectGroupPointCloud": {
+      "en": "Point clouds",
+      "fr": "Nuages de points",
+      "nl": "Puntenwolken"
     },
     "projectGroupStyleDrawing": {
       "en": "Style drawings",
@@ -24525,6 +24770,26 @@
       "fr": "Une adresse web commence par https://.",
       "nl": "Een webadres begint met https://."
     },
+    "refusalPointCloudCrs": {
+      "en": "The coordinate system is an EPSG code, such as EPSG:31370.",
+      "fr": "Le système de coordonnées est un code EPSG, comme EPSG:31370.",
+      "nl": "Het coördinatensysteem is een EPSG-code, zoals EPSG:31370."
+    },
+    "refusalPointCloudName": {
+      "en": "A point cloud has a name of at most {0} characters.",
+      "fr": "Un nuage de points a un nom de {0} caractères au maximum.",
+      "nl": "Een puntenwolk heeft een naam van hoogstens {0} tekens."
+    },
+    "refusalPointCloudNotes": {
+      "en": "The notes have at most {0} characters.",
+      "fr": "Les notes ont {0} caractères au maximum.",
+      "nl": "De notities hebben hoogstens {0} tekens."
+    },
+    "refusalPointCloudShape": {
+      "en": "What the browser says about the point cloud is not complete.",
+      "fr": "Ce que le navigateur dit du nuage de points est incomplet.",
+      "nl": "Wat de browser over de puntenwolk zegt, is niet volledig."
+    },
     "refusalProjectKind": {
       "en": "Unknown kind of document.",
       "fr": "Type de document inconnu.",
@@ -24604,6 +24869,11 @@
       "en": "You have {0} schematic symbols, the most allowed is {1}. Delete one first.",
       "fr": "Vous avez {0} symboles schématiques, le maximum autorisé est {1}. Supprimez-en un d'abord.",
       "nl": "Je hebt {0} schemasymbolen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPointClouds": {
+      "en": "You have {0} point clouds, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} nuages de points, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} puntenwolken, het maximum is {1}. Verwijder er eerst een."
     },
     "refusalQuotaProjects": {
       "en": "You have {0} projects, the most allowed is {1}. Delete one first.",
@@ -31164,6 +31434,208 @@
         "nl": "Ontbrekende fabrikant"
       }
     },
+    "PointCloud": {
+      "attributes": {
+        "Box": {
+          "description": {
+            "en": "Round all points, in its own unit.",
+            "fr": "Autour de tous les points, dans sa propre unité.",
+            "nl": "Rond alle punten, in de eigen eenheid."
+          },
+          "label": {
+            "en": "Extent",
+            "fr": "Étendue",
+            "nl": "Omvang"
+          }
+        },
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "Crs": {
+          "description": {
+            "en": "As an EPSG code, such as EPSG:31370; empty when nobody knows.",
+            "fr": "Sous forme de code EPSG, comme EPSG:31370 ; vide si personne ne le sait.",
+            "nl": "Als EPSG-code, zoals EPSG:31370; leeg als niemand het weet."
+          },
+          "label": {
+            "en": "Coordinate system",
+            "fr": "Système de coordonnées",
+            "nl": "Coördinatensysteem"
+          }
+        },
+        "Files": {
+          "description": {
+            "en": "The files that it was made of.",
+            "fr": "Les fichiers dont il est fait.",
+            "nl": "De bestanden waarvan hij gemaakt is."
+          },
+          "label": {
+            "en": "Files",
+            "fr": "Fichiers",
+            "nl": "Bestanden"
+          }
+        },
+        "Fingerprint": {
+          "description": {
+            "en": "Tells whether files that are opened again are the same ones.",
+            "fr": "Indique si des fichiers rouverts sont les mêmes.",
+            "nl": "Zegt of bestanden die opnieuw geopend worden dezelfde zijn."
+          },
+          "label": {
+            "en": "Fingerprint",
+            "fr": "Empreinte",
+            "nl": "Vingerafdruk"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Notes": {
+          "description": {
+            "en": "Your own notes.",
+            "fr": "Vos propres remarques.",
+            "nl": "Je eigen opmerkingen."
+          },
+          "label": {
+            "en": "Notes",
+            "fr": "Remarques",
+            "nl": "Opmerkingen"
+          }
+        },
+        "Points": {
+          "description": {
+            "en": "How many points it has.",
+            "fr": "Le nombre de points.",
+            "nl": "Hoeveel punten hij heeft."
+          },
+          "label": {
+            "en": "Points",
+            "fr": "Points",
+            "nl": "Punten"
+          }
+        },
+        "Unit": {
+          "description": {
+            "en": "How many metres one of its units is.",
+            "fr": "Combien de mètres fait une de ses unités.",
+            "nl": "Hoeveel meter een van zijn eenheden is."
+          },
+          "label": {
+            "en": "Unit (m)",
+            "fr": "Unité (m)",
+            "nl": "Eenheid (m)"
+          }
+        }
+      },
+      "label": {
+        "en": "Point cloud",
+        "fr": "Nuage de points",
+        "nl": "Puntenwolk"
+      }
+    },
+    "PointCloudBox": {
+      "attributes": {
+        "MaxX": {
+          "label": {
+            "en": "Highest X",
+            "fr": "X le plus haut",
+            "nl": "Hoogste X"
+          }
+        },
+        "MaxY": {
+          "label": {
+            "en": "Highest Y",
+            "fr": "Y le plus haut",
+            "nl": "Hoogste Y"
+          }
+        },
+        "MaxZ": {
+          "label": {
+            "en": "Highest Z",
+            "fr": "Z le plus haut",
+            "nl": "Hoogste Z"
+          }
+        },
+        "MinX": {
+          "label": {
+            "en": "Lowest X",
+            "fr": "X le plus bas",
+            "nl": "Laagste X"
+          }
+        },
+        "MinY": {
+          "label": {
+            "en": "Lowest Y",
+            "fr": "Y le plus bas",
+            "nl": "Laagste Y"
+          }
+        },
+        "MinZ": {
+          "label": {
+            "en": "Lowest Z",
+            "fr": "Z le plus bas",
+            "nl": "Laagste Z"
+          }
+        }
+      },
+      "label": {
+        "en": "Extent of a point cloud",
+        "fr": "Étendue d'un nuage de points",
+        "nl": "Omvang van een puntenwolk"
+      }
+    },
+    "PointCloudFile": {
+      "attributes": {
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Points": {
+          "label": {
+            "en": "Points",
+            "fr": "Points",
+            "nl": "Punten"
+          }
+        }
+      },
+      "label": {
+        "en": "File of a point cloud",
+        "fr": "Fichier d'un nuage de points",
+        "nl": "Bestand van een puntenwolk"
+      }
+    },
     "Project": {
       "attributes": {
         "CreatedAt": {
@@ -31287,6 +31759,18 @@
             "en": "Drawing",
             "fr": "Dessin",
             "nl": "Tekening"
+          }
+        },
+        "PointCloud": {
+          "description": {
+            "en": "The point cloud, when the member is one.",
+            "fr": "Le nuage de points, quand le membre en est un.",
+            "nl": "De puntenwolk, wanneer het lid er een is."
+          },
+          "label": {
+            "en": "Point cloud",
+            "fr": "Nuage de points",
+            "nl": "Puntenwolk"
           }
         }
       },
@@ -31491,6 +31975,11 @@
       "fr": "Symboles schématiques",
       "nl": "Schemasymbolen"
     },
+    "pointClouds": {
+      "en": "Point clouds",
+      "fr": "Nuages de points",
+      "nl": "Puntenwolken"
+    },
     "reports": {
       "en": "File reports",
       "fr": "Fichiers signalés",
@@ -31545,6 +32034,13 @@
         "en": "PCB makers",
         "fr": "Fabricants de circuits imprimés",
         "nl": "Printfabrikanten"
+      }
+    },
+    "GetPointClouds": {
+      "label": {
+        "en": "Point clouds",
+        "fr": "Nuages de points",
+        "nl": "Puntenwolken"
       }
     },
     "GetProjects": {
@@ -31615,6 +32111,13 @@
         "en": "Schematic symbols",
         "fr": "Symboles schématiques",
         "nl": "Schemasymbolen"
+      }
+    },
+    "My_PointClouds": {
+      "label": {
+        "en": "Point clouds",
+        "fr": "Nuages de points",
+        "nl": "Puntenwolken"
       }
     },
     "My_Projects": {

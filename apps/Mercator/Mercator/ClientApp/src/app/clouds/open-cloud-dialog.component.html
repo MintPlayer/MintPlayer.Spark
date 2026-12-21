@@ -1,0 +1,72 @@
+<!-- While it works, only Cancel closes it: a click beside the window would throw the work away. -->
+<bs-modal [open]="open()" (openChange)="$event || close()" [closeOnBackdrop]="step() !== 'making'" scrollable>
+  <ng-container *bsModalHeader>{{ (known() === null ? 'app.cloudOpen' : 'app.cloudOpenAgain') | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form (dragover)="$event.preventDefault()" (drop)="drop($event)" data-open-cloud [attr.data-open-cloud-step]="step()">
+      <p>{{ known() === null ? ('app.cloudLead' | t) : say('app.cloudLeadAgain', known()!.name) }}</p>
+      @if (!possible) {
+        <bs-alert color="danger" data-open-cloud-impossible>{{ 'app.cloudImpossible' | t }}</bs-alert>
+      } @else if (step() !== 'making') {
+        <input type="file" multiple [accept]="accept" [title]="'app.cloudFilesTitle' | t" [attr.aria-label]="'app.cloudFilesTitle' | t" (change)="pick($event)" data-open-cloud-files />
+        <p class="note">{{ 'app.cloudKinds' | t }}</p>
+      }
+      @if (step() === 'looking') {
+        <p class="note" data-open-cloud-looking>{{ 'app.cloudLooking' | t }}</p>
+      }
+      @if (found(); as text) {
+        <p data-open-cloud-found>{{ text }}</p>
+      }
+      @if (refused().length > 0) {
+        <bs-alert color="warning" data-open-cloud-refused>
+          {{ 'app.cloudRefused' | t }}
+          <ul>
+            @for (line of refused(); track line) {
+              <li>{{ line }}</li>
+            }
+            @if (more(); as text) {
+              <li>{{ text }}</li>
+            }
+          </ul>
+        </bs-alert>
+      }
+      @if (step() === 'ask' && found() !== null && known() === null) {
+        <div class="field">
+          <label for="open-cloud-name">{{ 'app.cloudName' | t }}</label>
+          <input id="open-cloud-name" type="text" maxlength="200" [ngModel]="name()" (ngModelChange)="name.set($event)" data-open-cloud-name />
+        </div>
+        <div class="field">
+          <label for="open-cloud-crs">{{ 'app.cloudSystem' | t }}</label>
+          <bs-select id="open-cloud-crs" [ngModel]="crs()" (ngModelChange)="crs.set($event)" data-open-cloud-crs>
+            <option [ngValue]="null">{{ 'app.cloudSystemOwn' | t }}</option>
+            @for (system of systems(); track system.code) {
+              <option [ngValue]="system.code">{{ system.name }}</option>
+            }
+          </bs-select>
+          @if (systemFrom(); as key) {
+            <p class="note" data-open-cloud-system-from>{{ key | t }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="open-cloud-unit">{{ 'app.cloudUnit' | t }}</label>
+          <bs-select id="open-cloud-unit" [ngModel]="unit()" (ngModelChange)="unit.set($event)" data-open-cloud-unit>
+            @for (one of units; track one.metres) {
+              <option [ngValue]="one.metres">{{ one.label | t }}</option>
+            }
+          </bs-select>
+        </div>
+      }
+      @if (step() === 'making') {
+        <bs-progress-bar [maximum]="100" [value]="percent()" [label]="'app.cloudMaking' | t" data-open-cloud-progress />
+        <p class="note">{{ 'app.cloudMaking' | t }} {{ percent() }} %</p>
+      }
+      @if (error(); as message) {
+        <bs-alert color="danger" data-open-cloud-error>{{ message }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="close()" data-open-cloud-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!ready()" (click)="start()" data-open-cloud-start>{{ 'app.cloudStart' | t }}</button>
+  </ng-container>
+</bs-modal>

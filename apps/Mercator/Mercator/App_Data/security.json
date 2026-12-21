@@ -18,6 +18,8 @@
     "CodeWord are its rows: they have no page or data of their own, and their rights only show the buttons of its two lists.",
     "A project is its creator's too (docs/mercator_pcb_PRD.md D21): ProjectActions.GetRowFilterAsync narrows the Project rights to",
     "the caller's own (an administrator reads all), its before-save hook holds the members' rules and its quota is MaxProjects (D24).",
+    "A point cloud is its creator's too (docs/mercator_point_clouds_PRD.md D1): PointCloudActions.GetRowFilterAsync narrows the PointCloud",
+    "rights to the caller's own (an administrator reads all). There is no New: one is made by opening its files in a project.",
     "A maker of circuit boards (docs/mercator_pcb_quality_PRD.md Q-D21h) is its creator's or shared: PcbMakerActions.GetRowFilterAsync",
     "lets everyone read the shared ones, a user change their own, and an administrator the shared ones. A report about one is read and",
     "deleted by who sent it and by an administrator (PcbMakerReportActions)."
@@ -364,6 +366,24 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000079",
       "resource": "QueryRead/PcbMakerReport",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000081",
+      "resource": "QueryRead/PointCloud",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000082",
+      "resource": "Delete/PointCloud",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000080",
+      "resource": "QueryReadEdit/PointCloud",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },

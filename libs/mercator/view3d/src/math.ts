@@ -248,6 +248,13 @@ export function boundsCenter(b: Bounds3): Vec3 {
   return [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
 }
 
+/** How far a place is from a box; 0 inside it. */
+export function distanceToBox(eye: Vec3, b: Bounds3): number {
+  let s = 0;
+  for (let a = 0; a < 3; a++) s += Math.max(b.min[a] - eye[a], 0, eye[a] - b.max[a]) ** 2;
+  return Math.sqrt(s);
+}
+
 /** The radius of the sphere around the bounds' centre that holds the whole box. */
 export function boundsRadius(b: Bounds3): number {
   return vec3Length(vec3Sub(b.max, b.min)) / 2;

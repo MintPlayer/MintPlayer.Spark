@@ -23,6 +23,7 @@ import { sparkLanguageParams } from '@mintplayer/ng-spark/routes';
 import { SparkLanguageService, SparkLiveService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom, map, Subject, throttleTime } from 'rxjs';
 import { fillText } from '../fill-text';
+import { OpenCloudDialogComponent } from '../clouds/open-cloud-dialog.component';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { rowTypeResolver } from '../pcb/pcb-component-rows';
 import { failureText } from '../pcb/pcb-parts';
@@ -35,6 +36,7 @@ import {
   documentsOf,
   editCommands,
   groupMembers,
+  has3d,
   linkKindLabel,
   linkStateLabel,
   openCommands,
@@ -93,6 +95,7 @@ function placesIn(map: HTMLElement, cards: readonly HTMLElement[]): Map<string, 
     BsSelectOption,
     FormsModule,
     NgTemplateOutlet,
+    OpenCloudDialogComponent,
     Project3dComponent,
     RouterLink,
     SparkIconComponent,
@@ -130,6 +133,10 @@ export default class ProjectPageComponent {
     return overview === null ? null : projectMap(overview, (key) => this.lang.t(key));
   });
   protected readonly groups = computed(() => groupMembers(this.map()?.others ?? []));
+  protected readonly has3d = computed(() => {
+    const overview = this.overview();
+    return overview !== null && has3d(overview);
+  });
   private readonly mapElement = viewChild<ElementRef<HTMLElement>>('mapElement');
   protected readonly lines = signal<readonly DrawnLine[]>([]);
 
@@ -326,6 +333,22 @@ export default class ProjectPageComponent {
     } finally {
       this.working.set(false);
     }
+  }
+
+  // ---------------------------------------------------------------- A point cloud
+
+  protected readonly openingCloud = signal(false);
+  /** The one that was opened last. */
+  protected readonly cloudId = signal<string | null>(null);
+
+  /** It has its document now, and is seen at once. */
+  protected cloudOpened({ id }: { readonly id: string }): Promise<void> {
+    return this.run(async () => {
+      await this.change(addBody([{ type: 'pointCloud', id }]));
+      await this.load();
+      this.cloudId.set(id);
+      this.show('3d');
+    });
   }
 
   // ---------------------------------------------------------------- New

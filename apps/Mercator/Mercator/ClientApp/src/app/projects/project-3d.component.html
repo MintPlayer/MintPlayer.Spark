@@ -47,10 +47,13 @@
       </fieldset>
     }
   </bs-form>
-  @if (drawings.shown().size > 0) {
+  @if (clouds.list().length > 0) {
+    <app-project-clouds-tools [clouds]="clouds" [byHeight]="drawings.byHeight()" (wanted)="wanted.set($event)" />
+  }
+  @if (drawings.some()) {
     @let now = drawings.facts();
     <app-height-tools [(stretch)]="drawings.stretch" [(byHeight)]="drawings.byHeight" [ends]="drawings.ends()" [attr.data-project-3d-read]="now.reading ? null : now.read" />
-    @if (now.reading) {
+    @if (now.reading && drawings.shown().size > 0) {
       <p class="status" data-project-3d-reading>{{ 'app.drawing3dReading' | t }} {{ now.read }} / {{ now.all }}</p>
     }
     @if (drawings.failed().length > 0 || drawings.incomplete()) {
@@ -72,7 +75,7 @@
     @for (one of drawings.elsewhere(); track one.key) {
       <p class="status warn" data-project-3d-elsewhere>
         {{ elsewhereText(one) }}
-        <a [routerLink]="['/d', 'drawings/' + one.key]" queryParamsHandling="merge" [queryParams]="{ view: null }">{{ one.name }}</a>
+        <a [routerLink]="one.page" queryParamsHandling="merge" [queryParams]="{ view: null }">{{ one.name }}</a>
         <button type="button" [color]="colors.secondary" (click)="showIn(one)" data-project-3d-show-in>{{ showInText(one) }}</button>
       </p>
     }
@@ -81,3 +84,4 @@
 <app-assembly-tree-panel class="tree" [assembly]="model" (pressed)="pressed($event)" data-project-assembly />
 </div>
 <app-image-export-dialog [controller]="images.controller" [(open)]="images.open" />
+<app-open-cloud-dialog [open]="wanted() !== null" (openChange)="$event || wanted.set(null)" [known]="wanted()" (restored)="restored()" />

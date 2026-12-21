@@ -186,7 +186,9 @@ export function countRanges(model, scriptCoverage, parse = defaultParse) {
     if (fn.ranges.length > 0) reportedEnds.add(fn.ranges[0].endOffset);
     for (const r of fn.ranges) ranges.push({ start: r.startOffset, end: r.endOffset, count: r.count });
   }
-  for (const [start, end] of functionRanges(model.code, parse)) {
+  // Parsed once for all captures of the script: the workers are read every second, and parsing a bundle takes far longer than a reading.
+  model.functions ??= functionRanges(model.code, parse);
+  for (const [start, end] of model.functions) {
     if (!reportedEnds.has(end)) ranges.push({ start, end, count: 0 });
   }
   ranges.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -243,12 +245,24 @@ export function seedScript(report, model) {
  */
 export function addCapture(report, model, scriptCoverage, parse = defaultParse) {
   const counts = countsAtPieces(model.pieces, countRanges(model, scriptCoverage, parse));
-  const best = new Map();
-  model.pieces.forEach((piece, i) => {
-    const key = `${piece.file}\0${piece.line}`;
-    if ((best.get(key)?.count ?? -1) < counts[i]) best.set(key, { file: piece.file, line: piece.line, count: counts[i] });
+  const { lines, lineOfPiece } = (model.lines ??= linesOfPieces(model.pieces));
+  const best = new Array(lines.length).fill(0);
+  counts.forEach((count, i) => {
+    if (count > best[lineOfPiece[i]]) best[lineOfPiece[i]] = count;
   });
-  for (const { file, line, count } of best.values()) report.hit(file, line, count);
+  lines.forEach(({ file, line }, i) => report.hit(file, line, best[i]));
+}
+
+/** The source lines of a script's pieces, each once, and which of them each piece belongs to. */
+function linesOfPieces(pieces) {
+  const lines = [];
+  const known = new Map();
+  const lineOfPiece = pieces.map(({ file, line }) => {
+    const key = `${file}\0${line}`;
+    if (!known.has(key)) known.set(key, lines.push({ file, line }) - 1);
+    return known.get(key);
+  });
+  return { lines, lineOfPiece };
 }
 
 const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

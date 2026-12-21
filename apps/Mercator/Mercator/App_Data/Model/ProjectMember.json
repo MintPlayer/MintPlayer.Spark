@@ -46,6 +46,19 @@
         "isArray": false,
         "showedOn": "Query, PersistentObject",
         "rules": []
+      },
+      {
+        "id": "723bd335-f618-4faa-936d-acbc207fa56a",
+        "name": "PointCloud",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "query": "GetPointClouds",
+        "referenceType": "Mercator.Entities.PointCloud",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
       }
     ],
     "queries": []

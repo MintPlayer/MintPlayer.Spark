@@ -1,17 +1,18 @@
 import { type CutPlane, boxAfterCut, planesIn } from './cut';
 import { lookMatrix, pixelSize } from './look';
-import { type Bounds3, mat4Translate } from './math';
+import { type Bounds3, type Mat4, distanceToBox, mat4Identity, mat4Multiply, mat4Translate } from './math';
 import { type PointBlock, boxInFrustum, frustumPlanes } from './points';
-import { type SceneAnswer, type SceneAsk, type ScenePart, type SceneSource, distanceToBox } from './source';
+import { boundsThrough } from './scene';
+import { type SceneAnswer, type SceneAsk, type ScenePart, type SceneSource } from './source';
 
 // A point cloud in tiles (docs/mercator_3d_views_PRD.md D5, S10), as COPC and Potree keep one: a tile holds a thin selection of the
 // points in its box, its children the points in between. So a tile and its parents are drawn together, and never twice the same point.
 
 export interface CloudTile {
   readonly id: string;
-  /** Round its points and its children's, in the scene. */
+  /** Round its points and its children's, in the cloud's own numbers. */
   readonly bounds: Bounds3;
-  /** How far apart its points stand, in the scene's unit. */
+  /** How far apart its points stand, in the cloud's own unit. */
   readonly spacing: number;
   readonly count: number;
   readonly children: readonly CloudTile[];
@@ -19,14 +20,27 @@ export interface CloudTile {
 
 export interface CloudStore {
   readonly root: CloudTile;
+  /** Round nearly all of its points, in the cloud's own numbers: without one that stands far from the rest. */
+  readonly main?: Bounds3;
+  /** Its origin is in the cloud's own numbers. */
   read(tile: CloudTile, signal?: AbortSignal): Promise<PointBlock>;
 }
 
 /** How many tiles are read at the same time. */
 const READS = 6;
 
+/** A tile that was read, and after how many times `renew`. */
+interface Kept {
+  readonly block: PointBlock;
+  readonly round: number;
+}
+
 export class TiledCloud implements SceneSource {
-  private readonly blocks = new Map<string, PointBlock>();
+  private place: Mat4 = mat4Identity();
+  /** The tiles' boxes in the scene, for the place that it has now. */
+  private boxes = new Map<string, Bounds3>();
+  private round = 0;
+  private readonly blocks = new Map<string, Kept>();
   private readonly reading = new Map<string, Promise<void>>();
   private readonly listeners = new Set<() => void>();
 
@@ -36,8 +50,26 @@ export class TiledCloud implements SceneSource {
     private readonly kept = 20_000_000,
   ) {}
 
+  /** Where it stands in the scene, and how large. Nothing is read again for it. */
+  put(place: Mat4): void {
+    this.place = place;
+    this.boxes = new Map();
+    this.tell();
+  }
+
+  /** The store gives its points otherwise from now on: in other colours, or without some of them. Until they are read again, they stay as they were. */
+  renew(): void {
+    this.round++;
+    this.tell();
+  }
+
   bounds(): Bounds3 | null {
-    return this.store.root.count === 0 && this.store.root.children.length === 0 ? null : this.store.root.bounds;
+    return this.store.root.count === 0 && this.store.root.children.length === 0 ? null : this.boxOf(this.store.root);
+  }
+
+  main(): Bounds3 | null {
+    const { main } = this.store;
+    return main === undefined || this.bounds() === null ? this.bounds() : boundsThrough(main, this.place);
   }
 
   ask(ask: SceneAsk): SceneAnswer {
@@ -45,9 +77,9 @@ export class TiledCloud implements SceneSource {
     const parts: ScenePart[] = [];
     const missing: CloudTile[] = [];
     for (const tile of tiles) {
-      const block = this.blocks.get(tile.id);
-      if (block === undefined) missing.push(tile);
-      else parts.push({ place: mat4Translate(...block.origin), bounds: tile.bounds, color: [1, 1, 1, 1], points: block });
+      const kept = this.blocks.get(tile.id);
+      if (kept?.round !== this.round) missing.push(tile);
+      if (kept !== undefined) parts.push({ place: this.placeOf(kept.block), bounds: this.boxOf(tile), color: [1, 1, 1, 1], points: kept.block, byHeight: true });
     }
     // A tile that can't be read leaves a gap on the screen; whoever needs the picture whole asks `load`, which tells.
     if (missing.length > 0) void this.readAll(missing, tiles).catch(() => undefined);
@@ -64,19 +96,34 @@ export class TiledCloud implements SceneSource {
     return () => this.listeners.delete(listener);
   }
 
-  /** Exactly the points that stay after a cut, at full detail, tile by tile; for a section, a profile or an export. */
+  /** Exactly the points that stay after a cut, at full detail, tile by tile and in the cloud's own numbers; for a section, a profile or an export. */
   async *pointsAfter(planes: readonly CutPlane[], signal?: AbortSignal): AsyncGenerator<PointBlock> {
     const open: CloudTile[] = [this.store.root];
     for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
       signal?.throwIfAborted();
-      const after = boxAfterCut(planes, tile.bounds);
+      const after = boxAfterCut(planes, this.boxOf(tile));
       if (after === 'goes') continue;
       open.push(...tile.children);
       if (tile.count === 0) continue;
-      const block = this.blocks.get(tile.id) ?? (await this.store.read(tile, signal));
-      const left = after === 'stays' ? block : filtered(block, planes);
+      const kept = this.blocks.get(tile.id);
+      const block = kept?.round === this.round ? kept.block : await this.store.read(tile, signal);
+      const left = after === 'stays' ? block : filtered(block, planesIn(planes, this.placeOf(block)));
       if (left.positions.length > 0) yield left;
     }
+  }
+
+  private placeOf(block: PointBlock): Mat4 {
+    return mat4Multiply(this.place, mat4Translate(...block.origin));
+  }
+
+  private boxOf(tile: CloudTile): Bounds3 {
+    let box = this.boxes.get(tile.id);
+    if (box === undefined) this.boxes.set(tile.id, (box = boundsThrough(tile.bounds, this.place)));
+    return box;
+  }
+
+  private tell(): void {
+    for (const listener of this.listeners) listener();
   }
 
   /** The tiles for a picture, coarse ones first, so that a budget takes away detail and never a place. */
@@ -84,8 +131,9 @@ export class TiledCloud implements SceneSource {
     const { look, width, height, part, cut, points, spacing } = ask;
     const frustum = frustumPlanes(lookMatrix(look, width / height, this.bounds(), part));
     /** How far apart the tile's points stand in the picture, at its nearest place. */
-    const apart = (tile: CloudTile): number => tile.spacing / Math.max(pixelSize(look, height, distanceToBox(look.eye, tile.bounds)), 1e-12);
-    const seen = (tile: CloudTile): boolean => boxInFrustum(frustum, tile.bounds) && boxAfterCut(cut, tile.bounds) !== 'goes';
+    const scale = Math.hypot(this.place[0], this.place[1], this.place[2]);
+    const apart = (tile: CloudTile): number => (tile.spacing * scale) / Math.max(pixelSize(look, height, distanceToBox(look.eye, this.boxOf(tile))), 1e-12);
+    const seen = (tile: CloudTile): boolean => boxInFrustum(frustum, this.boxOf(tile)) && boxAfterCut(cut, this.boxOf(tile)) !== 'goes';
 
     const tiles: CloudTile[] = [];
     let level = [this.store.root].filter(seen);
@@ -117,32 +165,36 @@ export class TiledCloud implements SceneSource {
 
   /** One tile, read once however many ask for it. Nobody's signal stops it: another picture may be waiting for the same tile. */
   private read(tile: CloudTile): Promise<void> {
+    const { round } = this;
     const have = this.blocks.get(tile.id);
-    if (have !== undefined) {
+    if (have?.round === round) {
       // To the back of the queue for being forgotten.
       this.blocks.delete(tile.id);
       this.blocks.set(tile.id, have);
       return Promise.resolve();
     }
-    let reading = this.reading.get(tile.id);
+    const key = `${round} ${tile.id}`;
+    let reading = this.reading.get(key);
     if (reading === undefined) {
       reading = this.store
         .read(tile)
         .then((block) => {
-          this.blocks.set(tile.id, block);
-          for (const listener of this.listeners) listener();
+          // One that was asked for before `renew` can come after one that was asked for later.
+          if ((this.blocks.get(tile.id)?.round ?? -1) > round) return;
+          this.blocks.set(tile.id, { block, round });
+          this.tell();
         })
-        .finally(() => this.reading.delete(tile.id));
-      this.reading.set(tile.id, reading);
+        .finally(() => this.reading.delete(key));
+      this.reading.set(key, reading);
     }
     return reading;
   }
 
   private forgetOldest(needed: readonly CloudTile[]): void {
     let points = 0;
-    for (const block of this.blocks.values()) points += block.positions.length / 3;
+    for (const { block } of this.blocks.values()) points += block.positions.length / 3;
     const keep = new Set(needed.map((tile) => tile.id));
-    for (const [id, block] of this.blocks) {
+    for (const [id, { block }] of this.blocks) {
       if (points <= this.kept) return;
       if (keep.has(id)) continue;
       this.blocks.delete(id);
@@ -151,9 +203,8 @@ export class TiledCloud implements SceneSource {
   }
 }
 
-/** The points of a block that stay. In 64-bit, so exact; the graphics card's own sum is about 0.01 mm off in a tile of 200 m. */
-function filtered(block: PointBlock, planes: readonly CutPlane[]): PointBlock {
-  const local = planesIn(planes, mat4Translate(...block.origin));
+/** The points of a block that stay, by planes in its own numbers. In 64-bit, so exact; the graphics card's own sum is about 0.01 mm off in a tile of 200 m. */
+function filtered(block: PointBlock, local: ArrayLike<number>): PointBlock {
   const { positions, colors } = block;
   const keep: number[] = [];
   for (let i = 0; i < positions.length; i += 3) {

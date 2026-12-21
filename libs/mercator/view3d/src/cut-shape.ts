@@ -1,5 +1,6 @@
 import { cutPlanes, type Cut, type CutPlane } from './cut';
 import { type Bounds3, type Vec3, mat4RotateZ, transformDirection, vec3Add, vec3Cross, vec3Dot, vec3Length, vec3Normalize, vec3Scale, vec3Sub } from './math';
+import type { SurfacePoint } from './scene';
 
 // A cut as the user handles it (docs/mercator_3d_views_PRD.md D34): what it is moved by, its outline in the picture, and its numbers.
 
@@ -136,6 +137,25 @@ export function stretchedCut(cut: Cut, times: number): Cut {
   const long = vec3Length(normal);
   const stretched = { ...cut, at: up(cut.at), normal: vec3Scale(normal, 1 / long) };
   return stretched.kind === 'slice' ? { ...stretched, thickness: stretched.thickness / long } : stretched;
+}
+
+/** Below this a part of a face's normal is only what 32-bit numbers put it off. */
+const HAIR = 1e-5;
+/** The sine of how far ground may slope, or a wall lean, that is known by its points. */
+const NEARLY = 0.15;
+
+/**
+ * A plane on what was pointed at: what is before it goes. A face is followed as it is. What points say of a surface is an estimate: nearly level ground
+ * gives a level plane and a wall an upright one, while a roof keeps its slope. `times` is how much larger the heights are shown.
+ */
+export function cutOnSurface({ point, normal, guessed = false }: SurfacePoint, times = 1): Cut {
+  const cut = stretchedCut({ kind: 'plane', at: point, normal }, 1 / times);
+  if (cut.kind === 'box') return cut;
+  const [x, y, z] = vec3Normalize(cut.normal);
+  if (guessed && Math.hypot(x, y) < NEARLY) return { ...cut, normal: [0, 0, Math.sign(z)] };
+  if (guessed && Math.abs(z) < NEARLY) return { ...cut, normal: vec3Normalize([x, y, 0]) };
+  const exact = (v: number): number => (Math.abs(v) < HAIR ? 0 : v);
+  return { ...cut, normal: vec3Normalize([exact(x), exact(y), exact(z)]) };
 }
 
 const degrees = (r: number): number => (r * 180) / Math.PI;
