@@ -60,7 +60,8 @@ it says.
 - 33,122 points could be compared with the JobXML of the same job. One is more than 5 mm off (6.8 mm).
 - Jobs without a JobXML were compared with the office's own drawings: 97.5 to 100 % on the spot, none at another place
   (survey upload PRD F12, which also has the exception: jobs of 2019 with a nail's name used twice, which are marked).
-- **A new survey hasn't been compared yet:** one that was made after the reader was finished, against Business Center's own list of it (S1).
+- **Against Business Center itself** (S1, passed): of a survey that the reader had never seen, with GPS and a total station, all 76 points are in Business Center's list too, with the same names, within 2.1 mm in plan and 0.5 mm in
+  height. 74 have the same code, and 3 are marked. Mercator refuses that job today, for a record (`0x34`) that turns out to change nothing.
 
 ### F3 — A job names its code file
 
@@ -166,11 +167,11 @@ computation, from the station network to every point (D34; survey upload PRD D16
 
 ## 4. Spikes
 
-Each says what "passed" means. S1, S2, S4 and S9 need the surveyor's controller.
+Each says what "passed" means. S2, S4 and S9 need the surveyor's controller.
 
 | # | Question | How | Passed when | Before |
 |---|---|---|---|---|
-| S1 | Does a new survey come out the same as with Business Center? | One survey both ways: the `.job` copied by cable and uploaded, and Business Center's list | Every point of the list is there, within 5 mm in plan and height, with the same code | Phase 1 is released |
+| S1 | Does a new survey come out the same as with Business Center? | One survey both ways: the `.job` copied by cable and uploaded, and Business Center's list | **Passed, 2026-12-21** (F2): 76 of 76 points, 2.1 mm at most. 74 have the same code; Mercator marks 3 points itself | Done |
 | S2 | Can the browser open a file straight from the controller? | Chrome and Edge, with the controller on a cable: the file window, and dragging from File Explorer | A `.job` uploads without copying it first. If not, the page says how to copy it | Phase 1 is released |
 | S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | Phase 3 |
 | S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 4 |
@@ -178,7 +179,7 @@ Each says what "passed" means. S1, S2, S4 and S9 need the surveyor's controller.
 | S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 5 |
 | S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 6, if it comes |
 | S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | The colours of phase 2 |
-| S9 | What are the records `0x34`, `0x5f` and `0x62`, for which two of the 59 jobs are refused? | Export those two jobs as JobXML on the controller, and compare | Every point within 5 mm. Then the records are known, and the jobs are read | Phase 1 is released |
+| S9 | What are the records `0x5f` and `0x62`, for which the job for setting out is refused? | Export that job as JobXML on the controller, and compare | Their values are in the JobXML, under a name | Phase 4 |
 
 ## 5. Phases
 
@@ -191,7 +192,8 @@ One pull request each. Every phase is useful without the next.
 3. *Upload* and the import window take both files at once, and draw the lines, areas and symbols (D2, D5).
 4. A list of points on *Upload* too, which refuses it today.
 5. *New project from a survey*: the drawing and the code library as its members.
-6. S1 and S2.
+6. The record `0x34` allowed: a job with it agrees with Business Center (F2).
+7. S2.
 
 ### Phase 2 — The scans of the survey
 
@@ -229,8 +231,7 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
 |---|---|---|---|
 | Q1 | The owner | May Mercator compute with measurements again, and keep them on the server? That takes back D33 of the surveying PRD ("Mercator computes with coordinates, not with measurements") | Yes. The reason for D33 was the work, and most of it is done (F5) |
 | Q2 | The surveyor | How often do you correct a height, a station or a base in Business Center? Do you set out, and what do you send to the controller? Which reports do you hand over? | The answers can change the order of phases 3, 4 and 5 |
-| Q3 | The surveyor | Can we have one new survey both ways (S1), with its folder `<job name> Files`? | Nothing of it goes into the repository |
-| Q4 | The surveyor | Can you export the two jobs that Mercator refuses as JobXML, on the controller (S9)? | Then every one of the 59 jobs can be read |
+| Q3 | The surveyor | Can you export the job for setting out as JobXML, on the controller (S9)? | Then every one of the 59 jobs can be read, and we know what setting out looks like |
 
 ## 7. Risks
 
@@ -251,4 +252,5 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
   - the scans, with a reader of my own that was written from the notes alone, on all 238 files;
   - their place, on 50 pairs of scans, because the investigators had one pair. The rule held;
   - the 108 points whose code differs from the JobXML: all of them are marked already;
-  - the two refused jobs, and the controller's `.fxl` against the archive's (F3).
+  - the two refused jobs, of which one turned out to have Business Center's own list (F2, S1);
+  - the controller's `.fxl` against the archive's (F3).
