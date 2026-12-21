@@ -15,10 +15,10 @@ files. **That changed one thing: the SX10's scans can be read** (F7).
 **Phase 1 is built** (#928): a survey and its code file in one step, on *Upload*, in the import window and as a new project (§5). All 59 jobs of the
 controller are read now. What was decided while building it is D14 to D19, and what was measured is in the log (§8).
 
-**Most of it is there already.** A `.job` can be copied off the controller, and *Upload* makes a drawing of it. Five things are missing,
-in the order proposed (§5):
+**Most of it is there already.** A `.job` can be copied off the controller, and *Upload* makes a drawing of it. Five things were missing,
+in the order proposed (§5). The first is built:
 
-1. The lines, areas and symbols, in the same step as the points.
+1. ~~The lines, areas and symbols, in the same step as the points.~~ Phase 1.
 2. The scans of the survey, in their place, straight from the controller.
 3. Correcting a measurement afterwards, such as a prism height that was typed in wrong.
 4. Points and lines back to the controller, for setting out.
@@ -134,7 +134,7 @@ computation, from the station network to every point (D34; survey upload PRD D16
 
 | Business Center | Mercator | Here |
 |---|---|---|
-| Points and lines from a job in one step | Two steps, and the code file on another page | Phase 1 |
+| Points and lines from a job in one step | One step too, since phase 1. Before, two steps, and the code file on another page | Phase 1, built |
 | Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 3 |
 | Send points and lines to the controller | CSV and DXF, never tried on a controller | Phase 4 |
 | Photographs, notes, attributes | Left out | Phase 5 |
