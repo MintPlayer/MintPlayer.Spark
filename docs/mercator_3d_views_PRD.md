@@ -1,6 +1,7 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated, nothing built. D1, D6 and D11 are the owner's. Every other decision in §4 is Claude's proposal and open to the owner's override. The questions in §5 wait for an answer.
+**Status (2026-12-21):** investigated and grilled, nothing built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
+open to override.
 
 This file is both the PRD and the plan. It builds on:
 - `docs/mercator_pcb_PRD.md` ("PCB" below): the shared 3D library (PCB D20), links between documents (PCB D22);
@@ -11,7 +12,11 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** the owner answers §5. Then the spikes of M0 (§6), then M1.
+- **NOW:** M0, the spikes (§6, §8), starting with S10's types. Then M1. The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left
+  every other choice to Claude: "You can do whatever you wish. No backward compat. If we first want to tackle the point-clouds feature, go for it."
+- **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
+  profiles (M6) → more (M7).
+- **Easy to forget:** what is stored changes in M1 and M2, before the first cloud (D33). A link misses a change of a case's settings (F28).
 - Branch `feat/911-mercator-3d-views`, from master `f28551baf`. No pull request yet: this file goes in with the first milestone, because every merge starts release runs (owner, 2026-12-19).
 - The five investigators' reports, with a file and line or a URL per claim, are in the git-ignored `tmp/views-3d/` (`v3-1` to `v3-5`), with the probe of F13 in `tmp/views-3d/probe/`.
 
@@ -128,6 +133,9 @@ Checked in the code by an investigator unless marked otherwise. "Checked twice" 
   when the section becomes a drawing ([Rhino](https://discourse.mcneel.com/t/make2d-not-showing-all-lines-in-cut/222903)).
 - **F26 — Our dimensions know a scale, but can't look into a block.** The style's scale factor works (`annotate/src/measure.ts:153`, checked twice), so a dimension on a 1:2 view can read true. But a dimension
   follows a shape by its handle (`annotate/src/association.ts`, `PointReference`), with no way to name a line inside a block. S6 is about that.
+- **F28 — Today's links would miss a change of the case** (found in the grill, 2026-12-21). A link compares `EntitiesModifiedAt`, which a save of the header alone doesn't move
+  (`Mercator.Library/Entities/Drawing.cs`, "the settle rule"). A case's wall, height and openings are in the header (`viewer/worker/case-modify.ts`). So a view in another drawing would keep the old wall without
+  saying so. The rule is there for a reason: two documents that link each other would otherwise never settle. So it isn't loosened; the case's settings get a time of their own.
 - **F27 — The word "view" is taken.** In Dutch, *weergave* is a sheet's window on the drawing (`cmdViewAdd`, "Nieuwe weergave") and *Aanzichten* is already the 3D window's list of directions (`namedViews`).
   In French both are *vue*. *Ontbinden* is EXPLODE, so an exploded view needs another word.
 
@@ -156,7 +164,23 @@ One scene, three ways out of it:
 
 ## 4. Decisions
 
-### 4.1 One renderer
+### 4.1 One model, one renderer
+
+- **D31 (owner, 2026-12-21, in the grill) — The model is the one source of truth.** "The Model is the one source-of-truth on which all views, sections, and camera-perspectives are based." Views, sections and pictures are
+  made from it and never the other way round. A file (a coordinate list, a DWG or DXF, a Pythagoras drawing; later a point cloud, or a mesh made from one) *seeds* the model.
+  - **Imports do that already for drawings:** coordinate lists (`formats/src/coordinates.ts`), instrument files, DWG, DXF and both kinds of `.pyt` (`import/file-kind.ts:11`), with their heights.
+  - *Not taken:* editing the model's own numbers from a dimension in a view (a wall from 2.0 to 2.5). The owner: only "[if] you're certain option B is feasible". Claude isn't: setting the number is one undo
+    step today (`viewer/worker/case-modify.ts`), but nothing yet shows that a dimension can be recognised as measuring that number. If S6 passes it can be offered again, as a shortcut to the model's own setting.
+  - *Rejected:* dragging lines in a view. One line is often made by several things, so the change would be a guess.
+- **D32 (owner, 2026-12-21, in the grill) — A project's documents together are the model.** Each is the source of truth for its own part: the survey's drawing, the design for its board, the enclosure for its case. The
+  project puts them in one scene and holds the coordinate system and where each stands. A point cloud, and a mesh made from one, will be a new kind of document in that list. Nothing is copied.
+  - *Rejected:* a document "3D model" that everything is imported into. The plan is where surveyors draw and where all tools work, so a line would be there twice, which one source of truth must prevent. A main document per
+    project: when it is deleted, the others lose their place.
+  - **Accepted with it:** two drawings that hold the same line can disagree, and 3D shows both.
+- **D33 — What is stored changes now, and in one go.** The owner (2026-12-21): "for today no backward compat is required yet. But it may be required before we deal with point clouds or meshes (although I think that's the
+  next phase I want to tackle)". So the changes that clouds and meshes will need are made in this work, before the first of them: heights in a drawing's cells (F17), an origin and unit for everything in a scene (D4), the
+  project's coordinate system and places with a height and a turn (D27), one way to say what is shown (D29), and a time for a case's settings (F28).
+  - Drawings that are stored today may need a new import. That is in line with 2026-12-12 ("The data in the database isn't important") and MB D39. Nothing is deleted without asking.
 
 - **D1 (owner, 2026-12-21) — One 3D renderer for the entire project.** Drawings, boards, enclosures, terrain and later point clouds stand in one scene. Point clouds themselves stay in Stage 7. What must not
   happen is that something built here has to be redone for them; S10 checks that before M1 is finished.
@@ -197,7 +221,8 @@ One scene, three ways out of it:
   kept with the block in the drawing. So a view can be moved, copied, undone, plotted, exported, snapped to and dimensioned with what exists.
   - Its lines are on layers of their own (visible, hidden, cut, hatch), so their pens can be chosen.
   - **As an image:** the same view as SVG, or as a picture through the named exports (D8), shaded or as lines.
-  - **As a sub-drawing:** this block is Claude's reading of the owner's word. Q1 asks.
+  - **As a sub-drawing (owner, 2026-12-21: "ALL THREE"):** on a sheet of the model's own drawing; on a sheet of any other drawing; and with *Save as a drawing*, which makes a new drawing from a view that is there.
+    All of them keep following the model (D16): *Save as a drawing* makes a linked view and never a loose copy.
   - *Rejected:* a sheet's window that looks at the model from the side, drawn anew each time. There would be nothing to snap to or dimension, and AutoCAD would show an empty window, since the file has no solids.
     Plain shapes without a block: an update can't tell them from the user's own.
 - **D13 — The lines are calculated exactly, by a library of our own,** `libs/mercator/project3d`: from triangles and lines to visible lines, hidden lines, cut faces and hatches. It knows no app and no PCB, and runs
@@ -208,8 +233,11 @@ One scene, three ways out of it:
 - **D15 — Views belong together.** The first is placed freely. Moving away from it offers the next: below it the top view, to its right the view from the left. That is **first angle**, as is usual in Belgium;
   third angle is a setting of the sheet, and the title block can show the symbol. They share the first one's scale and stay in line when it moves. Diagonally comes the isometric one.
   - On a phone the neighbours come from buttons on the chosen view, because there is no cursor to move.
-- **D16 — A view follows the model,** by the rules of the references (F7). In the same document it is made again by itself, a moment after the change. From another document it updates when the drawing opens and when
-  the source is saved. A frozen view, and one whose update was undone, say that an update waits, with a border and in the Links window.
+- **D16 (owner, 2026-12-21: "keep the sync between all drawings and the 3d model") — A view follows the model, wherever it stands,** by the rules of the references (F7). In the same document it is made again by itself,
+  a moment after the change. From another document it updates when the drawing opens and when the source is saved. A frozen view, and one whose update was undone, say that an update waits, with a border and in the
+  Links window.
+  - **It follows everything it shows, not only the document it was made from** (F28): a view of an enclosure in a third drawing depends on the enclosure and on each design whose board stands in it. It keeps the
+    time of each, and a change of the case's settings counts as a change.
   - *Make plain* turns it into ordinary shapes for good, as Solid Edge's *Convert to 2D View* does.
 - **D17 — A dimension on a view never lies.** After an update it measures the same edge again. When that edge is gone, it keeps its last value, turns red and is listed, as in Solid Edge (F23). It never jumps to
   another edge in silence. S6 decides how far that goes: if edges can't be recognised reliably, dimensions keep to things with a name (a hole, a board's edge, a connector, a corner of the case).
@@ -273,24 +301,28 @@ One scene, three ways out of it:
 - **D30 — In a DXF or DWG** a view and a section are an ordinary block with lines, hatches and texts, so they open anywhere. Mercator's description travels in a record of its own, as the animation's does, so that a
   view still follows its model after a round trip. AutoCAD's own objects for this (VIEWBASE, SECTIONPLANE) aren't written: they are closed formats, kept as they are when read.
 
-## 5. Questions for the owner
+## 5. Questions for the owner, all settled (grill of 2026-12-21)
 
-A smaller choice that comes up later follows the owner's rule from #850: "The most advanced experience".
+A smaller choice that comes up later follows the owner's rule from #850: "The most advanced experience". Asked in the grill beside Q1 to Q5:
 
-- **Q1 — What is a "sub-drawing" to you?**
-  - A: a view on a sheet of the drawing you are in, made of real lines, that follows the model. **Recommended** (D12): dimensions and text stand beside it, and it is one document.
+- **In which direction does the sync run?** From the model to the drawings (D31).
+- **What is the model of a project?** Its documents together (D32).
+- **What comes first, with point clouds as the next phase?** "the road to the clouds first, with both spikes early" (§7). After that the owner left the other choices to Claude: "You can do whatever you wish."
+
+- **Q1 — What is a "sub-drawing" to you?** **Answered (2026-12-21): all three,** and everything stays in step: "I'd be interested in ALL THREE answers - keep the sync between all drawings and the 3d model" (D12, D16).
+  - A: a view on a sheet of the drawing you are in, made of real lines, that follows the model.
   - B: a drawing of its own in the folder, linked to the model.
-  - C: both: A, with a button "Save as a drawing" for B. A small addition once A works.
-- **Q2 — Which "doorsnede" comes first?**
+  - C: both: A, with a button "Save as a drawing" for B. **Recommended.**
+- **Q2 — Which "doorsnede" comes first?** **Settled by the order:** cutting in 3D first (M3), through everything in the scene. On a sheet, solid things (M5) come before the surveyor's profile (M6).
   - A: through solid things: an enclosure with its boards. **Recommended:** it shares everything with the views, so it follows directly after them.
-  - B: the surveyor's profile through an ordinary drawing (D26). Then M5 and M6 come before M3 and M4.
-- **Q3 — How far should ordinary drawings go in 3D?**
+  - B: the surveyor's profile through an ordinary drawing (D26).
+- **Q3 — How far should ordinary drawings go in 3D?** **Left to Claude: A.**
   - A: see, turn, camera, views, profiles, and the two small commands *Extrude* and *3D face*. **Recommended** (D24–D26).
   - B: only see and turn, with a camera. The rest waits for the terrain stage.
-- **Q4 — How should a camera's picture look?**
+- **Q4 — How should a camera's picture look?** **Left to Claude: A.**
   - A: as the window does now, with clean edges round the parts as a choice, and soft shadows in M7. **Recommended.**
   - B: as real as possible, with materials and reflections, as KiCad's ray tracer. That is a large piece of work on its own.
-- **Q5 — One pull request for all of it, or one per milestone?** Your rule is one pull request per task, so this needs your word. **Recommended:** one per milestone, as for the several boards. Each is usable by itself.
+- **Q5 — One pull request for all of it, or one per milestone?** **Left to Claude: one per milestone,** as the owner chose for the several boards (MB §7). Each is usable by itself. M0 and M1 go together, with this file.
 
 ## 6. Spikes
 
@@ -333,14 +365,17 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 |---|---|---|---|
 | **M0** | The spikes that decide the foundation. Revise §4 from their answers | S1–S4, S6, S10 | M |
 | **M1** | **Cameras.** The renderer apart from its window, origins, pictures of any size (D3–D5). Cameras in the 3D windows of a board, an enclosure and a project; the named exports take them; BMP and JPEG (D6–D9) | | L |
-| **M2** | **Views.** `project3d`; first view, its neighbours, isometric; scale, hidden lines, captions; following the model; dimensions; SVG and pictures of a view (D11–D17) | S5, S8 | L |
-| **M3** | **Sections in 3D.** Cutting plane and box with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
-| **M4** | **Sections and details on a sheet.** Cutting line with letters, stepped cuts, hatches per part, detail views, the first-angle symbol (D18, D22, D23) | | L |
-| **M5** | **Ordinary drawings in 3D.** The window, heights exaggerated and in colour, Extrude and 3D face; drawings together in a project's 3D; cameras, views and sections there too (D24, D25, D27) | S9 | L |
+| **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): heights in the cells, the project's coordinate system and places. The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
+| **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
+| → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
+| **M4** | **Views.** `project3d` in full; first view, its neighbours, isometric; scale, hidden lines, captions; in the same drawing, in another one, and *Save as a drawing*; following the model (F28); dimensions; SVG and pictures of a view (D11–D17) | S5, S8 | L |
+| **M5** | **Sections and details on a sheet.** Cutting line with letters, stepped cuts, hatches per part, detail views, the first-angle symbol (D18, D22, D23) | | L |
 | **M6** | **Profiles.** Long and cross profiles from lines, faces and points (D26) | S11 | M |
 | **M7** | **More.** The table below | | M |
 
-- **The order** is Claude's proposal; Q2 can turn it round. M1 is useful without the rest and has the least risk.
+- **The order is the owner's (2026-12-21): the road to the clouds first.** A cloud needs the renderer, a scene with real coordinates and a way to cut; it needs no sheets and no hidden lines. And what is stored has to be
+  right before compatibility counts (D33). *Rejected:* views before drawings, as this file first had it; and straight from M1 to the clouds, which would have no scene to stand in.
+- **The price of that order:** what the issue asks under 2 (views on a sheet) comes later, and its hardest question with it. That is why S3 and S6 are in M0.
 - **Every milestone ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, and a check by hand in the running app on a desktop and at 390 px
   before it is queued.
 - **What only the owner can do:** judge the words (D28), a profile beside Pythagoras' (S11), a DXF with views in AutoCAD or Pythagoras, and 3D on their own phone.
@@ -353,14 +388,14 @@ The owner left room for these. "Out" means that Claude advises against it for no
 |---|---|---|
 | Pictures with a transparent background, of any size | S | M1 |
 | BMP and JPEG as formats of their own | S | M1 |
-| Edges drawn round the parts in 3D, and a look with lines only | M | M1 (edges), M2 |
+| Edges drawn round the parts in 3D, and a look with lines only | M | M1 (edges), M4 |
 | Turning picture: GIF, WebP, APNG (D10) | M | M7 |
 | Exploded view of an enclosure on a sheet, with numbers and a parts list; the slider that takes it apart exists | L | M7 |
 | Broken-out section, view with a gap, view at a slope | M | M7 |
 | Soft shadows, and the sun's place by date and time for a site | M | M7 |
-| Panel drawing: each side of the case with its openings and their sizes, as one command | S | M4 |
-| STL, 3MF and GLB of what an ordinary drawing shows; the writers exist | S | M5 |
-| Measuring a distance between two points in 3D | S | M5 |
+| Panel drawing: each side of the case with its openings and their sizes, as one command | S | M5 |
+| STL, 3MF and GLB of what an ordinary drawing shows; the writers exist | S | M2 |
+| Measuring a distance between two points in 3D | S | M2 |
 | Aerial photo draped over a surface | M | Stage 6: it needs the terrain model |
 | True-scale picture of a facade or site from a cloud | M | Stage 7: M1's renderer makes it possible |
 | Turning a slice of a cloud into lines | L | Stage 7 |
@@ -372,7 +407,7 @@ The owner left room for these. "Out" means that Claude advises against it for no
 
 ## 8. Plan
 
-- [ ] The owner's answers to §5, into §4 and the log.
+- [x] The owner's answers to §5, into §4 and the log (2026-12-21).
 
 **M0**
 - [ ] S10 first, on paper and in types: `SceneSource`, `Renderer3D`, `renderStill`, `Cut`, `SceneRef`. Then its made-up cloud.
@@ -406,12 +441,17 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Lines that are wrong or missing** in a drawing that someone makes something from. F13's probe looked only for wrong ones. S3 looks for both.
 - **Built for clouds that aren't there.** Too much and M1 is never finished; too little and it is done again. S10 is the measure: the types have to fit, nothing more is built.
 - **Models from the internet** are often not closed. They are drawn, named and never filled wrongly (D20, S5).
-- **Two kinds of "view" in one program:** a sheet's window on the drawing, and a view of a model. The words (D28) and different icons must keep them apart. The owner sees them first in M2.
+- **Two kinds of "view" in one program:** a sheet's window on the drawing, and a view of a model. The words (D28) and different icons must keep them apart. The owner sees them first in M4.
 - **A large drawing in 3D** can take the browser's memory. It is loaded by place and budget, and S9 measures the largest one.
 - **Views in many places at once** make every change of a board slower. They are made again a moment after the last change, in a worker, and only those on an open sheet.
-- **M2 and M4 are large.** M1 and M3 are useful without them.
+- **M2, M4 and M5 are large.** M1 and M3 are useful without M4 and M5.
+- **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, grilled.** Four questions. A view may stand in its own drawing, in another one, or become one, and stays in step everywhere (D12, D16). The model is the source of truth (D31), and a project's documents
+  together are the model (D32). Point clouds and meshes are likely the next phase, so storage changes come now (D33) and the milestones were put in another order (§7). The owner then left the rest to Claude.
+  - While preparing the second question, Claude found that today's links would miss a change of a case's settings (F28).
 
 - **2026-12-21, investigated.** Five investigators read the code and other programs' help: the renderer and the exports, ordinary drawings, the document model, the calculations, and other programs with the words. The
   main session read the lines that the decisions rest on again, ran the probe a second time (the same lines and areas, up to 1.8 times slower), read Solid Edge's own help because the first report couldn't confirm it, and
