@@ -12,7 +12,7 @@ built up is in [libs/mercator/formats/README.md](../libs/mercator/formats/README
 2026-12-21: investigated and planned, by four investigators and checks of my own. Then the owner copied everything off the controller, and four more investigators worked out its
 files. **That changed one thing: the SX10's scans can be read** (F7). Nothing of the plan is built yet.
 
-**Most of it is there already.** A `.job` can be copied off the controller with a cable, and *Upload* makes a drawing of it. Five things are missing,
+**Most of it is there already.** A `.job` can be copied off the controller, and *Upload* makes a drawing of it. Five things are missing,
 in the order proposed (§5):
 
 1. The lines, areas and symbols, in the same step as the points.
@@ -45,14 +45,14 @@ it says.
 
 ### F1 — The controller's files come off without Business Center
 
-- **By cable** (Trimble, [file-transfer](https://help.fieldsystems.trimble.com/trimble-access/latest/en/file-transfer.htm)): choose *Transfer files* on
-  the controller, and File Explorer shows its *Trimble Data* folder. A USB stick and a network folder work too.
+- **This surveyor's controller is a TSC7 with Windows 10** and Trimble Access 2019.10. It is a Windows computer of its own: its files are copied in its own File Explorer, to a USB stick or a network folder
+  (Trimble, [file-transfer](https://help.fieldsystems.trimble.com/trimble-access/latest/en/file-transfer.htm)). A cable that shows the controller's files on another computer is for Android controllers only.
+- **So it has a browser too.** Mercator can perhaps be opened on the controller itself, and the survey uploaded from there, without a stick or a second computer (S2).
 - **The controller writes a JobXML itself** (Trimble, [job-export-data](https://help.fieldsystems.trimble.com/trimble-access/latest/en/job-export-data.htm)).
   The page names no licence or option for it. It is put beside the job.
 - **An export format of our own is possible** (Trimble, [job-custom-export](https://help.fieldsystems.trimble.com/trimble-access/latest/en/job-custom-export.htm)):
   a stylesheet that is made on a computer and copied to the controller's *System Files* folder. It gets the job's contents as JobXML, so it knows no more
   than the JobXML does.
-- **Not checked:** whether a browser can open a file straight from a connected controller, or whether it has to be copied to the computer first (S2).
 
 ### F2 — The points are right
 
@@ -171,8 +171,8 @@ Each says what "passed" means. S2, S4 and S9 need the surveyor's controller.
 
 | # | Question | How | Passed when | Before |
 |---|---|---|---|---|
-| S1 | Does a new survey come out the same as with Business Center? | One survey both ways: the `.job` copied by cable and uploaded, and Business Center's list | **Passed, 2026-12-21** (F2): 76 of 76 points, 2.1 mm at most. 74 have the same code; Mercator marks 3 points itself | Done |
-| S2 | Can the browser open a file straight from the controller? | Chrome and Edge, with the controller on a cable: the file window, and dragging from File Explorer | A `.job` uploads without copying it first. If not, the page says how to copy it | Phase 1 is released |
+| S1 | Does a new survey come out the same as with Business Center? | One survey both ways: the controller's `.job` and Business Center's list | **Passed, 2026-12-21** (F2): 76 of 76 points, 2.1 mm at most. 74 have the same code; Mercator marks 3 points itself | Done |
+| S2 | Can Mercator be used on the controller itself? | Open it in the TSC7's own browser, sign in, and upload a `.job` from `Trimble Data\Projects` | The drawing is there with its points, and opens on another computer. If not, the page says how to copy the file | Phase 1 is released |
 | S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | Phase 3 |
 | S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 4 |
 | ~~S5~~ | ~~Does the controller have *LAS Export*?~~ | Not needed any more: the scans themselves can be read (F7) | | |

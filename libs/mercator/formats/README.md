@@ -22,13 +22,15 @@ Point clouds (LAS, LAZ, COPC, E57 and lists of points) are another library's: `l
 ## Getting a file off a Trimble controller, without Trimble Business Center
 
 1. In Trimble Access, close the job, or open another one: until then the last measurements may not be in the file.
-2. Connect the controller to the computer with a USB cable. On an Android controller, tap the USB notification and choose *Transfer files*.
-3. In File Explorer, open the controller and its *Trimble Data* folder. The jobs are in the folder of their project. Copy the `.job`, and the folder `<job> Files` beside it for the
-   scans and photographs.
+2. Find the job, in the folder of its project under `Trimble Data\Projects`:
+   - **On a Windows controller** (such as the TSC7): tap the menu icon in Trimble Access and choose *Job data* / *File Explorer*. A cable to the computer doesn't show its files, so use a USB
+     stick or a network folder.
+   - **On an Android controller:** connect it with a USB cable, tap the USB notification and choose *Transfer files*. File Explorer on the computer then shows its *Trimble Data* folder.
+3. Copy the `.job`, and the folder `<job> Files` beside it for the scans and photographs.
 4. In Mercator, choose it with *Upload* on *My drawings*. It becomes a drawing with its points.
 
-([Trimble's own description](https://help.fieldsystems.trimble.com/trimble-access/latest/en/file-transfer.htm).) A USB stick works too: *Copy
-job* in Trimble Access has a switch to write a JobXML beside the job. When there is a JobXML, prefer it: it has the instrument's own
+([Trimble's own description](https://help.fieldsystems.trimble.com/trimble-access/latest/en/file-transfer.htm).) *Copy job* in Trimble Access
+has a switch to write a JobXML beside the job. When there is a JobXML, prefer it: it has the instrument's own
 results, and its format is public. It is also the way out when a job is refused.
 
 ## What a `.job` is

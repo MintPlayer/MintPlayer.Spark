@@ -4,8 +4,8 @@ What stands on a field controller with Trimble Access after a survey, and how ea
 The plan that uses it is [mercator_field_data_PRD.md](mercator_field_data_PRD.md). The inside of a `.job` is in
 [libs/mercator/formats/README.md](../libs/mercator/formats/README.md) and isn't repeated here.
 
-**Where it comes from:** everything on one surveyor's controller, copied on 2026-12-21: 5,414 files, 23 GB, from 2022 to 2026, Trimble Access with an SX10 total station that scans and
-with GPS. The surveyor's older archive has a JobXML beside many jobs, and is what the records were checked against. Trimble publishes none of these formats. They were worked out from
+**Where it comes from:** everything on one surveyor's controller, copied on 2026-12-21: 5,414 files, 23 GB, from 2022 to 2026, a TSC7 with Windows 10 and Trimble Access 2019.10, with an SX10 total station
+that scans and with GPS. The surveyor's older archive has a JobXML beside many jobs, and is what the records were checked against. Trimble publishes none of these formats. They were worked out from
 the files alone, and no Trimble program was taken apart.
 
 **How sure it is:** a number such as "238 of 238" was counted. Everything else is marked *guess*. The files are private: nothing of them is in this repository.
