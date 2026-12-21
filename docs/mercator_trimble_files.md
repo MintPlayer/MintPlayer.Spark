@@ -38,7 +38,7 @@ All numbers are little-endian, unless it says otherwise.
 - One of the 21 GPS jobs and one of the two total station jobs aren't read yet (§3). The 80 points include the 76 of the second.
 - **A total station survey nearly always has scans:** 28 of 30. With the SX10, a survey of distances and angles and a scan are one job.
 - 10 of those 30 have a free station, 19 jobs have typed-in points.
-- **Setting out:** one job, by its name. It is the one of the 21 GPS jobs that isn't read, and its unknown records are probably about that (§3).
+- **Setting out:** 4 jobs have points that were set out, 6 points in all. A point set out is an ordinary measured point with a few records more (§3). There is no separate file for it.
 - **None has levelling.** What that looks like is not known.
 
 **What to copy for a complete survey:** the `.job` and the folder `<job> Files` beside it. The `.fxl` has to be copied once, from `System Files`.
@@ -73,7 +73,24 @@ Projects/
 | Record | Where | What is known |
 |---|---|---|
 | `0x34` | 8 at the end of a job with GPS and a total station | 4 bytes each, owned by a `0xd0` (new name or note). When it is allowed, the job is read, and every point agrees with Business Center (above). So it changes no point. What it says is unknown |
-| `0x62` and `0x5f` | One each, in a job with a single GPS measurement | 124 and 41 bytes, owned by a `0x1f`, beside a `0x5e` that other jobs have too. **The job is one for setting out, by its name,** so these are probably how far a point that was set out lies from where it should be. *A guess.* A JobXML of that job, exported on the controller, would tell |
+| `0x62` and `0x5f` | One each, in a job where one point was set out on a line | What was set out, and how far off it was (below). When they are allowed, the job is read, and its point and both references agree with the JobXML within 1.1 mm |
+
+### A point that was set out
+
+Known from a JobXML that the surveyor exported on the controller for one of the two refused jobs. The records belong to the measured point (`0x1f`). All values are f64, in metres, and 1e308 or more means "not given".
+
+| Record | Offset | What | In the JobXML |
+|---|---|---|---|
+| `0x5e`, 25 bytes. With every point set out | 1, 9, 17 | **How far off:** north, east, height | `GridDeltas` |
+| `0x5f`, 41 bytes. Only on a line | 1, 9, 17, 25 | The same along the line, sideways, in height, and square to a sloping line. *The first and the last weren't given, so which is which is a guess* | `LinearDeltas` |
+| `0x62`. Only on a line | 6 | The name of the line, a text that ends with 0 | `LineDesign/Name` |
+| | n | Where along the line. *n* is the byte after that 0 | `Station` |
+| | n + 58 | The length of the line | `ElementLength` |
+
+- **Off is the design minus the measured,** so how far there is still to go. Checked for the height. North and east are taken to be the same way round.
+- **The heights are of no use when the drawing has none.** The line that was set out had height 0, so the height is off by the point's own height. Two other points are 60 m off in the same way.
+- The way of setting out (`ToTheLine` here) is in the JobXML as a word. Where it stands in the `.job` isn't known.
+- It is one point on one line. Points set out on an arc, a road or a surface weren't seen.
 
 ## 4. Scans: `.rwcx`
 
@@ -325,7 +342,7 @@ archive has a second version with that name, in which 2 codes and 5 symbols or s
 
 | What | What would tell |
 |---|---|
-| Setting out: the records `0x5f` and `0x62` (§3) | A JobXML of that job, exported on the controller |
+| Setting out on an arc, a road or a surface, and the rest of `0x62` (§3) | A job that has it, with its JobXML |
 | What levelling looks like | A job that has it |
 | Whether a photograph's direction is right in itself (§6) | Colouring a scan with its photographs: the edges have to coincide |
 | The fields marked *guess* | Not needed for reading |

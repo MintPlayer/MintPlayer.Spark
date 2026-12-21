@@ -88,7 +88,7 @@ Checked on the 104 jobs with a JobXML:
 - **"Found" means that the value is there,** in the point's own record for the attributes. Which attribute it belongs to isn't read yet.
 - Also left out: when a point was measured, the number of satellites and the quality figures of GPS, and the serial numbers of the instruments.
 - **The photographs and scans themselves aren't in the job.** They are files in the folder `<job name> Files` beside it. The archive has none of them.
-- No JobXML in the archive has anything about setting out.
+- **Setting out is in the job too** (S9): how far each point was off, and on which line. 4 of the controller's 59 jobs have it, 6 points in all. None of the archive's JobXML files does.
 
 ### F5 — Corrections are possible now, and weren't when they were left out
 
@@ -159,7 +159,7 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | D6 | **The measurements are kept with the drawing: the `.job` without the login and the job's properties** (`0x97`, `0x80`). The user can delete them, and they go with the drawing. *Needs Q1* | F5. Without them nothing can be corrected later. Rejected: the whole file, because of the login; asking for the file again at every correction, because it is on another computer by then |
 | D7 | **A correction is stored beside the measurements and never changes them.** The points are computed again from both, and it can be undone. *Needs Q1* | A surveyor must be able to show what was measured and what was changed |
 | D8 | **A corrected point moves in the drawing, and its lines with it.** A point that was moved by hand since is named, and the user chooses. *Needs Q1* | Otherwise a correction silently undoes work, or work silently hides a correction |
-| D9 | **Setting out has its own export** for the controller: chosen points as CSV in the controller's order, chosen lines as DXF, both in the job's coordinate system | F6. *Coordinates to CSV* is for a plan's appendix, with column names and a chosen number of decimals |
+| D9 | **Setting out has its own export** for the controller: chosen points as CSV in the controller's order, chosen lines as DXF, both in the job's coordinate system | F6. *Coordinates to CSV* is for a plan's appendix, with column names and a chosen number of decimals. A line without a height must go out without one, not with 0: the controller then says that the surveyor is as far off as the ground is high, 98 m in the job of S9 |
 | D10 | **`.t02` and `.t04` are not taken apart** | F8: there is none among the controller's 5,414 files. Until the real files came, this said the same of `.rwcx` |
 | D11 | **A new version of the format is refused, as now,** and the text says to export a JobXML | A misread file gives numbers that look right (`libs/mercator/formats/README.md`) |
 | D12 | **Scans come with their survey:** the `.job` is chosen together with its folder `<job> Files`. Every scan becomes a cloud in its place, and the points stay on the user's computer, as with every cloud | F7. The point clouds PRD's D2. A `.rwcx` alone has no place: it is opened like a LAS without coordinates |
@@ -167,7 +167,7 @@ computation, from the station network to every point (D34; survey upload PRD D16
 
 ## 4. Spikes
 
-Each says what "passed" means. S2, S4 and S9 need the surveyor's controller.
+Each says what "passed" means. S2 and S4 need the surveyor's controller.
 
 | # | Question | How | Passed when | Before |
 |---|---|---|---|---|
@@ -179,7 +179,7 @@ Each says what "passed" means. S2, S4 and S9 need the surveyor's controller.
 | S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 5 |
 | S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 6, if it comes |
 | S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | The colours of phase 2 |
-| S9 | What are the records `0x5f` and `0x62`, for which the job for setting out is refused? | Export that job as JobXML on the controller, and compare | Their values are in the JobXML, under a name | Phase 4 |
+| S9 | What are the records `0x5f` and `0x62`, for which the job for setting out is refused? | Export that job as JobXML on the controller, and compare | **Passed, 2026-12-21:** the line that was set out, and how far off the point was. With them allowed, Mercator reads the job within 1.1 mm of its JobXML | Done |
 
 ## 5. Phases
 
@@ -192,7 +192,7 @@ One pull request each. Every phase is useful without the next.
 3. *Upload* and the import window take both files at once, and draw the lines, areas and symbols (D2, D5).
 4. A list of points on *Upload* too, which refuses it today.
 5. *New project from a survey*: the drawing and the code library as its members.
-6. The record `0x34` allowed: a job with it agrees with Business Center (F2).
+6. The records `0x34`, `0x5f` and `0x62` allowed. A job with the first agrees with Business Center (F2), and one with the others with its JobXML (S9). Then all 59 jobs of the controller are read.
 7. S2.
 
 ### Phase 2 — The scans of the survey
@@ -219,7 +219,8 @@ One pull request each. Every phase is useful without the next.
 1. S6 first.
 2. Attributes, notes and the time on the point, in Properties and the points window.
 3. Photographs, when the folder `<job name> Files` is given along. Where they are kept is to be decided: one job can have hundreds.
-4. A report as a file: the stations and how far their nails are off, the precision of GPS, what is marked and what was corrected.
+4. How far a point was off when it was set out (S9), beside the point and in the report.
+5. A report as a file: the stations and how far their nails are off, the precision of GPS, what is marked and what was corrected.
 
 ### Phase 6 — Only when the surveyor asks for it
 
@@ -231,7 +232,7 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
 |---|---|---|---|
 | Q1 | The owner | May Mercator compute with measurements again, and keep them on the server? That takes back D33 of the surveying PRD ("Mercator computes with coordinates, not with measurements") | Yes. The reason for D33 was the work, and most of it is done (F5) |
 | Q2 | The surveyor | How often do you correct a height, a station or a base in Business Center? Do you set out, and what do you send to the controller? Which reports do you hand over? | The answers can change the order of phases 3, 4 and 5 |
-| Q3 | The surveyor | Can you export the job for setting out as JobXML, on the controller (S9)? | Then every one of the 59 jobs can be read, and we know what setting out looks like |
+| ~~Q3~~ | The surveyor | ~~Can you export the job for setting out as JobXML, on the controller (S9)?~~ | Done, 2026-12-21 |
 
 ## 7. Risks
 
@@ -254,3 +255,5 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
   - the 108 points whose code differs from the JobXML: all of them are marked already;
   - the two refused jobs, of which one turned out to have Business Center's own list (F2, S1);
   - the controller's `.fxl` against the archive's (F3).
+- **2026-12-21, evening:** the surveyor exported the job for setting out as JobXML on the TSC7. That named the last unknown records but `0x34` (S9). The documentation said that one job has setting out: it is four, because `0x5e` was
+  known to the reader and nobody had looked at what it means.
