@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate';
-import { decodeAni, decodeDib, decodeIcon, encodeAni, encodeApng, encodeDib, encodeGif, encodeIcon, encodePng, decodePng, crc32, zipFiles, type Rgba } from './index.js';
+import { decodeAni, decodeDib, decodeIcon, encodeAni, encodeApng, encodeBmp, encodeDib, encodeGif, encodeIcon, encodePng, decodePng, crc32, zipFiles, type Rgba } from './index.js';
 
 /** A small image with every alpha class: opaque red, half-transparent green, transparent, opaque blue. */
 function sample(width = 3, height = 2): Rgba {
@@ -34,6 +34,39 @@ describe('PNG', () => {
 
   it('refuses pixel data that does not match the size', () => {
     expect(() => encodePng({ width: 2, height: 2, data: new Uint8Array(4) })).toThrow();
+  });
+});
+
+describe('BMP', () => {
+  const i32 = (b: Uint8Array, o: number) => new DataView(b.buffer, b.byteOffset).getInt32(o, true);
+  /** The pixels of a file, read by what its own header says. */
+  const read = (b: Uint8Array): number[][] => {
+    const [start, width, height, bytes] = [u32le(b, 10), i32(b, 18), i32(b, 22), u16le(b, 28) / 8];
+    const stride = Math.ceil((width * bytes) / 4) * 4;
+    return Array.from({ length: width * height }, (_, i) => {
+      const o = start + (height - 1 - Math.floor(i / width)) * stride + (i % width) * bytes;
+      return [b[o + 2], b[o + 1], b[o], bytes === 4 ? b[o + 3] : 255];
+    });
+  };
+  const pixels = ({ data }: Rgba) => Array.from({ length: data.length / 4 }, (_, i) => [...data.subarray(i * 4, i * 4 + 4)]);
+
+  it('writes an opaque image in the plain form of 24 bits, its rows padded', () => {
+    // Three pixels wide: nine bytes a row, and three to fill it up.
+    const image = sample(3, 2);
+    for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+    const bmp = encodeBmp(image);
+    expect([ascii(bmp, 0, 2), u32le(bmp, 2), u32le(bmp, 10), u32le(bmp, 14), u16le(bmp, 28), u32le(bmp, 30)]).toEqual(['BM', bmp.length, 54, 40, 24, 0]);
+    expect(bmp.length).toBe(54 + 2 * 12);
+    expect(read(bmp)).toEqual(pixels(image));
+  });
+
+  it('keeps transparency, in 32 bits with a header that says where it is', () => {
+    const image = sample(5, 3);
+    const bmp = encodeBmp(image, 300);
+    expect([u32le(bmp, 2), u32le(bmp, 14), u16le(bmp, 28), u32le(bmp, 30)]).toEqual([bmp.length, 108, 32, 3]);
+    expect([54, 58, 62, 66].map((o) => u32le(bmp, o))).toEqual([0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000]);
+    expect(i32(bmp, 38)).toBe(11811);
+    expect(read(bmp)).toEqual(pixels(image));
   });
 });
 

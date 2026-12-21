@@ -479,8 +479,10 @@ The owner left room for these. "Out" means that Claude advises against it for no
 
 **M1**
 - [x] `view3d`: `Renderer3D` apart from `Viewer3D`; matrices multiplied in 64-bit for meshes and points; an origin per point block; transparency with its own alpha; tiles; `renderStill` (2026-12-21, with M0's spikes).
-  - [ ] The three 3D windows checked in the app: they run on the new renderer.
-- [ ] A camera's type and its maths: position, aim, up, lens and frame, to and from the window's camera. Tests without a graphics card.
+  - [x] The three 3D windows checked in the app (2026-12-21): a board's, an enclosure's and a project's draw, turn, zoom, fit, go orthographic and keep a PNG. One old defect fixed: a view fitted without perspective
+    stood too near once perspective came back.
+- [x] A camera's type and its maths: position, aim, up, lens and frame, to and from the window's camera (`view3d/src/placed-camera.ts`, 2026-12-21). The lens is that of a camera with 36 mm film along the longer
+  side. A camera from an orthographic window keeps the size of what is aimed at, and stands outside what is shown: that window's own eye can be inside the case.
 - [ ] `image-formats`: a standalone BMP from the ICO's own writer, and JPEG.
 - [ ] Server: `Cameras` beside the zones, for a drawing and for a project; the same rules as in the client; deletion and "Download my data"; route snapshot.
 - [ ] Export: a row's source as one field with a kind; width × height; a camera that is gone is reported as a missing zone is. The page renders a camera's rows and gives the worker the pixels.

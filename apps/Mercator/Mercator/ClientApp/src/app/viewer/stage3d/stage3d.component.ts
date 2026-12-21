@@ -161,6 +161,8 @@ export class Stage3dComponent {
   protected setOrthographic(on: boolean): void {
     this.orthographic.set(on);
     if (this.view !== null) this.view.projection = on ? 'orthographic' : 'perspective';
+    // The two are fitted from different distances: without this, a fitted view stood too near once perspective came back.
+    this.reframe();
   }
 
   protected async exportPng(): Promise<void> {

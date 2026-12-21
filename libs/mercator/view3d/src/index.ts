@@ -53,6 +53,9 @@ export { SceneNode, raycast } from './scene';
 export type { OrbitCamera, ViewName } from './camera';
 export { MAX_PITCH, cameraAxes, cameraEye, createCamera, fitCamera, orbitBy, panBy, viewCamera, zoomAt } from './camera';
 
+export type { PlacedCamera, WindowFrame } from './placed-camera';
+export { MAX_FRAME, MAX_LENS, MIN_LENS, cameraAfterWindow, cameraFromWindow, cornersAt, frameInWindow, lookOfCamera, movedCamera, windowThrough } from './placed-camera';
+
 export type { Lens, Look, PicturePart } from './look';
 export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThrough } from './look';
 
