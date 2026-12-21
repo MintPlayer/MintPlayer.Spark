@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { cameraAxes, createCamera, facingCamera, viewCamera } from './camera';
 import { cutPlanes, staysAfter, type Cut } from './cut';
 import { lookAt } from './look';
-import { cutGrips, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
-import { mat4Translate, vec3Dot, type Vec3 } from './math';
+import { cutGrips, cutOnSurface, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
+import { mat4Translate, vec3Dot, vec3Normalize, type Vec3 } from './math';
 import { box, type MeshData } from './mesh';
 import { keptRay, nearestOnLine } from './ray';
 import { SceneNode, raycast } from './scene';
@@ -125,6 +125,25 @@ describe('a cut in the hand', () => {
     expect(edges).toHaveLength(12 * 6);
     // Turned a quarter, its long side lies along y.
     expect(Math.max(...edges.filter((_, i) => i % 3 === 1))).toBeCloseTo(5);
+  });
+});
+
+describe('a cut on what was pointed at', () => {
+  const on = (normal: Vec3, guessed?: boolean) => ({ point: [1, 2, 30] as Vec3, normal: vec3Normalize(normal), distance: 5, guessed });
+
+  it('follows a face, but not the hair that it is off level', () => {
+    expect(cutOnSurface(on([1e-7, 0, 1]))).toEqual({ kind: 'plane', at: [1, 2, 30], normal: [0, 0, 1] });
+    near((cutOnSurface(on([0.02, 0, 1])) as { normal: Vec3 }).normal, vec3Normalize([0.02, 0, 1]));
+  });
+
+  it('is level on nearly level ground of points and upright on a wall of them, and slopes with a roof', () => {
+    const normalOf = (normal: Vec3, times = 1): Vec3 => (cutOnSurface(on(normal, true), times) as { normal: Vec3 }).normal;
+    expect([normalOf([0.02, -0.05, 1]), normalOf([0.02, 0, -1])]).toEqual([[0, 0, 1], [0, 0, -1]]);
+    near(normalOf([3, 4, 0.4]), [0.6, 0.8, 0]);
+    near(normalOf([0, -1, 1]), vec3Normalize([0, -1, 1]));
+    // Shown ten times as high, the same ground looks as steep as a roof.
+    expect(normalOf([-0.5, 0, 1], 10)).toEqual([0, 0, 1]);
+    expect((cutOnSurface(on([-0.5, 0, 1], true), 10) as { at: Vec3 }).at).toEqual([1, 2, 3]);
   });
 });
 

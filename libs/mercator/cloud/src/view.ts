@@ -1,8 +1,8 @@
-import { heightColor, heightRange, type Bounds3, type CloudStore, type CloudTile, type HeightRange, type PointBlock, type Vec3 } from '@mintplayer/mercator-view3d';
-import type { ByteFile } from './file';
+import { heightColor, type Bounds3, type CloudStore, type CloudTile, type PointBlock, type Vec3 } from '@mintplayer/mercator-view3d';
+import { TileReader, type CloudMeasure } from './measure';
 import type { CloudDisk } from './tiles/disk';
 import type { CloudIndex, IndexedPart } from './tiles/make';
-import { unpackTile, type StepBox, type TileNode, type TilePoints } from './tiles/records';
+import type { StepBox, TileNode, TilePoints } from './tiles/records';
 import { GRID_BITS, type TileEntry } from './tiles/worker';
 
 // The tiles of a cloud as the 3D renderer asks for them (docs/mercator_point_clouds_PRD.md D3): in the files' own unit, each tile from an origin of
@@ -58,14 +58,17 @@ const keyOf = ({ level, x, y, z }: TileNode): string => `${level}-${x}-${y}-${z}
 
 export class CloudTiles implements CloudStore {
   readonly root: Tile;
+  readonly main: Bounds3;
   private look: CloudLook = { colors: 'own', hidden: new Set() };
-  private readonly files = new Map<string, Promise<ByteFile>>();
-  private limits: Promise<{ readonly bright: HeightRange; readonly heights: HeightRange }> | null = null;
+  private readonly reader: TileReader;
 
   constructor(
     private readonly index: CloudIndex,
-    private readonly disk: Pick<CloudDisk, 'open'>,
+    disk: Pick<CloudDisk, 'open'>,
+    private readonly measure: CloudMeasure,
   ) {
+    this.reader = new TileReader(disk);
+    this.main = measure.main;
     const tiles = new Map<string, Tile>();
     const { tiles: entries, cube, frame } = index;
     const boxOf = ({ min, max }: StepBox): Bounds3 => ({ min: this.placeOf(min), max: this.placeOf(max) });
@@ -108,10 +111,10 @@ export class CloudTiles implements CloudStore {
     const { entry } = tile as Tile;
     if (entry === null) return { origin: [0, 0, 0], positions: new Float32Array(0) };
     const { look } = this;
-    const points = await this.pointsOf(entry);
+    const points = await this.reader.read(entry);
     const { step } = this.index.frame;
     const count = look.hidden.size === 0 ? points.count : points.part.reduce((sum, part) => sum + (look.hidden.has(part) ? 0 : 1), 0);
-    const colorOf = await this.colorsBy(look.colors, points);
+    const colorOf = this.colorsBy(look.colors, points);
     const positions = new Float32Array(3 * count);
     const colors = new Uint8Array(3 * count);
     for (let i = 0, to = 0; i < points.count; i++) {
@@ -127,53 +130,24 @@ export class CloudTiles implements CloudStore {
     return { origin: this.placeOf(points.min), positions, colors };
   }
 
-  /** The heights that most points are at, in the files' unit. */
-  async heights(): Promise<HeightRange> {
-    return (await this.most()).heights;
-  }
-
   /** In the files' unit. */
   private placeOf([x, y, z]: StepBox['min']): Vec3 {
     const { step, origin } = this.index.frame;
     return [x * step + origin[0], y * step + origin[1], z * step + origin[2]];
   }
 
-  private async pointsOf({ file, at, bytes, count }: TileEntry): Promise<TilePoints> {
-    let open = this.files.get(file);
-    if (open === undefined) this.files.set(file, (open = this.disk.open(file)));
-    return unpackTile(await (await open).read(at, bytes), count);
-  }
-
-  /** Between which values most points are. The coarsest tile that has points knows: it has some of everywhere. */
-  private most(): Promise<{ readonly bright: HeightRange; readonly heights: HeightRange }> {
-    return (this.limits ??= this.measure().catch((error: unknown) => {
-      this.limits = null;
-      throw error;
-    }));
-  }
-
-  private async measure(): Promise<{ readonly bright: HeightRange; readonly heights: HeightRange }> {
-    const nothing: HeightRange = { low: 0, high: 1 };
-    const { tiles, frame, parts } = this.index;
-    const coarsest = tiles.reduce<TileEntry | null>((best, tile) => (best === null || tile.level < best.level || (tile.level === best.level && tile.count > best.count) ? tile : best), null);
-    if (coarsest === null) return { bright: nothing, heights: nothing };
-    const points = await this.pointsOf(coarsest);
-    const bright = points.brightness.filter((_, i) => parts[points.part[i]].has.brightness);
-    return {
-      bright: heightRange(bright) ?? nothing,
-      heights: heightRange(Array.from(points.z, (z) => (z + points.min[2]) * frame.step + frame.origin[2])) ?? nothing,
-    };
-  }
-
-  private async colorsBy(wanted: CloudColors, points: TilePoints): Promise<(i: number) => Rgb> {
-    const { bright, heights } = await this.most();
+  private colorsBy(wanted: CloudColors, points: TilePoints): (i: number) => Rgb {
+    const { bright, heights } = this.measure;
     const { step, origin } = this.index.frame;
     const own = (i: number): Rgb => [points.colors[3 * i], points.colors[3 * i + 1], points.colors[3 * i + 2]];
+    const light = (i: number): number => Math.min(Math.max((points.brightness[i] - bright.low) / Math.max(bright.high - bright.low, 1), 0), 1);
     const brightness = (i: number): Rgb => {
-      const part = (points.brightness[i] - bright.low) / Math.max(bright.high - bright.low, 1);
-      const grey = Math.round(40 + 215 * Math.min(Math.max(part, 0), 1));
+      const grey = Math.round(40 + 215 * light(i));
       return [grey, grey, grey];
     };
+    /** One colour for many points: with their brightness in it, or a house of it is a blob. */
+    const shaded = ({ has }: IndexedPart, colorOf: (i: number) => Rgb): ((i: number) => Rgb) =>
+      has.brightness ? (i) => colorOf(i).map((one) => Math.round(one * (0.5 + 0.5 * light(i)))) as unknown as Rgb : colorOf;
     const height = (i: number): Rgb => heightColor((points.z[i] + points.min[2]) * step + origin[2], heights);
     /** For a part that hasn't got what is wanted. */
     const else_ = ({ has }: IndexedPart): ((i: number) => Rgb) => (has.brightness ? brightness : height);
@@ -184,10 +158,10 @@ export class CloudTiles implements CloudStore {
         case 'brightness':
           return else_(part);
         case 'kind':
-          return part.has.kind ? (i) => KINDS.get(points.kind[i]) ?? NO_KIND : () => NO_KIND;
+          return shaded(part, part.has.kind ? (i) => KINDS.get(points.kind[i]) ?? NO_KIND : () => NO_KIND);
         case 'part': {
           const color = wheel(number);
-          return () => color;
+          return shaded(part, () => color);
         }
       }
     });

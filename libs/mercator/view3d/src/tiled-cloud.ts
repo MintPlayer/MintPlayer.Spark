@@ -1,9 +1,9 @@
 import { type CutPlane, boxAfterCut, planesIn } from './cut';
 import { lookMatrix, pixelSize } from './look';
-import { type Bounds3, type Mat4, mat4Identity, mat4Multiply, mat4Translate } from './math';
+import { type Bounds3, type Mat4, distanceToBox, mat4Identity, mat4Multiply, mat4Translate } from './math';
 import { type PointBlock, boxInFrustum, frustumPlanes } from './points';
 import { boundsThrough } from './scene';
-import { type SceneAnswer, type SceneAsk, type ScenePart, type SceneSource, distanceToBox } from './source';
+import { type SceneAnswer, type SceneAsk, type ScenePart, type SceneSource } from './source';
 
 // A point cloud in tiles (docs/mercator_3d_views_PRD.md D5, S10), as COPC and Potree keep one: a tile holds a thin selection of the
 // points in its box, its children the points in between. So a tile and its parents are drawn together, and never twice the same point.
@@ -20,6 +20,8 @@ export interface CloudTile {
 
 export interface CloudStore {
   readonly root: CloudTile;
+  /** Round nearly all of its points, in the cloud's own numbers: without one that stands far from the rest. */
+  readonly main?: Bounds3;
   /** Its origin is in the cloud's own numbers. */
   read(tile: CloudTile, signal?: AbortSignal): Promise<PointBlock>;
 }
@@ -63,6 +65,11 @@ export class TiledCloud implements SceneSource {
 
   bounds(): Bounds3 | null {
     return this.store.root.count === 0 && this.store.root.children.length === 0 ? null : this.boxOf(this.store.root);
+  }
+
+  main(): Bounds3 | null {
+    const { main } = this.store;
+    return main === undefined || this.bounds() === null ? this.bounds() : boundsThrough(main, this.place);
   }
 
   ask(ask: SceneAsk): SceneAnswer {

@@ -59,7 +59,7 @@ export function rayOnMesh(mesh: Pick<MeshData, 'positions' | 'indices'>, solid: 
 }
 
 /** The slab test: does the ray (in front of its origin) cross the box. */
-function rayHitsBox(o: Vec3, d: Vec3, box: Bounds3): boolean {
+export function rayHitsBox(o: Vec3, d: Vec3, box: Bounds3): boolean {
   let tMin = 0;
   let tMax = Infinity;
   for (let a = 0; a < 3; a++) {

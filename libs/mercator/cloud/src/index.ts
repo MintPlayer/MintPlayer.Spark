@@ -19,5 +19,7 @@ export type { CloudCube, CloudFrame, StepBox, TileNode, TilePoints } from './til
 export { unpackTile } from './tiles/records';
 export type { TileEntry, TileJob, TileSizes, TileTask, TileTasks } from './tiles/worker';
 export { TILE_SIZES, TileWorker } from './tiles/worker';
+export type { CloudMeasure } from './measure';
+export { measureCloud } from './measure';
 export type { CloudColors, CloudLook } from './view';
 export { CloudTiles } from './view';

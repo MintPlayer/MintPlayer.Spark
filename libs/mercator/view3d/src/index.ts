@@ -5,6 +5,7 @@ export type { Bounds3, Mat4, Rgba, Vec3 } from './math';
 export {
   boundsCenter,
   boundsRadius,
+  distanceToBox,
   mat4Determinant3,
   mat4Identity,
   mat4Invert,
@@ -62,13 +63,13 @@ export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, onScreen, pixelSiz
 export type { Cut, CutPlane } from './cut';
 export { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter } from './cut';
 export type { CutGrip, CutNumbers } from './cut-shape';
-export { THINNEST_CUT, cutGrips, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
+export { THINNEST_CUT, cutGrips, cutOnSurface, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
 export { openBodies } from './open-bodies';
 export type { BodyCut, CutBody } from './cut-faces';
 export { cutBodies, cutMesh, cutPieces, isClosedMesh } from './cut-faces';
 
 export type { FlatFaces, SceneAnswer, SceneAsk, ScenePart, SceneSource } from './source';
-export { NodeSource, distanceToBox } from './source';
+export { NodeSource } from './source';
 export type { HeightRange } from './height-colors';
 export { HEIGHT_OUTSIDE, HEIGHT_STOPS, heightColor, heightRange } from './height-colors';
 

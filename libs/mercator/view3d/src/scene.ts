@@ -95,6 +95,8 @@ export interface SurfacePoint {
   readonly point: Vec3;
   /** Which way the surface looks there: of length 1, towards the eye. */
   readonly normal: Vec3;
+  /** The points round it say which way: there is no face that knows. */
+  readonly guessed?: boolean;
   readonly distance: number;
 }
 

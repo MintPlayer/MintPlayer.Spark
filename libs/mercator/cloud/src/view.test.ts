@@ -1,6 +1,7 @@
-import { lookAt, TiledCloud, type SceneAsk } from '@mintplayer/mercator-view3d';
+import { lookAt, mat4Translate, TiledCloud, type SceneAsk } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
 import type { CloudPart } from './file';
+import { measureCloud, type CloudMeasure } from './measure';
 import { openCloudFile } from './open';
 import { fixture, memoryDisk, memoryFile, textFile } from './testing';
 import { makeTiles, tileJob, type CloudIndex } from './tiles/make';
@@ -9,7 +10,7 @@ import { CloudTiles, type CloudLook } from './view';
 
 const SMALL: TileSizes = { batch: 700, unit: 900, leaf: 60, crumb: 8 };
 
-async function tilesOf(contents: readonly Uint8Array[]): Promise<{ index: CloudIndex; tiles: CloudTiles; opened: string[] }> {
+async function tilesOf(contents: readonly Uint8Array[]): Promise<{ index: CloudIndex; measure: CloudMeasure; tiles: CloudTiles; opened: string[] }> {
   const files = contents.map(memoryFile);
   const parts: CloudPart[] = [];
   const fileOf: number[] = [];
@@ -22,13 +23,14 @@ async function tilesOf(contents: readonly Uint8Array[]): Promise<{ index: CloudI
   const disk = memoryDisk();
   const index = await makeTiles({ job, hands: [new TileWorker(0, disk, files, job), new TileWorker(1, disk, files, job)], remove: disk.remove });
   const opened: string[] = [];
-  const tiles = new CloudTiles(JSON.parse(JSON.stringify(index)) as CloudIndex, {
-    open: (name) => {
+  const measure = await measureCloud(index, disk);
+  const counted = {
+    open: (name: string) => {
       opened.push(name);
       return disk.open(name);
     },
-  });
-  return { index, tiles, opened };
+  };
+  return { index, measure, tiles: new CloudTiles(JSON.parse(JSON.stringify(index)) as CloudIndex, counted, measure), opened };
 }
 
 /** Everything that a cloud gives: its places, and its colours. */
@@ -53,6 +55,11 @@ const field = (from: number, more: (n: number) => string = () => ''): string => 
 };
 const POINTS = 4590;
 
+/** Which of red, green and blue there is most of, and how much of the others, in the lightest of these. */
+const hueOf = (colors: Set<string>): string => {
+  const lightest = [...colors].map((color) => color.split(',').map(Number)).reduce((a, b) => (Math.max(...b) > Math.max(...a) ? b : a));
+  return lightest.map((one) => Math.round((10 * one) / Math.max(...lightest))).join();
+};
 const show = (colors: CloudLook['colors'], ...hidden: number[]): CloudLook => ({ colors, hidden: new Set(hidden) });
 
 describe('CloudTiles', () => {
@@ -84,9 +91,9 @@ describe('CloudTiles', () => {
   });
 
   it('has the tiles above one that stands alone, though they have no points', async () => {
-    const { index, tiles } = await tilesOf([textFile(field(0))]);
+    const { index, measure, tiles } = await tilesOf([textFile(field(0))]);
     const deep = index.tiles.filter(({ level }) => level === Math.max(...index.tiles.map((tile) => tile.level))).slice(0, 2);
-    const alone = new CloudTiles({ ...index, tiles: deep }, { open: () => Promise.reject(new Error('not asked for')) });
+    const alone = new CloudTiles({ ...index, tiles: deep }, { open: () => Promise.reject(new Error('not asked for')) }, measure);
     let [level, tile] = [0, alone.root];
     while (tile.count === 0) [level, tile] = [level + 1, tile.children[0]];
     expect(level).toBe(deep[0].level);
@@ -115,9 +122,10 @@ describe('CloudTiles', () => {
     expect(await only('brightness', 1)).toEqual(bright);
     expect((await only('brightness', 0)).size).toBe(1);
 
+    // One colour each, with the points' brightness in it.
     const parts = [await only('part', 0), await only('part', 1), await only('part', 2)];
-    expect(parts.map((colors) => colors.size)).toEqual([1, 1, 1]);
-    expect(new Set(parts.map((colors) => [...colors][0])).size).toBe(3);
+    expect([parts[0].size, parts[1].size > 50, parts[2].size]).toEqual([1, true, 1]);
+    expect(new Set(parts.map(hueOf)).size).toBe(3);
     expect((await only('kind', 0)).size).toBe(1);
   });
 
@@ -126,12 +134,31 @@ describe('CloudTiles', () => {
     tiles.show(show('kind'));
     const { colors } = await all(tiles);
     expect(new Set(colors).size).toBeGreaterThan(1);
-    expect(colors).toContain('176,132,84');
+    const ground = colors.map((color) => color.split(',').map(Number)).filter(([red, green, blue]) => Math.abs(green - (red * 132) / 176) <= 1 && Math.abs(blue - (red * 84) / 176) <= 1);
+    expect(ground.length).toBeGreaterThan(0);
+    expect(ground.every(([red]) => red >= 88 && red <= 176)).toBe(true);
 
     // The pole isn't what most points are at.
-    const { low, high } = await (await tilesOf([textFile(field(0))])).tiles.heights();
+    const { low, high } = (await tilesOf([textFile(field(0))])).measure.heights;
     expect(low).toBeGreaterThanOrEqual(20);
     expect(high).toBeLessThan(26);
+  });
+
+  it('knows the box round nearly all points: with the pole, and without a bird far away', async () => {
+    const place = ({ min, max }: { min: readonly number[]; max: readonly number[] }): number[] => [...min, ...max].map((v) => Math.round(v));
+    const whole = [150000, 170000, 20, 150059, 170059, 29];
+    expect(place((await tilesOf([textFile(field(0))])).measure.main)).toEqual(whole);
+    const { index, measure, tiles } = await tilesOf([textFile(`${field(0)}153000.00 171000.00 400.00\n`)]);
+    expect(place(tiles.root.bounds)).toEqual([150000, 170000, 20, 153000, 171000, 400]);
+    const main = place(measure.main);
+    // The room for a chimney is half of what the others take.
+    expect(main.slice(0, 3)).toEqual(whole.slice(0, 3));
+    expect([main[3] < 150_100, main[4] < 170_100, main[5] < 45, main[5] >= 29]).toEqual([true, true, true, true]);
+    const cloud = new TiledCloud(tiles);
+    cloud.put(mat4Translate(-150_000, -170_000, 0));
+    expect([place(cloud.bounds()!)[3], place(cloud.main()!)[3]]).toEqual([3000, main[3] - 150_000]);
+    // Nothing to measure: everything there is.
+    expect((await measureCloud({ ...index, tiles: [] }, memoryDisk())).main).toEqual(tiles.root.bounds);
   });
 
   it('is a cloud that the renderer can ask for a picture', async () => {
