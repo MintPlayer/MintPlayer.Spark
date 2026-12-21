@@ -801,7 +801,7 @@ internal sealed class MercatorPointCloudsGroup : IEndpointGroup
     public static string Prefix => "/api/mercator/point-clouds";
 }
 
-/// <summary><c>GET /api/mercator/point-clouds</c>: the keys of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
+/// <summary><c>GET /api/mercator/point-clouds</c>: the fingerprints of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
 [MemberOf<MercatorPointCloudsGroup>]
 internal sealed partial class ListPointCloudsEndpoint : IGetEndpoint
 {

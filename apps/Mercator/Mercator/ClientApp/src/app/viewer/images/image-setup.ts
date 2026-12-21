@@ -1,3 +1,4 @@
+import type { CloudColors } from '@mintplayer/mercator-cloud';
 import { MAX_CUT_PLANES, MAX_FRAME, MAX_LENS, MIN_LENS, THINNEST_CUT, type Cut } from '@mintplayer/mercator-view3d';
 
 /**
@@ -31,11 +32,11 @@ export interface ScenePoint {
   readonly z: number;
 }
 
-/** One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds). */
+/** One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain). */
 export interface SceneRef {
-  readonly kind: 'board' | 'drawing';
+  readonly kind: 'board' | 'drawing' | 'cloud';
   readonly id: string;
-  /** Only these layers of it; none: all of it. */
+  /** Only these layers of it, or of a point cloud the numbers of these parts; none: all of it. */
   readonly layers?: readonly string[];
 }
 
@@ -79,6 +80,8 @@ export interface CameraDrawing {
   readonly stretch: number;
   /** Its heights are shown in colour. */
   readonly byHeight: boolean;
+  /** What the colours of point clouds say (docs/mercator_point_clouds_PRD.md D10); null: their own. */
+  readonly cloudColors?: CloudColors | null;
 }
 
 /** How many times larger heights can be shown. */

@@ -36,6 +36,9 @@
       <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectAddTitle' | t" (click)="startAdd()" data-project-add>
         {{ 'app.projectAdd' | t }}
       </button>
+      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.cloudOpenTitle' | t" (click)="openingCloud.set(true)" data-project-open-cloud>
+        {{ 'app.cloudOpen' | t }}
+      </button>
       <button type="button" [color]="colors.secondary" [title]="'app.projectEditTitle' | t" (click)="edit()" data-project-edit>
         {{ 'app.projectEdit' | t }}
       </button>
@@ -75,7 +78,7 @@
       <p class="empty" data-project-empty>{{ 'app.projectEmpty' | t }}</p>
     }
 
-    @if (project.rows.length > 0) {
+    @if (has3d()) {
       <bs-button-group class="views" [label]="'app.projectViews' | t">
         <button type="button" [color]="in3d() ? colors.secondary : colors.primary" [attr.aria-pressed]="!in3d()" [title]="'app.projectViewMapTitle' | t" (click)="show(null)" data-project-view="map">
           <spark-icon name="diagram-2" />
@@ -87,8 +90,8 @@
         </button>
       </bs-button-group>
     }
-    @if (project.rows.length > 0 && in3d()) {
-      <app-project-3d [overview]="overview()!" (failed)="failed.set($event)" />
+    @if (has3d() && in3d()) {
+      <app-project-3d [overview]="overview()!" [opened]="cloudId()" (failed)="failed.set($event)" />
     }
 
     <!-- The designs (multi-board PRD D26): a row each, of the schematic, the boards and the enclosures. The lines are drawn behind the cards. -->
@@ -242,6 +245,8 @@
     </ul>
   }
 </ng-template>
+
+<app-open-cloud-dialog [(open)]="openingCloud" (opened)="cloudOpened($event)" />
 
 <bs-modal [open]="asking() !== null" (openChange)="$event || asking.set(null)">
   <ng-container *bsModalHeader>{{ (asking() === 'board' ? 'app.cmdPcbNewBoard' : 'app.projectNewEnclosure') | t }}</ng-container>

@@ -1,23 +1,24 @@
 import { computed, effect, signal, untracked } from '@angular/core';
-import type { Box2 } from '@mintplayer/mercator-enclosure';
-import { mat4Multiply, type HeightRange, type Mat4, type SceneSource } from '@mintplayer/mercator-view3d';
+import type { HeightRange, Mat4, SceneSource } from '@mintplayer/mercator-view3d';
 import type { AssemblyDrawings } from '../viewer/assembly/assembly3d.component';
-import type { StudioDrawing } from '../viewer/cameras/camera-studio';
+import type { StudioCloud, StudioDrawing } from '../viewer/cameras/camera-studio';
 import { MILLIMETRES, type SceneMeasure } from '../viewer/cuts/scene-cuts';
 import type { CameraScene } from '../viewer/images/image-setup';
-import { heightsOf, hiddenInPlan, inMillimetres } from '../viewer/space/drawing-in-space';
+import { heightsOf, hiddenInPlan, together } from '../viewer/space/drawing-in-space';
 import { FollowedInSpace } from '../viewer/space/followed-in-space';
 import { StoredDrawings, type StoredDrawing } from '../viewer/space/stored-drawings';
-import { besideRow, placeOf, type Stand } from './project-3d';
-import { boxOf, hasCoordinates, leftOf, originFrom, placeByCoordinates, type ProjectOrigin } from './project-coordinates';
+import type { ProjectClouds } from './project-clouds';
+import { boxOf, hasCoordinates, leftOf, originFrom, type ProjectOrigin } from './project-coordinates';
 import type { ProjectMember, ProjectPlace } from './project-page';
+import { standing, type Lying, type Standing } from './project-standing';
 
-// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27). One with coordinates in the project's system stands at them; another
-// one stands beside the rest, or where it was put by hand.
+// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27), and where its point clouds stand among them. One with coordinates in
+// the project's system stands at them; another one stands beside the rest, or where it was put by hand.
 
 export interface ProjectDrawingsHost {
   /** The project's ordinary drawings; an enclosure's isn't one of them, since it shows as its case. */
   drawings(): readonly ProjectMember[];
+  readonly clouds: ProjectClouds;
   /** There are no boards or enclosures to show: the drawings are what there is. */
   alone(): boolean;
   /** Whether it is known where everything else stands. */
@@ -29,25 +30,14 @@ export interface ProjectDrawingsHost {
   keepPlaces(places: readonly ProjectPlace[]): void;
 }
 
-/** An open drawing in the project's 3D. */
-export interface StandingDrawing {
-  readonly key: string;
-  readonly name: string;
-  readonly drawing: StoredDrawing;
-  readonly box: Box2;
-  /** Null for one with coordinates while the project's point at 0 isn't known. */
-  readonly place: Mat4 | null;
-  /** Where it stands beside the rest; null for one at its own coordinates. */
-  readonly stand: Stand | null;
-  /** It has coordinates, and not in the project's system. */
-  readonly elsewhere: boolean;
-}
-
 /** How many are shown at first in a project of drawings alone: each is a worker with the whole drawing in it. */
 const AT_FIRST = 4;
 
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((key) => b.has(key));
 const wantedOf = (members: readonly ProjectMember[]) => members.map(({ key, modified }) => ({ key, version: modified ?? '' }));
+
+/** Of those that have one. */
+const placesOf = (standing: readonly Standing[]): ReadonlyMap<string, Mat4> => new Map(standing.flatMap(({ key, place }) => (place === null ? [] : [[key, place] as const])));
 
 /** To be made where effects can be: while its component is made. */
 export class ProjectDrawings implements AssemblyDrawings {
@@ -66,17 +56,20 @@ export class ProjectDrawings implements AssemblyDrawings {
     },
     { equal: same },
   );
-  /** The stretch of everything's height above 0: without a drawing there is none. */
-  readonly stretched = computed(() => (this.shown().size === 0 ? 1 : this.stretch()));
+  /** There is a drawing or a point cloud among the boards. */
+  readonly some = computed(() => this.shown().size > 0 || this.host.clouds.shown().size > 0);
+  /** The stretch of everything's height above 0: among boards alone there is none. */
+  readonly stretched = computed(() => (this.some() ? this.stretch() : 1));
 
   /** In metres and as the coordinates of the drawings are, as the heights; without drawings in a board's millimetres. */
   readonly measure = computed<SceneMeasure>(() => {
     const { x, y, z } = this.host.origin() ?? { x: 0, y: 0, z: 0 };
-    return this.shown().size === 0 ? MILLIMETRES : { unit: 1000, origin: [x, y, z] };
+    return this.some() ? { unit: 1000, origin: [x, y, z] } : MILLIMETRES;
   });
 
   private readonly seen = new Map<string, FollowedInSpace>();
-  readonly sources = signal<readonly SceneSource[]>([]);
+  private readonly drawn = signal<readonly SceneSource[]>([]);
+  readonly sources = computed(() => [...this.drawn(), ...this.host.clouds.sources()]);
   /** Counts what came since: the sources are no signals. */
   private readonly arrivals = signal(0);
   /** A part of a drawing couldn't be read. */
@@ -84,8 +77,8 @@ export class ProjectDrawings implements AssemblyDrawings {
   private finding: Promise<void> | null = null;
 
   readonly standing = computed(() => {
-    const [shown, open] = [this.shown(), this.stored.open()];
-    return this.stand(new Map([...open].filter(([key]) => shown.has(key))), this.stretched());
+    const [shown, open, clouds] = [this.shown(), this.stored.open(), this.host.clouds];
+    return this.stand([...this.lying(new Map([...open].filter(([key]) => shown.has(key)))), ...clouds.lying(clouds.shown())], this.stretched());
   });
   readonly elsewhere = computed(() => this.standing().filter(({ elsewhere }) => elsewhere));
   /** The names of those that couldn't be opened. */
@@ -105,7 +98,9 @@ export class ProjectDrawings implements AssemblyDrawings {
       full ||= progress.full;
       done &&= progress.read === progress.all || progress.full;
     }
-    return { read, all, solids, full, reading: !done, some: sources.some((source) => source.bounds() !== null), heights: heightsOf(sources) };
+    const { clouds } = this.host;
+    const some = clouds.sources().length > 0 || sources.some((source) => source.bounds() !== null);
+    return { read, all, solids, full, reading: !done || clouds.reading(), some, heights: together([heightsOf(sources), ...clouds.heights()]) };
   });
   readonly heights = computed<HeightRange | null>(() => (this.byHeight() ? this.facts().heights : null));
   /** The ends of the colours, in metres. */
@@ -128,6 +123,7 @@ export class ProjectDrawings implements AssemblyDrawings {
       const standing = this.standing();
       untracked(() => {
         this.show3d(standing);
+        this.host.clouds.put(placesOf(standing));
         void this.findOrigin(standing);
       });
     });
@@ -166,31 +162,44 @@ export class ProjectDrawings implements AssemblyDrawings {
   scene(): Pick<CameraScene, 'hidden' | 'drawing'> {
     const shown = this.shown();
     const hidden = this.host.drawings().flatMap(({ id, key }) => (shown.has(key) ? [] : [id]));
-    return { hidden: hidden.sort().map((id) => ({ kind: 'drawing', id })), drawing: { stretch: this.stretched(), byHeight: this.byHeight() } };
+    const { clouds } = this.host;
+    return {
+      hidden: [...hidden.sort().map((id) => ({ kind: 'drawing', id }) as const), ...clouds.scene()],
+      drawing: { stretch: this.stretched(), byHeight: this.byHeight(), cloudColors: clouds.colors() },
+    };
   }
 
   show(scene: CameraScene): void {
     this.chosen.set(new Set(this.of(scene).map(({ key }) => key)));
     this.stretch.set(scene.drawing?.stretch ?? 1);
     this.byHeight.set(scene.drawing?.byHeight ?? false);
+    this.host.clouds.show(scene);
   }
 
-  /** The drawings in a camera's picture, opened for it, as it sees them. */
-  async forCamera(scene: CameraScene): Promise<readonly StudioDrawing[]> {
+  /** The drawings and the clouds in a camera's picture, opened for it, as it sees them. */
+  async forCamera(scene: CameraScene): Promise<readonly (StudioDrawing | StudioCloud)[]> {
     const members = this.of(scene);
     const open = await this.stored.whole('pictures', wantedOf(members));
     const drawings = new Map(members.map(({ key }, i) => [key, open[i]]));
-    const stand = (): readonly StandingDrawing[] => this.stand(drawings, scene.drawing?.stretch ?? 1);
+    const { clouds } = this.host;
+    const lying = [...this.lying(drawings), ...clouds.lying(clouds.seenBy(scene))];
+    const stand = (): readonly Standing[] => this.stand(lying, scene.drawing?.stretch ?? 1);
     await this.findOrigin(stand());
-    return stand().map(({ name, drawing: { space, layers }, place }) => {
-      if (place === null) throw new Error(`It could not be found out where ${name} lies.`);
-      return { space, look: { place, layers, hidden: hiddenInPlan(layers) } };
-    });
+    return Promise.all(
+      stand().map(async ({ key, name, place }) => {
+        if (place === null) throw new Error(`It could not be found out where ${name} lies.`);
+        const drawing = drawings.get(key);
+        if (drawing === undefined) return clouds.pictured(key, place, scene);
+        const { space, layers } = drawing;
+        return { space, look: { place, layers, hidden: hiddenInPlan(layers) } };
+      }),
+    );
   }
 
   /** No more pictures are made. */
   camerasClosed(): void {
     this.stored.want('pictures', []);
+    this.host.clouds.camerasClosed();
   }
 
   /** What a camera sees of them: it names what it leaves out. One from before drawings were shown here has none. */
@@ -202,52 +211,57 @@ export class ProjectDrawings implements AssemblyDrawings {
 
   // ---- where they stand ----
 
-  private stand(open: ReadonlyMap<string, StoredDrawing>, stretch: number): readonly StandingDrawing[] {
-    const origin = this.host.origin();
-    const all = this.host.drawings().flatMap(({ key, name }) => {
+  private stand(all: readonly Lying[], stretch: number): readonly Standing[] {
+    return standing(all, this.host.origin(), this.host.places(), stretch);
+  }
+
+  /** What the open drawings say about where they lie. */
+  private lying(open: ReadonlyMap<string, StoredDrawing>): readonly Lying[] {
+    return this.host.drawings().flatMap(({ key, name }) => {
       const drawing = open.get(key);
       const box = drawing === undefined ? null : boxOf(drawing);
-      return drawing === undefined || box === null ? [] : [{ key, name: name ?? '', drawing, box, placed: hasCoordinates(drawing) }];
-    });
-    const elsewhere = ({ drawing, placed }: (typeof all)[number]): boolean => placed && origin !== null && drawing.crs !== origin.crs;
-    const from = origin === null ? 0 : Math.min(0, ...all.filter((one) => one.placed && !elsewhere(one)).map(({ drawing }) => leftOf(drawing, origin)));
-    const beside = besideRow(
-      // Heights are above the sea in every system, so one from another system stands as high as it is.
-      all.filter((one) => !one.placed || elsewhere(one)).map((one) => ({ key: one.key, box: one.box, z: elsewhere(one) ? -origin!.z * 1000 : 0 })),
-      this.host.places(),
-      from,
-    );
-    return all.map((one): StandingDrawing => {
-      const { key, name, drawing, box } = one;
-      const { unit } = drawing;
-      const stand = beside.get(key) ?? null;
-      const own = origin === null ? null : placeByCoordinates(origin, unit, stretch);
-      return { key, name, drawing, box, stand, elsewhere: elsewhere(one), place: stand === null ? own : mat4Multiply(placeOf(stand, box, stretch), inMillimetres(unit, stretch)) };
+      if (drawing === undefined || box === null) return [];
+      return [
+        {
+          key,
+          name: name ?? '',
+          of: drawing,
+          crs: drawing.crs,
+          unit: drawing.unit,
+          box,
+          placed: hasCoordinates(drawing),
+          leftOf: (origin) => leftOf(drawing, origin),
+          origin: () => originFrom(drawing),
+          page: ['/d', `drawings/${key}`],
+        },
+      ];
     });
   }
 
-  /** The first drawing with coordinates gives the project its point at 0. */
-  private findOrigin(standing: readonly StandingDrawing[]): Promise<void> {
+  /** The first one with coordinates gives the project its point at 0. */
+  private findOrigin(standing: readonly Standing[]): Promise<void> {
     const first = standing.find(({ place }) => place === null);
     if (first === undefined) return Promise.resolve();
-    return (this.finding ??= originFrom(first.drawing)
+    return (this.finding ??= first
+      .origin()
       .then((origin) => (this.host.origin() === null ? this.host.keepOrigin(origin) : undefined))
       // It can't be read, or it was closed meanwhile: the next one that is shown gives the point.
       .catch(() => {
-        if (this.stored.open().get(first.key) === first.drawing) this.gaps.set(true);
+        if (this.standing().some((one) => one.key === first.key && one.of === first.of)) this.gaps.set(true);
       })
       .finally(() => (this.finding = null)));
   }
 
-  private show3d(standing: readonly StandingDrawing[]): void {
-    const here = new Map(standing.map((one) => [one.key, one]));
+  private show3d(standing: readonly Standing[]): void {
+    const [places, open] = [placesOf(standing), this.stored.open()];
     for (const [key, one] of [...this.seen]) {
-      if (here.get(key)?.place != null) continue;
+      if (places.has(key)) continue;
       one.stop();
       this.seen.delete(key);
     }
-    for (const { key, drawing, place } of standing) {
-      if (place === null) continue;
+    for (const [key, place] of places) {
+      const drawing = open.get(key);
+      if (drawing === undefined) continue;
       let one = this.seen.get(key);
       if (one === undefined) {
         one = new FollowedInSpace(
@@ -265,7 +279,7 @@ export class ProjectDrawings implements AssemblyDrawings {
 
   private arrived(): void {
     const sources = [...this.seen.values()].map(({ source }) => source);
-    this.sources.update((now) => (now.length === sources.length && now.every((source, i) => source === sources[i]) ? now : sources));
+    this.drawn.update((now) => (now.length === sources.length && now.every((source, i) => source === sources[i]) ? now : sources));
     this.arrivals.update((n) => n + 1);
   }
 }

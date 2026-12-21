@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addBody, editCommands, groupMembers, linkKindLabel, linkStateLabel, openCommands, projectKeyOf, removeBody, type ProjectMember } from './project-page';
+import { addBody, editCommands, groupMembers, has3d, linkKindLabel, linkStateLabel, openCommands, projectKeyOf, removeBody, type ProjectMember } from './project-page';
 
 const member = (over: Partial<ProjectMember>): ProjectMember => ({
   type: 'drawing',
@@ -33,7 +33,14 @@ describe('the project page', () => {
     expect(openCommands(member({}))).toEqual(['/d', 'drawings/a']);
     expect(openCommands(member({ type: 'component', id: 'pcbcomponents/1' }))).toEqual(['/po', 'pcbcomponent', 'pcbcomponents/1']);
     expect(openCommands(member({ type: 'codeLibrary', id: 'codelibraries/1' }))).toEqual(['/po', 'codelibrary', 'codelibraries/1']);
+    expect(openCommands(member({ type: 'pointCloud', id: 'pointclouds/1' }))).toEqual(['/po', 'pointcloud', 'pointclouds/1']);
     expect(editCommands('projects/p')).toEqual(['/po', 'project', 'projects/p', 'edit']);
+  });
+
+  it('has something in 3D when it has a design, a drawing or a point cloud', () => {
+    const project = (...members: ProjectMember[]) => ({ id: 'projects/p', key: 'p', name: 'P', description: null, members, links: [], places: [], origin: null });
+    expect([member({ kind: 'pcbDesign' }), member({}), member({ type: 'pointCloud', kind: 'pointCloud' })].map((one) => has3d(project(one)))).toEqual([true, true, true]);
+    expect([member({ kind: 'pcbSymbol' }), member({ available: false })].map((one) => has3d(project(one)))).toEqual([false, false]);
   });
 
   it('names the translation of a link state and kind', () => {

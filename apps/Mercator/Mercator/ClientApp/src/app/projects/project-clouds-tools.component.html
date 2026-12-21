@@ -1,0 +1,49 @@
+<bs-form class="tools" data-project-clouds>
+  <div class="switches">
+    <span>{{ 'app.projectGroupPointCloud' | t }}</span>
+    @for (cloud of clouds().list(); track cloud.key) {
+      <span class="cloud">
+        <bs-checkbox [checked]="cloud.shown" (checkedChange)="clouds().switch(cloud.key, $event === true)" [attr.data-project-cloud]="cloud.name" [attr.data-project-cloud-state]="cloud.shown ? cloud.state : null">{{ cloud.name }}</bs-checkbox>
+        <span class="count" [title]="'app.cloudPoints' | t">{{ points(cloud.points) }}</span>
+        @if (cloud.shown && cloud.parts.length > 0) {
+          <button type="button" [color]="buttons.secondary" [attr.aria-expanded]="unfolded() === cloud.key" [title]="'app.cloudPartsTitle' | t" (click)="unfold(cloud.key)" [attr.data-project-cloud-parts]="cloud.name">
+            {{ 'app.cloudParts' | t }} ({{ cloud.parts.length }})
+            <spark-icon [name]="unfolded() === cloud.key ? 'chevron-down' : 'chevron-right'" />
+          </button>
+        }
+      </span>
+    }
+    @if (clouds().shown().size > 0) {
+      <label>
+        {{ 'app.cloudColors' | t }}
+        <bs-select [title]="(byHeight() ? 'app.cloudColorsByHeight' : 'app.cloudColorsTitle') | t" [disabled]="byHeight()" [ngModel]="clouds().colors()" (ngModelChange)="clouds().colors.set($event)" data-project-cloud-colors>
+          @for (choice of choices; track choice.colors) {
+            <option [ngValue]="choice.colors">{{ choice.label | t }}</option>
+          }
+        </bs-select>
+      </label>
+    }
+  </div>
+  @if (unfoldedCloud(); as cloud) {
+    <div class="parts" role="group" [attr.aria-label]="cloud.name">
+      @for (part of cloud.parts; track part.number) {
+        <span class="cloud">
+          <bs-checkbox [checked]="part.shown" (checkedChange)="clouds().switchPart(cloud.key, part.number, $event === true)" [attr.data-project-cloud-part]="part.name">{{ part.name }}</bs-checkbox>
+          <span class="count">{{ points(part.points) }}</span>
+        </span>
+      }
+    </div>
+  }
+  @for (cloud of away(); track cloud.key) {
+    <p class="status warn" data-project-cloud-away>
+      {{ cloud.name }}: {{ 'app.cloudAway' | t }}
+      <button type="button" [color]="buttons.secondary" (click)="wanted.emit(cloud)" data-project-cloud-again>{{ 'app.cloudOpenAgain' | t }}</button>
+    </p>
+  }
+  @for (cloud of failed(); track cloud.key) {
+    <p class="status warn" role="alert" data-project-cloud-failed>
+      {{ cloud.name }}: {{ 'app.cloudFailed' | t }}
+      <button type="button" [color]="buttons.secondary" (click)="clouds().again(cloud.key)">{{ 'app.drawing3dRetry' | t }}</button>
+    </p>
+  }
+</bs-form>

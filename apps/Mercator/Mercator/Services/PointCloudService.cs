@@ -87,10 +87,10 @@ public sealed partial class PointCloudService
         [.. cloud.Files.Select(f => new PointCloudFileState(f.Name, f.Points))],
         cloud.Fingerprint);
 
-    /// <summary><c>GET /api/mercator/point-clouds</c>: the keys of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
+    /// <summary><c>GET /api/mercator/point-clouds</c>: the fingerprints of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
     public async Task<IResult> ListAsync(CancellationToken ct)
         => access.UserId is { } userId
-            ? TypedResults.Ok(new { keys = (await OfAsync(session, userId, ct)).Select(c => ProjectService.KeyOfId(c.Id!)) })
+            ? TypedResults.Ok(new { fingerprints = (await OfAsync(session, userId, ct)).Select(c => c.Fingerprint).Distinct() })
             : TypedResults.Unauthorized();
 
     /// <summary><c>POST /api/mercator/point-clouds</c>: a cloud that a browser made tiles of becomes a document of the caller's.</summary>

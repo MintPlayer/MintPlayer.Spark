@@ -1,5 +1,5 @@
 import type { DrawingSource } from '@mintplayer/mercator-drawing3d';
-import { box, lookAt, mat4Identity, mat4Translate, type PlacedCamera, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
+import { box, lookAt, mat4Identity, mat4Translate, NodeSource, SceneNode, type PlacedCamera, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it, vi } from 'vitest';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/assembly-model';
@@ -10,7 +10,7 @@ import { inMillimetres } from '../space/drawing-in-space';
 import { FakeWorker, layer } from '../space/space-test-kit';
 import { colorOf, type PictureContent, type PictureSize } from './camera-pictures';
 import { cameraMark } from './camera-marks';
-import { CameraStudio, type StudioSource } from './camera-studio';
+import { CameraStudio, type StudioCloud, type StudioSource } from './camera-studio';
 import { placedOf } from './scene-cameras';
 
 // The pictures of cameras without a window (docs/mercator_3d_views_PRD.md D8). jsdom has no WebGL: what is looked at is which scene is drawn, by which camera.
@@ -125,13 +125,14 @@ describe('CameraStudio', () => {
 
 describe('the pictures of a drawing\'s own cameras', () => {
   const closed = vi.fn();
-  const picturesOf = async (worker: FakeWorker, scene: Partial<CameraScene>, key: string | null = 'k1'): Promise<PictureContent> => {
+  const picturesOf = async (worker: FakeWorker, scene: Partial<CameraScene>, key: string | null = 'k1', clouds: readonly StudioCloud[] = []): Promise<PictureContent> => {
     const drawn: PictureContent[] = [];
     const source: StudioSource = {
       wish: () => WISH,
       drawingKey: () => key,
       drawings: async ({ drawing, hidden }) => [
         { space: worker.space, look: { place: inMillimetres(1000, drawing!.stretch), layers: [layer('0'), layer('Trees')], hidden: new Set(hidden.flatMap(({ layers = [] }) => layers)) } },
+        ...clouds,
       ],
       closed,
     };
@@ -161,6 +162,12 @@ describe('the pictures of a drawing\'s own cameras', () => {
 
   it('shows heights in colour only when the camera did', async () => {
     expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } })).heights).toBeNull();
+  });
+
+  it('has point clouds with the drawings, and one scale of heights for all of them', async () => {
+    const cloud: StudioCloud = { source: new NodeSource(new SceneNode()), heights: { low: 10_000, high: 41_000 } };
+    const { sources, heights } = await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: true } }, null, [cloud]);
+    expect([sources!.length, sources![1] === cloud.source, heights]).toEqual([2, true, { low: 10_000, high: 42_000 }]);
   });
 
   it('is cut open as the camera keeps it, also where heights are shown larger', async () => {

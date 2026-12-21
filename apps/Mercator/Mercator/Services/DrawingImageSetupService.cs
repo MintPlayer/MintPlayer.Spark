@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Mercator.Entities;
 using MintPlayer.SourceGenerators.Attributes;
@@ -15,7 +16,7 @@ public sealed record SceneRefRequest(string? Kind, string? Id, List<string>? Lay
 
 public sealed record SceneImplementationRequest(string? Design, int? Implementation);
 
-public sealed record CameraDrawingRequest(double? Stretch, bool? ByHeight);
+public sealed record CameraDrawingRequest(double? Stretch, bool? ByHeight, string? CloudColors = null);
 
 public sealed record SceneCutRequest(
     string? Kind,
@@ -192,7 +193,7 @@ public sealed partial class DrawingImageSetupService
                     Apart = c.Scene.Apart ?? 0,
                     Hidden = [.. (c.Scene.Hidden ?? []).Select(h => new SceneRef { Kind = h.Kind!, Id = h.Id!, Layers = [.. h.Layers ?? []] })],
                     Implementations = [.. (c.Scene.Implementations ?? []).Select(i => new SceneImplementation { Design = i.Design!, Implementation = i.Implementation!.Value })],
-                    Drawing = c.Scene.Drawing is { } drawing ? new CameraDrawing { Stretch = drawing.Stretch!.Value, ByHeight = drawing.ByHeight ?? false } : null,
+                    Drawing = c.Scene.Drawing is { } drawing ? new CameraDrawing { Stretch = drawing.Stretch!.Value, ByHeight = drawing.ByHeight ?? false, CloudColors = drawing.CloudColors } : null,
                     Cuts = [.. (c.Scene.Cuts ?? []).Select(CutOf)],
                 },
             })
@@ -263,7 +264,7 @@ public sealed partial class DrawingImageSetupService
                 apart = c.Scene.Apart,
                 hidden = c.Scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
                 implementations = c.Scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
-                drawing = c.Scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight } : null,
+                drawing = c.Scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight, cloudColors = drawing.CloudColors } : null,
                 cuts = c.Scene.Cuts.Select(cut => new
                 {
                     kind = cut.Kind,
@@ -382,6 +383,7 @@ public sealed partial class DrawingImageSetupService
         if (scene.Implementations is { } shown && (shown.Count > MaxImplementations || shown.Any(i => i is null || !GoodId(i.Design) || i.Implementation is null or < 0)))
             return Refuse("camera.scene", $"At most {MaxImplementations} designs name the implementation that is shown.");
         if (scene.Drawing is { } seen && !(seen.Stretch >= 1 && seen.Stretch <= MaxStretch)) return Refuse("camera.scene", $"Heights are shown 1 to {MaxStretch} times as large.");
+        if (scene.Drawing?.CloudColors is not (null or "own" or "brightness" or "kind" or "part")) return Refuse("camera.scene", "Point clouds are coloured by their own colours, brightness, kind or part.");
         return Validate(scene.Cuts ?? []);
     }
 
@@ -404,10 +406,11 @@ public sealed partial class DrawingImageSetupService
             : null;
     }
 
-    /// <summary>A board's layers have names of the app's own, a drawing's have the user's.</summary>
+    /// <summary>A board's layers have names of the app's own, a drawing's have the user's, and a point cloud's are the numbers of its parts.</summary>
     private static bool Good(SceneRefRequest? thing) => thing is not null && GoodId(thing.Id) && thing.Kind switch
     {
         "board" => (thing.Layers ?? []).Count <= MaxLayers && (thing.Layers ?? []).All(layer => layer is not null && ItemId().IsMatch(layer)),
+        "cloud" => (thing.Layers ?? []).Count <= PointCloudService.MaxFiles && (thing.Layers ?? []).All(layer => int.TryParse(layer, NumberStyles.None, CultureInfo.InvariantCulture, out _)),
         "drawing" => (thing.Layers ?? []).Count <= MaxDrawingLayers && (thing.Layers ?? []).All(layer => layer is { Length: > 0 and <= 255 } && !layer.Any(char.IsControl)),
         _ => false,
     };

@@ -90,7 +90,7 @@ public sealed class PointCloudTests : MercatorTest
     [Fact]
     public async Task A_cloud_that_was_opened_is_the_callers_and_a_second_one_gets_a_name_of_its_own()
     {
-        var (id, key) = await OpenAsync(Alice);
+        var (id, _) = await OpenAsync(Alice);
         var second = Body(await CloudsAsync(Alice, c => c.CreateAsync(Street(), default)));
 
         second.GetProperty("name").GetString().Should().NotBe("Street");
@@ -102,9 +102,9 @@ public sealed class PointCloudTests : MercatorTest
         cloud.Box!.MaxY.Should().Be(197_340.75);
         cloud.Files.Select(f => (f.Name, f.Points)).Should().Equal(("Scan 1.las", 1_000_000), ("Scan 2.las", 234_567));
 
-        Body(await CloudsAsync(Alice, c => c.ListAsync(default))).GetProperty("keys").EnumerateArray().Select(k => k.GetString())
-            .Should().BeEquivalentTo([key, second.GetProperty("key").GetString()]);
-        Body(await CloudsAsync(Bob, c => c.ListAsync(default))).GetProperty("keys").GetArrayLength().Should().Be(0);
+        // The same files opened twice have the same points.
+        Body(await CloudsAsync(Alice, c => c.ListAsync(default))).GetProperty("fingerprints").EnumerateArray().Select(f => f.GetString()).Should().Equal("3-f00d");
+        Body(await CloudsAsync(Bob, c => c.ListAsync(default))).GetProperty("fingerprints").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
