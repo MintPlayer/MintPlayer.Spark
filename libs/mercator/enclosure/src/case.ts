@@ -101,27 +101,33 @@ export function leastUnder(settings: EnclosureCase, boards: readonly StandingBoa
 
 const insetOf = ({ hole }: Fastener): number => hole / 2 + RIM;
 
+/** A place for a screw, by the name of that place: a number would go to another screw when one has no room. */
+interface LidPlace {
+  readonly at: Point2;
+  readonly name: string;
+}
+
 /** Where the lid's screws go: in the corners of the room in the case, or in the middle of its two ends. */
-function lidScrewPlaces(cavity: Ring, screws: number, fastener: Fastener): Point2[] {
+function lidScrewPlaces(cavity: Ring, screws: number, fastener: Fastener): LidPlace[] {
   const line = screws >= 2 ? offset(cavity, -insetOf(fastener)) : null;
   const box = line === null ? null : boxOf([line]);
   if (line === null || box === null) return [];
   const [x0, y0, x1, y1] = box;
   const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const wanted: readonly Point2[] =
+  const wanted: readonly (readonly [string, Point2])[] =
     screws >= 4
-      ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+      ? [['front left', [x0, y0]], ['front right', [x1, y0]], ['back right', [x1, y1]], ['back left', [x0, y1]]]
       : x1 - x0 >= y1 - y0
-        ? [[x0, my], [x1, my]]
-        : [[mx, y0], [mx, y1]];
+        ? [['left', [x0, my]], ['right', [x1, my]]]
+        : [['front', [mx, y0]], ['back', [mx, y1]]];
   const edges = edgesOf(line);
-  return wanted.map((place) => {
+  return wanted.map(([name, place]) => {
     let best = { distance: Infinity, at: place };
     for (const edge of edges) {
       const { distance, at } = fromEdge(edge, place);
       if (distance < best.distance) best = { distance, at: [edge.from[0] + edge.along[0] * at, edge.from[1] + edge.along[1] * at] };
     }
-    return best.at;
+    return { at: best.at, name };
   });
 }
 
@@ -157,7 +163,7 @@ function roomRound(settings: EnclosureCase, boards: readonly PlanBoard[]): Box2 
   const fastener = fastenerFor(settings.lidScrew, settings.fastening);
   const around = fastener.post / 2 + BESIDE;
   const things = everything(boards);
-  if (lidScrews < 2 || lidScrewPlaces(ringOf(), lidScrews, fastener).every((place) => !taken(things, place, around))) return room;
+  if (lidScrews < 2 || lidScrewPlaces(ringOf(), lidScrews, fastener).every(({ at }) => !taken(things, at, around))) return room;
 
   // The posts of the lid need room beside the boards. The sides that a connector comes out of stay where they are.
   const grow = insetOf(fastener) + around - clearance;
@@ -228,16 +234,16 @@ export function buildCase(settings: EnclosureCase, boards: readonly PlanBoard[],
   // The lid's screws.
   const lidScrew = fastenerFor(settings.lidScrew, settings.fastening);
   const wanted = lidScrewPlaces(inside, settings.lidScrews, lidScrew);
-  const lidPosts = wanted.filter((place) => !taken(things, place, lidScrew.post / 2 + BESIDE));
+  const lidPosts = wanted.filter(({ at }) => !taken(things, at, lidScrew.post / 2 + BESIDE));
   if (wanted.length > lidPosts.length || (settings.lidScrews >= 2 && wanted.length === 0)) problems.push({ kind: 'lid-screw', count: Math.max(1, wanted.length - lidPosts.length) });
 
   // The boards' screws: under the lowest board of each group.
-  const boardPosts: (CasePost & { readonly fastener: Fastener })[] = [];
+  const boardPosts: (CasePost & { readonly fastener: Fastener; readonly name?: string })[] = [];
   for (const { board, plate, holes } of settings.posts ? boards : []) {
     if (board.level !== 0) continue;
     const name = { design: board.design, board: board.board };
     let [blocked, low] = [0, 0];
-    for (const { x, y, diameter } of holes) {
+    for (const { x, y, diameter, key } of holes) {
       const fastener = fastenerForHole(diameter, settings.fastening);
       if (fastener === null) continue;
       const under = things.filter(({ z1 }) => z1 <= plate.z0 + 1e-6);
@@ -247,39 +253,40 @@ export function buildCase(settings: EnclosureCase, boards: readonly PlanBoard[],
         continue;
       }
       if (plate.z0 - BOTTOM < fastener.depth - 1 - 1e-6) low++;
-      boardPosts.push({ x, y, radius: fastener.post / 2, z1: plate.z0, board: name, fastener });
+      boardPosts.push({ x, y, radius: fastener.post / 2, z1: plate.z0, board: name, fastener, ...(key === undefined ? {} : { name: `${boardKey(board)} ${key}` }) });
     }
     if (blocked > 0) problems.push({ kind: 'post-room', board: name, count: blocked });
     if (low > 0) problems.push({ kind: 'post-low', board: name, count: low });
   }
 
+  const named = (what: string, name: string | undefined): Pick<Prism, 'name'> => (name === undefined ? {} : { name: `${what} ${name}` });
   const hole = (x: number, y: number, z1: number, { hole: width, depth }: Fastener): Prism => ({ ring: circle(x, y, width / 2), z0: Math.max(BOTTOM, z1 - depth), z1, cut: true });
   const inWalls = openings.filter(({ side }) => side !== CaseSide.Lid && side !== CaseSide.Floor);
   const through = (side: CaseSide): Ring[] => openings.filter((opening) => opening.side === side).map(({ ring }) => ring);
   const body: Prism[] = [
-    { ring: outside, z0: 0, z1: lidBottom },
-    { ring: inside, z0: floorTop, z1: lidBottom, cut: true },
-    ...inWalls.map(({ ring, z0, z1 }): Prism => ({ ring, z0, z1, cut: true })),
-    ...boardPosts.map(({ x, y, radius, z1 }): Prism => ({ ring: circle(x, y, radius), z0: 0, z1 })),
-    ...lidPosts.map(([x, y]): Prism => ({ ring: circle(x, y, lidScrew.post / 2), z0: 0, z1: lidBottom })),
-    ...boardPosts.map(({ x, y, z1, fastener }) => hole(x, y, z1, fastener)),
-    ...lidPosts.map(([x, y]) => hole(x, y, lidBottom, lidScrew)),
+    { ring: outside, z0: 0, z1: lidBottom, name: 'outside' },
+    { ring: inside, z0: floorTop, z1: lidBottom, cut: true, name: 'inside' },
+    ...inWalls.map((opening): Prism => ({ ring: opening.ring, z0: opening.z0, z1: opening.z1, cut: true, ...named('opening', `${boardKey(opening)} ${opening.connector}`) })),
+    ...boardPosts.map(({ x, y, radius, z1, name }): Prism => ({ ring: circle(x, y, radius), z0: 0, z1, ...named('post', name) })),
+    ...lidPosts.map(({ at: [x, y], name }): Prism => ({ ring: circle(x, y, lidScrew.post / 2), z0: 0, z1: lidBottom, ...named('lid post', name) })),
+    ...boardPosts.map(({ x, y, z1, fastener, name }): Prism => ({ ...hole(x, y, z1, fastener), ...named('hole in post', name) })),
+    ...lidPosts.map(({ at: [x, y], name }): Prism => ({ ...hole(x, y, lidBottom, lidScrew), ...named('hole in lid post', name) })),
     ...[...drawn.floor, ...through(CaseSide.Floor)].map((ring): Prism => ({ ring, z0: 0, z1: floorTop, cut: true })),
   ];
 
-  const cover: Prism[] = [{ ring: outside, z0: lidBottom, z1: top }];
+  const cover: Prism[] = [{ ring: outside, z0: lidBottom, z1: top, name: 'lid' }];
   const lipBottom = lidBottom - lip;
   const lipOutside = lip < BESIDE ? null : offset(inside, -settings.slack);
   const lipInside = lipOutside === null ? null : offset(inside, -settings.slack - LIP);
   if (lipOutside !== null) {
     const free = (ring: Ring): Prism => ({ ring, z0: lipBottom, z1: lidBottom, cut: true });
-    cover.push({ ring: lipOutside, z0: lipBottom, z1: lidBottom });
+    cover.push({ ring: lipOutside, z0: lipBottom, z1: lidBottom, name: 'lip' });
     if (lipInside !== null) cover.push(free(lipInside));
     // The lip makes way for the posts, for the openings that come up to it, and for what stands high beside the wall.
     const clear = lipInside === null ? null : offset(lipInside, -BESIDE);
     const high = things.filter(({ ring, z1 }) => z1 > lipBottom - BESIDE && (clear === null || pointsOf(ring).some(([x, y]) => !holds(clear, x, y))));
     cover.push(
-      ...lidPosts.map(([x, y]) => free(circle(x, y, lidScrew.post / 2 + settings.slack))),
+      ...lidPosts.map(({ at: [x, y] }) => free(circle(x, y, lidScrew.post / 2 + settings.slack))),
       ...inWalls.filter(({ z1 }) => z1 > lipBottom).map(({ ring }) => free(ring)),
       ...high.flatMap(({ ring }): Prism[] => {
         const round = offset(ring, BESIDE + settings.slack);
@@ -288,13 +295,13 @@ export function buildCase(settings: EnclosureCase, boards: readonly PlanBoard[],
     );
   }
   cover.push(
-    ...lidPosts.map(([x, y]): Prism => ({ ring: circle(x, y, (lidScrew.screw + SCREW_PLAY) / 2), z0: lipBottom, z1: top, cut: true })),
+    ...lidPosts.map(({ at: [x, y], name }): Prism => ({ ring: circle(x, y, (lidScrew.screw + SCREW_PLAY) / 2), z0: lipBottom, z1: top, cut: true, ...named('screw', name) })),
     ...[...drawn.lid, ...through(CaseSide.Lid)].map((ring): Prism => ({ ring, z0: lipBottom, z1: top, cut: true })),
   );
 
   const posts: CasePost[] = [
     ...boardPosts.map(({ x, y, radius, z1, board }) => ({ x, y, radius, z1, board })),
-    ...lidPosts.map(([x, y]) => ({ x, y, radius: lidScrew.post / 2, z1: lidBottom, board: null })),
+    ...lidPosts.map(({ at: [x, y] }) => ({ x, y, radius: lidScrew.post / 2, z1: lidBottom, board: null })),
   ];
   return { outside, inside, floorTop, lidBottom, top, case: body, lid: cover, openings, posts, problems };
 }

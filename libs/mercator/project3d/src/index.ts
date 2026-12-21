@@ -8,3 +8,5 @@ export type { Feature, Features } from './features';
 export { featuresOf } from './features';
 export type { Facing, LineKind, LineOptions, ViewLine } from './lines';
 export { viewLines } from './lines';
+export type { Anchor, Mark, Measure, NamedPrism, Place } from './names';
+export { NamedBody, measured } from './names';

@@ -15,6 +15,8 @@ export interface Prism {
   readonly z0: number;
   readonly z1: number;
   readonly cut?: boolean;
+  /** What it is, never given to another thing: how a dimension on a view recognises its faces after a change. The solid is the same without. */
+  readonly name?: string;
 }
 
 /** The grid: a ten-thousandth of a millimetre. A product of two lengths of a metre still fits a JavaScript number exactly. */

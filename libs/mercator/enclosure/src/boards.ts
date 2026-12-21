@@ -18,6 +18,8 @@ export interface BoardHole {
   readonly x: number;
   readonly y: number;
   readonly diameter: number;
+  /** What it is recognised by after a change of the board: never its number, which another hole gets when one goes. */
+  readonly key?: string;
 }
 
 /** A connector that could come out of the case: the box round its body, on the board. */

@@ -1,5 +1,5 @@
 import { transformDirection, transformPoint, type Mat4, type Vec3 } from '@mintplayer/mercator-view3d';
-import { plateRing } from './boards';
+import { plateRing, type BoardHole } from './boards';
 import type { PosedBoard } from './poses';
 import { hull, pointsOf, type Ring } from './rings';
 
@@ -26,7 +26,7 @@ export interface PlanBoard {
   readonly parts: readonly PlanPart[];
   readonly connectors: readonly PlanConnector[];
   /** The holes it is screwed on with; none for a board that stands on an edge. */
-  readonly holes: readonly { readonly x: number; readonly y: number; readonly diameter: number }[];
+  readonly holes: readonly BoardHole[];
 }
 
 /** Whether a pose leaves a board's plate level. */
@@ -59,9 +59,9 @@ export function planOf(board: PosedBoard): PlanBoard | null {
       ...seenFromAbove(matrix, [x0, y0, x1, y0, x1, y1, x0, y1], z0, z1),
     })),
     holes: isLevel(matrix)
-      ? body.holes.map(({ x, y, diameter }) => {
-          const at = transformPoint(matrix, [x, y, 0]);
-          return { x: at[0], y: at[1], diameter };
+      ? body.holes.map((hole) => {
+          const at = transformPoint(matrix, [hole.x, hole.y, 0]);
+          return { ...hole, x: at[0], y: at[1] };
         })
       : [],
   };

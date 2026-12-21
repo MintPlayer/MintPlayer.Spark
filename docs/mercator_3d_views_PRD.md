@@ -1,6 +1,6 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated and grilled, nothing built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
+**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 is being built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
 open to override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,9 +12,12 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **NOW:** M0. S1, S2, S3 and S10 passed on 2026-12-21. The renderer of M1 is built with them, and `libs/mercator/project3d` gives the lines of a view. NEXT: S4 (circles) and S6 (dimensions) there, then the rest of
-  M1. The harnesses are in the git-ignored `tmp/views-3d/harness/` (`harness.ts` for the browser, `measure.ts` for lines). The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left
-  every other choice to Claude: "You can do whatever you wish. No backward compat. If we first want to tackle the point-clouds feature, go for it."
+- **NOW:** M1. M0 is finished: S1, S2, S3, S4, S6 and S10 all passed on 2026-12-21, without a fallback. NEXT: the open boxes of M1 in §8, from the top. M0 and M1 go in as one pull request.
+  - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
+    (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
+  - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
+- The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
+  backward compat. If we first want to tackle the point-clouds feature, go for it."
 - **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
   profiles (M6) → more (M7).
 - **Easy to forget:** what is stored changes in M1 and M2, before the first cloud (D33). A link misses a change of a case's settings (F28).
@@ -231,9 +234,13 @@ One scene, three ways out of it:
     Plain shapes without a block: an update can't tell them from the user's own.
 - **D13 — The lines are calculated exactly, by a library of our own,** `libs/mercator/project3d`: from triangles and lines to visible lines, hidden lines, cut faces and hatches. It knows no app and no PCB, and runs
   in a worker.
+  - S3 gave the numbers: two real boards of 31 parts in 0.6 to 1.9 s the first time, and no line wrong or missing. That is too slow to follow a drag, so while something moves a view shows its last lines.
+  - **A view needs to be told what it shows.** A board has 80,000 pieces of hidden line, nearly all inside its own layers. So hidden lines are off until the user asks for them, and silk and texts come from the drawing's
+    own strokes, not from their bodies.
   - *Rejected:* reading lines from a rendered picture (thin things vanish, and lines shake at the pixel; it is good for a quick preview only). Open CASCADE's hidden lines (LGPL-2.1, a large download, and it
     needs exact bodies, which we have only for STEP). `three-mesh-bvh` (MIT): needs three.js, and parallel projection doesn't need it (F13).
-- **D14 — A circle stays a circle.** What builds a body says where its arcs are, and the projector draws an arc, a circle or an ellipse for them. For models from a file it fits circles to the pieces (S4).
+- **D14 — A circle stays a circle.** The projector finds the circles and arcs in the triangles themselves, for our own bodies and for models from a file alike, and draws an arc, a circle or an ellipse for them (S4).
+  - *Dropped after S4:* that what builds a body says where its arcs are. The triangles say it as exactly, within 0.005 mm, and no builder can forget it.
 - **D15 — Views belong together.** The first is placed freely. Moving away from it offers the next: below it the top view, to its right the view from the left. That is **first angle**, as is usual in Belgium;
   third angle is a setting of the sheet, and the title block can show the symbol. They share the first one's scale and stay in line when it moves. Diagonally comes the isometric one.
   - On a phone the neighbours come from buttons on the chosen view, because there is no cursor to move.
@@ -243,8 +250,14 @@ One scene, three ways out of it:
   - **It follows everything it shows, not only the document it was made from** (F28): a view of an enclosure in a third drawing depends on the enclosure and on each design whose board stands in it. It keeps the
     time of each, and a change of the case's settings counts as a change.
   - *Make plain* turns it into ordinary shapes for good, as Solid Edge's *Convert to 2D View* does.
-- **D17 — A dimension on a view never lies.** After an update it measures the same edge again. When that edge is gone, it keeps its last value, turns red and is listed, as in Solid Edge (F23). It never jumps to
-  another edge in silence. S6 decides how far that goes: if edges can't be recognised reliably, dimensions keep to things with a name (a hole, a board's edge, a connector, a corner of the case).
+- **D17 — A dimension on a view never lies.** After an update it measures the same thing again. When that is gone, it keeps its last value, turns red and is listed, as in Solid Edge (F23). It never jumps to
+  something else in silence.
+  - **How (settled by S6, 2026-12-21):** it holds on to surfaces by name, never to a place or to a number in the mesh. What builds a body names its surfaces ("the opening of J1, its left side"). Two planes meet in one
+    line, a plane and a round wall in one circle, three planes in one point, so an edge is found again by its surfaces or not at all.
+  - A side that the view sees edge-on is held by itself, and the outline of something round by its limb. At the end of a case with rounded corners there is no edge.
+  - The sides of an outline are recognised by the order of their directions, wherever the outline starts.
+  - **What has no name can't be dimensioned**, and the pointer shows that. A body from a file (STEP, GLB) has no names, so its lines have no dimensions that follow; an ordinary dimension beside it stays possible.
+  - **The builder's duty:** a name never goes to another thing. A designator does when parts are numbered again, and so does a place in a list. So names come from handles (M4).
 - **D18 — Detail views:** a circle or a rectangle on a view, a letter and a larger scale. The picture is the same lines, cut at the edge.
 
 ### 4.4 Sections
@@ -380,6 +393,14 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
   - **Pass:** after each change every dimension measures the same thing as before, or is marked as lost. **Not one measures something else.**
   - **Fail:** only things with a name can be dimensioned (D17).
   - **Also:** a dimension on a 1:2 view reads true, and one Ctrl+Z takes back the change and its views together.
+  - **Passed (2026-12-21)** (`project3d/src/names.ts`; the test is `enclosure/src/dimensions.test.ts`): 21 dimensions, put on the lines of a front view, a top view and a section, against 33 changes. Their true values
+    come from the numbers of the case and the board, which know nothing of the names. **Of 693 checks not one measures something else.**
+    - Among the changes: a hole goes and another comes, two holes change places, a part takes the place of a lid's screw, a second connector comes before the first, the outline starts elsewhere or runs the other
+      way, the board is turned, and several changes at once.
+    - **Lost although the thing is still there: 7.** Four of them rightly: the section no longer goes through that opening. Three when the board gets a notch: with another number of corners it can't be told which
+      side is which.
+    - **Two things that the case's builder did wrong for this** are already changed: the lid's screws have the name of their place (they were numbered after those without room were left out), and a hole can have a key.
+  - **Left for M4, because it needs the views in the app:** the 1:2 view and the one Ctrl+Z. Also names from handles for the holes, parts and drawn shapes.
 - **S7 — Dragging a cut** (D20). **Pass:** at least 30 frames per second while a plane goes through 144,000 triangles, with filled faces. **Fail:** a rough fill while dragging, the exact one on release.
 - **S8 — A view and two tabs** (D16). A design open in two tabs, one on the board and one on the sheet with its view. **Pass:** the view is made again once, by the tab that holds the sheet, and nothing is lost when both save
   (MB §8.2, item 4: a table of blocks has no holder, so this needs a rule).
@@ -453,8 +474,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] S1 and S2 in `view3d` (2026-12-21). The software rendering of S1 is left to M1's E2E.
 - [x] S3 in `libs/mercator/project3d`, with a ray cast as the test's judge (2026-12-21).
 - [x] S4 there too (2026-12-21).
-- [ ] S6 on its output.
-- [ ] §4 revised, with the numbers in §6.
+- [x] S6 on its output (2026-12-21).
+- [x] §4 revised (D13, D14, D17), with the numbers in §6 (2026-12-21).
 
 **M1**
 - [x] `view3d`: `Renderer3D` apart from `Viewer3D`; matrices multiplied in 64-bit for meshes and points; an origin per point block; transparency with its own alpha; tiles; `renderStill` (2026-12-21, with M0's spikes).
@@ -490,6 +511,9 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
 ## 11. Log
+
+- **2026-12-21, S3, S4 and S6 passed: M0 is finished** (§6). The judge of S3 found a real fault on the way, and so did a drawn ellipse in S4 (it became 16 arcs). S6 showed that a case with rounded corners has no edge at its
+  ends, so a dimension can also hold on to a side or a limb.
 
 - **2026-12-21, S1, S2 and S10 passed** (§6). Boards, drawings and clouds are now drawn by one renderer, through one kind of source, at any distance from the origin and at any size of picture.
 
