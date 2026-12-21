@@ -14,8 +14,7 @@ This file is both the PRD and the plan. It builds on:
 
 - **M2 is built (2026-12-21),** ordinary drawings and the whole project in 3D, on branch `feat/911-mercator-drawings-3d`: D24, D25 and D27, "As built". M0 and M1 were merged on 2026-12-21 (#925). S1, S2, S3, S4, S6, S9 and
   S10 all passed on 2026-12-21, without a fallback.
-- **NEXT:** M3, cutting in 3D (D19–D21). It starts with S7 (dragging a cut) and with working out its steps in §8. `view3d/src/cut.ts` has the renderer's cuts already; the filled faces are what is missing. After it come the
-  point clouds, with a PRD of their own.
+- **NOW:** M3, cutting in 3D (D19–D21), on branch `feat/911-mercator-cuts-3d`; its steps are in §8. S7 (dragging a cut) passed on 2026-12-21, with exact faces. After it come the point clouds, with a PRD of their own.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -304,8 +303,23 @@ One scene, three ways out of it:
 - **D20 — In 3D** the user takes *Section*, clicks a face, and drags the plane or types a distance and an angle. *Flip* keeps the other side, *Look straight at it* turns the view to it. There can be several, and a box
   round a part of the project.
   - Cut faces are calculated, by the same code as in the drawing, so both show the same (F13: 0.1 to 0.2 s for 144,000 triangles). S7 decides whether dragging needs a rougher preview.
+    - **As built (S7, 2026-12-21; `view3d/src/cut-faces.ts`, `cut-painter.ts`):** each triangle that the plane goes through gives a straight piece, and the pieces of a closed body all run the same way round it. The graphics card
+      counts per pixel how often they go round it (one triangle a piece, to the middle of the body, in the stencil), and what isn't 0 is inside. So a face needs no triangles and no closed outlines, it stays filled where two
+      bodies overlap in one mesh, and no rougher preview is needed. The drawing (M5) uses the same pieces, and joins them to outlines.
+    - A mesh is first taken apart into what hangs together: a drawing has all faces of a layer in one mesh, and a loose 3D face beside a house must not keep the house from being filled.
+    - What one plane cuts in one colour is drawn at once, and all colours on one surface, the largest first: where a pin stands in a board, the pin is seen and nothing flickers.
+    - *Rejected:* triangles for each face (too slow while dragging, and wrong for overlapping bodies in one mesh); a rough fill while dragging (not needed).
   - A body that isn't closed is shown open and is named, never filled wrongly.
 - **D21 — A cut is kept with what uses it:** a camera (for a cutaway picture) or a section view. The 3D window remembers its last one as a setting of the window, not of the drawing.
+- **D34 — How a cut is handled in the 3D windows** (worked out for M3, 2026-12-21). The four windows share one stage (`viewer/stage3d`), so it is there once.
+  - *Section* waits for a click on a face: the plane lies on it, and what is before it goes. As long as it waits there are also three planes through the middle (level, and upright in two directions), because a survey of lines and
+    points has no face to click.
+  - The chosen cut has an outline in the picture and a handle that moves it along its own direction; a box has one on each side. Under the picture: *Flip*, *Look straight at it*, a thickness (which makes a plane a slice), its
+    position, its tilt and turn, and *Remove*. All cuts can be off for a moment.
+  - A position is counted from the scene's 0 in the unit of the window, so a level plane in a survey reads as a height. *Rejected:* counted from the clicked face, which nobody can read back later.
+  - **Kept without the exaggeration of heights** (D24). The plane at 40 m stays at 40 m when heights are shown five times larger.
+  - What is taken away can't be clicked, and a cut face can.
+  - Handles, outlines and the marks of cameras are never cut.
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
 - **D23 — Hatching:** each part has its own hatch at 45°, turned or spaced differently from its neighbour, the same in every section. Screws and pins aren't cut, by drawing convention, with a switch per part. Mercator
@@ -467,6 +481,18 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
     - **Two things that the case's builder did wrong for this** are already changed: the lid's screws have the name of their place (they were numbered after those without room were left out), and a hole can have a key.
   - **Left for M4, because it needs the views in the app:** the 1:2 view and the one Ctrl+Z. Also names from handles for the holes, parts and drawn shapes.
 - **S7 — Dragging a cut** (D20). **Pass:** at least 30 frames per second while a plane goes through 144,000 triangles, with filled faces. **Fail:** a rough fill while dragging, the exact one on release.
+  - **Passed (2026-12-21), and the fill is exact while dragging too.** On a laptop's built-in graphics (Intel Iris Xe), 1400 × 900, each picture finished before the next one starts:
+
+    | | Triangles | Without a cut | The plane moves: middle, 95 % | The cut stands still |
+    |-|-|-|-|-|
+    | 420 pads with holes, 420 boxes, 280 rods; flat cut through all | 202,160 | 21–26 ms | 32 ms, 54 ms | 24 ms |
+    | The same, upright cut | 202,160 | 21–26 ms | 17 ms, 27 ms | 17 ms |
+    | One board with 600 holes, flat cut | 117,612 | 7 ms | 26 ms, 40 ms | 14 ms |
+    | The same, upright cut | 117,612 | 7 ms | 10 ms, 13 ms | 6 ms |
+
+  - The first picture with a cut takes 0.1 s more, once: each mesh is taken apart into its bodies.
+  - **Dividing the faces in triangles was too slow:** 130 ms a picture for the board with 600 holes, of which 123 ms the division (earcut). So the faces aren't divided (D20, "As built").
+  - **Judged:** 203,188 pixels of a cut board against the calculated shape, none wrong; the slicing itself at 1,035 places in three scenes against a ray's crossings, none wrong; a second picture of the same cut is the same to the bit.
 - **S8 — A view and two tabs** (D16). A design open in two tabs, one on the board and one on the sheet with its view. **Pass:** the view is made again once, by the tab that holds the sheet, and nothing is lost when both save
   (MB §8.2, item 4: a table of blocks has no holder, so this needs a rule).
 - **S9 — A large drawing in 3D** (D24). First count over the owner's drawings, anonymously and outside the repository, how many have heights, faces, thickness and solids: F15's count was too small. Then the largest
@@ -602,6 +628,15 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] Texts in three languages, commands, E2E, browser check (2026-12-21).
 
 **M3 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
+
+**M3** (worked out 2026-12-21, on branch `feat/911-mercator-cuts-3d`)
+- [x] S7: cut faces in `view3d`, exact while dragging (2026-12-21, D20 "As built").
+- [ ] `view3d`: a ray that sees the cut (what is gone is not hit, a cut face is, with its direction); a drag along a line; what is never cut; a cut under exaggerated heights; a look straight at a plane.
+- [ ] The stage: *Section*, a box, the list, handles and numbers; the same on a phone (D34).
+- [ ] A cut kept with a camera, in the page and on the server, and in its pictures (D21). The window remembers its last cut.
+- [ ] Bodies that aren't closed are named (D20).
+- [ ] Command, icons, search words, texts in three languages.
+- [ ] E2E: cut a case, drag, a camera's picture with the cut, the same after a reload.
 
 ## 9. Out of scope
 

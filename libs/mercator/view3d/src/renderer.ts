@@ -214,7 +214,7 @@ export class Renderer3D {
 
     const light = lightOf(look);
     const drawPart = (part: ScenePart): void => {
-      if (boxAfterCut(picture.cut, part.bounds) === 'goes') return;
+      if (!part.uncut && boxAfterCut(picture.cut, part.bounds) === 'goes') return;
       if (part.mesh) this.drawMesh(programs.mesh, part, part.mesh, matrix, light, picture);
       if (part.flat) this.drawFlat(programs.line, part, part.flat, matrix, picture);
       if (part.lines) this.drawLines(programs.line, part, part.lines, matrix, picture);
@@ -265,8 +265,9 @@ export class Renderer3D {
     gl.useProgram(p.program);
     // Multiplied in 64-bit: a far place and a far eye cancel out here, before the graphics card's 32-bit numbers.
     gl.uniformMatrix4fv(p.uniforms['uMvp'], false, Float32Array.from(mat4Multiply(matrix, part.place)));
-    gl.uniform1i(p.uniforms['uCuts'], picture.cut.length);
-    if (picture.cut.length > 0) gl.uniform4fv(p.uniforms['uCut'], Float32Array.from(planesIn(picture.cut, part.place)));
+    const cut = part.uncut ? [] : picture.cut;
+    gl.uniform1i(p.uniforms['uCuts'], cut.length);
+    if (cut.length > 0) gl.uniform4fv(p.uniforms['uCut'], Float32Array.from(planesIn(cut, part.place)));
     const { rise, range } = heightUniforms(part.byHeight ? picture.heights ?? null : null, part.place);
     gl.uniform4fv(p.uniforms['uRise'], rise);
     gl.uniform2fv(p.uniforms['uRange'], range);

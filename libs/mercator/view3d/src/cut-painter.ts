@@ -51,7 +51,7 @@ export class CutPainter {
   paint(parts: readonly ScenePart[], planes: readonly CutPlane[], pen: LayerPen): void {
     if (planes.length === 0) return;
     const { gl } = this;
-    const crossed = parts.filter((part) => part.mesh && boxAfterCut(planes, part.bounds) === 'crossed');
+    const crossed = parts.filter((part) => part.mesh && !part.uncut && boxAfterCut(planes, part.bounds) === 'crossed');
     if (crossed.length === 0) return;
     // Turning the view moves nothing here, so what is on the graphics card stays right.
     if (!this.have || !samePlanes(this.have.planes, planes) || !sameParts(this.have.parts, crossed)) {

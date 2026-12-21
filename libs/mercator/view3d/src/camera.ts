@@ -78,6 +78,13 @@ export function viewCamera(c: OrbitCamera, view: ViewName): OrbitCamera {
   return { ...c, target: [...c.target], yaw, pitch };
 }
 
+/** The camera that looks straight at a plane, from the side that its normal points to. Up stays up, and a level plane is seen as from the top or the bottom. */
+export function facingCamera(c: OrbitCamera, normal: Vec3): OrbitCamera {
+  const [x, y, z] = vec3Normalize(normal);
+  if (Math.hypot(x, y) < 1e-6) return viewCamera(c, z >= 0 ? 'top' : 'bottom');
+  return { ...c, target: [...c.target], yaw: Math.atan2(y, x), pitch: Math.min(MAX_PITCH, Math.max(-MAX_PITCH, Math.asin(z))) };
+}
+
 /** The camera that frames the bounds, with a margin, keeping the viewing angles. */
 export function fitCamera(c: OrbitCamera, bounds: Bounds3, aspect: number, margin = 1.1): OrbitCamera {
   // The box's eight corners, seen along the camera's axes, have to fit: a bounding sphere leaves a flat board half the picture

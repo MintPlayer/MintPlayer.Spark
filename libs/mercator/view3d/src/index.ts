@@ -47,11 +47,11 @@ export { meshDefects, meshVolume, prismSolid } from './prisms';
 export type { PrintPart } from './print';
 export { threeMfFiles, writeStl } from './print';
 
-export type { RayHit } from './scene';
+export type { RayHit, SurfacePoint } from './scene';
 export { SceneNode, raycast } from './scene';
 
 export type { OrbitCamera, ViewName } from './camera';
-export { MAX_PITCH, cameraAxes, cameraEye, createCamera, fitCamera, orbitBy, panBy, viewCamera, zoomAt } from './camera';
+export { MAX_PITCH, cameraAxes, cameraEye, createCamera, facingCamera, fitCamera, orbitBy, panBy, viewCamera, zoomAt } from './camera';
 
 export type { PlacedCamera, WindowFrame } from './placed-camera';
 export { MAX_FRAME, MAX_LENS, MIN_LENS, cameraAfterWindow, cameraFromWindow, cornersAt, frameInWindow, lookOfCamera, movedCamera, windowThrough } from './placed-camera';
@@ -61,6 +61,8 @@ export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThro
 
 export type { Cut, CutPlane } from './cut';
 export { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter } from './cut';
+export type { CutGrip, CutNumbers } from './cut-shape';
+export { cutGrips, cutOutline, flipped, numbersOf, stretchedCut, withNumbers, withThickness } from './cut-shape';
 export type { BodyCut, CutBody } from './cut-faces';
 export { cutBodies, cutMesh, cutPieces, isClosedMesh } from './cut-faces';
 

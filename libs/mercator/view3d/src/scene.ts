@@ -4,14 +4,16 @@ import {
   type Rgba,
   type Vec3,
   mat4Identity,
-  mat4Invert,
   mat4Multiply,
-  transformDirection,
   transformPoint,
   unionBounds,
+  vec3Add,
   vec3Normalize,
+  vec3Scale,
 } from './math';
+import type { CutPlane } from './cut';
 import { type MeshData, meshBounds } from './mesh';
+import { keptRay, rayOnMesh } from './ray';
 
 // The scene graph: nodes with a matrix, an optional mesh and optional line segments, a colour and children
 // (docs/mercator_pcb_PRD.md §5.10 T1), and the raycast through it. How it is drawn beside other things is in source.ts.
@@ -25,6 +27,10 @@ export class SceneNode {
   lines: Float32Array | null = null;
   color: Rgba = [1, 1, 1, 1];
   visible = true;
+  /** It and what is under it stay whole when the scene is cut: a handle, an outline. */
+  uncut = false;
+  /** Its meshes are thin sheets, such as copper: they have no inside, and that is as it should be. */
+  sheet = false;
   /** Free text for the owner of the scene, to find a node again (the viewer ignores it). */
   tag = '';
   readonly children: SceneNode[] = [];
@@ -82,47 +88,42 @@ function transformedBounds(coords: Float32Array, m: Mat4): Bounds3 | null {
   return { min: [x0, y0, z0], max: [x1, y1, z1] };
 }
 
-export interface RayHit {
-  point: Vec3;
-  node: SceneNode;
-  distance: number;
+/** A place on what is seen. */
+export interface SurfacePoint {
+  readonly point: Vec3;
+  /** Which way the surface looks there: of length 1, towards the eye. */
+  readonly normal: Vec3;
+  readonly distance: number;
 }
 
-/** The nearest triangle of a visible mesh the ray crosses, on the CPU; each node's box is tried before its triangles. */
-export function raycast(root: SceneNode, origin: Vec3, direction: Vec3): RayHit | null {
+export interface RayHit extends SurfacePoint {
+  readonly node: SceneNode;
+}
+
+/** The nearest triangle of a visible mesh the ray crosses, on the CPU, or the face where a cut opens a body; each node's box is tried before its triangles. */
+export function raycast(root: SceneNode, origin: Vec3, direction: Vec3, cut: readonly CutPlane[] = []): RayHit | null {
   const dir = vec3Normalize(direction);
   if (dir[0] === 0 && dir[1] === 0 && dir[2] === 0) return null;
+  const [all, left] = [keptRay([], origin, dir), keptRay(cut, origin, dir)];
   let best: RayHit | null = null;
-  const walk = (node: SceneNode, world: Mat4): void => {
+  const walk = (node: SceneNode, world: Mat4, whole: boolean): void => {
     if (!node.visible) return;
-    if (node.mesh && node.mesh.indices.length >= 3) {
-      const inv = mat4Invert(world);
-      if (inv) {
-        // Work in the node's own space, where the mesh's box is axis-aligned.
-        const o = transformPoint(inv, origin);
-        const d = transformDirection(inv, dir);
-        const box = localBounds(node.mesh);
-        if (box && rayHitsBox(o, d, box)) {
-          const t = nearestTriangle(node.mesh, o, d);
-          if (t !== null) {
-            const local: Vec3 = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
-            const point = transformPoint(world, local);
-            const distance = Math.hypot(point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]);
-            if (!best || distance < best.distance) best = { point, node, distance };
-          }
-        }
-      }
+    const uncut = whole || node.uncut;
+    const kept = uncut ? all : left;
+    if (kept !== null && node.mesh && node.mesh.indices.length >= 3) {
+      const hit = rayOnMesh(node.mesh, node.mesh, world, coordsBounds(node.mesh.positions), origin, dir, kept);
+      if (hit && (!best || hit.distance < best.distance)) best = { ...hit, point: vec3Add(origin, vec3Scale(dir, hit.distance)), node };
     }
-    for (const c of node.children) walk(c, mat4Multiply(world, c.matrix));
+    for (const c of node.children) walk(c, mat4Multiply(world, c.matrix), uncut);
   };
-  walk(root, mat4Multiply(root.parent ? root.parent.worldMatrix() : mat4Identity(), root.matrix));
+  walk(root, mat4Multiply(root.parent ? root.parent.worldMatrix() : mat4Identity(), root.matrix), false);
   return best;
 }
 
 const boundsCache = new WeakMap<Float32Array, Bounds3 | null>();
 
 /** The box of a coordinate array, remembered per array (a mesh is replaced, not edited, when it changes). */
-function coordsBounds(coords: Float32Array): Bounds3 | null {
+export function coordsBounds(coords: Float32Array): Bounds3 | null {
   if (!boundsCache.has(coords)) {
     boundsCache.set(coords, meshBounds({ positions: coords, normals: coords, indices: new Uint32Array(0) }));
   }
@@ -132,10 +133,6 @@ function coordsBounds(coords: Float32Array): Bounds3 | null {
 /** Forgets the remembered box of an array that was edited in place. */
 export function forgetBounds(coords: Float32Array): void {
   boundsCache.delete(coords);
-}
-
-function localBounds(mesh: MeshData): Bounds3 | null {
-  return coordsBounds(mesh.positions);
 }
 
 /** The box round the eight corners of the local box, through the matrix: cheap, and exact unless the node is turned. */
@@ -150,52 +147,3 @@ export function boundsIn(coords: Float32Array, m: Mat4): Bounds3 | null {
   return b;
 }
 
-/** The slab test: does the ray (in front of its origin) cross the box. */
-function rayHitsBox(o: Vec3, d: Vec3, box: Bounds3): boolean {
-  let tMin = 0;
-  let tMax = Infinity;
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-15) {
-      if (o[a] < box.min[a] || o[a] > box.max[a]) return false;
-    } else {
-      let t0 = (box.min[a] - o[a]) / d[a];
-      let t1 = (box.max[a] - o[a]) / d[a];
-      if (t0 > t1) [t0, t1] = [t1, t0];
-      tMin = Math.max(tMin, t0);
-      tMax = Math.min(tMax, t1);
-      if (tMin > tMax) return false;
-    }
-  }
-  return true;
-}
-
-/** Möller-Trumbore over every triangle, both faces; the smallest positive t, or null. */
-function nearestTriangle(mesh: MeshData, o: Vec3, d: Vec3): number | null {
-  const p = mesh.positions;
-  const idx = mesh.indices;
-  let best: number | null = null;
-  for (let i = 0; i + 2 < idx.length; i += 3) {
-    const a = idx[i] * 3;
-    const b = idx[i + 1] * 3;
-    const c = idx[i + 2] * 3;
-    const e1x = p[b] - p[a], e1y = p[b + 1] - p[a + 1], e1z = p[b + 2] - p[a + 2];
-    const e2x = p[c] - p[a], e2y = p[c + 1] - p[a + 1], e2z = p[c + 2] - p[a + 2];
-    const px = d[1] * e2z - d[2] * e2y;
-    const py = d[2] * e2x - d[0] * e2z;
-    const pz = d[0] * e2y - d[1] * e2x;
-    const det = e1x * px + e1y * py + e1z * pz;
-    if (Math.abs(det) < 1e-18) continue;
-    const inv = 1 / det;
-    const tx = o[0] - p[a], ty = o[1] - p[a + 1], tz = o[2] - p[a + 2];
-    const u = (tx * px + ty * py + tz * pz) * inv;
-    if (u < 0 || u > 1) continue;
-    const qx = ty * e1z - tz * e1y;
-    const qy = tz * e1x - tx * e1z;
-    const qz = tx * e1y - ty * e1x;
-    const v = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
-    if (v < 0 || u + v > 1) continue;
-    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
-    if (t > 1e-9 && (best === null || t < best)) best = t;
-  }
-  return best;
-}
