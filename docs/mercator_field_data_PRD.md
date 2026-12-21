@@ -4,22 +4,24 @@ PRD and plan in one. Issue [#928](https://github.com/MintPlayer/MintPlayer.Spark
 
 It goes on from two finished pieces of work, whose findings (F) and decisions (D) it uses: [mercator_surveying_PRD.md](mercator_surveying_PRD.md)
 (points, codes, coordinate systems) and [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md) (a job becomes a drawing). How a `.job` is
-built up is in [libs/mercator/formats/README.md](../libs/mercator/formats/README.md). Scans are the point clouds PRD's (`mercator_point_clouds_PRD.md`,
-#762).
+built up is in [libs/mercator/formats/README.md](../libs/mercator/formats/README.md), and **every other file of the controller, per type of survey, in
+[mercator_trimble_files.md](mercator_trimble_files.md)**. How a point cloud is opened and shown is the point clouds PRD's (`mercator_point_clouds_PRD.md`, #762).
 
 ## 0. Where it stands
 
-2026-12-21: investigated and planned, by four investigators and checks of my own. Nothing of it is built yet.
+2026-12-21: investigated and planned, by four investigators and checks of my own. Then the owner copied everything off the controller, and four more investigators worked out its
+files. **That changed one thing: the SX10's scans can be read** (F7). Nothing of the plan is built yet.
 
-**Most of it is there already.** A `.job` can be copied off the controller with a cable, and *Upload* makes a drawing of it. Four things are missing,
+**Most of it is there already.** A `.job` can be copied off the controller with a cable, and *Upload* makes a drawing of it. Five things are missing,
 in the order proposed (§5):
 
 1. The lines, areas and symbols, in the same step as the points.
-2. Correcting a measurement afterwards, such as a prism height that was typed in wrong.
-3. Points and lines back to the controller, for setting out.
-4. What the surveyor noted in the field: attributes, notes, photographs. And a report of how good the measurements are.
+2. The scans of the survey, in their place, straight from the controller.
+3. Correcting a measurement afterwards, such as a prism height that was typed in wrong.
+4. Points and lines back to the controller, for setting out.
+5. What the surveyor noted in the field: attributes, notes, photographs. And a report of how good the measurements are.
 
-**Before phase 2 the owner's word is needed:** it takes back a decision of theirs (Q1).
+**Before phase 3 the owner's word is needed:** it takes back a decision of theirs (Q1).
 
 ## 1. What was asked
 
@@ -67,6 +69,8 @@ it says.
 - The `.fxl` itself isn't in the job. It is in the controller's *System Files* folder, so it can be copied along.
 - The archive has 95 `.fxl` files, and only 2 different ones (#928).
 - **So the surveyor needs to give the `.fxl` once.** From then on, a job finds it by its name.
+- **Neither the bytes nor the name say which code file it is.** The controller's own `.fxl` has the name of the archive's, and other bytes than both. Mercator reads exactly the same out of it as out of one of the two (47 codes,
+  68 symbols and line styles). The other one differs in 2 codes and 5 symbols or styles.
 
 ### F4 — What a job holds that Mercator leaves out
 
@@ -107,12 +111,15 @@ computation, from the station network to every point (D34; survey upload PRD D16
 - **Not checked:** whether the controller takes these two files as they are. The CSV begins with a line of column names, which the controller may read as a
   point (S4).
 
-### F7 — Scans need Trimble once more
+### F7 — The SX10's scans can be read, and put in their place
 
-- **The SX10's own files (`.rwcx`) are closed.** No description, library or free program that reads them was found, and there is no example in the archive.
-- **LAS from the controller itself is possible,** but only with Trimble's paid *LAS Export* option, and only for the scans that are shown on the map
-  (Trimble, job-export-data).
-- Without that option, Business Center is needed to get a scan out as LAS or E57. Mercator opens both (#762).
+*This was the other way round until the real files came: "closed, no description, no example".*
+
+- **Measured on all 238 scans of the controller** (1,018,519,654 points, 19 GB): the `.rwcx` is neither packed nor encrypted, and two readers that were written apart agree on every file.
+- **A scan needs only the place of its station,** which Mercator computes already. 50 pairs of scans from different stations coincide within 2 mm for half of them, and 9 mm for the worst.
+- **The photographs** (4,817) hang on the stations too, with where the camera looked. So a scan can probably be coloured with them (S8).
+- So neither Business Center nor Trimble's paid *LAS Export* is needed. The formats and the proof are in [mercator_trimble_files.md](mercator_trimble_files.md) §4 to §6.
+- A survey has 8 scans and 0.4 GB in the middle, and 31 scans and 3.7 GB at most.
 
 ### F8 — Raw GPS files are closed too, and this office doesn't seem to need them
 
@@ -124,15 +131,15 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | Business Center | Mercator | Here |
 |---|---|---|
 | Points and lines from a job in one step | Two steps, and the code file on another page | Phase 1 |
-| Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 2 |
-| Send points and lines to the controller | CSV and DXF, never tried on a controller | Phase 3 |
-| Photographs, notes, attributes | Left out | Phase 4 |
-| Reports of stations and precision | A summary at Upload, marks on points | Phase 4 |
-| Merge points at the same place under two names | Only the same name twice | Phase 5 |
-| Adjust a network or a traverse | None. The nails are checked, not moved (survey upload PRD F11) | Phase 5 |
-| LandXML | None | Phase 5, or with the terrain |
+| Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 3 |
+| Send points and lines to the controller | CSV and DXF, never tried on a controller | Phase 4 |
+| Photographs, notes, attributes | Left out | Phase 5 |
+| Reports of stations and precision | A summary at Upload, marks on points | Phase 5 |
+| Merge points at the same place under two names | Only the same name twice | Phase 6 |
+| Adjust a network or a traverse | None. The nails are checked, not moved (survey upload PRD F11) | Phase 6 |
+| LandXML | None | Phase 6, or with the terrain |
 | Surfaces, contours, volumes | None | Stage 6 of `mercator_plan.md` |
-| Scans from the SX10's own files | LAS, LAZ, E57 | Not possible (F7) |
+| Scans from the SX10's own files | LAS, LAZ, E57 | Phase 2 (F7) |
 | Compute raw GPS | None | Not planned (F8) |
 
 **Mercator has what Business Center isn't made for:** dividing parcels, the cadastre's coordinate file, and the drawing itself.
@@ -145,29 +152,33 @@ computation, from the station network to every point (D34; survey upload PRD D16
 |---|---|---|
 | D1 | **The `.job` is the way in, and JobXML the way out when a job is refused.** No stylesheet of our own on the controller | F1, F2. The `.job` is there without exporting anything, and has the measurements, which F5 needs. A stylesheet has to be installed on every controller and knows no more than the JobXML |
 | D2 | **The survey and its code file are taken together:** chosen or dropped at once, on *Upload* and in the import window. A survey is a `.job`, a JobXML or a list of points; a code file is a `.fxl` or a `.CDF` | #928, widened from the list alone. The list from Business Center then isn't needed any more, and keeps working |
-| D3 | **A code file that the user has already is that library,** by its contents. It never becomes a second one | F3: 95 files, 2 different ones |
-| D4 | **Without a code file, the library is found by the name in the job,** and otherwise by the codes, as today (surveying PRD D13). The summary says which one was used | F3. The name says what the surveyor worked with. The codes only say what fits |
+| D3 | **A code file that the user has already is that library,** by what Mercator reads out of it: the codes, symbols and line styles. It never becomes a second one | F3: 95 files, 2 different ones. Rejected: comparing the bytes, which differ by the indents alone |
+| D4 | **Without a code file, the library is found by the name in the job,** and otherwise by the codes, as today (surveying PRD D13). The summary says which one was used | F3. The name says what the surveyor worked with. The codes only say what fits. When two libraries have that name, the one that knows most of the codes is taken |
 | D5 | **Upload draws the lines, areas and symbols at once.** What the codes leave open is in the same list of problems as now (D18) | The surveyor's own words: "the points, lines and shapes" |
 | D6 | **The measurements are kept with the drawing: the `.job` without the login and the job's properties** (`0x97`, `0x80`). The user can delete them, and they go with the drawing. *Needs Q1* | F5. Without them nothing can be corrected later. Rejected: the whole file, because of the login; asking for the file again at every correction, because it is on another computer by then |
 | D7 | **A correction is stored beside the measurements and never changes them.** The points are computed again from both, and it can be undone. *Needs Q1* | A surveyor must be able to show what was measured and what was changed |
 | D8 | **A corrected point moves in the drawing, and its lines with it.** A point that was moved by hand since is named, and the user chooses. *Needs Q1* | Otherwise a correction silently undoes work, or work silently hides a correction |
 | D9 | **Setting out has its own export** for the controller: chosen points as CSV in the controller's order, chosen lines as DXF, both in the job's coordinate system | F6. *Coordinates to CSV* is for a plan's appendix, with column names and a chosen number of decimals |
-| D10 | **`.rwcx` and `.t02`/`.t04` are not taken apart** | F7, F8: no example, no description, and for scans and raw GPS there is another way |
+| D10 | **`.t02` and `.t04` are not taken apart** | F8: there is none among the controller's 5,414 files. Until the real files came, this said the same of `.rwcx` |
 | D11 | **A new version of the format is refused, as now,** and the text says to export a JobXML | A misread file gives numbers that look right (`libs/mercator/formats/README.md`) |
+| D12 | **Scans come with their survey:** the `.job` is chosen together with its folder `<job> Files`. Every scan becomes a cloud in its place, and the points stay on the user's computer, as with every cloud | F7. The point clouds PRD's D2. A `.rwcx` alone has no place: it is opened like a LAS without coordinates |
+| D13 | **A scan that was deleted on the controller, or whose station has no place, is left out and named** | F7: 4 and 2 of the 238. Nothing is dropped silently |
 
 ## 4. Spikes
 
-Each says what "passed" means. S1, S2, S4 and S5 need the surveyor's controller.
+Each says what "passed" means. S1, S2, S4 and S9 need the surveyor's controller.
 
 | # | Question | How | Passed when | Before |
 |---|---|---|---|---|
 | S1 | Does a new survey come out the same as with Business Center? | One survey both ways: the `.job` copied by cable and uploaded, and Business Center's list | Every point of the list is there, within 5 mm in plan and height, with the same code | Phase 1 is released |
 | S2 | Can the browser open a file straight from the controller? | Chrome and Edge, with the controller on a cable: the file window, and dragging from File Explorer | A `.job` uploads without copying it first. If not, the page says how to copy it | Phase 1 is released |
-| S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | Phase 2 |
-| S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 3 |
-| S5 | Does the controller have *LAS Export*? | Look in the list of exports. If it is there: one scan as LAS, opened in Mercator | It opens at the right place, with as many points as the file says | Nothing waits for it |
-| S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 4 |
-| S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 5, if it comes |
+| S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | Phase 3 |
+| S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 4 |
+| ~~S5~~ | ~~Does the controller have *LAS Export*?~~ | Not needed any more: the scans themselves can be read (F7) | | |
+| S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 5 |
+| S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 6, if it comes |
+| S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | The colours of phase 2 |
+| S9 | What are the records `0x34`, `0x5f` and `0x62`, for which two of the 59 jobs are refused? | Export those two jobs as JobXML on the controller, and compare | Every point within 5 mm. Then the records are known, and the jobs are read | Phase 1 is released |
 
 ## 5. Phases
 
@@ -182,26 +193,33 @@ One pull request each. Every phase is useful without the next.
 5. *New project from a survey*: the drawing and the code library as its members.
 6. S1 and S2.
 
-### Phase 2 — Corrections (needs Q1)
+### Phase 2 — The scans of the survey
+
+1. `libs/mercator/cloud`: a reader for `.rwcx`, beside those for LAS and E57. The first slab gives a rough picture of the whole at once.
+2. `libs/mercator/formats`: the scans, stations and panoramas out of the `.job` (`0x8b`, `0x8e`), and the stations' places, which the reader computes and doesn't give out yet.
+3. The folder `<job> Files` chosen or dropped with the `.job` (D12). The scans become clouds of the project, each in its place.
+4. S8. When it passes: colours from the photographs.
+
+### Phase 3 — Corrections (needs Q1)
 
 1. S3 first. When it fails, this phase stops there.
 2. The measurements kept with the drawing (D6), in its download of personal data, and gone with the account.
 3. A window with the survey's stations, prisms, antennas and bases, in which a value can be corrected. It shows beforehand which points move, and how far.
 4. Computing again, and moving the points and lines (D7, D8).
 
-### Phase 3 — To the controller, for setting out
+### Phase 4 — To the controller, for setting out
 
 1. S4 first: it decides what the files look like.
 2. *Export for setting out* (D9).
 
-### Phase 4 — What was noted in the field, and a report
+### Phase 5 — What was noted in the field, and a report
 
 1. S6 first.
 2. Attributes, notes and the time on the point, in Properties and the points window.
 3. Photographs, when the folder `<job name> Files` is given along. Where they are kept is to be decided: one job can have hundreds.
 4. A report as a file: the stations and how far their nails are off, the precision of GPS, what is marked and what was corrected.
 
-### Phase 5 — Only when the surveyor asks for it
+### Phase 6 — Only when the surveyor asks for it
 
 Merging points at the same place, adjusting a network or a traverse (S7 first), and LandXML.
 
@@ -210,9 +228,9 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
 | # | For | Question | Proposed |
 |---|---|---|---|
 | Q1 | The owner | May Mercator compute with measurements again, and keep them on the server? That takes back D33 of the surveying PRD ("Mercator computes with coordinates, not with measurements") | Yes. The reason for D33 was the work, and most of it is done (F5) |
-| Q2 | The surveyor | How often do you correct a height, a station or a base in Business Center? Do you set out, and what do you send to the controller? Which reports do you hand over? | The answers can change the order of phases 2, 3 and 4 |
+| Q2 | The surveyor | How often do you correct a height, a station or a base in Business Center? Do you set out, and what do you send to the controller? Which reports do you hand over? | The answers can change the order of phases 3, 4 and 5 |
 | Q3 | The surveyor | Can we have one new survey both ways (S1), with its folder `<job name> Files`? | Nothing of it goes into the repository |
-| Q4 | The surveyor | Is *LAS Export* in the controller's list of exports (S5)? | If not, scans keep needing Business Center |
+| Q4 | The surveyor | Can you export the two jobs that Mercator refuses as JobXML, on the controller (S9)? | Then every one of the 59 jobs can be read |
 
 ## 7. Risks
 
@@ -229,3 +247,8 @@ Merging points at the same place, adjusting a network or a traverse (S7 first), 
   - the three help pages that decisions rest on (F1, F6, F7);
   - the name of the code file, and what is left out (F3, F4), with a script of my own over all jobs;
   - "Mercator has no CSV of points" was wrong: it is `COORDCSV` (F6).
+- **2026-12-21, later:** the owner copied everything off the controller. Four investigators took the scans, their place, the photographs and the rest apart. Checked by hand afterwards:
+  - the scans, with a reader of my own that was written from the notes alone, on all 238 files;
+  - their place, on 50 pairs of scans, because the investigators had one pair. The rule held;
+  - the 108 points whose code differs from the JobXML: all of them are marked already;
+  - the two refused jobs, and the controller's `.fxl` against the archive's (F3).

@@ -16,11 +16,15 @@ give the same `CodeFile`. The lines, areas and symbols are drawn from it by `lib
 
 Point clouds (LAS, LAZ, COPC, E57 and lists of points) are another library's: `libs/mercator/cloud`.
 
+**This is about the `.job` alone.** The scans, the photographs and every other file on a controller, and which of them come with which type of survey, are in
+[docs/mercator_trimble_files.md](../../../docs/mercator_trimble_files.md).
+
 ## Getting a file off a Trimble controller, without Trimble Business Center
 
 1. In Trimble Access, close the job, or open another one: until then the last measurements may not be in the file.
 2. Connect the controller to the computer with a USB cable. On an Android controller, tap the USB notification and choose *Transfer files*.
-3. In File Explorer, open the controller and its *Trimble Data* folder. The jobs are in the folder of their project. Copy the `.job`.
+3. In File Explorer, open the controller and its *Trimble Data* folder. The jobs are in the folder of their project. Copy the `.job`, and the folder `<job> Files` beside it for the
+   scans and photographs.
 4. In Mercator, choose it with *Upload* on *My drawings*. It becomes a drawing with its points.
 
 ([Trimble's own description](https://help.fieldsystems.trimble.com/trimble-access/latest/en/file-transfer.htm).) A USB stick works too: *Copy
@@ -72,7 +76,8 @@ job's own state (id 16, type `0x33` or `0x55`) is the only one whose checksum is
 | `0xcd`, `0xce`, `0xd0` | a point deleted or brought back, a target changed afterwards, a new name or a note |
 | `0x36` | the settings of the codes, with the name of the `.fxl` the job was made with. *Not read yet* |
 | `0xd1` | the values of a code's attributes. Only counted, *not read yet* |
-| `0x01`, `0x8c`, `0x8b` | a note, the name of a photograph, the name of a scan file. *Not read yet* |
+| `0x01` | a note. *Not read yet* |
+| `0x8b`, `0x8e`, `0x8c`, `0xb0`, `0xb1` | a scan, a panorama, a photograph, and the cameras. *Not read yet*; their fields are in `docs/mercator_trimble_files.md` |
 | `0x80`, `0x97` | the job's properties, and **the login of a correction service. Their bodies are never read, kept or shown** |
 
 `KNOWN_RECORDS` in `job-frames.ts` has all types that real files hold, also those whose meaning isn't used. What reading the rest would bring is planned in
