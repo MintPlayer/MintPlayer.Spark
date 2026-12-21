@@ -206,6 +206,10 @@ One scene, three ways out of it:
 - **D6 (owner, 2026-12-21) — A camera gives perspective, always.** It keeps: a name, where it stands, what it looks at, which way is up, a lens in mm, a frame (width × height), a background or none, what is shown
   (lid, case, boards, parts, layers), and a cut if there is one (D21). It is stored as a position and a direction in 64-bit with its unit, not as the window's turn and tilt, which can't look straight down or
   roll (`camera.ts:40`, `:58`).
+  - **As built (2026-12-21):** its numbers are always millimetres, as everything in `view3d` is, so no unit is kept with it. Its scene is either **one board alone**, lying where the board's own drawing has it, or
+    **everything that belongs together** (`CameraScene.Board`): the board's window shows both, and they have different origins.
+  - It keeps what is **left out**, not what is in it (`CameraScene.Hidden`, D29's list of a kind, an id and layers). A board that is added to the case later is then in the picture without touching the camera, which is
+    what "the model is the source of truth" (D31) asks for. Beside it: the cases solid, see-through or off, the lids, how far it is taken apart, and which implementation of a design.
 - **D7 — Placing one:**
   - *Camera here* makes one from what the 3D window shows now. This is the main way, on a phone the only one.
   - *Look through* shows its picture, with everything outside the frame darkened. Turning and zooming then moves the camera.
@@ -484,7 +488,8 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] A camera's type and its maths: position, aim, up, lens and frame, to and from the window's camera (`view3d/src/placed-camera.ts`, 2026-12-21). The lens is that of a camera with 36 mm film along the longer
   side. A camera from an orthographic window keeps the size of what is aimed at, and stands outside what is shown: that window's own eye can be inside the case.
 - [ ] `image-formats`: a standalone BMP from the ICO's own writer, and JPEG.
-- [ ] Server: `Cameras` beside the zones, for a drawing and for a project; the same rules as in the client; deletion and "Download my data"; route snapshot.
+- [x] Server: `Cameras` beside the zones, for a drawing and for a project; the same rules as in the client; deletion and "Download my data"; route snapshot (2026-12-21). `ImageSetup` is the base of
+  `DrawingImageSetup` and `ProjectImageSetup`. Rows are carried over by `M_202612211500`, so the exports that users made keep working. An image appears once in an export; for icons that is a size, elsewhere a size of one source.
 - [ ] Export: a row's source as one field with a kind; width × height; a camera that is gone is reported as a missing zone is. The page renders a camera's rows and gives the worker the pixels.
 - [ ] 3D window: *Camera here*, the list, looking through, the frame, the handles; the same on a phone.
 - [ ] Commands, icons, search words, texts in three languages. English "Views" becomes "Standard views" in the 3D window.

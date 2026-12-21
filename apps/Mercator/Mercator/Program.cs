@@ -64,6 +64,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
         options.Defaults.Push = false;
     });
     spark.AddHistory();
+    // The classes in Migrations/, once each, at startup.
+    spark.AddMigrations();
 
     // D34: an import is an upload session; batches of cells and head chunks, then one commit (§5.14, §5.15).
     // §5.28: a "didn't open right" report's file arrives the same way, into the report's attachments.
