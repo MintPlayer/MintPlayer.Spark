@@ -173,10 +173,36 @@ describe('a drawing in a 3D scene', () => {
     expect(source.ask(ALL).parts.length).toBe(10);
   });
 
+  it('reads everything for a question about the whole drawing, and says how far it is', async () => {
+    const source = new DrawingSource(new Store());
+    source.ask(WEST);
+    await waiting();
+    expect(source.progress).toEqual({ read: 4, all: 10, full: false });
+    await source.whole();
+    expect(source.progress).toEqual({ read: 10, all: 10, full: false });
+    const small = new DrawingSource(new Store(), 10);
+    await small.whole();
+    expect(small.progress.full).toBe(true);
+  });
+
+  it('draws what has letters again when their fonts come', async () => {
+    const store = new Store();
+    const letters = { positions: new Float32Array(9), colors: new Uint8Array(9), indices: Uint32Array.of(0, 1, 2) };
+    store.content = (id) => (id === 6 ? { ...cellContent(id), layers: [{ layer: 1, top: 1, flats: letters }] } : cellContent(id));
+    const source = new DrawingSource(store);
+    await source.whole();
+    store.asked.length = 0;
+    source.lettersChanged();
+    await source.whole();
+    expect(store.asked).toEqual([[6]]);
+  });
+
   it('leaves a gap when a cell cannot be read, tells who needs the whole picture, and does not ask again by itself', async () => {
     const store = new Store();
     store.fails = true;
     const source = new DrawingSource(store);
+    const failures: unknown[] = [];
+    source.failed = (error) => failures.push(error);
     let arrived = 0;
     source.arrived(() => {
       arrived++;
@@ -186,6 +212,7 @@ describe('a drawing in a 3D scene', () => {
     await waiting();
     expect(store.asked.length).toBe(1);
     expect(arrived).toBe(0);
+    expect(failures.length).toBe(1);
     await expect(source.load(ALL)).rejects.toThrow('no net');
     const stop = new AbortController();
     stop.abort();

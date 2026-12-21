@@ -15,9 +15,11 @@ import {
   writeGlb,
   type Bounds3,
   type Drag,
+  type HeightRange,
   type OrbitCamera,
   type PlacedCamera,
   type RayHit,
+  type SceneSource,
   type Vec3,
   type ViewName,
   type WindowFrame,
@@ -68,6 +70,12 @@ export class Stage3dComponent {
   readonly beside = input<SceneNode | null>(null);
   /** What is framed with the scene while it is visible: nodes of `beside`. */
   readonly framing = input<readonly SceneNode[]>([]);
+  /** What is shown and framed with the scene, and isn't made of nodes: it is read as it is looked at. It is not in the `.glb`. */
+  readonly sources = input<readonly SceneSource[]>([]);
+  /** Shows the heights between these two in colour, of the sources that have heights to show. */
+  readonly heights = input<HeightRange | null>(null);
+  /** Whether the scene can be kept as a `.glb`. */
+  readonly keepsGlb = input(true);
   /** Whether there is something to see: it is framed the first time there is, and can be kept only then. */
   readonly ready = input(false);
   /** The name of the picture, for who can't see it. */
@@ -115,6 +123,7 @@ export class Stage3dComponent {
   private readonly drawing = signal(false);
   /** Null until the first frame, and when the browser has no WebGL2. */
   private viewer: Viewer3D | null = null;
+  private sourced: readonly SceneSource[] = [];
   private framed = false;
   /** The user turned, panned or zoomed the view: a resize keeps their view rather than framing again. */
   private moved = false;
@@ -159,9 +168,17 @@ export class Stage3dComponent {
     });
   }
 
+  private readonly followHeights = effect(() => {
+    const heights = this.heights();
+    if (!this.drawing() || this.viewer === null) return;
+    this.viewer.heights = heights;
+    this.viewer.render();
+  });
+
   private readonly follow = effect(() => {
     this.scene();
     this.beside();
+    this.sources();
     this.ready();
     untracked(() => this.redraw());
   });
@@ -174,6 +191,10 @@ export class Stage3dComponent {
     for (const shown of [...viewer.root.children]) if (!nodes.includes(shown)) viewer.root.remove(shown);
     // A stage that was here before this one can still hold them.
     for (const node of nodes) if (node !== null && node.parent !== viewer.root) viewer.root.add(node);
+    const sources = this.sources();
+    for (const source of this.sourced) if (!sources.includes(source)) viewer.removeSource(source);
+    for (const source of sources) viewer.addSource(source);
+    this.sourced = sources;
     viewer.changed(node);
     if (this.framed || !this.ready()) return;
     this.framed = true;
@@ -193,7 +214,8 @@ export class Stage3dComponent {
   }
 
   private bounds(): Bounds3 | null {
-    return [this.scene(), ...this.framing()].reduce<Bounds3 | null>((all, node) => unionBounds(all, node.worldBounds()), null);
+    const boxes = [...[this.scene(), ...this.framing()].map((node) => node.worldBounds()), ...this.sources().map((source) => source.bounds())];
+    return boxes.reduce<Bounds3 | null>((all, box) => unionBounds(all, box), null);
   }
 
   /** Everything in the window, or in the frame of the camera that is looked through: it steps back or comes nearer for that. */
@@ -392,7 +414,7 @@ export class Stage3dComponent {
     this.cameras()?.commit();
     const camera = this.through();
     if (camera !== null) {
-      const picture = await pictureOf(placedOf(camera), camera.background, [this.scene(), ...this.framing()], camera);
+      const picture = await pictureOf(placedOf(camera), camera.background, { nodes: [this.scene(), ...this.framing()], sources: this.sources(), heights: this.heights() }, camera);
       return downloadFile(await pngOf(picture), `${this.fileName()} - ${camera.name}.png`);
     }
     this.marks.visible = false;

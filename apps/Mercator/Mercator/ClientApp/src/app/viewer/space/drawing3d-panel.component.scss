@@ -1,0 +1,38 @@
+@use '../stage3d/stage3d-tools';
+
+/* An ordinary drawing in 3D (3D views PRD D24): the stage, with the drawing's own notes and switches on it. */
+:host,
+.drawing3d {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.switches bs-select {
+  min-width: 5rem;
+}
+
+// What the colours of the heights mean.
+.scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.colors {
+  flex: 1 1 6rem;
+  max-width: 14rem;
+  height: 0.75rem;
+  border-radius: 0.25rem;
+}
+
+.outside {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.25rem;
+}

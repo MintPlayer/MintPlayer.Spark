@@ -938,11 +938,6 @@
       "fr": "Caméra",
       "nl": "Camera"
     },
-    "camNo3d": {
-      "en": "There is nothing in 3D here yet to place a camera by.",
-      "fr": "Il n'y a encore rien en 3D ici pour placer une caméra.",
-      "nl": "Hier is nog niets in 3D om een camera bij te plaatsen."
-    },
     "camRemove": {
       "en": "Remove this camera",
       "fr": "Supprimer cette caméra",
@@ -2272,6 +2267,21 @@
       "en": "parallel line",
       "fr": "droite parallèle",
       "nl": "evenwijdige lijn"
+    },
+    "cmdDrawing3d": {
+      "en": "Drawing in 3D",
+      "fr": "Dessin en 3D",
+      "nl": "Tekening in 3D"
+    },
+    "cmdDrawing3dTitle": {
+      "en": "The drawing in 3D, with everything at its own height (VIEW3D)",
+      "fr": "Le dessin en 3D, chaque élément à sa hauteur (VIEW3D)",
+      "nl": "De tekening in 3D, met alles op zijn eigen hoogte (VIEW3D)"
+    },
+    "cmdDrawing3dWords": {
+      "en": "3d view, 3d viewer, heights, elevation, terrain",
+      "fr": "vue 3d, hauteurs, altitude, terrain",
+      "nl": "3d-weergave, hoogtes, terrein"
     },
     "cmdDraworder": {
       "en": "Draw order",
@@ -6214,6 +6224,66 @@
       "en": "Drawing",
       "fr": "Dessin",
       "nl": "Tekening"
+    },
+    "drawing3dByHeight": {
+      "en": "Colour by height",
+      "fr": "Couleur selon la hauteur",
+      "nl": "Kleur volgens hoogte"
+    },
+    "drawing3dByHeightTitle": {
+      "en": "Low is blue and high is red; what lies far from the rest stands out",
+      "fr": "Bas est bleu et haut est rouge ; ce qui est loin du reste ressort",
+      "nl": "Laag is blauw en hoog is rood; wat ver van de rest ligt, valt op"
+    },
+    "drawing3dEmpty": {
+      "en": "There is nothing in this drawing yet.",
+      "fr": "Il n'y a encore rien dans ce dessin.",
+      "nl": "Er staat nog niets in deze tekening."
+    },
+    "drawing3dFailed": {
+      "en": "A part of the drawing could not be read.",
+      "fr": "Une partie du dessin n'a pas pu être lue.",
+      "nl": "Een deel van de tekening kon niet gelezen worden."
+    },
+    "drawing3dFlat": {
+      "en": "Nothing in this drawing has a height: it all lies at 0.",
+      "fr": "Rien dans ce dessin n'a de hauteur : tout est à 0.",
+      "nl": "Niets in deze tekening heeft een hoogte: alles ligt op 0."
+    },
+    "drawing3dFull": {
+      "en": "The drawing is too large to show whole: move closer to see what is missing.",
+      "fr": "Le dessin est trop grand pour être affiché en entier : approchez-vous pour voir le reste.",
+      "nl": "De tekening is te groot om helemaal te tonen: ga dichterbij om de rest te zien."
+    },
+    "drawing3dOutside": {
+      "en": "far from the rest",
+      "fr": "loin du reste",
+      "nl": "ver van de rest"
+    },
+    "drawing3dReading": {
+      "en": "Reading the drawing…",
+      "fr": "Lecture du dessin…",
+      "nl": "De tekening wordt gelezen…"
+    },
+    "drawing3dRetry": {
+      "en": "Try again",
+      "fr": "Réessayer",
+      "nl": "Opnieuw proberen"
+    },
+    "drawing3dSolids": {
+      "en": "Solids that are only marked where they stand, because their shape can not be read:",
+      "fr": "Solides dont seule la place est marquée, car leur forme ne peut pas être lue :",
+      "nl": "Massieve vormen waarvan alleen de plaats gemarkeerd is, omdat hun vorm niet gelezen kan worden:"
+    },
+    "drawing3dStretch": {
+      "en": "Heights",
+      "fr": "Hauteurs",
+      "nl": "Hoogtes"
+    },
+    "drawing3dStretchTitle": {
+      "en": "How many times larger the heights are shown than they are",
+      "fr": "Combien de fois les hauteurs sont agrandies",
+      "nl": "Hoeveel keer groter de hoogtes getoond worden dan ze zijn"
     },
     "drawingProjectTitle": {
       "en": "Open the project {0}",
@@ -27566,6 +27636,11 @@
       "en": "Drawing",
       "fr": "Dessin",
       "nl": "Tekening"
+    },
+    "windowDrawing3d": {
+      "en": "Drawing in 3D",
+      "fr": "Dessin en 3D",
+      "nl": "Tekening in 3D"
     },
     "windowInsert": {
       "en": "Insert",

@@ -5,10 +5,14 @@ type SpaceRequest = Extract<ViewRequest, { type: 'space' | 'spaceEdits' }>;
 type SpaceAnswer = Extract<ViewResponse, { type: 'space' }>;
 type Waiting = { readonly resolve: (contents: readonly SpaceContent[]) => void; readonly reject: (error: Error) => void };
 
+/** What changed: these cells, any of them, or the fonts of the texts. */
+export type SpaceChange = readonly number[] | 'all' | 'letters';
+
 /** A layout's cells in space, from the drawing's worker (docs/mercator_3d_views_PRD.md D24). */
 export class WorkerSpace implements SpaceStore {
   readonly cells: readonly SpaceCell[];
   private readonly waiting = new Map<number, Waiting>();
+  private readonly followers = new Set<(change: SpaceChange) => void>();
   private closed = false;
   /** Of all of them: an answer to the window of a drawing before this one is not for this one. */
   private static seq = 0;
@@ -37,9 +41,20 @@ export class WorkerSpace implements SpaceStore {
     else waiting?.reject(new Error(error));
   }
 
+  /** Told of every change; returns how to stop that. */
+  follow(follower: (change: SpaceChange) => void): () => void {
+    this.followers.add(follower);
+    return () => this.followers.delete(follower);
+  }
+
+  changed(change: SpaceChange): void {
+    for (const follower of [...this.followers]) follower(change);
+  }
+
   /** The worker is gone, or has another drawing: whoever still waits is told. */
   close(): void {
     this.closed = true;
+    this.followers.clear();
     for (const { reject } of this.waiting.values()) reject(new Error('The drawing was closed.'));
     this.waiting.clear();
   }

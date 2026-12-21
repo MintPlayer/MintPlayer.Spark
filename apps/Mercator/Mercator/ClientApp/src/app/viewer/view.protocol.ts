@@ -376,6 +376,8 @@ export type ViewResponse =
       type: 'edited';
       layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[];
       cells: { cell: number; tiles: Tile[]; snaps: PackedSnaps }[];
+      /** Every cell that the edit changed, for who shows the drawing in space: the plan may show a raster where it has none of them. Null: any of them, as a block's definition changed. */
+      touched: number[] | null;
       /** The type names of entities a transform has no rules for, left as they were (§5.37, M5b). */
       refused: string[];
       /** What the kernel tools said (§5.37, M5c): message keys for the command line, in order. */

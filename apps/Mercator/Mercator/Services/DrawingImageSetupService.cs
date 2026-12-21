@@ -15,13 +15,16 @@ public sealed record SceneRefRequest(string? Kind, string? Id, List<string>? Lay
 
 public sealed record SceneImplementationRequest(string? Design, int? Implementation);
 
+public sealed record CameraDrawingRequest(double? Stretch, bool? ByHeight);
+
 public sealed record CameraSceneRequest(
     int? Board,
     string? Cases,
     bool? Lids,
     double? Apart,
     List<SceneRefRequest>? Hidden = null,
-    List<SceneImplementationRequest>? Implementations = null);
+    List<SceneImplementationRequest>? Implementations = null,
+    CameraDrawingRequest? Drawing = null);
 
 public sealed record ImageCameraRequest(
     string? Id,
@@ -75,6 +78,8 @@ public sealed partial class DrawingImageSetupService
     public const double MaxLens = 600;
     public const int MaxHidden = 500;
     public const int MaxLayers = 32;
+    public const int MaxDrawingLayers = 2000;
+    public const double MaxStretch = 100;
     public const int MaxImplementations = 200;
 
     public static readonly string[] Formats = ["ico", "cur", "png", "webset", "ani", "gif", "apng", "svg", "webp", "bmp", "jpeg"];
@@ -175,6 +180,7 @@ public sealed partial class DrawingImageSetupService
                     Apart = c.Scene.Apart ?? 0,
                     Hidden = [.. (c.Scene.Hidden ?? []).Select(h => new SceneRef { Kind = h.Kind!, Id = h.Id!, Layers = [.. h.Layers ?? []] })],
                     Implementations = [.. (c.Scene.Implementations ?? []).Select(i => new SceneImplementation { Design = i.Design!, Implementation = i.Implementation!.Value })],
+                    Drawing = c.Scene.Drawing is { } drawing ? new CameraDrawing { Stretch = drawing.Stretch!.Value, ByHeight = drawing.ByHeight ?? false } : null,
                 },
             })
             .ToList();
@@ -239,6 +245,7 @@ public sealed partial class DrawingImageSetupService
                 apart = c.Scene.Apart,
                 hidden = c.Scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
                 implementations = c.Scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
+                drawing = c.Scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight } : null,
             },
         }),
         exports = (setup?.Exports ?? []).Select(e => new
@@ -347,11 +354,17 @@ public sealed partial class DrawingImageSetupService
         if (scene.Hidden is { } hidden && (hidden.Count > MaxHidden || !hidden.All(Good))) return Refuse("camera.scene", $"At most {MaxHidden} things are left out, each named by its kind and its id.");
         if (scene.Implementations is { } shown && (shown.Count > MaxImplementations || shown.Any(i => i is null || !GoodId(i.Design) || i.Implementation is null or < 0)))
             return Refuse("camera.scene", $"At most {MaxImplementations} designs name the implementation that is shown.");
+        if (scene.Drawing is { } seen && !(seen.Stretch >= 1 && seen.Stretch <= MaxStretch)) return Refuse("camera.scene", $"Heights are shown 1 to {MaxStretch} times as large.");
         return null;
     }
 
-    private static bool Good(SceneRefRequest? thing)
-        => thing is { Kind: "board" } && GoodId(thing.Id) && (thing.Layers is null || (thing.Layers.Count <= MaxLayers && thing.Layers.All(layer => layer is not null && ItemId().IsMatch(layer))));
+    /// <summary>A board's layers have names of the app's own, a drawing's have the user's.</summary>
+    private static bool Good(SceneRefRequest? thing) => thing is not null && GoodId(thing.Id) && thing.Kind switch
+    {
+        "board" => (thing.Layers ?? []).Count <= MaxLayers && (thing.Layers ?? []).All(layer => layer is not null && ItemId().IsMatch(layer)),
+        "drawing" => (thing.Layers ?? []).Count <= MaxDrawingLayers && (thing.Layers ?? []).All(layer => layer is { Length: > 0 and <= 255 } && !layer.Any(char.IsControl)),
+        _ => false,
+    };
 
     private static bool GoodId(string? id) => id is { Length: > 0 and <= 200 } && !id.Any(char.IsControl);
 }

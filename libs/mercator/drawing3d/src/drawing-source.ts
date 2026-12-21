@@ -56,6 +56,8 @@ interface Loaded {
 export class DrawingSource implements SceneSource {
   /** Whether what is on a layer is hidden: \`top\` is the layer of the INSERT that brought it, or the same one. */
   hides: (layer: number, top: number) => boolean = () => false;
+  /** Told when cells couldn't be read for a window, which then has a gap; `changed([])` makes it ask again. */
+  failed: (error: unknown) => void = () => undefined;
   private place = mat4Identity();
   private readonly loaded = new Map<number, Loaded>();
   /** Content that is in no cell: what was edited since the drawing was opened. */
@@ -92,6 +94,16 @@ export class DrawingSource implements SceneSource {
     this.tell();
   }
 
+  /** The fonts came: what has letters is drawn again with them. */
+  lettersChanged(): void {
+    this.changed([...this.loaded].filter(([, { content }]) => content.layers.some(({ flats }) => flats !== undefined)).map(([id]) => id));
+  }
+
+  /** How many of its cells were read, and whether the memory is full before they all were. */
+  get progress(): { readonly read: number; readonly all: number; readonly full: boolean } {
+    return { read: this.loaded.size, all: this.store.cells.length, full: this.corners >= this.kept && this.unread().length > 0 };
+  }
+
   bounds(): Bounds3 | null {
     const heights = this.heights();
     let all: Bounds3 | null = null;
@@ -125,7 +137,7 @@ export class DrawingSource implements SceneSource {
       for (const { layer, part } of this.partsOf(loaded)) if (!this.hides(layer.layer, layer.top) && seen(part.bounds)) parts.push(part);
     }
     // A cell that can't be read leaves a gap on the screen; whoever needs the picture whole asks \`load\`, which tells.
-    if (missing.length > 0) void this.read(ask).catch(() => undefined);
+    if (missing.length > 0) void this.read(ask).catch((error: unknown) => this.failed(error));
     return { parts, complete: missing.length === 0, trimmed };
   }
 
@@ -133,6 +145,14 @@ export class DrawingSource implements SceneSource {
     while (this.wanted(ask).missing.length > 0) {
       signal?.throwIfAborted();
       await this.read(ask);
+    }
+  }
+
+  /** Reads all of it, or as much as fits, wherever a picture looks: for what is asked of the whole drawing, such as its heights. */
+  async whole(signal?: AbortSignal): Promise<void> {
+    while (this.unread().length > 0 && this.corners < this.kept) {
+      signal?.throwIfAborted();
+      await this.read(null);
     }
   }
 
@@ -153,7 +173,7 @@ export class DrawingSource implements SceneSource {
 
   /** What is still to be read for a picture, the nearest first; what is in it goes before what isn't. */
   private wanted(ask: SceneAsk): { missing: SpaceCell[]; full: boolean } {
-    const missing = this.store.cells.filter((cell) => !this.loaded.has(cell.id) || this.outdated.has(cell.id));
+    const missing = this.unread();
     if (missing.length === 0) return { missing, full: false };
     const heights = this.heights();
     const seen = this.seenIn(ask);
@@ -173,6 +193,10 @@ export class DrawingSource implements SceneSource {
     return { missing: near.filter((n) => (outside && n.inside) || this.loaded.has(n.cell.id)).map((n) => n.cell), full: true };
   }
 
+  private unread(): SpaceCell[] {
+    return this.store.cells.filter((cell) => !this.loaded.has(cell.id) || this.outdated.has(cell.id));
+  }
+
   private seenIn({ look, width, height, part, cut }: SceneAsk): (box: Bounds3) => boolean {
     // Its four sides. Near and far follow from what is drawn, not the other way round.
     const frustum = frustumPlanes(lookMatrix(look, width / height, null, part)).slice(0, 4);
@@ -180,15 +204,15 @@ export class DrawingSource implements SceneSource {
   }
 
   /** The next few cells. One batch at a time, whoever asks: the nearest ones of the last look go first. */
-  private read(ask: SceneAsk): Promise<void> {
+  private read(ask: SceneAsk | null): Promise<void> {
     return (this.reading ??= this.readBatch(ask)
       .finally(() => (this.reading = null))
       // Not after a failure: whoever draws then would ask again at once, without an end.
       .then(() => this.tell()));
   }
 
-  private async readBatch(ask: SceneAsk): Promise<void> {
-    const batch = this.wanted(ask).missing.slice(0, BATCH).map((cell) => cell.id);
+  private async readBatch(ask: SceneAsk | null): Promise<void> {
+    const batch = (ask === null ? this.unread() : this.wanted(ask).missing).slice(0, BATCH).map((cell) => cell.id);
     const again = batch.filter((id) => this.outdated.delete(id));
     let contents: readonly SpaceContent[];
     try {
@@ -202,7 +226,7 @@ export class DrawingSource implements SceneSource {
       this.corners += loaded.corners - (this.loaded.get(id)?.corners ?? 0);
       this.loaded.set(id, loaded);
     });
-    this.makeRoom(ask, new Set(batch));
+    if (ask !== null) this.makeRoom(ask, new Set(batch));
   }
 
   private changedAgain(cells: readonly number[]): void {

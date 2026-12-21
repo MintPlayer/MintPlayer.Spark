@@ -54,9 +54,11 @@
     <button type="button" [color]="colors.secondary" [disabled]="!ready() || blind()" [title]="'app.pcbBoard3dPngTitle' | t" (click)="exportPng()" data-stage3d-png>
       {{ 'app.pcbBoard3dPng' | t }}
     </button>
-    <button type="button" [color]="colors.secondary" [disabled]="!ready()" [title]="'app.pcbBoard3dGlbTitle' | t" (click)="exportGlb()" data-stage3d-glb>
-      {{ 'app.pcbBoard3dGlb' | t }}
-    </button>
+    @if (keepsGlb()) {
+      <button type="button" [color]="colors.secondary" [disabled]="!ready()" [title]="'app.pcbBoard3dGlbTitle' | t" (click)="exportGlb()" data-stage3d-glb>
+        {{ 'app.pcbBoard3dGlb' | t }}
+      </button>
+    }
     <ng-content select="[stageExport]" />
   </div>
 </div>

@@ -1,3 +1,4 @@
+import type { DrawingSource } from '@mintplayer/mercator-drawing3d';
 import { box, lookAt, mat4Identity, type PlacedCamera, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it, vi } from 'vitest';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
@@ -5,7 +6,8 @@ import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/as
 import type { AssembledBoard, AssembledCase, Assembly } from '../assembly/assembly.protocol';
 import type { CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
-import { colorOf, type PictureSize } from './camera-pictures';
+import { FakeWorker, layer } from '../space/space-test-kit';
+import { colorOf, type PictureContent, type PictureSize } from './camera-pictures';
 import { cameraMark } from './camera-marks';
 import { CameraStudio } from './camera-studio';
 import { placedOf } from './scene-cameras';
@@ -63,7 +65,7 @@ function studio(key: string | null = 'amp', failed: string | null = null) {
     {} as AssemblyReader,
     { wish: () => WISH, drawingKey: () => key, places: () => new Map([['box', [1000, 0]]]) },
     () => model,
-    async (camera, background, nodes, size) => {
+    async (camera, background, { nodes }, size) => {
       drawn.push({ camera, background, seen: seen(nodes), size, left: nodes[0].worldBounds()!.min[0] });
       return { width: size.width, height: size.height, data: new Uint8ClampedArray(size.width * size.height * 4), trimmed: false };
     },
@@ -117,6 +119,38 @@ describe('CameraStudio', () => {
     await made.pictures([ask('c1')], [cameraOf('c1')], signal);
     made.close();
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the pictures of a drawing\'s own cameras', () => {
+  const picturesOf = async (worker: FakeWorker | null, scene: Partial<CameraScene>): Promise<PictureContent> => {
+    const drawn: PictureContent[] = [];
+    const source = { wish: () => WISH, drawingKey: () => 'k1', drawing: () => (worker === null ? null : { space: worker.space, unit: 1000, layers: [layer('0'), layer('Trees')] }) };
+    const made = new CameraStudio({} as AssemblyReader, source, undefined, async (_camera, _background, content, { width, height }) => {
+      drawn.push(content);
+      return { width, height, data: new Uint8ClampedArray(width * height * 4), trimmed: false };
+    });
+    await made.pictures([ask('c1')], [cameraOf('c1', scene)], signal);
+    made.close();
+    return drawn[0];
+  };
+
+  it('has all of the drawing in them, with the heights and the layers that the camera kept', async () => {
+    const worker = new FakeWorker();
+    const { nodes, sources, heights } = await picturesOf(worker, { drawing: { stretch: 2, byHeight: true }, hidden: [{ kind: 'drawing', id: 'x', layers: ['Trees'] }] });
+    expect([nodes, heights]).toEqual([[], { low: 80_000, high: 84_000 }]);
+    const [source] = sources as readonly DrawingSource[];
+    expect(source.progress).toEqual({ read: 3, all: 3, full: false });
+    expect([source.hides(0, 0), source.hides(1, 1)]).toEqual([false, true]);
+    // It was closed: an edit is read by nobody.
+    worker.asked.length = 0;
+    worker.space.changed('all');
+    expect(worker.asked).toEqual([]);
+  });
+
+  it('shows heights in colour only when the camera did, and says so when there is no drawing', async () => {
+    expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } })).heights).toBeNull();
+    await expect(picturesOf(null, { drawing: { stretch: 1, byHeight: false } })).rejects.toThrow(/not open/);
   });
 });
 

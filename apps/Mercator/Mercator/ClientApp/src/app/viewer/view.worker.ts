@@ -2910,12 +2910,15 @@ async function applyEdit(
   }
   view.saves.note(operations, view.seed.value);
   const cells = new Set<number>();
+  const touched = new Set<number>();
   for (const operation of recordOps) {
     const cell = view.changedCells.get(operation.handle);
-    if (cell !== undefined && view.drawnCells.has(cell)) cells.add(cell);
+    if (cell === undefined) continue;
+    touched.add(cell);
+    if (view.drawnCells.has(cell)) cells.add(cell);
   }
   const users = replaced === null || held === null ? null : await redefined(view, replaced, held, null, (name) => cellTextOf(view, name), FETCHES_AT_ONCE);
-  await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null);
+  await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null, users === null ? [...touched] : null);
   // S9: an open clip's frame follows the edit (its shapes, its rest poses left out, its rows).
   await refreshAnimation(animationHost(view));
   // After `edited`, which tells the page that edits wait: the list sent before it showed "Checked" done while the page still
@@ -2936,6 +2939,7 @@ async function postEdited(
   refused: readonly string[] = [],
   said: readonly string[] = [],
   instances = false,
+  touched: number[] | null = [...cells],
 ): Promise<void> {
   const redrawn = await redrawCells(view, cells, instances);
   const layers = owners.map((owner) => {
@@ -2955,7 +2959,7 @@ async function postEdited(
     for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
   }
   post(
-    { type: 'edited', layers, cells: redrawn, refused: [...refused], said: [...said], history: view.history.names, depth: view.history.depth, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    { type: 'edited', layers, cells: redrawn, touched, refused: [...refused], said: [...said], history: view.history.names, depth: view.history.depth, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
     [...transfer],
   );
 }

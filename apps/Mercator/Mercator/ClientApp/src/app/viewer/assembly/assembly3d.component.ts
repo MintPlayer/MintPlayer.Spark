@@ -158,6 +158,7 @@ export class Assembly3dComponent {
       this.choose()?.(Object.fromEntries(scene.implementations.map(({ design, implementation }) => [design, implementation])));
     },
     sees: (scene: CameraScene) => {
+      if (scene.drawing != null) return false;
       if (scene.board !== null) return this.alone()?.sees(scene) ?? false;
       const now = this.implementations();
       return this.choose() !== null || scene.implementations.every(({ design, implementation }) => (now[design] ?? implementation) === implementation);

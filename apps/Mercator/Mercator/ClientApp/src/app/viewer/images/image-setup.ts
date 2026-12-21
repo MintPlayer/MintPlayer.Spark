@@ -33,7 +33,7 @@ export interface ScenePoint {
 
 /** One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds). */
 export interface SceneRef {
-  readonly kind: 'board';
+  readonly kind: 'board' | 'drawing';
   readonly id: string;
   /** Only these layers of it; none: all of it. */
   readonly layers?: readonly string[];
@@ -50,7 +50,20 @@ export interface CameraScene {
   readonly hidden: readonly SceneRef[];
   /** Of a design with several implementations, the one that is shown. */
   readonly implementations: readonly { readonly design: string; readonly implementation: number }[];
+  /** Of a camera in the drawing's own 3D window (D24): how its heights are shown. Null: it was placed among boards and cases. */
+  readonly drawing?: CameraDrawing | null;
 }
+
+export interface CameraDrawing {
+  /** How many times larger its heights are shown than they are. */
+  readonly stretch: number;
+  /** Its heights are shown in colour. */
+  readonly byHeight: boolean;
+}
+
+/** How many times larger heights can be shown. */
+export const STRETCHES: readonly number[] = [1, 2, 5, 10];
+const MAX_STRETCH = 100;
 
 /** A camera in 3D, always with perspective. */
 export interface ImageCamera {
@@ -247,6 +260,7 @@ export function validateCamera(camera: ImageCamera): string | null {
   if (background !== null && !MATTE.test(background)) return 'A background is a colour as #rrggbb in lower case.';
   if (scene.board !== null && (!Number.isInteger(scene.board) || scene.board < 0)) return 'A board has a number.';
   if (!(scene.apart >= 0 && scene.apart <= 1)) return 'How far apart things are is 0 to 1.';
+  if (scene.drawing != null && !(scene.drawing.stretch >= 1 && scene.drawing.stretch <= MAX_STRETCH)) return `Heights are shown 1 to ${MAX_STRETCH} times as large.`;
   if (scene.hidden.length > MAX_HIDDEN) return `At most ${MAX_HIDDEN} things are left out.`;
   return null;
 }
