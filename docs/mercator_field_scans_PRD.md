@@ -731,7 +731,8 @@ One pull request. Each step has its tests; the checks with real files are run he
     the cloud of a job: *Compare the scans* said there was none, and the project's 3D never moved a job's scans by its corrections (D34).
     M10's browser check had only the case without a cloud. The worker passed an object where `keepCloud` takes `string | null`, and the
     dev server reported no error: the app's build doesn't type-check its web workers, and no spec runs this one. The tiles' job is
-    `tiling` now; the kept cloud names the job's file.
+    `tiling` now; the kept cloud names the job's file. Since #933 the app's tests depend on `test-worker-types`, which type-checks
+    every worker file; it fails on this mistake (TS2345).
   - **Compare the scans,** after the fix: the 8 scans read from the tiles and compared in 13.4 s, and no overlap found. Straight from the
     files in node, the same: of the pairs of stations 26 to 39 m apart, each scan with enough planes gets fewer than 2,000 points within
     12 cm of the other's planes (`matchScans`), and the others have fewer than 200 planes. This job's scans give the adjustment nothing;
