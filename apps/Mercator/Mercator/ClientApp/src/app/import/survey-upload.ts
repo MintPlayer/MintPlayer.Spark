@@ -1,12 +1,14 @@
 import { inject, Injectable } from '@angular/core';
 import type { ImportedPoint } from '@mintplayer/mercator-cad';
 import { METRIC_SCALE, WORLD_UCS } from '@mintplayer/mercator-core';
-import { detectListFormat, isNetworkBase, type JobPoints, readCoordinateList } from '@mintplayer/mercator-formats';
+import { detectListFormat, isJobFile, isNetworkBase, type JobPoints, readCoordinateList } from '@mintplayer/mercator-formats';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { CodeLibrariesService } from '../codes/code-libraries.service';
 import type { CodeLibrary } from '../codes/code-rows';
 import { fillText } from '../fill-text';
 import { loadLambertGrid } from '../viewer/crs/lambert-grid';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import { keepJob } from '../viewer/files/keep-job';
 import { codesToDraw } from '../viewer/points/codes-to-draw';
 import { loadHeightModel } from '../viewer/points/height-model';
 import { pointLabelNames } from '../viewer/points/point-label-names';
@@ -52,6 +54,7 @@ export class SurveyUploadService {
   private readonly libraries = inject(CodeLibrariesService);
   private readonly styles = inject(StyleLibraryService);
   private readonly drawer = inject(SURVEY_DRAWER);
+  private readonly files = inject(DrawingFilesService);
   private readonly say: Say = (key, ...values) => fillText(this.lang.t(key), ...values);
 
   /**
@@ -87,6 +90,20 @@ export class SurveyUploadService {
       if (bases.length > 0) notes.push(named(say, 'app.uploadSurveyReferences', bases.map(({ number }) => number)));
     }
     return { blob, crs, notes, codes: fit?.library ?? null, survey };
+  }
+
+  /**
+   * Keeps a job with the drawing that was made of it (docs/mercator_field_scans_PRD.md D32); a file that is no job is not kept. The drawing
+   * stands either way: what failed is a line for the notes, else null.
+   */
+  async keepJob(drawingKey: string, file: File): Promise<string | null> {
+    if (!isJobFile(await headOf(file))) return null;
+    try {
+      await keepJob(this.files, drawingKey, file, file.name);
+      return null;
+    } catch (error) {
+      return this.say('app.uploadSurveyJobNotKept', error instanceof Error ? error.message : String(error));
+    }
   }
 
   /** Why a file that is no drawing, no library and no survey isn't taken, by its first bytes, however large it is; null for text. */

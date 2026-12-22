@@ -75,6 +75,7 @@ public sealed partial class MercatorRefusalTests
         ("codeLibrary.codeLineWidth", 2),
         ("codeLibrary.codeSymbolSize", 2),
         ("file.type", 0),
+        ("file.job", 0),
         ("file.pixels", 0),
         ("file.drawing", 0),
         ("file.gone", 0),

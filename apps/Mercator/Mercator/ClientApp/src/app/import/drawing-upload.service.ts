@@ -550,7 +550,9 @@ export class DrawingUploadService {
     signal.throwIfAborted();
     const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
     await this.importOrDelete(created, blob, { signal, progress });
-    return { keys: [created.key], folderId: null, notes, codes, survey };
+    // A job goes with its drawing, without its login (field scans PRD D32); the drawing stands when that fails, and the notes say so.
+    const notKept = await surveys.keepJob(created.key, file);
+    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey };
   }
 
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {

@@ -11305,6 +11305,16 @@
       "fr": "Placé avec une erreur de {0} par rapport à la conversion exacte.",
       "nl": "Geplaatst met een afwijking van {0} ten opzichte van de exacte omzetting."
     },
+    "messageJobKept": {
+      "en": "{0} is kept with the drawing, without the login of the correction service and the job's properties.",
+      "fr": "{0} est gardé avec le dessin, sans l'identifiant du service de corrections ni les propriétés du job.",
+      "nl": "{0} is bij de tekening bewaard, zonder de aanmelding bij de correctiedienst en de eigenschappen van de job."
+    },
+    "messageJobNotKept": {
+      "en": "{0} was not kept with the drawing: {1}",
+      "fr": "{0} n'a pas été gardé avec le dessin : {1}",
+      "nl": "{0} is niet bij de tekening bewaard: {1}"
+    },
     "messageJoinHeights": {
       "en": "Not joined: the lines are at different heights, and a polyline with an arc has only one.",
       "fr": "Pas de jonction : les lignes sont à des hauteurs différentes, et une polyligne avec un arc n'en a qu'une.",
@@ -24685,15 +24695,20 @@
       "fr": "Toutes les parties du fichier ne sont pas arrivées. Envoyez-le à nouveau.",
       "nl": "Niet alle delen van het bestand zijn aangekomen. Verstuur het opnieuw."
     },
+    "refusalFileJob": {
+      "en": "Mercator keeps a job of Trimble Access only when it reads it, so that its login is surely left out.",
+      "fr": "Mercator ne garde un job de Trimble Access que s'il le lit, pour être sûr d'en retirer l'identifiant.",
+      "nl": "Mercator bewaart een job van Trimble Access alleen als het die leest, zodat de aanmelding er zeker uit is."
+    },
     "refusalFilePixels": {
       "en": "This picture is larger than Mercator can keep.",
       "fr": "Cette image est plus grande que ce que Mercator peut conserver.",
       "nl": "Deze afbeelding is groter dan Mercator kan bewaren."
     },
     "refusalFileType": {
-      "en": "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files and 3D models (glTF, GLB, OBJ, STEP).",
-      "fr": "Mercator conserve les images (JPEG, PNG, TIFF, WebP, GIF, BMP), les fichiers PDF et les modèles 3D (glTF, GLB, OBJ, STEP).",
-      "nl": "Mercator bewaart afbeeldingen (JPEG, PNG, TIFF, WebP, GIF, BMP), pdf-bestanden en 3D-modellen (glTF, GLB, OBJ, STEP)."
+      "en": "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files, 3D models (glTF, GLB, OBJ, STEP) and jobs of Trimble Access.",
+      "fr": "Mercator conserve les images (JPEG, PNG, TIFF, WebP, GIF, BMP), les fichiers PDF, les modèles 3D (glTF, GLB, OBJ, STEP) et les jobs de Trimble Access.",
+      "nl": "Mercator bewaart afbeeldingen (JPEG, PNG, TIFF, WebP, GIF, BMP), pdf-bestanden, 3D-modellen (glTF, GLB, OBJ, STEP) en jobs van Trimble Access."
     },
     "refusalFolderCycle": {
       "en": "\"{0}\" can't be moved into itself or a folder inside it.",
@@ -28046,6 +28061,11 @@
       "en": "The drawing of this survey could not be made.",
       "fr": "Le dessin de ce levé n'a pas pu être fait.",
       "nl": "De tekening van deze opmeting kon niet gemaakt worden."
+    },
+    "uploadSurveyJobNotKept": {
+      "en": "The drawing is there, but the job was not kept with it: {0}",
+      "fr": "Le dessin est là, mais le job n'a pas été gardé avec lui : {0}",
+      "nl": "De tekening is er, maar de job is er niet bij bewaard: {0}"
     },
     "uploadSurveyLines": {
       "en": "Drawn with the code library {0}: {1} lines.",

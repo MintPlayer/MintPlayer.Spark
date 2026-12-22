@@ -21,12 +21,14 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   in the browser with a made-up survey in Lambert 2008 beside one in Lambert 72 (§8).
   **2026-12-22: M6 built,** S13 passed: the largest survey is a project in about 2 minutes; the room asked before the tiles is what they take
   while they are made, which was more than asked (D30, F17 corrected).
+  **2026-12-22: M7 built,** S15 passed: a job holds nothing personal but its login and its properties. A job read into a drawing is kept
+  with it, those two records emptied by the server; only whoever may edit the drawing sees it (D32).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** the job kept on the server (M7), corrections with their switch, and the adjustment of the stations from the scans.
+- **What is missing:** computing again with the corrections and their switch (M8, M9), and the adjustment of the stations from the scans.
 
 ## 1. What was asked
 
@@ -198,7 +200,7 @@ All of them were taken with the owner in a grill on 2026-12-22, unless marked as
 | D29 | **No picture from the first slab.** *Claude's* | F12: too thin, and the tiles are there in seconds |
 | D30 | **The room asked before the tiles is measured for scans** (S13), not LAZ's 28 bytes a point. *Claude's.* **As built (M6):** the worker says how much room the tiles take while they are made (`roomToMake` beside the tile maker, `room` in what it saw of the files): 40 bytes a point when every file says its box, and a record of 20 more when one doesn't, because then every point is written again before anything else (`make.ts`, step 2). The window asks for that | S13: 35.5 bytes a point at most for the largest survey, half its points written twice; 40 leaves 12 %. F17's "asks too much" was wrong: 28 was too little. The case without a box is the code's arithmetic, not measured |
 | D31 | **Colours from the photographs are part of phase 2. The model is made right until S8a passes:** the decentering distortion, the camera's offset, face 2 and the parallax are each measured. If S8a still fails after all of them, the owner is asked before the colours are dropped | Owner: B. F18. Rejected: dropping them at the first failure; colours that are off at every edge |
-| D32 | **The `.job` is kept with the drawing on the server, without its login and the job's properties** (`0x97`, `0x80`): in the account's download of personal data, gone with the drawing and with the account, and shared with whoever may edit the drawing. **Before any job is kept, S15 lists every text field of the 59 jobs** | Owner (field data Q1): A. *Takes back D33 of the surveying PRD* ("Mercator computes with coordinates, not with measurements"). F20. Field data D6 |
+| D32 | **The `.job` is kept with the drawing on the server, without its login and the job's properties** (`0x97`, `0x80`): in the account's download of personal data, gone with the drawing and with the account, and shared with whoever may edit the drawing. **Before any job is kept, S15 lists every text field of the 59 jobs.** **As built (M7):** the two records are *emptied* in place, not left out: every byte of their bodies 0 and their checksums made again (`Services/SurveyJobFile.cs`), so the job keeps its length and every other byte. The server does it, never the browser; a job whose records it can't find (another version, a record that fails its checksum) is refused (`file.job`). The job is a file of the drawing of kind `job` (`DrawingFile.KindJob`): counted in the storage, listed in "Download my data" as the drawing's other files are, deleted with the drawing and the account, and listed, read and copied only by whoever may edit the drawing (`DrawingFileService.IsEditorsOnly`). Upload on My drawings, New project from a survey and the import window keep it (`viewer/files/keep-job.ts`); the drawing stands when that fails, and its notes or the command strip say so. **Nothing more is stripped** (owner, 2026-12-22, after S15: "Nothing more"): notes and attribute values are the survey's own content, like its codes | Owner (field data Q1): A. *Takes back D33 of the surveying PRD* ("Mercator computes with coordinates, not with measurements"). F20. Field data D6. Emptying, not leaving out: what the 4 bytes between records belong to is not known, and on the 59 jobs and 436 more the reader sees the emptied job record for record as the job (§8). Nothing more: S15 |
 | D33 | **A correction is stored beside the job, and never changes it.** The points, and the stations of the network with them, are computed again from the measurements and the corrections that are on | Field data D7, now in phase 2. A surveyor must be able to show what was measured and what was changed |
 | D34 | **Switching a correction on or off is an edit of the drawing,** built as the move that dragging those points makes: through the shared nodes, then through `withAssociates`, in one command and one undo step. The state is stored in the drawing, as LINK mode is. The 2D view, the project's 3D view with the survey's cloud, the export and everyone who opens the drawing see it. A point that was moved by hand since is named first, and the user chooses (field data D8) | Owner: "If this will properly work together with the other link mechanisms, A". F19. Rejected: a switch of the view only, which shows one state and exports the other; both states over each other, which is a comparison and not a switch |
 | D35 | **Two kinds of correction:** a station's shift, height or turn proposed from the scans (D37), and the ones the user types in: a prism or target height, an instrument height, a station's nail or that nail's coordinates, a bearing back. **Each kind ships only when S3 passes for it;** one that fails is left out with the reason | Owner: B. Business Center's corrections (field data F9). The machinery (D32 to D34) is the same for all of them |
@@ -226,7 +228,7 @@ S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator o
 | S12 | Do the scans stand where they should, and what did the instrument correct already? | The 50 pairs of the files document's proof, placed by D21, counted apart for near and unchecked stations. Pairs where one station sees a surface from far and the other from near. A scan's distances against readings to the same points | Half within 2.1 mm and all within 9.3 mm; a height difference that grows with the distance shows a correction made twice, and is gone. And where the +152 ppm comes from (F14). **Done 2026-12-22** (§8): half within 2.15 mm, but one pair 11.3 mm apart; the +152 ppm explained. The corrections are smaller than the scans differ, so D21 stays and Q6 settles them |
 | S13 | Can the largest survey be opened? | 31 scans, 185 million points, 3.7 GB, from its folder, in Chrome | It finishes; a worker stays under 512 MB; the time and the most room used on the disk are known, and D30 asks for that |
 | S14 | Does the folder arrive in every browser? | The three ways of D27, through `<bs-file-upload>`, in Chrome, Edge and Firefox | The scans are found by the job's paths, nothing else is read, and the page's memory doesn't grow with the folder |
-| S15 | Is there anything personal in a job besides `0x97` and `0x80`? | Every text field of the 59 jobs, by kind of record: how many, how long, and whether it looks like a name, never the value | Every text field is accounted for. One that can hold a person's name or a login is stripped too, before D32 keeps anything |
+| S15 | Is there anything personal in a job besides `0x97` and `0x80`? | Every text field of the 59 jobs, by kind of record: how many, how long, and whether it looks like a name, never the value | Every text field is accounted for. One that can hold a person's name or a login is stripped too, before D32 keeps anything. **Passed** (§8): every text is matched to a JobXML value or is a constant or bytes of numbers. Besides the login and the properties, the only texts shaped like a person's name in the 59 jobs are one job's name, the antenna's measuring method and the time zone. Notes and attribute values are free text and *could* hold one; the owner decided to keep them (D32) |
 | S16 | Can two scans be matched where they overlap? | The 50 pairs of the proof, and pairs with an error put in on purpose (30 mm, 20 mm in height, 0.1°) | The misfit is the proof's (2.1 mm in the middle); the errors are found back in at least 14 of 15; the time a pair takes is known |
 | S17 | Does the adjustment find a station that is off, and only that one? | The 28 jobs with scans, as they are and with an error put in on one station at a time | The station with the error is proposed, within its uncertainty, and no other. On the jobs as they are, the proposals are counted and each is explained |
 | S18 | Does switching a correction off give the drawing back exactly? | A made-up drawing with linked coded lines, a dimension on a point, an associative hatch bounded by a coded line, a wire, and a point moved by hand: switch a correction on, off, on, off | Off is the drawing before, record for record and byte for byte, because the places are computed from the measurements and not moved back by the difference. Each switch is one undo step |
@@ -262,8 +264,8 @@ One pull request. Each step has its tests; the checks with real files are run he
   0.1 mm of the exact conversion too.
 - [x] **M6 — The largest survey** (D30): S13, and the room asked before the tiles set to what it measures. **As built:** S13 passed (§8); the
   room is the worker's `roomToMake`, 40 bytes a point, or 60 when a file doesn't say its box.
-- [ ] **M7 — The job kept** (D32): S15 first. The job without what S15 strips, with the drawing on the server; in the download of personal data;
-  gone with the drawing and the account; shared with the drawing.
+- [x] **M7 — The job kept** (D32): S15 first. The job without what S15 strips, with the drawing on the server; in the download of personal data;
+  gone with the drawing and the account; shared with the drawing. **As built:** see D32; the login and the properties are emptied in place.
 - [ ] **M8 — Computing again** (D33, D35): the network and the points from the job and the corrections; the typed-in corrections in a window with
   the survey's stations and prisms, which shows beforehand which points move and how far. S20 first, then S3 for each kind.
 - [ ] **M9 — The switch** (D34, D36): the list with its checkboxes; each change an edit through the shared nodes and `withAssociates`; the scans
@@ -464,3 +466,31 @@ One pull request. Each step has its tests; the checks with real files are run he
   - **Found on the way:** the first Playwright browser stopped taking any folder after a first attempt with this one (`setInputFiles` waited
     150 s for an `input` event that never came, and then even the made-up folder did; a new tab took that in 36 ms). After the browser was
     started again, the same folder came in 309 ms. Not the app's: nothing grew in memory meanwhile.
+- **2026-12-22, S15: every text of a job** (scripts outside the repository, on the branch's own reader; counts, names of JobXML elements and
+  skeletons only, never a value). Every text that ends in a zero, by kind of record and its place among the record's texts: 79 kinds of
+  record in the 59 jobs of a whole controller, and the 436 jobs of the source files that the reader reads (of 456). The reader gives the
+  bodies of `0x97` and `0x80` empty, so neither is among them.
+  - **What a text is, by Trimble's own name:** 106 jobs of the source files have their JobXML beside them (in the project's `InternalData`,
+    without an extension). Each text was looked up among the JobXML's values, and the elements that hold it counted. The job's name
+    (`0x00` #1, `0xd0` #1) and the controller's serial (`0x00` #2, #3); notes (`0x01`, `0x33`, `0x55`); codes, point and station names,
+    attribute names and values (`0x02`, `0xd1`, and names in `0x16`, `0x1b`, `0x1d`, `0x46`, `0x89`, `0x9c`, `0xd0`); the instrument's
+    model, serial, firmware and user-defined name (`0x1c`, `0x58`); the GPS receiver's and antenna's types, the receiver's serial and the
+    antenna's measuring method (`0x2d`); the shift grid (`0x26`), coordinate system, zone and datum (`0x57`); the code library's name and
+    file (`0x36`); the correction service's mount point (`0x3b` #2, 171 of 172); map files (`0x7f`, 2 of 40); the time zone (`0x92`); the
+    camera's type (`0xb1`).
+  - **What matches nothing, by skeleton** (each letter `a` or `A`, each digit `9`), over the 495 jobs: one value or a few in every job,
+    the software's or the instrument's (the markers `AA` of `0x24`, `0x25`, `0x27`, `0x28`; the geoid, `AAA99 (Aaaaaaa)`; the software's
+    note of an upgrade in `0x33` and `0x55`; the targets' names, `Aaaaaa 9`, in `0x87`; the correction service's settings in `0x3b` #1 and
+    `0x52`, one skeleton each in all 701 and one value in the 106 jobs with a JobXML). The instrument's user-defined name is its model and serial in all 3,943 records. The rest are bytes
+    of numbers that read as text: a new value in nearly every record, at no fixed place, most of them of no shape of a word.
+  - **Paths:** 2,018 in the 495 jobs. None passes through a user's own folder (`Users`, `Documents and Settings`); 1,939 lie under
+    Trimble Data; of the others, two name a file at a drive's root and the rest are bytes of numbers that hold a backslash.
+  - **Notes** (`0x01`): 340 with a text (25 in the 59 jobs, 315 in the 436), of 8 skeletons, all the software's own. None typed by a surveyor.
+  - **Shaped like a person's name** (two capitalized words or more): in the 59 jobs one job's name (`0x00`, `0xd0`), the antenna's measuring
+    method (`0x2d` #3, 2 values) and the time zone (`0x92`, 2 values), never in a note, a code or an attribute value. In the 436 jobs' names
+    and renamings (`0xd0`), 10 texts; never in a note.
+  - **Asked:** notes and attribute values are free text and *could* hold a name. Owner: "Nothing more" (D32).
+- **2026-12-22, M7: emptying in place, checked on every job.** A script did what the server does (the same record starts as the reader,
+  each `0x97` and `0x80` body set to 0, its CRC made again) and read the result with the branch's reader. **The 59 jobs:** 196 records
+  emptied, 6,698 bytes; every job keeps its length; the reader sees the same records, ids, owners and bodies in all 59. **The 436 readable
+  jobs of the source files:** 751 records, 20,236 bytes, the same. None of the two records is ever the last of a job.

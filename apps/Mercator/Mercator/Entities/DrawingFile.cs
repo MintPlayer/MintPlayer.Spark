@@ -23,6 +23,12 @@ public class DrawingFile
     /// <summary>A footprint's 3D model: glTF, GLB, OBJ or STEP (PCB PRD §5.10 T5). The browser reads it; the server never parses it.</summary>
     public const string KindModel = "model";
 
+    /// <summary>
+    /// The Trimble <c>.job</c> the drawing's points were read from (field scans PRD D32), kept without the login of a correction service
+    /// and the job's properties (<see cref="Services.SurveyJobFile"/>). Only whoever may edit the drawing lists or reads it.
+    /// </summary>
+    public const string KindJob = "job";
+
     public string? Id { get; set; }
 
     /// <summary>The drawing's document id, <c>Drawings/{key}</c>.</summary>

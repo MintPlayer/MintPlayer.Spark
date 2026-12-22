@@ -7,6 +7,7 @@ import type { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { DrawingImportService } from './drawing-import.service';
 import { drawingNameOf, DrawingUploadService, freeName, type LibraryGroup, type UploadOptions } from './drawing-upload.service';
 import { codeLibrary } from '../viewer/points/survey-codes.testing';
@@ -37,6 +38,8 @@ describe('DrawingUploadService', () => {
   let drawer: SurveyDrawer;
   /** The code libraries the server lists. */
   let codes: CodeLibrary[];
+  /** A drawing's files: a job is kept with its drawing (docs/mercator_field_scans_PRD.md D32). */
+  let files: { list: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn> };
 
   const options = (overrides: Partial<UploadOptions> = {}): UploadOptions => ({
     signal: new AbortController().signal,
@@ -63,10 +66,12 @@ describe('DrawingUploadService', () => {
       delete: vi.fn(() => of(null)),
     };
     imports = { import: vi.fn(async () => ({})) };
+    files = { list: vi.fn(async () => ({ files: [], storageBytes: 0, maxStorageBytes: 1 })), upload: vi.fn(async () => ({})) };
     TestBed.configureTestingModule({
       providers: [
         { provide: HttpClient, useValue: http },
         { provide: DrawingImportService, useValue: imports },
+        { provide: DrawingFilesService, useValue: files },
         { provide: SparkLanguageService, useValue: { t: (key: string) => key } },
         // jsdom has no worker: the survey is drawn on the spot.
         { provide: SURVEY_DRAWER, useValue: (request: SurveyDrawingRequest, signal?: AbortSignal) => drawer(request, signal) },
@@ -146,6 +151,7 @@ describe('DrawingUploadService', () => {
       'app.uploadListBadOne': 'line {1}',
       'app.uploadListZero': 'zero {0}: {1}',
       'app.uploadListLong': 'over {0}',
+      'app.uploadSurveyJobNotKept': 'not kept: {0}',
     };
     const survey = (content: Uint8Array | string, name: string): File => new File([content as BlobPart], name);
     /** The points of the drawing that was imported: number, east, north, height. */
@@ -187,6 +193,29 @@ describe('DrawingUploadService', () => {
       expect([uploaded.notes?.[0], uploaded.notes?.at(-1)]).toEqual(['a.job: 3 points', 'app.uploadSurveyScansElsewhere']);
       const taken = await service.upload(job(), null, options({ withScans: true }));
       expect([taken.notes, taken.survey?.scans.map(({ file }) => file)]).toEqual([[], ['SdeDatabase.rwi/A.rwcx', 'SdeDatabase.rwi/B.rwcx']]);
+    });
+
+    it('keeps a job with its drawing, once the drawing stands, and says so only when that fails (docs/mercator_field_scans_PRD.md D32)', async () => {
+      codes = [codeLibrary('Office', '.cp .tp')];
+      const job = survey(totalStationJob(), 'Street 1.job');
+      const outcome = await service.upload(job, null, options());
+      expect(files.upload).toHaveBeenCalledWith('k1', job, 'Street 1.job');
+      expect(outcome.notes).toEqual([]);
+
+      // The drawing has that job already: it is not sent again.
+      files.list.mockResolvedValueOnce({ files: [{ kind: 'job', name: 'Street 1.job', bytes: job.size }], storageBytes: 0, maxStorageBytes: 1 });
+      await service.upload(job, null, options());
+      expect(files.upload).toHaveBeenCalledTimes(1);
+
+      files.upload.mockRejectedValueOnce(new Error('full'));
+      const refused = await service.upload(job, null, options());
+      expect([refused.keys, refused.notes]).toEqual([['k3'], ['not kept: full']]);
+      expect(http.delete).not.toHaveBeenCalled();
+
+      // A JobXML is what Trimble Business Center made of a job, not the job: nothing is kept.
+      files.upload.mockClear();
+      await service.upload(survey(jobXml(['1', 650000, 670000], ['2', 650010, 670000]), 'survey'), null, options());
+      expect(files.upload).not.toHaveBeenCalled();
     });
 
     it('says what the surveyor has to check, with the number of points first', async () => {

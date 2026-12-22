@@ -408,6 +408,7 @@ import { ANNOTATE_COMMAND_IDS, ANNOTATE_FORMS, LEGEND_COMMAND_IDS } from './dime
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
+import { keepJob } from './files/keep-job';
 import { readClipboard } from './clipboard-store';
 import { copyFilesForPaste } from './pictures/paste-files';
 import { FileDialogsComponent } from './pictures/file-dialogs.component';
@@ -2012,6 +2013,7 @@ export class DrawingViewerComponent implements PartsHost {
       return bd72GridLoaded();
     },
     heights: loadHeightModel,
+    keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
   });
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
@@ -5745,6 +5747,15 @@ export class DrawingViewerComponent implements PartsHost {
     if (skipped.length > 0) this.log(this.clipText('pointsSkipped', skipped.length, some(skipped)));
     if (drawn !== null) this.codesDrawn(drawn, 'codesDrawn', drawn.added + drawn.changed);
     this.showImported(box);
+  }
+
+  /** Keeps a job whose points were imported with this drawing (field scans PRD D32), and says so in the command strip. */
+  private async keepImportedJob(name: string, bytes: Uint8Array): Promise<void> {
+    try {
+      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name)) === 'kept') this.log(this.clipText('jobKept', name));
+    } catch (error) {
+      this.log(this.clipText('jobNotKept', name, error instanceof Error ? error.message : String(error)));
+    }
   }
 
   /** What was drawn from the codes, in the command strip, and what a layer kept from being drawn. */
