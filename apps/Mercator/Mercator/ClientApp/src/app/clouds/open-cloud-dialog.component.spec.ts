@@ -31,7 +31,7 @@ class FormStub {
 const local = (path: string): SparkLocalFile => ({ file: new File(['x'], path.slice(path.lastIndexOf('/') + 1)), path });
 const scan = (record: number, file: string): JobScan =>
   ({ record, station: 1, kind: 'dome', file, id: `{${record}}`, points: 1000, spacing: { horizontal: 0.05, vertical: 0.05 }, ppm: 0, isDeleted: false }) as JobScan;
-const station = { record: 1, name: 'S1', kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.13, ppm: 0, onlyScans: false } as StationPlace;
+const station = { record: 1, name: 'S1', kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.13, ppm: 0, onlyScans: false, bearingBack: null } as StationPlace;
 
 describe('OpenCloudDialogComponent', () => {
   let fixture: ComponentFixture<OpenCloudDialogComponent>;

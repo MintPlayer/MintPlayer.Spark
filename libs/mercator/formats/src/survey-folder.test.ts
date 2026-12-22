@@ -32,6 +32,7 @@ const station = (record: number, z: number | null = 20): StationPlace => ({
   refraction: 0.13,
   ppm: 0,
   onlyScans: false,
+  bearingBack: null,
 });
 
 describe('isSurveyFile', () => {

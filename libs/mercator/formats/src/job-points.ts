@@ -1,4 +1,5 @@
 import type { FilePoint, PointDoubt } from './file-points';
+import { JobCorrections, type JobCorrection } from './job-corrections';
 import { readJobFrames, type JobFrame, type JobRefusal } from './job-frames';
 import { checkSystem, gpsOfRecords, type JobGps } from './job-gps';
 import { JobRecords, NOTE, RENAMING } from './job-records';
@@ -6,7 +7,7 @@ import type { JobXml } from './jobxml';
 import type { GridPlace } from './job-station';
 import { readScans, type JobScan } from './job-scans';
 import { BELGIAN_LAMBERT_72_ORIGIN, BELGIAN_LAMBERT_72_RECORDS, CORRECTIONS_RECORD, PLAIN_RECORDS, withOlderHeights } from './job-system';
-import { readTotalStation, type StationDoubt, type StationPlace, type TotalStationPoint } from './job-total-station';
+import { readTotalStation, type GivenPoint, type JobPrism, type StationDoubt, type StationPlace, type TotalStationPoint } from './job-total-station';
 
 // A Trimble `.job` as the import of survey points takes it (docs/mercator_surveying_PRD.md D27, D33, D34): the one path from the bytes
 // to the points. A job holds measurements, so there are two steps: the places of the GPS points on the grid come first, because a
@@ -28,6 +29,12 @@ export interface JobPoints extends JobXml {
   readonly unreadableScans: number;
   /** Every station of the total station, with where it stood: what a scan needs to be placed. Empty for a list or a JobXML. */
   readonly stationPlaces: readonly StationPlace[];
+  /** The id of each point's record in the job, in the order of `points`: what a correction moves is told by it. Empty for a list or a JobXML. */
+  readonly records: readonly number[];
+  /** The targets of the total station's readings, whose heights can be corrected (docs/mercator_field_scans_PRD.md D35). */
+  readonly prisms: readonly JobPrism[];
+  /** The points whose coordinates the job was given, typed in or by GPS: the nails whose coordinates a correction can change. */
+  readonly given: readonly GivenPoint[];
 }
 
 export type JobPointsResult = { readonly job: JobPoints; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly job?: undefined };
@@ -35,8 +42,11 @@ export type JobPointsResult = { readonly job: JobPoints; readonly refusal?: unde
 export interface OpenedJob {
   /** Whether the job has GPS points, so that NGI's grids are needed to read it. */
   readonly needsGrid: boolean;
-  /** The points, with the GPS ones placed by `place`. */
-  read(place: PlaceOnGrid): JobPointsResult;
+  /**
+   * The points, with the GPS ones placed by `place`, computed with `corrections` (docs/mercator_field_scans_PRD.md D33): without any, they
+   * are the points of the Upload to the last bit.
+   */
+  read(place: PlaceOnGrid, corrections?: readonly JobCorrection[]): JobPointsResult;
 }
 
 const refuse = (reason: JobRefusal['reason'], found: string): { readonly refusal: JobRefusal } => ({ refusal: { reason, found } });
@@ -47,16 +57,22 @@ const toHex = (body: Uint8Array): string => [...body.subarray(3)].map((byte) => 
  * A `.job` checked as far as it goes without the grids, or why it is not read. The checks that don't need a place come first, so that
  * a refusal is the same whether the grids are there or not.
  */
-export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly job?: undefined } {
+export function openJob(bytes: Uint8Array): OpenedJobResult {
   const read = readJobFrames(bytes);
-  if (read.refusal !== undefined) return { refusal: read.refusal };
-  const records = new JobRecords(read.frames);
-  const total = read.frames.some((frame) => frame.type === 0x15 || frame.type === 0x1d);
-  const system = systemOf(read.frames, total);
+  return read.refusal !== undefined ? { refusal: read.refusal } : openJobFrames(read.frames);
+}
+
+export type OpenedJobResult = { readonly job: OpenedJob; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly job?: undefined };
+
+/** `openJob` of a job's records as `readJobFrames` gives them. */
+export function openJobFrames(frames: readonly JobFrame[]): OpenedJobResult {
+  const records = new JobRecords(frames);
+  const total = frames.some((frame) => frame.type === 0x15 || frame.type === 0x1d);
+  const system = systemOf(frames, total);
   if (system.refusal !== undefined) return { refusal: system.refusal };
   const lambert = system.kind === 'lambert72';
 
-  if (read.frames.some((frame) => frame.type === 0xd0 && frame.body[1] !== RENAMING && frame.body[1] !== NOTE)) return refuse('unknownRecord', '0xd0');
+  if (frames.some((frame) => frame.type === 0xd0 && frame.body[1] !== RENAMING && frame.body[1] !== NOTE)) return refuse('unknownRecord', '0xd0');
   // A renaming belongs to a point in all 104 real cases. One that doesn't leaves the names in doubt, and the stations with them.
   const pointIds = new Set(records.points().map((point) => point.seq));
   if ([...records.renames.keys()].some((owner) => !pointIds.has(owner))) return refuse('broken', 'renamed');
@@ -68,17 +84,24 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
   return {
     job: {
       needsGrid: hasGps && lambert,
-      read: (place) => {
+      read: (place, list = []) => {
+        const corrections = list.length === 0 ? JobCorrections.none : new JobCorrections(list);
         // A job in coordinates of its own can hold a GPS position, copied from elsewhere: it has no place in them, in the JobXML neither.
-        const placed = placeGps(gps.job, lambert ? place : () => null);
-        const { station, refusal } = readTotalStation(records, lambert, placed.places, scans.scans.map((scan) => scan.station));
+        const placed = placeGps(gps.job, lambert ? place : () => null, corrections);
+        const { station, refusal } = readTotalStation(records, lambert, placed.places, scans.scans.map((scan) => scan.station), corrections);
         if (refusal !== undefined) return { refusal };
         const items = [...placed.items, ...station.points.map((point) => ({ record: point.record, reference: false, point: fromStation(point) }))];
         items.sort((a, b) => a.record - b.record);
         const points: FilePoint[] = [];
+        const pointRecords: number[] = [];
         const references: FilePoint[] = [];
         items.forEach((item, i) => {
-          if (item.point !== null) (item.reference ? references : points).push({ line: i + 1, ...item.point });
+          if (item.point === null) return;
+          if (item.reference) references.push({ line: i + 1, ...item.point });
+          else {
+            points.push({ line: i + 1, ...item.point });
+            pointRecords.push(item.record);
+          }
         });
         return {
           job: {
@@ -87,13 +110,16 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
             without: [...placed.without, ...station.withoutPosition],
             projection: lambert ? BELGIAN_LAMBERT_72_ORIGIN : null,
             // The record of the login (0x97) is never read, only counted.
-            hasLogin: read.frames.some((frame) => frame.type === 0x97),
-            codeFile: codeFileOf(read.frames),
+            hasLogin: frames.some((frame) => frame.type === 0x97),
+            codeFile: codeFileOf(frames),
             stations: station.stations,
             hasOlderHeights: system.hasOlderHeights,
             scans: scans.scans,
             unreadableScans: scans.unreadable,
             stationPlaces: station.placed,
+            records: pointRecords,
+            prisms: station.prisms,
+            given: station.given,
           },
         };
       },
@@ -152,15 +178,15 @@ interface Placed {
 /**
  * The GPS points through NGI's grids, as a JobXML's are: in the job's system, which is Belgian Lambert 72, with Ostend heights. A
  * point outside the grid, where the conversion would be 10 to 30 cm off, has no position and is named, as a JobXML's are. `places`
- * holds where each landed, by record, for the stations on them.
+ * holds where each landed, by record, for the stations on them. A nail whose place is corrected lies there instead.
  */
-function placeGps(gps: JobGps, place: PlaceOnGrid): { readonly items: readonly Placed[]; readonly without: readonly string[]; readonly places: ReadonlyMap<number, GridPlace | null> } {
+function placeGps(gps: JobGps, place: PlaceOnGrid, corrections: JobCorrections): { readonly items: readonly Placed[]; readonly without: readonly string[]; readonly places: ReadonlyMap<number, GridPlace | null> } {
   const all = [...gps.points.map((point) => ({ point, reference: false })), ...gps.references.map((point) => ({ point, reference: true }))];
   all.sort((a, b) => a.point.record - b.point.record);
   const places = new Map<number, GridPlace | null>();
   const without: string[] = gps.withoutPosition.map(({ number }) => number);
   const items = all.map(({ point, reference }): Placed => {
-    const placed = place(point.longitude, point.latitude, point.height);
+    const placed = corrections.nailPlace([point.number], place(point.longitude, point.latitude, point.height));
     places.set(point.record, placed);
     if (placed === null) {
       without.push(point.number);

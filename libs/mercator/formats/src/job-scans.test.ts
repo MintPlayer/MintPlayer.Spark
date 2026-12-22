@@ -104,7 +104,7 @@ describe('the scans of a job', () => {
 describe('the stations of a job, with their places', () => {
   it('gives a station that readings were made from its nail, its instrument and its weather', () => {
     expect(read(job()).stationPlaces).toEqual([
-      { record: 34, name: 'S1', kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: expect.any(Number), instrumentHeight: 1.6, refraction: 0.13, ppm: 12, onlyScans: false },
+      { record: 34, name: 'S1', kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: expect.any(Number), instrumentHeight: 1.6, refraction: 0.13, ppm: 12, onlyScans: false, bearingBack: Math.PI / 4 },
     ]);
   });
 
@@ -172,7 +172,7 @@ describe('the points of a scan, placed from its station', () => {
   });
 
   it('places a scan only from a station with a place and a height', () => {
-    const placed: StationPlace = { record: 34, name: 'S1', kind: 'nail', place: { x: 1, y: 2, z: 3 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.142, ppm: 0, onlyScans: false };
+    const placed: StationPlace = { record: 34, name: 'S1', kind: 'nail', place: { x: 1, y: 2, z: 3 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.142, ppm: 0, onlyScans: false, bearingBack: null };
     expect(scanStation(placed, true)).toEqual({ place: { x: 1, y: 2, z: 3 }, instrumentHeight: 1.5, refraction: 0.142, lambert: true });
     expect(scanStation({ ...placed, place: { x: 1, y: 2, z: null } }, true)).toBeNull();
     expect(scanStation({ ...placed, place: null, state: 'nowhere' }, false)).toBeNull();

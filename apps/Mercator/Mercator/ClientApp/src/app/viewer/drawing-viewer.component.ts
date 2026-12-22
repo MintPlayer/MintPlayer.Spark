@@ -292,6 +292,7 @@ import type { PointRow } from './points/point-rows';
 import { freePart } from './points/free-part';
 import { PointsHost, typedPointNumber } from './points/points-host';
 import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
+import { JobCorrectionsDialogComponent, type JobCorrectionsPage } from './points/job-corrections-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
 import { FitDialogComponent } from './fit/fit-dialog.component';
@@ -809,6 +810,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PlotDialogComponent,
     ImportDialogComponent,
     ImportPointsDialogComponent,
+    JobCorrectionsDialogComponent,
     LayersPanelComponent,
     FitDialogComponent,
     PasteSpecialDialogComponent,
@@ -1739,6 +1741,8 @@ export class DrawingViewerComponent implements PartsHost {
   /** The drawing that was dropped, for the Import dialog. */
   protected readonly importFile = signal<File | null>(null);
   protected readonly importPointsOpen = signal(false);
+  /** The corrections of a job kept with the drawing (docs/mercator_field_scans_PRD.md D33, D35). */
+  protected readonly jobCorrectionsOpen = signal(false);
   protected readonly importPointsFiles = signal<readonly File[] | null>(null);
   /** The sketch a file is held over. */
   protected readonly fileOver = signal<SketchView | null>(null);
@@ -2015,6 +2019,15 @@ export class DrawingViewerComponent implements PartsHost {
     heights: loadHeightModel,
     keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
   });
+
+  /** What the corrections of a kept job need of the drawing: its jobs, which only an editor sees, and NGI's grids for a GPS job. */
+  protected readonly jobCorrectionsPage: JobCorrectionsPage = {
+    jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
+    bytes: async (id) => new Uint8Array(await (await this.drawingFiles.download(this.key(), id)).arrayBuffer()),
+    grids: async () => (await this.importPoints.page.grid()) && (await loadHeightModel()),
+    angleUnit: () => this.angleUnit(),
+    say: (error) => this.drawingFiles.say(error),
+  };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
   readonly parcels = new ParcelsHost({
@@ -4747,6 +4760,11 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       case 'importPoints':
         this.openPointsImport(null);
+        return;
+      case 'jobCorrections':
+        // A style drawing has no survey points (surveying PRD D1), so it keeps no job.
+        if (this.styles.isStyleDrawing()) this.log(this.lang.t('app.pointsStyleDrawing'));
+        else this.jobCorrectionsOpen.set(true);
         return;
       case 'redrawCodes':
         this.surveyCodes.shown.set(true);

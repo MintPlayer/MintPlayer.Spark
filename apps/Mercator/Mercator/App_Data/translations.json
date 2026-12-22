@@ -2838,6 +2838,16 @@
       "fr": "Importer des points de levé depuis une liste de coordonnées (CSV, TXT) ou un JobXML",
       "nl": "Meetpunten importeren uit een coördinatenlijst (CSV, TXT) of een JobXML"
     },
+    "cmdJobCorrections": {
+      "en": "Job corrections",
+      "fr": "Corrections du job",
+      "nl": "Correcties van de job"
+    },
+    "cmdJobCorrectionsTitle": {
+      "en": "Correct what was typed in on the controller for a job kept with the drawing: an instrument or target height, a station's nail, that nail's coordinates, a bearing back. Shows which points move before anything changes",
+      "fr": "Corriger ce qui a été saisi sur le carnet pour un job gardé avec le dessin : une hauteur d'instrument ou de cible, le clou d'une station, les coordonnées de ce clou, un gisement arrière. Montre quels points bougent avant que rien ne change",
+      "nl": "Corrigeren wat op de controller is ingetikt voor een job die bij de tekening bewaard is: een instrument- of doelhoogte, de nagel van een station, de coördinaten van die nagel, een achterwaartse richting. Toont welke punten bewegen voordat er iets verandert"
+    },
     "cmdInsertBlock": {
       "en": "Insert block",
       "fr": "Insérer un bloc",
@@ -9734,6 +9744,186 @@
       "en": "Uploading",
       "fr": "Envoi",
       "nl": "Uploaden"
+    },
+    "jobCorrectionsBearingBack": {
+      "en": "Bearing back",
+      "fr": "Gisement arrière",
+      "nl": "Achterwaartse richting"
+    },
+    "jobCorrectionsClear": {
+      "en": "Clear the corrections",
+      "fr": "Effacer les corrections",
+      "nl": "Correcties wissen"
+    },
+    "jobCorrectionsClearTitle": {
+      "en": "Back to the job as it was measured",
+      "fr": "Revenir au job tel qu'il a été mesuré",
+      "nl": "Terug naar de job zoals hij gemeten is"
+    },
+    "jobCorrectionsClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "jobCorrectionsHeight": {
+      "en": "In height (m)",
+      "fr": "En hauteur (m)",
+      "nl": "In hoogte (m)"
+    },
+    "jobCorrectionsInstrumentHeight": {
+      "en": "Instrument height (m)",
+      "fr": "Hauteur d'instrument (m)",
+      "nl": "Instrumenthoogte (m)"
+    },
+    "jobCorrectionsJob": {
+      "en": "Job",
+      "fr": "Job",
+      "nl": "Job"
+    },
+    "jobCorrectionsKind": {
+      "en": "Set up on",
+      "fr": "Installée sur",
+      "nl": "Opgesteld op"
+    },
+    "jobCorrectionsKindFree": {
+      "en": "a free station",
+      "fr": "une station libre",
+      "nl": "een vrije opstelling"
+    },
+    "jobCorrectionsKindNail": {
+      "en": "a nail",
+      "fr": "un clou",
+      "nl": "een nagel"
+    },
+    "jobCorrectionsKindOther": {
+      "en": "something else",
+      "fr": "autre chose",
+      "nl": "iets anders"
+    },
+    "jobCorrectionsMore": {
+      "en": "And {0} more.",
+      "fr": "Et {0} de plus.",
+      "nl": "En nog {0}."
+    },
+    "jobCorrectionsMoved": {
+      "en": "moves",
+      "fr": "bouge",
+      "nl": "beweegt"
+    },
+    "jobCorrectionsMoves": {
+      "en": "{0} points move.",
+      "fr": "{0} points bougent.",
+      "nl": "{0} punten bewegen."
+    },
+    "jobCorrectionsMovesOne": {
+      "en": "{0} point moves.",
+      "fr": "{0} point bouge.",
+      "nl": "{0} punt beweegt."
+    },
+    "jobCorrectionsNail": {
+      "en": "Nail",
+      "fr": "Clou",
+      "nl": "Nagel"
+    },
+    "jobCorrectionsNailEast": {
+      "en": "Nail X (m)",
+      "fr": "Clou X (m)",
+      "nl": "Nagel X (m)"
+    },
+    "jobCorrectionsNailHeight": {
+      "en": "Nail Z (m)",
+      "fr": "Clou Z (m)",
+      "nl": "Nagel Z (m)"
+    },
+    "jobCorrectionsNailNorth": {
+      "en": "Nail Y (m)",
+      "fr": "Clou Y (m)",
+      "nl": "Nagel Y (m)"
+    },
+    "jobCorrectionsNoMove": {
+      "en": "No point moves.",
+      "fr": "Aucun point ne bouge.",
+      "nl": "Geen enkel punt beweegt."
+    },
+    "jobCorrectionsNone": {
+      "en": "This drawing keeps no job. A job whose points are imported or uploaded is kept with the drawing, and corrected here.",
+      "fr": "Ce dessin ne garde aucun job. Un job dont les points sont importés ou envoyés est gardé avec le dessin, et corrigé ici.",
+      "nl": "Deze tekening bewaart geen job. Een job waarvan de punten geïmporteerd of geüpload worden, wordt bij de tekening bewaard en hier gecorrigeerd."
+    },
+    "jobCorrectionsNote": {
+      "en": "The job itself never changes: its points are computed again with these corrections, and below is which of them move and how far. The drawing stays as it is.",
+      "fr": "Le job lui-même ne change jamais : ses points sont recalculés avec ces corrections, et ci-dessous figurent ceux qui bougent et de combien. Le dessin reste tel quel.",
+      "nl": "De job zelf verandert nooit: de punten worden opnieuw berekend met deze correcties, en hieronder staat welke ervan bewegen en hoe ver. De tekening blijft zoals ze is."
+    },
+    "jobCorrectionsNotGiven": {
+      "en": "measured, not typed in",
+      "fr": "mesuré, pas saisi",
+      "nl": "gemeten, niet ingetikt"
+    },
+    "jobCorrectionsNotGivenTitle": {
+      "en": "Only the coordinates of a nail that was typed in or measured with GPS can be corrected. This one was measured from another station.",
+      "fr": "Seules les coordonnées d'un clou saisi ou mesuré au GPS peuvent être corrigées. Celui-ci a été mesuré depuis une autre station.",
+      "nl": "Alleen de coördinaten van een nagel die ingetikt of met GPS gemeten is, kunnen gecorrigeerd worden. Deze is gemeten vanaf een ander station."
+    },
+    "jobCorrectionsPlaced": {
+      "en": "gets a place",
+      "fr": "obtient une position",
+      "nl": "krijgt een positie"
+    },
+    "jobCorrectionsPlan": {
+      "en": "In plan (m)",
+      "fr": "En plan (m)",
+      "nl": "In grondplan (m)"
+    },
+    "jobCorrectionsPreview": {
+      "en": "What moves",
+      "fr": "Ce qui bouge",
+      "nl": "Wat beweegt"
+    },
+    "jobCorrectionsPrism": {
+      "en": "Target",
+      "fr": "Cible",
+      "nl": "Doel"
+    },
+    "jobCorrectionsPrismHeight": {
+      "en": "Target height (m)",
+      "fr": "Hauteur de cible (m)",
+      "nl": "Doelhoogte (m)"
+    },
+    "jobCorrectionsPrisms": {
+      "en": "Targets",
+      "fr": "Cibles",
+      "nl": "Doelen"
+    },
+    "jobCorrectionsReading": {
+      "en": "Reading the job…",
+      "fr": "Lecture du job…",
+      "nl": "De job wordt gelezen…"
+    },
+    "jobCorrectionsReadings": {
+      "en": "Readings",
+      "fr": "Mesures",
+      "nl": "Metingen"
+    },
+    "jobCorrectionsStation": {
+      "en": "Station",
+      "fr": "Station",
+      "nl": "Station"
+    },
+    "jobCorrectionsStations": {
+      "en": "Stations",
+      "fr": "Stations",
+      "nl": "Stations"
+    },
+    "jobCorrectionsUnplaced": {
+      "en": "loses its place",
+      "fr": "perd sa position",
+      "nl": "verliest zijn positie"
+    },
+    "jobCorrectionsWhat": {
+      "en": "What",
+      "fr": "Quoi",
+      "nl": "Wat"
     },
     "keepEditing": {
       "en": "Keep editing",
@@ -21124,6 +21314,11 @@
       "en": "Import",
       "fr": "Importer",
       "nl": "Importeren"
+    },
+    "pointsCorrections": {
+      "en": "Corrections",
+      "fr": "Corrections",
+      "nl": "Correcties"
     },
     "pointsNoneFound": {
       "en": "No point matches.",

@@ -1,4 +1,4 @@
-import { decodeText, detectEncoding, isBinary, isControllerJob, isJobFile, isJobXml, openJob, readJobXml, type JobPoints, type JobRefusal, type StationDoubt, type TextEncoding } from '@mintplayer/mercator-formats';
+import { decodeText, detectEncoding, isBinary, isControllerJob, isJobFile, isJobXml, openJob, readJobXml, type JobPoints, type JobRefusal, type OpenedJob, type StationDoubt, type TextEncoding } from '@mintplayer/mercator-formats';
 import { lambert72 } from './job-points';
 
 // A survey file that knows its own points (docs/mercator_survey_upload_PRD.md D2, D3): a Trimble `.job`, or its JobXML. Upload on My
@@ -15,7 +15,10 @@ export type SurveyFileRead =
 /** The reason for a file that is neither a survey nor text, as a photo is. */
 export const NO_TEXT = 'app.importPointsNoText';
 
-const refused = (reason: string, found = ''): SurveyFileRead => ({ kind: 'refused', reason, found });
+/** A file that is not read, and why. */
+export type SurveyFileRefused = Extract<SurveyFileRead, { readonly kind: 'refused' }>;
+
+const refused = (reason: string, found = ''): SurveyFileRefused => ({ kind: 'refused', reason, found });
 
 /** Whether a file holds a survey with its own points, by its first bytes. */
 export const isSurveyFile = (head: Uint8Array): boolean => isJobFile(head) || isJobXml(decodeText(head, detectEncoding(head)));
@@ -29,21 +32,30 @@ export async function readSurveyFile(name: string, bytes: Uint8Array, grids: () 
   const text = decodeText(bytes, encoding);
   if (isJobXml(text)) {
     const job = readJobXml(text);
-    return job === null ? refused('app.importPointsBrokenXml') : { kind: 'survey', survey: { ...job, stations: [], hasOlderHeights: false, scans: [], unreadableScans: 0, stationPlaces: [] } };
+    return job === null ? refused('app.importPointsBrokenXml') : { kind: 'survey', survey: { ...job, stations: [], hasOlderHeights: false, scans: [], unreadableScans: 0, stationPlaces: [], records: [], prisms: [], given: [] } };
   }
   if (isBinary(text)) return refused(/\.job$/iu.test(name) ? 'app.importPointsJobOther' : NO_TEXT);
   return text.trim() === '' ? refused('app.importPointsNothing') : { kind: 'list', text, encoding };
 }
 
 async function readJob(bytes: Uint8Array, grids: () => Promise<boolean>): Promise<SurveyFileRead> {
+  const opened = await openSurveyJob(bytes, grids);
+  return opened.kind === 'job' ? { kind: 'survey', survey: opened.survey } : opened;
+}
+
+/** A job opened to be computed again (docs/mercator_field_scans_PRD.md D33), with its points as Upload read them. */
+export type SurveyJobOpened = { readonly kind: 'job'; readonly job: OpenedJob; readonly survey: JobPoints } | SurveyFileRefused;
+
+/** Opens a `.job` as `readSurveyFile` does, and keeps it open: the window of its corrections computes it again with them. */
+export async function openSurveyJob(bytes: Uint8Array, grids: () => Promise<boolean>): Promise<SurveyJobOpened> {
   const opened = openJob(bytes);
   if (opened.refusal !== undefined) return refusedJob(opened.refusal);
   if (opened.job.needsGrid && !(await grids())) return refused('app.importPointsJobNoGrids');
   const { job, refusal } = opened.job.read(lambert72);
-  return refusal !== undefined ? refusedJob(refusal) : { kind: 'survey', survey: job };
+  return refusal !== undefined ? refusedJob(refusal) : { kind: 'job', job: opened.job, survey: job };
 }
 
-const refusedJob = ({ reason, found }: JobRefusal): SurveyFileRead => refused(reason === 'notJob' ? 'app.importPointsJobFile' : `app.importPointsJobRefused_${reason}`, found);
+const refusedJob = ({ reason, found }: JobRefusal): SurveyFileRefused => refused(reason === 'notJob' ? 'app.importPointsJobFile' : `app.importPointsJobRefused_${reason}`, found);
 
 /** A text by its key, with the values filled in. */
 export type Say = (key: string, ...values: (string | number)[]) => string;

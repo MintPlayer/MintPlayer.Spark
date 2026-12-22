@@ -25,7 +25,7 @@ const local = (path: string): SparkLocalFile => ({ file: new File(['x'], path.sl
 const scan = (record: number, station: number, file: string, isDeleted = false): JobScan =>
   ({ record, station, kind: 'dome', file, id: `{${record}}`, points: 1000, spacing: { horizontal: 0.05, vertical: 0.05 }, ppm: 0, isDeleted }) as JobScan;
 const station = (record: number): StationPlace =>
-  ({ record, name: `S${record}`, kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.13, ppm: 0, onlyScans: false }) as StationPlace;
+  ({ record, name: `S${record}`, kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.13, ppm: 0, onlyScans: false, bearingBack: null }) as StationPlace;
 
 /** The window of "New project from a survey…" (docs/mercator_field_data_PRD.md §5, docs/mercator_field_scans_PRD.md D28, D40), over stubbed services. Made-up names. */
 describe('NewSurveyProjectDialogComponent', () => {

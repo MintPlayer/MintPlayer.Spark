@@ -1,6 +1,7 @@
 import type { JobFrame, JobRefusal } from './job-frames';
 import { nameAndCode, type PointNaming } from './job-gps';
 import { solveNetwork, type NetworkPoint, type NetworkStation, type PlacedStation } from './job-network';
+import { JobCorrections } from './job-corrections';
 import { JobRecords, viewOf } from './job-records';
 import { correctedReading, lambert72Scale, placeOf, type GridPlace, type GridScale, type RawReading, type ReadingSetup } from './job-station';
 
@@ -65,6 +66,19 @@ export interface StationPlace {
   readonly ppm: number;
   /** Nothing but scans was done from it: no reading names it. */
   readonly onlyScans: boolean;
+  /** The direction of its first shot back, in radians from north, clockwise, after its correction; null when it has none. */
+  readonly bearingBack: number | null;
+}
+
+/** A target of the readings, with the readings that used it (docs/mercator_field_scans_PRD.md D35): a prism's height is corrected for them. */
+export interface JobPrism {
+  /** The id of its record (`0x87`). */
+  readonly record: number;
+  readonly name: string;
+  /** Its height above the point, as the job has it; null when it wasn't filled in. */
+  readonly height: number | null;
+  /** The ids of the points' records whose reading used it, a target given afterwards included. */
+  readonly readings: readonly number[];
 }
 
 export interface TotalStation {
@@ -76,6 +90,16 @@ export interface TotalStation {
   readonly stations: readonly StationDoubt[];
   /** Every station, also one that only scanned, in the order they were set up. */
   readonly placed: readonly StationPlace[];
+  /** The targets the readings used, in the order of their records. */
+  readonly prisms: readonly JobPrism[];
+  /** The points whose place was typed in or measured with GPS, each name once, after their corrections: the nails a correction can move. */
+  readonly given: readonly GivenPoint[];
+}
+
+/** A point whose coordinates the job was given (docs/mercator_field_scans_PRD.md D35): typed in, or measured with GPS. */
+export interface GivenPoint {
+  readonly name: string;
+  readonly place: GridPlace;
 }
 
 export type TotalStationResult = { readonly station: TotalStation; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly station?: undefined };
@@ -104,16 +128,19 @@ interface Station extends NetworkStation {
 /**
  * The points of the total station in a job whose system was checked. `places` holds the GPS points' places on the grid, by record
  * (null for one outside NGI's grid); `lambert` says the job is on Lambert 72, which scales the distances and brings them to sea level.
- * `scanned` holds the ids of the stations the job's scans name: one that no reading names is placed all the same.
+ * `scanned` holds the ids of the stations the job's scans name: one that no reading names is placed all the same. `corrections` are those
+ * that are on (docs/mercator_field_scans_PRD.md D33): the GPS points' places in `places` have theirs already.
  */
-export function readTotalStation(records: JobRecords, lambert: boolean, places: ReadonlyMap<number, GridPlace | null>, scanned: readonly number[] = []): TotalStationResult {
+export function readTotalStation(records: JobRecords, lambert: boolean, places: ReadonlyMap<number, GridPlace | null>, scanned: readonly number[] = [], corrections = JobCorrections.none): TotalStationResult {
   const grid: GridScale | null = lambert ? lambert72Scale() : null;
   const entries: Entry[] = [];
   const named = new Map<string, Entry[]>();
   const stations = new Map<number, Station>();
   const withoutReading: Entry[] = [];
-  const free = freeStations(records);
+  const free = freeStations(records, corrections);
   const features = new Map<number, number>();
+  const prisms = new Map<number, { readonly frame: JobFrame; readonly readings: number[] }>();
+  const bearingsBack = new Map<number, number>();
   const setUp = (frame: JobFrame, details: StationDetails, onlyScans: boolean): Station => {
     const { name, kind } = details;
     // 1 is a station on a known point and 3 a free station (a resection). Of another kind, such as a scan's, the place is not known.
@@ -141,7 +168,7 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
     }
     const keyed = records.at(record.seq + 1, 0x11);
     if (keyed !== undefined) {
-      keep({ given: placeTypedIn(keyed), seen: null, counts: !isDeleted });
+      keep({ given: corrections.nailPlace(names, placeTypedIn(keyed)), seen: null, counts: !isDeleted });
       continue;
     }
     // Angles only, which make no point.
@@ -152,7 +179,7 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
     const reading = records.at(record.seq + 1, 0x15);
     // A point made from a base point and an offset on an object has a record of its own after the reading.
     const isOnObject = records.at(record.seq + 2, 0x89) !== undefined;
-    const read = reading === undefined || isOnObject || klass === 'check' ? null : readingOf(records, record, reading);
+    const read = reading === undefined || isOnObject || klass === 'check' ? null : readingOf(records, record, reading, corrections);
     if (read === 'instrument') return { refusal: { reason: 'instrument', found: names.at(-1) ?? '' } };
     if (read === 'anglesOnly') {
       // With a vertical angle it is a point the job has no position for; with a horizontal angle alone it is no point (38 of the 44).
@@ -169,14 +196,21 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
       stations.set(read.station.seq, station);
     }
     const reduced = correctedReading(read.raw, read.setup, true);
-    const entry = keep({ given: null, seen: { from: station, at: (from) => placeOf(from, reduced, reduced.azimuthOffset, read.setup, grid) }, counts });
-    if (klass === 'backSight') station.shots.push(entry);
+    const direction = corrections.direction(read.station.seq, reduced.azimuthOffset);
+    const entry = keep({ given: null, seen: { from: station, at: (from) => placeOf(from, reduced, direction, read.setup, grid) }, counts });
+    if (klass === 'backSight') {
+      station.shots.push(entry);
+      if (!bearingsBack.has(station.record)) bearingsBack.set(station.record, direction);
+    }
+    const prism = prisms.get(read.target.seq) ?? { frame: read.target, readings: [] };
+    prism.readings.push(record.seq);
+    prisms.set(read.target.seq, prism);
   }
   // A station from which only scans were made has no reading that names it, and its scans need its place all the same. It shoots no nail,
   // so it changes no other station's place. Only the SX10's are known (docs/mercator_field_scans_PRD.md F13).
   for (const record of scanned) {
     const frame = stations.has(record) ? undefined : records.at(record, 0x1d);
-    const details = frame === undefined ? null : stationDetails(records, frame);
+    const details = frame === undefined ? null : stationDetails(records, frame, corrections);
     if (frame !== undefined && details !== null && details.model === 'SX10') stations.set(record, setUp(frame, details, true));
   }
 
@@ -228,9 +262,28 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
       refraction,
       ppm,
       onlyScans: station.onlyScans,
+      bearingBack: bearingsBack.get(station.record) ?? null,
     };
   });
-  return { station: { points, withoutPosition: without.map(({ number }) => number), stations: doubtsOf([...stations.values()], network.stations, measured, lambert), placed } };
+  const targets = [...prisms.values()]
+    .sort((a, b) => a.frame.seq - b.frame.seq)
+    .map(({ frame, readings }): JobPrism => ({ record: frame.seq, name: targetName(frame), height: prismOf(frame)?.height ?? null, readings }));
+  // Each name once: a correction of a nail's coordinates moves every point of that name (JobCorrections.nailPlace).
+  const given = new Map<string, GridPlace>();
+  for (const entry of entries) {
+    const name = entry.names.at(-1);
+    if (entry.given !== null && !entry.isDeleted && name !== undefined && isPlace(entry.given) && !given.has(name)) given.set(name, entry.given);
+  }
+  return {
+    station: {
+      points,
+      withoutPosition: without.map(({ number }) => number),
+      stations: doubtsOf([...stations.values()], network.stations, measured, lambert),
+      placed,
+      prisms: targets,
+      given: [...given].map(([name, place]) => ({ name, place })),
+    },
+  };
 }
 
 /** The stations to name, each name and kind once. One that no point was measured from has nothing to say. */
@@ -269,11 +322,13 @@ function placeTypedIn(keyed: JobFrame): GridPlace | null {
  * once the shots to the nails are done, so a station's place is the first of its name after it. The circle was turned to the grid with
  * the same computation, so the readings have their directions as they are.
  */
-function freeStations(records: JobRecords): (name: string, after: number) => GridPlace | null {
+function freeStations(records: JobRecords, corrections: JobCorrections): (name: string, after: number) => GridPlace | null {
   const results = records.points().flatMap((record) => {
     const keyed = records.at(record.seq + 1, 0x11);
     const naming = keyed === undefined || records.at(record.seq + 2, 0x78) === undefined ? null : nameAndCode(record.body);
-    return keyed === undefined || naming === null ? [] : [{ names: [naming.name, ...(records.renames.get(record.seq) ?? [])], order: records.orderOf(record), place: placeTypedIn(keyed) }];
+    if (keyed === undefined || naming === null) return [];
+    const names = [naming.name, ...(records.renames.get(record.seq) ?? [])];
+    return [{ names, order: records.orderOf(record), place: corrections.nailPlace(names, placeTypedIn(keyed)) }];
   });
   return (name, after) => results.find((result) => result.order > after && result.names.includes(name))?.place ?? null;
 }
@@ -283,13 +338,14 @@ interface ReadingOf {
   readonly setup: ReadingSetup;
   readonly station: JobFrame;
   readonly details: StationDetails;
+  readonly target: JobFrame;
 }
 
 /**
  * A reading's numbers and the records it refers to. Null when anything is not where and what every real one is: the point has no place
  * then. An instrument whose corrections are not known refuses the job, because every point would be a little wrong.
  */
-function readingOf(records: JobRecords, point: JobFrame, reading: JobFrame): ReadingOf | 'anglesOnly' | 'instrument' | null {
+function readingOf(records: JobRecords, point: JobFrame, reading: JobFrame, corrections: JobCorrections): ReadingOf | 'anglesOnly' | 'instrument' | null {
   if (reading.body.length !== 67) return null;
   const view = viewOf(reading);
   const [circle, zenith, distance] = [view.getFloat64(1, true), view.getFloat64(9, true), view.getFloat64(17, true)];
@@ -299,7 +355,7 @@ function readingOf(records: JobRecords, point: JobFrame, reading: JobFrame): Rea
   const target = records.at(records.retargets.get(point.seq) ?? view.getUint32(57, true), 0x87);
   const hasBackBearing = records.at(view.getUint32(61, true), 0x1b) !== undefined;
   if (station === undefined || target === undefined || !hasBackBearing || (face !== 1 && face !== 2)) return null;
-  const details = stationDetails(records, station);
+  const details = stationDetails(records, station, corrections);
   const prism = prismOf(target);
   if (details === null || prism === null) return null;
   // Plausible: angles are at most a turn or two, the instrument stands a few metres high, and the SX10 measures a few kilometres.
@@ -307,10 +363,18 @@ function readingOf(records: JobRecords, point: JobFrame, reading: JobFrame): Rea
   if (details.model !== 'SX10') return 'instrument';
   return {
     raw: { circle, zenith, distance, face },
-    setup: { instrumentHeight: details.instrumentHeight, targetHeight: prism.height, prismConstant: prism.constant, ppm: details.ppm, refraction: details.refraction },
+    setup: { instrumentHeight: details.instrumentHeight, targetHeight: corrections.targetHeight(point.seq, prism.height), prismConstant: prism.constant, ppm: details.ppm, refraction: details.refraction },
     station,
     details,
+    target,
   };
+}
+
+/** A target's name: the text after the instrument's own, each with its zero. */
+function targetName(target: JobFrame): string {
+  const first = target.body.indexOf(0);
+  const end = first < 0 ? -1 : target.body.indexOf(0, first + 1);
+  return end < 0 ? '' : String.fromCharCode(...target.body.subarray(first + 1, end));
 }
 
 /**
@@ -344,9 +408,10 @@ const STATION_TAIL = 64;
 
 /**
  * A station record: its name, the instrument's height, and the records of the instrument and the weather it names. Everything after the
- * name stands at a fixed distance from the end: three real records have more before it. Null when it is not as every real one is.
+ * name stands at a fixed distance from the end: three real records have more before it. Null when it is not as every real one is. Its nail
+ * and its height are those of its corrections, when it has any.
  */
-function stationDetails(records: JobRecords, station: JobFrame): StationDetails | null {
+function stationDetails(records: JobRecords, station: JobFrame, corrections: JobCorrections): StationDetails | null {
   const body = station.body;
   const end = body.indexOf(0, 1);
   const from = body[0] === 0 ? 1 : 0;
@@ -366,9 +431,9 @@ function stationDetails(records: JobRecords, station: JobFrame): StationDetails 
   const weatherView = viewOf(weather);
   const [ppm, refraction] = [weatherView.getFloat64(17, true), weatherView.getFloat64(27, true)];
   return {
-    name,
+    name: corrections.nail(station.seq, name),
     kind: body[body.length - 2],
-    instrumentHeight: Math.sqrt(measured * measured - horizontalOffset * horizontalOffset) + verticalOffset,
+    instrumentHeight: corrections.instrumentHeight(station.seq, Math.sqrt(measured * measured - horizontalOffset * horizontalOffset) + verticalOffset),
     ppm: isGiven(ppm) ? ppm : 0,
     refraction: isGiven(refraction) ? refraction : 0,
     model: instrument.body.length >= 124 && instrument.body[123] === 0 ? String.fromCharCode(...instrument.body.subarray(119, 123)) : '',
