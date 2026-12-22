@@ -9,5 +9,6 @@ export * from './job-gps';
 export * from './job-points';
 export * from './job-system';
 export * from './job-scans';
+export * from './survey-folder';
 export type { StationDoubt, StationPlace } from './job-total-station';
 export * from './jobxml';

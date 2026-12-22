@@ -13,12 +13,14 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 - **2026-12-21: investigated and planned,** by four investigators and checks of my own (§8). **2026-12-22: grilled with the owner** (D20 to D37).
   **2026-12-22: M1 and M2 built**, the scans and the stations out of the job, and the reader of `.rwcx`; S11 and S10 passed on the real files (§8).
   **2026-12-22: M3 built**, a scan placed as a reading is and moved as a whole by a correction; S12 done, S19 passed (§8).
+  **2026-12-22: M4 built**, the job and its scans found among the files of a folder; `<bs-file-upload>` takes folders since
+  `@mintplayer/ng-bootstrap` 22.44.0 (MintPlayer/mintplayer-ng-bootstrap#517, #519). M5 is next (D40).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** a way to hand over the job's folder
+- **What is missing:** the windows that take the job's folder (M5, D40)
   (`<bs-file-upload>` gets folders first, in its own repository), the job kept on the server, corrections with their switch, and the adjustment
   of the stations from the scans.
 
@@ -195,6 +197,7 @@ All of them were taken with the owner in a grill on 2026-12-22, unless marked as
 | D37 | **The stations' corrections come from one adjustment:** every overlap between two scans and every reading to a nail in one least-squares solution, for every station's shift, height and turn, with how certain each is. Only a correction clearly larger than its uncertainty is proposed. The weights come from the instrument's own precision | Owner: "The most resilient, I guess that's B". Rejected: one scan at a time against confirmed stations, which passes a confirmed station's error on; the user choosing the reference. It brings the field data PRD's phase 6 adjustment, and S7, into this plan |
 | D38 | **A scan's points go through the readings' own computation, made fit for a billion points.** `placeOf`'s body is `placeAlong`, which takes the direction as its sine and cosine: a scan point has its east and north, and an azimuth would cost four angles a point. `placeOf` calls it with the same operations in the same order. **The projection's scale is made linear round the station** (`linearScale`). *Claude's* | Measured 2026-12-22: the points of the 59 jobs are the same to the bit before and after (the digest of §8). The linear scale is off by less than 1.2e-9 within 300 m and 1.3e-8 within a kilometre, at four places across Belgium: 0.0004 mm and 0.013 mm on the line, where the points are kept to 0.1 mm. The projection's own scale takes twelve steps a point: minutes for the largest survey |
 | D39 | **Every scan has its fair share of the coarse tiles** (F21): a cell keeps the point with the lowest of fixed pseudo-random numbers, one for each point and made from its place in its file, instead of the first point that comes. The same files still give the same tiles. With M5, and S13 measures what it costs. *Claude's* | Rejected: shuffling the points before the tiles, which costs a pass over the cloud and no longer gives the same tiles twice; leaving it, which hides the later scans and their corrections in the overview |
+| D40 | **The two windows are Spark forms of types that live in the browser:** *New project from a survey…* (`MercatorSurvey`: the files, the job when there are several, the name) and *Open a point cloud…* (`MercatorCloud`: the files, the name, the system, the unit), each in `<spark-client-object-form saveOn="manual">` and saved by its client actions. **Their files are drawn by a new generic renderer of ng-spark,** `spark-local-files` in `@mintplayer/ng-spark/files`: `<bs-file-upload>`, folders included, whose files stay in the browser as `{ file, path }` (`rendererOptions`: `folders`, `accept`, `listed`). What the windows say around the form (what was found, what was refused, the progress) stays theirs | Owner 2026-12-22: "Check if we could use a custom-attribute-renderer that renders the file-upload component", then "yes, … you can indeed add it to the ng-spark library". The form keeps a value as it is given (`spark-client-object-form.component.ts:279-284`, `models/src/client-actions.ts:120`), so the `File`s reach `onSave`; a field is hidden by the client actions (`showedOn`, as `shape-object.ts:175` does); the labels and the texts in French and Dutch come from the model file. Spark's own file renderer uploads to the server (#700), so it doesn't fit. Rejected: the windows as they are, with `<bs-file-upload>` put in them by hand |
 
 ## 4. Spikes
 
@@ -231,10 +234,12 @@ One pull request. Each step has its tests; the checks with real files are run he
   S10 passed. A made-up `.rwcx` writer for the tests (`rwcxFile`). The open dialog's hint, which names the kinds, changes with M5.
 - [x] **M3 — The places** (D21 to D23, D38): every scan point through `placeOf`; the parts' coordinate system; the measured places in the
   fingerprint; a matrix per part in the renderer and in the picking of points (`TiledCloud.move`). S12 done, S19 passed.
-- [ ] **M4 — The folder** (D26, D27). In `mintplayer-ng-bootstrap`: folders in `<bs-file-upload>`, [MintPlayer/mintplayer-ng-bootstrap#517](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/517) (filed 2026-12-22; the owner starts there).
-  Here: one helper that takes `File`s with their paths, from wherever they come, and gives the `.job` and the scans it names; the choice of job
-  when there are several. S14 once the component is released.
-- [ ] **M5 — In the app** (D20, D25, D28): *New project from a survey…* and *Open a point cloud…* take the folder; the cloud of the survey with its
+- [x] **M4 — The folder** (D26, D27). In `mintplayer-ng-bootstrap`: folders in `<bs-file-upload>`, [MintPlayer/mintplayer-ng-bootstrap#517](https://github.com/MintPlayer/mintplayer-ng-bootstrap/issues/517),
+  released with `@mintplayer/ng-bootstrap` 22.44.0 and `@mintplayer/ui-core` 1.24.0 after #519. Here (`survey-folder.ts` in `libs/mercator/formats`):
+  `jobsIn` finds the jobs among files given with their paths, with the scans of each one's folder counted for the choice; `scanFilesOf`
+  gives each scan its file and its station, and the ones left out by why (D25); `isSurveyFile` says what is listed. S14 goes with M5.
+- [ ] **M5 — In the app** (D20, D25, D28, D40): *New project from a survey…* and *Open a point cloud…* take the folder, as Spark forms with ng-spark's
+  `spark-local-files`; S14; the cloud of the survey with its
   scans as parts, each with its fair share of the coarse tiles (D39); what was left out, named; a cloud that fails keeps the project; Upload says
   where scans go. Texts in English, French and Dutch.
 - [ ] **M6 — The largest survey** (D30): S13, and the room asked before the tiles set to what it measures.
