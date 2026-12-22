@@ -75,9 +75,11 @@ function lead(): void {
   const say = (response: CloudResponse): void => scope.postMessage(response);
   let chosen: ReadonlyMap<ByteFile, CloudFile> = new Map();
   let found: FoundCloud | null = null;
+  let job: string | null = null;
 
-  const look = async (files: readonly CloudFile[]): Promise<void> => {
+  const look = async (files: readonly CloudFile[], of: string | null): Promise<void> => {
     chosen = new Map(files.map((one) => [blobFile(one.file), one]));
+    job = of;
     found = await lookInto([...chosen].map(([file, { file: { name }, station }]) => ({ name, file, station })));
     const seen = found.files.map(({ name, file, parts }) => {
       const points = parts.reduce<number | null>((sum, part) => (sum === null || part.points === null ? null : sum + part.points), 0);
@@ -109,11 +111,11 @@ function lead(): void {
     const blobs = files.map(({ file }) => chosen.get(file)!.file);
     const hands = Array.from({ length: handsHere() }, (_, id) => startHand({ id, folder, files: blobs, job }));
     const index = await makeTiles({ job, hands, remove: (name) => disk.remove(name), progress: (part) => say({ type: 'progress', part }) });
-    say({ type: 'made', cloud: await keepCloud(disk, index, found) });
+    say({ type: 'made', cloud: await keepCloud(disk, index, found, job) });
   };
 
   scope.onmessage = ({ data }: MessageEvent<CloudRequest>) => {
-    void (data.type === 'look' ? look(data.files) : make(data.folder)).catch((error: unknown) => say({ type: 'failed', trouble: cloudTrouble(error) }));
+    void (data.type === 'look' ? look(data.files, data.job ?? null) : make(data.folder)).catch((error: unknown) => say({ type: 'failed', trouble: cloudTrouble(error) }));
   };
 }
 

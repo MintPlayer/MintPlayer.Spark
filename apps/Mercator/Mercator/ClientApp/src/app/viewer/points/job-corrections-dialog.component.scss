@@ -57,4 +57,19 @@ h6 {
   .wrong {
     color: var(--bs-danger);
   }
+
+  .tick {
+    width: 2rem;
+  }
+
+  /* A correction that is off stays in the list, and says so by more than its checkbox. */
+  tr.off td:not(.tick) {
+    opacity: 0.6;
+    text-decoration: line-through;
+  }
+
+  .remove {
+    padding: 0.125rem 0.5rem;
+    font-size: 0.875rem;
+  }
 }

@@ -294,6 +294,8 @@ import { PointsHost, typedPointNumber } from './points/points-host';
 import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
 import { JobCorrectionsDialogComponent, type JobCorrectionsPage } from './points/job-corrections-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
+import { JobCorrectionsHost } from './points/job-corrections-host';
+import { placementFor } from './points/points-file';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
 import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
@@ -2020,13 +2022,26 @@ export class DrawingViewerComponent implements PartsHost {
     keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
   });
 
-  /** What the corrections of a kept job need of the drawing: its jobs, which only an editor sees, and NGI's grids for a GPS job. */
+  /** The corrections the drawing keeps of its jobs, and their switch (docs/mercator_field_scans_PRD.md D34). */
+  readonly jobCorrections = new JobCorrectionsHost({
+    send: (request) => this.send(request),
+    owner: () => this.model.layout?.owner ?? null,
+  });
+
+  /**
+   * What the corrections of a kept job need of the drawing: its jobs, which only an editor sees, NGI's grids for a GPS job, the corrections it keeps,
+   * and the places of a job's points in it, as the import window places them first.
+   */
   protected readonly jobCorrectionsPage: JobCorrectionsPage = {
     jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
     bytes: async (id) => new Uint8Array(await (await this.drawingFiles.download(this.key(), id)).arrayBuffer()),
     grids: async () => (await this.importPoints.page.grid()) && (await loadHeightModel()),
     angleUnit: () => this.angleUnit(),
     say: (error) => this.drawingFiles.say(error),
+    kept: () => this.jobCorrections.kept(),
+    place: async (points, system) => (await this.importPoints.place(points, placementFor(system, this.crs(), this.ucs.active())))?.points ?? null,
+    check: (moves) => this.jobCorrections.check(moves),
+    switch: (name, moves, handMoved, jobs) => this.jobCorrections.switch(name, moves, handMoved, jobs),
   };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
@@ -7460,6 +7475,7 @@ export class DrawingViewerComponent implements PartsHost {
         const modelOwner = this.model.layout?.owner;
         if (this.editable() && !this.styles.isStyleDrawing() && modelOwner !== undefined) this.points.countDoubts(modelOwner);
         this.importPoints.opened();
+        this.jobCorrections.opened();
         this.surveyCodes.opened();
         this.sized(this.model);
         // The lease and the drawing's news (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
@@ -7730,6 +7746,11 @@ export class DrawingViewerComponent implements PartsHost {
       case 'pointsChecked':
       case 'pointsImported':
         this.importPoints.receive(message);
+        return;
+      case 'surveyJobs':
+      case 'jobSwitchChecked':
+      case 'jobSwitched':
+        this.jobCorrections.receive(message);
         return;
       case 'parcelsRead':
         this.parcels.receive(message);

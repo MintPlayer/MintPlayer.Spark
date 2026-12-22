@@ -97,6 +97,8 @@ describe('NewSurveyProjectDialogComponent', () => {
     await form().make({ name: 'Street', survey: files[0], codeFiles: [], files });
     const [[project, cloud]] = addSurveyCloud.mock.calls;
     expect([project, cloud.name, cloud.crs, cloud.scans.map(({ file, station: from }: { file: File; station: { instrumentHeight: number } }) => [file, from.instrumentHeight])]).toEqual(['p', 'Street', 'EPSG:3812', [[files[1].file, 1.5]]]);
+    // The drawing's corrections of the job move the scans (field scans PRD D34): the cloud knows the job by the name the drawing keeps it under.
+    expect(cloud.job).toBe('street.job');
     await settle();
     // Deleted on the controller, a station without a place, a file that wasn't given.
     expect([...find('notes')!.querySelectorAll('p')].map((note) => note.textContent)).toEqual(['app.scansDeleted', 'app.scansNowhere', 'app.scansMissing']);

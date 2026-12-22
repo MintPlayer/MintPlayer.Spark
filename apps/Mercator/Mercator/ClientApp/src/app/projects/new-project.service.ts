@@ -26,6 +26,8 @@ export interface SurveyCloud {
   readonly name: string;
   readonly scans: readonly CloudFile[];
   readonly crs: string;
+  /** The job's file, by its name, as its drawing keeps it: the drawing's corrections of it move the scans (D34). */
+  readonly job: string;
 }
 
 export interface NewSurveyProject {
@@ -103,10 +105,10 @@ export class NewProjectService {
    * The cloud of a survey's scans, a member of its project (field scans PRD D20, D28), each scan placed by its station. Answers the files that were
    * refused, by name and why. Fails with the reason, and leaves the project as it is: the cloud can be made again from "Open a point cloud…".
    */
-  async addSurveyCloud(project: string, { name, scans, crs }: SurveyCloud, progress: (part: number) => void): Promise<SeenCloud['refused']> {
+  async addSurveyCloud(project: string, { name, scans, crs, job }: SurveyCloud, progress: (part: number) => void): Promise<SeenCloud['refused']> {
     const files = this.clouds.files();
     try {
-      const seen = await files.look(scans);
+      const seen = await files.look(scans, job);
       if (seen.files.length === 0) throw new Error(this.lang.t('app.cloudNoFiles'));
       const { id } = await this.clouds.create(files, seen, { name, crs, unit: 1 }, progress);
       await this.addMembers(project, [{ type: 'pointCloud', id }]);

@@ -74,7 +74,7 @@ export async function lookInto(chosen: readonly NamedFile[]): Promise<FoundCloud
         const opened = await openCloudFile(file);
         const digest = await digestOf(file);
         if (station === undefined) files.set(digest, { name, file, parts: opened });
-        else files.set(await hex(new TextEncoder().encode(`${digest} ${stationKey(station)}`)), { name, file, parts: opened.map((part) => placeScan(part, station)) });
+        else files.set(await hex(new TextEncoder().encode(`${digest} ${stationKey(station)}`)), { name, file, station, parts: opened.map((part) => placeScan(part, station)) });
       } catch (error) {
         const { problem } = cloudTrouble(error);
         if (problem === null) throw error;

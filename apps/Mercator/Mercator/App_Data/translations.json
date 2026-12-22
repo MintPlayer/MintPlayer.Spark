@@ -9745,25 +9745,95 @@
       "fr": "Envoi",
       "nl": "Uploaden"
     },
+    "jobCorrectionsAbsent": {
+      "en": "{0} of the points that move aren't in the drawing.",
+      "fr": "{0} des points qui bougent ne sont pas dans le dessin.",
+      "nl": "{0} van de punten die bewegen staan niet in de tekening."
+    },
+    "jobCorrectionsAllTitle": {
+      "en": "Switch every correction on or off",
+      "fr": "Activer ou désactiver toutes les corrections",
+      "nl": "Alle correcties aan- of uitzetten"
+    },
+    "jobCorrectionsApplied": {
+      "en": "{0} points moved in the drawing.",
+      "fr": "{0} points ont bougé dans le dessin.",
+      "nl": "{0} punten zijn verplaatst in de tekening."
+    },
+    "jobCorrectionsAppliedNone": {
+      "en": "The drawing keeps the corrections; none of its points moved.",
+      "fr": "Le dessin garde les corrections ; aucun de ses points n'a bougé.",
+      "nl": "De tekening bewaart de correcties; geen enkel punt is verplaatst."
+    },
+    "jobCorrectionsAppliedOne": {
+      "en": "1 point moved in the drawing.",
+      "fr": "1 point a bougé dans le dessin.",
+      "nl": "1 punt is verplaatst in de tekening."
+    },
+    "jobCorrectionsApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "jobCorrectionsApplyTitle": {
+      "en": "Move the points in the drawing, with what is linked to them, and keep the corrections in it: one step, which Undo takes back",
+      "fr": "Déplacer les points dans le dessin, avec ce qui y est lié, et y garder les corrections : une seule étape, qu'Annuler défait",
+      "nl": "De punten in de tekening verplaatsen, met wat eraan gekoppeld is, en de correcties erin bewaren: één stap, die Ongedaan maken terugdraait"
+    },
     "jobCorrectionsBearingBack": {
       "en": "Bearing back",
       "fr": "Gisement arrière",
       "nl": "Achterwaartse richting"
     },
-    "jobCorrectionsClear": {
-      "en": "Clear the corrections",
-      "fr": "Effacer les corrections",
-      "nl": "Correcties wissen"
-    },
-    "jobCorrectionsClearTitle": {
-      "en": "Back to the job as it was measured",
-      "fr": "Revenir au job tel qu'il a été mesuré",
-      "nl": "Terug naar de job zoals hij gemeten is"
-    },
     "jobCorrectionsClose": {
       "en": "Close",
       "fr": "Fermer",
       "nl": "Sluiten"
+    },
+    "jobCorrectionsDiscard": {
+      "en": "Discard the changes",
+      "fr": "Abandonner les modifications",
+      "nl": "Wijzigingen verwerpen"
+    },
+    "jobCorrectionsDiscardTitle": {
+      "en": "Back to the corrections the drawing keeps",
+      "fr": "Revenir aux corrections que garde le dessin",
+      "nl": "Terug naar de correcties die de tekening bewaart"
+    },
+    "jobCorrectionsEntryBearingBack": {
+      "en": "Bearing back of {0}",
+      "fr": "Gisement arrière de {0}",
+      "nl": "Richting achteruit van {0}"
+    },
+    "jobCorrectionsEntryInstrumentHeight": {
+      "en": "Instrument height of {0}",
+      "fr": "Hauteur d'instrument de {0}",
+      "nl": "Instrumenthoogte van {0}"
+    },
+    "jobCorrectionsEntryNail": {
+      "en": "Nail of {0}",
+      "fr": "Clou de {0}",
+      "nl": "Nagel van {0}"
+    },
+    "jobCorrectionsEntryNailPlace": {
+      "en": "Coordinates of nail {0}",
+      "fr": "Coordonnées du clou {0}",
+      "nl": "Coördinaten van nagel {0}"
+    },
+    "jobCorrectionsEntryTargetHeight": {
+      "en": "Target height of {0}",
+      "fr": "Hauteur de cible de {0}",
+      "nl": "Doelhoogte van {0}"
+    },
+    "jobCorrectionsHandMoved": {
+      "en": "{0} of these points were moved by hand since the job put them there: {1}",
+      "fr": "{0} de ces points ont été déplacés à la main depuis que le job les a placés : {1}",
+      "nl": "{0} van deze punten zijn met de hand verplaatst sinds de job ze plaatste: {1}"
+    },
+    "jobCorrectionsHandMovedAlong": {
+      "en": "Move them as well",
+      "fr": "Les déplacer aussi",
+      "nl": "Ze ook verplaatsen"
     },
     "jobCorrectionsHeight": {
       "en": "In height (m)",
@@ -9799,6 +9869,21 @@
       "en": "something else",
       "fr": "autre chose",
       "nl": "iets anders"
+    },
+    "jobCorrectionsList": {
+      "en": "Corrections",
+      "fr": "Corrections",
+      "nl": "Correcties"
+    },
+    "jobCorrectionsListNone": {
+      "en": "No corrections yet: type them in the tables above.",
+      "fr": "Pas encore de corrections : saisissez-les dans les tableaux ci-dessus.",
+      "nl": "Nog geen correcties: typ ze in de tabellen hierboven."
+    },
+    "jobCorrectionsLocked": {
+      "en": "{0} of these points are on a layer that can't be edited, and stay where they are: {1}",
+      "fr": "{0} de ces points sont sur un calque non modifiable et restent en place : {1}",
+      "nl": "{0} van deze punten liggen op een laag die niet bewerkt kan worden, en blijven waar ze zijn: {1}"
     },
     "jobCorrectionsMore": {
       "en": "And {0} more.",
@@ -9851,9 +9936,9 @@
       "nl": "Deze tekening bewaart geen job. Een job waarvan de punten geïmporteerd of geüpload worden, wordt bij de tekening bewaard en hier gecorrigeerd."
     },
     "jobCorrectionsNote": {
-      "en": "The job itself never changes: its points are computed again with these corrections, and below is which of them move and how far. The drawing stays as it is.",
-      "fr": "Le job lui-même ne change jamais : ses points sont recalculés avec ces corrections, et ci-dessous figurent ceux qui bougent et de combien. Le dessin reste tel quel.",
-      "nl": "De job zelf verandert nooit: de punten worden opnieuw berekend met deze correcties, en hieronder staat welke ervan bewegen en hoe ver. De tekening blijft zoals ze is."
+      "en": "The job itself never changes: its points are computed again with the corrections that are on. Below is which points move, and how far; the drawing changes only when you apply them, in one step that Undo takes back.",
+      "fr": "Le job lui-même ne change jamais : ses points sont recalculés avec les corrections activées. Ci-dessous figurent les points qui bougent, et de combien ; le dessin ne change que lorsque vous les appliquez, en une seule étape qu'Annuler défait.",
+      "nl": "De job zelf verandert nooit: de punten worden opnieuw berekend met de correcties die aan staan. Hieronder staat welke punten bewegen en hoe ver; de tekening verandert pas wanneer u ze toepast, in één stap die Ongedaan maken terugdraait."
     },
     "jobCorrectionsNotGiven": {
       "en": "measured, not typed in",
@@ -9864,6 +9949,11 @@
       "en": "Only the coordinates of a nail that was typed in or measured with GPS can be corrected. This one was measured from another station.",
       "fr": "Seules les coordonnées d'un clou saisi ou mesuré au GPS peuvent être corrigées. Celui-ci a été mesuré depuis une autre station.",
       "nl": "Alleen de coördinaten van een nagel die ingetikt of met GPS gemeten is, kunnen gecorrigeerd worden. Deze is gemeten vanaf een ander station."
+    },
+    "jobCorrectionsOnTitle": {
+      "en": "Switch this correction on or off",
+      "fr": "Activer ou désactiver cette correction",
+      "nl": "Deze correctie aan- of uitzetten"
     },
     "jobCorrectionsPlaced": {
       "en": "gets a place",
@@ -9905,6 +9995,26 @@
       "fr": "Mesures",
       "nl": "Metingen"
     },
+    "jobCorrectionsRefused_failed": {
+      "en": "The corrections couldn't be applied; the drawing is as it was.",
+      "fr": "Les corrections n'ont pas pu être appliquées ; le dessin est resté tel quel.",
+      "nl": "De correcties konden niet toegepast worden; de tekening is zoals ze was."
+    },
+    "jobCorrectionsRefused_noRecord": {
+      "en": "This drawing was written by another program, and can't keep corrections. Nothing changed.",
+      "fr": "Ce dessin a été écrit par un autre programme et ne peut pas garder de corrections. Rien n'a changé.",
+      "nl": "Deze tekening is door een ander programma geschreven en kan geen correcties bewaren. Er is niets veranderd."
+    },
+    "jobCorrectionsRemove": {
+      "en": "Remove",
+      "fr": "Retirer",
+      "nl": "Verwijderen"
+    },
+    "jobCorrectionsRemoveTitle": {
+      "en": "Take this correction off the list: its field shows the measured value again",
+      "fr": "Retirer cette correction de la liste : son champ montre à nouveau la valeur mesurée",
+      "nl": "Deze correctie uit de lijst halen: het veld toont weer de gemeten waarde"
+    },
     "jobCorrectionsStation": {
       "en": "Station",
       "fr": "Station",
@@ -9919,6 +10029,11 @@
       "en": "loses its place",
       "fr": "perd sa position",
       "nl": "verliest zijn positie"
+    },
+    "jobCorrectionsValue": {
+      "en": "Value",
+      "fr": "Valeur",
+      "nl": "Waarde"
     },
     "jobCorrectionsWhat": {
       "en": "What",

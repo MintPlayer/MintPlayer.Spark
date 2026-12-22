@@ -1,16 +1,43 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { folderDisk } from '@mintplayer/mercator-cloud';
-import { mat4Multiply, mat4Scale, mat4Translate, NodeSource, TiledCloud, type Bend, type Mat4 } from '@mintplayer/mercator-view3d';
+import { mat4Multiply, mat4Scale, mat4Translate, NodeSource, TiledCloud, transformPoint, type Bend, type Mat4 } from '@mintplayer/mercator-view3d';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keptOf, measureOf } from '../clouds/cloud-test-kit';
 import { OpenCloud } from '../clouds/point-clouds.service';
 import type { CameraScene } from '../viewer/images/image-setup';
-import { ProjectClouds } from './project-clouds';
+import { ProjectClouds, scanMoves } from './project-clouds';
 import type { ProjectMember } from './project-page';
 import type { Placed } from './project-standing';
 
 // The point clouds of a project in its 3D (docs/mercator_point_clouds_PRD.md D2, D8, D10).
+
+describe('scanMoves (docs/mercator_field_scans_PRD.md D23, D34)', () => {
+  const scans = { job: 'street.job', stations: [34, 35, null, 34] };
+  const shift = { record: 34, x: 150000, y: 170000, dx: 0.01, dy: -0.02, dz: 0.005, turn: Math.PI / 2 };
+  const jobs = [{ job: 'street.job', corrections: [], stations: [shift] }];
+
+  it('turns each scan of a moved station clockwise about its nail, then shifts it with the nail; the others stay', () => {
+    const moves = scanMoves({ scans }, jobs);
+    expect([...moves.keys()]).toEqual([0, 3]);
+    // 10 m north of the nail, turned a quarter clockwise, is 10 m east of it.
+    const [x, y, z] = transformPoint(moves.get(0)!, [150000, 170010, 20]);
+    expect(x).toBeCloseTo(150010.01, 9);
+    expect(y).toBeCloseTo(169999.98, 9);
+    expect(z).toBeCloseTo(20.005, 9);
+  });
+
+  it('moves nothing of a cloud that is no job’s, nor of one whose job the drawings keep no corrections of', () => {
+    expect(scanMoves({}, jobs).size).toBe(0);
+    expect(scanMoves({ scans: { ...scans, job: 'other.job' } }, jobs).size).toBe(0);
+  });
+
+  it('counts in the cloud’s own unit', () => {
+    const [x, y] = transformPoint(scanMoves({ scans }, [{ ...jobs[0], stations: [{ ...shift, turn: 0 }] }], 0.001).get(0)!, [150000000, 170000000, 0]);
+    expect(x).toBeCloseTo(150000010, 6);
+    expect(y).toBeCloseTo(169999980, 6);
+  });
+});
 
 const cloud = (key: string, at: readonly [number, number] = [152_000, 168_000]): ProjectMember => ({
   type: 'pointCloud',

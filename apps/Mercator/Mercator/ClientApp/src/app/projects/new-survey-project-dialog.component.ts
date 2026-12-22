@@ -91,7 +91,7 @@ export class NewSurveyProjectDialogComponent {
       if (made.survey !== null && made.survey.scans.length > 0) {
         const found = scanFilesOf(survey, made.survey, files);
         notes.push(...scansLeftOut(found, this.say));
-        if (found.scans.length > 0) notes.push(...(await this.cloudOf(made, name, found.scans, surveySystem(made.survey))));
+        if (found.scans.length > 0) notes.push(...(await this.cloudOf(made, name, found.scans, surveySystem(made.survey), survey.file.name)));
       }
       if (notes.length > 0) this.made.set({ ...made, notes });
       else await this.openProject(made.id);
@@ -105,11 +105,11 @@ export class NewSurveyProjectDialogComponent {
   }
 
   /** The cloud of the scans in the project; what there is to say of it, a line each. A cloud that fails is named, and the project stays (D28). */
-  private async cloudOf(made: SurveyProjectMade, name: string, scans: readonly ScanFile<SparkLocalFile>[], crs: string): Promise<string[]> {
+  private async cloudOf(made: SurveyProjectMade, name: string, scans: readonly ScanFile<SparkLocalFile>[], crs: string, job: string): Promise<string[]> {
     this.making.set('cloud');
     this.percent.set(0);
     try {
-      const cloud = { name, crs, scans: scans.map(({ file, station }) => ({ file: file.file, station })) };
+      const cloud = { name, crs, job, scans: scans.map(({ file, station }) => ({ file: file.file, station })) };
       const refused = await this.projects.addSurveyCloud(made.key, cloud, (part) => this.percent.set(Math.round(100 * part)));
       return refusedLines(refused, this.say);
     } catch (error) {

@@ -32,7 +32,8 @@ export interface CloudFile {
 }
 
 export type CloudRequest =
-  | { readonly type: 'look'; readonly files: readonly CloudFile[] }
+  /** `job` is the name of the job whose scans are among the files: the cloud keeps it (docs/mercator_field_scans_PRD.md D34). */
+  | { readonly type: 'look'; readonly files: readonly CloudFile[]; readonly job?: string }
   /** Makes tiles of what was looked into, in this folder of the browser's private storage. */
   | { readonly type: 'make'; readonly folder: string };
 

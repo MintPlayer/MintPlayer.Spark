@@ -75,7 +75,7 @@ describe('a scan of an SX10', () => {
 
 describe('a scan placed from its station', () => {
   const EARTH = 6371000;
-  const station = (lambert: boolean, x = 150000): ScanStation => ({ place: { x, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert });
+  const station = (lambert: boolean, x = 150000): ScanStation => ({ record: 34, place: { x, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert });
   /** Each point read from the placed part, in metres. */
   const placedPoints = async (bytes: Uint8Array, at: ScanStation): Promise<{ part: ReturnType<typeof placeScan>; points: number[][]; whole: number[][] }> => {
     const file = memoryFile(bytes);

@@ -134,7 +134,7 @@ describe('the stations of a job, with their places', () => {
 
 describe('the points of a scan, placed from its station', () => {
   const EARTH = 6371000;
-  const station = (lambert: boolean): ScanStation => ({ place: { x: 150000, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert });
+  const station = (lambert: boolean): ScanStation => ({ record: 34, place: { x: 150000, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert });
 
   it('puts x east and y north of the station, and z above the instrument, with the bend of the earth', () => {
     const at = scanPlacer(station(false))(40, 30, 2);
@@ -173,7 +173,7 @@ describe('the points of a scan, placed from its station', () => {
 
   it('places a scan only from a station with a place and a height', () => {
     const placed: StationPlace = { record: 34, name: 'S1', kind: 'nail', place: { x: 1, y: 2, z: 3 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.142, ppm: 0, onlyScans: false, bearingBack: null, aim: null, turn: 0 };
-    expect(scanStation(placed, true)).toEqual({ place: { x: 1, y: 2, z: 3 }, instrumentHeight: 1.5, refraction: 0.142, lambert: true });
+    expect(scanStation(placed, true)).toEqual({ record: 34, place: { x: 1, y: 2, z: 3 }, instrumentHeight: 1.5, refraction: 0.142, lambert: true });
     expect(scanStation({ ...placed, place: { x: 1, y: 2, z: null } }, true)).toBeNull();
     expect(scanStation({ ...placed, place: null, state: 'nowhere' }, false)).toBeNull();
   });

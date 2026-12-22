@@ -1,6 +1,7 @@
 import { computed, effect, signal, untracked } from '@angular/core';
-import type { CloudColors, CloudLook, CloudTiles } from '@mintplayer/mercator-cloud';
-import { boundsCenter, mat4Multiply, mat4Translate, NodeSource, SceneNode, TiledCloud, type HeightRange, type Mat4, type SceneSource } from '@mintplayer/mercator-view3d';
+import type { KeptSurveyJob } from '@mintplayer/mercator-cad';
+import type { CloudColors, CloudLook, CloudTiles, KeptCloud } from '@mintplayer/mercator-cloud';
+import { boundsCenter, mat4Multiply, mat4RotateZ, mat4Translate, NodeSource, SceneNode, TiledCloud, type HeightRange, type Mat4, type SceneSource } from '@mintplayer/mercator-view3d';
 import { OpenCloud } from '../clouds/point-clouds.service';
 import type { StudioCloud } from '../viewer/cameras/camera-studio';
 import type { CameraScene, SceneRef } from '../viewer/images/image-setup';
@@ -37,6 +38,30 @@ type Cloud = ProjectMember & { readonly cloud: MemberCloud };
 
 const samePlace = (a: Placed, b: Placed): boolean => a.bend === b.bend && a.place.every((value, i) => value === b.place[i]);
 const NOTHING: ReadonlySet<number> = new Set();
+const NO_MOVES: ReadonlyMap<number, Mat4> = new Map();
+
+/**
+ * How the corrections a drawing keeps of a job move the scans of the job's cloud (docs/mercator_field_scans_PRD.md D23, D34), part by part, in
+ * the cloud's own numbers (`unit` metres each): turned clockwise about its station's nail, then shifted with it. A part whose station the
+ * corrections don't move, and a cloud that is no job's, have none.
+ */
+export function scanMoves(kept: Pick<KeptCloud, 'scans'>, jobs: readonly KeptSurveyJob[], unit = 1): ReadonlyMap<number, Mat4> {
+  const scans = kept.scans;
+  const job = scans === undefined ? undefined : jobs.find((one) => one.job === scans.job);
+  if (scans === undefined || job === undefined) return NO_MOVES;
+  const shifts = new Map(job.stations.map((shift) => [shift.record, shift]));
+  const moves = new Map<number, Mat4>();
+  scans.stations.forEach((record, part) => {
+    const shift = record === null ? undefined : shifts.get(record);
+    if (shift === undefined) return;
+    const { x, y, dx, dy, dz, turn } = shift;
+    moves.set(part, mat4Multiply(mat4Translate((x + dx) / unit, (y + dy) / unit, dz / unit), mat4Multiply(mat4RotateZ(-turn), mat4Translate(-x / unit, -y / unit, 0))));
+  });
+  return moves;
+}
+
+const sameMoves = (a: ReadonlyMap<number, Mat4>, b: ReadonlyMap<number, Mat4>): boolean =>
+  a.size === b.size && [...a].every(([part, move]) => b.get(part)?.every((value, i) => value === move[i]) === true);
 
 /** A cloud that has a look and a place of its own: that of a window, or of the pictures of cameras. */
 class ShownCloud {
@@ -44,6 +69,7 @@ class ShownCloud {
   private readonly tiles: CloudTiles;
   private look = '';
   private placed: Placed | null = null;
+  private moves: ReadonlyMap<number, Mat4> = NO_MOVES;
 
   constructor(readonly of: OpenCloud) {
     this.tiles = of.tiles();
@@ -54,6 +80,13 @@ class ShownCloud {
     if (this.placed !== null && samePlace(this.placed, placed)) return;
     this.placed = placed;
     this.source.put(placed.place, placed.bend);
+  }
+
+  /** Its scans as the drawing's corrections put them (`scanMoves`). */
+  move(moves: ReadonlyMap<number, Mat4>): void {
+    if (sameMoves(this.moves, moves)) return;
+    this.moves = moves;
+    this.source.move(moves);
   }
 
   show(look: CloudLook): void {
@@ -92,6 +125,8 @@ export class ProjectClouds {
   private readonly opening = new Map<string, Promise<OpenCloud | null>>();
   /** Where each stands that has a place. */
   private readonly places = signal<ReadonlyMap<string, Placed>>(new Map());
+  /** The corrections the project's drawings keep of their jobs: the scans of a job's cloud move with them (D34). */
+  private readonly jobs = signal<readonly KeptSurveyJob[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   private readonly pictures = new Map<string, ShownCloud>();
 
   private readonly all = computed(() => this.host.members().filter((member): member is Cloud => member.cloud != null));
@@ -105,6 +140,8 @@ export class ProjectClouds {
     { equal: (a, b) => a.size === b.size && [...a].every((key) => b.has(key)) },
   );
   readonly reading = computed(() => [...this.shown()].some((key) => !this.opened().has(key)));
+  /** Whether one that is here is a cloud of a job's scans: the drawings' corrections are then wanted (`correct`). */
+  readonly scanned = computed(() => [...this.opened().values()].some((cloud) => cloud instanceof OpenCloud && cloud.kept.scans !== undefined));
 
   readonly list = computed<readonly ListedCloud[]>(() => {
     const [shown, opened, without] = [this.shown(), this.opened(), this.without()];
@@ -149,9 +186,14 @@ export class ProjectClouds {
       this.opened.update((now) => new Map([...now, ...gone.map((key) => [key, 'away'] as const)]));
     });
     effect(() => {
-      const [places, opened, colors, without] = [this.places(), this.opened(), this.colors(), this.without()];
-      untracked(() => this.build(places, opened, (key) => ({ colors, hidden: without.get(key) ?? NOTHING })));
+      const [places, opened, colors, without, jobs] = [this.places(), this.opened(), this.colors(), this.without(), this.jobs()];
+      untracked(() => this.build(places, opened, (key) => ({ colors, hidden: without.get(key) ?? NOTHING }), jobs));
     });
+  }
+
+  /** The corrections the project's drawings keep of their jobs. */
+  correct(jobs: readonly KeptSurveyJob[]): void {
+    this.jobs.set(jobs);
   }
 
   switch(key: string, on: boolean): void {
@@ -246,6 +288,7 @@ export class ProjectClouds {
     if (one?.of !== cloud) this.pictures.set(key, (one = new ShownCloud(cloud)));
     one.show({ colors: scene.drawing?.cloudColors ?? 'own', hidden: partsOff(scene, id) });
     one.put(placed);
+    one.move(scanMoves(cloud.kept, this.jobs(), this.unitOf(key)));
     return { source: one.source, heights: inScene(cloud.measure.heights, placed.place) };
   }
 
@@ -270,7 +313,11 @@ export class ProjectClouds {
     return opening;
   }
 
-  private build(places: ReadonlyMap<string, Placed>, opened: ReadonlyMap<string, OpenCloud | 'away' | 'failed'>, lookOf: (key: string) => CloudLook): void {
+  private unitOf(key: string): number {
+    return this.all().find((one) => one.key === key)?.cloud.unit ?? 1;
+  }
+
+  private build(places: ReadonlyMap<string, Placed>, opened: ReadonlyMap<string, OpenCloud | 'away' | 'failed'>, lookOf: (key: string) => CloudLook, jobs: readonly KeptSurveyJob[]): void {
     for (const key of this.windows.keys()) if (this.windows.get(key)!.of !== opened.get(key) || !places.has(key)) this.windows.delete(key);
     const sources = [...places].flatMap(([key, placed]) => {
       const cloud = opened.get(key);
@@ -279,6 +326,7 @@ export class ProjectClouds {
         this.windows.set(key, one);
         one.show(lookOf(key));
         one.put(placed);
+        one.move(scanMoves(cloud.kept, jobs, this.unitOf(key)));
         return [one.source];
       }
       const member = this.all().find((one) => one.key === key);

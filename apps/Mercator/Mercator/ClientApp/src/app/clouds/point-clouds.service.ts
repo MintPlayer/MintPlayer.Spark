@@ -82,8 +82,9 @@ export class CloudFiles {
     this.worker.onerror = ({ message }) => this.end(new Error(message ?? 'The worker stopped.'));
   }
 
-  look(files: readonly CloudFile[]): Promise<SeenCloud> {
-    return this.ask({ type: 'look', files }, (response) => (response.type === 'seen' ? response.cloud : null));
+  /** `job` is the name of the job whose scans are among the files. */
+  look(files: readonly CloudFile[], job?: string): Promise<SeenCloud> {
+    return this.ask({ type: 'look', files, ...(job === undefined ? {} : { job }) }, (response) => (response.type === 'seen' ? response.cloud : null));
   }
 
   make(folder: string, progress: (part: number) => void): Promise<KeptCloud> {

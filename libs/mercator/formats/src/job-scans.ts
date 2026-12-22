@@ -84,6 +84,8 @@ function scanOf(records: JobRecords, record: number): JobScan | 'unreadable' | n
  * A scan's point is x east, y north and z up from the instrument's axis: nothing is turned (docs/mercator_trimble_files.md §5).
  */
 export interface ScanStation {
+  /** The station's record (`0x1d`): a correction moves its scans by it (docs/mercator_field_scans_PRD.md D23, D34). */
+  readonly record: number;
   /** The station's mark, with its height: the instrument's axis was `instrumentHeight` above it. */
   readonly place: { readonly x: number; readonly y: number; readonly z: number };
   readonly instrumentHeight: number;
@@ -95,9 +97,9 @@ export interface ScanStation {
 
 /** What a scan from this station needs to be placed; null for a station without a place or a height, whose scans can't stand anywhere. */
 export function scanStation(station: StationPlace, lambert: boolean): ScanStation | null {
-  const { place, instrumentHeight, refraction } = station;
+  const { record, place, instrumentHeight, refraction } = station;
   if (place === null || place.z === null) return null;
-  return { place: { x: place.x, y: place.y, z: place.z }, instrumentHeight, refraction, lambert };
+  return { record, place: { x: place.x, y: place.y, z: place.z }, instrumentHeight, refraction, lambert };
 }
 
 /**

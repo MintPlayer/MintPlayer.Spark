@@ -148,7 +148,7 @@ export class OpenCloudDialogComponent {
     this.step.set('looking');
     const files = (this.files = this.clouds.files());
     await this.unlessStopped(async () => {
-      const seen = await files.look(await this.cloudFilesOf(given, job));
+      const seen = await files.look(await this.cloudFilesOf(given, job), job?.file.file.name);
       if (files !== this.files) return;
       this.seen.set(seen);
       this.step.set('ask');

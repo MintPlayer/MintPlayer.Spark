@@ -137,6 +137,16 @@ export class ProjectDrawings implements AssemblyDrawings {
       const [drawings, shown] = [this.host.drawings(), this.shown()];
       untracked(() => this.stored.want('window', wantedOf(drawings.filter(({ key }) => shown.has(key)))));
     });
+    // A cloud of a job's scans moves with the corrections a drawing keeps of the job (docs/mercator_field_scans_PRD.md D34), whether that drawing is
+    // shown or not: which one keeps them is known only once it is open.
+    effect(() => {
+      const [drawings, scanned] = [this.host.drawings(), this.host.clouds.scanned()];
+      untracked(() => this.stored.want('scans', scanned ? wantedOf(drawings) : []));
+    });
+    effect(() => {
+      const jobs = [...this.stored.open().values()].flatMap((drawing) => drawing.jobs());
+      untracked(() => this.host.clouds.correct(jobs));
+    });
     effect(() => {
       const standing = this.standing();
       untracked(() => {

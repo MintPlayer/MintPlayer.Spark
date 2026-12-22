@@ -167,6 +167,49 @@
               </div>
             }
 
+            <h6>{{ 'app.jobCorrectionsList' | t }}</h6>
+            @if (listed().length === 0) {
+              <p class="muted" data-job-corrections-list-none>{{ 'app.jobCorrectionsListNone' | t }}</p>
+            } @else {
+              <div class="list" data-job-corrections-list>
+                <bs-table>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="tick">
+                        <bs-checkbox
+                          [checked]="allOn()"
+                          [indeterminate]="someOn()"
+                          (checkedChange)="switchAll($event)"
+                          [title]="'app.jobCorrectionsAllTitle' | t"
+                          [inputLabel]="'app.jobCorrectionsAllTitle' | t"
+                          data-job-corrections-all
+                        ></bs-checkbox>
+                      </th>
+                      <th scope="col">{{ 'app.jobCorrectionsWhat' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsValue' | t }}</th>
+                      <th scope="col"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of listed(); track row.key) {
+                      <tr [class.off]="!row.on" data-job-corrections-entry>
+                        <td class="tick">
+                          <bs-checkbox [checked]="row.on" (checkedChange)="switchOne(row.key, $event)" [title]="'app.jobCorrectionsOnTitle' | t" [inputLabel]="row.what" data-job-corrections-on></bs-checkbox>
+                        </td>
+                        <td>{{ row.what }}</td>
+                        <td class="amount">{{ row.value }}</td>
+                        <td>
+                          <button type="button" [color]="colors.secondary" class="remove" [title]="'app.jobCorrectionsRemoveTitle' | t" (click)="remove(row.key)" data-job-corrections-remove>
+                            {{ 'app.jobCorrectionsRemove' | t }}
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bs-table>
+              </div>
+            }
+
             <h6>{{ 'app.jobCorrectionsPreview' | t }}</h6>
             @if (correctedRefusal(); as reason) {
               <bs-alert color="danger" data-job-corrections-corrected-refused>{{ reason }}</bs-alert>
@@ -199,6 +242,21 @@
                   <p class="muted" data-job-corrections-more>{{ more }}</p>
                 }
               }
+              @if (handMovedText(); as byHand) {
+                <bs-alert color="warning" data-job-corrections-hand-moved>
+                  <p>{{ byHand }}</p>
+                  <bs-checkbox [checked]="handMoved()" (checkedChange)="handMoved.set($event)" data-job-corrections-hand-moved-along>{{ 'app.jobCorrectionsHandMovedAlong' | t }}</bs-checkbox>
+                </bs-alert>
+              }
+              @if (lockedText(); as locked) {
+                <p class="muted" data-job-corrections-locked>{{ locked }}</p>
+              }
+              @if (absentText(); as absent) {
+                <p class="muted" data-job-corrections-absent>{{ absent }}</p>
+              }
+            }
+            @if (applied(); as applied) {
+              <bs-alert [color]="applied.failed ? 'danger' : 'success'" data-job-corrections-applied>{{ applied.text }}</bs-alert>
             }
           } @else {
             <p role="status" data-job-corrections-reading>{{ 'app.jobCorrectionsReading' | t }}</p>
@@ -210,9 +268,12 @@
     </bs-form>
   }
   <ng-container *bsModalFooter>
-    <button type="button" [color]="colors.secondary" [disabled]="corrections().size === 0" [title]="'app.jobCorrectionsClearTitle' | t" (click)="clear()" data-job-corrections-clear>
-      {{ 'app.jobCorrectionsClear' | t }}
+    <button type="button" [color]="colors.secondary" [disabled]="!changed() || applying()" [title]="'app.jobCorrectionsDiscardTitle' | t" (click)="discard()" data-job-corrections-discard>
+      {{ 'app.jobCorrectionsDiscard' | t }}
     </button>
-    <button type="button" [color]="colors.primary" (click)="open.set(false)" data-job-corrections-close>{{ 'app.jobCorrectionsClose' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" [title]="'app.jobCorrectionsApplyTitle' | t" (click)="apply()" data-job-corrections-apply>
+      {{ 'app.jobCorrectionsApply' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)" data-job-corrections-close>{{ 'app.jobCorrectionsClose' | t }}</button>
   </ng-container>
 </bs-modal>
