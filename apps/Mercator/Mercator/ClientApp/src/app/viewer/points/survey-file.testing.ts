@@ -2,7 +2,8 @@
 import { buildJob, instrumentFrame, keyedFrames, plainFrames, POINT_CLASS, readingFrames, scanFrame, stationFrame, targetFrame, weatherFrame } from '../../../../../../../../libs/mercator/formats/src/job-builder.testing';
 
 /**
- * A job without a projection: a station on the known point S1, a shot back to B1, 141 m away, and P1, 50 m east of the station. The
+ * A job without a projection: a station on the known point S1, a shot back to B1, 141 m away, and P1, 50 m east of the station. B1 is as
+ * high as its level shot finds it (20 m, the instrument's 1.6 m less the target's 1.5 m), so an adjustment leaves out nothing. The
  * shot back is `miss` radians off: 0.0001 is 14 mm, which is near, and 0.01 is 1.4 m, which leaves P1 without a position. `scans` are the files of
  * scans the station made, below the job's folder.
  */
@@ -11,7 +12,7 @@ export function totalStationJob(miss = 0, [east, north]: readonly [number, numbe
   return buildJob([
     ...plainFrames(),
     ...keyedFrames(100, 'S1', north, east, 20),
-    ...keyedFrames(110, 'B1', north + 100, east + 100, 21),
+    ...keyedFrames(110, 'B1', north + 100, east + 100, 20.1),
     weatherFrame(30, 0, 0.13),
     instrumentFrame(31),
     targetFrame(32, 1.5, 0),
