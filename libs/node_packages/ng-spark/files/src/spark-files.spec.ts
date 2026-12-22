@@ -210,7 +210,7 @@ describe('file renderers (#700)', () => {
 
   it('uploads a chosen file and writes its token only once the server answers Clean', async () => {
     const { fixture, changes, cmp, el } = edit(attr(), null);
-    await cmp.onFiles([{ file: new File(['abc'], 'new.png', { type: 'image/png' }), progress: 0, index: 0 }]);
+    await cmp.onFiles([{ file: new File(['abc'], 'new.png', { type: 'image/png' }), path: 'new.png', progress: 0, index: 0 }]);
     fixture.detectChanges();
     expect(files.prepare).toHaveBeenCalledWith('t-1', 'Photos', 'cars/1', [expect.any(File)]);
     expect(changes).toEqual([{ uploadToken: 'tok' }]);
@@ -220,14 +220,14 @@ describe('file renderers (#700)', () => {
   it('prepares a field of an AsDetail row against the document and its Parent.Field path (M10)', async () => {
     const { fixture, cmp } = edit(attr(), null);
     fixture.componentRef.setInput('attributePath', 'Services.Photos');
-    await cmp.onFiles([{ file: new File(['abc'], 'new.png', { type: 'image/png' }), progress: 0, index: 0 }]);
+    await cmp.onFiles([{ file: new File(['abc'], 'new.png', { type: 'image/png' }), path: 'new.png', progress: 0, index: 0 }]);
     expect(files.prepare).toHaveBeenCalledWith('t-1', 'Services.Photos', 'cars/1', [expect.any(File)]);
   });
 
   it('shows why the server refused a file and does not write it', async () => {
     files.commit.mockResolvedValue([{ token: 'tok', scanStatus: 'Clean', error: 'The file is not an image.' }]);
     const { fixture, changes, cmp, el } = edit(attr(), null);
-    await cmp.onFiles([{ file: new File(['abc'], 'new.png'), progress: 0, index: 0 }]);
+    await cmp.onFiles([{ file: new File(['abc'], 'new.png'), path: 'new.png', progress: 0, index: 0 }]);
     fixture.detectChanges();
     expect(changes).toEqual([]);
     expect(el.querySelector('.spark-file-error')?.textContent).toContain('The file is not an image.');
@@ -237,7 +237,7 @@ describe('file renderers (#700)', () => {
     files.commit.mockResolvedValue([{ token: 'tok', scanStatus: 'Pending', error: null }]);
     files.commitUntilScanned.mockResolvedValue([{ token: 'tok', scanStatus: 'Infected', error: null }]);
     const { fixture, changes, cmp, el } = edit(attr(), null);
-    await cmp.onFiles([{ file: new File(['abc'], 'new.png'), progress: 0, index: 0 }]);
+    await cmp.onFiles([{ file: new File(['abc'], 'new.png'), path: 'new.png', progress: 0, index: 0 }]);
     fixture.detectChanges();
     expect(files.commitUntilScanned).toHaveBeenCalled();
     expect(changes).toEqual([]);
@@ -246,7 +246,7 @@ describe('file renderers (#700)', () => {
 
   it('refuses a file over maxBytes without sending it', async () => {
     const { cmp, changes } = edit(attr({ fileOptions: { maxBytes: 2 } }), null);
-    await cmp.onFiles([{ file: new File(['abc'], 'big.png'), progress: 0, index: 0 }]);
+    await cmp.onFiles([{ file: new File(['abc'], 'big.png'), path: 'big.png', progress: 0, index: 0 }]);
     expect(files.prepare).not.toHaveBeenCalled();
     expect(changes).toEqual([]);
   });
