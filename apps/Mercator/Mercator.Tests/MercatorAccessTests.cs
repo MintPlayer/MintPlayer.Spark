@@ -28,6 +28,8 @@ public sealed partial class MercatorAccessTests
         "PcbMakerStarters.cs",
         "PointCloudActions.cs",
         "PointCloudService.cs",
+        // The upload of a cloud's tiles (field notes PRD D55): only the cloud's owner sends them, and their room is the owner's.
+        "PointCloudUploadHandler.cs",
         "ProjectActions.cs",
         "ProjectService.cs",
         "Storage_ByOwner.cs",

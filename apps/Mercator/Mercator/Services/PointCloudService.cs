@@ -172,8 +172,9 @@ public sealed partial class PointCloudService
 
     private async Task<long?> LengthOfAsync(string id, string name, CancellationToken ct)
     {
+        // A store lists by the prefix of an entity, never by a whole key: an object store refuses that (PostgreSQL leg, PR #935).
         var key = files.EntityKey(id, name);
-        await foreach (var item in files.ListAsync(key, ct)) if (item.Key == key) return item.Length;
+        await foreach (var item in files.ListAsync(files.EntityPrefix(id), ct)) if (item.Key == key) return item.Length;
         return null;
     }
 

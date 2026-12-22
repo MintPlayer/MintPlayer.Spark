@@ -375,3 +375,18 @@ go in the log (§8).
 - **2026-12-22, the export's own note:** D47 leaves out the note a JobXML's export writes itself, and its text can't be named in the code.
   Counted by where it stands: it is the first `NoteRecord` of the field book, right after the job's `UnitsRecord` or
   `CoordinateSystemRecord`, in 106 of the 106 files; none of the 103 other notes stands there. `readJobXmlField` leaves it out so.
+- **2026-12-22, what the pull request's checks found:** four jobs failed, each for its own cause, and none was seen in the local run, which ran
+  on RavenDB and one suite at a time.
+  - **A cloud's slab was not served on another store.** `PointCloudService.LengthOfAsync` listed the file store by a whole key. RavenDB keeps
+    the files as attachments and has no such check; the file system and object stores take an entity's prefix only and refused it ("Not a
+    key prefix of this file store", the PostgreSQL leg). It lists the cloud's prefix now, as every other listing in the app does.
+  - **`MercatorAccessTests` found `CreatedBy` in the upload of a cloud's tiles** (M9). That is the cloud's owner, not a drawing's access:
+    `PointCloudUploadHandler.cs` joins `PointCloudService.cs` on the test's list.
+  - **Two tests of the cloud library ran past vitest's 5 s** (the colours of a scan read in pieces, and D39's outer tiles), though M9 changed
+    neither them nor what they run. On #931's run they took 2.0 and 2.2 s, with 3 suites in the job. This branch changes
+    `tsconfig.base.json`, which makes every project affected: about 40 suites ran, three at a time, and the two took 5.9 and 5.0 s beside
+    cad, pcb and snap. The formats library, unchanged, went from 4.0 to 7.2 s in the same way. They are pure computation, waiting on nothing,
+    so each gets the budget its work needs (30 s, with the timings in a comment), as `core`'s box index already does.
+  - **`TagWriterTests`' timeout test** (CodeCoverage's versioning, untouched here) ran `git log` with a timeout of one tick and expected it to
+    be killed. A one-tick `CancelAfter` fires from the thread pool, and on this run git finished first. The test now gives git an alias that
+    sleeps 30 s, with a 200 ms timeout: 2 s on Windows, where Git's shell starts slowly.
