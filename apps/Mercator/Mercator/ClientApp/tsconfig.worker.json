@@ -1,4 +1,5 @@
-/* The Web Workers (S13's DWG reader bench); the app's own files are in tsconfig.app.json. */
+/* The Web Workers (S13's DWG reader bench); the app's own files are in tsconfig.app.json. The build only bundles them: the target
+   `test-worker-types`, which the app's tests depend on, type-checks them (#933). */
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
