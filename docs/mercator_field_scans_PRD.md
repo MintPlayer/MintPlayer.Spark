@@ -42,7 +42,8 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
 - **What is left:** the surveyor's questions (Q5, Q6), S14 in Edge and Firefox, in S8a where the shift per station comes from and
-  whether face 2 is right, and in S18 a dimension that was never rebuilt, which the first switch changes (§8, "The app's tests").
+  whether face 2 is right, in S18 a dimension that was never rebuilt, which the first switch changes (§8, "The app's tests"), and what a
+  point should do that a correction leaves without a place: now it stays where it was (§8, "the check before the queue").
 
 ## 1. What was asked
 
@@ -723,6 +724,27 @@ One pull request. Each step has its tests; the checks with real files are run he
     for record. The spec now settles the block first. **Open:** for S18 this means that the first switch of a correction changes a
     dimension on a moved point that was never rebuilt, even when it is switched off again. Making the first block as a rebuild makes it
     is the annotations' work, not this pull request's.
+- **2026-12-22, the check before the queue,** in the browser on this build, with a real job of 8 scans of 4 stations and their
+  photographs, made into a project through *New project from a survey…* (39 to 46 s, its scans coloured in the 3D):
+  - **Found and fixed: a cloud never named its job (since M9).** In the cloud worker the tiles' own job (`tileJob`) had the name `job`
+    and hid the survey job's name, so every kept cloud stored the tiles' job where `KeptCloud.scans.job` names the job. Nothing could find
+    the cloud of a job: *Compare the scans* said there was none, and the project's 3D never moved a job's scans by its corrections (D34).
+    M10's browser check had only the case without a cloud. The worker passed an object where `keepCloud` takes `string | null`, and the
+    dev server reported no error: the app's build doesn't type-check its web workers, and no spec runs this one. The tiles' job is
+    `tiling` now; the kept cloud names the job's file.
+  - **Compare the scans,** after the fix: the 8 scans read from the tiles and compared in 13.4 s, and no overlap found. Straight from the
+    files in node, the same: of the pairs of stations 26 to 39 m apart, each scan with enough planes gets fewer than 2,000 points within
+    12 cm of the other's planes (`matchScans`), and the others have fewer than 200 planes. This job's scans give the adjustment nothing;
+    the app gives what the library gives.
+  - **D34:** the free station's instrument height 1 m more, applied: its 3 points rise 1.000 m, and its scan rises in the project's 3D. A
+    zoomed picture of the 3D changes in 16.4 % of its pixels; the same state pictured twice changes in none.
+  - The nail of a station moved 5 m: the window says "34 points move", and Apply moves 1. The other 33 lose their place, because the
+    stations measured from that nail no longer fit, and the switch moves only a point that has a place before and after
+    (\`changedPoints\`, as built in M9; no decision says what a point that loses its place should do, and it stays where it was). The rows
+    say which; the count names both kinds as moving. Left as it is, for the owner to decide.
+  - At 390 px the window and the survey form fit, their wide tables scroll inside, and the page doesn't scroll sideways.
+  - After an edit to one worker the dev server served two other workers' scripts as 404 until the host was started again: the dev
+    server's own rebuild, not the app.
 - **2026-12-22, the owner on S8a:** "Keep the colors" (D31), and asked whether a shift of every pixel, of 1.2 pixels for example, would raise
   the share. Counted on the 44 photographs: no shift, 18 within 1 pixel; the shift they share, (−0.6, +0.6), 26; 1.2 pixels the same way,
   23; twice the shared one (1.7 pixels), 16. The best on a grid of 0.1 pixel is (−0.5, +0.6), with 27: the shared shift itself. With each

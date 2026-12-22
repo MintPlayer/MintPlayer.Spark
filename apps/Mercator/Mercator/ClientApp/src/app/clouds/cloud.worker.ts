@@ -182,13 +182,14 @@ function lead(): void {
       workers: handsHere(),
       progress: (share) => say({ type: 'progress', part: coloring * share }),
     });
-    const job = tileJob(
+    // The tiles' own job; `job` stays the survey job's name, which the kept cloud names (D34).
+    const tiling = tileJob(
       parts,
       files.flatMap(({ parts: own }, at) => own.map(() => at)),
     );
     const blobs = files.map(({ file }) => chosen.get(file)!.file);
-    const hands = Array.from({ length: handsHere() }, (_, id) => startHand({ id, folder, files: blobs, job }));
-    const index = await makeTiles({ job, hands, remove: (name) => disk.remove(name), progress: (part) => say({ type: 'progress', part: coloring + (1 - coloring) * part }) });
+    const hands = Array.from({ length: handsHere() }, (_, id) => startHand({ id, folder, files: blobs, job: tiling }));
+    const index = await makeTiles({ job: tiling, hands, remove: (name) => disk.remove(name), progress: (part) => say({ type: 'progress', part: coloring + (1 - coloring) * part }) });
     // The tiles have the colours now.
     for (const name of written) await disk.remove(name);
     say({ type: 'made', cloud: await keepCloud(disk, index, found, job) });
