@@ -19,13 +19,14 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   project; checked in the browser, which moved D22 (§8). **The owner: the app converts between coordinate systems** (D41, S22).
   **2026-12-22: M5b built,** every point of a member in another system converted through the map of its piece of 50 m where it is read; checked
   in the browser with a made-up survey in Lambert 2008 beside one in Lambert 72 (§8).
+  **2026-12-22: M6 built,** S13 passed: the largest survey is a project in about 2 minutes; the room asked before the tiles is what they take
+  while they are made, which was more than asked (D30, F17 corrected).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** the largest survey (M6), the job kept on the server, corrections with their switch, and the adjustment of the stations
-  from the scans.
+- **What is missing:** the job kept on the server (M7), corrections with their switch, and the adjustment of the stations from the scans.
 
 ## 1. What was asked
 
@@ -58,6 +59,7 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
     bytes between them. All four have 36 slabs; other scans have 35, so the reader takes the number from the head.
   - So nothing has to be decoded, as LAZ has to (0.87 million a second, clouds PRD F3). With C2's four workers, the middle survey (8 scans,
     22 million points) takes about 5 to 8 s, and the largest (31 scans, 185 million) 40 to 60 s. *An estimate:* S13 measures it.
+    **S13 measured about 2 minutes** for the largest, from *Make* to the project (§8).
 
 ### F11 — A scan has its place and its brightness, and nothing else
 
@@ -124,6 +126,10 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 - The largest survey makes 1.0 to 1.5 GB of tiles (5.4 to 8.2 bytes a point, clouds PRD C2).
 - Before it starts, the app asks for 28 bytes a point (`BYTES_A_POINT`, `clouds/point-clouds.service.ts:9`, `makeRoom` at `:198-203`): 5.2 GB.
   That number was set for LAZ, whose points are on the disk twice while tiles are made.
+- **Corrected by S13: it asks too little, not too much.** The largest survey took 6,269 MiB on the disk at most while its tiles were made,
+  35.5 bytes a point, and kept 902 MiB, 5.1. The 28 bytes were never LAZ's: every point of any file is a record of 20 bytes after step 1, and
+  those files stay until the tiles are built; a cell with too many points is written again; then come the tiles. With 5 to 6 GB free, the
+  check let the largest survey begin, and it would have run out of room near the end.
 - Room per site ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)): Chrome and Edge give up
   to 60 % of the disk; Firefox the least of 10 % and 10 GiB, and up to 50 % once the user allows it.
 
@@ -190,7 +196,7 @@ All of them were taken with the owner in a grill on 2026-12-22, unless marked as
 | D27 | **The folder comes in through `<bs-file-upload>`,** which gets folders: a dropped folder read through `webkitGetAsEntry`, a `directory` choice (`webkitdirectory`), every file with its path, and a filter for what it lists. Three ways: the `.job` dropped with its folder, the project's folder dropped, or chosen. A folder with several jobs asks which one. Only what Blink, WebKit and Gecko all have | Owner: "Can we use the <bs-file-upload> component for this?", then A. The component reads `dataTransfer.files` only (`@mintplayer/ui-core/file-upload` 1.23.0, `index.mjs:105`, `:113`), so the feature is asked for in its own repository: MintPlayer/mintplayer-ng-bootstrap#517. Rejected: `showDirectoryPicker`, Blink only (caniuse) |
 | D28 | **Where:** *New project from a survey…* makes the drawing, the code library and the survey's cloud. A project's *Open a point cloud…* takes a `.job` with its folder too. *Upload* on *My drawings* makes the drawing, and says that the scans go into a project. **A cloud that fails doesn't undo the project:** it is named, and can be made again from *Open a point cloud…* | Owner: A. A cloud is a member of a project (clouds PRD D1). Unlike phase 1's D19, the project and its drawing are worth keeping without their scans |
 | D29 | **No picture from the first slab.** *Claude's* | F12: too thin, and the tiles are there in seconds |
-| D30 | **The room asked before the tiles is measured for scans** (S13), not LAZ's 28 bytes a point. *Claude's* | F17: 5.2 GB asked for 1.5 GB of tiles |
+| D30 | **The room asked before the tiles is measured for scans** (S13), not LAZ's 28 bytes a point. *Claude's.* **As built (M6):** the worker says how much room the tiles take while they are made (`roomToMake` beside the tile maker, `room` in what it saw of the files): 40 bytes a point when every file says its box, and a record of 20 more when one doesn't, because then every point is written again before anything else (`make.ts`, step 2). The window asks for that | S13: 35.5 bytes a point at most for the largest survey, half its points written twice; 40 leaves 12 %. F17's "asks too much" was wrong: 28 was too little. The case without a box is the code's arithmetic, not measured |
 | D31 | **Colours from the photographs are part of phase 2. The model is made right until S8a passes:** the decentering distortion, the camera's offset, face 2 and the parallax are each measured. If S8a still fails after all of them, the owner is asked before the colours are dropped | Owner: B. F18. Rejected: dropping them at the first failure; colours that are off at every edge |
 | D32 | **The `.job` is kept with the drawing on the server, without its login and the job's properties** (`0x97`, `0x80`): in the account's download of personal data, gone with the drawing and with the account, and shared with whoever may edit the drawing. **Before any job is kept, S15 lists every text field of the 59 jobs** | Owner (field data Q1): A. *Takes back D33 of the surveying PRD* ("Mercator computes with coordinates, not with measurements"). F20. Field data D6 |
 | D33 | **A correction is stored beside the job, and never changes it.** The points, and the stations of the network with them, are computed again from the measurements and the corrections that are on | Field data D7, now in phase 2. A surveyor must be able to show what was measured and what was changed |
@@ -254,7 +260,8 @@ One pull request. Each step has its tests; the checks with real files are run he
   exact conversion, and a made-up survey in Lambert 2008 beside one in Lambert 72 in the browser. **As built:** not a map per tile and per cell
   but every point and corner through the map of its piece of 50 m, where it is read (D41 corrected); a picked point is on what is drawn, so within
   0.1 mm of the exact conversion too.
-- [ ] **M6 — The largest survey** (D30): S13, and the room asked before the tiles set to what it measures.
+- [x] **M6 — The largest survey** (D30): S13, and the room asked before the tiles set to what it measures. **As built:** S13 passed (§8); the
+  room is the worker's `roomToMake`, 40 bytes a point, or 60 when a file doesn't say its box.
 - [ ] **M7 — The job kept** (D32): S15 first. The job without what S15 strips, with the drawing on the server; in the download of personal data;
   gone with the drawing and the account; shared with the drawing.
 - [ ] **M8 — Computing again** (D33, D35): the network and the points from the job and the corrections; the typed-in corrections in a window with
@@ -444,3 +451,16 @@ One pull request. Each step has its tests; the checks with real files are run he
   - **Made-up data, not the conversion:** making the lane project said "S1 → B1 (17 mm)". The made-up job keeps a fixed bearing, so lane's
     readings are turned by the 25" between the systems' grid norths, 17 mm at B1's 141 m; a real station in Lambert 2008 is oriented on its
     backsight in Lambert 2008. Round S1, where the scans are, it is under 0.03 mm.
+- **2026-12-22, S13: the largest survey** (Chrome, the local app). The job's folder (1,007 files, 4.4 GB: the job, its 31 scans and 967
+  photographs) given to *New project from a survey…*: "And 975 more files, not listed.", the job and its 31 scans listed. Every second the page
+  asked `navigator.storage.estimate()`, and every 2 s the browser's processes their private memory, as C2 measured it.
+  - **It finishes:** a drawing of 51 points with its code library's lines, and a cloud of 185,059,921 points in Lambert 72, in about
+    **2 minutes** from *Make* (the disk stopped changing 123 s after the press). F10 estimated 40 to 60 s.
+  - **Memory:** the process with the page and all its workers grew from 281 MB to 741 MB at most, so every worker together stays under 512 MB.
+  - **The disk:** 6,269 MiB at most, 11 s before the end, and 902 MiB once the records were thrown away: **35.5 bytes a point while making,
+    5.1 kept.** The records of step 1 alone are 3,529 MiB; the rest is the half of the points that were written again, and the tiles.
+  - **So the check before the tiles asked too little** (28 bytes a point, 4,941 MiB): F17 corrected, D30 as built. It now asks what the
+    worker says, 40 bytes a point, or 60 when a file doesn't say its box.
+  - **Found on the way:** the first Playwright browser stopped taking any folder after a first attempt with this one (`setInputFiles` waited
+    150 s for an `input` event that never came, and then even the made-up folder did; a new tab took that in 36 ms). After the browser was
+    started again, the same folder came in 309 ms. Not the app's: nothing grew in memory meanwhile.

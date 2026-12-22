@@ -5,9 +5,6 @@ import { firstValueFrom } from 'rxjs';
 import { alone, canKeepClouds, cloudFolder, dropCloud, sweepClouds } from './cloud-folders';
 import type { CloudFile, CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
 
-/** While the tiles are made, the points are on the disk about twice: 28 bytes each. */
-const BYTES_A_POINT = 28;
-
 /** A file isn't there, or was thrown away after it was opened. */
 const isGone = (error: unknown): boolean => error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'NotReadableError');
 
@@ -172,7 +169,7 @@ export class PointCloudsService {
     return this.keep(files, seen, progress, async () => undefined);
   }
 
-  private async keep<T>(files: CloudFiles, { fingerprint, points }: SeenCloud, progress: (part: number) => void, then: (cloud: KeptCloud) => Promise<T>): Promise<T> {
+  private async keep<T>(files: CloudFiles, { fingerprint, room }: SeenCloud, progress: (part: number) => void, then: (cloud: KeptCloud) => Promise<T>): Promise<T> {
     // What nobody needs any more makes room first.
     await this.sweep();
     return alone(fingerprint, async () => {
@@ -181,7 +178,7 @@ export class PointCloudsService {
       if (kept !== null) return then(kept);
       // One that was never finished.
       await dropCloud(fingerprint);
-      await this.makeRoom(points * BYTES_A_POINT);
+      await this.makeRoom(room);
       let made: KeptCloud;
       try {
         made = await files.make(fingerprint, progress);

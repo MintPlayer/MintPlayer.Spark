@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CloudPart } from '../file';
 import { openCloudFile } from '../open';
 import { fixture, memoryDisk, memoryFile, pointsOf, textFile } from '../testing';
-import { makeTiles, tileJob, type CloudIndex, type TileHand } from './make';
-import { unpackTile, type TilePoints } from './records';
+import { makeTiles, roomToMake, tileJob, type CloudIndex, type TileHand } from './make';
+import { RECORD, unpackTile, type TilePoints } from './records';
 import { TileWorker, type TileEntry, type TileSizes } from './worker';
 
 /** So small that a few thousand points go through everything that a few hundred million do. */
@@ -61,6 +61,16 @@ function ground(count: number, from = 0): string {
     return `${x.toFixed(3)} ${y.toFixed(3)} ${(5 * Math.sin(x / 9) + 3 * Math.cos(y / 7)).toFixed(3)}\n`;
   }).join('');
 }
+
+describe('roomToMake (docs/mercator_field_scans_PRD.md D30)', () => {
+  it('asks more than the largest survey took at most, and a record a point more when the files don\'t say their box', () => {
+    const points = 185_059_921;
+    // S13: 6,269 MiB on the disk at most, of which 902 MiB were the tiles that stayed.
+    expect(roomToMake(points, true)).toBeGreaterThan(6269 * 2 ** 20);
+    expect(roomToMake(points, true) / points).toBe(40);
+    expect(roomToMake(points, false) - roomToMake(points, true)).toBe(points * RECORD);
+  });
+});
 
 describe('makeTiles', () => {
   it('keeps every point once, with all of its values', async () => {

@@ -20,6 +20,8 @@ export interface SeenCloud {
   readonly fingerprint: string;
   /** About how many points there are: a list doesn't say. */
   readonly points: number;
+  /** How many bytes the tiles take on the disk at most while they are made (docs/mercator_field_scans_PRD.md D30). */
+  readonly room: number;
   readonly system: CloudSystem;
 }
 

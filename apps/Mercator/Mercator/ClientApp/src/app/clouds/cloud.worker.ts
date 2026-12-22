@@ -8,6 +8,7 @@ import {
   lookInto,
   makeTiles,
   RemoteHand,
+  roomToMake,
   tileJob,
   TileWorker,
   type ByteFile,
@@ -82,13 +83,16 @@ function lead(): void {
       const points = parts.reduce<number | null>((sum, part) => (sum === null || part.points === null ? null : sum + part.points), 0);
       return { name, points, parts: parts.length, about: points ?? Math.ceil(file.size / LINE) };
     });
+    const points = seen.reduce((sum, { about }) => sum + about, 0);
+    const said = found.files.every(({ parts }) => parts.every(({ box }) => box !== null));
     say({
       type: 'seen',
       cloud: {
-        files: seen.map(({ name, points, parts }) => ({ name, points, parts })),
+        files: seen.map(({ name, points: some, parts }) => ({ name, points: some, parts })),
         refused: found.refused,
         fingerprint: found.fingerprint,
-        points: seen.reduce((sum, { about }) => sum + about, 0),
+        points,
+        room: roomToMake(points, said),
         system: systemOf(found),
       },
     });

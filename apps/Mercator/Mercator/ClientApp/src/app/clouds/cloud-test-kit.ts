@@ -93,6 +93,7 @@ export const seenOf = (more: Partial<SeenCloud> = {}): SeenCloud => ({
   refused: [],
   fingerprint: 'f00d',
   points: 100,
+  room: 4000,
   system: { crs: 'EPSG:31370', unit: 1, from: 'file' },
   ...more,
 });

@@ -15,7 +15,7 @@ export { RemoteHand, doTask, errorOf } from './tiles/crew';
 export type { CloudDisk, CloudWriter } from './tiles/disk';
 export { folderDisk } from './tiles/disk';
 export type { CloudIndex, IndexedPart, MakeTiles, TileHand } from './tiles/make';
-export { makeTiles, tileJob } from './tiles/make';
+export { makeTiles, roomToMake, tileJob } from './tiles/make';
 export type { CloudCube, CloudFrame, StepBox, TileNode, TilePoints } from './tiles/records';
 export { unpackTile } from './tiles/records';
 export type { TileEntry, TileJob, TileSizes, TileTask, TileTasks } from './tiles/worker';
