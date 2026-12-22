@@ -351,6 +351,34 @@ public sealed class CodeLibraryTests : MercatorTest
         stored.Words.Single().Word.Should().Be("s");
     }
 
+    /// <summary>docs/mercator_field_data_PRD.md D3 and D4: the page finds the library of a file, and the one a survey names, by these.</summary>
+    [Fact]
+    public async Task An_import_keeps_which_file_it_was_and_a_copy_of_it_does_not()
+    {
+        var fingerprint = new string('0', 60) + "abcd";
+        var made = Body(await AsAsync(Alice, s => s.CreateAsync(Request("Office") with { SourceName = " Office 2026.fxl ", SourceFingerprint = fingerprint }, default)));
+        made.GetProperty("sourceName").GetString().Should().Be("Office 2026.fxl");
+        made.GetProperty("sourceFingerprint").GetString().Should().Be(fingerprint);
+
+        var listed = Body(await AsAsync(Alice, s => s.ListAsync(default))).GetProperty("libraries").EnumerateArray().Single(l => l.GetProperty("name").GetString() == "Office");
+        listed.GetProperty("sourceFingerprint").GetString().Should().Be(fingerprint);
+
+        var copy = await AsAsync(Alice, s => s.CopyAsync(made.GetProperty("id").GetString()!, Alice.Id!, default));
+        copy!.SourceName.Should().BeNull();
+        copy.SourceFingerprint.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Office.fxl", "abcd")]
+    [InlineData("Office.fxl", "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ")]
+    [InlineData(null, "")]
+    public async Task An_import_whose_file_is_not_told_as_the_page_tells_it_is_refused(string? name, string fingerprint)
+    {
+        // The last one has no fingerprint, and a name that is too long.
+        var request = Request("Office") with { SourceName = name ?? new string('a', 201), SourceFingerprint = fingerprint };
+        Status(await AsAsync(Alice, s => s.CreateAsync(request, default))).Should().Be(400);
+    }
+
     [Fact]
     public async Task An_import_is_refused_for_a_visitor_past_the_quota_and_for_rows_that_break_the_rules()
     {

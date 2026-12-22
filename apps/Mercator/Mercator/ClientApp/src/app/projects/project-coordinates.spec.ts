@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { transformPoint } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
 import type { WorkerSpace } from '../viewer/space/worker-space';
@@ -15,7 +16,7 @@ const drawing = (cells: readonly Cell[], { crs = 'EPSG:31370', unit = 1000 } = {
       return ids.map((id) => ({ heights: cells[id][2] === null ? new Float32Array() : Float32Array.of(cells[id][2]) }));
     },
   } as unknown as WorkerSpace;
-  return { space, crs, unit, layers: [], read };
+  return { space, crs, unit, layers: [], jobs: signal([]), read };
 };
 const STREET: readonly Cell[] = [[152_000, 168_000, 41.2], [152_100, 168_000, 40.7], [152_200, 168_050, 44]];
 

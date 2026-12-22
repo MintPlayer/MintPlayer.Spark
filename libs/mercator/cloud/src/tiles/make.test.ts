@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CloudPart } from '../file';
 import { openCloudFile } from '../open';
 import { fixture, memoryDisk, memoryFile, pointsOf, textFile } from '../testing';
-import { makeTiles, tileJob, type CloudIndex, type TileHand } from './make';
-import { unpackTile, type TilePoints } from './records';
+import { makeTiles, roomToMake, tileJob, type CloudIndex, type TileHand } from './make';
+import { RECORD, unpackTile, type TilePoints } from './records';
 import { TileWorker, type TileEntry, type TileSizes } from './worker';
 
 /** So small that a few thousand points go through everything that a few hundred million do. */
@@ -62,6 +62,16 @@ function ground(count: number, from = 0): string {
   }).join('');
 }
 
+describe('roomToMake (docs/mercator_field_scans_PRD.md D30)', () => {
+  it('asks more than the largest survey took at most, and a record a point more when the files don\'t say their box', () => {
+    const points = 185_059_921;
+    // S13: 6,269 MiB on the disk at most, of which 902 MiB were the tiles that stayed.
+    expect(roomToMake(points, true)).toBeGreaterThan(6269 * 2 ** 20);
+    expect(roomToMake(points, true) / points).toBe(40);
+    expect(roomToMake(points, false) - roomToMake(points, true)).toBe(points * RECORD);
+  });
+});
+
 describe('makeTiles', () => {
   it('keeps every point once, with all of its values', async () => {
     for (const name of ['simple.las', 'with-color.copc.laz']) {
@@ -93,6 +103,22 @@ describe('makeTiles', () => {
     // One of every 2 × 2 points, over the whole wall.
     expect(root[0].count).toBe(101 * 101);
     expect(root[0].box.max[0] - root[0].box.min[0]).toBeGreaterThan(198);
+  });
+
+  it('gives each file its share of the outer tiles, whichever comes first, and the same tiles each time (docs/mercator_field_scans_PRD.md D39)', async () => {
+    // Two scans of one wall: every cell has points of both.
+    const wall = Array.from({ length: 201 }, (_, x) => Array.from({ length: 201 }, (_, z) => `${(x / 1000).toFixed(3)} 0.000 ${(z / 1000).toFixed(3)}\n`).join('')).join('');
+    const sizes = { batch: 9000, unit: 12_000, leaf: 4000, crumb: 50 };
+    const made = await tiled([textFile(wall), textFile(wall)], { sizes });
+    const root = made.tiles.find(({ tile }) => tile.level === 0)!.points;
+    expect(root.count).toBe(101 * 101);
+    // The first file used to take every cell before the second came.
+    const second = root.part.filter((part) => part === 1).length / root.count;
+    expect(second).toBeGreaterThan(0.45);
+    expect(second).toBeLessThan(0.55);
+    const byTile = ({ index, tiles }: typeof made): string[] =>
+      tiles.map(({ tile, points }) => `${tile.level} ${tile.x} ${tile.y} ${tile.z}: ${written(index, [{ points }]).map((point, i) => `${point} ${points.part[i]}`).sort().join(',')}`).sort();
+    expect(byTile(await tiled([textFile(wall), textFile(wall)], { sizes, workers: 2 }))).toEqual(byTile(made));
   });
 
   it('sorts again when a file is wrong about its box, or says nothing of it', async () => {

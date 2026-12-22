@@ -6,6 +6,19 @@ import { FARTHEST, viewOf, type CloudPart, type PointColumns, type Triple } from
 export const WORDS = 5;
 export const RECORD = 4 * WORDS;
 
+/**
+ * A fixed pseudo-random number of the point at `p`, made from its place and its part (docs/mercator_field_scans_PRD.md D39). A cell of a tile keeps
+ * the point with the lowest, instead of the first that comes: so each scan has its share of the coarse tiles, and the same files still give the same
+ * tiles. A record has no word for the point's place in its file, and one more would make every record a quarter larger.
+ */
+export function rankOf(records: Uint32Array, p: number): number {
+  let h = Math.imul(records[p] ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13) ^ records[p + 1], 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 16) ^ records[p + 2], 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15) ^ (records[p + 4] >>> 16), 0x165667b1);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 /** The cloud's whole numbers: `value × step + origin` is the place in the files' unit. They are 0 to 2^32, with the cloud round the middle. */
 export interface CloudFrame {
   readonly step: number;

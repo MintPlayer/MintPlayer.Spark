@@ -1,4 +1,6 @@
 import {
+  type Bend,
+  bentBounds,
   type Bounds3,
   boundsCenter,
   boxAfterCut,
@@ -23,7 +25,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from '@mintplayer/mercator-view3d';
-import type { LayerContent, SpaceContent } from './content';
+import { bentContent, type LayerContent, type SpaceContent } from './content';
 
 // A drawing in a 3D scene (docs/mercator_3d_views_PRD.md D24, S9). Its cells are read nearest first, until everything is there or the budget is
 // full: a whole drawing mostly fits. What was read stays, so turning the drawing asks for nothing.
@@ -49,8 +51,10 @@ const BATCH = 4;
 interface Loaded {
   readonly content: SpaceContent;
   readonly corners: number;
-  /** For the place that the drawing had when they were made. */
-  parts: { readonly place: Mat4; readonly made: readonly { layer: LayerContent; part: ScenePart }[] } | null;
+  /** Its content converted, for the bend that the drawing had when it was. */
+  bent: { readonly bend: Bend; readonly content: SpaceContent } | null;
+  /** For the place and the bend that the drawing had when they were made. */
+  parts: { readonly place: Mat4; readonly bend: Bend | null; readonly made: readonly { layer: LayerContent; part: ScenePart }[] } | null;
 }
 
 export class DrawingSource implements SceneSource {
@@ -59,6 +63,8 @@ export class DrawingSource implements SceneSource {
   /** Told when cells couldn't be read for a window, which then has a gap; `changed([])` makes it ask again. */
   failed: (error: unknown) => void = () => undefined;
   private place = mat4Identity();
+  /** Into the scene's system, where the drawing's own is another one. */
+  private bend: Bend | null = null;
   private readonly loaded = new Map<number, Loaded>();
   /** Content that is in no cell: what was edited since the drawing was opened. */
   private readonly extra = new Map<string, Loaded>();
@@ -75,9 +81,13 @@ export class DrawingSource implements SceneSource {
     private readonly kept = KEPT,
   ) {}
 
-  /** Where the drawing stands in the scene, its unit and its exaggerated heights included. */
-  put(place: Mat4): void {
+  /**
+   * Where the drawing stands in the scene, its unit and its exaggerated heights included. `bend` converts its plan into the scene's system first,
+   * where the two differ (docs/mercator_field_scans_PRD.md D41): each cell where it is drawn, and nothing is read again for it.
+   */
+  put(place: Mat4, bend: Bend | null = null): void {
     this.place = place;
+    this.bend = bend;
     this.tell();
   }
 
@@ -108,7 +118,7 @@ export class DrawingSource implements SceneSource {
     const heights = this.heights();
     let all: Bounds3 | null = null;
     for (const { box } of this.store.cells) all = unionBounds(all, this.boxOf(box, heights));
-    for (const { content } of this.extra.values()) if (content.bounds) all = unionBounds(all, placed(content.bounds, this.place));
+    for (const { content } of this.extra.values()) if (content.bounds) all = unionBounds(all, this.inScene(content.bounds));
     return all;
   }
 
@@ -189,7 +199,7 @@ export class DrawingSource implements SceneSource {
       .sort((a, b) => Number(b.inside) - Number(a.inside) || a.distance - b.distance);
     if (this.corners < this.kept) return { missing: near.map((n) => n.cell), full: false };
     // Full: only what is in the picture is worth the place of something that isn't.
-    const outside = [...this.loaded.values()].some(({ content }) => content.bounds !== null && !seen(placed(content.bounds, this.place)));
+    const outside = [...this.loaded.values()].some(({ content }) => content.bounds !== null && !seen(this.inScene(content.bounds)));
     return { missing: near.filter((n) => (outside && n.inside) || this.loaded.has(n.cell.id)).map((n) => n.cell), full: true };
   }
 
@@ -238,7 +248,7 @@ export class DrawingSource implements SceneSource {
     const seen = this.seenIn(ask);
     for (const [id, { content }] of [...this.loaded]) {
       if (this.corners <= this.kept) return;
-      if (!needed.has(id) && content.bounds !== null && !seen(placed(content.bounds, this.place))) this.drop(id);
+      if (!needed.has(id) && content.bounds !== null && !seen(this.inScene(content.bounds))) this.drop(id);
     }
   }
 
@@ -248,19 +258,32 @@ export class DrawingSource implements SceneSource {
   }
 
   private boxOf([left, bottom, right, top]: SpaceCell['box'], heights: HeightRange | null): Bounds3 {
-    return placed({ min: [left, bottom, heights?.low ?? 0], max: [right, top, heights?.high ?? 0] }, this.place);
+    return this.inScene({ min: [left, bottom, heights?.low ?? 0], max: [right, top, heights?.high ?? 0] });
+  }
+
+  /** A box of the drawing's own numbers in the scene. */
+  private inScene(box: Bounds3): Bounds3 {
+    return placed(this.bend === null ? box : bentBounds(box, this.bend), this.place);
   }
 
   private partsOf(loaded: Loaded): readonly { layer: LayerContent; part: ScenePart }[] {
-    if (loaded.parts?.place !== this.place) loaded.parts = { place: this.place, made: partsOf(loaded.content, this.place) };
+    const { place, bend } = this;
+    if (loaded.parts?.place !== place || loaded.parts.bend !== bend) loaded.parts = { place, bend, made: partsOf(this.bentOf(loaded), place) };
     return loaded.parts.made;
+  }
+
+  private bentOf(loaded: Loaded): SpaceContent {
+    const { bend } = this;
+    if (bend === null) return loaded.content;
+    if (loaded.bent?.bend !== bend) loaded.bent = { bend, content: bentContent(loaded.content, bend) };
+    return loaded.bent.content;
   }
 }
 
 const loadedOf = (content: SpaceContent): Loaded => {
   let corners = 0;
   for (const layer of content.layers) for (const places of [layer.lines, layer.points, layer.faces, layer.flats, ...(layer.washes ?? [])]) corners += (places?.positions.length ?? 0) / 3;
-  return { content, corners, parts: null };
+  return { content, corners, bent: null, parts: null };
 };
 
 function partsOf(content: SpaceContent, drawing: Mat4): { layer: LayerContent; part: ScenePart }[] {

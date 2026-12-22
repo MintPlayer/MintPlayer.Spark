@@ -1,0 +1,37 @@
+<!-- While it works, the window waits: a click beside it would leave a project half made. -->
+<bs-modal [open]="true" (openChange)="$event || close()" [closeOnBackdrop]="making() === null" [closeOnEscape]="making() === null" scrollable size="lg">
+  <ng-container *bsModalHeader>{{ 'app.projectNewSurveyHeading' | t }}</ng-container>
+  @if (made(); as project) {
+    <bs-alert color="warning" data-new-survey-project-notes>
+      @for (note of project.notes; track $index) {
+        <p class="note">{{ note }}</p>
+      }
+    </bs-alert>
+  } @else {
+    @if (failed(); as message) {
+      <bs-alert color="danger" data-new-survey-project-failed>{{ message }}</bs-alert>
+    }
+    <!-- Hidden while it works, not taken away: a project that fails leaves the files as they were given. -->
+    <div [hidden]="making() !== null">
+      <p class="note">{{ 'app.projectNewSurveyLead' | t }}</p>
+      <spark-client-object-form type="MercatorSurvey" [context]="context" [actions]="actions" saveOn="manual" layout="compact" data-new-survey-project-form />
+    </div>
+    @switch (making()) {
+      @case ('project') {
+        <p class="note" data-new-survey-project-making>{{ 'app.projectNewBoardsMaking' | t }}</p>
+      }
+      @case ('cloud') {
+        <bs-progress-bar [maximum]="100" [value]="percent()" [label]="'app.cloudMaking' | t" data-new-survey-project-cloud />
+        <p class="note">{{ 'app.projectNewSurveyCloud' | t }} {{ percent() }} %</p>
+      }
+    }
+  }
+  <ng-container *bsModalFooter>
+    @if (made(); as project) {
+      <button type="button" [color]="colors.primary" (click)="openProject(project.id)" data-new-survey-project-go>{{ 'app.projectNewSurveyOpen' | t }}</button>
+    } @else {
+      <button type="button" [color]="colors.secondary" [disabled]="making() !== null" (click)="close()">{{ 'common.cancel' | t }}</button>
+      <button type="button" [color]="colors.primary" [disabled]="!canMake()" (click)="save()" data-new-survey-project-make>{{ (making() !== null ? 'app.projectNewBoardsMaking' : 'app.projectNewBoardsMake') | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

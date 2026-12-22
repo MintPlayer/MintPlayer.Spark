@@ -236,6 +236,7 @@ import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
 import { describeSparkError, SparkLanguageService, SparkLiveService, SparkService } from '@mintplayer/ng-spark/services';
 import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
+import { PointCloudsService } from '../clouds/point-clouds.service';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { mainPointerIsFinger } from '../finger';
@@ -292,7 +293,10 @@ import type { PointRow } from './points/point-rows';
 import { freePart } from './points/free-part';
 import { PointsHost, typedPointNumber } from './points/points-host';
 import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
+import { JobCorrectionsDialogComponent, type JobCorrectionsPage } from './points/job-corrections-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
+import { JobCorrectionsHost } from './points/job-corrections-host';
+import { placementFor } from './points/points-file';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
 import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
@@ -360,6 +364,7 @@ import { SetCrsDialogComponent } from './crs/set-crs-dialog.component';
 import { SurveyCodesHost } from './points/survey-codes-host';
 import type { CodesDrawn } from './points/survey-codes.protocol';
 import { CodeLibrariesService } from '../codes/code-libraries.service';
+import { isCodeFile } from '../codes/code-library-import.service';
 import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
@@ -407,6 +412,7 @@ import { ANNOTATE_COMMAND_IDS, ANNOTATE_FORMS, LEGEND_COMMAND_IDS } from './dime
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
+import { keepJob } from './files/keep-job';
 import { readClipboard } from './clipboard-store';
 import { copyFilesForPaste } from './pictures/paste-files';
 import { FileDialogsComponent } from './pictures/file-dialogs.component';
@@ -807,6 +813,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PlotDialogComponent,
     ImportDialogComponent,
     ImportPointsDialogComponent,
+    JobCorrectionsDialogComponent,
     LayersPanelComponent,
     FitDialogComponent,
     PasteSpecialDialogComponent,
@@ -1737,7 +1744,9 @@ export class DrawingViewerComponent implements PartsHost {
   /** The drawing that was dropped, for the Import dialog. */
   protected readonly importFile = signal<File | null>(null);
   protected readonly importPointsOpen = signal(false);
-  protected readonly importPointsFile = signal<File | null>(null);
+  /** The corrections of a job kept with the drawing (docs/mercator_field_scans_PRD.md D33, D35). */
+  protected readonly jobCorrectionsOpen = signal(false);
+  protected readonly importPointsFiles = signal<readonly File[] | null>(null);
   /** The sketch a file is held over. */
   protected readonly fileOver = signal<SketchView | null>(null);
   /** The name the readout shows with its coordinates: the active system's, none in the World system. */
@@ -2011,7 +2020,33 @@ export class DrawingViewerComponent implements PartsHost {
       return bd72GridLoaded();
     },
     heights: loadHeightModel,
+    keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
   });
+
+  /** The corrections the drawing keeps of its jobs, and their switch (docs/mercator_field_scans_PRD.md D34). */
+  readonly jobCorrections = new JobCorrectionsHost({
+    send: (request) => this.send(request),
+    owner: () => this.model.layout?.owner ?? null,
+  });
+
+  private readonly pointClouds = inject(PointCloudsService);
+
+  /**
+   * What the corrections of a kept job need of the drawing: its jobs, which only an editor sees, NGI's grids for a GPS job, the corrections it keeps,
+   * the places of a job's points in it, as the import window places them first, and the overlaps of its scans, from their cloud in this browser.
+   */
+  protected readonly jobCorrectionsPage: JobCorrectionsPage = {
+    jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
+    bytes: async (id) => new Uint8Array(await (await this.drawingFiles.download(this.key(), id)).arrayBuffer()),
+    grids: async () => (await this.importPoints.page.grid()) && (await loadHeightModel()),
+    angleUnit: () => this.angleUnit(),
+    say: (error) => this.drawingFiles.say(error),
+    kept: () => this.jobCorrections.kept(),
+    place: async (points, system) => (await this.importPoints.place(points, placementFor(system, this.crs(), this.ucs.active())))?.points ?? null,
+    check: (moves) => this.jobCorrections.check(moves),
+    switch: (name, moves, handMoved, jobs) => this.jobCorrections.switch(name, moves, handMoved, jobs),
+    overlaps: (job, stations, progress, signal) => this.pointClouds.jobOverlaps(job, stations, progress, signal),
+  };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
   readonly parcels = new ParcelsHost({
@@ -4745,6 +4780,11 @@ export class DrawingViewerComponent implements PartsHost {
       case 'importPoints':
         this.openPointsImport(null);
         return;
+      case 'jobCorrections':
+        // A style drawing has no survey points (surveying PRD D1), so it keeps no job.
+        if (this.styles.isStyleDrawing()) this.log(this.lang.t('app.pointsStyleDrawing'));
+        else this.jobCorrectionsOpen.set(true);
+        return;
       case 'redrawCodes':
         this.surveyCodes.shown.set(true);
         this.pointsRequested.emit();
@@ -5699,7 +5739,9 @@ export class DrawingViewerComponent implements PartsHost {
       await this.dropPart(event, sketch, this.draggedPart);
       return;
     }
-    const file = event.dataTransfer?.files[0];
+    const files = [...(event.dataTransfer?.files ?? [])];
+    // A survey can come with its code file, in any order.
+    const file = files.find(({ name }) => !isCodeFile(name)) ?? files[0];
     this.fileOver.set(null);
     if (file === undefined) return;
     event.preventDefault();
@@ -5708,7 +5750,7 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     if (!isDrawingFile(file.name, latin1(await headOf(file)))) {
-      this.openPointsImport(file);
+      this.openPointsImport(files);
       return;
     }
     this.importMessage.set(null);
@@ -5719,16 +5761,16 @@ export class DrawingViewerComponent implements PartsHost {
   /** The Import dialog was given a file that is no drawing. */
   protected importPointsOf(file: File): void {
     this.importOpen.set(false);
-    this.openPointsImport(file);
+    this.openPointsImport([file]);
   }
 
-  private openPointsImport(file: File | null): void {
+  private openPointsImport(files: readonly File[] | null): void {
     // A style drawing has no survey points (surveying PRD D1).
     if (this.styles.isStyleDrawing()) {
       this.log(this.lang.t('app.pointsStyleDrawing'));
       return;
     }
-    this.importPointsFile.set(file);
+    this.importPointsFiles.set(files);
     this.importPointsOpen.set(true);
   }
 
@@ -5738,10 +5780,19 @@ export class DrawingViewerComponent implements PartsHost {
     if (moved > 0) this.log(this.clipText('pointsMoved', moved));
     const some = (texts: readonly string[]): string => texts.slice(0, 12).join(', ') + (texts.length > 12 ? ' …' : '');
     if (renumbered.length > 0) this.log(this.clipText('pointsRenumbered', renumbered.length, some(renumbered.map(([from, to]) => `${from} → ${to}`))));
-    if (same > 0) this.log(this.clipText('pointsSame', same));
+    if (same.length > 0) this.log(this.clipText('pointsSame', same.length));
     if (skipped.length > 0) this.log(this.clipText('pointsSkipped', skipped.length, some(skipped)));
     if (drawn !== null) this.codesDrawn(drawn, 'codesDrawn', drawn.added + drawn.changed);
     this.showImported(box);
+  }
+
+  /** Keeps a job whose points were imported with this drawing (field scans PRD D32), and says so in the command strip. */
+  private async keepImportedJob(name: string, bytes: Uint8Array): Promise<void> {
+    try {
+      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name)) === 'kept') this.log(this.clipText('jobKept', name));
+    } catch (error) {
+      this.log(this.clipText('jobNotKept', name, error instanceof Error ? error.message : String(error)));
+    }
   }
 
   /** What was drawn from the codes, in the command strip, and what a layer kept from being drawn. */
@@ -7428,6 +7479,7 @@ export class DrawingViewerComponent implements PartsHost {
         const modelOwner = this.model.layout?.owner;
         if (this.editable() && !this.styles.isStyleDrawing() && modelOwner !== undefined) this.points.countDoubts(modelOwner);
         this.importPoints.opened();
+        this.jobCorrections.opened();
         this.surveyCodes.opened();
         this.sized(this.model);
         // The lease and the drawing's news (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
@@ -7698,6 +7750,11 @@ export class DrawingViewerComponent implements PartsHost {
       case 'pointsChecked':
       case 'pointsImported':
         this.importPoints.receive(message);
+        return;
+      case 'surveyJobs':
+      case 'jobSwitchChecked':
+      case 'jobSwitched':
+        this.jobCorrections.receive(message);
         return;
       case 'parcelsRead':
         this.parcels.receive(message);

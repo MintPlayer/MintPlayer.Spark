@@ -8,7 +8,7 @@
           <label [xxs]="12" [sm]="4" for="import-points-file">{{ 'app.importFile' | t }}</label>
           <div [xxs]="12" [sm]="8">
             <!-- No `accept` (survey upload PRD D4): a JobXML out of Trimble Business Center has no extension. -->
-            <input #field id="import-points-file" type="file" [title]="'app.importPointsFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-points-file />
+            <input #field id="import-points-file" type="file" multiple [title]="'app.importPointsFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-points-file />
           </div>
         </div>
 
@@ -47,6 +47,12 @@
 
       @if (unreadable(); as reason) {
         <bs-alert color="danger" data-import-points-unreadable>{{ unreadableText(reason) }}</bs-alert>
+      }
+      @if (addingCodes() > 0) {
+        <p role="status" data-import-points-adding-codes>{{ 'app.codesReading' | t }}</p>
+      }
+      @if (codesFailed(); as reason) {
+        <bs-alert color="danger" data-import-points-codes-failed>{{ reason }}</bs-alert>
       }
 
       @if (format(); as list) {
@@ -241,6 +247,9 @@
           <!-- What the codes leave open needs no answer before the import: the points window lists it too. -->
           <section class="lines" data-import-points-codes>
             <h3>{{ 'app.importPointsCodes' | t }}</h3>
+            @if (codesHint(); as hint) {
+              <bs-alert color="info" data-import-points-codes-hint>{{ hint }}</bs-alert>
+            }
             <app-code-library-choice name="import-points" [source]="codes().libraries" [points]="surveyPoints()" [chosen]="library()?.id ?? null" [codes]="libraryCodes()" [reading]="reading()" (chosenChange)="chooseLibrary($event)" (writingChange)="setWriting($event)" />
             @if (refused(); as reason) {
               <bs-alert color="danger" data-import-points-refused>{{ reason }}</bs-alert>

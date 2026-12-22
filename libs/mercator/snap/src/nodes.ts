@@ -131,8 +131,9 @@ export function linksOf(entity: Entity): Map<number, NodeLink> {
  * application id stays what the entity had; a new one is stored with the entity, and the export registers it (§5.43).
  */
 export function setLinks(entity: Entity, links: ReadonlyMap<number, NodeLink>): void {
-  const kept = (entity.extendedData ?? []).filter((data) => data.appId.name !== NODE_APP);
-  const had = (entity.extendedData ?? []).find((data) => data.appId.name === NODE_APP);
+  const groups = entity.extendedData ?? [];
+  const place = groups.findIndex((data) => data.appId.name === NODE_APP);
+  const kept = groups.filter((data) => data.appId.name !== NODE_APP);
   if (links.size > 0) {
     const records: ExtendedDataRecord[] = [];
     for (const [index, { node, at }] of [...links].sort((a, b) => a[0] - b[0])) {
@@ -140,7 +141,9 @@ export function setLinks(entity: Entity, links: ReadonlyMap<number, NodeLink>): 
       records.push(node.startsWith('H') ? { tag: 'ExtendedDataHandle', handle: parseInt(node.slice(1), 16) } : { tag: 'ExtendedDataString', value: node });
       records.push({ tag: 'ExtendedDataCoordinate', value: new XYZ(at[0], at[1], 0) });
     }
-    kept.push(new ExtendedData(had?.appId ?? new AppId(NODE_APP), records));
+    // In the place the links had among the entity's extended data, so that links moved there and back give the entity back as it was,
+    // record for record (docs/mercator_field_scans_PRD.md S18); new links come last.
+    kept.splice(place === -1 ? kept.length : place, 0, new ExtendedData(place === -1 ? new AppId(NODE_APP) : groups[place].appId, records));
   }
   entity.extendedData = kept.length === 0 ? null : kept;
 }

@@ -113,21 +113,38 @@ export class CloudTiles implements CloudStore {
     const { look } = this;
     const points = await this.reader.read(entry);
     const { step } = this.index.frame;
-    const count = look.hidden.size === 0 ? points.count : points.part.reduce((sum, part) => sum + (look.hidden.has(part) ? 0 : 1), 0);
+    // A part's points are put together, so that the renderer moves each part with one matrix (docs/mercator_field_scans_PRD.md D23).
+    const many = this.index.parts.length;
+    const counts = new Uint32Array(many);
+    for (let i = 0; i < points.count; i++) if (!look.hidden.has(points.part[i])) counts[points.part[i]]++;
+    const parts: number[] = [];
+    const at = new Uint32Array(many);
+    const slotOf = new Uint16Array(many);
+    let count = 0;
+    for (let part = 0; part < many; part++) {
+      if (counts[part] === 0) continue;
+      [at[part], slotOf[part]] = [count, parts.length];
+      parts.push(part);
+      count += counts[part];
+    }
     const colorOf = this.colorsBy(look.colors, points);
     const positions = new Float32Array(3 * count);
     const colors = new Uint8Array(3 * count);
-    for (let i = 0, to = 0; i < points.count; i++) {
-      if (look.hidden.has(points.part[i])) continue;
-      positions[to] = points.x[i] * step;
-      positions[to + 1] = points.y[i] * step;
-      positions[to + 2] = points.z[i] * step;
+    const slots = parts.length < 2 ? undefined : parts.length > 256 ? new Uint16Array(count) : new Uint8Array(count);
+    for (let i = 0; i < points.count; i++) {
+      const part = points.part[i];
+      if (look.hidden.has(part)) continue;
+      const to = at[part]++;
+      positions[3 * to] = points.x[i] * step;
+      positions[3 * to + 1] = points.y[i] * step;
+      positions[3 * to + 2] = points.z[i] * step;
       const color = colorOf(i);
-      colors[to++] = color[0];
-      colors[to++] = color[1];
-      colors[to++] = color[2];
+      colors[3 * to] = color[0];
+      colors[3 * to + 1] = color[1];
+      colors[3 * to + 2] = color[2];
+      if (slots !== undefined) slots[to] = slotOf[part];
     }
-    return { origin: this.placeOf(points.min), positions, colors };
+    return { origin: this.placeOf(points.min), positions, colors, parts, ...(slots ? { slots } : {}) };
   }
 
   /** In the files' unit. */

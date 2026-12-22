@@ -29,6 +29,7 @@ import {
   groupCommand,
   groupDictionary,
   CODES_RECORD,
+  JOBS_RECORD,
   groupsOf,
   HandleSeed,
   headWithSeed,
@@ -235,6 +236,7 @@ import { DrawingPoints, surveyEntities } from './points/drawing-points';
 import { pointRow, postPoints } from './points/point-rows';
 import { changeCodes, drawCodes, keptCodes, planCodes } from './points/draw-codes';
 import { checkPoints, importPoints } from './points/import-points';
+import { checkJobSwitch, keptJobs, switchJob, type JobSwitchHost } from './points/job-switch';
 import { writeStoredDrawing } from '../import/stored-drawing';
 import { heightsAt } from './crs/heights-at';
 import { fitCandidates, pasteInfo } from './fit/fit-worker';
@@ -399,6 +401,12 @@ export interface Opened {
   name: string;
   kind: DrawingKind;
 }
+
+/** The switch of a job's corrections moves what shares the points' nodes as a grip does (docs/mercator_field_scans_PRD.md D34). */
+const jobSwitchHost = (view: Opened): JobSwitchHost => ({
+  ...stylesHost(view),
+  moveNodes: (owner, moved, moves, along) => moveSharedNodes(view, owner, moved, moves, along),
+});
 
 /** What the styles code of ./styles calls of this file. */
 const stylesHost = (view: Opened): StylesHost => ({
@@ -718,6 +726,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   post({ type: 'scale', scale: current.styles.scale });
   post({ type: 'drawingUnit', insUnits: current.styles.insUnits });
   post({ type: 'surveyCodes', codes: keptCodes(current) });
+  post({ type: 'surveyJobs', jobs: keptJobs(current) });
   postCopies(current, post);
   openUcs(head, ucsTable, { post });
   animationHidden = new Set();
@@ -2159,7 +2168,8 @@ const withReplaced = (command: Command, other: Command): Command => ({
 });
 
 /** What the drawing as a whole keeps of Mercator's, in its own dictionary: the link mode, the codes of its surveys, the patterns of its planes. */
-const isKeptRecord = (record: RecordObject): boolean => record.$t === 'XRecord' && (record['name'] === LINK_RECORD || record['name'] === CODES_RECORD || record['name'] === PATTERNS_RECORD);
+const isKeptRecord = (record: RecordObject): boolean =>
+  record.$t === 'XRecord' && (record['name'] === LINK_RECORD || record['name'] === CODES_RECORD || record['name'] === PATTERNS_RECORD || record['name'] === JOBS_RECORD);
 
 /** The head's records that hold the link mode and the application id: the root dictionary's, and the ones the mode adds. */
 const modeRecordsOf = (view: Opened): Map<string, RecordObject> => new Map([...view.groupRecords, ...view.linkRecords]);
@@ -2771,6 +2781,7 @@ function noteLinks(view: Opened, operations: readonly RecordOperation[]): void {
   if (!changed) return;
   post({ type: 'linkMode', linked: storedLinkMode(view) });
   post({ type: 'surveyCodes', codes: keptCodes(view) });
+  post({ type: 'surveyJobs', jobs: keptJobs(view) });
 }
 
 /**
@@ -3663,6 +3674,18 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     reading.then(() => told(false), () => told(true));
     return;
   }
+  if (data.type === 'checkJobSwitch') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it, as a check of an import.
+    view.edits
+      .then(() => checkJobSwitch(stylesHost(view), data))
+      .catch((error: unknown) => {
+        post({ type: 'jobSwitchChecked', seq: data.seq, check: null });
+        post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false });
+      });
+    return;
+  }
   if (data.type === 'checkPoints') {
     if (current === null) return;
     const view = current;
@@ -3759,7 +3782,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       .finally(() => view.editCells.clear());
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'pasteSpecial' || data.type === 'pastePreview' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'importPoints' || data.type === 'drawCodes' || data.type === 'changeCodes' || data.type === 'layerMode' || data.type === 'plane' || data.type === 'animation') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'pasteSpecial' || data.type === 'pastePreview' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'importPoints' || data.type === 'switchJob' || data.type === 'drawCodes' || data.type === 'changeCodes' || data.type === 'layerMode' || data.type === 'plane' || data.type === 'animation') {
     if (current === null) return;
     const view = current;
     const turns = together!;
@@ -3789,6 +3812,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                       ? handleImportInto(data, importHost(view))
                       : data.type === 'importPoints'
                         ? importPoints(stylesHost(view), data)
+                      : data.type === 'switchJob'
+                        ? switchJob(jobSwitchHost(view), data)
                   : data.type === 'drawCodes'
                     ? drawCodes(stylesHost(view), data)
                   : data.type === 'changeCodes'

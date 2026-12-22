@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { codeLibrary, codeRow } from './survey-codes.testing';
-import { bestLibrary, readSurvey, retyped, tableOf, withRows, type SurveyPoint } from './survey-reading';
+import { bestLibrary, libraryForSurvey, readSurvey, retyped, tableOf, withRows, type SurveyPoint } from './survey-reading';
 
 const points = (codes: string, more: Partial<SurveyPoint> = {}): SurveyPoint[] => codes.split(',').map((code, i) => ({ id: String(i + 1), number: String(i + 1), x: i * 10, y: 0, code: code.trim(), ...more }));
 const OFFICE = codeLibrary('Office', 'gb ml .bo');
@@ -82,6 +82,34 @@ describe('bestLibrary (surveying PRD D13)', () => {
   it('takes none for a list whose codes are remarks', () => {
     expect(bestLibrary(['corner of the house', 'the old well', 'gb'], [OFFICE])).toBeNull();
     expect(bestLibrary([], [OFFICE])).toBeNull();
+  });
+});
+
+describe('libraryForSurvey (field data PRD D4)', () => {
+  const codes = ['gbs', 'gbe', 'hg'];
+  const other = codeLibrary('Other', 'gb hg');
+  const named = codeLibrary('Ours', 'gb', { sourceName: 'Field 2.fxl' });
+  const all = [OFFICE, other, named];
+  const chosen = (codeFile: string | null, given: readonly (typeof OFFICE)[] = [], libraries = all) => libraryForSurvey({ codes, codeFile }, given, libraries)?.library.name;
+
+  it('takes the code file that was given, also when another library fits better', () => {
+    expect(chosen(null, [OFFICE])).toBe('Office');
+    expect(chosen('Field 2.fxl', [OFFICE])).toBe('Office');
+    // Of several that were given, the one the job names, and else the one that knows the most.
+    expect(chosen('Field 2.fxl', [other, named])).toBe('Ours');
+    expect(chosen(null, [named, other])).toBe('Other');
+  });
+
+  it('takes the one the job names without one, by the name of its file or its own', () => {
+    expect([chosen('C:\\Codes\\FIELD 2.FXL'), chosen('office.fxl')]).toEqual(['Ours', 'Office']);
+    const second = codeLibrary('Office (2)', 'gb hg', { sourceName: 'Office.fxl' });
+    expect(chosen('Office.fxl', [], [OFFICE, second])).toBe('Office (2)');
+  });
+
+  it('goes on when the one that was given or named knows none of the codes', () => {
+    const strange = codeLibrary('Strange', 'zz', { sourceName: 'Field 3.fxl' });
+    expect(chosen('Field 3.fxl', [strange], [strange, ...all])).toBe('Other');
+    expect(chosen('Field 3.fxl', [strange], [strange])).toBeUndefined();
   });
 });
 

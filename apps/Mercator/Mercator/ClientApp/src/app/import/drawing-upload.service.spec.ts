@@ -1,13 +1,20 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, isSurveyPoint, Layer, readCadFile, surveyPointOf, writeDxf } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, isSurveyPoint, Layer, LwPolyline, readCadFile, surveyPointOf, writeDxf } from '@mintplayer/mercator-cad';
 import { addStyleItems, type StyleItemSeed } from '@mintplayer/mercator-snap';
+import type { CodeLibrary } from '../codes/code-rows';
+import type { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { DrawingImportService } from './drawing-import.service';
 import { drawingNameOf, DrawingUploadService, freeName, type LibraryGroup, type UploadOptions } from './drawing-upload.service';
-import { emptyJob, jobXml, totalStationJob } from '../viewer/points/survey-file.testing';
+import { codeLibrary } from '../viewer/points/survey-codes.testing';
+import { SURVEY_DRAWER, type SurveyDrawer } from './survey-drawer';
+import { drawSurvey, type SurveyDrawingRequest } from './survey-drawing';
+import { emptyJob, jobXml, totalStationJob, withCodeFile } from '../viewer/points/survey-file.testing';
+import { newDrawingBytes } from '../repo-files-test-kit';
 
 /** What the new-drawing template has that a style drawing needs: the tables, layer 0 and the model space. */
 function emptyDocument(): CadDocument {
@@ -27,6 +34,12 @@ describe('DrawingUploadService', () => {
   let imports: { import: ReturnType<typeof vi.fn> };
   let service: DrawingUploadService;
   let made: number;
+  /** How a survey is drawn: here on the spot. */
+  let drawer: SurveyDrawer;
+  /** The code libraries the server lists. */
+  let codes: CodeLibrary[];
+  /** A drawing's files: a job is kept with its drawing (docs/mercator_field_scans_PRD.md D32). */
+  let files: { list: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn> };
 
   const options = (overrides: Partial<UploadOptions> = {}): UploadOptions => ({
     signal: new AbortController().signal,
@@ -44,18 +57,24 @@ describe('DrawingUploadService', () => {
   beforeEach(() => {
     TestBed.resetTestingModule();
     made = 0;
+    drawer = drawSurvey;
+    codes = [];
     http = {
-      get: vi.fn(() => of({ drawings: [{ name: 'office' }], starter: { name: 'Mercator' } })),
+      get: vi.fn((url: string) => of(url === '/api/mercator/code-libraries' ? { libraries: codes } : { drawings: [{ name: 'office' }], starter: { name: 'Mercator' } })),
       post: vi.fn((url: string) => (url === '/api/mercator/drawings' ? of({ key: `k${++made}`, version: 1 }) : lease())),
       patch: vi.fn(() => of({ version: 2 })),
       delete: vi.fn(() => of(null)),
     };
     imports = { import: vi.fn(async () => ({})) };
+    files = { list: vi.fn(async () => ({ files: [], storageBytes: 0, maxStorageBytes: 1 })), upload: vi.fn(async () => ({})) };
     TestBed.configureTestingModule({
       providers: [
         { provide: HttpClient, useValue: http },
         { provide: DrawingImportService, useValue: imports },
+        { provide: DrawingFilesService, useValue: files },
         { provide: SparkLanguageService, useValue: { t: (key: string) => key } },
+        // jsdom has no worker: the survey is drawn on the spot.
+        { provide: SURVEY_DRAWER, useValue: (request: SurveyDrawingRequest, signal?: AbortSignal) => drawer(request, signal) },
       ],
     });
     service = TestBed.inject(DrawingUploadService);
@@ -123,6 +142,16 @@ describe('DrawingUploadService', () => {
       'app.importPointsWithout': 'without {0}: {1}',
       'app.importPointsJobRefused_version': 'version {0}',
       'app.uploadSurveyWithout': 'no position {0}: {1}',
+      'app.uploadSurveyLines': '{1} lines of {0}',
+      'app.uploadSurveyLinesOne': '1 line of {0}',
+      'app.uploadSurveyProblems': '{0} open',
+      'app.uploadSurveyProblemsOne': '1 open',
+      'app.uploadSurveyNoCodesNamed': 'needs {0}',
+      'app.uploadSurveyOtherCodes': 'nothing of {0}',
+      'app.uploadListBadOne': 'line {1}',
+      'app.uploadListZero': 'zero {0}: {1}',
+      'app.uploadListLong': 'over {0}',
+      'app.uploadSurveyJobNotKept': 'not kept: {0}',
     };
     const survey = (content: Uint8Array | string, name: string): File => new File([content as BlobPart], name);
     /** The points of the drawing that was imported: number, east, north, height. */
@@ -135,17 +164,21 @@ describe('DrawingUploadService', () => {
     };
 
     beforeEach(() => {
-      const template = writeDxf(emptyDocument()).data;
+      const template = newDrawingBytes();
       vi.stubGlobal('fetch', vi.fn(async () => new Response(template as BodyInit)));
       (TestBed.inject(SparkLanguageService) as unknown as { t: (key: string) => string }).t = (key) => texts[key] ?? key;
     });
     afterEach(() => vi.unstubAllGlobals());
 
     it('becomes a drawing of its points in the system they are in, with nothing to tell when all is well', async () => {
-      const outcome = await service.upload(survey(totalStationJob(), 'Street 1.job'), 'folders/f1', options());
+      codes = [codeLibrary('Office', '.cp .tp')];
+      const progress = vi.fn();
+      const outcome = await service.upload(survey(totalStationJob(), 'Street 1.job'), 'folders/f1', options({ progress }));
 
       expect(bodies()).toEqual([{ name: 'Street 1', crs: 'EPSG:31370', folderId: 'folders/f1' }]);
-      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [] });
+      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [], codes: codes[0], survey: expect.objectContaining({ scans: [] }) });
+      // The row says what takes the time before the upload: the drawing is made first.
+      expect((progress.mock.calls[0][0] as SparkProgress).phases()).toMatchObject([{ key: 'drawing', label: 'app.uploadSurveyDrawing', state: 'done' }]);
       expect(await imported()).toEqual([
         ['S1', 150000, 170000],
         ['B1', 150100, 170100],
@@ -153,9 +186,41 @@ describe('DrawingUploadService', () => {
       ]);
     });
 
+    it("says that a job's scans go into a project, unless they go with it into one (docs/mercator_field_scans_PRD.md D28)", async () => {
+      codes = [codeLibrary('Office', '.cp .tp')];
+      const job = (): File => survey(totalStationJob(0, undefined, ['SdeDatabase.rwi/A.rwcx', 'SdeDatabase.rwi/B.rwcx']), 'a.job');
+      const uploaded = await service.upload(job(), null, options());
+      expect([uploaded.notes?.[0], uploaded.notes?.at(-1)]).toEqual(['a.job: 3 points', 'app.uploadSurveyScansElsewhere']);
+      const taken = await service.upload(job(), null, options({ withScans: true }));
+      expect([taken.notes, taken.survey?.scans.map(({ file }) => file)]).toEqual([[], ['SdeDatabase.rwi/A.rwcx', 'SdeDatabase.rwi/B.rwcx']]);
+    });
+
+    it('keeps a job with its drawing, once the drawing stands, and says so only when that fails (docs/mercator_field_scans_PRD.md D32)', async () => {
+      codes = [codeLibrary('Office', '.cp .tp')];
+      const job = survey(totalStationJob(), 'Street 1.job');
+      const outcome = await service.upload(job, null, options());
+      expect(files.upload).toHaveBeenCalledWith('k1', job, 'Street 1.job');
+      expect(outcome.notes).toEqual([]);
+
+      // The drawing has that job already: it is not sent again.
+      files.list.mockResolvedValueOnce({ files: [{ kind: 'job', name: 'Street 1.job', bytes: job.size }], storageBytes: 0, maxStorageBytes: 1 });
+      await service.upload(job, null, options());
+      expect(files.upload).toHaveBeenCalledTimes(1);
+
+      files.upload.mockRejectedValueOnce(new Error('full'));
+      const refused = await service.upload(job, null, options());
+      expect([refused.keys, refused.notes]).toEqual([['k3'], ['not kept: full']]);
+      expect(http.delete).not.toHaveBeenCalled();
+
+      // A JobXML is what Trimble Business Center made of a job, not the job: nothing is kept.
+      files.upload.mockClear();
+      await service.upload(survey(jobXml(['1', 650000, 670000], ['2', 650010, 670000]), 'survey'), null, options());
+      expect(files.upload).not.toHaveBeenCalled();
+    });
+
     it('says what the surveyor has to check, with the number of points first', async () => {
       const outcome = await service.upload(survey(totalStationJob(0.0001), 'a.job'), null, options());
-      expect(outcome.notes).toEqual(['a.job: 3 points', 'near 1: S1 → B1 (14 mm)']);
+      expect(outcome.notes).toEqual(['a.job: 3 points', 'near 1: S1 → B1 (14 mm)', 'app.uploadSurveyNoCodes']);
     });
 
     it('reads a JobXML without an extension, as Trimble Business Center keeps it', async () => {
@@ -171,14 +236,15 @@ describe('DrawingUploadService', () => {
     it("keeps a survey's own coordinates, and says that they are in no Belgian system (Q2)", async () => {
       const outcome = await service.upload(survey(totalStationJob(0, [1000, 5000]), 'a.job'), null, options());
       expect(bodies()).toEqual([{ name: 'a', crs: 'EPSG:31370', folderId: null }]);
-      expect(outcome.notes).toEqual(['a.job: 3 points', 'app.uploadSurveyOwnSystem']);
+      expect(outcome.notes).toEqual(['a.job: 3 points', 'app.uploadSurveyOwnSystem', 'app.uploadSurveyNoCodes']);
       expect((await imported())[0]).toEqual(['S1', 1000, 5000]);
     });
 
     it.each([
       ['a version nobody checked', () => { const job = totalStationJob(); job.set([4, 0, 21, 0, 7], 43); return survey(job, 'a.job'); }, 'version 4.21.7'],
       ['a job without points', () => survey(emptyJob(), 'a.job'), 'app.uploadSurveyEmpty'],
-      ['a coordinate list', () => survey('1,150000,170000', 'a.csv'), 'app.uploadIsList'],
+      ['a text that is no list', () => survey('Dear all,\nthe survey is on Monday.\nSee you there!', 'a.txt'), 'app.uploadIsList'],
+      ['a list with more points than a survey has', () => survey(Array.from({ length: 50_001 }, (_, i) => `${i},150000,170000`).join('\n'), 'a.csv'), 'over 50000'],
       ['a photo', () => survey(new Uint8Array([0xff, 0xd8, 0, 0, 0, 0x10, 0, 0]), 'a.jpg'), 'app.uploadUnknown'],
       ['a .job that is something else', () => survey(new Uint8Array([1, 2, 0, 0, 0, 0x10, 0, 0]), 'a.job'), 'app.importPointsJobOther'],
       ['a .job of Trimble Survey Controller', () => survey(Uint8Array.from([...[...'Trimble Survey Controller Journal'].map((c) => c.charCodeAt(0)), 0, 1, 2]), 'a.job'), 'app.importPointsJobController'],
@@ -187,6 +253,80 @@ describe('DrawingUploadService', () => {
       await expect(service.upload(file(), null, options())).rejects.toThrow(reason);
       expect(bodies()).toEqual([]);
       expect(imports.import).not.toHaveBeenCalled();
+    });
+
+    // docs/mercator_field_data_PRD.md D2 to D5: the lines of the codes come with the points.
+    describe('with codes', () => {
+      const WALL = jobXml(['1', 150000, 170000, 'gbs'], ['2', 150010, 170000, 'gb'], ['3', 150010, 170010, 'gbe']);
+      const office = codeLibrary('Office', 'gb ml');
+      /** The lines of the drawing that was imported, by their corners. */
+      const lines = async (): Promise<number[][][]> => {
+        const { document } = readCadFile(new Uint8Array(await (imports.import.mock.calls[0][2] as Blob).arrayBuffer()));
+        return document.modelSpace()!.entities.filter((shape) => shape instanceof LwPolyline).map(({ vertices }) => vertices.map(({ location }) => [location.x, location.y]));
+      };
+      const CORNERS = [[150000, 170000], [150010, 170000], [150010, 170010]];
+
+      it('draws the lines with the code file that came along, and has nothing to tell', async () => {
+        const outcome = await service.upload(survey(WALL, 'Street 1.jxl'), null, options({ libraries: [office] }));
+        expect(outcome).toMatchObject({ notes: [], codes: { name: 'Office' } });
+        expect(await lines()).toEqual([CORNERS]);
+        expect((await imported()).map(([number]) => number)).toEqual(['1', '2', '3']);
+      });
+
+      it('draws them with the library the job names without one, and else with the one that fits', async () => {
+        codes = [codeLibrary('Other', 'gb ml hg'), codeLibrary('Ours', 'gb', { sourceName: 'Office.fxl' })];
+        expect((await service.upload(survey(withCodeFile(WALL, 'Office.fxl'), 'a.jxl'), null, options())).codes?.name).toBe('Ours');
+        expect((await service.upload(survey(WALL, 'b.jxl'), null, options())).codes?.name).toBe('Other');
+      });
+
+      it('says how many questions the codes leave open, and with which library the rest was drawn', async () => {
+        const open = jobXml(['1', 150000, 170000, 'gbs'], ['2', 150010, 170000, 'gbe'], ['3', 150020, 170000, 'xx']);
+        const { notes } = await service.upload(survey(open, 'a.jxl'), null, options({ libraries: [office] }));
+        expect(notes).toEqual(['a.jxl: 3 points', '1 line of Office', '1 open']);
+      });
+
+      it('names the code file that is missing, and one that was given in vain', async () => {
+        expect((await service.upload(survey(withCodeFile(WALL, 'Office.fxl'), 'a.jxl'), null, options())).notes).toEqual(['a.jxl: 3 points', 'needs Office.fxl']);
+        const strange = codeLibrary('Strange', 'zz');
+        expect((await service.upload(survey(WALL, 'a.jxl'), null, options({ libraries: [strange] }))).notes).toEqual(['a.jxl: 3 points', 'nothing of Strange', 'app.uploadSurveyNoCodes']);
+      });
+    });
+
+    // docs/mercator_field_data_PRD.md D2: a list that says itself what its columns are needs no window.
+    describe('that is a list of points', () => {
+      it('becomes a drawing as well, with the lines of its codes', async () => {
+        const outcome = await service.upload(survey('Nr;X;Y;Z;Code\n1;150000,5;170000;12,5;gbs\n2;150010,5;170000;12,5;gbe\n', 'a.csv'), null, options({ libraries: [codeLibrary('Office', 'gb')] }));
+        expect(outcome).toMatchObject({ notes: [], codes: { name: 'Office' } });
+        expect(await imported()).toEqual([['1', 150000.5, 170000], ['2', 150010.5, 170000]]);
+      });
+
+      it('says what it left out, that a height of 0 is none, and that X and Y stood the other way round', async () => {
+        // Only one of the two ways lies in Belgium.
+        const rows = ['1 150000.1 260000.2 0', '2 15000O.1 260001.2 5', '3 150002.1 260002.2 5', '4 150003.1 260003.2 5'];
+        const { notes } = await service.upload(survey(rows.join('\n'), 'a.txt'), null, options());
+        expect(notes).toEqual(['a.txt: 3 points', 'line 2', 'zero 1: 1', 'app.uploadListExchanged']);
+        expect((await imported())[1]).toEqual(['3', 260002.2, 150002.1]);
+      });
+    });
+
+    it('fails with its own words when the drawing fails, and makes no drawing', async () => {
+      drawer = async () => Promise.reject(new Error('Out of memory.'));
+      await expect(service.upload(survey(totalStationJob(), 'a.job'), null, options())).rejects.toThrow('app.uploadSurveyFailed');
+      expect(bodies()).toEqual([]);
+    });
+
+    it('ends the drawing when the upload is cancelled, and makes no drawing', async () => {
+      const controller = new AbortController();
+      let given: AbortSignal | undefined;
+      drawer = (_, signal) => {
+        given = signal;
+        return new Promise((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason)));
+      };
+      const uploading = service.upload(survey(totalStationJob(), 'a.job'), null, options({ signal: controller.signal }));
+      await vi.waitFor(() => expect(given).toBe(controller.signal));
+      controller.abort(new Error('Cancelled.'));
+      await expect(uploading).rejects.toThrow('Cancelled.');
+      expect(bodies()).toEqual([]);
     });
 
     it('makes no drawing of a survey that was cancelled while it was read', async () => {

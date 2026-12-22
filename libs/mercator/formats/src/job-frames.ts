@@ -57,15 +57,18 @@ const HEADER = 50;
 const NEVER_READ: ReadonlySet<number> = new Set([0x97, 0x80]);
 
 /**
- * Every record type the real jobs hold: the GPS jobs (53 files, 17 of them checked point by point against their JobXML) and the 104
- * jobs with a JobXML, 88 of them with total station work (S11). A job with another one is refused, because what that record says
- * is not known.
+ * Every record type the real jobs hold: the GPS jobs (53 files, 17 of them checked point by point against their JobXML), the 104
+ * jobs with a JobXML, 88 of them with total station work (S11), and the 59 of a whole controller (docs/mercator_trimble_files.md §3). A
+ * job with another one is refused, because what that record says is not known.
  */
 const KNOWN_RECORDS: ReadonlySet<number> = new Set([
   0x00, 0x01, 0x02, 0x08, 0x0f, 0x1f, 0x20, 0x21, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2d, 0x2e, 0x2f, 0x31, 0x32, 0x33, 0x36, 0x37, 0x39, 0x3b,
   0x42, 0x44, 0x46, 0x48, 0x49, 0x4b, 0x4d, 0x4e, 0x4f, 0x50, 0x52, 0x55, 0x57, 0x58, 0x5e, 0x60, 0x75, 0x7d, 0x7e, 0x7f, 0x80, 0x92, 0x97, 0x9c, 0xa4,
   // 0xc8 belongs to the job or to another of its kind, never to a point, a reading or a station (5 real files).
   0xbb, 0xc4, 0xc8, 0xcd, 0xce, 0xd0, 0xd1, 0xd3,
+  // A point that was set out on a line: how far off it was along it, and the line (0x5e is how far off any point was). 0x34 belongs to a
+  // new name or a note. A job with either has the same points as its JobXML, or as Trimble Business Center made of it.
+  0x34, 0x5f, 0x62,
   // The total station's: points with keyed coordinates (0x11) and angles only (0x16), readings (0x15), the weather (0x1a), the back
   // bearing (0x1b), the instrument (0x1c), the station (0x1d), the target (0x87), the residuals of a back sight (0x5c) and of a free
   // station (0x76, 0x78), a remote object (0x89), and the records of a scan and of the photographs.

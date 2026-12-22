@@ -47,7 +47,7 @@ export async function checkPoints(host: StylesHost, { seq, owner, points }: Extr
 
 export async function importPoints(host: StylesHost, request: Import): Promise<void> {
   const answer = (done: Partial<Imported>): void =>
-    host.post({ type: 'pointsImported', seq: request.seq, refused: null, added: 0, moved: 0, renumbered: [], same: 0, skipped: [], drawn: null, box: null, ...done });
+    host.post({ type: 'pointsImported', seq: request.seq, refused: null, added: 0, moved: 0, renumbered: [], same: [], skipped: [], drawn: null, box: null, ...done });
   try {
     answer(await placed(host, request));
   } catch (error) {
@@ -70,7 +70,7 @@ async function placed(host: StylesHost, request: Import): Promise<Partial<Import
   if (layer === undefined) return { refused: 'noEditLayer' };
 
   const plan = planPointImport(request.points, request.existing, numbered(host, request.owner));
-  const told = { added: plan.add.length, moved: plan.move.length, renumbered: plan.renumbered, same: plan.same.length, skipped: plan.skipped };
+  const told = { added: plan.add.length, moved: plan.move.length, renumbered: plan.renumbered, same: plan.same, skipped: plan.skipped };
   if (plan.add.length === 0 && plan.move.length === 0) return told;
 
   // The points' handles say in which order they were measured: that of the file, which the lines go by.

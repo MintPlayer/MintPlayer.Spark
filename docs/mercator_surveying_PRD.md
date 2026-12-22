@@ -8,6 +8,9 @@ This file is both the PRD and the plan of Stage 3 (`docs/mercator_PRD.md` §6). 
 - #759, projections: Pythagoras' "Plakken speciaal" (D31);
 - the main PRD's D6, D10, D11, D20 and D22, which it details or revises where it says so.
 
+What comes after this stage, on the way from the field controller to a drawing (one step for a survey and its code file, corrections, setting out), is in
+[mercator_field_data_PRD.md](mercator_field_data_PRD.md) (#928). The owner took D33 back on 2026-12-22: the job is kept, and corrections compute with its measurements ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32, D33).
+
 Point clouds (#746, #762) stay in Stage 7. Parametric constraints (the main PRD's D19 and S11) wait for #699.
 
 ## 1. Goal
@@ -823,7 +826,7 @@ a row before that.
 | D22 | **A report for every adjustment**, to save as text or HTML. | A surveyor has to be able to show it. |
 | D23 | **Dividing a parcel to an area:** move a side parallel, or turn it around a point, until the area is right. The side follows the pointer while the target is shown. | Pythagoras has none. |
 | D24 | **The cadastral coordinate file is an export** of chosen parcels: F5's three parts, with the coordinate system in the header. | Required with every plan, and small. The rest of that plan is Stage 4 and 5. |
-| D33 | **Mercator computes with coordinates, not with measurements** (owner, grill 6, 2026-12-13).<ul><li>No free station, no traverse, and no angles and distances from a job file in this stage. This revises the main PRD's Stage 3; they can come later, when a user asks.</li><li>The points window raises or lowers the heights of the selected points at once, for a prism height entered wrong. A wrong station is corrected in Trimble's program and exported again.</li></ul> | The 88 total station jobs have 807 setups: 751 on a known point, 50 free stations and 6 scan stations. The instrument had computed every one, and no job holds an adjusted traverse. Rejected: a form to type angles and distances; computing jobs again, which is the largest piece of work of all and which Trimble's program does. |
+| D33 | ~~**Mercator computes with coordinates, not with measurements** (owner, grill 6, 2026-12-13).~~ *Taken back by the owner on 2026-12-22* ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32).<ul><li>No free station, no traverse, and no angles and distances from a job file in this stage. This revises the main PRD's Stage 3; they can come later, when a user asks.</li><li>The points window raises or lowers the heights of the selected points at once, for a prism height entered wrong. A wrong station is corrected in Trimble's program and exported again.</li></ul> | The 88 total station jobs have 807 setups: 751 on a known point, 50 free stations and 6 scan stations. The instrument had computed every one, and no job holds an adjusted traverse. Rejected: a form to type angles and distances; computing jobs again, which is the largest piece of work of all and which Trimble's program does. |
 
 **What building the constructions decided (M6, 2026-12-13):**
 
@@ -1044,7 +1047,7 @@ Compared with the JobXML of 16 real jobs that have only GPS, 1,360 points and 17
 | Q2 | *Answered on 2026-12-13: one, for the whole stage (§7).* | |
 | Q3 | *Answered on 2026-12-13: on request (D17).* | |
 | Q4 | **Does the office agree that Mercator ships its Trimble code list?** Which starters there are was answered on 2026-12-13 (D32). | **Yes** (owner, 2026-12-13). Until then the Trimble starter held the neutral list. It now holds the office's codes (D32). |
-| Q5 | *Answered on 2026-12-13: only coordinates (D33).* | |
+| Q5 | *Answered on 2026-12-13: only coordinates (D33). Taken back on 2026-12-22: the job is kept, and corrections compute with its measurements ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32).* | |
 | Q6 | *Answered on 2026-12-13: #759 is Pythagoras' "Plakken speciaal" (D31).* | |
 | Q7 | *Answered on 2026-12-13 by the office's own code file (F7): what the older codes and the numbers behind them mean.* | |
 | Q8 | *Answered on 2026-12-13: yes, GPS and total station (D34).* | |
@@ -1121,8 +1124,9 @@ repository. The check against the real surveys stays a local script that prints 
 - Terrain (Stage 6) and point clouds (Stage 7).
 - Setting-out files for instruments (Stage 8).
 - Parametric constraints: they wait for #699.
-- The free station, the traverse and raw measurements (D33), and so the adjustment of many stations at once. D21's core leaves
-  room for them.
+- The free station and the traverse (D33). The raw measurements are kept since the owner took D33 back, and the stations of a job are
+  adjusted to its scans and nails ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32, D37, #931). D21's core leaves room for
+  the rest.
 
 ## 9. Risks
 

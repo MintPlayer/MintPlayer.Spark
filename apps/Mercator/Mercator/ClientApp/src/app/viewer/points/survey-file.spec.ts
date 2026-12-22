@@ -41,7 +41,7 @@ describe('readSurveyFile', () => {
 describe('surveyNotes', () => {
   const say: Say = (key, ...values) => [key.replace('app.', ''), ...values].join('|');
   const point = (number: string, doubts?: FilePoint['doubts']): FilePoint => ({ line: 1, number, x: 1, y: 2, z: 3, code: '', quality: null, ...(doubts && { doubts }) });
-  const survey = (more: Partial<JobPoints>): JobPoints => ({ points: [point('1')], references: [], without: [], projection: null, hasLogin: false, stations: [], hasOlderHeights: false, ...more });
+  const survey = (more: Partial<JobPoints>): JobPoints => ({ points: [point('1')], references: [], without: [], projection: null, hasLogin: false, codeFile: null, stations: [], hasOlderHeights: false, scans: [], unreadableScans: 0, stationPlaces: [], records: [], prisms: [], given: [], ties: [], ...more });
 
   it('says nothing of a survey that is all right', () => {
     expect(surveyNotes(survey({}), say)).toEqual([]);

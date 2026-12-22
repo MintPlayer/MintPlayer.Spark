@@ -391,6 +391,7 @@ public sealed partial class MercatorCodeLibrariesPersonalData : ISparkPersonalDa
                     notes = l.Notes,
                     features = rows.Features,
                     words = rows.Words,
+                    sourceName = l.SourceName,
                     createdAt = l.CreatedAt,
                     modifiedAt = l.ModifiedAt,
                 };

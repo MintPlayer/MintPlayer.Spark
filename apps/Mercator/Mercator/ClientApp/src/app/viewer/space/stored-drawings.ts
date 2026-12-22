@@ -1,4 +1,5 @@
-import { signal } from '@angular/core';
+import { signal, type Signal } from '@angular/core';
+import type { KeptSurveyJob } from '@mintplayer/mercator-cad';
 import type { LayerState } from '@mintplayer/mercator-render';
 import { unitsPerMetreOf } from '@mintplayer/mercator-snap';
 import { startViewWorker } from '../view-worker';
@@ -15,6 +16,8 @@ export interface StoredDrawing {
   /** Millimetres in one of its units. */
   readonly unit: number;
   readonly layers: readonly LayerState[];
+  /** The corrections it keeps of its jobs (docs/mercator_field_scans_PRD.md D34): the scans of a job's cloud move with them. */
+  readonly jobs: Signal<readonly KeptSurveyJob[]>;
 }
 
 /** A drawing that somebody needs, as it was saved last. */
@@ -48,6 +51,7 @@ function read(start: DrawingStarter, { key, version }: WantedDrawing): Reader {
   let port: DrawingPort;
   let space: WorkerSpace | null = null;
   let close: (why: string) => void = () => undefined;
+  const jobs = signal<readonly KeptSurveyJob[]>([]);
   const opened = new Promise<StoredDrawing>((resolve, reject) => {
     let facts: Extract<ViewResponse, { type: 'opened' }> | null = null;
     close = (why) => {
@@ -64,7 +68,11 @@ function read(start: DrawingStarter, { key, version }: WantedDrawing): Reader {
           if (facts === null || space !== null) break;
           if (facts.layouts.length === 0) return close('The drawing has no model space.');
           space = new WorkerSpace(facts.layouts[0], (request) => port.post(request));
-          resolve({ space, crs: facts.crs, unit: 1000 / unitsPerMetreOf(message.insUnits), layers: facts.layers });
+          resolve({ space, crs: facts.crs, unit: 1000 / unitsPerMetreOf(message.insUnits), layers: facts.layers, jobs: jobs.asReadonly() });
+          break;
+        // When it is opened, and after a change another tab made to them.
+        case 'surveyJobs':
+          jobs.set(message.jobs);
           break;
         case 'space':
           space?.answered(message);

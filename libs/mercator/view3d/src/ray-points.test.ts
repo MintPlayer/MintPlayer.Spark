@@ -64,6 +64,21 @@ describe('a ray on points', () => {
     expect(vec3Dot(hit.normal, direction)).toBeCloseTo(-1, 5);
   });
 
+  it('finds a moved point where it is drawn (docs/mercator_field_scans_PRD.md D23)', () => {
+    const left = sheet(5000, 50, (x, y, noise) => [x, y, noise]).filter(([x]) => x < 2500);
+    const right = sheet(5000, 50, (x, y, noise) => [x, y, noise]).filter(([x]) => x >= 2500);
+    // The second slot is lifted by 500 in the block's own numbers.
+    const moves = Float32Array.from([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 500]);
+    const lifted: PlacedPoints = {
+      place: PLACE,
+      bounds: boundsIn(Float32Array.from([...left, ...right.map(([x, y, z]): Vec3 => [x, y, z + 500])].flat()), PLACE)!,
+      points: { origin: [0, 0, 0], positions: Float32Array.from([...left, ...right].flat()), slots: Uint8Array.from([...left.map(() => 0), ...right.map(() => 1)]), parts: [0, 1] },
+      moves,
+    };
+    expect(rayOnPoints([lifted], at(1010, 1020, 9000), DOWN, [], PARALLEL)!.point[2]).toBeLessThan(10);
+    expect(rayOnPoints([lifted], at(4010, 1020, 9000), DOWN, [], PARALLEL)!.point[2]).toBeGreaterThan(490);
+  });
+
   it('looks at the eye where the points are no surface', () => {
     expect(rayOnPoints([cloud([[0, 0, 0]])], at(0, 0, 100), DOWN, [], PARALLEL)).toEqual({ point: at(0, 0, 0), distance: 100, normal: [-0, -0, 1], guessed: true });
     expect(acrossPoints([[0, 0, 0], [1, 1, 1], [2, 2, 2], [5, 5, 5]])).toBeNull();

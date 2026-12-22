@@ -1,13 +1,13 @@
 import { computed, signal } from '@angular/core';
 import { codeMark } from '@mintplayer/mercator-cad';
-import { codeFit, CodeReader, type CodeWriting } from '@mintplayer/mercator-survey';
-import { BUILT_IN_LINETYPES } from '@mintplayer/mercator-render';
+import { codeFit, type CodeWriting } from '@mintplayer/mercator-survey';
 import type { PropertyChange, SelectedEntity } from '@mintplayer/mercator-snap';
 import type { CodeLibrariesService } from '../../codes/code-libraries.service';
 import type { CodeFeatureRow, CodeLibrary } from '../../codes/code-rows';
 import type { StyleLibraryService } from '../styles/style-library.service';
 import { NO_USES } from '../styles/style-uses';
 import type { ViewRequest, ViewResponse } from '../view.protocol';
+import { codesToDraw } from './codes-to-draw';
 import type { PointLabelNames } from './point-label-names';
 import type { PointsHost } from './points-host';
 import type { CodesDrawn, CodesToDraw, FeatureCodes } from './survey-codes.protocol';
@@ -160,18 +160,8 @@ export class SurveyCodesHost {
   }
 
   /** These codes, and what of the user's style drawings the rows name that `written` uses. */
-  async toDraw(codes: FeatureCodes, written: Iterable<string>): Promise<CodesToDraw> {
-    const reader = new CodeReader(codes);
-    const keys = new Set<string>();
-    for (const code of written) {
-      const { row } = reader.read(code);
-      if (row?.symbol != null) keys.add(row.symbol);
-      if (row?.lineStyle != null) keys.add(row.lineStyle);
-    }
-    if (keys.size === 0) return { codes, uses: NO_USES };
-    await this.styles.refresh();
-    const items = [...keys].filter((key) => this.styles.entry(key) !== undefined);
-    return { codes, uses: this.styles.usesOf(items, BUILT_IN_LINETYPES.map(({ name }) => name).filter((name) => keys.has(name))) };
+  toDraw(codes: FeatureCodes, written: Iterable<string>): Promise<CodesToDraw> {
+    return codesToDraw(this.styles, codes, written);
   }
 
   /** Works out what a redraw would do, and shows it. A later call makes the answer to an earlier one void. */

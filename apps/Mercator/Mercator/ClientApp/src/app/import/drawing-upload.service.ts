@@ -1,32 +1,38 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import type { CadDocument } from '@mintplayer/mercator-cad';
+import type { JobPoints } from '@mintplayer/mercator-formats';
 import type { PackFootprint, PackModel, PackSymbol } from '@mintplayer/mercator-pcb';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
+import type { CodeLibrary } from '../codes/code-rows';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import type { StatedDesign } from '../viewer/annotate/annotation.protocol';
 import type { LeaseAnswer } from '../viewer/part-leases';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
 import { describeRefusal, type Say } from './refusal';
-import { pointLabelNames } from '../viewer/points/point-label-names';
 import { NEVER_COPIED } from '../viewer/links/never-copied';
 import { headOf, isDrawingContent, isDrawingFile, latin1 } from './file-kind';
+import type { SurveyUploadService } from './survey-upload';
 import { drawingNamed, sumSummaries, type LibraryChoice, type LibraryQuestion, type LibrarySummary, type ListedStyleDrawing, type ReplacedLibrary } from './library-replace';
 
 /**
  * What one file's upload made: its drawings' keys, and the folder a library of several groups made (D7), else null. A library
  * also says what it did to the items (`library`), also when it replaced style drawings (library update PRD D8): their keys are
- * among `keys`. A survey says what the surveyor has to know of it (survey upload PRD D7), a line each: none when all is well.
+ * among `keys`. A survey says what the surveyor has to know of it (survey upload PRD D7), a line each: none when all is well; and
+ * which code library its lines were drawn with, null for none.
  */
 export interface UploadOutcome {
   keys: string[];
   folderId: string | null;
   library?: LibrarySummary;
   notes?: readonly string[];
+  codes?: CodeLibrary | null;
+  /** A survey: what was read of it, a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). */
+  survey?: JobPoints;
 }
 
 /** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
@@ -58,6 +64,10 @@ export interface UploadOptions {
    * asked, and such a group gets a free name beside the old one.
    */
   ask?(question: LibraryQuestion): Promise<LibraryChoice>;
+  /** The code files that were given with it, as libraries: a survey is drawn with them (field data PRD D2). */
+  libraries?: readonly CodeLibrary[];
+  /** A job's scans go with it into the project that is made of it (field scans PRD D28); else its notes say where they go. */
+  withScans?: boolean;
 }
 
 /** The error a cancelled upload fails with: the view shows it as cancelled, not as a failure. */
@@ -121,8 +131,8 @@ export const isLibrary = (fileName: string): boolean => /\.lib$/i.test(fileName)
 
 /**
  * Upload on My drawings (docs/mercator_drawing_folders_PRD.md D16; it was a dialog, docs/mercator_PRD.md §5.26). A DWG,
- * DXF or PYT becomes a drawing named after the file, and so does a survey, a `.job` or a JobXML, with its points
- * (docs/mercator_survey_upload_PRD.md); a Pythagoras library becomes a style drawing per group (styles PRD D48). The
+ * DXF or PYT becomes a drawing named after the file, and so does a survey, a `.job`, a JobXML or a list of points, with its points
+ * and the lines of their codes (docs/mercator_survey_upload_PRD.md, docs/mercator_field_data_PRD.md); a Pythagoras library becomes a style drawing per group (styles PRD D48). The
  * browser does the work: the API's create makes each drawing under the quotas, in the open folder, then the import fills
  * it. A failed or cancelled import deletes its drawing again. The import needs workers and OPFS.
  */
@@ -132,6 +142,7 @@ export class DrawingUploadService {
   private readonly imports = inject(DrawingImportService);
   private readonly lang = inject(SparkLanguageService);
   private readonly files = inject(DrawingFilesService);
+  private readonly injector = inject(Injector);
 
   /** Whether this browser can import: workers and OPFS. */
   supported(): boolean {
@@ -147,13 +158,15 @@ export class DrawingUploadService {
     const head = await headOf(file);
     if (isDrawingContent(latin1(head))) return this.uploadDrawing(file, folderId, options);
     // Loaded on demand: the readers of surveys are not in the app's first bundle.
-    const [{ isSurveyFile }, surveys] = await Promise.all([import('../viewer/points/survey-file'), import('./survey-upload')]);
+    const [{ isSurveyFile }, { SurveyUploadService }] = await Promise.all([import('../viewer/points/survey-file'), import('./survey-upload')]);
+    const surveys = this.injector.get(SurveyUploadService);
     if (isSurveyFile(head)) return this.uploadSurvey(file, folderId, options, surveys);
     if (isDrawingFile(file.name, '')) return this.uploadDrawing(file, folderId, options);
-    throw new Error(await surveys.whyNoUpload(file.name, head, this.say));
+    const reason = await surveys.whyNot(file.name, head);
+    if (reason !== null) throw new Error(reason);
+    // Any other text can be a list of points.
+    return this.uploadSurvey(file, folderId, options, surveys);
   }
-
-  private readonly say = (key: string, ...values: (string | number)[]): string => fillText(this.lang.t(key), ...values);
 
   /** The text of a refusal's key in the user's language (D19). */
   private readonly refusalText: Say = (key, fallback) => this.lang.t(key, fallback);
@@ -527,12 +540,19 @@ export class DrawingUploadService {
   }
 
   /** A survey: its points are read here and put into a new drawing, so one that can't be read leaves no drawing behind (D1). */
-  private async uploadSurvey(file: File, folderId: string | null, { signal, progress }: UploadOptions, { surveyDrawing }: typeof import('./survey-upload')): Promise<UploadOutcome> {
-    const { blob, crs, notes } = await surveyDrawing(file, pointLabelNames((key) => this.lang.t(key)), this.say);
+  private async uploadSurvey(file: File, folderId: string | null, { signal, progress, libraries, withScans }: UploadOptions, surveys: SurveyUploadService): Promise<UploadOutcome> {
+    // The drawing is made in a worker before anything is uploaded: a long list takes seconds, which the row shows.
+    const drawing = new SparkProgress([{ key: 'drawing', label: this.lang.t('app.uploadSurveyDrawing'), unit: 'none' }]);
+    drawing.start('drawing');
+    progress(drawing);
+    const { blob, crs, notes, codes, survey } = await surveys.drawingOf(file, libraries ?? [], signal, withScans !== true);
+    drawing.finish('drawing');
     signal.throwIfAborted();
     const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
     await this.importOrDelete(created, blob, { signal, progress });
-    return { keys: [created.key], folderId: null, notes };
+    // A job goes with its drawing, without its login (field scans PRD D32); the drawing stands when that fails, and the notes say so.
+    const notKept = await surveys.keepJob(created.key, file);
+    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey };
   }
 
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {

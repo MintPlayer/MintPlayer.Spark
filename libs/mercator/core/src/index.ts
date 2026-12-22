@@ -16,6 +16,7 @@ export * from './paste-offset';
 export * from './measure';
 export * from './modify';
 export * from './offset';
+export * from './piece-map';
 export * from './transforms';
 export * from './ucs';
 export * from './splines';

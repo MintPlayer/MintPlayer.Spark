@@ -9,7 +9,7 @@ import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
 import { DEFAULT_IMPORT_OPTIONS, type ImportIntoOptions } from '../import/import-into';
-import { showFile } from './file-field';
+import { showFiles } from './file-field';
 
 /** What the dialog hands over: the file and Pythagoras' options. */
 export interface ImportChoice {
@@ -71,7 +71,7 @@ export class ImportDialogComponent {
     effect(() => {
       const field = this.field();
       const dropped = this.dropped();
-      if (field !== undefined && dropped !== null) showFile(field.nativeElement, dropped);
+      if (field !== undefined && dropped !== null) showFiles(field.nativeElement, [dropped]);
     });
   }
 

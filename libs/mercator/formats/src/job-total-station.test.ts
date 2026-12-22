@@ -180,6 +180,31 @@ describe('the stations of a job', () => {
     expect([far.points.map((p) => p.number), far.without, far.stations]).toEqual([['S1', 'B1'], ['P1'], [{ name: 'S1', kind: 'far', miss: expect.closeTo(0.283, 2), nail: 'B1', points: 1 }]]);
   });
 
+  it('ties the station to the nail it stood on and to the nails it shot, for the adjustment (D37)', () => {
+    const { job } = read(plain([...sight(0.00003), ...p1()]));
+    expect(job!.ties.map(({ kind, from }) => [kind, from])).toEqual([
+      ['on', null],
+      ['shot', null],
+    ]);
+    const [on, shot] = job!.ties;
+    expect(on.seen).toEqual(on.at);
+    // At 141 m, 0.00003 rad is 4 mm.
+    expect(Math.hypot(shot.seen.x - shot.at.x, shot.seen.y - shot.at.y)).toBeCloseTo(0.0042, 4);
+    expect(job!.stationPlaces[0].precision).toEqual({ distance: 0.001, ppm: 1.5, centring: 0.003, angle: Math.PI / 648_000 });
+  });
+
+  it('moves a station by its own correction, and what it measured with it (D37)', () => {
+    const frames = plain([...sight(0), ...p1()]);
+    const before = read(frames).job!;
+    const opened = openJob(buildJob(frames));
+    const after = opened.job!.read(place, [{ kind: 'station', station: 34, shift: { x: 0.01, y: 0, z: 0.02 }, turn: 0 }]).job!;
+    const [was, now] = [before.stationPlaces[0].place!, after.stationPlaces[0].place!];
+    expect([now.x - was.x, now.y - was.y, now.z! - was.z!].map((d) => Number(d.toFixed(9)))).toEqual([0.01, 0, 0.02]);
+    expect(after.points.at(-1)!.z! - before.points.at(-1)!.z!).toBeCloseTo(0.02, 9);
+    // Its circle was turned to its aim from where it stood: from 10 mm further east, the bearing to B1, 141 m north-east, is 0.00005 rad less.
+    expect(after.stationPlaces[0].turn - before.stationPlaces[0].turn).toBeCloseTo(-0.01 / Math.hypot(100, 100) / Math.SQRT2, 7);
+  });
+
   it('marks the points of a station on a name that two nails have, when no shot says which', () => {
     const two = { before: keyedFrames(105, 'S1', 170030, 150000, 20) };
     const unsure = read(plain(p1(), { ...two, backSight: false })).job!;
@@ -228,6 +253,15 @@ describe('the stations of a job', () => {
         ['F1', at.east, at.north],
         ['P9', expect.closeTo(150040, 6), expect.closeTo(170060, 6)],
       ]);
+    });
+
+    it('ties its shots to their nails as the instrument turned its circle, which they were shot without (D37)', () => {
+      const turned = (seq: number, name: string, east: number, north: number): BuiltFrame[] =>
+        readingFrames(seq, name, Math.atan2(east - at.east, north - at.north) + 0.3, Math.PI / 2, Math.hypot(east - at.east, north - at.north), FREE, POINT_CLASS.backSight);
+      const { job } = read(free(turned(200, 'S1', 150000, 170000), turned(210, 'B1', 150100, 170100)));
+      const ties = job!.ties.filter(({ station }) => station === 35);
+      expect(ties.map(({ kind }) => kind)).toEqual(['resection', 'resection']);
+      for (const { seen, at: nail } of ties) expect(Math.hypot(seen.x - nail.x, seen.y - nail.y)).toBeLessThan(1e-6);
     });
 
     it('is named when a single nail was shot', () => {
@@ -307,6 +341,19 @@ describe('what a total station job is refused for', () => {
     expect(refusal(plain().filter((f) => f.type !== 0x29))?.reason).toBe('system');
     expect(refusal(plain().map((f) => (f.type === 0x24 ? { ...f, body: f.body.map((b, i) => (i === 5 ? b ^ 1 : b)) } : f)))?.reason).toBe('system');
     expect(refusal(plain().map((f) => (f.type === 0x29 ? { ...correctionsFrame(), body: [...f.body.slice(0, 10), 9, ...f.body.slice(11)] } : f)))?.reason).toBe('system');
+  });
+
+  // docs/mercator_trimble_files.md §3: what a job holds about a point that was set out, and what belongs to a new name.
+  it('reads a job with setting out in it, and the points are the same', () => {
+    const more: BuiltFrame[] = [0x34, 0x5e, 0x5f, 0x62].map((type, i) => ({ type, seq: 900 + i, body: [0, 1, 2, 3] }));
+    expect(read(plain(more)).job!.points).toEqual(read(plain()).job!.points);
+  });
+
+  it('names the last code file the job was given (field data PRD D4)', () => {
+    const codes = (seq: number, name: string): BuiltFrame => ({ type: 0x36, seq, body: [0, 1, 0, ...text('Library'), 0, 7, ...text(name), 0, 3] });
+    expect(read(plain([codes(900, 'Old.fxl'), codes(901, 'Office 2.FXL')])).job!.codeFile).toBe('Office 2.FXL');
+    expect(read(plain([codes(900, 'Office.fxl'), codes(901, '')])).job!.codeFile).toBe('Office.fxl');
+    expect(read(plain()).job!.codeFile).toBeNull();
   });
 
   it('refuses a job with a record no real file has', () => {

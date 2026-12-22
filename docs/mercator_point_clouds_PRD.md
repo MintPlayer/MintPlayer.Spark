@@ -5,9 +5,12 @@ of `docs/mercator_PRD.md` §6, brought forward by the owner on 2026-12-21 (`docs
 
 ## 0. Where it stands
 
-- **The first pull request (§5) is built,** branch `feat/762-mercator-point-clouds`: a cloud is opened from its files and stands in the project's 3D. NEXT: the second one, slices as DXF, snapping and measuring.
+- **The first pull request (§5) is merged** (#929): a cloud is opened from its files and stands in the project's 3D. NEXT: the second one, slices as DXF, snapping and measuring.
+- **A fifth kind of file, the SX10's own scans** (`.rwcx`), came with the field scans (#928 phase 2, pull request #931,
+  [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md)): the scans of a job become one cloud of its project, each scan a part placed by its
+  station (D20), which a correction of the station moves (D34), and coloured from the instrument's photographs (D31).
 - **Where it is:**
-  - `libs/mercator/cloud` reads the files and makes the tiles, and knows nothing of the app: `open.ts` (which kind of file), `las.ts` with `laz/`, `e57/`, `text.ts`, `look.ts` (what is in the chosen files, and their fingerprint),
+  - `libs/mercator/cloud` reads the files and makes the tiles, and knows nothing of the app: `open.ts` (which kind of file), `las.ts` with `laz/`, `e57/`, `text.ts`, `rwcx.ts` with `scan-colors.ts`, `look.ts` (what is in the chosen files, and their fingerprint),
     `crs.ts`, `tiles/` (`make.ts` says who does what, `worker.ts` does it, `crew.ts` carries it to other workers), `kept.ts` (the folder's last file), `measure.ts` and `view.ts` (the tiles as the renderer wants them).
   - `libs/mercator/view3d`: `tiled-cloud.ts` draws them, and `ray-points.ts` finds the point under a press.
   - The app: `ClientApp/src/app/clouds/` (the window to open one, the worker, the folders), `projects/project-clouds.ts` with its tools, and `PointCloud` with its endpoints on the server.

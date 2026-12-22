@@ -26,6 +26,8 @@ describe('ProjectDrawings', () => {
   let kept: ProjectPlace[];
   let clouds: ProjectClouds;
   let cloudMembers: WritableSignal<readonly ProjectMember[]>;
+  /** How many times NGI's grid was asked for: jsdom can't fetch it. */
+  let gridAsked: number;
 
   const made = (): ProjectDrawings =>
     TestBed.runInInjectionContext(
@@ -45,6 +47,10 @@ describe('ProjectDrawings', () => {
             },
           },
           new StoredDrawings(workers.start),
+          async () => {
+            gridAsked++;
+            return false;
+          },
         ),
     );
   const settle = async (): Promise<void> => {
@@ -58,13 +64,14 @@ describe('ProjectDrawings', () => {
     workers = new FakeDrawings();
     workers.drawings.set('street', { at: [152_000, 168_000] });
     workers.drawings.set('pipes', { at: [152_010, 168_000], heights: [30, 30, 30] });
-    workers.drawings.set('new', { at: [652_000, 668_000], crs: 'EPSG:3812' });
+    workers.drawings.set('new', { at: [654_000, 670_000], crs: 'EPSG:3812' });
     workers.drawings.set('plan', { at: [500, 300], insUnits: 4, heights: [null, null, null] });
     members = signal(['street', 'pipes', 'plan', 'new', 'five'].map(member));
     alone = signal(true);
     places = signal([]);
     origin = signal(null);
     kept = [];
+    gridAsked = 0;
     cloudMembers = signal([]);
     clouds = TestBed.runInInjectionContext(() => new ProjectClouds({ members: cloudMembers, alone, open: async (): Promise<OpenCloud | null> => null }));
   });
@@ -95,25 +102,30 @@ describe('ProjectDrawings', () => {
     expect(transformPoint(place('pipes'), [152_010, 168_000, 30])).toEqual([10_000, 0, -55_000]);
   });
 
-  it('puts the others beside the rest, says which of them has coordinates in another system, and keeps where they stand', async () => {
+  it('converts one with coordinates in another system into the project\'s, puts those without beside the rest, and keeps where they stand', async () => {
+    // docs/mercator_field_scans_PRD.md D41.
     const drawings = made();
     await settle();
-    // The one with coordinates stands as high above the sea as the rest does.
-    expect(kept.map(({ unit, y, z, turn }) => [unit, y, z, turn])).toEqual([['plan', -5, 0, 0], ['new', -5000, -41_000, 0]]);
-    expect(drawings.elsewhere().map(({ key }) => key)).toEqual(['new']);
+    expect(kept.map(({ unit, y, z, turn }) => [unit, y, z, turn])).toEqual([['plan', -5, 0, 0]]);
+    const [street, other] = ['street', 'new'].map((key) => drawings.standing().find((one) => one.key === key)!);
+    expect([street.conversion, other.stand, other.conversion?.from, drawings.converted().map(({ key }) => key)]).toEqual([null, null, 'EPSG:3812', ['new']]);
+    // Lambert 2008's numbers are some 500 km larger: converted, it stands at its place, 2 or 3 km from the street, as high above the sea.
+    const [x, y] = other.conversion!.point(654_000, 670_000);
+    const there = transformPoint(other.place!, [x, y, 41]);
+    expect([Math.hypot(there[0], there[1]) > 1_500_000, Math.hypot(there[0], there[1]) < 3_500_000, there[2]]).toEqual([true, true, 0]);
+    // Without NGI's grid, which was asked for once, it is converted approximately.
+    expect([other.conversion!.approximate, gridAsked]).toEqual([true, 1]);
     // The plan is 210 mm wide, and to the left of the street.
-    const street = drawings.standing().find(({ key }) => key === 'street')!;
     expect(kept[0].x).toBe(street.box[0] - 152_000_000 - 240);
-    expect(kept[1].x).toBeLessThan(-210_000);
 
-    // Another one of them is hidden: this one stays. The project is shown in its system: it goes to its coordinates, and the street beside the rest.
+    // The plan is hidden: where it stands stays. The project in Lambert 2008: the street and the pipes are converted, the other one isn't.
     drawings.switch('plan', false);
     await settle();
-    expect(kept.length).toBe(2);
-    origin.set({ crs: 'EPSG:3812', x: 652_000, y: 668_000, z: 40 });
+    expect(kept.length).toBe(1);
+    origin.set({ crs: 'EPSG:3812', x: 654_000, y: 670_000, z: 40 });
     await settle();
-    expect(drawings.elsewhere().map(({ key }) => key)).toEqual(['street', 'pipes']);
-    expect(drawings.standing().find(({ key }) => key === 'new')!.stand).toBeNull();
+    expect(drawings.converted().map(({ key }) => key)).toEqual(['street', 'pipes']);
+    expect(drawings.standing().find(({ key }) => key === 'new')!.conversion).toBeNull();
   });
 
   it('gives the heights of all of them together, in metres at the ends of the colours', async () => {

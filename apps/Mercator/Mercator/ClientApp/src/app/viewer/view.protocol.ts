@@ -62,6 +62,7 @@ import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/impo
 import type { StatedContent, StatedDesign, StatedLink } from './annotate/annotation.protocol';
 import type { PointReading } from './points/drawing-points';
 import type { ImportPointsViewRequest, ImportPointsViewResponse } from './points/import-points.protocol';
+import type { JobSwitchViewRequest, JobSwitchViewResponse } from './points/job-switch.protocol';
 import type { PointLabelNames } from './points/point-label-names';
 import type { PointRow } from './points/point-rows';
 import type { FitViewRequest, FitViewResponse } from './fit/fit.protocol';
@@ -169,6 +170,7 @@ export type ViewRequest =
   | { type: 'heightsAt'; seq: number; owner: string; places: readonly (readonly [number, number])[] }
   // Surveying PRD D8, D12: the import of survey points.
   | ImportPointsViewRequest
+  | JobSwitchViewRequest
   | SurveyCodesViewRequest
   // Surveying PRD D21, D31: fitting onto points, and paste special.
   | FitViewRequest
@@ -408,6 +410,7 @@ export type ViewResponse =
   /** A height per place asked for, in drawing units; null where no survey point with a height stands. */
   | { type: 'heightsFound'; seq: number; heights: (number | null)[] }
   | ImportPointsViewResponse
+  | JobSwitchViewResponse
   | SurveyCodesViewResponse
   | FitViewResponse
   | AnnotationResponse

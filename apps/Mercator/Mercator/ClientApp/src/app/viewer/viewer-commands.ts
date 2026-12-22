@@ -155,6 +155,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'timeline', group: 'view', aliases: ['TIMELINE'], name: keyOf('cmd', 'timeline') },
   { id: 'animate', group: 'view', aliases: ['ANIMATE'], name: keyOf('cmd', 'animate') },
   { id: 'importPoints', group: 'edit', aliases: [], name: keyOf('cmd', 'importPoints') },
+  // Field scans PRD D33, D35: the corrections of a job kept with the drawing.
+  { id: 'jobCorrections', group: 'edit', aliases: [], name: keyOf('cmd', 'jobCorrections') },
   // In the 'view' group: it opens the points window on what the codes leave open, and a tab that only looks may look there too.
   { id: 'redrawCodes', group: 'view', aliases: [], name: keyOf('cmd', 'redrawCodes') },
   // Styles PRD D37: the UCS commands, then the panel and Plan view; D45: import into the open drawing.

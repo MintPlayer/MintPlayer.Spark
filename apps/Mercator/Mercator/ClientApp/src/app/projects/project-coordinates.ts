@@ -1,6 +1,6 @@
-import { areaOf, PROJECTED_CRS, transformPoint } from '@mintplayer/mercator-core';
+import { areaOf, PieceLattice, type PieceMap, PROJECTED_CRS, transformPoint } from '@mintplayer/mercator-core';
 import type { Box2 } from '@mintplayer/mercator-enclosure';
-import { mat4Multiply, mat4Translate, type Mat4 } from '@mintplayer/mercator-view3d';
+import { type Bend, mat4Identity, mat4Multiply, mat4Translate, type Mat4 } from '@mintplayer/mercator-view3d';
 import { inMillimetres } from '../viewer/space/drawing-in-space';
 import type { StoredDrawing } from '../viewer/space/stored-drawings';
 import type { WorkerSpace } from '../viewer/space/worker-space';
@@ -84,6 +84,37 @@ export async function originFrom({ space, crs, unit }: StoredDrawing): Promise<P
 /** Where a drawing stands with its own coordinates; its heights are `stretch` times larger, from the height that lies at 0. */
 export const placeByCoordinates = ({ x, y, z }: ProjectOrigin, unit: number, stretch: number): Mat4 =>
   mat4Multiply(mat4Translate(-x * 1000, -y * 1000, -z * 1000 * stretch), inMillimetres(unit, stretch));
+
+/** A member's coordinates converted into the project's system (docs/mercator_field_scans_PRD.md D41), in the member's own numbers. */
+export interface Conversion extends Bend {
+  /** The member's own system. */
+  readonly from: string;
+  /** Across BD72 without NGI's grid: decimetres off (D20). */
+  readonly approximate: boolean;
+}
+
+/** The conversion of a member in `from`, whose unit is `unit` millimetres, into `to`: through the map of each piece of 50 m. */
+export function conversionOf(from: string, to: string, unit: number): Conversion {
+  const lattice = new PieceLattice(from, to, unit / 1000);
+  return {
+    from,
+    approximate: lattice.approximate,
+    point: (x, y) => lattice.point(x, y),
+    points: ([x, y], positions) => lattice.points([x, y], positions),
+    near: (x, y) => matrixOf(lattice.mapAt(x, y)),
+  };
+}
+
+/** A piece's map as a matrix of the member's numbers: its plan through the map, its heights as they are. */
+function matrixOf(map: PieceMap | null): Mat4 {
+  if (map === null) return mat4Identity();
+  const {
+    from: [fx, fy],
+    to: [tx, ty],
+    linear: [a, b, c, d],
+  } = map;
+  return Float64Array.of(a, c, 0, 0, b, d, 0, 0, 0, 0, 1, 0, tx - a * fx - b * fy, ty - c * fx - d * fy, 0, 1);
+}
 
 /** The same point of the ground in another system. */
 export function originIn(crs: string, { crs: from, x, y, z }: ProjectOrigin): ProjectOrigin {

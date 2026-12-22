@@ -1,0 +1,374 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)" size="xl" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdJobCorrections' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-job-corrections>
+      @if (failed(); as reason) {
+        <bs-alert color="danger" data-job-corrections-failed>{{ reason }}</bs-alert>
+      } @else if (jobs(); as jobs) {
+        @if (jobs.length === 0) {
+          <p data-job-corrections-none>{{ 'app.jobCorrectionsNone' | t }}</p>
+        } @else {
+          @if (jobs.length > 1) {
+            <div class="field">
+              <label for="job-corrections-job">{{ 'app.jobCorrectionsJob' | t }}</label>
+              <bs-select id="job-corrections-job" [ngModel]="chosen()" (ngModelChange)="choose($event)" data-job-corrections-job>
+                @for (job of jobs; track job.id) {
+                  <option [ngValue]="job.id">{{ job.name }}</option>
+                }
+              </bs-select>
+            </div>
+          }
+          @if (refusal(); as reason) {
+            <bs-alert color="danger" data-job-corrections-refused>{{ reason }}</bs-alert>
+          } @else if (survey(); as survey) {
+            <p class="note" data-job-corrections-note>{{ 'app.jobCorrectionsNote' | t }}</p>
+
+            @if (survey.stationPlaces.length > 0) {
+              <h6>{{ 'app.jobCorrectionsStations' | t }}</h6>
+              <div class="list" data-job-corrections-stations>
+                <bs-table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'app.jobCorrectionsStation' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsKind' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsInstrumentHeight' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsNail' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsNailEast' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsNailNorth' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsNailHeight' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsBearingBack' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (station of survey.stationPlaces; track station.record) {
+                      <tr data-job-corrections-station>
+                        <td>{{ station.name }}</td>
+                        <td>{{ kindText(station) }}</td>
+                        <td>
+                          <input
+                            type="text"
+                            inputmode="decimal"
+                            class="number"
+                            [attr.aria-label]="'app.jobCorrectionsInstrumentHeight' | t"
+                            [class.is-invalid]="isWrong('instrumentHeight:' + station.record)"
+                            [value]="instrumentHeight(station)"
+                            (change)="setInstrumentHeight(station, $any($event.target).value)"
+                            data-job-corrections-instrument-height
+                          />
+                        </td>
+                        <td>
+                          @if (station.kind === 'nail') {
+                            <input
+                              type="text"
+                              class="name"
+                              [attr.aria-label]="'app.jobCorrectionsNail' | t"
+                              [class.is-invalid]="isWrong('nail:' + station.record)"
+                              [value]="nail(station)"
+                              (change)="setNail(station, $any($event.target).value)"
+                              data-job-corrections-nail
+                            />
+                          }
+                        </td>
+                        @if (given(station); as given) {
+                          <td>
+                            <input
+                              type="text"
+                              inputmode="decimal"
+                              class="coordinate"
+                              [attr.aria-label]="'app.jobCorrectionsNailEast' | t"
+                              [class.is-invalid]="isWrong('nailPlace:' + given.name + ':x')"
+                              [value]="axisText(given, 'x')"
+                              (change)="setNailAxis(given, 'x', $any($event.target).value)"
+                              data-job-corrections-nail-east
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              inputmode="decimal"
+                              class="coordinate"
+                              [attr.aria-label]="'app.jobCorrectionsNailNorth' | t"
+                              [class.is-invalid]="isWrong('nailPlace:' + given.name + ':y')"
+                              [value]="axisText(given, 'y')"
+                              (change)="setNailAxis(given, 'y', $any($event.target).value)"
+                              data-job-corrections-nail-north
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              inputmode="decimal"
+                              class="number"
+                              [attr.aria-label]="'app.jobCorrectionsNailHeight' | t"
+                              [class.is-invalid]="isWrong('nailPlace:' + given.name + ':z')"
+                              [value]="axisText(given, 'z')"
+                              (change)="setNailAxis(given, 'z', $any($event.target).value)"
+                              data-job-corrections-nail-height
+                            />
+                          </td>
+                        } @else if (station.kind === 'nail') {
+                          <td colspan="3" class="muted" [title]="'app.jobCorrectionsNotGivenTitle' | t" data-job-corrections-not-given>{{ 'app.jobCorrectionsNotGiven' | t }}</td>
+                        } @else {
+                          <td colspan="3"></td>
+                        }
+                        <td>
+                          @if (station.bearingBack !== null) {
+                            <input
+                              type="text"
+                              class="number"
+                              [attr.aria-label]="'app.jobCorrectionsBearingBack' | t"
+                              [class.is-invalid]="isWrong('bearingBack:' + station.record)"
+                              [value]="bearingBack(station)"
+                              (change)="setBearingBack(station, $any($event.target).value)"
+                              data-job-corrections-bearing-back
+                            />
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bs-table>
+              </div>
+            }
+
+            @if (prisms().length > 0) {
+              <h6>{{ 'app.jobCorrectionsPrisms' | t }}</h6>
+              <div class="list" data-job-corrections-prisms>
+                <bs-table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'app.jobCorrectionsPrism' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsPrismHeight' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsReadings' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (prism of prisms(); track prism.record) {
+                      <tr data-job-corrections-prism>
+                        <td>{{ prism.name }}</td>
+                        <td>
+                          <input
+                            type="text"
+                            inputmode="decimal"
+                            class="number"
+                            [attr.aria-label]="'app.jobCorrectionsPrismHeight' | t"
+                            [class.is-invalid]="isWrong('targetHeight:' + prism.readings.join(','))"
+                            [value]="prismHeight(prism)"
+                            (change)="setPrismHeight(prism, $any($event.target).value)"
+                            data-job-corrections-prism-height
+                          />
+                        </td>
+                        <td>{{ prism.readings.length }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </bs-table>
+              </div>
+            }
+
+            <h6>{{ 'app.jobCorrectionsList' | t }}</h6>
+            @if (listed().length === 0) {
+              <p class="muted" data-job-corrections-list-none>{{ 'app.jobCorrectionsListNone' | t }}</p>
+            } @else {
+              <div class="list" data-job-corrections-list>
+                <bs-table>
+                  <thead>
+                    <tr>
+                      <th scope="col" class="tick">
+                        <bs-checkbox
+                          [checked]="allOn()"
+                          [indeterminate]="someOn()"
+                          (checkedChange)="switchAll($event)"
+                          [title]="'app.jobCorrectionsAllTitle' | t"
+                          [inputLabel]="'app.jobCorrectionsAllTitle' | t"
+                          data-job-corrections-all
+                        ></bs-checkbox>
+                      </th>
+                      <th scope="col">{{ 'app.jobCorrectionsWhat' | t }}</th>
+                      <th scope="col">{{ 'app.jobCorrectionsValue' | t }}</th>
+                      <th scope="col"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of listed(); track row.key) {
+                      <tr [class.off]="!row.on" data-job-corrections-entry>
+                        <td class="tick">
+                          <bs-checkbox [checked]="row.on" (checkedChange)="switchOne(row.key, $event)" [title]="'app.jobCorrectionsOnTitle' | t" [inputLabel]="row.what" data-job-corrections-on></bs-checkbox>
+                        </td>
+                        <td>
+                          {{ row.what }}
+                          @if (row.isStale) {
+                            <span class="stale" data-job-corrections-stale>{{ 'app.jobCorrectionsStale' | t }}</span>
+                          }
+                        </td>
+                        <td class="amount">{{ row.value }}</td>
+                        <td>
+                          <button type="button" [color]="colors.secondary" class="remove" [title]="'app.jobCorrectionsRemoveTitle' | t" (click)="remove(row.key)" data-job-corrections-remove>
+                            {{ 'app.jobCorrectionsRemove' | t }}
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bs-table>
+              </div>
+            }
+
+            @if (survey.ties.length > 0) {
+              <h6>{{ 'app.jobCorrectionsScans' | t }}</h6>
+              <p class="compare">
+                <button type="button" [color]="colors.secondary" [disabled]="comparing() !== null" [title]="'app.jobCorrectionsCompareTitle' | t" (click)="compare()" data-job-corrections-compare>
+                  {{ 'app.jobCorrectionsCompare' | t }}
+                </button>
+                @if (comparingText(); as progress) {
+                  <span role="status" data-job-corrections-comparing>{{ progress }}</span>
+                }
+              </p>
+              @if (compareFailed(); as reason) {
+                <bs-alert color="danger" data-job-corrections-compare-failed>{{ reason }}</bs-alert>
+              }
+              @if (adjustment(); as adjustment) {
+                <p role="status" data-job-corrections-compared>{{ comparedText() }}</p>
+                @if (unplacedText(); as unplaced) {
+                  <p class="muted" data-job-corrections-scans-unplaced>{{ unplaced }}</p>
+                }
+                @if (adjustment.result === null) {
+                  <p class="muted" data-job-corrections-no-adjustment>{{ 'app.jobCorrectionsNoAdjustment' | t }}</p>
+                } @else {
+                  @if (spreadText(); as spread) {
+                    <p data-job-corrections-spread>{{ spread }}</p>
+                  }
+                  <h6>{{ 'app.jobCorrectionsProposals' | t }}</h6>
+                  @if (proposals().length === 0) {
+                    <p class="muted" data-job-corrections-proposals-none>{{ 'app.jobCorrectionsProposalsNone' | t }}</p>
+                  } @else {
+                    <div class="list" data-job-corrections-proposals>
+                      <bs-table>
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ 'app.jobCorrectionsStation' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsPlan' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsHeight' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsTurn' | t }}</th>
+                            <th scope="col"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (proposal of proposals(); track proposal.station) {
+                            <tr data-job-corrections-proposal>
+                              <td>{{ proposalName(proposal) }}</td>
+                              <td class="amount">{{ planText(proposal) }}</td>
+                              <td class="amount">{{ heightText(proposal) }}</td>
+                              <td class="amount">{{ turnText(proposal) }}</td>
+                              <td>
+                                <button type="button" [color]="colors.secondary" class="add" [title]="'app.jobCorrectionsAddTitle' | t" (click)="add(proposal)" data-job-corrections-add>
+                                  {{ 'app.jobCorrectionsAdd' | t }}
+                                </button>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bs-table>
+                    </div>
+                  }
+                  <h6>{{ 'app.jobCorrectionsMisfits' | t }}</h6>
+                  @if (misfits().length === 0) {
+                    <p class="muted" data-job-corrections-misfits-none>{{ 'app.jobCorrectionsMisfitsNone' | t }}</p>
+                  } @else {
+                    <div class="list" data-job-corrections-misfits>
+                      <bs-table>
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ 'app.jobCorrectionsWhat' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsPlan' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsHeight' | t }}</th>
+                            <th scope="col" [title]="'app.jobCorrectionsTestTitle' | t">{{ 'app.jobCorrectionsTest' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsState' | t }}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (misfit of misfits(); track $index) {
+                            <tr data-job-corrections-misfit>
+                              <td>{{ misfitWhat(misfit) }}</td>
+                              <td class="amount">{{ shift(misfit.plan) }}</td>
+                              <td class="amount">{{ shift(misfit.height, true) }}</td>
+                              <td class="amount">{{ misfit.isLeftOut ? '' : misfit.test.toFixed(2) }}</td>
+                              <td [class.wrong]="misfit.isLeftOut">{{ misfitState(misfit) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bs-table>
+                    </div>
+                  }
+                }
+              }
+            }
+
+            <h6>{{ 'app.jobCorrectionsPreview' | t }}</h6>
+            @if (correctedRefusal(); as reason) {
+              <bs-alert color="danger" data-job-corrections-corrected-refused>{{ reason }}</bs-alert>
+            } @else {
+              <p role="status" data-job-corrections-moves>{{ movesText() }}</p>
+              @if (shownMoves().length > 0) {
+                <div class="list" data-job-corrections-moved>
+                  <bs-table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'app.propPointNumber' | t }}</th>
+                        <th scope="col">{{ 'app.jobCorrectionsWhat' | t }}</th>
+                        <th scope="col">{{ 'app.jobCorrectionsPlan' | t }}</th>
+                        <th scope="col">{{ 'app.jobCorrectionsHeight' | t }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (move of shownMoves(); track $index) {
+                        <tr data-job-corrections-move>
+                          <td>{{ move.number }}</td>
+                          <td [class.wrong]="move.kind === 'unplaced'">{{ moveText(move) }}</td>
+                          <td class="amount">{{ shift(move.plan) }}</td>
+                          <td class="amount">{{ shift(move.height, true) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </bs-table>
+                </div>
+                @if (moreText(); as more) {
+                  <p class="muted" data-job-corrections-more>{{ more }}</p>
+                }
+              }
+              @if (handMovedText(); as byHand) {
+                <bs-alert color="warning" data-job-corrections-hand-moved>
+                  <p>{{ byHand }}</p>
+                  <bs-checkbox [checked]="handMoved()" (checkedChange)="handMoved.set($event)" data-job-corrections-hand-moved-along>{{ 'app.jobCorrectionsHandMovedAlong' | t }}</bs-checkbox>
+                </bs-alert>
+              }
+              @if (lockedText(); as locked) {
+                <p class="muted" data-job-corrections-locked>{{ locked }}</p>
+              }
+              @if (absentText(); as absent) {
+                <p class="muted" data-job-corrections-absent>{{ absent }}</p>
+              }
+            }
+            @if (applied(); as applied) {
+              <bs-alert [color]="applied.failed ? 'danger' : 'success'" data-job-corrections-applied>{{ applied.text }}</bs-alert>
+            }
+          } @else {
+            <p role="status" data-job-corrections-reading>{{ 'app.jobCorrectionsReading' | t }}</p>
+          }
+        }
+      } @else {
+        <p role="status" data-job-corrections-reading>{{ 'app.jobCorrectionsReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="!changed() || applying()" [title]="'app.jobCorrectionsDiscardTitle' | t" (click)="discard()" data-job-corrections-discard>
+      {{ 'app.jobCorrectionsDiscard' | t }}
+    </button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" [title]="'app.jobCorrectionsApplyTitle' | t" (click)="apply()" data-job-corrections-apply>
+      {{ 'app.jobCorrectionsApply' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)" data-job-corrections-close>{{ 'app.jobCorrectionsClose' | t }}</button>
+  </ng-container>
+</bs-modal>

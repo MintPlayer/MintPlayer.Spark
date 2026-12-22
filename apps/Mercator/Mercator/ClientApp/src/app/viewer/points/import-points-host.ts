@@ -30,9 +30,14 @@ export interface ImportPointsPage {
   grid(): Promise<boolean>;
   /** Loads NGI's height model hBG18 when it isn't there, for a GPS job's heights (D27); false when it can't be had. */
   heights(): Promise<boolean>;
+  /**
+   * Keeps the job whose points were imported with the drawing (docs/mercator_field_scans_PRD.md D32), and says in the command strip what
+   * became of it. The import is done either way.
+   */
+  keepJob(name: string, bytes: Uint8Array): void;
 }
 
-const FAILED = { type: 'pointsImported', refused: 'failed', added: 0, moved: 0, renumbered: [], same: 0, skipped: [], drawn: null, box: null } as const;
+const FAILED = { type: 'pointsImported', refused: 'failed', added: 0, moved: 0, renumbered: [], same: [], skipped: [], drawn: null, box: null } as const;
 
 export class ImportPointsHost {
   private asked = 0;

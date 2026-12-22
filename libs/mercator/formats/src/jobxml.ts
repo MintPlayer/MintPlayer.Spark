@@ -20,6 +20,8 @@ export interface JobXml {
   readonly projection: JobProjection | null;
   /** Whether the job logged in to a correction service. Only that it did: what the login says is never read. */
   readonly hasLogin: boolean;
+  /** The code file (`.fxl`) the job was made with, as it is called on the controller; null for a job that names none. */
+  readonly codeFile: string | null;
 }
 
 /** The names of the base stations that correction networks send. */
@@ -60,7 +62,7 @@ export function readJobXml(text: string): JobXml | null {
     (textOf(record, 'Method') === 'FromBase' && textOf(record, 'SurveyMethod') === 'KeyedIn' ? references : points).push(read);
   });
   // Presence only: the element's content is never looked at.
-  return { points, references, without, projection: projectionOf(document), hasLogin: document.getElementsByTagName('MountPoint').length > 0 };
+  return { points, references, without, projection: projectionOf(document), hasLogin: document.getElementsByTagName('MountPoint').length > 0, codeFile: codeFileOf(document) };
 }
 
 // A total station's point is `Fix` too, which says nothing of a solution: only a receiver's point has one.
@@ -76,6 +78,12 @@ function projectionOf(document: Document): JobProjection | null {
   const falseEasting = numberOf(record, 'FalseEasting');
   const falseNorthing = numberOf(record, 'FalseNorthing');
   return falseEasting === null || falseNorthing === null ? null : { falseEasting, falseNorthing };
+}
+
+// A job starts without one, and has a record for each it was given afterwards: the last one counts.
+function codeFileOf(document: Document): string | null {
+  const names = [...document.getElementsByTagName('FeatureCodingRecord')].map((record) => textOf(record, 'SourceFilename').split(/[\\/]/u).at(-1)!);
+  return names.filter((name) => name !== '').at(-1) ?? null;
 }
 
 const childrenOf = (element: Element, name: string): Element[] => [...element.children].filter((child) => child.localName === name);

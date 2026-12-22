@@ -1,5 +1,5 @@
 import { CloudFileError, type CloudPart, type PointValues } from '../file';
-import { boxSaid, CELL_BITS, contains, cubeRound, frameOf, joined, type CloudCube, type CloudFrame, type StepBox, type TileNode } from './records';
+import { boxSaid, CELL_BITS, contains, cubeRound, frameOf, joined, RECORD, type CloudCube, type CloudFrame, type StepBox, type TileNode } from './records';
 import { TILE_SIZES, type CellTable, type Stretch, type TileEntry, type TileJob, type TileSizes, type TileTask, type TileTasks, type TileTop } from './worker';
 
 // Makes tiles of a cloud of any size (docs/mercator_point_clouds_PRD.md D3): says which worker does what, and keeps only lists of where the
@@ -46,6 +46,18 @@ export interface MakeTiles {
 }
 
 export const tileJob = (parts: readonly CloudPart[], fileOf: readonly number[], sizes: TileSizes = TILE_SIZES): TileJob => ({ parts, fileOf, frame: frameOf(parts), sizes });
+
+/** Bytes a point on the disk at most while the tiles are made, when the files say their box: 35.5 measured (S13), and some to spare. */
+const ROOM_A_POINT = 40;
+
+/**
+ * The most room the tiles take on the disk while they are made (docs/mercator_field_scans_PRD.md D30). After step 1 every point is a record
+ * of `RECORD` bytes, and those files stay until the tiles are built, because each holds cells of many units; a cell with too many points is
+ * written again into records of its own; then come the tiles, 5 to 8 bytes a point. The largest survey (185 million points, 31 scans) took
+ * 35.5 bytes a point at most, half its points written twice, and kept 5.1. When a file doesn't say its box (`said` false), every point is
+ * written again before anything else (step 2's first sort): a record more.
+ */
+export const roomToMake = (points: number, said: boolean): number => points * (said ? ROOM_A_POINT : ROOM_A_POINT + RECORD);
 
 /** Of the time that it all takes, how much the reading is, and how much of the rest are the tiles. */
 const [READING, BUILDING] = [0.7, 0.25];
