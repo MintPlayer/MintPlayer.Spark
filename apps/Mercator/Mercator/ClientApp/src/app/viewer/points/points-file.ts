@@ -14,8 +14,17 @@ export type PointPlacement = 'drawing' | 'ucs' | `EPSG:${number}`;
 /** The CRS's name without its datum: `Belgian Lambert 72`. */
 export const crsName = (code: string): string => PROJECTED_CRS[code]?.name.split(' / ').at(-1) ?? code;
 
+/** Where a survey's points go when they say no system: Lambert 72, which keeps coordinates of their own as they are (the survey upload's Q2). */
+const LAMBERT_72 = 'EPSG:31370';
+
+/**
+ * The CRS of a survey's drawing: the one its points are in, else Lambert 72. The cloud of its scans takes the same, because their places come
+ * from the same stations: so the two always stand in one frame (docs/mercator_field_scans_PRD.md D22).
+ */
+export const surveySystem = (survey: Pick<JobXml, 'points' | 'projection'>): string => systemOf(survey.points, survey) ?? LAMBERT_72;
+
 /** The CRS the points are in: the one the instrument's job names, else the one they lie in; null for a system of their own. */
-export function systemOf(points: readonly FilePoint[], job: JobXml | null): string | null {
+export function systemOf(points: readonly FilePoint[], job: Pick<JobXml, 'projection'> | null): string | null {
   const projection = job?.projection ?? null;
   return (projection === null ? null : crsOfOrigin(projection.falseEasting, projection.falseNorthing)) ?? crsOfPoints(points.map(({ x, y }): Vec2 => [x, y]));
 }

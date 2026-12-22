@@ -117,12 +117,13 @@ A scan has the points as the instrument saw them. **It has no colour, no name of
 | 12 | u32 | 40, always |
 | 16 | 5 × u64 | Where the four blocks begin, and a 0 |
 
-**Each block** begins with an id of 8 bytes, a u32 that is always 100, and the length of what follows as a u32.
+**Each block** begins with an id of 8 bytes, a u32 that is always 100, and the length of what follows as a u32. The ids below are the bytes in the
+order the file has them.
 
 | Block | Id | Holds |
 |---|---|---|
 | 0 | `79740b8dbfca73ba` | A text: u32 number of characters, then UTF-16, `Survey.exe <day>/<month>/<year> - <time>`. Then a u32 with a time in seconds since 1970, and 8 zero bytes |
-| 1 | `bdbe9e6216e3d79d` | u32 number of points; u32 0; six f64: the smallest x, y, z and the largest x, y, z |
+| 1 | `bdbe9e6216e3d79d` | u32 number of points; u32 0; six f64: the smallest x, y, z and the largest x, y, z, in millimetres as the points are |
 | 2 | `3f6b8c00fd02c297` | The slabs: their number twice (u32), then for each three u64: where it begins, its length in bytes, and `cap`. Then 8 zero bytes |
 | 3 | `5fd3499cd616508e` | The cells: their number twice (u32), then 64 bytes for each (below). Then 8 zero bytes |
 
@@ -145,7 +146,7 @@ To read slab *k*, go through the cells in their order:
 - a cell whose last slab is *k* has the number from offset 8;
 - the others have none.
 
-They follow each other without a gap. The slab is filled up with zeros to a multiple of 4,096 bytes.
+They follow each other without a gap. The slab is filled up with zeros to a multiple of 4,096 bytes, and the length in block 2 includes that.
 
 **A point has 20 bytes:**
 
@@ -209,8 +210,8 @@ North  = the station's north  + y / 1000
 Height = the station's height + the height of the instrument + z / 1000
 ```
 
-**Nothing has to be turned.** The instrument was pointed north when the station was set up, and the scan's x is east and its y is north. The height of the instrument is the station's (`0x1d`). The station's place isn't in the file:
-Mercator computes it from the network of nails (`job-network.ts`), with NGI's grids for a nail that was measured with GPS. That gives 236 of the 238 scans a place. The other two belong to stations without a place.
+**Nothing has to be turned.** The instrument was pointed north when the station was set up, and the scan's x is east and its y is north. A correction of the coordinates that pointed it turns the scan with the station: *A station's orientation*, below. The height of the instrument is the station's (`0x1d`). The station's place isn't in the file:
+Mercator computes it from the network of nails (`job-network.ts`), with NGI's grids for a nail that was measured with GPS. That gives 236 of the 238 scans a place. The other two stand on stations where the surveyor only scanned, which Mercator's reader leaves out today: one of them is on a nail and gets its place from it (237), the other is a free station without readings and has none ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) F13).
 
 ### The proof
 
@@ -228,6 +229,20 @@ Two scans from different stations see the same walls and floors. Placed by the r
 - *Not explained:* two pairs in one job, which share a small surface, lie 43 mm apart. It can be the two sides of something thin.
 - The scan is in true distances. Lambert 72 makes 50 m a few millimetres longer or shorter. For more than that precision, scale it as Mercator scales a reading (`placeOf` in `job-station.ts`).
 
+### A station's orientation
+
+When a station is set up, the instrument's circle is turned so that it reads bearings on the grid: 0 is north, and they go clockwise. **The controller computes that bearing from coordinates:** from those it has of the station's nail to those of the nail of its first shot back. A JobXML's `BackBearingRecord` shows it. Its `OrientationCorrection` is that bearing less the circle at the shot back (`Face1HorizontalCircle`):
+
+| Stations | Agree with the bearing from the coordinates |
+|---|---|
+| 670 with a correction of 0 | to 0.004 mrad on average, 0.053 mrad at most |
+| The 113 others | to 0.007 mrad at the 90th percentile, 1.289 mrad at most |
+
+- **Which nail, when several have the name:** the last point of its own before the station (typed in, measured with GPS or with the instrument), or else the first shot back to it. That holds at all 89 stations (of 747) where the nails tell it apart: the best within 0.02 mrad, the next 0.05 mrad off or more. The nail nearest to where the shot lands is the one at only 74.
+- **A shot back of the angles alone,** a reading without a distance, checks nothing, and the circle was turned to its nail all the same. Of the 696 stations whose orientation a nail explains, 36 have only such a shot back.
+- **What follows:** a correction of either nail turns the station, with its readings and its scans, by as much as that bearing changes. So does every station after it that stood on a point it measured. Mercator does that (`job-network.ts`, field scans PRD D33).
+- *Not explained:* 8 stations have nails of the name, and none of them explains their orientation. 43 have no nail of the name before them: a bearing that was typed in, or a new point.
+
 ## 6. Photographs: `.jpg`
 
 **4,817 files, 4 GB.** Every one is named by a job, and every name has its file.
@@ -239,9 +254,10 @@ Two scans from different stations see the same walls and floors. Placed by the r
 | `WIN_<date>_<time>_Panorama.jpg` | 1 | 1280 × 648 | The controller's own camera |
 
 - **No photograph belongs to a point.** Each of the 4,815 belongs to a panorama, and each panorama to a station.
-- A panorama has 24 photographs for a full circle, 40 for the full dome, and 1 to 12 for a part. 235 panoramas in all, most often one per station.
-- **The files are slightly out of the standard:** the length of the Exif part is 2 bytes too short, and the mark at the end of the file is missing. Python's and .NET's decoders read them all the same. *Not tried in a
-  browser.*
+- A panorama has most often 24 photographs for a full circle (65 of 93; also 32, 16 or 8) and 40 for the full dome (51 of 53; also 14 or 8), and 1 to 33 for a part. 235 panoramas in all, most often one per station. 9 of the 238 scans have none.
+- **The files are slightly out of the standard:** the length of the Exif part is 2 bytes too short, and the mark at the end of the file is missing. Python's and .NET's decoders read them all the same, and so do
+  Chrome, Edge and Firefox, in a worker (field scans PRD S8b).
+- **One of the 4,817 is broken in itself,** an overview photograph: no decoder reads it to the end. Mercator colours that photograph's points grey.
 - The Exif part has the time, the exposure and the instrument, but no direction and no place.
 
 ### Their records in the `.job`
@@ -307,11 +323,16 @@ For the pixel in column *c* and row *r*, counted from the top left:
 2. *x* = *r* + 0.5 + the main point's row, *y* = *c* + 0.5 + its column, *d* = √(*x*² + *y*²).
 3. *t₀* = *d* / the focal length without its sign. *t* = *t₀* (1 + *k3 t₀*² + *k5 t₀*⁴ + *k7 t₀*⁶).
 4. In the camera: (sin *t* · *x*/*d*, sin *t* · *y*/*d*, −cos *t*).
-5. Turn it by the camera's rotation vector, and then by the telescope's. The result has z up, and the horizontal angle goes clockwise from y.
+5. Turn it by the camera's rotation vector, and then by the telescope's, both as they are stored. The result has z up, and the horizontal angle goes clockwise from y. *Found by trying all eight orders and signs on one dome: only this one fits (field scans PRD F18).*
 6. The camera isn't in the axis but 8 cm beside it. Turn its place by the telescope's rotation too. For what is near, that matters.
 
-**Checked on photographs that overlap:** the same detail comes out in the same direction, within 0.3 to 0.6 pixel for half of the details and about 1 pixel for nine in ten. A pixel is 0.022°. That is measured on 6 pairs. *Not checked:* whether the
-direction itself is right, and what the decentering distortion does.
+**Checked on photographs that overlap:** the same detail comes out in the same direction, within 0.3 to 0.6 pixel for half of the details and about 1 pixel for nine in ten. A pixel is 0.022°. That is measured on 6 pairs.
+
+**Checked against the scans** (field scans PRD S8a): the edges of a scan's distances drawn through these steps, against the edges in 44
+photographs of 11 scans. Step 6 is needed: without it, one station's photographs were 4 to 13 pixels off sideways. With it, the scan and the
+photograph are 0.6 pixel apart sideways and 0.6 in height in the middle, with a spread of 1.2 pixels each way. 18 of 44 photographs are within
+1 pixel, and 26 with that shift taken out. The decentering distortion (`0xb0` at 57 and 65, about 0.9 pixel) helps at one station and hurts at
+another, so it is left out. *Not checked:* step 1, as no upside-down photograph could be measured.
 
 ## 7. The other files of a project
 
@@ -345,6 +366,6 @@ archive has a second version with that name, in which 2 codes and 5 symbols or s
 |---|---|
 | Setting out on an arc, a road or a surface, and the rest of `0x62` (§3) | A job that has it, with its JobXML |
 | What levelling looks like | A job that has it |
-| Whether a photograph's direction is right in itself (§6) | Colouring a scan with its photographs: the edges have to coincide |
+| Whether a photograph's direction is right in itself (§6) | Within 1.2 pixels for an upright photograph (§6). What gives the shift of 0.3 to 1.2 pixels per station, and whether an upside-down photograph is right: a station whose upright photographs fit, with upside-down ones that see the same |
 | The fields marked *guess* | Not needed for reading |
 | Other instruments than the SX10, and other versions of Trimble Access | Files from them. A reader has to refuse what it doesn't know |

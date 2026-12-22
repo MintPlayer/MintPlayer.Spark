@@ -102,13 +102,13 @@ describe('PointCloudsService', () => {
     expect([full.stopped, storage.clouds()]).toEqual([true, []]);
   });
 
-  it('says how much room there has to be, before it begins', async () => {
+  it('says how much room there has to be, before it begins: what the worker said the tiles take while they are made', async () => {
     vi.unstubAllGlobals();
     storage = fakeStorage({ quota: 5000, usage: 3000 });
     const worker = new FakeCloudWorker(making);
-    const refused = await service().create(new CloudFiles(() => worker), seenOf(), NEW, () => undefined).catch((error: unknown) => error);
+    const refused = await service().create(new CloudFiles(() => worker), seenOf({ room: 2500 }), NEW, () => undefined).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(CloudRoomError);
-    expect([(refused as CloudRoomError).needed, (refused as CloudRoomError).free, worker.asked]).toEqual([2800, 2000, []]);
+    expect([(refused as CloudRoomError).needed, (refused as CloudRoomError).free, worker.asked]).toEqual([2500, 2000, []]);
   });
 
   it('says when its worker stopped by itself', async () => {

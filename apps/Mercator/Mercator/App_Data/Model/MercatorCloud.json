@@ -1,0 +1,85 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "51992084-512f-45cb-ae9c-1fcc29e3f612",
+    "name": "MercatorCloud",
+    "runsOn": "client",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "6c57c055-48ac-4277-86dd-ca94e14aaaf6",
+        "name": "Files",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "triggersRefresh": "ValueChanged",
+        "renderer": "spark-local-files",
+        "rendererOptions": {
+          "folders": true,
+          "accept": ".las,.laz,.e57,.rwcx,.xyz,.pts,.asc,.txt,.csv,.job",
+          "listed": ["job", "las", "laz", "e57", "rwcx", "xyz", "pts", "asc", "txt", "csv"]
+        }
+      },
+      {
+        "id": "1fc0f884-c50c-42e6-8cdb-840695cf6416",
+        "name": "Job",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "triggersRefresh": "Auto",
+        "lookupReferenceType": "MercatorCloudJob"
+      },
+      {
+        "id": "c7ca26a6-ad4e-4107-8852-efecb1bfb951",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [
+          {
+            "type": "maxLength",
+            "value": 200
+          }
+        ]
+      },
+      {
+        "id": "fdc20293-f33f-4819-813d-c3470ca41998",
+        "name": "System",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "lookupReferenceType": "MercatorCloudSystem"
+      },
+      {
+        "id": "9b0d3f7e-2c1a-4e5b-8f6d-7a3c2e1b0d94",
+        "name": "Unit",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "lookupReferenceType": "MercatorCloudUnit"
+      }
+    ]
+  },
+  "queries": []
+}

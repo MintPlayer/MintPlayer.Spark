@@ -45,6 +45,10 @@ can't read the browser's `onRefresh`, so this line tells it where the refresh is
   fetches each one once.
 - **Lists that depend on what the browser holds** (the drawing's layers, say) are a `Reference` or a lookup whose
   candidates the client action supplies as `options` (Step 3). The form then never asks the server for them.
+- **Files that stay in the browser** (a folder the user gives, say) are an attribute drawn by the renderer
+  `spark-local-files` ([guide-custom-attribute-renderers.md](guide-custom-attribute-renderers.md#built-in-renderers-you-register)):
+  its value is `{ file, path }[]`, kept as it is, so `onRefresh` and `onSave` get the `File`s. Give it
+  `"triggersRefresh": "ValueChanged"` to look into the files when they change.
 - **A type with a C# class is refused.** A stored type's lifecycle stays on the server, where its rules and its
   authorization are enforced.
 

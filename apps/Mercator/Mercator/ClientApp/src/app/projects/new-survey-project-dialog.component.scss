@@ -1,20 +1,14 @@
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-}
-
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
 .note {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--bs-secondary-color);
 
   &:last-child {
     margin-bottom: 0;
   }
+}
+
+bs-alert .note {
+  color: inherit;
+  font-size: inherit;
 }

@@ -12,7 +12,7 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **M3 is built (2026-12-21),** cutting in 3D, on branch `feat/911-mercator-cuts-3d`: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
+- **M3 is merged (#927, 2026-12-21),** cutting in 3D: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
   all passed that day, without a fallback.
 - **NOW:** the point clouds and the meshes made from them, with a PRD of their own (§7). It starts from the renderer, the project's real coordinates and the cuts that are there now.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
@@ -388,6 +388,9 @@ One scene, three ways out of it:
       One that has coordinates in another system is put as high above the sea as the rest.
     - **One in another system** stands there too, and the window says so. It names *Convert coordinates*, and has a button that shows the whole project in that drawing's system: the point at 0 is worked out in it, so the cameras
       still see the same ground.
+    - **Replaced on 2026-12-22 by `docs/mercator_field_scans_PRD.md` D41** (the owner: "The web-app has to do the proper conversion inbetween coord
+      systems"): a drawing or a point cloud in another known system stands at its place, converted into the project's, and the window says from
+      which system. The button and the row beside the rest for it are gone, and so is the server's `replaces`: a project keeps its system.
     - **A place has a height and a turn too,** for a drawing, an enclosure and a loose board, typed in fields while *Move* is on. Dragging stays for enclosures and boards. When heights are shown larger, the height of a
       place is too, so what was put on the ground stays on it; an enclosure itself keeps its shape.
     - **Which are shown:** none at first beside boards and enclosures, and otherwise the first four. Each open drawing is a worker of its own, so a project of forty doesn't open forty. A camera names what it leaves out (D29).

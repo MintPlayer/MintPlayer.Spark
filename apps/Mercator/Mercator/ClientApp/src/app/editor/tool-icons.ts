@@ -207,6 +207,8 @@ const SURVEY_ICONS: Readonly<Record<string, string>> = {
   importPoints: icon(path('M8 1.5V7M5.5 4.8L8 7.2L10.5 4.8') + ref('M1.5 9.5H14.5V14.5H1.5ZM6 9.5V14.5M8.5 12H12.5')),
   redrawCodes: icon(path('M2 10L5.5 3.5L10 7L14 2') + dot(2, 10) + dot(5.5, 3.5) + dot(10, 7) + dot(14, 2) + ref('M2 14H6M8.5 14H11M13 14H14')),
   renumber: icon(path('M3 3.5L4.5 2.5V7M2.5 13.5H5.5L5 9.5L3 10.5') + ref('M8 4.5H14M12 2.5L14 4.5L12 6.5M8 11.5H14M12 9.5L14 11.5L12 13.5')),
+  // A station on its tripod, and a point it measured moved by a correction.
+  jobCorrections: icon(path('M5 2.5L2 14M5 2.5L8 14M5 2.5V14') + dashed('M10.5 12.5L13.5 5') + dot(10.5, 12.5) + dot(13.5, 5)),
   arrangeLabels: icon(path('M4 2.5V6.5M2 4.5H6M4 9.5V13.5M2 11.5H6') + ref('M8 3.5H12M8 5.5H11M8 10.5H12M8 12.5H11') + ref('M14.5 5V11M13.3 6.3L14.5 5L15.5 6.3')),
   surveyPolar: icon(dashed('M3 13V2') + ref('M3 13L12 5M3 7A6 6 0 0 1 7.5 9') + dot(3, 13) + made(12, 5)),
   surveyIntersectBearings: icon(ref('M2.5 13.5L8 5.5L13.5 13.5') + dashed('M2.5 13.5V7M13.5 13.5V7') + dot(2.5, 13.5) + dot(13.5, 13.5) + made(8, 5)),

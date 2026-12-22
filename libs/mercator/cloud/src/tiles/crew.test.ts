@@ -31,6 +31,13 @@ describe('a crew of workers', () => {
     expect(kept.names).toContain('list.xyz');
     expect(kept.files.find(({ name }) => name === 'list.xyz')!.points).toBe(3);
     expect(kept.files.reduce((sum, { points }) => sum + points, 0)).toBe(index.count);
+    expect(kept.scans).toBeUndefined();
+
+    // A job's scans keep their job and, part by part, their station: the drawing's corrections of the job move them (docs/mercator_field_scans_PRD.md D34).
+    const station = { record: 34, place: { x: 150000, y: 170000, z: 20 }, instrumentHeight: 1.6, refraction: 0.13, lambert: true };
+    const scanned = { files: found.files.map((file) => (file.name === 'station.e57' ? { ...file, station } : file)) };
+    const ofJob = await keepCloud(memoryDisk(), index, scanned, 'street.job');
+    expect(ofJob.scans).toEqual({ job: 'street.job', stations: found.files.flatMap(({ name, parts }) => parts.map(() => (name === 'station.e57' ? 34 : null))) });
   });
 
   it('tells what went wrong on the other side', async () => {

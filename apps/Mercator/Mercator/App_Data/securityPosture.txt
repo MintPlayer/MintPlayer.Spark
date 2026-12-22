@@ -74,8 +74,10 @@ Signed-in users | grant | QueryRead/MercatorLinetype | 3e01ffff-0000-4000-8000-0
 Signed-in users | grant | QueryRead/PcbMakerReport | 3e01ffff-0000-4000-8000-000000000079 | app
 Signed-in users | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000001 | app
 Signed-in users | grant | QueryReadEdit/Folder | 3e01ffff-0000-4000-8000-000000000052 | app
+Signed-in users | grant | QueryReadEdit/MercatorCloud | 3e01ffff-0000-4000-8000-000000000084 | app
 Signed-in users | grant | QueryReadEdit/MercatorLayer | 3e01ffff-0000-4000-8000-000000000032 | app
 Signed-in users | grant | QueryReadEdit/MercatorShape | 3e01ffff-0000-4000-8000-000000000030 | app
+Signed-in users | grant | QueryReadEdit/MercatorSurvey | 3e01ffff-0000-4000-8000-000000000083 | app
 Signed-in users | grant | QueryReadEdit/PointCloud | 3e01ffff-0000-4000-8000-000000000080 | app
 Signed-in users | grant | QueryReadEditNewDelete/CodeFeature | 3e01ffff-0000-4000-8000-000000000061 | app
 Signed-in users | grant | QueryReadEditNewDelete/CodeLibrary | 3e01ffff-0000-4000-8000-000000000068 | app

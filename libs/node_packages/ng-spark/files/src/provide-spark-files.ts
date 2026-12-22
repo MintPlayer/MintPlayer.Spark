@@ -3,6 +3,7 @@ import { SparkAttributeRendererRegistration, withAttributeRenderers } from '@min
 import { SparkFileColumnComponent } from './spark-file-column.component';
 import { SparkFileDetailComponent } from './spark-file-detail.component';
 import { SparkFileEditComponent } from './spark-file-edit.component';
+import { SparkLocalFilesComponent } from './spark-local-files.component';
 
 /**
  * The file renderers as the default of every `BinaryFile` and `Image` attribute (#700 SP6): upload in the form, name,
@@ -23,6 +24,17 @@ export const sparkFileRenderers: readonly SparkAttributeRendererRegistration[] =
     detailComponent: SparkFileDetailComponent,
     columnComponent: SparkFileColumnComponent,
   },
+];
+
+/**
+ * Files that stay in the browser (#928): `spark-local-files`, the edit renderer of an attribute of a type that lives in
+ * the browser (`"runsOn": "client"`), whose client actions do the work with the files. Its value is a list of
+ * `SparkLocalFile`, null for none; its `rendererOptions` are `SparkLocalFilesOptions` (`folders`, `accept`, `listed`).
+ * Nothing on the server is involved, so it needs no `withFileAttributes()`. Provide it where the form is, so that it stays
+ * in that component's chunk: `providers: [provideAttributeRenderers(sparkLocalFileRenderers)]`.
+ */
+export const sparkLocalFileRenderers: readonly SparkAttributeRendererRegistration[] = [
+  { name: 'spark-local-files', editComponent: SparkLocalFilesComponent },
 ];
 
 /**

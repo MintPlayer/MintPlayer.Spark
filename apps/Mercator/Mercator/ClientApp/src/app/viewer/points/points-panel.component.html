@@ -20,6 +20,10 @@
           <spark-icon name="tool-importPoints" />
           {{ 'app.pointsImport' | t }}
         </button>
+        <button type="button" [color]="colors.secondary" [title]="'app.cmdJobCorrectionsTitle' | t" (click)="run.emit('jobCorrections')" data-points-corrections>
+          <spark-icon name="tool-jobCorrections" />
+          {{ 'app.pointsCorrections' | t }}
+        </button>
         <button type="button" [color]="colors.secondary" [title]="'app.cmdRenumberTitle' | t" (click)="run.emit('renumber')" data-points-renumber>
           <spark-icon name="tool-renumber" />
           {{ 'app.cmdRenumber' | t }}

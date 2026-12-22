@@ -15,7 +15,7 @@ import {
   vec3Scale,
 } from './math';
 import type { MeshData } from './mesh';
-import type { PointBlock } from './points';
+import { MOVE_NUMBERS, type PointBlock, firstOfSlot } from './points';
 import { HEIGHT_GLSL, type HeightRange, heightUniforms } from './height-colors';
 import { type FlatFaces, type SceneAsk, type ScenePart, type SceneSource, drawingOrder } from './source';
 
@@ -98,19 +98,37 @@ void main() {
 }`;
 
 // A point is there or it isn't: the cut looks at its place, not at the pixels round it.
+/**
+ * How many parts of a cloud one draw moves (docs/mercator_field_scans_PRD.md D23). Three vectors a part: with the rest, 64 stay within the
+ * 256 vectors that every WebGL 2 has for a vertex shader. A block of more parts is drawn in turns.
+ */
+const MOVES_A_DRAW = 64;
+
 const POINT_VS = `#version 300 es
 precision highp float;
 precision highp int;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aColor;
+layout(location = 2) in float aSlot;
 uniform mat4 uMvp;
 uniform float uSize;
+uniform int uMoved;
+uniform int uSlotFrom;
+uniform vec4 uMoves[${3 * MOVES_A_DRAW}];
 out vec3 vColor;
 ${CUT}
 ${HEIGHT_GLSL}
+// Moved inside the block's own numbers, before it is cut or coloured: a moved scan is cut and coloured where it stands.
+vec3 moved(vec3 p) {
+  if (uMoved == 0) return p;
+  int i = 3 * (int(aSlot + 0.5) - uSlotFrom);
+  vec4 q = vec4(p, 1.0);
+  return vec3(dot(uMoves[i], q), dot(uMoves[i + 1], q), dot(uMoves[i + 2], q));
+}
 void main() {
-  vColor = byHeight(aColor, aPos);
-  gl_Position = cutAway(aPos) ? vec4(2.0, 2.0, 2.0, 1.0) : uMvp * vec4(aPos, 1.0);
+  vec3 at = moved(aPos);
+  vColor = byHeight(aColor, at);
+  gl_Position = cutAway(at) ? vec4(2.0, 2.0, 2.0, 1.0) : uMvp * vec4(at, 1.0);
   gl_PointSize = uSize;
 }`;
 
@@ -137,6 +155,7 @@ interface Copy {
   readonly buffers: WebGLBuffer[];
   readonly count: number;
   readonly hasColors: boolean;
+  readonly hasSlots?: boolean;
   readonly bytes: number;
   /** The picture that used it last. */
   used: number;
@@ -187,7 +206,7 @@ export class Renderer3D {
     this.programs = {
       mesh: this.compile(MESH_VS, MESH_FS, ['uMvp', 'uNormal', 'uColor', 'uLight', 'uFlip', 'uCuts', 'uCut', 'uRise', 'uRange']),
       line: this.compile(LINE_VS, LINE_FS, ['uMvp', 'uColor', 'uCuts', 'uCut', 'uRise', 'uRange']),
-      point: this.compile(POINT_VS, POINT_FS, ['uMvp', 'uSize', 'uCuts', 'uCut', 'uRise', 'uRange']),
+      point: this.compile(POINT_VS, POINT_FS, ['uMvp', 'uSize', 'uCuts', 'uCut', 'uRise', 'uRange', 'uMoved', 'uSlotFrom', 'uMoves']),
     };
   }
 
@@ -349,17 +368,35 @@ export class Renderer3D {
     const copy = this.copyOf(points, (make) => {
       make.attribute(0, points.positions, 3);
       if (points.colors) make.attribute(1, points.colors, 3);
-      return { count: Math.floor(points.positions.length / 3), hasColors: !!points.colors };
+      if (points.slots) make.attribute(2, points.slots, 1, false);
+      return { count: Math.floor(points.positions.length / 3), hasColors: !!points.colors, hasSlots: !!points.slots };
     });
     if (!copy || copy.count === 0) return;
     this.start(p, part, matrix, picture);
     gl.uniform1f(p.uniforms['uSize'], picture.pointSize);
     gl.bindVertexArray(copy.vao);
     if (!copy.hasColors) gl.vertexAttrib3f(1, 0.85, 0.85, 0.85);
-    gl.drawArrays(gl.POINTS, 0, copy.count);
+    if (!copy.hasSlots) gl.vertexAttrib1f(2, 0);
+    const { moves } = part;
+    gl.uniform1i(p.uniforms['uMoved'], moves ? 1 : 0);
+    if (!moves) {
+      gl.drawArrays(gl.POINTS, 0, copy.count);
+      return;
+    }
+    // The points of a slot stand together, so a draw of MOVES_A_DRAW slots is one run of them.
+    const slots = moves.length / MOVE_NUMBERS;
+    for (let from = 0; from < slots; from += MOVES_A_DRAW) {
+      const to = Math.min(slots, from + MOVES_A_DRAW);
+      const first = from === 0 ? 0 : firstOfSlot(points.slots, from, copy.count);
+      const end = to === slots ? copy.count : firstOfSlot(points.slots, to, copy.count);
+      if (end <= first) continue;
+      gl.uniform1i(p.uniforms['uSlotFrom'], from);
+      gl.uniform4fv(p.uniforms['uMoves'], moves.subarray(from * MOVE_NUMBERS, to * MOVE_NUMBERS));
+      gl.drawArrays(gl.POINTS, first, end - first);
+    }
   }
 
-  private copyOf(data: object, fill: (make: CopyMaker) => { count: number; hasColors: boolean }): Copy | null {
+  private copyOf(data: object, fill: (make: CopyMaker) => { count: number; hasColors: boolean; hasSlots?: boolean }): Copy | null {
     const have = this.copies.get(data);
     if (have) {
       have.used = this.picture;
@@ -380,11 +417,11 @@ export class Renderer3D {
       gl.bufferData(kind, content, gl.STATIC_DRAW);
     };
     const made = fill({
-      attribute: (location, content, size) => {
+      attribute: (location, content, size, normalized = true) => {
         upload(gl.ARRAY_BUFFER, content);
         gl.enableVertexAttribArray(location);
-        const bytesEach = content instanceof Uint8Array;
-        gl.vertexAttribPointer(location, size, bytesEach ? gl.UNSIGNED_BYTE : gl.FLOAT, bytesEach, 0, 0);
+        const type = content instanceof Uint8Array ? gl.UNSIGNED_BYTE : content instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.FLOAT;
+        gl.vertexAttribPointer(location, size, type, type !== gl.FLOAT && normalized, 0, 0);
       },
       indices: (content) => upload(gl.ELEMENT_ARRAY_BUFFER, content),
     });
@@ -431,7 +468,8 @@ export class Renderer3D {
 }
 
 interface CopyMaker {
-  attribute(location: number, content: Float32Array | Uint8Array, size: number): void;
+  /** Whole numbers come to the shader as 0..1 unless `normalized` is false. */
+  attribute(location: number, content: Float32Array | Uint8Array | Uint16Array, size: number, normalized?: boolean): void;
   indices(content: Uint32Array): void;
 }
 

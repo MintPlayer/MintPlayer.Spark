@@ -72,11 +72,9 @@
     @if (now.solids > 0) {
       <p class="status warn">{{ 'app.drawing3dSolids' | t }} {{ now.solids }}</p>
     }
-    @for (one of drawings.elsewhere(); track one.key) {
-      <p class="status warn" data-project-3d-elsewhere>
-        {{ elsewhereText(one) }}
-        <a [routerLink]="one.page" queryParamsHandling="merge" [queryParams]="{ view: null }">{{ one.name }}</a>
-        <button type="button" [color]="colors.secondary" (click)="showIn(one)" data-project-3d-show-in>{{ showInText(one) }}</button>
+    @for (one of drawings.converted(); track one.key) {
+      <p class="status" [class.warn]="one.conversion?.approximate" data-project-3d-converted>
+        <a [routerLink]="one.page" queryParamsHandling="merge" [queryParams]="{ view: null }">{{ one.name }}</a>: {{ convertedText(one) }}
       </p>
     }
   }

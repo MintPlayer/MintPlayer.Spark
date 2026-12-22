@@ -137,6 +137,10 @@ export const targetFrame = (seq: number, height: number, prismConstant: number, 
 /** The instrument's record: 224 bytes with the model at its place. */
 export const instrumentFrame = (seq: number, model = 'SX10'): BuiltFrame => {
   const body = new Array<number>(224).fill(0);
+  // The precision of its distances and of the centring, as an SX10's survey style has them (S21).
+  body.splice(64, 8, ...f64(0.001));
+  body.splice(72, 8, ...f64(1.5));
+  body.splice(88, 8, ...f64(0.003));
   body.splice(119, model.length + 1, ...text(model), 0);
   return { type: 0x1c, seq, body };
 };
@@ -167,6 +171,100 @@ export function stationFrame(seq: number, name: string, measured: number, kind: 
   body[body.length - 2] = kind;
   body.splice(length + 1, 0, ...more);
   return { type: 0x1d, seq, body };
+}
+
+export interface ScanFrameValues {
+  /** 1 a part, 2 a full circle, 3 the full dome. */
+  readonly kind?: number;
+  readonly points?: number;
+  /** The spacing at 50 m, in metres, horizontally and vertically. */
+  readonly spacing?: number;
+  readonly ppm?: number;
+  readonly deleted?: boolean;
+  readonly id?: string;
+}
+
+/**
+ * A scan's record (docs/mercator_trimble_files.md §5): the station, the kind, the correction for the weather and the file, the scan's
+ * id, and then what stands after the id. An empty `file` makes the record of a scan that was planned and not done yet.
+ */
+export function scanFrame(seq: number, station: number, file: string, values: ScanFrameValues = {}): BuiltFrame {
+  const { kind = 2, points = 1000, spacing = 0.025, ppm = 0, deleted = false, id = '{00000000-0000-0000-0000-000000000001}' } = values;
+  const head = new Array<number>(29).fill(0);
+  head.splice(1, 4, ...u32(station));
+  head.splice(5, 4, ...u32(33));
+  head.splice(13, 4, ...u32(kind));
+  head.splice(21, 8, ...f64(ppm));
+  const tail = new Array<number>(62).fill(0);
+  tail.splice(0, 4, ...u32(points));
+  tail.splice(4, 8, ...f64(120));
+  tail.splice(12, 8, ...f64(50));
+  tail.splice(20, 8, ...f64(spacing / 50));
+  tail.splice(28, 8, ...f64(spacing / 50));
+  tail.splice(36, 8, ...f64(spacing));
+  tail.splice(44, 8, ...f64(spacing));
+  tail[61] = deleted ? 1 : 0;
+  return { type: 0x8b, seq, body: [...head, ...text(file), 0, ...text(id), 0, ...tail] };
+}
+
+/** A panorama's record (docs/mercator_trimble_files.md §6): the scan it belongs to, 0 in the first version, and how many photographs it has. */
+export function panoramaFrame(seq: number, scan: number, photographs: number): BuiltFrame {
+  const body = new Array<number>(24).fill(0);
+  body.splice(1, 4, ...u32(scan));
+  body[5] = 3;
+  body.splice(7, 8, ...f64(10));
+  body.splice(20, 4, ...u32(photographs));
+  return { type: 0x8e, seq, body };
+}
+
+/** A camera's design (`0xb1`): its name, then its height and width, the size of a pixel, and the kind of lens 13 bytes after the name (1: f-theta). */
+export function cameraDesignFrame(seq: number, name = 'Camera: Overview', lens = 1): BuiltFrame {
+  const after = new Array<number>(14).fill(0);
+  after.splice(1, 2, ...u16(1944));
+  after.splice(3, 2, ...u16(2592));
+  after.splice(5, 8, ...f64(1.4e-6));
+  after[13] = lens;
+  return { type: 0xb1, seq, body: [0, ...text(name), 0, ...after.slice(1)] };
+}
+
+export interface CameraFrameValues {
+  readonly kind?: number;
+  readonly distortion?: readonly [number, number, number];
+  readonly main?: { readonly column: number; readonly row: number };
+  readonly focal?: number;
+  readonly offset?: readonly [number, number, number];
+  readonly turn?: readonly [number, number, number];
+}
+
+/** A camera at a station (`0xb0`): its design, its kind (4: the overview camera), its distortion, main point and focal length, both stored negative, and its place and turn. */
+export function cameraFrame(seq: number, design: number, values: CameraFrameValues = {}): BuiltFrame {
+  const { kind = 4, distortion = [0, 0, 0], main = { column: 1296, row: 972 }, focal = 2600, offset = [0, 0, 0], turn = [0, 0, 0] } = values;
+  const body = new Array<number>(145).fill(0);
+  body.splice(1, 4, ...u32(design));
+  body[5] = kind;
+  distortion.forEach((k, i) => body.splice(25 + 8 * i, 8, ...f64(k)));
+  body.splice(73, 8, ...f64(-main.column));
+  body.splice(81, 8, ...f64(-main.row));
+  body.splice(89, 8, ...f64(-focal));
+  offset.forEach((value, i) => body.splice(97 + 8 * i, 8, ...f64(value)));
+  turn.forEach((value, i) => body.splice(121 + 8 * i, 8, ...f64(value)));
+  return { type: 0xb0, seq, body };
+}
+
+/** A photograph's record (`0x8c`): its station, camera and panorama, its file, and after the name its size, whether it is upside down, and the telescope's turn. */
+export function photographFrame(seq: number, panorama: number, camera: number, file: string, values: { readonly upsideDown?: boolean; readonly turn?: readonly [number, number, number] } = {}): BuiltFrame {
+  const { upsideDown = false, turn = [0, 0, 0] } = values;
+  const head = new Array<number>(22).fill(0);
+  head.splice(1, 4, ...u32(34));
+  head.splice(9, 4, ...u32(camera));
+  head.splice(17, 4, ...u32(panorama));
+  // From the 0 that ends the name.
+  const tail = new Array<number>(94).fill(0);
+  tail.splice(19, 4, ...u32(2592));
+  tail.splice(23, 4, ...u32(1944));
+  tail[45] = upsideDown ? 1 : 0;
+  turn.forEach((value, i) => tail.splice(70 + 8 * i, 8, ...f64(value)));
+  return { type: 0x8c, seq, body: [...head, ...text(file), ...tail] };
 }
 
 /**

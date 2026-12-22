@@ -4,9 +4,11 @@ import {
   draftEntity,
   eraseCommand,
   isIndexedLine,
+  isSolidLine,
   isSurveyPoint,
   LINK_RECORD,
   lineForm,
+  lineMarkOf,
   LwPolyline,
   MOST_LINKED_VERTICES,
   newEntitiesCommand,
@@ -333,6 +335,27 @@ function lineEntity({ vertices, heights, solid, closed }: Line): LwPolyline | Po
   const flat = draftEntity({ kind: 'polyline', vertices, closed }) as LwPolyline;
   flat.elevation = heights[0] ?? 0;
   return flat;
+}
+
+/**
+ * A coded line whose corners a move of its points left level, as the drawer draws such a line (D32): flat at their height, in the 3D one's
+ * place. A switch of a job's corrections gives a line back so (docs/mercator_field_scans_PRD.md S18): a height that made it 3D, switched off,
+ * leaves it as it was drawn. Null for any other shape: one that isn't a coded line, one whose corners aren't level, one that is flat already.
+ */
+export function levelledLine(entity: Entity): LwPolyline | null {
+  if (!(entity instanceof Polyline3D) || lineMarkOf(entity) === null) return null;
+  const corners = entity.vertices.map(({ location }) => location);
+  const vertices = corners.map(({ x, y }) => [x, y, 0] as const);
+  const heights = corners.map(({ z }) => z);
+  if (isSolidLine(heights, vertices)) return null;
+  const flat = draftEntity({ kind: 'polyline', vertices, closed: entity.isClosed() }) as LwPolyline;
+  flat.elevation = heights[0] ?? 0;
+  const result = like(flat, entity);
+  result.handle = entity.handle;
+  result.extendedData = entity.extendedData === null ? null : [...entity.extendedData];
+  result.xDictionary = entity.xDictionary;
+  if (result.xDictionary !== null) result.xDictionary.owner = result;
+  return result;
 }
 
 /** Links the line to its points, and has it remember its code and its form. */

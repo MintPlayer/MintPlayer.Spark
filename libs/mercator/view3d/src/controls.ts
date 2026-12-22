@@ -44,6 +44,7 @@ export class Controls {
     const c = host.canvas;
     c.style.touchAction = 'none';
     c.addEventListener('pointerdown', this.down);
+    c.addEventListener('mousedown', this.noAutoScroll);
     c.addEventListener('pointermove', this.move);
     c.addEventListener('pointerup', this.up);
     c.addEventListener('pointercancel', this.up);
@@ -55,6 +56,7 @@ export class Controls {
   dispose(): void {
     const c = this.host.canvas;
     c.removeEventListener('pointerdown', this.down);
+    c.removeEventListener('mousedown', this.noAutoScroll);
     c.removeEventListener('pointermove', this.move);
     c.removeEventListener('pointerup', this.up);
     c.removeEventListener('pointercancel', this.up);
@@ -82,6 +84,14 @@ export class Controls {
   }
 
   private readonly contextMenu = (e: Event): void => e.preventDefault();
+
+  /**
+   * The pressed wheel pans the view. On a page that scrolls, Chrome and Firefox on Windows would start their own auto-scroll from
+   * its `mousedown` too, and the page would keep scrolling for as long as the mouse is away from where it was pressed.
+   */
+  private readonly noAutoScroll = (e: MouseEvent): void => {
+    if (e.button === 1) e.preventDefault();
+  };
 
   private readonly down = (e: PointerEvent): void => {
     const c = this.host.canvas;
@@ -170,6 +180,9 @@ export class Controls {
   };
 
   private readonly wheel = (e: WheelEvent): void => {
+    // A turn of the wheel that began scrolling the page goes on scrolling it once the canvas comes under the mouse: the browser
+    // no longer lets it be cancelled. It stays the page's, so the page and the view never move together; the next turn zooms.
+    if (!e.cancelable) return;
     e.preventDefault();
     const p = this.local(e);
     const { w, h } = this.size();

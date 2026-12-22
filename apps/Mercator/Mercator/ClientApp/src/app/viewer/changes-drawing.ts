@@ -21,6 +21,7 @@ export function changesDrawing(request: ViewRequest): boolean {
     case 'ucs':
     case 'importInto':
     case 'importPoints':
+    case 'switchJob':
     case 'drawCodes':
     case 'changeCodes':
     case 'layerMode':

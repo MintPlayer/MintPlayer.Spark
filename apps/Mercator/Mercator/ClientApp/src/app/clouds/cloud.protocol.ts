@@ -1,4 +1,5 @@
-import type { CloudProblem, CloudTrouble, KeptCloud } from '@mintplayer/mercator-cloud';
+import type { CloudProblem, CloudTrouble, KeptCloud, RwcxPart } from '@mintplayer/mercator-cloud';
+import type { ScanPhotograph, ScanStation } from '@mintplayer/mercator-formats';
 
 // What a page and the worker that opens a point cloud say to each other (docs/mercator_point_clouds_PRD.md D2, D4).
 
@@ -19,11 +20,38 @@ export interface SeenCloud {
   readonly fingerprint: string;
   /** About how many points there are: a list doesn't say. */
   readonly points: number;
+  /** How many bytes the tiles take on the disk at most while they are made (docs/mercator_field_scans_PRD.md D30). */
+  readonly room: number;
   readonly system: CloudSystem;
 }
 
+/**
+ * A file of points; a scan of a job comes with the station that places it (docs/mercator_field_scans_PRD.md D21), and with the photographs its colours come
+ * from (D31).
+ */
+export interface CloudFile {
+  readonly file: File;
+  readonly station?: ScanStation;
+  readonly photographs?: readonly { readonly photograph: ScanPhotograph; readonly file: File }[];
+}
+
+/** What the worker that colours a scan is given: the scan, the part it is, its photographs, and the file its colours go to on the cloud's disk. */
+export interface ColorRequest {
+  readonly folder: string;
+  readonly file: File;
+  readonly part: RwcxPart;
+  readonly photographs: readonly { readonly photograph: ScanPhotograph; readonly file: File }[];
+  readonly name: string;
+}
+
+export type ColorResponse =
+  | { readonly type: 'progress'; readonly done: number; readonly of: number }
+  | { readonly type: 'colored' }
+  | { readonly type: 'failed'; readonly trouble: CloudTrouble };
+
 export type CloudRequest =
-  | { readonly type: 'look'; readonly files: readonly File[] }
+  /** `job` is the name of the job whose scans are among the files: the cloud keeps it (docs/mercator_field_scans_PRD.md D34). */
+  | { readonly type: 'look'; readonly files: readonly CloudFile[]; readonly job?: string }
   /** Makes tiles of what was looked into, in this folder of the browser's private storage. */
   | { readonly type: 'make'; readonly folder: string };
 

@@ -109,7 +109,16 @@
     "tooMany":      { "en": "No more files can be added.", "fr": "Impossible d'ajouter d'autres fichiers.", "nl": "Er kunnen geen bestanden meer worden toegevoegd." },
     "unavailable":  { "en": "Not available", "fr": "Indisponible", "nl": "Niet beschikbaar" },
     "moveUp":       { "en": "Move up", "fr": "Monter", "nl": "Omhoog" },
-    "moveDown":     { "en": "Move down", "fr": "Descendre", "nl": "Omlaag" }
+    "moveDown":     { "en": "Move down", "fr": "Descendre", "nl": "Omlaag" },
+    "chooseFolder": { "en": "Add a folder", "fr": "Ajouter un dossier", "nl": "Map toevoegen" },
+    "readingFolder": { "en": "Reading the folder…", "fr": "Lecture du dossier…", "nl": "De map wordt gelezen…" },
+    "addedOne":     { "en": "Added {0}", "fr": "{0} ajouté", "nl": "{0} toegevoegd" },
+    "addedMany":    { "en": "Added {0} files", "fr": "{0} fichiers ajoutés", "nl": "{0} bestanden toegevoegd" },
+    "addedFolder":  { "en": "Added {0} files from {1}", "fr": "{0} fichiers ajoutés depuis {1}", "nl": "{0} bestanden toegevoegd uit {1}" },
+    "emptyFolder":  { "en": "No files found in {0}", "fr": "Aucun fichier trouvé dans {0}", "nl": "Geen bestanden gevonden in {0}" },
+    "notListed":    { "en": "And {0} more files, not listed.", "fr": "Et {0} autres fichiers, non listés.", "nl": "En {0} andere bestanden, niet getoond." },
+    "unreadable":   { "en": "Could not be read: {0}", "fr": "Illisible : {0}", "nl": "Kon niet gelezen worden: {0}" },
+    "removeAll":    { "en": "Remove all", "fr": "Tout retirer", "nl": "Alles verwijderen" }
   },
   "theme": {
     "auto":          { "en": "Auto theme",            "fr": "Thème automatique",          "nl": "Automatisch thema" },

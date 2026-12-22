@@ -214,6 +214,7 @@ const SURVEY = group(
   [
     'points',
     'importPoints',
+    'jobCorrections',
     'redrawCodes',
     flyout('pointEdit', 'renumber', 'arrangeLabels', 'fitPoints'),
     flyout('survey', 'surveyPolar', 'surveyIntersectBearings', 'surveyIntersectDistances', 'surveyIntersectBearingDistance', 'surveyPerpendicularFoot', 'surveyStation', 'surveyInverse'),

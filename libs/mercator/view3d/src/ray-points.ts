@@ -1,6 +1,6 @@
 import { type CutPlane, staysAfter } from './cut';
 import { type Bounds3, type Mat4, type Vec3, distanceToBox, vec3Dot, vec3Normalize, vec3Scale } from './math';
-import type { PointBlock } from './points';
+import { MOVE_NUMBERS, type PointBlock, type PointMoves } from './points';
 import { rayHitsBox } from './ray';
 import type { SurfacePoint } from './scene';
 
@@ -12,6 +12,8 @@ export interface PlacedPoints {
   readonly place: Mat4;
   readonly bounds: Bounds3;
   readonly points: PointBlock;
+  /** How its points are moved, slot by slot: a point is picked where it is drawn. */
+  readonly moves?: PointMoves;
   readonly uncut?: boolean;
 }
 
@@ -94,10 +96,18 @@ export function acrossPoints(points: readonly Vec3[]): Vec3 | null {
 }
 
 /** Every point of it in the scene, counted from a place: small numbers, so nothing is lost of them. */
-function eachFrom({ place: m, points: { positions } }: PlacedPoints, from: Vec3, use: (x: number, y: number, z: number) => void): void {
+function eachFrom({ place: m, points: { positions, slots }, moves }: PlacedPoints, from: Vec3, use: (x: number, y: number, z: number) => void): void {
   const [ox, oy, oz] = [m[12] - from[0], m[13] - from[1], m[14] - from[2]];
-  for (let i = 0; i + 2 < positions.length; i += 3) {
-    const [x, y, z] = [positions[i], positions[i + 1], positions[i + 2]];
+  for (let i = 0, p = 0; p + 2 < positions.length; i++, p += 3) {
+    let [x, y, z] = [positions[p], positions[p + 1], positions[p + 2]];
+    if (moves !== undefined) {
+      const s = (slots === undefined ? 0 : slots[i]) * MOVE_NUMBERS;
+      [x, y, z] = [
+        moves[s] * x + moves[s + 1] * y + moves[s + 2] * z + moves[s + 3],
+        moves[s + 4] * x + moves[s + 5] * y + moves[s + 6] * z + moves[s + 7],
+        moves[s + 8] * x + moves[s + 9] * y + moves[s + 10] * z + moves[s + 11],
+      ];
+    }
     use(m[0] * x + m[4] * y + m[8] * z + ox, m[1] * x + m[5] * y + m[9] * z + oy, m[2] * x + m[6] * y + m[10] * z + oz);
   }
 }

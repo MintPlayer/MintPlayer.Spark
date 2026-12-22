@@ -658,7 +658,7 @@ internal sealed partial class SetProjectPlacesEndpoint : IPostEndpoint<ProjectPl
 }
 
 /// <summary>
-/// <c>POST /api/mercator/projects/{key}/origin</c> with <c>{ origin: { crs, x, y, z }, replaces? }</c>: the point that lies at 0 in the project's 3D view
+/// <c>POST /api/mercator/projects/{key}/origin</c> with <c>{ origin: { crs, x, y, z } }</c>: the point that lies at 0 in the project's 3D view
 /// (docs/mercator_3d_views_PRD.md D27).
 /// </summary>
 [MemberOf<MercatorProjectsGroup>]

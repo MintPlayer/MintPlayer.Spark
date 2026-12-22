@@ -979,6 +979,7 @@
 />
 <app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" [dropped]="importFile()" (pointsPicked)="importPointsOf($event)" />
 <app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFiles()" (imported)="pointsImported($event)" />
+<app-job-corrections-dialog [(open)]="jobCorrectionsOpen" [page]="jobCorrectionsPage" />
 <app-layers-panel
   [(open)]="layersOpen"
   [layers]="layersHere()"

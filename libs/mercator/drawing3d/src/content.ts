@@ -1,5 +1,5 @@
 import type { DrawStyle } from '@mintplayer/mercator-render';
-import type { Bounds3, Vec3 } from '@mintplayer/mercator-view3d';
+import { type Bend, type Bounds3, bentBounds, type Vec3 } from '@mintplayer/mercator-view3d';
 
 // What a piece of a drawing has to draw in space, as numbers that can be handed from the worker to the page without a copy. They are counted
 // from the piece's own origin: in 32-bit numbers a place at 150 km would be 16 mm coarse.
@@ -40,6 +40,29 @@ export interface SpaceContent {
   readonly solids: number;
   /** It had more than fits (`most`): the rest was left out. */
   readonly trimmed: boolean;
+}
+
+/**
+ * A cell in another system than the scene's, converted (docs/mercator_field_scans_PRD.md D41): every corner, counted from where its origin goes.
+ * Heights stay, and so do the faces' normals: the conversion turns them by some seconds of arc, which no light shows.
+ */
+export function bentContent(content: SpaceContent, bend: Bend): SpaceContent {
+  if (content.bounds === null) return content;
+  const [x, y, z] = content.origin;
+  const [ox, oy] = bend.point(x, y);
+  const bent = <P extends ColoredPlaces>(places: P): P => ({ ...places, positions: bend.points([x, y], places.positions).positions });
+  const layers = content.layers.map((layer) => {
+    const { lines, points, faces, flats, washes } = layer;
+    return {
+      ...layer,
+      ...(lines ? { lines: bent(lines) } : {}),
+      ...(points ? { points: bent(points) } : {}),
+      ...(faces ? { faces: bent(faces) } : {}),
+      ...(flats ? { flats: bent(flats) } : {}),
+      ...(washes ? { washes: washes.map(bent) } : {}),
+    };
+  });
+  return { ...content, origin: [ox, oy, z], bounds: bentBounds(content.bounds, bend), layers };
 }
 
 type Numbers = Float32Array | Uint8Array | Uint32Array;

@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, Injector } from '@angular/core';
 import type { CadDocument } from '@mintplayer/mercator-cad';
+import type { JobPoints } from '@mintplayer/mercator-formats';
 import type { PackFootprint, PackModel, PackSymbol } from '@mintplayer/mercator-pcb';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
@@ -30,6 +31,8 @@ export interface UploadOutcome {
   library?: LibrarySummary;
   notes?: readonly string[];
   codes?: CodeLibrary | null;
+  /** A survey: what was read of it, a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). */
+  survey?: JobPoints;
 }
 
 /** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
@@ -63,6 +66,8 @@ export interface UploadOptions {
   ask?(question: LibraryQuestion): Promise<LibraryChoice>;
   /** The code files that were given with it, as libraries: a survey is drawn with them (field data PRD D2). */
   libraries?: readonly CodeLibrary[];
+  /** A job's scans go with it into the project that is made of it (field scans PRD D28); else its notes say where they go. */
+  withScans?: boolean;
 }
 
 /** The error a cancelled upload fails with: the view shows it as cancelled, not as a failure. */
@@ -535,17 +540,19 @@ export class DrawingUploadService {
   }
 
   /** A survey: its points are read here and put into a new drawing, so one that can't be read leaves no drawing behind (D1). */
-  private async uploadSurvey(file: File, folderId: string | null, { signal, progress, libraries }: UploadOptions, surveys: SurveyUploadService): Promise<UploadOutcome> {
+  private async uploadSurvey(file: File, folderId: string | null, { signal, progress, libraries, withScans }: UploadOptions, surveys: SurveyUploadService): Promise<UploadOutcome> {
     // The drawing is made in a worker before anything is uploaded: a long list takes seconds, which the row shows.
     const drawing = new SparkProgress([{ key: 'drawing', label: this.lang.t('app.uploadSurveyDrawing'), unit: 'none' }]);
     drawing.start('drawing');
     progress(drawing);
-    const { blob, crs, notes, codes } = await surveys.drawingOf(file, libraries ?? [], signal);
+    const { blob, crs, notes, codes, survey } = await surveys.drawingOf(file, libraries ?? [], signal, withScans !== true);
     drawing.finish('drawing');
     signal.throwIfAborted();
     const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
     await this.importOrDelete(created, blob, { signal, progress });
-    return { keys: [created.key], folderId: null, notes, codes };
+    // A job goes with its drawing, without its login (field scans PRD D32); the drawing stands when that fails, and the notes say so.
+    const notKept = await surveys.keepJob(created.key, file);
+    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey };
   }
 
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {

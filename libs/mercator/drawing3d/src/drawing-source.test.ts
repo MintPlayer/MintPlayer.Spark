@@ -1,5 +1,5 @@
 import { basisOfScale, contentOf, waiting } from './test-content';
-import { lookAt, mat4Multiply, mat4Scale, mat4Translate, type SceneAsk, type Vec3 } from '@mintplayer/mercator-view3d';
+import { type Bend, bentBounds, lookAt, mat4Identity, mat4Multiply, mat4Scale, mat4Translate, type SceneAsk, type Vec3 } from '@mintplayer/mercator-view3d';
 import { DrawingSource, type SpaceCell, type SpaceStore } from './drawing-source';
 import type { SpaceContent } from './content';
 
@@ -103,6 +103,40 @@ describe('a drawing in a 3D scene', () => {
     expect(min).toEqual([0, 0, 200_000]);
     expect(max).toEqual([1_000_000, 100_000, 245_000]);
     expect(basisOfScale(source.ask(look([5e5, -2e6, 8e5], [5e5, 5e4, 2e5])).parts[0].place)).toEqual([1000, 1000, 5000]);
+  });
+
+  it('in another system, stands converted: every corner where it is drawn, and its boxes (docs/mercator_field_scans_PRD.md D41)', async () => {
+    // A made-up conversion, as Lambert 72's into Lambert 2008's is: 500 km away and turned by 25".
+    const turn = 1.2e-4;
+    const point = (x: number, y: number): readonly [number, number] => [500_000 + x * Math.cos(turn) - y * Math.sin(turn), 500_000 + x * Math.sin(turn) + y * Math.cos(turn)];
+    const bend: Bend = {
+      point,
+      points: ([x, y], positions) => {
+        const origin = point(x, y);
+        const converted = positions.map((value, i) => (i % 3 === 2 ? value : point(x + positions[i - (i % 3)], y + positions[i - (i % 3) + 1])[i % 3] - origin[i % 3]));
+        return { origin, positions: converted };
+      },
+      near: () => mat4Identity(),
+    };
+    const source = new DrawingSource(new Store());
+    await source.load(ALL);
+    const before = source.bounds()!;
+    source.put(mat4Identity(), bend);
+    expect(source.bounds()).toEqual(bentBounds(before, bend));
+    const parts = source.ask(look([X + 500_500, Y + 498_000, 800], [X + 500_500, Y + 500_050, 40])).parts;
+    expect(parts.length).toBe(CELLS.length);
+    for (const { place, lines } of parts) {
+      // Each cell's line from its origin one unit east, now from where its origin went.
+      const [x, y] = [place[12], place[13]];
+      const own = CELLS.map(({ id }) => cellContent(id).origin).find((origin) => Math.hypot(point(origin[0], origin[1])[0] - x, point(origin[0], origin[1])[1] - y) < 1e-6)!;
+      const east = point(own[0] + 1, own[1]);
+      expect(lines![3] + x).toBeCloseTo(east[0], 3);
+      expect(lines![4] + y).toBeCloseTo(east[1], 3);
+      expect([lines![0], lines![1], lines![5]]).toEqual([0, 0, 40 + (own[0] - X - 50) / 100]);
+    }
+    // Without the conversion it stands as before, read once.
+    source.put(mat4Identity());
+    expect(source.bounds()).toEqual(before);
   });
 
   it('keeps a stray height out of its frame', async () => {

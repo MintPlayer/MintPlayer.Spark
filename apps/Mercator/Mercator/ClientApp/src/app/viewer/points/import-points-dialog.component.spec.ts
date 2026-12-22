@@ -26,6 +26,8 @@ describe('ImportPointsDialogComponent', () => {
   let done: PointsImported | null;
   let codes: ReturnType<typeof codesHost>;
   let codeFiles: { import: ReturnType<typeof vi.fn> };
+  /** The jobs the page was asked to keep: name and size. */
+  let kept: [string, number][];
 
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 3; i++) {
@@ -58,6 +60,7 @@ describe('ImportPointsDialogComponent', () => {
     HTMLDialogElement.prototype.showModal ??= vi.fn();
     HTMLDialogElement.prototype.close ??= vi.fn();
     sent = [];
+    kept = [];
     conflicts = NONE;
     crs = 'EPSG:31370';
     ucs = signal<Ucs>(WORLD_UCS);
@@ -79,6 +82,7 @@ describe('ImportPointsDialogComponent', () => {
       pointLabels: () => ({ number: 'n', height: 'h', code: 'c' }),
       grid: async () => grid,
       heights: async () => true,
+      keepJob: (name, bytes) => kept.push([name, bytes.length]),
     });
     codeFiles = { import: vi.fn() };
     TestBed.configureTestingModule({
@@ -112,6 +116,8 @@ describe('ImportPointsDialogComponent', () => {
     expect(sent.at(-1)).toMatchObject({ type: 'importPoints', owner: '1F', existing: 'renumber' });
     expect(done?.added).toBe(2);
     expect(fixture.componentInstance.open()).toBe(false);
+    // A list is no job: nothing to keep with the drawing.
+    expect(kept).toEqual([]);
   });
 
   it('says what a .job is that it does not read, and offers nothing of it', async () => {
@@ -154,6 +160,16 @@ describe('ImportPointsDialogComponent', () => {
     it('is the same job whatever the name of the file says', async () => {
       await give('survey', totalStationJob());
       expect(checked().points).toHaveLength(3);
+    });
+
+    it('asks the page to keep the job with the drawing once its points are in, and not before (field scans PRD D32)', async () => {
+      const job = totalStationJob();
+      await give('survey.job', job);
+      expect(kept).toEqual([]);
+      start().click();
+      await settle();
+      expect(done?.added).toBe(3);
+      expect(kept).toEqual([['survey.job', job.length]]);
     });
   });
 

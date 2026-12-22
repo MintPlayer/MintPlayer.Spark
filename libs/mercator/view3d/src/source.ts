@@ -2,7 +2,7 @@ import type { CutPlane } from './cut';
 import { type Look, type PicturePart, depthOf } from './look';
 import { type Bounds3, type Mat4, type Rgba, type Vec3, boundsCenter, mat4Identity, mat4Multiply, vec3Add, vec3Normalize, vec3Scale } from './math';
 import type { MeshData } from './mesh';
-import type { PointBlock } from './points';
+import type { PointBlock, PointMoves } from './points';
 import { keptRay, rayOnMesh } from './ray';
 import { type PixelAlong, rayOnPoints } from './ray-points';
 import { type SceneNode, type SurfacePoint, boundsIn, coordsBounds } from './scene';
@@ -37,6 +37,8 @@ export interface ScenePart {
   readonly lineColors?: Uint8Array;
   readonly flat?: FlatFaces;
   readonly points?: PointBlock;
+  /** How its points are moved, slot by slot (`PointBlock.slots`). None: where they were read. */
+  readonly moves?: PointMoves;
   /** It takes the colour of its height when the picture shows heights in colour (`Picture.heights`). */
   readonly byHeight?: boolean;
   /** It stays whole when the scene is cut. */

@@ -1,12 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { CloudTiles, errorOf, folderDisk, keptIn, measureCloud, type CloudDisk, type CloudMeasure, type CloudProblem, type KeptCloud } from '@mintplayer/mercator-cloud';
+import type { StationPlace } from '@mintplayer/mercator-formats';
 import { firstValueFrom } from 'rxjs';
 import { alone, canKeepClouds, cloudFolder, dropCloud, sweepClouds } from './cloud-folders';
-import type { CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
-
-/** While the tiles are made, the points are on the disk about twice: 28 bytes each. */
-const BYTES_A_POINT = 28;
+import type { CloudFile, CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
+import { cloudScans, matchCloud, type ScanComparison } from './scan-match';
 
 /** A file isn't there, or was thrown away after it was opened. */
 const isGone = (error: unknown): boolean => error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'NotReadableError');
@@ -85,8 +84,9 @@ export class CloudFiles {
     this.worker.onerror = ({ message }) => this.end(new Error(message ?? 'The worker stopped.'));
   }
 
-  look(files: readonly File[]): Promise<SeenCloud> {
-    return this.ask({ type: 'look', files }, (response) => (response.type === 'seen' ? response.cloud : null));
+  /** `job` is the name of the job whose scans are among the files. */
+  look(files: readonly CloudFile[], job?: string): Promise<SeenCloud> {
+    return this.ask({ type: 'look', files, ...(job === undefined ? {} : { job }) }, (response) => (response.type === 'seen' ? response.cloud : null));
   }
 
   make(folder: string, progress: (part: number) => void): Promise<KeptCloud> {
@@ -156,6 +156,30 @@ export class PointCloudsService {
     }
   }
 
+  /**
+   * The overlaps of a job's scans (docs/mercator_field_scans_PRD.md D25, D37), matched from the cloud of them in this browser: null when none
+   * is here. `stations` are the job's own read, which placed the scans.
+   */
+  async jobOverlaps(job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal?: AbortSignal): Promise<ScanComparison | null> {
+    if (!this.possible) return null;
+    const found = await this.jobCloud(job);
+    if (found === null) return null;
+    const { scans, unplaced } = cloudScans(found.kept, stations);
+    const overlaps = await matchCloud(found.fingerprint, scans, progress, signal);
+    return overlaps === null ? null : { overlaps, scans: scans.length, unplaced };
+  }
+
+  /** Of the user's clouds whose tiles are in this browser, the one made of the job's scans: it names the job (D34). */
+  private async jobCloud(job: string): Promise<{ readonly fingerprint: string; readonly kept: KeptCloud } | null> {
+    const { fingerprints } = await firstValueFrom(this.http.get<{ fingerprints: string[] }>('/api/mercator/point-clouds'));
+    for (const fingerprint of fingerprints) {
+      const folder = await cloudFolder(fingerprint);
+      const kept = folder === null ? null : await keptIn(folderDisk(folder));
+      if (kept?.scans?.job === job) return { fingerprint, kept };
+    }
+    return null;
+  }
+
   /** Makes the tiles, unless they are there already, and then a document of the cloud. */
   create(files: CloudFiles, seen: SeenCloud, { name, crs, unit }: NewCloud, progress: (part: number) => void): Promise<{ readonly id: string; readonly key: string }> {
     return this.keep(files, seen, progress, ({ index, files: named }) => {
@@ -172,7 +196,7 @@ export class PointCloudsService {
     return this.keep(files, seen, progress, async () => undefined);
   }
 
-  private async keep<T>(files: CloudFiles, { fingerprint, points }: SeenCloud, progress: (part: number) => void, then: (cloud: KeptCloud) => Promise<T>): Promise<T> {
+  private async keep<T>(files: CloudFiles, { fingerprint, room }: SeenCloud, progress: (part: number) => void, then: (cloud: KeptCloud) => Promise<T>): Promise<T> {
     // What nobody needs any more makes room first.
     await this.sweep();
     return alone(fingerprint, async () => {
@@ -181,7 +205,7 @@ export class PointCloudsService {
       if (kept !== null) return then(kept);
       // One that was never finished.
       await dropCloud(fingerprint);
-      await this.makeRoom(points * BYTES_A_POINT);
+      await this.makeRoom(room);
       let made: KeptCloud;
       try {
         made = await files.make(fingerprint, progress);

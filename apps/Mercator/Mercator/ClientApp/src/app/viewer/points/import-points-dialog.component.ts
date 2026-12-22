@@ -11,6 +11,7 @@ import {
   LIST_COLUMNS,
   LIST_SEPARATORS,
   listFormatFor,
+  isJobFile,
   readCoordinateList,
   TEXT_ENCODINGS,
   withColumn,
@@ -397,6 +398,9 @@ export class ImportPointsDialogComponent {
       this.failed.set(done.refused === 'noEditLayer' ? 'app.messageNoEditLayer' : 'app.importPointsFailed');
       return;
     }
+    // A job goes with the drawing its points went into, without its login (docs/mercator_field_scans_PRD.md D32).
+    const file = this.file();
+    if (file !== null && isJobFile(file.bytes)) this.host().page.keepJob(file.name, file.bytes);
     this.open.set(false);
     this.imported.emit(done);
   }
