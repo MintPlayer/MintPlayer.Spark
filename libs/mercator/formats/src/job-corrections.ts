@@ -70,6 +70,16 @@ export class JobCorrections {
     return (name === undefined ? undefined : this.nailPlaces.get(name)) ?? measured;
   }
 
+  /** Whether the station's bearing back was typed in: its directions are turned by that, and by nothing else. */
+  isTurned(station: number): boolean {
+    return this.turns.has(station);
+  }
+
+  /** How far the station's directions are turned by its correction, in radians: 0 when it has none. */
+  turn(station: number): number {
+    return this.turns.get(station) ?? 0;
+  }
+
   /** A direction measured from the station, turned by its correction; the same number when it has none. */
   direction(station: number, measured: number): number {
     const turn = this.turns.get(station);

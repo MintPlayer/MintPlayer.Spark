@@ -128,6 +128,75 @@ describe('a job computed again with its corrections (field scans PRD D33, D35)',
     expect(after.stationPlaces[0]).toMatchObject({ state: 'confirmed', bearingBack: expect.closeTo(Math.PI / 4, 12) });
   });
 
+  it('turns a station set up on coordinates typed wrong back when they are corrected, as the instrument turned its circle to them', () => {
+    // S1 was typed 20 cm too far north. The instrument turned its circle so that the shot back read the bearing from there to B1, and
+    // P1, which lies due east of the real S1, was read a quarter turn from it.
+    const aimed = Math.atan2(100, 99.8);
+    const typedWrong = buildJob([
+      ...plainFrames(),
+      ...keyedFrames(100, 'S1', 170000.2, 150000, 20),
+      ...keyedFrames(110, 'B1', 170100, 150100, 21),
+      ...tools(),
+      ...readingFrames(120, 'B1', aimed, Math.PI / 2, Math.hypot(100, 100), IDS, POINT_CLASS.backSight),
+      ...readingFrames(130, 'P1', aimed + Math.PI / 4, Math.PI / 2, 50, IDS),
+    ]);
+    // The shot back misses B1 by 14 cm: the station has no place, and P1 none.
+    expect(read(typedWrong).points.map(({ number }) => number)).toEqual(['S1', 'B1']);
+    const after = read(typedWrong, [{ kind: 'nailPlace', name: 'S1', place: S1 }]);
+    const want = expected(S1, Math.PI / 2, Math.PI / 2, 50, 1.5);
+    expect([named(after, 'P1').x, named(after, 'P1').y, named(after, 'P1').z]).toEqual([expect.closeTo(want.x, 9), expect.closeTo(want.y, 9), expect.closeTo(want.z, 9)]);
+    expect(after.stationPlaces[0]).toMatchObject({ state: 'confirmed', turn: expect.closeTo(Math.PI / 4 - aimed, 12) });
+  });
+
+  it('turns a station whose shot back has its angles alone: it checks nothing, and the instrument was turned to that nail all the same', () => {
+    const aimed = Math.atan2(100, 99.8);
+    const typedWrong = buildJob([
+      ...plainFrames(),
+      ...keyedFrames(100, 'S1', 170000.2, 150000, 20),
+      ...keyedFrames(110, 'B1', 170100, 150100, 21),
+      ...tools(),
+      ...readingFrames(120, 'B1', aimed, Math.PI / 2, Number.NaN, IDS, POINT_CLASS.backSight),
+      ...readingFrames(130, 'P1', aimed + Math.PI / 4, Math.PI / 2, 50, IDS),
+    ]);
+    // Nothing checks the station, so P1 is drawn 20 cm off; the corrected nail puts it back.
+    expect(read(typedWrong).stationPlaces[0]).toMatchObject({ state: 'unchecked', bearingBack: null, aim: { bearing: expect.closeTo(aimed, 12), nail: 110 } });
+    const after = read(typedWrong, [{ kind: 'nailPlace', name: 'S1', place: S1 }]);
+    const want = expected(S1, Math.PI / 2, Math.PI / 2, 50, 1.5);
+    expect([named(after, 'P1').x, named(after, 'P1').y]).toEqual([expect.closeTo(want.x, 9), expect.closeTo(want.y, 9)]);
+  });
+
+  it('turns a station set up on a point measured from another along with it, as the instrument turned its circle to that point', () => {
+    // S3 lies 40 m east of S1, and P3 30 m north of S3. The circle at S1 was set 0.5 mrad off: its shot back misses B1 by 7 cm, so it is
+    // near, and S3 was measured that far round. The station on S3 then turned its circle to the bearing from there to S1.
+    const off = 0.0005;
+    const s3Seen = { x: 150000 + 40 * Math.sin(Math.PI / 2 - off), y: 170000 + 40 * Math.cos(Math.PI / 2 - off) };
+    const aimed = Math.atan2(S1.x - s3Seen.x, S1.y - s3Seen.y);
+    const second = { station: 150, target: 32, backBearing: 33 };
+    const traverse = buildJob([
+      ...plainFrames(),
+      ...keyedFrames(100, 'S1', 170000, 150000, 20),
+      ...keyedFrames(110, 'B1', 170100, 150100, 21),
+      ...tools(),
+      ...readingFrames(120, 'B1', Math.PI / 4 - off, Math.PI / 2, Math.hypot(100, 100), IDS, POINT_CLASS.backSight),
+      ...readingFrames(130, 'S3', Math.PI / 2 - off, Math.PI / 2, 40, IDS),
+      stationFrame(150, 'S3', 1.6, 1, 31, 30),
+      ...readingFrames(160, 'S1', aimed, Math.PI / 2, 40, second, POINT_CLASS.backSight),
+      // P3 lies a quarter turn clockwise of the shot back to S1, which points west.
+      ...readingFrames(170, 'P3', aimed + Math.PI / 2, Math.PI / 2, 30, second),
+    ]);
+    const before = read(traverse);
+    expect(before.stationPlaces.map(({ state, turn }) => [state, turn])).toEqual([['near', 0], ['confirmed', 0]]);
+    expect(named(before, 'P3').x).not.toBeCloseTo(150040, 3);
+
+    const after = read(traverse, [{ kind: 'bearingBack', station: 34, turn: off }]);
+    expect(named(after, 'S3')).toMatchObject({ x: expect.closeTo(150040, 9), y: expect.closeTo(170000, 9) });
+    expect(named(after, 'P3')).toMatchObject({ x: expect.closeTo(150040, 9), y: expect.closeTo(170030, 9) });
+    expect(after.stationPlaces.map(({ state, turn }) => [state, turn])).toEqual([
+      ['confirmed', off],
+      ['confirmed', expect.closeTo((3 * Math.PI) / 2 - aimed - 2 * Math.PI, 12)],
+    ]);
+  });
+
   it('never changes the job: the same bytes give the same points again after a correction', () => {
     const bytes = survey();
     const copy = bytes.slice();

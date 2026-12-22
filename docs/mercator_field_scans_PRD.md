@@ -24,8 +24,9 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   **2026-12-22: M7 built,** S15 passed: a job holds nothing personal but its login and its properties. A job read into a drawing is kept
   with it, those two records emptied by the server; only whoever may edit the drawing sees it (D32).
   **2026-12-22: M8 built,** S20 and S3 passed: computing again gives the Upload's points to the bit, and each of the five kinds a user types
-  in gives the instrument's own result. *Job corrections* (in the points' window) lists the kept job's stations and targets, and shows
-  which points the corrections move and how far; the drawing doesn't change yet (M9).
+  in gives the instrument's own result. A station turns with the nails a correction moves, as the controller turned it (§8, "M8: the
+  turn"). *Job corrections* (in the points' window) lists the kept job's stations and targets, and shows which points the corrections move
+  and how far; the drawing doesn't change yet (M9).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
@@ -204,7 +205,7 @@ All of them were taken with the owner in a grill on 2026-12-22, unless marked as
 | D30 | **The room asked before the tiles is measured for scans** (S13), not LAZ's 28 bytes a point. *Claude's.* **As built (M6):** the worker says how much room the tiles take while they are made (`roomToMake` beside the tile maker, `room` in what it saw of the files): 40 bytes a point when every file says its box, and a record of 20 more when one doesn't, because then every point is written again before anything else (`make.ts`, step 2). The window asks for that | S13: 35.5 bytes a point at most for the largest survey, half its points written twice; 40 leaves 12 %. F17's "asks too much" was wrong: 28 was too little. The case without a box is the code's arithmetic, not measured |
 | D31 | **Colours from the photographs are part of phase 2. The model is made right until S8a passes:** the decentering distortion, the camera's offset, face 2 and the parallax are each measured. If S8a still fails after all of them, the owner is asked before the colours are dropped | Owner: B. F18. Rejected: dropping them at the first failure; colours that are off at every edge |
 | D32 | **The `.job` is kept with the drawing on the server, without its login and the job's properties** (`0x97`, `0x80`): in the account's download of personal data, gone with the drawing and with the account, and shared with whoever may edit the drawing. **Before any job is kept, S15 lists every text field of the 59 jobs.** **As built (M7):** the two records are *emptied* in place, not left out: every byte of their bodies 0 and their checksums made again (`Services/SurveyJobFile.cs`), so the job keeps its length and every other byte. The server does it, never the browser; a job whose records it can't find (another version, a record that fails its checksum) is refused (`file.job`). The job is a file of the drawing of kind `job` (`DrawingFile.KindJob`): counted in the storage, listed in "Download my data" as the drawing's other files are, deleted with the drawing and the account, and listed, read and copied only by whoever may edit the drawing (`DrawingFileService.IsEditorsOnly`). Upload on My drawings, New project from a survey and the import window keep it (`viewer/files/keep-job.ts`); the drawing stands when that fails, and its notes or the command strip say so. **Nothing more is stripped** (owner, 2026-12-22, after S15: "Nothing more"): notes and attribute values are the survey's own content, like its codes | Owner (field data Q1): A. *Takes back D33 of the surveying PRD* ("Mercator computes with coordinates, not with measurements"). F20. Field data D6. Emptying, not leaving out: what the 4 bytes between records belong to is not known, and on the 59 jobs and 436 more the reader sees the emptied job record for record as the job (§8). Nothing more: S15 |
-| D33 | **A correction is stored beside the job, and never changes it.** The points, and the stations of the network with them, are computed again from the measurements and the corrections that are on | Field data D7, now in phase 2. A surveyor must be able to show what was measured and what was changed. **As built (M8):** `OpenedJob.read(place, corrections)` in `job-points.ts`; `JobCorrections` (`job-corrections.ts`) gives each reading its corrected value where the reader takes it (the target and instrument heights, the nail's name and coordinates, the direction), so the network and every point are computed again from the same code. Without a correction the numbers are the job's own to the bit (S20) |
+| D33 | **A correction is stored beside the job, and never changes it.** The points, and the stations of the network with them, are computed again from the measurements and the corrections that are on | Field data D7, now in phase 2. A surveyor must be able to show what was measured and what was changed. **As built (M8):** `OpenedJob.read(place, corrections)` in `job-points.ts`; `JobCorrections` (`job-corrections.ts`) gives each reading its corrected value where the reader takes it (the target and instrument heights, the nail's name and coordinates, the direction), so the network and every point are computed again from the same code. Without a correction the numbers are the job's own to the bit (S20). **A station turns with its nails:** the controller turned each circle to the bearing between the coordinates it had of the station's nail and of the nail of its first shot back, so a correction that moves either turns the station, and every station after it on a nail it measured, by as much as that bearing changes. The read without corrections gives each station its aim (`StationPlace.aim`: that nail's record and the bearing), and the read with them the turn (`StationPlace.turn`), to the same nail. A typed bearing back replaces the turn; a free station keeps its place and its directions (§8, "M8: the turn") |
 | D34 | **Switching a correction on or off is an edit of the drawing,** built as the move that dragging those points makes: through the shared nodes, then through `withAssociates`, in one command and one undo step. The state is stored in the drawing, as LINK mode is. The 2D view, the project's 3D view with the survey's cloud, the export and everyone who opens the drawing see it. A point that was moved by hand since is named first, and the user chooses (field data D8) | Owner: "If this will properly work together with the other link mechanisms, A". F19. Rejected: a switch of the view only, which shows one state and exports the other; both states over each other, which is a comparison and not a switch |
 | D35 | **Two kinds of correction:** a station's shift, height or turn proposed from the scans (D37), and the ones the user types in: a prism or target height, an instrument height, a station's nail or that nail's coordinates, a bearing back. **Each kind ships only when S3 passes for it;** one that fails is left out with the reason | Owner: B. Business Center's corrections (field data F9). The machinery (D32 to D34) is the same for all of them. **As built (M8):** all five typed-in kinds passed S3 and are in. A target height is corrected for every reading of the target at once; the window offers a nail's coordinates only for a nail the job was given (typed in, or GPS), and takes a bearing back as the bearing it should have, in the drawing's angle unit, which it turns into the turn |
 | D36 | **The corrections are a list, each with its own checkbox, under one checkbox that selects or deselects all,** and shows a dash when only some are on. A proposed correction keeps what it was computed with, and is marked when a correction it rested on is switched off | Owner: "B + a select/deselect all checkbox/toggle". What is shown is computed again for any choice (D33) |
@@ -221,7 +222,7 @@ S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator o
 
 | # | Question | How | Passed when |
 |---|---|---|---|
-| S3 | Does a correction give the instrument's own result? | Jobs that were changed on the controller afterwards (a target `0xce`, a name `0xd0`) and have a JobXML: leave that change out, and make it again as a correction. For each kind of D35 | Every point within 5 mm of the JobXML. **Passed** (§8) for all five kinds: the prism's and a reading's target height, the instrument height and the nail from real changes; the nail's coordinates and the bearing back, which no real job changed, from an error put into a copy and corrected. Every point the change moves comes back where the job with the change in it has it, within 10⁻⁹ m, and every one that was within 5 mm of the JobXML stays so. A renaming (`0xd0`) gives a point another name and moves nothing: no kind of D35 |
+| S3 | Does a correction give the instrument's own result? | Jobs that were changed on the controller afterwards (a target `0xce`, a name `0xd0`) and have a JobXML: leave that change out, and make it again as a correction. For each kind of D35 | Every point within 5 mm of the JobXML. **Passed** (§8) for all five kinds: the prism's and a reading's target height, the instrument height and the nail from real changes; the nail's coordinates and the bearing back, which no real job changed, from an error put into a copy as the controller would have recorded it (every station after it turned to the coordinates it had), and corrected. Every point the change moves comes back where the job with the change in it has it, within 10⁻⁹ m, and every one that was within 5 mm of the JobXML stays so. A renaming (`0xd0`) gives a point another name and moves nothing: no kind of D35 |
 | S7 | Can our adjustment be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm, standard deviations within 1 % |
 | S8a | Does a colour land on the right point? | A scan at 0.0125 m and its photographs: a picture of the distances from the scan against the edges in the photograph, shifted ±3 pixels in steps of 0.25. Then each guess of D31 in turn | The best shift is within 1 pixel (0.022°) in at least 30 of 40 photographs |
 | S8b | Does a browser open the photographs? | The first five of a station, through `createImageBitmap` in a worker in Chrome, Edge and Firefox | Every one opens without a repair, in under 0.2 s. If not: the repair of the header, and the same again |
@@ -274,7 +275,8 @@ One pull request. Each step has its tests; the checks with real files are run he
   *As built:* `job-corrections.ts` and the reader's corrections (formats); `job-corrections-dialog.component` and
   `job-corrections-preview.ts` in the viewer's points, opened by the command *Job corrections* and a button in the points' window. A field
   typed as the job's own value shows is no correction, so a rounded value typed again moves nothing; text that is no number is marked, and
-  the correction it had stays. The corrections live in the window until M9 stores them.
+  the correction it had stays. The corrections live in the window until M9 stores them. A station turns with the nails the corrections
+  move (`job-network.ts`: `aim`, `turn`), found in the browser and proven by S3 again (§8, "M8: the turn").
 - [ ] **M9 — The switch** (D34, D36): the list with its checkboxes; each change an edit through the shared nodes and `withAssociates`; the scans
   of the survey's cloud moved by their matrices. S18, on a drawing with linked lines, a dimension, an associative hatch, a wire and a point moved by hand.
 - [ ] **M10 — Matching and the adjustment** (D25, D37): the overlaps (S16), the weights (S21), the adjustment (S7, S17), the proposals with their uncertainty, and
@@ -511,13 +513,43 @@ One pull request. Each step has its tests; the checks with real files are run he
   the record's id with the JobXML's reductions. As read, 33,104 of their 33,189 points lie within 5 mm of the JobXML. For each kind a change is
   left out of the job and made again as a correction:
   - **Real changes, found by kind of record** (all 498 readable jobs): a prism's record stored again with another height (`0x87`, 150), a
-    reading given another target of another height (`0xce`, 84), a station stored again with another height (`0x1d`, 94; 1,150 of their
+    reading given another target of another height (`0xce`, 85), a station stored again with another height (`0x1d`, 94; 1,150 of their
     1,153 readings were measured before the change, and the JobXML takes the last version for them too), or another nail's name (23).
-  - **Made, as no real job changed them:** a typed-in nail of a station moved 20 cm north in a copy, and corrected by its coordinates; a station's
-    circle turned 2 mrad in a copy, and corrected by its bearing back.
+  - **Made, as no real job changed them:** a typed-in nail of a station moved 5 cm north in a copy, and corrected by its coordinates; a
+    station's circle turned 0.3 mrad in a copy, and corrected by its bearing back. Small errors, so that the stations keep their places, as on
+    site. Then every station on a nail after it is turned, in the order they were set up, as the controller would have turned it: by as much
+    as the bearing from its nail to the nail it was turned to changed in the copy (the script reads the copy with only that station's aim).
+    A first run, a copy without those turns, was no proof: §8, "M8: the turn".
   - **With their JobXML** (106 jobs): prism heights 13 corrections in 12 jobs, 454 points moved; instrument heights 3 in 3, 92; target
-    heights 41 in 3, 43; nails 4 in 3, 33; made nail coordinates 43 jobs, 14,010; made bearings back 82 jobs, 26,815. Left out, none of the
-    moved points lies within 5 mm but 293; corrected, every one lies where the job with the change has it (10⁻⁹ m), and none that lay within
-    5 mm of the JobXML is beyond it.
-  - **Every job** (498): 150, 77, 85, 40, 228 and 350 corrections, 154,858 points moved in all, every one back where the job with
+    heights 41 in 3, 43; nails 4 in 3, 33; made nail coordinates 43 jobs, 13,897; made bearings back 82 jobs, 27,637 (675 stations turned
+    in the copies). Of the 41,303 moved points that lie within 5 mm of the JobXML, 4,045 still do with the change left out, as the made
+    errors are small; corrected, all 42,156 lie where the job with the change has them (10⁻⁹ m), and all 41,303 within 5 mm again.
+  - **Every job** (498): 150, 77, 85, 40, 228 and 350 corrections, 159,602 points moved in all, every one back where the job with
     the change has it, within 10⁻⁹ m.
+- **2026-12-22, M8: the turn.** In the browser, on a real job kept with a drawing (two stations, the second on a nail measured from the
+  first), a bearing back turned 0.01 gon at the first station moved the second station's 20 points, 31 to 61 m away, by the same 5.9 mm:
+  the second station moved with its nail, and kept its directions. The controller doesn't do that.
+  - **The controller orients from coordinates.** A JobXML's `BackBearingRecord` holds the circle at the shot back
+    (`Face1HorizontalCircle`) and an `OrientationCorrection`: that correction is the bearing from the station's coordinates to the back
+    sight's, less the circle. 670 stations with a correction of 0 agree with it to 0.004 mrad on average (at most 0.053), the 113 others to
+    0.007 mrad at the 90th percentile (at most 1.289). So the instrument's circle was turned to the coordinates the controller had, and a
+    correction of either nail would have turned it. No real job changed them afterwards: the correction is 0.000 mrad up to the 99th
+    percentile.
+  - **Built:** the read without corrections gives each station on a nail its aim, the nail it was turned to and the bearing to it; the read
+    with them turns the station by as much as the bearing to that same nail changed, and every point measured from it with it. Exactly 0
+    when nothing moved, so S20 still holds (the 59 and the 456 jobs, every place the same to the bit). A typed bearing back replaces the
+    turn. A free station keeps the place and the directions the instrument computed: moving its nails would need a new resection (M10).
+  - **Which nail.** A name can have several: a nail typed in, measured by GPS, measured again, and the shots back to it. "The one nearest
+    to where the shot lands" left 101 of 348 made copies off (0.37 mm at the median, 11.6 mm at most): a correction moves the shot, and
+    another nail of the name can lie nearer then. The JobXML tells which nail the controller used: of 747 stations on a nail, 89 have
+    nails that the orientation correction tells apart (the best within 0.02 mrad, the next 0.05 mrad off or more). The last point of its own
+    of the name was used at 87, and the first shot back where the name has no point of its own at the other 2; the nearest at 74, the first
+    at 61. That rule is built, and the nail is kept by its record from the read without corrections to the read with them.
+  - **A shot back of the angles alone.** It checks nothing, so the reader skipped it, and 36 of the 696 stations whose orientation a nail
+    explains had no aim: all 36 had only such a shot back. Its name now gives the aim. Over the 436 readable source jobs, 2,116 of the
+    2,805 stations on a nail have an aim; the 689 others shot back to a name with no nail before them, as when a bearing was typed in.
+  - **What is left:** 8 stations have nails of the name, but none explains their orientation, and 6 more aim at a name that isn't the
+    JobXML's back sight; they turn with their nails all the same. With every station turned as the controller would have, the made
+    bearing back comes back in all 348 copies, with NGI's grid and without (no point off).
+  - **Checked in the browser** again (the same job): the same 0.01 gon turn now moves the second station's points 5 to 10 mm, more the
+    further they lie.

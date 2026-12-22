@@ -1,6 +1,6 @@
 import type { JobFrame, JobRefusal } from './job-frames';
 import { nameAndCode, type PointNaming } from './job-gps';
-import { solveNetwork, type NetworkPoint, type NetworkStation, type PlacedStation } from './job-network';
+import { solveNetwork, type NetworkAim, type NetworkPoint, type NetworkStation, type PlacedStation } from './job-network';
 import { JobCorrections } from './job-corrections';
 import { JobRecords, viewOf } from './job-records';
 import { correctedReading, lambert72Scale, placeOf, type GridPlace, type GridScale, type RawReading, type ReadingSetup } from './job-station';
@@ -68,6 +68,13 @@ export interface StationPlace {
   readonly onlyScans: boolean;
   /** The direction of its first shot back, in radians from north, clockwise, after its correction; null when it has none. */
   readonly bearingBack: number | null;
+  /**
+   * The nail of its first shot back (its record) and the bearing from its nail to it, as the instrument turned its circle; null without
+   * either. Read without corrections, it is what the job is read again with (`readTotalStation`'s `aims`).
+   */
+  readonly aim: StationAim | null;
+  /** How far its directions are turned by the corrections, its own and those that moved its nails, in radians: 0 without any. */
+  readonly turn: number;
 }
 
 /** A target of the readings, with the readings that used it (docs/mercator_field_scans_PRD.md D35): a prism's height is corrected for them. */
@@ -117,8 +124,17 @@ interface Entry extends NetworkPoint {
   readonly counts: boolean;
 }
 
+/** Where a station turned its circle to: the record of the nail, and the bearing to it in radians from north, clockwise. */
+export interface StationAim {
+  readonly bearing: number;
+  readonly nail: number;
+}
+
 interface Station extends NetworkStation {
   readonly shots: Entry[];
+  /** Set once every point is known: its nail is one of them. */
+  aim?: NetworkAim | null;
+  turnedTo?: string;
   /** The id of its record. */
   readonly record: number;
   readonly details: StationDetails;
@@ -129,9 +145,17 @@ interface Station extends NetworkStation {
  * The points of the total station in a job whose system was checked. `places` holds the GPS points' places on the grid, by record
  * (null for one outside NGI's grid); `lambert` says the job is on Lambert 72, which scales the distances and brings them to sea level.
  * `scanned` holds the ids of the stations the job's scans name: one that no reading names is placed all the same. `corrections` are those
- * that are on (docs/mercator_field_scans_PRD.md D33): the GPS points' places in `places` have theirs already.
+ * that are on (docs/mercator_field_scans_PRD.md D33): the GPS points' places in `places` have theirs already. `aims` are the stations'
+ * `aim`s in the job read without them, by record: a station whose nails the corrections move turns by as much as its aim changes.
  */
-export function readTotalStation(records: JobRecords, lambert: boolean, places: ReadonlyMap<number, GridPlace | null>, scanned: readonly number[] = [], corrections = JobCorrections.none): TotalStationResult {
+export function readTotalStation(
+  records: JobRecords,
+  lambert: boolean,
+  places: ReadonlyMap<number, GridPlace | null>,
+  scanned: readonly number[] = [],
+  corrections = JobCorrections.none,
+  aims: ReadonlyMap<number, StationAim> = new Map(),
+): TotalStationResult {
   const grid: GridScale | null = lambert ? lambert72Scale() : null;
   const entries: Entry[] = [];
   const named = new Map<string, Entry[]>();
@@ -141,6 +165,12 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
   const features = new Map<number, number>();
   const prisms = new Map<number, { readonly frame: JobFrame; readonly readings: number[] }>();
   const bearingsBack = new Map<number, number>();
+  /** The name of each station's first shot back, by its record. */
+  const firstBack = new Map<number, string>();
+  const turnedTo = (station: number, names: readonly string[]): void => {
+    const name = names.at(-1);
+    if (name !== undefined && !firstBack.has(station)) firstBack.set(station, name);
+  };
   const setUp = (frame: JobFrame, details: StationDetails, onlyScans: boolean): Station => {
     const { name, kind } = details;
     // 1 is a station on a known point and 3 a free station (a resection). Of another kind, such as a scan's, the place is not known.
@@ -182,6 +212,8 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
     const read = reading === undefined || isOnObject || klass === 'check' ? null : readingOf(records, record, reading, corrections);
     if (read === 'instrument') return { refusal: { reason: 'instrument', found: names.at(-1) ?? '' } };
     if (read === 'anglesOnly') {
+      // A shot back of the angles alone checks nothing, and the instrument was turned to its nail all the same (36 of 696 real stations).
+      if (klass === 'backSight' && !isDeleted && reading !== undefined) turnedTo(viewOf(reading).getUint32(53, true), names);
       // With a vertical angle it is a point the job has no position for; with a horizontal angle alone it is no point (38 of the 44).
       if (counts && reading !== undefined && Math.abs(viewOf(reading).getFloat64(9, true)) < 1e300) withoutReading.push(keep({ given: null, seen: null, counts: false }));
       continue;
@@ -197,9 +229,10 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
     }
     const reduced = correctedReading(read.raw, read.setup, true);
     const direction = corrections.direction(read.station.seq, reduced.azimuthOffset);
-    const entry = keep({ given: null, seen: { from: station, at: (from) => placeOf(from, reduced, direction, read.setup, grid) }, counts });
+    const entry = keep({ given: null, seen: { from: station, at: (from, turn) => placeOf(from, reduced, turn === 0 ? direction : direction + turn, read.setup, grid) }, counts });
     if (klass === 'backSight') {
       station.shots.push(entry);
+      if (!isDeleted) turnedTo(station.record, names);
       if (!bearingsBack.has(station.record)) bearingsBack.set(station.record, direction);
     }
     const prism = prisms.get(read.target.seq) ?? { frame: read.target, readings: [] };
@@ -214,6 +247,14 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
     if (frame !== undefined && details !== null && details.model === 'SX10') stations.set(record, setUp(frame, details, true));
   }
 
+  // A station on a nail turns with its nails, unless its bearing back was typed in: then that is its direction.
+  const entryOf = new Map(entries.map((entry) => [entry.record, entry]));
+  for (const station of stations.values()) {
+    station.turnedTo = firstBack.get(station.record);
+    const aim = station.details.kind === 1 && !corrections.isTurned(station.record) ? aims.get(station.record) : undefined;
+    const nail = aim === undefined ? undefined : entryOf.get(aim.nail);
+    station.aim = aim === undefined || nail === undefined ? null : { bearing: aim.bearing, nail };
+  }
   const network = solveNetwork(entries, [...stations.values()]);
   const points: TotalStationPoint[] = [];
   const without = withoutReading.map(({ record, names }) => ({ record, number: names.at(-1) ?? '' }));
@@ -248,7 +289,8 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
   points.sort((a, b) => a.record - b.record);
   without.sort((a, b) => a.record - b.record);
   const placed = [...stations.values()].sort((a, b) => a.order - b.order).map((station): StationPlace => {
-    const { state, place, miss, isDoubtful } = network.stations.get(station)!;
+    const { state, place, miss, isDoubtful, aim, turn } = network.stations.get(station)!;
+    const bearingBack = bearingsBack.get(station.record);
     const { kind, instrumentHeight, refraction, ppm } = station.details;
     return {
       record: station.record,
@@ -262,7 +304,9 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
       refraction,
       ppm,
       onlyScans: station.onlyScans,
-      bearingBack: bearingsBack.get(station.record) ?? null,
+      bearingBack: bearingBack === undefined ? null : turn === 0 ? bearingBack : bearingBack + turn,
+      aim: aim === null ? null : { bearing: aim.bearing, nail: (aim.nail as Entry).record },
+      turn: corrections.turn(station.record) + turn,
     };
   });
   const targets = [...prisms.values()]

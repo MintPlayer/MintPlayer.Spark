@@ -7,6 +7,11 @@ import type { GridPlace } from './job-station';
 //
 // Nothing is adjusted: a station that fits stays on the nail the instrument used, and the differences are not spread over the network.
 // The coordinates would be others than the instrument's own, and 761 points of the real jobs came out wrong that way instead of 222.
+//
+// The instrument turned its circle when it was set up: to the bearing from the coordinates it had of its nail to those of the nail of its
+// shot back (the JobXML's orientation correction is that bearing less the circle: field scans PRD §8, "M8: the turn"). A
+// correction that moves either nail turns the station by as much as that bearing changes (docs/mercator_field_scans_PRD.md D33), and so
+// every station set up on a point it measured, one after the other.
 
 /** How far a nail may lie from where its station saw it: the owner's measure for a network of nails. */
 const NEAR = 0.005;
@@ -25,7 +30,7 @@ export interface NetworkPoint {
   /** Where it is, for a point that was typed in or measured with GPS. */
   readonly given: GridPlace | null;
   /** For a point that was measured from a station: which one, and where that puts it. */
-  readonly seen: { readonly from: NetworkStation; readonly at: (station: GridPlace) => GridPlace } | null;
+  readonly seen: { readonly from: NetworkStation; readonly at: (station: GridPlace, turn: number) => GridPlace } | null;
 }
 
 export interface NetworkStation {
@@ -36,6 +41,23 @@ export interface NetworkStation {
   readonly free: { readonly place: GridPlace | null } | null;
   /** Its shots back to other nails. */
   readonly shots: readonly NetworkPoint[];
+  /**
+   * Its aim in the job without corrections (`PlacedStation.aim`): the station turns by as much as the bearing to that same nail differs now.
+   * Absent or null, it keeps its directions: a free station, one whose bearing back a user typed in.
+   */
+  readonly aim?: NetworkAim | null;
+  /**
+   * The name of its first shot back, also of one measured by its angles alone, which checks nothing and isn't among `shots`: the instrument
+   * was turned to a nail of that name all the same. Absent, the name of its first shot back in `shots`.
+   */
+  readonly turnedTo?: string;
+}
+
+/** Where a station on a nail turned its circle to: a nail it shot back to, and the bearing from the station to it. */
+export interface NetworkAim {
+  /** In radians from north, clockwise. */
+  readonly bearing: number;
+  readonly nail: NetworkPoint;
 }
 
 export interface PlacedStation {
@@ -57,6 +79,10 @@ export interface PlacedStation {
   readonly hasTwoNails: boolean;
   /** Its place is such a guess, or hangs on one. */
   readonly isDoubtful: boolean;
+  /** The nail of its first shot back, and the bearing to it from its place, as the instrument would have turned its circle; null without either. */
+  readonly aim: NetworkAim | null;
+  /** How far its directions are turned, because the bearing to its aim's nail changed since the job was read without corrections: 0 without any. */
+  readonly turn: number;
 }
 
 export interface Network {
@@ -77,8 +103,8 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
   const placed = new Map<NetworkStation, PlacedStation>();
   const placeOf = (point: NetworkPoint): GridPlace | null => {
     if (point.seen === null) return point.given;
-    const from = placed.get(point.seen.from)?.place ?? null;
-    return from === null ? null : point.seen.at(from);
+    const station = placed.get(point.seen.from);
+    return station === undefined || station.place === null ? null : point.seen.at(station.place, station.turn);
   };
   /** The nails a station was put on by a guess. */
   const guessed = new Set<NetworkPoint>();
@@ -103,19 +129,51 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
       .map((shot) => ({ shot, nails: namedNails(shot.names.at(-1)).filter(live) }))
       .filter((sight) => sight.nails.length > 0);
 
-    /** The nail of each shot that lies nearest to where a station at `at` sees it, and how far off. */
-    const seenFrom = (at: GridPlace): Sight[] =>
+    /** The nail of each shot that lies nearest to where a station at `at`, turned by `turn`, sees it, and how far off. */
+    const seenFrom = (at: GridPlace, turn: number): Sight[] =>
       sights.map((sight) => {
-        const seen = sight.shot.seen!.at(at);
+        const seen = sight.shot.seen!.at(at, turn);
         return sight.nails.map((nail) => ({ nail, miss: apart(seen, nails.get(nail)!) })).reduce((a, b) => (b.miss < a.miss ? b : a));
       });
+    const bearingTo = (at: GridPlace, nail: NetworkPoint): number => {
+      const place = nails.get(nail)!;
+      return Math.atan2(place.x - at.x, place.y - at.y);
+    };
+    /**
+     * The aim of a station at `at`: the nail of its aim in the job without corrections, so that a correction never changes which nail it is.
+     * Else the nail the instrument turned to: of the nails with the name of its first shot back (`turnedTo`), the last point of its own, or
+     * else the first shot back to it. That rule explains the JobXML's orientation correction at all 89 real stations where the nails tell it apart; the
+     * one nearest to where the shot lands, at 74 (field scans PRD §8, "M8: the turn").
+     */
+    const aimFrom = (at: GridPlace): NetworkAim | null => {
+      const kept = station.aim?.nail;
+      if (kept !== undefined && nails.has(kept)) return { bearing: bearingTo(at, kept), nail: kept };
+      const name = station.turnedTo ?? sights.at(0)?.shot.names.at(-1);
+      const candidates = name === undefined ? [] : namedNails(name).filter(live);
+      const nail = candidates.filter((point) => point.isNormal).at(-1) ?? candidates.at(0);
+      return nail === undefined ? null : { bearing: bearingTo(at, nail), nail };
+    };
+    /**
+     * How far a station at `at` is turned: by as much as the bearing to the nail of its aim changed. Exactly 0 without an aim, when that nail
+     * has no place now, and when nothing moved.
+     */
+    const turnAt = (at: GridPlace): number => {
+      const aim = station.aim;
+      if (aim === undefined || aim === null || !nails.has(aim.nail)) return 0;
+      const bearing = bearingTo(at, aim.nail);
+      return bearing === aim.bearing ? 0 : Math.atan2(Math.sin(bearing - aim.bearing), Math.cos(bearing - aim.bearing));
+    };
     const worst = (seen: readonly Sight[]): number => Math.max(...seen.map(({ miss }) => miss));
     const worstNail = (seen: readonly Sight[]): string | null => (seen.length === 0 ? null : (seen.reduce((a, b) => (b.miss > a.miss ? b : a)).nail.names.at(-1) ?? null));
-    const settle = (state: PlacedStation['state'], place: GridPlace | null, miss: number | null, more: { readonly hasTwoNails?: boolean; readonly on?: NetworkPoint; readonly seen?: readonly Sight[] } = {}): void => {
+    const settle = (state: PlacedStation['state'], place: GridPlace | null, miss: number | null, more: { readonly hasTwoNails?: boolean; readonly on?: NetworkPoint; readonly seen?: readonly Sight[]; readonly at?: GridPlace } = {}): void => {
       // The doubt of the nail it stands on goes along, unless a nail that has none fits: then that one shows where it stood.
       const isOnDoubt = more.on !== undefined ? isShaky(more.on) : (more.seen ?? []).some(({ nail }) => isShaky(nail));
       const isProven = (more.seen ?? []).some(({ nail, miss: off }) => off <= WRONG && !isShaky(nail));
-      placed.set(station, { state, place, miss, missNail: miss === null ? null : worstNail(more.seen ?? []), hasTwoNails: more.hasTwoNails === true, isDoubtful: more.hasTwoNails === true || (isOnDoubt && !isProven) });
+      // A station without a place keeps the aim of the nail it was set up on: what a correction of that nail changes.
+      const from = place ?? more.at ?? null;
+      const aim = from === null ? null : aimFrom(from);
+      const turn = place === null ? 0 : turnAt(place);
+      placed.set(station, { state, place, miss, missNail: miss === null ? null : worstNail(more.seen ?? []), hasTwoNails: more.hasTwoNails === true, isDoubtful: more.hasTwoNails === true || (isOnDoubt && !isProven), aim, turn });
     };
 
     if (station.free !== null) {
@@ -123,7 +181,8 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
       if (at === null) settle('nowhere', null, null);
       else if (sights.length === 0) settle('unchecked', at, null);
       else {
-        const seen = freeSights(at, sights.map(({ shot, nails: found }) => ({ seen: shot.seen!.at(at), nails: found.map((nail) => ({ nail, place: nails.get(nail)! })) })));
+        // A free station keeps the place and the directions the instrument computed for it: it has no aim.
+        const seen = freeSights(at, sights.map(({ shot, nails: found }) => ({ seen: shot.seen!.at(at, 0), nails: found.map((nail) => ({ nail, place: nails.get(nail)! })) })));
         const miss = worst(seen);
         // A single distance leaves the station a whole circle to stand on: a shift of 20 mm went unseen one time in eight.
         if (miss <= NEAR) settle(sights.length > 1 ? 'confirmed' : 'unchecked', at, miss, { seen });
@@ -146,7 +205,7 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
       continue;
     }
     if (at !== null) {
-      const seen = seenFrom(at);
+      const seen = seenFrom(at, turnAt(at));
       const miss = worst(seen);
       if (miss <= WRONG) {
         settle(miss <= NEAR ? 'confirmed' : 'near', at, miss, { on, seen });
@@ -155,11 +214,11 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
     }
     // Its nails don't fit there, or its name has no point. Then the network says where it stood: on another nail of its name, on a nail
     // that has another name by now, or where two of its shots agree.
-    const fits = (place: GridPlace): boolean => sights.length > 0 && worst(seenFrom(place)) <= NEAR;
+    const fits = (place: GridPlace): boolean => sights.length > 0 && worst(seenFrom(place, turnAt(place))) <= NEAR;
     const given = sights.flatMap((sight) =>
       sight.nails.map((nail): GridPlace => {
         const place = nails.get(nail)!;
-        const seen = sight.shot.seen!.at(place);
+        const seen = sight.shot.seen!.at(place, 0);
         return { x: 2 * place.x - seen.x, y: 2 * place.y - seen.y, z: place.z === null || seen.z === null ? null : 2 * place.z - seen.z };
       }),
     );
@@ -168,12 +227,12 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
       given.flatMap((place) => [...nails].filter(([point, other]) => live(point) && !isShot.has(point) && apart(other, place) <= NEAR).map(([, other]) => other)).find(fits) ??
       (sights.length > 1 ? given.find(fits) : undefined);
     if (stoodOn !== undefined) {
-      const seen = seenFrom(stoodOn);
+      const seen = seenFrom(stoodOn, turnAt(stoodOn));
       settle('confirmed', stoodOn, worst(seen), { seen });
     } else if (at === null) settle('nowhere', null, null);
     else {
-      const seen = seenFrom(at);
-      settle('far', null, worst(seen), { seen });
+      const seen = seenFrom(at, turnAt(at));
+      settle('far', null, worst(seen), { seen, at });
     }
   }
   return { stations: placed, placeOf };

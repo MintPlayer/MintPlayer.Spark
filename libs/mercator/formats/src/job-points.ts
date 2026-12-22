@@ -7,7 +7,7 @@ import type { JobXml } from './jobxml';
 import type { GridPlace } from './job-station';
 import { readScans, type JobScan } from './job-scans';
 import { BELGIAN_LAMBERT_72_ORIGIN, BELGIAN_LAMBERT_72_RECORDS, CORRECTIONS_RECORD, PLAIN_RECORDS, withOlderHeights } from './job-system';
-import { readTotalStation, type GivenPoint, type JobPrism, type StationDoubt, type StationPlace, type TotalStationPoint } from './job-total-station';
+import { readTotalStation, type GivenPoint, type JobPrism, type StationAim, type StationDoubt, type StationPlace, type TotalStationPoint } from './job-total-station';
 
 // A Trimble `.job` as the import of survey points takes it (docs/mercator_surveying_PRD.md D27, D33, D34): the one path from the bytes
 // to the points. A job holds measurements, so there are two steps: the places of the GPS points on the grid come first, because a
@@ -87,8 +87,18 @@ export function openJobFrames(frames: readonly JobFrame[]): OpenedJobResult {
       read: (place, list = []) => {
         const corrections = list.length === 0 ? JobCorrections.none : new JobCorrections(list);
         // A job in coordinates of its own can hold a GPS position, copied from elsewhere: it has no place in them, in the JobXML neither.
-        const placed = placeGps(gps.job, lambert ? place : () => null, corrections);
-        const { station, refusal } = readTotalStation(records, lambert, placed.places, scans.scans.map((scan) => scan.station), corrections);
+        const placing = lambert ? place : () => null;
+        const placed = placeGps(gps.job, placing, corrections);
+        const scanned = scans.scans.map((scan) => scan.station);
+        // A station turns with the nails the corrections move: by as much as the bearing to the nail of its shot back changes from the job
+        // read without them (job-network.ts). Without a correction nothing is read twice, and nothing turns.
+        let aims = new Map<number, StationAim>();
+        if (list.length > 0) {
+          const plain = readTotalStation(records, lambert, placeGps(gps.job, placing, JobCorrections.none).places, scanned);
+          if (plain.refusal !== undefined) return { refusal: plain.refusal };
+          aims = new Map(plain.station.placed.flatMap(({ record, aim }) => (aim === null ? [] : [[record, aim] as const])));
+        }
+        const { station, refusal } = readTotalStation(records, lambert, placed.places, scanned, corrections, aims);
         if (refusal !== undefined) return { refusal };
         const items = [...placed.items, ...station.points.map((point) => ({ record: point.record, reference: false, point: fromStation(point) }))];
         items.sort((a, b) => a.record - b.record);

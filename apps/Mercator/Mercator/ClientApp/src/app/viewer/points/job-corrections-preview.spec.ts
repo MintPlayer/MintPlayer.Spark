@@ -34,6 +34,8 @@ const station = (bearingBack: number | null): StationPlace => ({
   ppm: 0,
   onlyScans: false,
   bearingBack,
+  aim: null,
+  turn: 0,
 });
 
 describe('movesOf', () => {

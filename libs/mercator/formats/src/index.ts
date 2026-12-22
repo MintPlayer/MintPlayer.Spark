@@ -12,5 +12,5 @@ export * from './job-system';
 export * from './job-scans';
 export * from './survey-folder';
 export type { GridPlace } from './job-station';
-export type { GivenPoint, JobPrism, StationDoubt, StationPlace } from './job-total-station';
+export type { GivenPoint, JobPrism, StationAim, StationDoubt, StationPlace } from './job-total-station';
 export * from './jobxml';
