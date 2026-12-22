@@ -1,3 +1,4 @@
+import type { ScanPhotograph } from './job-photographs';
 import type { JobPoints } from './job-points';
 import { scanStation, type JobScan, type ScanStation } from './job-scans';
 
@@ -29,11 +30,19 @@ export interface FolderJob<T extends PathedFile> {
   readonly scanFiles: number;
 }
 
+/** A photograph of a scan, with its file. */
+export interface PhotographFile<T extends PathedFile> {
+  readonly photograph: ScanPhotograph;
+  readonly file: T;
+}
+
 /** A scan with its file, and the station that places it (`placeScan` in the cloud library). */
 export interface ScanFile<T extends PathedFile> {
   readonly scan: JobScan;
   readonly file: T;
   readonly station: ScanStation;
+  /** Those of its photographs that are among the files given, in `<job> Files`: its colours come from them (docs/mercator_field_scans_PRD.md D31). */
+  readonly photographs: readonly PhotographFile<T>[];
 }
 
 /** The scans of a job, among the files given. Each scan the job has is in exactly one of the four lists, in the order they were made. */
@@ -90,7 +99,13 @@ export function scanFilesOf<T extends PathedFile>(
     }
     const file = below.get(scan.file.toLowerCase());
     if (file === undefined) found.missing.push(scan);
-    else found.scans.push({ scan, file, station });
+    else {
+      const photographs = scan.photographs.flatMap((photograph) => {
+        const taken = below.get(photograph.file.toLowerCase());
+        return taken === undefined ? [] : [{ photograph, file: taken }];
+      });
+      found.scans.push({ scan, file, station, photographs });
+    }
   }
   return found;
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ScanPhotograph } from './job-photographs';
 import type { JobScan } from './job-scans';
 import { BELGIAN_LAMBERT_72_ORIGIN } from './job-system';
 import type { StationPlace } from './job-total-station';
@@ -18,6 +19,7 @@ const scan = (record: number, station: number, file: string, isDeleted = false):
   spacing: { horizontal: 0.05, vertical: 0.05 },
   ppm: 0,
   isDeleted,
+  photographs: [],
 });
 
 const station = (record: number, z: number | null = 20): StationPlace => ({
@@ -102,6 +104,14 @@ describe('scanFilesOf', () => {
     expect(found.deleted.map(({ record }) => record)).toEqual([11]);
     expect(found.nowhere.map(({ record }) => record)).toEqual([12, 15]);
     expect(found.missing.map(({ record }) => record)).toEqual([14]);
+  });
+
+  it('gives a scan the files of those of its photographs that were given, whatever the case of their names', () => {
+    const photograph = (file: string): ScanPhotograph => ({ ...({} as ScanPhotograph), record: 1, file });
+    const [first, ...others] = survey.scans;
+    const withPhotographs = { ...survey, scans: [{ ...first, photographs: [photograph('PHOTO.JPG'), photograph('gone.jpg')] }, ...others] };
+    const found = scanFilesOf(files[0], withPhotographs, files);
+    expect(found.scans.map(({ photographs }) => photographs.map(({ photograph: { file: name }, file }) => [name, file.path]))).toEqual([[['PHOTO.JPG', 'project/street Files/photo.jpg']], []]);
   });
 
   it('takes the same files from a job dropped beside its folder, and misses them all without the folder', () => {

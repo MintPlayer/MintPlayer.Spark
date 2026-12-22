@@ -30,7 +30,7 @@ class FormStub {
 
 const local = (path: string): SparkLocalFile => ({ file: new File(['x'], path.slice(path.lastIndexOf('/') + 1)), path });
 const scan = (record: number, file: string): JobScan =>
-  ({ record, station: 1, kind: 'dome', file, id: `{${record}}`, points: 1000, spacing: { horizontal: 0.05, vertical: 0.05 }, ppm: 0, isDeleted: false }) as JobScan;
+  ({ record, station: 1, kind: 'dome', file, id: `{${record}}`, points: 1000, spacing: { horizontal: 0.05, vertical: 0.05 }, ppm: 0, isDeleted: false, photographs: [] }) as JobScan;
 const station = { record: 1, name: 'S1', kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.13, ppm: 0, onlyScans: false, bearingBack: null, aim: null, turn: 0 } as StationPlace;
 
 describe('OpenCloudDialogComponent', () => {
@@ -120,6 +120,15 @@ describe('OpenCloudDialogComponent', () => {
     ]);
     // B's file wasn't given.
     expect([...find('left')!.querySelectorAll('p')].map((line) => line.textContent)).toEqual(['app.scansMissing']);
+  });
+
+  it("gives a job's scan the files of its photographs, which colour it (D31)", async () => {
+    const points = [{ line: 1, number: 'S1', x: 150000, y: 170000, z: 20 }];
+    const photograph = (file: string) => ({ record: 1, file, width: 2592, height: 1944, upsideDown: false, turn: [0, 0, 0], camera: {} });
+    const scanned = { ...scan(10, 'SdeDatabase.rwi/A.rwcx'), photographs: [photograph('Photo.JPG'), photograph('gone.JPG')] };
+    surveyOf.mockResolvedValue({ scans: [scanned], stationPlaces: [station], points, projection: {} } as unknown as JobPoints);
+    await look(['p/street.job', 'p/street Files/SdeDatabase.rwi/A.rwcx', 'p/street Files/photo.jpg']);
+    expect(looked().map(({ photographs = [] }) => photographs.map(({ photograph: { file: name }, file }) => [name, file.name]))).toEqual([[['Photo.JPG', 'photo.jpg']]]);
   });
 
   it('asks which job first when the files hold several, and reads only the files of points of a folder without one', async () => {

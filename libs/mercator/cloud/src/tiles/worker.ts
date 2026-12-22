@@ -128,7 +128,7 @@ export class TileWorker {
       held = 0;
     };
     for (const [part, piece] of pieces) {
-      const columns = await readCloudPiece(this.files[fileOf[part]], parts[part], piece);
+      const columns = await readCloudPiece(this.files[fileOf[part]], parts[part], piece, (name) => this.reader(name));
       let lost = columns.lost;
       for (let from = 0; from < columns.count; ) {
         const to = Math.min(columns.count, from + sizes.batch - held);
@@ -296,14 +296,19 @@ export class TileWorker {
     return { file: this.rough.name, first: this.rough.writer.append(new Uint8Array(records.buffer, records.byteOffset, records.byteLength)) / RECORD };
   }
 
+  /** A file on the disk, opened once until the next close. */
+  private reader(name: string): Promise<ByteFile> {
+    let reader = this.readers.get(name);
+    if (reader === undefined) this.readers.set(name, (reader = this.disk.open(name)));
+    return reader;
+  }
+
   private async load(stretches: readonly Stretch[]): Promise<Uint32Array> {
     const records = new Uint32Array(stretches.reduce((sum, [, , count]) => sum + count, 0) * WORDS);
     const bytes = new Uint8Array(records.buffer);
     let at = 0;
     for (const [name, first, count] of stretches) {
-      let reader = this.readers.get(name);
-      if (reader === undefined) this.readers.set(name, (reader = this.disk.open(name)));
-      bytes.set(await (await reader).read(first * RECORD, count * RECORD), at);
+      bytes.set(await (await this.reader(name)).read(first * RECORD, count * RECORD), at);
       at += count * RECORD;
     }
     return records;

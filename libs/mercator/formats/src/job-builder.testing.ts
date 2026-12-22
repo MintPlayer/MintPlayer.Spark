@@ -207,6 +207,66 @@ export function scanFrame(seq: number, station: number, file: string, values: Sc
   return { type: 0x8b, seq, body: [...head, ...text(file), 0, ...text(id), 0, ...tail] };
 }
 
+/** A panorama's record (docs/mercator_trimble_files.md §6): the scan it belongs to, 0 in the first version, and how many photographs it has. */
+export function panoramaFrame(seq: number, scan: number, photographs: number): BuiltFrame {
+  const body = new Array<number>(24).fill(0);
+  body.splice(1, 4, ...u32(scan));
+  body[5] = 3;
+  body.splice(7, 8, ...f64(10));
+  body.splice(20, 4, ...u32(photographs));
+  return { type: 0x8e, seq, body };
+}
+
+/** A camera's design (`0xb1`): its name, then its height and width, the size of a pixel, and the kind of lens 13 bytes after the name (1: f-theta). */
+export function cameraDesignFrame(seq: number, name = 'Camera: Overview', lens = 1): BuiltFrame {
+  const after = new Array<number>(14).fill(0);
+  after.splice(1, 2, ...u16(1944));
+  after.splice(3, 2, ...u16(2592));
+  after.splice(5, 8, ...f64(1.4e-6));
+  after[13] = lens;
+  return { type: 0xb1, seq, body: [0, ...text(name), 0, ...after.slice(1)] };
+}
+
+export interface CameraFrameValues {
+  readonly kind?: number;
+  readonly distortion?: readonly [number, number, number];
+  readonly main?: { readonly column: number; readonly row: number };
+  readonly focal?: number;
+  readonly offset?: readonly [number, number, number];
+  readonly turn?: readonly [number, number, number];
+}
+
+/** A camera at a station (`0xb0`): its design, its kind (4: the overview camera), its distortion, main point and focal length, both stored negative, and its place and turn. */
+export function cameraFrame(seq: number, design: number, values: CameraFrameValues = {}): BuiltFrame {
+  const { kind = 4, distortion = [0, 0, 0], main = { column: 1296, row: 972 }, focal = 2600, offset = [0, 0, 0], turn = [0, 0, 0] } = values;
+  const body = new Array<number>(145).fill(0);
+  body.splice(1, 4, ...u32(design));
+  body[5] = kind;
+  distortion.forEach((k, i) => body.splice(25 + 8 * i, 8, ...f64(k)));
+  body.splice(73, 8, ...f64(-main.column));
+  body.splice(81, 8, ...f64(-main.row));
+  body.splice(89, 8, ...f64(-focal));
+  offset.forEach((value, i) => body.splice(97 + 8 * i, 8, ...f64(value)));
+  turn.forEach((value, i) => body.splice(121 + 8 * i, 8, ...f64(value)));
+  return { type: 0xb0, seq, body };
+}
+
+/** A photograph's record (`0x8c`): its station, camera and panorama, its file, and after the name its size, whether it is upside down, and the telescope's turn. */
+export function photographFrame(seq: number, panorama: number, camera: number, file: string, values: { readonly upsideDown?: boolean; readonly turn?: readonly [number, number, number] } = {}): BuiltFrame {
+  const { upsideDown = false, turn = [0, 0, 0] } = values;
+  const head = new Array<number>(22).fill(0);
+  head.splice(1, 4, ...u32(34));
+  head.splice(9, 4, ...u32(camera));
+  head.splice(17, 4, ...u32(panorama));
+  // From the 0 that ends the name.
+  const tail = new Array<number>(94).fill(0);
+  tail.splice(19, 4, ...u32(2592));
+  tail.splice(23, 4, ...u32(1944));
+  tail[45] = upsideDown ? 1 : 0;
+  turn.forEach((value, i) => tail.splice(70 + 8 * i, 8, ...f64(value)));
+  return { type: 0x8c, seq, body: [...head, ...text(file), ...tail] };
+}
+
 /**
  * The made-up survey that Mercator's end-to-end test uploads (docs/mercator_survey_upload_PRD.md M8). A free station F1 that saw the
  * nails B1 and B2 and measured P9, and a station on S1, a name that two nails half a metre apart have, with no shot that says on which

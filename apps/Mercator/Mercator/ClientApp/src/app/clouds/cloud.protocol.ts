@@ -1,5 +1,5 @@
-import type { CloudProblem, CloudTrouble, KeptCloud } from '@mintplayer/mercator-cloud';
-import type { ScanStation } from '@mintplayer/mercator-formats';
+import type { CloudProblem, CloudTrouble, KeptCloud, RwcxPart } from '@mintplayer/mercator-cloud';
+import type { ScanPhotograph, ScanStation } from '@mintplayer/mercator-formats';
 
 // What a page and the worker that opens a point cloud say to each other (docs/mercator_point_clouds_PRD.md D2, D4).
 
@@ -25,11 +25,29 @@ export interface SeenCloud {
   readonly system: CloudSystem;
 }
 
-/** A file of points; a scan of a job comes with the station that places it (docs/mercator_field_scans_PRD.md D21). */
+/**
+ * A file of points; a scan of a job comes with the station that places it (docs/mercator_field_scans_PRD.md D21), and with the photographs its colours come
+ * from (D31).
+ */
 export interface CloudFile {
   readonly file: File;
   readonly station?: ScanStation;
+  readonly photographs?: readonly { readonly photograph: ScanPhotograph; readonly file: File }[];
 }
+
+/** What the worker that colours a scan is given: the scan, the part it is, its photographs, and the file its colours go to on the cloud's disk. */
+export interface ColorRequest {
+  readonly folder: string;
+  readonly file: File;
+  readonly part: RwcxPart;
+  readonly photographs: readonly { readonly photograph: ScanPhotograph; readonly file: File }[];
+  readonly name: string;
+}
+
+export type ColorResponse =
+  | { readonly type: 'progress'; readonly done: number; readonly of: number }
+  | { readonly type: 'colored' }
+  | { readonly type: 'failed'; readonly trouble: CloudTrouble };
 
 export type CloudRequest =
   /** `job` is the name of the job whose scans are among the files: the cloud keeps it (docs/mercator_field_scans_PRD.md D34). */

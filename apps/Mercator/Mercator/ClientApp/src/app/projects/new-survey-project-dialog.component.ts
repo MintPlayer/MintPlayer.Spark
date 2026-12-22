@@ -109,7 +109,7 @@ export class NewSurveyProjectDialogComponent {
     this.making.set('cloud');
     this.percent.set(0);
     try {
-      const cloud = { name, crs, job, scans: scans.map(({ file, station }) => ({ file: file.file, station })) };
+      const cloud = { name, crs, job, scans: scans.map(({ file, station, photographs }) => ({ file: file.file, station, photographs: photographs.map(({ photograph, file: taken }) => ({ photograph, file: taken.file })) })) };
       const refused = await this.projects.addSurveyCloud(made.key, cloud, (part) => this.percent.set(Math.round(100 * part)));
       return refusedLines(refused, this.say);
     } catch (error) {

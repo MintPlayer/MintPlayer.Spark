@@ -23,7 +23,7 @@ class FormStub {
 const local = (path: string): SparkLocalFile => ({ file: new File(['x'], path.slice(path.lastIndexOf('/') + 1)), path });
 
 const scan = (record: number, station: number, file: string, isDeleted = false): JobScan =>
-  ({ record, station, kind: 'dome', file, id: `{${record}}`, points: 1000, spacing: { horizontal: 0.05, vertical: 0.05 }, ppm: 0, isDeleted }) as JobScan;
+  ({ record, station, kind: 'dome', file, id: `{${record}}`, points: 1000, spacing: { horizontal: 0.05, vertical: 0.05 }, ppm: 0, isDeleted, photographs: [] }) as JobScan;
 const station = (record: number): StationPlace =>
   ({ record, name: `S${record}`, kind: 'nail', place: { x: 150000, y: 170000, z: 20 }, state: 'confirmed', isDoubtful: false, miss: null, instrumentHeight: 1.5, refraction: 0.13, ppm: 0, onlyScans: false, bearingBack: null, aim: null, turn: 0 }) as StationPlace;
 
@@ -90,13 +90,18 @@ describe('NewSurveyProjectDialogComponent', () => {
 
   it("makes the cloud of the job's scans in the project, each with its station and in its drawing's system, and names those it left out", async () => {
     // Points where Lambert 2008 is used: the drawing is in it, and so is the cloud (D22).
-    const scans = [scan(10, 1, 'SdeDatabase.rwi/A.rwcx'), scan(11, 1, 'SdeDatabase.rwi/B.rwcx', true), scan(12, 2, 'SdeDatabase.rwi/C.rwcx'), scan(13, 1, 'SdeDatabase.rwi/D.rwcx')];
+    // A's photograph colours it (D31).
+    const colored = { ...scan(10, 1, 'SdeDatabase.rwi/A.rwcx'), photographs: [{ record: 1, file: 'PHOTO.jpg' }] } as unknown as JobScan;
+    const scans = [colored, scan(11, 1, 'SdeDatabase.rwi/B.rwcx', true), scan(12, 2, 'SdeDatabase.rwi/C.rwcx'), scan(13, 1, 'SdeDatabase.rwi/D.rwcx')];
     const survey = { scans, stationPlaces: [station(1)], points: [{ line: 1, number: 'S1', x: 650000, y: 670000, z: 20 }], projection: {} };
     makeOfSurvey.mockResolvedValue(made({ survey: survey as unknown as JobPoints }));
     const files = ['p/street.job', 'p/street Files/SdeDatabase.rwi/A.rwcx', 'p/street Files/SdeDatabase.rwi/B.rwcx', 'p/street Files/photo.jpg'].map(local);
     await form().make({ name: 'Street', survey: files[0], codeFiles: [], files });
     const [[project, cloud]] = addSurveyCloud.mock.calls;
     expect([project, cloud.name, cloud.crs, cloud.scans.map(({ file, station: from }: { file: File; station: { instrumentHeight: number } }) => [file, from.instrumentHeight])]).toEqual(['p', 'Street', 'EPSG:3812', [[files[1].file, 1.5]]]);
+    expect(cloud.scans.map(({ photographs = [] }: { photographs?: readonly { photograph: { file: string }; file: File }[] }) => photographs.map(({ photograph, file }) => [photograph.file, file]))).toEqual([
+      [['PHOTO.jpg', files[3].file]],
+    ]);
     // The drawing's corrections of the job move the scans (field scans PRD D34): the cloud knows the job by the name the drawing keeps it under.
     expect(cloud.job).toBe('street.job');
     await settle();

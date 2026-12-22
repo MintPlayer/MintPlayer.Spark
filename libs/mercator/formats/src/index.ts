@@ -9,6 +9,7 @@ export * from './job-corrections';
 export * from './job-frames';
 export * from './least-squares';
 export * from './job-gps';
+export * from './job-photographs';
 export * from './job-points';
 export * from './job-system';
 export * from './job-scans';

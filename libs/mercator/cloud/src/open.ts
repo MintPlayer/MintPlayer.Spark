@@ -18,12 +18,13 @@ export async function openCloudFile(file: ByteFile): Promise<CloudPart[]> {
 }
 
 /** One piece of a part, from the same file; also in another worker than the one that opened it. */
-export function readCloudPiece(file: ByteFile, part: CloudPart, piece: number): Promise<PointColumns> {
+/** `open` gives a file on the cloud's disk, where a scan's colours are (`coloredScan`). */
+export function readCloudPiece(file: ByteFile, part: CloudPart, piece: number, open?: (name: string) => Promise<ByteFile>): Promise<PointColumns> {
   switch (part.kind) {
     case 'e57':
       return readE57(file, part as E57Part, piece);
     case 'rwcx':
-      return readRwcx(file, part as RwcxPart, piece);
+      return readRwcx(file, part as RwcxPart, piece, open);
     case 'text':
       return readText(file, part as TextPart, piece);
     default:

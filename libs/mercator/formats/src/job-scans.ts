@@ -1,3 +1,4 @@
+import { readPhotographs, type ScanPhotograph } from './job-photographs';
 import { type JobRecords, viewOf } from './job-records';
 import { lambert72Scale, linearScale, placeAlong, type GridPlace, type PlacingSetup } from './job-station';
 import type { StationPlace } from './job-total-station';
@@ -28,6 +29,8 @@ export interface JobScan {
   readonly ppm: number;
   /** Deleted on the controller. Its file is still there. */
   readonly isDeleted: boolean;
+  /** Those its colours come from (docs/mercator_field_scans_PRD.md D31): the overview camera's, in the folder `<job> Files`. */
+  readonly photographs: readonly ScanPhotograph[];
 }
 
 export interface JobScans {
@@ -46,7 +49,7 @@ function textAt(body: Uint8Array, from: number): { readonly text: string; readon
 }
 
 /** A scan's record, or 'unreadable', or null for a scan that was only planned (it has no file). */
-function scanOf(records: JobRecords, record: number): JobScan | 'unreadable' | null {
+function scanOf(records: JobRecords, record: number, photographs: ReadonlyMap<number, readonly ScanPhotograph[]>): JobScan | 'unreadable' | null {
   const frame = records.at(record, SCAN);
   if (frame === undefined || frame.body.length < 30) return 'unreadable';
   const { body } = frame;
@@ -76,6 +79,7 @@ function scanOf(records: JobRecords, record: number): JobScan | 'unreadable' | n
     spacing: { horizontal, vertical },
     ppm,
     isDeleted: deleted === 1,
+    photographs: photographs.get(record) ?? [],
   };
 }
 
@@ -122,10 +126,11 @@ export function readScans(records: JobRecords): JobScans {
   const seen = new Set<number>();
   const scans: JobScan[] = [];
   let unreadable = 0;
+  const photographs = readPhotographs(records);
   for (const frame of records.frames) {
     if (frame.type !== SCAN || seen.has(frame.seq)) continue;
     seen.add(frame.seq);
-    const scan = scanOf(records, frame.seq);
+    const scan = scanOf(records, frame.seq, photographs);
     if (scan === 'unreadable') unreadable++;
     else if (scan !== null) scans.push(scan);
   }

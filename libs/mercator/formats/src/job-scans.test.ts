@@ -67,6 +67,7 @@ describe('the scans of a job', () => {
         spacing: { horizontal: 0.0125, vertical: 0.0125 },
         ppm: 2.5,
         isDeleted: false,
+        photographs: [],
       },
       {
         record: 410,
@@ -78,6 +79,7 @@ describe('the scans of a job', () => {
         spacing: { horizontal: 0.025, vertical: 0.025 },
         ppm: 0,
         isDeleted: true,
+        photographs: [],
       },
     ]);
   });

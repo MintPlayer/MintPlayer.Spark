@@ -174,7 +174,7 @@ export class OpenCloudDialogComponent {
     this.left.set(scansLeftOut(found, this.say));
     this.jobSystem.set(surveySystem(survey));
     const beside = given.filter(({ path }) => alone(path) && !JOB.test(path) && !SCAN.test(path));
-    return [...found.scans.map(({ file, station }) => ({ file: file.file, station })), ...beside.map(({ file }) => ({ file }))];
+    return [...found.scans.map(({ file, station, photographs }) => ({ file: file.file, station, photographs: photographs.map(({ photograph, file: taken }) => ({ photograph, file: taken.file })) })), ...beside.map(({ file }) => ({ file }))];
   }
 
   /** Makes the tiles of what was seen, of a new cloud or of the known one; false when that failed, which the window says. */

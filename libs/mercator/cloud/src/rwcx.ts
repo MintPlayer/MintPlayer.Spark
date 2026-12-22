@@ -24,6 +24,11 @@ export interface RwcxHow {
   readonly runs: readonly (readonly [at: number, count: number])[];
   /** The station that places its points (`placeScan`); null for the scan as the instrument saw it. */
   readonly station: ScanStation | null;
+  /**
+   * The file on the cloud's disk with the colours from its photographs (`coloredScan`, docs/mercator_field_scans_PRD.md D31): red, green and blue for
+   * each point, in the order of the scan's file. Null for a scan without them.
+   */
+  readonly colors: string | null;
 }
 
 export type RwcxPart = CloudPart<RwcxHow>;
@@ -86,7 +91,7 @@ export async function openRwcx(file: ByteFile): Promise<RwcxPart> {
     has: { brightness: true, kind: false, colors: false },
     crs: null,
     pieces: runs.length,
-    how: { runs, station: null },
+    how: { runs, station: null, colors: null },
   };
 }
 
@@ -127,10 +132,27 @@ export function placeScan(part: CloudPart, station: ScanStation): CloudPart {
   } satisfies RwcxPart;
 }
 
-export async function readRwcx(file: ByteFile, part: RwcxPart, piece: number): Promise<PointColumns> {
-  const [at, count] = part.how.runs[piece];
+/** The scan with the colours that `colorScan` gave it, kept in the file `name` on the cloud's disk. */
+export function coloredScan(part: CloudPart, name: string): RwcxPart {
+  if (part.kind !== 'rwcx') throw new Error(`Only a scan of an SX10 is coloured from its photographs, not a part of the kind ${part.kind}.`);
+  const scan = part as RwcxPart;
+  return { ...scan, has: { ...scan.has, colors: true }, how: { ...scan.how, colors: name } };
+}
+
+/** `open` gives a file on the cloud's disk: a coloured scan's colours are there. */
+export async function readRwcx(file: ByteFile, part: RwcxPart, piece: number, open?: (name: string) => Promise<ByteFile>): Promise<PointColumns> {
+  const { runs, colors: colorsFile } = part.how;
+  const [at, count] = runs[piece];
   const view = viewOf(await bytesOf(file, at, count * POINT));
   const out = columnsFor(count, part.has);
+  let colors: Uint8Array | null = null;
+  if (colorsFile !== null) {
+    if (open === undefined) throw new Error('A coloured scan is read with the disk its colours are on.');
+    // The colours are in the order of the file: this piece's begin after the points of the pieces before it.
+    let first = 0;
+    for (let k = 0; k < piece; k++) first += runs[k][1];
+    colors = await bytesOf(await open(colorsFile), 3 * first, 3 * count);
+  }
   const [scale] = part.scale;
   const [ox, oy, oz] = part.offset;
   const place = part.how.station === null ? null : scanPlacer(part.how.station);
@@ -159,6 +181,7 @@ export async function readRwcx(file: ByteFile, part: RwcxPart, piece: number): P
     out.z[kept] = z;
     // 0 to 255, as all of 16 bits, as the other readers give it.
     out.brightness![kept] = Math.min(view.getUint32(p + 16, true), 255) * 257;
+    if (colors !== null) out.colors!.set(colors.subarray(3 * i, 3 * i + 3), 3 * kept);
     kept++;
   }
   out.count = kept;
