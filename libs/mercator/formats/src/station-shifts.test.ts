@@ -17,6 +17,7 @@ const station = (record: number, place: StationPlace['place'], { instrumentHeigh
   refraction: 0.13,
   ppm: 0,
   onlyScans: false,
+  precision: null,
   bearingBack: null,
   aim: null,
   turn,
@@ -30,6 +31,7 @@ describe('isJobCorrection', () => {
       { kind: 'nail', station: 34, name: 'N2' },
       { kind: 'nailPlace', name: 'N2', place: { x: 150000.5, y: 170000.25, z: null } },
       { kind: 'bearingBack', station: 34, turn: -0.0001 },
+      { kind: 'station', station: 34, shift: { x: 0.012, y: -0.003, z: 0.02 }, turn: 0.0002 },
     ]) {
       expect(isJobCorrection(correction)).toBe(true);
     }
@@ -48,6 +50,9 @@ describe('isJobCorrection', () => {
       { kind: 'nailPlace', name: 'N2', place: { x: 150000.5, y: null, z: 20 } },
       { kind: 'nailPlace', name: 'N2', place: null },
       { kind: 'bearingBack', station: 34, turn: null },
+      { kind: 'station', station: 34, shift: { x: 0.012, y: -0.003 }, turn: 0 },
+      { kind: 'station', station: 34, shift: null, turn: 0 },
+      { kind: 'station', station: 34, shift: { x: 0, y: 0, z: 0 } },
     ]) {
       expect(isJobCorrection(value)).toBe(false);
     }

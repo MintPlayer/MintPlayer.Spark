@@ -2,9 +2,10 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type { ImportedPoint } from '@mintplayer/mercator-cad';
 import type { ReadoutAngleUnit } from '@mintplayer/mercator-core';
-import type { FilePoint } from '@mintplayer/mercator-formats';
+import type { FilePoint, StationPlace } from '@mintplayer/mercator-formats';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ScanComparison } from '../../clouds/scan-match';
 import { JobCorrectionsDialogComponent, type KeptJob } from './job-corrections-dialog.component';
 import type { JobPointMove, JobSwitchCheck, KeptJobs } from './job-switch.protocol';
 import { totalStationJob } from './survey-file.testing';
@@ -27,6 +28,9 @@ describe('JobCorrectionsDialogComponent', () => {
   let kept: WritableSignal<KeptJobs>;
   let switched: Switched[];
   let check: (moves: readonly JobPointMove[]) => JobSwitchCheck;
+  let overlaps: (job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal) => Promise<ScanComparison | null>;
+  /** The job and the records of the stations each comparison was asked for. */
+  let asked: [string, number[]][];
 
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 3; i++) {
@@ -74,6 +78,7 @@ describe('JobCorrectionsDialogComponent', () => {
         kept.set(next);
         return { type: 'jobSwitched', seq: switched.length, refused: null, moved: asked.length };
       },
+      overlaps: (job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal) => overlaps(job, stations, progress, signal),
     });
     fixture.componentRef.setInput('open', true);
     await settle();
@@ -88,7 +93,9 @@ describe('JobCorrectionsDialogComponent', () => {
     unit = 'deg';
     kept = signal<KeptJobs>([]);
     switched = [];
-    check = (asked) => ({ here: asked.length, handMoved: [], locked: [], absent: 0 });
+    check = (moves) => ({ here: moves.length, handMoved: [], locked: [], absent: 0 });
+    overlaps = async () => null;
+    asked = [];
     TestBed.configureTestingModule({
       providers: [{ provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => `${key} {0}` } }],
     });
@@ -220,6 +227,89 @@ describe('JobCorrectionsDialogComponent', () => {
     kept.set([]);
     await settle();
     expect(find('list-none')).not.toBeNull();
+  });
+
+  it('compares the scans: says how far that is, what it found, and adjusts the station to them and to its nails (D25, D37)', async () => {
+    let answer: (comparison: ScanComparison | null) => void = () => undefined;
+    overlaps = (job, stations, progress) => {
+      asked.push([job, stations.map(({ record }) => record)]);
+      progress(0, 0);
+      return new Promise((resolve) => (answer = resolve));
+    };
+    await open();
+    expect(find('scans-unplaced')).toBeNull();
+    await click(button('compare'));
+    expect(asked).toEqual([['survey.job', [34]]]);
+    expect(text('comparing')).toBe('app.jobCorrectionsScansReading {0}');
+    expect(button('compare').disabled).toBe(true);
+    answer({ overlaps: [], scans: 2, unplaced: [99] });
+    await settle();
+    expect(find('comparing')).toBeNull();
+    expect(button('compare').disabled).toBe(false);
+    expect(text('compared')).toBe('app.jobCorrectionsScansOverlaps 2');
+    expect(text('scans-unplaced')).toBe('app.jobCorrectionsScansUnplaced 1');
+    // The station stands on its nail, and its shot back finds the other where the job was given it: nothing to propose, nothing left out.
+    expect(find('proposals-none')).not.toBeNull();
+    expect(find('misfits-none')).not.toBeNull();
+  });
+
+  it('shows how far the matching is, and says when no cloud of the job’s scans is in this browser', async () => {
+    let answer: (comparison: ScanComparison | null) => void = () => undefined;
+    let report: (done: number, of: number) => void = () => undefined;
+    overlaps = (_job, _stations, progress) => {
+      report = progress;
+      return new Promise((resolve) => (answer = resolve));
+    };
+    await open();
+    await click(button('compare'));
+    report(1, 3);
+    await settle();
+    expect(text('comparing')).toBe('app.jobCorrectionsScansMatching 1');
+    answer(null);
+    await settle();
+    expect(text('compared')).toBe('app.jobCorrectionsScansNoCloud {0}');
+    expect(find('proposals-none')).not.toBeNull();
+  });
+
+  it('stops the comparison when the window closes, and names what went wrong', async () => {
+    const given: { signal?: AbortSignal } = {};
+    overlaps = (_job, _stations, _progress, signal) => {
+      given.signal = signal;
+      return new Promise(() => undefined);
+    };
+    await open();
+    await click(button('compare'));
+    fixture.componentRef.setInput('open', false);
+    await settle();
+    expect(given.signal?.aborted).toBe(true);
+    overlaps = async () => {
+      throw new Error('broken');
+    };
+    fixture.componentRef.setInput('open', true);
+    await settle();
+    await click(button('compare'));
+    expect(text('compare-failed')).toBe('Error: broken');
+  });
+
+  it('marks a proposed correction whose basis is off now, until it is on again (D36)', async () => {
+    const height = { kind: 'instrumentHeight', station: 34, height: 1.7 } as const;
+    kept.set([
+      {
+        job: 'survey.job',
+        corrections: [
+          { correction: height, on: false },
+          { correction: { kind: 'station', station: 34, shift: { x: 0.01, y: 0, z: 0 }, turn: 0 }, on: true, basis: [height] },
+        ],
+        stations: [],
+      },
+    ]);
+    await open();
+    const [heightRow, stationRow] = rows('entry');
+    expect(heightRow[1]).toBe('app.jobCorrectionsEntryInstrumentHeight S1');
+    expect(stationRow[1]).toMatch(/^app\.jobCorrectionsEntryStation S1\s+app\.jobCorrectionsStale /u);
+    expect(find('stale')).not.toBeNull();
+    await click(box('on', 0));
+    expect(find('stale')).toBeNull();
   });
 
   it('says that the drawing keeps no job, and which job it cannot read', async () => {

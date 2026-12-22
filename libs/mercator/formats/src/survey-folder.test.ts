@@ -32,6 +32,7 @@ const station = (record: number, z: number | null = 20): StationPlace => ({
   refraction: 0.13,
   ppm: 0,
   onlyScans: false,
+  precision: null,
   bearingBack: null,
   aim: null,
   turn: 0,

@@ -2,7 +2,20 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, mo
 import { FormsModule } from '@angular/forms';
 import { withSurveyJob, type ImportedPoint, type KeptCorrection } from '@mintplayer/mercator-cad';
 import { formatAngle, formatLength, parseBearing, type ReadoutAngleUnit } from '@mintplayer/mercator-core';
-import { stationShifts, type FilePoint, type GivenPoint, type GridPlace, type JobCorrection, type JobPoints, type JobPrism, type StationPlace } from '@mintplayer/mercator-formats';
+import {
+  adjustableStations,
+  adjustStations,
+  movedOverlaps,
+  stationShifts,
+  type AdjustedMisfit,
+  type FilePoint,
+  type GivenPoint,
+  type GridPlace,
+  type JobCorrection,
+  type JobPoints,
+  type JobPrism,
+  type StationPlace,
+} from '@mintplayer/mercator-formats';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -13,9 +26,11 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import type { ScanComparison } from '../../clouds/scan-match';
 import { fillText } from '../../fill-text';
 import type { JobSwitched } from './job-corrections-host';
-import { correctionKey, movesOf, turnTo, typedNumber, withAxis, type PointMove } from './job-corrections-preview';
+import { correctionKey, movesOf, stationText, turnTo, typedNumber, withAxis, type PointMove } from './job-corrections-preview';
+import { nailName, proposalsOf, proposedCorrection, restsOnOff, shownMisfits, type StationProposal } from './job-corrections-scans';
 import { lambert72 } from './job-points';
 import type { JobPlace, JobPointMove, JobSwitchCheck, KeptJobs } from './job-switch.protocol';
 import { systemOf } from './points-file';
@@ -45,6 +60,11 @@ export interface JobCorrectionsPage {
   check(moves: readonly JobPointMove[]): Promise<JobSwitchCheck | null>;
   /** Moves the points and keeps `jobs` in the drawing, in one command named `name`. */
   switch(name: string, moves: readonly JobPointMove[], handMoved: boolean, jobs: KeptJobs): Promise<JobSwitched>;
+  /**
+   * The overlaps of the job's scans (D25, D37), from the cloud of them in this browser, matched where `stations` (the job's own read) put them;
+   * null when no such cloud is here. `signal` stops it.
+   */
+  overlaps(job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal): Promise<ScanComparison | null>;
 }
 
 /** A correction in the list, with what it is about and its value, as the window says them. */
@@ -53,6 +73,13 @@ interface Listed {
   readonly on: boolean;
   readonly what: string;
   readonly value: string;
+  /** A proposed correction that rests on one that is off or changed now (D36). */
+  readonly isStale: boolean;
+}
+
+/** What the scans' comparison found: `cloud` is null when no cloud of the job's scans is in this browser, and the nails alone count. */
+interface Compared {
+  readonly cloud: ScanComparison | null;
 }
 
 type Entries = ReadonlyMap<string, KeptCorrection<JobCorrection>>;
@@ -190,9 +217,54 @@ export class JobCorrectionsDialogComponent {
   });
   protected readonly canApply = computed(() => this.changed() && this.switching() !== null && this.correctedRefusal() === null && !this.applying());
 
-  protected readonly listed = computed((): readonly Listed[] =>
-    [...this.entries()].map(([key, { correction, on }]) => ({ key, on, what: this.whatOf(correction), value: this.valueOf(correction) })),
-  );
+  /** While the scans are compared: `of` is 0 while they are read. */
+  protected readonly comparing = signal<{ readonly done: number; readonly of: number } | null>(null);
+  /** Null before a comparison of this job. */
+  protected readonly compared = signal<Compared | null>(null);
+  protected readonly compareFailed = signal<string | null>(null);
+  private stopComparison: AbortController | null = null;
+  /**
+   * The stations adjusted to the scans and their nails (D37), as the corrections that are on in the list put them: what it proposes is what is
+   * left beyond those. The overlaps were matched where the job itself put the scans, and move with their stations (`movedOverlaps`).
+   */
+  protected readonly adjustment = computed(() => {
+    const [compared, survey, corrected] = [this.compared(), this.survey(), this.corrected()?.job];
+    if (compared === null || survey === null || corrected === undefined) return null;
+    const overlaps = movedOverlaps(compared.cloud?.overlaps ?? [], survey.stationPlaces, corrected.stationPlaces);
+    return { result: adjustStations(adjustableStations(corrected.stationPlaces), corrected.ties, overlaps) };
+  });
+  protected readonly proposals = computed((): readonly StationProposal[] => {
+    const result = this.adjustment()?.result ?? null;
+    return result === null ? [] : proposalsOf(result);
+  });
+  protected readonly misfits = computed((): readonly AdjustedMisfit[] => {
+    const result = this.adjustment()?.result ?? null;
+    return result === null ? [] : shownMisfits(result);
+  });
+  protected readonly comparingText = computed(() => {
+    const comparing = this.comparing();
+    if (comparing === null) return null;
+    return comparing.of === 0 ? this.lang.t('app.jobCorrectionsScansReading') : this.say('app.jobCorrectionsScansMatching', comparing.done, comparing.of);
+  });
+  protected readonly comparedText = computed(() => {
+    const cloud = this.compared()?.cloud;
+    if (cloud === undefined) return null;
+    return cloud === null ? this.lang.t('app.jobCorrectionsScansNoCloud') : this.say('app.jobCorrectionsScansOverlaps', cloud.scans, cloud.overlaps.length);
+  });
+  protected readonly unplacedText = computed(() => {
+    const unplaced = this.compared()?.cloud?.unplaced ?? [];
+    return unplaced.length === 0 ? null : named(this.say, 'app.jobCorrectionsScansUnplaced', unplaced.map((record) => this.stationName(record)));
+  });
+  /** σ₀, the square root of the variance factor: about 1 when the misfits are what the instruments' precision leads one to expect. */
+  protected readonly spreadText = computed(() => {
+    const factor = this.adjustment()?.result?.varianceFactor;
+    return factor === undefined || !Number.isFinite(factor) ? null : this.say('app.jobCorrectionsSpread', Math.sqrt(factor).toFixed(2));
+  });
+
+  protected readonly listed = computed((): readonly Listed[] => {
+    const entries = this.entries();
+    return [...entries].map(([key, kept]) => ({ key, on: kept.on, what: this.whatOf(kept.correction), value: this.valueOf(kept.correction), isStale: restsOnOff(kept, entries) }));
+  });
   protected readonly allOn = computed(() => this.listed().length > 0 && this.listed().every(({ on }) => on));
   protected readonly someOn = computed(() => this.listed().some(({ on }) => on) && !this.allOn());
 
@@ -201,6 +273,7 @@ export class JobCorrectionsDialogComponent {
   constructor() {
     effect(() => {
       if (this.open()) untracked(() => void this.list());
+      else untracked(() => this.stopComparing());
     });
     // What the drawing keeps is the list to start from: after an Apply, an undo, or another tab's change too.
     effect(() => {
@@ -254,7 +327,93 @@ export class JobCorrectionsDialogComponent {
     this.failed.set(null);
     this.applied.set(null);
     this.handMoved.set(false);
+    this.stopComparing();
+    this.compared.set(null);
+    this.compareFailed.set(null);
     this.discard();
+  }
+
+  /** Matches the job's scans in a worker, and adjusts the stations to them and to their nails (D25, D37). */
+  protected async compare(): Promise<void> {
+    const [name, survey] = [this.jobName(), this.survey()];
+    if (name === null || survey === null || this.comparing() !== null) return;
+    const stop = new AbortController();
+    this.stopComparison = stop;
+    this.comparing.set({ done: 0, of: 0 });
+    this.compareFailed.set(null);
+    try {
+      const progress = (done: number, of: number): void => {
+        if (!stop.signal.aborted) this.comparing.set({ done, of });
+      };
+      const cloud = await this.page().overlaps(name, survey.stationPlaces, progress, stop.signal);
+      if (!stop.signal.aborted) this.compared.set({ cloud });
+    } catch (error) {
+      if (!stop.signal.aborted) this.compareFailed.set(this.page().say(error));
+    } finally {
+      if (this.stopComparison === stop) {
+        this.stopComparison = null;
+        this.comparing.set(null);
+      }
+    }
+  }
+
+  private stopComparing(): void {
+    this.stopComparison?.abort();
+    this.stopComparison = null;
+    this.comparing.set(null);
+  }
+
+  /** Puts a proposal in the list, on, in place of the station's own correction there (D36). */
+  protected add(proposal: StationProposal): void {
+    const kept = proposedCorrection(proposal, this.entries());
+    this.entries.set(new Map(this.entries()).set(correctionKey(kept.correction), kept));
+    this.applied.set(null);
+  }
+
+  protected proposalName(proposal: StationProposal): string {
+    return this.stationName(proposal.station);
+  }
+
+  protected planText(proposal: StationProposal): string {
+    const plan = proposal.plan;
+    return plan === null ? '' : `${this.shift(plan.x, true)} / ${this.shift(plan.y, true)} ± ${metres(plan.sigma)}`;
+  }
+
+  protected heightText(proposal: StationProposal): string {
+    const height = proposal.height;
+    return height === null ? '' : `${this.shift(height.z, true)} ± ${metres(height.sigma)}`;
+  }
+
+  /** Clockwise, as the correction has it. */
+  protected turnText(proposal: StationProposal): string {
+    const turn = proposal.turn;
+    if (turn === null) return '';
+    const unit = this.page().angleUnit();
+    return `${turn.turn > 0 ? '+' : ''}${formatAngle(turn.turn, unit)} ± ${formatAngle(turn.sigma, unit)}`;
+  }
+
+  protected misfitWhat(misfit: AdjustedMisfit): string {
+    const station = this.stationName(misfit.station);
+    switch (misfit.kind) {
+      case 'overlap':
+        return this.say('app.jobCorrectionsMisfitOverlap', this.stationName(misfit.other), station);
+      case 'on':
+        return this.say('app.jobCorrectionsMisfitOn', station, this.nailOf(misfit.other));
+      case 'aim':
+        return this.say('app.jobCorrectionsMisfitAim', station, this.nailOf(misfit.other));
+      case 'shot':
+      case 'resection':
+        return this.say('app.jobCorrectionsMisfitShot', station, this.nailOf(misfit.other));
+    }
+  }
+
+  protected misfitState(misfit: AdjustedMisfit): string {
+    return this.lang.t(misfit.isConflict ? 'app.jobCorrectionsConflict' : misfit.isLeftOut ? 'app.jobCorrectionsLeftOut' : 'app.jobCorrectionsKept');
+  }
+
+  private nailOf(record: number): string {
+    const survey = this.survey();
+    return survey === null ? `#${record}` : nailName(survey, record);
   }
 
   /** Back to the list the drawing keeps. */
@@ -343,6 +502,8 @@ export class JobCorrectionsDialogComponent {
         return this.say('app.jobCorrectionsEntryNailPlace', correction.name);
       case 'bearingBack':
         return this.say('app.jobCorrectionsEntryBearingBack', this.stationName(correction.station));
+      case 'station':
+        return this.say('app.jobCorrectionsEntryStation', this.stationName(correction.station));
     }
   }
 
@@ -361,6 +522,8 @@ export class JobCorrectionsDialogComponent {
         const back = this.survey()?.stationPlaces.find((station) => station.record === correction.station)?.bearingBack ?? null;
         return back === null ? '' : this.angleText(back + correction.turn);
       }
+      case 'station':
+        return stationText(correction.shift, correction.turn, this.page().angleUnit());
     }
   }
 

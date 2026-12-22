@@ -16,7 +16,20 @@ export type JobCorrection =
   /** The nail of this name lies here: every typed-in or GPS point of that name, and what hangs on them. */
   | { readonly kind: 'nailPlace'; readonly name: string; readonly place: GridPlace }
   /** Every direction measured from the station turns by `turn` radians, clockwise: its bearing back was that much off. */
-  | { readonly kind: 'bearingBack'; readonly station: number; readonly turn: number };
+  | { readonly kind: 'bearingBack'; readonly station: number; readonly turn: number }
+  /**
+   * The station stood `shift` metres east, north and up of where its nail or the instrument puts it, and every direction measured from it turns
+   * by `turn` radians, clockwise, beyond what its aim turns it by: what the adjustment proposes (D37). Everything measured from it follows, and
+   * a station on a nail it measured.
+   */
+  | { readonly kind: 'station'; readonly station: number; readonly shift: StationOffset; readonly turn: number };
+
+/** East, north and up, in metres. */
+export interface StationOffset {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
 
 /**
  * The corrections as the reader looks them up. The last of a kind for the same record counts. Without one, the reader computes with what
@@ -30,6 +43,7 @@ export class JobCorrections {
   private readonly nails = new Map<number, string>();
   private readonly nailPlaces = new Map<string, GridPlace>();
   private readonly turns = new Map<number, number>();
+  private readonly stations = new Map<number, { readonly shift: StationOffset; readonly turn: number }>();
 
   constructor(corrections: readonly JobCorrection[]) {
     for (const correction of corrections) {
@@ -48,6 +62,9 @@ export class JobCorrections {
           break;
         case 'bearingBack':
           this.turns.set(correction.station, correction.turn);
+          break;
+        case 'station':
+          this.stations.set(correction.station, { shift: correction.shift, turn: correction.turn });
           break;
       }
     }
@@ -76,15 +93,22 @@ export class JobCorrections {
     return this.turns.has(station);
   }
 
-  /** How far the station's directions are turned by its correction, in radians: 0 when it has none. */
+  /** How far the station's directions are turned by its corrections, its bearing back's and its own, in radians: 0 when it has none. */
   turn(station: number): number {
-    return this.turns.get(station) ?? 0;
+    return (this.turns.get(station) ?? 0) + (this.stations.get(station)?.turn ?? 0);
   }
 
-  /** A direction measured from the station, turned by its correction; the same number when it has none. */
+  /** A direction measured from the station, turned by its corrections; the same number when it has none. */
   direction(station: number, measured: number): number {
     const turn = this.turns.get(station);
-    return turn === undefined ? measured : measured + turn;
+    const own = this.stations.get(station)?.turn;
+    const once = turn === undefined ? measured : measured + turn;
+    return own === undefined ? once : once + own;
+  }
+
+  /** How far the station stood from where its nail or the instrument puts it, by its own correction; undefined without one. */
+  shift(station: number): StationOffset | undefined {
+    return this.stations.get(station)?.shift;
   }
 }
 
@@ -111,6 +135,10 @@ export function isJobCorrection(value: unknown): value is JobCorrection {
     }
     case 'bearingBack':
       return isRecord(correction['station']) && isLength(correction['turn']);
+    case 'station': {
+      const shift = correction['shift'] as { readonly [axis: string]: unknown } | null | undefined;
+      return isRecord(correction['station']) && shift !== null && typeof shift === 'object' && isLength(shift['x']) && isLength(shift['y']) && isLength(shift['z']) && isLength(correction['turn']);
+    }
     default:
       return false;
   }

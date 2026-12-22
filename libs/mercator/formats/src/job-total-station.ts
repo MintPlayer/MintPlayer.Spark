@@ -66,6 +66,8 @@ export interface StationPlace {
   readonly ppm: number;
   /** Nothing but scans was done from it: no reading names it. */
   readonly onlyScans: boolean;
+  /** How precisely its instrument measures, as the job has it; null for another instrument than the SX10, whose angles aren't known (D37, S21). */
+  readonly precision: InstrumentPrecision | null;
   /** The direction of its first shot back, in radians from north, clockwise, after its correction; null when it has none. */
   readonly bearingBack: number | null;
   /**
@@ -76,6 +78,22 @@ export interface StationPlace {
   /** How far its directions are turned by the corrections, its own and those that moved its nails, in radians: 0 without any. */
   readonly turn: number;
 }
+
+/**
+ * How precisely an instrument measures (docs/mercator_field_scans_PRD.md D37, S21): what the adjustment weighs its readings by. The job keeps the
+ * distance's, in metres and millionths of the distance, and how far a nail and a target can be off centre, in its instrument's record (`0x1c`)
+ * as the controller's survey style had them; the angles' isn't kept, and is the SX10's sheet's: 1″.
+ */
+export interface InstrumentPrecision {
+  readonly distance: number;
+  readonly ppm: number;
+  readonly centring: number;
+  /** In radians. */
+  readonly angle: number;
+}
+
+/** The SX10's angles, from its sheet: 1″ (S21). */
+const SX10_ANGLE = Math.PI / 648_000;
 
 /** A target of the readings, with the readings that used it (docs/mercator_field_scans_PRD.md D35): a prism's height is corrected for them. */
 export interface JobPrism {
@@ -101,6 +119,25 @@ export interface TotalStation {
   readonly prisms: readonly JobPrism[];
   /** The points whose place was typed in or measured with GPS, each name once, after their corrections: the nails a correction can move. */
   readonly given: readonly GivenPoint[];
+  /** What ties the placed stations to the nails, station by station in the order they were set up: what the adjustment weighs (D37). */
+  readonly ties: readonly StationTie[];
+}
+
+/**
+ * What ties a station to a nail in the adjustment (docs/mercator_field_scans_PRD.md D37): it was set up over it (`on`), shot it (`shot`, with
+ * the record of the reading), shot it to find its own place as a free station (`resection`: before its circle had a direction, so the
+ * directions of those shots have an orientation of their own), or turned its circle to it by its angles alone (`aim`, which says only the
+ * direction). `seen` is where the station puts the nail, its own place for `on` and the nail's for `aim`; `at` is where the nail is. `from` is
+ * the record of the station that measured the nail, null for one whose place the job was given: what a correction of that station moves along.
+ */
+export interface StationTie {
+  readonly station: number;
+  readonly kind: 'on' | 'shot' | 'resection' | 'aim';
+  readonly shot: number | null;
+  readonly nail: number;
+  readonly seen: GridPlace;
+  readonly at: GridPlace;
+  readonly from: number | null;
 }
 
 /** A point whose coordinates the job was given (docs/mercator_field_scans_PRD.md D35): typed in, or measured with GPS. */
@@ -115,6 +152,11 @@ export type TotalStationResult = { readonly station: TotalStation; readonly refu
 const FURTHEST = 1e7;
 const isGiven = (value: number): boolean => Number.isFinite(value) && Math.abs(value) < 1e8;
 const isPlace = (place: GridPlace | null): place is GridPlace => place !== null && Number.isFinite(place.x) && Number.isFinite(place.y) && Math.abs(place.x) < FURTHEST && Math.abs(place.y) < FURTHEST;
+/** A point turned counter-clockwise by `angle` about `centre`, at its own height. */
+const turnedAbout = (centre: GridPlace, point: GridPlace, angle: number): GridPlace => {
+  const [dx, dy] = [point.x - centre.x, point.y - centre.y];
+  return { x: centre.x + Math.cos(angle) * dx - Math.sin(angle) * dy, y: centre.y + Math.sin(angle) * dx + Math.cos(angle) * dy, z: point.z };
+};
 
 /** A point of the job on its way through: what the network needs, and what the point itself says. */
 interface Entry extends NetworkPoint {
@@ -175,7 +217,8 @@ export function readTotalStation(
     const { name, kind } = details;
     // 1 is a station on a known point and 3 a free station (a resection). Of another kind, such as a scan's, the place is not known.
     const order = records.orderOf(frame);
-    return { record: frame.seq, details, onlyScans, order, name, free: kind === 1 ? null : { place: kind === 3 ? free(name, order) : null }, shots: [] };
+    const shift = corrections.shift(frame.seq);
+    return { record: frame.seq, details, onlyScans, order, name, free: kind === 1 ? null : { place: kind === 3 ? free(name, order) : null }, shots: [], ...(shift === undefined ? {} : { shift }) };
   };
   for (const frame of records.frames) if (frame.type === 0xd1) features.set(frame.owner, (features.get(frame.owner) ?? 0) + 1);
 
@@ -304,11 +347,48 @@ export function readTotalStation(
       refraction,
       ppm,
       onlyScans: station.onlyScans,
+      precision: station.details.precision,
       bearingBack: bearingBack === undefined ? null : turn === 0 ? bearingBack : bearingBack + turn,
       aim: aim === null ? null : { bearing: aim.bearing, nail: (aim.nail as Entry).record },
       turn: corrections.turn(station.record) + turn,
     };
   });
+  const ties: StationTie[] = [];
+  for (const station of [...stations.values()].sort((a, b) => a.order - b.order)) {
+    const { place, nail, ties: shots, aim } = network.stations.get(station)!;
+    if (!isPlace(place)) continue;
+    const tie = (kind: StationTie['kind'], shot: NetworkPoint | null, point: NetworkPoint, seen: GridPlace | null): void => {
+      const at = network.placeOf(point);
+      if (!isPlace(at) || !isPlace(seen)) return;
+      const from = point.seen === null ? null : (point.seen.from as Station).record;
+      ties.push({ station: station.record, kind, shot: shot === null ? null : (shot as Entry).record, nail: (point as Entry).record, seen, at, from });
+    };
+    if (nail !== null) tie('on', null, nail, place);
+    // A free station shot its nails before its circle had a direction (freeSights): its shots are turned by the mean of what their directions
+    // miss, as near as the instrument turned its circle by them. The adjustment gives them an orientation of their own all the same.
+    let turnFree = 0;
+    if (station.free !== null) {
+      let [sin, cos] = [0, 0];
+      for (const { shot, nail: hit } of shots) {
+        const [seen, at] = [network.placeOf(shot), network.placeOf(hit)];
+        if (!isPlace(seen) || !isPlace(at)) continue;
+        const missed = Math.atan2(at.y - place.y, at.x - place.x) - Math.atan2(seen.y - place.y, seen.x - place.x);
+        [sin, cos] = [sin + Math.sin(missed), cos + Math.cos(missed)];
+      }
+      if (sin !== 0 || cos !== 0) turnFree = Math.atan2(sin, cos);
+    }
+    const kind = station.free === null ? 'shot' : 'resection';
+    for (const { shot, nail: hit } of shots) {
+      const seen = network.placeOf(shot);
+      tie(kind, shot, hit, turnFree === 0 || !isPlace(seen) ? seen : turnedAbout(place, seen, turnFree));
+    }
+    if (aim !== null && !shots.some(({ nail: hit }) => hit === aim.nail)) {
+      // The circle was turned to the nail, and further by the station's own correction (an aim has no bearing back typed in): where it sees it.
+      const nailAt = network.placeOf(aim.nail);
+      const own = corrections.turn(station.record);
+      tie('aim', null, aim.nail, own === 0 || !isPlace(nailAt) ? nailAt : turnedAbout(place, nailAt, -own));
+    }
+  }
   const targets = [...prisms.values()]
     .sort((a, b) => a.frame.seq - b.frame.seq)
     .map(({ frame, readings }): JobPrism => ({ record: frame.seq, name: targetName(frame), height: prismOf(frame)?.height ?? null, readings }));
@@ -326,6 +406,7 @@ export function readTotalStation(
       placed,
       prisms: targets,
       given: [...given].map(([name, place]) => ({ name, place })),
+      ties,
     },
   };
 }
@@ -445,6 +526,7 @@ interface StationDetails {
   readonly refraction: number;
   /** 'SX10' when the instrument's record says so, which is the only one whose corrections are known. */
   readonly model: string;
+  readonly precision: InstrumentPrecision | null;
 }
 
 /** How many bytes a station's record has after its name, in every real job. */
@@ -474,12 +556,26 @@ function stationDetails(records: JobRecords, station: JobFrame, corrections: Job
   if (!(measured >= Math.abs(horizontalOffset))) return null;
   const weatherView = viewOf(weather);
   const [ppm, refraction] = [weatherView.getFloat64(17, true), weatherView.getFloat64(27, true)];
+  const model = instrument.body.length >= 124 && instrument.body[123] === 0 ? String.fromCharCode(...instrument.body.subarray(119, 123)) : '';
   return {
     name: corrections.nail(station.seq, name),
     kind: body[body.length - 2],
     instrumentHeight: corrections.instrumentHeight(station.seq, Math.sqrt(measured * measured - horizontalOffset * horizontalOffset) + verticalOffset),
     ppm: isGiven(ppm) ? ppm : 0,
     refraction: isGiven(refraction) ? refraction : 0,
-    model: instrument.body.length >= 124 && instrument.body[123] === 0 ? String.fromCharCode(...instrument.body.subarray(119, 123)) : '',
+    model,
+    precision: model === 'SX10' ? precisionOf(instrument) : null,
   };
+}
+
+/**
+ * The precision in an instrument's record: at 64, 72 and 88 in 972 of 973 real records whose JobXML has them, and all three in 5,916 of the
+ * 5,920 records of every job (S21). Null when one isn't a plausible value.
+ */
+function precisionOf(instrument: JobFrame): InstrumentPrecision | null {
+  if (instrument.body.length < 96) return null;
+  const view = viewOf(instrument);
+  const [distance, ppm, centring] = [view.getFloat64(64, true), view.getFloat64(72, true), view.getFloat64(88, true)];
+  const plausible = distance > 0 && distance < 0.1 && ppm >= 0 && ppm < 100 && centring >= 0 && centring < 0.1;
+  return plausible ? { distance, ppm, centring, angle: SX10_ANGLE } : null;
 }

@@ -32,7 +32,7 @@ export async function readSurveyFile(name: string, bytes: Uint8Array, grids: () 
   const text = decodeText(bytes, encoding);
   if (isJobXml(text)) {
     const job = readJobXml(text);
-    return job === null ? refused('app.importPointsBrokenXml') : { kind: 'survey', survey: { ...job, stations: [], hasOlderHeights: false, scans: [], unreadableScans: 0, stationPlaces: [], records: [], prisms: [], given: [] } };
+    return job === null ? refused('app.importPointsBrokenXml') : { kind: 'survey', survey: { ...job, stations: [], hasOlderHeights: false, scans: [], unreadableScans: 0, stationPlaces: [], records: [], prisms: [], given: [], ties: [] } };
   }
   if (isBinary(text)) return refused(/\.job$/iu.test(name) ? 'app.importPointsJobOther' : NO_TEXT);
   return text.trim() === '' ? refused('app.importPointsNothing') : { kind: 'list', text, encoding };

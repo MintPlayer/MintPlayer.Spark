@@ -20,6 +20,10 @@ export type { CloudCube, CloudFrame, StepBox, TileNode, TilePoints } from './til
 export { unpackTile } from './tiles/records';
 export type { TileEntry, TileJob, TileSizes, TileTask, TileTasks } from './tiles/worker';
 export { TILE_SIZES, TileWorker } from './tiles/worker';
+export type { ScanOverlap, ScanPlanes } from './match';
+export { eigen3, matchScans, planesOf } from './match';
+export type { CloudScan, MatchedOverlap } from './scan-overlaps';
+export { SCAN_POINTS, scanOverlaps, scanPoints } from './scan-overlaps';
 export type { CloudMeasure } from './measure';
 export { measureCloud } from './measure';
 export type { CloudColors, CloudLook } from './view';

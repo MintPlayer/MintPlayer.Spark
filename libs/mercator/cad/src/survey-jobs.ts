@@ -25,6 +25,8 @@ export interface KeptStationShift {
 export interface KeptCorrection<C = unknown> {
   readonly correction: C;
   readonly on: boolean;
+  /** Of a correction the scans proposed (D36, D37): the corrections that were on when it was computed. It rests on them. */
+  readonly basis?: readonly C[];
 }
 
 /** What a drawing keeps of one job. */
@@ -51,7 +53,14 @@ function isKeptJob(value: unknown): value is KeptSurveyJob {
   return (
     typeof job === 'string' &&
     Array.isArray(corrections) &&
-    corrections.every((kept: unknown) => kept !== null && typeof kept === 'object' && typeof (kept as { on?: unknown }).on === 'boolean' && 'correction' in kept) &&
+    corrections.every(
+      (kept: unknown) =>
+        kept !== null &&
+        typeof kept === 'object' &&
+        typeof (kept as { on?: unknown }).on === 'boolean' &&
+        'correction' in kept &&
+        ((kept as { basis?: unknown }).basis === undefined || Array.isArray((kept as { basis?: unknown }).basis)),
+    ) &&
     Array.isArray(stations) &&
     stations.every(isShift)
   );
@@ -62,7 +71,13 @@ export function surveyJobsOf<C>(records: Iterable<readonly [string, RecordObject
   const found = rootRecord(records, root, JOBS_RECORD);
   const value = found === null ? undefined : jsonOf(found[1]);
   if (!Array.isArray(value)) return [];
-  return value.filter(isKeptJob).map((kept) => ({ ...kept, corrections: kept.corrections.filter((one): one is KeptCorrection<C> => isCorrection(one.correction)) }));
+  // A basis keeps only what can be read with: a correction left out of it can't be switched off.
+  return value.filter(isKeptJob).map((kept) => ({
+    ...kept,
+    corrections: kept.corrections
+      .filter((one): one is KeptCorrection<C> => isCorrection(one.correction))
+      .map((one) => (one.basis === undefined ? one : { ...one, basis: one.basis.filter(isCorrection) })),
+  }));
 }
 
 /** The kept jobs with this one as it now is: in its place, or after the others; a job without a correction any more isn't kept. */

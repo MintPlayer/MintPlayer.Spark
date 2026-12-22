@@ -7,7 +7,7 @@ import type { JobXml } from './jobxml';
 import type { GridPlace } from './job-station';
 import { readScans, type JobScan } from './job-scans';
 import { BELGIAN_LAMBERT_72_ORIGIN, BELGIAN_LAMBERT_72_RECORDS, CORRECTIONS_RECORD, PLAIN_RECORDS, withOlderHeights } from './job-system';
-import { readTotalStation, type GivenPoint, type JobPrism, type StationAim, type StationDoubt, type StationPlace, type TotalStationPoint } from './job-total-station';
+import { readTotalStation, type GivenPoint, type JobPrism, type StationAim, type StationDoubt, type StationPlace, type StationTie, type TotalStationPoint } from './job-total-station';
 
 // A Trimble `.job` as the import of survey points takes it (docs/mercator_surveying_PRD.md D27, D33, D34): the one path from the bytes
 // to the points. A job holds measurements, so there are two steps: the places of the GPS points on the grid come first, because a
@@ -35,6 +35,8 @@ export interface JobPoints extends JobXml {
   readonly prisms: readonly JobPrism[];
   /** The points whose coordinates the job was given, typed in or by GPS: the nails whose coordinates a correction can change. */
   readonly given: readonly GivenPoint[];
+  /** What ties the total station's stations to the nails (docs/mercator_field_scans_PRD.md D37). Empty for a list or a JobXML. */
+  readonly ties: readonly StationTie[];
 }
 
 export type JobPointsResult = { readonly job: JobPoints; readonly refusal?: undefined } | { readonly refusal: JobRefusal; readonly job?: undefined };
@@ -130,6 +132,7 @@ export function openJobFrames(frames: readonly JobFrame[]): OpenedJobResult {
             records: pointRecords,
             prisms: station.prisms,
             given: station.given,
+            ties: station.ties,
           },
         };
       },

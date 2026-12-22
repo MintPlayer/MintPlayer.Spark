@@ -35,7 +35,7 @@ describe('a station on a nail', () => {
     const shot = shoot(on, 'B', 100.003, 0);
     const p = seen('P', on, 10, 20);
     const network = solveNetwork([a, b, shot, p], [on]);
-    expect(network.stations.get(on)).toEqual({ state: 'confirmed', place: { x: 100, y: 100, z: 0 }, miss: expect.closeTo(0.003, 9), missNail: 'B', hasTwoNails: false, isDoubtful: false, aim: { bearing: Math.PI / 2, nail: b }, turn: 0 });
+    expect(network.stations.get(on)).toEqual({ state: 'confirmed', place: { x: 100, y: 100, z: 0 }, miss: expect.closeTo(0.003, 9), missNail: 'B', hasTwoNails: false, isDoubtful: false, aim: { bearing: Math.PI / 2, nail: b }, turn: 0, nail: a, ties: [{ shot, nail: b }] });
     expect(network.placeOf(p)).toEqual({ x: 110, y: 120, z: null });
   });
 

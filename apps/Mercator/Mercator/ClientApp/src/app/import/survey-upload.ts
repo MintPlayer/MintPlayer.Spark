@@ -145,7 +145,7 @@ export class SurveyUploadService {
       points = exchanged;
       notes.push(say('app.uploadListExchanged'));
     }
-    return { survey: { points, references: [], without: [], stations: [], projection: null, hasLogin: false, hasOlderHeights: false, codeFile: null, scans: [], unreadableScans: 0, stationPlaces: [], records: [], prisms: [], given: [] }, notes };
+    return { survey: { points, references: [], without: [], stations: [], projection: null, hasLogin: false, hasOlderHeights: false, codeFile: null, scans: [], unreadableScans: 0, stationPlaces: [], records: [], prisms: [], given: [], ties: [] }, notes };
   }
 
   /** The library the survey's codes are read with (field data PRD D4, D16), and what they leave open: the points window of the drawing lists that too. */

@@ -51,6 +51,11 @@ export interface NetworkStation {
    * was turned to a nail of that name all the same. Absent, the name of its first shot back in `shots`.
    */
   readonly turnedTo?: string;
+  /**
+   * A correction of its own (docs/mercator_field_scans_PRD.md D37): it stood this far east, north and up of where its nail or the instrument
+   * puts it, in metres. Everything it measured moves along, and a station on a nail turns with its aim from there.
+   */
+  readonly shift?: { readonly x: number; readonly y: number; readonly z: number };
 }
 
 /** Where a station on a nail turned its circle to: a nail it shot back to, and the bearing from the station to it. */
@@ -83,6 +88,19 @@ export interface PlacedStation {
   readonly aim: NetworkAim | null;
   /** How far its directions are turned, because the bearing to its aim's nail changed since the job was read without corrections: 0 without any. */
   readonly turn: number;
+  /**
+   * The nail it was set up over, when the network knows which: null for a free station, one placed where two of its shots agree, and one
+   * without a place (docs/mercator_field_scans_PRD.md D37).
+   */
+  readonly nail: NetworkPoint | null;
+  /** Each of its shots back with the nail it was found to be: with `nail`, what ties it to the nails in the adjustment (D37). Empty without a place. */
+  readonly ties: readonly NetworkTie[];
+}
+
+/** A shot back, and the nail it hit. */
+export interface NetworkTie {
+  readonly shot: NetworkPoint;
+  readonly nail: NetworkPoint;
 }
 
 export interface Network {
@@ -92,6 +110,7 @@ export interface Network {
 
 /** A shot back to a nail: which one, and how far it lies from where its station saw it. */
 interface Sight {
+  readonly shot: NetworkPoint;
   readonly nail: NetworkPoint;
   readonly miss: number;
 }
@@ -133,7 +152,7 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
     const seenFrom = (at: GridPlace, turn: number): Sight[] =>
       sights.map((sight) => {
         const seen = sight.shot.seen!.at(at, turn);
-        return sight.nails.map((nail) => ({ nail, miss: apart(seen, nails.get(nail)!) })).reduce((a, b) => (b.miss < a.miss ? b : a));
+        return sight.nails.map((nail) => ({ shot: sight.shot, nail, miss: apart(seen, nails.get(nail)!) })).reduce((a, b) => (b.miss < a.miss ? b : a));
       });
     const bearingTo = (at: GridPlace, nail: NetworkPoint): number => {
       const place = nails.get(nail)!;
@@ -165,7 +184,7 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
     };
     const worst = (seen: readonly Sight[]): number => Math.max(...seen.map(({ miss }) => miss));
     const worstNail = (seen: readonly Sight[]): string | null => (seen.length === 0 ? null : (seen.reduce((a, b) => (b.miss > a.miss ? b : a)).nail.names.at(-1) ?? null));
-    const settle = (state: PlacedStation['state'], place: GridPlace | null, miss: number | null, more: { readonly hasTwoNails?: boolean; readonly on?: NetworkPoint; readonly seen?: readonly Sight[]; readonly at?: GridPlace } = {}): void => {
+    const settle = (state: PlacedStation['state'], place: GridPlace | null, miss: number | null, more: { readonly hasTwoNails?: boolean; readonly on?: NetworkPoint; readonly stood?: NetworkPoint; readonly seen?: readonly Sight[]; readonly at?: GridPlace } = {}): void => {
       // The doubt of the nail it stands on goes along, unless a nail that has none fits: then that one shows where it stood.
       const isOnDoubt = more.on !== undefined ? isShaky(more.on) : (more.seen ?? []).some(({ nail }) => isShaky(nail));
       const isProven = (more.seen ?? []).some(({ nail, miss: off }) => off <= WRONG && !isShaky(nail));
@@ -173,16 +192,25 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
       const from = place ?? more.at ?? null;
       const aim = from === null ? null : aimFrom(from);
       const turn = place === null ? 0 : turnAt(place);
-      placed.set(station, { state, place, miss, missNail: miss === null ? null : worstNail(more.seen ?? []), hasTwoNails: more.hasTwoNails === true, isDoubtful: more.hasTwoNails === true || (isOnDoubt && !isProven), aim, turn });
+      placed.set(station, { state, place, miss, missNail: miss === null ? null : worstNail(more.seen ?? []), hasTwoNails: more.hasTwoNails === true, isDoubtful: more.hasTwoNails === true || (isOnDoubt && !isProven), aim, turn,
+        nail: place === null ? null : (more.stood ?? more.on ?? null),
+        ties: place === null ? [] : (more.seen ?? []).map(({ shot, nail }) => ({ shot, nail })),
+      });
+    };
+
+    /** Where it stood, from where its nail or the instrument puts it: moved by its own correction. */
+    const moved = (place: GridPlace): GridPlace => {
+      const shift = station.shift;
+      return shift === undefined ? place : { x: place.x + shift.x, y: place.y + shift.y, z: place.z === null ? null : place.z + shift.z };
     };
 
     if (station.free !== null) {
-      const at = station.free.place;
+      const at = station.free.place === null ? null : moved(station.free.place);
       if (at === null) settle('nowhere', null, null);
       else if (sights.length === 0) settle('unchecked', at, null);
       else {
         // A free station keeps the place and the directions the instrument computed for it: it has no aim.
-        const seen = freeSights(at, sights.map(({ shot, nails: found }) => ({ seen: shot.seen!.at(at, 0), nails: found.map((nail) => ({ nail, place: nails.get(nail)! })) })));
+        const seen = freeSights(at, sights.map(({ shot, nails: found }) => ({ shot, seen: shot.seen!.at(at, 0), nails: found.map((nail) => ({ nail, place: nails.get(nail)! })) })));
         const miss = worst(seen);
         // A single distance leaves the station a whole circle to stand on: a shift of 20 mm went unseen one time in eight.
         if (miss <= NEAR) settle(sights.length > 1 ? 'confirmed' : 'unchecked', at, miss, { seen });
@@ -198,23 +226,24 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
     const own = all.some(live) ? all.filter(live) : all;
     const on = own.filter((point) => point.isNormal).at(-1) ?? own.at(-1);
     const at = on === undefined ? null : nails.get(on)!;
+    const here = at === null ? null : moved(at);
     if (at !== null && sights.length === 0) {
       const hasTwoNails = own.some((point) => apart(nails.get(point)!, at) > WRONG);
-      settle('unchecked', at, null, { on, hasTwoNails });
+      settle('unchecked', here, null, { on, hasTwoNails });
       if (hasTwoNails) for (const point of own) if (apart(nails.get(point)!, at) <= WRONG) guessed.add(point);
       continue;
     }
-    if (at !== null) {
-      const seen = seenFrom(at, turnAt(at));
+    if (here !== null) {
+      const seen = seenFrom(here, turnAt(here));
       const miss = worst(seen);
       if (miss <= WRONG) {
-        settle(miss <= NEAR ? 'confirmed' : 'near', at, miss, { on, seen });
+        settle(miss <= NEAR ? 'confirmed' : 'near', here, miss, { on, seen });
         continue;
       }
     }
     // Its nails don't fit there, or its name has no point. Then the network says where it stood: on another nail of its name, on a nail
     // that has another name by now, or where two of its shots agree.
-    const fits = (place: GridPlace): boolean => sights.length > 0 && worst(seenFrom(place, turnAt(place))) <= NEAR;
+    const fits = (place: GridPlace): boolean => sights.length > 0 && worst(seenFrom(moved(place), turnAt(moved(place)))) <= NEAR;
     const given = sights.flatMap((sight) =>
       sight.nails.map((nail): GridPlace => {
         const place = nails.get(nail)!;
@@ -222,17 +251,18 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
         return { x: 2 * place.x - seen.x, y: 2 * place.y - seen.y, z: place.z === null || seen.z === null ? null : 2 * place.z - seen.z };
       }),
     );
-    const stoodOn =
-      own.map((point) => nails.get(point)!).find(fits) ??
-      given.flatMap((place) => [...nails].filter(([point, other]) => live(point) && !isShot.has(point) && apart(other, place) <= NEAR).map(([, other]) => other)).find(fits) ??
-      (sights.length > 1 ? given.find(fits) : undefined);
+    const stoodOnNail =
+      own.find((point) => fits(nails.get(point)!)) ??
+      given.flatMap((place) => [...nails].filter(([point, other]) => live(point) && !isShot.has(point) && apart(other, place) <= NEAR).map(([point]) => point)).find((point) => fits(nails.get(point)!));
+    const stoodOn = stoodOnNail !== undefined ? nails.get(stoodOnNail)! : sights.length > 1 ? given.find(fits) : undefined;
     if (stoodOn !== undefined) {
-      const seen = seenFrom(stoodOn, turnAt(stoodOn));
-      settle('confirmed', stoodOn, worst(seen), { seen });
-    } else if (at === null) settle('nowhere', null, null);
+      const there = moved(stoodOn);
+      const seen = seenFrom(there, turnAt(there));
+      settle('confirmed', there, worst(seen), { seen, stood: stoodOnNail });
+    } else if (here === null) settle('nowhere', null, null);
     else {
-      const seen = seenFrom(at, turnAt(at));
-      settle('far', null, worst(seen), { seen, at });
+      const seen = seenFrom(here, turnAt(here));
+      settle('far', null, worst(seen), { seen, at: here });
     }
   }
   return { stations: placed, placeOf };
@@ -242,15 +272,15 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
  * The shots of a free station against the nails: by their distances, and by the angles between them, because its circle had no direction
  * yet when it shot them. An angle counts as the distance it makes at the nearer of the two nails.
  */
-function freeSights(at: GridPlace, sights: readonly { readonly seen: GridPlace; readonly nails: readonly { readonly nail: NetworkPoint; readonly place: GridPlace }[] }[]): Sight[] {
+function freeSights(at: GridPlace, sights: readonly { readonly shot: NetworkPoint; readonly seen: GridPlace; readonly nails: readonly { readonly nail: NetworkPoint; readonly place: GridPlace }[] }[]): Sight[] {
   const bearing = (to: GridPlace): number => Math.atan2(to.y - at.y, to.x - at.x);
-  const found = sights.map(({ seen, nails }) => {
+  const found = sights.map(({ shot, seen, nails }) => {
     const reach = apart(seen, at);
     const { nail, place } = nails.reduce((a, b) => (Math.abs(apart(b.place, at) - reach) < Math.abs(apart(a.place, at) - reach) ? b : a));
-    return { nail, reach, along: Math.abs(apart(place, at) - reach), turn: bearing(place) - bearing(seen) };
+    return { shot, nail, reach, along: Math.abs(apart(place, at) - reach), turn: bearing(place) - bearing(seen) };
   });
-  return found.map(({ nail, reach, along, turn }) => {
+  return found.map(({ shot, nail, reach, along, turn }) => {
     const angle = Math.atan2(Math.sin(turn - found[0].turn), Math.cos(turn - found[0].turn));
-    return { nail, miss: Math.max(along, Math.abs(angle) * Math.min(reach, found[0].reach)) };
+    return { shot, nail, miss: Math.max(along, Math.abs(angle) * Math.min(reach, found[0].reach)) };
   });
 }

@@ -70,6 +70,14 @@ describe('the corrections of a drawing’s jobs in the head (field scans PRD D34
     expect(surveyJobsOf(after(records, command), '50', isHeight)).toEqual([{ ...strange, corrections: job(true).corrections }]);
   });
 
+  it('keeps what a proposed correction was computed with, and of it only what can be read with (D36)', () => {
+    const records = recordsOf(drawing());
+    const height = { kind: 'instrumentHeight', station: 35, height: 1.6 } as const;
+    const proposed = { job: 'Street.job', corrections: [{ correction: { kind: 'instrumentHeight', station: 34, height: 1.56 }, on: true, basis: [height, { kind: 'scale', factor: 1 }] }], stations: [] };
+    const command = surveyJobsCommand('switch', records, ['50', records.get('50')!], () => 0x60, [proposed, { job: 'Odd.job', corrections: [{ correction: height, on: true, basis: 'all' }], stations: [] } as unknown as KeptSurveyJob])!;
+    expect(surveyJobsOf(after(records, command), '50', isHeight)).toEqual([{ ...proposed, corrections: [{ ...proposed.corrections[0], basis: [height] }] }]);
+  });
+
   it('puts a job in its place, after the others when it is new, and lets one without corrections go', () => {
     const kept = [job(true, 'A.job'), job(true, 'B.job')];
     expect(withSurveyJob(kept, job(false, 'A.job')).map(({ job: name, corrections }) => [name, corrections[0].on])).toEqual([

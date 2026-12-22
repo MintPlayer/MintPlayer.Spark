@@ -236,6 +236,7 @@ import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
 import { describeSparkError, SparkLanguageService, SparkLiveService, SparkService } from '@mintplayer/ng-spark/services';
 import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
+import { PointCloudsService } from '../clouds/point-clouds.service';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { mainPointerIsFinger } from '../finger';
@@ -2028,9 +2029,11 @@ export class DrawingViewerComponent implements PartsHost {
     owner: () => this.model.layout?.owner ?? null,
   });
 
+  private readonly pointClouds = inject(PointCloudsService);
+
   /**
    * What the corrections of a kept job need of the drawing: its jobs, which only an editor sees, NGI's grids for a GPS job, the corrections it keeps,
-   * and the places of a job's points in it, as the import window places them first.
+   * the places of a job's points in it, as the import window places them first, and the overlaps of its scans, from their cloud in this browser.
    */
   protected readonly jobCorrectionsPage: JobCorrectionsPage = {
     jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
@@ -2042,6 +2045,7 @@ export class DrawingViewerComponent implements PartsHost {
     place: async (points, system) => (await this.importPoints.place(points, placementFor(system, this.crs(), this.ucs.active())))?.points ?? null,
     check: (moves) => this.jobCorrections.check(moves),
     switch: (name, moves, handMoved, jobs) => this.jobCorrections.switch(name, moves, handMoved, jobs),
+    overlaps: (job, stations, progress, signal) => this.pointClouds.jobOverlaps(job, stations, progress, signal),
   };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */

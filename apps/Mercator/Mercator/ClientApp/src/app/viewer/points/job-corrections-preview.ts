@@ -1,4 +1,5 @@
-import type { GridPlace, JobCorrection, JobPoints, StationPlace } from '@mintplayer/mercator-formats';
+import { formatAngle, formatLength, type ReadoutAngleUnit } from '@mintplayer/mercator-core';
+import type { GridPlace, JobCorrection, JobPoints, StationOffset, StationPlace } from '@mintplayer/mercator-formats';
 
 // What the corrections a user types in do (docs/mercator_field_scans_PRD.md D33, D35), before they do it: the job is computed again with
 // them, and its points are compared with the job's own by the record each was made from. Computing again without a correction gives the
@@ -45,6 +46,7 @@ export const correctionKey = (correction: JobCorrection): string => {
     case 'instrumentHeight':
     case 'nail':
     case 'bearingBack':
+    case 'station':
       return `${correction.kind}:${correction.station}`;
     case 'targetHeight':
       return `${correction.kind}:${correction.readings.join(',')}`;
@@ -58,6 +60,14 @@ export function turnTo(station: StationPlace, bearing: number): number | null {
   if (station.bearingBack === null) return null;
   const turn = (bearing - station.bearingBack) % (2 * Math.PI);
   return turn > Math.PI ? turn - 2 * Math.PI : turn <= -Math.PI ? turn + 2 * Math.PI : turn;
+}
+
+const signed = (text: string, value: number): string => (value > 0 ? `+${text}` : text);
+
+/** A station's own correction (D37) as the list shows it: east, north and up in metres, and its turn, clockwise as a bearing, when it has one. */
+export function stationText(shift: StationOffset, turn: number, unit: ReadoutAngleUnit): string {
+  const parts = [shift.x, shift.y, shift.z].map((value) => signed(formatLength(value, 'm', { decimals: 3 }), value)).join(' / ');
+  return turn === 0 ? parts : `${parts} · ${signed(formatAngle(turn, unit), turn)}`;
 }
 
 /** A number typed in a field: null for an empty field, NaN for one that isn't a number. */

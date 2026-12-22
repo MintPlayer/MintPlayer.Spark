@@ -196,7 +196,12 @@
                         <td class="tick">
                           <bs-checkbox [checked]="row.on" (checkedChange)="switchOne(row.key, $event)" [title]="'app.jobCorrectionsOnTitle' | t" [inputLabel]="row.what" data-job-corrections-on></bs-checkbox>
                         </td>
-                        <td>{{ row.what }}</td>
+                        <td>
+                          {{ row.what }}
+                          @if (row.isStale) {
+                            <span class="stale" data-job-corrections-stale>{{ 'app.jobCorrectionsStale' | t }}</span>
+                          }
+                        </td>
                         <td class="amount">{{ row.value }}</td>
                         <td>
                           <button type="button" [color]="colors.secondary" class="remove" [title]="'app.jobCorrectionsRemoveTitle' | t" (click)="remove(row.key)" data-job-corrections-remove>
@@ -208,6 +213,96 @@
                   </tbody>
                 </bs-table>
               </div>
+            }
+
+            @if (survey.ties.length > 0) {
+              <h6>{{ 'app.jobCorrectionsScans' | t }}</h6>
+              <p class="compare">
+                <button type="button" [color]="colors.secondary" [disabled]="comparing() !== null" [title]="'app.jobCorrectionsCompareTitle' | t" (click)="compare()" data-job-corrections-compare>
+                  {{ 'app.jobCorrectionsCompare' | t }}
+                </button>
+                @if (comparingText(); as progress) {
+                  <span role="status" data-job-corrections-comparing>{{ progress }}</span>
+                }
+              </p>
+              @if (compareFailed(); as reason) {
+                <bs-alert color="danger" data-job-corrections-compare-failed>{{ reason }}</bs-alert>
+              }
+              @if (adjustment(); as adjustment) {
+                <p role="status" data-job-corrections-compared>{{ comparedText() }}</p>
+                @if (unplacedText(); as unplaced) {
+                  <p class="muted" data-job-corrections-scans-unplaced>{{ unplaced }}</p>
+                }
+                @if (adjustment.result === null) {
+                  <p class="muted" data-job-corrections-no-adjustment>{{ 'app.jobCorrectionsNoAdjustment' | t }}</p>
+                } @else {
+                  @if (spreadText(); as spread) {
+                    <p data-job-corrections-spread>{{ spread }}</p>
+                  }
+                  <h6>{{ 'app.jobCorrectionsProposals' | t }}</h6>
+                  @if (proposals().length === 0) {
+                    <p class="muted" data-job-corrections-proposals-none>{{ 'app.jobCorrectionsProposalsNone' | t }}</p>
+                  } @else {
+                    <div class="list" data-job-corrections-proposals>
+                      <bs-table>
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ 'app.jobCorrectionsStation' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsPlan' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsHeight' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsTurn' | t }}</th>
+                            <th scope="col"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (proposal of proposals(); track proposal.station) {
+                            <tr data-job-corrections-proposal>
+                              <td>{{ proposalName(proposal) }}</td>
+                              <td class="amount">{{ planText(proposal) }}</td>
+                              <td class="amount">{{ heightText(proposal) }}</td>
+                              <td class="amount">{{ turnText(proposal) }}</td>
+                              <td>
+                                <button type="button" [color]="colors.secondary" class="add" [title]="'app.jobCorrectionsAddTitle' | t" (click)="add(proposal)" data-job-corrections-add>
+                                  {{ 'app.jobCorrectionsAdd' | t }}
+                                </button>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bs-table>
+                    </div>
+                  }
+                  <h6>{{ 'app.jobCorrectionsMisfits' | t }}</h6>
+                  @if (misfits().length === 0) {
+                    <p class="muted" data-job-corrections-misfits-none>{{ 'app.jobCorrectionsMisfitsNone' | t }}</p>
+                  } @else {
+                    <div class="list" data-job-corrections-misfits>
+                      <bs-table>
+                        <thead>
+                          <tr>
+                            <th scope="col">{{ 'app.jobCorrectionsWhat' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsPlan' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsHeight' | t }}</th>
+                            <th scope="col" [title]="'app.jobCorrectionsTestTitle' | t">{{ 'app.jobCorrectionsTest' | t }}</th>
+                            <th scope="col">{{ 'app.jobCorrectionsState' | t }}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (misfit of misfits(); track $index) {
+                            <tr data-job-corrections-misfit>
+                              <td>{{ misfitWhat(misfit) }}</td>
+                              <td class="amount">{{ shift(misfit.plan) }}</td>
+                              <td class="amount">{{ shift(misfit.height, true) }}</td>
+                              <td class="amount">{{ misfit.isLeftOut ? '' : misfit.test.toFixed(2) }}</td>
+                              <td [class.wrong]="misfit.isLeftOut">{{ misfitState(misfit) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bs-table>
+                    </div>
+                  }
+                }
+              }
             }
 
             <h6>{{ 'app.jobCorrectionsPreview' | t }}</h6>

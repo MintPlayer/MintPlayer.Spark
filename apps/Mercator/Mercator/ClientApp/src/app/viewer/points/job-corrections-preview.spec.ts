@@ -20,6 +20,7 @@ const job = (points: readonly [number, FilePoint][]): JobPoints => ({
   stationPlaces: [],
   prisms: [],
   given: [],
+  ties: [],
 });
 const station = (bearingBack: number | null): StationPlace => ({
   record: 34,
@@ -33,6 +34,7 @@ const station = (bearingBack: number | null): StationPlace => ({
   refraction: 0.13,
   ppm: 0,
   onlyScans: false,
+  precision: null,
   bearingBack,
   aim: null,
   turn: 0,

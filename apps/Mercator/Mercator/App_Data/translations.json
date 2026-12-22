@@ -9750,6 +9750,16 @@
       "fr": "{0} des points qui bougent ne sont pas dans le dessin.",
       "nl": "{0} van de punten die bewegen staan niet in de tekening."
     },
+    "jobCorrectionsAdd": {
+      "en": "Add",
+      "fr": "Ajouter",
+      "nl": "Toevoegen"
+    },
+    "jobCorrectionsAddTitle": {
+      "en": "Adds this correction to the list, switched on",
+      "fr": "Ajoute cette correction à la liste, activée",
+      "nl": "Voegt deze correctie aan de lijst toe, aangezet"
+    },
     "jobCorrectionsAllTitle": {
       "en": "Switch every correction on or off",
       "fr": "Activer ou désactiver toutes les corrections",
@@ -9790,6 +9800,21 @@
       "fr": "Fermer",
       "nl": "Sluiten"
     },
+    "jobCorrectionsCompare": {
+      "en": "Compare the scans",
+      "fr": "Comparer les scans",
+      "nl": "Scans vergelijken"
+    },
+    "jobCorrectionsCompareTitle": {
+      "en": "Matches the scans where they overlap, and adjusts the stations to them and to their nails",
+      "fr": "Fait correspondre les scans là où ils se recouvrent, et ajuste les stations sur eux et sur leurs clous",
+      "nl": "Legt de scans op elkaar waar ze overlappen, en vereffent de opstellingen op hen en op hun nagels"
+    },
+    "jobCorrectionsConflict": {
+      "en": "Left out: it disagrees with another that only it checks",
+      "fr": "Écarté : en désaccord avec une autre mesure que lui seul contrôle",
+      "nl": "Weggelaten: strijdig met een andere meting die enkel zij controleert"
+    },
     "jobCorrectionsDiscard": {
       "en": "Discard the changes",
       "fr": "Abandonner les modifications",
@@ -9819,6 +9844,11 @@
       "en": "Coordinates of nail {0}",
       "fr": "Coordonnées du clou {0}",
       "nl": "Coördinaten van nagel {0}"
+    },
+    "jobCorrectionsEntryStation": {
+      "en": "Setup of {0}",
+      "fr": "Mise en station de {0}",
+      "nl": "Opstelling van {0}"
     },
     "jobCorrectionsEntryTargetHeight": {
       "en": "Target height of {0}",
@@ -9850,6 +9880,11 @@
       "fr": "Job",
       "nl": "Job"
     },
+    "jobCorrectionsKept": {
+      "en": "Kept",
+      "fr": "Retenu",
+      "nl": "Behouden"
+    },
     "jobCorrectionsKind": {
       "en": "Set up on",
       "fr": "Installée sur",
@@ -9870,6 +9905,11 @@
       "fr": "autre chose",
       "nl": "iets anders"
     },
+    "jobCorrectionsLeftOut": {
+      "en": "Left out",
+      "fr": "Écarté",
+      "nl": "Weggelaten"
+    },
     "jobCorrectionsList": {
       "en": "Corrections",
       "fr": "Corrections",
@@ -9884,6 +9924,36 @@
       "en": "{0} of these points are on a layer that can't be edited, and stay where they are: {1}",
       "fr": "{0} de ces points sont sur un calque non modifiable et restent en place : {1}",
       "nl": "{0} van deze punten liggen op een laag die niet bewerkt kan worden, en blijven waar ze zijn: {1}"
+    },
+    "jobCorrectionsMisfitAim": {
+      "en": "{0} aimed at {1}",
+      "fr": "{0} orientée sur {1}",
+      "nl": "{0} gericht op {1}"
+    },
+    "jobCorrectionsMisfitOn": {
+      "en": "{0} over {1}",
+      "fr": "{0} sur {1}",
+      "nl": "{0} boven {1}"
+    },
+    "jobCorrectionsMisfitOverlap": {
+      "en": "Scans of {0} and {1}",
+      "fr": "Scans de {0} et {1}",
+      "nl": "Scans van {0} en {1}"
+    },
+    "jobCorrectionsMisfits": {
+      "en": "Misfits",
+      "fr": "Écarts",
+      "nl": "Afwijkingen"
+    },
+    "jobCorrectionsMisfitShot": {
+      "en": "{0} to {1}",
+      "fr": "{0} vers {1}",
+      "nl": "{0} naar {1}"
+    },
+    "jobCorrectionsMisfitsNone": {
+      "en": "No overlap, and nothing left out.",
+      "fr": "Aucun recouvrement, et rien d’écarté.",
+      "nl": "Geen overlap, en niets weggelaten."
     },
     "jobCorrectionsMore": {
       "en": "And {0} more.",
@@ -9924,6 +9994,11 @@
       "en": "Nail Y (m)",
       "fr": "Clou Y (m)",
       "nl": "Nagel Y (m)"
+    },
+    "jobCorrectionsNoAdjustment": {
+      "en": "The stations can’t be adjusted: nothing measured ties them.",
+      "fr": "Les stations ne peuvent être ajustées : rien de mesuré ne les lie.",
+      "nl": "De opstellingen kunnen niet vereffend worden: niets gemeten verbindt ze."
     },
     "jobCorrectionsNoMove": {
       "en": "No point moves.",
@@ -9985,6 +10060,16 @@
       "fr": "Cibles",
       "nl": "Doelen"
     },
+    "jobCorrectionsProposals": {
+      "en": "Proposed corrections",
+      "fr": "Corrections proposées",
+      "nl": "Voorgestelde correcties"
+    },
+    "jobCorrectionsProposalsNone": {
+      "en": "Nothing to propose: each station agrees with the scans and its nails, within what chance gives.",
+      "fr": "Rien à proposer : chaque station s’accorde avec les scans et ses clous, dans ce que le hasard donne.",
+      "nl": "Niets voor te stellen: elke opstelling klopt met de scans en haar nagels, binnen wat het toeval geeft."
+    },
     "jobCorrectionsReading": {
       "en": "Reading the job…",
       "fr": "Lecture du job…",
@@ -10015,6 +10100,51 @@
       "fr": "Retirer cette correction de la liste : son champ montre à nouveau la valeur mesurée",
       "nl": "Deze correctie uit de lijst halen: het veld toont weer de gemeten waarde"
     },
+    "jobCorrectionsScans": {
+      "en": "Scans",
+      "fr": "Scans",
+      "nl": "Scans"
+    },
+    "jobCorrectionsScansMatching": {
+      "en": "Matching the scans: {0} of {1}",
+      "fr": "Correspondance des scans : {0} sur {1}",
+      "nl": "De scans worden vergeleken: {0} van {1}"
+    },
+    "jobCorrectionsScansNoCloud": {
+      "en": "No cloud of this job’s scans is in this browser: the stations are adjusted to their nails alone.",
+      "fr": "Aucun nuage des scans de ce job n’est dans ce navigateur : les stations sont ajustées sur leurs clous seuls.",
+      "nl": "Geen wolk van de scans van deze job in deze browser: de opstellingen worden enkel op hun nagels vereffend."
+    },
+    "jobCorrectionsScansOverlaps": {
+      "en": "{0} scans compared, {1} overlaps found.",
+      "fr": "{0} scans comparés, {1} recouvrements trouvés.",
+      "nl": "{0} scans vergeleken, {1} overlappingen gevonden."
+    },
+    "jobCorrectionsScansReading": {
+      "en": "Reading the scans…",
+      "fr": "Lecture des scans…",
+      "nl": "De scans worden gelezen…"
+    },
+    "jobCorrectionsScansUnplaced": {
+      "en": "{0} stations’ scans weren’t compared, because the job puts them nowhere: {1}",
+      "fr": "Les scans de {0} stations n’ont pas été comparés, car le job ne les place nulle part : {1}",
+      "nl": "De scans van {0} opstellingen zijn niet vergeleken, omdat de job ze nergens plaatst: {1}"
+    },
+    "jobCorrectionsSpread": {
+      "en": "The misfits are {0} times what the instruments’ precision leads one to expect.",
+      "fr": "Les écarts valent {0} fois ce que la précision des instruments laisse attendre.",
+      "nl": "De afwijkingen zijn {0} keer wat de precisie van de instrumenten doet verwachten."
+    },
+    "jobCorrectionsStale": {
+      "en": "Computed with a correction that is off or changed now",
+      "fr": "Calculée avec une correction désactivée ou modifiée depuis",
+      "nl": "Berekend met een correctie die nu uit staat of gewijzigd is"
+    },
+    "jobCorrectionsState": {
+      "en": "State",
+      "fr": "État",
+      "nl": "Toestand"
+    },
     "jobCorrectionsStation": {
       "en": "Station",
       "fr": "Station",
@@ -10024,6 +10154,21 @@
       "en": "Stations",
       "fr": "Stations",
       "nl": "Stations"
+    },
+    "jobCorrectionsTest": {
+      "en": "Test",
+      "fr": "Test",
+      "nl": "Toets"
+    },
+    "jobCorrectionsTestTitle": {
+      "en": "The misfit over its uncertainty: beyond 3.29 one time in a thousand by chance",
+      "fr": "L’écart divisé par son incertitude : au-delà de 3,29 une fois sur mille par hasard",
+      "nl": "De afwijking gedeeld door haar onzekerheid: boven 3,29 één keer op duizend door toeval"
+    },
+    "jobCorrectionsTurn": {
+      "en": "Turn",
+      "fr": "Rotation",
+      "nl": "Draaiing"
     },
     "jobCorrectionsUnplaced": {
       "en": "loses its place",

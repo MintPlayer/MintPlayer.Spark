@@ -19,6 +19,13 @@ h6 {
   margin-top: 1rem;
 }
 
+/* The button that compares the scans, and how far that is. */
+.compare {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 /* A job of many stations scrolls by itself, not the whole dialog. */
 .list {
   overflow-x: auto;
@@ -68,8 +75,17 @@ h6 {
     text-decoration: line-through;
   }
 
-  .remove {
+  .remove,
+  .add {
     padding: 0.125rem 0.5rem;
     font-size: 0.875rem;
+  }
+
+  /* A proposed correction whose basis is off now (D36): under what it is about. */
+  .stale {
+    display: block;
+    color: var(--bs-warning-text-emphasis);
+    font-size: 0.8125rem;
+    white-space: normal;
   }
 }

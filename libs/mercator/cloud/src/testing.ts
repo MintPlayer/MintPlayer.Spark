@@ -3,11 +3,56 @@ import { fileURLToPath } from 'node:url';
 import type { ByteFile, CloudFileError, CloudProblem } from './file';
 import { openCloudFile, readCloudPiece } from './open';
 import { checksumOf } from './e57/pages';
+import type { Vec3 } from './match';
 import type { CloudDisk } from './tiles/disk';
 
 // Only for tests: files of the fixtures, made-up ones, and all points of a file at once.
 
 export const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))));
+
+/** Where the made-up room lies: Lambert-sized coordinates. */
+export const BASE: Vec3 = [150_000, 170_000, 20];
+
+/** A little noise that is the same every run: ±1 mm. */
+export function noise(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return (state / 2_147_483_648 - 0.5) * 0.002;
+  };
+}
+
+/** A made-up room: a floor, four walls and a pillar, a point every `step` metres, starting `from` into the grid. */
+export function room(step: number, from: number, seed: number, floorOnly = false): Float64Array {
+  const jitter = noise(seed);
+  const out: number[] = [];
+  const put = (x: number, y: number, z: number) => out.push(BASE[0] + x + jitter(), BASE[1] + y + jitter(), BASE[2] + z + jitter());
+  for (let x = from; x < 10; x += step) for (let y = from; y < 8; y += step) put(x, y, 0);
+  if (floorOnly) return Float64Array.from(out);
+  for (let s = from; s < 10; s += step) for (let z = from; z < 3; z += step) { put(s, 0, z); put(s, 8, z); }
+  for (let s = from; s < 8; s += step) for (let z = from; z < 3; z += step) { put(0, s, z); put(10, s, z); }
+  // A pillar, whose faces turn a different way.
+  const [cx, cy, half, c, si] = [6, 3, 0.6, Math.cos(0.5), Math.sin(0.5)];
+  for (let s = -half + from; s < half; s += step) {
+    for (let z = from; z < 3; z += step) {
+      for (const [u, v] of [[s, -half], [s, half], [-half, s], [half, s]]) put(cx + c * u - si * v, cy + si * u + c * v, z);
+    }
+  }
+  return Float64Array.from(out);
+}
+
+/** The points turned counter-clockwise about the pivot, then shifted. */
+export function moved(points: Float64Array, pivot: Vec3, turn: number, shift: Vec3): Float64Array {
+  const out = new Float64Array(points.length);
+  for (let i = 0; i < points.length; i += 3) {
+    const rx = points[i] - pivot[0];
+    const ry = points[i + 1] - pivot[1];
+    out[i] = pivot[0] + Math.cos(turn) * rx - Math.sin(turn) * ry + shift[0];
+    out[i + 1] = pivot[1] + Math.sin(turn) * rx + Math.cos(turn) * ry + shift[1];
+    out[i + 2] = points[i + 2] + shift[2];
+  }
+  return out;
+}
 
 export const memoryFile = (bytes: Uint8Array): ByteFile => ({ size: bytes.length, read: async (at, length) => bytes.slice(at, at + length) });
 

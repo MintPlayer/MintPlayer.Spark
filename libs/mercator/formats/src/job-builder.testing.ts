@@ -137,6 +137,10 @@ export const targetFrame = (seq: number, height: number, prismConstant: number, 
 /** The instrument's record: 224 bytes with the model at its place. */
 export const instrumentFrame = (seq: number, model = 'SX10'): BuiltFrame => {
   const body = new Array<number>(224).fill(0);
+  // The precision of its distances and of the centring, as an SX10's survey style has them (S21).
+  body.splice(64, 8, ...f64(0.001));
+  body.splice(72, 8, ...f64(1.5));
+  body.splice(88, 8, ...f64(0.003));
   body.splice(119, model.length + 1, ...text(model), 0);
   return { type: 0x1c, seq, body };
 };

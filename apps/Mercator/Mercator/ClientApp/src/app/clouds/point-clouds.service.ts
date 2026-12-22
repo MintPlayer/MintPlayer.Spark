@@ -1,9 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { CloudTiles, errorOf, folderDisk, keptIn, measureCloud, type CloudDisk, type CloudMeasure, type CloudProblem, type KeptCloud } from '@mintplayer/mercator-cloud';
+import type { StationPlace } from '@mintplayer/mercator-formats';
 import { firstValueFrom } from 'rxjs';
 import { alone, canKeepClouds, cloudFolder, dropCloud, sweepClouds } from './cloud-folders';
 import type { CloudFile, CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
+import { cloudScans, matchCloud, type ScanComparison } from './scan-match';
 
 /** A file isn't there, or was thrown away after it was opened. */
 const isGone = (error: unknown): boolean => error instanceof DOMException && (error.name === 'NotFoundError' || error.name === 'NotReadableError');
@@ -152,6 +154,30 @@ export class PointCloudsService {
       if (isGone(error)) return null;
       throw error;
     }
+  }
+
+  /**
+   * The overlaps of a job's scans (docs/mercator_field_scans_PRD.md D25, D37), matched from the cloud of them in this browser: null when none
+   * is here. `stations` are the job's own read, which placed the scans.
+   */
+  async jobOverlaps(job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal?: AbortSignal): Promise<ScanComparison | null> {
+    if (!this.possible) return null;
+    const found = await this.jobCloud(job);
+    if (found === null) return null;
+    const { scans, unplaced } = cloudScans(found.kept, stations);
+    const overlaps = await matchCloud(found.fingerprint, scans, progress, signal);
+    return overlaps === null ? null : { overlaps, scans: scans.length, unplaced };
+  }
+
+  /** Of the user's clouds whose tiles are in this browser, the one made of the job's scans: it names the job (D34). */
+  private async jobCloud(job: string): Promise<{ readonly fingerprint: string; readonly kept: KeptCloud } | null> {
+    const { fingerprints } = await firstValueFrom(this.http.get<{ fingerprints: string[] }>('/api/mercator/point-clouds'));
+    for (const fingerprint of fingerprints) {
+      const folder = await cloudFolder(fingerprint);
+      const kept = folder === null ? null : await keptIn(folderDisk(folder));
+      if (kept?.scans?.job === job) return { fingerprint, kept };
+    }
+    return null;
   }
 
   /** Makes the tiles, unless they are there already, and then a document of the cloud. */
