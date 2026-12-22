@@ -1,4 +1,5 @@
-<bs-modal [open]="true" (openChange)="$event || close()">
+<!-- While it works, the window waits: a click beside it would leave a project half made. -->
+<bs-modal [open]="true" (openChange)="$event || close()" [closeOnBackdrop]="making() === null" [closeOnEscape]="making() === null" scrollable size="lg">
   <ng-container *bsModalHeader>{{ 'app.projectNewSurveyHeading' | t }}</ng-container>
   @if (made(); as project) {
     <bs-alert color="warning" data-new-survey-project-notes>
@@ -7,33 +8,30 @@
       }
     </bs-alert>
   } @else {
-    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
-    <bs-form (dragover)="$event.preventDefault()" (drop)="drop($event)" data-new-survey-project-form>
-      @if (failed(); as message) {
-        <bs-alert color="danger" data-new-survey-project-failed>{{ message }}</bs-alert>
+    @if (failed(); as message) {
+      <bs-alert color="danger" data-new-survey-project-failed>{{ message }}</bs-alert>
+    }
+    <!-- Hidden while it works, not taken away: a project that fails leaves the files as they were given. -->
+    <div [hidden]="making() !== null">
+      <p class="note">{{ 'app.projectNewSurveyLead' | t }}</p>
+      <spark-client-object-form type="MercatorSurvey" [context]="context" [actions]="actions" saveOn="manual" layout="compact" data-new-survey-project-form />
+    </div>
+    @switch (making()) {
+      @case ('project') {
+        <p class="note" data-new-survey-project-making>{{ 'app.projectNewBoardsMaking' | t }}</p>
       }
-      <div class="fields">
-        <label>
-          {{ 'app.projectNewSurveyFiles' | t }}
-          <!-- No `accept` (survey upload PRD D4): a JobXML out of Trimble Business Center has no extension. -->
-          <input #field type="file" multiple [title]="'app.projectNewSurveyFilesTitle' | t" [disabled]="working()" (change)="pick($event)" data-new-survey-project-files />
-        </label>
-        <label>
-          {{ 'app.projectNewBoardsName' | t }}
-          <input type="text" autocomplete="off" maxlength="200" [disabled]="working()" [value]="name()" (input)="rename($any($event.target).value)" (keydown.enter)="make()" data-new-survey-project-name />
-        </label>
-      </div>
-      @if (lacksSurvey()) {
-        <bs-alert color="info" data-new-survey-project-lacks>{{ 'app.projectNewSurveyNone' | t }}</bs-alert>
+      @case ('cloud') {
+        <bs-progress-bar [maximum]="100" [value]="percent()" [label]="'app.cloudMaking' | t" data-new-survey-project-cloud />
+        <p class="note">{{ 'app.projectNewSurveyCloud' | t }} {{ percent() }} %</p>
       }
-    </bs-form>
+    }
   }
   <ng-container *bsModalFooter>
     @if (made(); as project) {
       <button type="button" [color]="colors.primary" (click)="openProject(project.id)" data-new-survey-project-go>{{ 'app.projectNewSurveyOpen' | t }}</button>
     } @else {
-      <button type="button" [color]="colors.secondary" [disabled]="working()" (click)="close()">{{ 'common.cancel' | t }}</button>
-      <button type="button" [color]="colors.primary" [disabled]="!valid()" (click)="make()" data-new-survey-project-make>{{ (working() ? 'app.projectNewBoardsMaking' : 'app.projectNewBoardsMake') | t }}</button>
+      <button type="button" [color]="colors.secondary" [disabled]="making() !== null" (click)="close()">{{ 'common.cancel' | t }}</button>
+      <button type="button" [color]="colors.primary" [disabled]="!canMake()" (click)="save()" data-new-survey-project-make>{{ (making() !== null ? 'app.projectNewBoardsMaking' : 'app.projectNewBoardsMake') | t }}</button>
     }
   </ng-container>
 </bs-modal>

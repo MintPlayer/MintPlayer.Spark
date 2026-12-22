@@ -1598,11 +1598,6 @@
       "fr": "ses points n'ont pas pu être lus.",
       "nl": "de punten konden niet gelezen worden."
     },
-    "cloudFilesTitle": {
-      "en": "Choose the files of the point cloud; several files become one cloud",
-      "fr": "Choisissez les fichiers du nuage de points ; plusieurs fichiers forment un seul nuage",
-      "nl": "Kies de bestanden van de puntenwolk; meerdere bestanden worden één wolk"
-    },
     "cloudFound": {
       "en": "Files with points: {0}. Points: about {1}.",
       "fr": "Fichiers avec des points : {0}. Points : environ {1}.",
@@ -1614,9 +1609,9 @@
       "nl": "Deze browser kan geen puntenwolken bewaren. Gebruik een recente versie van Chrome, Edge, Firefox of Safari, en geen privévenster."
     },
     "cloudKinds": {
-      "en": "LAS, LAZ, COPC, E57, PTS, XYZ or another list of points. The .las.txt file that Trimble Business Center writes beside a cloud can be chosen with it: it says the coordinate system.",
-      "fr": "LAS, LAZ, COPC, E57, PTS, XYZ ou une autre liste de points. Le fichier .las.txt que Trimble Business Center écrit à côté d'un nuage peut être choisi avec lui : il indique le système de coordonnées.",
-      "nl": "LAS, LAZ, COPC, E57, PTS, XYZ of een andere lijst van punten. Het bestand .las.txt dat Trimble Business Center naast een wolk schrijft, kan mee gekozen worden: het zegt het coördinatenstelsel."
+      "en": "LAS, LAZ, COPC, E57, PTS, XYZ or another list of points. The .las.txt file that Trimble Business Center writes beside a cloud can be chosen with it: it says the coordinate system. An SX10's scans come with their job: give the .job with its folder, or the project's folder.",
+      "fr": "LAS, LAZ, COPC, E57, PTS, XYZ ou une autre liste de points. Le fichier .las.txt que Trimble Business Center écrit à côté d'un nuage peut être choisi avec lui : il indique le système de coordonnées. Les scans d'un SX10 viennent avec leur job : donnez le .job avec son dossier, ou le dossier du projet.",
+      "nl": "LAS, LAZ, COPC, E57, PTS, XYZ of een andere lijst van punten. Het bestand .las.txt dat Trimble Business Center naast een wolk schrijft, kan mee gekozen worden: het zegt het coördinatenstelsel. De scans van een SX10 komen met hun job: geef de .job met zijn map, of de map van het project."
     },
     "cloudLead": {
       "en": "The points stay on this computer, in this browser. Only the name, the size and the place of the cloud are saved in the project.",
@@ -1637,11 +1632,6 @@
       "en": "Reading the points…",
       "fr": "Lecture des points…",
       "nl": "De punten worden gelezen…"
-    },
-    "cloudName": {
-      "en": "Name",
-      "fr": "Nom",
-      "nl": "Naam"
     },
     "cloudNoFiles": {
       "en": "None of these files has points that Mercator can read.",
@@ -1733,15 +1723,15 @@
       "fr": "Ouvrir",
       "nl": "Openen"
     },
-    "cloudSystem": {
-      "en": "Coordinate system",
-      "fr": "Système de coordonnées",
-      "nl": "Coördinatenstelsel"
-    },
     "cloudSystemFile": {
       "en": "The files say so.",
       "fr": "Les fichiers l'indiquent.",
       "nl": "De bestanden zeggen dit."
+    },
+    "cloudSystemJob": {
+      "en": "The job's own system, which its drawing has too.",
+      "fr": "Le système du job, que son dessin a aussi.",
+      "nl": "Het stelsel van de job, dat ook zijn tekening heeft."
     },
     "cloudSystemNone": {
       "en": "The files don't say a system, and their coordinates lie outside Belgium.",
@@ -1762,11 +1752,6 @@
       "en": "The files don't say it, but their coordinates lie where this system is used.",
       "fr": "Les fichiers ne l'indiquent pas, mais leurs coordonnées sont là où ce système est utilisé.",
       "nl": "De bestanden zeggen het niet, maar hun coördinaten liggen waar dit stelsel gebruikt wordt."
-    },
-    "cloudUnit": {
-      "en": "Unit",
-      "fr": "Unité",
-      "nl": "Eenheid"
     },
     "cloudUnitFoot": {
       "en": "Foot",
@@ -21565,20 +21550,25 @@
       "fr": "Nouveau projet à partir d'un levé…",
       "nl": "Nieuw project van een opmeting…"
     },
-    "projectNewSurveyFiles": {
-      "en": "Survey and code file",
-      "fr": "Levé et fichier de codes",
-      "nl": "Opmeting en codebestand"
+    "projectNewSurveyCloud": {
+      "en": "The scans become the project's point cloud:",
+      "fr": "Les scans deviennent le nuage de points du projet :",
+      "nl": "De scans worden de puntenwolk van het project:"
     },
-    "projectNewSurveyFilesTitle": {
-      "en": "The survey (a Trimble .job, a JobXML or a list of points) and its code file (.fxl or .cdf). You can also drop them here",
-      "fr": "Le levé (un .job Trimble, un JobXML ou une liste de points) et son fichier de codes (.fxl ou .cdf). Vous pouvez aussi les déposer ici",
-      "nl": "De opmeting (een Trimble-.job, een JobXML of een puntenlijst) en het codebestand (.fxl of .cdf). Je kunt ze ook hier loslaten"
+    "projectNewSurveyCloudFailed": {
+      "en": "The project was made, but not the point cloud of its scans: {0} Make it again with Open a point cloud… in the project.",
+      "fr": "Le projet a été créé, mais pas le nuage de points de ses scans : {0} Recréez-le avec Ouvrir un nuage de points… dans le projet.",
+      "nl": "Het project werd gemaakt, maar niet de puntenwolk van zijn scans: {0} Maak die opnieuw met Een puntenwolk openen… in het project."
     },
     "projectNewSurveyHeading": {
       "en": "New project from a survey",
       "fr": "Nouveau projet à partir d'un levé",
       "nl": "Nieuw project van een opmeting"
+    },
+    "projectNewSurveyLead": {
+      "en": "Give the job with its folder, or the folder of the project. A JobXML or a list of points can be given too, with the code file it was measured with.",
+      "fr": "Donnez le job avec son dossier, ou le dossier du projet. Un JobXML ou une liste de points peut aussi être donné, avec le fichier de codes avec lequel il a été mesuré.",
+      "nl": "Geef de job met zijn map, of de map van het project. Een JobXML of een puntenlijst kan ook, met het codebestand waarmee gemeten werd."
     },
     "projectNewSurveyNone": {
       "en": "Choose a survey too: a Trimble .job, a JobXML or a list of points.",
@@ -21589,6 +21579,11 @@
       "en": "Open the project",
       "fr": "Ouvrir le projet",
       "nl": "Het project openen"
+    },
+    "projectNewSurveyScans": {
+      "en": "{0} (scans: {1})",
+      "fr": "{0} (scans : {1})",
+      "nl": "{0} (scans: {1})"
     },
     "projectNewSurveyTitle": {
       "en": "Make a project of a survey: its drawing, with the lines of its codes, and its code library",
@@ -25175,6 +25170,21 @@
       "fr": "Pas encore enregistré",
       "nl": "Nog niet opgeslagen"
     },
+    "scansDeleted": {
+      "en": "Scans deleted on the controller, so left out ({0}): {1}",
+      "fr": "Scans supprimés sur le contrôleur, donc laissés de côté ({0}) : {1}",
+      "nl": "Scans die op de controller verwijderd werden, dus weggelaten ({0}): {1}"
+    },
+    "scansMissing": {
+      "en": "Scans whose files are not among those given, so left out ({0}): {1}. Give the job with its folder.",
+      "fr": "Scans dont les fichiers ne sont pas parmi ceux donnés, donc laissés de côté ({0}) : {1}. Donnez le job avec son dossier.",
+      "nl": "Scans waarvan de bestanden niet bij de gegeven bestanden zijn, dus weggelaten ({0}): {1}. Geef de job met zijn map."
+    },
+    "scansNowhere": {
+      "en": "Scans whose station has no place, so left out ({0}): {1}",
+      "fr": "Scans dont la station n'a pas de position, donc laissés de côté ({0}) : {1}",
+      "nl": "Scans waarvan het standpunt geen plaats heeft, dus weggelaten ({0}): {1}"
+    },
     "secondCrs": {
       "en": "Also show the cursor in",
       "fr": "Afficher aussi le curseur en",
@@ -28092,6 +28102,16 @@
       "fr": "Deux fois dans le fichier avec le même numéro et au même endroit, donc ajoutés une fois ({0}) : {1}",
       "nl": "Twee keer in het bestand met hetzelfde nummer en op dezelfde plaats, dus één keer toegevoegd ({0}): {1}"
     },
+    "uploadSurveyScanElsewhere": {
+      "en": "The job has a scan: it goes into a project, with New project from a survey… on the Projects page.",
+      "fr": "Le job a un scan : il va dans un projet, avec Nouveau projet à partir d'un levé… sur la page Projets.",
+      "nl": "De job heeft een scan: die gaat in een project, met Nieuw project van een opmeting… op de pagina Projecten."
+    },
+    "uploadSurveyScansElsewhere": {
+      "en": "The job has {0} scans: they go into a project, with New project from a survey… on the Projects page.",
+      "fr": "Le job a {0} scans : ils vont dans un projet, avec Nouveau projet à partir d'un levé… sur la page Projets.",
+      "nl": "De job heeft {0} scans: die gaan in een project, met Nieuw project van een opmeting… op de pagina Projecten."
+    },
     "uploadSurveyWithout": {
       "en": "No point of this survey has a position, so there is no drawing to make of it ({0}): {1}",
       "fr": "Aucun point de ce levé n'a de position ; il n'y a donc pas de dessin à en faire ({0}) : {1}",
@@ -29458,6 +29478,55 @@
         "nl": "Bestandsmelding"
       }
     },
+    "MercatorCloud": {
+      "attributes": {
+        "Files": {
+          "description": {
+            "en": "The files of the point cloud, or a job of an SX10 with its folder: several files become one cloud.",
+            "fr": "Les fichiers du nuage de points, ou un job d'un SX10 avec son dossier : plusieurs fichiers forment un seul nuage.",
+            "nl": "De bestanden van de puntenwolk, of een job van een SX10 met zijn map: meerdere bestanden worden één wolk."
+          },
+          "label": {
+            "en": "Files",
+            "fr": "Fichiers",
+            "nl": "Bestanden"
+          }
+        },
+        "Job": {
+          "label": {
+            "en": "Job",
+            "fr": "Job",
+            "nl": "Job"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "System": {
+          "label": {
+            "en": "Coordinate system",
+            "fr": "Système de coordonnées",
+            "nl": "Coördinatenstelsel"
+          }
+        },
+        "Unit": {
+          "label": {
+            "en": "Unit",
+            "fr": "Unité",
+            "nl": "Eenheid"
+          }
+        }
+      },
+      "label": {
+        "en": "Point cloud",
+        "fr": "Nuage de points",
+        "nl": "Puntenwolk"
+      }
+    },
     "MercatorLayer": {
       "attributes": {
         "Mode": {
@@ -30794,6 +30863,41 @@
         "en": "Shape",
         "fr": "Forme",
         "nl": "Vorm"
+      }
+    },
+    "MercatorSurvey": {
+      "attributes": {
+        "Files": {
+          "description": {
+            "en": "The survey (a Trimble .job, a JobXML or a list of points) and its code file (.fxl or .cdf). A job comes with its folder, and its scans become the project's point cloud.",
+            "fr": "Le levé (un .job Trimble, un JobXML ou une liste de points) et son fichier de codes (.fxl ou .cdf). Un job vient avec son dossier, et ses scans deviennent le nuage de points du projet.",
+            "nl": "De opmeting (een Trimble-.job, een JobXML of een puntenlijst) en het codebestand (.fxl of .cdf). Een job komt met zijn map, en zijn scans worden de puntenwolk van het project."
+          },
+          "label": {
+            "en": "Survey and code file",
+            "fr": "Levé et fichier de codes",
+            "nl": "Opmeting en codebestand"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Survey": {
+          "label": {
+            "en": "Survey",
+            "fr": "Levé",
+            "nl": "Opmeting"
+          }
+        }
+      },
+      "label": {
+        "en": "Survey",
+        "fr": "Levé",
+        "nl": "Opmeting"
       }
     },
     "PcbComponent": {

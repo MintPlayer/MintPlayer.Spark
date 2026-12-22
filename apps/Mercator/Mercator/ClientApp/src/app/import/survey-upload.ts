@@ -10,7 +10,7 @@ import { loadLambertGrid } from '../viewer/crs/lambert-grid';
 import { codesToDraw } from '../viewer/points/codes-to-draw';
 import { loadHeightModel } from '../viewer/points/height-model';
 import { pointLabelNames } from '../viewer/points/point-label-names';
-import { placePoints, systemOf } from '../viewer/points/points-file';
+import { placePoints, surveySystem, systemOf } from '../viewer/points/points-file';
 import type { CodesToDraw } from '../viewer/points/survey-codes.protocol';
 import { named, NO_TEXT, readSurveyFile, surveyNotes, type Say, type SurveyFileRead } from '../viewer/points/survey-file';
 import { codesOfLibrary, libraryForSurvey, readSurvey, type LibraryFit } from '../viewer/points/survey-reading';
@@ -22,9 +22,6 @@ import type { SurveyDrawn } from './survey-drawing';
 // Upload of a survey file (docs/mercator_survey_upload_PRD.md D1, D5 to D7; docs/mercator_field_data_PRD.md D2 to D5): the points are read on
 // the page and put into the new-drawing template, with the lines, areas and symbols of their codes, in a worker (survey-drawer.ts), and
 // that is imported as any DXF. Loaded on the first survey: the readers are not in the app's first bundle.
-
-/** The system of a drawing whose survey has coordinates of its own (D5, Q2). */
-const LAMBERT_72 = 'EPSG:31370';
 
 /** The most points a list may have. Each one becomes a shape with three labels, and a list with more is a scan. */
 const MOST_POINTS = 50_000;
@@ -38,6 +35,8 @@ export interface SurveyDrawing {
   readonly notes: readonly string[];
   /** The library its lines were drawn with; null for none. */
   readonly codes: CodeLibrary | null;
+  /** What was read of it: a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). */
+  readonly survey: JobPoints;
 }
 
 /** A survey, and what there is to say of how its file was read. */
@@ -58,14 +57,15 @@ export class SurveyUploadService {
   /**
    * The drawing of a survey file. `given` are the code files that were uploaded with it, as libraries. Fails with the reason as its
    * message, as every upload does, for a file that can't be read and for one without a single point that has a place. `signal` cancels it.
+   * `tellScans`: a job's scans don't go with its drawing, so the notes say where they go (docs/mercator_field_scans_PRD.md D28).
    */
-  async drawingOf(file: File, given: readonly CodeLibrary[], signal?: AbortSignal): Promise<SurveyDrawing> {
+  async drawingOf(file: File, given: readonly CodeLibrary[], signal?: AbortSignal, tellScans = false): Promise<SurveyDrawing> {
     const { say } = this;
     const { survey, notes: ofList } = await this.read(file);
     if (survey.points.length === 0) throw new Error(survey.without.length === 0 ? say('app.uploadSurveyEmpty') : named(say, 'app.uploadSurveyWithout', survey.without));
 
     const system = systemOf(survey.points, survey);
-    const crs = system ?? LAMBERT_72;
+    const crs = surveySystem(survey);
     const { points } = placePoints(survey.points, 'drawing', crs, WORLD_UCS, METRIC_SCALE);
     const { fit, notes: ofCodes } = await this.libraryOf(survey, given);
     const { data, added, renumbered, same, lines } = await this.drawn(points, fit, signal);
@@ -76,6 +76,8 @@ export class SurveyUploadService {
     if (renumbered.length > 0) notes.push(named(say, 'app.messagePointsRenumbered', renumbered.map(([from, to]) => `${from} → ${to}`)));
     if (same.length > 0) notes.push(named(say, 'app.uploadSurveySame', same));
     notes.push(...ofCodes);
+    const scans = survey.scans.filter(({ isDeleted }) => !isDeleted).length;
+    if (tellScans && scans > 0) notes.push(say(scans === 1 ? 'app.uploadSurveyScanElsewhere' : 'app.uploadSurveyScansElsewhere', scans));
     if (notes.length > 0) {
       if (fit !== null) notes.unshift(say(lines === 1 ? 'app.uploadSurveyLinesOne' : 'app.uploadSurveyLines', fit.library.name, lines));
       notes.unshift(say(added === 1 ? 'app.uploadSurveyAddedOne' : 'app.uploadSurveyAdded', file.name, added));
@@ -84,13 +86,18 @@ export class SurveyUploadService {
       const bases = survey.references.filter((reference) => !isNetworkBase(survey, reference));
       if (bases.length > 0) notes.push(named(say, 'app.uploadSurveyReferences', bases.map(({ number }) => number)));
     }
-    return { blob, crs, notes, codes: fit?.library ?? null };
+    return { blob, crs, notes, codes: fit?.library ?? null, survey };
   }
 
   /** Why a file that is no drawing, no library and no survey isn't taken, by its first bytes, however large it is; null for text. */
   async whyNot(name: string, head: Uint8Array): Promise<string | null> {
     const read = await readSurveyFile(name, head, async () => false);
     return read.kind === 'list' ? null : read.kind === 'survey' ? this.say('app.uploadUnknown') : this.refusal(read);
+  }
+
+  /** What a survey file holds, as its drawing reads it: a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). Fails with the reason. */
+  async surveyOf(file: File): Promise<JobPoints> {
+    return (await this.read(file)).survey;
   }
 
   private async read(file: File): Promise<SurveyRead> {

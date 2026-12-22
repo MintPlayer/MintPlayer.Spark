@@ -170,7 +170,7 @@ describe('DrawingUploadService', () => {
       const outcome = await service.upload(survey(totalStationJob(), 'Street 1.job'), 'folders/f1', options({ progress }));
 
       expect(bodies()).toEqual([{ name: 'Street 1', crs: 'EPSG:31370', folderId: 'folders/f1' }]);
-      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [], codes: codes[0] });
+      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [], codes: codes[0], survey: expect.objectContaining({ scans: [] }) });
       // The row says what takes the time before the upload: the drawing is made first.
       expect((progress.mock.calls[0][0] as SparkProgress).phases()).toMatchObject([{ key: 'drawing', label: 'app.uploadSurveyDrawing', state: 'done' }]);
       expect(await imported()).toEqual([
@@ -178,6 +178,15 @@ describe('DrawingUploadService', () => {
         ['B1', 150100, 170100],
         ['P1', 150050, 170000],
       ]);
+    });
+
+    it("says that a job's scans go into a project, unless they go with it into one (docs/mercator_field_scans_PRD.md D28)", async () => {
+      codes = [codeLibrary('Office', '.cp .tp')];
+      const job = (): File => survey(totalStationJob(0, undefined, ['SdeDatabase.rwi/A.rwcx', 'SdeDatabase.rwi/B.rwcx']), 'a.job');
+      const uploaded = await service.upload(job(), null, options());
+      expect([uploaded.notes?.[0], uploaded.notes?.at(-1)]).toEqual(['a.job: 3 points', 'app.uploadSurveyScansElsewhere']);
+      const taken = await service.upload(job(), null, options({ withScans: true }));
+      expect([taken.notes, taken.survey?.scans.map(({ file }) => file)]).toEqual([[], ['SdeDatabase.rwi/A.rwcx', 'SdeDatabase.rwi/B.rwcx']]);
     });
 
     it('says what the surveyor has to check, with the number of points first', async () => {

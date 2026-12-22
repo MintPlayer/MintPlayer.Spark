@@ -3,7 +3,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { CloudTiles, errorOf, folderDisk, keptIn, measureCloud, type CloudDisk, type CloudMeasure, type CloudProblem, type KeptCloud } from '@mintplayer/mercator-cloud';
 import { firstValueFrom } from 'rxjs';
 import { alone, canKeepClouds, cloudFolder, dropCloud, sweepClouds } from './cloud-folders';
-import type { CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
+import type { CloudFile, CloudRequest, CloudResponse, SeenCloud } from './cloud.protocol';
 
 /** While the tiles are made, the points are on the disk about twice: 28 bytes each. */
 const BYTES_A_POINT = 28;
@@ -85,7 +85,7 @@ export class CloudFiles {
     this.worker.onerror = ({ message }) => this.end(new Error(message ?? 'The worker stopped.'));
   }
 
-  look(files: readonly File[]): Promise<SeenCloud> {
+  look(files: readonly CloudFile[]): Promise<SeenCloud> {
     return this.ask({ type: 'look', files }, (response) => (response.type === 'seen' ? response.cloud : null));
   }
 

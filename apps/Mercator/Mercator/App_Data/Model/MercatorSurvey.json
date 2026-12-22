@@ -1,0 +1,60 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "7d4afe31-822d-4d96-8d85-0914e81c81c3",
+    "name": "MercatorSurvey",
+    "runsOn": "client",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "d2f2921c-1caf-48e5-8180-61e61ca52648",
+        "name": "Files",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "triggersRefresh": "ValueChanged",
+        "renderer": "spark-local-files",
+        "rendererOptions": {
+          "folders": true,
+          "listed": ["job", "rwcx", "fxl", "cdf"]
+        }
+      },
+      {
+        "id": "c8af00a8-1c7f-45ab-a4fe-f6ce9e338724",
+        "name": "Survey",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "triggersRefresh": "Auto",
+        "lookupReferenceType": "MercatorSurveyChoice"
+      },
+      {
+        "id": "4a23119f-7889-4fa7-87e0-157e7472bbb4",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [
+          {
+            "type": "maxLength",
+            "value": 200
+          }
+        ]
+      }
+    ]
+  },
+  "queries": []
+}

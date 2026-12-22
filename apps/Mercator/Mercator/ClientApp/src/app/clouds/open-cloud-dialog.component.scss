@@ -1,17 +1,12 @@
-.field {
-  margin-bottom: 0.75rem;
-
-  label {
-    display: block;
-    margin-bottom: 0.25rem;
-    font-size: 0.875rem;
-  }
-}
-
 .note {
   margin: 0.25rem 0 0.75rem;
   font-size: 0.875rem;
   color: var(--bs-secondary-color);
+}
+
+bs-alert .note {
+  margin: 0.25rem 0;
+  color: inherit;
 }
 
 ul {

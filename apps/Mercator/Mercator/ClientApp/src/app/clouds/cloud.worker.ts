@@ -17,7 +17,7 @@ import {
   type TileJob,
 } from '@mintplayer/mercator-cloud';
 import { cloudFolder } from './cloud-folders';
-import type { CloudRequest, CloudResponse } from './cloud.protocol';
+import type { CloudFile, CloudRequest, CloudResponse } from './cloud.protocol';
 import { systemOf } from './cloud-system';
 
 // Opens a point cloud (docs/mercator_point_clouds_PRD.md D3, D4). The page starts one of these, which looks into the files and divides the work; it starts
@@ -72,12 +72,12 @@ const LINE = 30;
 
 function lead(): void {
   const say = (response: CloudResponse): void => scope.postMessage(response);
-  let chosen: ReadonlyMap<ByteFile, File> = new Map();
+  let chosen: ReadonlyMap<ByteFile, CloudFile> = new Map();
   let found: FoundCloud | null = null;
 
-  const look = async (files: readonly File[]): Promise<void> => {
-    chosen = new Map(files.map((file) => [blobFile(file), file]));
-    found = await lookInto([...chosen].map(([file, { name }]) => ({ name, file })));
+  const look = async (files: readonly CloudFile[]): Promise<void> => {
+    chosen = new Map(files.map((one) => [blobFile(one.file), one]));
+    found = await lookInto([...chosen].map(([file, { file: { name }, station }]) => ({ name, file, station })));
     const seen = found.files.map(({ name, file, parts }) => {
       const points = parts.reduce<number | null>((sum, part) => (sum === null || part.points === null ? null : sum + part.points), 0);
       return { name, points, parts: parts.length, about: points ?? Math.ceil(file.size / LINE) };
@@ -102,7 +102,7 @@ function lead(): void {
       files.flatMap(({ parts }) => parts),
       files.flatMap(({ parts }, at) => parts.map(() => at)),
     );
-    const blobs = files.map(({ file }) => chosen.get(file)!);
+    const blobs = files.map(({ file }) => chosen.get(file)!.file);
     const hands = Array.from({ length: handsHere() }, (_, id) => startHand({ id, folder, files: blobs, job }));
     const index = await makeTiles({ job, hands, remove: (name) => disk.remove(name), progress: (part) => say({ type: 'progress', part }) });
     say({ type: 'made', cloud: await keepCloud(disk, index, found) });

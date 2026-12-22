@@ -1,4 +1,5 @@
 import type { CloudProblem, CloudTrouble, KeptCloud } from '@mintplayer/mercator-cloud';
+import type { ScanStation } from '@mintplayer/mercator-formats';
 
 // What a page and the worker that opens a point cloud say to each other (docs/mercator_point_clouds_PRD.md D2, D4).
 
@@ -22,8 +23,14 @@ export interface SeenCloud {
   readonly system: CloudSystem;
 }
 
+/** A file of points; a scan of a job comes with the station that places it (docs/mercator_field_scans_PRD.md D21). */
+export interface CloudFile {
+  readonly file: File;
+  readonly station?: ScanStation;
+}
+
 export type CloudRequest =
-  | { readonly type: 'look'; readonly files: readonly File[] }
+  | { readonly type: 'look'; readonly files: readonly CloudFile[] }
   /** Makes tiles of what was looked into, in this folder of the browser's private storage. */
   | { readonly type: 'make'; readonly folder: string };
 

@@ -1,11 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import type { JobPoints } from '@mintplayer/mercator-formats';
 import { dictToNestedPo } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { CodeLibraryImportService } from '../codes/code-library-import.service';
 import type { CodeLibrary } from '../codes/code-rows';
 import { fillText } from '../fill-text';
+import type { CloudFile, SeenCloud } from '../clouds/cloud.protocol';
+import { PointCloudsService } from '../clouds/point-clouds.service';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { rowTypeResolver } from '../pcb/pcb-component-rows';
 import { addBody, projectKeyOf, type MemberType } from './project-page';
@@ -18,6 +21,13 @@ export interface NewProject {
   readonly enclosure: boolean;
 }
 
+/** The cloud of a survey's scans (docs/mercator_field_scans_PRD.md D20): its name, the scans with their stations, and its drawing's system (D22). */
+export interface SurveyCloud {
+  readonly name: string;
+  readonly scans: readonly CloudFile[];
+  readonly crs: string;
+}
+
 export interface NewSurveyProject {
   readonly name: string;
   readonly survey: File;
@@ -27,7 +37,11 @@ export interface NewSurveyProject {
 /** A project that was made of a survey: what the surveyor has to know of the drawing, a line each; empty when all is well. */
 export interface SurveyProjectMade {
   readonly id: string;
+  /** The project's key, for its members. */
+  readonly key: string;
   readonly notes: readonly string[];
+  /** What was read of the survey: a job's scans and stations too. */
+  readonly survey: JobPoints | null;
 }
 
 /**
@@ -39,6 +53,7 @@ export class NewProjectService {
   private readonly http = inject(HttpClient);
   private readonly spark = inject(SparkService);
   private readonly uploads = inject(DrawingUploadService);
+  private readonly clouds = inject(PointCloudsService);
   private readonly codes = inject(CodeLibraryImportService);
   private readonly lang = inject(SparkLanguageService);
 
@@ -66,11 +81,12 @@ export class NewProjectService {
     for (const file of codeFiles) libraries.push((await this.codes.import(file, {})).library);
     return this.allOrNothing(async (undo) => {
       // The drawing first: a survey that can't be read is the likeliest to fail, and leaves nothing behind.
-      const { keys, notes, codes } = await this.uploads.upload(survey, null, {
+      const { keys, notes, codes, survey: read } = await this.uploads.upload(survey, null, {
         signal: new AbortController().signal,
         progress: () => undefined,
         makeFolder: () => Promise.reject(new Error(this.lang.t('app.projectNewSurveyNone'))),
         libraries,
+        withScans: true,
       });
       undo.unshift(() => Promise.all(keys.map((key) => this.uploads.discard(key))));
       const project = await this.makeProject(name);
@@ -79,8 +95,25 @@ export class NewProjectService {
       // The starters are everyone's: a project has none of them.
       if (codes && !codes.starter) members.push({ type: 'codeLibrary', id: codes.id });
       await this.addMembers(project.key, members);
-      return { id: project.id, notes: notes ?? [] };
+      return { id: project.id, key: project.key, notes: notes ?? [], survey: read ?? null };
     });
+  }
+
+  /**
+   * The cloud of a survey's scans, a member of its project (field scans PRD D20, D28), each scan placed by its station. Answers the files that were
+   * refused, by name and why. Fails with the reason, and leaves the project as it is: the cloud can be made again from "Open a point cloud…".
+   */
+  async addSurveyCloud(project: string, { name, scans, crs }: SurveyCloud, progress: (part: number) => void): Promise<SeenCloud['refused']> {
+    const files = this.clouds.files();
+    try {
+      const seen = await files.look(scans);
+      if (seen.files.length === 0) throw new Error(this.lang.t('app.cloudNoFiles'));
+      const { id } = await this.clouds.create(files, seen, { name, crs, unit: 1 }, progress);
+      await this.addMembers(project, [{ type: 'pointCloud', id }]);
+      return seen.refused;
+    } finally {
+      files.close();
+    }
   }
 
   private async allOrNothing<T>(make: (undo: (() => Promise<unknown>)[]) => Promise<T>): Promise<T> {

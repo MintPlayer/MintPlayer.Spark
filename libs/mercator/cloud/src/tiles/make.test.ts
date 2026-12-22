@@ -95,6 +95,22 @@ describe('makeTiles', () => {
     expect(root[0].box.max[0] - root[0].box.min[0]).toBeGreaterThan(198);
   });
 
+  it('gives each file its share of the outer tiles, whichever comes first, and the same tiles each time (docs/mercator_field_scans_PRD.md D39)', async () => {
+    // Two scans of one wall: every cell has points of both.
+    const wall = Array.from({ length: 201 }, (_, x) => Array.from({ length: 201 }, (_, z) => `${(x / 1000).toFixed(3)} 0.000 ${(z / 1000).toFixed(3)}\n`).join('')).join('');
+    const sizes = { batch: 9000, unit: 12_000, leaf: 4000, crumb: 50 };
+    const made = await tiled([textFile(wall), textFile(wall)], { sizes });
+    const root = made.tiles.find(({ tile }) => tile.level === 0)!.points;
+    expect(root.count).toBe(101 * 101);
+    // The first file used to take every cell before the second came.
+    const second = root.part.filter((part) => part === 1).length / root.count;
+    expect(second).toBeGreaterThan(0.45);
+    expect(second).toBeLessThan(0.55);
+    const byTile = ({ index, tiles }: typeof made): string[] =>
+      tiles.map(({ tile, points }) => `${tile.level} ${tile.x} ${tile.y} ${tile.z}: ${written(index, [{ points }]).map((point, i) => `${point} ${points.part[i]}`).sort().join(',')}`).sort();
+    expect(byTile(await tiled([textFile(wall), textFile(wall)], { sizes, workers: 2 }))).toEqual(byTile(made));
+  });
+
   it('sorts again when a file is wrong about its box, or says nothing of it', async () => {
     const wrong = await tiled([fixture('simple.las')], { change: (part) => ({ ...part, box: { min: part.box!.min, max: part.box!.min.map((low) => low + 50) as unknown as [number, number, number] } }) });
     expect(wrong.kinds['sort']).toBeGreaterThan(0);

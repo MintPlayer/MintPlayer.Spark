@@ -1,7 +1,7 @@
 import type { ByteFile, CloudPart } from '../file';
 import { readCloudPiece } from '../open';
 import type { CloudDisk, CloudWriter } from './disk';
-import { boxOfRecords, joined, packTile, putRecords, RECORD, shiftOf, sortedByCell, WORDS, type CloudCube, type CloudFrame, type StepBox, type TileNode } from './records';
+import { boxOfRecords, joined, packTile, putRecords, rankOf, RECORD, shiftOf, sortedByCell, WORDS, type CloudCube, type CloudFrame, type StepBox, type TileNode } from './records';
 
 // What each worker does while a cloud becomes tiles (docs/mercator_point_clouds_PRD.md D3). It holds a fixed number of points, whatever the
 // cloud's size, and writes only files of its own.
@@ -81,6 +81,8 @@ export const GRID_BITS = 7;
 export class TileWorker {
   private readonly readers = new Map<string, Promise<ByteFile>>();
   private readonly grid = new Uint8Array(1 << (3 * GRID_BITS - 3));
+  /** The lowest rank in each cell of the grid whose bit is set (D39): 8 MB. */
+  private readonly lowest = new Uint32Array(1 << (3 * GRID_BITS));
   private rough: { readonly name: string; readonly writer: CloudWriter } | null = null;
   private tiles: { readonly name: string; readonly writer: CloudWriter } | null = null;
   private round = 0;
@@ -148,7 +150,7 @@ export class TileWorker {
 
   private async build({ node, from, cube }: TileTasks['build']['ask']): Promise<TileTasks['build']['answer']> {
     const { leaf, crumb } = this.job.sizes;
-    const { grid } = this;
+    const { grid, lowest } = this;
     const records = await this.load(from);
     const count = records.length / WORDS;
     const [cx, cy, cz] = cube.corner;
@@ -164,14 +166,26 @@ export class TileWorker {
       const shift = shiftOf(cube, level, GRID_BITS);
       grid.fill(0);
       const sizes = new Uint32Array(9);
+      // Each cell keeps the point with the lowest rank (D39). Until the points are put in order below, `room` holds their ranks.
+      for (let i = start; i < end; i++) {
+        const p = order[i] * WORDS;
+        const cell = (((records[p] - cx) >>> shift) & 127) | ((((records[p + 1] - cy) >>> shift) & 127) << 7) | ((((records[p + 2] - cz) >>> shift) & 127) << 14);
+        const rank = (room[i] = rankOf(records, p));
+        const bit = 1 << (cell & 7);
+        if ((grid[cell >> 3] & bit) === 0) {
+          grid[cell >> 3] |= bit;
+          lowest[cell] = rank;
+        } else if (rank < lowest[cell]) lowest[cell] = rank;
+      }
       for (let i = start; i < end; i++) {
         const p = order[i] * WORDS;
         const [x, y, z] = [((records[p] - cx) >>> shift) & 127, ((records[p + 1] - cy) >>> shift) & 127, ((records[p + 2] - cz) >>> shift) & 127];
         const cell = x | (y << 7) | (z << 14);
         const bit = 1 << (cell & 7);
         let to = 0;
-        if ((grid[cell >> 3] & bit) !== 0) to = 1 + ((x >> 6) | ((y >> 6) << 1) | ((z >> 6) << 2));
-        else grid[cell >> 3] |= bit;
+        // The first of the lowest rank takes the cell; its bit is cleared, so a second point of the same rank doesn't.
+        if ((grid[cell >> 3] & bit) !== 0 && room[i] === lowest[cell]) grid[cell >> 3] &= ~bit;
+        else to = 1 + ((x >> 6) | ((y >> 6) << 1) | ((z >> 6) << 2));
         goes[i] = to;
         sizes[to]++;
       }
@@ -207,22 +221,37 @@ export class TileWorker {
   }
 
   private async join({ node, children, cube }: TileTasks['join']['ask']): Promise<TileTasks['join']['answer']> {
-    const { grid } = this;
+    const { grid, lowest } = this;
     const [cx, cy, cz] = cube.corner;
     const shift = shiftOf(cube, node.level, GRID_BITS);
+    const cellOf = (records: Uint32Array, p: number): number =>
+      (((records[p] - cx) >>> shift) & 127) | ((((records[p + 1] - cy) >>> shift) & 127) << 7) | ((((records[p + 2] - cz) >>> shift) & 127) << 14);
     grid.fill(0);
     const tiles: TileEntry[] = [];
     const up = new Uint32Array(children.reduce((sum, { count }) => sum + count, 0) * WORDS);
     let taken = 0;
-    for (const child of children) {
-      const records = await this.load([child.from]);
+    // Each cell keeps the point with the lowest rank among all the children's (D39), so they are all read before one is kept.
+    const loaded: Uint32Array[] = [];
+    for (const child of children) loaded.push(await this.load([child.from]));
+    for (const records of loaded)
+      for (let p = 0; p < records.length; p += WORDS) {
+        const cell = cellOf(records, p);
+        const rank = rankOf(records, p);
+        const bit = 1 << (cell & 7);
+        if ((grid[cell >> 3] & bit) === 0) {
+          grid[cell >> 3] |= bit;
+          lowest[cell] = rank;
+        } else if (rank < lowest[cell]) lowest[cell] = rank;
+      }
+    for (const [at, child] of children.entries()) {
+      const records = loaded[at];
       let left = 0;
       for (let p = 0; p < records.length; p += WORDS) {
-        const cell = (((records[p] - cx) >>> shift) & 127) | ((((records[p + 1] - cy) >>> shift) & 127) << 7) | ((((records[p + 2] - cz) >>> shift) & 127) << 14);
+        const cell = cellOf(records, p);
         const bit = 1 << (cell & 7);
-        const free = (grid[cell >> 3] & bit) === 0;
-        grid[cell >> 3] |= bit;
-        if (free) for (let w = 0; w < WORDS; w++) up[taken++] = records[p + w];
+        const keeps = (grid[cell >> 3] & bit) !== 0 && rankOf(records, p) === lowest[cell];
+        if (keeps) grid[cell >> 3] &= ~bit;
+        if (keeps) for (let w = 0; w < WORDS; w++) up[taken++] = records[p + w];
         else for (let w = 0; w < WORDS; w++) records[left++] = records[p + w];
       }
       tiles.push(...(await this.kept(child, records.subarray(0, left))));
