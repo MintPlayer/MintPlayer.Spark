@@ -280,6 +280,20 @@ describe('the select tool\'s gestures (PRD §5.53)', () => {
     expect(g.picks).toHaveLength(0);
   });
 
+  it('keeps the browser from auto-scrolling the page from the pressed wheel, and leaves the other buttons alone', () => {
+    const g = attach();
+    const pressed = (button: number) => {
+      const event = { button, preventDefault: vi.fn() };
+      for (const listener of g.listeners.get('mousedown') ?? []) listener(event as never);
+      return event.preventDefault;
+    };
+    expect(pressed(1)).toHaveBeenCalled();
+    expect(pressed(0)).not.toHaveBeenCalled();
+    expect(pressed(2)).not.toHaveBeenCalled();
+    g.detach();
+    expect(g.count()).toBe(0);
+  });
+
   it('picks nothing on a right click, which keeps its menu', () => {
     const g = attach();
     g.fire('pointerdown', 1, 60, 70, 'mouse', false, false, { button: 2 });

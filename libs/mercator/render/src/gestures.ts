@@ -34,6 +34,12 @@ interface WheelLike {
   preventDefault(): void;
 }
 
+interface MouseDownLike {
+  /** 1 is the pressed wheel. */
+  button: number;
+  preventDefault(): void;
+}
+
 export interface GestureCanvas {
   width: number;
   height: number;
@@ -42,9 +48,11 @@ export interface GestureCanvas {
   addEventListener(type: 'wheel', listener: (e: WheelLike) => void, options?: { passive: boolean }): void;
   addEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave', listener: (e: PointerLike) => void): void;
   addEventListener(type: 'contextmenu', listener: (e: { preventDefault(): void }) => void): void;
+  addEventListener(type: 'mousedown', listener: (e: MouseDownLike) => void): void;
   removeEventListener(type: 'wheel', listener: (e: WheelLike) => void): void;
   removeEventListener(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'pointerleave', listener: (e: PointerLike) => void): void;
   removeEventListener(type: 'contextmenu', listener: (e: { preventDefault(): void }) => void): void;
+  removeEventListener(type: 'mousedown', listener: (e: MouseDownLike) => void): void;
 }
 
 /** A canvas's size in device pixels: what turns its CSS pixels into the drawing's coordinates. */
@@ -341,7 +349,13 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
   const menu = (e: { preventDefault(): void }): void => {
     if ([...presses.values()].some((press) => press.touch)) e.preventDefault();
   };
+  // The pressed wheel pans. On a page that scrolls, Chrome and Firefox on Windows would start their own auto-scroll from its
+  // `mousedown` too, and keep scrolling the page while it pans.
+  const noAutoScroll = (e: MouseDownLike): void => {
+    if (e.button === 1) e.preventDefault();
+  };
   canvas.addEventListener('wheel', wheel, { passive: false });
+  canvas.addEventListener('mousedown', noAutoScroll);
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
@@ -354,6 +368,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     cancelDrags();
     presses.clear();
     canvas.removeEventListener('wheel', wheel);
+    canvas.removeEventListener('mousedown', noAutoScroll);
     canvas.removeEventListener('pointerdown', down);
     canvas.removeEventListener('pointermove', move);
     canvas.removeEventListener('pointerup', up);
