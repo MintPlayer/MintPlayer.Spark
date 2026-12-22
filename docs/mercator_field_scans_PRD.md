@@ -16,14 +16,16 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   **2026-12-22: M4 built**, the job and its scans found among the files of a folder; `<bs-file-upload>` takes folders since
   `@mintplayer/ng-bootstrap` 22.44.0 (MintPlayer/mintplayer-ng-bootstrap#517, #519).
   **2026-12-22: M5 built,** both windows as Spark forms with ng-spark's `spark-local-files` (D40), and the survey's cloud of its scans in its
-  project; checked in the browser, which moved D22 (§8). **The owner: the app converts between coordinate systems** (D41, S22); that is M5b, next.
+  project; checked in the browser, which moved D22 (§8). **The owner: the app converts between coordinate systems** (D41, S22).
+  **2026-12-22: M5b built,** every point of a member in another system converted through the map of its piece of 50 m where it is read; checked
+  in the browser with a made-up survey in Lambert 2008 beside one in Lambert 72 (§8).
 - **Branch** `feat/mercator-field-scans`, on top of phase 1 (#930).
 - **What is there already:**
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** the conversion between coordinate systems in the project (M5b, D41), the job kept on the server, corrections with their
-  switch, and the adjustment of the stations from the scans.
+- **What is missing:** the largest survey (M6), the job kept on the server, corrections with their switch, and the adjustment of the stations
+  from the scans.
 
 ## 1. What was asked
 
@@ -200,7 +202,7 @@ All of them were taken with the owner in a grill on 2026-12-22, unless marked as
 | D39 | **Every scan has its fair share of the coarse tiles** (F21): a cell keeps the point with the lowest of fixed pseudo-random numbers, one for each point and made from the point itself (its place and the part it is of: `rankOf`, `tiles/records.ts`), instead of the first point that comes. The same files still give the same tiles. With M5, and S13 measures what it costs. *Claude's; as built in M5, the number is made from the point and not from its place in its file:* a tile's record has no word for that, and one more would make every record, in memory and on the disk, a quarter larger | Rejected: shuffling the points before the tiles, which costs a pass over the cloud and no longer gives the same tiles twice; leaving it, which hides the later scans and their corrections in the overview |
 | D40 | **The two windows are Spark forms of types that live in the browser:** *New project from a survey…* (`MercatorSurvey`: the files, the job when there are several, the name) and *Open a point cloud…* (`MercatorCloud`: the files, the name, the system, the unit), each in `<spark-client-object-form saveOn="manual">` and saved by its client actions. **Their files are drawn by a new generic renderer of ng-spark,** `spark-local-files` in `@mintplayer/ng-spark/files`: `<bs-file-upload>`, folders included, whose files stay in the browser as `{ file, path }` (`rendererOptions`: `folders`, `accept`, `listed`). What the windows say around the form (what was found, what was refused, the progress) stays theirs. **As built in M5:** the choice of a job (`Survey`, `Job`), the system and the unit are lookups whose choices the client actions give (`options`), so the server is never asked for them and has none; the unit's labels are the app's texts in each language (`SparkLanguageService.texts`). A field is shown or hidden by the actions (`showedOn`), and a hidden one is not checked. A name the files suggest yields to one the user typed (`suggest`, `local-form.ts`). A save that fails answers `{ validationErrors: [] }`: the fields stay changed, and the window says why. Only signed-in users are granted the two types: only they have projects | Owner 2026-12-22: "Check if we could use a custom-attribute-renderer that renders the file-upload component", then "yes, … you can indeed add it to the ng-spark library". The form keeps a value as it is given (`spark-client-object-form.component.ts:279-284`, `models/src/client-actions.ts:120`), so the `File`s reach `onSave`; a field is hidden by the client actions (`showedOn`, as `shape-object.ts:175` does); the labels and the texts in French and Dutch come from the model file. Spark's own file renderer uploads to the server (#700), so it doesn't fit. Rejected: the windows as they are, with `<bs-file-upload>` put in them by hand |
 
-| D41 | **The app converts between coordinate systems** (the owner, 2026-12-22: "The web-app has to do the proper conversion inbetween coord systems"). In a project, a drawing or a cloud in another known system than the project's stands at its place, converted, and says from which system; it no longer stands beside the rest with a button that shows the project in its system. This replaces that part of the 3D views PRD's D27 ("One with another system isn't moved silently: it says so"). What is in no system at all is still placed by hand. **How (Claude's, from S22):** the exact conversion, through NGI's grid (`transformPoint` in `libs/mercator/core`, once `loadLambertGrid` has read it), at points over each piece of a member, and one affine map per piece fitted to them: per tile of a cloud and per cell of a drawing, each with its own matrix where it is drawn. A piece of 100 m is then within 0.3 mm of the exact conversion, and a coarse tile, only drawn from far away, is off by far less than its points are apart. A point that is picked or measured is converted exactly. Heights stay: both Belgian systems have Ostend heights | One map for a whole member: 1.7 mm off at 500 m, 14 mm at 2 km, 41 mm at 10 km (S22). A shift alone, as the "show in" button does: 6.6 mm at 100 m, 13 cm at 2 km. Converting every point on the processor: a cloud's millions of points again for every project that shows it in another system |
+| D41 | **The app converts between coordinate systems** (the owner, 2026-12-22: "The web-app has to do the proper conversion inbetween coord systems"). In a project, a drawing or a cloud in another known system than the project's stands at its place, converted, and says from which system; it no longer stands beside the rest with a button that shows the project in its system. This replaces that part of the 3D views PRD's D27 ("One with another system isn't moved silently: it says so"). What is in no system at all is still placed by hand. **How (Claude's, from S22 and M5b):** the exact conversion through NGI's grid (`transformPoint` in `libs/mercator/core`, once `loadLambertGrid` has read it), fitted by least squares to one affine map per piece of 50 m (`pieceMap`, `PieceLattice`), each made when a point first falls in its piece: within 0.1 mm of the exact conversion (0.016 mm at worst over a million made-up points). Every point of a cloud's tile and every corner of a drawing's cell goes through the map of its piece where it is read, once, on the processor (`Bend` in `libs/mercator/view3d`, which `TiledCloud.put` and `DrawingSource.put` take): 71 ns a point, 4.6 ms for a tile of 65,536 points, against 4.2 µs a point for the exact conversion. A correction of a scan (D23) stays a move in the cloud's own numbers, carried through the map at its tile (near · move · near⁻¹): the map's error is the same at a point and centimetres from it, and cancels. A point that is picked or measured is on what is drawn, so within 0.1 mm too. Heights stay: both Belgian systems have Ostend heights. Until NGI's grid is read the conversion is approximate, 10 to 30 cm off, and the window says so; once it is read, what is drawn is converted again. **As first written** this was one matrix per tile and per cell, where it is drawn. M5b found that a tile is drawn together with all its parents, so a coarse tile's points stand among the fine ones close up, and that a drawing of up to 4,096 things is one cell however large it is | One map for a whole member: 1.7 mm off at 500 m, 14 mm at 2 km, 41 mm at 10 km (S22). One matrix per tile and per cell (D41 as first written): the root tile's points up to 14 mm off at 2 km among the fine ones, and a drawing's single cell as far off. A shift alone, as the "show in" button did: 6.6 mm at 100 m, 13 cm at 2 km. The exact conversion of every point: 4.2 µs a point, 60 times the map's |
 
 ## 4. Spikes
 
@@ -246,10 +248,12 @@ One pull request. Each step has its tests; the checks with real files are run he
   `spark-local-files`; S14; the cloud of the survey with its
   scans as parts, each with its fair share of the coarse tiles (D39); what was left out, named; a cloud that fails keeps the project; Upload says
   where scans go. Texts in English, French and Dutch.
-- [ ] **M5b — The systems converted** (D41, S22): the project's 3D draws a drawing's cells and a cloud's tiles of another known system each with the
+- [x] **M5b — The systems converted** (D41, S22): the project's 3D draws a drawing's cells and a cloud's tiles of another known system each with the
   affine map of its piece, fitted to the exact conversion through NGI's grid; the grid loaded first; picked and measured points converted exactly; the
   row of a converted member says from which system; the button that shows the project in another system goes. A test of each piece's map against the
-  exact conversion, and a made-up survey in Lambert 2008 beside one in Lambert 72 in the browser.
+  exact conversion, and a made-up survey in Lambert 2008 beside one in Lambert 72 in the browser. **As built:** not a map per tile and per cell
+  but every point and corner through the map of its piece of 50 m, where it is read (D41 corrected); a picked point is on what is drawn, so within
+  0.1 mm of the exact conversion too.
 - [ ] **M6 — The largest survey** (D30): S13, and the room asked before the tiles set to what it measures.
 - [ ] **M7 — The job kept** (D32): S15 first. The job without what S15 strips, with the drawing on the server; in the download of personal data;
   gone with the drawing and the account; shared with the drawing.
@@ -406,3 +410,37 @@ One pull request. Each step has its tests; the checks with real files are run he
 
   The two systems differ by a turn of 25" and a scale of 12 ppm, so a shift is not a conversion. The grid is interpolated cell by cell, so even
   one affine map per member isn't one: hence a map per tile and per cell (D41).
+- **2026-12-22, M5b built: the systems converted** (D41). What changed from the plan, and why:
+  - **Not a matrix per tile or per cell.** `TiledCloud` draws a tile together with all its parents, so the coarse tiles' points stand among the
+    fine ones close up: the root's matrix, fitted over 2 km, would put them up to 14 mm off (S22). A drawing of up to 4,096 things is one cell
+    however large it is (`DrawingSource`'s loose quadtree). So every point is converted on the processor where a tile or cell is read, once:
+    `pieceMap` and `PieceLattice` in `libs/mercator/core` (a least-squares map per piece of 50 m, made when a point first falls in it), `Bend` in
+    `libs/mercator/view3d`, taken by `TiledCloud.put` and `DrawingSource.put` (`bentContent` in `libs/mercator/drawing3d`).
+  - **A correction of a scan stays a move in the cloud's own numbers,** carried through the map at its tile (near · move · near⁻¹, `bentMove`).
+  - **Heights and normals stay;** both Belgian systems have Ostend heights.
+  - **The project:** a member of another known system stands converted, with the line "lane: its coordinates are in Lambert 2008, converted into
+    Lambert 72, the project's system." and, while NGI's grid can't be read, "…10 to 30 cm off" as a warning. The button that showed the project
+    in another system, the row beside the rest and the server's `replaces` are gone (3D views PRD D27).
+- **2026-12-22, M5b's measurements.**
+  - **The cost** (a million made-up points over 3 km, in this machine's Node): the exact conversion 4.22 µs a point; through the lattice
+    70.8 ns once its maps are made (90.4 ns the first time), 74 ms a million, 4.64 ms for a tile of 65,536 points. Worst error 0.016 mm, the
+    tile's 32-bit positions included.
+  - **The tests:** `piece-map.test.ts` (a piece of 100 m within 0.35 mm at three places, a lattice within 0.1 mm of the exact conversion over
+    3 km), a cloud and a drawing in a made-up other system in `tiled-cloud.test.ts` and `drawing-source.test.ts`, and the project's in the app.
+    Core 266, view3d 183, drawing3d 35, the app 2,207: all pass.
+  - **Two tests timed out on the way, and the cause was mine.** `grid.test.ts` and `hbg18.test.ts` took 5,842 and 5,731 ms against their 5 s
+    bound, and 531 and 152 ms alone. The new `piece-map.test.ts` decoded NGI's grid four times in the same Vitest worker; it now reads it once
+    when no test has (`bd72GridLoaded`), and the same three files take 2,128 and 896 ms.
+- **2026-12-22, M5b in the browser** (Chrome, the local app). The made-up survey twice: "street" in Lambert 72, and "lane" in Lambert 2008 with
+  S1 and B1 the exact conversion of street's. *New project from a survey…* with street's folder, then *Open a point cloud…* with lane's (Lambert
+  2008, "The job's own system…"), and lane's drawing added.
+  - **The lines:** "lane: its coordinates are in Lambert 2008, converted into Lambert 72, the project's system.", once for the cloud and once for
+    the drawing, neither a warning: the grid was read. No button to show the project in another system.
+  - **The clouds,** seen from the top on S1 at 2.3 mm a pixel (the ground's points, 175 mm apart, 76 pixels apart): each alone, the same 183 bright
+    pixels with the same centre to 0.001 pixel; 8 pixels of 400,000 differ.
+  - **The drawings,** each alone at that scale: the rays of S1's symbol that run east and west are the same to the pixel, and two other strokes and
+    the label differ by at most 52 of 255, one sample of the four the canvas takes a pixel, so not as a shift of the whole. The picture resolves a
+    quarter of a pixel, about 0.6 mm: the drawings agree to that, and the tests hold the numbers to 0.1 mm.
+  - **Made-up data, not the conversion:** making the lane project said "S1 → B1 (17 mm)". The made-up job keeps a fixed bearing, so lane's
+    readings are turned by the 25" between the systems' grid norths, 17 mm at B1's 141 m; a real station in Lambert 2008 is oriented on its
+    backsight in Lambert 2008. Round S1, where the scans are, it is under 0.03 mm.

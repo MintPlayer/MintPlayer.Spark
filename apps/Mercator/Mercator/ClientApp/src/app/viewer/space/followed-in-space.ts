@@ -1,5 +1,5 @@
 import type { DrawingSource } from '@mintplayer/mercator-drawing3d';
-import type { Mat4 } from '@mintplayer/mercator-view3d';
+import type { Bend, Mat4 } from '@mintplayer/mercator-view3d';
 import { DrawingInSpace, hiddenInPlan } from './drawing-in-space';
 import type { StoredDrawing } from './stored-drawings';
 
@@ -16,6 +16,7 @@ export class FollowedInSpace {
   private shown: Seen;
   private next: Seen | null = null;
   private place: Mat4 | null = null;
+  private bend: Bend | null = null;
   private quiet: () => void;
 
   /** `changed`: something of it arrived, or it is another one. */
@@ -32,9 +33,9 @@ export class FollowedInSpace {
     return this.shown.inSpace.source;
   }
 
-  /** The drawing as it is stored now, and where it stands. */
-  put(drawing: StoredDrawing, place: Mat4): void {
-    this.place = place;
+  /** The drawing as it is stored now, where it stands, and how it is converted into the scene's system first, where its own is another one. */
+  put(drawing: StoredDrawing, place: Mat4, bend: Bend | null = null): void {
+    [this.place, this.bend] = [place, bend];
     if (drawing !== (this.next ?? this.shown).drawing) this.follow(drawing);
     this.look();
   }
@@ -65,10 +66,10 @@ export class FollowedInSpace {
   }
 
   private look(): void {
-    const { place } = this;
+    const { place, bend } = this;
     if (place === null) return;
     const hidden = hiddenInPlan((this.next ?? this.shown).drawing.layers);
-    for (const seen of [this.shown, this.next]) seen?.inSpace.look({ place, layers: seen.drawing.layers, hidden });
+    for (const seen of [this.shown, this.next]) seen?.inSpace.look({ place, bend, layers: seen.drawing.layers, hidden });
   }
 
   private listen(): () => void {

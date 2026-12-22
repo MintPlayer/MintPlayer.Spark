@@ -388,6 +388,9 @@ One scene, three ways out of it:
       One that has coordinates in another system is put as high above the sea as the rest.
     - **One in another system** stands there too, and the window says so. It names *Convert coordinates*, and has a button that shows the whole project in that drawing's system: the point at 0 is worked out in it, so the cameras
       still see the same ground.
+    - **Replaced on 2026-12-22 by `docs/mercator_field_scans_PRD.md` D41** (the owner: "The web-app has to do the proper conversion inbetween coord
+      systems"): a drawing or a point cloud in another known system stands at its place, converted into the project's, and the window says from
+      which system. The button and the row beside the rest for it are gone, and so is the server's `replaces`: a project keeps its system.
     - **A place has a height and a turn too,** for a drawing, an enclosure and a loose board, typed in fields while *Move* is on. Dragging stays for enclosures and boards. When heights are shown larger, the height of a
       place is too, so what was put on the ground stays on it; an enclosure itself keeps its shape.
     - **Which are shown:** none at first beside boards and enclosures, and otherwise the first four. Each open drawing is a worker of its own, so a project of forty doesn't open forty. A camera names what it leaves out (D29).

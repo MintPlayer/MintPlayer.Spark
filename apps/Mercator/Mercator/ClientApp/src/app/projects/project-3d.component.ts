@@ -30,7 +30,7 @@ import { OpenCloudDialogComponent } from '../clouds/open-cloud-dialog.component'
 import { PointCloudsService } from '../clouds/point-clouds.service';
 import { ProjectClouds, type ListedCloud } from './project-clouds';
 import { ProjectCloudsToolsComponent } from './project-clouds-tools.component';
-import { originIn, type ProjectOrigin } from './project-coordinates';
+import type { ProjectOrigin } from './project-coordinates';
 import { ProjectDrawings } from './project-drawings';
 import { ProjectImages } from './project-images';
 import type { ProjectOverview, ProjectPlace } from './project-page';
@@ -233,20 +233,10 @@ export class Project3dComponent {
     else field.value = String(this.shortened(stand[of]));
   }
 
-  /** Why something isn't at its coordinates. A point cloud can't be converted, so there it says less. */
-  protected elsewhereText({ key, name, crs }: Standing): string {
-    const cloud = this.clouds.shown().has(key);
-    const own = crsName(crs ?? '');
-    return fillText(this.language.t(cloud ? 'app.project3dCloudElsewhere' : 'app.project3dElsewhere'), name, own, crsName(this.origin()?.crs ?? '')).replaceAll('{1}', () => own);
-  }
-
-  protected showInText({ crs }: Standing): string {
-    return fillText(this.language.t('app.project3dShowIn'), crsName(crs ?? ''));
-  }
-
-  protected showIn({ crs }: Standing): void {
-    const origin = this.origin();
-    if (origin !== null && crs !== null) void this.keepOrigin(originIn(crs, origin), origin.crs);
+  /** From which system one is converted (docs/mercator_field_scans_PRD.md D41), and that it is only approximately without NGI's grid. */
+  protected convertedText({ conversion }: Standing): string {
+    if (conversion === null) return '';
+    return fillText(this.language.t(conversion.approximate ? 'app.project3dConvertedRoughly' : 'app.project3dConverted'), crsName(conversion.from), crsName(this.origin()?.crs ?? ''));
   }
 
   /** The points of the cloud that was asked for came into this browser. */
@@ -277,11 +267,11 @@ export class Project3dComponent {
   }
 
   /** The project keeps the first one, so the answer can be another one than was sent. */
-  private async keepOrigin(origin: ProjectOrigin, replaces?: string): Promise<void> {
+  private async keepOrigin(origin: ProjectOrigin): Promise<void> {
     try {
-      this.origin.set((await this.post<{ readonly origin: ProjectOrigin }>('origin', { origin, replaces })).origin);
+      this.origin.set((await this.post<{ readonly origin: ProjectOrigin }>('origin', { origin })).origin);
     } catch (error) {
-      if (replaces === undefined) this.origin.set(origin);
+      this.origin.set(origin);
       this.failed.emit(failureText(error, this.language));
     }
   }

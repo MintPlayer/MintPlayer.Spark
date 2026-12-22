@@ -435,14 +435,15 @@ public sealed class ProjectTests : MercatorTest
     }
 
     [Fact]
-    public async Task The_point_that_lies_at_0_in_3D_is_kept_once_and_only_another_system_replaces_it()
+    public async Task The_point_that_lies_at_0_in_3D_is_kept_once_in_its_system()
     {
-        // docs/mercator_3d_views_PRD.md D27: two tabs that show their first drawing at once end up with the same point.
+        // docs/mercator_3d_views_PRD.md D27: two tabs that show their first drawing at once end up with the same point. A member in another system is
+        // converted into the project's (docs/mercator_field_scans_PRD.md D41), so nothing changes it.
         var project = await SeedProjectAsync(Alice.Id!, "Street");
         var sp = Container(Alice);
-        async Task<string> Origin(string crs, double x, string? replaces = null)
+        async Task<string> Origin(string crs, double x)
         {
-            var origin = Body(await Call(sp, s => s.SetOriginAsync(project, new(new(crs, x, 168000, 12), replaces), default))).GetProperty("origin");
+            var origin = Body(await Call(sp, s => s.SetOriginAsync(project, new(new(crs, x, 168000, 12)), default))).GetProperty("origin");
             return $"{origin.GetProperty("crs").GetString()} {origin.GetProperty("x").GetDouble()} {origin.GetProperty("z").GetDouble()}";
         }
         async Task<JsonElement> Shown() => Body(await Call(sp, s => s.OverviewAsync(project, default))).GetProperty("origin");
@@ -450,9 +451,8 @@ public sealed class ProjectTests : MercatorTest
         (await Shown()).ValueKind.Should().Be(JsonValueKind.Null);
         (await Origin("EPSG:31370", 152000)).Should().Be("EPSG:31370 152000 12");
         (await Origin("EPSG:31370", 99000)).Should().Be("EPSG:31370 152000 12");
-        (await Origin("EPSG:3812", 652000, "EPSG:4326")).Should().Be("EPSG:31370 152000 12");
-        (await Origin("EPSG:3812", 652000, "EPSG:31370")).Should().Be("EPSG:3812 652000 12");
-        (await Shown()).GetProperty("x").GetDouble().Should().Be(652000);
+        (await Origin("EPSG:3812", 652000)).Should().Be("EPSG:31370 152000 12");
+        (await Shown()).GetProperty("x").GetDouble().Should().Be(152000);
 
         async Task<int> Refused(ProjectOriginState? origin) => Status(await Call(sp, s => s.SetOriginAsync(project, new(origin), default)));
         (await Refused(null)).Should().Be(400);

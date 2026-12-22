@@ -1,19 +1,22 @@
 import { computed, effect, signal, untracked } from '@angular/core';
-import type { HeightRange, Mat4, SceneSource } from '@mintplayer/mercator-view3d';
+import { bd72GridLoaded } from '@mintplayer/mercator-core';
+import type { HeightRange, SceneSource } from '@mintplayer/mercator-view3d';
 import type { AssemblyDrawings } from '../viewer/assembly/assembly3d.component';
 import type { StudioCloud, StudioDrawing } from '../viewer/cameras/camera-studio';
 import { MILLIMETRES, type SceneMeasure } from '../viewer/cuts/scene-cuts';
+import { loadLambertGrid } from '../viewer/crs/lambert-grid';
 import type { CameraScene } from '../viewer/images/image-setup';
 import { heightsOf, hiddenInPlan, together } from '../viewer/space/drawing-in-space';
 import { FollowedInSpace } from '../viewer/space/followed-in-space';
 import { StoredDrawings, type StoredDrawing } from '../viewer/space/stored-drawings';
 import type { ProjectClouds } from './project-clouds';
-import { boxOf, hasCoordinates, leftOf, originFrom, type ProjectOrigin } from './project-coordinates';
+import { boxOf, conversionOf, hasCoordinates, leftOf, originFrom, type Conversion, type ProjectOrigin } from './project-coordinates';
 import type { ProjectMember, ProjectPlace } from './project-page';
-import { standing, type Lying, type Standing } from './project-standing';
+import { standing, type Lying, type Placed, type Standing } from './project-standing';
 
-// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27), and where its point clouds stand among them. One with coordinates in
-// the project's system stands at them; another one stands beside the rest, or where it was put by hand.
+// The ordinary drawings of a project in its 3D (docs/mercator_3d_views_PRD.md D27), and where its point clouds stand among them. One with coordinates
+// stands at them, converted when they are in another system than the project's (docs/mercator_field_scans_PRD.md D41); one without stands beside the
+// rest, or where it was put by hand.
 
 export interface ProjectDrawingsHost {
   /** The project's ordinary drawings; an enclosure's isn't one of them, since it shows as its case. */
@@ -36,8 +39,9 @@ const AT_FIRST = 4;
 const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((key) => b.has(key));
 const wantedOf = (members: readonly ProjectMember[]) => members.map(({ key, modified }) => ({ key, version: modified ?? '' }));
 
-/** Of those that have one. */
-const placesOf = (standing: readonly Standing[]): ReadonlyMap<string, Mat4> => new Map(standing.flatMap(({ key, place }) => (place === null ? [] : [[key, place] as const])));
+/** Of those that have a place. */
+const placesOf = (standing: readonly Standing[]): ReadonlyMap<string, Placed> =>
+  new Map(standing.flatMap(({ key, place, conversion }) => (place === null ? [] : [[key, { place, bend: conversion }] as const])));
 
 /** To be made where effects can be: while its component is made. */
 export class ProjectDrawings implements AssemblyDrawings {
@@ -80,7 +84,13 @@ export class ProjectDrawings implements AssemblyDrawings {
     const [shown, open, clouds] = [this.shown(), this.stored.open(), this.host.clouds];
     return this.stand([...this.lying(new Map([...open].filter(([key]) => shown.has(key)))), ...clouds.lying(clouds.shown())], this.stretched());
   });
-  readonly elsewhere = computed(() => this.standing().filter(({ elsewhere }) => elsewhere));
+  /** Those whose coordinates are in another system than the project's. */
+  readonly converted = computed(() => this.standing().filter(({ conversion }) => conversion !== null));
+  /** Whether NGI's grid was read: a conversion across BD72 is made again with it. */
+  private readonly gridRead = signal(bd72GridLoaded());
+  private gridAsked = false;
+  /** The conversions, kept, so that what is drawn is converted once: by its systems, its unit and whether the grid was read. */
+  private readonly conversions = new Map<string, Conversion>();
   /** The names of those that couldn't be opened. */
   readonly failed = computed(() => {
     const [failed, shown] = [this.stored.failed(), this.shown()];
@@ -114,7 +124,15 @@ export class ProjectDrawings implements AssemblyDrawings {
   constructor(
     private readonly host: ProjectDrawingsHost,
     private readonly stored = new StoredDrawings(),
+    /** NGI's grid; false when it can't be had. */
+    private readonly readGrid: () => Promise<boolean> = loadLambertGrid,
   ) {
+    // A conversion across BD72 is decimetres off until NGI's grid is read, and is made again then.
+    effect(() => {
+      if (this.gridAsked || !this.converted().some(({ conversion }) => conversion!.approximate)) return;
+      this.gridAsked = true;
+      void this.readGrid().then((read) => this.gridRead.set(read));
+    });
     effect(() => {
       const [drawings, shown] = [this.host.drawings(), this.shown()];
       untracked(() => this.stored.want('window', wantedOf(drawings.filter(({ key }) => shown.has(key)))));
@@ -186,12 +204,12 @@ export class ProjectDrawings implements AssemblyDrawings {
     const stand = (): readonly Standing[] => this.stand(lying, scene.drawing?.stretch ?? 1);
     await this.findOrigin(stand());
     return Promise.all(
-      stand().map(async ({ key, name, place }) => {
+      stand().map(async ({ key, name, place, conversion }) => {
         if (place === null) throw new Error(`It could not be found out where ${name} lies.`);
         const drawing = drawings.get(key);
-        if (drawing === undefined) return clouds.pictured(key, place, scene);
+        if (drawing === undefined) return clouds.pictured(key, { place, bend: conversion }, scene);
         const { space, layers } = drawing;
-        return { space, look: { place, layers, hidden: hiddenInPlan(layers) } };
+        return { space, look: { place, bend: conversion, layers, hidden: hiddenInPlan(layers) } };
       }),
     );
   }
@@ -212,7 +230,16 @@ export class ProjectDrawings implements AssemblyDrawings {
   // ---- where they stand ----
 
   private stand(all: readonly Lying[], stretch: number): readonly Standing[] {
-    return standing(all, this.host.origin(), this.host.places(), stretch);
+    // Read here, so that they stand anew once NGI's grid is read.
+    this.gridRead();
+    return standing(all, this.host.origin(), this.host.places(), stretch, (from, to, unit) => this.conversion(from, to, unit));
+  }
+
+  private conversion(from: string, to: string, unit: number): Conversion {
+    const key = `${from} ${to} ${unit} ${bd72GridLoaded()}`;
+    let made = this.conversions.get(key);
+    if (made === undefined) this.conversions.set(key, (made = conversionOf(from, to, unit)));
+    return made;
   }
 
   /** What the open drawings say about where they lie. */
@@ -259,7 +286,7 @@ export class ProjectDrawings implements AssemblyDrawings {
       one.stop();
       this.seen.delete(key);
     }
-    for (const [key, place] of places) {
+    for (const [key, { place, bend }] of places) {
       const drawing = open.get(key);
       if (drawing === undefined) continue;
       let one = this.seen.get(key);
@@ -271,7 +298,7 @@ export class ProjectDrawings implements AssemblyDrawings {
         );
         this.seen.set(key, one);
       }
-      one.put(drawing, place);
+      one.put(drawing, place, bend);
     }
     if (this.seen.size === 0) this.gaps.set(false);
     this.arrived();

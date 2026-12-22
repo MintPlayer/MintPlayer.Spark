@@ -21190,10 +21190,15 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
-    "project3dCloudElsewhere": {
-      "en": "{0} has its coordinates in {1}, and this project is shown in {2}, so it stands beside the rest. Show the project in {1} to put it in its place.",
-      "fr": "{0} a ses coordonnées en {1}, et ce projet est montré en {2} : il se trouve donc à côté du reste. Montrez le projet en {1} pour le mettre à sa place.",
-      "nl": "{0} heeft zijn coördinaten in {1}, en dit project wordt getoond in {2}, dus het staat naast de rest. Toon het project in {1} om het op zijn plaats te zetten."
+    "project3dConverted": {
+      "en": "its coordinates are in {0}, converted into {1}, the project's system.",
+      "fr": "ses coordonnées sont en {0}, converties en {1}, le système du projet.",
+      "nl": "zijn coördinaten zijn in {0}, omgezet naar {1}, het stelsel van het project."
+    },
+    "project3dConvertedRoughly": {
+      "en": "its coordinates are in {0}, converted into {1}, the project's system, but without NGI's grid, which could not be loaded: 10 to 30 cm off.",
+      "fr": "ses coordonnées sont en {0}, converties en {1}, le système du projet, mais sans la grille de l'IGN, qui n'a pas pu être chargée : décalées de 10 à 30 cm.",
+      "nl": "zijn coördinaten zijn in {0}, omgezet naar {1}, het stelsel van het project, maar zonder het grid van het NGI, dat niet geladen kon worden: 10 tot 30 cm ernaast."
     },
     "project3dDrawings": {
       "en": "Drawings",
@@ -21204,11 +21209,6 @@
       "en": "Could not be opened:",
       "fr": "N'ont pas pu être ouverts :",
       "nl": "Kon niet geopend worden:"
-    },
-    "project3dElsewhere": {
-      "en": "{0} has its coordinates in {1}, and this project is shown in {2}, so it stands beside the rest. Open it and use “Convert coordinates”, or show the project in {1}.",
-      "fr": "{0} a ses coordonnées en {1}, et ce projet est montré en {2} : il se trouve donc à côté du reste. Ouvrez-le et utilisez « Convertir les coordonnées », ou montrez le projet en {1}.",
-      "nl": "{0} heeft zijn coördinaten in {1}, en dit project wordt getoond in {2}, dus het staat naast de rest. Open het en gebruik “Coördinaten omzetten”, of toon het project in {1}."
     },
     "project3dEnclosuresTitle": {
       "en": "Show or hide the enclosures. The boards stay where they are.",
@@ -21259,11 +21259,6 @@
       "en": "Height (mm)",
       "fr": "Hauteur (mm)",
       "nl": "Hoogte (mm)"
-    },
-    "project3dShowIn": {
-      "en": "Show the project in {0}",
-      "fr": "Montrer le projet en {0}",
-      "nl": "Toon het project in {0}"
     },
     "projectAdd": {
       "en": "Add…",

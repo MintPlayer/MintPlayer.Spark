@@ -1,13 +1,14 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { folderDisk } from '@mintplayer/mercator-cloud';
-import { mat4Multiply, mat4Scale, mat4Translate, NodeSource, TiledCloud } from '@mintplayer/mercator-view3d';
+import { mat4Multiply, mat4Scale, mat4Translate, NodeSource, TiledCloud, type Bend, type Mat4 } from '@mintplayer/mercator-view3d';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keptOf, measureOf } from '../clouds/cloud-test-kit';
 import { OpenCloud } from '../clouds/point-clouds.service';
 import type { CameraScene } from '../viewer/images/image-setup';
 import { ProjectClouds } from './project-clouds';
 import type { ProjectMember } from './project-page';
+import type { Placed } from './project-standing';
 
 // The point clouds of a project in its 3D (docs/mercator_point_clouds_PRD.md D2, D8, D10).
 
@@ -24,6 +25,8 @@ const cloud = (key: string, at: readonly [number, number] = [152_000, 168_000]):
 const SCENE: CameraScene = { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [], drawing: { stretch: 1, byHeight: false } };
 /** Metres, with heights twice as large. */
 const PLACE = mat4Multiply(mat4Translate(-152_000_000, -168_000_000, -20_000), mat4Scale(1000, 1000, 2000));
+/** At a place, in the project's system. */
+const at = (place: Mat4, bend: Bend | null = null): Placed => ({ place, bend });
 
 describe('ProjectClouds', () => {
   let members: WritableSignal<readonly ProjectMember[]>;
@@ -78,19 +81,25 @@ describe('ProjectClouds', () => {
     const clouds = made();
     await settle();
     expect(clouds.list().map(({ name, state, parts }) => [name, state, parts.map((part) => part.name)])).toEqual([['SITE', 'here', ['Scan 1.las', 'Scan 2.las']], ['OTHER', 'away', []]]);
-    clouds.put(new Map([['site', PLACE], ['other', PLACE]]));
+    clouds.put(new Map([['site', at(PLACE)], ['other', at(PLACE)]]));
     await settle();
     const [points, box] = clouds.sources();
     expect([points instanceof TiledCloud, box instanceof NodeSource]).toEqual([true, true]);
     expect(box.bounds()).toEqual({ min: [0, 0, -10_000], max: [10_000, 6000, 30_000] });
     expect(clouds.heights()).toEqual([{ low: 0, high: 10_000 }]);
     // The same place again reads and draws nothing anew; another one moves both.
-    clouds.put(new Map([['site', PLACE.slice()], ['other', PLACE.slice()]]));
+    clouds.put(new Map([['site', at(PLACE.slice())], ['other', at(PLACE.slice())]]));
     await settle();
     expect(clouds.sources()).toEqual([points, box]);
-    clouds.put(new Map([['site', mat4Multiply(mat4Translate(5, 0, 0), PLACE)]]));
+    clouds.put(new Map([['site', at(mat4Multiply(mat4Translate(5, 0, 0), PLACE))]]));
     await settle();
     expect(clouds.sources()).toEqual([points]);
+
+    // In another system (docs/mercator_field_scans_PRD.md D41): the box's corners are converted.
+    const bend: Bend = { point: (x, y) => [x + 100, y - 50], points: ([x, y], positions) => ({ origin: [x + 100, y - 50], positions }), near: () => mat4Translate(100, -50, 0) };
+    clouds.put(new Map([['other', at(PLACE, bend)]]));
+    await settle();
+    expect(clouds.sources()[0].bounds()).toEqual({ min: [100_000, -50_000, -10_000], max: [110_000, -44_000, 30_000] });
   });
 
   it('looks again once the files were opened here, or on another try', async () => {
@@ -108,7 +117,7 @@ describe('ProjectClouds', () => {
   it('is only a box from the moment that its tiles turn out to be gone', async () => {
     const clouds = made();
     await settle();
-    clouds.put(new Map([['site', PLACE]]));
+    clouds.put(new Map([['site', at(PLACE)]]));
     await settle();
     const { kept, measure } = opened([60, 40]);
     const tile = { level: 0, x: 0, y: 0, z: 0, count: 100, box: kept.index.box, file: 'tiles.bin', at: 0, bytes: 10 };
@@ -133,7 +142,7 @@ describe('ProjectClouds', () => {
     await expect(tiles.read(tiles.root)).rejects.toThrow('It is gone.');
     await settle();
     expect([clouds.list()[0].state, clouds.sources()[0] instanceof NodeSource]).toEqual(['away', true]);
-    await expect(clouds.pictured('site', PLACE, SCENE)).rejects.toThrow('SITE');
+    await expect(clouds.pictured('site', at(PLACE), SCENE)).rejects.toThrow('SITE');
     here.set('print of site', opened([60, 40]));
     clouds.again('site');
     await settle();
@@ -143,7 +152,7 @@ describe('ProjectClouds', () => {
   it('gives its points otherwise when its colours or its parts are others', async () => {
     const clouds = made();
     await settle();
-    clouds.put(new Map([['site', PLACE]]));
+    clouds.put(new Map([['site', at(PLACE)]]));
     await settle();
     const renew = vi.spyOn(clouds.sources()[0] as TiledCloud, 'renew');
     clouds.colors.set('kind');
@@ -186,13 +195,13 @@ describe('ProjectClouds', () => {
   it('gives a camera\'s picture a cloud of its own, and none without the points', async () => {
     const clouds = made();
     await settle();
-    clouds.put(new Map([['site', PLACE]]));
+    clouds.put(new Map([['site', at(PLACE)]]));
     await settle();
-    const seen = await clouds.pictured('site', PLACE, SCENE);
+    const seen = await clouds.pictured('site', at(PLACE), SCENE);
     expect([seen.source === clouds.sources()[0], seen.heights]).toEqual([false, { low: 0, high: 10_000 }]);
-    expect((await clouds.pictured('site', PLACE, SCENE)).source).toBe(seen.source);
-    await expect(clouds.pictured('other', PLACE, SCENE)).rejects.toThrow('The points of OTHER are not in this browser.');
+    expect((await clouds.pictured('site', at(PLACE), SCENE)).source).toBe(seen.source);
+    await expect(clouds.pictured('other', at(PLACE), SCENE)).rejects.toThrow('The points of OTHER are not in this browser.');
     clouds.camerasClosed();
-    expect((await clouds.pictured('site', PLACE, SCENE)).source).not.toBe(seen.source);
+    expect((await clouds.pictured('site', at(PLACE), SCENE)).source).not.toBe(seen.source);
   });
 });

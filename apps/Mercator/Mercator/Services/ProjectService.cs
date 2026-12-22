@@ -44,8 +44,8 @@ public sealed record ProjectPlacesRequest(List<ProjectPlaceState>? Places);
 /// <summary>The point that lies at 0 in the project's 3D view, in metres (docs/mercator_3d_views_PRD.md D27).</summary>
 public sealed record ProjectOriginState(string? Crs, double X, double Y, double Z);
 
-/// <summary>That point for a project that has none, or for one whose point is in the system <paramref name="Replaces"/>.</summary>
-public sealed record ProjectOriginRequest(ProjectOriginState? Origin, string? Replaces = null);
+/// <summary>That point for a project that has none.</summary>
+public sealed record ProjectOriginRequest(ProjectOriginState? Origin);
 
 /// <summary>A drawing to put in the projects of another (docs/mercator_command_ui_PRD.md D56): both by id.</summary>
 public sealed record ProjectBesideRequest(string? Drawing, string? Beside);
@@ -476,8 +476,8 @@ public sealed partial class ProjectService
 
     /// <summary>
     /// <c>POST /api/mercator/projects/{key}/origin</c>: the point that lies at 0 in the project's 3D view (docs/mercator_3d_views_PRD.md D27). A project keeps the
-    /// first one it is given, so two tabs that show their first drawing at once end up with the same: the answer is the one it has. A page that shows the
-    /// project in another coordinate system says which one it <c>replaces</c>. It changes no document, so the project's own time stays.
+    /// first one it is given, so two tabs that show their first drawing at once end up with the same: the answer is the one it has. Its system stays: a
+    /// member in another one is converted into it (docs/mercator_field_scans_PRD.md D41). It changes no document, so the project's own time stays.
     /// </summary>
     public async Task<IResult> SetOriginAsync(string key, ProjectOriginRequest request, CancellationToken ct)
     {
@@ -487,7 +487,7 @@ public sealed partial class ProjectService
             || !(Math.Abs(origin.X) <= FarthestOrigin && Math.Abs(origin.Y) <= FarthestOrigin && Math.Abs(origin.Z) <= FarthestOrigin))
             return new MercatorRefusal(400, "project.origin", "A point has a coordinate system, as an EPSG code, and three coordinates in metres.").ToResult();
 
-        if (project.Origin is null || project.Origin.Crs == request.Replaces)
+        if (project.Origin is null)
         {
             project.Origin = new ProjectOrigin { Crs = crs, X = origin.X, Y = origin.Y, Z = origin.Z };
             await session.SaveChangesAsync(ct);
