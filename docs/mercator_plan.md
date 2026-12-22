@@ -1620,11 +1620,11 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Several boards from one schematic** (the owner, 2026-12-19), with their connections, the enclosure in 3D and a better project page:
     [mercator_multi_board_PRD.md](mercator_multi_board_PRD.md), PRD and plan in one. M1–M8 are merged (#910–#923, 2026-12-20). What is left is the owner's (its §7).
   - **From the field controller to a drawing, without Trimble Business Center** (#928, 2026-12-21): [mercator_field_data_PRD.md](mercator_field_data_PRD.md), PRD and
-    plan in one. Its first phase is built (#928): a survey and its code file in one step, on Upload, in the import window and as a new project. Its second takes the scans, and since the grill of 2026-12-22 the corrections and the adjustment of the stations too: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md). Its phase 4 is the export for setting out of
+    plan in one. Its first phase is built (#928): a survey and its code file in one step, on Upload, in the import window and as a new project. Its second takes the scans, and since the grill of 2026-12-22 the corrections and the adjustment of the stations too: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md), on draft pull request #931. M1–M8 and M5b are built (the scans, a folder, the conversion between systems, the job kept with its drawing, the corrections computed again); NEXT: M9, the switch. Its phase 4 is the export for setting out of
     Stage 8. What a controller delivers, file by file: [mercator_trimble_files.md](mercator_trimble_files.md).
   - **Cameras, views and sections in 3D, for the whole project** (#911, 2026-12-21): [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md), PRD and plan in one. Its spikes and
-    cameras (M0, M1) are merged (#925), and ordinary drawings and the whole project in 3D (M2) are built. It takes the 3D view and the profiles over from Stage 6, and goes the road to the point clouds (Stage 7) first. NEXT: cutting in
-    3D (M3).
+    cameras (M0, M1) are merged (#925), ordinary drawings and the whole project in 3D (M2, #926) and cutting in 3D (M3, #927) too. It takes the 3D view and the profiles over from Stage 6, and went the road to the point clouds
+    (Stage 7) first: they are merged (#929).
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,

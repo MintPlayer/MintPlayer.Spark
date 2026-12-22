@@ -12,7 +12,7 @@ This file is both the PRD and the plan. It builds on:
 
 ## 0. Resume here
 
-- **M3 is built (2026-12-21),** cutting in 3D, on branch `feat/911-mercator-cuts-3d`: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
+- **M3 is merged (#927, 2026-12-21),** cutting in 3D: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
   all passed that day, without a fallback.
 - **NOW:** the point clouds and the meshes made from them, with a PRD of their own (§7). It starts from the renderer, the project's real coordinates and the cuts that are there now.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes

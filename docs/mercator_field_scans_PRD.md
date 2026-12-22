@@ -32,7 +32,8 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
   - the clouds: LAS, LAZ, E57 and lists, one file or many as one cloud with parts, in the browser's own storage (clouds PRD D2, D8);
   - the survey: the stations' places, computed among the nails (`job-network.ts`), with NGI's grids for GPS;
   - phase 1: *New project from a survey…*, which takes the `.job` and its code file together.
-- **What is missing:** the switch of the corrections, stored in the drawing (M9), and the adjustment of the stations from the scans.
+- **What is missing:** the switch of the corrections, stored in the drawing (M9); the matching of the scans and the adjustment of the
+  stations from them (M10); the colours from the photographs (M11); and the documents (M12). All in this pull request (§7).
 
 ## 1. What was asked
 

@@ -210,7 +210,7 @@ North  = the station's north  + y / 1000
 Height = the station's height + the height of the instrument + z / 1000
 ```
 
-**Nothing has to be turned.** The instrument was pointed north when the station was set up, and the scan's x is east and its y is north. The height of the instrument is the station's (`0x1d`). The station's place isn't in the file:
+**Nothing has to be turned.** The instrument was pointed north when the station was set up, and the scan's x is east and its y is north. A correction of the coordinates that pointed it turns the scan with the station: *A station's orientation*, below. The height of the instrument is the station's (`0x1d`). The station's place isn't in the file:
 Mercator computes it from the network of nails (`job-network.ts`), with NGI's grids for a nail that was measured with GPS. That gives 236 of the 238 scans a place. The other two stand on stations where the surveyor only scanned, which Mercator's reader leaves out today: one of them is on a nail and gets its place from it (237), the other is a free station without readings and has none ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) F13).
 
 ### The proof
@@ -228,6 +228,20 @@ Two scans from different stations see the same walls and floors. Placed by the r
 - **It says something about the stations too:** Mercator's own computation places them within millimetres of each other.
 - *Not explained:* two pairs in one job, which share a small surface, lie 43 mm apart. It can be the two sides of something thin.
 - The scan is in true distances. Lambert 72 makes 50 m a few millimetres longer or shorter. For more than that precision, scale it as Mercator scales a reading (`placeOf` in `job-station.ts`).
+
+### A station's orientation
+
+When a station is set up, the instrument's circle is turned so that it reads bearings on the grid: 0 is north, and they go clockwise. **The controller computes that bearing from coordinates:** from those it has of the station's nail to those of the nail of its first shot back. A JobXML's `BackBearingRecord` shows it. Its `OrientationCorrection` is that bearing less the circle at the shot back (`Face1HorizontalCircle`):
+
+| Stations | Agree with the bearing from the coordinates |
+|---|---|
+| 670 with a correction of 0 | to 0.004 mrad on average, 0.053 mrad at most |
+| The 113 others | to 0.007 mrad at the 90th percentile, 1.289 mrad at most |
+
+- **Which nail, when several have the name:** the last point of its own before the station (typed in, measured with GPS or with the instrument), or else the first shot back to it. That holds at all 89 stations (of 747) where the nails tell it apart: the best within 0.02 mrad, the next 0.05 mrad off or more. The nail nearest to where the shot lands is the one at only 74.
+- **A shot back of the angles alone,** a reading without a distance, checks nothing, and the circle was turned to its nail all the same. Of the 696 stations whose orientation a nail explains, 36 have only such a shot back.
+- **What follows:** a correction of either nail turns the station, with its readings and its scans, by as much as that bearing changes. So does every station after it that stood on a point it measured. Mercator does that (`job-network.ts`, field scans PRD D33).
+- *Not explained:* 8 stations have nails of the name, and none of them explains their orientation. 43 have no nail of the name before them: a bearing that was typed in, or a new point.
 
 ## 6. Photographs: `.jpg`
 
