@@ -390,3 +390,9 @@ go in the log (§8).
   - **`TagWriterTests`' timeout test** (CodeCoverage's versioning, untouched here) ran `git log` with a timeout of one tick and expected it to
     be killed. A one-tick `CancelAfter` fires from the thread pool, and on this run git finished first. The test now gives git an alias that
     sleeps 30 s, with a 200 ms timeout: 2 s on Windows, where Git's shell starts slowly.
+- **2026-12-22, D54's setting reaches the app through the compose file:** #935 read `Mercator:Quotas:UnlimitedStorageAccounts` from the
+  configuration, but on the server nothing could set it. `mercator-app`'s environment lists each setting it passes, the server's `.env` only
+  fills their `${…}`, and every deploy downloads the compose file again from master, so an edit on the server would not last. The compose file
+  now passes `MERCATOR_UNLIMITED_STORAGE_ACCOUNT` (in `.env.example`, which `tools/verify-mercator-deploy.test.mjs` checks). Its value is the
+  account's id as drawings store it in `CreatedBy` (`sparkusers/<guid>`): the bare guid matches none. The disk floor needs no setting:
+  `DiskPath` defaults to the app's own folder, which is on the root disk with RavenDB's volume, where the slabs go as attachments.
