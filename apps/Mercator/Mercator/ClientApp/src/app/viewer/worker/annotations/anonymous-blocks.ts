@@ -84,7 +84,7 @@ export async function replaceBlockShapes(work: Work, block: BlockRecord, specs: 
   const handle = block.handle.toString(16).toUpperCase();
   const current = (await currentBlocks(work.host, [handle])).get(handle);
   const old = current?.shapes ?? [];
-  const kept: { records: [string, RecordObject][]; entity: Entity }[] = [];
+  const kept: { records: readonly (readonly [string, RecordObject])[]; entity: Entity }[] = [];
   const fresh: Entity[] = [];
   for (const spec of specs) {
     const shape = cadEntityOf(spec, work.document);
