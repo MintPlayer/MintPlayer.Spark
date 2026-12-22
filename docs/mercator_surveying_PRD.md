@@ -1047,7 +1047,7 @@ Compared with the JobXML of 16 real jobs that have only GPS, 1,360 points and 17
 | Q2 | *Answered on 2026-12-13: one, for the whole stage (§7).* | |
 | Q3 | *Answered on 2026-12-13: on request (D17).* | |
 | Q4 | **Does the office agree that Mercator ships its Trimble code list?** Which starters there are was answered on 2026-12-13 (D32). | **Yes** (owner, 2026-12-13). Until then the Trimble starter held the neutral list. It now holds the office's codes (D32). |
-| Q5 | *Answered on 2026-12-13: only coordinates (D33).* | |
+| Q5 | *Answered on 2026-12-13: only coordinates (D33). Taken back on 2026-12-22: the job is kept, and corrections compute with its measurements ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32).* | |
 | Q6 | *Answered on 2026-12-13: #759 is Pythagoras' "Plakken speciaal" (D31).* | |
 | Q7 | *Answered on 2026-12-13 by the office's own code file (F7): what the older codes and the numbers behind them mean.* | |
 | Q8 | *Answered on 2026-12-13: yes, GPS and total station (D34).* | |
@@ -1124,8 +1124,9 @@ repository. The check against the real surveys stays a local script that prints 
 - Terrain (Stage 6) and point clouds (Stage 7).
 - Setting-out files for instruments (Stage 8).
 - Parametric constraints: they wait for #699.
-- The free station, the traverse and raw measurements (D33), and so the adjustment of many stations at once. D21's core leaves
-  room for them.
+- The free station and the traverse (D33). The raw measurements are kept since the owner took D33 back, and the stations of a job are
+  adjusted to its scans and nails ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32, D37, #931). D21's core leaves room for
+  the rest.
 
 ## 9. Risks
 

@@ -15,16 +15,19 @@ files. **That changed one thing: the SX10's scans can be read** (F7).
 **Phase 1 is built** (#928): a survey and its code file in one step, on *Upload*, in the import window and as a new project (§5). All 59 jobs of the
 controller are read now. What was decided while building it is D14 to D19, and what was measured is in the log (§8).
 
+**Phase 2 is built** (#928, pull request #931), planned and logged in its own file, [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md): the scans of a job as one cloud of its
+project, each in its place and coloured from its photographs; the job kept with its drawing; corrections computed again from the measurements and
+switched on and off in the drawing; and the scans matched where they overlap, with the stations adjusted to them. It took in phase 3, which Q1 made
+possible, and the adjustment of phase 6.
+
 **Most of it is there already.** A `.job` can be copied off the controller, and *Upload* makes a drawing of it. Five things were missing,
-in the order proposed (§5). The first is built:
+in the order proposed (§5). The first three are built:
 
 1. ~~The lines, areas and symbols, in the same step as the points.~~ Phase 1.
-2. The scans of the survey, in their place, straight from the controller.
-3. Correcting a measurement afterwards, such as a prism height that was typed in wrong. *Moved into phase 2* ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37).
+2. ~~The scans of the survey, in their place, straight from the controller.~~ Phase 2.
+3. ~~Correcting a measurement afterwards, such as a prism height that was typed in wrong.~~ Phase 2 ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37).
 4. Points and lines back to the controller, for setting out.
 5. What the surveyor noted in the field: attributes, notes, photographs. And a report of how good the measurements are.
-
-**Before phase 3 the owner's word is needed:** it takes back a decision of theirs (Q1).
 
 ## 1. What was asked
 
@@ -135,15 +138,15 @@ computation, from the station network to every point (D34; survey upload PRD D16
 | Business Center | Mercator | Here |
 |---|---|---|
 | Points and lines from a job in one step | One step too, since phase 1. Before, two steps, and the code file on another page | Phase 1, built |
-| Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 2 (field scans PRD D35) |
+| Correct a height, a station or a base, and compute again | Raises or lowers the heights of chosen points | Phase 2, built (field scans PRD D35) |
 | Send points and lines to the controller | CSV and DXF, never tried on a controller | Phase 4 |
 | Photographs, notes, attributes | Left out | Phase 5 |
 | Reports of stations and precision | A summary at Upload, marks on points | Phase 5 |
 | Merge points at the same place under two names | Only the same name twice | Phase 6 |
-| Adjust a network or a traverse | None. The nails are checked, not moved (survey upload PRD F11) | The stations from the scans and readings: phase 2 (field scans PRD D37). A traverse: phase 6 |
+| Adjust a network or a traverse | None. The nails are checked, not moved (survey upload PRD F11) | The stations from the scans and readings: phase 2, built (field scans PRD D37). A traverse: phase 6 |
 | LandXML | None | Phase 6, or with the terrain |
 | Surfaces, contours, volumes | None | Stage 6 of `mercator_plan.md` |
-| Scans from the SX10's own files | LAS, LAZ, E57 | Phase 2 (F7) |
+| Scans from the SX10's own files | LAS, LAZ, E57 | Phase 2, built (F7) |
 | Compute raw GPS | None | Not planned (F8) |
 
 **Mercator has what Business Center isn't made for:** dividing parcels, the cadastre's coordinate file, and the drawing itself.
@@ -182,12 +185,12 @@ Each says what "passed" means. S2 and S4 need the surveyor's controller.
 |---|---|---|---|---|
 | S1 | Does a new survey come out the same as with Business Center? | One survey both ways: the controller's `.job` and Business Center's list | **Passed, 2026-12-21** (F2): 76 of 76 points, 2.1 mm at most. 74 have the same code; Mercator marks 3 points itself | Done |
 | S2 | Can Mercator be used on the controller itself? | Open it in the TSC7's own browser, sign in, and upload a `.job` from `Trimble Data\Projects` | The drawing is there with its points, and opens on another computer. If not, the page says how to copy the file | Phase 1 is released |
-| S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | Phase 3 |
+| S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | **Passed 2026-12-22** for all five kinds of correction (field scans PRD §8) |
 | S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 4 |
 | ~~S5~~ | ~~Does the controller have *LAS Export*?~~ | Not needed any more: the scans themselves can be read (F7) | | |
 | S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 5 |
-| S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | Phase 2 (field scans PRD D37) |
-| S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | The colours of phase 2 |
+| S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | **Done 2026-12-22,** against an independent solution instead of GNU Gama (field scans PRD §8) |
+| S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | Split in three in the field scans PRD, 2026-12-22: the browsers open them (S8b), and colouring takes under 10 s (S8c). Within 1 pixel only 26 of 44, with the shift they share taken out (S8a, not passed). The owner kept the colours (field scans PRD D31) |
 | S9 | What are the records `0x5f` and `0x62`, for which the job for setting out is refused? | Export that job as JobXML on the controller, and compare | **Passed, 2026-12-21:** the line that was set out, and how far off the point was. With them allowed, Mercator reads the job within 1.1 mm of its JobXML | Done |
 
 ## 5. Phases
@@ -207,16 +210,18 @@ One pull request each. Every phase is useful without the next.
 
 ### Phase 2 — The scans of the survey
 
-Planned in its own file: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) (findings F10 to F18, decisions D20 to D31, spikes S8a to S14). In short:
+Planned, built and logged in its own file: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) (findings F10 to F21, decisions D20 to D41, spikes S3 to S22, milestones M1 to
+M12). In short:
 
-1. `libs/mercator/cloud`: a reader for `.rwcx`, beside those for LAS and E57. ~~The first slab gives a rough picture of the whole at once.~~ Too thin, and not needed (D29).
-2. `libs/mercator/formats`: the scans, stations and panoramas out of the `.job` (`0x8b`, `0x8e`), and the stations' places, which the reader computes and doesn't give out yet.
-3. The folder `<job> Files` chosen or dropped with the `.job` (D12). The scans become one cloud of the project, each scan a part in its place (D20).
-4. S8. When it passes: colours from the photographs.
+1. ✓ `libs/mercator/cloud`: a reader for `.rwcx`, beside those for LAS and E57. ~~The first slab gives a rough picture of the whole at once.~~ Too thin, and not needed (D29).
+2. ✓ `libs/mercator/formats`: the scans, stations, panoramas and photographs out of the `.job` (`0x8b`, `0x8e`, `0x8c`), and the stations' places (`stationPlaces`).
+3. ✓ The folder `<job> Files` chosen or dropped with the `.job` (D12). The scans become one cloud of the project, each scan a part in its place (D20).
+4. ✓ S8, split in three there (S8a to S8c), and the colours from the photographs (D31).
+5. ✓ Phase 3 and the adjustment of phase 6, taken in (D32 to D37).
 
 ### Phase 3 — Corrections (needs Q1)
 
-**Moved into phase 2** on 2026-12-22, when the owner answered Q1 and chose station corrections from the scans: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37, M7 to M10. What follows is kept as it was planned.
+**Moved into phase 2** on 2026-12-22, when the owner answered Q1 and chose station corrections from the scans: [mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37, M7 to M10, and built there. What follows is kept as it was planned.
 
 1. S3 first. When it fails, this phase stops there.
 2. The measurements kept with the drawing (D6), in its download of personal data, and gone with the account.

@@ -255,8 +255,9 @@ When a station is set up, the instrument's circle is turned so that it reads bea
 
 - **No photograph belongs to a point.** Each of the 4,815 belongs to a panorama, and each panorama to a station.
 - A panorama has most often 24 photographs for a full circle (65 of 93; also 32, 16 or 8) and 40 for the full dome (51 of 53; also 14 or 8), and 1 to 33 for a part. 235 panoramas in all, most often one per station. 9 of the 238 scans have none.
-- **The files are slightly out of the standard:** the length of the Exif part is 2 bytes too short, and the mark at the end of the file is missing. Python's and .NET's decoders read them all the same. *Not tried in a
-  browser.*
+- **The files are slightly out of the standard:** the length of the Exif part is 2 bytes too short, and the mark at the end of the file is missing. Python's and .NET's decoders read them all the same, and so do
+  Chrome, Edge and Firefox, in a worker (field scans PRD S8b).
+- **One of the 4,817 is broken in itself,** an overview photograph: no decoder reads it to the end. Mercator colours that photograph's points grey.
 - The Exif part has the time, the exposure and the instrument, but no direction and no place.
 
 ### Their records in the `.job`
@@ -325,8 +326,13 @@ For the pixel in column *c* and row *r*, counted from the top left:
 5. Turn it by the camera's rotation vector, and then by the telescope's, both as they are stored. The result has z up, and the horizontal angle goes clockwise from y. *Found by trying all eight orders and signs on one dome: only this one fits (field scans PRD F18).*
 6. The camera isn't in the axis but 8 cm beside it. Turn its place by the telescope's rotation too. For what is near, that matters.
 
-**Checked on photographs that overlap:** the same detail comes out in the same direction, within 0.3 to 0.6 pixel for half of the details and about 1 pixel for nine in ten. A pixel is 0.022°. That is measured on 6 pairs. *Not checked:* whether the
-direction itself is right, and what the decentering distortion does.
+**Checked on photographs that overlap:** the same detail comes out in the same direction, within 0.3 to 0.6 pixel for half of the details and about 1 pixel for nine in ten. A pixel is 0.022°. That is measured on 6 pairs.
+
+**Checked against the scans** (field scans PRD S8a): the edges of a scan's distances drawn through these steps, against the edges in 44
+photographs of 11 scans. Step 6 is needed: without it, one station's photographs were 4 to 13 pixels off sideways. With it, the scan and the
+photograph are 0.6 pixel apart sideways and 0.6 in height in the middle, with a spread of 1.2 pixels each way. 18 of 44 photographs are within
+1 pixel, and 26 with that shift taken out. The decentering distortion (`0xb0` at 57 and 65, about 0.9 pixel) helps at one station and hurts at
+another, so it is left out. *Not checked:* step 1, as no upside-down photograph could be measured.
 
 ## 7. The other files of a project
 
@@ -360,6 +366,6 @@ archive has a second version with that name, in which 2 codes and 5 symbols or s
 |---|---|
 | Setting out on an arc, a road or a surface, and the rest of `0x62` (§3) | A job that has it, with its JobXML |
 | What levelling looks like | A job that has it |
-| Whether a photograph's direction is right in itself (§6) | Colouring a scan with its photographs: the edges have to coincide |
+| Whether a photograph's direction is right in itself (§6) | Within 1.2 pixels for an upright photograph (§6). What gives the shift of 0.3 to 1.2 pixels per station, and whether an upside-down photograph is right: a station whose upright photographs fit, with upside-down ones that see the same |
 | The fields marked *guess* | Not needed for reading |
 | Other instruments than the SX10, and other versions of Trimble Access | Files from them. A reader has to refuse what it doesn't know |
