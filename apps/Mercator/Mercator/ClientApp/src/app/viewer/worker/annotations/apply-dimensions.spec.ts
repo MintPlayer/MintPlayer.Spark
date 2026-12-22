@@ -137,6 +137,44 @@ describe('following the shapes, in the same command', () => {
     expect(dimensions(host)[0].measurement).toBeCloseTo(10, 9);
   });
 
+  it('gives the dimension and its block back record for record when the line moves back, once its block was built again (field scans PRD S18)', async () => {
+    const host = surveyHost();
+    const document = host.view.builder.entities([]).document;
+    const lineTo = (x: number): Line => {
+      const made = new Line();
+      made.startPoint = new XYZ(0, 0, 0);
+      made.endPoint = new XYZ(x, 0, 0);
+      return made;
+    };
+    const line = lineTo(10);
+    const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === MODEL_SPACE)!;
+    const drawn = addEntitiesCommand('Line', [line], owner, document.layers.get('0'), host.view.seed);
+    host.placeNew(MODEL_SPACE, document, [line], drawn.operations);
+    await host.applyEdit(drawn.operations, [MODEL_SPACE], 0);
+    const id = line.handle.toString(16).toUpperCase();
+    const ref = (end: 0 | 1) => ({ osnap: OsnapType.Endpoint, shape: id, subPart: 0, parameter: end, point: [0, 0, 0] as [number, number, number], end });
+    await applyDimension(host, request('Dimension'), { op: 'create', items: [{ draft: draft(10), style: null, association: { transSpace: false, refs: [ref(0), ref(1)] } }] }, context(host));
+    const recordsOf = (): string => {
+      const [dimension] = dimensions(host);
+      const block = dimension.block!.handle.toString(16).toUpperCase();
+      return JSON.stringify([host.view.builder.record(dimension.handle.toString(16).toUpperCase()), host.view.builder.blockEntities(block).map(({ records }) => records)]);
+    };
+    const moveTo = async (length: number): Promise<void> => {
+      const { command } = await followedBy(host, request('Move'), new Set([id]), context(host), new Map([[id, lineTo(length)]]));
+      await host.applyEdit(command.operations, [MODEL_SPACE], 0);
+    };
+    // The block made with the dimension is not the one a rebuild makes of it: its shapes write their fields in another order, and a text
+    // that doesn't fit between the lines is placed by the style read back from the block (D28), not by the style itself. The first
+    // rebuild settles it; from then on the block follows the line.
+    await moveTo(25);
+    await moveTo(10);
+    const before = recordsOf();
+
+    for (const length of [25, 10]) await moveTo(length);
+    // The block's shapes kept their handles: built again as it was, it is the block it was.
+    expect(recordsOf()).toBe(before);
+  });
+
   it('does nothing for a shape no dimension follows', async () => {
     const host = surveyHost();
     await applyDimension(host, request('Dimension'), { op: 'create', items: [{ draft: draft(10), style: null, association: null }] }, context(host));

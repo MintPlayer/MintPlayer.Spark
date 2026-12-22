@@ -33,7 +33,8 @@ export type ImportPointsViewResponse =
       readonly added: number;
       readonly moved: number;
       readonly renumbered: readonly (readonly [from: string, to: string])[];
-      readonly same: number;
+      /** The numbers of the points that were there already, at the same place. */
+      readonly same: readonly string[];
       readonly skipped: readonly string[];
       /** What was drawn from the codes; null when nothing was to be. */
       readonly drawn: CodesDrawn | null;

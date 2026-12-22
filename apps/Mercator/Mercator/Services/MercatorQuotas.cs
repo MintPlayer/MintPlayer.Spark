@@ -36,6 +36,9 @@ public sealed class MercatorQuotas
     /// </summary>
     public int MaxCodeLibraries { get; set; } = 50;
 
+    /// <summary>Point clouds per user (docs/mercator_point_clouds_PRD.md D1). One takes no storage here: its points stay in the browser.</summary>
+    public int MaxPointClouds { get; set; } = 200;
+
     /// <summary>Makers of circuit boards per user, apart from the shared ones (docs/mercator_pcb_quality_PRD.md Q-D21h).</summary>
     public int MaxPcbMakers { get; set; } = 50;
 

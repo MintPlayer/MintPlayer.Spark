@@ -121,15 +121,56 @@ public class CameraScene
 
     /// <summary>Of a design with several implementations, the one that is shown.</summary>
     public List<SceneImplementation> Implementations { get; set; } = [];
+
+    /// <summary>Of a camera in the drawing's own 3D window (D24): how its heights are shown. Null: it was placed among boards and cases.</summary>
+    public CameraDrawing? Drawing { get; set; }
+
+    /// <summary>What its picture is cut open by (D21). The model isn't changed by it.</summary>
+    public List<SceneCut> Cuts { get; set; } = [];
 }
 
-/// <summary>One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds).</summary>
-public class SceneRef
+/// <summary>A cut in 3D (3D views PRD D19), in millimetres, with heights as they are and not as large as they are shown.</summary>
+public class SceneCut
 {
-    /// <summary><c>board</c>.</summary>
+    /// <summary><c>plane</c>, <c>slice</c> or <c>box</c>.</summary>
     public string Kind { get; set; } = string.Empty;
 
-    /// <summary>Of a board: its design, its number, and its copy in the enclosure's drawing.</summary>
+    /// <summary>Where a plane or a slice is held, or the middle of a box.</summary>
+    public ScenePoint At { get; set; } = new();
+
+    /// <summary>Of a plane it points to what is taken away; a slice lies as much on one side as on the other. A box has none.</summary>
+    public ScenePoint? Normal { get; set; }
+
+    /// <summary>Of a slice.</summary>
+    public double? Thickness { get; set; }
+
+    /// <summary>Of a box: what lies in it stays.</summary>
+    public ScenePoint? Size { get; set; }
+
+    /// <summary>How far a box is turned round the way up, in radians.</summary>
+    public double? Turn { get; set; }
+}
+
+/// <summary>How a camera shows a drawing's heights (3D views PRD D24).</summary>
+public class CameraDrawing
+{
+    /// <summary>How many times larger they are shown than they are.</summary>
+    public double Stretch { get; set; } = 1;
+
+    /// <summary>They are shown in colour.</summary>
+    public bool ByHeight { get; set; }
+
+    /// <summary>What the colours of point clouds say: <c>own</c>, <c>brightness</c>, <c>kind</c> or <c>part</c> (docs/mercator_point_clouds_PRD.md D10). Null: their own.</summary>
+    public string? CloudColors { get; set; }
+}
+
+/// <summary>One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain).</summary>
+public class SceneRef
+{
+    /// <summary><c>board</c>, <c>drawing</c> or <c>cloud</c>.</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Of a board: its design, its number, and its copy in the enclosure's drawing. Of a drawing: its id.</summary>
     public string Id { get; set; } = string.Empty;
 
     /// <summary>Only these layers of it; empty: all of it.</summary>

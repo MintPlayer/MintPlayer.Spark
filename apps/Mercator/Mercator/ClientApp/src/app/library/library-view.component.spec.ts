@@ -20,6 +20,7 @@ import type { SparkQueryViewContext } from '@mintplayer/ng-spark/panels';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CodeLibraryImportService } from '../codes/code-library-import.service';
 import { DrawingUploadService, type UploadOptions, type UploadOutcome } from '../import/drawing-upload.service';
 import { NOTHING, rowValue, SHARED_ID, STARTER_ID } from './library-nodes';
 import { LibraryViewComponent } from './library-view.component';
@@ -79,6 +80,8 @@ describe('LibraryViewComponent', () => {
     'app.uploadLibraryAdded': '{0}: {1} added',
     'app.uploadLibraryResult': '{0}: {1} renewed, {2} added, {3} kept, {4} removed',
     'app.uploadLibraryRefused': 'refused {0}: {1}',
+    'app.uploadCodes': '{0}: new {1} {2}',
+    'app.uploadCodesKnown': '{0}: known {1} {2}',
   };
   const MB = 1024 * 1024;
 
@@ -95,6 +98,7 @@ describe('LibraryViewComponent', () => {
   };
   let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
   let uploader: { supported: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn> };
+  let codeFiles: { import: ReturnType<typeof vi.fn> };
   let offersCreate: WritableSignal<boolean>;
   let selection: WritableSignal<QueryResultItem[]>;
   let reloadToken: WritableSignal<number>;
@@ -145,6 +149,7 @@ describe('LibraryViewComponent', () => {
         { provide: HttpClient, useValue: http },
         { provide: SparkService, useValue: spark },
         { provide: DrawingUploadService, useValue: uploader },
+        { provide: CodeLibraryImportService, useValue: codeFiles },
         { provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => texts[key] ?? key, resolve: (ts?: Record<string, string>) => ts?.['en'] ?? '' } },
       ],
     });
@@ -180,6 +185,7 @@ describe('LibraryViewComponent', () => {
     // GET /api/mercator/drawings: the starter, and the storage the drawings take.
     http = { get: vi.fn(() => of({ drawings: [], starter, storageBytes: 12 * MB, maxStorageBytes: 500 * MB, maxDrawings: 100 })), post: vi.fn(() => of(null)) };
     uploader = { supported: vi.fn(() => true), upload: vi.fn() };
+    codeFiles = { import: vi.fn() };
     offersCreate = signal(true);
     selection = signal<QueryResultItem[]>([]);
     reloadToken = signal(0);
@@ -596,6 +602,45 @@ describe('LibraryViewComponent', () => {
     view.closeResult(view.uploadResults()[0]);
     expect(view.uploadResults()).toEqual([]);
     await afterwards();
+  });
+
+  // docs/mercator_field_data_PRD.md D2: a survey and its code file are uploaded together, in any order.
+  describe('a survey with its code file', () => {
+    const library = { id: 'codelibraries/1', name: 'Office', features: [{}, {}] };
+
+    it('makes the code file a library first, draws the survey with it, and opens the drawing', async () => {
+      await mount();
+      codeFiles.import.mockResolvedValue({ id: library.id, library, isNew: true });
+      uploader.upload.mockImplementation(async (_file: File, folderId: string | null) => ({ ...makes('ks', folderId), notes: [] }));
+
+      await view.upload(request(null, 'a.job', 'Office.fxl'));
+
+      expect(codeFiles.import.mock.calls.map(([file]) => (file as File).name)).toEqual(['Office.fxl']);
+      expect(uploader.upload.mock.calls.map(([file, , options]) => [(file as File).name, (options as UploadOptions).libraries])).toEqual([['a.job', [library]]]);
+      expect(view.uploads().map((u) => u.status)).toEqual(['done', 'done']);
+      expect(view.uploadResults()).toMatchObject([{ lines: ['Office.fxl: new Office 2'], warns: false }]);
+      expect(context.openRow).toHaveBeenCalledTimes(1);
+    });
+
+    it('draws the survey also when the code file fails, and stays here with the reason', async () => {
+      await mount();
+      codeFiles.import.mockRejectedValue(new Error('No codes.'));
+      uploader.upload.mockImplementation(async (_file: File, folderId: string | null) => ({ ...makes('ks', folderId), notes: [] }));
+
+      await view.upload(request(null, 'Office.fxl', 'a.job'));
+
+      expect(view.uploads().map((u) => u.status)).toEqual(['error', 'done']);
+      expect((uploader.upload.mock.calls[0][2] as UploadOptions).libraries).toEqual([]);
+      expect(context.openRow).not.toHaveBeenCalled();
+    });
+
+    it('says that a code file by itself was a library already', async () => {
+      await mount();
+      codeFiles.import.mockResolvedValue({ id: library.id, library, isNew: false });
+      await view.upload(request(null, 'Office.CDF'));
+      expect(view.uploadResults()).toMatchObject([{ lines: ['Office.CDF: known Office 2'] }]);
+      expect(uploader.upload).not.toHaveBeenCalled();
+    });
   });
 
   it('stays here with a single survey that has something to tell, and opens its drawing from there (survey upload PRD D7)', async () => {

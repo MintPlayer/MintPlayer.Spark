@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCamera, viewCamera } from './camera';
 import { MAX_CUT_PLANES, boxAfterCut, cutPlanes, planesIn, staysAfter, type Cut } from './cut';
-import { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, pixelSize, rayThrough, type Lens } from './look';
+import { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, onScreen, pixelSize, rayThrough, type Lens } from './look';
 import { mat4Multiply, mat4RotateX, mat4RotateZ, mat4Translate, transformPoint, vec3Dot, type Vec3 } from './math';
 
 const near = (a: ArrayLike<number>, b: ArrayLike<number>, eps = 1e-9): void => {
@@ -27,6 +27,15 @@ describe('a look', () => {
     const { right, up } = lookAt([0, -10, 0], [0, 0, 0], [1, 0, 1], lenses[0]);
     near(up, [Math.SQRT1_2, 0, Math.SQRT1_2]);
     near(right, [Math.SQRT1_2, 0, -Math.SQRT1_2]);
+  });
+
+  it('says where a point is in the picture', () => {
+    for (const lens of lenses) {
+      const look = lookAt([0, -10, 0], [0, 0, 0], [0, 0, 1], lens);
+      const { x, y } = onScreen(look, 200, 100, [10, 0, 2.5])!;
+      near([x, y], [200, 25]);
+      expect(onScreen(look, 200, 100, [0, -11, 0]) === null).toBe(lens.kind === 'perspective');
+    }
   });
 
   it('puts the edge of the picture where the lens ends', () => {

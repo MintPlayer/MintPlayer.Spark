@@ -1,5 +1,5 @@
 import type { AnnotEntity } from '@mintplayer/mercator-annotate';
-import { blockCreateCommand, eraseCommand, newEntitiesCommand, numberParts, type BlockRecord, type Command, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
+import { blockCreateCommand, eraseCommand, newEntitiesCommand, numberParts, Polyline3D, replaceCommand, type BlockRecord, type Command, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
 import { currentBlocks } from '../../styles/block-records';
 import { placeBlock } from '../../styles/styles-apply';
 import { cadEntityOf } from './annotation-entities';
@@ -74,21 +74,38 @@ export function renamedBlock(command: Command, plain: string, name: string): Com
   return { ...command, operations };
 }
 
-/** The shapes of a block taken away and these put in their place, in the command (a dimension's block, a table's). */
+/**
+ * The shapes of a block taken away and these put in their place, in the command (a dimension's block, a table's). A shape keeps the handle of
+ * the one at its place in the block when that one is of its kind, so that a block built again as it was is the block it was, record for record:
+ * a dimension on a point that moves and moves back (docs/mercator_field_scans_PRD.md S18). A 3D polyline, whose corners have handles of their
+ * own, is always new.
+ */
 export async function replaceBlockShapes(work: Work, block: BlockRecord, specs: readonly AnnotEntity[]): Promise<void> {
   const handle = block.handle.toString(16).toUpperCase();
   const current = (await currentBlocks(work.host, [handle])).get(handle);
-  if (current !== undefined && current.shapes.length > 0) work.join(eraseCommand(work.request.name, current.shapes));
+  const old = current?.shapes ?? [];
+  const kept: { records: readonly (readonly [string, RecordObject])[]; entity: Entity }[] = [];
   const fresh: Entity[] = [];
   for (const spec of specs) {
     const shape = cadEntityOf(spec, work.document);
     if (shape === null) continue;
-    shape.handle = work.host.view.seed.take();
     shape.owner = block;
     shape.layer = work.document.layers.get('0') ?? null;
+    const was = old[kept.length + fresh.length];
+    const wasShape = was === undefined ? null : (work.host.view.builder.detached(was)[0] as Entity | undefined);
+    if (was !== undefined && wasShape !== undefined && wasShape !== null && wasShape.constructor === shape.constructor && !(shape instanceof Polyline3D)) {
+      shape.handle = wasShape.handle;
+      kept.push({ records: was, entity: shape });
+      continue;
+    }
+    shape.handle = work.host.view.seed.take();
     numberParts(shape, work.host.view.seed);
     fresh.push(shape);
   }
+  const keptHandles = new Set(kept.map(({ records }) => records[0][0]));
+  const gone = old.filter((records) => !keptHandles.has(records[0][0]));
+  if (gone.length > 0) work.join(eraseCommand(work.request.name, gone));
+  if (kept.length > 0) work.join(replaceCommand(work.request.name, kept));
   if (fresh.length === 0) return;
   const made = newEntitiesCommand(work.request.name, fresh);
   work.host.placeNew(handle, work.document, fresh, made.operations);

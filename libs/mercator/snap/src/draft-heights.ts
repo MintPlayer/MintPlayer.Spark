@@ -1,4 +1,4 @@
-import { Arc, Circle, draftEntity, Ellipse, Line, LwPolyline, Point, polyline3D, XYZ, type Draft, type Entity } from '@mintplayer/mercator-cad';
+import { Arc, Circle, draftEntity, Ellipse, Face3D, Line, LwPolyline, Point, polyline3D, setFaceCorners, XYZ, type Draft, type Entity } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { isLevel } from './heights';
 
@@ -50,7 +50,7 @@ function filled(places: readonly Vec2[], corners: readonly PlacedCorner[]): numb
 /**
  * The entity of a draft, at the heights of the corners the command was given. A line takes its two; a polyline is flat at one
  * height or 3D at several, and one with an arc stays flat at its first corner's. A circle, an arc and an ellipse have one
- * height, the first corner's. A ray, a construction line and a spline have none.
+ * height, the first corner's. A 3D face takes one for each corner. A ray, a construction line and a spline have none.
  */
 export function placedEntity(draft: Draft, corners: readonly PlacedCorner[]): PlacedEntity {
   const entity = draftEntity(draft);
@@ -80,6 +80,17 @@ export function placedEntity(draft: Draft, corners: readonly PlacedCorner[]): Pl
       ),
       flat: false,
     };
+  }
+  if (entity instanceof Face3D && draft.kind === 'face') {
+    const heights = filled(
+      draft.corners.map(([x, y]): Vec2 => [x, y]),
+      corners,
+    );
+    setFaceCorners(
+      entity,
+      draft.corners.map(([x, y], i) => new XYZ(x, y, heights[i])),
+    );
+    return plain;
   }
   if (entity instanceof Point && draft.kind === 'point') {
     entity.location = new XYZ(entity.location.x, entity.location.y, heightsAlong([[...draft.at]], corners)[0] ?? 0);

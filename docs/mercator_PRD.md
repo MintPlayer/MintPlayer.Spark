@@ -5085,7 +5085,7 @@ scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and exp
   - FILLET takes single lines and arcs and ends after one pair; circles and polylines are refused by name.
   - OFFSET's `Through` takes the side point as the distance too.
   - BREAK at a point is typed `@0,0`, because `parsePointEntry` takes no bare `@`.
-  - A refusal reuses `messageRefused` ("no transform for"), which reads oddly for these tools.
+  - A refusal reuses `messageRefused`. Since *Extrude* (3D views PRD D25) its text fits every tool: "this can't be done with".
 - **M5d** (`mercator-core`'s `splines.ts`, the `ellipse` and `spline` drafts, ELLIPSE and SPLINE): see the plan's log of
   2026-12-03. It differs from the design in these ways:
   - degree 1 or 2 for two or three fit points;
@@ -7242,6 +7242,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 
 ### Stage 7: point clouds (PR 8)
 
+Its PRD and plan: [mercator_point_clouds_PRD.md](mercator_point_clouds_PRD.md) (#762).
+
 - Spike S10.
 - LAS, LAZ, COPC and E57 import into a tiled level-of-detail store.
 - Views in plan and 3D, with slices and sections.
@@ -7253,7 +7255,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 - **Road design:** horizontal alignments (lines, arcs, clothoids), vertical profiles, templates and cross
   sections.
 - **Sewer design:** manholes, pipes and gradients, with the profile drawing.
-- **Setting out:** stake-out lists exported to instruments (CSV, GSI, JobXML).
+- **Setting out:** stake-out lists exported to instruments (CSV, GSI, JobXML). For Trimble it is phase 4 of
+  [mercator_field_data_PRD.md](mercator_field_data_PRD.md), as CSV and DXF: the controller takes no JobXML into a job.
 
 ### Stage 9: automation and more regions (PR 10)
 

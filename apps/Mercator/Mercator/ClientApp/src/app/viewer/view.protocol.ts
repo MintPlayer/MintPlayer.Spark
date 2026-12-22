@@ -1,5 +1,6 @@
 import type { SheetTemplate } from '@mintplayer/mercator-snap';
 import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, SkippedShapes } from '@mintplayer/mercator-cad';
+import type { SpaceContent } from '@mintplayer/mercator-drawing3d';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
   Grip,
@@ -61,6 +62,7 @@ import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/impo
 import type { StatedContent, StatedDesign, StatedLink } from './annotate/annotation.protocol';
 import type { PointReading } from './points/drawing-points';
 import type { ImportPointsViewRequest, ImportPointsViewResponse } from './points/import-points.protocol';
+import type { JobSwitchViewRequest, JobSwitchViewResponse } from './points/job-switch.protocol';
 import type { PointLabelNames } from './points/point-label-names';
 import type { PointRow } from './points/point-rows';
 import type { FitViewRequest, FitViewResponse } from './fit/fit.protocol';
@@ -142,6 +144,9 @@ export type ViewRequest =
   | { type: 'correctedCells'; correction: number; cells: number[] }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
   | { type: 'snaps'; cells: number[] }
+  /** 3D views PRD D24: cells in space, and what a layout's edit layer holds; the answer to both is `space`. */
+  | { type: 'space'; seq: number; cells: number[] }
+  | { type: 'spaceEdits'; seq: number; owner: string }
   /**
    * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
    * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
@@ -165,6 +170,7 @@ export type ViewRequest =
   | { type: 'heightsAt'; seq: number; owner: string; places: readonly (readonly [number, number])[] }
   // Surveying PRD D8, D12: the import of survey points.
   | ImportPointsViewRequest
+  | JobSwitchViewRequest
   | SurveyCodesViewRequest
   // Surveying PRD D21, D31: fitting onto points, and paste special.
   | FitViewRequest
@@ -361,6 +367,8 @@ export type ViewResponse =
   | { type: 'correctedCells'; correction: number; cells: { cell: number; tiles: Tile[] }[] }
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
+  /** One for each cell, in the order asked; one for an edit layer. */
+  | { type: 'space'; seq: number; contents: readonly SpaceContent[]; error: string | null }
   /**
    * After a command, an undo or a redo (§5.33): the edit layer of each layout it changed (its tiles, drawn over the
    * layout's cells and rasters, and its snaps), the cells it changed drawn again without what the edit layer stands for
@@ -370,6 +378,8 @@ export type ViewResponse =
       type: 'edited';
       layers: { owner: string; tiles: Tile[]; snaps: PackedSnaps }[];
       cells: { cell: number; tiles: Tile[]; snaps: PackedSnaps }[];
+      /** Every cell that the edit changed, for who shows the drawing in space: the plan may show a raster where it has none of them. Null: any of them, as a block's definition changed. */
+      touched: number[] | null;
       /** The type names of entities a transform has no rules for, left as they were (§5.37, M5b). */
       refused: string[];
       /** What the kernel tools said (§5.37, M5c): message keys for the command line, in order. */
@@ -400,6 +410,7 @@ export type ViewResponse =
   /** A height per place asked for, in drawing units; null where no survey point with a height stands. */
   | { type: 'heightsFound'; seq: number; heights: (number | null)[] }
   | ImportPointsViewResponse
+  | JobSwitchViewResponse
   | SurveyCodesViewResponse
   | FitViewResponse
   | AnnotationResponse

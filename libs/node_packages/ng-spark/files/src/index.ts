@@ -9,3 +9,5 @@ export * from './spark-file-download-url';
 export * from './spark-file-edit.component';
 export * from './spark-file-detail.component';
 export * from './spark-file-column.component';
+export * from './spark-local-files';
+export * from './spark-local-files.component';

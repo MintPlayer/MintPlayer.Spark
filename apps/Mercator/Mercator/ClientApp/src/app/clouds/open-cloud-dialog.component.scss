@@ -1,0 +1,16 @@
+.note {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.875rem;
+  color: var(--bs-secondary-color);
+}
+
+bs-alert .note {
+  margin: 0.25rem 0;
+  color: inherit;
+}
+
+ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}

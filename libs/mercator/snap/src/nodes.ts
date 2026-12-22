@@ -1,4 +1,4 @@
-import { AppId, ExtendedData, Line, LwPolyline, Point, Polyline3D, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
+import { AppId, ExtendedData, Face3D, faceCorners, Line, LwPolyline, Point, Polyline3D, setFaceCorners, XY, XYZ, type Entity, type ExtendedDataRecord } from '@mintplayer/mercator-cad';
 import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { FLOOR_LEVEL, ROOT_LEVEL } from '@mintplayer/mercator-render';
 import { cornerHeights, sameHeight, withCornerHeights } from './corner-heights';
@@ -45,7 +45,7 @@ export interface VertexSlot {
   move(to: Vec2): void;
 }
 
-/** The vertices an entity can link: a line's two ends, a polyline's vertices, flat or 3D, a point's location. Others have none. */
+/** The vertices an entity can link: a line's two ends, a polyline's vertices, flat or 3D, a 3D face's corners, a point's location. Others have none. */
 export function vertexSlots(entity: Entity): VertexSlot[] {
   const slots = planSlots(entity);
   if (slots.length === 0) return [];
@@ -78,6 +78,17 @@ function planSlots(entity: Entity): Omit<VertexSlot, 'height'>[] {
       at: [vertex.location.x, vertex.location.y] as Vec2,
       move: (to: Vec2) => {
         vertex.location = new XYZ(to[0], to[1], vertex.location.z);
+      },
+    }));
+  }
+  if (entity instanceof Face3D) {
+    return faceCorners(entity).map(({ x, y }, index) => ({
+      index,
+      at: [x, y] as Vec2,
+      move: (to: Vec2) => {
+        const corners = faceCorners(entity);
+        corners[index] = new XYZ(to[0], to[1], corners[index].z);
+        setFaceCorners(entity, corners);
       },
     }));
   }
@@ -120,8 +131,9 @@ export function linksOf(entity: Entity): Map<number, NodeLink> {
  * application id stays what the entity had; a new one is stored with the entity, and the export registers it (§5.43).
  */
 export function setLinks(entity: Entity, links: ReadonlyMap<number, NodeLink>): void {
-  const kept = (entity.extendedData ?? []).filter((data) => data.appId.name !== NODE_APP);
-  const had = (entity.extendedData ?? []).find((data) => data.appId.name === NODE_APP);
+  const groups = entity.extendedData ?? [];
+  const place = groups.findIndex((data) => data.appId.name === NODE_APP);
+  const kept = groups.filter((data) => data.appId.name !== NODE_APP);
   if (links.size > 0) {
     const records: ExtendedDataRecord[] = [];
     for (const [index, { node, at }] of [...links].sort((a, b) => a[0] - b[0])) {
@@ -129,7 +141,9 @@ export function setLinks(entity: Entity, links: ReadonlyMap<number, NodeLink>): 
       records.push(node.startsWith('H') ? { tag: 'ExtendedDataHandle', handle: parseInt(node.slice(1), 16) } : { tag: 'ExtendedDataString', value: node });
       records.push({ tag: 'ExtendedDataCoordinate', value: new XYZ(at[0], at[1], 0) });
     }
-    kept.push(new ExtendedData(had?.appId ?? new AppId(NODE_APP), records));
+    // In the place the links had among the entity's extended data, so that links moved there and back give the entity back as it was,
+    // record for record (docs/mercator_field_scans_PRD.md S18); new links come last.
+    kept.splice(place === -1 ? kept.length : place, 0, new ExtendedData(place === -1 ? new AppId(NODE_APP) : groups[place].appId, records));
   }
   entity.extendedData = kept.length === 0 ? null : kept;
 }

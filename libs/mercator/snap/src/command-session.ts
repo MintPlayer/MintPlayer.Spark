@@ -1904,6 +1904,9 @@ export function previewOutlines(drafts: readonly Draft[], reach: number): Vec2[]
       case 'spline':
         outlines.push(splinePreview(draft.fit, draft.closed));
         break;
+      case 'face':
+        outlines.push([...draft.corners, ...draft.corners.slice(0, 1)].map(([x, y]): Vec2 => [x, y]));
+        break;
     }
   }
   return outlines;

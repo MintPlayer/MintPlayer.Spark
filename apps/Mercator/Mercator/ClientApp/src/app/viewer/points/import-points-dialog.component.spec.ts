@@ -8,7 +8,8 @@ import type { ViewRequest } from '../view.protocol';
 import { ImportPointsDialogComponent } from './import-points-dialog.component';
 import { ImportPointsHost, type PointsImported } from './import-points-host';
 import { codeLibrary, codesHost } from './survey-codes.testing';
-import { totalStationJob } from './survey-file.testing';
+import { CodeLibraryImportService } from '../../codes/code-library-import.service';
+import { jobXml, totalStationJob, withCodeFile } from './survey-file.testing';
 
 // The import of survey points (docs/mercator_surveying_PRD.md D8 to D12), with a worker that answers at once.
 
@@ -24,6 +25,9 @@ describe('ImportPointsDialogComponent', () => {
   let grid: boolean;
   let done: PointsImported | null;
   let codes: ReturnType<typeof codesHost>;
+  let codeFiles: { import: ReturnType<typeof vi.fn> };
+  /** The jobs the page was asked to keep: name and size. */
+  let kept: [string, number][];
 
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 3; i++) {
@@ -38,10 +42,11 @@ describe('ImportPointsDialogComponent', () => {
   const find = <T extends HTMLElement = HTMLElement>(mark: string): T | null => document.querySelector<T>(`[data-import-points-${mark}]`);
   const text = (mark: string): string => find(mark)?.textContent?.trim() ?? '';
   const start = (): HTMLButtonElement => find<HTMLButtonElement>('start')!;
-  const give = async (name: string, content: string | Uint8Array): Promise<void> => {
-    fixture.componentRef.setInput('dropped', new File([content as BlobPart], name));
+  const drop = async (...files: [name: string, content: string | Uint8Array][]): Promise<void> => {
+    fixture.componentRef.setInput('dropped', files.map(([name, content]) => new File([content as BlobPart], name)));
     await settle();
   };
+  const give = (name: string, content: string | Uint8Array): Promise<void> => drop([name, content]);
   const choose = async (mark: string, value: string): Promise<void> => {
     const select = find(mark)!.querySelector('select')!;
     select.value = [...select.options].find((option) => option.textContent?.trim() === value || option.value.endsWith(value))!.value;
@@ -55,6 +60,7 @@ describe('ImportPointsDialogComponent', () => {
     HTMLDialogElement.prototype.showModal ??= vi.fn();
     HTMLDialogElement.prototype.close ??= vi.fn();
     sent = [];
+    kept = [];
     conflicts = NONE;
     crs = 'EPSG:31370';
     ucs = signal<Ucs>(WORLD_UCS);
@@ -65,7 +71,7 @@ describe('ImportPointsDialogComponent', () => {
         sent.push(request);
         if (request.type === 'checkPoints') queueMicrotask(() => host.receive({ type: 'pointsChecked', seq: request.seq, conflicts }));
         if (request.type === 'importPoints')
-          queueMicrotask(() => host.receive({ type: 'pointsImported', seq: request.seq, refused: null, added: request.points.length, moved: 0, renumbered: [], same: 0, skipped: [], drawn: null, box: null }));
+          queueMicrotask(() => host.receive({ type: 'pointsImported', seq: request.seq, refused: null, added: request.points.length, moved: 0, renumbered: [], same: [], skipped: [], drawn: null, box: null }));
       },
       owner: () => '1F',
       crs: () => crs,
@@ -76,8 +82,15 @@ describe('ImportPointsDialogComponent', () => {
       pointLabels: () => ({ number: 'n', height: 'h', code: 'c' }),
       grid: async () => grid,
       heights: async () => true,
+      keepJob: (name, bytes) => kept.push([name, bytes.length]),
     });
-    TestBed.configureTestingModule({ providers: [{ provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => `${key} {0}|{1}` } }] });
+    codeFiles = { import: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => `${key} {0}|{1}` } },
+        { provide: CodeLibraryImportService, useValue: codeFiles },
+      ],
+    });
     fixture = TestBed.createComponent(ImportPointsDialogComponent);
     fixture.componentRef.setInput('open', true);
     fixture.componentRef.setInput('host', host);
@@ -103,6 +116,8 @@ describe('ImportPointsDialogComponent', () => {
     expect(sent.at(-1)).toMatchObject({ type: 'importPoints', owner: '1F', existing: 'renumber' });
     expect(done?.added).toBe(2);
     expect(fixture.componentInstance.open()).toBe(false);
+    // A list is no job: nothing to keep with the drawing.
+    expect(kept).toEqual([]);
   });
 
   it('says what a .job is that it does not read, and offers nothing of it', async () => {
@@ -145,6 +160,16 @@ describe('ImportPointsDialogComponent', () => {
     it('is the same job whatever the name of the file says', async () => {
       await give('survey', totalStationJob());
       expect(checked().points).toHaveLength(3);
+    });
+
+    it('asks the page to keep the job with the drawing once its points are in, and not before (field scans PRD D32)', async () => {
+      const job = totalStationJob();
+      await give('survey.job', job);
+      expect(kept).toEqual([]);
+      start().click();
+      await settle();
+      expect(done?.added).toBe(3);
+      expect(kept).toEqual([['survey.job', job.length]]);
     });
   });
 
@@ -285,6 +310,64 @@ describe('ImportPointsDialogComponent', () => {
       await settle();
       expect(start().disabled).toBe(false);
       expect(inCodes('codes-failed')).toHaveLength(1);
+    });
+  });
+
+  // docs/mercator_field_data_PRD.md D2 to D4.
+  describe('with a code file', () => {
+    const WALL = jobXml(['1', 150000, 170000, 'gbs'], ['2', 150010, 170000, 'gbe']);
+    const field = codeLibrary('Field', 'gb');
+    const chosen = (): string => find('codes')?.querySelector<HTMLSelectElement>('[data-codes-library] select')?.selectedOptions[0].textContent?.trim() ?? '';
+    /** The code file becomes this library, as the service stores it. */
+    const becomes = (library: typeof field): void => {
+      codeFiles.import.mockImplementation(async () => {
+        codes.source.libraries.update((all) => [...all, library]);
+        return { id: library.id, library, isNew: true };
+      });
+    };
+
+    it('reads the survey with the code file that was dropped with it, and not with the one that fits as well', async () => {
+      becomes(field);
+      await drop(['Field.fxl', '<x/>'], ['a.jxl', WALL]);
+      expect(codeFiles.import.mock.calls.map(([file]) => (file as File).name)).toEqual(['Field.fxl']);
+      expect(chosen()).toBe('Field');
+      start().click();
+      await settle();
+      expect(sent.at(-1)).toMatchObject({ type: 'importPoints', draw: { codes: { library: field.id } } });
+    });
+
+    it('takes a code file after the survey, which stays, and waits for it', async () => {
+      await give('a.jxl', WALL);
+      expect(chosen()).toBe('Office');
+      let store = (): void => undefined;
+      codeFiles.import.mockImplementation(async () => {
+        await new Promise<void>((resolve) => (store = resolve));
+        codes.source.libraries.update((all) => [...all, field]);
+        return { id: field.id, library: field, isNew: true };
+      });
+      await give('Field.fxl', '<x/>');
+      expect(find('adding-codes')).not.toBeNull();
+      expect(start().disabled).toBe(true);
+      store();
+      await settle();
+      expect([chosen(), find('adding-codes'), start().disabled]).toEqual(['Field', null, false]);
+      expect(checked().points).toHaveLength(2);
+    });
+
+    it('says why a code file was not taken, and imports the survey without it', async () => {
+      codeFiles.import.mockRejectedValue(new Error('Sign in.'));
+      await drop(['a.jxl', WALL], ['Field.fxl', '<x/>']);
+      expect(text('codes-failed')).toBe('Sign in.');
+      expect(start().disabled).toBe(false);
+    });
+
+    it('takes the library the job names, and asks for the file when no library knows the codes', async () => {
+      codes.source.libraries.update((all) => [...all, codeLibrary('Named', 'gb', { sourceName: 'Field 2.fxl' })]);
+      await give('a.jxl', withCodeFile(WALL, 'Field 2.fxl'));
+      expect(chosen()).toBe('Named');
+      expect(find('codes-hint')).toBeNull();
+      await give('b.jxl', withCodeFile(jobXml(['1', 150000, 170000, 'zz']), 'Field 3.fxl'));
+      expect(text('codes-hint')).toBe('app.importPointsCodeFile Field 3.fxl|{1}');
     });
   });
 

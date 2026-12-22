@@ -1,4 +1,4 @@
-import { blockModelSpaceName, BlockRecord, CadDocument, Circle, Layer, Line, LwPolyline, Point, Polyline3D, XYZ, type Draft, type Entity } from '@mintplayer/mercator-cad';
+import { blockModelSpaceName, BlockRecord, CadDocument, Circle, Face3D, faceCorners, Layer, Line, LwPolyline, Point, Polyline3D, XYZ, type Draft, type Entity } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet, type PlaceHeight } from './cell-snaps';
@@ -36,6 +36,12 @@ describe('placedEntity', () => {
     expect(sloped).toBeInstanceOf(Polyline3D);
     expect((sloped as Polyline3D).isClosed()).toBe(true);
     expect(cornerHeights(sloped)).toEqual([2, 3, null]);
+  });
+
+  it('gives a 3D face the height of every corner, also of two above each other', () => {
+    const wall: Draft = { kind: 'face', corners: [[0, 0], [4, 0], [4, 0], [0, 0]] };
+    const { entity } = placedEntity(wall, corners([0, 0, 1], [4, 0, 2], [4, 0, 5], [0, 0, 6]));
+    expect(faceCorners(entity as Face3D).map(({ x, z }) => [x, z])).toEqual([[0, 1], [4, 2], [4, 5], [0, 6]]);
   });
 
   it('keeps a polyline with an arc flat at its first corner, and says so', () => {
@@ -158,6 +164,17 @@ describe('the height of a corner (D28, D29)', () => {
     await pick(50, 50);
     await enter();
     expect(drawn[0].corners[0][2]).toBeCloseTo(2, 9);
+  });
+
+  it('draws a 3D face that stands upright: the same corners again, higher', async () => {
+    const { session, drawn } = start(commandOf('face3d'));
+    for (const text of ['0,0,1', '8,0,1', '8,0,1', '8,0,4', '0,0,4']) {
+      await settle();
+      expect(session.type(text, () => null)).toBe(true);
+    }
+    await session.ended;
+    const [{ drafts, corners }] = drawn;
+    expect(faceCorners(placedEntity(drafts[0], corners).entity as Face3D).map(({ x, z }) => [x, z])).toEqual([[0, 1], [8, 1], [8, 4], [0, 4]]);
   });
 
   it('asks which height where points lie above each other, and goes on with the one chosen', async () => {

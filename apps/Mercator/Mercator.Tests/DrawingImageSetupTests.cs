@@ -99,6 +99,11 @@ public sealed class DrawingImageSetupTests : MercatorTest
 
     private static ImageSetupRequest With(ImageCameraRequest camera) => new([], [camera], []);
 
+    private static ImageSetupRequest WithCuts(params SceneCutRequest[] cuts) => With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, Cuts: [.. cuts]) });
+    private static readonly ScenePointRequest Up = new(0, 0, 1);
+    private static readonly ScenePointRequest Middle = new(25, 20, 0.8);
+    private static readonly SceneCutRequest Block = new("box", Middle, Size: new ScenePointRequest(50, 40, 10), Turn: 0.5);
+
     [Fact]
     public async Task A_setup_is_saved_and_read_again()
     {
@@ -233,6 +238,22 @@ public sealed class DrawingImageSetupTests : MercatorTest
         [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, [new SceneRefRequest("ghost", "1")]) })],
         [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, [new SceneRefRequest("board", "1", ["Silk Screen"])]) })],
         [With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, null, [new SceneImplementationRequest("k1", null)]) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, Drawing: new CameraDrawingRequest(null, true)) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, Drawing: new CameraDrawingRequest(0.5, false)) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, Drawing: new CameraDrawingRequest(double.NaN, false)) })],
+        [With(Camera() with { Scene = new CameraSceneRequest(null, "off", true, 0, [new SceneRefRequest("drawing", "k1", ["Trees\n"])], Drawing: new CameraDrawingRequest(1, false)) })],
+        [WithCuts(new SceneCutRequest("cone", Middle, Up))],
+        [WithCuts(new SceneCutRequest("plane", null, Up))],
+        [WithCuts(new SceneCutRequest("plane", Middle))],
+        [WithCuts(new SceneCutRequest("plane", Middle, new ScenePointRequest(0, 0, 0)))],
+        [WithCuts(new SceneCutRequest("slice", Middle, Up))],
+        [WithCuts(new SceneCutRequest("slice", Middle, Up, 0))],
+        [WithCuts(new SceneCutRequest("slice", Middle, Up, double.NaN))],
+        [WithCuts(new SceneCutRequest("box", Middle))],
+        [WithCuts(Block with { Size = new ScenePointRequest(50, 0, 10) })],
+        [WithCuts(Block with { Turn = double.NaN })],
+        [WithCuts(Block, Block, new SceneCutRequest("plane", Middle, Up))],
+        [WithCuts([null!])],
         [Setup(Export("ani", Row(512)))],
         [Setup(Export("png", Row(16), Row(16)))],
         [Setup(Export("png", Row(16, "Z1")))],
@@ -267,6 +288,68 @@ public sealed class DrawingImageSetupTests : MercatorTest
         DrawingFileFlowTests.Code(result).Should().StartWith("imageSetup.");
         using var session = Store.OpenSession();
         (await session.LoadAsync<DrawingImageSetup>(DrawingImageSetup.IdOf(key))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_camera_of_the_drawing_itself_keeps_its_heights_and_its_layers()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        // Where a survey is, in millimetres, with a layer named as a surveyor names it.
+        var scene = new CameraSceneRequest(null, "off", true, 0, [new SceneRefRequest("drawing", key, ["Bâtiment existant (toit)", "0"])], Drawing: new CameraDrawingRequest(5, true));
+        var field = Camera() with { Position = new ScenePointRequest(152_345_678.5, 171_234_567.25, 90_000), Scene = scene };
+
+        Status(await Put(sp, key, new ImageSetupRequest([], [field, Camera("c2")], []))).Should().Be(200);
+
+        var cameras = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras");
+        cameras[0].GetProperty("position").GetProperty("x").GetDouble().Should().Be(152_345_678.5);
+        var kept = cameras[0].GetProperty("scene");
+        (kept.GetProperty("drawing").GetProperty("stretch").GetDouble(), kept.GetProperty("drawing").GetProperty("byHeight").GetBoolean()).Should().Be((5d, true));
+        kept.GetProperty("hidden")[0].GetProperty("layers")[0].GetString().Should().Be("Bâtiment existant (toit)");
+        cameras[1].GetProperty("scene").GetProperty("drawing").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_camera_keeps_the_colours_of_point_clouds_and_the_parts_that_it_leaves_out()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        CameraSceneRequest Scene(string? colors, params string[] parts) =>
+            new(null, "off", true, 0, [new SceneRefRequest("cloud", "pointclouds/1", [.. parts])], Drawing: new CameraDrawingRequest(1, false, colors));
+        ImageSetupRequest Of(CameraSceneRequest scene) => new([], [Camera() with { Scene = scene }], []);
+
+        Status(await Put(sp, key, Of(Scene("kind", "0", "12")))).Should().Be(200);
+
+        var kept = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras")[0].GetProperty("scene");
+        kept.GetProperty("drawing").GetProperty("cloudColors").GetString().Should().Be("kind");
+        kept.GetProperty("hidden")[0].GetProperty("layers").EnumerateArray().Select(part => part.GetString()).Should().Equal("0", "12");
+        foreach (var wrong in new[] { Scene("rainbow"), Scene("own", "Scan 1"), Scene(null, "-1") })
+        {
+            var refused = await Put(sp, key, Of(wrong));
+            Status(refused).Should().Be(400);
+            DrawingFileFlowTests.Code(refused).Should().Be("imageSetup.camera.scene");
+        }
+    }
+
+    [Fact]
+    public async Task A_camera_keeps_what_its_picture_is_cut_open_by()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        // Six planes of a box, two of a slice and four of their own: as many as a picture takes. What a kind has no use for isn't kept.
+        var plane = new SceneCutRequest("plane", new ScenePointRequest(152_345_678.5, 171_234_567.25, 40_000), Up, Thickness: 3, Turn: 1);
+        Status(await Put(sp, key, WithCuts(plane, new SceneCutRequest("slice", Middle, new ScenePointRequest(0.6, 0.8, 0), 2.5), Block, plane, plane, plane))).Should().Be(200);
+
+        var cuts = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras")[0].GetProperty("scene").GetProperty("cuts");
+        cuts.GetArrayLength().Should().Be(6);
+        (cuts[0].GetProperty("kind").GetString(), cuts[0].GetProperty("at").GetProperty("x").GetDouble(), cuts[0].GetProperty("normal").GetProperty("z").GetDouble()).Should().Be(("plane", 152_345_678.5, 1d));
+        new[] { "thickness", "size", "turn" }.Select(name => cuts[0].GetProperty(name).ValueKind).Should().OnlyContain(kind => kind == JsonValueKind.Null);
+        (cuts[1].GetProperty("thickness").GetDouble(), cuts[1].GetProperty("normal").GetProperty("y").GetDouble()).Should().Be((2.5, 0.8));
+        (cuts[2].GetProperty("size").GetProperty("x").GetDouble(), cuts[2].GetProperty("turn").GetDouble(), cuts[2].GetProperty("normal").ValueKind).Should().Be((50d, 0.5, JsonValueKind.Null));
+
+        // One without any, as from before there were cuts.
+        Status(await Put(sp, key, With(Camera()))).Should().Be(200);
+        DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras")[0].GetProperty("scene").GetProperty("cuts").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

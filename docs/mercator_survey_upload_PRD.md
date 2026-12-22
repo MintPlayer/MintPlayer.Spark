@@ -365,7 +365,8 @@ M2, M3 and M4 touch different files and can be built side by side.
 
 - **`.jnl`.** There is no such file among the surveys; a real one is needed first (the surveying PRD's D29).
 - **Point clouds** (#762, Stage 7).
-- **Coordinate lists (CSV, TXT) in Upload.** Their columns have to be chosen and checked, which the import window is for (its D8).
+- ~~**Coordinate lists (CSV, TXT) in Upload.**~~ Taken up by `docs/mercator_field_data_PRD.md` (D18): a list that says itself what its columns are is read; one
+  whose columns have to be chosen still goes to the import window (its D8).
 - **A drawing without a coordinate system** (Q2).
 - **Showing or correcting measurements** (the surveying PRD's D33).
 - **The 19 `.job` files that aren't of Trimble Access.** They start with "Trimble Survey Controller", its predecessor. 17 look like a relative of the known

@@ -1,13 +1,16 @@
-import { box, lookAt, mat4Identity, type PlacedCamera, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
+import type { DrawingSource } from '@mintplayer/mercator-drawing3d';
+import { box, lookAt, mat4Identity, mat4Translate, NodeSource, SceneNode, type PlacedCamera, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it, vi } from 'vitest';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
 import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/assembly-model';
 import type { AssembledBoard, AssembledCase, Assembly } from '../assembly/assembly.protocol';
 import type { CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
-import { colorOf, type PictureSize } from './camera-pictures';
+import { inMillimetres } from '../space/drawing-in-space';
+import { FakeWorker, layer } from '../space/space-test-kit';
+import { colorOf, type PictureContent, type PictureSize } from './camera-pictures';
 import { cameraMark } from './camera-marks';
-import { CameraStudio } from './camera-studio';
+import { CameraStudio, type StudioCloud, type StudioSource } from './camera-studio';
 import { placedOf } from './scene-cameras';
 
 // The pictures of cameras without a window (docs/mercator_3d_views_PRD.md D8). jsdom has no WebGL: what is looked at is which scene is drawn, by which camera.
@@ -61,9 +64,9 @@ function studio(key: string | null = 'amp', failed: string | null = null) {
   const drawn: { camera: PlacedCamera; background: string | null; seen: string[]; size: PictureSize; left: number }[] = [];
   const made = new CameraStudio(
     {} as AssemblyReader,
-    { wish: () => WISH, drawingKey: () => key, places: () => new Map([['box', [1000, 0]]]) },
+    { wish: () => WISH, drawingKey: () => key, places: () => new Map([['box', mat4Translate(1000, 0, 0)]]) },
     () => model,
-    async (camera, background, nodes, size) => {
+    async (camera, background, { nodes }, size) => {
       drawn.push({ camera, background, seen: seen(nodes), size, left: nodes[0].worldBounds()!.min[0] });
       return { width: size.width, height: size.height, data: new Uint8ClampedArray(size.width * size.height * 4), trimmed: false };
     },
@@ -120,10 +123,72 @@ describe('CameraStudio', () => {
   });
 });
 
+describe('the pictures of a drawing\'s own cameras', () => {
+  const closed = vi.fn();
+  const picturesOf = async (worker: FakeWorker, scene: Partial<CameraScene>, key: string | null = 'k1', clouds: readonly StudioCloud[] = []): Promise<PictureContent> => {
+    const drawn: PictureContent[] = [];
+    const source: StudioSource = {
+      wish: () => WISH,
+      drawingKey: () => key,
+      drawings: async ({ drawing, hidden }) => [
+        { space: worker.space, look: { place: inMillimetres(1000, drawing!.stretch), layers: [layer('0'), layer('Trees')], hidden: new Set(hidden.flatMap(({ layers = [] }) => layers)) } },
+        ...clouds,
+      ],
+      closed,
+    };
+    const model = { show: async () => undefined, stop: () => undefined, whole: async () => undefined, assembly: () => ASSEMBLY, lookOf: () => FACTS, modelsOf: () => new Map() } as unknown as AssemblyModel;
+    const made = new CameraStudio({} as AssemblyReader, source, () => model, async (_camera, _background, content, { width, height }) => {
+      drawn.push(content);
+      return { width, height, data: new Uint8ClampedArray(width * height * 4), trimmed: false };
+    });
+    await made.pictures([ask('c1')], [cameraOf('c1', scene)], signal);
+    made.close();
+    return drawn[0];
+  };
+
+  it('has all of the drawing in them, with the heights and the layers that the camera kept', async () => {
+    const worker = new FakeWorker();
+    const { nodes, sources, heights } = await picturesOf(worker, { drawing: { stretch: 2, byHeight: true }, hidden: [{ kind: 'drawing', id: 'x', layers: ['Trees'] }] });
+    expect([nodes, heights]).toEqual([[], { low: 80_000, high: 84_000 }]);
+    const [source] = sources as readonly DrawingSource[];
+    expect(source.progress).toEqual({ read: 3, all: 3, full: false });
+    expect([source.hides(0, 0), source.hides(1, 1)]).toEqual([false, true]);
+    // It was closed: an edit is read by nobody.
+    worker.asked.length = 0;
+    worker.space.changed('all');
+    expect(worker.asked).toEqual([]);
+    expect(closed).toHaveBeenCalled();
+  });
+
+  it('shows heights in colour only when the camera did', async () => {
+    expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } })).heights).toBeNull();
+  });
+
+  it('has point clouds with the drawings, and one scale of heights for all of them', async () => {
+    const cloud: StudioCloud = { source: new NodeSource(new SceneNode()), heights: { low: 10_000, high: 41_000 } };
+    const { sources, heights } = await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: true } }, null, [cloud]);
+    expect([sources!.length, sources![1] === cloud.source, heights]).toEqual([2, true, { low: 10_000, high: 42_000 }]);
+  });
+
+  it('is cut open as the camera keeps it, also where heights are shown larger', async () => {
+    const cuts = [{ kind: 'plane', at: { x: 0, y: 0, z: 40_000 }, normal: { x: 0, y: 0, z: 1 } }] as const;
+    expect((await picturesOf(new FakeWorker(), { drawing: { stretch: 5, byHeight: false }, cuts })).cut).toEqual([{ at: [0, 0, 200_000], normal: [0, 0, 1] }]);
+    expect((await picturesOf(new FakeWorker(), { cuts }, null)).cut).toEqual([{ at: [0, 0, 40_000], normal: [0, 0, 1] }]);
+    expect((await picturesOf(new FakeWorker(), {}, null)).cut).toEqual([]);
+  });
+
+  it('has the boards and the drawings together in a project', async () => {
+    const { nodes, sources } = await picturesOf(new FakeWorker(), { drawing: { stretch: 1, byHeight: false } }, null);
+    expect([seen(nodes).includes('box'), sources!.length]).toEqual([true, 1]);
+    // One from before drawings were shown there has none.
+    expect((await picturesOf(new FakeWorker(), {}, null)).sources).toBeUndefined();
+  });
+});
+
 describe('a camera seen from outside', () => {
   it('has a block where it stands and one on its aim, to take hold of, also far from the origin', () => {
     const camera: PlacedCamera = { ...placedOf(cameraOf('c1')), position: [150_000_000, 210_000_000, 50], aim: [150_000_000, 210_000_100, 0] };
-    const { node, handles, sized } = cameraMark(camera);
+    const { node, handles, sized } = cameraMark(camera, true);
     // From 1 m beside it, where a picture of 500 pixels high covers 1 m: a pixel is 2 mm there.
     const eye: Vec3 = [150_001_000, 210_000_000, 50];
     sized(lookAt(eye, camera.position, [0, 0, 1], { kind: 'perspective', tanHalf: 0.5 }), 500, 4);

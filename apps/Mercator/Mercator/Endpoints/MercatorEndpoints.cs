@@ -610,7 +610,7 @@ internal sealed partial class AroundDrawingsEndpoint : IGetEndpoint
 }
 
 /// <summary>
-/// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
+/// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary|pointCloud[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
 /// the caller's documents that the project does not list yet, for its Add picker.
 /// </summary>
 [MemberOf<MercatorProjectsGroup>]
@@ -642,7 +642,7 @@ internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<Proje
 }
 
 /// <summary>
-/// <c>POST /api/mercator/projects/{key}/places</c> with <c>{ places: [{ unit, x, y }] }</c>: where things stand in the project's 3D view
+/// <c>POST /api/mercator/projects/{key}/places</c> with <c>{ places: [{ unit, x, y, z, turn }] }</c>: where things stand in the project's 3D view
 /// (docs/mercator_multi_board_PRD.md D36).
 /// </summary>
 [MemberOf<MercatorProjectsGroup>]
@@ -655,6 +655,22 @@ internal sealed partial class SetProjectPlacesEndpoint : IPostEndpoint<ProjectPl
 
     public override Task<IResult> HandleAsync(ProjectPlacesRequest request, CancellationToken cancellationToken)
         => projects.SetPlacesAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/projects/{key}/origin</c> with <c>{ origin: { crs, x, y, z } }</c>: the point that lies at 0 in the project's 3D view
+/// (docs/mercator_3d_views_PRD.md D27).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class SetProjectOriginEndpoint : IPostEndpoint<ProjectOriginRequest>
+{
+    public static string Path => "/{key}/origin";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectOriginRequest request, CancellationToken cancellationToken)
+        => projects.SetOriginAsync(Key, request, cancellationToken);
 }
 
 /// <summary><c>GET /api/mercator/projects/{key}/image-setup</c>: the project's own cameras and named exports (docs/mercator_3d_views_PRD.md D9), as a drawing's.</summary>
@@ -777,6 +793,34 @@ internal sealed partial class AddCodeFeaturesEndpoint : IPostEndpoint<CodeFeatur
 
     public override Task<IResult> HandleAsync(CodeFeaturesRequest request, CancellationToken cancellationToken)
         => libraries.AddFeaturesAsync(request, cancellationToken);
+}
+
+/// <summary>What is known of the caller's point clouds (docs/mercator_point_clouds_PRD.md D1, D2). No request has a point in it.</summary>
+internal sealed class MercatorPointCloudsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/point-clouds";
+}
+
+/// <summary><c>GET /api/mercator/point-clouds</c>: the fingerprints of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class ListPointCloudsEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [Inject] private readonly PointCloudService clouds;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => clouds.ListAsync(httpContext.RequestAborted);
+}
+
+/// <summary><c>POST /api/mercator/point-clouds</c>: a cloud that a browser made tiles of becomes a document of the caller's.</summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class CreatePointCloudEndpoint : IPostEndpoint<PointCloudRequest>
+{
+    public static string Path => "";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly PointCloudService clouds;
+
+    public override Task<IResult> HandleAsync(PointCloudRequest request, CancellationToken cancellationToken)
+        => clouds.CreateAsync(request, cancellationToken);
 }
 
 /// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>

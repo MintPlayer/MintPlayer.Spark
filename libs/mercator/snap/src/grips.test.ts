@@ -2,6 +2,8 @@ import {
   Arc,
   Circle,
   Ellipse,
+  Face3D,
+  faceCorners,
   Insert,
   Line,
   LwPolyline,
@@ -9,6 +11,7 @@ import {
   MText,
   Point,
   Polyline3D,
+  setFaceCorners,
   Spline,
   TextEntity,
   TextHorizontalAlignment,
@@ -303,6 +306,15 @@ describe('gripEdit, STRETCH (§5.38)', () => {
     t.alignmentPoint = new XYZ(2, 0, 0);
     expect(gripEdit(t, grip(t, 'alignment'), [5, 1])).toBe(true);
     near([t.alignmentPoint.x, t.alignmentPoint.y, t.insertPoint.x, t.insertPoint.y], [5, 1, 3, 1]);
+  });
+
+  it('a 3D face has its corners, and one of three stays a triangle at its heights', () => {
+    const face = new Face3D();
+    setFaceCorners(face, [new XYZ(0, 0, 1), new XYZ(4, 0, 2), new XYZ(4, 3, 3)]);
+    expect(entityGrips(face).map(({ kind, index, at }) => [kind, index, at])).toEqual([['vertex', 0, [0, 0]], ['vertex', 1, [4, 0]], ['vertex', 2, [4, 3]]]);
+    expect(gripEdit(face, grip(face, 'vertex', 2), [6, 6])).toBe(true);
+    expect(faceCorners(face).map(({ x, y, z }) => [x, y, z])).toEqual([[0, 0, 1], [4, 0, 2], [6, 6, 3]]);
+    expect(gripEdit(face, { kind: 'vertex', index: 3, at: [6, 6] }, [1, 1])).toBe(false);
   });
 
   it('refuses an entity with no grips', () => {

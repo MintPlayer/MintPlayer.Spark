@@ -50,8 +50,12 @@ export interface ViewerCommand extends CommandInfo {
 
 /** The enclosure's 3D window (docs/mercator_multi_board_PRD.md D20): its tab and the Windows menu have it, so no tool set does. */
 export const CASE3D = 'case3d';
+/** An ordinary drawing in 3D (docs/mercator_3d_views_PRD.md D24): its tab and the Windows menu have it, so no tool set does. */
+export const DRAWING3D = 'drawing3d';
 /** A camera where the 3D window looks from (docs/mercator_3d_views_PRD.md D7): that window has the button, so no tool set does. */
 export const CAMERA_HERE = 'cameraHere';
+/** A cut in the 3D window (docs/mercator_3d_views_PRD.md D34): that window has the button, so no tool set does. */
+export const SECTION_3D = 'section3d';
 
 /**
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
@@ -70,6 +74,8 @@ export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([
   // PCB PRD §5.8 J7: the Links window shows without the lease; its buttons ask for it.
   LINKS_WINDOW,
   CASE3D,
+  DRAWING3D,
+  SECTION_3D,
   ...READING_ANNOTATE_IDS,
 ]);
 
@@ -138,7 +144,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: LINKS_WINDOW, group: 'view', aliases: ['LINKS', 'XREFMANAGER'], name: keyOf('cmd', LINKS_WINDOW) },
   // Multi-board PRD D20: an enclosure in 3D with its boards, in a window of its own.
   { id: CASE3D, group: 'view', aliases: ['ENCLOSURE3D'], name: keyOf('cmd', CASE3D) },
+  { id: DRAWING3D, group: 'view', aliases: ['VIEW3D'], name: keyOf('cmd', DRAWING3D) },
   { id: CAMERA_HERE, group: 'view', aliases: ['CAMERA'], name: keyOf('cmd', CAMERA_HERE) },
+  { id: SECTION_3D, group: 'view', aliases: ['SECTIONPLANE'], name: keyOf('cmd', SECTION_3D) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },
@@ -147,6 +155,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'timeline', group: 'view', aliases: ['TIMELINE'], name: keyOf('cmd', 'timeline') },
   { id: 'animate', group: 'view', aliases: ['ANIMATE'], name: keyOf('cmd', 'animate') },
   { id: 'importPoints', group: 'edit', aliases: [], name: keyOf('cmd', 'importPoints') },
+  // Field scans PRD D33, D35: the corrections of a job kept with the drawing.
+  { id: 'jobCorrections', group: 'edit', aliases: [], name: keyOf('cmd', 'jobCorrections') },
   // In the 'view' group: it opens the points window on what the codes leave open, and a tab that only looks may look there too.
   { id: 'redrawCodes', group: 'view', aliases: [], name: keyOf('cmd', 'redrawCodes') },
   // Styles PRD D37: the UCS commands, then the panel and Plan view; D45: import into the open drawing.

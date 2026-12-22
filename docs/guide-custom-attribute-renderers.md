@@ -491,6 +491,20 @@ A registration of your own can draw across the whole row too: `fullWidth: true`.
 - `@mintplayer/ng-spark/moderation` → `sparkModerationRenderers` (`spark-vote`).
 - `@mintplayer/ng-spark/files` → `withFileAttributes()`: `spark-file` (`BinaryFile`) and `spark-image` (`Image`), each
   an upload edit renderer, a detail renderer and a grid cell, registered by data type (#700).
+- `@mintplayer/ng-spark/files` → `sparkLocalFileRenderers`: `spark-local-files`, an edit renderer for files that **stay
+  in the browser**, for a type that lives there too (`"runsOn": "client"`, [guide-client-objects.md](guide-client-objects.md)).
+  It draws `<bs-file-upload>`: files chosen or dropped, folders too, each with its path in the folder. Its value is
+  `{ file, path }[]`, or `null` for none, and the form keeps it as it is, so the client actions get the `File`s
+  (`localFilesOf(value)`). Nothing is uploaded: `spark-file` is the one that sends files to the server.
+  Its `rendererOptions`:
+  - `folders`: offers the choice of a folder, and reads a dropped one.
+  - `accept`: the file chooser's filter, as on `<input type="file">`.
+  - `listed`: the extensions a folder's files are listed with (`["job", "rwcx"]`). Every file is still in the value;
+    those not listed are counted. A file given on its own is always listed.
+
+  It is named, never a data type's default, so register it where the form is:
+  `providers: [provideAttributeRenderers(sparkLocalFileRenderers)]`. Mercator's *New project from a survey…* and *Open a
+  point cloud…* use it (`docs/mercator_field_scans_PRD.md` D40).
 
 ## Query page URL scope
 

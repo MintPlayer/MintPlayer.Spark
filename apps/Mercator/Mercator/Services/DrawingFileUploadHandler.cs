@@ -154,12 +154,19 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
         if (joined.Length != bytes) return SparkUploadResult.Refused(400, "file.bytes", $"The parts hold {joined.Length} bytes, not {bytes}.");
 
         var sniffed = MercatorFileSniffer.SniffDrawingFile(joined);
-        if (sniffed is null) return SparkUploadResult.Refused(415, "file.type", "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files and 3D models (glTF, GLB, OBJ, STEP).");
+        // A survey's job is kept without its login and its properties (field scans PRD D32): those bytes, not the ones sent, are stored.
+        var job = sniffed is null ? await KeptJobAsync(joined, cancellationToken) : null;
+        if (job is { Kept: null }) return SparkUploadResult.Refused(415, "file.job", "Mercator keeps a job of Trimble Access only when it reads it, so that its login is surely left out.");
+        if (job is { Kept: not null }) sniffed = new SniffedFile(DrawingFile.KindJob, SurveyJobFile.ContentType, 0, 0);
+        if (sniffed is null) return SparkUploadResult.Refused(415, "file.type", "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files, 3D models (glTF, GLB, OBJ, STEP) and jobs of Trimble Access.");
         if ((long)sniffed.Width * sniffed.Height > Q.MaxFilePixels)
             return SparkUploadResult.Refused(400, "file.pixels", $"The picture claims {sniffed.Width} x {sniffed.Height} pixels, more than the {Q.MaxFilePixels / 1_000_000} megapixels allowed.");
 
         joined.Position = 0;
-        await files.WriteAsync(files.EntityKey(id, DrawingFile.ContentFile), joined, sniffed.ContentType, cancellationToken);
+        if (job is { Kept: { } emptied })
+            await files.WriteAsync(files.EntityKey(id, DrawingFile.ContentFile), new MemoryStream(emptied, writable: false), sniffed.ContentType, cancellationToken);
+        else
+            await files.WriteAsync(files.EntityKey(id, DrawingFile.ContentFile), joined, sniffed.ContentType, cancellationToken);
         foreach (var name in stored.Keys) await files.DeleteAsync(prefix + name, cancellationToken);
 
         // Read again: the object was written to the document after this session loaded it.
@@ -170,10 +177,27 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
         file.Width = sniffed.Width;
         file.Height = sniffed.Height;
         file.Bytes = total;
-        file.Sha256 = Convert.ToHexStringLower(hash.GetHashAndReset());
+        file.Sha256 = Convert.ToHexStringLower(job is { Kept: { } held } ? SHA256.HashData(held) : hash.GetHashAndReset());
         file.Complete = true;
         await finish.SaveChangesAsync(cancellationToken);
         return Done(key, file);
+    }
+
+    /// <summary>
+    /// What a file that is no picture, PDF or model is as a survey's job: null when it is not a job; <c>Kept</c> null when it is one whose
+    /// records can't be found, so it is not known where its login is. Emptying keeps the job's length (<see cref="SurveyJobFile"/>).
+    /// </summary>
+    private static async Task<(byte[]? Kept, bool IsJob)?> KeptJobAsync(FileStream joined, CancellationToken cancellationToken)
+    {
+        joined.Position = 0;
+        var head = new byte[64];
+        var read = await joined.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken);
+        if (!SurveyJobFile.IsJob(head.AsSpan(0, read))) return null;
+        if (joined.Length > SurveyJobFile.MostBytes) return (null, true);
+        var bytes = new byte[joined.Length];
+        joined.Position = 0;
+        await joined.ReadExactlyAsync(bytes, cancellationToken);
+        return (SurveyJobFile.Kept(bytes), true);
     }
 
     /// <summary>Deletes a file whose upload did not complete, with whatever parts it has.</summary>

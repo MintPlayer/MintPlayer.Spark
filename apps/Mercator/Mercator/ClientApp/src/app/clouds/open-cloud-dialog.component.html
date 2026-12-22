@@ -1,0 +1,58 @@
+<!-- While it works, only Cancel closes it: a click beside the window would throw the work away. -->
+<bs-modal [open]="open()" (openChange)="$event || close()" [closeOnBackdrop]="step() !== 'making'" scrollable size="lg">
+  <ng-container *bsModalHeader>{{ (known() === null ? 'app.cloudOpen' : 'app.cloudOpenAgain') | t }}</ng-container>
+  @if (open()) {
+    <div data-open-cloud [attr.data-open-cloud-step]="step()">
+      <p>{{ known() === null ? ('app.cloudLead' | t) : say('app.cloudLeadAgain', known()!.name) }}</p>
+      @if (!possible) {
+        <bs-alert color="danger" data-open-cloud-impossible>{{ 'app.cloudImpossible' | t }}</bs-alert>
+      } @else {
+        <!-- Hidden while the tiles are made, not taken away: a cloud that fails leaves the files as they were given. -->
+        <div [hidden]="step() === 'making'">
+          <p class="note">{{ 'app.cloudKinds' | t }}</p>
+          <spark-client-object-form type="MercatorCloud" [context]="context()" [actions]="actions" saveOn="manual" layout="compact" data-open-cloud-form />
+        </div>
+      }
+      @if (step() === 'looking') {
+        <p class="note" data-open-cloud-looking>{{ 'app.cloudLooking' | t }}</p>
+      }
+      @if (found(); as text) {
+        <p data-open-cloud-found>{{ text }}</p>
+      }
+      @if (systemFrom(); as key) {
+        <p class="note" data-open-cloud-system-from>{{ key | t }}</p>
+      }
+      @if (refused().length > 0) {
+        <bs-alert color="warning" data-open-cloud-refused>
+          {{ 'app.cloudRefused' | t }}
+          <ul>
+            @for (line of refused(); track line) {
+              <li>{{ line }}</li>
+            }
+            @if (more(); as text) {
+              <li>{{ text }}</li>
+            }
+          </ul>
+        </bs-alert>
+      }
+      @if (left().length > 0) {
+        <bs-alert color="warning" data-open-cloud-left>
+          @for (line of left(); track line) {
+            <p class="note">{{ line }}</p>
+          }
+        </bs-alert>
+      }
+      @if (step() === 'making') {
+        <bs-progress-bar [maximum]="100" [value]="percent()" [label]="'app.cloudMaking' | t" data-open-cloud-progress />
+        <p class="note">{{ 'app.cloudMaking' | t }} {{ percent() }} %</p>
+      }
+      @if (error(); as message) {
+        <bs-alert color="danger" data-open-cloud-error>{{ message }}</bs-alert>
+      }
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="close()" data-open-cloud-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!ready()" (click)="save()" data-open-cloud-start>{{ 'app.cloudStart' | t }}</button>
+  </ng-container>
+</bs-modal>

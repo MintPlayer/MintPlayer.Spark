@@ -4,12 +4,14 @@ import {
   blockModelSpaceName,
   CadDocument,
   Circle,
+  Face3D,
   Layer,
   Line,
   LwPolyline,
   LwPolylineVertex,
   Point,
   polyline3D,
+  setFaceCorners,
   surveyPointInsert,
   XY,
   XYZ,
@@ -64,6 +66,18 @@ function line(from: XYZ, to: XYZ): Line {
   result.endPoint = to;
   return result;
 }
+
+describe('the heights of a 3D face', () => {
+  it('has one at each corner, and between two along its edge', () => {
+    const d = drawing();
+    const face = new Face3D();
+    setFaceCorners(face, [xyz(0, 0, 10), xyz(10, 0, 20), xyz(10, 8, 30)]);
+    const packed = d.pack([['f', d.own(face)]]);
+    expect(d.heights([packed], at(0, 0))).toEqual([{ height: 10, id: 'f' }]);
+    expect(d.heights([packed], at(5, 0))).toEqual([{ height: 15, id: 'f' }]);
+    expect(d.heights([packed], at(10, 8))).toEqual([{ height: 30, id: 'f' }]);
+  });
+});
 
 describe('the heights of a line and its place', () => {
   it('a line gives its two ends, and a height along it between two heights; 0 is no height', () => {

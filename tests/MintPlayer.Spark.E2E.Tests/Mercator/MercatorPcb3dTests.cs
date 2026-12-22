@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
@@ -12,7 +13,7 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 /// The board in 3D end to end (<c>docs/mercator_pcb_PRD.md</c> §5.10 T8). A part from the wizard goes on the sheet and on the board, the
 /// board gets its edge; BOARD3D opens the 3D window, whose PNG is a drawn picture and whose <c>.glb</c> is a binary glTF with meshes; the
 /// mask's colour chosen there stays in the design. A camera is placed there too, and images are made of it (<c>docs/mercator_3d_views_PRD.md</c>
-/// M1): in software here, as WebGL is.
+/// M1), and the board is cut open, in the window and in a camera's picture (M3, D34): in software here, as WebGL is.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
 public class MercatorPcb3dTests : MercatorBrowserTest
@@ -82,33 +83,6 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         return (page, window);
     }
 
-    /// <summary>What a browser reads in an image: its size, the alpha in its corner, how many pixels hide what is behind them, and its colours.</summary>
-    private sealed record Seen(int Width, int Height, int Corner, int Opaque, int Colours);
-
-    private static async Task<Seen> LookAtAsync(IPage page, byte[] image, string type)
-    {
-        var seen = await page.EvaluateAsync<int[]>(
-        """
-        async ([base64, type]) => {
-          const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-          const bitmap = await createImageBitmap(new Blob([bytes], { type }));
-          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-          const g = canvas.getContext('2d');
-          g.drawImage(bitmap, 0, 0);
-          const data = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
-          const seen = new Set();
-          let opaque = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] === 255) opaque++;
-            seen.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
-          }
-          return [bitmap.width, bitmap.height, data[3], opaque, seen.size];
-        }
-        """,
-        new[] { Convert.ToBase64String(image), type });
-        return new Seen(seen[0], seen[1], seen[2], seen[3], seen[4]);
-    }
-
     [Fact]
     public async Task A_camera_placed_in_the_3D_window_makes_a_PNG_a_JPEG_and_an_icon_again_after_a_reload()
     {
@@ -124,6 +98,16 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         var name = window.Locator("[data-camera-name]");
         await name.FillAsync("Front");
         await name.PressAsync("Tab");
+
+        // Left again, it is seen from outside: the window steps back for it, and its name stands beside it.
+        await window.Locator("[data-camera-list-toggle]").ClickAsync();
+        await window.Locator("[data-camera='Front'] [data-camera-look]").ClickAsync();
+        await Pw.Expect(window.Locator("[data-stage3d-frame]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await window.Locator("[data-camera-list-toggle]").ClickAsync();
+        await Pw.Expect(window.Locator("[data-camera-named]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await window.Locator("[data-camera-show] input").ClickAsync();
+        await window.Locator("[data-stage3d-canvas]").ScrollIntoViewIfNeededAsync();
+        await Pw.Expect(window.Locator("[data-camera-named='Front']")).ToBeInViewportAsync(new() { Timeout = Timeout });
 
         // Its images, from the button beside it. The first export takes the camera, in the camera's own size.
         await window.Locator("[data-camera-exports]").ClickAsync();
@@ -172,6 +156,83 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         againName.Should().Be(pngName);
         again.Should().Equal(png, "the same camera of the same board makes the same picture");
     }
+
+    [Fact]
+    public async Task A_board_is_cut_open_in_its_window_and_in_a_cameras_picture_and_stays_so_after_a_reload()
+    {
+        var (page, window) = await OpenBoardIn3dAsync("pcb-cut");
+
+        // A level plane through the middle. Its handle is in the middle of the window then, and moves it up.
+        await CutThroughTheMiddleAsync(window, "level");
+        await Pw.Expect(window.Locator("[data-cut='plane']")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(window.Locator("[data-cut-field='tilt']")).ToHaveValueAsync("0");
+        var position = window.Locator("[data-cut-field='position']");
+        var middle = await NumberInAsync(position);
+        var canvas = window.Locator("[data-stage3d-canvas]");
+        await canvas.ScrollIntoViewIfNeededAsync();
+        var box = (await canvas.BoundingBoxAsync())!;
+        var (x, y) = (box.X + (box.Width / 2), box.Y + (box.Height / 2));
+        await page.Mouse.MoveAsync(x, y);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(x, y - 30, new() { Steps = 6 });
+        await page.Mouse.UpAsync();
+        await Pw.Expect(position).Not.ToHaveValueAsync(middle.ToString(CultureInfo.InvariantCulture), new() { Timeout = Timeout });
+        var moved = await NumberInAsync(position);
+        moved.Should().BeGreaterThan(middle, "it was dragged up");
+
+        // With the cuts off for a moment, a camera sees the whole board.
+        await window.Locator("[data-cut-off]").ClickAsync();
+        var here = window.Locator("[data-camera-here]");
+        await Pw.Expect(here).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await here.ClickAsync();
+        await Pw.Expect(window.Locator("[data-stage3d-frame]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(window.Locator("[data-cut]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await window.Locator("[data-camera-exports]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-image-export]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await NewExportAsync(page, "PNG at sizes");
+        var (_, whole) = await ExportOneFileAsync(page);
+        await page.Locator("[data-plot-close]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-plot]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+
+        // A cut made while looking through the camera is the camera's. An earlier save can still be on its way, so it is the one with a plane.
+        await page.RunAndWaitForResponseAsync(
+            () => CutThroughTheMiddleAsync(window, "front"),
+            response => response.Url.EndsWith("/image-setup") && response.Request.Method == "PUT" && response.Ok
+                && response.Request.PostData?.Contains("\"normal\":{") == true,
+            new() { Timeout = Timeout });
+        await window.Locator("[data-camera-exports]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-image-export]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        var (_, cut) = await ExportOneFileAsync(page);
+        var (all, open) = (await LookAtAsync(page, whole, "image/png"), await LookAtAsync(page, cut, "image/png"));
+        open.Corner.Should().Be(0, "there is nothing behind the board");
+        open.Opaque.Should().BeInRange(all.Opaque / 5, all.Opaque * 4 / 5, "the half in front of the plane is gone, and the plane's handle isn't in the picture");
+
+        // Both are there again: the camera's in its picture, and the window's own in the window.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await OpenImagesAsync(page);
+        await Pw.Expect(page.Locator("[data-image-export-pick] option")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        var (_, again) = await ExportOneFileAsync(page);
+        again.Should().Equal(cut, "the same cut of the same board makes the same picture");
+        await page.Locator("[data-plot-close]").ClickAsync();
+        if (await window.CountAsync() == 0)
+        {
+            await CommandAsync(page, "BOARD3D");
+        }
+        await Pw.Expect(window).ToHaveAttributeAsync("data-pcb-board3d-drawn", "", new() { Timeout = Timeout });
+        await window.Locator("[data-cut='plane']").ClickAsync(new() { Timeout = Timeout });
+        (await NumberInAsync(position)).Should().Be(moved);
+    }
+
+    private static async Task CutThroughTheMiddleAsync(ILocator window, string seenFrom)
+    {
+        await window.Locator("[data-cut-section]").ClickAsync();
+        await window.Locator($"[data-cut-middle='{seenFrom}']").ClickAsync();
+        await Pw.Expect(window.Locator("[data-cut-settings]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    private static async Task<double> NumberInAsync(ILocator field)
+        => double.Parse(await field.InputValueAsync(), CultureInfo.InvariantCulture);
 
     [Fact]
     public async Task BOARD3D_shows_the_board_drawn_and_exports_it_as_a_PNG_and_a_GLB()

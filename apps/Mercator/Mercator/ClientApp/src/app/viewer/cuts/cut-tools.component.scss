@@ -1,0 +1,39 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.settings {
+  display: block;
+}
+
+.hint {
+  margin: 0;
+  color: var(--bs-secondary-color);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.25rem 0.75rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    max-width: 100%;
+  }
+
+  // Wide enough for a coordinate with its millimetres.
+  input[type='number'] {
+    width: 7.5rem;
+  }
+}

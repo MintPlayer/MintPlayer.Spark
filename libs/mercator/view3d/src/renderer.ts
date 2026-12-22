@@ -1,4 +1,5 @@
-import { MAX_CUT_PLANES, planesIn } from './cut';
+import { MAX_CUT_PLANES, boxAfterCut, planesIn } from './cut';
+import { CutPainter } from './cut-painter';
 import { type Look, lookMatrix } from './look';
 import {
   type Bounds3,
@@ -14,8 +15,9 @@ import {
   vec3Scale,
 } from './math';
 import type { MeshData } from './mesh';
-import type { PointBlock } from './points';
-import { type SceneAsk, type ScenePart, type SceneSource, drawingOrder } from './source';
+import { MOVE_NUMBERS, type PointBlock, firstOfSlot } from './points';
+import { HEIGHT_GLSL, type HeightRange, heightUniforms } from './height-colors';
+import { type FlatFaces, type SceneAsk, type ScenePart, type SceneSource, drawingOrder } from './source';
 
 // Draws a scene for a look into a target (docs/mercator_3d_views_PRD.md D3). It knows no window, mouse or canvas size, so the
 // window, a picture of an exact size and later a worker all draw through it. Everything that can be decided without WebGL (the
@@ -40,10 +42,11 @@ uniform mat3 uNormal;
 out vec3 vPos;
 out vec3 vNormal;
 out vec4 vColor;
+${HEIGHT_GLSL}
 void main() {
   vPos = aPos;
   vNormal = uNormal * aNormal;
-  vColor = aColor;
+  vColor = vec4(byHeight(aColor.rgb, aPos), aColor.a);
   gl_Position = uMvp * vec4(aPos, 1.0);
 }`;
 
@@ -67,12 +70,17 @@ void main() {
   outColor = vec4(c.rgb * (0.35 + 0.65 * diffuse) * c.a, c.a);
 }`;
 
+// Lines, and faces without light.
 const LINE_VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aColor;
 uniform mat4 uMvp;
 out vec3 vPos;
+out vec3 vColor;
+${HEIGHT_GLSL}
 void main() {
   vPos = aPos;
+  vColor = byHeight(aColor, aPos);
   gl_Position = uMvp * vec4(aPos, 1.0);
 }`;
 
@@ -80,27 +88,47 @@ const LINE_FS = `#version 300 es
 precision highp float;
 precision highp int;
 in vec3 vPos;
+in vec3 vColor;
 uniform vec4 uColor;
 out vec4 outColor;
 ${CUT}
 void main() {
   if (cutAway(vPos)) discard;
-  outColor = vec4(uColor.rgb * uColor.a, uColor.a);
+  outColor = vec4(uColor.rgb * vColor * uColor.a, uColor.a);
 }`;
 
 // A point is there or it isn't: the cut looks at its place, not at the pixels round it.
+/**
+ * How many parts of a cloud one draw moves (docs/mercator_field_scans_PRD.md D23). Three vectors a part: with the rest, 64 stay within the
+ * 256 vectors that every WebGL 2 has for a vertex shader. A block of more parts is drawn in turns.
+ */
+const MOVES_A_DRAW = 64;
+
 const POINT_VS = `#version 300 es
 precision highp float;
 precision highp int;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aColor;
+layout(location = 2) in float aSlot;
 uniform mat4 uMvp;
 uniform float uSize;
+uniform int uMoved;
+uniform int uSlotFrom;
+uniform vec4 uMoves[${3 * MOVES_A_DRAW}];
 out vec3 vColor;
 ${CUT}
+${HEIGHT_GLSL}
+// Moved inside the block's own numbers, before it is cut or coloured: a moved scan is cut and coloured where it stands.
+vec3 moved(vec3 p) {
+  if (uMoved == 0) return p;
+  int i = 3 * (int(aSlot + 0.5) - uSlotFrom);
+  vec4 q = vec4(p, 1.0);
+  return vec3(dot(uMoves[i], q), dot(uMoves[i + 1], q), dot(uMoves[i + 2], q));
+}
 void main() {
-  vColor = aColor;
-  gl_Position = cutAway(aPos) ? vec4(2.0, 2.0, 2.0, 1.0) : uMvp * vec4(aPos, 1.0);
+  vec3 at = moved(aPos);
+  vColor = byHeight(aColor, at);
+  gl_Position = cutAway(at) ? vec4(2.0, 2.0, 2.0, 1.0) : uMvp * vec4(at, 1.0);
   gl_PointSize = uSize;
 }`;
 
@@ -127,6 +155,7 @@ interface Copy {
   readonly buffers: WebGLBuffer[];
   readonly count: number;
   readonly hasColors: boolean;
+  readonly hasSlots?: boolean;
   readonly bytes: number;
   /** The picture that used it last. */
   used: number;
@@ -139,6 +168,8 @@ export interface Picture extends SceneAsk {
   readonly background: Rgba | null;
   /** The size of a point, in pixels of the target. */
   readonly pointSize: number;
+  /** Show the heights of the parts that are `byHeight` in colour, between these two. */
+  readonly heights?: HeightRange | null;
 }
 
 export interface Target {
@@ -165,12 +196,17 @@ export class Renderer3D {
   private readonly copies = new Map<object, Copy>();
   private bytes = 0;
   private picture = 0;
+  private readonly solidCuts: CutPainter;
+  private readonly clearCuts: CutPainter;
 
+  /** The cut faces need a stencil in what is drawn on. */
   constructor(private readonly gl: WebGL2RenderingContext) {
+    this.solidCuts = new CutPainter(gl);
+    this.clearCuts = new CutPainter(gl);
     this.programs = {
-      mesh: this.compile(MESH_VS, MESH_FS, ['uMvp', 'uNormal', 'uColor', 'uLight', 'uFlip', 'uCuts', 'uCut']),
-      line: this.compile(LINE_VS, LINE_FS, ['uMvp', 'uColor', 'uCuts', 'uCut']),
-      point: this.compile(POINT_VS, POINT_FS, ['uMvp', 'uSize', 'uCuts', 'uCut']),
+      mesh: this.compile(MESH_VS, MESH_FS, ['uMvp', 'uNormal', 'uColor', 'uLight', 'uFlip', 'uCuts', 'uCut', 'uRise', 'uRange']),
+      line: this.compile(LINE_VS, LINE_FS, ['uMvp', 'uColor', 'uCuts', 'uCut', 'uRise', 'uRange']),
+      point: this.compile(POINT_VS, POINT_FS, ['uMvp', 'uSize', 'uCuts', 'uCut', 'uRise', 'uRange', 'uMoved', 'uSlotFrom', 'uMoves']),
     };
   }
 
@@ -193,23 +229,31 @@ export class Renderer3D {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
 
     const light = lightOf(look);
     const drawPart = (part: ScenePart): void => {
+      if (!part.uncut && boxAfterCut(picture.cut, part.bounds) === 'goes') return;
       if (part.mesh) this.drawMesh(programs.mesh, part, part.mesh, matrix, light, picture);
+      if (part.flat) this.drawFlat(programs.line, part, part.flat, matrix, picture);
       if (part.lines) this.drawLines(programs.line, part, part.lines, matrix, picture);
       if (part.points) this.drawPoints(programs.point, part, part.points, matrix, picture);
     };
-    const { solid, clear } = drawingOrder(parts, look);
+    const { solid, clear, front } = drawingOrder(parts, look);
     solid.forEach(drawPart);
+    this.drawCuts(programs.line, this.solidCuts, solid, matrix, picture);
     if (clear.length > 0) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       clear.forEach(drawPart);
+      this.drawCuts(programs.line, this.clearCuts, clear, matrix, picture);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+    if (front.length > 0) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      front.forEach(drawPart);
     }
     gl.bindVertexArray(null);
     this.freeOldest();
@@ -218,6 +262,8 @@ export class Renderer3D {
 
   /** A mesh, lines or points were edited in place, or won't be drawn again: their copy goes. */
   forget(data: object): void {
+    this.solidCuts.forget(data);
+    this.clearCuts.forget(data);
     const copy = this.copies.get(data);
     if (!copy) return;
     this.gl.deleteVertexArray(copy.vao);
@@ -232,6 +278,8 @@ export class Renderer3D {
 
   dispose(): void {
     this.forgetAll();
+    this.solidCuts.dispose();
+    this.clearCuts.dispose();
     for (const p of Object.values(this.programs)) this.gl.deleteProgram(p.program);
   }
 
@@ -240,8 +288,12 @@ export class Renderer3D {
     gl.useProgram(p.program);
     // Multiplied in 64-bit: a far place and a far eye cancel out here, before the graphics card's 32-bit numbers.
     gl.uniformMatrix4fv(p.uniforms['uMvp'], false, Float32Array.from(mat4Multiply(matrix, part.place)));
-    gl.uniform1i(p.uniforms['uCuts'], picture.cut.length);
-    if (picture.cut.length > 0) gl.uniform4fv(p.uniforms['uCut'], Float32Array.from(planesIn(picture.cut, part.place)));
+    const cut = part.uncut ? [] : picture.cut;
+    gl.uniform1i(p.uniforms['uCuts'], cut.length);
+    if (cut.length > 0) gl.uniform4fv(p.uniforms['uCut'], Float32Array.from(planesIn(cut, part.place)));
+    const { rise, range } = heightUniforms(part.byHeight ? picture.heights ?? null : null, part.place);
+    gl.uniform4fv(p.uniforms['uRise'], rise);
+    gl.uniform2fv(p.uniforms['uRange'], range);
   }
 
   private drawMesh(p: Program, part: ScenePart, mesh: MeshData, matrix: Mat4, light: Vec3, picture: Picture): void {
@@ -267,17 +319,48 @@ export class Renderer3D {
     gl.drawElements(gl.TRIANGLES, copy.count, gl.UNSIGNED_INT, 0);
   }
 
+  /** The faces where the cuts open these bodies, in the body's colour and without light on them, and the lines where they go through a sheet. */
+  private drawCuts(p: Program, painter: CutPainter, parts: readonly ScenePart[], matrix: Mat4, picture: Picture): void {
+    const gl = this.gl;
+    painter.paint(parts, picture.cut, (part, others) => {
+      this.start(p, part, matrix, { ...picture, cut: others });
+      gl.uniform4fv(p.uniforms['uColor'], [...part.color]);
+      return (whole) => gl.uniform1i(p.uniforms['uCuts'], whole ? 0 : others.length);
+    });
+  }
+
   private drawLines(p: Program, part: ScenePart, lines: Float32Array, matrix: Mat4, picture: Picture): void {
     const gl = this.gl;
     const copy = this.copyOf(lines, (make) => {
       make.attribute(0, lines, 3);
-      return { count: Math.floor(lines.length / 3), hasColors: false };
+      if (part.lineColors) make.attribute(1, part.lineColors, 3);
+      return { count: Math.floor(lines.length / 3), hasColors: !!part.lineColors };
     });
     if (!copy || copy.count === 0) return;
     this.start(p, part, matrix, picture);
     gl.uniform4fv(p.uniforms['uColor'], [...part.color]);
     gl.bindVertexArray(copy.vao);
+    if (!copy.hasColors) gl.vertexAttrib3f(1, 1, 1, 1);
     gl.drawArrays(gl.LINES, 0, copy.count);
+  }
+
+  private drawFlat(p: Program, part: ScenePart, flat: FlatFaces, matrix: Mat4, picture: Picture): void {
+    const gl = this.gl;
+    const copy = this.copyOf(flat, (make) => {
+      make.attribute(0, flat.positions, 3);
+      make.attribute(1, flat.colors, 3);
+      make.indices(flat.indices);
+      return { count: flat.indices.length, hasColors: true };
+    });
+    if (!copy || copy.count === 0) return;
+    this.start(p, part, matrix, picture);
+    gl.uniform4fv(p.uniforms['uColor'], [...part.color]);
+    gl.bindVertexArray(copy.vao);
+    // A little further away than it is: a line that lies on it would flicker through it.
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 1);
+    gl.drawElements(gl.TRIANGLES, copy.count, gl.UNSIGNED_INT, 0);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
   private drawPoints(p: Program, part: ScenePart, points: PointBlock, matrix: Mat4, picture: Picture): void {
@@ -285,17 +368,35 @@ export class Renderer3D {
     const copy = this.copyOf(points, (make) => {
       make.attribute(0, points.positions, 3);
       if (points.colors) make.attribute(1, points.colors, 3);
-      return { count: Math.floor(points.positions.length / 3), hasColors: !!points.colors };
+      if (points.slots) make.attribute(2, points.slots, 1, false);
+      return { count: Math.floor(points.positions.length / 3), hasColors: !!points.colors, hasSlots: !!points.slots };
     });
     if (!copy || copy.count === 0) return;
     this.start(p, part, matrix, picture);
     gl.uniform1f(p.uniforms['uSize'], picture.pointSize);
     gl.bindVertexArray(copy.vao);
     if (!copy.hasColors) gl.vertexAttrib3f(1, 0.85, 0.85, 0.85);
-    gl.drawArrays(gl.POINTS, 0, copy.count);
+    if (!copy.hasSlots) gl.vertexAttrib1f(2, 0);
+    const { moves } = part;
+    gl.uniform1i(p.uniforms['uMoved'], moves ? 1 : 0);
+    if (!moves) {
+      gl.drawArrays(gl.POINTS, 0, copy.count);
+      return;
+    }
+    // The points of a slot stand together, so a draw of MOVES_A_DRAW slots is one run of them.
+    const slots = moves.length / MOVE_NUMBERS;
+    for (let from = 0; from < slots; from += MOVES_A_DRAW) {
+      const to = Math.min(slots, from + MOVES_A_DRAW);
+      const first = from === 0 ? 0 : firstOfSlot(points.slots, from, copy.count);
+      const end = to === slots ? copy.count : firstOfSlot(points.slots, to, copy.count);
+      if (end <= first) continue;
+      gl.uniform1i(p.uniforms['uSlotFrom'], from);
+      gl.uniform4fv(p.uniforms['uMoves'], moves.subarray(from * MOVE_NUMBERS, to * MOVE_NUMBERS));
+      gl.drawArrays(gl.POINTS, first, end - first);
+    }
   }
 
-  private copyOf(data: object, fill: (make: CopyMaker) => { count: number; hasColors: boolean }): Copy | null {
+  private copyOf(data: object, fill: (make: CopyMaker) => { count: number; hasColors: boolean; hasSlots?: boolean }): Copy | null {
     const have = this.copies.get(data);
     if (have) {
       have.used = this.picture;
@@ -316,11 +417,11 @@ export class Renderer3D {
       gl.bufferData(kind, content, gl.STATIC_DRAW);
     };
     const made = fill({
-      attribute: (location, content, size) => {
+      attribute: (location, content, size, normalized = true) => {
         upload(gl.ARRAY_BUFFER, content);
         gl.enableVertexAttribArray(location);
-        const bytesEach = content instanceof Uint8Array;
-        gl.vertexAttribPointer(location, size, bytesEach ? gl.UNSIGNED_BYTE : gl.FLOAT, bytesEach, 0, 0);
+        const type = content instanceof Uint8Array ? gl.UNSIGNED_BYTE : content instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.FLOAT;
+        gl.vertexAttribPointer(location, size, type, type !== gl.FLOAT && normalized, 0, 0);
       },
       indices: (content) => upload(gl.ELEMENT_ARRAY_BUFFER, content),
     });
@@ -367,7 +468,8 @@ export class Renderer3D {
 }
 
 interface CopyMaker {
-  attribute(location: number, content: Float32Array | Uint8Array, size: number): void;
+  /** Whole numbers come to the shader as 0..1 unless `normalized` is false. */
+  attribute(location: number, content: Float32Array | Uint8Array | Uint16Array, size: number, normalized?: boolean): void;
   indices(content: Uint32Array): void;
 }
 

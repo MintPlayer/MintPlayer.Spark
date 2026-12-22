@@ -1,12 +1,33 @@
-import type { SceneNode } from '@mintplayer/mercator-view3d';
+import { cutPlanes, stretchedCut, type CutPlane, type HeightRange, type Mat4, type SceneNode, type SceneSource } from '@mintplayer/mercator-view3d';
 import { AssemblyModel, type AssemblyReader, type AssemblyWish } from '../assembly/assembly-model';
 import { AssemblyScene, caseRound } from '../assembly/assembly-scene';
 import type { Assembly } from '../assembly/assembly.protocol';
+import { cutOf } from '../cuts/scene-cuts';
 import type { CameraPicture, CameraPictureAsk } from '../images/image-export-types';
 import type { CameraScene, ImageCamera } from '../images/image-setup';
 import { boardScene } from '../pcb/board3d-scene';
-import { pictureOf } from './camera-pictures';
+import { DrawingInSpace, heightsOf, together, type DrawingLook } from '../space/drawing-in-space';
+import type { WorkerSpace } from '../space/worker-space';
+import { pictureOf, type PictureContent } from './camera-pictures';
 import { placedOf } from './scene-cameras';
+
+/** A drawing in a camera's picture, and how the camera sees it. */
+export interface StudioDrawing {
+  readonly space: WorkerSpace;
+  readonly look: DrawingLook;
+}
+
+/** A point cloud in a camera's picture, as the camera sees it. */
+export interface StudioCloud {
+  readonly source: SceneSource;
+  /** The heights in the scene that most of its points are at. */
+  readonly heights: HeightRange;
+}
+
+const isCloud = (one: StudioDrawing | StudioCloud): one is StudioCloud => 'source' in one;
+
+/** The planes that a camera's picture is cut by: with heights as large as it shows them. */
+const planesOf = ({ cuts = [], drawing }: CameraScene): CutPlane[] => cutPlanes(cuts.map((cut) => stretchedCut(cutOf(cut), drawing?.stretch ?? 1)));
 
 /** Whose cameras these are. */
 export interface StudioSource {
@@ -15,7 +36,11 @@ export interface StudioSource {
   /** The drawing whose boards a camera shows alone; null in a project. */
   drawingKey(): string | null;
   /** Where the units stand, in a project. */
-  places?(assembly: Assembly): ReadonlyMap<string, readonly [number, number]>;
+  places?(assembly: Assembly, scene: CameraScene): ReadonlyMap<string, Mat4>;
+  /** The drawings that a camera sees: in a drawing's own 3D window the drawing alone, and in a project those that stand among the boards, with its point clouds. */
+  drawings?(scene: CameraScene): Promise<readonly (StudioDrawing | StudioCloud)[]>;
+  /** What `drawings` gave isn't needed any more. */
+  closed?(): void;
 }
 
 /**
@@ -24,6 +49,7 @@ export interface StudioSource {
  */
 export class CameraStudio {
   private model: AssemblyModel | null = null;
+  private readonly shown = new Map<WorkerSpace, DrawingInSpace>();
 
   constructor(
     private readonly reader: AssemblyReader,
@@ -38,9 +64,9 @@ export class CameraStudio {
     const wanted = cameras.filter(({ id }) => asks.some(({ camera }) => camera === id));
     wanted.sort((a, b) => JSON.stringify(a.scene.implementations).localeCompare(JSON.stringify(b.scene.implementations)));
     for (const camera of wanted) {
-      const nodes = await this.nodesFor(camera.scene, signal);
+      const content = await this.contentFor(camera.scene, signal);
       for (const ask of asks.filter((one) => one.camera === camera.id)) {
-        const { data } = await this.draw(placedOf(camera), camera.background, nodes, ask, signal);
+        const { data } = await this.draw(placedOf(camera), camera.background, content, ask, signal);
         made.push({ ...ask, data });
       }
     }
@@ -50,6 +76,40 @@ export class CameraStudio {
   close(): void {
     this.model?.stop();
     this.model = null;
+    this.keep([]);
+    this.source.closed?.();
+  }
+
+  private async contentFor(scene: CameraScene, signal: AbortSignal): Promise<PictureContent> {
+    const { drawing = null } = scene;
+    const cut = planesOf(scene);
+    // A drawing's own 3D window shows the drawing and nothing else.
+    const nodes = drawing !== null && this.source.drawingKey() !== null ? [] : await this.nodesFor(scene, signal);
+    if (drawing === null) return { nodes, cut };
+    const things = (await this.source.drawings?.(scene)) ?? [];
+    const clouds = things.filter(isCloud);
+    const drawings = things.filter((one): one is StudioDrawing => !isCloud(one));
+    signal.throwIfAborted();
+    this.keep(drawings.map(({ space }) => space));
+    const seen = drawings.map(({ space, look }) => {
+      const one = this.shown.get(space) ?? new DrawingInSpace(space);
+      this.shown.set(space, one);
+      one.look(look);
+      return one;
+    });
+    await Promise.all(seen.map((one) => one.whole(signal)));
+    const sources = seen.map(({ source }) => source);
+    const heights = drawing.byHeight ? together([heightsOf(sources), ...clouds.map((cloud) => cloud.heights)]) : null;
+    return { nodes, sources: [...sources, ...clouds.map((cloud) => cloud.source)], heights, cut };
+  }
+
+  /** What was read of any other drawing is let go. */
+  private keep(spaces: readonly WorkerSpace[]): void {
+    for (const [space, one] of [...this.shown]) {
+      if (spaces.includes(space)) continue;
+      one.stop();
+      this.shown.delete(space);
+    }
   }
 
   private async nodesFor(scene: CameraScene, signal: AbortSignal): Promise<SceneNode[]> {
@@ -63,14 +123,15 @@ export class CameraStudio {
     return scene.board === null ? [this.together(scene, model, assembly)] : this.alone(scene, scene.board, model, assembly);
   }
 
-  private together({ cases, lids, hidden, apart }: CameraScene, model: AssemblyModel, assembly: Assembly): SceneNode {
+  private together(camera: CameraScene, model: AssemblyModel, assembly: Assembly): SceneNode {
+    const { cases, lids, hidden, apart } = camera;
     const scene = new AssemblyScene();
     scene.build(
       assembly,
       (look) => model.lookOf(look),
       (facts) => model.modelsOf(facts),
     );
-    scene.place(this.source.places?.(assembly) ?? new Map());
+    scene.place(this.source.places?.(assembly, camera) ?? new Map());
     scene.show({ case: cases, lid: lids, hidden: new Set(hidden.map(({ id }) => id)), apart });
     return scene.root;
   }

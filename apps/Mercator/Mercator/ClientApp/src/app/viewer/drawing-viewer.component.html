@@ -789,6 +789,12 @@
           {{ 'app.case3dTab' | t }}
         </button>
       }
+      @if (!isDesign() && enclosures.designs().length === 0 && barsOutside()) {
+        <button type="button" [color]="colors.secondary" (click)="runCommand(drawing3dCommand)" [title]="'app.cmdDrawing3dTitle' | t" data-viewer-drawing3d>
+          <spark-icon name="tool-pcbBoard3d" />
+          {{ 'app.pcb3dTab' | t }}
+        </button>
+      }
       @if (isDesign() && barsOutside()) {
         <button type="button" [color]="colors.secondary" (click)="runCommand(board3dCommand)" [title]="'app.viewer3dTabTitle' | t" data-viewer-3d>
           <spark-icon name="tool-pcbBoard3d" />
@@ -972,7 +978,8 @@
   (planFollowsChange)="ucs.setPlanFollows($event)"
 />
 <app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" [dropped]="importFile()" (pointsPicked)="importPointsOf($event)" />
-<app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFile()" (imported)="pointsImported($event)" />
+<app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFiles()" (imported)="pointsImported($event)" />
+<app-job-corrections-dialog [(open)]="jobCorrectionsOpen" [page]="jobCorrectionsPage" />
 <app-layers-panel
   [(open)]="layersOpen"
   [layers]="layersHere()"

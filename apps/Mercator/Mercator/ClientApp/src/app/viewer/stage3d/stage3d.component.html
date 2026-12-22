@@ -1,10 +1,13 @@
 <!-- The picture first and the tools under it: a short window (a phone's docked pane) shows the picture, and scrolls to the tools. -->
-<div #whole class="stage3d" [attr.data-stage3d-drawn]="ready() && !blind() ? '' : null">
+<div #whole class="stage3d" (keydown.escape)="cuts.waiting.set(false)" [attr.data-stage3d-drawn]="ready() && !blind() ? '' : null">
   <div class="picture">
-    <canvas #canvas [attr.aria-label]="label()" (pointerdown)="press(true)" (pointerup)="press(false)" (pointercancel)="press(false)" (wheel)="userMoved()" data-stage3d-canvas></canvas>
+    <canvas #canvas [class.aiming]="cuts.waiting()" [attr.aria-label]="label()" (pointerdown)="press(true)" (pointerup)="press(false)" (pointercancel)="press(false)" (wheel)="userMoved()" data-stage3d-canvas></canvas>
     @if (frame(); as part) {
       <!-- 3D views PRD D7: what is outside the camera's picture is darkened. -->
       <div class="frame" [style.left.px]="part.left" [style.top.px]="part.top" [style.width.px]="part.width" [style.height.px]="part.height" data-stage3d-frame></div>
+    }
+    @for (one of names(); track one.id) {
+      <span class="camera-name" [style.left.px]="one.x" [style.top.px]="one.y" [attr.data-camera-named]="one.name">{{ one.name }}</span>
     }
     @if (blind()) {
       <p class="note" data-stage3d-unsupported>{{ 'app.pcbBoard3dNoWebgl' | t }}</p>
@@ -42,9 +45,13 @@
     </bs-checkbox>
   </div>
 
+  @if (!blind()) {
+    <app-cut-tools [cuts]="cuts" [measure]="measure()" [ready]="ready()" [unfilled]="unfilled()" (middle)="cutMiddle($event)" (around)="cutAround()" (facing)="faceCut()" />
+  }
+
   @if (cameras(); as own) {
     @if (own.usable() && view() !== null && !blind()) {
-      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
+      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" [shown]="camerasShown()" (show)="showCameras($event)" (here)="placeHere()" (exports)="openExports()" />
     }
   }
 
@@ -54,9 +61,11 @@
     <button type="button" [color]="colors.secondary" [disabled]="!ready() || blind()" [title]="'app.pcbBoard3dPngTitle' | t" (click)="exportPng()" data-stage3d-png>
       {{ 'app.pcbBoard3dPng' | t }}
     </button>
-    <button type="button" [color]="colors.secondary" [disabled]="!ready()" [title]="'app.pcbBoard3dGlbTitle' | t" (click)="exportGlb()" data-stage3d-glb>
-      {{ 'app.pcbBoard3dGlb' | t }}
-    </button>
+    @if (keepsGlb()) {
+      <button type="button" [color]="colors.secondary" [disabled]="!ready()" [title]="'app.pcbBoard3dGlbTitle' | t" (click)="exportGlb()" data-stage3d-glb>
+        {{ 'app.pcbBoard3dGlb' | t }}
+      </button>
+    }
     <ng-content select="[stageExport]" />
   </div>
 </div>

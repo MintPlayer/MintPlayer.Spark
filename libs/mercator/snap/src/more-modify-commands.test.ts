@@ -99,6 +99,16 @@ describe('M5e: the rest of the modify commands (PRD §5.40)', () => {
     expect(kernels(modified)).toEqual([['array', ['1', '2'], { op: 'arrayPath', count: 3, spacing: null, align: true, base: [X + 10, Y + 10] }]]);
   });
 
+  it('EXTRUDE: a height, or two points whose distance it is; one below 0 goes down', async () => {
+    const { modified } = await drive('extrude', [type('2,5')], all());
+    const [[name, handles, op]] = kernels(modified) as [[string, string[], unknown]];
+    expect([name, handles.sort(), op]).toEqual(['extrude', ['1', '2', '3'], { op: 'extrude', height: 2.5 }]);
+    const down = await drive('extrude', [type('-1')], all());
+    expect((kernels(down.modified) as unknown[][])[0][2]).toEqual({ op: 'extrude', height: -1 });
+    const measured = await drive('extrude', [(s) => s.pick([X + 10, Y + 10], where), (s) => s.pick([X + 13, Y + 14], where)], all());
+    expect((kernels(measured.modified) as unknown[][])[0][2]).toEqual({ op: 'extrude', height: 5 });
+  });
+
   it('CHAMFER: two distances, then two lines', async () => {
     const { modified } = await drive('chamfer', [type('D'), type('1'), type('2'), (s) => s.pick([X + 2, Y], where), (s) => s.pick([X, Y + 1.5], where)]);
     expect(kernels(modified)).toEqual([['chamfer', ['1', '2'], { op: 'chamfer', picks: [[X + 2, Y], [X, Y + 1.5]], d1: 1, d2: 2, trim: true }]]);

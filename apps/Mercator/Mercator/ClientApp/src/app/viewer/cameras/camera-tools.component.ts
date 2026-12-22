@@ -30,8 +30,11 @@ export class CameraToolsComponent {
   readonly listed = input.required<readonly ImageCamera[]>();
   /** Whether there is something to see. */
   readonly ready = input(false);
-  /** The list is open: the cameras are seen in the picture. */
+  /** The list is open: the cameras are seen in the picture, and can be moved there. */
   readonly open = model(false);
+  /** They are seen in the picture, also while the list is closed. */
+  readonly shown = input(false);
+  readonly show = output<boolean>();
   /** One is to be made of what the window shows now. */
   readonly here = output();
   readonly exports = output();

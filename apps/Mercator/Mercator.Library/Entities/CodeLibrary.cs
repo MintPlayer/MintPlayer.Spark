@@ -30,6 +30,17 @@ public partial class CodeLibrary : IAuditable
 
     /// <summary>The words that start, end or close a line, or bend it into an arc.</summary>
     public List<CodeWord> Words { get; set; } = [];
+
+    /// <summary>The file it was read from: a survey names its code file.</summary>
+    /// <remarks>docs/mercator_field_data_PRD.md D4. Without its folder. None for a library that was typed or copied.</remarks>
+    public string? SourceName { get; set; }
+
+    /// <summary>Tells whether a file that is given again is the same one.</summary>
+    /// <remarks>
+    /// docs/mercator_field_data_PRD.md D3: a SHA-256 of what the browser read of the file, in lower case. It says which file
+    /// the library came from, and stays when its codes are changed afterwards.
+    /// </remarks>
+    public string? SourceFingerprint { get; set; }
 }
 
 /// <summary>One code: the feature it stands for and how that is drawn (D13).</summary>

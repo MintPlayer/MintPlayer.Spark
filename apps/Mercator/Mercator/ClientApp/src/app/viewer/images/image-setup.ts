@@ -1,4 +1,5 @@
-import { MAX_FRAME, MAX_LENS, MIN_LENS } from '@mintplayer/mercator-view3d';
+import type { CloudColors } from '@mintplayer/mercator-cloud';
+import { MAX_CUT_PLANES, MAX_FRAME, MAX_LENS, MIN_LENS, THINNEST_CUT, type Cut } from '@mintplayer/mercator-view3d';
 
 /**
  * A drawing's or a project's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12,
@@ -31,11 +32,11 @@ export interface ScenePoint {
   readonly z: number;
 }
 
-/** One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain, point clouds). */
+/** One thing in 3D, by its kind and what it is called there. New kinds can follow (terrain). */
 export interface SceneRef {
-  readonly kind: 'board';
+  readonly kind: 'board' | 'drawing' | 'cloud';
   readonly id: string;
-  /** Only these layers of it; none: all of it. */
+  /** Only these layers of it, or of a point cloud the numbers of these parts; none: all of it. */
   readonly layers?: readonly string[];
 }
 
@@ -50,7 +51,42 @@ export interface CameraScene {
   readonly hidden: readonly SceneRef[];
   /** Of a design with several implementations, the one that is shown. */
   readonly implementations: readonly { readonly design: string; readonly implementation: number }[];
+  /** Of a camera in the drawing's own 3D window (D24): how its heights are shown. Null: it was placed among boards and cases. */
+  readonly drawing?: CameraDrawing | null;
+  /** What is cut open (D21); none of it changes the model. */
+  readonly cuts?: readonly SceneCut[];
 }
+
+/** A cut in 3D (D19), in millimetres, with heights as they are and not as large as they are shown. */
+export interface SceneCut {
+  readonly kind: Cut['kind'];
+  /** Where a plane or a slice is held, or the middle of a box. */
+  readonly at: ScenePoint;
+  /** Of a plane it points to what is taken away; a slice lies as much on one side as on the other. A box has none. */
+  readonly normal?: ScenePoint | null;
+  /** Of a slice. */
+  readonly thickness?: number | null;
+  /** Of a box: what lies in it stays. */
+  readonly size?: ScenePoint | null;
+  /** How far a box is turned round the way up, in radians. */
+  readonly turn?: number | null;
+}
+
+/** How many planes each kind takes of a picture. */
+export const CUT_PLANES: Readonly<Record<Cut['kind'], number>> = { plane: 1, slice: 2, box: 6 };
+
+export interface CameraDrawing {
+  /** How many times larger its heights are shown than they are. */
+  readonly stretch: number;
+  /** Its heights are shown in colour. */
+  readonly byHeight: boolean;
+  /** What the colours of point clouds say (docs/mercator_point_clouds_PRD.md D10); null: their own. */
+  readonly cloudColors?: CloudColors | null;
+}
+
+/** How many times larger heights can be shown. */
+export const STRETCHES: readonly number[] = [1, 2, 5, 10];
+const MAX_STRETCH = 100;
 
 /** A camera in 3D, always with perspective. */
 export interface ImageCamera {
@@ -235,6 +271,20 @@ const goodPoint = ({ x, y, z }: ScenePoint): boolean => finite(x) && finite(y) &
 const goodSide = (pixels: number): boolean => Number.isInteger(pixels) && pixels >= 1 && pixels <= MAX_SIZE;
 
 /** The first rule a camera breaks, or null. */
+export function validateCuts(cuts: readonly SceneCut[]): string | null {
+  for (const { kind, at, normal, thickness, size, turn } of cuts) {
+    if (!(kind in CUT_PLANES) || !goodPoint(at)) return 'A cut is a plane, a slice or a box, at three finite numbers.';
+    if (kind === 'box') {
+      if (size == null || !goodPoint(size) || Math.min(size.x, size.y, size.z) < THINNEST_CUT || !finite(turn ?? 0)) return `A box is at least ${THINNEST_CUT} mm large each way, and is turned by a number.`;
+    } else {
+      if (normal == null || !goodPoint(normal) || Math.hypot(normal.x, normal.y, normal.z) < 1e-6) return 'A cutting plane faces somewhere.';
+      if (kind === 'slice' && !(thickness != null && finite(thickness) && thickness >= THINNEST_CUT)) return `A slice is at least ${THINNEST_CUT} mm thick.`;
+    }
+  }
+  if (cuts.reduce((planes, { kind }) => planes + CUT_PLANES[kind], 0) > MAX_CUT_PLANES) return `A picture takes ${MAX_CUT_PLANES} cutting planes: a slice is two of them, and a box six.`;
+  return null;
+}
+
 export function validateCamera(camera: ImageCamera): string | null {
   if (!ID.test(camera.id)) return 'A camera\'s id is lower case letters, digits and hyphens, at most 64.';
   if (!goodName(camera.name)) return `A camera's name is 1 to ${MAX_NAME_LENGTH} characters.`;
@@ -247,8 +297,9 @@ export function validateCamera(camera: ImageCamera): string | null {
   if (background !== null && !MATTE.test(background)) return 'A background is a colour as #rrggbb in lower case.';
   if (scene.board !== null && (!Number.isInteger(scene.board) || scene.board < 0)) return 'A board has a number.';
   if (!(scene.apart >= 0 && scene.apart <= 1)) return 'How far apart things are is 0 to 1.';
+  if (scene.drawing != null && !(scene.drawing.stretch >= 1 && scene.drawing.stretch <= MAX_STRETCH)) return `Heights are shown 1 to ${MAX_STRETCH} times as large.`;
   if (scene.hidden.length > MAX_HIDDEN) return `At most ${MAX_HIDDEN} things are left out.`;
-  return null;
+  return validateCuts(scene.cuts ?? []);
 }
 
 /** The first rule a row breaks in an export of `format`, or null. */

@@ -151,6 +151,7 @@ export class PcbBoard3dPanelComponent {
       this.enclosureShown.set(scene.cases !== 'off');
     },
     sees: (scene: CameraScene) => {
+      if (scene.drawing != null) return false;
       if (scene.board !== null) return scene.board === this.viewer().rest.board();
       const now = this.implementations();
       return this.hasRest() && scene.implementations.every(({ design, implementation }) => (now[design] ?? implementation) === implementation);
@@ -177,6 +178,11 @@ export class PcbBoard3dPanelComponent {
   });
   /** The exports' name: the drawing's, without its extension, as the plot names its files. */
   protected readonly fileName = computed(() => drawingBaseName(this.viewer().name()));
+  /** Alone a board lies where its own drawing has it, and among the others where it stands: a cut of one is none of the other. */
+  protected readonly remembers = computed(() => {
+    const { rest } = this.viewer();
+    return this.restShown() ? `boards/${rest.drawingKey()}` : `board/${rest.drawingKey()}/${rest.board() ?? 0}`;
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {

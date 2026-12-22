@@ -10,6 +10,7 @@ import {
   BOARD_PANE,
   BOARD3D_PANE,
   CASE3D_PANE,
+  DRAWING3D_PANE,
   CHECKS_PANE,
   CONNECTIONS_PANE,
   CUSTOMIZE_PANE,
@@ -69,13 +70,14 @@ const closed = (layout: DockLayoutSnapshot): string[] => (layout.closed ?? []).m
 describe('toolWindows', () => {
   it('lists the user’s windows, the points, then the Styles window, which is the Layers window in an ordinary drawing (styles PRD D54)', () => {
     const { tree, pane } = own();
-    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual(['draw', pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, LINKS_PANE, STYLES_PANE]);
+    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual(['draw', pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, DRAWING3D_PANE, LINKS_PANE, STYLES_PANE]);
     expect(toolWindows(tree, false, t).at(-1)?.title).toBe('app.layers');
     expect(toolWindows(tree, true, t).at(-1)?.title).toBe('app.windowStyles');
     // PCB PRD §5.8 J7: every drawing has the Links window, before the Styles window.
     expect(toolWindows(tree, false, t).at(-2)).toEqual({ pane: LINKS_PANE, title: 'app.windowLinks', icon: 'tool-links' });
-    expect(toolWindows(tree, false, t).at(-4)?.title).toBe('app.windowPoints');
-    expect(toolWindows(tree, false, t).at(-6)?.title).toBe('Mine');
+    expect(toolWindows(tree, false, t).at(-3)).toEqual({ pane: DRAWING3D_PANE, title: 'app.windowDrawing3d', icon: 'tool-pcbBoard3d' });
+    expect(toolWindows(tree, false, t).at(-5)?.title).toBe('app.windowPoints');
+    expect(toolWindows(tree, false, t).at(-7)?.title).toBe('Mine');
   });
 
   it('has the Checks window in a PCB design only, after the points (PCB PRD §5.5 C7)', () => {

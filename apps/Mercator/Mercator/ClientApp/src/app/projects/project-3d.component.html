@@ -1,6 +1,6 @@
 <!-- Multi-board PRD D50: beside the picture, the project's assembly as a tree, with what each board's checks found and the physical conflicts. -->
 <div class="pictured">
-<app-assembly3d [model]="model" [fileName]="overview().name" nothing="app.project3dNothing" [places]="moves()" [moving]="moving()" [(enclosure)]="casesShown" [enclosureSwitch]="false" (moved)="moved($event)" [cameras]="images.cameras" [implementations]="wish().implementations" [choose]="chooseAll" data-project-3d>
+<app-assembly3d [model]="model" [fileName]="overview().name" nothing="app.project3dNothing" [places]="places()" [drawings]="drawings" [moving]="moving()" [(enclosure)]="casesShown" [enclosureSwitch]="false" (moved)="moved($event)" [cameras]="images.cameras" [implementations]="wish().implementations" [choose]="chooseAll" [remembers]="'project/' + overview().key" data-project-3d>
   <bs-form class="choices">
     <button type="button" [color]="casesShown() ? colors.primary : colors.secondary" [attr.aria-pressed]="casesShown()" [title]="'app.project3dEnclosuresTitle' | t" (click)="casesShown.set(!casesShown())" data-project-3d-enclosures>
       <spark-icon name="box" />
@@ -20,8 +20,66 @@
         </bs-select>
       </label>
     }
+    @if (moving() && held(); as thing) {
+      <div class="place" data-project-3d-place>
+        <label>
+          {{ 'app.project3dPlaceWhat' | t }}
+          <bs-select [ngModel]="thing.key" (ngModelChange)="take($event)" data-project-3d-place-what>
+            @for (one of movable(); track one.key) {
+              <option [ngValue]="one.key">{{ one.name }}</option>
+            }
+          </bs-select>
+        </label>
+        @for (field of fields; track field.of) {
+          <label>
+            {{ field.label | t }}
+            <input type="number" step="any" [value]="shortened(thing.stand[field.of])" (change)="typed(thing, field.of, $event)" [attr.data-project-3d-place-of]="field.of" />
+          </label>
+        }
+      </div>
+    }
+    @if (listed().length > 0) {
+      <fieldset class="drawings" data-project-3d-drawings>
+        <legend>{{ 'app.project3dDrawings' | t }}</legend>
+        @for (drawing of listed(); track drawing.key) {
+          <bs-checkbox [checked]="drawings.shown().has(drawing.key)" (checkedChange)="drawings.switch(drawing.key, $event === true)" [attr.data-project-3d-drawing]="drawing.name">{{ drawing.name }}</bs-checkbox>
+        }
+      </fieldset>
+    }
   </bs-form>
+  @if (clouds.list().length > 0) {
+    <app-project-clouds-tools [clouds]="clouds" [byHeight]="drawings.byHeight()" (wanted)="wanted.set($event)" />
+  }
+  @if (drawings.some()) {
+    @let now = drawings.facts();
+    <app-height-tools [(stretch)]="drawings.stretch" [(byHeight)]="drawings.byHeight" [ends]="drawings.ends()" [attr.data-project-3d-read]="now.reading ? null : now.read" />
+    @if (now.reading && drawings.shown().size > 0) {
+      <p class="status" data-project-3d-reading>{{ 'app.drawing3dReading' | t }} {{ now.read }} / {{ now.all }}</p>
+    }
+    @if (drawings.failed().length > 0 || drawings.incomplete()) {
+      <p class="status warn" role="alert" data-project-3d-failed>
+        @if (drawings.failed().length > 0) {
+          {{ 'app.project3dDrawingsFailed' | t }} {{ drawings.failed().join(', ') }}
+        } @else {
+          {{ 'app.drawing3dFailed' | t }}
+        }
+        <button type="button" [color]="colors.secondary" (click)="drawings.retry()" data-project-3d-retry>{{ 'app.drawing3dRetry' | t }}</button>
+      </p>
+    }
+    @if (now.full) {
+      <p class="status warn">{{ 'app.drawing3dFull' | t }}</p>
+    }
+    @if (now.solids > 0) {
+      <p class="status warn">{{ 'app.drawing3dSolids' | t }} {{ now.solids }}</p>
+    }
+    @for (one of drawings.converted(); track one.key) {
+      <p class="status" [class.warn]="one.conversion?.approximate" data-project-3d-converted>
+        <a [routerLink]="one.page" queryParamsHandling="merge" [queryParams]="{ view: null }">{{ one.name }}</a>: {{ convertedText(one) }}
+      </p>
+    }
+  }
 </app-assembly3d>
 <app-assembly-tree-panel class="tree" [assembly]="model" (pressed)="pressed($event)" data-project-assembly />
 </div>
 <app-image-export-dialog [controller]="images.controller" [(open)]="images.open" />
+<app-open-cloud-dialog [open]="wanted() !== null" (openChange)="$event || wanted.set(null)" [known]="wanted()" (restored)="restored()" />

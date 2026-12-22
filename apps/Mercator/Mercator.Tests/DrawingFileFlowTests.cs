@@ -304,6 +304,68 @@ public sealed class DrawingFileFlowTests : MercatorTest
         (await StorageAsync(sp, "users/1")).Should().Be(0);
     }
 
+    [Fact]
+    public async Task A_survey_job_is_kept_without_its_login_counted_exported_for_its_editor_only_and_gone_with_its_drawing()
+    {
+        var owner = Container("users/1");
+        var other = Container("users/2");
+        var key = await CreateAsync(owner);
+        var job = SurveyJobFileTests.MadeUpJob();
+        var before = await StorageAsync(owner, "users/1");
+
+        var (committed, _) = await UploadAsync(owner, "users/1", key, job, name: "site.job", partSize: 64);
+        committed.Succeeded.Should().BeTrue(committed.Error);
+        var file = JsonSerializer.SerializeToElement(committed.Body, JsonSerializerOptions.Web).GetProperty("file");
+        file.GetProperty("kind").GetString().Should().Be("job");
+        file.GetProperty("contentType").GetString().Should().Be("application/octet-stream");
+        file.GetProperty("bytes").GetInt64().Should().Be(job.Length);
+        var kept = SurveyJobFile.Kept(job)!;
+        file.GetProperty("sha256").GetString().Should().Be(Convert.ToHexStringLower(SHA256.HashData(kept)));
+        (await StorageAsync(owner, "users/1")).Should().Be(before + job.Length);
+
+        // What is stored is the job without the login and the properties, never the bytes that were sent.
+        var download = await RunAsync(await In(owner, s => s.GetRequiredService<DrawingFileService>().DownloadAsync(key, FileId(committed), default)));
+        download.Status.Should().Be(200);
+        download.Bytes.Should().Equal(kept);
+        download.Bytes.AsSpan().IndexOf("made-up-secret"u8).Should().Be(-1);
+        download.Headers.ContentDisposition.ToString().Should().StartWith("attachment");
+        Body(await In(owner, s => s.GetRequiredService<DrawingFileService>().ListAsync(key, default))).GetProperty("files").EnumerateArray()
+            .Should().ContainSingle().Which.GetProperty("kind").GetString().Should().Be("job");
+
+        Status(await In(other, s => s.GetRequiredService<DrawingFileService>().DownloadAsync(key, FileId(committed), default))).Should().Be(404);
+        var theirs = await CreateAsync(other);
+        Status(await In(other, s => s.GetRequiredService<DrawingFileService>().CopyAsync(theirs, new CopyFileRequest(key, FileId(committed)), default))).Should().Be(404);
+
+        using (var scope = owner.CreateScope())
+        {
+            var exported = JsonSerializer.SerializeToElement(await ActivatorUtilities.CreateInstance<MercatorFilesPersonalData>(scope.ServiceProvider).GetPersonalDataAsync(new Account("users/1"), default), JsonSerializerOptions.Web);
+            var item = exported.EnumerateArray().Should().ContainSingle().Which;
+            item.GetProperty("name").GetString().Should().Be("site.job");
+            item.GetProperty("kind").GetString().Should().Be("job");
+        }
+
+        Status(await In(owner, s => s.GetRequiredService<DrawingService>().DeleteAsync(key, default))).Should().Be(204);
+        Status(await In(owner, s => s.GetRequiredService<DrawingFileService>().DownloadAsync(key, FileId(committed), default))).Should().Be(404);
+        (await StorageAsync(owner, "users/1")).Should().Be(before);
+    }
+
+    [Fact]
+    public async Task A_job_whose_records_cannot_be_found_is_not_kept_so_no_login_is_kept_by_mistake()
+    {
+        var sp = Container("users/1");
+        var key = await CreateAsync(sp);
+        var before = await StorageAsync(sp, "users/1");
+
+        var (damaged, session) = await UploadAsync(sp, "users/1", key, SurveyJobFileTests.MadeUpJob(damaged: 2), name: "site.job");
+        damaged.Succeeded.Should().BeFalse();
+        damaged.Status.Should().Be(415);
+        damaged.Code.Should().Be("file.job");
+        await In(sp, async s => { await s.GetRequiredService<DrawingFileUploadHandler>().AbortAsync(session, default); return 0; });
+        var (other, _) = await UploadAsync(sp, "users/1", key, SurveyJobFileTests.MadeUpJob(version: (4, 20, 1)), name: "site.job");
+        other.Code.Should().Be("file.job");
+        (await StorageAsync(sp, "users/1")).Should().Be(before);
+    }
+
     // ---- the account's fonts and pen tables -----------------------------------------------------------------------
 
     [Fact]

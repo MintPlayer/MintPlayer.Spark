@@ -88,6 +88,28 @@
         "rules": []
       },
       {
+        "id": "8a69f487-ccd1-40c4-9c96-992e485868cb",
+        "name": "SourceFingerprint",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 11,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "34042024-dd38-409d-960d-7f7723b77d81",
+        "name": "SourceName",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 10,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "7b12fa31-bf55-4950-85b2-c933fa4059fc",
         "name": "Words",
         "dataType": "AsDetail",

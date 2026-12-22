@@ -117,6 +117,15 @@ describe('links in xdata', () => {
     expect(l.extendedData!.map((d) => d.appId.name)).toEqual(['OTHER']);
   });
 
+  it('keep their place among the other applications, so a line moved and moved back is as it was (field scans PRD S18)', () => {
+    const l = line(0, 0, 5, 1);
+    setLinks(l, new Map([[0, { node: 'J1', at: [0, 0] }]]));
+    l.addExtendedData({ appId: { name: 'OTHER' }, records: [] } as never);
+    setLinks(l, new Map([[0, { node: 'J1', at: [0, 0.5] }]]));
+    expect(l.extendedData!.map((d) => d.appId.name)).toEqual(['MERCATOR', 'OTHER']);
+    expect(linksOf(l).get(0)?.at).toEqual([0, 0.5]);
+  });
+
   it('survive the records an entity is stored as', () => {
     const document = new CadDocument();
     [document.appIds, document.blockRecords, document.layers, document.lineTypes, document.textStyles, document.dimensionStyles, document.ucss, document.views, document.vports].forEach(

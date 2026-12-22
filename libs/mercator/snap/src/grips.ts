@@ -4,6 +4,8 @@ import {
   Circle,
   Dimension,
   Ellipse,
+  Face3D,
+  faceCorners,
   Insert,
   isSurveyPoint,
   Leader,
@@ -20,6 +22,7 @@ import {
   PdfUnderlay,
   Polyline3D,
   RasterImage,
+  setFaceCorners,
   Spline,
   TextEntity,
   Viewport,
@@ -70,9 +73,9 @@ export interface GripMove {
   readonly height?: number | null;
 }
 
-/** The corner a grip is of (`vertexSlots`), which has a height of its own: a line's end or a polyline's vertex. Null for any other. */
+/** The corner a grip is of (`vertexSlots`), which has a height of its own: a line's end, a polyline's vertex or a 3D face's corner. Null for any other. */
 export const gripCorner = (entity: Entity, g: Grip): number | null =>
-  (entity instanceof Line && g.kind === 'end') || ((entity instanceof LwPolyline || entity instanceof Polyline3D) && g.kind === 'vertex') ? g.index : null;
+  (entity instanceof Line && g.kind === 'end') || ((entity instanceof LwPolyline || entity instanceof Polyline3D || entity instanceof Face3D) && g.kind === 'vertex') ? g.index : null;
 
 const grip = (kind: GripKind, index: number, at: Vec2): Grip => ({ kind, index, at });
 
@@ -98,7 +101,7 @@ const hasAlignmentPoint = (text: TextEntity): boolean =>
 /**
  * The grips of an entity, in world coordinates (§5.38): a line's ends and midpoint; an arc's ends, midpoint and centre;
  * a circle's centre and quadrants; an ellipse's centre and axis ends; a polyline's vertices and, for a lightweight one,
- * each segment's midpoint; a spline's fit points, else its control points; the insertion point of a text, an mtext or
+ * each segment's midpoint; a 3D face's corners; a spline's fit points, else its control points; the insertion point of a text, an mtext or
  * an insert (and a text's alignment point); a point; each label of a survey point that shows (surveying PRD D7). Anything
  * else, a hatch among it, has none.
  */
@@ -134,6 +137,7 @@ export function entityGrips(entity: Entity): Grip[] {
     return frame === null ? [] : [...frame.corners.map((corner, i) => grip('corner', i, corner)), grip('center', 0, frame.center)];
   }
   if (entity instanceof Polyline3D) return entity.vertices.map((v, i) => grip('vertex', i, [v.location.x, v.location.y]));
+  if (entity instanceof Face3D) return faceCorners(entity).map(({ x, y }, i) => grip('vertex', i, [x, y]));
   if (!('normal' in entity) || !isPlan((entity as unknown as { normal: XYZ }).normal)) return [];
   const flip = flipOf((entity as unknown as { normal: XYZ }).normal);
   if (entity instanceof Arc) {
@@ -237,6 +241,13 @@ export function gripEdit(entity: Entity, g: Grip, to: Vec2): boolean {
     const vertex = g.kind === 'vertex' ? entity.vertices[g.index] : undefined;
     if (vertex === undefined) return false;
     vertex.location = new XYZ(to[0], to[1], vertex.location.z);
+    return true;
+  }
+  if (entity instanceof Face3D) {
+    const corners = faceCorners(entity);
+    if (g.kind !== 'vertex' || corners[g.index] === undefined) return false;
+    corners[g.index] = new XYZ(to[0], to[1], corners[g.index].z);
+    setFaceCorners(entity, corners);
     return true;
   }
   if (!('normal' in entity) || !isPlan((entity as unknown as { normal: XYZ }).normal)) return false;

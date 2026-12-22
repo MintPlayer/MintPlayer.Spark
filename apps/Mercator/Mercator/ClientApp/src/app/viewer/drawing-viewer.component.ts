@@ -236,6 +236,7 @@ import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
 import { describeSparkError, SparkLanguageService, SparkLiveService, SparkService } from '@mintplayer/ng-spark/services';
 import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
+import { PointCloudsService } from '../clouds/point-clouds.service';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { mainPointerIsFinger } from '../finger';
@@ -292,7 +293,10 @@ import type { PointRow } from './points/point-rows';
 import { freePart } from './points/free-part';
 import { PointsHost, typedPointNumber } from './points/points-host';
 import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
+import { JobCorrectionsDialogComponent, type JobCorrectionsPage } from './points/job-corrections-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
+import { JobCorrectionsHost } from './points/job-corrections-host';
+import { placementFor } from './points/points-file';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
 import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
@@ -360,6 +364,7 @@ import { SetCrsDialogComponent } from './crs/set-crs-dialog.component';
 import { SurveyCodesHost } from './points/survey-codes-host';
 import type { CodesDrawn } from './points/survey-codes.protocol';
 import { CodeLibrariesService } from '../codes/code-libraries.service';
+import { isCodeFile } from '../codes/code-library-import.service';
 import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
@@ -378,7 +383,11 @@ import { ToolSetService } from '../editor/tool-set.service';
 import { ToolFinderService } from './tool-finder.service';
 import { findTools, toolPlaces, toolSearch } from './tool-search';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
-import { AID_COMMANDS, CAMERA_HERE, CASE3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import type { Drawing3DSource } from './space/drawing3d-panel.component';
+import { inMillimetres } from './space/drawing-in-space';
+import { WorkerSpace } from './space/worker-space';
+import { startViewWorker } from './view-worker';
+import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, SECTION_3D, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
 import { AtlasMirror } from './fonts/atlas-pages';
@@ -403,6 +412,7 @@ import { ANNOTATE_COMMAND_IDS, ANNOTATE_FORMS, LEGEND_COMMAND_IDS } from './dime
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
+import { keepJob } from './files/keep-job';
 import { readClipboard } from './clipboard-store';
 import { copyFilesForPaste } from './pictures/paste-files';
 import { FileDialogsComponent } from './pictures/file-dialogs.component';
@@ -735,7 +745,7 @@ interface SketchFrame {
 const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
 
 /** The worker's requests that never leave an edit of this tab's to save: what the frames ask for, and the saves' own (D65). */
-const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
+const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'space', 'spaceEdits', 'save', 'saved', 'saveFailed', 'remote', 'parts', 'borrowed', 'rasterStored']);
 
 /** What is said of the parts of a drawing that another tab edits. */
 const PART_TEXTS = {
@@ -803,6 +813,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PlotDialogComponent,
     ImportDialogComponent,
     ImportPointsDialogComponent,
+    JobCorrectionsDialogComponent,
     LayersPanelComponent,
     FitDialogComponent,
     PasteSpecialDialogComponent,
@@ -979,6 +990,11 @@ export class DrawingViewerComponent implements PartsHost {
       const open = { key, edits: this.edits(), read: async () => (await this.annotation.ask({ kind: 'wholeDrawing' })).records };
       return { ...(this.treeWish() ?? alone), open, lit: {} };
     },
+    drawings: async ({ drawing, hidden }) => {
+      const space = this.space();
+      if (space === null) throw new Error('The drawing that this camera shows is not open.');
+      return [{ space, look: { place: inMillimetres(this.unitInMm(), drawing?.stretch ?? 1), layers: this.layers(), hidden: new Set(hidden.flatMap(({ layers = [] }) => layers)) } }];
+    },
   });
 
   /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
@@ -1051,6 +1067,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly handOverText = computed(() => this.partText('handOverAsked', this.editSession.handOverAsked() ?? WHOLE));
   protected readonly board3dCommand = PCB_BOARD3D;
   protected readonly case3dCommand = CASE3D;
+  protected readonly drawing3dCommand = DRAWING3D;
   /** Model space's sketch, there before the drawing opens: its pane shows the drawing opening. */
   private readonly model = new SketchView('model', (sketch, elements) => this.paneShown(sketch, elements));
   /** The layouts as their panes show them (§5.56), in the order of `layouts`. */
@@ -1322,6 +1339,8 @@ export class DrawingViewerComponent implements PartsHost {
   readonly board3dRequested = output<void>();
   /** Multi-board PRD D20: the enclosure's own 3D window is asked for. */
   readonly case3dRequested = output<void>();
+  /** 3D views PRD D24: an ordinary drawing's own 3D window is asked for. */
+  readonly drawing3dRequested = output<void>();
   /** Multi-board PRD D17: CONNECTIONS ran; the page that docks the windows opens the Connections window. */
   readonly connectionsRequested = output<void>();
   /** §5.10 T7: counts a design's edits (and its opening), so the 3D window draws the board again after each. */
@@ -1725,7 +1744,9 @@ export class DrawingViewerComponent implements PartsHost {
   /** The drawing that was dropped, for the Import dialog. */
   protected readonly importFile = signal<File | null>(null);
   protected readonly importPointsOpen = signal(false);
-  protected readonly importPointsFile = signal<File | null>(null);
+  /** The corrections of a job kept with the drawing (docs/mercator_field_scans_PRD.md D33, D35). */
+  protected readonly jobCorrectionsOpen = signal(false);
+  protected readonly importPointsFiles = signal<readonly File[] | null>(null);
   /** The sketch a file is held over. */
   protected readonly fileOver = signal<SketchView | null>(null);
   /** The name the readout shows with its coordinates: the active system's, none in the World system. */
@@ -1898,6 +1919,18 @@ export class DrawingViewerComponent implements PartsHost {
     return line.kind !== 'assembly';
   }
 
+  /** Model space in 3D (3D views PRD D24), from the worker that has the drawing open; null until it is. */
+  private readonly space = signal<WorkerSpace | null>(null);
+  private readonly unitInMm = computed(() => 1000 / unitsPerMetreOf(this.stylesPage.insUnits()));
+  readonly drawing3d: Drawing3DSource = {
+    cameras: this.cameras,
+    name: () => this.name(),
+    drawingKey: () => this.key(),
+    space: this.space,
+    unit: this.unitInMm,
+    layers: this.layers,
+  };
+
   /** What the enclosure's 3D window asks of this drawing (multi-board PRD §8.4). */
   readonly enclosure3d: EnclosureSource = {
     cameras: this.cameras,
@@ -1987,7 +2020,33 @@ export class DrawingViewerComponent implements PartsHost {
       return bd72GridLoaded();
     },
     heights: loadHeightModel,
+    keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
   });
+
+  /** The corrections the drawing keeps of its jobs, and their switch (docs/mercator_field_scans_PRD.md D34). */
+  readonly jobCorrections = new JobCorrectionsHost({
+    send: (request) => this.send(request),
+    owner: () => this.model.layout?.owner ?? null,
+  });
+
+  private readonly pointClouds = inject(PointCloudsService);
+
+  /**
+   * What the corrections of a kept job need of the drawing: its jobs, which only an editor sees, NGI's grids for a GPS job, the corrections it keeps,
+   * the places of a job's points in it, as the import window places them first, and the overlaps of its scans, from their cloud in this browser.
+   */
+  protected readonly jobCorrectionsPage: JobCorrectionsPage = {
+    jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
+    bytes: async (id) => new Uint8Array(await (await this.drawingFiles.download(this.key(), id)).arrayBuffer()),
+    grids: async () => (await this.importPoints.page.grid()) && (await loadHeightModel()),
+    angleUnit: () => this.angleUnit(),
+    say: (error) => this.drawingFiles.say(error),
+    kept: () => this.jobCorrections.kept(),
+    place: async (points, system) => (await this.importPoints.place(points, placementFor(system, this.crs(), this.ucs.active())))?.points ?? null,
+    check: (moves) => this.jobCorrections.check(moves),
+    switch: (name, moves, handMoved, jobs) => this.jobCorrections.switch(name, moves, handMoved, jobs),
+    overlaps: (job, stations, progress, signal) => this.pointClouds.jobOverlaps(job, stations, progress, signal),
+  };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
   readonly parcels = new ParcelsHost({
@@ -2503,7 +2562,7 @@ export class DrawingViewerComponent implements PartsHost {
     });
     afterNextRender(() => {
       this.started = performance.now();
-      const worker = new Worker(new URL('./view.worker', import.meta.url), { type: 'module' });
+      const worker = startViewWorker();
       this.worker = worker;
       worker.addEventListener('message', ({ data }: MessageEvent<ViewResponse>) => this.receive(data));
       // A worker that could not load, or threw where nothing caught it: the drawing fails to open, not waits for ever.
@@ -2555,6 +2614,7 @@ export class DrawingViewerComponent implements PartsHost {
         cancelAnimationFrame(this.frameHandle);
         cancelAnimationFrame(this.coordinateHandle);
         worker.terminate();
+        this.space()?.close();
         this.renderer?.dispose();
         this.layer().nativeElement.remove();
       });
@@ -2734,6 +2794,10 @@ export class DrawingViewerComponent implements PartsHost {
   }
   /** The form of a new board opens once this tab may edit the design. */
   private newBoardAsked = false;
+  /** The 3D window that belongs to this drawing. */
+  private open3d(): void {
+    (this.pcbDesign ? this.board3dRequested : this.enclosures.designs().length > 0 ? this.case3dRequested : this.drawing3dRequested).emit();
+  }
   private case3dAsked = false;
   private showCase3dAsked(): void {
     if (!this.case3dAsked || this.enclosures.designs().length === 0) return;
@@ -4678,11 +4742,17 @@ export class DrawingViewerComponent implements PartsHost {
         if (this.enclosures.designs().length > 0) this.case3dRequested.emit();
         else this.log(this.lang.t('app.case3dNoBoards'));
         return;
+      case DRAWING3D:
+        // 3D views PRD D24. A design's board has a 3D window of its own.
+        (this.pcbDesign ? this.board3dRequested : this.drawing3dRequested).emit();
+        return;
       case CAMERA_HERE:
         // 3D views PRD D7: from what the 3D window shows; without one it is opened, and the camera is placed once there is a picture.
         if (!this.cameras.editable()) this.log(this.elsewhereText());
-        else if (!this.pcbDesign && this.enclosures.designs().length === 0) this.log(this.lang.t('app.camNo3d'));
-        else if (!this.cameras.placeHere()) (this.pcbDesign ? this.board3dRequested : this.case3dRequested).emit();
+        else if (!this.cameras.here.ask()) this.open3d();
+        return;
+      case SECTION_3D:
+        if (!this.cameras.section.ask()) this.open3d();
         return;
       case PCB_BELOW:
         this.turnBoard(!this.boardBelow());
@@ -4709,6 +4779,11 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       case 'importPoints':
         this.openPointsImport(null);
+        return;
+      case 'jobCorrections':
+        // A style drawing has no survey points (surveying PRD D1), so it keeps no job.
+        if (this.styles.isStyleDrawing()) this.log(this.lang.t('app.pointsStyleDrawing'));
+        else this.jobCorrectionsOpen.set(true);
         return;
       case 'redrawCodes':
         this.surveyCodes.shown.set(true);
@@ -5664,7 +5739,9 @@ export class DrawingViewerComponent implements PartsHost {
       await this.dropPart(event, sketch, this.draggedPart);
       return;
     }
-    const file = event.dataTransfer?.files[0];
+    const files = [...(event.dataTransfer?.files ?? [])];
+    // A survey can come with its code file, in any order.
+    const file = files.find(({ name }) => !isCodeFile(name)) ?? files[0];
     this.fileOver.set(null);
     if (file === undefined) return;
     event.preventDefault();
@@ -5673,7 +5750,7 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     if (!isDrawingFile(file.name, latin1(await headOf(file)))) {
-      this.openPointsImport(file);
+      this.openPointsImport(files);
       return;
     }
     this.importMessage.set(null);
@@ -5684,16 +5761,16 @@ export class DrawingViewerComponent implements PartsHost {
   /** The Import dialog was given a file that is no drawing. */
   protected importPointsOf(file: File): void {
     this.importOpen.set(false);
-    this.openPointsImport(file);
+    this.openPointsImport([file]);
   }
 
-  private openPointsImport(file: File | null): void {
+  private openPointsImport(files: readonly File[] | null): void {
     // A style drawing has no survey points (surveying PRD D1).
     if (this.styles.isStyleDrawing()) {
       this.log(this.lang.t('app.pointsStyleDrawing'));
       return;
     }
-    this.importPointsFile.set(file);
+    this.importPointsFiles.set(files);
     this.importPointsOpen.set(true);
   }
 
@@ -5703,10 +5780,19 @@ export class DrawingViewerComponent implements PartsHost {
     if (moved > 0) this.log(this.clipText('pointsMoved', moved));
     const some = (texts: readonly string[]): string => texts.slice(0, 12).join(', ') + (texts.length > 12 ? ' …' : '');
     if (renumbered.length > 0) this.log(this.clipText('pointsRenumbered', renumbered.length, some(renumbered.map(([from, to]) => `${from} → ${to}`))));
-    if (same > 0) this.log(this.clipText('pointsSame', same));
+    if (same.length > 0) this.log(this.clipText('pointsSame', same.length));
     if (skipped.length > 0) this.log(this.clipText('pointsSkipped', skipped.length, some(skipped)));
     if (drawn !== null) this.codesDrawn(drawn, 'codesDrawn', drawn.added + drawn.changed);
     this.showImported(box);
+  }
+
+  /** Keeps a job whose points were imported with this drawing (field scans PRD D32), and says so in the command strip. */
+  private async keepImportedJob(name: string, bytes: Uint8Array): Promise<void> {
+    try {
+      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name)) === 'kept') this.log(this.clipText('jobKept', name));
+    } catch (error) {
+      this.log(this.clipText('jobNotKept', name, error instanceof Error ? error.message : String(error)));
+    }
   }
 
   /** What was drawn from the codes, in the command strip, and what a layer kept from being drawn. */
@@ -7372,6 +7458,8 @@ export class DrawingViewerComponent implements PartsHost {
         void this.loadLinkedByDefault();
         this.renderer = renderer;
         this.layouts.set(message.layouts);
+        this.space()?.close();
+        this.space.set(message.layouts.length === 0 ? null : new WorkerSpace(message.layouts[0], (request) => this.send(request)));
         this.sketches.set(
           message.layouts.map((layout) => {
             // The worker always gives model space's layout, first.
@@ -7391,6 +7479,7 @@ export class DrawingViewerComponent implements PartsHost {
         const modelOwner = this.model.layout?.owner;
         if (this.editable() && !this.styles.isStyleDrawing() && modelOwner !== undefined) this.points.countDoubts(modelOwner);
         this.importPoints.opened();
+        this.jobCorrections.opened();
         this.surveyCodes.opened();
         this.sized(this.model);
         // The lease and the drawing's news (D4, §5.36), once the worker holds the drawing to apply another tab's saves to.
@@ -7448,7 +7537,11 @@ export class DrawingViewerComponent implements PartsHost {
           this.queuedCells.add(cell);
           this.snaps.add(cell, snaps);
         }
+        this.space()?.changed('letters');
         this.schedule();
+        return;
+      case 'space':
+        this.space()?.answered(message);
         return;
       case 'cells': {
         this.failuresInARow = 0;
@@ -7545,6 +7638,7 @@ export class DrawingViewerComponent implements PartsHost {
           this.queuedCells.add(cell);
           this.snaps.add(cell, snaps);
         }
+        this.space()?.changed(message.touched ?? 'all');
         // A transform leaves the types it has no rules for as they were (M5b): the line names them.
         if (message.refused.length > 0) this.log(`${this.lang.t(keyOf('message', 'refused'))} ${[...new Set(message.refused)].join(', ')}`);
         // What a kernel tool could not do (M5c): trim found nothing to cut, a fillet's radius is too large.
@@ -7656,6 +7750,11 @@ export class DrawingViewerComponent implements PartsHost {
       case 'pointsChecked':
       case 'pointsImported':
         this.importPoints.receive(message);
+        return;
+      case 'surveyJobs':
+      case 'jobSwitchChecked':
+      case 'jobSwitched':
+        this.jobCorrections.receive(message);
         return;
       case 'parcelsRead':
         this.parcels.receive(message);

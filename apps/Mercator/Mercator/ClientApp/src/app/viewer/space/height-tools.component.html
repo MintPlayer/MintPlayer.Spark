@@ -1,0 +1,20 @@
+<bs-form class="tools">
+  <div class="switches">
+    <label for="drawing3d-stretch">{{ 'app.drawing3dStretch' | t }}</label>
+    <bs-select id="drawing3d-stretch" [title]="'app.drawing3dStretchTitle' | t" [ngModel]="stretch()" (ngModelChange)="stretch.set($event)" data-drawing3d-stretch>
+      @for (times of stretches; track times) {
+        <option [ngValue]="times">× {{ times }}</option>
+      }
+    </bs-select>
+    <bs-checkbox [checked]="byHeight()" [title]="'app.drawing3dByHeightTitle' | t" (checkedChange)="byHeight.set($event === true)" data-drawing3d-by-height>{{ 'app.drawing3dByHeight' | t }}</bs-checkbox>
+  </div>
+  @if (scale(); as ends) {
+    <div class="scale" data-drawing3d-scale>
+      <span data-drawing3d-low>{{ ends.low }}</span>
+      <span class="colors" [style.background]="gradient" aria-hidden="true"></span>
+      <span data-drawing3d-high>{{ ends.high }}</span>
+      <span class="outside" [style.background]="outside" aria-hidden="true"></span>
+      <span>{{ 'app.drawing3dOutside' | t }}</span>
+    </div>
+  }
+</bs-form>

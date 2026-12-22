@@ -1,0 +1,20 @@
+{
+  "name": "@mintplayer/mercator-drawing3d",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "A drawing in space (docs/mercator_3d_views_PRD.md D24): its lines, texts, hatches, blocks, faces and points at their heights, as numbers for the 3D library. No DOM and no WebGL, so it runs in a worker.",
+  "keywords": ["3d", "cad", "dwg", "survey", "mercator", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/drawing3d"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

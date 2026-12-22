@@ -57,9 +57,9 @@ describe('a code file as a library', () => {
       features: [feature('we', { symbol: 'Well', symbolSize: 2 }), feature('wi', { kind: 'Line', lineStyle: 'Fence', layer: 'Edge', color: '#00ff00', lineWeight: 0.2 }), feature('go', { symbol: 'Gone' })],
     });
 
-    const library = libraryOf(codes, 'Office', '', (kind, name) => (name === 'Gone' ? null : `Office$${kind} ${name}`));
+    const library = libraryOf(codes, 'Office', { name: 'Office.fxl', fingerprint: 'f1' }, '', (kind, name) => (name === 'Gone' ? null : `Office$${kind} ${name}`));
 
-    expect(library).toMatchObject({ name: 'Office', writing: 'Glued', notes: null, words: codes.words });
+    expect(library).toMatchObject({ name: 'Office', writing: 'Glued', notes: null, words: codes.words, sourceName: 'Office.fxl', sourceFingerprint: 'f1' });
     expect(library.features.map((f) => [f.code, f.symbol, f.lineStyle])).toEqual([
       ['we', 'Office$symbol Well', null],
       ['wi', null, 'Office$lineStyle Fence'],

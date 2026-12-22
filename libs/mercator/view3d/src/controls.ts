@@ -13,6 +13,8 @@ export interface ControlHost {
   pick(x: number, y: number): Vec3 | null;
   /** What a press there takes hold of, to move it instead of turning the view; null for nothing. */
   hold?(x: number, y: number): Held | null;
+  /** A press that didn't move is over. */
+  tap?(x: number, y: number): void;
 }
 
 /** Something that follows a pointer, in canvas coordinates. */
@@ -32,6 +34,8 @@ const DOUBLE_TAP_PX = 30;
 export class Controls {
   private readonly pointers = new Map<number, Pt>();
   private mode: 'orbit' | 'pan' = 'orbit';
+  /** More than one finger was down since the first. */
+  private several = false;
   private lastTap: { t: number; x: number; y: number } | null = null;
   private moved = 0;
   private held: { readonly pointer: number; readonly what: Held } | null = null;
@@ -40,6 +44,7 @@ export class Controls {
     const c = host.canvas;
     c.style.touchAction = 'none';
     c.addEventListener('pointerdown', this.down);
+    c.addEventListener('mousedown', this.noAutoScroll);
     c.addEventListener('pointermove', this.move);
     c.addEventListener('pointerup', this.up);
     c.addEventListener('pointercancel', this.up);
@@ -51,6 +56,7 @@ export class Controls {
   dispose(): void {
     const c = this.host.canvas;
     c.removeEventListener('pointerdown', this.down);
+    c.removeEventListener('mousedown', this.noAutoScroll);
     c.removeEventListener('pointermove', this.move);
     c.removeEventListener('pointerup', this.up);
     c.removeEventListener('pointercancel', this.up);
@@ -79,6 +85,14 @@ export class Controls {
 
   private readonly contextMenu = (e: Event): void => e.preventDefault();
 
+  /**
+   * The pressed wheel pans the view. On a page that scrolls, Chrome and Firefox on Windows would start their own auto-scroll from
+   * its `mousedown` too, and the page would keep scrolling for as long as the mouse is away from where it was pressed.
+   */
+  private readonly noAutoScroll = (e: MouseEvent): void => {
+    if (e.button === 1) e.preventDefault();
+  };
+
   private readonly down = (e: PointerEvent): void => {
     const c = this.host.canvas;
     try {
@@ -90,10 +104,14 @@ export class Controls {
     if (this.pointers.size === 1) {
       this.mode = e.pointerType === 'mouse' && e.button !== 0 ? 'pan' : 'orbit';
       this.moved = 0;
+      this.several = false;
       const { x, y } = this.local(e);
       const what = this.mode === 'orbit' ? (this.host.hold?.(x, y) ?? null) : null;
       this.held = what === null ? null : { pointer: e.pointerId, what };
-    } else this.letGo();
+    } else {
+      this.several = true;
+      this.letGo();
+    }
   };
 
   private readonly move = (e: PointerEvent): void => {
@@ -143,6 +161,10 @@ export class Controls {
     } catch {
       // Already released.
     }
+    if (e.type === 'pointerup' && was === 1 && this.mode === 'orbit' && !this.several && this.moved < 8) {
+      const { x, y } = this.local(e);
+      this.host.tap?.(x, y);
+    }
     // A double tap: a touch that did not drag, close in time and place to the one before.
     if (e.type === 'pointerup' && e.pointerType === 'touch' && was === 1 && this.moved < 8) {
       const p = this.local(e);
@@ -158,6 +180,9 @@ export class Controls {
   };
 
   private readonly wheel = (e: WheelEvent): void => {
+    // A turn of the wheel that began scrolling the page goes on scrolling it once the canvas comes under the mouse: the browser
+    // no longer lets it be cancelled. It stays the page's, so the page and the view never move together; the next turn zooms.
+    if (!e.cancelable) return;
     e.preventDefault();
     const p = this.local(e);
     const { w, h } = this.size();

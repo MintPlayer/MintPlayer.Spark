@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Mercator.Entities;
 using MintPlayer.SourceGenerators.Attributes;
@@ -15,13 +16,25 @@ public sealed record SceneRefRequest(string? Kind, string? Id, List<string>? Lay
 
 public sealed record SceneImplementationRequest(string? Design, int? Implementation);
 
+public sealed record CameraDrawingRequest(double? Stretch, bool? ByHeight, string? CloudColors = null);
+
+public sealed record SceneCutRequest(
+    string? Kind,
+    ScenePointRequest? At,
+    ScenePointRequest? Normal = null,
+    double? Thickness = null,
+    ScenePointRequest? Size = null,
+    double? Turn = null);
+
 public sealed record CameraSceneRequest(
     int? Board,
     string? Cases,
     bool? Lids,
     double? Apart,
     List<SceneRefRequest>? Hidden = null,
-    List<SceneImplementationRequest>? Implementations = null);
+    List<SceneImplementationRequest>? Implementations = null,
+    CameraDrawingRequest? Drawing = null,
+    List<SceneCutRequest>? Cuts = null);
 
 public sealed record ImageCameraRequest(
     string? Id,
@@ -75,7 +88,12 @@ public sealed partial class DrawingImageSetupService
     public const double MaxLens = 600;
     public const int MaxHidden = 500;
     public const int MaxLayers = 32;
+    public const int MaxDrawingLayers = 2000;
+    public const double MaxStretch = 100;
     public const int MaxImplementations = 200;
+    /// <summary>The most cutting planes that one picture is drawn with: a slice is two of them, and a box six.</summary>
+    public const int MaxCutPlanes = 12;
+    public const double ThinnestCut = 0.001;
 
     public static readonly string[] Formats = ["ico", "cur", "png", "webset", "ani", "gif", "apng", "svg", "webp", "bmp", "jpeg"];
 
@@ -175,6 +193,8 @@ public sealed partial class DrawingImageSetupService
                     Apart = c.Scene.Apart ?? 0,
                     Hidden = [.. (c.Scene.Hidden ?? []).Select(h => new SceneRef { Kind = h.Kind!, Id = h.Id!, Layers = [.. h.Layers ?? []] })],
                     Implementations = [.. (c.Scene.Implementations ?? []).Select(i => new SceneImplementation { Design = i.Design!, Implementation = i.Implementation!.Value })],
+                    Drawing = c.Scene.Drawing is { } drawing ? new CameraDrawing { Stretch = drawing.Stretch!.Value, ByHeight = drawing.ByHeight ?? false, CloudColors = drawing.CloudColors } : null,
+                    Cuts = [.. (c.Scene.Cuts ?? []).Select(CutOf)],
                 },
             })
             .ToList();
@@ -209,6 +229,11 @@ public sealed partial class DrawingImageSetupService
 
     private static object Shape(ScenePoint point) => new { x = point.X, y = point.Y, z = point.Z };
 
+    /// <summary>What a kind of cut has no use for isn't kept.</summary>
+    private static SceneCut CutOf(SceneCutRequest cut) => cut.Kind == "box"
+        ? new() { Kind = "box", At = PointOf(cut.At!), Size = PointOf(cut.Size!), Turn = cut.Turn ?? 0 }
+        : new() { Kind = cut.Kind!, At = PointOf(cut.At!), Normal = PointOf(cut.Normal!), Thickness = cut.Kind == "slice" ? cut.Thickness : null };
+
     internal static object Shape(ImageSetup? setup) => new
     {
         zones = (setup?.Zones ?? []).Select(z => new
@@ -239,6 +264,16 @@ public sealed partial class DrawingImageSetupService
                 apart = c.Scene.Apart,
                 hidden = c.Scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
                 implementations = c.Scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
+                drawing = c.Scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight, cloudColors = drawing.CloudColors } : null,
+                cuts = c.Scene.Cuts.Select(cut => new
+                {
+                    kind = cut.Kind,
+                    at = Shape(cut.At),
+                    normal = cut.Normal is null ? null : Shape(cut.Normal),
+                    thickness = cut.Thickness,
+                    size = cut.Size is null ? null : Shape(cut.Size),
+                    turn = cut.Turn,
+                }),
             },
         }),
         exports = (setup?.Exports ?? []).Select(e => new
@@ -347,11 +382,38 @@ public sealed partial class DrawingImageSetupService
         if (scene.Hidden is { } hidden && (hidden.Count > MaxHidden || !hidden.All(Good))) return Refuse("camera.scene", $"At most {MaxHidden} things are left out, each named by its kind and its id.");
         if (scene.Implementations is { } shown && (shown.Count > MaxImplementations || shown.Any(i => i is null || !GoodId(i.Design) || i.Implementation is null or < 0)))
             return Refuse("camera.scene", $"At most {MaxImplementations} designs name the implementation that is shown.");
-        return null;
+        if (scene.Drawing is { } seen && !(seen.Stretch >= 1 && seen.Stretch <= MaxStretch)) return Refuse("camera.scene", $"Heights are shown 1 to {MaxStretch} times as large.");
+        if (scene.Drawing?.CloudColors is not (null or "own" or "brightness" or "kind" or "part")) return Refuse("camera.scene", "Point clouds are coloured by their own colours, brightness, kind or part.");
+        return Validate(scene.Cuts ?? []);
     }
 
-    private static bool Good(SceneRefRequest? thing)
-        => thing is { Kind: "board" } && GoodId(thing.Id) && (thing.Layers is null || (thing.Layers.Count <= MaxLayers && thing.Layers.All(layer => layer is not null && ItemId().IsMatch(layer))));
+    private static IResult? Validate(List<SceneCutRequest> cuts)
+    {
+        foreach (var cut in cuts)
+        {
+            if (cut is not { Kind: "plane" or "slice" or "box" } || !Finite(cut.At)) return Refuse("camera.cut", "A cut is a plane, a slice or a box, at three finite numbers.");
+            if (cut.Kind == "box")
+            {
+                if (!Finite(cut.Size) || Math.Min(cut.Size!.X!.Value, Math.Min(cut.Size.Y!.Value, cut.Size.Z!.Value)) < ThinnestCut || !Finite(cut.Turn ?? 0))
+                    return Refuse("camera.cut", $"A box is at least {ThinnestCut} mm large each way, and is turned by a number.");
+                continue;
+            }
+            if (!Finite(cut.Normal) || Apart(cut.Normal!, new ScenePointRequest(0, 0, 0)) < 1e-6) return Refuse("camera.cut", "A cutting plane faces somewhere.");
+            if (cut.Kind == "slice" && !(Finite(cut.Thickness) && cut.Thickness >= ThinnestCut)) return Refuse("camera.cut", $"A slice is at least {ThinnestCut} mm thick.");
+        }
+        return cuts.Sum(cut => cut.Kind switch { "box" => 6, "slice" => 2, _ => 1 }) > MaxCutPlanes
+            ? Refuse("camera.cut", $"A picture takes {MaxCutPlanes} cutting planes: a slice is two of them, and a box six.")
+            : null;
+    }
+
+    /// <summary>A board's layers have names of the app's own, a drawing's have the user's, and a point cloud's are the numbers of its parts.</summary>
+    private static bool Good(SceneRefRequest? thing) => thing is not null && GoodId(thing.Id) && thing.Kind switch
+    {
+        "board" => (thing.Layers ?? []).Count <= MaxLayers && (thing.Layers ?? []).All(layer => layer is not null && ItemId().IsMatch(layer)),
+        "cloud" => (thing.Layers ?? []).Count <= PointCloudService.MaxFiles && (thing.Layers ?? []).All(layer => int.TryParse(layer, NumberStyles.None, CultureInfo.InvariantCulture, out _)),
+        "drawing" => (thing.Layers ?? []).Count <= MaxDrawingLayers && (thing.Layers ?? []).All(layer => layer is { Length: > 0 and <= 255 } && !layer.Any(char.IsControl)),
+        _ => false,
+    };
 
     private static bool GoodId(string? id) => id is { Length: > 0 and <= 200 } && !id.Any(char.IsControl);
 }

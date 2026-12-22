@@ -45,6 +45,7 @@ const FLYOUTS: Readonly<Record<string, string>> = {
   'draw/lines fly:circle': 'circle circle2p circle3p circleTtr circleTtt',
   'draw/lines fly:arc': 'arc arcSce arcSer arcContinue',
   'draw/lines fly:ellipse': 'ellipse ellipseCenter ellipseArc',
+  'draw/lines fly:space': 'extrude face3d',
   'draw/lines fly:text': 'text mtext',
   'modify/transform fly:array': 'array arrayrect arraypolar arraypath',
   'modify/transform fly:combine': 'union subtract intersect',
@@ -155,7 +156,7 @@ describe('the tool sets', () => {
     expect(new Set(shown).size).toBe(shown.length);
     const own = [
       'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
-      'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
+      'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes', 'jobCorrections',
       'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
   'plot', 'penTables', 'pcbPinsOnGrid', 'pcbErc', 'pcbDrc', 'pcbUpdate', 'pcbSaveLibrary', 'pcbFreeze', 'pcbFab', 'pcbBom', 'pcbBoardExport', 'pcbBoard3d', 'pcbBelow', 'pcbKicadExport', 'pcbConnections',
       LINKS_WINDOW,

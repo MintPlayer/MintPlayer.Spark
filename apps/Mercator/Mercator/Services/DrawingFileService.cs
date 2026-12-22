@@ -13,7 +13,8 @@ public sealed record CopyFileRequest(string? FromDrawing, string? FileId);
 /// <summary>
 /// The files of a drawing (annotation PRD D17, D25, D26): list, download, delete and copy. Adding one is an upload session
 /// (<see cref="DrawingFileUploadHandler"/>). Reading and editing go through <see cref="MercatorAccess"/> like every other
-/// part of a drawing: a file can be read by whoever may read its drawing, and added, deleted or copied into by whoever may edit it.
+/// part of a drawing: a file can be read by whoever may read its drawing, and added, deleted or copied into by whoever may edit it. A
+/// survey's job is read and listed only by whoever may edit the drawing (field scans PRD D32, <see cref="IsEditorsOnly"/>).
 /// </summary>
 [Register(ServiceLifetime.Scoped)]
 public sealed partial class DrawingFileService
@@ -60,7 +61,8 @@ public sealed partial class DrawingFileService
     {
         var (drawing, error) = await access.LoadReadableAsync(key, ct);
         if (drawing is null) return error!;
-        var list = await CompleteFilesAsync(key, ct);
+        var mayEdit = MercatorAccess.CanEdit(drawing, access.UserId);
+        var list = (await CompleteFilesAsync(key, ct)).Where(f => mayEdit || !IsEditorsOnly(f)).ToList();
         var storage = MercatorStarter.IsStarter(key) ? 0 : await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct);
         return TypedResults.Ok(new
         {
@@ -76,12 +78,20 @@ public sealed partial class DrawingFileService
             .OrderBy(f => f.CreatedAt)
             .ToList();
 
-    /// <summary>The file, if it is a complete file of a drawing the caller may read.</summary>
+    /// <summary>
+    /// A survey's job is shared with whoever may edit the drawing, not with whoever may only read it (field scans PRD D32): it holds the
+    /// survey's measurements, which an editor computes the drawing's points from again.
+    /// </summary>
+    internal static bool IsEditorsOnly(DrawingFile file) => file.Kind == DrawingFile.KindJob;
+
+    /// <summary>The file, if it is a complete file of a drawing the caller may read, and a survey's job only for whoever may edit it.</summary>
     internal async Task<(DrawingFile? File, IResult? Error)> LoadReadableFileAsync(string key, string fileKey, CancellationToken ct)
     {
         var (drawing, error) = await access.LoadReadableAsync(key, ct);
         if (drawing is null) return (null, error);
-        return await LoadFileAsync(key, fileKey, ct);
+        var (file, missing) = await LoadFileAsync(key, fileKey, ct);
+        if (file is not null && IsEditorsOnly(file) && !MercatorAccess.CanEdit(drawing, access.UserId)) return (null, TypedResults.NotFound());
+        return (file, missing);
     }
 
     private async Task<(DrawingFile? File, IResult? Error)> LoadFileAsync(string key, string fileKey, CancellationToken ct)
@@ -125,9 +135,7 @@ public sealed partial class DrawingFileService
         if (target is null) return error!;
         if (request.FromDrawing is not { } fromKey || request.FileId is not { } fileKey)
             return new MercatorRefusal(400, "file.copy", "A copy names the drawing and the file to copy.").ToResult();
-        var (source, sourceError) = await access.LoadReadableAsync(fromKey, ct);
-        if (source is null) return sourceError!;
-        var (file, missing) = await LoadFileAsync(fromKey, fileKey, ct);
+        var (file, missing) = await LoadReadableFileAsync(fromKey, fileKey, ct);
         if (file is null) return missing!;
 
         var q = quotas.Value;
