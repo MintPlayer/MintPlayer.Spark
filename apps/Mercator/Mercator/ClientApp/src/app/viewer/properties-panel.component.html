@@ -98,6 +98,74 @@
       </bs-form>
     </section>
   }
+  @if (form.target === 'all' && fieldShown(); as field) {
+    <!-- Field notes PRD D51: what the surveyor noted on the one selected point, read from its kept job (D44). -->
+    <section class="field-data" data-properties-field>
+      <h2 class="field-title">{{ 'app.propertiesField' | t }}</h2>
+      <dl class="field-lines">
+        <dt>{{ 'app.fieldJob' | t }}</dt>
+        <dd data-field-job>{{ field.job }}</dd>
+        @if (field.measured !== null) {
+          <dt>{{ 'app.fieldMeasured' | t }}</dt>
+          <dd data-field-measured>{{ field.measured }}</dd>
+        }
+        @for (attribute of field.attributes; track $index) {
+          <dt [title]="attribute.code">{{ attribute.name }}</dt>
+          <dd data-field-attribute>{{ attribute.value }}</dd>
+        }
+      </dl>
+      @if (field.attributesByName) {
+        <p class="note" data-field-by-name>{{ 'app.fieldAttributesByName' | t }}</p>
+      }
+      @if (field.notes.length > 0) {
+        <h3 class="field-heading">{{ 'app.fieldNotes' | t }}</h3>
+        <ul class="field-notes">
+          @for (note of field.notes; track $index) {
+            <li data-field-note>{{ note }}</li>
+          }
+        </ul>
+      }
+      @if (field.gps.length > 0) {
+        <h3 class="field-heading">{{ 'app.fieldGps' | t }}</h3>
+        <dl class="field-lines" data-field-gps>
+          @for (line of field.gps; track line.label) {
+            <dt>{{ line.label | t }}</dt>
+            <dd>{{ line.value }}</dd>
+          }
+        </dl>
+      }
+      @if (field.setOut.length > 0) {
+        <h3 class="field-heading">{{ 'app.fieldSetOut' | t }}</h3>
+        <dl class="field-lines" data-field-set-out>
+          @for (line of field.setOut; track line.label) {
+            <dt>{{ line.label | t }}</dt>
+            <dd>{{ line.value }}</dd>
+          }
+        </dl>
+      }
+      @if (field.photographs.length > 0) {
+        <h3 class="field-heading">{{ 'app.fieldPhotographs' | t }}</h3>
+        <!-- Field notes PRD D50: those given along with the job are kept with the drawing; one that wasn't is named. -->
+        <div class="field-photographs">
+          @for (photograph of field.photographs; track $index) {
+            @if (photograph.url !== null) {
+              <a [href]="photograph.url" target="_blank" rel="noopener" [title]="photograph.name" data-field-photograph>
+                <img [src]="photograph.url" [alt]="photograph.name" loading="lazy" />
+              </a>
+            } @else {
+              <span class="field-missing" [title]="'app.fieldPhotographMissing' | t" data-field-photograph-missing>{{ photograph.name }}</span>
+            }
+          }
+        </div>
+      }
+      @if (field.source; as source) {
+        <!-- Field notes PRD D52: the report of the job, as a PDF. -->
+        <button type="button" class="field-report" [color]="colors.secondary" [disabled]="reporting()" [title]="'app.jobReportTitleHint' | t" (click)="report.emit(source)" data-field-report>
+          {{ 'app.jobReport' | t }}
+        </button>
+      }
+    </section>
+  }
   @if (form.points) {
     <!-- Styles PRD D28, #811 D4: the symbol is the drawing's (§5.18), or a library symbol for the selected points. -->
     <p class="note" data-properties-point-symbol>{{ 'app.stylePointSymbol' | t }} (PDMODE {{ pointMode() }})</p>

@@ -13,9 +13,9 @@ import type { Placed } from './project-standing';
 // The point clouds of a project in its 3D (docs/mercator_point_clouds_PRD.md D2, D8, D10).
 
 describe('scanMoves (docs/mercator_field_scans_PRD.md D23, D34)', () => {
-  const scans = { job: 'street.job', stations: [34, 35, null, 34] };
+  const scans = { source: 'a'.repeat(32), stations: [34, 35, null, 34] };
   const shift = { record: 34, x: 150000, y: 170000, dx: 0.01, dy: -0.02, dz: 0.005, turn: Math.PI / 2 };
-  const jobs = [{ job: 'street.job', corrections: [], stations: [shift] }];
+  const jobs = [{ source: 'a'.repeat(32), corrections: [], stations: [shift] }];
 
   it('turns each scan of a moved station clockwise about its nail, then shifts it with the nail; the others stay', () => {
     const moves = scanMoves({ scans }, jobs);
@@ -29,7 +29,7 @@ describe('scanMoves (docs/mercator_field_scans_PRD.md D23, D34)', () => {
 
   it('moves nothing of a cloud that is no job’s, nor of one whose job the drawings keep no corrections of', () => {
     expect(scanMoves({}, jobs).size).toBe(0);
-    expect(scanMoves({ scans: { ...scans, job: 'other.job' } }, jobs).size).toBe(0);
+    expect(scanMoves({ scans: { ...scans, source: 'b'.repeat(32) } }, jobs).size).toBe(0);
   });
 
   it('counts in the cloud’s own unit', () => {

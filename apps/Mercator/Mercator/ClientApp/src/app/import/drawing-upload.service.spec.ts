@@ -176,7 +176,7 @@ describe('DrawingUploadService', () => {
       const outcome = await service.upload(survey(totalStationJob(), 'Street 1.job'), 'folders/f1', options({ progress }));
 
       expect(bodies()).toEqual([{ name: 'Street 1', crs: 'EPSG:31370', folderId: 'folders/f1' }]);
-      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [], codes: codes[0], survey: expect.objectContaining({ scans: [] }) });
+      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [], codes: codes[0], survey: expect.objectContaining({ scans: [] }), source: expect.stringMatching(/^[0-9a-f]{32}$/u) });
       // The row says what takes the time before the upload: the drawing is made first.
       expect((progress.mock.calls[0][0] as SparkProgress).phases()).toMatchObject([{ key: 'drawing', label: 'app.uploadSurveyDrawing', state: 'done' }]);
       expect(await imported()).toEqual([
@@ -199,23 +199,19 @@ describe('DrawingUploadService', () => {
       codes = [codeLibrary('Office', '.cp .tp')];
       const job = survey(totalStationJob(), 'Street 1.job');
       const outcome = await service.upload(job, null, options());
-      expect(files.upload).toHaveBeenCalledWith('k1', job, 'Street 1.job');
+      // As a source of its own (docs/mercator_field_notes_PRD.md D42): a new drawing keeps no job yet.
+      expect(files.upload).toHaveBeenCalledWith('k1', job, 'Street 1.job', { source: expect.stringMatching(/^[0-9a-f]{32}$/u) });
       expect(outcome.notes).toEqual([]);
-
-      // The drawing has that job already: it is not sent again.
-      files.list.mockResolvedValueOnce({ files: [{ kind: 'job', name: 'Street 1.job', bytes: job.size }], storageBytes: 0, maxStorageBytes: 1 });
-      await service.upload(job, null, options());
-      expect(files.upload).toHaveBeenCalledTimes(1);
 
       files.upload.mockRejectedValueOnce(new Error('full'));
       const refused = await service.upload(job, null, options());
-      expect([refused.keys, refused.notes]).toEqual([['k3'], ['not kept: full']]);
+      expect([refused.keys, refused.notes]).toEqual([['k2'], ['not kept: full']]);
       expect(http.delete).not.toHaveBeenCalled();
 
-      // A JobXML is what Trimble Business Center made of a job, not the job: nothing is kept.
+      // A JobXML is a source too (docs/mercator_field_notes_PRD.md D53): kept the same way, the server strips it.
       files.upload.mockClear();
       await service.upload(survey(jobXml(['1', 650000, 670000], ['2', 650010, 670000]), 'survey'), null, options());
-      expect(files.upload).not.toHaveBeenCalled();
+      expect(files.upload).toHaveBeenCalledWith('k3', expect.anything(), 'survey', { source: expect.stringMatching(/^[0-9a-f]{32}$/u) });
     });
 
     it('says what the surveyor has to check, with the number of points first', async () => {

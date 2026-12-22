@@ -236,6 +236,26 @@ export function setPointQuality(insert: Insert, quality: PointQuality | null): v
 }
 
 /**
+ * Where a point was read from (docs/mercator_field_notes_PRD.md D42): the source, a kept job's id that every version of the job shares, and
+ * the point's record in it. The job switch finds the point by it, and the field data is read by it; a number or a place is never used.
+ */
+export interface PointSource {
+  readonly source: string;
+  readonly record: number;
+}
+
+/** The source a point's SURVEY_APP pairs name; null without one. */
+export function pointSourceOf(values: ReadonlyMap<string, XDataValue>): PointSource | null {
+  const [source, record] = [values.get('source'), values.get('record')];
+  return typeof source === 'string' && source !== '' && typeof record === 'number' && Number.isSafeInteger(record) ? { source, record } : null;
+}
+
+/** Writes where a point was read from, in place; null takes it away. The drawing has to register SURVEY_APP. */
+export function setPointSource(insert: Insert, source: PointSource | null): void {
+  changeKeyValues(insert, SURVEY_APP, { source: source?.source ?? null, record: source?.record ?? null });
+}
+
+/**
  * Why the surveyor has to look at a point (docs/mercator_survey_upload_PRD.md D10, D11). The same three words as the survey
  * files' reader has: the two libraries don't depend on each other.
  * - `station`: its station stood on a name that two nails have, or it was measured from such a station;

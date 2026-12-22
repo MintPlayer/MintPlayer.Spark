@@ -33,6 +33,8 @@ export interface UploadOutcome {
   codes?: CodeLibrary | null;
   /** A survey: what was read of it, a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). */
   survey?: JobPoints;
+  /** A survey's source, which its drawing's points name (docs/mercator_field_notes_PRD.md D42): a cloud of its scans names it too. */
+  source?: string;
 }
 
 /** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
@@ -545,14 +547,14 @@ export class DrawingUploadService {
     const drawing = new SparkProgress([{ key: 'drawing', label: this.lang.t('app.uploadSurveyDrawing'), unit: 'none' }]);
     drawing.start('drawing');
     progress(drawing);
-    const { blob, crs, notes, codes, survey } = await surveys.drawingOf(file, libraries ?? [], signal, withScans !== true);
+    const { blob, crs, notes, codes, survey, source } = await surveys.drawingOf(file, libraries ?? [], signal, withScans !== true);
     drawing.finish('drawing');
     signal.throwIfAborted();
     const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
     await this.importOrDelete(created, blob, { signal, progress });
     // A job goes with its drawing, without its login (field scans PRD D32); the drawing stands when that fails, and the notes say so.
-    const notKept = await surveys.keepJob(created.key, file);
-    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey };
+    const notKept = await surveys.keepJob(created.key, file, source);
+    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey, ...(source === null ? {} : { source }) };
   }
 
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {

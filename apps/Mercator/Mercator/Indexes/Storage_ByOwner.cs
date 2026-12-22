@@ -33,7 +33,12 @@ public sealed class Storage_ByOwner : SparkView<StorageByOwner>
          select new StorageByOwner { OwnerId = file.OwnerId, Bytes = file.Bytes })
         .Concat(
          from asset in s.Set<MercatorUserAsset>()
-         select new StorageByOwner { OwnerId = asset.OwnerId, Bytes = asset.Bytes });
+         select new StorageByOwner { OwnerId = asset.OwnerId, Bytes = asset.Bytes })
+        // The tiles of a point cloud (field notes PRD D55): 0 until its upload is committed, as a file's bytes are.
+        .Concat(
+         from cloud in s.Set<PointCloud>()
+         where cloud.CreatedBy != null
+         select new StorageByOwner { OwnerId = cloud.CreatedBy!, Bytes = cloud.TileBytes });
 
     public override Expression<Func<IEnumerable<StorageByOwner>, IEnumerable<StorageByOwner>>> Reduce => rows =>
         from r in rows

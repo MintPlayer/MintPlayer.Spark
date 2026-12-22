@@ -85,6 +85,12 @@
   color: var(--bs-warning-text-emphasis);
 }
 
+// Field notes PRD D51: a note or photographs on the point, quietly.
+.mark {
+  margin-inline-end: 0.25rem;
+  color: var(--bs-secondary-color);
+}
+
 .twice,
 .not-fixed {
   color: var(--bs-danger-text-emphasis);

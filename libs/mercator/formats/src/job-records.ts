@@ -4,9 +4,9 @@ import type { JobFrame } from './job-frames';
 // the JobXML shows the last version for everything that refers to it, also for what was measured before the edit (S11, rule R1). So
 // every lookup here gives the last version.
 
-/** The kinds of the record 0xd0: a point's new name, and a note. No other occurs in a real job. */
+/** The kinds of the record 0xd0: a point's new name, and the job's name (record 0, owned by 0; docs/mercator_field_notes_PRD.md S24). No other occurs in a real job. */
 export const RENAMING = 0;
-export const NOTE = 2;
+export const JOB_NAME = 2;
 
 export class JobRecords {
   private readonly byKey = new Map<number, JobFrame>();

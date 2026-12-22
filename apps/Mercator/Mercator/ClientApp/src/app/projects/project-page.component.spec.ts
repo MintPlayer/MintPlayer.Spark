@@ -217,7 +217,8 @@ describe('NewProjectService', () => {
 
     it('has the drawing in it, and the code library it was drawn with', async () => {
       const { service, calls, uploads, http, library } = setup(none);
-      expect(await service.makeOfSurvey({ name: 'Street 1', survey, codeFiles: [codeFile] })).toEqual({ id: 'projects/p', key: 'p', notes: [], survey: null });
+      // The drawing, for the photographs of the job's folder (field notes PRD D50); the upload named no source here.
+      expect(await service.makeOfSurvey({ name: 'Street 1', survey, codeFiles: [codeFile] })).toEqual({ id: 'projects/p', key: 'p', notes: [], survey: null, source: null, drawing: 's' });
       expect(calls).toEqual(['codes', 'drawing', 'project', 'member']);
       // The scans go into the project's cloud, so the upload says nothing of them (docs/mercator_field_scans_PRD.md D28).
       expect(uploads.upload).toHaveBeenCalledWith(survey, null, expect.objectContaining({ libraries: [library], withScans: true }));

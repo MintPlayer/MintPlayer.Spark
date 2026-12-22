@@ -106,6 +106,66 @@ export function readFxl(text: string): CodeFile | null {
   return { writing: 'Spaced', features: usableCodes(features, notes), words: usableWords(words, notes), items, notes: notes.all() };
 }
 
+/** The kinds of attribute a code gives (docs/mercator_field_notes_PRD.md F23). */
+export type CodeAttributeKind = 'list' | 'double' | 'integer' | 'string' | 'photo';
+
+/** One attribute of a code, with its limits: each field is null when the file doesn't give it. */
+export interface CodeAttribute {
+  readonly name: string;
+  readonly kind: CodeAttributeKind;
+  readonly required: boolean;
+  /** For a list: its items, in the file's order. */
+  readonly items: readonly string[];
+  readonly defaultValue: number | null;
+  readonly lowest: number | null;
+  readonly highest: number | null;
+  readonly decimals: number | null;
+  /** For a text: its longest length. */
+  readonly longest: number | null;
+}
+
+const ATTRIBUTE_KINDS: Readonly<Record<string, CodeAttributeKind>> = {
+  ListAttribute: 'list',
+  DoubleAttribute: 'double',
+  IntegerAttribute: 'integer',
+  StringAttribute: 'string',
+  PhotoAttribute: 'photo',
+};
+
+/**
+ * The attributes of every code of a `.fxl`, by the code, each in the file's order (F23). A code without attributes is absent. Null when
+ * the text is not well formed, or is another XML. A code given twice (as a point and as a line) keeps the attributes of its first.
+ */
+export function readFxlAttributes(text: string): ReadonlyMap<string, readonly CodeAttribute[]> | null {
+  const document = new DOMParser().parseFromString(text, 'application/xml');
+  const root = document.documentElement;
+  if (document.getElementsByTagName('parsererror').length > 0 || root.localName !== 'FeatureCodingDefinitions') return null;
+  const out = new Map<string, readonly CodeAttribute[]>();
+  for (const element of childrenOf(childOf(root, 'FeatureDefinitions'))) {
+    if (!['PointFeatureDefinition', 'LineFeatureDefinition', 'PolygonFeatureDefinition'].includes(element.localName)) continue;
+    const code = attribute(element, 'Code');
+    const read = childrenOf(childOf(element, 'Attributes')).flatMap((definition): CodeAttribute[] => {
+      const kind = ATTRIBUTE_KINDS[definition.localName];
+      if (kind === undefined) return [];
+      return [
+        {
+          name: attribute(definition, 'Name'),
+          kind,
+          required: attribute(definition, 'EntryMethod') === 'Required',
+          items: kind === 'list' ? childrenOf(childOf(definition, 'ListItems'), 'Item').map((item) => textOf(item)) : [],
+          defaultValue: numberOf(attribute(definition, 'DefaultValue')),
+          lowest: numberOf(attribute(definition, 'MinimumValue')),
+          highest: numberOf(attribute(definition, 'MaximumValue')),
+          decimals: numberOf(attribute(definition, 'NumberOfDecimals')),
+          longest: numberOf(attribute(definition, 'MaximumLength')),
+        },
+      ];
+    });
+    if (read.length > 0 && !out.has(code)) out.set(code, read);
+  }
+  return out;
+}
+
 const key = (name: string): string => name.toLowerCase();
 
 /** The first colour given that is not the layer's, else the layer's. */

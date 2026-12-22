@@ -1,6 +1,9 @@
 import { signal } from '@angular/core';
 import { formatDrawingLength, parseDrawingLength, type LengthScale } from '@mintplayer/mercator-core';
 import type { PropertyChange } from '@mintplayer/mercator-snap';
+import type { JobField, PointField } from '@mintplayer/mercator-formats';
+import type { SourceField } from './field-sources';
+import { fieldTimeText } from './field-view';
 import type { ViewRequest, ViewResponse } from '../view.protocol';
 import type { PointReading } from './drawing-points';
 import type { ScreenBox } from './free-part';
@@ -27,7 +30,17 @@ export interface PointsPage {
   scale(): LengthScale;
   /** What the layers of the point labels are called, for a point that has none of them yet. */
   pointLabels(): PointLabelNames;
+  /** The field data of a source the drawing keeps (docs/mercator_field_notes_PRD.md D44); null when there is none, or not for this user. */
+  fieldOf(source: string): Promise<SourceField | null>;
 }
+
+/** What a point's field data marks in its row: that the surveyor noted something on it, and that it has photographs (D51). */
+export interface FieldMarks {
+  readonly notes: boolean;
+  readonly photographs: boolean;
+}
+
+const NO_MARKS: FieldMarks = { notes: false, photographs: false };
 
 /** The columns that are changed in their cell. */
 export const EDITABLE_COLUMNS = ['number', 'code', 'height'] as const satisfies readonly PointColumn[];
@@ -48,7 +61,10 @@ export function typedPointNumber(text: string): string | null {
 }
 
 export class PointsHost {
-  readonly table = new PointTable();
+  readonly table = new PointTable((row) => this.pointField(row));
+  /** The field data of each source the points name, as it is read (D44): null for a source without any. */
+  private readonly fields = new Map<string, JobField | null>();
+  private readonly fieldsAsked = new Set<string>();
   /** Goes up when the table changed. */
   readonly revision = signal(0);
   /** Goes up when the list is sorted anew: not for a change made in it, which would take the row away from under the user. */
@@ -79,6 +95,8 @@ export class PointsHost {
     this.onlyDoubtful.set(false);
     this.doubtNotice.set(0);
     this.table.clear();
+    this.fields.clear();
+    this.fieldsAsked.clear();
     this.changed();
     if (this.watching) this.page.send({ type: 'watchPoints', on: true });
   }
@@ -113,6 +131,7 @@ export class PointsHost {
       return;
     }
     this.table.apply(message.put, message.removed);
+    this.readFields(message.put);
     this.reading.set(message.reading);
     this.failed.set(message.failed);
     if (message.reading === null) {
@@ -128,6 +147,15 @@ export class PointsHost {
     return new Promise((resolve) => {
       this.finds.set(seq, resolve);
       this.page.send({ type: 'findPoints', seq, number });
+    });
+  }
+
+  /** The drawing's points read from a source, in the order they were drawn (the job's report, docs/mercator_field_notes_PRD.md D52). */
+  ofSource(source: string): Promise<readonly PointRow[]> {
+    const seq = ++this.asked;
+    return new Promise((resolve) => {
+      this.finds.set(seq, resolve);
+      this.page.send({ type: 'sourcePoints', seq, source });
     });
   }
 
@@ -150,9 +178,33 @@ export class PointsHost {
     return this.page.mayEdit(point.layer);
   }
 
+  /** A point's field data, once its source has been read (D44). */
+  pointField(point: PointRow): PointField | undefined {
+    const { source } = point;
+    return source === undefined ? undefined : (this.fields.get(source.source)?.points.get(source.record) ?? undefined);
+  }
+
+  /** What the point's field data marks in its row (D51). */
+  marks(point: PointRow): FieldMarks {
+    const field = this.pointField(point);
+    return field === undefined ? NO_MARKS : { notes: field.notes.length > 0, photographs: field.photographs.length > 0 };
+  }
+
+  /** A job was kept, which may be a newer version of a source: the sources are read again. */
+  refreshFields(): void {
+    const sources = [...this.fieldsAsked];
+    this.fields.clear();
+    this.fieldsAsked.clear();
+    for (const source of sources) this.readField(source);
+  }
+
   /** What a cell shows; its field holds the same when it is changed. */
   text(point: PointRow, column: string): string {
     switch (column) {
+      case 'measured': {
+        const measured = this.pointField(point)?.measured;
+        return measured === null || measured === undefined ? '' : fieldTimeText(measured, false);
+      }
       case 'number':
         return point.number;
       case 'code':
@@ -193,6 +245,21 @@ export class PointsHost {
   private send(points: readonly PointRow[], change: Omit<CodeChange, 'handle'>, name: string): void {
     // Asked once per layer: a refusal says so in the log.
     if ([...new Set(points.map(({ layer }) => layer))].some((layer) => this.page.mayEdit(layer))) this.page.send({ type: 'changeCodes', name, changes: points.map(({ handle }) => ({ handle, ...change })), pointLabels: this.page.pointLabels() });
+  }
+
+  /** Reads the field data of the sources these points name that hasn't been asked for yet; the list follows when it comes. */
+  private readFields(points: readonly PointRow[]): void {
+    for (const source of new Set(points.flatMap(({ source }) => (source === undefined ? [] : [source.source])))) this.readField(source);
+  }
+
+  private readField(source: string): void {
+    if (this.fieldsAsked.has(source)) return;
+    this.fieldsAsked.add(source);
+    void this.page.fieldOf(source).then((read) => {
+      if (!this.fieldsAsked.has(source)) return;
+      this.fields.set(source, read?.field ?? null);
+      if (read !== null) this.changed();
+    });
   }
 
   private changed(inList = false): void {

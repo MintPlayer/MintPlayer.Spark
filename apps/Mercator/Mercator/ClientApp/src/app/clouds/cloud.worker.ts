@@ -143,11 +143,11 @@ function lead(): void {
   const say = (response: CloudResponse): void => scope.postMessage(response);
   let chosen: ReadonlyMap<ByteFile, CloudFile> = new Map();
   let found: FoundCloud | null = null;
-  let job: string | null = null;
+  let source: string | null = null;
 
   const look = async (files: readonly CloudFile[], of: string | null): Promise<void> => {
     chosen = new Map(files.map((one) => [blobFile(one.file), one]));
-    job = of;
+    source = of;
     found = await lookInto([...chosen].map(([file, { file: { name }, station, photographs = [] }]) => ({ name, file, station, photographs: photographs.map(({ photograph }) => photograph) })));
     const seen = found.files.map(({ name, file, parts }) => {
       const points = parts.reduce<number | null>((sum, part) => (sum === null || part.points === null ? null : sum + part.points), 0);
@@ -182,7 +182,7 @@ function lead(): void {
       workers: handsHere(),
       progress: (share) => say({ type: 'progress', part: coloring * share }),
     });
-    // The tiles' own job; `job` stays the survey job's name, which the kept cloud names (D34).
+    // The tiles' own job; `source` is the survey job's, which the kept cloud names (D34; field notes PRD D42).
     const tiling = tileJob(
       parts,
       files.flatMap(({ parts: own }, at) => own.map(() => at)),
@@ -192,11 +192,11 @@ function lead(): void {
     const index = await makeTiles({ job: tiling, hands, remove: (name) => disk.remove(name), progress: (part) => say({ type: 'progress', part: coloring + (1 - coloring) * part }) });
     // The tiles have the colours now.
     for (const name of written) await disk.remove(name);
-    say({ type: 'made', cloud: await keepCloud(disk, index, found, job) });
+    say({ type: 'made', cloud: await keepCloud(disk, index, found, source) });
   };
 
   scope.onmessage = ({ data }: MessageEvent<CloudRequest>) => {
-    void (data.type === 'look' ? look(data.files, data.job ?? null) : make(data.folder)).catch((error: unknown) => say({ type: 'failed', trouble: cloudTrouble(error) }));
+    void (data.type === 'look' ? look(data.files, data.source ?? null) : make(data.folder)).catch((error: unknown) => say({ type: 'failed', trouble: cloudTrouble(error) }));
   };
 }
 

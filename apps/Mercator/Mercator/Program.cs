@@ -73,7 +73,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
         .AddHandler<DrawingUploadHandler>()
         .AddHandler<ImportReportUploadHandler>()
         // A drawing's pictures and PDFs (annotation PRD D17), the same way.
-        .AddHandler<DrawingFileUploadHandler>());
+        .AddHandler<DrawingFileUploadHandler>()
+        // A point cloud's tiles, in slabs of 4 MB (field notes PRD D55).
+        .AddHandler<PointCloudUploadHandler>());
 
     // A cell's records, a raster's images and a report's parts are objects of Files' store (#756 M7, PRD D13): RavenDB's
     // attachments, as before, or the folder Mercator:Files:Root names. The model has no file attribute, so Files takes

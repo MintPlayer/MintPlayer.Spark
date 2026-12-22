@@ -28,8 +28,11 @@ describe('JobCorrectionsDialogComponent', () => {
   let kept: WritableSignal<KeptJobs>;
   let switched: Switched[];
   let check: (moves: readonly JobPointMove[]) => JobSwitchCheck;
-  let overlaps: (job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal) => Promise<ScanComparison | null>;
-  /** The job and the records of the stations each comparison was asked for. */
+  // The kept job's source (docs/mercator_field_notes_PRD.md D42): what the switch, the corrections and the cloud of its scans hang on.
+  const SOURCE = '7'.repeat(32);
+  const checkedSources: string[] = [];
+  let overlaps: (source: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal) => Promise<ScanComparison | null>;
+  /** The source of the job and the records of the stations each comparison was asked for (field notes PRD D42). */
   let asked: [string, number[]][];
 
   const settle = async (): Promise<void> => {
@@ -71,8 +74,12 @@ describe('JobCorrectionsDialogComponent', () => {
       kept: () => kept(),
       // The drawing is in metres, and in the job's own system.
       place: async (points: readonly FilePoint[]) => points.map(({ number, code, x, y, z }): ImportedPoint => ({ number, code, x, y, height: z })),
-      check: async (asked: readonly JobPointMove[]) => check(asked),
-      switch: async (name: string, asked: readonly JobPointMove[], handMoved: boolean, next: KeptJobs) => {
+      check: async (source: string, asked: readonly JobPointMove[]) => {
+        checkedSources.push(source);
+        return check(asked);
+      },
+      switch: async (name: string, source: string, asked: readonly JobPointMove[], handMoved: boolean, next: KeptJobs) => {
+        expect(source).toBe(SOURCE);
         switched.push({ name, moves: asked, handMoved, jobs: next });
         // The worker tells the page what the drawing keeps now.
         kept.set(next);
@@ -88,7 +95,7 @@ describe('JobCorrectionsDialogComponent', () => {
     // jsdom has neither of them.
     HTMLDialogElement.prototype.showModal ??= vi.fn();
     HTMLDialogElement.prototype.close ??= vi.fn();
-    jobs = [{ id: 'f1', name: 'survey.job' }];
+    jobs = [{ id: 'f1', name: 'survey.job', source: SOURCE }];
     bytes = totalStationJob();
     unit = 'deg';
     kept = signal<KeptJobs>([]);
@@ -188,9 +195,12 @@ describe('JobCorrectionsDialogComponent', () => {
     const [{ name, moves: moved, handMoved, jobs: keptNow }] = switched;
     expect([name, handMoved]).toEqual(['jobCorrections', false]);
     expect(moved.map(({ number, from, to }) => [number, from.x, to.x, (to.height ?? 0) - (from.height ?? 0)])).toEqual([['P1', expect.any(Number), expect.any(Number), expect.closeTo(0.1, 9)]]);
+    // Each move names the point's record: the drawing's points are found by it, never by their number (D42).
+    expect(moved.map(({ record }) => Number.isSafeInteger(record))).toEqual([true]);
+    expect(checkedSources.every((source) => source === SOURCE)).toBe(true);
     expect(keptNow).toEqual([
       {
-        job: 'survey.job',
+        source: SOURCE,
         corrections: [{ correction: { kind: 'instrumentHeight', station: expect.any(Number), height: 1.7 }, on: true }],
         stations: [{ record: expect.any(Number), x: 150000, y: 170000, dx: 0, dy: 0, dz: expect.closeTo(0.1, 12), turn: 0 }],
       },
@@ -220,7 +230,7 @@ describe('JobCorrectionsDialogComponent', () => {
   });
 
   it('starts from what the drawing keeps, and follows an undo', async () => {
-    kept.set([{ job: 'survey.job', corrections: [{ correction: { kind: 'targetHeight', readings: [], height: 1.4 }, on: false }], stations: [] }]);
+    kept.set([{ source: SOURCE, corrections: [{ correction: { kind: 'targetHeight', readings: [], height: 1.4 }, on: false }], stations: [] }]);
     await open();
     expect(rows('entry')).toHaveLength(1);
     expect(box('on').checked).toBe(false);
@@ -231,15 +241,15 @@ describe('JobCorrectionsDialogComponent', () => {
 
   it('compares the scans: says how far that is, what it found, and adjusts the station to them and to its nails (D25, D37)', async () => {
     let answer: (comparison: ScanComparison | null) => void = () => undefined;
-    overlaps = (job, stations, progress) => {
-      asked.push([job, stations.map(({ record }) => record)]);
+    overlaps = (source, stations, progress) => {
+      asked.push([source, stations.map(({ record }) => record)]);
       progress(0, 0);
       return new Promise((resolve) => (answer = resolve));
     };
     await open();
     expect(find('scans-unplaced')).toBeNull();
     await click(button('compare'));
-    expect(asked).toEqual([['survey.job', [34]]]);
+    expect(asked).toEqual([[SOURCE, [34]]]);
     expect(text('comparing')).toBe('app.jobCorrectionsScansReading {0}');
     expect(button('compare').disabled).toBe(true);
     answer({ overlaps: [], scans: 2, unplaced: [99] });
@@ -256,7 +266,7 @@ describe('JobCorrectionsDialogComponent', () => {
   it('shows how far the matching is, and says when no cloud of the job’s scans is in this browser', async () => {
     let answer: (comparison: ScanComparison | null) => void = () => undefined;
     let report: (done: number, of: number) => void = () => undefined;
-    overlaps = (_job, _stations, progress) => {
+    overlaps = (_source, _stations, progress) => {
       report = progress;
       return new Promise((resolve) => (answer = resolve));
     };
@@ -273,7 +283,7 @@ describe('JobCorrectionsDialogComponent', () => {
 
   it('stops the comparison when the window closes, and names what went wrong', async () => {
     const given: { signal?: AbortSignal } = {};
-    overlaps = (_job, _stations, _progress, signal) => {
+    overlaps = (_source, _stations, _progress, signal) => {
       given.signal = signal;
       return new Promise(() => undefined);
     };
@@ -295,7 +305,7 @@ describe('JobCorrectionsDialogComponent', () => {
     const height = { kind: 'instrumentHeight', station: 34, height: 1.7 } as const;
     kept.set([
       {
-        job: 'survey.job',
+        source: SOURCE,
         corrections: [
           { correction: height, on: false },
           { correction: { kind: 'station', station: 34, shift: { x: 0.01, y: 0, z: 0 }, turn: 0 }, on: true, basis: [height] },
@@ -318,7 +328,7 @@ describe('JobCorrectionsDialogComponent', () => {
     expect(text('none')).toBe('app.jobCorrectionsNone {0}');
     fixture.componentRef.setInput('open', false);
     await settle();
-    jobs = [{ id: 'f2', name: 'other.job' }];
+    jobs = [{ id: 'f2', name: 'other.job', source: '8'.repeat(32) }];
     bytes = new Uint8Array(60);
     fixture.componentRef.setInput('open', true);
     await settle();

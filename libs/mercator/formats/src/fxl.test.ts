@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { codeFileFingerprint, type CodeFeature, type CodeFile } from './code-file';
-import { isFxl, readFxl } from './fxl';
+import { isFxl, readFxl, readFxlAttributes } from './fxl';
 
 // Code files of the shape Trimble writes (docs/mercator_surveying_PRD.md F13), with made-up codes.
 
@@ -199,5 +199,42 @@ describe('readFxl', () => {
       { kind: 'duplicate', of: ['PO'] },
       { kind: 'unreadable', of: ['p o', ''] },
     ]);
+  });
+});
+
+describe('readFxlAttributes (field notes PRD F23)', () => {
+  const features = `
+    <PointFeatureDefinition Code="we" Name="Well">
+      <Attributes>
+        <ListAttribute Name="Kind" EntryMethod="Optional"><ListItems><Item>Open</Item><Item>Closed</Item></ListItems></ListAttribute>
+        <DoubleAttribute Name="Depth" Description="d" EntryMethod="Required" DefaultValue="1.5" MinimumValue="0" MaximumValue="9.5" NumberOfDecimals="2" />
+        <IntegerAttribute Name="Count" EntryMethod="Required" DefaultValue="1" MinimumValue="0" MaximumValue="10" />
+        <StringAttribute Name="Remark" EntryMethod="Optional" MaximumLength="20" />
+        <PhotoAttribute Name="Picture" EntryMethod="Optional" />
+      </Attributes>
+    </PointFeatureDefinition>
+    <LineFeatureDefinition Code="fe" Name="Fence"><Attributes /></LineFeatureDefinition>
+    <PolygonFeatureDefinition Code="ar" Name="Area"><Attributes><StringAttribute Name="Owner" EntryMethod="Optional" MaximumLength="5" /></Attributes></PolygonFeatureDefinition>`;
+
+  it('gives each code its attributes in the file order, with kind, list, limits and entry method', () => {
+    const read = readFxlAttributes(file({ features }))!;
+    expect([...read.keys()]).toEqual(['we', 'ar']);
+    expect(read.get('we')!.map((a) => [a.name, a.kind, a.required])).toEqual([
+      ['Kind', 'list', false],
+      ['Depth', 'double', true],
+      ['Count', 'integer', true],
+      ['Remark', 'string', false],
+      ['Picture', 'photo', false],
+    ]);
+    const [list, double, integer, string] = read.get('we')!;
+    expect(list.items).toEqual(['Open', 'Closed']);
+    expect([double.defaultValue, double.lowest, double.highest, double.decimals]).toEqual([1.5, 0, 9.5, 2]);
+    expect([integer.defaultValue, integer.decimals, string.longest, string.items]).toEqual([1, null, 20, []]);
+    expect(read.get('ar')![0]).toMatchObject({ kind: 'string', longest: 5 });
+  });
+
+  it('is null for text that is no code file', () => {
+    expect(readFxlAttributes('<a><b></a>')).toBeNull();
+    expect(readFxlAttributes('<JOBFile />')).toBeNull();
   });
 });

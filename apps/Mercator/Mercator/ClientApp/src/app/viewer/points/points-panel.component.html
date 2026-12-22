@@ -106,6 +106,15 @@
               [attr.data-point-column]="column.name"
               >@if (column.name === 'number' && isDoubtful(point)) {
                 <spark-icon class="doubt" role="img" name="exclamation-triangle" [title]="doubtText(point)" [attr.aria-label]="doubtText(point)" data-point-doubt />
+              }@if (column.name === 'number') {
+                <!-- Field notes PRD D51: the surveyor noted something on it, or it has photographs. -->
+                @let marks = host().marks(point);
+                @if (marks.notes) {
+                  <spark-icon class="mark" role="img" name="chat-left-text" [title]="'app.pointsHasNotes' | t" [attr.aria-label]="'app.pointsHasNotes' | t" data-point-notes />
+                }
+                @if (marks.photographs) {
+                  <spark-icon class="mark" role="img" name="camera" [title]="'app.pointsHasPhotographs' | t" [attr.aria-label]="'app.pointsHasPhotographs' | t" data-point-photographs />
+                }
               }{{ textOf(point, column.name) }}</span
             >
           }

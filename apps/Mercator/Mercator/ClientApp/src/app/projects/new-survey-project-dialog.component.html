@@ -24,6 +24,10 @@
         <bs-progress-bar [maximum]="100" [value]="percent()" [label]="'app.cloudMaking' | t" data-new-survey-project-cloud />
         <p class="note">{{ 'app.projectNewSurveyCloud' | t }} {{ percent() }} %</p>
       }
+      @case ('photographs') {
+        <bs-progress-bar [maximum]="100" [value]="percent()" [label]="'app.projectNewSurveyPhotographs' | t" data-new-survey-project-photographs />
+        <p class="note">{{ 'app.projectNewSurveyPhotographs' | t }} {{ percent() }} %</p>
+      }
     }
   }
   <ng-container *bsModalFooter>

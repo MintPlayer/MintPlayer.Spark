@@ -52,6 +52,22 @@ public sealed class MercatorQuotas
     public long MaxStorageBytes { get; set; } = 500L * 1024 * 1024;
 
     /// <summary>
+    /// The accounts <see cref="MaxStorageBytes"/> doesn't hold for, each by its id or its e-mail address
+    /// (docs/mercator_field_notes_PRD.md D54): for now, while the photographs and point clouds of a whole survey are kept on the server. The
+    /// disk's floor (<see cref="MinFreeDiskBytes"/>) still holds for them.
+    /// </summary>
+    public List<string> UnlimitedStorageAccounts { get; set; } = [];
+
+    /// <summary>
+    /// The free disk no write may go below, for any account (D54): the server is shared with other sites, and a full disk once stopped them all.
+    /// 0 checks nothing; the app's settings give 10 GB.
+    /// </summary>
+    public long MinFreeDiskBytes { get; set; }
+
+    /// <summary>The path whose disk <see cref="MinFreeDiskBytes"/> is about; the app's own folder when not set.</summary>
+    public string? DiskPath { get; set; }
+
+    /// <summary>
     /// "Didn't open right" reports per user at a time (§5.28): a count, not a size cap, so that a user cannot fill the
     /// server with copies. A report counts until it expires (30 days) or the administrator deletes it.
     /// </summary>

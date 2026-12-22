@@ -2,6 +2,8 @@
 // fingerprint. So nothing has to be kept of which folder is whose, and two clouds of the same files share one. The app's first page has this in it, so
 // it needs nothing of the library that reads clouds.
 
+import type { BlobCache } from '@mintplayer/mercator-cloud';
+
 const CLOUDS = 'mercator-clouds';
 /** The Web Lock on a cloud's folder while its tiles are made, until the server knows the cloud. */
 const LOCK_PREFIX = 'mercator-cloud:';
@@ -24,6 +26,29 @@ export async function cloudFolder(name: string, create = false): Promise<FileSys
     throw error;
   }
 }
+
+/**
+ * What a browser fetched of a cloud that is on the server, kept in the cloud's folder (field notes PRD D55): a file for each tile or slab that was fetched,
+ * each written once and whole, so that one writer has one file. Written from the page (`createWritable`); a browser without it keeps nothing, and fetches again.
+ */
+export const folderCache = (folder: FileSystemDirectoryHandle): BlobCache => ({
+  read: async (name, at, length) => {
+    try {
+      const file = await (await folder.getFileHandle(name)).getFile();
+      return new Uint8Array(await file.slice(at, at + length).arrayBuffer());
+    } catch (error) {
+      if (missing(error)) return null;
+      throw error;
+    }
+  },
+  write: async (name, bytes) => {
+    const handle = (await folder.getFileHandle(name, { create: true })) as FileSystemFileHandle & { createWritable?: () => Promise<FileSystemWritableFileStream> };
+    if (handle.createWritable === undefined) throw new DOMException('This browser cannot write from the page.', 'NotSupportedError');
+    const writable = await handle.createWritable();
+    await writable.write(bytes as unknown as BufferSource);
+    await writable.close();
+  },
+});
 
 /** Nobody else makes the tiles of this cloud, or throws them away, while `use` is at it. */
 export const alone = <T>(name: string, use: () => Promise<T>): Promise<T> => navigator.locks.request(LOCK_PREFIX + name, use) as Promise<T>;

@@ -14,6 +14,7 @@ export interface PathedFile {
 
 const JOB = /\.job$/i;
 const SCAN = /\.rwcx$/i;
+const PHOTOGRAPH = /\.(jpe?g|png)$/i;
 
 /**
  * Whether a survey's folder is taken for the file: a job or a scan. The rest of the folder (hundreds of photographs, the scan program's own
@@ -58,6 +59,18 @@ export interface JobScanFiles<T extends PathedFile> {
 
 /** `project/street.job` → `project/street Files/`, in lower case. */
 const folderOf = (job: string): string => `${job.slice(0, -'.job'.length)} Files/`.toLowerCase();
+
+/**
+ * The photographs below a job's `<job> Files`, at any depth: a point's and a scan's alike. The server keeps every one with the job
+ * (docs/mercator_field_notes_PRD.md D50), under the job's source.
+ */
+export function photographsOf<T extends PathedFile>(job: T, files: readonly T[]): T[] {
+  const folder = folderOf(job.path);
+  return files.filter(({ path }) => path.toLowerCase().startsWith(folder) && PHOTOGRAPH.test(path));
+}
+
+/** A photograph's own name, as the job names it and as the server keeps it: without its folders, in lower case (Windows' paths). */
+export const photographKey = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1).toLowerCase();
 const nameOf = (job: string): string => job.slice(job.lastIndexOf('/') + 1, -'.job'.length);
 
 /** Every job among the files given, in the order of their paths. A folder with more than one asks which (D27). */

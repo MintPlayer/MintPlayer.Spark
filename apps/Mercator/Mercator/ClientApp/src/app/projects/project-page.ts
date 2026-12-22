@@ -20,6 +20,8 @@ export interface MemberCloud {
   readonly files: readonly { readonly name: string; readonly points: number }[];
   /** Says which files it was made of, whatever their names are. */
   readonly fingerprint: string;
+  /** The tiles are on the server too (field notes PRD D55): a browser without them fetches them. */
+  readonly stored?: boolean;
 }
 
 /** One document of a project, as `GET /api/mercator/projects/{key}` has it. */

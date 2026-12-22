@@ -3,9 +3,10 @@
 
 /**
  * A file of a drawing: a picture, a PDF, a footprint's 3D model (PCB PRD §5.10 T5), or the Trimble job its points were read from, kept
- * without its login and properties (docs/mercator_field_scans_PRD.md D32). The server reads the kind from the bytes.
+ * without its login and properties (docs/mercator_field_scans_PRD.md D32), or the JobXML they were read from, kept without what could be
+ * personal (docs/mercator_field_notes_PRD.md D53). The server reads the kind from the bytes.
  */
-export type DrawingFileKind = 'image' | 'pdf' | 'model' | 'job';
+export type DrawingFileKind = 'image' | 'pdf' | 'model' | 'job' | 'jobxml';
 
 export interface DrawingFileInfo {
   /** The file's key in the drawing (32 hex characters); the drawing refers to it by this (`MERCATOR_FILE`'s `fileId`). */
@@ -19,6 +20,11 @@ export interface DrawingFileInfo {
   readonly width: number;
   readonly height: number;
   readonly createdAt: string;
+  /**
+   * The source it is a version of (docs/mercator_field_notes_PRD.md D42): a kept job, and the photographs of its folder. Null for a file of
+   * no source. A drawing's points name their job by it, never by its name.
+   */
+  readonly source: string | null;
   /** The URL the stored file is downloaded from, byte for byte as it was sent (D25). */
   readonly download: string;
 }

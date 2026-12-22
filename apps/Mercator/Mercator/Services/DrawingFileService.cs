@@ -51,8 +51,12 @@ public sealed partial class DrawingFileService
         width = f.Width,
         height = f.Height,
         createdAt = f.CreatedAt,
+        source = f.Source,
         download = DownloadPath(drawingKey, f.Id![DrawingFile.PrefixOf(drawingKey).Length..]),
     };
+
+    /// <summary>Whether a text is a source's id (<see cref="DrawingFile.Source"/>): 32 lower-case hexadecimal digits.</summary>
+    public static bool IsSource(string text) => text.Length == 32 && text.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     public static string DownloadPath(string drawingKey, string fileKey) => $"/api/mercator/drawings/{drawingKey}/files/{fileKey}";
 
@@ -68,7 +72,7 @@ public sealed partial class DrawingFileService
         {
             files = list.Select(f => Shape(key, f)),
             storageBytes = storage,
-            maxStorageBytes = quotas.Value.MaxStorageBytes,
+            maxStorageBytes = MercatorStarter.IsStarter(key) ? quotas.Value.MaxStorageBytes : await drawings.ShownMaxStorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, storage, ct),
         });
     }
 
@@ -82,7 +86,7 @@ public sealed partial class DrawingFileService
     /// A survey's job is shared with whoever may edit the drawing, not with whoever may only read it (field scans PRD D32): it holds the
     /// survey's measurements, which an editor computes the drawing's points from again.
     /// </summary>
-    internal static bool IsEditorsOnly(DrawingFile file) => file.Kind == DrawingFile.KindJob;
+    internal static bool IsEditorsOnly(DrawingFile file) => file.Kind is DrawingFile.KindJob or DrawingFile.KindJobXml;
 
     /// <summary>The file, if it is a complete file of a drawing the caller may read, and a survey's job only for whoever may edit it.</summary>
     internal async Task<(DrawingFile? File, IResult? Error)> LoadReadableFileAsync(string key, string fileKey, CancellationToken ct)
@@ -138,9 +142,9 @@ public sealed partial class DrawingFileService
         var (file, missing) = await LoadReadableFileAsync(fromKey, fileKey, ct);
         if (file is null) return missing!;
 
-        var q = quotas.Value;
         var owner = MercatorAccess.StorageOwnerOf(target)!;
-        if (await drawings.StorageBytesAsync(owner, ct, fresh: true) + file.Bytes > q.MaxStorageBytes) return drawings.StorageQuota();
+        if (await drawings.RoomRefusalAsync(owner, await drawings.StorageBytesAsync(owner, ct, fresh: true) + file.Bytes, file.Bytes, ct) is { } room)
+            return room.ToResult();
 
         var copy = Clone(file, targetKey, owner);
         await session.StoreAsync(copy, copy.Id!, ct);
@@ -194,5 +198,6 @@ public sealed partial class DrawingFileService
         Height = file.Height,
         Complete = true,
         CreatedAt = DateTimeOffset.UtcNow,
+        Source = file.Source,
     };
 }

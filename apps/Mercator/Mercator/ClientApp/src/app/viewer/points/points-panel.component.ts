@@ -27,6 +27,8 @@ const COLUMNS: readonly { readonly name: PointColumn; readonly label: string; re
   { name: 'x', label: 'app.pointsX', width: 104 },
   { name: 'y', label: 'app.pointsY', width: 104 },
   { name: 'quality', label: 'app.pointsQuality', width: 140 },
+  // When it was measured, as its source gives it (docs/mercator_field_notes_PRD.md D51).
+  { name: 'measured', label: 'app.pointsMeasured', width: 150 },
 ];
 
 /** The text of each reason a point is marked (survey upload PRD D10, D11). */
@@ -96,7 +98,9 @@ export class PointsPanelComponent {
     this.lang.language();
     // Few surveys say how well their points were measured: without one that does, the column would be empty.
     const measured = this.measured();
-    return COLUMNS.filter(({ name }) => measured || name !== 'quality').map(({ name, label, width }) => ({ name, label: this.lang.t(label), width }));
+    // Likewise a drawing whose points came from no kept job has no times.
+    const timed = this.counts().timed > 0;
+    return COLUMNS.filter(({ name }) => (measured || name !== 'quality') && (timed || name !== 'measured')).map(({ name, label, width }) => ({ name, label: this.lang.t(label), width }));
   });
   private readonly measured = computed(() => this.counts().measured > 0);
   protected readonly counts = computed(() => {

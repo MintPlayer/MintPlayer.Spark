@@ -1,20 +1,20 @@
 import { inject, Injectable } from '@angular/core';
 import type { ImportedPoint } from '@mintplayer/mercator-cad';
 import { METRIC_SCALE, WORLD_UCS } from '@mintplayer/mercator-core';
-import { detectListFormat, isJobFile, isNetworkBase, type JobPoints, readCoordinateList } from '@mintplayer/mercator-formats';
+import { detectListFormat, isNetworkBase, type JobPoints, readCoordinateList } from '@mintplayer/mercator-formats';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { CodeLibrariesService } from '../codes/code-libraries.service';
 import type { CodeLibrary } from '../codes/code-rows';
 import { fillText } from '../fill-text';
 import { loadLambertGrid } from '../viewer/crs/lambert-grid';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
-import { keepJob } from '../viewer/files/keep-job';
+import { keepJob, newSourceId } from '../viewer/files/keep-job';
 import { codesToDraw } from '../viewer/points/codes-to-draw';
 import { loadHeightModel } from '../viewer/points/height-model';
 import { pointLabelNames } from '../viewer/points/point-label-names';
 import { placePoints, surveySystem, systemOf } from '../viewer/points/points-file';
 import type { CodesToDraw } from '../viewer/points/survey-codes.protocol';
-import { named, NO_TEXT, readSurveyFile, surveyNotes, type Say, type SurveyFileRead } from '../viewer/points/survey-file';
+import { isSurveyFile, named, NO_TEXT, readSurveyFile, surveyNotes, type Say, type SurveyFileRead } from '../viewer/points/survey-file';
 import { codesOfLibrary, libraryForSurvey, readSurvey, type LibraryFit } from '../viewer/points/survey-reading';
 import { StyleLibraryService } from '../viewer/styles/style-library.service';
 import { headOf } from './file-kind';
@@ -39,6 +39,8 @@ export interface SurveyDrawing {
   readonly codes: CodeLibrary | null;
   /** What was read of it: a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). */
   readonly survey: JobPoints;
+  /** The source its points name (docs/mercator_field_notes_PRD.md D42), which its file is kept as; null for a list. */
+  readonly source: string | null;
 }
 
 /** A survey, and what there is to say of how its file was read. */
@@ -69,7 +71,9 @@ export class SurveyUploadService {
 
     const system = systemOf(survey.points, survey);
     const crs = surveySystem(survey);
-    const { points } = placePoints(survey.points, 'drawing', crs, WORLD_UCS, METRIC_SCALE);
+    // A new drawing keeps no job yet: the job is a source of its own, and its points name it before it is kept (D42).
+    const source = survey.records.length > 0 ? newSourceId() : null;
+    const { points } = placePoints(survey.points, 'drawing', crs, WORLD_UCS, METRIC_SCALE, source === null ? undefined : { source, records: survey.records });
     const { fit, notes: ofCodes } = await this.libraryOf(survey, given);
     const { data, added, renumbered, same, lines } = await this.drawn(points, fit, signal);
     const blob = new Blob([data as BlobPart]);
@@ -89,17 +93,17 @@ export class SurveyUploadService {
       const bases = survey.references.filter((reference) => !isNetworkBase(survey, reference));
       if (bases.length > 0) notes.push(named(say, 'app.uploadSurveyReferences', bases.map(({ number }) => number)));
     }
-    return { blob, crs, notes, codes: fit?.library ?? null, survey };
+    return { blob, crs, notes, codes: fit?.library ?? null, survey, source };
   }
 
   /**
    * Keeps a job with the drawing that was made of it (docs/mercator_field_scans_PRD.md D32); a file that is no job is not kept. The drawing
    * stands either way: what failed is a line for the notes, else null.
    */
-  async keepJob(drawingKey: string, file: File): Promise<string | null> {
-    if (!isJobFile(await headOf(file))) return null;
+  async keepJob(drawingKey: string, file: File, source: string | null): Promise<string | null> {
+    if (source === null || !isSurveyFile(await headOf(file))) return null;
     try {
-      await keepJob(this.files, drawingKey, file, file.name);
+      await keepJob(this.files, drawingKey, file, file.name, source);
       return null;
     } catch (error) {
       return this.say('app.uploadSurveyJobNotKept', error instanceof Error ? error.message : String(error));

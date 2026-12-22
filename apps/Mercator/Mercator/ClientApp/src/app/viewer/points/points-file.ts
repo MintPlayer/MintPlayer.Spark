@@ -60,7 +60,13 @@ export interface PlacedPoints {
  * The file's points as the drawing's. Each is converted by itself (D26): a similarity over the whole file would be off by
  * centimetres. A file is in metres, and a height is the same one in both Belgian systems.
  */
-export function placePoints(points: readonly FilePoint[], placement: PointPlacement, crs: string, ucs: Ucs, scale: LengthScale): PlacedPoints {
+/** The kept source a job's points were read from, and each point's record in it, in the order of the points (docs/mercator_field_notes_PRD.md D42). */
+export interface PointsSource {
+  readonly source: string;
+  readonly records: readonly number[];
+}
+
+export function placePoints(points: readonly FilePoint[], placement: PointPlacement, crs: string, ucs: Ucs, scale: LengthScale, from?: PointsSource): PlacedPoints {
   const factor = 1 / scale.metresPerDrawingUnit;
   let approximate = 0;
   const at = (x: number, y: number): Vec2 => {
@@ -70,9 +76,19 @@ export function placePoints(points: readonly FilePoint[], placement: PointPlacem
     if (converted.approximate) approximate++;
     return [converted.point[0] * factor, converted.point[1] * factor];
   };
-  const placed = points.map(({ number, x, y, z, code, quality, doubts }): ImportedPoint => {
+  const placed = points.map(({ number, x, y, z, code, quality, doubts }, i): ImportedPoint => {
     const [px, py] = at(x, y);
-    return { number, code, height: z === null ? null : z * factor, x: px, y: py, ...(quality === null ? {} : { quality }), ...(doubts === undefined || doubts.length === 0 ? {} : { doubts }) };
+    const record = from?.records[i];
+    return {
+      number,
+      code,
+      height: z === null ? null : z * factor,
+      x: px,
+      y: py,
+      ...(quality === null ? {} : { quality }),
+      ...(doubts === undefined || doubts.length === 0 ? {} : { doubts }),
+      ...(from === undefined || record === undefined ? {} : { source: { source: from.source, record } }),
+    };
   });
   return { points: placed, approximate };
 }

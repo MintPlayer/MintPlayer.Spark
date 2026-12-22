@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { scanFilesOf, type ScanFile } from '@mintplayer/mercator-formats';
+import { photographsOf, scanFilesOf, type ScanFile } from '@mintplayer/mercator-formats';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -16,12 +16,14 @@ import { refusedLines, scansLeftOut } from '../clouds/job-scans';
 import { CloudRoomError } from '../clouds/point-clouds.service';
 import { fillText } from '../fill-text';
 import { failureText } from '../pcb/pcb-parts';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import { keepPhotographs } from '../viewer/files/keep-photographs';
 import { surveySystem } from '../viewer/points/points-file';
 import { NewProjectService, type SurveyProjectMade } from './new-project.service';
 import { mercatorSurveyActions, type NewSurvey, type SurveyForm } from './survey-object';
 
 /** The project is made, then the cloud of the survey's scans. */
-type Making = 'project' | 'cloud';
+type Making = 'project' | 'cloud' | 'photographs';
 
 /**
  * The form of "New project from a survey…" (docs/mercator_field_data_PRD.md §5, docs/mercator_field_scans_PRD.md D27, D28, D40): a Spark form of the type
@@ -55,6 +57,7 @@ export class NewSurveyProjectDialogComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly lang = inject(SparkLanguageService);
+  private readonly drawingFiles = inject(DrawingFilesService);
   private readonly form = viewChild(SparkClientObjectFormComponent);
   private readonly say = (key: string, ...values: readonly (string | number)[]): string => fillText(this.lang.t(key), ...values);
 
@@ -91,8 +94,12 @@ export class NewSurveyProjectDialogComponent {
       if (made.survey !== null && made.survey.scans.length > 0) {
         const found = scanFilesOf(survey, made.survey, files);
         notes.push(...scansLeftOut(found, this.say));
-        if (found.scans.length > 0) notes.push(...(await this.cloudOf(made, name, found.scans, surveySystem(made.survey), survey.file.name)));
+        // A job with scans has records, so its drawing's points name its source (field notes PRD D42), and the cloud names it too.
+        if (found.scans.length > 0 && made.source !== null) notes.push(...(await this.cloudOf(made, name, found.scans, surveySystem(made.survey), made.source)));
       }
+      // Every photograph of the job's folder, kept with the drawing under the job's source (field notes PRD D50).
+      const photographs = photographsOf(survey, files).map(({ file }) => file);
+      if (photographs.length > 0 && made.source !== null && made.drawing !== null) notes.push(...(await this.photographsKept(made.drawing, made.source, photographs)));
       if (notes.length > 0) this.made.set({ ...made, notes });
       else await this.openProject(made.id);
       return true;
@@ -104,12 +111,24 @@ export class NewSurveyProjectDialogComponent {
     }
   }
 
+  /** Keeps the job's photographs with its drawing (D50); a line when some were refused. The project stays all the same. */
+  private async photographsKept(drawing: string, source: string, photographs: readonly File[]): Promise<string[]> {
+    this.making.set('photographs');
+    this.percent.set(0);
+    try {
+      const { refused } = await keepPhotographs(this.drawingFiles, drawing, source, photographs, (done, of) => this.percent.set(of === 0 ? 100 : Math.round((100 * done) / of)));
+      return refused.length === 0 ? [] : [this.say('app.projectNewSurveyPhotographsRefused', refused.length, refused[0].why)];
+    } catch (error) {
+      return [this.say('app.projectNewSurveyPhotographsRefused', photographs.length, failureText(error, this.lang))];
+    }
+  }
+
   /** The cloud of the scans in the project; what there is to say of it, a line each. A cloud that fails is named, and the project stays (D28). */
-  private async cloudOf(made: SurveyProjectMade, name: string, scans: readonly ScanFile<SparkLocalFile>[], crs: string, job: string): Promise<string[]> {
+  private async cloudOf(made: SurveyProjectMade, name: string, scans: readonly ScanFile<SparkLocalFile>[], crs: string, source: string): Promise<string[]> {
     this.making.set('cloud');
     this.percent.set(0);
     try {
-      const cloud = { name, crs, job, scans: scans.map(({ file, station, photographs }) => ({ file: file.file, station, photographs: photographs.map(({ photograph, file: taken }) => ({ photograph, file: taken.file })) })) };
+      const cloud = { name, crs, source, scans: scans.map(({ file, station, photographs }) => ({ file: file.file, station, photographs: photographs.map(({ photograph, file: taken }) => ({ photograph, file: taken.file })) })) };
       const refused = await this.projects.addSurveyCloud(made.key, cloud, (part) => this.percent.set(Math.round(100 * part)));
       return refusedLines(refused, this.say);
     } catch (error) {

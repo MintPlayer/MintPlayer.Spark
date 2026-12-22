@@ -34,8 +34,8 @@ function after(records: Map<string, RecordObject>, command: Command, inverses = 
   return map;
 }
 
-const job = (on: boolean, name = 'Street.job'): KeptSurveyJob<Height> => ({
-  job: name,
+const job = (on: boolean, source = 'a'.repeat(32)): KeptSurveyJob<Height> => ({
+  source,
   corrections: [{ correction: { kind: 'instrumentHeight', station: 34, height: 1.56 }, on }],
   stations: on ? [{ record: 34, x: 150000.125, y: 170000.5, dx: 0, dy: 0, dz: 0.06, turn: 0 }] : [],
 });
@@ -65,26 +65,27 @@ describe('the corrections of a drawing’s jobs in the head (field scans PRD D34
 
   it('leaves out what can’t be read with: a job that isn’t one, and a correction the reader doesn’t take', () => {
     const records = recordsOf(drawing());
-    const strange = { job: 'Other.job', corrections: [{ correction: { kind: 'scale', factor: 1 }, on: true }, ...job(true).corrections], stations: [] };
-    const command = surveyJobsCommand('switch', records, ['50', records.get('50')!], () => 0x60, [strange, { job: 7 } as unknown as KeptSurveyJob])!;
+    const strange = { source: 'b'.repeat(32), corrections: [{ correction: { kind: 'scale', factor: 1 }, on: true }, ...job(true).corrections], stations: [] };
+    const command = surveyJobsCommand('switch', records, ['50', records.get('50')!], () => 0x60, [strange, { source: 7 } as unknown as KeptSurveyJob])!;
     expect(surveyJobsOf(after(records, command), '50', isHeight)).toEqual([{ ...strange, corrections: job(true).corrections }]);
   });
 
   it('keeps what a proposed correction was computed with, and of it only what can be read with (D36)', () => {
     const records = recordsOf(drawing());
     const height = { kind: 'instrumentHeight', station: 35, height: 1.6 } as const;
-    const proposed = { job: 'Street.job', corrections: [{ correction: { kind: 'instrumentHeight', station: 34, height: 1.56 }, on: true, basis: [height, { kind: 'scale', factor: 1 }] }], stations: [] };
-    const command = surveyJobsCommand('switch', records, ['50', records.get('50')!], () => 0x60, [proposed, { job: 'Odd.job', corrections: [{ correction: height, on: true, basis: 'all' }], stations: [] } as unknown as KeptSurveyJob])!;
+    const proposed = { source: 'a'.repeat(32), corrections: [{ correction: { kind: 'instrumentHeight', station: 34, height: 1.56 }, on: true, basis: [height, { kind: 'scale', factor: 1 }] }], stations: [] };
+    const command = surveyJobsCommand('switch', records, ['50', records.get('50')!], () => 0x60, [proposed, { source: 'c'.repeat(32), corrections: [{ correction: height, on: true, basis: 'all' }], stations: [] } as unknown as KeptSurveyJob])!;
     expect(surveyJobsOf(after(records, command), '50', isHeight)).toEqual([{ ...proposed, corrections: [{ ...proposed.corrections[0], basis: [height] }] }]);
   });
 
-  it('puts a job in its place, after the others when it is new, and lets one without corrections go', () => {
-    const kept = [job(true, 'A.job'), job(true, 'B.job')];
-    expect(withSurveyJob(kept, job(false, 'A.job')).map(({ job: name, corrections }) => [name, corrections[0].on])).toEqual([
-      ['A.job', false],
-      ['B.job', true],
+  it('puts a job in its place by its source, after the others when it is new, and lets one without corrections go', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((letter) => letter.repeat(32));
+    const kept = [job(true, a), job(true, b)];
+    expect(withSurveyJob(kept, job(false, a)).map(({ source, corrections }) => [source, corrections[0].on])).toEqual([
+      [a, false],
+      [b, true],
     ]);
-    expect(withSurveyJob(kept, job(true, 'C.job')).map(({ job: name }) => name)).toEqual(['A.job', 'B.job', 'C.job']);
-    expect(withSurveyJob(kept, { job: 'A.job', corrections: [], stations: [] }).map(({ job: name }) => name)).toEqual(['B.job']);
+    expect(withSurveyJob(kept, job(true, c)).map(({ source }) => source)).toEqual([a, b, c]);
+    expect(withSurveyJob(kept, { source: a, corrections: [], stations: [] }).map(({ source }) => source)).toEqual([b]);
   });
 });
