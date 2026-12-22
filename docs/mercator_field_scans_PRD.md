@@ -88,8 +88,10 @@ The numbers go on from the field data PRD's, so that a D, an F or an S says the 
 - A scan is in true distances; Mercator's points are on the grid of Lambert 72, whose scale differs from 1 (`lambertScale`, `job-station.ts:94`;
   `placeOf` uses it for every reading, `:79-84`).
 - **Measured at the 237 stations:** the scale minus 1 is −48 ppm in the middle and −14 ppm for nine in ten, so −2.4 mm on 50 m. That is as much
-  as two scans differ from each other (2.1 mm, files document §5). One station has +152 ppm, which Lambert 72 shouldn't give in Belgium:
-  *not explained* (S12).
+  as two scans differ from each other (2.1 mm, files document §5). One station has +152 ppm, which Lambert 72 shouldn't give in Belgium.
+  **Explained by S12:** the job does it, not the reader. The station is unchecked and the only one of its job with a scan, and it stands at made-up
+  coordinates (whole hundreds, under 10 km) in a job set to Lambert 72. That far from Belgium the projection's scale is +152 ppm, and sea level
+  takes 2 off. Its readings get the same scale, as Trimble's do, so a scan placed by D21 agrees with them.
 - Sea level adds −0.8 to −12 ppm (−0.1 to −1.2 mm on 100 m).
 - The bend of the earth is not a scale: d²/2R is 0.8 mm at 100 m and 78 mm at 1 km. A scan reaches 995 m at the farthest.
 
@@ -164,7 +166,7 @@ All of them were taken with the owner in a grill on 2026-12-22, unless marked as
 | # | Decision | Why |
 |---|---|---|
 | D20 | **A survey's scans are one cloud, and each scan is a part of it.** A part can be hidden and keeps its name. All clouds stand in the project's one 3D window. *Takes back D12's "every scan becomes a cloud"* | Owner (Q4): "A - all point clouds should show up on the single 3D viewer". F15, clouds PRD D8. On another computer it is one folder to give again. Rejected: a cloud per scan (31 members and 31 files to ask for), a cloud per station |
-| D21 | **Every point of a scan is placed exactly as a reading is,** through the same `placeOf`: its horizontal distance and azimuth from the station, the projection's scale half way along the line, sea level, the bend of the earth with the job's refraction, and a target height of 0. **Which of those the instrument already made is measured, not assumed** (S12): the bend of the earth, and the weather correction the scan's record carries (`0x8b` at 21) | Owner: "The correct solution - not the cheap or easy one". F14, F20. A scan and a reading of the same wall then agree. Rejected: one scale per station in a matrix (D21 as first written), which leaves 6 mm at 300 m out in height; no correction at all (−2.4 mm on 50 m) |
+| D21 | **Every point of a scan is placed exactly as a reading is,** through the same `placeOf`: its horizontal distance and azimuth from the station, the projection's scale half way along the line, sea level, the bend of the earth with the job's refraction, and a target height of 0. **Which of those the instrument already made is measured, not assumed** (S12): the bend of the earth, and the weather correction the scan's record carries (`0x8b` at 21). **S12 couldn't measure them** (§8, 2026-12-22): together they move a scan less than two scans differ. Kept as built: the scale, sea level and the bend, and the record's weather correction not applied. One scan as Business Center places it settles all three (Q6) | Owner: "The correct solution - not the cheap or easy one". F14, F20. A scan and a reading of the same wall then agree. Rejected: one scale per station in a matrix (D21 as first written), which leaves 6 mm at 300 m out in height; no correction at all (−2.4 mm on 50 m) |
 | D22 | **A scan has the job's coordinate system:** Lambert 72 and Ostend heights for a job in Lambert 72. For a job in coordinates of its own, none, and no scale, as its drawing. *Claude's* | The project places it as every cloud (`originFrom`, `placeByCoordinates` in `projects/project-coordinates.ts:68`, `:85`) |
 | D23 | **The tiles hold each scan as measured** (D21). **A correction moves a scan rigidly** (a shift, a height, a turn about its station), as a matrix per part that the renderer and the picking of points apply. The fingerprint has the measured places in it, to 0.1 mm, and not the corrections. *Claude's* | A correction moves a station by centimetres: the scale changes by less than 0.001 mm over that. So switching a correction is at once in 3D, instead of 40 to 60 s of new tiles. The same scans placed by another job are another cloud |
 | D24 | **`libs/mercator/formats` gives out the scans** (`0x8b`: file, station, kind, points, spacing, deleted, the weather correction) **and the stations,** also those that only scan: place, state, doubt, instrument height. *Claude's* | F13 |
@@ -196,7 +198,7 @@ S3 and S7 come from the field data PRD, and S8 is split in three. S2 (Mercator o
 | S8c | How long does colouring take? | 22 million points in four workers | Under 10 s, with less than 300 MB more |
 | S10 | Does our reader read every scan? | `rwcx.ts` over all 238 | Each gives its number of points, its box, and the same sum of its values as the prototype. A made-up `.rwcx` in the tests. **Passed 2026-12-22**, point by point (§8) |
 | S11 | Does the job give every scan's station? | The scans and stations out of all 59 jobs (D24) | 238 scans, 237 placed, 4 deleted, 1 without a place; the same shape from a made-up job (`job-builder.testing.ts`). **Passed 2026-12-22** (§8) |
-| S12 | Do the scans stand where they should, and what did the instrument correct already? | The 50 pairs of the files document's proof, placed by D21, counted apart for near and unchecked stations. Pairs where one station sees a surface from far and the other from near. A scan's distances against readings to the same points | Half within 2.1 mm and all within 9.3 mm; a height difference that grows with the distance shows a correction made twice, and is gone. And where the +152 ppm comes from (F14) |
+| S12 | Do the scans stand where they should, and what did the instrument correct already? | The 50 pairs of the files document's proof, placed by D21, counted apart for near and unchecked stations. Pairs where one station sees a surface from far and the other from near. A scan's distances against readings to the same points | Half within 2.1 mm and all within 9.3 mm; a height difference that grows with the distance shows a correction made twice, and is gone. And where the +152 ppm comes from (F14). **Done 2026-12-22** (§8): half within 2.15 mm, but one pair 11.3 mm apart; the +152 ppm explained. The corrections are smaller than the scans differ, so D21 stays and Q6 settles them |
 | S13 | Can the largest survey be opened? | 31 scans, 185 million points, 3.7 GB, from its folder, in Chrome | It finishes; a worker stays under 512 MB; the time and the most room used on the disk are known, and D30 asks for that |
 | S14 | Does the folder arrive in every browser? | The three ways of D27, through `<bs-file-upload>`, in Chrome, Edge and Firefox | The scans are found by the job's paths, nothing else is read, and the page's memory doesn't grow with the folder |
 | S15 | Is there anything personal in a job besides `0x97` and `0x80`? | Every text field of the 59 jobs, by kind of record: how many, how long, and whether it looks like a name, never the value | Every text field is accounted for. One that can hold a person's name or a login is stripped too, before D32 keeps anything |
@@ -242,6 +244,7 @@ One pull request. Each step has its tests; the checks with real files are run he
 |---|---|---|---|
 | ~~Q4~~ | The owner | ~~A survey's scans as one cloud with a part for each scan (D20), and not a cloud per scan (D12)?~~ | Answered 2026-12-22: one cloud (D20) |
 | Q5 | The surveyor | Which corrections do you make in Business Center most often? Do you move scans there beyond what the stations give, to make them fit? | Doesn't block: D35 and D37 cover both. The answers can order M8 and M10 |
+| Q6 | The surveyor | Could you export one scan of a job we have from Business Center, as a point cloud (E57 or LAS) in Lambert 72, the farther it reaches the better? | Doesn't block: S12 couldn't measure which corrections the instrument made already (D21). Business Center's places against ours settle them in one comparison: the scale grows with the distance in the plan, the weather correction is a scale of its own per scan, and the bend grows with the distance squared in the height. A shift that is the same everywhere is the station's own and is left out |
 
 ## 7. Risks
 
@@ -251,8 +254,9 @@ One pull request. Each step has its tests; the checks with real files are run he
   case is left out (D35).
 - **A wrong weighting pulls good stations toward a bad one** (D37). S17 puts errors in on purpose to see that it doesn't.
 - **The server keeps raw measurements now** (D32). S15 comes before anything is kept.
-- **A scan is as good as its station.** 30 scans stand on a near station (a nail up to 10 cm off) and 15 on an unchecked one. S12 counts them apart;
-  D37 is what corrects them.
+- **A scan is as good as its station.** 30 scans stand on a near station (a nail up to 10 cm off) and 15 on an unchecked one. S12 counted them
+  apart: of the 32 pairs whose overlap fixes the plan, 27 are between confirmed stations, which fit with a shift of 2.3 mm in the middle; the 4 with an
+  unchecked station 3.6 mm. The one pair over 9.3 mm has a near station. D37 is what corrects them.
 - **Room in Firefox** on a small disk: 10 % of it, unless the user allows more. Colours add 3 bytes a point.
 - **`<bs-file-upload>` lives in another repository,** so M5 waits for its release. M4's helper takes plain `File`s with their paths so that it
   doesn't.
@@ -292,3 +296,29 @@ One pull request. Each step has its tests; the checks with real files are run he
     (the rounding to 0.1 mm), every brightness the same.
   - Three processes side by side read it in 41 s each: 8 million points a second each, with the disk read in it. The parse alone was 26 million (F10).
     How long it takes in the browser is S13's.
+- **2026-12-22, M3 begun: a scan placed as a reading is** (D21, D38). `placeAlong` and `linearScale` in `job-station.ts`; `scanStation` and
+  `scanPlacer` in `job-scans.ts`; `placeScan` in the cloud library, with the station in the fingerprint. The readings' points are the same as
+  before to the bit (the digest over the 59 jobs again). Tests: formats 144 of 144, cloud 60 of 60.
+- **2026-12-22, S12: the scans against each other, placed five ways.** The proof's pairs and raw points, each placed by the plain rule (the
+  station's place plus the scan's numbers), by D21, by D21 without the bend, and by D21 with the scan's weather correction. Then the proof's own
+  filters (`mine-sum.py`): a pair counts when it lies on itself after the fit (under 10 mm, over 1,500 hits); its height when the overlap fixes the
+  height, its plan and turn when it fixes the plan.
+  - **Points up to 60 m, 49 pairs.** Apart as placed (half, nine in ten, all): plain 2.14, 4.18 and 9.27 mm, the proof's 2.1, 4.2 and 9.3 again;
+    D21 2.15, 4.43 and 11.28. The shift that fits best: plain 2.37, 5.10 and 8.70 (the proof's 2.4, 5.0 and 8.7), D21 2.43, 5.20 and 9.93.
+    Height and turn are the same in every way of placing (0.95 mm and 0.009° in the middle).
+  - **The one pair over 9.3 mm** has a near station (a nail up to 10 cm off), 49 m from the other, at −68 ppm. The plain rule leaves it 9.3 mm
+    apart, and D21 adds the 3.3 mm by which that scale moves it over 49 m.
+  - **Which rule is right, the numbers can't tell.** The shift along the line between the two stations, against the shift the scale predicts
+    (0.4 to 3.3 mm), has a slope of 0.08 ± 0.52 with points up to 60 m and 0.43 ± 0.46 with points up to 150 m (24 and 25 pairs). A slope of 1
+    means the scan is in true distances, as D21 has it; 0 means the instrument scaled it already. Where the scale moves a pair 1 mm or more, D21
+    brings 3 closer, and 3 (5 with points up to 150 m) farther apart. The bend made 17 of 39 heights smaller: it is under 0.7 mm at 100 m.
+    Stations 20 to 50 m apart gave 25 pairs, of which only 15 fix the plan, with 32 mm at nine in ten: no answer.
+  - **A scan's distances against shots without a prism** from the same setup, along each shot's own line of sight, which leaves the station's
+    place out (a plane through the scan's points within 25 mm of the ray, and where the ray meets it). 88 of 3,661 shots meet a clean surface; the
+    rest were aimed at corners. They are 3 to 40 m away and scatter 2 mm, so the scale comes out at −2.5 ± 1.8 times the projection's: no answer
+    either.
+  - **Trimble's documents.** The SX10's field guide lists "Atmospheric and scale factor corrections for both survey and scan data" (Rev B, p. 3),
+    which doesn't say whether the file holds them. Business Center's help on importing a point cloud (`help.fieldsystems.trimble.com/tbc/23399.htm`)
+    says most terrestrial scanners make a cloud in true distances, and computes a cloud's scale factor at its station. That is D21's rule, and it
+    decides where the measurements can't: **D21 stays as built.** Q6 asks the surveyor for one scan as Business Center places it.
+  - **F14's +152 ppm** is the job's (F14).

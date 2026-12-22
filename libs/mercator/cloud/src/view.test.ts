@@ -1,4 +1,4 @@
-import { lookAt, mat4Translate, TiledCloud, type SceneAsk } from '@mintplayer/mercator-view3d';
+import { lookAt, mat4Multiply, mat4RotateZ, mat4Translate, TiledCloud, type SceneAsk, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
 import type { CloudPart } from './file';
 import { measureCloud, type CloudMeasure } from './measure';
@@ -173,6 +173,51 @@ describe('CloudTiles', () => {
     // A small picture takes the coarsest tile alone.
     const small = { ...ask, width: 20, height: 20, spacing: 20 };
     expect(cloud.ask(small).parts).toHaveLength(1);
+  });
+
+  it('puts the points of each part together, and gives a moved part where its move puts it (docs/mercator_field_scans_PRD.md D23)', async () => {
+    const { tiles } = await tilesOf([textFile(field(0)), textFile(field(100)), textFile(field(200))]);
+    const partOf = (x: number): number => Math.floor((x - 150000) / 100);
+    const everyTile = (tile: CloudTiles['root']): CloudTiles['root'][] => [tile, ...tile.children.flatMap(everyTile)];
+
+    tiles.show(show('own', 1));
+    let [mixed, wrong] = [0, 0];
+    for (const tile of everyTile(tiles.root)) {
+      const { origin, positions, slots, parts = [] } = await tiles.read(tile);
+      expect(parts).not.toContain(1);
+      expect([...parts].sort((a, b) => a - b)).toEqual(parts);
+      if (slots === undefined) {
+        expect(parts.length).toBeLessThanOrEqual(1);
+        continue;
+      }
+      mixed++;
+      for (let i = 0; i < slots.length; i++)
+        if ((i > 0 && slots[i] < slots[i - 1]) || partOf(origin[0] + positions[3 * i]) !== parts[slots[i]]) wrong++;
+    }
+    expect([mixed > 0, wrong]).toEqual([true, 0]);
+
+    tiles.show(show('own'));
+    const cloud = new TiledCloud(tiles);
+    const byPart = async (): Promise<string[][]> => {
+      const places: Vec3[][] = [[], [], []];
+      for await (const { origin, positions } of cloud.pointsAfter([]))
+        for (let i = 0; i < positions.length; i += 3) {
+          const place: Vec3 = [origin[0] + positions[i], origin[1] + positions[i + 1], origin[2] + positions[i + 2]];
+          places[partOf(place[0])].push(place);
+        }
+      return places.map((list) => list.map(key).sort());
+    };
+    const key = (place: Vec3): string => place.map((v) => v.toFixed(2)).join(' ');
+    const before = await byPart();
+    // The second scan 5 m higher; the third turned a quarter about its station, which stands far from the cloud's origin.
+    const [east, north] = [150230, 170030];
+    const turn = mat4Multiply(mat4Translate(east, north, 0), mat4Multiply(mat4RotateZ(Math.PI / 2), mat4Translate(-east, -north, 0)));
+    cloud.move(new Map([[1, mat4Translate(0, 0, 5)], [2, turn]]));
+    const after = await byPart();
+    const parsed = (text: string): Vec3 => text.split(' ').map(Number) as Vec3;
+    expect(after[0]).toEqual(before[0]);
+    expect(after[1]).toEqual(before[1].map(parsed).map(([x, y, z]) => key([x, y, z + 5])).sort());
+    expect(after[2]).toEqual(before[2].map(parsed).map(([x, y, z]) => key([east - (y - north), north + (x - east), z])).sort());
   });
 });
 

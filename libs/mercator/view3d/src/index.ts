@@ -79,8 +79,8 @@ export { parseMtl, readObj } from './obj';
 export type { OcctMesh, OcctNode, OcctResult } from './step';
 export { stepModel } from './step';
 
-export type { PointBlock } from './points';
-export { boxInFrustum, frustumPlanes } from './points';
+export type { PointBlock, PointMoves } from './points';
+export { boxInFrustum, frustumPlanes, movedPoints } from './points';
 export type { CloudStore, CloudTile } from './tiled-cloud';
 export { TiledCloud } from './tiled-cloud';
 

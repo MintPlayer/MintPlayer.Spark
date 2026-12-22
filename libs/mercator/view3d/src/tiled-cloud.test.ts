@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cutPlanes, staysAfter, type Cut } from './cut';
 import { lookAt, type Look } from './look';
 import { mat4Multiply, mat4RotateZ, mat4Scale, mat4Translate, transformPoint, type Vec3 } from './math';
+import { movedPoints } from './points';
 import type { SceneAsk } from './source';
 import { FAR, madeUpCloud } from './test-util';
 import { TiledCloud, type CloudTile } from './tiled-cloud';
@@ -17,6 +18,44 @@ const ask = (look: Look, more: Partial<SceneAsk> = {}): SceneAsk => ({ look, wid
 const tilesOf = (tile: CloudTile): CloudTile[] => [tile, ...tile.children.flatMap(tilesOf)];
 
 describe('a cloud in tiles', () => {
+  it('moves a part without reading it again, and its box goes with it (docs/mercator_field_scans_PRD.md D23)', async () => {
+    const store = madeUpCloud(POINTS);
+    const cloud = new TiledCloud(store);
+    const whole = ask(fromAbove(100_000, 100_000, 100_000));
+    await cloud.load(whole);
+    const reads = store.reads.length;
+    const { min, max } = cloud.bounds()!;
+
+    cloud.move(new Map([[0, mat4Translate(0, 0, 1000)]]));
+    const lifted = cloud.ask(whole);
+    expect([lifted.complete, store.reads.length]).toEqual([true, reads]);
+    expect(cloud.bounds()!.min).toEqual(min);
+    expect(cloud.bounds()!.max[2]).toBeCloseTo(max[2] + 1000, 6);
+    for (const { points, moves } of lifted.parts) {
+      expect(moves).toBeDefined();
+      expect(movedPoints(points!, moves).positions[2]).toBeCloseTo(points!.positions[2] + 1000, 2);
+    }
+
+    // A turn about a place far from every block's origin: in the block's own numbers, as exact as its 32-bit points.
+    const pivot = at(50_000, 50_000);
+    const turn = mat4Multiply(mat4Translate(...pivot), mat4Multiply(mat4RotateZ(0.001), mat4Translate(-pivot[0], -pivot[1], -pivot[2])));
+    cloud.move(new Map([[0, turn]]));
+    let worst = 0;
+    for (const { points, moves } of cloud.ask(whole).parts) {
+      const { origin, positions } = points!;
+      const moved = movedPoints(points!, moves).positions;
+      for (let i = 0; i < positions.length; i += 3 * 97) {
+        const expected = transformPoint(turn, [origin[0] + positions[i], origin[1] + positions[i + 1], origin[2] + positions[i + 2]]);
+        for (let a = 0; a < 3; a++) worst = Math.max(worst, Math.abs(origin[a] + moved[i + a] - expected[a]));
+      }
+    }
+    expect(worst).toBeLessThan(0.05);
+
+    cloud.move(new Map());
+    expect(cloud.ask(whole).parts.every(({ moves }) => moves === undefined)).toBe(true);
+    expect(cloud.bounds()).toEqual({ min, max });
+  });
+
   it('gives what is there, starts on the rest, and tells when more has come', async () => {
     const cloud = new TiledCloud(madeUpCloud(POINTS));
     let told = 0;

@@ -1,7 +1,7 @@
 import { type CutPlane, boxAfterCut, planesIn } from './cut';
 import { lookMatrix, pixelSize } from './look';
-import { type Bounds3, type Mat4, distanceToBox, mat4Identity, mat4Multiply, mat4Translate } from './math';
-import { type PointBlock, boxInFrustum, frustumPlanes } from './points';
+import { type Bounds3, type Mat4, type Vec3, distanceToBox, mat4Identity, mat4Multiply, mat4Translate, unionBounds } from './math';
+import { MOVE_NUMBERS, type PointBlock, type PointMoves, boxInFrustum, frustumPlanes, movedPoints } from './points';
 import { boundsThrough } from './scene';
 import { type SceneAnswer, type SceneAsk, type ScenePart, type SceneSource } from './source';
 
@@ -37,7 +37,11 @@ interface Kept {
 
 export class TiledCloud implements SceneSource {
   private place: Mat4 = mat4Identity();
-  /** The tiles' boxes in the scene, for the place that it has now. */
+  /** How parts are moved, in the cloud's own numbers; a part that isn't here stands as it was read. */
+  private moves: ReadonlyMap<number, Mat4> = new Map();
+  /** Each block's moves in its own numbers, null when none of its parts moves; for the moves that it has now. */
+  private local = new WeakMap<PointBlock, PointMoves | null>();
+  /** The tiles' boxes in the scene, for the place and the moves that it has now. */
   private boxes = new Map<string, Bounds3>();
   private round = 0;
   private readonly blocks = new Map<string, Kept>();
@@ -53,6 +57,17 @@ export class TiledCloud implements SceneSource {
   /** Where it stands in the scene, and how large. Nothing is read again for it. */
   put(place: Mat4): void {
     this.place = place;
+    this.boxes = new Map();
+    this.tell();
+  }
+
+  /**
+   * How each part of the cloud is moved from where it was read, in the cloud's own numbers (before `put`'s place): a correction moves a scan
+   * rigidly (docs/mercator_field_scans_PRD.md D23). Nothing is read again: the moves go with the points to the graphics card and the picking.
+   */
+  move(moves: ReadonlyMap<number, Mat4>): void {
+    this.moves = moves;
+    this.local = new WeakMap();
     this.boxes = new Map();
     this.tell();
   }
@@ -79,7 +94,9 @@ export class TiledCloud implements SceneSource {
     for (const tile of tiles) {
       const kept = this.blocks.get(tile.id);
       if (kept?.round !== this.round) missing.push(tile);
-      if (kept !== undefined) parts.push({ place: this.placeOf(kept.block), bounds: this.boxOf(tile), color: [1, 1, 1, 1], points: kept.block, byHeight: true });
+      if (kept === undefined) continue;
+      const moves = this.movesOf(kept.block);
+      parts.push({ place: this.placeOf(kept.block), bounds: this.boxOf(tile), color: [1, 1, 1, 1], points: kept.block, byHeight: true, ...(moves ? { moves } : {}) });
     }
     // A tile that can't be read leaves a gap on the screen; whoever needs the picture whole asks `load`, which tells.
     if (missing.length > 0) void this.readAll(missing, tiles).catch(() => undefined);
@@ -96,7 +113,10 @@ export class TiledCloud implements SceneSource {
     return () => this.listeners.delete(listener);
   }
 
-  /** Exactly the points that stay after a cut, at full detail, tile by tile and in the cloud's own numbers; for a section, a profile or an export. */
+  /**
+   * Exactly the points that stay after a cut, at full detail, tile by tile and in the cloud's own numbers; for a section, a profile or an
+   * export. A moved part's points are where its move puts them.
+   */
   async *pointsAfter(planes: readonly CutPlane[], signal?: AbortSignal): AsyncGenerator<PointBlock> {
     const open: CloudTile[] = [this.store.root];
     for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
@@ -106,7 +126,8 @@ export class TiledCloud implements SceneSource {
       open.push(...tile.children);
       if (tile.count === 0) continue;
       const kept = this.blocks.get(tile.id);
-      const block = kept?.round === this.round ? kept.block : await this.store.read(tile, signal);
+      const read = kept?.round === this.round ? kept.block : await this.store.read(tile, signal);
+      const block = movedPoints(read, this.movesOf(read));
       const left = after === 'stays' ? block : filtered(block, planesIn(planes, this.placeOf(block)));
       if (left.positions.length > 0) yield left;
     }
@@ -118,8 +139,25 @@ export class TiledCloud implements SceneSource {
 
   private boxOf(tile: CloudTile): Bounds3 {
     let box = this.boxes.get(tile.id);
-    if (box === undefined) this.boxes.set(tile.id, (box = boundsThrough(tile.bounds, this.place)));
+    if (box === undefined) {
+      box = boundsThrough(tile.bounds, this.place);
+      // A moved part can stand outside its tile: the box is round wherever any move takes the tile.
+      for (const move of this.moves.values()) box = unionBounds(box, boundsThrough(tile.bounds, mat4Multiply(this.place, move))) ?? box;
+      this.boxes.set(tile.id, box);
+    }
     return box;
+  }
+
+  /** The block's moves in its own numbers; none when none of its parts moves. */
+  private movesOf(block: PointBlock): PointMoves | undefined {
+    if (this.moves.size === 0) return undefined;
+    let moves = this.local.get(block);
+    if (moves === undefined) {
+      const parts = block.parts ?? [0];
+      moves = parts.some((part) => this.moves.has(part)) ? localMoves(parts.map((part) => this.moves.get(part) ?? null), block.origin) : null;
+      this.local.set(block, moves);
+    }
+    return moves ?? undefined;
   }
 
   private tell(): void {
@@ -204,6 +242,16 @@ export class TiledCloud implements SceneSource {
 }
 
 /** The points of a block that stay, by planes in its own numbers. In 64-bit, so exact; the graphics card's own sum is about 0.01 mm off in a tile of 200 m. */
+/** Each move in a block's own numbers, which count from its origin: three rows of four numbers a slot. In 64-bit until the last step. */
+function localMoves(moves: readonly (Mat4 | null)[], [x, y, z]: Vec3): PointMoves {
+  const local = new Float32Array(moves.length * MOVE_NUMBERS);
+  moves.forEach((move, slot) => {
+    const m = move === null ? mat4Identity() : mat4Multiply(mat4Translate(-x, -y, -z), mat4Multiply(move, mat4Translate(x, y, z)));
+    for (let row = 0; row < 3; row++) local.set([m[row], m[4 + row], m[8 + row], m[12 + row]], slot * MOVE_NUMBERS + row * 4);
+  });
+  return local;
+}
+
 function filtered(block: PointBlock, local: ArrayLike<number>): PointBlock {
   const { positions, colors } = block;
   const keep: number[] = [];
