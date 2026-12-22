@@ -68,7 +68,7 @@ public sealed partial class MercatorAssetService
         {
             assets = list.Select(a => Shape(userId, a)),
             storageBytes = await drawings.StorageBytesAsync(userId, ct),
-            maxStorageBytes = Q.MaxStorageBytes,
+            maxStorageBytes = await drawings.ShownMaxStorageBytesAsync(userId, await drawings.StorageBytesAsync(userId, ct), ct),
         });
     }
 
@@ -103,7 +103,7 @@ public sealed partial class MercatorAssetService
         var existing = await OfAsync(session, userId, ct);
         if (existing.Any(a => a.Kind == kind && string.Equals(a.Name, label, StringComparison.OrdinalIgnoreCase)))
             return new MercatorRefusal(409, "asset.exists", $"You have a file named \"{label}\" already. Delete it first.", label).ToResult();
-        if (await drawings.StorageBytesAsync(userId, ct, fresh: true) + total > Q.MaxStorageBytes) return drawings.StorageQuota();
+        if (await drawings.RoomRefusalAsync(userId, await drawings.StorageBytesAsync(userId, ct, fresh: true) + total, total, ct) is { } room) return room.ToResult();
 
         var asset = new MercatorUserAsset
         {

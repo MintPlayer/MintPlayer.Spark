@@ -9,7 +9,7 @@ import { readScans } from './job-scans';
 // records are built from invented values. The proof against the real jobs is a local script that prints counts only (M11).
 
 const records = (frames: readonly BuiltFrame[]): JobRecords =>
-  new JobRecords(frames.map(({ type, seq, body }, index): JobFrame => ({ type, seq, owner: 0, index, body: Uint8Array.from(body) })));
+  new JobRecords(frames.map(({ type, seq, body }, index): JobFrame => ({ type, seq, owner: 0, index, body: Uint8Array.from(body), time: 0, zone: 0 })));
 
 /** A scan 400 with its panorama 500, stored first without the scan; the overview camera 600 of design 610, and the telescope camera 620. */
 const job = (photographs: readonly BuiltFrame[]): BuiltFrame[] => [

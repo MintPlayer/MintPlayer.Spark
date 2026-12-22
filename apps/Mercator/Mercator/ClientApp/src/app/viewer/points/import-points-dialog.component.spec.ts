@@ -82,6 +82,7 @@ describe('ImportPointsDialogComponent', () => {
       pointLabels: () => ({ number: 'n', height: 'h', code: 'c' }),
       grid: async () => grid,
       heights: async () => true,
+      sourceOf: async () => '9'.repeat(32),
       keepJob: (name, bytes) => kept.push([name, bytes.length]),
     });
     codeFiles = { import: vi.fn() };

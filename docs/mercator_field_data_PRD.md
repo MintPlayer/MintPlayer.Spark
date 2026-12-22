@@ -27,7 +27,8 @@ in the order proposed (§5). The first three are built:
 2. ~~The scans of the survey, in their place, straight from the controller.~~ Phase 2.
 3. ~~Correcting a measurement afterwards, such as a prism height that was typed in wrong.~~ Phase 2 ([mercator_field_scans_PRD.md](mercator_field_scans_PRD.md) D32 to D37).
 4. Points and lines back to the controller, for setting out.
-5. What the surveyor noted in the field: attributes, notes, photographs. And a report of how good the measurements are.
+5. ~~What the surveyor noted in the field: attributes, notes, photographs. And a report of how good the measurements are.~~ Phase 5, in its own
+   file: [mercator_field_notes_PRD.md](mercator_field_notes_PRD.md).
 
 ## 1. What was asked
 
@@ -188,7 +189,7 @@ Each says what "passed" means. S2 and S4 need the surveyor's controller.
 | S3 | Do corrections give the instrument's own result? | Real jobs in which something was changed on the controller afterwards (target `0xce`, name `0xd0`) and that have a JobXML: leave that record out, and make the same change as a correction | Every point within 5 mm of the JobXML | **Passed 2026-12-22** for all five kinds of correction (field scans PRD §8) |
 | S4 | Does the controller take our files? | A CSV with and without column names, and a DXF with lines and arcs, loaded for setting out | The points have the right name, place, height and code, and a line can be set out | Phase 4 |
 | ~~S5~~ | ~~Does the controller have *LAS Export*?~~ | Not needed any more: the scans themselves can be read (F7) | | |
-| S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | Phase 5 |
+| S6 | Which attribute does a value belong to? | Decode `0xd1` and compare with the 104 JobXML files; find where the 114 come from | Every value is under the right name, on the right point | **Passed, 2026-12-22** ([field notes PRD](mercator_field_notes_PRD.md) F22): a point's attributes name themselves; 5,775 of 5,944 values read right and none wrong, 101 more through a point with the same name. The other 68 are S23 there |
 | S7 | Can an adjustment of our own be trusted? | Known examples from a textbook, against GNU Gama | Coordinates within 0.1 mm and standard deviations within 1 % | **Done 2026-12-22,** against an independent solution instead of GNU Gama (field scans PRD §8) |
 | S8 | Can a scan be coloured with its photographs? | One full dome: colour its points through the camera's records, and compare the edges in brightness with those in the colour | They coincide within 1 pixel (0.02°), and a browser opens the photographs, whose Exif part is slightly out of the standard | Split in three in the field scans PRD, 2026-12-22: the browsers open them (S8b), and colouring takes under 10 s (S8c). Within 1 pixel only 26 of 44, with the shift they share taken out (S8a, not passed). The owner kept the colours (field scans PRD D31) |
 | S9 | What are the records `0x5f` and `0x62`, for which the job for setting out is refused? | Export that job as JobXML on the controller, and compare | **Passed, 2026-12-21:** the line that was set out, and how far off the point was. With them allowed, Mercator reads the job within 1.1 mm of its JobXML | Done |
@@ -234,6 +235,10 @@ M12). In short:
 2. *Export for setting out* (D9).
 
 ### Phase 5 — What was noted in the field, and a report
+
+Investigated and planned 2026-12-22 in [mercator_field_notes_PRD.md](mercator_field_notes_PRD.md) (F22 to F33, D42 to D55, S23 to S31, M1 to M11), grilled with the owner the same day. The grill widened it: every link to a source by identity,
+a JobXML as a source, every photograph and the point clouds on the server. Built in one pull request, M1 to M11: the field data in Properties and
+the points window, the photographs kept with the drawing, a JobXML as a source, the point clouds on the server, and the report as a PDF.
 
 1. S6 first.
 2. Attributes, notes and the time on the point, in Properties and the points window.

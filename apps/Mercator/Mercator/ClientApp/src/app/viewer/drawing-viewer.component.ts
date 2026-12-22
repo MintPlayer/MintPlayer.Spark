@@ -86,7 +86,7 @@ import {
   WORLD_UCS,
 } from '@mintplayer/mercator-core';
 import { label } from '@mintplayer/keymap';
-import { mirrorAcross, PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
+import { mirrorAcross, PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type PointSource, type Similarity } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -296,6 +296,13 @@ import { ImportPointsDialogComponent } from './points/import-points-dialog.compo
 import { JobCorrectionsDialogComponent, type JobCorrectionsPage } from './points/job-corrections-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
 import { JobCorrectionsHost } from './points/job-corrections-host';
+import { FieldSources } from './points/field-sources';
+import type { PointFieldOf } from './points/field-view';
+import { jobReport } from './points/job-report';
+import { lambert72 } from './points/job-points';
+import { openSurveyJob } from './points/survey-file';
+import { ReportPdfHost } from './points/report-pdf-host';
+import type { JobCorrection, JobPoints } from '@mintplayer/mercator-formats';
 import { placementFor } from './points/points-file';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
 import { FitDialogComponent } from './fit/fit-dialog.component';
@@ -412,7 +419,7 @@ import { ANNOTATE_COMMAND_IDS, ANNOTATE_FORMS, LEGEND_COMMAND_IDS } from './dime
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
-import { keepJob } from './files/keep-job';
+import { keepJob, newestOfSource, newSourceId, sourceOfJob } from './files/keep-job';
 import { readClipboard } from './clipboard-store';
 import { copyFilesForPaste } from './pictures/paste-files';
 import { FileDialogsComponent } from './pictures/file-dialogs.component';
@@ -1205,6 +1212,9 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly propertyBorderless = signal(0);
   /** The corners of the one selected polyline (leftovers PRD D30); null for any other selection. */
   protected readonly propertyCorners = signal<readonly PropertyCorner[] | null>(null);
+  /** What the surveyor noted on the one selected point (docs/mercator_field_notes_PRD.md D51); null for any other selection. */
+  protected readonly propertyField = signal<PointFieldOf | null>(null);
+  private fieldSeq = 0;
   protected readonly propertyPointMode = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
   /** Styles PRD D43: the layers that take no new shapes; the Layer pickers mark them. */
@@ -1427,6 +1437,8 @@ export class DrawingViewerComponent implements PartsHost {
   /** The shape clipboard (D29): what Paste can paste, and the browser's copy, cut and paste events. */
   protected readonly clipboard = inject(ShapeClipboardService);
   private readonly drawingFiles = inject(DrawingFilesService);
+  /** The field data of the drawing's sources, read once each while the drawing is open (D44). */
+  private readonly fieldSources = new FieldSources(this.drawingFiles, () => this.key());
   /** How many entities the last Select All took, to say a copy of them is of what is drawn (D34). */
   private selectedAll = 0;
   private layerSeq = 0;
@@ -2003,6 +2015,7 @@ export class DrawingViewerComponent implements PartsHost {
     selection: () => this.selection.handles,
     scale: () => this.lengthScale(),
     pointLabels: () => this.pointLabelNames(),
+    fieldOf: (source) => this.fieldSources.of(source),
   });
 
   /** The import of survey points (surveying PRD D8 to D12): always into the model, whichever sketch is in view. */
@@ -2020,7 +2033,8 @@ export class DrawingViewerComponent implements PartsHost {
       return bd72GridLoaded();
     },
     heights: loadHeightModel,
-    keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
+    sourceOf: (name, bytes) => this.sourceOfJob(name, bytes),
+    keepJob: (name, bytes, source) => void this.keepImportedJob(name, bytes, source),
   });
 
   /** The corrections the drawing keeps of its jobs, and their switch (docs/mercator_field_scans_PRD.md D34). */
@@ -2036,16 +2050,21 @@ export class DrawingViewerComponent implements PartsHost {
    * the places of a job's points in it, as the import window places them first, and the overlaps of its scans, from their cloud in this browser.
    */
   protected readonly jobCorrectionsPage: JobCorrectionsPage = {
-    jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
+    // One row per source (docs/mercator_field_notes_PRD.md D42): its newest file, which a newer version of the job is.
+    jobs: async () => {
+      const { files } = await this.drawingFiles.list(this.key());
+      const sources = [...new Set(files.filter((file) => file.kind === 'job').map((file) => file.source).filter((source): source is string => source !== null))];
+      return sources.map((source) => newestOfSource(files, source)!).map(({ id, name, source }) => ({ id, name, source: source! }));
+    },
     bytes: async (id) => new Uint8Array(await (await this.drawingFiles.download(this.key(), id)).arrayBuffer()),
     grids: async () => (await this.importPoints.page.grid()) && (await loadHeightModel()),
     angleUnit: () => this.angleUnit(),
     say: (error) => this.drawingFiles.say(error),
     kept: () => this.jobCorrections.kept(),
     place: async (points, system) => (await this.importPoints.place(points, placementFor(system, this.crs(), this.ucs.active())))?.points ?? null,
-    check: (moves) => this.jobCorrections.check(moves),
-    switch: (name, moves, handMoved, jobs) => this.jobCorrections.switch(name, moves, handMoved, jobs),
-    overlaps: (job, stations, progress, signal) => this.pointClouds.jobOverlaps(job, stations, progress, signal),
+    check: (source, moves) => this.jobCorrections.check(source, moves),
+    switch: (name, source, moves, handMoved, jobs) => this.jobCorrections.switch(name, source, moves, handMoved, jobs),
+    overlaps: (source, stations, progress, signal) => this.pointClouds.jobOverlaps(source, stations, progress, signal),
   };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
@@ -5787,11 +5806,82 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** Keeps a job whose points were imported with this drawing (field scans PRD D32), and says so in the command strip. */
-  private async keepImportedJob(name: string, bytes: Uint8Array): Promise<void> {
+  private async keepImportedJob(name: string, bytes: Uint8Array, source: string): Promise<void> {
     try {
-      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name)) === 'kept') this.log(this.clipText('jobKept', name));
+      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name, source)) === 'kept') {
+        this.fieldSources.forget();
+        this.points.refreshFields();
+        this.log(this.clipText('jobKept', name));
+      }
     } catch (error) {
       this.log(this.clipText('jobNotKept', name, error instanceof Error ? error.message : String(error)));
+    }
+  }
+
+  /** The field data of the selected point (D51), from its source's newest kept file; nothing when the drawing keeps none, or not for this user. */
+  private async showField(link: PointSource | null): Promise<void> {
+    const asked = ++this.fieldSeq;
+    if (link === null) {
+      this.propertyField.set(null);
+      return;
+    }
+    const read = await this.fieldSources.of(link.source);
+    if (asked !== this.fieldSeq) return;
+    const point = read?.field.points.get(link.record);
+    this.propertyField.set(read === null || point === undefined ? null : { job: read.name, point, photographs: read.photographs, source: link.source });
+  }
+
+  /** Whether a job's report is being made: its button waits. */
+  protected readonly jobReporting = signal(false);
+  private readonly reportPdfs = new ReportPdfHost((request) => this.send(request));
+
+  /**
+   * The report of the job a point was read from (docs/mercator_field_notes_PRD.md D52): a PDF in the page's language and units, from the
+   * source's newest kept file and the drawing's points of it, saved through the browser.
+   */
+  protected async makeJobReport(source: string): Promise<void> {
+    if (this.jobReporting()) return;
+    this.jobReporting.set(true);
+    const say = (key: string, ...values: (string | number)[]): string => fillText(this.lang.t(key), ...values);
+    try {
+      const read = await this.fieldSources.of(source);
+      if (read === null) throw new Error(this.lang.t('app.jobReportNone'));
+      const kept = this.jobCorrections.kept().find((job) => job.source === source);
+      const corrections = (kept?.corrections ?? []).filter(({ on }) => on).map(({ correction }) => correction);
+      const [points, survey] = await Promise.all([this.points.ofSource(source), this.jobSurvey(source, corrections)]);
+      const report = jobReport(
+        { job: read.name, drawing: this.name(), crs: this.crs() || null, made: new Date().toLocaleString(this.lang.language()), field: read.field, points, survey, corrections },
+        { t: (key) => this.lang.t(key), say, scale: this.lengthScale(), angle: this.angleUnit() },
+      );
+      // Written in the view worker, where the plot's PDF writer is.
+      const pdf = await this.reportPdfs.write(report, this.lang.t('app.jobReportPage'));
+      downloadFile(pdf, say('app.jobReportFile', read.name.replace(/\.[^.]*$/u, '').replace(/[\\/:*?"<>|]/gu, '_')));
+    } catch (error) {
+      this.notifications.add(say('app.jobReportFailed', error instanceof Error ? error.message : String(error)), NotificationKind.Error);
+    } finally {
+      this.jobReporting.set(false);
+    }
+  }
+
+  /** The stations of a source's newest `.job`, read with the corrections that are on; null for a JobXML (D53), or a job that can't be read now. */
+  private async jobSurvey(source: string, corrections: readonly JobCorrection[]): Promise<JobPoints | null> {
+    const file = newestOfSource((await this.drawingFiles.list(this.key())).files, source);
+    if (file?.kind !== 'job') return null;
+    const bytes = new Uint8Array(await (await this.drawingFiles.download(this.key(), file.id)).arrayBuffer());
+    const opened = await openSurveyJob(bytes, this.jobCorrectionsPage.grids);
+    if (opened.kind !== 'job') return null;
+    return corrections.length === 0 ? opened.survey : (opened.job.read(lambert72, corrections).job ?? opened.survey);
+  }
+
+  /**
+   * The source an imported job is (docs/mercator_field_notes_PRD.md D42): the one of the drawing's kept jobs it is, or a newer version of
+   * (S31), else a new one. A list of the drawing's files that fails makes it a new source: the points still name it, and the job is kept as one.
+   */
+  private async sourceOfJob(name: string, bytes: Uint8Array): Promise<string> {
+    try {
+      return (await sourceOfJob(this.drawingFiles, this.key(), bytes, name)) ?? newSourceId();
+    } catch {
+      return newSourceId();
     }
   }
 
@@ -7710,6 +7800,7 @@ export class DrawingViewerComponent implements PartsHost {
           this.propertyBorder.set(message.border);
           this.propertyBorderless.set(message.borderless);
           this.propertyCorners.set(message.corners);
+          void this.showField(message.pointSource);
           this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);
           // #811 D7: the drawing's own linetypes; the style library's line styles join them as it is read.
@@ -7741,6 +7832,9 @@ export class DrawingViewerComponent implements PartsHost {
       case 'pointsFound':
       case 'doubtsCounted':
         this.points.receive(message);
+        return;
+      case 'reportPdfWritten':
+        this.reportPdfs.receive(message);
         return;
       case 'fitCandidates':
       case 'pasteInfo':

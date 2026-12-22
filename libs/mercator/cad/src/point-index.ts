@@ -4,7 +4,7 @@ import { SURVEY_APP } from './mercator-xdata';
 import { nextNumber } from './point-numbers';
 import { recordKeyValues } from './record-xdata';
 import type { RecordObject, RecordValue } from './records';
-import { pointHeight, pointLabelOf, pointMarksOf, pointQualityOf, type PointLabel, type PointMarks, type PointQuality } from './survey-points';
+import { pointHeight, pointLabelOf, pointMarksOf, pointQualityOf, pointSourceOf, type PointLabel, type PointMarks, type PointQuality, type PointSource } from './survey-points';
 
 // Where a drawing's survey points are (docs/mercator_surveying_PRD.md D3). Cells load with the view, so a number can only be
 // found by reading every cell once. The index reads the records, not entities: only the lines that can hold a point are
@@ -28,6 +28,8 @@ export interface IndexedPoint extends PointMarks {
   readonly layer: string;
   /** How well it was measured (D30), where its file said. */
   readonly quality?: PointQuality;
+  /** The kept source it was read from, and its record there (docs/mercator_field_notes_PRD.md D42). */
+  readonly source?: PointSource;
 }
 
 /** The names of the drawing's application ids by their handles, as `recordKeyValues` takes them. */
@@ -78,6 +80,7 @@ function pointOf(handle: string, record: RecordObject, texts: Texts, cell: strin
   const at = isObject(record['insertPoint']) ? record['insertPoint'] : null;
   const values = record['extendedData'] === undefined ? null : recordKeyValues(record, SURVEY_APP, appIds);
   const quality = values === null ? null : pointQualityOf(values);
+  const source = values === null ? null : pointSourceOf(values);
   return {
     handle,
     owner: refOf(record['owner']) ?? '',
@@ -89,6 +92,7 @@ function pointOf(handle: string, record: RecordObject, texts: Texts, cell: strin
     height: pointHeight(texts.height, numberOf(at?.['z'])),
     layer: refOf(record['layer']) ?? '',
     ...(quality === null ? {} : { quality }),
+    ...(source === null ? {} : { source }),
     ...(values === null ? {} : pointMarksOf(values)),
   };
 }

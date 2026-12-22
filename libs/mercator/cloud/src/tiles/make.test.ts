@@ -119,7 +119,7 @@ describe('makeTiles', () => {
     const byTile = ({ index, tiles }: typeof made): string[] =>
       tiles.map(({ tile, points }) => `${tile.level} ${tile.x} ${tile.y} ${tile.z}: ${written(index, [{ points }]).map((point, i) => `${point} ${points.part[i]}`).sort().join(',')}`).sort();
     expect(byTile(await tiled([textFile(wall), textFile(wall)], { sizes, workers: 2 }))).toEqual(byTile(made));
-  });
+  }, 30_000); // two scans of 40,401 points, tiled twice: 2.2 s on an idle CI runner, 5.0 s beside two other suites (PR #935), past vitest's default 5 s
 
   it('sorts again when a file is wrong about its box, or says nothing of it', async () => {
     const wrong = await tiled([fixture('simple.las')], { change: (part) => ({ ...part, box: { min: part.box!.min, max: part.box!.min.map((low) => low + 50) as unknown as [number, number, number] } }) });

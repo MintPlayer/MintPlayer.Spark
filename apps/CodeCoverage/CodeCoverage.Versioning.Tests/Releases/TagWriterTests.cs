@@ -191,9 +191,11 @@ public class TagWriterTests
     public async Task A_git_call_that_outlives_its_timeout_is_killed_and_reported()
     {
         using var repository = new Repository();
-        var slow = new GitCli(Path.Combine(repository.Checkout, ".git"), TimeSpan.FromTicks(1));
+        // A git that really outlives its timeout: an alias that sleeps. A timeout of one tick raced `git log` on this small repository: it
+        // is a 0 ms CancelAfter, whose callback runs on the thread pool, and git could finish and be read before it (CI, PR #935, 2026-12-22).
+        var slow = new GitCli(Path.Combine(repository.Checkout, ".git"), TimeSpan.FromMilliseconds(200));
 
-        var act = () => slow.RunAsync(["log"]);
+        var act = () => slow.RunAsync(["-c", "alias.slow=!sleep 30", "slow"]);
 
         (await act.Should().ThrowAsync<GitException>()).Which.Message.Should().StartWith("git timed out after");
     }

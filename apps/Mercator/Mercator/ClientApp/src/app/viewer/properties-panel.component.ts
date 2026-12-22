@@ -13,6 +13,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { sparkDatatableLabels, SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { cornerHeightText, cornerLength, cornerRows, heightToSend, typedHeight, type CornerRow } from './corner-list';
+import { fieldView, type PointFieldOf } from './points/field-view';
 import type { PropertyCorner } from './view.protocol';
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
 import { mercatorShapeActions, type LayerRefusal, type PatternOption, type ShapeContext } from './shape-object';
@@ -133,6 +134,16 @@ export class PropertiesPanelComponent {
   readonly corners = input<readonly PropertyCorner[] | null>(null);
   /** A corner's height was typed. */
   readonly cornerEdited = output<CornerEdit>();
+  /** What the surveyor noted on the one selected point (docs/mercator_field_notes_PRD.md D51); null for any other selection. */
+  readonly field = input<PointFieldOf | null>(null);
+  /** Whether the report of a job is being made (D52): the button waits. */
+  readonly reporting = input(false);
+  /** The report of the selected point's job was asked for, by its source. */
+  readonly report = output<string>();
+  protected readonly fieldShown = computed(() => {
+    const field = this.field();
+    return field === null ? null : fieldView(field, this.lengthScale().unit);
+  });
 
   private readonly lang = inject(SparkLanguageService);
   protected readonly rowHeight = CORNER_ROW;

@@ -132,7 +132,7 @@ describe('a coloured scan read in pieces', () => {
     }
     expect(checked).toBe(136_000);
     await expect(readCloudPiece(file, part, 0)).rejects.toThrow();
-  });
+  }, 30_000); // 136,000 points coloured: 2.0 s on an idle CI runner, 5.9 s beside two other suites (PR #935), past vitest's default 5 s
 
   it('is another cloud with its photographs than without, and another again with other photographs', async () => {
     const bytes = rwcxFile([[point(5000, 0, 0)]]);

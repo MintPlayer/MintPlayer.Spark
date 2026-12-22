@@ -32,7 +32,7 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
 
-    private sealed record OpenData(string? FileName, long? Bytes);
+    private sealed record OpenData(string? FileName, long? Bytes, string? Source);
 
     private sealed record CommitData(int? Parts, long? Bytes);
 
@@ -47,12 +47,14 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
         if (drawing is null) return Refused(404, "file.drawing", "The drawing is not there, or it is not yours to change.");
         var request = data.ValueKind == JsonValueKind.Object ? data.Deserialize<OpenData>(JsonSerializerOptions.Web) : null;
         if (request?.FileName is not { Length: > 0 } fileName) return Refused(400, "file.invalid", "A file needs its name.");
+        if (request.Source is { } source && !DrawingFileService.IsSource(source))
+            return Refused(400, "file.source", "A file's source is 32 lower-case hexadecimal digits.");
 
         // A file counts as soon as it is complete; the open checks what the browser says it will send, the commit what arrived.
         var owner = MercatorAccess.StorageOwnerOf(drawing)!;
         var declared = Math.Max(0, request.Bytes ?? 0);
-        if (await drawings.StorageBytesAsync(owner, cancellationToken, fresh: true) + declared > Q.MaxStorageBytes)
-            return SparkUploadResult.Refused(413, "quota.storage", $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.");
+        if (await drawings.RoomRefusalAsync(owner, await drawings.StorageBytesAsync(owner, cancellationToken, fresh: true) + declared, declared, cancellationToken) is { } room)
+            return SparkUploadResult.Refused(room.Status, room.Code, room.English);
 
         var fileKey = Guid.NewGuid().ToString("N");
         var file = new DrawingFile
@@ -62,6 +64,7 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
             OwnerId = owner,
             Name = DrawingFileService.CleanName(fileName),
             CreatedAt = DateTimeOffset.UtcNow,
+            Source = request.Source,
         };
         using var write = store.OpenSession();
         await write.StoreAsync(file, file.Id!, cancellationToken);
@@ -132,8 +135,9 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
         if (total != bytes) return SparkUploadResult.Refused(400, "file.bytes", $"The parts hold {total} bytes, not {bytes}.");
 
         var owner = MercatorAccess.StorageOwnerOf(drawing)!;
-        if (await drawings.StorageBytesAsync(owner, cancellationToken, fresh: true) + total > Q.MaxStorageBytes)
-            return SparkUploadResult.Refused(413, "quota.storage", $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.");
+        // The parts are on the disk already: the open checked the disk's floor.
+        if (await drawings.RoomRefusalAsync(owner, await drawings.StorageBytesAsync(owner, cancellationToken, fresh: true) + total, 0, cancellationToken) is { } room)
+            return SparkUploadResult.Refused(room.Status, room.Code, room.English);
 
         // The parts, joined in order into one scratch file: hashed as they go, then sniffed and stored as one object.
         var path = Path.Combine(Path.GetTempPath(), "mercator-file-" + Path.GetRandomFileName());
@@ -156,9 +160,9 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
         var sniffed = MercatorFileSniffer.SniffDrawingFile(joined);
         // A survey's job is kept without its login and its properties (field scans PRD D32): those bytes, not the ones sent, are stored.
         var job = sniffed is null ? await KeptJobAsync(joined, cancellationToken) : null;
-        if (job is { Kept: null }) return SparkUploadResult.Refused(415, "file.job", "Mercator keeps a job of Trimble Access only when it reads it, so that its login is surely left out.");
-        if (job is { Kept: not null }) sniffed = new SniffedFile(DrawingFile.KindJob, SurveyJobFile.ContentType, 0, 0);
-        if (sniffed is null) return SparkUploadResult.Refused(415, "file.type", "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files, 3D models (glTF, GLB, OBJ, STEP) and jobs of Trimble Access.");
+        if (job is { Kept: null }) return SparkUploadResult.Refused(415, "file.job", "Mercator keeps a job of Trimble Access, or its JobXML, only when it reads it, so that its login and its serials are surely left out.");
+        if (job is { Kept: not null }) sniffed = new SniffedFile(job.Value.Kind, job.Value.ContentType, 0, 0);
+        if (sniffed is null) return SparkUploadResult.Refused(415, "file.type", "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files, 3D models (glTF, GLB, OBJ, STEP), jobs of Trimble Access and their JobXML.");
         if ((long)sniffed.Width * sniffed.Height > Q.MaxFilePixels)
             return SparkUploadResult.Refused(400, "file.pixels", $"The picture claims {sniffed.Width} x {sniffed.Height} pixels, more than the {Q.MaxFilePixels / 1_000_000} megapixels allowed.");
 
@@ -187,17 +191,23 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
     /// What a file that is no picture, PDF or model is as a survey's job: null when it is not a job; <c>Kept</c> null when it is one whose
     /// records can't be found, so it is not known where its login is. Emptying keeps the job's length (<see cref="SurveyJobFile"/>).
     /// </summary>
-    private static async Task<(byte[]? Kept, bool IsJob)?> KeptJobAsync(FileStream joined, CancellationToken cancellationToken)
+    private static async Task<(byte[]? Kept, string Kind, string ContentType)?> KeptJobAsync(FileStream joined, CancellationToken cancellationToken)
     {
         joined.Position = 0;
-        var head = new byte[64];
+        var head = new byte[4096];
         var read = await joined.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken);
-        if (!SurveyJobFile.IsJob(head.AsSpan(0, read))) return null;
-        if (joined.Length > SurveyJobFile.MostBytes) return (null, true);
+        var span = head.AsSpan(0, read);
+        // A JobXML (field notes PRD D53) is kept the same way, emptied of what could be personal; a file that is not well formed is not kept.
+        var xml = !SurveyJobFile.IsJob(span) && SurveyJobXml.IsJobXml(span);
+        if (!xml && !SurveyJobFile.IsJob(span)) return null;
+        var (kind, contentType, most) = xml
+            ? (DrawingFile.KindJobXml, SurveyJobXml.ContentType, SurveyJobXml.MostBytes)
+            : (DrawingFile.KindJob, SurveyJobFile.ContentType, SurveyJobFile.MostBytes);
+        if (joined.Length > most) return (null, kind, contentType);
         var bytes = new byte[joined.Length];
         joined.Position = 0;
         await joined.ReadExactlyAsync(bytes, cancellationToken);
-        return (SurveyJobFile.Kept(bytes), true);
+        return (xml ? SurveyJobXml.Kept(bytes) : SurveyJobFile.Kept(bytes), kind, contentType);
     }
 
     /// <summary>Deletes a file whose upload did not complete, with whatever parts it has.</summary>

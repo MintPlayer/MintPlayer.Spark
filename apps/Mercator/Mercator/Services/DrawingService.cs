@@ -5,10 +5,12 @@ using System.Text.RegularExpressions;
 using Mercator.Entities;
 using Mercator.Indexes;
 using Mercator.LookupReferences;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Storage;
 
@@ -152,6 +154,8 @@ public sealed partial class DrawingService
     [Inject] private readonly DrawingChannels channels;
     [Inject] private readonly DrawingLeases leases;
     [Inject] private readonly TileStore tiles;
+    [Inject] private readonly ITileDisk disk;
+    [Inject] private readonly IServiceProvider services;
 
     private MercatorQuotas Q => quotas.Value;
 
@@ -277,8 +281,9 @@ public sealed partial class DrawingService
         if (await DrawingQuotaRefusalAsync(userId, kind, ct) is { } refusal)
             return (null, refusal.ToResult());
         // As the list withholds New and Upload past it (PRD §5.26).
-        if (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes)
-            return (null, StorageQuota());
+        // A new drawing takes a byte at least.
+        if (await RoomRefusalAsync(userId, await StorageBytesAsync(userId, ct, fresh: true) + 1, 1, ct) is { } room)
+            return (null, room.ToResult());
         // Into a folder of the caller's only (folders PRD D2, D16). This store is not Spark's save, so DrawingActions'
         // before-save hook does not run here. Another user's folder answers as a missing one (D26).
         if (!await folders.IsOwnersFolderAsync(request.FolderId, userId, FolderService.ScopeOf(kind), ct))
@@ -365,7 +370,7 @@ public sealed partial class DrawingService
     /// <summary>The same for a drawing of <paramref name="kind"/>, whose own quota counts (docs/mercator_pcb_PRD.md D24).</summary>
     public async Task<MercatorRefusal?> NewDrawingRefusalAsync(string userId, EMercatorDrawingKind kind, CancellationToken ct)
         => await DrawingQuotaRefusalAsync(userId, kind, ct)
-            ?? (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes ? StorageRefusal : null);
+            ?? await RoomRefusalAsync(userId, await StorageBytesAsync(userId, ct, fresh: true) + 1, 1, ct);
 
     /// <summary>
     /// The viewer's path for a drawing: Spark's link for the type's route, <c>d/{id}</c> without a slug, in
@@ -407,6 +412,7 @@ public sealed partial class DrawingService
             .Take(PcbKinds.QuotaOf(listed, Q)), ct);
         var folderIds = drawings.Select(d => d.FolderId).OfType<string>().Distinct().ToList();
         var folders = folderIds.Count == 0 ? null : await session.LoadAsync<Folder>(folderIds, ct);
+        var storageBytes = await StorageBytesAsync(userId, ct);
         return TypedResults.Ok(new
         {
             drawings = drawings.Where(d => only is null || d.Kind == only).Select(d => new
@@ -436,8 +442,8 @@ public sealed partial class DrawingService
                 d.UpstreamVersion,
             }),
             // Every kind's bytes, the PCB kinds' too: they share the storage quota (PCB PRD D24).
-            storageBytes = await StorageBytesAsync(userId, ct),
-            maxStorageBytes = Q.MaxStorageBytes,
+            storageBytes,
+            maxStorageBytes = await ShownMaxStorageBytesAsync(userId, storageBytes, ct),
             // How many drawings the caller has of the kinds that share the listed kind's quota, and how many they may have: a
             // library upload counts the style drawings it makes against the room left before it makes the first (leftovers
             // PRD D18).
@@ -632,7 +638,8 @@ public sealed partial class DrawingService
         var storage = MercatorStarter.IsStarter(key) ? 0 : await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct);
         // Opening a drawing keeps the tiles of its files (D27): they are deleted after 30 days of it not being opened.
         tiles.Touch(key);
-        return new DrawingContentResult(store, key, drawing, content, Usage(drawing, storage));
+        var max = MercatorStarter.IsStarter(key) ? Q.MaxStorageBytes : await ShownMaxStorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, storage, ct);
+        return new DrawingContentResult(store, key, drawing, content, Usage(drawing, storage, max));
     }
 
     /// <summary>
@@ -752,7 +759,7 @@ public sealed partial class DrawingService
                     && await SaveCellsAsync(s, key, content, cellChanges, states, version, streams, ct) is { } refused)
                     return refused;
 
-                if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
+                if (await RoomRefusalAsync(MercatorAccess.StorageOwnerOf(drawing)!, otherDrawings + content.Bytes, 0, ct) is { } room) return room.ToResult();
                 content.Version = version;
                 try
                 {
@@ -791,7 +798,7 @@ public sealed partial class DrawingService
                         entities: cellChanges.Count > 0);
                     if (gained.Count > 0) channels.PublishLease(key, "taken", request.Origin, gained);
                 }
-                return TypedResults.Ok(new { version = content.Version, gained, usage = Usage(drawing, otherDrawings + content.Bytes) });
+                return TypedResults.Ok(new { version = content.Version, gained, usage = Usage(drawing, otherDrawings + content.Bytes, await ShownMaxStorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, otherDrawings + content.Bytes, ct)) });
             }
         }
         finally
@@ -980,7 +987,7 @@ public sealed partial class DrawingService
             content.Bytes -= stored.ColourBytes + stored.LayerBytes;
         }
         content.Bytes += colour.Length + layer.Length;
-        if (otherDrawings + content.Bytes > Q.MaxStorageBytes) return StorageQuota();
+        if (await RoomRefusalAsync(MercatorAccess.StorageOwnerOf(drawing)!, otherDrawings + content.Bytes, colour.Length + layer.Length, ct) is { } room) return room.ToResult();
         stored.Count = count;
         stored.Type = type;
         stored.ColourBytes = colour.Length;
@@ -1001,7 +1008,7 @@ public sealed partial class DrawingService
         drawing.ContentBytes = content.Bytes;
         await session.SaveChangesAsync(ct);
         channels.PublishRaster(key, raster, version, type);
-        return TypedResults.Ok(new { version, usage = Usage(drawing, otherDrawings + content.Bytes) });
+        return TypedResults.Ok(new { version, usage = Usage(drawing, otherDrawings + content.Bytes, await ShownMaxStorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, otherDrawings + content.Bytes, ct)) });
     }
 
     /// <summary>
@@ -1459,12 +1466,12 @@ public sealed partial class DrawingService
     private static string CleanName(string? name)
         => string.IsNullOrWhiteSpace(name) ? "Untitled" : name.Trim()[..Math.Min(name.Trim().Length, 200)];
 
-    internal object Usage(Drawing drawing, long storageBytes) => new
+    internal object Usage(Drawing drawing, long storageBytes, long maxStorageBytes) => new
     {
         entityCount = drawing.EntityCount,
         contentBytes = drawing.ContentBytes,
         storageBytes,
-        maxStorageBytes = Q.MaxStorageBytes,
+        maxStorageBytes,
         maxDrawings = Q.MaxDrawings,
         maxOpsPerSave = Q.MaxOpsPerSave,
     };
@@ -1477,6 +1484,47 @@ public sealed partial class DrawingService
 
     // Names only the kinds every user has: a PCB kind the caller lacks the right of answers this way too (PCB PRD D25).
     internal static IResult UnknownKind() => Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
+
+    /// <summary>
+    /// Whether a write may go ahead that leaves <paramref name="ownerId"/> storing <paramref name="storedAfter"/> bytes and adds
+    /// <paramref name="adding"/> to the server's disk (docs/mercator_field_notes_PRD.md D54): null when it may, else the refusal. Nothing that
+    /// adds may leave the disk with less than <see cref="MercatorQuotas.MinFreeDiskBytes"/>, whose account it is; the storage limit holds for
+    /// every account but those <see cref="MercatorQuotas.UnlimitedStorageAccounts"/> names.
+    /// </summary>
+    internal async Task<MercatorRefusal?> RoomRefusalAsync(string ownerId, long storedAfter, long adding, CancellationToken ct)
+    {
+        if (adding > 0 && Q.MinFreeDiskBytes > 0 && FreeDiskBytes() - adding < Q.MinFreeDiskBytes) return DiskRefusal;
+        return storedAfter > await MaxStorageBytesAsync(ownerId, ct) ? StorageRefusal : null;
+    }
+
+    /// <summary>The storage limit of <paramref name="ownerId"/>: none (<see cref="long.MaxValue"/>) for an account named by its id or e-mail address (D54).</summary>
+    internal async Task<long> MaxStorageBytesAsync(string ownerId, CancellationToken ct)
+    {
+        if (unlimited.TryGetValue(ownerId, out var known)) return known ? long.MaxValue : Q.MaxStorageBytes;
+        var named = Q.UnlimitedStorageAccounts;
+        var isNamed = named.Contains(ownerId, StringComparer.OrdinalIgnoreCase);
+        if (!isNamed && named.Any(n => n.Contains('@')) && services.GetService<UserManager<SparkUser>>() is { } users)
+            isNamed = (await users.FindByIdAsync(ownerId))?.Email is { } email && named.Contains(email, StringComparer.OrdinalIgnoreCase);
+        unlimited[ownerId] = isNamed;
+        return isNamed ? long.MaxValue : Q.MaxStorageBytes;
+    }
+
+    private readonly Dictionary<string, bool> unlimited = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The limit a meter shows <paramref name="ownerId"/>, who stores <paramref name="storageBytes"/>: the storage limit, or for an account
+    /// without one what the disk leaves above its floor (D54), so the meter tells how much more fits.
+    /// </summary>
+    internal async Task<long> ShownMaxStorageBytesAsync(string ownerId, long storageBytes, CancellationToken ct)
+    {
+        var max = await MaxStorageBytesAsync(ownerId, ct);
+        return max != long.MaxValue ? max : storageBytes + Math.Max(0, Math.Min(FreeDiskBytes(), long.MaxValue / 2) - Q.MinFreeDiskBytes);
+    }
+
+    private long FreeDiskBytes() => disk.FreeBytes(Q.DiskPath is { Length: > 0 } path ? path : AppContext.BaseDirectory);
+
+    internal MercatorRefusal DiskRefusal
+        => new(507, "storage.disk", "The server is short of disk space, so it takes nothing new for now. Try again later.");
 
     internal MercatorRefusal StorageRefusal
         => new(413, "quota.storage", $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.", Q.MaxStorageBytes / (1024 * 1024));

@@ -41,40 +41,29 @@ interface Found {
 }
 
 /**
- * Which drawn point each move is about. The one at the place the job put it, of that number when two stand there, or of another: the Upload gives
- * a number that came twice another one. Without one there, a point of that number moved by hand since. Each drawn point is taken once.
+ * Which drawn points each move is about: those that name the job's source and the move's record (docs/mercator_field_notes_PRD.md D42, D43),
+ * whatever their number or place. One that stands where the job put it moves; one that stands elsewhere was moved by hand since, and moves only
+ * when the user says so. A point without the link isn't the job's: a drawing made before phase 5 has none.
  */
-function findPoints(view: Opened, owner: string, moves: readonly JobPointMove[]): { found: Found[]; absent: number } {
+function findPoints(view: Opened, owner: string, source: string, moves: readonly JobPointMove[]): { found: Found[]; absent: number } {
   const { index } = view.points;
   const tolerance = SAME / drawingUnitOf(view.styles.insUnits).metresPerUnit;
   const layers = view.builder.entities([]).document.layers.entries();
   const editable = new Set(layers.filter((layer) => layerModeOf(layer) === 'edit').map((layer) => layer.handle.toString(16).toUpperCase()));
-  const cell = Math.max(tolerance * 1000, 1e-9);
-  const key = (x: number, y: number): string => `${Math.floor(x / cell)} ${Math.floor(y / cell)}`;
-  const byPlace = new Map<string, IndexedPoint[]>();
+  const byRecord = new Map<number, IndexedPoint[]>();
   for (const point of index.all()) {
-    if (point.owner !== owner) continue;
-    const at = key(point.x, point.y);
-    byPlace.set(at, [...(byPlace.get(at) ?? []), point]);
+    if (point.owner !== owner || point.source?.source !== source) continue;
+    byRecord.set(point.source.record, [...(byRecord.get(point.source.record) ?? []), point]);
   }
   const sameHeight = (a: number | null, b: number | null): boolean => (a === null ? b === null : b !== null && Math.abs(a - b) <= tolerance);
-  const near = ({ x, y, height }: JobPointMove['from']): IndexedPoint[] =>
-    [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => byPlace.get(key(x + i * cell, y + j * cell)) ?? [])).filter(
-      (point) => Math.abs(point.x - x) <= tolerance && Math.abs(point.y - y) <= tolerance && sameHeight(point.height, height),
-    );
-  const taken = new Set<string>();
+  const stands = (point: IndexedPoint, { x, y, height }: JobPointMove['from']): boolean =>
+    Math.abs(point.x - x) <= tolerance && Math.abs(point.y - y) <= tolerance && sameHeight(point.height, height);
   const found: Found[] = [];
   let absent = 0;
   for (const move of moves) {
-    const there = [...new Set(near(move.from))].filter((point) => !taken.has(point.handle));
-    const here = there.find((point) => point.number === move.number) ?? there.at(0);
-    const point = here ?? index.byNumber(move.number).find((other) => other.owner === owner && !taken.has(other.handle));
-    if (point === undefined) {
-      absent++;
-      continue;
-    }
-    taken.add(point.handle);
-    found.push({ move, point, kind: !editable.has(point.layer) ? 'locked' : here === undefined ? 'handMoved' : 'here' });
+    const points = byRecord.get(move.record) ?? [];
+    if (points.length === 0) absent++;
+    for (const point of points) found.push({ move, point, kind: !editable.has(point.layer) ? 'locked' : stands(point, move.from) ? 'here' : 'handMoved' });
   }
   return { found, absent };
 }
@@ -86,9 +75,9 @@ const checkOf = ({ found, absent }: ReturnType<typeof findPoints>): JobSwitchChe
   absent,
 });
 
-export async function checkJobSwitch(host: StylesHost, { seq, owner, moves }: Check): Promise<void> {
+export async function checkJobSwitch(host: StylesHost, { seq, owner, source, moves }: Check): Promise<void> {
   await host.view.points.read();
-  host.post({ type: 'jobSwitchChecked', seq, check: checkOf(findPoints(host.view, owner, moves)) });
+  host.post({ type: 'jobSwitchChecked', seq, check: checkOf(findPoints(host.view, owner, source, moves)) });
 }
 
 export async function switchJob(host: JobSwitchHost, request: Switch): Promise<void> {
@@ -102,12 +91,12 @@ export async function switchJob(host: JobSwitchHost, request: Switch): Promise<v
 }
 
 /** How many points moved; null when the drawing can't keep the corrections, and nothing changed. */
-async function switched(host: JobSwitchHost, { owner, name, moves, handMoved, jobs }: Switch): Promise<number | null> {
+async function switched(host: JobSwitchHost, { owner, name, source, moves, handMoved, jobs }: Switch): Promise<number | null> {
   const started = performance.now();
   const { view } = host;
   if (!view.groupRecords.has(view.rootHandle)) return null;
   await view.points.read();
-  const chosen = findPoints(view, owner, moves).found.filter(({ kind }) => kind === 'here' || (handMoved && kind === 'handMoved'));
+  const chosen = findPoints(view, owner, source, moves).found.filter(({ kind }) => kind === 'here' || (handMoved && kind === 'handMoved'));
   const targets = new Map(chosen.map(({ point, move }) => [point.handle, move.to]));
   const read = await host.readShapes(
     chosen.map(({ point: { handle, cell } }) => ({ handle, cell: cell === null ? null : (view.cellNumbers.get(cell) ?? null) })),

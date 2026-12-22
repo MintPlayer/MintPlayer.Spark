@@ -28,6 +28,8 @@ import { DrawingUploadService } from '../import/drawing-upload.service';
 import { rowTypeResolver } from '../pcb/pcb-component-rows';
 import { failureText } from '../pcb/pcb-parts';
 import { followChannel } from '../viewer/drawing-news';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
+import { sourceOfJob } from '../viewer/files/keep-job';
 import { Project3dComponent } from './project-3d.component';
 import { drawnLines, type Box, type DrawnLine } from './overview-lines';
 import { buildsOf, projectMap, type BoardCard, type DesignBuild, type ImplementationFrame } from './project-overview';
@@ -114,6 +116,7 @@ export default class ProjectPageComponent {
   private readonly live = inject(SparkLiveService);
   private readonly uploads = inject(DrawingUploadService);
   private readonly lang = inject(SparkLanguageService);
+  private readonly drawingFiles = inject(DrawingFilesService);
 
   private readonly key = toSignal(this.route.paramMap.pipe(map((p) => projectKeyOf(p.get('id')))), { initialValue: projectKeyOf(this.route.snapshot.paramMap.get('id')) });
   /** The project as a map, or in 3D (docs/mercator_multi_board_PRD.md D36): the address says which, so that Back and a link work. */
@@ -338,6 +341,18 @@ export default class ProjectPageComponent {
   // ---------------------------------------------------------------- A point cloud
 
   protected readonly openingCloud = signal(false);
+  /**
+   * The source a job is among the project's drawings (docs/mercator_field_notes_PRD.md D42): the cloud of its scans names it, so that the
+   * drawing's corrections of the job move the scans. Null when none of them keeps it.
+   */
+  protected readonly jobSourceOf = async (name: string, bytes: Uint8Array): Promise<string | null> => {
+    const drawings = this.overview()?.members.filter(({ kind, available }) => kind === 'drawing' && available) ?? [];
+    for (const { key } of drawings) {
+      const source = await sourceOfJob(this.drawingFiles, key, bytes, name).catch(() => null);
+      if (source !== null) return source;
+    }
+    return null;
+  };
   /** The one that was opened last. */
   protected readonly cloudId = signal<string | null>(null);
 

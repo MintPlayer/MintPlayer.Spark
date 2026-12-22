@@ -8,6 +8,7 @@ import {
   replaceCommand,
   setPointMarks,
   setPointQuality,
+  setPointSource,
   setSurveyPoint,
   SURVEY_APP,
   surveyPointInsert,
@@ -86,7 +87,7 @@ async function placed(host: StylesHost, request: Import): Promise<Partial<Import
     const setup = surveySetup(host, name, request.pointLabels);
     add(setup.command);
     const drawer = work === null ? null : codeDrawer(host, name, owner, work, { block: setup.block, layer }, add);
-    const isMarked = (point: ImportedPoint): boolean => point.quality !== undefined || point.checked === true || point.doubts !== undefined;
+    const isMarked = (point: ImportedPoint): boolean => point.quality !== undefined || point.checked === true || point.doubts !== undefined || point.source !== undefined;
     if (run !== undefined || plan.add.some(isMarked) || plan.move.some(({ to }) => isMarked(to))) {
       // Both file formats drop the data of an application id the drawing doesn't register.
       const registered = appIdAdd(host, name, SURVEY_APP);
@@ -98,8 +99,10 @@ async function placed(host: StylesHost, request: Import): Promise<Partial<Import
     // The document as all of that left it: an entity refers to its tables' own records.
     const { document } = view.builder.entities([]);
     const tables: PropertyTables = { layer: (name) => document.layers.get(name), lineType: (lineType) => document.lineTypes.get(lineType) };
-    const finish = (insert: Insert, handle: string, { quality, checked, code, doubts }: ImportedPoint): void => {
+    const finish = (insert: Insert, handle: string, { quality, checked, code, doubts, source }: ImportedPoint): void => {
       setPointQuality(insert, quality ?? null);
+      // A point that a job moves is that job's record from now on (docs/mercator_field_notes_PRD.md D42); a list leaves the link it had.
+      if (source !== undefined) setPointSource(insert, source);
       // A point that moves gets the new doubts, and none takes the old ones away.
       setPointMarks(insert, { doubts: doubts ?? null });
       if (checked === true) setPointMarks(insert, { checked: codeMark(code) });

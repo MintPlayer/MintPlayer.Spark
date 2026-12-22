@@ -44,7 +44,12 @@ public sealed class DrawingServiceTests : MercatorTest
             => Task.FromResult<IEnumerable<string>>([]);
     }
 
-    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null, HeldRights? rights = null)
+    private sealed class Disk(long free) : ITileDisk
+    {
+        public long FreeBytes(string path) => free;
+    }
+
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null, HeldRights? rights = null, ITileDisk? disk = null)
     {
         var services = new ServiceCollection();
         AddAppStore(services);
@@ -58,7 +63,7 @@ public sealed class DrawingServiceTests : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
-        AddTiles(services);
+        AddTiles(services, disk: disk);
         services.AddScoped<FolderService>();
         services.AddScoped<DrawingUploadHandler>();
         // DrawingActions' base takes a mapper; the quota hook never uses it.
@@ -473,6 +478,40 @@ public sealed class DrawingServiceTests : MercatorTest
 
         // The API's create refuses as well: it is what refuses an upload.
         Status(await Call(lowered, s => s.CreateAsync(new CreateDrawingRequest("x", null, null, null), default))).Should().Be(413);
+    }
+
+    [Fact]
+    public async Task An_account_the_settings_name_has_no_storage_limit_and_the_disk_floor_holds_for_every_account()
+    {
+        // docs/mercator_field_notes_PRD.md D54: named by its id, the account stores past the limit, and its meter shows the room on the disk.
+        var named = Container(new User("users/1"), q =>
+        {
+            q.MaxStorageBytes = 1;
+            q.UnlimitedStorageAccounts = ["users/1"];
+            q.MinFreeDiskBytes = 1000;
+        }, disk: new Disk(5000));
+        var key = await CreateAsync(named);
+        Status(await ApplyAsync(named, key, 1, Upsert(Handle("a", 0)))).Should().Be(200);
+        var stored = await Call(named, s => s.StorageBytesAsync("users/1", default, fresh: true));
+        (await Call(named, s => s.ShownMaxStorageBytesAsync("users/1", stored, default))).Should().Be(stored + 4000);
+
+        // Another account keeps the limit.
+        var other = Container(new User("users/2"), q =>
+        {
+            q.MaxStorageBytes = 1;
+            q.UnlimitedStorageAccounts = ["users/1"];
+        });
+        Status(await ApplyAsync(other, await CreateAsync(other), 1, Upsert(Handle("a", 0)))).Should().Be(413);
+
+        // Below the disk's floor nothing new is taken, also from the named account; a save that adds nothing to the disk still goes.
+        var low = Container(new User("users/1"), q =>
+        {
+            q.UnlimitedStorageAccounts = ["users/1"];
+            q.MinFreeDiskBytes = 1000;
+        }, disk: new Disk(1000));
+        Status(await Call(low, s => s.CreateAsync(new CreateDrawingRequest("x", null, null, null), default))).Should().Be(507);
+        (await Call(low, s => s.RoomRefusalAsync("users/1", 10, 0, default))).Should().BeNull();
+        (await Call(low, s => s.RoomRefusalAsync("users/1", 10, 1, default)))!.Code.Should().Be("storage.disk");
     }
 
     private static CreateDrawingRequest Made(EMercatorDrawingKind kind, string name) => new(name, null, null, null, Kind: kind);

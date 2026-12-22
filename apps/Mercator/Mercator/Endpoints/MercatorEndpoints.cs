@@ -823,6 +823,55 @@ internal sealed partial class CreatePointCloudEndpoint : IPostEndpoint<PointClou
         => clouds.CreateAsync(request, cancellationToken);
 }
 
+/// <summary>
+/// <c>POST /api/mercator/point-clouds/room</c> with <c>{ points }</c>: whether the tiles of that many points would fit, before they are made (field notes
+/// PRD D55). 200 <c>{ bytes }</c> with the estimate, or the refusal of the storage or the disk with the room it needs.
+/// </summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class PointCloudRoomEndpoint : IPostEndpoint<PointCloudRoomRequest>
+{
+    public static string Path => "/room";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly PointCloudService clouds;
+
+    public override Task<IResult> HandleAsync(PointCloudRoomRequest request, CancellationToken cancellationToken)
+        => clouds.RoomAsync(request, cancellationToken);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/point-clouds/{key}/index</c>: the gzipped index of a cloud whose tiles are on the server (field notes PRD D55), for its owner. Never
+/// changes, so it is cached for good.
+/// </summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class GetPointCloudIndexEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/index";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly PointCloudService clouds;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => clouds.IndexAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/point-clouds/{key}/slabs/{number}</c>: a slab of at most 4 MB, with <c>Range</c> and an ETag (field notes PRD D55), for the cloud's
+/// owner. Never changes, so it is cached for good.
+/// </summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class GetPointCloudSlabEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/slabs/{number}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Number { get; set; } = "";
+    [Inject] private readonly PointCloudService clouds;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => int.TryParse(Number, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? clouds.SlabAsync(Key, number, httpContext.RequestAborted)
+            : Task.FromResult<IResult>(TypedResults.NotFound());
+}
+
 /// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>
 internal sealed class MercatorSettingsGroup : IEndpointGroup
 {

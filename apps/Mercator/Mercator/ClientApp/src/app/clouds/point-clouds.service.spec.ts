@@ -1,5 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { gzipJson } from '@mintplayer/mercator-cloud';
+import { SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alone, clearClouds, cloudFolder, sweepClouds } from './cloud-folders';
@@ -17,10 +20,21 @@ describe('PointCloudsService', () => {
   let http: { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> };
   let progress: number[];
 
+  /** The upload session of the library, as far as this uses it. */
+  let sessions: { open: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn>; commit: ReturnType<typeof vi.fn>; abort: ReturnType<typeof vi.fn> };
+
   const service = (): PointCloudsService => {
-    TestBed.configureTestingModule({ providers: [{ provide: HttpClient, useValue: http }] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HttpClient, useValue: http },
+        { provide: SparkUploadSessionsService, useValue: sessions },
+        { provide: SparkLanguageService, useValue: { t: (key: string, fallback?: string) => fallback ?? key } },
+      ],
+    });
     return TestBed.inject(PointCloudsService);
   };
+  /** The posts that make a cloud's document, not the question whether there is room. */
+  const documents = (): unknown[][] => http.post.mock.calls.filter(([url]) => url === '/api/mercator/point-clouds');
   /** The worker puts the last file of a cloud in its folder, as the real one does. */
   const making = (request: CloudRequest): readonly CloudResponse[] => {
     if (request.type !== 'make') return [];
@@ -39,6 +53,8 @@ describe('PointCloudsService', () => {
     storage = fakeStorage();
     progress = [];
     http = { get: vi.fn(() => of({ fingerprints: ['f00d'] })), post: vi.fn(() => of({ id: 'pointclouds/1', key: '1', name: 'Site' })) };
+    // Whatever is sent to the server after the cloud was made is not what these tests are about: it fails, and the page shows that.
+    sessions = { open: vi.fn(async () => ({ id: 's1', data: null })), upload: vi.fn(async () => undefined), commit: vi.fn(async () => ({})), abort: vi.fn(async () => undefined) };
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -71,13 +87,14 @@ describe('PointCloudsService', () => {
   });
 
   it('doesn\'t read files again whose tiles are there, also after the server refused the cloud', async () => {
-    http.post.mockReturnValueOnce(throwError(() => new Error('no net')));
+    // There is room (field notes PRD D55): the tiles are made, and then the server refuses the cloud's document.
+    http.post.mockReturnValueOnce(of(null)).mockReturnValueOnce(throwError(() => new Error('no net')));
     const clouds = service();
     await expect(clouds.create(new CloudFiles(() => new FakeCloudWorker(making)), seenOf(), NEW, () => undefined)).rejects.toThrow('no net');
     const second = new FakeCloudWorker(making);
     await clouds.create(new CloudFiles(() => second), seenOf(), NEW, () => undefined);
     await clouds.restore(new CloudFiles(() => second), seenOf(), () => undefined);
-    expect([second.asked, http.post.mock.calls.length]).toEqual([[], 2]);
+    expect([second.asked, documents().length]).toEqual([[], 2]);
   });
 
   it('leaves nothing behind of a cloud that was stopped or that failed, and makes one that was never finished anew', async () => {
@@ -109,6 +126,73 @@ describe('PointCloudsService', () => {
     const refused = await service().create(new CloudFiles(() => worker), seenOf({ room: 2500 }), NEW, () => undefined).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(CloudRoomError);
     expect([(refused as CloudRoomError).needed, (refused as CloudRoomError).free, worker.asked]).toEqual([2500, 2000, []]);
+  });
+
+  it('asks the server whether the tiles will fit before they are made, and makes none when they will not', async () => {
+    http.post.mockImplementation((url: string) => (url.endsWith('/room') ? throwError(() => new Error('quota.storage')) : of({ id: 'pointclouds/1', key: '1', name: 'Site' })));
+    const worker = new FakeCloudWorker(making);
+    await expect(service().create(new CloudFiles(() => worker), seenOf({ points: 5000 }), NEW, () => undefined)).rejects.toThrow('quota.storage');
+    expect(http.post).toHaveBeenCalledWith('/api/mercator/point-clouds/room', { points: 5000 });
+    expect([worker.asked, documents().length]).toEqual([[], 0]);
+  });
+
+  describe('the tiles on the server', () => {
+    /** A cloud in this browser, whose three tiles are in one pack of 30 bytes. */
+    const madeHere = (): void => {
+      const kept = keptOf([60, 40]);
+      const tile = (x: number) => ({ level: 1, x, y: 0, z: 0, count: 1, box: kept.index.box, file: 'tiles-0.bin', at: 10 * x, bytes: 10 });
+      const [clouds, folder] = [new FakeFolder(), new FakeFolder()];
+      storage.root.entries.set('mercator-clouds', clouds);
+      clouds.entries.set('f00d', folder);
+      folder.entries.set('index.json', bytesOf({ ...kept, index: { ...kept.index, tiles: [tile(0), tile(1), tile(2)] } }));
+      folder.entries.set('tiles-0.bin', Uint8Array.from({ length: 30 }, (_, i) => i));
+    };
+
+    it('sends the slabs as the parts of a session, the index last, and counts it done at the commit', async () => {
+      madeHere();
+      const sent: { name: string; size: number }[] = [];
+      sessions.upload.mockImplementation(async (_session: unknown, parts: { name: string; blob: Blob }[]) => {
+        for (const { name, blob } of parts) sent.push({ name, size: blob.size });
+      });
+      const clouds = service();
+      await clouds.upload('1', 'f00d');
+      expect(sessions.open).toHaveBeenCalledWith('mercator.cloud', '1', { bytes: 30 });
+      expect(sent.map(({ name }) => name)).toEqual(['1', 'index']);
+      expect(sent[0].size).toBe(30);
+      expect(sessions.commit).toHaveBeenCalledWith({ id: 's1', data: null }, { slabs: 1, bytes: 30 });
+      expect(clouds.uploads().size).toBe(0);
+    });
+
+    it('says that it failed, gives the session up, and sends again when asked', async () => {
+      madeHere();
+      sessions.upload.mockRejectedValueOnce(new Error('The line is down.'));
+      const clouds = service();
+      await clouds.upload('1', 'f00d');
+      expect(clouds.uploads().get('1')).toMatchObject({ state: 'failed', error: 'The line is down.' });
+      expect(sessions.abort).toHaveBeenCalled();
+      expect(sessions.commit).not.toHaveBeenCalled();
+      await clouds.upload('1', 'f00d');
+      expect(clouds.uploads().size).toBe(0);
+      expect(sessions.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails, and says so, for a cloud whose tiles are not in this browser', async () => {
+      const clouds = service();
+      await clouds.upload('1', 'f00d');
+      expect(clouds.uploads().get('1')?.state).toBe('failed');
+      expect(sessions.open).not.toHaveBeenCalled();
+    });
+
+    it('opens a cloud that is not here from the server\'s index, and keeps nothing it can\'t write', async () => {
+      const kept = keptOf([60, 40]);
+      const zipped = (await gzipJson(kept)).slice().buffer;
+      http.get.mockImplementation((url: string) => (url === '/api/mercator/point-clouds/7/index' ? of(zipped) : of({ fingerprints: ['f00d'] })));
+      const clouds = service();
+      expect(await clouds.open('f00d')).toBeNull();
+      const open = await clouds.open('f00d', '7');
+      expect(open!.kept.names).toEqual(['Scan 1.las', 'Scan 2.las']);
+      expect(http.get).toHaveBeenCalledWith('/api/mercator/point-clouds/7/index', { responseType: 'arraybuffer' });
+    });
   });
 
   it('says when its worker stopped by itself', async () => {

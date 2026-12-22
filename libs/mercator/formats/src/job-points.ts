@@ -1,8 +1,9 @@
 import type { FilePoint, PointDoubt } from './file-points';
 import { JobCorrections, type JobCorrection } from './job-corrections';
+import { readField, type JobField } from './job-field';
 import { readJobFrames, type JobFrame, type JobRefusal } from './job-frames';
 import { checkSystem, gpsOfRecords, type JobGps } from './job-gps';
-import { JobRecords, NOTE, RENAMING } from './job-records';
+import { JobRecords, JOB_NAME, RENAMING } from './job-records';
 import type { JobXml } from './jobxml';
 import type { GridPlace } from './job-station';
 import { readScans, type JobScan } from './job-scans';
@@ -49,6 +50,11 @@ export interface OpenedJob {
    * are the points of the Upload to the last bit.
    */
   read(place: PlaceOnGrid, corrections?: readonly JobCorrection[]): JobPointsResult;
+  /**
+   * What the surveyor noted in the field, by the record of each point (docs/mercator_field_notes_PRD.md D44 to D49): read once, on the
+   * first call. It needs no place, and no correction changes it.
+   */
+  field(): JobField;
 }
 
 const refuse = (reason: JobRefusal['reason'], found: string): { readonly refusal: JobRefusal } => ({ refusal: { reason, found } });
@@ -74,7 +80,7 @@ export function openJobFrames(frames: readonly JobFrame[]): OpenedJobResult {
   if (system.refusal !== undefined) return { refusal: system.refusal };
   const lambert = system.kind === 'lambert72';
 
-  if (frames.some((frame) => frame.type === 0xd0 && frame.body[1] !== RENAMING && frame.body[1] !== NOTE)) return refuse('unknownRecord', '0xd0');
+  if (frames.some((frame) => frame.type === 0xd0 && frame.body[1] !== RENAMING && frame.body[1] !== JOB_NAME)) return refuse('unknownRecord', '0xd0');
   // A renaming belongs to a point in all 104 real cases. One that doesn't leaves the names in doubt, and the stations with them.
   const pointIds = new Set(records.points().map((point) => point.seq));
   if ([...records.renames.keys()].some((owner) => !pointIds.has(owner))) return refuse('broken', 'renamed');
@@ -83,9 +89,11 @@ export function openJobFrames(frames: readonly JobFrame[]): OpenedJobResult {
   if (gps.refusal !== undefined) return { refusal: gps.refusal };
   const hasGps = gps.job.points.length > 0 || gps.job.references.length > 0;
   const scans = readScans(records);
+  let field: JobField | null = null;
   return {
     job: {
       needsGrid: hasGps && lambert,
+      field: () => (field ??= readField(records)),
       read: (place, list = []) => {
         const corrections = list.length === 0 ? JobCorrections.none : new JobCorrections(list);
         // A job in coordinates of its own can hold a GPS position, copied from elsewhere: it has no place in them, in the JobXML neither.

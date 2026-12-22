@@ -34,6 +34,17 @@
       </label>
     }
   </div>
+  @for (item of sending(); track item.cloud.key) {
+    @if (item.upload.state === 'sending') {
+      <p class="status" role="status" data-project-cloud-uploading>{{ sendingText(item.cloud.name, item.upload) }}</p>
+    } @else {
+      <p class="status warn" role="alert" data-project-cloud-upload-failed>
+        {{ failedText(item.cloud.name, item.upload) }}
+        <button type="button" [color]="buttons.secondary" (click)="send(item.cloud)">{{ 'app.cloudUploadAgain' | t }}</button>
+        <button type="button" [color]="buttons.secondary" (click)="dismiss(item.cloud.key)">{{ 'app.cloudUploadDismiss' | t }}</button>
+      </p>
+    }
+  }
   @for (cloud of away(); track cloud.key) {
     <p class="status warn" data-project-cloud-away>
       {{ cloud.name }}: {{ 'app.cloudAway' | t }}

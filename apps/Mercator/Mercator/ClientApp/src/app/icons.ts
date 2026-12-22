@@ -11,6 +11,7 @@ import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import box from 'bootstrap-icons/icons/box.svg';
 import camera from 'bootstrap-icons/icons/camera.svg';
+import chatLeftText from 'bootstrap-icons/icons/chat-left-text.svg';
 import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
 import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
@@ -155,6 +156,8 @@ export const APP_ICONS: Record<string, string> = {
   'x-lg': xLg,
   // A survey point with a mark that says to look at it (survey upload PRD D11).
   'exclamation-triangle': exclamationTriangle,
+  // A survey point the surveyor noted something on (field notes PRD D51); one with photographs has the camera.
+  'chat-left-text': chatLeftText,
   // A group of the layer list that folds (command UI PRD D33).
   'chevron-down': chevronDown,
   'chevron-right': chevronRight,

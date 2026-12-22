@@ -1,5 +1,7 @@
 import { lengthScaleOf } from '@mintplayer/mercator-core';
+import type { JobField, PointField } from '@mintplayer/mercator-formats';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SourceField } from './field-sources';
 import type { PointRow } from './point-rows';
 import { PointsHost, typedPointNumber, type PointsPage } from './points-host';
 
@@ -16,6 +18,7 @@ function setup(selection: string[] = []) {
     // A drawing in metres, a user who reads millimetres.
     scale: () => lengthScaleOf('mm', 6),
     pointLabels: () => ({ number: 'n', height: 'h', code: 'c' }),
+    fieldOf: vi.fn<PointsPage['fieldOf']>(async () => null),
   };
   return { page, host: new PointsHost(page), selection };
 }
@@ -164,6 +167,37 @@ describe('PointsHost (surveying PRD D4)', () => {
       host.opened();
       expect([host.onlyDoubtful(), host.doubtNotice()]).toEqual([false, 0]);
     });
+  });
+
+  it('reads each source its points name once, and shows when a point was measured and what it is marked with (field notes PRD D51)', async () => {
+    const { page, host } = setup();
+    const source = 'a'.repeat(32);
+    const point: PointField = {
+      record: 10,
+      attributes: [],
+      attributesByName: false,
+      notes: ['Behind the fence'],
+      measured: { local: (Date.UTC(2026, 2, 14, 10, 32, 5) - Date.UTC(1980, 0, 1)) / 1000, zone: -60 },
+      gps: null,
+      setOut: null,
+      photographs: [],
+    };
+    const read: SourceField = { name: 'Street.job', field: { points: new Map([[10, point]]), notes: new Map(), unreadAttributes: 0 } satisfies JobField, photographs: new Map() };
+    page.fieldOf.mockResolvedValue(read);
+    host.opened();
+    const linked = row('1', '1', { source: { source, record: 10 } });
+    host.receive(points([linked, row('2', '2', { source: { source, record: 20 } }), row('3', '3')]));
+    expect(page.fieldOf.mock.calls).toEqual([[source]]);
+    // The read comes back later (the timers are fake here: their turn lets it through).
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.text(linked, 'measured')).toBe('2026-03-14 10:32:05');
+    expect(host.marks(linked)).toEqual({ notes: true, photographs: false });
+    expect(host.marks(row('3', '3'))).toEqual({ notes: false, photographs: false });
+    // Told again of a point of the same source: it isn't read again, until a job is kept.
+    host.receive(points([linked]));
+    expect(page.fieldOf).toHaveBeenCalledTimes(1);
+    host.refreshFields();
+    expect(page.fieldOf).toHaveBeenCalledTimes(2);
   });
 
   it('changes the number and the code, and nothing when the text is the same', () => {

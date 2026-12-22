@@ -1,3 +1,4 @@
+import type { PointField } from '@mintplayer/mercator-formats';
 import { describe, expect, it } from 'vitest';
 import type { PointRow } from './point-rows';
 import { PointTable, type PointQuery } from './point-table';
@@ -53,13 +54,13 @@ describe('PointTable (surveying PRD D4)', () => {
     const table = tableOf(row('1', '1'), row('2', '2', { owner: 'B' }));
     expect(handles(table, { owner: 'B' })).toBe('2');
     table.clear();
-    expect(table.counts('B')).toEqual({ points: 0, twice: 0, measured: 0, notFixed: 0, doubtful: 0 });
+    expect(table.counts('B')).toEqual({ points: 0, twice: 0, measured: 0, notFixed: 0, doubtful: 0, timed: 0 });
   });
 
   it('finds the points without a fixed solution, and sorts by the precision, those nobody knows last (D30)', () => {
     const quality = (fixed: boolean, horizontal: number) => ({ quality: { fixed, horizontal, vertical: null } });
     const table = tableOf(row('1', '1', quality(false, 0.01)), row('2', '2'), row('3', '3', quality(true, 0.03)), row('4', '4', quality(true, 0.02)));
-    expect(table.counts('A')).toEqual({ points: 4, twice: 0, measured: 3, notFixed: 1, doubtful: 0 });
+    expect(table.counts('A')).toEqual({ points: 4, twice: 0, measured: 3, notFixed: 1, doubtful: 0, timed: 0 });
     expect(handles(table, { notFixed: true })).toBe('1');
     expect(handles(table, { sort: { column: 'quality', descending: false } })).toBe('4 3 1 2');
     expect(handles(table, { sort: { column: 'quality', descending: true } })).toBe('1 3 4 2');
@@ -75,5 +76,32 @@ describe('PointTable (surveying PRD D4)', () => {
     table.apply([row('1', '1'), row('3', '3')], []);
     expect(table.counts('A').doubtful).toBe(0);
     expect(handles(table, { doubtful: true })).toBe('');
+  });
+
+  it('sorts by when a point was measured and finds a text in its attributes, by its field data (field notes PRD D51)', () => {
+    const field = (record: number, measured: number | null, value: string | number | null): PointField => ({
+      record,
+      attributes: [{ code: 'TREE', name: 'Kind', kind: 'text', value }],
+      attributesByName: false,
+      notes: [],
+      measured: measured === null ? null : { local: measured, zone: -60 },
+      gps: null,
+      setOut: null,
+      photographs: [],
+    });
+    const fields = new Map([
+      [10, field(10, 300, 'Oak')],
+      [20, field(20, 100, 'Beech')],
+      [30, field(30, null, 2.5)],
+    ]);
+    const table = new PointTable((found) => (found.source === undefined ? undefined : fields.get(found.source.record)));
+    const linked = (handle: string, record: number): PointRow => row(handle, handle, { source: { source: 'a'.repeat(32), record } });
+    table.apply([linked('1', 10), linked('2', 20), linked('3', 30), row('4', '4')], []);
+    expect(table.counts('A').timed).toBe(2);
+    // Those without a time last, whichever way; among them, by their number the way it is sorted, as equal heights are.
+    expect(handles(table, { sort: { column: 'measured', descending: false } })).toBe('2 1 3 4');
+    expect(handles(table, { sort: { column: 'measured', descending: true } })).toBe('1 2 4 3');
+    expect(handles(table, { text: 'oak' })).toBe('1');
+    expect(handles(table, { text: '2.5' })).toBe('3');
   });
 });
