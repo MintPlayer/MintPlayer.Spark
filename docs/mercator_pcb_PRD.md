@@ -673,6 +673,8 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **Settings:** the numbers live in `Mercator:Quotas`, so they change without a release.
   - **Projects' count** is Claude's: 100, like drawings, settled in P5.
 - **D25 (Claude, 2026-12-16, P0; how D23's flag works): the flag is a right, not a setting.**
+  - **Superseded in part (2026-12-23, #912):** the `rights` field on program units is gone. Each entry follows the right of what
+    it opens, and the parts library is the type `PcbParts` with `Read/PcbParts`, at `/po/pcb-parts`.
   - **The right:** the PCB group's units and the "New PCB design / symbol / footprint" actions need the custom action rights
     `NewPcbDesign/Drawing`, `NewPcbSymbol/Drawing` and `NewPcbFootprint/Drawing`, together with the right on `PcbComponent`.
   - **P0–P3** grant them to the Administrator group alone. The owner then sees the half-built PCB app on production and

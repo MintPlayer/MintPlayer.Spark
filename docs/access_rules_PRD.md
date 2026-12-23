@@ -401,7 +401,10 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
   security baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
 - [ ] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
   golden file before any rule moves.
-  - **Through real requests,** not by calling the old hooks. Then it also catches what a custom query, an action or a hidden attribute decides.
+  - **Changed (owner, 2026-12-23: "Don't run the tests here"):** nothing is recorded by running the old code. Each moved rule gets a test with
+    the expected answers written out per user, action and row, read from the old override, and CI runs it. **What this gives up:** a
+    misreading of an old override ends up in both the rule and its test. The existing end-to-end tests of the applications stay as they are.
+  - **The first idea, through real requests,** not by calling the old hooks. Then it also catches what a custom query, an action or a hidden attribute decides.
   - **Users:** an anonymous visitor, an owner, another user, an administrator, a signed-in user whose scope is empty, and a machine account.
   - **Actions:** list, read, new, edit, delete and each custom action, an edit that moves a row to another owner, and a list that mixes
     visible and hidden references.

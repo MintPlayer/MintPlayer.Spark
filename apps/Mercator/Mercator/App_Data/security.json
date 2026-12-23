@@ -289,6 +289,12 @@
       "isDenied": false
     },
     {
+      "key": "3e01ffff-0000-4000-8000-000000000085",
+      "resource": "Read/PcbParts",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
       "key": "3e01ffff-0000-4000-8000-00000000006c",
       "resource": "QueryReadEditNewDelete/PcbComponent",
       "groupId": "3e010000-0000-4000-8000-00000000000f",

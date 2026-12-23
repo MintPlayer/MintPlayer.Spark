@@ -64,12 +64,11 @@
       ]
     },
     {
-      "_comment": "docs/mercator_pcb_PRD.md D1, D17, D25: the rights hide the group until P4 grants them to every user.",
+      "_comment": "docs/mercator_pcb_PRD.md D1, D17: each entry follows the right of what it opens, in security.json.",
       "id": "3e020000-0000-4000-8000-000000000002",
       "name": "programUnits.groups.pcb",
       "icon": "bi-cpu",
       "order": 2,
-      "rights": [ "NewPcbDesign/Drawing", "Query/PcbComponent" ],
       "programUnits": [
         {
           "id": "3e020000-0000-4000-8000-000000000201",
@@ -78,8 +77,7 @@
           "type": "query",
           "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000010",
           "alias": "my-pcb-designs",
-          "order": 1,
-          "rights": [ "NewPcbDesign/Drawing" ]
+          "order": 1
         },
         {
           "id": "3e020000-0000-4000-8000-000000000202",
@@ -97,8 +95,7 @@
           "type": "query",
           "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000011",
           "alias": "my-symbols",
-          "order": 3,
-          "rights": [ "NewPcbSymbol/Drawing" ]
+          "order": 3
         },
         {
           "id": "3e020000-0000-4000-8000-000000000204",
@@ -107,18 +104,17 @@
           "type": "query",
           "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000012",
           "alias": "my-footprints",
-          "order": 4,
-          "rights": [ "NewPcbFootprint/Drawing" ]
+          "order": 4
         },
         {
           "_comment": "docs/mercator_pcb_PRD.md §5.4 L8: the built-in parts beside the user's own, a page of Mercator's own.",
           "id": "3e020000-0000-4000-8000-000000000205",
           "name": "programUnits.pcbParts",
           "icon": "bi-collection",
-          "type": "url",
-          "url": "/pcb/parts",
-          "order": 5,
-          "rights": [ "Query/PcbComponent" ]
+          "type": "persistentObject",
+          "persistentObjectId": "3e0c0de0-4a5e-4d1b-9b7e-3e00000000a5",
+          "alias": "pcb-parts",
+          "order": 5
         },
         {
           "id": "3e020000-0000-4000-8000-000000000206",

@@ -20,7 +20,7 @@
   "rights": [
     {
       "key": "c0e5a9e1-0000-4000-8000-000000000001",
-      "resource": "QueryRead/Account",
+      "resource": "Read/Account",
       "groupId": "00000000-0000-0000-0000-000000000000",
       "isDenied": false
     },
@@ -32,8 +32,14 @@
     },
     {
       "key": "c0e5a9e1-0000-4000-8000-000000000011",
-      "resource": "QueryRead/Account",
+      "resource": "Read/Account",
       "groupId": "00000000-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "c0e5a9e1-0000-4000-8000-0000000000d1",
+      "resource": "QueryRead/Account",
+      "groupId": "c0e5ad00-0000-4000-8000-000000000001",
       "isDenied": false
     },
     {
@@ -272,7 +278,7 @@
     },
     {
       "key": "c0e5a9e1-0000-4000-8000-0000000000b5",
-      "resource": "ListAll/Log",
+      "resource": "QueryRead/Log",
       "groupId": "c0e5ad00-0000-4000-8000-000000000001",
       "isDenied": false
     },

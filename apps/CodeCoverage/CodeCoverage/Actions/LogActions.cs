@@ -11,14 +11,12 @@ namespace CodeCoverage.Actions;
 
 /// <summary>
 /// The bot's logs on this server (#660 G14, G16): the library's rule (a log opens exactly when its related record does)
-/// plus two narrowings of CodeCoverage's own.
+/// plus one narrowing of CodeCoverage's own.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The list is the Administrators' alone.</b> <c>security.json</c> grants <c>Read/Log</c> to everyone so a "view log"
-/// link on a command opens for whoever may read the command, and Read implies Query in Spark, so the grant cannot say
-/// "admins only" for the list. <see cref="ListAll"/> can: only the Administrators hold it, and Query is withheld from
-/// everybody else, on the grid and on each row.
+/// <b>The list is the Administrators' alone.</b> <c>security.json</c> grants <c>Read/Log</c> to everyone, so a "view log"
+/// link on a command opens for whoever may read the command, and <c>QueryRead/Log</c> to the Administrators only.
 /// </para>
 /// <para>
 /// <b>An exception's text is for the repository's managers.</b> A logged exception can carry paths, URLs and forge
@@ -29,26 +27,11 @@ namespace CodeCoverage.Actions;
 /// </remarks>
 public partial class LogActions : MintPlayer.Spark.Logging.Actions.LogActions
 {
-    /// <summary>The right that opens the <c>Logs</c> list (<c>ListAll/Log</c>), granted to the Administrators only.</summary>
-    public const string ListAll = "ListAll";
-
     /// <summary>The attribute blanked for callers who do not manage the log's repository.</summary>
     public const string ExceptionAttribute = "Entries.Exception";
 
-    [Inject] private readonly IPermissionService permissions;
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession documents;
-
-    public override async Task<bool> IsAllowedAsync(string action, Log entity)
-        => (action != SparkCoreActions.Query || await permissions.IsAllowedAsync(ListAll, nameof(Log)))
-            && await base.IsAllowedAsync(action, entity);
-
-    public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
-    {
-        await base.OnDisableActionsAsync(target, context);
-        if (context.TargetKind == DisableActionsTargetKind.Query && !await permissions.IsAllowedAsync(ListAll, nameof(Log)))
-            target.DisableActions(SparkCoreActions.Query);
-    }
 
     public override async Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Log entity)
         => await RepositoryOfAsync(entity.RelatedPersistentObjectId) is { } repository && await visibility.CanManageRepositoryAsync(repository)

@@ -152,17 +152,5 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
         {
             target.DisableActions(SparkCoreActions.Edit, "Save");
         }
-
-        // The account grid is the Administrators' alone (D-A2). security.json cannot say so: Read implies Query in Spark
-        // (#324, SparkRightImplications), and the account page — public — needs Read. So the grant stays QueryRead and
-        // the listing is narrowed here. It is a real narrowing, not cosmetics: a grid sorts and filters on stored values,
-        // which per-row redaction cannot hide (Spark decides ordering and filtering per query, before rows exist), so a
-        // listing would be an oracle for every setting it can sort or filter by. No page needs it: the account page is a
-        // Read, and every reference to an account is a breadcrumb (Read) on a read-only attribute.
-        if (context.TargetKind == DisableActionsTargetKind.Query
-            && !await permissions.IsAllowedAsync(OwnerSettingsRights.ReadSettings, nameof(Account)))
-        {
-            target.DisableActions(SparkCoreActions.Query);
-        }
     }
 }

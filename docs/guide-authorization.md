@@ -251,7 +251,7 @@ showing and hiding (Fleet shows `PoliceReportNumber` only on a stolen car) is th
 
 ---
 
-## `Query` without `Read`: the pair worth knowing
+## `Query` and `Read` are separate
 
 The difference is visible in the UI:
 
@@ -259,22 +259,13 @@ The difference is visible in the UI:
 |---|---|---|
 | `QueryRead/Car` | lists rows | links to `/po/car/{id}` |
 | `Query/Car` | lists rows | **plain text, no link** |
-| `Read/Car` alone | lists rows — **`Read` implies `Query`** | links to `/po/car/{id}` |
+| `Read/Car` alone | **no list**, and no picker | `/po/car/{id}` opens for whoever has the address |
 
-**`Read` implies `Query`, one way.** A caller who may open every row individually may list them:
-a grid discloses nothing that reading the rows one by one would not, and withholding the listing
-would only break the pages that render *from* the type catalogue (`GET /spark/types`) — a
-detail page whose metadata never arrives renders blank. So `Read/Car` and `QueryRead/Car` mean
-the same thing, which is also how Vidyano's rights editor models it: it offers `Query`,
-`QueryRead`, `QueryReadEdit` … as bundles and never a bare `Read`.
+**Neither right implies the other** (#912). Use `QueryRead/Car` for a list whose rows open. `Read/Car` alone fits a page
+without a list: a dashboard, a start page, or an object reached through a link.
 
-The implication is applied once, when the file is expanded into the rights index — evaluation
-stays a set lookup — and it has two deliberate asymmetries:
-
-- **The inverse does not hold.** `Query` without `Read` stays exactly what the rest of this
-  section describes.
-- **It widens grants only.** A *denied* `Read` leaves `Query` alone, so "list, but no
-  click-through" remains expressible by denial and not only by omission.
+- A caller with either right gets the type from `GET /spark/types`, because pages render from it.
+- A reference to a type the caller may read but not query shows its value, and cannot be changed: there is no list to pick from.
 
 `Query` without `Read` is how you publish a list whose rows have no detail page. The grid
 (`spark-query-grid`, which backs both the routed page and the sub-query card) gates the row

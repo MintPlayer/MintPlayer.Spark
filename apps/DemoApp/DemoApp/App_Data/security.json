@@ -35,8 +35,8 @@
     { "key": "d000000f-0000-0000-0000-00000000000a", "resource": "QueryReadEditNewDelete/Motorcycle", "groupId": "d1b2c3d4-0000-0000-0000-00000000000f", "isDenied": false },
     { "key": "d0000001-0000-0000-0000-000000000001", "resource": "QueryReadEditNewDelete/Person",  "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
     { "key": "d000000f-0000-0000-0000-000000000001", "resource": "QueryReadEditNewDelete/Person",  "groupId": "d1b2c3d4-0000-0000-0000-00000000000f", "isDenied": false },
-    { "key": "d0000001-0000-0000-0000-000000000007", "resource": "Read/StartPage",                 "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
-    { "key": "d000000f-0000-0000-0000-000000000007", "resource": "Read/StartPage",                 "groupId": "d1b2c3d4-0000-0000-0000-00000000000f", "isDenied": false },
+    { "key": "d0000001-0000-0000-0000-000000000007", "resource": "QueryRead/StartPage",            "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
+    { "key": "d000000f-0000-0000-0000-000000000007", "resource": "QueryRead/StartPage",            "groupId": "d1b2c3d4-0000-0000-0000-00000000000f", "isDenied": false },
     { "key": "d0000001-0000-0000-0000-000000000004", "resource": "Query/Stock",                    "groupId": "00000000-0000-0000-0000-000000000000", "isDenied": false },
     { "key": "d000000f-0000-0000-0000-000000000004", "resource": "Query/Stock",                    "groupId": "d1b2c3d4-0000-0000-0000-00000000000f", "isDenied": false }
   ]

@@ -25,7 +25,9 @@ internal sealed partial class GetAliases : IGetEndpoint
         foreach (var entityType in modelLoader.GetEntityTypes())
         {
             if (entityType.Alias is null) continue;
-            if (await permissionService.IsAllowedAsync("Query", entityType.Name, httpContext.RequestAborted))
+            // A detail page is addressed by its type's alias too, so Read is enough (#912, D17).
+            if (await permissionService.IsAllowedAsync("Query", entityType.Name, httpContext.RequestAborted)
+                || await permissionService.IsAllowedAsync("Read", entityType.Name, httpContext.RequestAborted))
                 entityTypeAliases[entityType.Id.ToString()] = entityType.Alias;
         }
 

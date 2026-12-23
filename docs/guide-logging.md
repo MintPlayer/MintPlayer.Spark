@@ -83,8 +83,8 @@ The shipped `LogActions` then gates every log by its record:
 | has a `RelatedPersistentObjectId` | whoever may read that record, through its type right and its row rules; nobody if the record is gone |
 | has none | whoever holds `Read/Log` |
 
-⚠️ `Read` implies `Query` in Spark, so `Read/Log` also opens the `Logs` list. Its rows pass the same gate, so the list
-only ever shows logs the caller could open one by one.
+`Read/Log` opens a single log. The `Logs` list needs `QueryRead/Log`; its rows pass the same gate, so it only ever shows logs
+the caller could open one by one.
 
 ## 4. Narrowing it in your application
 
