@@ -108,7 +108,7 @@ Vidyano 7.
 
 **Sources:**
 - the XML documentation of the 7.0 packages, and the online documentation;
-- a small probe that ran the shipped engine over rows in memory. RavenDB and SQL were not run, and nothing was decompiled;
+- the behaviour of the shipped package, with a small probe over rows in memory. RavenDB and SQL were not run;
 - the pull requests, with their reviews, of more than twenty applications that are moving to it. Nine have merged, all enforcing. Their
   code is not public, so they are not named here.
 
@@ -177,9 +177,8 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
 
     protected override void Configure(AccessRulesBuilder rules)
     {
-        rules.Scope(async ct => new Viewer(
-            UserId: principal.IsAuthenticated ? principal.Id : null,
-            ReadsAll: await permissions.IsAllowedAsync("ReadAll", "Drawing", ct)));
+        // Runs on a fresh instance per request, never on the one that declares the rules at startup.
+        rules.Scope<MercatorAccessRules, Viewer>((self, ct) => self.ViewerAsync(ct));
 
         // Every type that implements IOwned: projects, components, point clouds.
         rules.For<IOwned>().Using<Viewer>("Own rows")
@@ -193,8 +192,18 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
 
         rules.NoRowRule("Read-only reference data", typeof(Country), typeof(Unit));
     }
+
+    private async ValueTask<Viewer?> ViewerAsync(CancellationToken ct) => new(
+        UserId: principal.IsAuthenticated ? principal.Id : null,
+        ReadsAll: await permissions.IsAllowedAsync("ReadAll", "Drawing", ct));
 }
 ```
+
+  - **An instance class, registered in `AddSpark`:** `spark.UseAccessRules<MercatorAccessRules>()`. The source generator writes
+    `spark.AddAccessRules()`, which makes that call, as `AddActions()` and `AddInterceptors()` do; `AddSparkFull` calls it too. Without that
+    line no type is declared, so D5 refuses startup. A second class is a build error.
+  - **The rules are declared once, the scope is resolved per request.** The resolver gets a fresh instance, so an injected service never
+    outlives its request.
 
 - **D4: a scope is a record of values, resolved with `await`, at most once per request, and only when a rule needs it.**
   - An application may have several, so a list never pays for the lookup that only writes need (CodeCoverage's `RepositoryActions`
@@ -203,18 +212,23 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   - **A comparison with a null scope value is unknown, as in SQL,** and a rule that ends in "unknown" denies. Otherwise
     `row.CreatedBy == me.UserId` gives an anonymous visitor every row without a creator. Plain "false" is not enough: `!(…)` would turn
     it into true. A literal `row.DeletedOn == null` keeps its normal meaning, because that null does not come from the scope.
-  - **A scope asks for rights, not for group names.** Then `security.json` stays the only file that says who an administrator is.
+  - **A scope asks for rights, not for group names** (G2). Then `security.json` stays the only file that says who an administrator is.
+    The shared verb is `ReadAll/{Type}`. Fleet, Mercator and MintPlayer test a group's name today and move to it.
   - **A rule tests a field of the row where it can,** not a list of ids in the scope. Such a list misses a row that was made later in the
     same request, and it grows without a limit.
 - **D5: every type in the model is declared,** with a rule or with `NoRowRule(reason, types…)`. An undeclared type refuses startup. This
   widens today's check from "readable by a well-known group" to every type, and replaces `ISparkOwnsRowSecurity`. A row type embedded in
   another document follows its parent and needs no declaration. That also replaces the six constant `false` overrides, if S4 confirms it.
   It may still have a rule of its own, which then covers both reading and saving the embedded rows.
+  - Startup collects every problem and reports them in one message. A type with both a rule and an exemption is a problem too.
+  - The check always runs. Vidyano 7's runs only in an application that registers row security.
+  - Today, about 33 of the applications' 117 types have a rule, 31 a rationale, 17 no C# class, and 36 state nothing. S4 sorts those 36.
 - **D6: what a declaration can say.**
   - `Read`, and `Query` where a list shows less than the detail page does (CodeCoverage's disconnected repositories). A single list that
     needs even less keeps doing that in its own custom query, as Mercator's `My_Projects` does. No query can show more than the rule.
   - `Write`, or `New`, `Edit` and `Delete` apart. **None of them defaults to the read rule.** When `security.json` grants a write on a type
-    whose rule says nothing about it, startup refuses. `WriteAsRead()` says "the same" where that is meant.
+    whose rule says nothing about it, startup refuses. `WriteAsRead()` says "the same" where that is meant. So a change in `security.json`
+    alone can stop the application, and `--spark-verify-security` therefore reports the same problem in CI.
   - An edit must pass on the row as stored and as saved, as today.
   - `Action(name, …)` for a custom action. Left out, it is the **write** rule, and the baseline (D9) says so. A granted action on a type
     without a write rule refuses startup too.
@@ -324,13 +338,21 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 
 ## 7. Questions for the owner
 
+### Answered in the grill (owner, 2026-12-23)
+
+| | Question | Answer |
+|---|---|---|
+| G1 | What belongs in the class? (Q2) | Access only. Quotas and state stay in `OnDisableActionsAsync`: "quotum is not entirely access-control and hard to write in an expression". |
+| G2 | How does a rule know an administrator? | By a right in `security.json`, never by a group's name. The class is an instance class, registered in `AddSpark`. |
+| G3 | One lambda per rule, or a filter and a check? | One lambda. Entity and column security in `security.json` and the row filter all stay supported. |
+| G4 | Must every type be declared? (Q3) | Yes, an undeclared type refuses startup, as Vidyano does. The source generator registers the class. |
+| G5 | A read rule without a write rule? | Refuses startup. |
+
+### Open
+
 - **Q1: how does `security.json` decide on a `url` menu entry?**
   - **A (recommended):** a right, `Open/{alias}`, and no right means hidden. 12 entries need a grant.
   - **B:** `url` entries stay visible to everyone, as documented today. PCB parts then shows to anonymous visitors.
-- **Q2: does `OnDisableActionsAsync` stay on the Actions class?** Recommended: yes. It mostly holds quotas and state, and a quota is not a
-  right. The alternative moves all four hooks, and the access rules class then also sends notifications.
-- **Q3: must every type be declared (D5)?** Recommended: yes, with grouped exemptions. The alternative keeps today's check, which covers
-  only types that anonymous or all signed-in users can read.
 - **Q4: PCB makers appears in the menu for anonymous visitors** once `rights` is gone, because `security.json` lets them read it. Is that
   right, or should that grant go?
 - **Q5: is the two-user probe (D16) part of this work?** Recommended: yes. The first version of this file proposed a separate issue. The
