@@ -30,7 +30,7 @@ namespace MintPlayer.Spark.Organizations;
 public static class SparkOrganizationsExtensions
 {
     /// <summary>
-    /// Registers the organization model and its rules: the row policy for <see cref="IOrganizationOwned"/>
+    /// Registers the organization model and its rules: the access rule for <see cref="IOrganizationOwned"/>
     /// types and <see cref="Models.Organization"/>, <see cref="ISparkOrganizations"/>, the personal
     /// organization on sign-in, the account deletion and export hooks, the invitation mails and
     /// <c>POST /spark/organizations/accept</c>. Needs <c>AddAuthentication&lt;TUser&gt;()</c>, in either order.

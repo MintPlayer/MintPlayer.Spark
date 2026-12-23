@@ -7,12 +7,8 @@ using System.Runtime.CompilerServices;
 
 namespace DemoApp.Actions;
 
-public partial class StockActions : DefaultPersistentObjectActions<Stock>, ISparkOwnsRowSecurity
+public partial class StockActions : DefaultPersistentObjectActions<Stock>
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Demo data, published in full on purpose — see PersonActions. Stock rows are static sample quantities.";
-
     public async IAsyncEnumerable<IReadOnlyList<Stock>> StreamItems(
         LiveQueryArgs args,
         [EnumeratorCancellation] CancellationToken cancellationToken)

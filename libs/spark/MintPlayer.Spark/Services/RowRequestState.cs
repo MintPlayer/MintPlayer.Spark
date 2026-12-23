@@ -4,10 +4,10 @@ using MintPlayer.Spark.Abstractions;
 namespace MintPlayer.Spark.Services;
 
 /// <summary>
-/// The request flags row policies see through <see cref="Abstractions.Authorization.RowPolicyContext"/>
+/// The request flags access rules see through <see cref="Abstractions.Authorization.AccessScopeContext"/>
 /// (#460, T2). Set by the query endpoints from the request body, before anything asks row security.
 /// </summary>
-internal interface IRowPolicyRequestState
+internal interface IRowRequestState
 {
     /// <summary>The request's <c>deleted</c> mode. <see cref="SparkDeletedFilter.Exclude"/> unless a query asked otherwise.</summary>
     SparkDeletedFilter Deleted { get; set; }
@@ -22,18 +22,18 @@ internal interface IRowPolicyRequestState
     /// </summary>
     string? DeletedScopeClrType { get; set; }
 
-    /// <summary>Whether the query being read names a parent (<see cref="Abstractions.Authorization.RowPolicyContext.IsSubQuery"/>).</summary>
+    /// <summary>Whether the query being read names a parent (<see cref="Abstractions.Authorization.AccessScopeContext.IsSubQuery"/>).</summary>
     bool IsSubQuery { get; set; }
 
-    /// <summary>The <c>deleted</c> mode row policies see for <paramref name="entityType"/>.</summary>
+    /// <summary>The <c>deleted</c> mode access rules see for <paramref name="entityType"/>.</summary>
     SparkDeletedFilter DeletedFor(Type entityType)
         => DeletedScopeClrType is null || string.Equals(DeletedScopeClrType, entityType.FullName, StringComparison.Ordinal)
             ? Deleted
             : SparkDeletedFilter.Exclude;
 }
 
-[Register(typeof(IRowPolicyRequestState), ServiceLifetime.Scoped)]
-internal sealed partial class RowPolicyRequestState : IRowPolicyRequestState
+[Register(typeof(IRowRequestState), ServiceLifetime.Scoped)]
+internal sealed partial class RowRequestState : IRowRequestState
 {
     public SparkDeletedFilter Deleted { get; set; }
 

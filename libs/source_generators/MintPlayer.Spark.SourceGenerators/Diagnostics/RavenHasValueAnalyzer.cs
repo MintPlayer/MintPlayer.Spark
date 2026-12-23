@@ -24,7 +24,7 @@ namespace MintPlayer.Spark.SourceGenerators.Diagnostics;
 /// </para>
 /// <para>
 /// Scoped to members whose signature says the expression is destined for a provider — a
-/// <c>GetRowFilterAsync</c>-shaped <c>Expression&lt;Func&lt;T, bool&gt;&gt;</c>, or a method returning
+/// access-rule-shaped <c>Expression&lt;Func&lt;T, bool&gt;&gt;</c>, or a method returning
 /// a queryable. Ordinary C# using <c>HasValue</c> in memory is untouched, which is most of it.
 /// </para>
 /// </remarks>

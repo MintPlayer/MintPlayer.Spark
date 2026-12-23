@@ -672,7 +672,7 @@ public static class SparkExtensions
             .GetRequiredService<Abstractions.Authorization.ISecurityConfigurationLoader>()
             .GetConfiguration();
 
-        VerifyRowPolicyDeclarations(app, configuration);
+        VerifyAccessRules(app, configuration);
 
         // Same trip, different file: force the query alias index to build now. It is lazy, so a
         // duplicate alias would otherwise surface as a 500 on whichever request first needed a
@@ -704,15 +704,10 @@ public static class SparkExtensions
     }
 
     /// <summary>
-    /// Refuses a type reachable by a well-known group whose row policy nobody stated.
+    /// Refuses access rules that cannot be used, a type without a rule or a stated reason, and a granted write without a rule
+    /// (#912, D5, D6). Every problem is in one message.
     /// </summary>
-    /// <remarks>
-    /// Runs in its own scope: the services that can answer "does this type have a row rule" are
-    /// request-scoped, because in a request they memoize per caller. Nothing here depends on a
-    /// caller — the question is about the actions class, not the principal — so a throwaway scope is
-    /// the honest way to ask it at startup rather than at the first request that would have leaked.
-    /// </remarks>
-    private static void VerifyRowPolicyDeclarations(
+    private static void VerifyAccessRules(
         IApplicationBuilder app, Abstractions.Authorization.SecurityConfiguration configuration)
     {
         using var scope = app.ApplicationServices.CreateScope();
@@ -727,35 +722,6 @@ public static class SparkExtensions
             throw new Services.SparkSecurityConfigurationException(
                 "The access rules cannot be used: " + Environment.NewLine + string.Join(Environment.NewLine, ruleProblems));
 
-        var modelLoader = scope.ServiceProvider.GetService<IModelLoader>();
-        var rowSecurity = scope.ServiceProvider.GetService<IRowSecurity>();
-        var actionsResolver = scope.ServiceProvider.GetService<IActionsResolver>();
-        if (modelLoader is null || rowSecurity is null || actionsResolver is null)
-            return;
-
-        var problems = RowPolicyDeclarationValidator.Validate(
-            configuration,
-            [.. modelLoader.GetEntityTypes()],
-            type => ResolveClrType(type) is { } clr
-                && rowSecurity.GetRowRuleKinds(clr).DecidesVisibility(),
-            type => ResolveClrType(type) is { } clr
-                ? TryResolve(() => actionsResolver.ResolveForType(clr))
-                : TryResolve(() => actionsResolver.ResolveByEntityName(type.Name)));
-
-        if (problems.Count > 0)
-            throw new Services.SparkSecurityConfigurationException(
-                string.Join(Environment.NewLine + Environment.NewLine, problems));
-
-        static Type? ResolveClrType(EntityTypeDefinition type)
-            => string.IsNullOrEmpty(type.ClrType) ? null : SparkTypeResolver.ResolveClrType(type.ClrType);
-
-        // A type whose actions class cannot be constructed is a different failure with its own
-        // message elsewhere; it must not be reported here as an undeclared row policy.
-        static object? TryResolve(Func<object?> resolve)
-        {
-            try { return resolve(); }
-            catch { return null; }
-        }
     }
 
     /// <summary>

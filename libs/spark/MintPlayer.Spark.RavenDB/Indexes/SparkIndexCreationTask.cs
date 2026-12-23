@@ -94,7 +94,7 @@ public abstract class SparkIndexCreationTask<TDocument> : AbstractIndexCreationT
 /// <c>SparkCollection = "&lt;Collection&gt;"</c> to every map (<see cref="SparkMapScanner.InjectCollectionField"/>),
 /// and the query executor narrows the default to the queried type's collection on that field
 /// (<see cref="SparkCollectionRow"/>). Without it a <c>Bike</c> would come back as a <c>Car</c>, outside
-/// <c>Bike</c>'s row policy. An unmarked multi-map is deployed exactly as declared.
+/// <c>Bike</c>'s access rule. An unmarked multi-map is deployed exactly as declared.
 /// </para>
 /// </remarks>
 public abstract class SparkMultiMapIndexCreationTask<TReduceResult> : AbstractMultiMapIndexCreationTask<TReduceResult>

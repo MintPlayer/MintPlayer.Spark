@@ -13,10 +13,8 @@ namespace SparkNs.Actions;
 /// base class's services included. Do not write a constructor yourself.
 /// </para>
 /// <para>
-/// Say which rows a caller sees. While SparkItem is granted to a well-known group (<c>@anonymous</c>,
-/// <c>@authenticated</c>) in App_Data/security.json, startup refuses until this class does one of two things:
-/// override <c>GetRowFilterAsync</c> (or <c>IsAllowedAsync</c>) to narrow the rows, or implement
-/// <c>ISparkOwnsRowSecurity</c> and write down in <c>RowSecurityRationale</c> why every row may be shown.
+/// Which rows a caller sees is not decided here. It is in the application's access rules class (<c>SparkAccessRules</c>), and
+/// startup refuses until SparkItem has a rule there, or is named in <c>rules.NoRowRule("why every row may be shown", …)</c>.
 /// </para>
 /// <para>
 /// Other hooks: <c>OnNewAsync</c> fills a new object's defaults, <c>OnRefreshAsync</c> answers an attribute that

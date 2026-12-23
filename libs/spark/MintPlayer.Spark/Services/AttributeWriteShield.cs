@@ -143,7 +143,7 @@ internal sealed partial class AttributeWriteShield : IAttributeWriteShield
     /// </summary>
     private async Task<(IReadOnlySet<string> Always, IReadOnlySet<string> UnlessChanged)> PerRowAsync(Type entityType, object? stored)
     {
-        if (stored is null || !rowSecurity.HasProtectedAttributesHook(entityType))
+        if (stored is null || !rowSecurity.HidesAttributes(entityType))
             return (None, None);
 
         var edit = await rowSecurity.GetProtectedAttributesAsync(entityType, SparkCoreActions.Edit, stored);

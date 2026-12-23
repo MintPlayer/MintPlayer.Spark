@@ -99,6 +99,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.UseInMemory();
 #endif
     spark.UseContext<SparkAppContext>();
+    // Generated: registers the access rules class (see Security/).
+    spark.AddAccessRules();
     // The template ships no App_Data/Model: the first Development run writes it. It never overwrites a model
     // file and never runs outside Development. Commit what it writes; afterwards run --spark-synchronize-model.
     spark.SynchronizeModelIfMissing();

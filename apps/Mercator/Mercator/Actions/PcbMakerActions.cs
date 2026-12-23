@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.Services;
@@ -23,34 +22,6 @@ public partial class PcbMakerActions : DefaultPersistentObjectActions<PcbMaker>,
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly PcbMakerService makers;
     [Inject] private readonly ITranslationsLoader? translations;
-
-    public override async Task<Expression<Func<PcbMaker, bool>>?> GetRowFilterAsync(string action)
-    {
-        var userId = access.UserId;
-        var administrator = await access.IsAdministratorAsync();
-        // Spark asks this for a custom action too, by its name.
-        switch (action)
-        {
-            case "Read" or "Query":
-                // An administrator reads every one: a report may name a user's own.
-                if (administrator) return null;
-                return userId is null ? m => m.Shared : m => m.Shared || m.CreatedBy == userId;
-            case CopyPcbMakerAction.Name:
-                return userId is null ? m => false : m => m.Shared || m.CreatedBy == userId;
-            case SharePcbMakerAction.Name:
-                return administrator ? m => !m.Shared : m => false;
-            case StopSharingPcbMakerAction.Name:
-                return administrator ? m => m.Shared : m => false;
-        }
-
-        if (userId is null) return m => false;
-        if (!administrator) return m => !m.Shared && m.CreatedBy == userId;
-        var system = MercatorStarter.SystemOwner;
-        // The seeder would bring a deleted one of Mercator's own back, so an administrator stops sharing it instead.
-        return action == "Delete"
-            ? m => m.CreatedBy != system && (m.Shared || m.CreatedBy == userId)
-            : m => m.Shared || m.CreatedBy == userId || m.CreatedBy == system;
-    }
 
     /// <summary>
     /// The makers a board can have: the shared ones and the caller's own. An administrator's row filter lets every user's
@@ -104,14 +75,6 @@ public partial class PcbMakerReportActions : DefaultPersistentObjectActions<PcbM
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly PcbMakerService makers;
     [Inject] private readonly ITranslationsLoader? translations;
-
-    public override async Task<Expression<Func<PcbMakerReport, bool>>?> GetRowFilterAsync(string action)
-    {
-        if (action != "New" && await access.IsAdministratorAsync()) return null;
-        var userId = access.UserId;
-        if (userId is null) return r => false;
-        return r => r.CreatedBy == userId;
-    }
 
     public async ValueTask OnBeforeSaveAsync(PcbMakerReport entity, SaveContext context)
     {

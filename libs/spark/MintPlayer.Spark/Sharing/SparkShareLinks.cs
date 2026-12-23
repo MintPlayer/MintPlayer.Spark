@@ -192,7 +192,7 @@ internal sealed partial class SparkShareLinks : ISparkShareLinks
 
     /// <summary>
     /// Runs <paramref name="read"/> in a fresh scope whose permission service answers only the share's rights,
-    /// under a system principal (row policies that bypass the system context are skipped; expiration is not).
+    /// under a system principal (access rules that bypass the system context are skipped; expiration is not).
     /// </summary>
     private async Task<T?> AsShareAsync<T>(SparkShareDefinition definition, HttpContext context, Func<IServiceProvider, Task<T?>> read) where T : class
     {

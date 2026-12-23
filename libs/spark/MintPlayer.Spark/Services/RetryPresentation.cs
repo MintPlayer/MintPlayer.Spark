@@ -29,7 +29,7 @@ internal static class RetryPresentation
         }
 
         var rowSecurity = services.GetRequiredService<IRowSecurity>();
-        if (!rowSecurity.HasProtectedAttributesHook(clrType))
+        if (!rowSecurity.HidesAttributes(clrType))
             return;
 
         var session = services.GetRequiredService<Abstractions.Storage.ISparkSession>();

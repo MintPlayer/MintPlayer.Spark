@@ -55,16 +55,15 @@ internal partial class ActionsResolver : IActionsResolver
 
             // F3. A class named for this entity exists but does not implement the contract for it.
             // Falling through to the permissive default here is the worst available outcome: the
-            // author's IsAllowedAsync and GetRowFilterAsync are never consulted, IsOverridden reports
-            // false for both, HasRowRule reports false, and the type is served UNRESTRICTED with no
+            // author's hooks (OnDisableActionsAsync, OnBeforeSaveAsync, …) never run, with no
             // diagnostic anywhere. The most likely cause is the one that makes it dangerous — the
             // generic argument drifted after a rename, so the file still reads as though it guards
             // the type.
             throw new InvalidOperationException(
                 $"'{actionsType.FullName}' is named for entity '{typeName}' but does not implement " +
                 $"'IPersistentObjectActions<{typeName}>'. It therefore cannot serve as that entity's " +
-                $"actions class, and using the framework default instead would silently drop any row " +
-                $"filter, per-row rule or redaction the class declares. Either make it derive from " +
+                $"actions class, and using the framework default instead would silently drop every " +
+                $"hook the class declares. Either make it derive from " +
                 $"'DefaultPersistentObjectActions<{typeName}>' (or implement " +
                 $"'IPersistentObjectActions<{typeName}>'), or rename it so it no longer claims to be " +
                 $"'{typeName}'s actions class.");

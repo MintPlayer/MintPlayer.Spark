@@ -25,7 +25,7 @@ namespace CodeCoverage.Actions;
 /// alone (D117): the actions class, not a storage flag, decides how an object with no document behind it loads.
 /// </para>
 /// </summary>
-public partial class ForgeCheckActions : DefaultPersistentObjectActions<ForgeCheck>, ISparkOwnsRowSecurity
+public partial class ForgeCheckActions : DefaultPersistentObjectActions<ForgeCheck>
 {
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly ISparkVisibility visibility;
@@ -33,26 +33,6 @@ public partial class ForgeCheckActions : DefaultPersistentObjectActions<ForgeChe
 
     /// <summary>The repositories whose checks the account-level list offers; an account has far fewer.</summary>
     private const int MaxAccountRepositories = 1024;
-
-    /// <inheritdoc />
-    /// <remarks>
-    /// <c>ForgeCheck</c> has no Raven collection, so there is no queryable for a row filter to narrow, and
-    /// <c>GetRowFilterAsync</c> carries no parent to scope by in any case (the same reasoning as
-    /// <see cref="ProjectColumnActions.RowSecurityRationale"/>).
-    /// </remarks>
-    public string RowSecurityRationale =>
-        "Rows are never served from a collection: the only queries, Repository_ForgeChecks (and Repository_PullRequestChecks, " +
-        "its subset) and Account_ForgeChecks below, " +
-        "return the KnownChecks embedded in the parent repository, or in the repositories of the parent account, and " +
-        "return empty unless CustomQueryArgs.Parent is present, is of the matching type, and the caller manages its owner " +
-        "(ISparkVisibility.CanManageOwnerAsync). The endpoint has already resolved the parent through a Read-checked load " +
-        "(Endpoints/Queries/Execute.cs, DatabaseAccess.GetPersistentObjectAsync), so a parent the caller may not see is a " +
-        "404 before this runs; the manager gate narrows further, because check names of a private repository are only " +
-        "for those who may change its merge-queue settings. The raw session loads and the account query below bypass row " +
-        "security and are safe only for that reason: they read the owner the gate has just authorized, and a manager sees " +
-        "every private repository of that owner anyway (RepositoryVisibility). Every failure path narrows to an empty list. " +
-        "The detail load (OnLoadAsync) reads nothing at all: it echoes the id the caller sent, so every name 'exists' and " +
-        "the page is no oracle for which checks reported where.";
 
     /// <summary>
     /// The page an exclusion chip links to (<c>/po/forgecheck/&lt;name&gt;</c>, D117): the check named <paramref name="id"/>,

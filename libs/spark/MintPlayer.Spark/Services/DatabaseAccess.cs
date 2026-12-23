@@ -342,7 +342,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
         // there's no instance yet to filter on; the entity-type-level "New" check
         // above is sufficient.
         //
-        // A restore is gated under its own action name, so a row policy can say "only a deleted row
+        // A restore is gated under its own action name, so a access rule can say "only a deleted row
         // can be restored" while Edit keeps hiding deleted rows.
         if (!string.IsNullOrEmpty(persistentObject.Id))
         {
@@ -512,7 +512,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
         var entityTypeDefinition = modelLoader.GetEntityType(objectTypeId);
         if (entityTypeDefinition == null) return false;
 
-        // A purge is its own right (Purge/T) and its own row-gate action, so a row policy can confine
+        // A purge is its own right (Purge/T) and its own row-gate action, so a access rule can confine
         // it to rows that are already soft-deleted while Delete keeps hiding them (#460, SoftDelete).
         var deleteAction = operation == PersistentObjectOperation.Purge ? "Purge" : "Delete";
         await permissionService.EnsureAuthorizedAsync(deleteAction, entityTypeDefinition.Name);

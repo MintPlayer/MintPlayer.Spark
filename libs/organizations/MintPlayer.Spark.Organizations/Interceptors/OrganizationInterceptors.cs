@@ -12,7 +12,7 @@ namespace MintPlayer.Spark.Organizations.Interceptors;
 
 /// <summary>
 /// The rules of organizations and memberships on the persistent-object pipeline (the generic UI's
-/// create, edit and delete), on top of the row policy that already limited who reaches each row
+/// create, edit and delete), on top of the access rule that already limited who reaches each row
 /// (<c>docs/seo_analyzer_PRD.md</c> D21–D23, D26):
 /// <list type="bullet">
 /// <item>a new organization gets its id and its creator as Owner, in the same commit; nobody posts

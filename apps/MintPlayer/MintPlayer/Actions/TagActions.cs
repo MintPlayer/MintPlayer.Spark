@@ -7,11 +7,9 @@ using MintPlayer.Spark.Queries;
 
 namespace MintPlayer.Actions;
 
-public partial class TagActions : DefaultPersistentObjectActions<Tag>, ISparkOwnsRowSecurity
+public partial class TagActions : DefaultPersistentObjectActions<Tag>
 {
     [Inject] private readonly ISparkSession session;
-
-    public string RowSecurityRationale => CatalogRowSecurity.Rationale;
 
     /// <summary>The tags of a category. Source: "Custom.Category_Tags".</summary>
     public Task<IQueryable<Tag>> Category_Tags(CustomQueryArgs args)

@@ -7,7 +7,7 @@ using QnA.Services;
 namespace QnA.Interceptors;
 
 /// <summary>
-/// The form half of <see cref="QuestionActions.GetProtectedAttributesAsync"/>: someone who may translate
+/// The form half of what <c>QnAAccessRules</c> hides on an edit: someone who may translate
 /// a question but not manage it sees its own attributes read-only, so the edit form offers only the
 /// translations. A UI hint only — the save drops those attributes whatever the form sent.
 /// </summary>

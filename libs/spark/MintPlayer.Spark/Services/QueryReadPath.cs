@@ -43,7 +43,7 @@ internal sealed partial class QueryReadPath : IQueryReadPath
     [Inject] private readonly IModelLoader modelLoader;
     [Inject] private readonly IPermissionService permissionService;
     [Inject] private readonly IRetryAccessor retryAccessor;
-    [Inject] private readonly IRowPolicyRequestState rowPolicyRequestState;
+    [Inject] private readonly IRowRequestState rowRequestState;
     [Inject] private readonly IRowSecurity rowSecurity;
 
     public async Task<QueryReadOutcome> ExecuteAsync(ExecuteQueryRequest request, CancellationToken cancellationToken)
@@ -59,10 +59,10 @@ internal sealed partial class QueryReadPath : IQueryReadPath
         // A query hook can prompt now, which is what having a body buys.
         RetryScope.Accept(retryAccessor, request);
 
-        // T2 (#460): the soft-deletion mode reaches row policies through RowPolicyContext. Set before
+        // T2 (#460): the soft-deletion mode reaches access rules through AccessScopeContext. Set before
         // anything asks row security, because row filters are memoized per request.
-        rowPolicyRequestState.Deleted = request.Deleted ?? SparkDeletedFilter.Exclude;
-        rowPolicyRequestState.IsSubQuery = !string.IsNullOrEmpty(request.ParentId);
+        rowRequestState.Deleted = request.Deleted ?? SparkDeletedFilter.Exclude;
+        rowRequestState.IsSubQuery = !string.IsNullOrEmpty(request.ParentId);
 
         var query = queryLoader.ResolveQuery(id);
 
@@ -88,7 +88,7 @@ internal sealed partial class QueryReadPath : IQueryReadPath
         // deleted answer) are resolved as live. A query without a declared type keeps the old,
         // request-wide scope.
         if (query.EntityType is not null)
-            rowPolicyRequestState.DeletedScopeClrType = modelLoader.ResolveEntityType(query.EntityType)?.ClrType;
+            rowRequestState.DeletedScopeClrType = modelLoader.ResolveEntityType(query.EntityType)?.ClrType;
 
         // Only when the query declares its entity type. A query that leaves it unset has its type
         // inferred downstream, and QueryExecutor authorizes there — refusing here would break
@@ -219,7 +219,7 @@ internal sealed partial class QueryReadPath : IQueryReadPath
         if (parentEntityType != null)
         {
             // Under the parent's own deleted mode (parentDeleted), not the rows' (deleted).
-            parent = await SubQueryParent.ResolveAsync(databaseAccess, rowPolicyRequestState, rowSecurity,
+            parent = await SubQueryParent.ResolveAsync(databaseAccess, rowRequestState, rowSecurity,
                 parentEntityType, parentId, request.ParentDeleted);
         }
         return (parent is not null, parent);

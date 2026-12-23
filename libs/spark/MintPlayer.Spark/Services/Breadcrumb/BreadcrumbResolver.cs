@@ -345,7 +345,7 @@ internal partial class BreadcrumbResolver : IBreadcrumbResolver
                 result[id] = staticDenied;
 
             var clrType = string.IsNullOrEmpty(def.ClrType) ? null : SparkTypeResolver.ResolveClrType(def.ClrType);
-            if (clrType is null || !rowSecurity.HasProtectedAttributesHook(clrType))
+            if (clrType is null || !rowSecurity.HidesAttributes(clrType))
                 continue;
 
             if (clrType.IsInstanceOfType(entity))

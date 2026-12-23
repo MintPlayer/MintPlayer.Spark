@@ -80,7 +80,7 @@ internal sealed partial class SearchReadPath
             }
             catch (SparkAccessDeniedException)
             {
-                // A row policy refused the whole list: nothing of this type is shown, as on the list page.
+                // A access rule refused the whole list: nothing of this type is shown, as on the list page.
                 continue;
             }
             foreach (var row in result.Items)

@@ -115,6 +115,12 @@
       "isDenied": false
     },
     {
+      "key": "3e01ffff-0000-4000-8000-0000000009a1",
+      "resource": "ReadAll/Drawing",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "3e01ffff-0000-4000-8000-000000000011",
       "resource": "Delete/Drawing",
       "groupId": "3e010000-0000-4000-8000-00000000000f",

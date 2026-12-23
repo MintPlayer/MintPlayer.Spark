@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
 using CodeCoverage.Dependencies.Lifecycle;
@@ -23,21 +22,10 @@ namespace CodeCoverage.Actions;
 /// is withheld from anyone without ReadSettings. Narrowing never widens: nothing here grants what <c>security.json</c>
 /// does not.
 /// </remarks>
-public partial class AccountActions : DefaultPersistentObjectActions<Account>, ISparkOwnsRowSecurity, MintPlayer.Spark.Abstractions.Interceptors.IBeforeSave<Account>, MintPlayer.Spark.Abstractions.Interceptors.IAfterSaveCommitted<Account>
+public partial class AccountActions : DefaultPersistentObjectActions<Account>, MintPlayer.Spark.Abstractions.Interceptors.IBeforeSave<Account>, MintPlayer.Spark.Abstractions.Interceptors.IAfterSaveCommitted<Account>
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Unfiltered for READS, filtered for WRITES, redacted per account. An account's login, avatar and connection are " +
-        "data the forge already publishes, and coverage.mintplayer.com is a public dashboard, so security.json grants " +
-        "QueryRead/Account to the anonymous role on purpose (the account page is public; the grid is withheld from non-administrators by OnDisableActionsAsync). Everything else on an account is " +
-        "its owner's configuration, and GetProtectedAttributesAsync blanks it for anyone who neither manages the account " +
-        "nor is an administrator (D-A3). Edit/Account is granted to signed-in users so an owner can change those " +
-        "settings, which makes the write path reachable: without a filter, RowSecurity treats a missing rule as ALLOWED, " +
-        "so writes are narrowed to accounts the caller manages, and Edit is withheld on the rest. The installation id is " +
-        "[IgnoreProperty] on the entity and so never reaches the wire at all.";
-
     [Inject] private readonly ISparkVisibility visibility;
-    [Inject] private readonly IPermissionService permissions;
+    [Inject] private readonly MintPlayer.Spark.Abstractions.Authorization.ISparkRowRule<Account> rowRule;
     [Inject] private readonly MintPlayer.Spark.Messaging.Abstractions.IMessageBus messageBus;
     [Inject] private readonly ISparkStore documentStore;
     [Inject] private readonly ILogger<AccountActions> logger;
@@ -55,7 +43,7 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
         if (po is null) return po;
         using var session = documentStore.OpenSession();
         if (await session.LoadAsync<Account>(id) is { } account
-            && await GetProtectedAttributesAsync("Read", account) is null)
+            && await rowRule.GetProtectedAttributesAsync("Read", account) is not { Count: > 0 })
         {
             PrSize.PrSizeLabelForm.ShapeAccount(po, labels.Any(l => l.Provider == account.Provider), key => manager.GetTranslatedMessage(key));
             // #153 D16: a forge without versioning draws none of its policies.
@@ -100,41 +88,6 @@ public partial class AccountActions : DefaultPersistentObjectActions<Account>, I
             logger.LogInformation("PR size labels: {Decision} for account {Account}, fanned out over {Count} repositories", decision, change.Id, count);
         }
     }
-
-    /// <summary>
-    /// No filter for reads; managers only for writes.
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ Returning <see langword="null"/> means UNRESTRICTED, not "denied" — <c>RowSecurity</c>
-    /// evaluates a missing rule as allowed. That is correct for the public read surface and would be
-    /// a hole on the write one, which is why the two are answered separately here rather than by one
-    /// expression.
-    /// </remarks>
-    public override async Task<Expression<Func<Account, bool>>?> GetRowFilterAsync(string action)
-    {
-        if (action is "Query" or "Read")
-            return null;
-
-        // Pushed into the query: Contains, which the Spark session's RavenDB provider turns into an In — see
-        // ApiTokenActions for the production outage that raw RavenDB queries over Contains once caused.
-        // The MANAGED owners (R39, D-O12), not the owner set: a read-only member of an organization reaches its installation
-        // but does not manage the account.
-        var owners = await visibility.GetManagedOwnersAsync();
-        return account => owners.Contains(account.OwnerKey);
-    }
-
-    /// <summary>
-    /// Everything but the public face, for anyone who may not read this account's settings (D-A3).
-    /// </summary>
-    /// <remarks>
-    /// Deny by default: <see cref="OwnerSettings.ProtectedAccountAttributes"/> is every property NOT on the public list, so
-    /// a setting added later is protected without anybody remembering to say so. Spark blanks these on every read path —
-    /// the detail load, query rows, breadcrumbs, refresh — and shields them from write-back.
-    /// </remarks>
-    public override async Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Account entity)
-        => await OwnerSettings.CanReadAsync(visibility, permissions, entity.OwnerKey, nameof(Account))
-            ? null
-            : OwnerSettings.ProtectedAccountAttributes;
 
     /// <summary>
     /// Withholds Edit (and Save) on an account the caller does not manage (D-A4): the per-request narrowing of the

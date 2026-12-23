@@ -66,6 +66,7 @@ internal sealed partial class AccessRuleCoverage : IAccessRuleCoverage
         }
 
         var byName = types.ToDictionary(type => type.Name, StringComparer.OrdinalIgnoreCase);
+        var customActions = CustomActions();
         var uncovered = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
         foreach (var right in configuration.Rights)
         {
@@ -78,7 +79,9 @@ internal sealed partial class AccessRuleCoverage : IAccessRuleCoverage
 
             foreach (var action in SparkCombinedActions.Expand(pattern.Action))
             {
-                var write = WriteActions.FirstOrDefault(w => string.Equals(w, action, StringComparison.OrdinalIgnoreCase));
+                // A custom action follows the write rule, so without one it is granted and yet refused on every row.
+                var write = WriteActions.FirstOrDefault(w => string.Equals(w, action, StringComparison.OrdinalIgnoreCase))
+                    ?? (customActions.TryGetValue(action, out var custom) ? custom : null);
                 if (write is null)
                     continue;
                 foreach (var rule in catalog.For(clr))
@@ -141,6 +144,12 @@ internal sealed partial class AccessRuleCoverage : IAccessRuleCoverage
                 .Where(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IQueryable<>))
                 .Select(type => type.GetGenericArguments()[0])]
             : [];
+    }
+
+    private HashSet<string> CustomActions()
+    {
+        using var scope = scopeFactory.CreateScope();
+        return new(scope.ServiceProvider.GetService<ICustomActionResolver>()?.GetRegisteredActionNames() ?? [], StringComparer.OrdinalIgnoreCase);
     }
 
     private static Type? Resolve(EntityTypeDefinition type)

@@ -26,16 +26,13 @@ internal sealed record PasskeyRow(string Id, string Name, DateTimeOffset Created
 /// only ever be handed the caller's own passkeys too.
 /// </para>
 /// </remarks>
-internal sealed partial class PasskeyRowActions : ISparkOwnsRowSecurity
+internal sealed partial class PasskeyRowActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Rows are GENERATED from the caller's own account rather than filtered afterwards: " +
-        "PasskeyRowActions.MyPasskeys takes no arguments and reads only ISparkPasskeyAccount.ListAsync " +
-        "(Identity/SparkPasskeyAccount.cs), which resolves the user from the request principal and returns " +
-        "nothing for an anonymous caller or when passkeys are disabled. Nothing in the request can name " +
-        "another user, so there is no post-filter to apply; the library's security.json grants " +
-        "Query/PasskeyRow to @authenticated only.";
+    // Which rows: Rows are GENERATED from the caller's own account rather than filtered afterwards:
+    // PasskeyRowActions.MyPasskeys takes no arguments and reads only ISparkPasskeyAccount.ListAsync
+    // (Identity/SparkPasskeyAccount.cs), which resolves the user from the request principal and returns nothing for an
+    // anonymous caller or when passkeys are disabled. Nothing in the request can name another user, so there is no
+    // post-filter to apply; the library's security.json grants Query/PasskeyRow to @authenticated only.
 
     [Inject] private readonly IManager manager;
     [Inject] private readonly ISparkPasskeyAccount passkeys;

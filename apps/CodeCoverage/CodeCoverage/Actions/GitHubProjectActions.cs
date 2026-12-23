@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -25,32 +24,7 @@ namespace CodeCoverage.Actions;
 /// </summary>
 public partial class GitHubProjectActions : DefaultPersistentObjectActions<GitHubProject>, IBeforeSave<GitHubProject>
 {
-    [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
-
-    public override async Task<Expression<Func<GitHubProject, bool>>?> GetRowFilterAsync(string action)
-    {
-        // Awaiting I/O here is safe by contract: the framework invokes this hook at most once per
-        // (entity type, action) per request and caches the result — bounded by the model, never by
-        // row count or page size. On a stream the cache refreshes on the periodic re-authorization
-        // tick, so the filter is at most that stale. See docs/guide-row-security.md.
-        //
-        // The corollary is the constraint: because the result is cached per request, the filter has
-        // to be a pure function of request-scoped state. Per-row rules belong in IsAllowedAsync,
-        // which is genuinely per-row and deliberately not memoized.
-        // Reads: the owners the viewer may see. Writes: only those they manage (R39, D-O12) — a board's automation and rules
-        // are the account's settings, and a read-only member of the organization reaches its installation too.
-        var owners = action is "Query" or "Read"
-            ? await visibility.GetAllowedOwnersAsync()
-            : await visibility.GetManagedOwnersAsync();
-
-        // Applies to writes as well as reads, deliberately. Boards are mutable through this surface
-        // — enabling automation and editing rules is the whole point — so unlike RepositoryActions
-        // the WITH CHECK path here is reachable, and this same predicate is what stops a caller
-        // editing a board belonging to an owner they do not manage. Returning a read-only filter
-        // and assuming writes are denied at the type level would be wrong for this type.
-        return GitHubProjectVisibility.Filter(owners);
-    }
 
     /// <summary>
     /// Custom query: the boards of one account, parent-scoped. Source
@@ -67,7 +41,7 @@ public partial class GitHubProjectActions : DefaultPersistentObjectActions<GitHu
     /// not — an account that changes its login would otherwise silently show an empty board list.
     /// </para>
     /// <para>
-    /// <see cref="GetRowFilterAsync"/> still applies on top of this, so the parent scoping and the
+    /// The row rule (<c>CodeCoverageAccessRules</c>) still applies on top of this, so the parent scoping and the
     /// caller's own visibility compose rather than either replacing the other: narrowing to one
     /// account cannot widen what the caller may see.
     /// </para>
