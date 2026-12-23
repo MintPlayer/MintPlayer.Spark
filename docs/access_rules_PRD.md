@@ -252,8 +252,12 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   **`OnDisableActionsAsync` stays** (#460 D13, Q2): it holds quotas, state and notifications, not who may reach a row. Where it does
   decide access today (`AccountActions` and CodeCoverage's `LogActions`), that part moves to `security.json` (D17) or to a rule.
 - **D8: a library ships its own access rules class** for its own types and for the interfaces it owns (soft deletion, expiration,
-  organizations). A library's rule applies on top of the application's, with AND. Whether an application may replace a library's rule,
-  as `[SparkActionsOverride]` allows today, is S5's question.
+  organizations). A library's rule applies on top of the application's, with AND.
+  - **An application may replace a library's rule, but visibly** (G10): with an attribute on its own rules class,
+    `[ReplacesAccessRule(LoggingRules.RelatedRecord, Reason = "…")]`. A library publishes the names of its rules as constants.
+  - An analyzer always reports it as a warning, which is suppressed at the attribute when it is meant. An unknown name or a missing reason
+    is a build error. The baseline (D9) shows the replacement.
+  - What it does not solve: a replaced rule misses every later fix of the library's own rule.
 
 ### Making the rules visible
 - **D9: the rules go into the security baseline.** `--spark-synchronize-security` writes each type's rules, hidden attributes and
@@ -306,7 +310,7 @@ Each one ends with its answer written here, and with the decision it confirms or
 | **S2: from lambda to query** | Does `me.ReadsAll \|\| …` reach the database as a clean query? | Evaluate the scope's parts to constants, fold `true \|\| x` and `false && x`, apply D4's null rule. Compare the queries with today's on RavenDB, SQL Server and PostgreSQL. Include `!=` and `!(…)` with a null, a null or empty set, a negated `Contains`, upper and lower case (memory compares exactly, the stores may not), and a set of 10, 1,000 and 10,000 ids. | No query is worse than today's, a null opens nothing, memory and database agree on every row, and the largest workable set is written here. |
 | **S3: rules that depend on other rows** | Can `VisibleWith` and `Check` replace the re-entrant rules? | Port `ContributionActions<T>`, both `LogActions`, `SparkUserActions` and `BuildActions`. Count the database requests for one page, against the cap of 30 per session. Try two types that refer to each other. | The number of requests is the same for 1 row and for 100 (D18), never more than today, and a cycle is refused at startup. `SparkUserActions` loses its separate session. |
 | **S4: every type declared** | How long is the list of exemptions? | List every model type in the 11 applications with its declaration, including composed types without a C# class and embedded row types. | The list is in this file. If exemptions dominate, D5 gets a way to group them. |
-| **S5: library rules** | Do the four `IRowPolicy` classes fit, and how does an application change a library's rule? | Port organizations (which depends on the type, the action and "is this a sub-query") and soft deletion (which also binds the system context). Decide between AND only and a replace by name. | `IRowPolicy` is removed, or kept for libraries only, with the reason. |
+| **S5: library rules** | Do the four `IRowPolicy` classes fit, and does replacing one by name (D8) work? | Port organizations (which depends on the type, the action and "is this a sub-query") and soft deletion (which also binds the system context). Replace the logging library's rule in a test application, with the attribute and its analyzer. | `IRowPolicy` is removed, or kept for libraries only, with the reason. |
 | **S6: rules as text** | Can the baseline show a lambda stably? | Compare the compiler's own source text of the argument with a printed expression tree. Vidyano 7 prints the tree, and compiler-made names leak into it for captured variables and for `Contains` on an array. Check that a captured variable is refused, and that the output is the same on Windows and Linux and in Debug and Release. | A one-word change in a rule gives a one-line diff, and nothing else does. |
 | **S7: dropped** | The `Open/{alias}` right is not built (D2). | – | – |
 | **S8: the check after `OnLoadAsync`** | What does D10 break? | Go through the six `OnLoadAsync` overrides: which skip the base, and what does each return (composed pages have no row)? | Each case is checked, or has a stated reason not to be. |
@@ -367,6 +371,7 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G7 | Does `Read` imply `Query`? | No longer. |
 | G8 | May a save link to a row the caller can't see? | No, and the check stays efficient: no extra database request (D13, D18). |
 | G9 | Is the two-user probe part of this work? (Q5) | Yes, in the same pull request. |
+| G10 | May an application loosen a library's rule? | Yes, visibly: a C# attribute that an analyzer reports as a warning (D8). |
 
 ### Open
 
