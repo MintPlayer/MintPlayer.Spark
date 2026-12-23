@@ -685,7 +685,8 @@
     <ng-container [ngTemplateOutlet]="inputBar" />
   }
 </ng-template>
-<!-- The input group of the bar (the re-group, D12): the command line's toggle, the palette (Ctrl+K) and the shortcuts.
+<!-- The input group of the bar (the re-group, D12): the command line's toggle and the shortcuts. The palette's
+     button is in the page's header (shell/tool-search-box.component.ts).
      The editor's toolbar shows it after its windows' group; the lab's bar ends with it. -->
 <ng-template #inputBar>
   @if (state() === 'ready') {
@@ -704,17 +705,6 @@
         <spark-icon name="terminal" />
       </button>
     }
-    <!-- The page's header has a search box where there is room (shell/tool-search-box.component.ts). -->
-    <button
-      type="button"
-      class="tool find"
-      [title]="('app.viewerPaletteTitle' | t) + keyTip('palette')"
-      [attr.aria-label]="'app.cmdPalette' | t"
-      (click)="paletteOpen.set(true)"
-      data-viewer-palette
-    >
-      <spark-icon name="search" />
-    </button>
     <!-- Not for a finger, which has no keyboard: on a phone this button alone gave the toolbar a row more. -->
     @if (!finger()) {
       <button type="button" class="tool" [title]="'app.viewerShortcutsTitle' | t" [attr.aria-label]="'app.keyboardShortcuts' | t" (click)="openShortcuts()" data-viewer-shortcuts>

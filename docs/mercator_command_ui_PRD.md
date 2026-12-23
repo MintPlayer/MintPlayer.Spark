@@ -341,6 +341,9 @@ Two researchers read the programs' own documentation; what a page did not say is
 **Finding by name**
 
 - **D15 — The search is a visible box in the top bar**, "Search tools", with Ctrl+K as its key. On a phone it is the magnifier it is today.
+  **Changed (owner, 2026-12-23):** the drawing's toolbar has no magnifier any more. It also showed beside the header's box on a
+  wide page, because the rule that hid it did not reach a toolbar in the dock. On a phone the magnifier is in the page's header,
+  which has 66 px free at 360 px wide.
 - **D16 — It searches by word**, as the prototype does: name, id, aliases, description, in the page's language and English, with typos.
   - It never hides a command that is of no use here. It lists it lower, and says why ("on the PCB layout") or switches (D6).
   - A result shows its icon, name, key and where its button stands, so the user finds it there the next time.
