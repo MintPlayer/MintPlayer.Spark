@@ -63,6 +63,14 @@ public static class SparkReservedActionRegistry
     /// <exception cref="InvalidOperationException">A name collides; the message names the action, the verb and the verb's owning assembly.</exception>
     public static void EnsureNoCollisions(IEnumerable<(string Name, Type Type)> customActions, IReadOnlyList<SparkReservedAction> reserved)
     {
+        var problems = Collisions(customActions, reserved);
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, problems));
+    }
+
+    /// <summary>One message per custom action that is named like a reserved verb.</summary>
+    internal static IReadOnlyList<string> Collisions(IEnumerable<(string Name, Type Type)> customActions, IReadOnlyList<SparkReservedAction> reserved)
+    {
         var problems = new List<string>();
         foreach (var (name, type) in customActions)
         {
@@ -70,12 +78,10 @@ public static class SparkReservedActionRegistry
             if (collision is not null)
                 problems.Add(
                     $"Custom action '{name}' ({type.FullName}) is named like the reserved action verb '{collision.Verb}', "
-                    + $"declared by {collision.DeclaringType.FullName} in assembly '{collision.Assembly.GetName().Name}'.");
+                    + $"declared by {collision.DeclaringType.FullName} in assembly '{collision.Assembly.GetName().Name}'. "
+                    + "A reserved verb is a right Spark or a package asks for; an action of the same name would share it. Rename the action class.");
         }
 
-        if (problems.Count > 0)
-            throw new InvalidOperationException(
-                string.Join(Environment.NewLine, problems)
-                + $"{Environment.NewLine}A reserved verb is a right Spark or a package asks for; an action of the same name would share it. Rename the action class.");
+        return problems;
     }
 }

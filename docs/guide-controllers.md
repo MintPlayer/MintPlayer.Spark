@@ -210,7 +210,7 @@ collection and it is the only correct answer — judging ownership from a partia
 silently passes everything. A projected row must carry an `Id`, or nothing can be correlated back and
 no rows are returned.
 
-Hooks are invoked at most once per `(type, action)` per request, shared with the Spark pipeline's own
+A scope is resolved at most once per `(type, action)` per request, shared with the Spark pipeline's own
 memo. A request that hits both a controller and `/spark` for the same type pays for one invocation,
 not two — which matters, because RavenDB caps a session at 30 requests.
 

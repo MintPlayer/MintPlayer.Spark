@@ -9,7 +9,7 @@ Two packages:
 | Package | Reference it from | Contains |
 |---|---|---|
 | `MintPlayer.Spark.SoftDelete.Abstractions` | Domain / Library projects | `ISoftDeletable`, `ISparkSoftDelete`, `SoftDeleteRights` |
-| `MintPlayer.Spark.SoftDelete` | the host | the row policy, the interceptors, the endpoints, `AddSoftDelete()` |
+| `MintPlayer.Spark.SoftDelete` | the host | the access rules, the interceptors, the endpoints, `AddSoftDelete()` |
 
 ## Setup
 
@@ -52,7 +52,7 @@ forwards a save, not a delete. The replacement is an `IDeleteReplacement` (#482)
 decides it before any before-delete interceptor runs, so nothing can turn it back into a hard delete, and
 every `IBeforeDelete` interceptor still runs (and sees `context.IsReplaced`).
 
-**Hidden everywhere** a row policy applies — lists, detail, custom queries, sub-queries, distinct
+**Hidden everywhere** an access rule applies — lists, detail, custom queries, sub-queries, distinct
 values, streams, breadcrumbs, reference pickers, edit/delete gates, custom-action selections. The
 filter is `IsDeleted != true`, so documents stored before the type became soft-deletable (no field
 at all) stay visible. A query asks for more with the request field `deleted`:
@@ -224,5 +224,4 @@ Unsecured servers (development, the embedded test server) need nothing.
   `using (SparkRawWrites.Allow()) { … await session.SaveChangesAsync(); }` (a migration, a test
   fixture). A delete by id is recognised by the collection prefix of the id; patches and delete-by-query
   raise no session event and are not covered (#467, D32).
-- An `OnLoadAsync` override that skips the base implementation skips row policies for its type —
-  soft deletion included (D1, documented core behaviour). Writes have no such gap since #482.
+- An `OnLoadAsync` override that skips the base implementation still hides a deleted row: core checks the row afterwards (#912).

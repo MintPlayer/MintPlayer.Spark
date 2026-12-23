@@ -27,6 +27,13 @@ public sealed class AccessRulesEvaluator
         // Declaring uses no service, so the class is made without its constructor and needs none registered.
         => new(((SparkAccessRules)RuntimeHelpers.GetUninitializedObject(typeof(TRules))).Declare());
 
+    /// <summary>The rules of one instance with its own services, for the caller that those services know.</summary>
+    public static AccessRulesRequest For(SparkAccessRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        return new(rules);
+    }
+
     /// <summary>Whether every rule for the row lets a caller with this scope do <paramref name="action"/>.</summary>
     /// <param name="row">The row.</param>
     /// <param name="scope">What the class's scope would answer for the caller. Null stands for no scope, which denies.</param>

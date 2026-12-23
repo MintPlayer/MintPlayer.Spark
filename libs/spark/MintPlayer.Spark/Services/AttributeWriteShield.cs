@@ -33,7 +33,7 @@ namespace MintPlayer.Spark.Services;
 /// <list type="bullet">
 ///   <item>an attribute a static right refuses for <c>Edit</c> — <c>New</c> on a create and on an
 ///   AsDetail row no stored row matches — on the object's own type, AsDetail rows by their row type;</item>
-///   <item>an attribute the per-row <c>GetProtectedAttributesAsync("Edit", stored)</c> hook names
+///   <item>an attribute an access rule's <c>Hide</c> names for <c>Edit</c> on the stored row
 ///   (dotted names reach into AsDetail rows: <c>Jobs.Salary</c>);</item>
 ///   <item>an attribute the hook protects for <c>Read</c> on that row, unless the client marked it
 ///   changed: the caller was shown a blank, so posting the blank back must not wipe the value, while

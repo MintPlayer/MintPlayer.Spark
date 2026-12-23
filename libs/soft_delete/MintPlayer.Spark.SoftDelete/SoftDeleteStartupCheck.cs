@@ -13,7 +13,7 @@ namespace MintPlayer.Spark.SoftDelete;
 /// when a query first asks for it — the M2 risk).
 /// </summary>
 /// <remarks>
-/// <para><b>Errors</b> (refuse startup): a model type implementing <see cref="ISoftDeletable"/>
+/// <para><b>Errors</b> (<see cref="Problems"/>: startup refuses, and <c>--spark-verify</c> fails): a model type implementing <see cref="ISoftDeletable"/>
 /// whose four members are not public read/write instance properties of the interface's types. The
 /// filter is rebound by member name, and RavenDB stores only public properties.</para>
 /// <para>Installs the raw-delete guard (<see cref="SoftDeleteRawDeleteGuard"/>).</para>
@@ -34,23 +34,21 @@ internal static class SoftDeleteStartupCheck
         (nameof(ISoftDeletable.DeleteReason), typeof(string)),
     ];
 
+    public static IReadOnlyList<string> Problems(IServiceProvider services)
+        => [.. SoftDeletable(services).SelectMany(MemberProblems)];
+
+    private static List<Type> SoftDeletable(IServiceProvider services)
+        => [.. services.GetRequiredService<IModelLoader>().GetEntityTypes()
+            .Select(definition => SoftDeleteTypes.Resolve(definition.ClrType))
+            .OfType<Type>()
+            .Where(type => typeof(ISoftDeletable).IsAssignableFrom(type))
+            .Distinct()];
+
+    /// <summary>Installs the raw-delete guard and logs the warnings.</summary>
     public static void Run(IServiceProvider services)
     {
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SoftDeleteStartupCheck).FullName!);
-        var modelLoader = services.GetRequiredService<IModelLoader>();
-
-        var softDeletable = modelLoader.GetEntityTypes()
-            .Select(definition => SoftDeleteTypes.Resolve(definition.ClrType))
-            .Where(type => type is not null && typeof(ISoftDeletable).IsAssignableFrom(type))
-            .Select(type => type!)
-            .Distinct()
-            .ToList();
-
-        var problems = softDeletable.SelectMany(MemberProblems).ToList();
-        if (problems.Count > 0)
-            throw new InvalidOperationException(
-                "Soft deletion cannot govern these types:" + Environment.NewLine
-                + string.Join(Environment.NewLine, problems.Select(p => "  - " + p)));
+        var softDeletable = SoftDeletable(services);
 
         // A raw session delete of a soft-deletable row would skip the replacement (#467, D32).
         if (services.GetService<Raven.Client.Documents.IDocumentStore>() is { } store)

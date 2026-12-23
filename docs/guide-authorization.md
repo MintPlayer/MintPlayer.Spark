@@ -137,7 +137,7 @@ attribute is not in the payload at all — no name, no value, no metadata — fo
 
 Removal is safe to do statically because it does not vary per row: every row of the type lacks the
 same attribute for the same caller, so the absence says nothing about any one row. That is exactly
-why the per-row `GetProtectedAttributesAsync` hook is different — it keeps the attribute and empties
+why the per-row `Hide` of an access rule is different — it keeps the attribute and empties
 its value, since a per-row absence would itself be the signal.
 
 **Breadcrumbs and `po.Name`** render a token for a refused attribute (static `Read`, or `Query` on a
@@ -364,7 +364,7 @@ differently.
 
 ## Never delete a type-level grant to lock something down
 
-Type-level rights **gate row rules**. With no grant at all, `GetRowFilterAsync` never runs, and
+Type-level rights **gate row rules**. With no grant at all, no access rule is asked, and
 signed-in callers are denied along with everyone else. To restrict a type, *move* the grant to a
 narrower group — do not remove it. See [row security](guide-row-security.md).
 
@@ -406,17 +406,22 @@ refusing — otherwise an anonymous visitor would be bounced to sign-in merely f
 **At startup**, every application prints which rights an anonymous caller holds — including when
 that is nothing, because silence is indistinguishable from the check not running.
 
-**In CI**, `--spark-verify-security` compares the effective rights against a committed
+**In CI**, `--spark-verify` runs every check that startup runs, without a database: the model, the security
+baseline, the [access rules](guide-row-security.md) and the checks of the referenced libraries. It prints every
+problem and exits 3, or 2 when a file cannot be read. A check that a new version adds needs no change to your workflow.
+
+Part of it, and runnable alone, `--spark-verify-security` compares the effective rights against a committed
 `App_Data/securityPosture.txt` and exits 3 if anything moved. The file is a table of every effective
 right (`group | effect | resource | key | layer`), with the anonymous surface in sections of its own,
 the rights of switched-off libraries marked inert, and one line per library that ships rights. A
 failure prints the changed lines and the layer that changed them, and an anonymous section that moved
 also gets a `::warning::` annotation. Exit 2 means `security.json` does not compose at all, or cannot
 be read. Verify also exits 3 when `rights` is out of order ([the order](#the-shape-of-the-file)), which
-synchronize fixes by moving whole rights.
+synchronize fixes by moving whole rights. The same file lists the declared access rules.
 
 ```bash
-dotnet run -- --spark-verify-security     # the gate
+dotnet run -- --spark-verify              # the gate: everything
+dotnet run -- --spark-verify-security     # the baseline alone
 dotnet run -- --spark-synchronize-security  # sort rights, accept the change, then commit both files
 ```
 
@@ -527,7 +532,7 @@ always a rename. There is no opt-out, because a shared right cannot be made safe
 
 ## ⚠️ Redacting an attribute is not enough: also set `canFilter: false`
 
-`GetProtectedAttributesAsync` nulls an attribute's **value in the response**. It does not change what
+The `Hide` of an [access rule](guide-row-security.md#hidden-attributes) empties an attribute's **value in the response**. It does not change what
 the attribute is worth **filtering on**, and per-column filters (#431) compare the value stored in
 the database.
 
@@ -548,7 +553,7 @@ may never read, and with a handful of requests it reads the number outright.
 **Both default to `true`, so this is an obligation rather than a default.**
 
 It cannot be closed by the framework, and the reason is worth knowing because it applies to sorting
-too. `GetProtectedAttributesAsync` takes an *entity* and may answer differently for every row, so it
+too. `Hide` is judged on a *row* and may answer differently for every one, so it
 cannot decide a *query-level* operation — by the time rows exist to ask about, the filtering and the
 ordering have already happened. Filtering and sorting are therefore gated on the static signals
 (`showedOn`, `canSort`, `canFilter`, `canListDistincts`), and matching them to a dynamic redaction

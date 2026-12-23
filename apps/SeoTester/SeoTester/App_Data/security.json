@@ -2,7 +2,7 @@
   "$schema": "../../../../schemas/security.schema.json",
   "_comment": [
     "Two layers (docs/seo_analyzer_PRD.md D22): these rights say who may use a type at all; which site, run or page",
-    "a signed-in user reaches, and with which organization role, is the organizations row policy (IOrganizationOwned",
+    "a signed-in user reaches, and with which organization role, is the organizations access rule (IOrganizationOwned",
     "and [RequiresOrganizationRole] on Site, AuditRun, PageResult). The catalogue is read by every signed-in user",
     "and edited by Administrators (D32); the abuse log is the Administrators' and the operator dashboard is granted to the",
     "dashboards package's slot, bound to Administrators like the database statistics it ships (D28, #504 D13).",

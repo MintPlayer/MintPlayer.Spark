@@ -57,7 +57,7 @@ index changes with the next build, deployed side by side like any other index.
 
 ## What a visitor gets back
 
-Every hit is **re-read through the type's list query as the visitor**. Query rights, row policies and attribute
+Every hit is **re-read through the type's list query as the visitor**. Query rights, access rules and attribute
 redaction apply exactly as on the list page, so a row the visitor may not see is never a hit, never a suggestion, and
 never counted. A provider (the index, or an engine) only proposes candidates.
 

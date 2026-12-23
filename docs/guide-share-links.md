@@ -116,8 +116,8 @@ expired object. Reads are limited per address (`Spark:Share:RequestsPerMinute`, 
 rate limiter.
 
 How the read is secured: the token is compared in fixed time; the normal read paths then run in a fresh scope under
-a system principal whose permission service answers **only** `Read/{Type}` and `Query/{child entity}`. Row policies
-that bypass the system context (organizations, an Actions class's `GetRowFilterAsync`) are skipped for that one
+a system principal whose permission service answers **only** `Read/{Type}` and `Query/{child entity}`. Access rules
+without `AlsoForTheSystem()` (your own, organizations) are skipped for that one
 object and its children; the expiration filter (X1) is not, so an expired object is gone from its link too.
 
 ## Options (`Spark:Share`)

@@ -35,7 +35,7 @@ public class LogEntry
 
     /// <summary>
     /// The exception passed to <c>LogX(ex, …)</c>, in full. Its own field so an application can hide it from readers who
-    /// may see the log but not the internals (<c>GetProtectedAttributesAsync</c> with <c>Entries.Exception</c>).
+    /// may see the log but not the internals (an access rule that hides <c>Entries.Exception</c>).
     /// </summary>
     public string? Exception { get; set; }
 }

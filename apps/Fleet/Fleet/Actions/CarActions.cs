@@ -186,7 +186,7 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     /// <summary>
     /// Custom query: cars from 2020 onward. The point of this demo query is that <b>row security
     /// composes onto it for free</b> — a non-admin sees only their own recent cars with no code
-    /// here, because the framework applies <c>GetRowFilterAsync</c> to every query surface. Since #271
+    /// here, because the framework applies the access rule on <c>Car</c> to every query surface. Since #271
     /// <c>CreatedBy</c> is a generated audit member (<c>IAuditCreated</c>) rather than an
     /// <c>[IgnoreProperty]</c> field, <c>VCar</c> (the <c>Cars_Overview</c> projection) carries it and the
     /// filter is pushed into the store's query.

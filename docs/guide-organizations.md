@@ -34,9 +34,9 @@ Development the request's own origin is used when it is unset; anywhere else not
 warning is logged, because a link built from the `Host` header of an invite request would let its
 sender point the invitee anywhere.
 
-The package's model, rights and menu come with the reference (library layers); its row policy comes with
+The package's model, rights and menu come with the reference (library layers); its access rules come with
 `AddOrganizations()`. Without the call the package's own types are closed (no row for anyone), and an
-`IOrganizationOwned` type of yours that every signed-in user may list refuses startup for want of a row
+`IOrganizationOwned` type of yours that every signed-in user may list refuses startup for want of an access
 rule. Call `AddOrganizations()`.
 
 ## Two layers of authorization, never a third
@@ -47,7 +47,7 @@ rule. Call `AddOrganizations()`.
   `organizations:users`. A binding names groups by id or name, not by token: for "every signed-in
   user", name the group your `wellKnown.authenticated` points at.
 - **Org roles are data.** `OrganizationRole` is `Viewer < Member < Admin < Owner`, stored on one
-  `OrganizationMembership` document per (user, organization). The package's row policy turns them into
+  `OrganizationMembership` document per (user, organization). The package's access rules turn them into
   a row filter. There is no other permission system.
 
 | Role (D23) | Conventionally |
@@ -82,7 +82,7 @@ reference pickers, breadcrumbs, custom-action selections, the edit/delete gates 
 - a create or an edit must leave the row in an organization where the caller holds the `New` / `Edit`
   role (`WITH CHECK`), so nobody can create a row in, or move one to, someone else's organization;
 - a row without an `OrganizationId` belongs to nobody and is visible to nobody;
-- the filter ANDs with every other policy and with the type's own `GetRowFilterAsync`. With expiration
+- the filter ANDs with every other library's rule and with your own rule on the type. With expiration
   (X1) the query reads
   `from 'Sites' where OrganizationId in ($p0) and (true and not ((ExpiresAtUtc <= $p1 and ExpiresAtUtc != $p2)))`.
 
@@ -155,16 +155,16 @@ one marked), and renders nothing for a user in one organization.
   SameSite=Lax, a year), set by `POST /spark/organizations/current` (`{ organizationId }`, `null` for all;
   antiforgery like every POST) and read by `GET /spark/organizations/current` (the choice and the caller's
   organizations). Nothing is stored server-side.
-- **It is never trusted:** every request checks it against the caller's memberships, which the row policy
+- **It is never trusted:** every request checks it against the caller's memberships, which the access rule
   reads once per request anyway. An organization the caller is not (or no longer) a member of counts as
-  no choice, so it can only narrow what the row policy allows. Posting one answers the missing-row 404.
+  no choice, so it can only narrow what the access rule allows. Posting one answers the missing-row 404.
 - **Losing membership:** the lists fall back to all of the caller's organizations on the very next request,
   and `GET /current` deletes the stale cookie, so the switcher shows *All organizations*.
-- **What follows it:** lists of `IOrganizationOwned` rows (the row policy narrows the `Query` action:
+- **What follows it:** lists of `IOrganizationOwned` rows (the access rule narrows the `Query` action:
   grids, query cards, reference pickers, distinct values, live lists). **What does not:** a detail page or
   an edit (a link to another organization's row still opens), custom actions, a sub-query (a site opened
   from elsewhere still shows its own audits: core marks parent-scoped queries with
-  `RowPolicyContext.IsSubQuery`), and the organization list itself.
+  `AccessScopeContext.IsSubQuery`), and the organization list itself.
 - **New rows:** a create through the generic pipeline whose form leaves `OrganizationId` empty lands in the
   chosen organization when the caller holds the type's `New` role there, else in the caller's personal
   one. An application interceptor that reads `OrganizationId` on create and is registered before

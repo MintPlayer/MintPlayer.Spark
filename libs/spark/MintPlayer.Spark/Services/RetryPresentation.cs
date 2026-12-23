@@ -7,7 +7,7 @@ namespace MintPlayer.Spark.Services;
 /// Presents the persistent object a retry prompt carries (<c>IRetryAccessor.Action(…, persistentObject)</c>)
 /// the way every other read path presents one (contributions M2c-2b, PRD §5 "Custom-action results"):
 /// when the object is a stored row of an entity type, the per-row
-/// <c>GetProtectedAttributesAsync("Read")</c> blanking. The static attribute rights are applied when
+/// <c>Hide</c> blanking. The static attribute rights are applied when
 /// the prompt is constructed (D13a).
 /// </summary>
 /// <remarks>

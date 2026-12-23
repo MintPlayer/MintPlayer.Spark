@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.History;
 /// </para>
 /// <para>
 /// Revision content is redacted for the caller like a load (field-level
-/// <c>GetProtectedAttributesAsync</c>), judged against the revision <b>and</b> the current document:
+/// the <c>Hide</c> of an access rule), judged against the revision <b>and</b> the current document:
 /// an attribute protected on either stays hidden.
 /// </para>
 /// </remarks>

@@ -225,7 +225,7 @@ verb. The one new verb is `RevertContribution`. With `Song.Lyrics`:
 
 | Who | Right | For |
 |---|---|---|
-| contributors | `Edit/Song` (+ attribute denies, or a per-row `GetProtectedAttributesAsync("Edit")`), and `New`/`Edit`/`Delete` on the row type (`EditNewDelete/Lyrics`) | adding, editing, withdrawing their own versions: adding and removing a row are judged by `New`/`Delete` on the row type, and the form offers **Add** only with `New` |
+| contributors | `Edit/Song` (+ attribute denies, or a per-row `Hide(…, on: ["Edit"])`), and `New`/`Edit`/`Delete` on the row type (`EditNewDelete/Lyrics`) | adding, editing, withdrawing their own versions: adding and removing a row are judged by `New`/`Delete` on the row type, and the form offers **Add** only with `New` |
 | readers of the history | `Query/SongLyricsContribution`, `Read/SongLyricsContribution` (and `Read/Song`: the query's parent) | the History link, opening a contribution |
 | moderators | `Delete/SongLyricsContribution`, `Restore/…`, `ViewDeleted/…`, `Purge/…` | hiding, restoring, seeing and purging single contributions |
 | moderators | `RevertContribution/SongLyricsContribution` (+ `Read/…`) | revert |
@@ -233,10 +233,10 @@ verb. The one new verb is `RevertContribution`. With `Song.Lyrics`:
 
 A target whose `Edit` is owner-only (a row rule) takes contributions from nobody else: the
 contributor needs `Edit` on the target **row**. Open the row rule for `Edit` and keep the target's own
-attributes to its owner with `GetProtectedAttributesAsync("Edit", entity)` — every attribute but the
+attributes to its owner with `Hide([…], unless: the owner, on: ["Edit"])` — every attribute but the
 contribution property. The save drops them silently, and the edit form leaves out what the loaded
 object marks read-only (an `IAfterLoad` interceptor can mark them). QnA does exactly this
-(`QuestionActions`, `QuestionTranslatorFormInterceptor`).
+(`QnAAccessRules`, `QuestionTranslatorFormInterceptor`).
 
 A contribution is reachable exactly when its target is: the generated actions judge every row of the
 contribution type (a load by id, the history query, a moderator's action) by `Read` on the target type

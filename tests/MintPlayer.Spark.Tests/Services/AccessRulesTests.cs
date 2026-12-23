@@ -215,7 +215,7 @@ public class AccessRulesTests : SparkTestDriver
     {
         var act = () => Host<AxWrongRules>();
 
-        var message = act.Should().Throw<SparkSecurityConfigurationException>().Which.Message;
+        var message = act.Should().Throw<InvalidOperationException>().Which.Message;
         message.Should().Contain("'outside'");
         message.Should().Contain("does not declare with rules.Scope");
         message.Should().Contain("no property with [Reference]");

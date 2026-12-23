@@ -4,7 +4,7 @@
 
 ## Layers: libraries that ship rights (alias | assembly | hash)
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
-identity-provider | MintPlayer.Spark.IdentityProvider | a47cb40caae8 | switched off
+identity-provider | MintPlayer.Spark.IdentityProvider | 81e89fea8f35 | switched off
 
 ## Reachable without signing in (expanded)
 Query/Company
@@ -22,6 +22,7 @@ Administrators | grant | QueryReadEditNewDelete/CarBrand | f0000001-0000-0000-00
 Administrators | grant | QueryReadEditNewDelete/CarStatus | f0000001-0000-0000-0000-000000000003 | app
 Administrators | grant | QueryReadEditNewDelete/Person | f0000001-0000-0000-0000-000000000004 | app
 Administrators | grant | QueryReadEditNewDelete/ServiceEntry | f0000001-0000-0000-0000-000000000005 | app
+Administrators | grant | ReadAll/Car | f0000001-0000-0000-0000-0000000009a1 | app
 Administrators | grant | ScatterRegistrationOffsets/Car | ca000002-0000-0000-0000-000000000001 | app
 Fleet managers | grant | CarCopy/Car | ca000001-0000-0000-0000-000000000002 | app
 Fleet managers | grant | QueryRead/CarBrand | f0000002-0000-0000-0000-000000000002 | app
@@ -30,7 +31,9 @@ Fleet managers | grant | QueryRead/Person | f0000002-0000-0000-0000-000000000004
 Fleet managers | grant | QueryReadEditNew/Car | f0000002-0000-0000-0000-000000000001 | app
 Fleet managers | grant | ReadEdit/ServiceEntry | f0000002-0000-0000-0000-000000000005 | app
 Fleet managers | grant | ScatterRegistrationOffsets/Car | ca000002-0000-0000-0000-000000000002 | app
+Machine:FleetApi | grant | ReadAll/Car | b0000002-0000-0000-0000-0000000009a1 | app
 Machine:FleetApi | grant | ReadEditNew/Car | b0000002-0000-0000-0000-000000000011 | app
+Module:HR | grant | ReadAll/Car | b0000001-0000-0000-0000-0000000009a1 | app
 Module:HR | grant | ReadEditNew/Car | b0000001-0000-0000-0000-000000000012 | app
 Module:HR | grant | Replicate/Cars | b0000001-0000-0000-0000-000000000011 | app
 Signed-in users | grant | QueryRead/Company | 00000000-0000-0000-0000-00000000000f | app
@@ -45,6 +48,23 @@ Viewers | grant | QueryRead/CarBrand | f0000003-0000-0000-0000-000000000002 | ap
 Viewers | grant | QueryRead/CarStatus | f0000003-0000-0000-0000-000000000003 | app
 Viewers | grant | QueryRead/Person | f0000003-0000-0000-0000-000000000004 | app
 Viewers | grant | Read/ServiceEntry | f0000003-0000-0000-0000-000000000005 | app
+
+## Row rules (type | action | rule | name | class)
+Car | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId | Own cars | FleetAccessRules
+Car | Write | as Read | Own cars | FleetAccessRules
+Company | No row rule | Companies are the tenant boundary, not something inside it: a driver sees the company they belong to, and the cars under it are scoped.
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+OidcApplication | Read | (row, me) => me.ManagesAll || row.Members.Any(m => m.UserId == me.UserId && m.Status == OidcMemberStatuses.Active && (m.Role == OidcMemberRoles.Admin || m.Role == OidcMemberRoles.Developer)) | Own applications | IdentityProviderAccessRules
+OidcApplication | Write | as Read | Own applications | IdentityProviderAccessRules
+OidcAuditEvent | Read | (row, me) => me.ManagesAll || (row.ApplicationId != null && me.AdminOf.Contains(row.ApplicationId)) | Audit trail of own applications | IdentityProviderAccessRules
+OidcGrant | No row rule | Every user's grants, which only identity-provider administrators hold a right on (D9).
+OidcResource | Read | (row, me) => true | Own resources | IdentityProviderAccessRules
+OidcResource | Write | (row, me) => me.ManagesAll || (row.Kind == OidcResourceKinds.Api && row.Owners.Contains(me.UserId!)) | Own resources | IdentityProviderAccessRules
+Person | No row rule | Every Fleet role sees every person copied from HR.
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
 
 ## Inert: libraries switched off in "libraries"
 identity-provider:administrators | grant | ApproveDeveloper/OidcDeveloperRequest | identity-provider:developer-requests-approve | identity-provider

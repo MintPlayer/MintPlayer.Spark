@@ -6,23 +6,19 @@ using MintPlayer.Spark.Abstractions.Authorization;
 namespace MintPlayer.Spark.Moderation;
 
 /// <summary>
-/// Validates the <b>layered</b> moderation configuration against <c>security.json</c> at startup
-/// (#460, D12, D14). Every problem is collected, then startup is refused with all of them.
+/// Validates the <b>layered</b> moderation configuration against <c>security.json</c>, at startup and in
+/// <c>--spark-verify</c> (#460, D12, D14; #912, D19).
 /// </summary>
 internal static class ModerationStartupCheck
 {
-    public static void Run(IServiceProvider services)
+    public static IReadOnlyList<string> Problems(IServiceProvider services) => Validate(
+        services.GetRequiredService<IOptions<SparkModerationOptions>>().Value,
+        services.GetRequiredService<ISecurityConfigurationLoader>().GetConfiguration());
+
+    /// <summary>Names the configured privileges in the startup log.</summary>
+    public static void LogPrivileges(IServiceProvider services)
     {
         var options = services.GetRequiredService<IOptions<SparkModerationOptions>>().Value;
-        var security = services.GetRequiredService<ISecurityConfigurationLoader>().GetConfiguration();
-        var problems = Validate(options, security);
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException(
-                "Spark Moderation refused to start (Spark:Moderation / moderation.json):" + Environment.NewLine
-                + string.Join(Environment.NewLine, problems.Select(p => "  - " + p)));
-        }
-
         services.GetService<ILoggerFactory>()?.CreateLogger("MintPlayer.Spark.Moderation")
             .LogInformation("Moderation: {Count} privilege(s) configured: {Privileges}.",
                 options.Privileges.Count,

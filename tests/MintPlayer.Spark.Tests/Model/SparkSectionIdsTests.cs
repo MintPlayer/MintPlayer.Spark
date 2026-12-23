@@ -170,11 +170,10 @@ public sealed class SparkSectionIdsTests : IDisposable
         => SparkSectionIds.Validate([Type("Company", queries: ["nothing-here", "Not An Alias"])], []).Should().BeEmpty();
 
     [Fact]
-    public void Startup_throws_naming_every_problem()
+    public void The_startup_check_names_every_problem()
     {
-        var act = () => SparkSectionIds.ThrowIfInvalid([Type("Person", groups: ["Career", "Merge Queue"], tabs: ["Career"])], []);
+        var message = string.Join(" ", SparkSectionIds.Validate([Type("Person", groups: ["Career", "Merge Queue"], tabs: ["Career"])], []));
 
-        var message = act.Should().Throw<InvalidOperationException>().Which.Message;
         message.Should().Contain("'career'");
         message.Should().Contain("'Merge Queue'");
     }

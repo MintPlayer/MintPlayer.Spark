@@ -19,7 +19,6 @@ Query/NotificationPreference
 Query/PushSubscription
 Query/Question
 Query/QuestionTranslationsContribution
-Query/SparkUser
 Read/Answer
 Read/Notification
 Read/NotificationPreference
@@ -99,6 +98,32 @@ Signed-in users (notifications:users) | grant | QueryRead/PushSubscription | not
 Signed-in users (notifications:users) | grant | QueryReadEditNewDelete/NotificationPreference | notifications:preferences | notifications
 Voters | grant | Vote/Answer | 4e13ffff-0000-4000-8000-000000000010 | app
 Voters | grant | Vote/Question | 4e13ffff-0000-4000-8000-000000000009 | app
+
+## Row rules (type | action | rule | name | class)
+Answer | Delete | (row, me) => me.IsModerator || row.AuthorId == me.UserId | Authors | QnAAccessRules
+Answer | Edit | (row, me) => me.IsModerator || row.AuthorId == me.UserId | Authors | QnAAccessRules
+Answer | Read | (row, me) => true | Authors | QnAAccessRules
+Answer | Write | as Read | Authors | QnAAccessRules
+IContribution | Check in code | A contribution opens exactly when its target does, and each generated contribution type has another target type. | Readable with its target | ContributionAccessRules
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+ISoftDeletable (also for the system) | Read | (row, rows) => rows.All || (rows.Live && row.IsDeleted != true) || (rows.Deleted && row.IsDeleted == true) | Not deleted | SoftDeleteAccessRules
+ISoftDeletable (also for the system) | Write | as Read | Not deleted | SoftDeleteAccessRules
+Notification | Read | (row, me) => row.UserId == me.UserId || row.VisitorId == me.VisitorId | Own notifications | NotificationAccessRules
+Notification | Write | as Read | Own notifications | NotificationAccessRules
+NotificationPreference | Read | (row, me) => row.UserId == me.AccountId | Own notification preferences | NotificationAccessRules
+NotificationPreference | Write | as Read | Own notification preferences | NotificationAccessRules
+PushSubscription | Read | (row, me) => row.UserId == me.AccountId | Own devices | NotificationAccessRules
+PushSubscription | Write | as Read | Own devices | NotificationAccessRules
+Question | Delete | (row, me) => (row.IsDraft != true || row.AuthorId == me.UserId) && (me.IsModerator || row.AuthorId == me.UserId) | Drafts and authors | QnAAccessRules
+Question | Edit | (row, me) => me.UserId != null && (row.IsDraft != true || row.AuthorId == me.UserId) | Drafts and authors | QnAAccessRules
+Question | Hide Title, Body, Tags, IsDraft, IsClosed, Votes, CreatedBy, CreatedAt, ModifiedBy, ModifiedAt, IsDeleted, DeletedAt, DeletedBy, DeleteReason, AuthorId, PostedAt on Edit | unless (row, me) => me.IsModerator || row.AuthorId == me.UserId | Drafts and authors | QnAAccessRules
+Question | Read | (row, me) => row.IsDraft != true || row.AuthorId == me.UserId | Drafts and authors | QnAAccessRules
+Question | Write | as Read | Drafts and authors | QnAAccessRules
+QuestionTranslationsCurrent | No row rule | The translation that is shown now, which does not check whether the caller may see its question.
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Check in code | An account is readable while it wrote a visible post, and posts are other documents than the account. | Visible authors | QnAAccessRules
+SparkUser | Replaced | The name of whoever wrote a visible post is public, beside that post. | Own account | AccountAccessRules
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

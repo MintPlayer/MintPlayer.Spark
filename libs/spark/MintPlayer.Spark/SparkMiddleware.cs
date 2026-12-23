@@ -489,21 +489,10 @@ public static class SparkExtensions
 
         VerifySparkSecurityConfiguration(app);
 
-        VerifySparkReservedActions();
-
-        // MCP PRD D6: a type's "agentPermissions" must not grant Write without Read. Checked whether or not
-        // the MCP package is installed, so a model is valid before the package that reads it arrives.
-        AgentPermissionsCheck.Verify(app.ApplicationServices.GetRequiredService<IModelLoader>());
-
-        // Compose the action catalogue now (#467, D7): an invalid actions.json layer refuses startup
-        // in its own words, and a conflict between two libraries is logged, instead of either
-        // surfacing on the first request that lists actions.
-        app.ApplicationServices.GetRequiredService<IActionsCatalogueLoader>().GetCatalogue();
-
-        // The menu too: a programUnits.json that does not load (an unknown type, a missing target, a url that is
-        // neither an app path nor an absolute http(s) URL) refuses startup in the loader's words, instead of
-        // failing the first GET /spark/program-units long after the deployment went green.
-        app.ApplicationServices.GetRequiredService<IProgramUnitsLoader>().GetProgramUnits();
+        // Everything else that must be right (#912, D19): core's checks and each library's, the list --spark-verify runs in CI.
+        // The actions catalogue and the menu among them, so a file that does not load refuses startup in the loader's
+        // words instead of failing the first request that reads it.
+        Services.SparkChecks.RefuseProblems(app.ApplicationServices, needsDatabase: false);
 
         ReportSecurityPosture(app);
 
@@ -516,7 +505,7 @@ public static class SparkExtensions
         // would have fixed the data — permanently, since the fix can then never run. Calling it
         // inline here is ordered by construction, unlike registering another AfterSpark action,
         // which would depend on whether the app called AddMigrations() before or after.
-        VerifySparkValueObjectKeys(app);
+        Services.SparkChecks.RefuseProblems(app.ApplicationServices, needsDatabase: true);
 
         return app;
     }
@@ -549,36 +538,6 @@ public static class SparkExtensions
         registry.MapEndpoints(endpoints);
 
         return endpoints;
-    }
-
-    /// <summary>
-    /// Refuses to start while any stored embedded row is missing its key.
-    /// </summary>
-    /// <remarks>
-    /// See <see cref="ValueObjectKeyVerifier"/> for why this asks the database rather than the
-    /// model, and why it throws rather than warns. No Development exemption, following
-    /// <c>VerifySparkSecurityConfiguration</c>: the failure is data integrity, and the migration
-    /// that fixes it has already had its chance to run by this point in startup.
-    /// </remarks>
-    private static void VerifySparkValueObjectKeys(IApplicationBuilder app)
-    {
-        // A provider that cannot hold a keyless row (one fed only through Spark) has nothing to scan.
-        if (app.ApplicationServices.GetService<Abstractions.Storage.ISparkStoreRowKeyScan>() is not { } scan)
-            return;
-        var store = app.ApplicationServices.GetRequiredService<Abstractions.Storage.ISparkStore>();
-
-        using var scope = app.ApplicationServices.CreateScope();
-        var sparkContext = scope.ServiceProvider.GetService<SparkContext>();
-        if (sparkContext is null)
-        {
-            // No context registered means no model to walk — an app that never called UseContext<T>().
-            return;
-        }
-
-        ValueObjectKeyVerifier
-            .VerifyAsync(sparkContext.GetType(), store, scan, Console.WriteLine, CancellationToken.None)
-            .GetAwaiter()
-            .GetResult();
     }
 
     /// <summary>
@@ -651,77 +610,13 @@ public static class SparkExtensions
     /// and the generator that fixes it takes one command.
     /// </para>
     /// </summary>
-    /// <summary>
-    /// Refuses to start when a custom action is named like a reserved verb (#460 contributions, Q2):
-    /// the action would share that verb's right. SPARK023 reports the same at build time for the
-    /// application's own compilation; this catches an action shipped by a referenced library, and an
-    /// application built without the analyzer.
-    /// </summary>
-    private static void VerifySparkReservedActions()
-        => SparkReservedActionRegistry.EnsureNoCollisions(
-            CustomActionResolver.DiscoveredActionTypes.Select(kv => (kv.Key, kv.Value)),
-            SparkReservedActionRegistry.All);
-
     private static void VerifySparkSecurityConfiguration(IApplicationBuilder app)
     {
         // The command that writes the file must not be blocked by the check that requires it.
         if (Environment.GetCommandLineArgs().Contains(Extensions.SparkSecurityInitExtensions.InitFlag))
             return;
 
-        var configuration = app.ApplicationServices
-            .GetRequiredService<Abstractions.Authorization.ISecurityConfigurationLoader>()
-            .GetConfiguration();
-
-        VerifyAccessRules(app, configuration);
-
-        // Same trip, different file: force the query alias index to build now. It is lazy, so a
-        // duplicate alias would otherwise surface as a 500 on whichever request first needed a
-        // query — in an unrelated place, long after the mistake. Here it is a startup failure that
-        // names both queries.
-        var queries = app.ApplicationServices.GetRequiredService<IQueryLoader>().GetQueries();
-
-        // A parentReference that names nothing, or names a reference to another type, would make a
-        // sub-query New silently fill nothing (#460, D19). Refused here, naming every offender.
-        var parentReferenceProblems = SparkSubQueries.ValidateParentReferences(
-            app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries);
-        if (parentReferenceProblems.Count > 0)
-            throw new InvalidOperationException(
-                "Invalid sub-query parentReference: " + string.Join(" ", parentReferenceProblems));
-
-        // A lookup listing another type than the reference targets, or a defaultAttribute that names no
-        // String of the target, would make a picker store the wrong type or prefill nothing (reference
-        // add-new PRD D13, D17). Refused here, naming every offender.
-        var referenceProblems = SparkReferences.Validate(
-            app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries,
-            app.ApplicationServices.GetRequiredService<ISparkTypeResolver>().Resolve);
-        if (referenceProblems.Count > 0)
-            throw new InvalidOperationException(
-                "Invalid Reference attribute: " + string.Join(" ", referenceProblems));
-
-        // Two sections of one type with the same section id would make a #fragment link reach either, and a name that
-        // gives no id would render none (#721, Dec7). Refused here, naming every offender.
-        SparkSectionIds.ThrowIfInvalid(app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries);
-    }
-
-    /// <summary>
-    /// Refuses access rules that cannot be used, a type without a rule or a stated reason, and a granted write without a rule
-    /// (#912, D5, D6). Every problem is in one message.
-    /// </summary>
-    private static void VerifyAccessRules(
-        IApplicationBuilder app, Abstractions.Authorization.SecurityConfiguration configuration)
-    {
-        using var scope = app.ApplicationServices.CreateScope();
-
-        // Mistakes in the declarations themselves (#912): all of them in one message.
-        List<string> ruleProblems =
-        [
-            .. scope.ServiceProvider.GetService<IAccessRuleCatalog>()?.Problems ?? [],
-            .. scope.ServiceProvider.GetService<IAccessRuleCoverage>()?.Validate(configuration) ?? [],
-        ];
-        if (ruleProblems.Count > 0)
-            throw new Services.SparkSecurityConfigurationException(
-                "The access rules cannot be used: " + Environment.NewLine + string.Join(Environment.NewLine, ruleProblems));
-
+        app.ApplicationServices.GetRequiredService<Abstractions.Authorization.ISecurityConfigurationLoader>().GetConfiguration();
     }
 
     /// <summary>

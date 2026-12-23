@@ -1,3 +1,5 @@
+using CodeCoverage.Security;
+using MintPlayer.Spark.Testing;
 using CodeCoverage.Actions;
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
@@ -87,11 +89,11 @@ public class ChangelogQueryActionsTests : CoverageTest
     public async Task A_release_or_a_line_is_readable_exactly_when_its_repository_is_visible()
     {
         var session = Substitute.For<ISparkSession>();
-        var release = (await Create<ChangelogReleaseActions>(Visible(RepositoryId), session).GetRowFilterAsync("Read"))!.Compile();
+        var release = (await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Visible(RepositoryId), session)).FilterAsync<ChangelogRelease>("Read"))!.Compile();
         release(new ChangelogRelease { Repository = RepositoryId }).Should().BeTrue();
         release(new ChangelogRelease { Repository = OtherId }).Should().BeFalse();
 
-        var line = (await Create<UpcomingChangelogActions>(Visible(OtherId), session).GetRowFilterAsync("Query"))!.Compile();
+        var line = (await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Visible(OtherId), session)).FilterAsync<UpcomingChangelog>("Query"))!.Compile();
         line(new UpcomingChangelog { Repository = OtherId }).Should().BeTrue();
         line(new UpcomingChangelog { Repository = RepositoryId }).Should().BeFalse();
     }

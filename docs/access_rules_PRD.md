@@ -1,12 +1,13 @@
 # PRD and plan: access control in two places, `security.json` and one access rules class (#912)
 
-**Status (2026-12-23):** in progress. The spikes are done (§4, Results), and the engine of M3 is built. §5 says what is left.
+**Status (2026-12-23):** built, M0–M8. No test was run on the owner's machine (the owner's request), so the pull request's CI is the first
+run of the tests. §5 says per milestone what was done and what differs from the plan.
 - The goal (§1) is the owner's. The decisions in §3 are Claude's proposals, from the evidence in §2.
 - §7 holds the owner's answers from the grill (G1–G12). They are worked into §3. The spikes (§4) come next.
 - **Second round, same day:** §2.3 now says how the Vidyano 7 mechanism is built and what more than twenty migrations to it showed.
   It changed D4 (nulls), D6 (a write rule is explicit), M2, and added D13–D16 and S9. The grill then added D17–D19.
 
-This file is both the PRD and the plan. When it lands it amends `docs/guide-row-security.md`, `docs/guide-authorization.md`,
+This file is both the PRD and the plan. It amends `docs/guide-row-security.md`, `docs/guide-authorization.md`,
 `docs/guide-program-units.md` and decision D13 of `docs/issue_460_PRD.md` (only where §3 says so).
 
 ## 1. Goal
@@ -240,7 +241,7 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
     needs even less keeps doing that in its own custom query, as Mercator's `My_Projects` does. No query can show more than the rule.
   - `Write`, or `New`, `Edit` and `Delete` apart. **None of them defaults to the read rule.** When `security.json` grants a write on a type
     whose rule says nothing about it, startup refuses. `WriteAsRead()` says "the same" where that is meant. So a change in `security.json`
-    alone can stop the application, and `--spark-verify-security` therefore reports the same problem in CI.
+    alone can stop the application, and `--spark-verify` therefore reports the same problem in CI.
   - An edit must pass on the row as stored and as saved, as today.
   - `Action(name, …)` for a custom action. Left out, it is the **write** rule, and the baseline (D9) says so. A granted action on a type
     without a write rule refuses startup too.
@@ -270,10 +271,11 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
 ### Making the rules visible
 - **D9: the rules go into the security baseline.** `--spark-synchronize-security` writes each type's rules, hidden attributes and
   exemptions with their reasons, next to the rights. `--spark-verify-security` then fails CI when a rule changes without the baseline.
-  `--spark-describe` prints the same.
+  `--spark-describe rules [type]` prints the same.
 - **D19: one command verifies everything, `--spark-verify`** (owner, 2026-12-23: "When other verifications are added, no changes are needed to
   the github workflows").
-  - **One list of checks, for startup and for the command.** Each check is a registered class with a name. Core registers its own and a
+  - **One list of checks, for startup and for the command.** A check is a name and a function that returns its problems, registered with
+    `services.AddSparkCheck(name, problems)` (M7: a class per check would only have wrapped the one function). Core registers its own and a
     library adds its own, so a new check reaches CI without a change to a workflow. A check that stops the application stops the pull
     request too.
   - **Today they differ.** CI runs only `--spark-verify-model` and `--spark-verify-security`. The row rule check, the reserved action names
@@ -281,8 +283,10 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   - **It runs every check and prints every problem,** also after the first one fails. The exit codes stay: 2 for a configuration that cannot be
     read, 3 for a failed check, and 2 wins.
   - **No database.** A check that needs one (the keys of stored embedded rows) says so, and the command prints it as skipped.
+  - **What stays outside the list:** the checks of the machine it runs on (stored encryption keys, what the database supports). A pipeline
+    cannot answer those.
   - **`--spark-verify-rules`** runs the checks of the access rules alone. `--spark-verify-model` and `--spark-verify-security` stay, for use by hand.
-  - The two steps in `pull-request.yml` become one, with one run per application instead of two.
+  - The two steps in `pull-request.yml` become one, with one run per application instead of two. A failing application no longer hides the next.
 - **D10: the D1 gap of the row guide closes.** The framework checks the row after `OnLoadAsync`, whether or not the override called the base.
 - **D11: no guard on the raw session.** `ISparkSession` stays unfiltered. An application's own endpoint asks `ISparkRowRule<T>`, which
   reads the same rules. A guard there caused nearly every production break in §2.3, and Spark's own paths already ask the rule.
@@ -401,39 +405,59 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 - [x] **M0: spikes S1–S9.** Their answers go into §3 and §4. Stop and ask the owner if S1, S2 or S3 changes the shape in D3.
 - [x] **M1: the menu and the rights (D1, D2, D17).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
   security baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
-- [ ] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
+- [x] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
   golden file before any rule moves.
   - **Changed (owner, 2026-12-23: "Don't run the tests here"):** nothing is recorded by running the old code. Each moved rule gets a test with
     the expected answers written out per user, action and row, read from the old override, and CI runs it. **What this gives up:** a
     misreading of an old override ends up in both the rule and its test. The existing end-to-end tests of the applications stay as they are.
+  - **Where they are:** `FleetAccessRulesTests`, `PlaylistAccessTests`, `QnAAccessRulesTests`, `ReadRowFilterTests` and `WriteRowFilterTests`
+    (CodeCoverage), and the tests per type in `Mercator.Tests`. HR, SeoTester, DemoApp, SqlDemo, Readings and SparkId have no rule of their
+    own that moved: they state reasons, or a library's rule decides.
   - **The first idea, through real requests,** not by calling the old hooks. Then it also catches what a custom query, an action or a hidden attribute decides.
   - **Users:** an anonymous visitor, an owner, another user, an administrator, a signed-in user whose scope is empty, and a machine account.
   - **Actions:** list, read, new, edit, delete and each custom action, an edit that moves a row to another owner, and a list that mixes
     visible and hidden references.
   - **What each old override does besides access** is listed here, so that M6 deletes nothing else.
-- [ ] **M3: the framework (D3–D8, D12–D15).** The class, the builder, the scopes, the startup check, and the rules feeding the existing
+- [x] **M3: the framework (D3–D8, D12–D15).** The class, the builder, the scopes, the startup check, and the rules feeding the existing
   filter engine. The check on new references. The evaluator in `MintPlayer.Spark.Testing`.
-- [ ] **M4: the libraries.** Contributions, IdentityProvider, Logging, Notifications, Organizations, SoftDelete and core's expiration.
-- [ ] **M5: the applications,** the demos first, then the production ones: DemoApp, SqlDemo, Readings, SparkId, HR, Fleet, QnA, then SeoTester,
+  - **Two ways to ask the evaluator.** `AccessRulesEvaluator.Of<TRules>()` takes a scope that the test writes down. `For(instance)` resolves the
+    scopes from the instance's own services, for a type whose rules read several scopes. Neither judges `VisibleWith`.
+  - **`Using(name)` without a scope** is for a rule that compares the row with nothing of the caller.
+  - **D14 and D15 needed no new code** beyond the reference check. Every write path already reads the row through the gate first, and bulk
+    delete and a custom action judge all rows before the first write.
+- [x] **M4: the libraries.** Contributions, IdentityProvider, Logging, Notifications, Organizations, SoftDelete and core's expiration.
+  - **Three more than planned:** Authorization (a user reads their own account; QnA replaces that rule), Settings and MailManager, whose types
+    had to be declared.
+  - **A library registers its class** with `services.AddSparkLibraryAccessRules<T>()`, or `[assembly: SparkLibraryAccessRules(typeof(T))]` when it
+    has no `Add…()` call of its own.
+  - Logging and Contributions follow a record of any type, so they ask `ISparkReadAccess.WhichMayReadAsync` for all rows at once.
+- [x] **M5: the applications,** the demos first, then the production ones: DemoApp, SqlDemo, Readings, SparkId, HR, Fleet, QnA, then SeoTester,
   MintPlayer, Mercator, CodeCoverage.
-- [ ] **M6: delete the old way (D7, D10).** The three hooks, `ISparkOwnsRowSecurity`, and `IRowPolicy` if S5 allows it. SPARK070 and the
+  - **Open ends, kept as they were and now stated as a reason in the class:** HR's `Person` and Fleet's copy of it, HR's replicated `Car`, and
+    QnA's `QuestionTranslationsCurrent`, which does not check whether the caller may see its question. They are the owner's to decide.
+  - A composed type needs no declaration (D5), so the reason why its rows are safe is a comment in its Actions class, no longer checked.
+- [x] **M6: delete the old way (D7, D10).** The three hooks, `ISparkOwnsRowSecurity`, and `IRowPolicy`. SPARK070 and the
   startup messages point at the new class. The templates too.
-- [ ] **M7: the baseline and `--spark-describe` (D9), `--spark-verify` and the workflow (D19), and the two-user probe (D16)** with a run
-  for each application that has row rules.
-- [ ] **M8: the docs.** The three guides, `AGENTS.md` and the README's table.
-- [ ] **M9: the gate.** M2's golden files are unchanged, except for differences listed in this file per role, which the owner approves. Then a
-  browser check as an anonymous visitor, a user and an administrator: the menu, and a hidden row's id in the address bar. Then the pull
-  request.
+- [x] **M7: the baseline and `--spark-describe` (D9), `--spark-verify` and the workflow (D19), and the two-user probe (D16).**
+  - `--spark-verify` passes for all eleven applications, run by hand on 2026-12-23 after their baselines were regenerated.
+  - **The probe is `SparkRowProbe`.** It asks load, update, refresh, delete, bulk delete and custom actions about a hidden and a missing id.
+    It does not send a hidden parent or a new reference: `AccessRulesTests` covers the reference.
+  - **Not done: a run of the probe for each application.** It runs on a host in `MintPlayer.Spark.Tests` (`RowProbeTests`), over the same
+    endpoints that every application has. What it therefore misses is an application's own query or `OnLoadAsync`. Core judges the row
+    after `OnLoadAsync` (D10), and the applications' existing end-to-end tests cover the rest.
+- [x] **M8: the docs.** The row guide is rewritten. The other guides, `AGENTS.md`, the READMEs and the diagnostics table name the new class.
+- [ ] **M9: the gate.** The pull request's checks. Before it is queued, a browser check as an anonymous visitor, a user and an administrator: the
+  menu, and a hidden row's id in the address bar. (The plan's golden files fell away with M2.)
 
 ## 6. Risks
 
 | Risk | Answer |
 |---|---|
-| A moved rule turns out wider than it was, in a production application. | M2's golden files, and D7: an old override does not compile, so none is forgotten. |
-| A custom action's default changes (D6: the write rule). | Today a filter that ignores the action's name applies its own answer. M2 records custom actions too. |
+| A moved rule turns out wider than it was, in a production application. | M2's written-out answers, D7: an old override does not compile, so none is forgotten. |
+| A custom action's default changes (D6: the write rule). | Today a filter that ignores the action's name applies its own answer. M2's tests name custom actions too. |
 | A null in a scope opens rows without an owner. | D4's null rule, proved on every store in S2. |
 | A moved rule is too strict and stops real work, the usual break elsewhere (§2.3). | No session guard (D11), M2's custom actions and machine account, and S9's list of code without a user. |
-| D13 refuses a save that works today, because the caller cannot read the target. | S9 lists the references whose target type has a row rule. M2 records those saves. |
+| D13 refuses a save that works today, because the caller cannot read the target. | S9 lists the references whose target type has a row rule. CI runs the existing save tests. |
 | A rule keyed on one flag ("no externals") takes away access a user has through another group. | M2 includes a user in two groups where an application has such a rule. |
 | A central file that everybody edits, with merge conflicts. | `partial` files per area. S6 keeps the baseline sorted by type. |
 | The packages break every application outside this repository. | Accepted by the owner. It is a minor version, and the release notes carry a before and after. |

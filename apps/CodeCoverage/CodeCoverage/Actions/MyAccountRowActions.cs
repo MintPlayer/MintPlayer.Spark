@@ -15,8 +15,8 @@ namespace CodeCoverage.Actions;
 /// and Repository documents, computed per request.
 /// </para>
 /// <para>
-/// No <c>GetRowFilterAsync</c> either, and that is not an omission. A row filter is an
-/// <c>Expression&lt;Func&lt;TEntity,bool&gt;&gt;</c> over documents; these rows are not documents.
+/// No access rule either, and that is not an omission. A rule is a lambda over
+/// documents; these rows are not documents.
 /// The scoping instead comes from where the rows come from at all —
 /// <see cref="IMyAccountsService"/> starts from the caller's GitHub-verified owners, so a caller
 /// can only ever be handed their own. An anonymous caller gets none, which is also why

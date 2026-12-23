@@ -98,7 +98,7 @@ public class CustomActionArgs
     /// <remarks>
     /// ⚠️ <b>The value bypasses redaction and row security.</b> The framework serializes it as given,
     /// so the action author owns what it discloses: returning an entity hands the caller every field
-    /// on it, including ones <c>GetProtectedAttributesAsync</c> hides on every read path. Return a
+    /// on it, including ones an access rule hides on every read path. Return a
     /// purpose-built shape. A retry prompt (449) carries no result; the value set on the attempt that
     /// completes is the one returned.
     /// </remarks>

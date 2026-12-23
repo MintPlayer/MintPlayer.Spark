@@ -60,7 +60,7 @@ classes' row rule narrows it to the author — or a moderator, who is whoever ho
 (`Services/QnAAccess.cs`). No earned privilege can grant `Lock`, so moderation cannot be farmed (D12).
 
 Translations are the exception, and the reason `Edit` on a question is open to everyone signed in:
-a contribution is saved through its target's `Edit`. `QuestionActions.GetProtectedAttributesAsync`
+a contribution is saved through its target's `Edit`. The `Hide` on `Question` in `QnAAccessRules`
 keeps every other attribute of the question to its author or a moderator (the save drops them), and
 `QuestionTranslatorFormInterceptor` marks them read-only on the loaded object so the form leaves them
 out. The row type needs `EditNewDelete/QuestionTranslation`; the history
@@ -86,8 +86,8 @@ checked against its output.
 
 `App_Data/Model/*.json` and `modelHashes.json` are generated (`dotnet run -- --spark-synchronize-model`)
 and then hand-edited (labels, read-only framework fields, renderers, `revisions`, the
-`Question_Answers` sub-query); synchronization keeps the edits. CI runs `--spark-verify-model` and
-`--spark-verify-security` for QnA like for the other apps. The anonymous surface
+`Question_Answers` sub-query); synchronization keeps the edits. CI runs `--spark-verify`
+for QnA like for the other apps. The anonymous surface
 (`App_Data/securityPosture.txt`) is `Query`/`Read` on both types: anyone may read the site.
 
 ## Test seams

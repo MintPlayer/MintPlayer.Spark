@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Commands;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +52,7 @@ public static class SparkHistoryExtensions
         // The request state and ISparkHistory: [Register] on each class, both TryAdd.
         builder.Services.AddSparkHistoryServices();
 
-        builder.Registry.AddMiddleware(app => AuditStartupCheck.Run(app.ApplicationServices));
+        builder.Services.AddSparkCheck("audit members (History)", AuditStartupCheck.Problems);
         builder.Registry.AddMiddleware(app =>
         {
             var services = app.ApplicationServices;

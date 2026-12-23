@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Commands;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using Microsoft.Extensions.Configuration;
@@ -45,6 +46,7 @@ public static class SparkSoftDeleteExtensions
         // The request state, ISparkSoftDelete and ISoftDeleteRevisions: [Register] on each class, all TryAdd.
         builder.Services.AddSparkSoftDeleteServices();
 
+        builder.Services.AddSparkCheck("soft-deletable types", SoftDeleteStartupCheck.Problems);
         builder.Registry.AddMiddleware(app => SoftDeleteStartupCheck.Run(app.ApplicationServices));
         // The per-library method the Endpoints generator emits for this assembly (AssemblyInfo.cs).
         builder.Registry.AddEndpoints(endpoints => endpoints.MapSparkSoftDeleteEndpoints());

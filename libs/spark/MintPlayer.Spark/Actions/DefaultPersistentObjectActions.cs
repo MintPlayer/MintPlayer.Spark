@@ -167,7 +167,7 @@ public partial class DefaultPersistentObjectActions<T> : IPersistentObjectAction
         foreach (var entity in entities)
             mapped.Add((await entityMapper.ToPersistentObjectAsync(entity, breadcrumbs), entity));
 
-        // Per-viewer attribute redaction (#236 G4) — GetProtectedAttributesAsync may hide specific
+        // Per-viewer attribute redaction (#236 G4) — an access rule may hide specific
         // attributes of a row from this caller (e.g. a secret only managers may view). Already plural.
         await rowSecurity.RedactAsync(session, mapped, typeof(T), typeof(T), "Read");
 
