@@ -263,6 +263,18 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
 - **D9: the rules go into the security baseline.** `--spark-synchronize-security` writes each type's rules, hidden attributes and
   exemptions with their reasons, next to the rights. `--spark-verify-security` then fails CI when a rule changes without the baseline.
   `--spark-describe` prints the same.
+- **D19: one command verifies everything, `--spark-verify`** (owner, 2026-12-23: "When other verifications are added, no changes are needed to
+  the github workflows").
+  - **One list of checks, for startup and for the command.** Each check is a registered class with a name. Core registers its own and a
+    library adds its own, so a new check reaches CI without a change to a workflow. A check that stops the application stops the pull
+    request too.
+  - **Today they differ.** CI runs only `--spark-verify-model` and `--spark-verify-security`. The row rule check, the reserved action names
+    and the libraries' startup checks (history, moderation, soft deletion) run at startup alone.
+  - **It runs every check and prints every problem,** also after the first one fails. The exit codes stay: 2 for a configuration that cannot be
+    read, 3 for a failed check, and 2 wins.
+  - **No database.** A check that needs one (the keys of stored embedded rows) says so, and the command prints it as skipped.
+  - **`--spark-verify-rules`** runs the checks of the access rules alone. `--spark-verify-model` and `--spark-verify-security` stay, for use by hand.
+  - The two steps in `pull-request.yml` become one, with one run per application instead of two.
 - **D10: the D1 gap of the row guide closes.** The framework checks the row after `OnLoadAsync`, whether or not the override called the base.
 - **D11: no guard on the raw session.** `ISparkSession` stays unfiltered. An application's own endpoint asks `ISparkRowRule<T>`, which
   reads the same rules. A guard there caused nearly every production break in §2.3, and Spark's own paths already ask the rule.
@@ -337,7 +349,7 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
   MintPlayer, Mercator, CodeCoverage.
 - [ ] **M6: delete the old way (D7, D10).** The three hooks, `ISparkOwnsRowSecurity`, and `IRowPolicy` if S5 allows it. SPARK070 and the
   startup messages point at the new class. The templates too.
-- [ ] **M7: the baseline and `--spark-describe` (D9), and the two-user probe (D16)** with a run for each application that has row rules.
+- [ ] **M7: the baseline and `--spark-describe` (D9), `--spark-verify` and the workflow (D19), and the two-user probe (D16)** with a run for each application that has row rules.
 - [ ] **M8: the docs.** The three guides, `AGENTS.md` and the README's table.
 - [ ] **M9: the gate.** M2's golden files are unchanged, except for differences listed in this file per role, which the owner approves. Then a
   browser check as an anonymous visitor, a user and an administrator: the menu, and a hidden row's id in the address bar. Then the pull
@@ -372,11 +384,9 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G8 | May a save link to a row the caller can't see? | No, and the check stays efficient: no extra database request (D13, D18). |
 | G9 | Is the two-user probe part of this work? (Q5) | Yes, in the same pull request. |
 | G10 | May an application loosen a library's rule? | Yes, visibly: a C# attribute that an analyzer reports as a warning (D8). |
+| G11 | An observe mode? (Q6) | No. M2 compares the answers before the release. A single `--spark-verify` runs every check in CI (D19). |
 
 ### Open
 
 - **Q4: PCB makers appears in the menu for anonymous visitors** once `rights` is gone, because `security.json` lets them read it. Is that
   right, or should that grant go?
-- **Q6: an observe mode,** where a new rule only reports what it would refuse? Recommended: no. It needs the old and the new rules side by
-  side in production, against D7. Most of what it would have caught elsewhere came from the session guard, which we don't build. M2
-  compares the answers before the release instead.
