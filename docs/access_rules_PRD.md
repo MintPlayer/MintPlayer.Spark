@@ -261,8 +261,10 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   organizations). A library's rule applies on top of the application's, with AND.
   - **An application may replace a library's rule, but visibly** (G10): with an attribute on its own rules class,
     `[ReplacesAccessRule(LoggingRules.RelatedRecord, Reason = "…")]`. A library publishes the names of its rules as constants.
-  - An analyzer always reports it as a warning, which is suppressed at the attribute when it is meant. An unknown name or a missing reason
-    is a build error. The baseline (D9) shows the replacement.
+  - An analyzer always reports it as a warning (SPARK072), which is suppressed at the attribute when it is meant. A missing reason is a
+    build error (SPARK073). The baseline (D9) shows the replacement.
+  - **An unknown name is refused at startup and by `--spark-verify`, not by the build** (changed in M3): a compiled library does not show
+    an analyzer which rules it declares.
   - What it does not solve: a replaced rule misses every later fix of the library's own rule.
 
 ### Making the rules visible
@@ -397,7 +399,7 @@ Each one ends with its answer written here, and with the decision it confirms or
 One pull request. Milestones end type-checked; the tests run once, at the end, in the pull request's CI.
 
 - [x] **M0: spikes S1–S9.** Their answers go into §3 and §4. Stop and ask the owner if S1, S2 or S3 changes the shape in D3.
-- [ ] **M1: the menu and the rights (D1, D2, D17).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
+- [x] **M1: the menu and the rights (D1, D2, D17).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
   security baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
 - [ ] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
   golden file before any rule moves.

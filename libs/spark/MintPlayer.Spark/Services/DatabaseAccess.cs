@@ -26,6 +26,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
     [Inject] private readonly IReferenceResolver referenceResolver;
     [Inject] private readonly Breadcrumb.IBreadcrumbResolver breadcrumbResolver;
     [Inject] private readonly IRowSecurity rowSecurity;
+    [Inject] private readonly IAccessRuleCoverage? accessRuleCoverage;
     [Inject] private readonly ICollectionGuard collectionGuard;
     [Inject] private readonly ISparkTypeResolver typeResolver;
     [Inject] private readonly ISparkInterceptorPipeline interceptors;
@@ -108,6 +109,12 @@ internal partial class DatabaseAccess : IDatabaseAccess
         var task = (Task)onLoadMethod.Invoke(actions, HookInvoke, binder: null, parameters: [id, null], culture: null)!;
         await task;
         var loaded = (PersistentObject?)task.GetCompletedTaskResult();
+        // An override need not have called the base, which checks the row (#912, D10). When it did, the row is still tracked and
+        // this costs no request. A type without documents of its own has no row to check: its actions class answers for it.
+        if (loaded is not null && SparkStoredTypes.HasDocuments(entityType) && accessRuleCoverage?.IsEmbeddedOnly(entityType) != true
+            && rowSecurity.HasRowRule(entityType)
+            && !await rowSecurity.AreAllowedAsync(session, entityType, "Read", [loaded.Id ?? id]))
+            return null;
         if (loaded is not null)
             await interceptors.RunAfterLoadAsync(entityType, [loaded]);
         return loaded;

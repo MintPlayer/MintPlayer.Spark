@@ -79,6 +79,20 @@ public sealed class AccessRowBuilder<TRow> where TRow : class
         rules.Add(declaration);
         return new(declaration);
     }
+
+    /// <summary>For a rule that compares the row with nothing of the caller: a <c>Check</c>, or a <c>VisibleWith</c>.</summary>
+    /// <param name="name">What the rule is called in messages and in the security baseline, unique in its class.</param>
+    public AccessRuleBuilder<TRow, NoAccessScope> Using(string name) => Using<NoAccessScope>(name);
+}
+
+/// <summary>The scope of a rule that needs none. Every caller has it.</summary>
+public sealed class NoAccessScope
+{
+    internal static readonly NoAccessScope Instance = new();
+
+    private NoAccessScope()
+    {
+    }
 }
 
 /// <summary>

@@ -242,6 +242,7 @@ internal partial class RowSecurity : IRowSecurity
     [Inject] private readonly IRowPolicyRequestState? requestState;
     // The declared access rules (#912): the application's class and the libraries' own.
     [Inject] private readonly IAccessRuleRuntime? accessRules;
+    [Inject] private readonly IAccessRuleCoverage? coverage;
 
     /// <summary>Types whose row-security mode has been announced, so the diagnostic logs once.</summary>
     private static readonly ConcurrentDictionary<(Type Type, string Note), bool> announced = new();
@@ -320,6 +321,9 @@ internal partial class RowSecurity : IRowSecurity
         var kinds = IsOverridden(ResolveHook(entityType)) || IsOverridden(ResolveFilterHook(entityType))
             ? RowRuleKinds.ActionsRule
             : RowRuleKinds.None;
+
+        // A row of such a type follows its parent, and is refused on its own (#912, D5).
+        if (coverage?.IsEmbeddedOnly(entityType) == true) kinds |= RowRuleKinds.VisibilityPolicy;
 
         foreach (var policy in ApplicablePolicies(entityType))
         {
@@ -759,6 +763,10 @@ internal partial class RowSecurity : IRowSecurity
         var systemContext = IsSystemContext;
         if (systemContext && !GovernsTheSystem(entityType))
             return null;
+
+        // A row that exists only inside another document follows its parent. On its own it is refused (#912, D5).
+        if (!systemContext && coverage?.IsEmbeddedOnly(entityType) == true)
+            return static _ => Task.FromResult<IReadOnlyList<object>>([]);
 
         var hook = ResolveHook(entityType);
         var hookOverridden = !systemContext && IsOverridden(hook);

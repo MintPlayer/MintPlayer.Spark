@@ -85,6 +85,8 @@ internal sealed partial class AccessRuleCatalog : IAccessRuleCatalog
                 var builder = ((SparkAccessRules)services.ServiceProvider.GetRequiredService(registration.Rules)).Declare();
                 rules.AddRange(builder.Rules);
                 exemptions.AddRange(builder.Exemptions);
+                scopes.Add((registration.Rules, typeof(NoAccessScope)), new(
+                    registration.Rules, typeof(NoAccessScope), PerTarget: false, (_, _, _) => ValueTask.FromResult<object?>(NoAccessScope.Instance)));
                 foreach (var scope in builder.Scopes)
                 {
                     if (!scopes.TryAdd((registration.Rules, scope.ScopeType), scope))

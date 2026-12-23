@@ -30,6 +30,8 @@
         <Compile Include="..\..\source_generators\MintPlayer.Spark.SourceGenerators\Generators\EntityRedirectFilter.cs" Link="Shared\EntityRedirectFilter.cs" />
         <!-- The same for AddLiveChannels (#916). -->
         <Compile Include="..\..\source_generators\MintPlayer.Spark.SourceGenerators\Generators\LiveChannelFilter.cs" Link="Shared\LiveChannelFilter.cs" />
+        <!-- The same filter as AccessRulesRegistrationGenerator (#912). -->
+        <Compile Include="..\..\source_generators\MintPlayer.Spark.SourceGenerators\Generators\AccessRulesFilter.cs" Link="Shared\AccessRulesFilter.cs" />
     </ItemGroup>
 
     <ItemGroup>

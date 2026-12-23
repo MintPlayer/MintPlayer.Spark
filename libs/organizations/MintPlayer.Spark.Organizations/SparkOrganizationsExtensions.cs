@@ -69,7 +69,6 @@ public static class SparkOrganizationsExtensions
         MintPlayer.Spark.MailManager.SparkMailTemplateServiceCollectionExtensions.AddSparkMailTemplates(
             services, typeof(OrganizationMailTemplates).Assembly, "SparkMail/");
 
-        builder.AddSparkRowPolicy<OrganizationRowPolicy>();
         builder.AddInterceptor<OrganizationInterceptors>();
         builder.AddInterceptor<OrganizationMembershipInterceptors>();
         builder.AddInterceptor<OrganizationOwnedDefaults>();

@@ -164,7 +164,9 @@ public static class SparkExtensions
         // ("live": true). The hub is the notifier, so an app's explicit calls and the change sources meet in
         // one place: one LiveHub, also as ISparkLiveNotifier ([Register], AddSparkServices() above).
         services.AddSparkConfigurationSection<Live.SparkLiveOptions>(Live.SparkLiveOptions.SectionName);
-        services.AddSparkRowPolicy<Expiration.ExpirationRowPolicy>();
+        Abstractions.Authorization.SparkAccessRulesExtensions.AddSparkLibraryAccessRules<Expiration.ExpirationAccessRules>(services);
+        // The rules that libraries ship for their own types hold with the reference alone, as their models do (#912, D8).
+        Abstractions.Authorization.SparkAccessRulesExtensions.AddReferencedLibraryAccessRules(services);
         // ExpiresAtUtc is the framework's on pipeline writes (D41): a client can neither extend nor clear it.
         Abstractions.Interceptors.SparkBuilderInterceptorExtensions.AddSparkInterceptor<Expiration.ExpirationInterceptor>(services);
 
@@ -716,9 +718,14 @@ public static class SparkExtensions
         using var scope = app.ApplicationServices.CreateScope();
 
         // Mistakes in the declarations themselves (#912): all of them in one message.
-        if (scope.ServiceProvider.GetService<IAccessRuleCatalog>() is { Problems.Count: > 0 } catalog)
+        List<string> ruleProblems =
+        [
+            .. scope.ServiceProvider.GetService<IAccessRuleCatalog>()?.Problems ?? [],
+            .. scope.ServiceProvider.GetService<IAccessRuleCoverage>()?.Validate(configuration) ?? [],
+        ];
+        if (ruleProblems.Count > 0)
             throw new Services.SparkSecurityConfigurationException(
-                "The access rules cannot be used: " + Environment.NewLine + string.Join(Environment.NewLine, catalog.Problems));
+                "The access rules cannot be used: " + Environment.NewLine + string.Join(Environment.NewLine, ruleProblems));
 
         var modelLoader = scope.ServiceProvider.GetService<IModelLoader>();
         var rowSecurity = scope.ServiceProvider.GetService<IRowSecurity>();

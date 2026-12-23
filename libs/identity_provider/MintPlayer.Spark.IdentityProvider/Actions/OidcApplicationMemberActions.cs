@@ -21,7 +21,7 @@ internal sealed partial class OidcApplicationMemberRowActions : ISparkOwnsRowSec
 {
     public string RowSecurityRationale =>
         "Rows come from the parent OidcApplication only, which the executor re-loads through the row-gated read " +
-        "path (members only, OidcApplicationActions.GetRowFilterAsync) before this method runs. Pending invitations " +
+        "path (members only, IdentityProviderAccessRules) before this method runs. Pending invitations " +
         "show the typed address and never a resolved account, so the list is no existence oracle (#453).";
 
     public const string QueryAlias = "oidc-application-members";

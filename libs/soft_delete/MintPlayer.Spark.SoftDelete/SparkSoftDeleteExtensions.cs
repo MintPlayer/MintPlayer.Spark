@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +40,7 @@ public static class SparkSoftDeleteExtensions
             configure?.Invoke(options);
         });
 
-        builder.Services.AddSparkRowPolicy<SoftDeleteRowPolicy>();
+        builder.Services.AddSparkLibraryAccessRules<SoftDeleteAccessRules>();
         builder.Services.AddSparkInterceptor<SoftDeleteInterceptor>();
         // The request state, ISparkSoftDelete and ISoftDeleteRevisions: [Register] on each class, all TryAdd.
         builder.Services.AddSparkSoftDeleteServices();
