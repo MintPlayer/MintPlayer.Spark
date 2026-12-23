@@ -12,6 +12,9 @@ and PAR's three station fields) from those two commands to every point a command
 
 Each of those sections gets a pointer here once the work lands.
 
+**Amended by `docs/mercator_point_confirmation_PRD.md` (#937, 2026-12-23):** with point confirmation on, a click with no snap no longer
+places at once (D5, D13, D17) but asks for its coordinates, in the same panel. It is off by default.
+
 The topic is user experience. The geometry is mostly there (F2). What is missing is how the point is held, shown,
 typed and confirmed (F3–F5).
 

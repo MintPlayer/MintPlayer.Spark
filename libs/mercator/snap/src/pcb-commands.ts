@@ -88,6 +88,7 @@ const pin: CommandRun = async (io) => {
     const current: PcbPinChoice = choice;
     const answer = await io.point({
       prompt: 'pcbPinAt',
+      indicates: true,
       enter: true,
       preview: (cursor) => {
         const at = onGrid(cursor, PIN_GRID);

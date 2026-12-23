@@ -243,7 +243,7 @@ async function offset(io: CommandIo): Promise<void> {
   for (;;) {
     const picked = await io.object({ prompt: 'offsetObject', enter: true });
     if (!isPicked(picked)) return;
-    const side = await io.point({ prompt: through ? 'offsetThrough' : 'offsetSide' });
+    const side = await io.point({ prompt: through ? 'offsetThrough' : 'offsetSide', ...(through ? {} : { indicates: true as const }) });
     if (!isPoint(side)) return;
     io.modify('offset', [entityOf(picked)], { kind: 'kernel', op: { op: 'offset', side, distance: typeof by === 'number' ? by : null } });
   }
@@ -481,7 +481,7 @@ async function connectTrim(io: CommandIo): Promise<void> {
  * point of the object to. Null when the prompt ends otherwise.
  */
 async function placeOnObject(io: CommandIo, prompt: string, object: PickedObject, from?: Vec2): Promise<{ place: Place; point: Vec2 } | null> {
-  const answer = await io.point({ prompt, ...(from === undefined ? {} : { from }) });
+  const answer = await io.point({ prompt, indicates: true, ...(from === undefined ? {} : { from }) });
   if (!isPoint(answer)) return null;
   const snap = io.snapped?.() ?? null;
   if (snap !== null && snap.kind === 'nearest' && snap.curve !== null && snap.id !== null && snap.id !== object.id) {
@@ -538,9 +538,9 @@ async function breakObject(io: CommandIo): Promise<void> {
   if (!isPicked(picked)) return;
   let first = picked.point;
   for (;;) {
-    const second = await io.point({ prompt: 'breakSecond', from: first, options: [FIRST] });
+    const second = await io.point({ prompt: 'breakSecond', indicates: true, from: first, options: [FIRST] });
     if (isOption(second, 'first')) {
-      const again = await io.point({ prompt: 'breakFirst' });
+      const again = await io.point({ prompt: 'breakFirst', indicates: true });
       if (!isPoint(again)) return;
       first = again;
       continue;
@@ -759,9 +759,9 @@ async function chamfer(io: CommandIo): Promise<void> {
 async function stretch(io: CommandIo): Promise<void> {
   const entities = await io.select({ prompt: 'selectObjects' });
   if (entities.length === 0) return;
-  const c1 = await io.point({ prompt: 'stretchCorner' });
+  const c1 = await io.point({ prompt: 'stretchCorner', indicates: true });
   if (!isPoint(c1)) return;
-  const c2 = await io.point({ prompt: 'stretchOpposite', from: c1 });
+  const c2 = await io.point({ prompt: 'stretchOpposite', indicates: true, from: c1 });
   if (!isPoint(c2)) return;
   if (!(Math.abs(c1[0] - c2[0]) > GEOMETRY_TOLERANCE && Math.abs(c1[1] - c2[1]) > GEOMETRY_TOLERANCE)) {
     io.say('samePoints');
@@ -812,7 +812,7 @@ async function lengthen(io: CommandIo): Promise<void> {
     }
     let to: Vec2 | null = null;
     if (mode === 'dynamic') {
-      const point = await io.point({ prompt: 'lengthenDynamicPoint', from: picked.point });
+      const point = await io.point({ prompt: 'lengthenDynamicPoint', indicates: true, from: picked.point });
       if (!isPoint(point)) return;
       to = point;
     }

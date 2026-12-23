@@ -682,7 +682,7 @@ export const dragCommand: CommandRun = async (io) => {
   const board = await io.dialog<RouteBoard>({ prompt: 'pcbDragPick', dialog: PCB_ROUTE_DIALOG });
   if (board === null) return;
   for (;;) {
-    const picked = await io.point({ prompt: 'pcbDragPick', enter: true });
+    const picked = await io.point({ prompt: 'pcbDragPick', indicates: true, enter: true });
     if (!isPoint(picked)) return;
     const hit = trackSegmentAt(board, picked);
     if (hit === null) {
@@ -699,6 +699,7 @@ export const dragCommand: CommandRun = async (io) => {
     const offsetAt = ([x, y]: Vec2): number => (x - picked[0]) * nx + (y - picked[1]) * ny;
     const answer = await io.point({
       prompt: 'pcbDragTo',
+      indicates: true,
       preview: (at) => resultDrafts(router.dragSegment(piece.id, segment, offsetAt(at), true)),
     });
     if (!isPoint(answer)) return;

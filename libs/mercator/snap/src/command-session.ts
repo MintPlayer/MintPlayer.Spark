@@ -1,5 +1,5 @@
 import type { Draft, EnclosureCase, RenumberRule, Similarity } from '@mintplayer/mercator-cad';
-import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
+import { angleOf, distance, ellipseOutline, fromUcs, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, toUcs, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { PlaceHeight } from './cell-snaps';
 import { heightsAlong, type PlacedCorner } from './draft-heights';
 import type { GripMove } from './grips';
@@ -76,6 +76,11 @@ export interface PointRequest {
   readonly copper?: number;
   /** Takes the click where it is, with no object snap: a command that picks the curve under it (PLANE) finds it itself. */
   readonly raw?: boolean;
+  /**
+   * The click only shows something: a side, a window, a place on a shape, where a text stands. Point confirmation never asks for its
+   * coordinates (docs/mercator_point_confirmation_PRD.md D5).
+   */
+  readonly indicates?: true;
   /** An option's alias pressed on its own answers it, with no Enter, while no text is typed: R turns the part that is dragged (command UI PRD D43). */
   readonly keys?: boolean;
   /** The nets whose unrouted lines the preview draws: the page leaves its own of them out meanwhile (D43). */
@@ -448,6 +453,7 @@ export interface CommandRequest {
   readonly stations?: { readonly reference: TangentCurve };
   readonly splits?: boolean;
   readonly raw?: boolean;
+  readonly indicates?: true;
   readonly keys?: boolean;
   readonly unrouted?: ReadonlySet<number>;
   readonly turn?: boolean;
@@ -671,6 +677,8 @@ export interface CommandHost {
   /** `ALL` at a select prompt (§5.45): the page selects every entity drawn as a vector, and says how many; none without it. */
   selectAll?(): number;
   undo(): void;
+  /** A point typed on its panel was placed (point confirmation PRD D10): the page brings it into view when it lies off the screen. */
+  placed?(point: Vec2): void;
   changed(): void;
   /** The question that stands says or shows something else ({@link CommandIo.update}); without it nothing of that is drawn. */
   updated?(): void;
@@ -761,6 +769,20 @@ interface ExtendHold {
   typed: PanelField | null;
 }
 
+/** A point a click holds on a free spot, until Enter places it (docs/mercator_point_confirmation_PRD.md D1). */
+interface Asked {
+  /** Where the click was, which the page's panel stays at (D9). */
+  readonly click: Vec2;
+  readonly turn: number;
+  point: Vec2;
+  /** The point's coordinates in the active system. Kept, so that a box that isn't typed in keeps its value through a turned system. */
+  local: Vec2;
+  /** Where X and Y last put the point: a typed length runs from the last point towards it (D12). */
+  toward: Vec2;
+  /** The boxes that hold what was typed. X and Y replace a typed length, and the other way round. */
+  typed: ReadonlySet<PanelField>;
+}
+
 /** The shape a snap lies on, as a command reads it (S2). */
 function pointSnapOf(snap: SnapResult | null, context: MeasureContext): PointSnap | null {
   if (snap === null) return null;
@@ -825,6 +847,9 @@ export class CommandSession {
   private held: Held | null = null;
   /** The end Extend holds (D19), until Enter places it; null while the cursor only hovers. */
   private extending: ExtendHold | null = null;
+  /** The point a click holds on a free spot (point confirmation PRD D1), until Enter places it. */
+  private asked: Asked | null = null;
+  private turns = 0;
   /** The shape the last point was snapped to (S2). Reset by each prompt. */
   private lastSnap: PointSnap | null = null;
   /** The station under the hovering cursor, for the panel's live values; null off a shape. */
@@ -845,7 +870,7 @@ export class CommandSession {
    * was not can start again elsewhere with nothing lost (§5.56, D84).
    */
   get given(): boolean {
-    return this.answered || this.held !== null || this.extending !== null || this.choosing !== null || (this.request?.kind === 'select' && this.host.selection.size > 0);
+    return this.answered || this.held !== null || this.extending !== null || this.asked !== null || this.choosing !== null || (this.request?.kind === 'select' && this.host.selection.size > 0);
   }
   private answered = false;
   private answer: ((value: unknown) => void) | null = null;
@@ -865,6 +890,7 @@ export class CommandSession {
         this.request = request;
         this.held = null;
         this.extending = null;
+        this.asked = null;
         this.choosing = null;
         this.typedHeight = undefined;
         this.lastHeight = undefined;
@@ -968,7 +994,7 @@ export class CommandSession {
     const request = this.request;
     this.highlight = null;
     // A held point stays put while the mouse moves on (D17): the crosshair is the page's.
-    if ((this.held !== null || this.extending !== null || this.choosing !== null) && request?.kind === 'point') return;
+    if ((this.held !== null || this.extending !== null || this.asked !== null || this.choosing !== null) && request?.kind === 'point') return;
     this.hovering = null;
     if (world === null || request === null) {
       this.cursor = null;
@@ -1050,6 +1076,11 @@ export class CommandSession {
             return;
           }
         }
+        // Point confirmation (D1): a free spot holds the point for its coordinates. The point a double click gives once more is no other one.
+        if (this.asksAt(request, cursor, keys, context)) {
+          if (keys.double !== true) this.askCoordinates(cursor);
+          return;
+        }
         // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
         this.respondPoint(request, cursor.point, cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt);
       }
@@ -1098,7 +1129,7 @@ export class CommandSession {
     const request = this.request;
     if (request === null || this.choosing !== null) return false;
     // A held point is what Enter places (D17).
-    if (this.held !== null || this.extending !== null) return this.placeHeld();
+    if (this.held !== null || this.extending !== null || this.asked !== null) return this.placeHeld();
     if (request.kind === 'select') {
       const entities = request.single === true ? [] : this.host.selection.entities();
       this.host.selection.clear();
@@ -1254,7 +1285,7 @@ export class CommandSession {
     if (!this.takesHeight || this.choosing !== null) return null;
     if (this.typedHeight !== undefined) return { height: this.typedHeight, typed: true, several: false };
     // A point held on a shape, or one the cursor snaps to: anywhere else there is no shape to ask.
-    const at = this.held?.point ?? (this.cursor !== null && this.cursor.snap !== null ? this.cursor.point : null);
+    const at = this.held?.point ?? this.asked?.point ?? (this.cursor !== null && this.cursor.snap !== null ? this.cursor.point : null);
     const there = at === null ? [] : this.heightsThere(at);
     if (there.length > 1) return { height: null, typed: false, several: true };
     return { height: there.length === 1 ? there[0].height : this.heightElsewhere(at), typed: false, several: false };
@@ -1403,6 +1434,7 @@ export class CommandSession {
     this.request = null;
     this.held = null;
     this.extending = null;
+    this.asked = null;
     this.choosing = null;
     this.hovering = null;
     cancel?.(new CommandCancelled());
@@ -1427,6 +1459,7 @@ export class CommandSession {
     this.highlight = null;
     this.held = null;
     this.extending = null;
+    this.asked = null;
     this.hovering = null;
     // A one-off snap serves the one point (§5.39); an option or an Enter answer is no point, but ends it too.
     this.once = null;
@@ -1442,6 +1475,7 @@ export class CommandSession {
     const request = this.request;
     if (request?.kind !== 'point' || request.raw === true) return null;
     if (request.extend !== undefined) return this.extendPanel(request.extend);
+    if (this.asked !== null) return this.coordinatePanel(request, this.asked);
     const held = this.held;
     if (held !== null) return this.panelOf(request, held.station, held.s, held.point, true, held.typed);
     const hovering = this.hovering;
@@ -1457,6 +1491,7 @@ export class CommandSession {
     const held = this.held;
     const request = this.request;
     if (request?.kind === 'point' && request.extend !== undefined) return this.typeExtend(request.extend, field, text);
+    if (this.asked !== null && request !== null) return this.typeCoordinate(request, this.asked, field, text);
     if (held === null || request === null) return false;
     const value = this.typedLength(text.trim());
     if (value === null) return false;
@@ -1481,6 +1516,12 @@ export class CommandSession {
     const request = this.request;
     if (request !== null && this.extending !== null) {
       this.respondPoint(request, this.extending.point);
+      return true;
+    }
+    if (request !== null && this.asked !== null) {
+      const { point } = this.asked;
+      this.respondPoint(request, point);
+      this.host.placed?.(point);
       return true;
     }
     if (held === null || request === null) return false;
@@ -1508,8 +1549,9 @@ export class CommandSession {
       this.host.changed();
       return true;
     }
-    if (this.held === null) return false;
+    if (this.held === null && this.asked === null) return false;
     this.held = null;
+    this.asked = null;
     this.host.changed();
     return true;
   }
@@ -1536,10 +1578,75 @@ export class CommandSession {
   private hold(request: CommandRequest, cursor: MeasureCursor, station: Station, context: MeasureContext): void {
     const on = cursor.snap?.on;
     const entity = request.splits === true && on !== undefined ? { handle: on.id, cell: context.snaps.cellOf(on.id, context.drawn, context.edits) ?? null } : null;
+    this.asked = null;
     this.held = { station, s: station.sOfPoint(cursor.point), point: cursor.point, typed: null, entity, snap: pointSnapOf(cursor.snap ?? null, context) };
     this.cursor = cursor;
     this.hovering = null;
     this.host.changed();
+  }
+
+  /**
+   * Whether a click at this cursor asks for the point's coordinates (docs/mercator_point_confirmation_PRD.md D4, D5): point confirmation is
+   * on, no object snap took the click, and the prompt takes the point where it is. A prompt that puts it on a line or a grid of its own
+   * would move what is typed, and at an area prompt a number is an area.
+   */
+  private asksAt(request: CommandRequest, cursor: MeasureCursor, keys: PickKeys, context: MeasureContext): boolean {
+    return (
+      context.input?.settings.coords === true &&
+      cursor.snap === null &&
+      request.kind === 'point' &&
+      request.raw !== true &&
+      request.indicates !== true &&
+      request.hold === undefined &&
+      request.constrain === undefined &&
+      request.area === undefined &&
+      this.lockDirection === null &&
+      keys.drag !== true
+    );
+  }
+
+  private askCoordinates(cursor: MeasureCursor): void {
+    const { point } = cursor;
+    this.held = null;
+    this.turns += 1;
+    this.asked = { click: point, turn: this.turns, point, local: toUcs(this.ucs, point), toward: point, typed: new Set() };
+    this.cursor = cursor;
+    this.hovering = null;
+    this.host.changed();
+  }
+
+  /** The panel of a point held on a free spot: X and Y in the active system, and its length from the last point (D2, D6, D12). */
+  private coordinatePanel(request: CommandRequest, asked: Asked): PointPanel {
+    const { point, local, typed } = asked;
+    const fields: PanelFieldState[] = [
+      { field: 'x', value: local[0], enabled: true, typed: typed.has('x') },
+      { field: 'y', value: local[1], enabled: true, typed: typed.has('y') },
+    ];
+    // From the last point to itself there is no direction for a length.
+    if (request.from !== undefined) fields.push({ field: 'length', value: distance(request.from, point), enabled: distance(request.from, asked.toward) > GEOMETRY_TOLERANCE, typed: typed.has('length') });
+    return { held: true, point, near: point, far: point, fields, first: 'x', legs: [[], []], splits: false, free: true, anchor: asked.click, turn: asked.turn };
+  }
+
+  /** A box typed while a free spot is held: a coordinate puts the point there, a length along its direction from the last point (D12). */
+  private typeCoordinate(request: CommandRequest, asked: Asked, field: PanelField, text: string): boolean {
+    const value = this.typedLength(text.trim());
+    if (value === null) return false;
+    if (field === 'x' || field === 'y') {
+      asked.local = field === 'x' ? [value, asked.local[1]] : [asked.local[0], value];
+      asked.point = fromUcs(this.ucs, asked.local);
+      asked.toward = asked.point;
+      asked.typed = new Set([...asked.typed, field].filter((one) => one !== 'length'));
+    } else if (field === 'length' && request.from !== undefined && value > GEOMETRY_TOLERANCE) {
+      const reach = distance(request.from, asked.toward);
+      if (reach <= GEOMETRY_TOLERANCE) return false;
+      const [x, y] = request.from;
+      asked.point = [x + ((asked.toward[0] - x) * value) / reach, y + ((asked.toward[1] - y) * value) / reach];
+      asked.local = toUcs(this.ucs, asked.point);
+      asked.typed = new Set<PanelField>(['length']);
+    } else return false;
+    this.cursor = { point: asked.point, snap: null, closes: false };
+    this.host.changed();
+    return true;
   }
 
   /** The station of the shape a snap lies on (S2), at a point prompt; none for a centre, which is off the curve. */
@@ -1597,6 +1704,8 @@ export class CommandSession {
         return request.stations !== undefined || request.from === undefined ? null : solveLength(station, request.from, value, point, s);
       case 'delta':
       case 'total':
+      case 'x':
+      case 'y':
         return null;
     }
   }

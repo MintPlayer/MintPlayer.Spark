@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild, viewChildren } from '@angular/core';
+import { afterNextRender, ApplicationRef, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
@@ -1795,6 +1795,7 @@ export class DrawingViewerComponent implements PartsHost {
     inject(StyleLibraryService),
   );
   private readonly injector = inject(Injector);
+  private readonly application = inject(ApplicationRef);
   private readonly imports = inject(DrawingImportService);
   private readonly newDrawings = inject(DrawingUploadService);
   private readonly starters = inject(StarterService);
@@ -4658,6 +4659,7 @@ export class DrawingViewerComponent implements PartsHost {
       case 'togglePolar':
       case 'toggleOtrack':
       case 'toggleDyn':
+      case 'toggleCoords':
       case 'toggleAround':
       case 'toggleFrames':
         this.toggleAid(command.id.slice('toggle'.length).toLowerCase() as AidToggle | 'link');
@@ -4855,9 +4857,13 @@ export class DrawingViewerComponent implements PartsHost {
     return this.tool instanceof CommandSession ? this.tool : null;
   }
 
-  /** The panel moved, placed or let go of the held point: the cursor, the preview and the panel are measured again. */
+  /**
+   * The panel moved, placed or let go of the held point: the cursor, the preview and the panel are measured again. Drawn before the next
+   * key: a box that Tab reached would lose its selection when its new value came later, and Enter would not know that X was typed.
+   */
   protected panelChanged(): void {
     this.updateMeasure();
+    this.application.tick();
   }
 
   /**
@@ -4975,6 +4981,7 @@ export class DrawingViewerComponent implements PartsHost {
       selectAll: () => this.selectAll(),
       selection: this.selection,
       undo: () => this.undo(),
+      placed: (point) => this.showPlaced(point),
       changed: () => this.commandChanged(session),
       updated: () => this.commandUpdated(session),
       autoroute: this.autoroute,
@@ -6104,6 +6111,17 @@ export class DrawingViewerComponent implements PartsHost {
       this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
     }
     this.updateMeasure();
+    // Point confirmation PRD S4: drawn within the click, so the X box has the focus before the first digit, and a phone opens its keyboard.
+    if (tool instanceof CommandSession && tool.panel()?.free === true) this.application.tick();
+  }
+
+  /** A point placed by its typed coordinates that lies off the screen comes into view, at the same scale (point confirmation PRD D10). */
+  private showPlaced(point: Vec2): void {
+    if (!this.renderer) return;
+    const view = this.sketch.getView();
+    const { canvas } = this;
+    const [x, y] = cssAt(view, canvas, point);
+    if (x < 0 || y < 0 || x > canvas.clientWidth || y > canvas.clientHeight) this.setView({ ...view, x: point[0], y: point[1] });
   }
 
   /**
@@ -6457,7 +6475,7 @@ export class DrawingViewerComponent implements PartsHost {
     const dynWanted = aids.dyn && request !== null && cursor !== null && this.hoverCss !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle');
     // Point-on-shape PRD D11, D18: one panel, DYN on or off. Hovering it follows the cursor; held, it stays beside its point.
     const panel = tool.panel();
-    const anchor = panel === null ? null : panel.held ? css(panel.point) : this.hoverCss;
+    const anchor = panel === null ? null : panel.held ? css(panel.anchor ?? panel.point) : this.hoverCss;
     // Leftovers PRD D28: while a height is chosen, its list is at the click and nothing else.
     const choice = tool.heightChoice();
     if (choice !== null) {
@@ -6467,12 +6485,12 @@ export class DrawingViewerComponent implements PartsHost {
     } else if (this.heightMenu() !== null) this.heightMenu.set(null);
     // Leftovers PRD D29: the Z box, with DYN off only where there is a height to see.
     const box = tool.heightBox();
-    const height = box !== null && (aids.dyn || box.typed || box.several || box.height !== null) ? box : null;
+    const height = box !== null && (aids.dyn || box.typed || box.several || box.height !== null || panel?.free === true) ? box : null;
     if (choice !== null) {
       this.dyn.set(null);
     } else if (panel !== null && anchor !== null) {
-      const { x, flipX, flipY } = this.panelPlace(anchor, canvas);
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held, height });
+      const { x, y, flipX, flipY } = this.panelPlace(anchor, canvas);
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y, flipX, flipY, panel, showDyn: dynWanted && !panel.held, height });
     } else if ((dynWanted || height !== null) && cursor !== null && this.hoverCss !== null) {
       this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: dynWanted, height });
     } else if (this.dyn() !== null) {
@@ -6528,9 +6546,10 @@ export class DrawingViewerComponent implements PartsHost {
    * placed from. The edges choose first: near the right and the bottom, which keeps clear of the ↵ button, it flips. A
    * canvas narrower than the panel beside its point (a phone's) slides it across to stay on the canvas, still above or
    * below the point. A tool window over the drawing hides the panel as an edge would, so the first of the four placements
-   * that stays above the ↵ strip and under nothing but the viewer's own is taken. The panel's size is its own once shown.
+   * that stays above the ↵ strip and under nothing but the viewer's own is taken. Where none does, on a canvas that is low for the
+   * four boxes of a point's coordinates, it slides down or up to stay whole. The panel's size is its own once shown.
    */
-  private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; flipX: boolean; flipY: boolean } {
+  private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; y: number; flipX: boolean; flipY: boolean } {
     const box = this.layer().nativeElement.querySelector<HTMLElement>('[data-viewer-panel]');
     // Its first showing is placed by the estimate: once drawn, it is placed again by its own size.
     if (box === null) afterNextRender(() => this.scheduleMeasure(), { injector: this.injector });
@@ -6552,11 +6571,12 @@ export class DrawingViewerComponent implements PartsHost {
           const over = document.elementFromPoint(rect.left + x, rect.top + y);
           return over === null || this.sketch.elements?.host.contains(over) === true;
         });
-      return { x: anchor[0] + left - beside, flipX, flipY, clear };
+      const kept = Math.max(0, Math.min(top, bottom - height));
+      return { x: anchor[0] + left - beside, y: anchor[1] + kept - top, flipX, flipY, clear };
     };
     const placements = ([edges, [!edges[0], edges[1]], [edges[0], !edges[1]], [!edges[0], !edges[1]]] as const).map(place);
-    const { x, flipX, flipY } = placements.find((p) => p.clear) ?? placements[0];
-    return { x, flipX, flipY };
+    const { x, y, flipX, flipY } = placements.find((p) => p.clear) ?? placements[0];
+    return { x, y, flipX, flipY };
   }
 
   /**

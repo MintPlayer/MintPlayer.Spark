@@ -16,6 +16,11 @@ export interface DraftingAids {
   /** "Confirm a point on a shape" (point-on-shape PRD D6): a click on a shape holds the point for the panel. */
   confirm: boolean;
   /**
+   * Point confirmation, Pythagoras' Puntbevestiging (docs/mercator_point_confirmation_PRD.md D7): a click on a free spot asks for
+   * its coordinates. `confirm` is about a click on a shape.
+   */
+  coords: boolean;
+  /**
    * AROUND (annotation PRD D47): a sheet shows the shapes around its page and its views too, on white, with the page as a
    * frame, as Pythagoras shows a page over its drawing. Off, the grey around the sheet and each view clipped to its frame.
    */
@@ -39,6 +44,7 @@ export const AID_TOGGLES = [
   { id: 'osnap', key: 'F3', label: 'app.aidOsnap' },
   { id: 'otrack', key: 'F11', label: 'app.aidOtrack' },
   { id: 'dyn', key: 'F12', label: 'app.aidDyn' },
+  { id: 'coords', key: '', label: 'app.aidCoords' },
   { id: 'around', key: '', label: 'app.aidAround' },
   { id: 'frames', key: '', label: 'app.aidFrames' },
 ] as const;
@@ -64,6 +70,7 @@ export const DEFAULT_AIDS: DraftingAids = {
   otrack: false,
   dyn: false,
   confirm: true,
+  coords: false,
   around: false,
   frames: false,
   polarStep: 45,
@@ -91,6 +98,7 @@ export function loadAids(): DraftingAids {
       otrack: flag(stored.otrack, DEFAULT_AIDS.otrack),
       dyn: flag(stored.dyn, DEFAULT_AIDS.dyn),
       confirm: flag(stored.confirm, DEFAULT_AIDS.confirm),
+      coords: flag(stored.coords, DEFAULT_AIDS.coords),
       around: flag(stored.around, DEFAULT_AIDS.around),
       frames: flag(stored.frames, DEFAULT_AIDS.frames),
       polarStep: number(stored.polarStep, DEFAULT_AIDS.polarStep),
@@ -123,6 +131,7 @@ export function inputSettings(aids: DraftingAids, unit: AngleUnit | 'dms'): Inpu
     parallel: aids.kinds.includes('parallel'),
     gridSnap: aids.snap,
     confirm: aids.confirm,
+    coords: aids.coords,
     snapSpacing: aids.snapSpacing,
   };
 }

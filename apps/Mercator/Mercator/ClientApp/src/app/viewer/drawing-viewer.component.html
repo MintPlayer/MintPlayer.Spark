@@ -389,7 +389,7 @@
       }
       <app-command-line
         [shown]="commandShown()"
-        [steer]="dyn() === null || !dyn()!.showDyn"
+        [steer]="dyn() === null || !(dyn()!.showDyn || dyn()!.panel?.free)"
         [prompt]="commandPrompt() ?? pagePick()?.prompt ?? null"
         [options]="commandOptions()"
         [lines]="commandLines()"

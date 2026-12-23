@@ -219,6 +219,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'togglePolar', group: 'view', aliases: [], name: keyOf('cmd', 'togglePolar') },
   { id: 'toggleOtrack', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOtrack') },
   { id: 'toggleDyn', group: 'view', aliases: [], name: keyOf('cmd', 'toggleDyn') },
+  // Point confirmation PRD D7: a click on a free spot asks for its coordinates. No key of its own.
+  { id: 'toggleCoords', group: 'view', aliases: [], name: keyOf('cmd', 'toggleCoords') },
   // Annotation PRD D47: a sheet's surroundings, on white, as Pythagoras shows a page over its drawing. No key of its own.
   { id: 'toggleAround', group: 'view', aliases: [], name: keyOf('cmd', 'toggleAround') },
   // #850 D10: the page frames of the plot sheets' views and the image zones on Model, and the command that makes a zone from two corners.
@@ -236,6 +238,7 @@ export const AID_COMMANDS = {
   polar: 'togglePolar',
   otrack: 'toggleOtrack',
   dyn: 'toggleDyn',
+  coords: 'toggleCoords',
   around: 'toggleAround',
   frames: 'toggleFrames',
 } as const;
