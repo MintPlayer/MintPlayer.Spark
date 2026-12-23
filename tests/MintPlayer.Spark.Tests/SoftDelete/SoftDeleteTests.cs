@@ -312,7 +312,7 @@ public class SoftDeleteTests : SparkTestDriver
         var (allowedHolder, _) = await viewer.SendAsync("/spark/po/update", UpdateBody(note.Id!, await EtagAsync(note.Id!), ("AuthorId", deletedAuthor.Id!)));
 
         refused.Should().Be(HttpStatusCode.BadRequest);
-        body.GetRawText().Should().Contain("refers to a deleted SdPerson");
+        body.GetRawText().Should().Contain("refers to a record that does not exist", "a deleted row answers like a missing one to whoever may not see it (#912, D13)");
         allowedLive.Should().Be(HttpStatusCode.OK);
         allowedHolder.Should().Be(HttpStatusCode.OK, "a ViewDeleted holder on the target type may");
     }

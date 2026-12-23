@@ -21,7 +21,7 @@ public class LogAccessTests : OrganizationsTestHost
     {
         ExtraSpark = spark => spark.AddLogs();
         // What an application opts into: detail loads for every signed-in user, gated per log by LogActions.
-        ExtraRights.Add(new() { Key = "logs", Resource = "Read/Log", GroupId = SparkTestSecurity.AuthenticatedGroupId });
+        ExtraRights.Add(new() { Key = "logs", Resource = "QueryRead/Log", GroupId = SparkTestSecurity.AuthenticatedGroupId });
     }
 
     private async Task<string> WriteLogAsync(string key, string? relatedPersistentObjectId, string text)
@@ -69,7 +69,7 @@ public class LogAccessTests : OrganizationsTestHost
     }
 
     /// <summary>
-    /// <c>Read</c> implies <c>Query</c> in Spark, so the <c>Read/Log</c> grant opens the list too. Its rows pass the
+    /// The <c>QueryRead/Log</c> grant opens the list. Its rows pass the
     /// same gate as a detail load, or the list would hand out every log a detail load refuses.
     /// </summary>
     [Fact]

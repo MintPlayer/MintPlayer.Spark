@@ -189,7 +189,7 @@ public sealed class RepositoriesController(
 ```
 
 `ApplyAsync` pushes the filter into the query where it is translatable, then narrows what comes back
-by the compiled predicate **and** the per-row hook.
+by the compiled predicate **and** the rules' `Check` and `VisibleWith`.
 
 **Use it rather than composing the filter yourself.** `GetFilterAsync` returns the raw predicate, and
 `null` means *unrestricted* — never coalesce it to `x => false`, which inverts the rule. Worse,

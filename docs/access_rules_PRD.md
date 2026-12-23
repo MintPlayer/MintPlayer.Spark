@@ -171,6 +171,9 @@ Vidyano 7.
   - CodeCoverage's accounts become `Read/Account` for everyone and `QueryRead/Account` for administrators, and its logs likewise. The two
     `OnDisableActionsAsync` workarounds go, and with them `ListAll/Log`.
   - About 20 resources grant `Read` without `Query` today. M1 checks each one and adds `Query` where its list is used.
+  - **A picker needs `Query` on its target.** With `Read` alone the reference is read-only and a posted value is dropped, as before for a
+    denied `Query`. Checked over the baselines of all applications: no writable form has such a target. A required reference is dropped
+    without an error too. That gap is older than this work, and is easier to reach now.
   - The type catalogue (`GET /spark/types`) also serves a type to a caller who holds only `Read`, or its detail page stays blank.
 
 ### The access rules class
@@ -222,6 +225,7 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
     it into true. A literal `row.DeletedOn == null` keeps its normal meaning, because that null does not come from the scope.
   - **A scope asks for rights, not for group names** (G2). Then `security.json` stays the only file that says who an administrator is.
     The shared verb is `ReadAll/{Type}`. Fleet, Mercator and MintPlayer test a group's name today and move to it.
+    An agent (MCP) counts it as a read. As an unknown verb it was a write, and an administrator's read-only agent lost rows (found by CI).
   - **A rule tests a field of the row where it can,** not a list of ids in the scope. Such a list misses a row that was made later in the
     same request, and it grows without a limit.
 - **D5: every type in the model is declared,** with a rule or with `NoRowRule(reason, types…)`. An undeclared type refuses startup. This
@@ -301,6 +305,8 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   and is never dropped silently.
   - **No extra database request:** the save already loads its new targets to check their collection, and the rule is judged on that same
     load. A target type with `NoRowRule` skips the rule.
+  - **What changes for a caller:** a new site in somebody else's organization answers 400 "refers to a record that does not exist" where it
+    was a 404, and a new link to a soft-deleted row says the same instead of "refers to a deleted …".
 - **D14: a hidden row answers exactly like a missing one,** in status, message and label, for every verb, for a parent and for a
   reference. In a list or a breadcrumb it is left out, and it never makes the rest of the page fail.
 - **D15: an operation checks all its rows before it writes the first one.** Bulk delete does so today. A custom action's selection does too.
@@ -443,11 +449,18 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
   - **The probe is `SparkRowProbe`.** It asks load, update, refresh, delete, bulk delete and custom actions about a hidden and a missing id.
     It does not send a hidden parent or a new reference: `AccessRulesTests` covers the reference.
   - **Not done: a run of the probe for each application.** It runs on a host in `MintPlayer.Spark.Tests` (`RowProbeTests`), over the same
-    endpoints that every application has. What it therefore misses is an application's own query or `OnLoadAsync`. Core judges the row
+    endpoints that every application has. The browser check of M9 asked the same of QnA and Mercator by hand. What it therefore misses is an application's own query or `OnLoadAsync`. Core judges the row
     after `OnLoadAsync` (D10), and the applications' existing end-to-end tests cover the rest.
 - [x] **M8: the docs.** The row guide is rewritten. The other guides, `AGENTS.md`, the READMEs and the diagnostics table name the new class.
-- [ ] **M9: the gate.** The pull request's checks. Before it is queued, a browser check as an anonymous visitor, a user and an administrator: the
-  menu, and a hidden row's id in the address bar. (The plan's golden files fell away with M2.)
+- [x] **M9: the gate.** (The plan's golden files fell away with M2.)
+  - **Browser check, 2026-12-23,** on scratch databases, with real accounts: a visitor, an owner, another user and an administrator or moderator.
+  - **The menu** follows the rights in both applications. In Mercator a visitor sees the PCB makers alone (G12), a user gets PCB parts, and only
+    the administrator gets the file reports. `/pcb/parts` still leads to the parts page, and sends a visitor to the login page.
+  - **A hidden row** (a draft in QnA, a project in Mercator) answers a load, an update, a delete and a bulk delete exactly like a missing id. In
+    QnA also a refresh and a custom action. Its address shows "Not found", and its title is nowhere in the page.
+  - **Who may do what:** a translator may edit a published question and not delete it, a moderator may do both and still not open a draft, and
+    Mercator's administrator reads another user's project and cannot change it.
+  - The other applications were not opened in a browser. The pull request's checks cover them.
 
 ## 6. Risks
 

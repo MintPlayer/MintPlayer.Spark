@@ -397,7 +397,7 @@ build behind is fine.
 
 ## See also
 
-- [Authorization](guide-authorization.md): attribute-level rights, precedence, the per-row hook.
+- [Authorization](guide-authorization.md): attribute-level rights, precedence, and the per-row `Hide`.
 - [Moderation](guide-moderation.md): flags, locks, suspension, the review queue.
 - [Soft Delete](../libs/soft_delete/MintPlayer.Spark.SoftDelete/README.md) and
   [History](../libs/history/MintPlayer.Spark.History/README.md).

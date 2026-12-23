@@ -271,9 +271,10 @@ public class ReferenceTargetRightsTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task Creating_with_Read_on_the_target_fills_the_required_reference()
+    public async Task Creating_with_QueryRead_on_the_target_fills_the_required_reference()
     {
-        var (client, _) = await StartAsync(CarAndDriver);
+        // Query as well: a caller who may not list the target has no picker, so the attribute is read-only (#912, D17).
+        var (client, _) = await StartAsync(["QueryReadEditNew/RtCar", "QueryRead/RtDriver"]);
 
         var po = await client.NewPersistentObjectAsync(CarTypeId);
         Set(po, "Name", "Gamma");

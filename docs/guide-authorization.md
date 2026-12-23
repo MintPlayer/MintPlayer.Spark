@@ -112,7 +112,8 @@ A third segment scopes a right to one attribute: `Edit/Song/Lyrics`, `QueryRead/
   unlocks it: `Edit/Song/Lyrics` without `Edit/Song` allows nothing. For an attribute that some
   attribute right mentions, the type right and the attribute right together are ranked with the
   four tiers of [Precedence](#precedence) across all groups; an attribute no right mentions inherits
-  the type decision. `Read` ⇒ `Query` applies to attribute grants exactly as to type grants.
+  the type decision. `Read` and `Query` are separate
+  here too: `Read/Song/Lyrics` says nothing about the column in a list.
 - **The contributor pattern:** grant `Edit/Song`, deny `Edit/Song/{each other attribute}`.
 - **The stale-deny trap:** an attribute added later is mentioned by none of those denials and
   inherits the type grant. **SPARK024** (a warning) and a startup posture note
@@ -141,7 +142,7 @@ why the per-row `Hide` of an access rule is different — it keeps the attribute
 its value, since a per-row absence would itself be the signal.
 
 **Breadcrumbs and `po.Name`** render a token for a refused attribute (static `Read`, or `Query` on a
-grid row) or for an attribute the per-row hook protects on that row as **empty** — the same output an
+grid row) or for an attribute an access rule's `Hide` protects on that row as **empty** — the same output an
 empty value produces. This holds for the row's own breadcrumb and for every reference target's,
 judged by the target type's own rights and hook, and for an embedded AsDetail row's breadcrumb.
 
@@ -167,7 +168,7 @@ values no column shows. It now matches only attributes on the caller's query sur
 searched). A property of the row type that belongs to no model attribute is no longer searched
 either. The in-memory search fallback follows the same rule, plus the rendered name/breadcrumb.
 
-What the per-row hook still cannot close: a value it protects on an attribute that **is** a shown,
+What `Hide` still cannot close: a value it protects on an attribute that **is** a shown,
 queryable column remains searchable, sortable and filterable, for the reason given
 [below](#️-redacting-an-attribute-is-not-enough-also-set-canfilter-false). Use a static
 attribute right when the rule does not depend on the row.
@@ -181,11 +182,11 @@ shielded object):
 
 | Save | Dropped | What the entity keeps |
 |---|---|---|
-| Update | `Edit`-denied attributes of the type; inside AsDetail rows, the row type's `Edit`-denied attributes on a row that claims a stored row by its key, its `New`-denied ones on any other row; what the per-row hook protects on the stored row (dotted names reach into rows: `Jobs.Salary`) | The stored value — of every kind: scalars, references and reference arrays, TranslatedStrings, whole AsDetail collections, embedded objects, and each stored row's own value |
+| Update | `Edit`-denied attributes of the type; inside AsDetail rows, the row type's `Edit`-denied attributes on a row that claims a stored row by its key, its `New`-denied ones on any other row; what an access rule's `Hide` protects on the stored row (dotted names reach into rows: `Jobs.Salary`) | The stored value — of every kind: scalars, references and reference arrays, TranslatedStrings, whole AsDetail collections, embedded objects, and each stored row's own value |
 | Create | `New`-denied attributes (rows: the row type's `New` denials) | The CLR default or the field initializer |
 
 `isValueChanged` does not matter for a refused attribute: it is dropped however the client flags it.
-The per-row hook is asked on the **stored** row: what it protects for `Edit` is always dropped; what it
+`Hide` is asked on the **stored** row: what it protects for `Edit` is always dropped; what it
 protects only for `Read` is dropped unless the client marked it changed — the caller was shown a blank,
 so posting the blank back never wipes the value, while a deliberate new value for a write-only field
 still lands. Adding and removing AsDetail rows stays governed by the row type's type-level `New` and
@@ -203,9 +204,9 @@ response echoed it.) A caller who may save but not read the row gets the saved o
 `Edit`-denied attribute holds a different value in the revision, the revert still succeeds, keeps the
 current value there, and the response carries a warning notification ("Reverted partially: …") in the
 envelope's `operations` — the channel every Spark client already shows. Per-row protection never
-triggers the warning: whether a row protects an attribute is what that hook hides.
+triggers the warning: whether a row protects an attribute is what `Hide` keeps to itself.
 
-**The per-row hook blanks indistinguishably.** A protected attribute keeps its place and its model
+**`Hide` blanks indistinguishably.** A protected attribute keeps its place and its model
 flags; only its value (and a reference's breadcrumb, an AsDetail attribute's rows) is emptied. There is
 no marker, so its JSON is byte-identical to a genuinely empty attribute's —
 the form renders it as an empty field. A persistent object in a **retry prompt** is presented the same

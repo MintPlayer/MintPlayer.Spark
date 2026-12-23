@@ -242,7 +242,8 @@ data in it.
 
 ### Reach past the type layer: `[McpReadsThrough]` and `[McpRunsAction]`
 
-A type's `agentPermissions` (and the user's choice of types in the grant) narrows every rights check of an `/mcp` call,
+A type's `agentPermissions` (and the user's choice of types in the grant) narrows every rights check of an `/mcp` call
+(`Read`, `Query` and `ReadAll` need `Read` there, and every other verb needs `Write`),
 so a tool cannot read a `None` type or run a custom action on a `Read` type. Two attributes on the tool method lift
 exactly that, for that tool's calls only (SeoTester's tools are the example: `PageResult` stays `None`, and its one write
 runs `StartAudit` on `Site`, which agents may only read):

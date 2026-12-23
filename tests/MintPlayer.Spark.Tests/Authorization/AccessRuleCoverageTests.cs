@@ -118,6 +118,10 @@ public class AccessRuleCoverageTests : SparkTestDriver
     [Fact]
     public async Task A_problem_exits_3_and_a_file_that_cannot_be_read_exits_2()
     {
+        using var scope = Host<Exempt>("Read/CvOrder").CreateScope();
+        var registrations = scope.ServiceProvider.GetRequiredService<SparkServiceRegistrations>();
+        var environment = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+
         (await VerifyRulesAsync(_ => [])).Should().Be(0);
         (await VerifyRulesAsync(_ => ["one", "two"])).Should().Be(3);
         (await VerifyRulesAsync(_ => throw new InvalidOperationException("not JSON"))).Should().Be(2);
@@ -126,12 +130,12 @@ public class AccessRuleCoverageTests : SparkTestDriver
         SparkVerifyCommand.Worse(2, 3).Should().Be(2);
         SparkVerifyCommand.Worse(3, 0).Should().Be(3);
 
-        static async Task<int> VerifyRulesAsync(Func<IServiceProvider, IReadOnlyList<string>> problems)
+        async Task<int> VerifyRulesAsync(Func<IServiceProvider, IReadOnlyList<string>> problems)
         {
             var services = new ServiceCollection();
             services.AddSparkCheck("access rules", problems);
             using var provider = services.BuildServiceProvider();
-            return await new SparkVerifyCommand(null!, null!, provider).RunAsync([SparkVerifyCommand.RulesFlag], default);
+            return await new SparkVerifyCommand(registrations, environment, provider).RunAsync([SparkVerifyCommand.RulesFlag], default);
         }
     }
 

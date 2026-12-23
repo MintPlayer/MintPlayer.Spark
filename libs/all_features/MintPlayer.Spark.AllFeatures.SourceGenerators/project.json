@@ -5,6 +5,7 @@
       "{projectRoot}/**/*",
       "sharedGlobals",
       "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Generators/ReferencedMigrationsReader.cs",
+      "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Generators/AccessRulesFilter.cs",
       "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Generators/EntityRedirectFilter.cs",
       "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Generators/LiveChannelFilter.cs",
       "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Models/MigrationClassInfo.cs"

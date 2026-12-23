@@ -13,6 +13,7 @@ public sealed partial class MercatorAccessTests
     // for drawings.
     private static readonly string[] Allowed =
     [
+        "MercatorAccessRules.cs", // the row rules themselves
         "MercatorAccess.cs",
         "MercatorStarter.cs",
         "CodeLibraryActions.cs",
