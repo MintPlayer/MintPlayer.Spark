@@ -170,7 +170,7 @@ internal static class SparkSecurityVerificationExtensions
         }
         else
         {
-            Console.Error.WriteLine("Spark: the effective rights have changed.");
+            Console.Error.WriteLine("Spark: the effective rights or the row rules have changed.");
         }
         if (committed is not null)
         {
@@ -228,6 +228,9 @@ internal static class SparkSecurityVerificationExtensions
         builder.Append("\n## Rights\n");
         AppendLines(builder, (posture.Rights ?? []).Where(r => !r.Anonymous).Select(Line));
 
+        builder.Append("\n## Row rules (type | action | rule | name | class)\n");
+        AppendLines(builder, posture.RowRules ?? []);
+
         builder.Append("\n## Inert: libraries switched off in \"libraries\"\n");
         AppendLines(builder, (posture.Inert ?? []).Select(Line));
         return builder.ToString();
@@ -256,7 +259,7 @@ internal static class SparkSecurityVerificationExtensions
         {
             var columns = line.Split(" | ");
             var layer = section == LayersHeader ? columns[0]
-                : section != AnonymousHeader && columns.Length >= 5 ? columns[4]
+                : section != AnonymousHeader && !section.StartsWith("## Row rules", StringComparison.Ordinal) && columns.Length >= 5 ? columns[4]
                 : null;
             if (layer is not null && !layers.Contains(layer, StringComparer.Ordinal))
                 layers.Add(layer);

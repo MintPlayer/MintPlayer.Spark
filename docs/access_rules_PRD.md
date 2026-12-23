@@ -1,6 +1,6 @@
 # PRD and plan: access control in two places, `security.json` and one access rules class (#912)
 
-**Status (2026-12-23):** proposal. The research is done (§2), no spike has run and no code is written.
+**Status (2026-12-23):** in progress. The spikes are done (§4, Results), and the engine of M3 is built. §5 says what is left.
 - The goal (§1) is the owner's. The decisions in §3 are Claude's proposals, from the evidence in §2.
 - §7 holds the owner's answers from the grill (G1–G12). They are worked into §3. The spikes (§4) come next.
 - **Second round, same day:** §2.3 now says how the Vidyano 7 mechanism is built and what more than twenty migrations to it showed.
@@ -227,6 +227,11 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   widens today's check from "readable by a well-known group" to every type, and replaces `ISparkOwnsRowSecurity`. A row type embedded in
   another document follows its parent and needs no declaration. That also replaces the six constant `false` overrides, if S4 confirms it.
   It may still have a rule of its own, which then covers both reading and saving the embedded rows.
+  - **What counts as declared (S4).** A library's rule on who may see a row counts (organizations). A library's rule that hides a row from
+    everyone does not (soft deletion, expiration), and it does not clash with an exemption either.
+  - **A composed type needs no declaration,** as today: it has no documents. The check reads the composed model, because an application's
+    file may only extend a library's type.
+  - "Follows its parent" also means that a document of that type on its own is refused, whatever rights the type holds.
   - Startup collects every problem and reports them in one message. A type with both a rule and an exemption is a problem too.
   - The check always runs. Vidyano 7's runs only in an application that registers row security.
   - Today, about 33 of the applications' 117 types have a rule, 31 a rationale, 17 no C# class, and 36 state nothing. S4 sorts those 36.
@@ -239,7 +244,8 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   - An edit must pass on the row as stored and as saved, as today.
   - `Action(name, …)` for a custom action. Left out, it is the **write** rule, and the baseline (D9) says so. A granted action on a type
     without a write rule refuses startup too.
-  - `Hide(attributes, unless)` replaces `GetProtectedAttributesAsync`.
+  - `Hide(attributes, unless, on…)` replaces `GetProtectedAttributesAsync`. Without `on` it holds for every action. QnA's `Question` hides its
+    author-only attributes on `Edit` alone (S1). A type may have several, for `Repository`'s three audiences.
   - `VisibleWith(x => x.Reference)`: the row is reachable exactly when the row it refers to is.
   - `Check(reason, async (rows, …) => …)`: the escape hatch for a rule no predicate can express. It turns off paging in the database, as
     `IRowCheckPolicy` does today, so it needs a reason and shows up in the summary. It is handed all rows at once, so that it can load
@@ -328,11 +334,69 @@ Each one ends with its answer written here, and with the decision it confirms or
 | **S8: the check after `OnLoadAsync`** | What does D10 break? | Go through the six `OnLoadAsync` overrides: which skip the base, and what does each return (composed pages have no row)? | Each case is checked, or has a stated reason not to be. |
 | **S9: every way in** | Which paths take an id from the client, and which run without a user? | List Spark's own paths, and the applications' and libraries' endpoints, custom actions and services that load by id (about 60 files). List the jobs, workers, webhooks and signed endpoints that use a path that asks the rules. Note for each who checks the row. Try an analyzer for a load by a client's id, and count its false alarms. | Every path has a check, a fix in this plan, or a stated reason. The analyzer is in or out. |
 
+### Results
+
+- **S1: passed (2026-12-23).** The seven rules compile as `(row, scope) => bool` in a prototype outside the repository.
+  - `PcbMaker` was compared with today's Actions class for 8 actions, 5 callers and 8 rows: 320 of 320 answers are the same. The other six
+    compile; their answers are compared in M2.
+  - Two states of one rule (administrator or not) read well as `me.IsAdmin ? … : …`, so the engine handles a condition on the scope.
+  - The null rule of D4 is built as "certainly true": 12 cases, with `!=`, `!(…)`, a null set and a null scope among them, all as D4 says.
+  - **Found:** since C# 14, `array.Contains(x)` in a lambda binds to `MemoryExtensions.Contains(ReadOnlySpan)`, which cannot become a
+    constant. The engine turns it back into `Enumerable.Contains`.
+  - **Changed:** `Hide` takes the actions it holds for (D6).
+- **S2: passed (2026-12-23), on RavenDB, PostgreSQL and SQL Server.** `AccessRuleBinderDatabaseTests` gives 12 rules, 5 callers and 16
+  rows to the database and to memory, with nulls, empty strings, `!=`, `!(…)`, sets, a null set and an empty set. Every row agrees.
+  - `true || x` and `false && x` fold away, so an administrator's read has no filter at all and a visitor's asks about the row alone.
+  - A set of 10, 1,000 and 10,000 ids takes 29, 51 and 485 ms on RavenDB, 23, 28 and 98 ms on PostgreSQL, and 17, 73 and 975 ms on SQL
+    Server, on the owner's machine. No limit was reached.
+  - **Found:** all three stores compare text ignoring case and memory does not. That is so today as well. Spark judges the rows of a query again in
+    memory, so the stricter answer holds.
+- **S3: the engine passed (2026-12-23), on RavenDB, PostgreSQL and SQL Server** (`AccessRulesTests`). The ports of the five rules it names
+  follow in M4 and M5.
+  - A list of 1 row and one of 100 rows, each visible with another row, cost the same number of requests: two at most. The scope was
+    resolved once.
+  - Two types that are visible with each other are refused at startup, by a walk over the declarations. That case has no test yet.
+  - `RowSecurity` judges all rows of a list at once now, where it judged them one by one. 145 tests around row security pass on RavenDB.
+- **S4: passed (2026-12-23).** Exemptions do not dominate, and `NoRowRule(reason, types…)` groups them well enough.
+  - The applications' 117 types: 29 with a rule, 21 with a reason, 17 composed, 42 embedded, and **8 that state nothing**. About 16
+    `NoRowRule` calls cover all exemptions, at most about 4 in one application. Of the 36 in §2.2, 28 are embedded rows.
+  - Four of the eight are for administrators only and get a reason: `RepositoryGraphState`, `SparkMailDelivery`, `ImportReport`,
+    `AuditLogEntry`.
+  - The six constant `false` overrides are confirmed: all six types are embedded only.
+  - The libraries bring 31 more types. `OidcGrant` and `Setting` get a reason, and `SparkUser` a rule, in the library itself (D8).
+  - **For the owner. Today's answer stays, with a reason that says so openly:** every HR role with rights on `Person` sees every person, home
+    address and birth date included; every Fleet role sees the copied `Person`; every HR viewer sees every replicated `Car`, although Fleet
+    shows a user only their own; and QnA's `QuestionTranslationsCurrent` does not check its question, unlike its sibling.
+  - **Changed:** D5 says what counts as declared, and what a composed or an embedded type needs.
+- **S5: answered on paper (2026-12-23); the port in M4 is the proof.** The three library policies (organizations, soft deletion, expiration)
+  and QnA's draft policy fit the class, so `IRowPolicy` goes. They need two additions:
+  - **A scope may ask what it is resolved for:** the row type, the action, "is this a sub-query" and the deleted filter. Such a scope is
+    resolved once per type and action, not once per request. Organizations and soft deletion need it.
+  - **`AlsoForTheSystem()`** on a rule that background work must obey too: expiration always, soft deletion when its option says so.
+  - A library rule says whether it decides who may see a row, for D5's "what counts as declared".
+- **S6: passed (2026-12-23).** The baseline shows the rule's own source text, which the compiler passes along (`CallerArgumentExpression`), with
+  white space folded to one space. So each statement is one line, and it does not depend on the platform or on Debug and Release.
+  - A captured variable is refused at startup, by name.
+- **S8: passed (2026-12-23), by reading.** Of the six `OnLoadAsync` overrides, five call the base, which checks the row, and then shape the
+  page. The sixth, `ForgeCheck`, builds an embedded row from its name and has no document to check.
+  - So D10 checks after an override, for a type with documents. The base has tracked the row by then, so it costs no request.
+  - `AccountActions` and `RepositoryActions` ask their own `GetProtectedAttributesAsync` there. They move to `ISparkRowRule<T>`.
+- **S9: passed (2026-12-23), by reading.** About 80 groups of paths check the row and about 30 run without a user. No application endpoint,
+  custom action or MCP tool was found that gives a client a hidden row.
+  - **One real gap: references in a save,** also into a property that holds the whole object. D13 closes both, because the second load comes
+    after the check.
+  - A custom action's parent and selection are checked in one place (`CustomActionExecution`), so the probe (D16) covers that path.
+  - A type without documents has only its type right; its actions class answers for the rest. That stays so (D5).
+  - A new row whose natural id belongs to a hidden row gives another answer than a free id. That is deliberate and documented, and it is
+    the one exception to D14.
+  - **The analyzer is out.** An id usually goes from an endpoint through a service to a load, and the check often comes after the load. It
+    would mostly report code that is right, and miss the gap above.
+
 ## 5. Plan
 
 One pull request. Milestones end type-checked; the tests run once, at the end, in the pull request's CI.
 
-- [ ] **M0: spikes S1–S9.** Their answers go into §3 and §4. Stop and ask the owner if S1, S2 or S3 changes the shape in D3.
+- [x] **M0: spikes S1–S9.** Their answers go into §3 and §4. Stop and ask the owner if S1, S2 or S3 changes the shape in D3.
 - [ ] **M1: the menu and the rights (D1, D2, D17).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
   security baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
 - [ ] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
@@ -390,5 +454,5 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 
 ### Open
 
-- **G12, one point to confirm:** the owner's words were "everyone should probably see all PcbMakers". Read here as the *shared* makers. Showing
-  each user's own makers to everyone as well would change Q-D21h of `docs/mercator_pcb_quality_PRD.md`.
+None. The owner left the last point (G12) to Claude: a user's own makers stay private, as Q-D21h of
+`docs/mercator_pcb_quality_PRD.md` decided. The owner then asked for all spikes, all milestones and the pull request.

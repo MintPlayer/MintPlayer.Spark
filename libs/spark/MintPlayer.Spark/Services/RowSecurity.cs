@@ -175,6 +175,17 @@ internal interface IRowSecurity
     /// </para>
     /// </summary>
     Task<LambdaExpression?> GetFilterExpressionAsync(Type entityType, string action);
+
+    /// <summary>
+    /// The ids of rows of <paramref name="entityType"/> that exist and that the row rules let the caller read. One request for
+    /// all of them. It does not ask the type right.
+    /// </summary>
+    Task<IReadOnlySet<string>> WhichMayReadAsync(ISparkSession session, Type entityType, IReadOnlyCollection<string> ids)
+        => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
+
+    /// <summary>The loaded rows of <paramref name="entityType"/> that the row rules let the caller reach for <paramref name="action"/>.</summary>
+    Task<IReadOnlyList<object>> FilterLoadedAsync(Type entityType, string action, IReadOnlyList<object> rows)
+        => Task.FromResult(rows);
 }
 
 /// <summary>The kinds of row rule that govern an entity type (#460, spike S5).</summary>
@@ -229,6 +240,8 @@ internal partial class RowSecurity : IRowSecurity
     // else, so every path that already asks row security applies them without knowing they exist.
     [Inject] private readonly IEnumerable<IRowPolicy>? rowPolicies;
     [Inject] private readonly IRowPolicyRequestState? requestState;
+    // The declared access rules (#912): the application's class and the libraries' own.
+    [Inject] private readonly IAccessRuleRuntime? accessRules;
 
     /// <summary>Types whose row-security mode has been announced, so the diagnostic logs once.</summary>
     private static readonly ConcurrentDictionary<(Type Type, string Note), bool> announced = new();
@@ -254,7 +267,29 @@ internal partial class RowSecurity : IRowSecurity
     public async Task<bool> IsAllowedAsync(Type entityType, string action, object entity)
     {
         var rule = await ResolveEffectiveRuleAsync(entityType, action);
-        return rule is null || await rule(entity);
+        return rule is null || (await rule([entity])).Count == 1;
+    }
+
+    public async Task<IReadOnlyList<object>> FilterLoadedAsync(Type entityType, string action, IReadOnlyList<object> rows)
+    {
+        if (rows.Count == 0) return rows;
+        var rule = await ResolveEffectiveRuleAsync(entityType, action);
+        return rule is null ? rows : await rule(rows);
+    }
+
+    public async Task<IReadOnlySet<string>> WhichMayReadAsync(ISparkSession session, Type entityType, IReadOnlyCollection<string> ids)
+    {
+        var documents = await LoadBaseDocumentsAsync(session, entityType, ids);
+        // An id may name a document of another collection, which this type's rules were not written for.
+        var collection = session.GetCollectionName(entityType);
+        var rows = documents
+            .Where(d => string.Equals(session.GetStoredCollectionName(d.Value), collection, StringComparison.Ordinal))
+            .ToList();
+        var rule = await ResolveEffectiveRuleAsync(entityType, "Read");
+        var kept = rule is null
+            ? null
+            : new HashSet<object>(await rule([.. rows.Select(d => d.Value)]), ReferenceEqualityComparer.Instance);
+        return rows.Where(d => kept is null || kept.Contains(d.Value)).Select(d => d.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task<bool> AreAllowedAsync(ISparkSession session, Type entityType, string action, IReadOnlyCollection<string> ids)
@@ -268,13 +303,14 @@ internal partial class RowSecurity : IRowSecurity
         if (rule is null) return true;
 
         var documents = await LoadBaseDocumentsAsync(session, entityType, ids);
+        var rows = new List<object>(ids.Count);
         foreach (var id in ids)
         {
             if (!documents.TryGetValue(id, out var entity)) return false;
-            if (!await rule(entity)) return false;
+            rows.Add(entity);
         }
 
-        return true;
+        return (await rule(rows)).Count == rows.Count;
     }
 
     public bool HasRowRule(Type entityType) => GetRowRuleKinds(entityType) != RowRuleKinds.None;
@@ -290,6 +326,13 @@ internal partial class RowSecurity : IRowSecurity
             if (policy is IRowFilterPolicy) kinds |= RowRuleKinds.FilterPolicy;
             if (policy is IRowCheckPolicy) kinds |= RowRuleKinds.CheckPolicy;
             if (policy.IsVisibilityDecision) kinds |= RowRuleKinds.VisibilityPolicy;
+        }
+
+        foreach (var rule in accessRules?.RulesFor(entityType, systemContext: false) ?? [])
+        {
+            if (rule.Predicates.Count > 0) kinds |= RowRuleKinds.FilterPolicy;
+            if (Refines(rule)) kinds |= RowRuleKinds.CheckPolicy;
+            if (rule.DecidesWho && (rule.Predicates.Count > 0 || Refines(rule))) kinds |= RowRuleKinds.VisibilityPolicy;
         }
 
         return kinds;
@@ -320,6 +363,27 @@ internal partial class RowSecurity : IRowSecurity
     private IEnumerable<IRowPolicy> ParticipatingPolicies(Type entityType, bool systemContext)
         => ApplicablePolicies(entityType).Where(p => !systemContext || !p.BypassInSystemContext);
 
+    /// <summary>Whether a rule can still drop rows after the database answered.</summary>
+    private static bool Refines(AccessRuleDeclaration rule) => rule.VisibleWith.Count > 0 || rule.Checks.Count > 0;
+
+    /// <summary>The declared access rules that take part for this caller.</summary>
+    private IReadOnlyList<AccessRuleDeclaration> AccessRulesFor(Type entityType, bool systemContext)
+        => accessRules?.RulesFor(entityType, systemContext) ?? [];
+
+    /// <summary>Whether anything at all still governs the type for background work.</summary>
+    private bool GovernsTheSystem(Type entityType)
+        => ParticipatingPolicies(entityType, systemContext: true).Any() || AccessRulesFor(entityType, systemContext: true).Count > 0;
+
+    private AccessScopeContext CreateScopeContext(Type entityType, string action, bool systemContext) => new()
+    {
+        EntityType = entityType,
+        Action = action,
+        Deleted = requestState?.DeletedFor(entityType) ?? SparkDeletedFilter.Exclude,
+        IsSubQuery = requestState?.IsSubQuery ?? false,
+        IsSystemContext = systemContext,
+        User = httpContextAccessor?.HttpContext?.User,
+    };
+
     private bool IsSystemContext => Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor);
 
     private RowPolicyContext CreatePolicyContext(Type entityType, string action, bool systemContext) => new()
@@ -338,6 +402,7 @@ internal partial class RowSecurity : IRowSecurity
     {
         filterExpressionMemo.Clear();
         compiledFilterMemo.Clear();
+        accessRules?.Reset();
         hookInvocations = 0;   // the diagnostic budget is per-tick on a stream, not per-connection
     }
 
@@ -388,7 +453,7 @@ internal partial class RowSecurity : IRowSecurity
             baseDocuments = await LoadBaseDocumentsAsync(session, entityType, ids, cancellationToken);
         }
 
-        var visible = new List<object>(entities.Count);
+        var subjects = new List<(object Entity, object Subject)>(entities.Count);
         foreach (var entity in entities)
         {
             var subject = entity;
@@ -407,11 +472,11 @@ internal partial class RowSecurity : IRowSecurity
                 subject = loaded;
             }
 
-            if (await rule(subject))
-                visible.Add(entity);
+            subjects.Add((entity, subject));
         }
 
-        return visible;
+        var kept = new HashSet<object>(await rule([.. subjects.Select(s => s.Subject)]), ReferenceEqualityComparer.Instance);
+        return [.. subjects.Where(s => kept.Contains(s.Subject)).Select(s => s.Entity)];
     }
 
     public async Task<RowFilterComposition> ComposeRowFilterAsync(object queryable, Type entityType, Type elementType, string action, CancellationToken cancellationToken = default)
@@ -423,11 +488,12 @@ internal partial class RowSecurity : IRowSecurity
         // Whether anything refines per row AFTER materialization: the Actions class's IsAllowedAsync
         // (never for the system) or any participating check policy (#460).
         var refined = (!systemContext && IsOverridden(ResolveHook(entityType)))
-            || ParticipatingPolicies(entityType, systemContext).Any(p => p is IRowCheckPolicy);
+            || ParticipatingPolicies(entityType, systemContext).Any(p => p is IRowCheckPolicy)
+            || AccessRulesFor(entityType, systemContext).Any(Refines);
 
         // Same exemption as ResolveEffectiveRuleAsync: the system is not a viewer to scope rows for —
         // unless a policy opted out of the exemption (soft deletion hides rows from background work too).
-        if (systemContext && !ParticipatingPolicies(entityType, systemContext).Any())
+        if (systemContext && !GovernsTheSystem(entityType))
             return new RowFilterComposition(queryable, RowFilterMode.SystemContext, refined);
 
         var filter = await InvokeGetRowFilterAsync(entityType, action);
@@ -511,15 +577,10 @@ internal partial class RowSecurity : IRowSecurity
         if (items.Count == 0)
             return;
 
-        var hook = ResolveProtectedHook(entityType);
-        if (!IsOverridden(hook))
-            return;
-
         // Sync and background work must see (and replicate) full values.
-        if (Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor))
+        if (!HasProtectedAttributesHook(entityType))
             return;
 
-        var actions = actionsResolver.ResolveForType(entityType);
         var projecting = resultType != entityType;
 
         Func<object, object?>? idGetter = null;
@@ -563,9 +624,7 @@ internal partial class RowSecurity : IRowSecurity
                 }
             }
 
-            var task = (Task)hook!.Invoke(actions, HookInvoke, binder: null, parameters: [action, subject], culture: null)!;
-            await task;
-            var names = (IReadOnlyCollection<string>?)task.GetCompletedTaskResult();
+            var names = await GetProtectedAttributesAsync(entityType, action, subject);
             if (names is not { Count: > 0 })
                 continue;
 
@@ -575,19 +634,29 @@ internal partial class RowSecurity : IRowSecurity
     }
 
     public bool HasProtectedAttributesHook(Type entityType)
-        => IsOverridden(ResolveProtectedHook(entityType))
-           && !Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor);
+        => (IsOverridden(ResolveProtectedHook(entityType)) || AccessRulesFor(entityType, systemContext: false).Any(r => r.Hidden.Count > 0))
+           && !IsSystemContext;
 
     public async Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(Type entityType, string action, object entity)
     {
         if (!HasProtectedAttributesHook(entityType) || !entityType.IsInstanceOfType(entity))
             return null;
 
-        var hook = ResolveProtectedHook(entityType)!;
-        var actions = actionsResolver.ResolveForType(entityType);
-        var task = (Task)hook.Invoke(actions, HookInvoke, binder: null, parameters: [action, entity], culture: null)!;
-        await task;
-        return (IReadOnlyCollection<string>?)task.GetCompletedTaskResult();
+        var hidden = accessRules is null
+            ? []
+            : await accessRules.GetHiddenAsync(entity, CreateScopeContext(entityType, action, systemContext: false));
+
+        var hook = ResolveProtectedHook(entityType);
+        if (IsOverridden(hook))
+        {
+            var actions = actionsResolver.ResolveForType(entityType);
+            var task = (Task)hook!.Invoke(actions, HookInvoke, binder: null, parameters: [action, entity], culture: null)!;
+            await task;
+            if ((IReadOnlyCollection<string>?)task.GetCompletedTaskResult() is { Count: > 0 } names)
+                hidden = [.. hidden.Union(names)];
+        }
+
+        return hidden.Count == 0 ? null : hidden;
     }
 
     /// <summary>
@@ -675,19 +744,20 @@ internal partial class RowSecurity : IRowSecurity
     }
 
     /// <summary>
-    /// The type's rule as one per-request predicate over the base entity, or null when nothing
-    /// restricts this caller. Derivation, not interaction: a filter-only type gets its single-row
+    /// The type's rule as one per-request filter over base entities, or null when nothing restricts
+    /// this caller. It takes all rows at once and returns those that pass, in their own order, so a
+    /// rule that needs other documents loads them in one request (#912, D18). Derivation, not interaction: a filter-only type gets its single-row
     /// checks by compiling the expression; a predicate-only type behaves exactly as before; a type
     /// with both must pass both.
     /// </summary>
-    private async Task<Func<object, Task<bool>>?> ResolveEffectiveRuleAsync(Type entityType, string action)
+    private async Task<Func<IReadOnlyList<object>, Task<IReadOnlyList<object>>>?> ResolveEffectiveRuleAsync(Type entityType, string action)
     {
         // The system acting — module sync under an mTLS principal, background work with no HTTP
         // request — is not a viewer, and row rules scope viewers. Type-level authorization
         // (security.json Module:* groups) still governs which types it may touch.
         // A policy may opt out of that exemption (BypassInSystemContext = false); only those remain.
         var systemContext = IsSystemContext;
-        if (systemContext && !ParticipatingPolicies(entityType, systemContext).Any())
+        if (systemContext && !GovernsTheSystem(entityType))
             return null;
 
         var hook = ResolveHook(entityType);
@@ -695,7 +765,9 @@ internal partial class RowSecurity : IRowSecurity
         var filter = await InvokeGetRowFilterAsync(entityType, action);
         var checks = ParticipatingPolicies(entityType, systemContext).OfType<IRowCheckPolicy>().ToList();
 
-        if (!hookOverridden && filter is null && checks.Count == 0)
+        var refines = AccessRulesFor(entityType, systemContext).Any(Refines);
+
+        if (!hookOverridden && filter is null && checks.Count == 0 && !refines)
             return null;
 
         // Compiled once per (type, action) per request (memoized), because the expression captures
@@ -707,7 +779,7 @@ internal partial class RowSecurity : IRowSecurity
 
         // Per-row rule = compiled filter (actions filter AND every filter policy) AND the actions
         // class's IsAllowedAsync AND every check policy — cheapest first, first refusal wins.
-        return async subject =>
+        async Task<bool> PassesAsync(object subject)
         {
             if (compiledFilter is not null && !(bool)compiledFilter.DynamicInvoke(subject)!)
                 return false;
@@ -727,6 +799,20 @@ internal partial class RowSecurity : IRowSecurity
             }
 
             return true;
+        }
+
+        return async subjects =>
+        {
+            var passed = new List<object>(subjects.Count);
+            foreach (var subject in subjects)
+            {
+                if (await PassesAsync(subject))
+                    passed.Add(subject);
+            }
+
+            return refines && passed.Count > 0
+                ? await accessRules!.RefineAsync(this, passed, CreateScopeContext(entityType, action, systemContext))
+                : passed;
         };
     }
 
@@ -794,6 +880,15 @@ internal partial class RowSecurity : IRowSecurity
             if (await policy.GetFilterAsync(context) is { } policyFilter)
             {
                 parts.Add((policyFilter, policy.GetType().Name));
+                policyContributed = true;
+            }
+        }
+
+        if (accessRules is not null)
+        {
+            foreach (var part in await accessRules.GetFiltersAsync(CreateScopeContext(entityType, action, systemContext)))
+            {
+                parts.Add(part);
                 policyContributed = true;
             }
         }

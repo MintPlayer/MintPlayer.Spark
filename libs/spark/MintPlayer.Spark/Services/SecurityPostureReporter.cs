@@ -18,6 +18,7 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
 {
     [Inject] private readonly ISecurityConfigurationLoader configLoader;
     [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly IAccessRuleCatalog? accessRules;
 
     public SecurityPosture Describe()
     {
@@ -41,8 +42,10 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
             .Select(l => new SecurityPostureLayer(l.Alias, l.Assembly, l.Hash, config.Libraries?.TryGetValue(l.Alias, out var on) == true && !on))
             .ToList();
 
+        IReadOnlyList<string> rowRules = accessRules is null ? [] : AccessRulePosture.Describe(accessRules);
+
         if (anonymousGroupId is null)
-            return new SecurityPosture([], warnings, notes, table, inert, layers);
+            return new SecurityPosture([], warnings, notes, table, inert, layers, rowRules);
 
         // A caller who has not signed in belongs to the anonymous group and to nothing else: group
         // membership otherwise comes from claims, and an unauthenticated principal carries none that
@@ -82,7 +85,8 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
             notes,
             table,
             inert,
-            layers);
+            layers,
+            rowRules);
     }
 
     /// <summary>One right as a table row. An inert right never resolved, so it shows its token.</summary>

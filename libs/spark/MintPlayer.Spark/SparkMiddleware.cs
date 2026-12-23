@@ -715,6 +715,11 @@ public static class SparkExtensions
     {
         using var scope = app.ApplicationServices.CreateScope();
 
+        // Mistakes in the declarations themselves (#912): all of them in one message.
+        if (scope.ServiceProvider.GetService<IAccessRuleCatalog>() is { Problems.Count: > 0 } catalog)
+            throw new Services.SparkSecurityConfigurationException(
+                "The access rules cannot be used: " + Environment.NewLine + string.Join(Environment.NewLine, catalog.Problems));
+
         var modelLoader = scope.ServiceProvider.GetService<IModelLoader>();
         var rowSecurity = scope.ServiceProvider.GetService<IRowSecurity>();
         var actionsResolver = scope.ServiceProvider.GetService<IActionsResolver>();

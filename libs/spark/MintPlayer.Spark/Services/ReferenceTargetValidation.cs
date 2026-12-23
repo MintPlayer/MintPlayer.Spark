@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Reflection;
 using MintPlayer.Spark.Abstractions.Storage;
 using System.Collections;
@@ -22,6 +23,10 @@ namespace MintPlayer.Spark.Services;
 /// missing one alike, with one message that names neither the id nor what was found. Rejecting only
 /// foreign documents would make the answer an existence oracle for any document id in the database
 /// (owner, 2026-11-09).
+/// </para>
+/// <para>
+/// <b>Rejected alike:</b> a row the caller may neither see in a list nor open (#912, D13), in the same words as a missing one.
+/// The rows are judged as they were loaded here, so it costs no request. Background work and modules are no viewer and skip it.
 /// </para>
 /// <para>
 /// <b>Judged:</b> only ids the save newly writes. An id the stored row already holds for the same
@@ -59,6 +64,9 @@ internal sealed partial class ReferenceTargetValidation : IReferenceTargetValida
     [Inject] private readonly ISparkSession requestSession;
     [Inject] private readonly IModelLoader modelLoader;
     [Inject] private readonly ISparkTypeResolver typeResolver;
+    [Inject] private readonly IRowSecurity rowSecurity;
+    [Inject] private readonly IPermissionService permissionService;
+    [Inject] private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor;
 
     public async Task EnsureValidAsync(
         PersistentObject shielded, EntityTypeDefinition definition, object? stored, IReadOnlySet<string> unwritable,
@@ -102,10 +110,14 @@ internal sealed partial class ReferenceTargetValidation : IReferenceTargetValida
             await LoadIntoAsync(sideSession, target, ids.Where(id => !found.ContainsKey((target, id))).ToList(), found, cancellationToken);
         }
 
+        foreach (var key in found.Where(f => !IsInTargetCollection(f.Value.Session, f.Value.Doc, f.Key.Item1)).Select(f => f.Key).ToList())
+            found.Remove(key);
+        var visible = await VisibleAsync(found, cancellationToken);
+
         var result = new ValidationResult();
         foreach (var (attributeName, target, id) in candidates)
         {
-            if (found.TryGetValue((target, id), out var hit) && IsInTargetCollection(hit.Session, hit.Doc, target))
+            if (visible.Contains((target, id)))
                 continue;
             if (result.Errors.Any(e => e.AttributeName == attributeName))
                 continue;
@@ -122,6 +134,45 @@ internal sealed partial class ReferenceTargetValidation : IReferenceTargetValida
 
         if (!result.IsValid)
             throw new SparkSaveValidationException(result);
+    }
+
+    /// <summary>The ids of found rows that the caller may see in a list or open: the type right and the row rule, for one of the two.</summary>
+    private async Task<HashSet<(Type, string)>> VisibleAsync(
+        Dictionary<(Type, string), (object Doc, ISparkSession Session)> found, CancellationToken cancellationToken)
+    {
+        if (Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor))
+            return [.. found.Keys];
+
+        // The untyped load gives a JObject when the stored CLR type no longer resolves. A rule needs the typed row, so only
+        // such rows are loaded again, together.
+        var rows = found.Where(f => f.Key.Item1.IsInstanceOfType(f.Value.Doc)).Select(f => (f.Key, Row: f.Value.Doc)).ToList();
+        foreach (var untyped in found.Where(f => !f.Key.Item1.IsInstanceOfType(f.Value.Doc)).GroupBy(f => f.Key.Item1))
+        {
+            using var typed = store.OpenSession();
+            foreach (var (id, row) in await typed.LoadAsync(untyped.Key, untyped.Select(f => f.Key.Item2), cancellationToken))
+                if (row is not null) rows.Add(((untyped.Key, id), row));
+        }
+
+        var visible = new HashSet<(Type, string)>(KeyComparer.Instance);
+        // By its own type: a subtype behind a base-typed reference has its own rights and rules.
+        foreach (var group in rows.GroupBy(r => r.Row.GetType()))
+        {
+            var definition = modelLoader.GetEntityTypeByClrType(group.Key.FullName ?? group.Key.Name)
+                ?? modelLoader.GetEntityTypeByClrType(group.First().Key.Item1.FullName ?? group.First().Key.Item1.Name);
+            if (definition is null)
+                continue;
+            foreach (var action in new[] { SparkCoreActions.Query, SparkCoreActions.Read })
+            {
+                var open = group.Where(r => !visible.Contains(r.Key)).ToList();
+                if (open.Count == 0 || !await permissionService.IsAllowedAsync(action, definition.Name, cancellationToken))
+                    continue;
+                var kept = new HashSet<object>(
+                    await rowSecurity.FilterLoadedAsync(group.Key, action, [.. open.Select(r => r.Row)]), ReferenceEqualityComparer.Instance);
+                visible.UnionWith(open.Where(r => kept.Contains(r.Row)).Select(r => r.Key));
+            }
+        }
+
+        return visible;
     }
 
     private static async Task LoadIntoAsync(
