@@ -189,10 +189,8 @@ public class LsContext : SparkContext
     public IQueryable<LsTicker> Tickers => Session.Query<LsTicker>();
 }
 
-public class LsTickerActions(MintPlayer.Spark.Services.IEntityMapper mapper) : DefaultPersistentObjectActions<LsTicker>(mapper), ISparkOwnsRowSecurity
+public class LsTickerActions(MintPlayer.Spark.Services.IEntityMapper mapper) : DefaultPersistentObjectActions<LsTicker>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: in-memory tickers, no rows in RavenDB.";
-
     // Per test class, and xUnit runs a class's tests one at a time: Reset() at each host start.
     internal static Channel<IReadOnlyList<LsTicker>> Feed = Channel.CreateUnbounded<IReadOnlyList<LsTicker>>();
     internal static int Starts;

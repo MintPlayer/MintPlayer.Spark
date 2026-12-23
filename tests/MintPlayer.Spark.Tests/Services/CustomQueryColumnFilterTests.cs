@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
@@ -7,6 +8,8 @@ using MintPlayer.Spark.Tests._Infrastructure;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Linq;
 using Raven.Client.Documents.Session;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Services.SecuredParcelRules))]
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -115,15 +118,11 @@ public class CustomQueryColumnFilterTests(CustomQueryColumnFilterTests.Host host
         internal static IReadOnlyList<QueryColumnFilter>? SeenColumns { get; private set; }
     }
 
-    /// <summary>Row rule as a pushdown-capable filter, so the RQL carries a real security predicate.</summary>
     public class SecuredParcelActions : DefaultPersistentObjectActions<SecuredParcel>
     {
         private readonly IAsyncDocumentSession _session;
         public SecuredParcelActions(IEntityMapper entityMapper, IAsyncDocumentSession session) : base(entityMapper)
             => _session = session;
-
-        public override Task<System.Linq.Expressions.Expression<Func<SecuredParcel, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<System.Linq.Expressions.Expression<Func<SecuredParcel, bool>>?>(p => p.Owner == "alice");
 
         public IRavenQueryable<SecuredParcel> AllSecuredParcels(CustomQueryArgs _) => _session.Query<SecuredParcel>();
     }
@@ -414,5 +413,16 @@ public class CustomQueryColumnFilterTests(CustomQueryColumnFilterTests.Host host
         // Cross-filtering: the panel must not offer a value that yields an empty grid once picked.
         result.Matching.Should().ContainSingle()
             .Which.Label.Should().Be("one");
+    }
+}
+
+/// <summary>A rule that is pushed down, so the RQL carries a real security predicate.</summary>
+public sealed class SecuredParcelRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<CustomQueryColumnFilterTests.SecuredParcel>().Using("Alice's parcels")
+            .Read((row, _) => row.Owner == "alice")
+            .WriteAsRead();
     }
 }

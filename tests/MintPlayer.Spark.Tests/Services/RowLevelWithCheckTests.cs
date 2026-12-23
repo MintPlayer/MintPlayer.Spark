@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Abstractions.Storage;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
@@ -10,6 +11,8 @@ using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Services.WcNoteRules))]
 
 namespace MintPlayer.Spark.Tests.Services;
 
@@ -41,33 +44,14 @@ public class RowLevelWithCheckTests : SparkTestDriver
     }
 
     /// <summary>Rows belong to alice; nothing is stamped automatically.</summary>
-    public class ScopedNoteActions : DefaultPersistentObjectActions<Note>
+    public sealed class ScopedNoteRules : SparkAccessRules
     {
-        public ScopedNoteActions(IEntityMapper entityMapper, IHttpContextAccessor? accessor = null)
-            : base(entityMapper, accessor) { }
-
-        public override Task<System.Linq.Expressions.Expression<Func<Note, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<System.Linq.Expressions.Expression<Func<Note, bool>>?>(n => n.Owner == "alice");
-    }
-
-    private static IModelLoader CreateModelLoader()
-    {
-        var noteDef = new EntityTypeDefinition
+        protected override void Configure(AccessRulesBuilder rules)
         {
-            Id = NoteTypeId,
-            Name = "Note",
-            ClrType = typeof(Note).FullName!,
-            Attributes =
-            [
-                new EntityAttributeDefinition { Id = Guid.NewGuid(), Name = "Title", DataType = "string", Order = 1 },
-                new EntityAttributeDefinition { Id = Guid.NewGuid(), Name = "Owner", DataType = "string", Order = 2 },
-            ],
-            Breadcrumb = "{Title}",
-        };
-        var modelLoader = Substitute.For<IModelLoader>();
-        modelLoader.GetEntityType(NoteTypeId).Returns(noteDef);
-        modelLoader.GetEntityTypeByClrType(typeof(Note).FullName!).Returns(noteDef);
-        return modelLoader;
+            rules.For<Note>().Using("Alice's notes")
+                .Read((row, _) => row.Owner == "alice")
+                .WriteAsRead();
+        }
     }
 
     private static PersistentObject NotePo(string? id, string title, string? owner)
@@ -209,11 +193,7 @@ public class RowLevelWithCheckTests : SparkTestDriver
     [Fact]
     public async Task The_system_context_is_exempt_from_the_read_gates_too()
     {
-        var modelLoader = CreateModelLoader();
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Note))
-            .Returns(new ScopedNoteActions(new EntityMapper(modelLoader)));
-        var rowSecurity = new RowSecurity(actionsResolver, null, SystemContextAccessor());
+        var rowSecurity = DeclaredRules.RowSecurity<ScopedNoteRules>(SystemContextAccessor());
 
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Read", new Note { Owner = "bob" }))
             .Should().BeTrue();
@@ -236,9 +216,6 @@ public class WcNote
 /// <summary>Rows belong to alice; the type's own interceptor stamps her on a create that names no owner (the Fleet pattern).</summary>
 public class WcNoteActions(IEntityMapper entityMapper) : DefaultPersistentObjectActions<WcNote>(entityMapper), IBeforeSave<WcNote>
 {
-    public override Task<System.Linq.Expressions.Expression<Func<WcNote, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<System.Linq.Expressions.Expression<Func<WcNote, bool>>?>(n => n.Owner == "alice");
-
     public ValueTask OnBeforeSaveAsync(WcNote entity, SaveContext context)
     {
         if (string.IsNullOrEmpty(entity.Owner))
@@ -250,4 +227,15 @@ public class WcNoteActions(IEntityMapper entityMapper) : DefaultPersistentObject
 public class WcContext : SparkContext
 {
     public IQueryable<WcNote> Notes => Session.Query<WcNote>();
+}
+
+/// <summary>Rows belong to alice.</summary>
+public sealed class WcNoteRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<WcNote>().Using("Alice's notes")
+            .Read((row, _) => row.Owner == "alice")
+            .WriteAsRead();
+    }
 }

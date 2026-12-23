@@ -1,5 +1,4 @@
 using MintPlayer.Spark.Abstractions.Storage;
-using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -9,11 +8,11 @@ using MintPlayer.Spark.Testing;
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// #460 item 1 — row policies through the real pipeline (<c>IDatabaseAccess</c>): the detail read
-/// gate, the per-row <c>Can</c> flags under a non-visibility filter policy (spike S5), and the base
-/// after-save WITH CHECK rerouted through row security (D1), none of which the Actions class states.
+/// #460 item 1 — library access rules through the real pipeline (<c>IDatabaseAccess</c>): the detail read
+/// gate, the per-row <c>Can</c> flags under a filter that does not decide who (spike S5), and the base
+/// after-save WITH CHECK rerouted through row security (D1), none of which the application states.
 /// </summary>
-public class RowPolicyPipelineTests : SparkTestDriver
+public class AccessRulePipelineTests : SparkTestDriver
 {
     private static readonly Guid DocTypeId = Guid.Parse("46a1c7e0-4601-4601-4601-46a1c7e04601");
 
@@ -26,8 +25,9 @@ public class RowPolicyPipelineTests : SparkTestDriver
             Database,
             [PolicedDocModel.For(DocTypeId)],
             configureSpark: spark => spark
-                .AddSparkRowPolicy<PolicedSoftDeletePolicy>()
-                .AddSparkRowPolicy<PolicedLockPolicy>());
+                .Services
+                .AddSparkLibraryAccessRules<PolicedSoftDeleteRules>()
+                .AddSparkLibraryAccessRules<PolicedLockRules>());
     }
 
     public override async Task DisposeAsync()
@@ -44,7 +44,7 @@ public class RowPolicyPipelineTests : SparkTestDriver
     });
 
     [Fact]
-    public async Task A_row_hidden_by_a_policy_is_not_readable_by_id()
+    public async Task A_row_hidden_by_a_rule_is_not_readable_by_id()
     {
         await SeedAsync();
         using var scope = factory.CreateScope();
@@ -54,7 +54,7 @@ public class RowPolicyPipelineTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task S5_the_per_row_can_flags_reflect_policies_the_actions_class_never_mentions()
+    public async Task S5_the_per_row_can_flags_reflect_the_rules_of_a_library()
     {
         await SeedAsync();
         using var scope = factory.CreateScope();
@@ -63,15 +63,15 @@ public class RowPolicyPipelineTests : SparkTestDriver
         var live = await db.GetPersistentObjectAsync(DocTypeId, "PolicedDocs/live");
         var locked = await db.GetPersistentObjectAsync(DocTypeId, "PolicedDocs/locked");
 
-        live!.Can.Should().NotBeNull("a type governed by a policy has a row rule, so the flags are computed");
+        live!.Can.Should().NotBeNull("a type with a rule from a library has a row rule, so the flags are computed");
         live.Can!.Edit.Should().BeTrue();
         live.Can.Delete.Should().BeTrue();
-        locked!.Can!.Edit.Should().BeFalse("the lock check policy refuses Edit");
+        locked!.Can!.Edit.Should().BeFalse("the lock check refuses Edit");
         locked.Can.Delete.Should().BeTrue();
     }
 
     [Fact]
-    public async Task The_after_save_WITH_CHECK_applies_policies()
+    public async Task The_after_save_WITH_CHECK_applies_the_rules()
     {
         using var scope = factory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IDatabaseAccess>();
@@ -82,7 +82,7 @@ public class RowPolicyPipelineTests : SparkTestDriver
         var act = () => db.SavePersistentObjectAsync(po);
 
         await act.Should().ThrowAsync<SparkRowLevelAccessDeniedException>(
-            "a create must produce a row its caller could see — policies included");
+            "a create must produce a row its caller could see — the rules of a library included");
         using var verify = factory.OpenSession();
         (await verify.CountAsync(verify.Query<PolicedDoc>(SparkSeeding.DefaultTimeout))).Should().Be(0);
     }
@@ -121,16 +121,17 @@ public class PolicedDoc
     public bool IsLocked { get; set; }
 }
 
-public sealed class PolicedSoftDeletePolicy : RowFilterPolicy<PolicedDoc>
+public sealed class PolicedSoftDeleteRules : SparkAccessRules
 {
-    public override ValueTask<Expression<Func<PolicedDoc, bool>>?> GetFilterAsync(RowPolicyContext context)
-        => ValueTask.FromResult<Expression<Func<PolicedDoc, bool>>?>(d => d.IsDeleted != true);
+    protected override void Configure(AccessRulesBuilder rules)
+        => rules.For<PolicedDoc>().Using("Not deleted").Read((row, _) => row.IsDeleted != true).WriteAsRead().DoesNotDecideWho();
 }
 
-public sealed class PolicedLockPolicy : RowCheckPolicy<PolicedDoc>
+public sealed class PolicedLockRules : SparkAccessRules
 {
-    public override ValueTask<bool> IsAllowedAsync(RowPolicyContext context, PolicedDoc entity)
-        => ValueTask.FromResult(context.Action != "Edit" || !entity.IsLocked);
+    protected override void Configure(AccessRulesBuilder rules)
+        => rules.For<PolicedDoc>().Using("Not locked").Check<PolicedLockRules>("Only an edit is refused", (_, rows, context, _) =>
+            ValueTask.FromResult<IReadOnlyCollection<PolicedDoc>>([.. rows.Where(row => context.Action != "Edit" || !row.IsLocked)]));
 }
 
 public class PolicedContext : SparkContext

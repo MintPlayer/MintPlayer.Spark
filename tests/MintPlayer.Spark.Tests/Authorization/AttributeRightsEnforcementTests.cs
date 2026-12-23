@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
@@ -7,6 +8,8 @@ using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Tests._Infrastructure;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Authorization.AttrVaultRules))]
 
 namespace MintPlayer.Spark.Tests.Authorization;
 
@@ -69,18 +72,13 @@ public class AttributeRightsEnforcementTests(AttributeRightsEnforcementTests.Hos
 
     /// <summary>The per-row hook: a locked vault's Pin is protected.</summary>
     public class AttrVaultActions(IEntityMapper mapper)
-        : DefaultPersistentObjectActions<AttrVault>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+        : DefaultPersistentObjectActions<AttrVault>(mapper)
     {
-        public string RowSecurityRationale => "Test fixture: every row is visible; the subject is attribute rights.";
-
-        public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, AttrVault entity)
-            => Task.FromResult<IReadOnlyCollection<string>?>(entity.Locked ? ["Pin"] : null);
     }
 
     public class AttrKeeperActions(IEntityMapper mapper)
-        : DefaultPersistentObjectActions<AttrKeeper>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+        : DefaultPersistentObjectActions<AttrKeeper>(mapper)
     {
-        public string RowSecurityRationale => "Test fixture: every row is visible; the subject is attribute rights.";
     }
 
     /// <summary>Returns the vault it ran on, loaded server side — a PO in an action's result.</summary>
@@ -407,5 +405,15 @@ public class AttributeRightsEnforcementTests(AttributeRightsEnforcementTests.Hos
             => string.Equals(requested, name, StringComparison.OrdinalIgnoreCase) ? action : null;
 
         public IReadOnlyList<string> GetRegisteredActionNames() => [name];
+    }
+}
+
+/// <summary>A locked vault's Pin is hidden.</summary>
+public sealed class AttrVaultRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<AttrVault>().Using("Hidden Pin")
+            .Hide(["Pin"], unless: (row, _) => row.Locked != true);
     }
 }

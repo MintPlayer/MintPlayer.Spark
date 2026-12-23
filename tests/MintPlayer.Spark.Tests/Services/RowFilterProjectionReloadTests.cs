@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Tests._Infrastructure;
+using MintPlayer.Spark.Abstractions.Authorization;
 using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
@@ -50,17 +52,16 @@ public class RowFilterProjectionReloadTests : RavenSparkTestDriver
         public string Secret { get; set; } = string.Empty;
     }
 
-    /// <summary>Both row hooks at once — the filter scopes rows to alice, the redaction hook hides
-    /// every other row's secret. Its own static principal: fixture classes run concurrently.</summary>
-    public class LedgerActions : DefaultPersistentObjectActions<Ledger>
+    /// <summary>Rows belong to alice, and every other row's secret is hidden.</summary>
+    public sealed class LedgerRules : SparkAccessRules
     {
-        public LedgerActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
-        public override Task<Expression<Func<Ledger, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<Expression<Func<Ledger, bool>>?>(l => l.Owner == "alice");
-
-        public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Ledger entity)
-            => Task.FromResult<IReadOnlyCollection<string>?>(entity.Owner == "alice" ? null : ["Secret"]);
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.For<Ledger>().Using("Alice's ledgers")
+                .Read((row, _) => row.Owner == "alice")
+                .WriteAsRead()
+                .Hide(["Secret"], unless: (row, _) => row.Owner == "alice");
+        }
     }
 
     private static (RowSecurity RowSecurity, EntityMapper Mapper) CreateSubjects()
@@ -83,9 +84,7 @@ public class RowFilterProjectionReloadTests : RavenSparkTestDriver
         modelLoader.GetEntityTypeByClrType(typeof(Ledger).FullName!).Returns(definition);
 
         var mapper = new EntityMapper(modelLoader);
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Ledger)).Returns(new LedgerActions(mapper));
-        return (new RowSecurity(actionsResolver), mapper);
+        return (DeclaredRules.RowSecurity<LedgerRules>(), mapper);
     }
 
     /// <summary>Seeds alice's and bob's ledgers, optionally stamping a CLR type this process cannot
@@ -176,7 +175,7 @@ public class RowFilterProjectionReloadTests : RavenSparkTestDriver
     // --- RedactAsync ------------------------------------------------------------------------
 
     /// <summary>The twin defect the issue does not mention: <c>RedactAsync</c> repeats the untyped
-    /// reload and feeds it to <c>GetProtectedAttributesAsync(string, TEntity)</c>, also invoked
+    /// reload and feeds it to the <c>Hide</c> expression, also invoked
     /// reflectively. Red before the fix.</summary>
     [Fact]
     public async Task Redaction_over_a_projection_reads_the_entity_type_when_the_stored_clr_type_does_not_resolve()

@@ -1,9 +1,8 @@
 using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
-using MintPlayer.Spark.Actions;
+using MintPlayer.Spark.Tests._Infrastructure;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Services.Breadcrumb;
@@ -13,16 +12,16 @@ using NSubstitute;
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// #283 regression (breadcrumbs must not disclose a row the caller may not read) with row policies in
-/// play, and spike S8 of #460: breadcrumbs across three levels with three policies stay under the
-/// session's 30-request cap and call each filter policy at most once per (type, action).
+/// #283 regression (breadcrumbs must not disclose a row the caller may not read) with access rules in
+/// play, and spike S8 of #460: breadcrumbs across three levels with three rules classes stay under the
+/// session's 30-request cap and resolve each scope at most once per (type, action).
 /// </summary>
 /// <remarks>
 /// The #283 fix itself is in <c>BreadcrumbResolver</c> (every referenced document passes the row
 /// Read check before its label is rendered). What this adds is that the check it asks is the composed
-/// one: a row hidden by a <em>policy</em>, not by its Actions class, is redacted just the same.
+/// one: a row hidden by any rule, an expression or a check, is redacted just the same.
 /// </remarks>
-public class RowPolicyBreadcrumbTests : SparkTestDriver
+public class AccessRuleBreadcrumbTests : SparkTestDriver
 {
     /// <summary>The documents the tests store, so a relational store maps their tables (#777).</summary>
     protected override void ConfigureServices(IServiceCollection services) => services.AddSparkStoredType<BpPerson>().AddSparkStoredType<BpCar>().AddSparkStoredType<BpSpot>();
@@ -54,44 +53,51 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
         public string? ParkedCar { get; set; }
     }
 
-    /// <summary>Counts every GetFilterAsync call, per (type, action), across all three policies.</summary>
+    /// <summary>Counts every resolved scope, per (type, action), across the rules classes.</summary>
     public sealed class CallCounter
     {
-        public Dictionary<(string Policy, Type Type, string Action), int> Calls { get; } = [];
+        public Dictionary<(string Rules, Type Type, string Action), int> Calls { get; } = [];
 
-        public void Add(string policy, RowPolicyContext context)
+        public T Add<T>(string rules, AccessScopeContext context, T scope)
         {
-            var key = (policy, context.EntityType, context.Action);
+            var key = (rules, context.EntityType, context.Action);
             Calls[key] = Calls.GetValueOrDefault(key) + 1;
+            return scope;
         }
     }
 
-    public sealed class SoftDeletePolicy(CallCounter counter) : RowFilterPolicy<IBpSoftDeletable>
+    public sealed record Nothing;
+
+    public sealed class SoftDeleteRules(CallCounter counter) : SparkAccessRules
     {
-        public override ValueTask<Expression<Func<IBpSoftDeletable, bool>>?> GetFilterAsync(RowPolicyContext context)
+        private readonly CallCounter counter = counter;
+
+        protected override void Configure(AccessRulesBuilder rules)
         {
-            counter.Add(nameof(SoftDeletePolicy), context);
-            return ValueTask.FromResult<Expression<Func<IBpSoftDeletable, bool>>?>(x => x.IsDeleted != true);
+            rules.Scope<SoftDeleteRules, Nothing>((self, context, _) =>
+                ValueTask.FromResult<Nothing?>(self.counter.Add(nameof(SoftDeleteRules), context, new Nothing())));
+            rules.For<IBpSoftDeletable>().Using<Nothing>("Not deleted").Read((row, _) => row.IsDeleted != true).WriteAsRead();
         }
     }
 
-    /// <summary>Applies to every type and restricts nothing — present so the budget is measured with three policies.</summary>
-    public sealed class EveryTypePolicy(CallCounter counter) : IRowFilterPolicy
+    /// <summary>Restricts nothing: present so the budget is measured with three classes.</summary>
+    public sealed class EveryRowRules(CallCounter counter) : SparkAccessRules
     {
-        public bool AppliesTo(Type entityType) => true;
-        public bool IsVisibilityDecision => true;
+        private readonly CallCounter counter = counter;
 
-        public ValueTask<LambdaExpression?> GetFilterAsync(RowPolicyContext context)
+        protected override void Configure(AccessRulesBuilder rules)
         {
-            counter.Add(nameof(EveryTypePolicy), context);
-            return ValueTask.FromResult<LambdaExpression?>(null);
+            rules.Scope<EveryRowRules, Nothing>((self, context, _) =>
+                ValueTask.FromResult<Nothing?>(self.counter.Add(nameof(EveryRowRules), context, new Nothing())));
+            rules.For<IBpSoftDeletable>().Using<Nothing>("Every row").Read((row, _) => true).WriteAsRead();
         }
     }
 
-    public sealed class BlockedCarPolicy : RowCheckPolicy<BpCar>
+    public sealed class BlockedCarRules : SparkAccessRules
     {
-        public override ValueTask<bool> IsAllowedAsync(RowPolicyContext context, BpCar entity)
-            => ValueTask.FromResult(entity.Plate != "BLOCKED");
+        protected override void Configure(AccessRulesBuilder rules)
+            => rules.For<BpCar>().Using("Not blocked").Check<BlockedCarRules>("The subject is a check after the read", (_, rows, _, _) =>
+                ValueTask.FromResult<IReadOnlyCollection<BpCar>>([.. rows.Where(car => car.Plate != "BLOCKED")]));
     }
 
     private static EntityAttributeDefinition Scalar(string name) =>
@@ -113,14 +119,9 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
         var byClr = defs.ToDictionary(d => d.ClrType!, d => d, StringComparer.Ordinal);
         loader.GetEntityTypeByClrType(Arg.Any<string>()).Returns(ci => byClr.GetValueOrDefault((string)ci[0]!));
 
-        var mapper = new EntityMapper(loader);
-        var actions = Substitute.For<IActionsResolver>();
-        actions.ResolveForType(typeof(BpPerson)).Returns(new DefaultPersistentObjectActions<BpPerson>(mapper));
-        actions.ResolveForType(typeof(BpCar)).Returns(new DefaultPersistentObjectActions<BpCar>(mapper));
-        actions.ResolveForType(typeof(BpSpot)).Returns(new DefaultPersistentObjectActions<BpSpot>(mapper));
-
         var counter = new CallCounter();
-        var rowSecurity = new RowSecurity(actions, rowPolicies: [new SoftDeletePolicy(counter), new EveryTypePolicy(counter), new BlockedCarPolicy()]);
+        var rowSecurity = DeclaredRules.RowSecurity(
+            [typeof(SoftDeleteRules), typeof(EveryRowRules), typeof(BlockedCarRules)], services: counter);
         var resolver = new BreadcrumbResolver(loader, new BreadcrumbClosure(loader), rowSecurity, new SparkOptions());
         return (resolver, spot, counter);
     }
@@ -138,7 +139,7 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task Issue283_a_reference_hidden_by_a_policy_renders_the_redacted_placeholder()
+    public async Task Issue283_a_reference_hidden_by_a_rule_renders_the_redacted_placeholder()
     {
         await SeedAsync(5);
         var (resolver, spot, _) = Build();
@@ -148,14 +149,14 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
         var result = await resolver.ResolveAsync(session, spots, spot);
 
         result.Get("spots/0").Should().Be("CAR-0 (P0) (0,0)", "nothing hides this chain");
-        result.Get("cars/1").Should().Be("CAR-1 (—)", "the soft-deleted driver is hidden by a filter policy");
-        result.Get("spots/2").Should().Be("— (2,2)", "the blocked car is hidden by a check policy");
-        result.Get("spots/3").Should().Be("— (3,3)", "the soft-deleted car is hidden by a filter policy");
+        result.Get("cars/1").Should().Be("CAR-1 (—)", "the soft-deleted driver is hidden by an expression");
+        result.Get("spots/2").Should().Be("— (2,2)", "the blocked car is hidden by a check");
+        result.Get("spots/3").Should().Be("— (3,3)", "the soft-deleted car is hidden by an expression");
         result.Get("people/2").Should().NotBe("P2", "a hidden car's driver is never reached through it");
     }
 
     [Fact]
-    public async Task S8_breadcrumbs_with_three_policies_stay_under_the_request_budget_and_call_each_policy_once_per_type_and_action()
+    public async Task S8_breadcrumbs_with_three_rules_classes_stay_under_the_request_budget_and_resolve_each_scope_once_per_type_and_action()
     {
         const int n = 50;
         await SeedAsync(n);
@@ -167,9 +168,9 @@ public class RowPolicyBreadcrumbTests : SparkTestDriver
         await resolver.ResolveAsync(session, spots, spot);
         var added = session.NumberOfRequests - before;
 
-        added.Should().Be(2, "one batched load per breadcrumb level (cars, then people) — policies add no request");
+        added.Should().Be(2, "one batched load per breadcrumb level (cars, then people) — rules add no request");
         session.NumberOfRequests.Should().BeLessThan(30);
-        counter.Calls.Values.Should().OnlyContain(count => count == 1, "the (type, action) memo covers policies too");
+        counter.Calls.Values.Should().OnlyContain(count => count == 1, "a scope is resolved once per (type, action)");
         counter.Calls.Keys.Select(k => k.Action).Distinct().Should().Equal("Read");
     }
 }

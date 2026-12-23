@@ -5,9 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
-using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Tests._Infrastructure;
 using NSubstitute;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Linq;
@@ -15,11 +15,11 @@ using Raven.Client.Documents.Linq;
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// #460 item 1 — row policies composed inside <see cref="RowSecurity"/>: AND with the Actions class's
-/// rule by parameter rebinding, constant folding, the system-context opt-out, the (type, action) memo,
+/// #460 item 1, #912: the rules of several classes composed inside <see cref="RowSecurity"/>: AND by parameter
+/// rebinding, constant folding, the rules that hold for the system too, the (type, action) memo,
 /// and the <see cref="RowRuleKinds"/> split of spike S5.
 /// </summary>
-public class RowPolicyCompositionTests : RavenSparkTestDriver
+public class AccessRuleCompositionTests : RavenSparkTestDriver
 {
     public interface IRpSoftDeletable
     {
@@ -45,54 +45,74 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
         public string? Id { get; set; }
     }
 
-    public class RpCarActions(IEntityMapper entityMapper) : DefaultPersistentObjectActions<RpCar>(entityMapper)
+    /// <summary>What an application would declare.</summary>
+    public sealed class CarRules : SparkAccessRules
     {
-        public override Task<Expression<Func<RpCar, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<Expression<Func<RpCar, bool>>?>(c => c.LicensePlate != "HIDDEN");
+        protected override void Configure(AccessRulesBuilder rules)
+            => rules.For<RpCar>().Using("Not hidden").Read((row, _) => row.LicensePlate != "HIDDEN").WriteAsRead();
     }
 
-    public sealed class SoftDeletePolicy : RowFilterPolicy<IRpSoftDeletable>
+    /// <summary>What the soft-delete rules were asked.</summary>
+    public sealed class Asked
     {
         public readonly Dictionary<(Type, string), int> Calls = [];
-        public RowPolicyContext? LastContext;
+        public AccessScopeContext? LastContext;
+    }
 
-        public override bool BypassInSystemContext => false;
+    public sealed record Rows(bool Deleted);
 
-        public override ValueTask<Expression<Func<IRpSoftDeletable, bool>>?> GetFilterAsync(RowPolicyContext context)
+    public sealed class SoftDeleteRules(Asked asked) : SparkAccessRules
+    {
+        private readonly Asked asked = asked;
+
+        protected override void Configure(AccessRulesBuilder rules)
         {
-            Calls[(context.EntityType, context.Action)] = Calls.GetValueOrDefault((context.EntityType, context.Action)) + 1;
-            LastContext = context;
-            return ValueTask.FromResult<Expression<Func<IRpSoftDeletable, bool>>?>(
-                context.Deleted == SparkDeletedFilter.Include ? null : x => x.IsDeleted != true);
+            rules.Scope<SoftDeleteRules, Rows>((self, context, _) =>
+            {
+                var key = (context.EntityType, context.Action);
+                self.asked.Calls[key] = self.asked.Calls.GetValueOrDefault(key) + 1;
+                self.asked.LastContext = context;
+                return ValueTask.FromResult<Rows?>(new(context.Deleted == SparkDeletedFilter.Include));
+            });
+            rules.For<IRpSoftDeletable>().Using<Rows>("Not deleted")
+                .Read((row, rows) => rows.Deleted || row.IsDeleted != true)
+                .WriteAsRead()
+                .AlsoForTheSystem()
+                .DoesNotDecideWho();
         }
     }
 
-    /// <summary>A visibility decision for viewers; bypassed for the system.</summary>
-    public sealed class TenantPolicy : RowFilterPolicy<RpTag>
+    public sealed class TenantSwitch
     {
-        public static bool DenyAll;
-        public override bool IsVisibilityDecision => true;
-
-        public override ValueTask<Expression<Func<RpTag, bool>>?> GetFilterAsync(RowPolicyContext context)
-            => ValueTask.FromResult<Expression<Func<RpTag, bool>>?>(DenyAll ? t => false : t => true);
+        public bool DenyAll { get; set; }
     }
 
-    public sealed class LockPolicy : RowCheckPolicy<RpCar>
+    public sealed record Tenant(bool Known);
+
+    /// <summary>Decides who, and holds for people only.</summary>
+    public sealed class TenantRules(TenantSwitch tenant) : SparkAccessRules
     {
-        public override ValueTask<bool> IsAllowedAsync(RowPolicyContext context, RpCar entity)
-            => ValueTask.FromResult(context.Action != "Edit" || entity.LicensePlate != "LOCKED");
+        private readonly TenantSwitch tenant = tenant;
+
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.Scope<TenantRules, Tenant>((self, _) => ValueTask.FromResult<Tenant?>(new(!self.tenant.DenyAll)));
+            rules.For<RpTag>().Using<Tenant>("Own tenant").Read((row, me) => me.Known).WriteAsRead();
+        }
     }
 
-    private static RowSecurity Build(IRowPolicy[] policies, IHttpContextAccessor? accessor = null, SparkDeletedFilter deleted = SparkDeletedFilter.Exclude)
+    public sealed class LockRules : SparkAccessRules
     {
-        var mapper = new EntityMapper(Substitute.For<IModelLoader>());
-        var resolver = Substitute.For<IActionsResolver>();
-        resolver.ResolveForType(typeof(RpCar)).Returns(new RpCarActions(mapper));
-        resolver.ResolveForType(typeof(RpTag)).Returns(new DefaultPersistentObjectActions<RpTag>(mapper));
-        resolver.ResolveForType(typeof(RpPlain)).Returns(new DefaultPersistentObjectActions<RpPlain>(mapper));
-        var state = new RowPolicyRequestState { Deleted = deleted };
-        return new RowSecurity(resolver, httpContextAccessor: accessor, rowPolicies: policies, requestState: state);
+        protected override void Configure(AccessRulesBuilder rules)
+            => rules.For<RpCar>().Using("Not locked").Check<LockRules>("Only an edit is refused", (_, rows, context, _) =>
+                ValueTask.FromResult<IReadOnlyCollection<RpCar>>([.. rows.Where(row => context.Action != "Edit" || row.LicensePlate != "LOCKED")]));
     }
+
+    private readonly Asked asked = new();
+    private readonly TenantSwitch tenant = new();
+
+    private RowSecurity Build(Type[] rules, IHttpContextAccessor? accessor = null, IRowRequestState? state = null)
+        => DeclaredRules.RowSecurity([typeof(CarRules), .. rules], accessor, state ?? new RowRequestState(), asked, tenant);
 
     private static IHttpContextAccessor SystemContext() => new HttpContextAccessor
     {
@@ -111,10 +131,10 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
     });
 
     [Fact]
-    public async Task The_actions_filter_and_a_policy_AND_into_one_pushed_down_predicate()
+    public async Task The_filters_of_two_classes_AND_into_one_pushed_down_predicate()
     {
         await SeedCarsAsync();
-        var rowSecurity = Build([new SoftDeletePolicy()]);
+        var rowSecurity = Build([typeof(SoftDeleteRules)]);
         using var session = Store.OpenAsyncSession();
 
         var composition = await rowSecurity.ComposeRowFilterAsync(session.Query<RpCar>(), typeof(RpCar), typeof(RpCar), "Query");
@@ -153,7 +173,7 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
         await SeedCarsAsync();
         await new RpCars_Overview().ExecuteAsync(Store);
         WaitForIndexing(Store);
-        var rowSecurity = Build([new SoftDeletePolicy()]);
+        var rowSecurity = Build([typeof(SoftDeleteRules)]);
         using var session = Store.OpenAsyncSession();
 
         var projected = session.Query<VRpCar, RpCars_Overview>().ProjectInto<VRpCar>();
@@ -169,22 +189,22 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public async Task Single_row_checks_compile_the_same_composed_filter_plus_check_policies()
+    public async Task Single_row_checks_compile_the_same_composed_filter_plus_the_checks()
     {
-        var rowSecurity = Build([new SoftDeletePolicy(), new LockPolicy()]);
+        var rowSecurity = Build([typeof(SoftDeleteRules), typeof(LockRules)]);
 
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "A" })).Should().BeTrue();
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "A", IsDeleted = true })).Should().BeFalse();
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "HIDDEN" })).Should().BeFalse();
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "LOCKED" })).Should().BeTrue();
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Edit", new RpCar { LicensePlate = "LOCKED" })).Should().BeFalse(
-            "a check policy refines per action");
+            "a check refines per action");
     }
 
     [Fact]
-    public async Task A_check_policy_marks_the_composition_as_refined_so_paging_stays_in_memory()
+    public async Task A_check_marks_the_composition_as_refined_so_paging_stays_in_memory()
     {
-        var rowSecurity = Build([new SoftDeletePolicy(), new LockPolicy()]);
+        var rowSecurity = Build([typeof(SoftDeleteRules), typeof(LockRules)]);
         using var session = Store.OpenAsyncSession();
 
         var composition = await rowSecurity.ComposeRowFilterAsync(session.Query<RpCar>(), typeof(RpCar), typeof(RpCar), "Query");
@@ -194,66 +214,56 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public async Task Constant_false_from_any_policy_short_circuits_and_constant_true_is_dropped()
+    public async Task Constant_false_from_any_rule_short_circuits_and_constant_true_is_dropped()
     {
         using var session = Store.OpenAsyncSession();
 
-        TenantPolicy.DenyAll = false;
-        var permissive = Build([new TenantPolicy()]);
+        var permissive = Build([typeof(TenantRules)]);
         (await permissive.ComposeRowFilterAsync(session.Query<RpTag>(), typeof(RpTag), typeof(RpTag), "Query"))
-            .Mode.Should().Be(RowFilterMode.NoRule, "x => true restricts nothing and is dropped");
+            .Mode.Should().Be(RowFilterMode.NoRule, "a rule that is true for every row restricts nothing and is dropped");
 
-        TenantPolicy.DenyAll = true;
-        try
-        {
-            var denying = Build([new SoftDeletePolicy(), new TenantPolicy()]);
-            var filter = await denying.GetFilterExpressionAsync(typeof(RpTag), "Query");
-            filter!.Body.Should().BeOfType<ConstantExpression>();
-            ((ConstantExpression)filter.Body).Value.Should().Be(false);
-            (await denying.ComposeRowFilterAsync(session.Query<RpTag>(), typeof(RpTag), typeof(RpTag), "Query"))
-                .Mode.Should().Be(RowFilterMode.ConstantPredicate);
-        }
-        finally
-        {
-            TenantPolicy.DenyAll = false;
-        }
+        tenant.DenyAll = true;
+        var denying = Build([typeof(SoftDeleteRules), typeof(TenantRules)]);
+        var filter = await denying.GetFilterExpressionAsync(typeof(RpTag), "Query");
+        filter!.Body.Should().BeOfType<ConstantExpression>();
+        ((ConstantExpression)filter.Body).Value.Should().Be(false);
+        (await denying.ComposeRowFilterAsync(session.Query<RpTag>(), typeof(RpTag), typeof(RpTag), "Query"))
+            .Mode.Should().Be(RowFilterMode.ConstantPredicate);
     }
 
     [Fact]
-    public async Task The_system_context_keeps_only_policies_that_opt_out_of_the_exemption()
+    public async Task The_system_context_keeps_only_the_rules_that_hold_for_the_system_too()
     {
-        var soft = new SoftDeletePolicy();
-        var rowSecurity = Build([soft, new LockPolicy()], SystemContext());
+        var rowSecurity = Build([typeof(SoftDeleteRules), typeof(LockRules)], SystemContext());
 
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "HIDDEN" })).Should().BeTrue(
-            "the actions filter scopes viewers, not the system");
+            "the application's rule scopes viewers, not the system");
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Edit", new RpCar { LicensePlate = "LOCKED" })).Should().BeTrue(
-            "the lock policy keeps the default exemption");
+            "the lock rule says nothing about the system");
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "A", IsDeleted = true })).Should().BeFalse(
-            "soft deletion opted out of the exemption, so background work does not see deleted rows");
-        soft.LastContext!.IsSystemContext.Should().BeTrue();
+            "soft deletion holds for the system too, so background work does not see deleted rows");
+        asked.LastContext!.IsSystemContext.Should().BeTrue();
 
         var plain = Build([], SystemContext());
         using var session = Store.OpenAsyncSession();
         (await plain.ComposeRowFilterAsync(session.Query<RpCar>(), typeof(RpCar), typeof(RpCar), "Query"))
-            .Mode.Should().Be(RowFilterMode.SystemContext, "no participating policy: exactly today's exemption");
+            .Mode.Should().Be(RowFilterMode.SystemContext, "no rule holds for the system");
     }
 
     [Fact]
-    public async Task Policies_run_once_per_type_and_action_per_request_and_see_the_request_flags()
+    public async Task A_scope_is_resolved_once_per_type_and_action_per_request_and_sees_the_request_flags()
     {
-        var soft = new SoftDeletePolicy();
-        var rowSecurity = Build([soft], deleted: SparkDeletedFilter.Include);
+        var rowSecurity = Build([typeof(SoftDeleteRules)], state: new RowRequestState { Deleted = SparkDeletedFilter.Include });
 
         for (var i = 0; i < 25; i++)
             await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "A", IsDeleted = true });
         await rowSecurity.IsAllowedAsync(typeof(RpTag), "Read", new RpTag());
 
-        soft.Calls[(typeof(RpCar), "Read")].Should().Be(1);
-        soft.Calls[(typeof(RpTag), "Read")].Should().Be(1);
-        soft.LastContext!.Deleted.Should().Be(SparkDeletedFilter.Include);
+        asked.Calls[(typeof(RpCar), "Read")].Should().Be(1);
+        asked.Calls[(typeof(RpTag), "Read")].Should().Be(1);
+        asked.LastContext!.Deleted.Should().Be(SparkDeletedFilter.Include);
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "A", IsDeleted = true }))
-            .Should().BeTrue("the policy honoured the request's deleted=include");
+            .Should().BeTrue("the rule honoured the request's deleted=include");
     }
 
     [Fact]
@@ -261,28 +271,23 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
     {
         // A deleted answer opened from the recycle bin (deleted: only) resolves its live question in
         // the same request; the mode must not hide that question.
-        var soft = new SoftDeletePolicy();
-        var mapper = new EntityMapper(Substitute.For<IModelLoader>());
-        var resolver = Substitute.For<IActionsResolver>();
-        resolver.ResolveForType(typeof(RpCar)).Returns(new RpCarActions(mapper));
-        resolver.ResolveForType(typeof(RpTag)).Returns(new DefaultPersistentObjectActions<RpTag>(mapper));
-        var state = new RowPolicyRequestState { Deleted = SparkDeletedFilter.Include, DeletedScopeClrType = typeof(RpCar).FullName };
-        var rowSecurity = new RowSecurity(resolver, rowPolicies: [soft], requestState: state);
+        var rowSecurity = Build([typeof(SoftDeleteRules)],
+            state: new RowRequestState { Deleted = SparkDeletedFilter.Include, DeletedScopeClrType = typeof(RpCar).FullName });
 
         (await rowSecurity.IsAllowedAsync(typeof(RpCar), "Read", new RpCar { LicensePlate = "A", IsDeleted = true }))
             .Should().BeTrue("the scoped type sees the request's deleted=include");
-        soft.LastContext!.Deleted.Should().Be(SparkDeletedFilter.Include);
+        asked.LastContext!.Deleted.Should().Be(SparkDeletedFilter.Include);
 
         (await rowSecurity.IsAllowedAsync(typeof(RpTag), "Read", new RpTag { IsDeleted = true }))
             .Should().BeFalse("another type in the same request sees live rows only");
-        soft.LastContext!.Deleted.Should().Be(SparkDeletedFilter.Exclude);
+        asked.LastContext!.Deleted.Should().Be(SparkDeletedFilter.Exclude);
     }
 
     [Fact]
     public void An_add_on_endpoint_scopes_the_deleted_mode_to_its_own_type()
     {
         // The History endpoints load a deleted row's revision; its live references must still resolve.
-        IRowPolicyRequestState state = new RowPolicyRequestState();
+        IRowRequestState state = new RowRequestState();
         MintPlayer.Spark.Endpoints.ISparkAddOnEndpoints addOn = new MintPlayer.Spark.Endpoints.SparkAddOnEndpoints(
             Substitute.For<MintPlayer.Spark.Abstractions.ClientOperations.IClientAccessor>(), Substitute.For<IModelLoader>(), state);
 
@@ -294,46 +299,23 @@ public class RowPolicyCompositionTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public void S5_row_rule_kinds_tell_visibility_decisions_from_other_filters()
+    public void S5_row_rule_kinds_tell_rules_that_decide_who_from_other_filters()
     {
-        var rowSecurity = Build([new SoftDeletePolicy(), new TenantPolicy(), new LockPolicy()]);
+        var rowSecurity = Build([typeof(SoftDeleteRules), typeof(TenantRules), typeof(LockRules)]);
 
-        var plain = rowSecurity.GetRowRuleKinds(typeof(RpPlain));
-        plain.Should().Be(RowRuleKinds.None);
+        rowSecurity.GetRowRuleKinds(typeof(RpPlain)).Should().Be(RowRuleKinds.None);
         rowSecurity.HasRowRule(typeof(RpPlain)).Should().BeFalse();
 
-        var softOnly = Build([new SoftDeletePolicy()]).GetRowRuleKinds(typeof(RpTag));
-        softOnly.Should().Be(RowRuleKinds.FilterPolicy);
-        softOnly.DecidesVisibility().Should().BeFalse("soft deletion must not satisfy the anonymous-readable validator");
-        softOnly.RefusesAuthorPagedTotals().Should().BeFalse("a filter-only, non-visibility policy does not refuse SparkQueryPage");
+        var softOnly = Build([typeof(SoftDeleteRules)]).GetRowRuleKinds(typeof(RpTag));
+        softOnly.Should().Be(RowRuleKinds.Filter);
+        softOnly.RefusesAuthorPagedTotals().Should().BeFalse("a filter that does not decide who does not refuse SparkQueryPage");
 
         var tag = rowSecurity.GetRowRuleKinds(typeof(RpTag));
-        tag.Should().Be(RowRuleKinds.FilterPolicy | RowRuleKinds.VisibilityPolicy);
-        tag.DecidesVisibility().Should().BeTrue();
+        tag.Should().Be(RowRuleKinds.Filter | RowRuleKinds.DecidesWho);
         tag.RefusesAuthorPagedTotals().Should().BeTrue();
 
         var car = rowSecurity.GetRowRuleKinds(typeof(RpCar));
-        car.Should().Be(RowRuleKinds.ActionsRule | RowRuleKinds.FilterPolicy | RowRuleKinds.CheckPolicy);
+        car.Should().Be(RowRuleKinds.Filter | RowRuleKinds.Refinement | RowRuleKinds.DecidesWho);
         car.RefusesAuthorPagedTotals().Should().BeTrue();
-    }
-
-    [Fact]
-    public void S5_the_declaration_validator_still_reports_an_anonymous_type_whose_only_rule_is_soft_deletion()
-    {
-        var rowSecurity = Build([new SoftDeletePolicy()]);
-        var anonymous = Guid.NewGuid();
-        var tagType = new EntityTypeDefinition { Id = Guid.NewGuid(), Name = nameof(RpTag), ClrType = typeof(RpTag).FullName! };
-        var configuration = new SecurityConfiguration
-        {
-            WellKnown = new() { [SparkWellKnownGroups.Anonymous] = anonymous.ToString() },
-            Rights = [new Right { Key = Guid.NewGuid().ToString(), GroupId = anonymous, Resource = $"Query/{nameof(RpTag)}" }],
-        };
-
-        var problems = RowPolicyDeclarationValidator.Validate(
-            configuration, [tagType],
-            _ => rowSecurity.GetRowRuleKinds(typeof(RpTag)).DecidesVisibility(),
-            _ => null);
-
-        problems.Should().ContainSingle();
     }
 }

@@ -367,14 +367,12 @@ public class MzContext : SparkContext
     public IQueryable<MzSong> Songs => Session.Query<MzSong>();
 }
 
-public class MzSongActions(IEntityMapper mapper) : DefaultPersistentObjectActions<MzSong>(mapper), ISparkOwnsRowSecurity
+public class MzSongActions(IEntityMapper mapper) : DefaultPersistentObjectActions<MzSong>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every song is seeded by the test that reads it.";
 }
 
-public class MzLineActions(IEntityMapper mapper) : DefaultPersistentObjectActions<MzLine>(mapper), ISparkOwnsRowSecurity
+public class MzLineActions(IEntityMapper mapper) : DefaultPersistentObjectActions<MzLine>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: lines are reachable only through their song.";
 }
 
 public sealed class MzRecorder

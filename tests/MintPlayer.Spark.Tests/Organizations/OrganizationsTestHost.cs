@@ -147,7 +147,7 @@ public abstract class OrganizationsTestHost : SparkTestDriver
                 [SparkTestSecurity.AuthenticatedGroupId.ToString()] = "Signed-in users",
             },
             // Without the package OgNote has no row rule, and startup refuses a type every signed-in user may
-            // list without one (VerifyRowPolicyDeclarations): the guard that stands in for the missing policy.
+            // list without one (VerifyAccessRules): the guard that stands in for the missing rule.
             Rights = WithPackage
                 ? [new Right { Key = "notes", Resource = "QueryReadEditNewDelete/OgNote", GroupId = SparkTestSecurity.AuthenticatedGroupId }, .. ExtraRights]
                 : [],

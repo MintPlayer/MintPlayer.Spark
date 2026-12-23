@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Collections.Concurrent;
@@ -15,6 +16,8 @@ using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.SoftDelete;
 using MintPlayer.Spark.Testing;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.SoftDelete.SdNoteRules))]
 
 namespace MintPlayer.Spark.Tests.SoftDelete;
 
@@ -1066,11 +1069,6 @@ public class SdNoteActions(IEntityMapper mapper, SdRecorder recorder, ISparkSess
         return session.Query<SdNote>().Where(n => n.AuthorId == args.Parent!.Id);
     }
 
-    /// <summary>A rule written for the built-in verbs only: a row titled "not-mine" may not be edited or deleted.</summary>
-    public override Task<System.Linq.Expressions.Expression<Func<SdNote, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<System.Linq.Expressions.Expression<Func<SdNote, bool>>?>(
-            action is "Edit" or "Delete" ? x => x.Title != "not-mine" : null);
-
     public override Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
         if (context.Entity is SdNote { Title: "frozen" })
@@ -1160,4 +1158,17 @@ public class SdContext : SparkContext
 public class SdBrokenContext : SparkContext
 {
     public IQueryable<SdBroken> Broken => Session.Query<SdBroken>();
+}
+
+/// <summary>A rule written for the built-in verbs only: a row titled "not-mine" may not be edited or deleted.</summary>
+public sealed class SdNoteRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<SdNote>().Using("Not mine")
+            .Read((row, _) => true)
+            .Write((row, _) => true)
+            .Edit((row, _) => row.Title != "not-mine")
+            .Delete((row, _) => row.Title != "not-mine");
+    }
 }

@@ -181,11 +181,9 @@ public class EmbeddedDetailTypeTests(EmbeddedDetailTypeTests.Host host)
 }
 
 /// <summary>Found by name — the composed-query seam. Rows are computed; nothing is stored.</summary>
-public sealed class DetailProbeActions : ISparkOwnsRowSecurity
+public sealed class DetailProbeActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope.";
+    // Which rows: Test fixture: the rows are literals with no per-caller data, so there is nothing to scope.
 
     public IEnumerable<EmbeddedDetailTypeTests.DetailProbeRow> GetRows() =>
     [

@@ -31,15 +31,13 @@ public class RtCar
 }
 
 public class RtCarActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<RtCar>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<RtCar>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is reference target rights.";
 }
 
 public class RtDriverActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<RtDriver>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<RtDriver>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is reference target rights.";
 }
 
 public class RtContext : SparkContext

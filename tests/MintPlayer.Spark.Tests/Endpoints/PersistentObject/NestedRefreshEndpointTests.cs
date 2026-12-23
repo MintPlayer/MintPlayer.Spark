@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -9,6 +10,8 @@ using MintPlayer.Spark.Tests._Infrastructure;
 using Raven.Client.Documents.Linq;
 using PO = MintPlayer.Spark.Abstractions.PersistentObject;
 using POA = MintPlayer.Spark.Abstractions.PersistentObjectAttribute;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Endpoints.PersistentObject.NestedRefreshRules))]
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject;
 
@@ -203,7 +206,7 @@ public class NestedRefreshEndpointTests(NestedRefreshEndpointTests.Host host)
     [Fact]
     public async Task A_refresh_inside_a_withheld_AsDetail_attribute_is_refused()
     {
-        // GetProtectedAttributesAsync withholds Gate for a policy named "secret". Redaction is
+        // NestedRefreshRules hides Gate for a policy named "secret". Redaction is
         // coarse — it can withhold the whole attribute and nothing finer — so the correct answer
         // for a refresh addressed inside it is "no", not a row scaffolded from the model.
         //
@@ -378,11 +381,6 @@ public class NestedRefreshPolicyActions : DefaultPersistentObjectActions<NestedR
         args.PersistentObject["Summary"].Value = "root hook ran";
         return Task.CompletedTask;
     }
-
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(
-        string action, NestedRefreshPolicy entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(
-            entity.Name == "secret" ? [nameof(NestedRefreshPolicy.Gate)] : null);
 }
 
 public class NestedRefreshGateActions : DefaultPersistentObjectActions<NestedRefreshGate>
@@ -486,4 +484,14 @@ public static class NestedRefreshModels
             ],
         }
     };
+}
+
+/// <summary>The Gate of a secret policy is hidden.</summary>
+public sealed class NestedRefreshRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<NestedRefreshPolicy>().Using("Hidden Gate")
+            .Hide(["Gate"], unless: (row, _) => row.Name != "secret");
+    }
 }

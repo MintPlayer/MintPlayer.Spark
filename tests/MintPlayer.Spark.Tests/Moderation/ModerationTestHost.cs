@@ -24,6 +24,8 @@ using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Moderation.Indexes;
 
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Moderation.MoPostRules))]
+
 namespace MintPlayer.Spark.Tests.Moderation;
 
 /// <summary>A clock the test moves. Every Moderation rule that involves time reads it.</summary>
@@ -495,8 +497,6 @@ public class MoContext : SparkContext
 /// <summary>A row rule: a post titled "hidden" is invisible to everyone (the #453 existence test).</summary>
 public class MoPostActions(IEntityMapper mapper) : DefaultPersistentObjectActions<MoPost>(mapper)
 {
-    public override Task<System.Linq.Expressions.Expression<Func<MoPost, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<System.Linq.Expressions.Expression<Func<MoPost, bool>>?>(p => p.Title != "hidden");
 }
 
 /// <summary>A custom action that saves the selected post through IDatabaseAccess (S-MOD-D).</summary>
@@ -514,4 +514,15 @@ internal sealed class MoActionResolver(MoTouchAction touch) : ICustomActionResol
 {
     public ICustomAction? Resolve(string name) => string.Equals(name, "MoTouch", StringComparison.OrdinalIgnoreCase) ? touch : null;
     public IReadOnlyList<string> GetRegisteredActionNames() => ["MoTouch"];
+}
+
+/// <summary>A post titled "hidden" is nobody's to see.</summary>
+public sealed class MoPostRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<MoPost>().Using("Not hidden")
+            .Read((row, _) => row.Title != "hidden")
+            .WriteAsRead();
+    }
 }

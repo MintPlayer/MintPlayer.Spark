@@ -168,11 +168,9 @@ public class KeyedEmbeddedBreadcrumbColumnTests(KeyedEmbeddedBreadcrumbColumnTes
 }
 
 /// <summary>Found by name — the composed-query seam. Rows are computed; nothing is stored.</summary>
-public sealed class ServiceActions : ISparkOwnsRowSecurity
+public sealed class ServiceActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope.";
+    // Which rows: Test fixture: the rows are literals with no per-caller data, so there is nothing to scope.
 
     public IEnumerable<KeyedEmbeddedBreadcrumbColumnTests.ServiceRow> GetRows() =>
     [

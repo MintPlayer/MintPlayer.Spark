@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
 using Raven.Client.Documents.Session;
@@ -13,7 +12,7 @@ namespace MintPlayer.Spark.Tests.Actions;
 /// <para>
 /// <c>OnRefreshAsync</c> is on the interface because it is a lifecycle hook and that is where
 /// lifecycle hooks live. It was briefly placed off the interface to spare hand-written implementers
-/// a breaking change — the cost #301 paid deliberately for the row-security hooks — but the packages
+/// a breaking change, but the packages
 /// are in preview and the owner does not want backward compatibility bought at the price of the
 /// contract being less honest than the implementation.
 /// </para>
@@ -36,14 +35,6 @@ public class HandWrittenActionsCompatibilityTests
             => Task.FromResult(existing ?? new LegacyEntity());
 
         public Task OnRefreshAsync(SparkRefreshArgs args) => Task.CompletedTask;
-
-        public Task<bool> IsAllowedAsync(string action, LegacyEntity entity) => Task.FromResult(true);
-
-        public Task<Expression<Func<LegacyEntity, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<Expression<Func<LegacyEntity, bool>>?>(null);
-
-        public Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, LegacyEntity entity)
-            => Task.FromResult<IReadOnlyCollection<string>?>(null);
     }
 
     [Fact]

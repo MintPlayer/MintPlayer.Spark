@@ -99,7 +99,7 @@ public class NeutralNotificationTests : SparkTestDriver
         visitors.ExpiresAtUtc!.Value.Should().BeBefore(DateTime.UtcNow.AddDays(2), "it dies with the visitor");
 
         // The model's default is the store's stamper (ISparkStoreExpiration); a store without the capability (InMemory)
-        // stores none, and the expiration row policy has nothing to hide.
+        // stores none, and the expiration access rule has nothing to hide.
         if (!host.GetService<ISparkStore>().Capabilities.HasFlag(SparkStoreCapabilities.Expiration))
             return;
         var ann = stored.Single(n => n.UserId == "users/ann");
