@@ -2,7 +2,7 @@
 
 **Status (2026-12-23):** proposal. The research is done (§2), no spike has run and no code is written.
 - The goal (§1) is the owner's. The decisions in §3 are Claude's proposals, from the evidence in §2.
-- §7 holds the questions only the owner can answer. Q1 and Q2 change what gets built, so they come before the spikes.
+- §7 holds the owner's answers from the grill (G1–G12). They are worked into §3. The spikes (§4) come next.
 - **Second round, same day:** §2.3 now says how the Vidyano 7 mechanism is built and what more than twenty migrations to it showed.
   It changed D4 (nulls), D6 (a write rule is explicit), M2 and Q5, and added D13–D16, S9 and Q6.
 
@@ -349,7 +349,8 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
   MintPlayer, Mercator, CodeCoverage.
 - [ ] **M6: delete the old way (D7, D10).** The three hooks, `ISparkOwnsRowSecurity`, and `IRowPolicy` if S5 allows it. SPARK070 and the
   startup messages point at the new class. The templates too.
-- [ ] **M7: the baseline and `--spark-describe` (D9), `--spark-verify` and the workflow (D19), and the two-user probe (D16)** with a run for each application that has row rules.
+- [ ] **M7: the baseline and `--spark-describe` (D9), `--spark-verify` and the workflow (D19), and the two-user probe (D16)** with a run
+  for each application that has row rules.
 - [ ] **M8: the docs.** The three guides, `AGENTS.md` and the README's table.
 - [ ] **M9: the gate.** M2's golden files are unchanged, except for differences listed in this file per role, which the owner approves. Then a
   browser check as an anonymous visitor, a user and an administrator: the menu, and a hidden row's id in the address bar. Then the pull
@@ -386,7 +387,9 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G10 | May an application loosen a library's rule? | Yes, visibly: a C# attribute that an analyzer reports as a warning (D8). |
 | G11 | An observe mode? (Q6) | No. M2 compares the answers before the release. A single `--spark-verify` runs every check in CI (D19). |
 
+| G12 | PCB makers in the menu for visitors? (Q4) | Yes. The grant stays, so the entry appears. The row rule doesn't change: a visitor sees the shared makers. |
+
 ### Open
 
-- **Q4: PCB makers appears in the menu for anonymous visitors** once `rights` is gone, because `security.json` lets them read it. Is that
-  right, or should that grant go?
+- **G12, one point to confirm:** the owner's words were "everyone should probably see all PcbMakers". Read here as the *shared* makers. Showing
+  each user's own makers to everyone as well would change Q-D21h of `docs/mercator_pcb_quality_PRD.md`.
