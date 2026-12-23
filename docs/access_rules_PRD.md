@@ -290,7 +290,8 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
     - **The command hung on CI at first.** Merely creating the RavenDB store waited for the server and created the database, and some rules
       classes inject a session. It went unnoticed on a machine where RavenDB runs.
     - **Creating a store never connects now.** Connecting is a step of its own (`ISparkStoreConnection`), which `UseSpark` and
-      `--spark-migrate` run first, as the relational stores already did with their schema.
+      `--spark-migrate` run first, as the relational stores already did with their schema. A command that reads data connects first
+      (`--spark-regenerate-variants`), and two instances that create the same database at once both start.
     - Not decided by the environment's name: CI and a developer both run the applications as Development.
     - Checked with every database address pointing at a closed port. The CI step also stops after 5 minutes.
   - **What stays outside the list:** the checks of the machine it runs on (stored encryption keys, what the database supports). A pipeline

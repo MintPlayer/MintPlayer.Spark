@@ -3,6 +3,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Configuration;
 using Raven.Client.Documents;
+using Raven.Client.Exceptions;
 using Raven.Client.ServerWide.Operations;
 
 namespace MintPlayer.Spark.Storage.Raven;
@@ -26,9 +27,20 @@ internal sealed partial class RavenStoreConnection : ISparkStoreConnection
 
         var names = await store.Maintenance.Server.SendAsync(new GetDatabaseNamesOperation(0, int.MaxValue), cancellationToken);
         if (!names.Contains(store.Database, StringComparer.OrdinalIgnoreCase))
+            await CreateDatabaseAsync(store, cancellationToken);
+    }
+
+    /// <summary>Creates the store's database. Another instance that starts at the same moment may create it first, which is as good.</summary>
+    internal static async Task CreateDatabaseAsync(IDocumentStore store, CancellationToken cancellationToken = default)
+    {
+        try
         {
             await store.Maintenance.Server.SendAsync(
                 new CreateDatabaseOperation(o => o.Regular(store.Database).WithReplicationFactor(1)), cancellationToken);
+        }
+        catch (ConcurrencyException)
+        {
+            // Another instance created it first.
         }
     }
 

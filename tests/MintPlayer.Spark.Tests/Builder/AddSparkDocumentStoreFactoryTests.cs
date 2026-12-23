@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Configuration;
+using MintPlayer.Spark.Storage.Raven;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
 using Raven.Client.Documents;
@@ -107,6 +108,20 @@ public class AddSparkDocumentStoreFactoryTests(RavenSparkSharedDatabase database
 
         await sp.GetRequiredService<ISparkStoreConnection>().ConnectAsync();
         (await NamesAsync(store)).Should().NotContain(dbName);
+    }
+
+    [Fact]
+    public async Task Creating_a_database_that_another_instance_just_created_is_no_error()
+    {
+        var dbName = "test-race-" + Guid.NewGuid().ToString("N");
+        using var sp = (ServiceProvider)BuildProvider(BuildConfiguration(Store.Urls[0], dbName, ensureCreated: true), development: false);
+        var store = sp.GetRequiredService<IDocumentStore>();
+
+        await RavenStoreConnection.CreateDatabaseAsync(store);
+        var act = () => RavenStoreConnection.CreateDatabaseAsync(store);
+
+        await act.Should().NotThrowAsync();
+        (await NamesAsync(store)).Should().Contain(dbName);
     }
 
     /// <summary>What --spark-verify relies on (#912, D19): it creates services that inject a session, on a machine without a server.</summary>

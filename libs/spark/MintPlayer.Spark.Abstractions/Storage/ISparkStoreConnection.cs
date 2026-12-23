@@ -6,7 +6,7 @@ namespace MintPlayer.Spark.Abstractions.Storage;
 /// </summary>
 /// <remarks>
 /// Creating the store itself never connects. So a command that reads no data, such as <c>--spark-verify</c>, may create any
-/// service of the application on a machine without a database (#912, D19). A provider that has nothing to wait for registers none.
+/// service of the application on a machine without a database (#912, D19). A command that does read data calls this first. A provider that has nothing to wait for registers none.
 /// </remarks>
 public interface ISparkStoreConnection
 {
