@@ -28,7 +28,7 @@ An Actions class then holds behaviour only: loading, mapping, defaults, custom q
 current state.
 
 **Not goals:**
-- Changing what a right in `security.json` means, or its precedence.
+- Changing what a right in `security.json` means, or its precedence. The one exception is D17.
 - Guarding the raw database session (D11).
 - Moving validation. It stays in the model's rules and the interceptors.
 
@@ -165,6 +165,13 @@ Vidyano 7.
   - The whole menu stays one response, `GET /spark/program-units`, filtered by the server.
   - Dropped: a right `Open/{alias}` for each link. It would protect only the menu, and need 12 grants to hide one entry.
 
+- **D17: `Read` no longer implies `Query`** (G7, replaces the rule in `guide-authorization.md`). Opening one row by its id is not the same as
+  listing them all, and a list can also be sorted and filtered on what its rows hide.
+  - CodeCoverage's accounts become `Read/Account` for everyone and `QueryRead/Account` for administrators, and its logs likewise. The two
+    `OnDisableActionsAsync` workarounds go, and with them `ListAll/Log`.
+  - About 20 resources grant `Read` without `Query` today. M1 checks each one and adds `Query` where its list is used.
+  - The type catalogue (`GET /spark/types`) also serves a type to a caller who holds only `Read`, or its detail page stays blank.
+
 ### The access rules class
 - **D3: one class per application, derived from `SparkAccessRules`.** A second one in the same application refuses startup. A big one can
   be a `partial` class over several files. A sketch, whose final form S1 decides:
@@ -243,7 +250,7 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
 - **D7: `GetRowFilterAsync`, `IsAllowedAsync` and `GetProtectedAttributesAsync` are deleted** from `IPersistentObjectActions<T>`, not
   deprecated. An override that is left behind no longer compiles, so no rule can be lost silently.
   **`OnDisableActionsAsync` stays** (#460 D13, Q2): it holds quotas, state and notifications, not who may reach a row. Where it does
-  decide access today (`AccountActions` and CodeCoverage's `LogActions`), that part moves to `security.json` or to a rule.
+  decide access today (`AccountActions` and CodeCoverage's `LogActions`), that part moves to `security.json` (D17) or to a rule.
 - **D8: a library ships its own access rules class** for its own types and for the interfaces it owns (soft deletion, expiration,
   organizations). A library's rule applies on top of the application's, with AND. Whether an application may replace a library's rule,
   as `[SparkActionsOverride]` allows today, is S5's question.
@@ -301,7 +308,7 @@ Each one ends with its answer written here, and with the decision it confirms or
 One pull request. Milestones end type-checked; the tests run once, at the end, in the pull request's CI.
 
 - [ ] **M0: spikes S1–S9.** Their answers go into §3 and §4. Stop and ask the owner if S1, S2 or S3 changes the shape in D3.
-- [ ] **M1: the menu (D1, D2).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
+- [ ] **M1: the menu and the rights (D1, D2, D17).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
   security baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
 - [ ] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
   golden file before any rule moves.
@@ -348,6 +355,7 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G4 | Must every type be declared? (Q3) | Yes, an undeclared type refuses startup, as Vidyano does. The source generator registers the class. |
 | G5 | A read rule without a write rule? | Refuses startup. |
 | G6 | Who sees a menu entry? (Q1) | Whoever may see what it points to: a list or an object by its right. A link stays public, and PCB parts becomes an object. |
+| G7 | Does `Read` imply `Query`? | No longer. |
 
 ### Open
 
