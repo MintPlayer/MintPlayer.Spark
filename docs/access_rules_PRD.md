@@ -4,7 +4,7 @@
 - The goal (§1) is the owner's. The decisions in §3 are Claude's proposals, from the evidence in §2.
 - §7 holds the owner's answers from the grill (G1–G12). They are worked into §3. The spikes (§4) come next.
 - **Second round, same day:** §2.3 now says how the Vidyano 7 mechanism is built and what more than twenty migrations to it showed.
-  It changed D4 (nulls), D6 (a write rule is explicit), M2 and Q5, and added D13–D16, S9 and Q6.
+  It changed D4 (nulls), D6 (a write rule is explicit), M2, and added D13–D16 and S9. The grill then added D17–D19.
 
 This file is both the PRD and the plan. When it lands it amends `docs/guide-row-security.md`, `docs/guide-authorization.md`,
 `docs/guide-program-units.md` and decision D13 of `docs/issue_460_PRD.md` (only where §3 says so).
@@ -143,7 +143,7 @@ Vidyano 7.
 | **One hidden row made a whole screen fail.** | Spark's own paths leave a hidden row out of a list or a reference, and never fail on it (D14). |
 | **A write rule that defaults to the read rule was the largest review finding.** Read rules carry visibility flags and dates, so normal edits were refused and unwanted ones allowed. | A write rule is explicit (D6). |
 | **Nobody compared old and new answers.** Merging rules that differed per site or per role into one widened access, under the words "same as before". | M2, recorded through real requests. |
-| **Hand testing per role with crafted requests found what green test suites missed.** | The two-user probe is part of this work (D16, Q5). |
+| **Hand testing per role with crafted requests found what green test suites missed.** | The two-user probe is part of this work (D16, G9). |
 | Ids sent by the client stayed open: adding or removing a reference, a merge, a download. | D13 and S9. |
 | A rule on an embedded child filtered reads and not writes. | D5 allows a rule on an embedded row type, and it then covers both. |
 | A scope that tests group names ignores a right given to one user. A negated condition over an empty scope passes for everyone. | D4: a scope asks for rights. M2 has a user with an empty scope. |
@@ -249,7 +249,7 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   - Several rules on one type are joined with AND.
 - **D7: `GetRowFilterAsync`, `IsAllowedAsync` and `GetProtectedAttributesAsync` are deleted** from `IPersistentObjectActions<T>`, not
   deprecated. An override that is left behind no longer compiles, so no rule can be lost silently.
-  **`OnDisableActionsAsync` stays** (#460 D13, Q2): it holds quotas, state and notifications, not who may reach a row. Where it does
+  **`OnDisableActionsAsync` stays** (#460 D13, G1): it holds quotas, state and notifications, not who may reach a row. Where it does
   decide access today (`AccountActions` and CodeCoverage's `LogActions`), that part moves to `security.json` (D17) or to a rule.
 - **D8: a library ships its own access rules class** for its own types and for the interfaces it owns (soft deletion, expiration,
   organizations). A library's rule applies on top of the application's, with AND.
@@ -386,7 +386,6 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G9 | Is the two-user probe part of this work? (Q5) | Yes, in the same pull request. |
 | G10 | May an application loosen a library's rule? | Yes, visibly: a C# attribute that an analyzer reports as a warning (D8). |
 | G11 | An observe mode? (Q6) | No. M2 compares the answers before the release. A single `--spark-verify` runs every check in CI (D19). |
-
 | G12 | PCB makers in the menu for visitors? (Q4) | Yes. The grant stays, so the entry appears. The row rule doesn't change: a visitor sees the shared makers. |
 
 ### Open
