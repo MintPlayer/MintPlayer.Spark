@@ -68,7 +68,7 @@ internal sealed partial class RavenSparkQueryProvider : ISparkQueryProvider
     /// a multi-map default narrowed to <paramref name="entityType"/>'s collection, typed as
     /// <c>IRavenQueryable&lt;T&gt;</c> exactly like <see cref="IndexWithType"/>'s result, so everything
     /// downstream composes on it unchanged (SP1: correct rows, paging, totals and view projection, with and
-    /// without a row policy).
+    /// without a access rule).
     /// </summary>
     /// <remarks>
     /// The collection is a query parameter, never spliced RQL, and it is the store's own name for the type —

@@ -227,6 +227,8 @@ hop (a CDN, a load balancer) closes idle connections sooner.
 
 When using Docker Compose, the application container may start before RavenDB is ready. Spark includes built-in retry logic that waits for RavenDB to become available. With the default settings (30 retries, 2 second delay), the app will wait up to ~60 seconds for RavenDB to start.
 
+The app connects once, in `UseSpark()` (and in `--spark-migrate`). Commands that read no data, such as `--spark-verify`, never connect.
+
 ### Database Auto-Creation
 
 In Development mode, Spark always creates the database if it doesn't exist. For container deployments running in Production mode, set `Spark__RavenDb__EnsureDatabaseCreated=true` to enable auto-creation.

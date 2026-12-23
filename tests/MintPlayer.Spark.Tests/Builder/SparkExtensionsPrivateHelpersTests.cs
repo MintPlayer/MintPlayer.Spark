@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Services;
+using MintPlayer.Spark.Storage.Raven;
 using MintPlayer.Spark.Testing;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -40,35 +41,31 @@ public class SparkExtensionsPrivateHelpersTests : RavenSparkTestDriver
         RavenIndexHierarchy.IsIndex(type).Should().Be(expected);
     }
 
-    // --- UseRavenDb's WaitForConnection -----------------------------------
+    // --- RavenStoreConnection's wait for the server -----------------------------------
 
     [Fact]
-    public void WaitForRavenDbConnection_with_zero_max_retries_returns_immediately_without_touching_the_store()
+    public async Task WaitForRavenDbConnection_with_zero_max_retries_returns_immediately_without_touching_the_store()
     {
         var store = Substitute.For<IDocumentStore>();
-        var options = new RavenDbOptions { MaxConnectionRetries = 0 };
-        var method = PrivateMethod(typeof(SparkRavenDbExtensions), "WaitForConnection");
-
-        method.Invoke(null, [store, options]);
+        await RavenStoreConnection.WaitForServerAsync(store, new RavenDbOptions { MaxConnectionRetries = 0 });
 
         // Maintenance is never accessed when retries are disabled.
         var _ = store.DidNotReceive().Maintenance;
     }
 
     [Fact]
-    public void WaitForRavenDbConnection_succeeds_on_first_attempt_with_a_responsive_store()
+    public async Task WaitForRavenDbConnection_succeeds_on_first_attempt_with_a_responsive_store()
     {
         // Use the embedded test store — it's already connected, so the first call succeeds
-        // and the loop exits at the early `return` inside the try (line 322 in the source).
+        // and the loop exits at the early `return` inside the try.
         var options = new RavenDbOptions { MaxConnectionRetries = 3, RetryDelaySeconds = 0 };
-        var method = PrivateMethod(typeof(SparkRavenDbExtensions), "WaitForConnection");
 
-        var act = () => method.Invoke(null, [Store, options]);
+        var act = () => RavenStoreConnection.WaitForServerAsync(Store, options);
 
-        act.Should().NotThrow();
+        await act.Should().NotThrowAsync();
     }
 
-    // Note: the retry-loop branches (catch + Thread.Sleep + success-after-retry) require a
+    // Note: the retry-loop branches (catch + delay + success-after-retry) require a
     // failing-then-succeeding IDocumentStore. Raven's Maintenance/Server executor types are
     // concrete classes without easily substitutable constructors, so those branches are left
     // for an integration-style test against a real (paused/restarted) cluster.

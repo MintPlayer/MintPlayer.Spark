@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
@@ -5,13 +6,13 @@ using MintPlayer.Spark.Services;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Linq;
 
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests._Infrastructure.GuardedRules))]
+
 namespace MintPlayer.Spark.Tests._Infrastructure;
 
 /// <summary>
-/// Shared test entity whose <see cref="GuardedDocActions"/> enforces a row-level policy based
-/// on <see cref="IsVisible"/>. Lets two unrelated test classes exercise the IsAllowedAsync
-/// pipeline (DatabaseAccess row-level filter + Execute.cs parent-fetch gate) against the same
-/// <c>{entityName}Actions</c> discovery rule — see <see cref="MintPlayer.Spark.Services.ActionsResolver"/>.
+/// Shared test entity whose access rule (<see cref="GuardedRules"/>) judges <see cref="IsVisible"/> per row. Lets two unrelated
+/// test classes exercise the row checks (DatabaseAccess + Execute.cs parent-fetch gate).
 /// </summary>
 public class GuardedDoc
 {
@@ -23,8 +24,6 @@ public class GuardedDoc
 public class GuardedDocActions : DefaultPersistentObjectActions<GuardedDoc>
 {
     public GuardedDocActions(IEntityMapper entityMapper) : base(entityMapper) { }
-    public override Task<bool> IsAllowedAsync(string action, GuardedDoc entity)
-        => Task.FromResult(entity.IsVisible);
 
     /// <summary>
     /// A parent-scoped sub-query source, for tests whose subject is the parent gate.
@@ -60,21 +59,16 @@ public class GuardedCoded : IHasNaturalId
     string IHasNaturalId.GetId() => GetId(Code);
 }
 
-/// <summary>Allows creation and reading, denies Edit — so a natural-id create-collision that the
-/// framework re-routes through the Edit path is observably refused (security sweep H2).</summary>
 public class GuardedCodedActions : DefaultPersistentObjectActions<GuardedCoded>
 {
     public GuardedCodedActions(IEntityMapper entityMapper) : base(entityMapper) { }
-    public override Task<bool> IsAllowedAsync(string action, GuardedCoded entity)
-        => Task.FromResult(action != "Edit");
 }
 
 /// <summary>
-/// A row-scoped entity whose policy is expressed as a FILTER rather than as
-/// <c>IsAllowedAsync</c>.
+/// A row-scoped entity whose rule is an EXPRESSION rather than a per-row check.
 /// <para>
-/// The distinction is the point. <see cref="GuardedDocActions"/> covers the per-row predicate;
-/// nothing covered <c>GetRowFilterAsync</c> on the write paths, so edit and delete of a row the
+/// The distinction is the point. <see cref="GuardedDoc"/> covers the per-row check;
+/// nothing covered an expression on the write paths, so edit and delete of a row the
 /// filter hides went untested — and those are precisely the paths a query-level filter would fail
 /// to guard if someone ever moved row scoping into <c>OnQueryAsync</c>.
 /// </para>
@@ -86,13 +80,9 @@ public class FilteredDoc
     public string Owner { get; set; } = string.Empty;
 }
 
-/// <summary>Rows belong to alice, expressed as a pushdown-capable filter.</summary>
 public class FilteredDocActions : DefaultPersistentObjectActions<FilteredDoc>
 {
     public FilteredDocActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
-    public override Task<System.Linq.Expressions.Expression<Func<FilteredDoc, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<System.Linq.Expressions.Expression<Func<FilteredDoc, bool>>?>(d => d.Owner == "alice");
 }
 
 public static class FilteredDocModel
@@ -157,4 +147,27 @@ public static class GuardedCodedModel
             ],
         }
     };
+}
+
+/// <summary>The rules of the shared guarded entities, which every host in this assembly has.</summary>
+public sealed class GuardedRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<GuardedDoc>().Using("Visible documents")
+            .Check<GuardedRules>("Judged after the database answered, on purpose: the subject is that path.", (_, rows, _, _) =>
+                ValueTask.FromResult<IReadOnlyCollection<GuardedDoc>>([.. rows.Where(row => row.IsVisible)]));
+
+        // Allows creation and reading, denies Edit: a natural-id create-collision that the framework re-routes through the
+        // Edit path is observably refused (security sweep H2).
+        rules.For<GuardedCoded>().Using("Never edited")
+            .Read((row, _) => true)
+            .WriteAsRead()
+            .Edit((row, _) => false);
+
+        // Rows belong to alice, as an expression that the database applies.
+        rules.For<FilteredDoc>().Using("Alice's documents")
+            .Read((row, _) => row.Owner == "alice")
+            .WriteAsRead();
+    }
 }

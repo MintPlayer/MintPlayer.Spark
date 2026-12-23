@@ -4,6 +4,7 @@ using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Abstractions.Commands;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Extensions;
+using MintPlayer.Spark.Services;
 
 namespace MintPlayer.Spark.Commands;
 
@@ -19,7 +20,12 @@ internal static class SparkCoreCommands
         services.AddSparkCommand<SparkModelCommand>(SparkDevelopmentExtensions.VerifyFlag,
             "Writes nothing; exits 3 when the committed model has drifted from the entity classes (the merge-queue gate).");
         services.AddSparkCommand<SparkModelCommand>(SparkDescribeCommand.Flag,
-            "--spark-describe <kind> [name] [--layers]: prints what a kind composes to, and optionally each leaf's layer.");
+            "--spark-describe <kind> [name] [--layers]: prints what a kind composes to, and optionally each leaf's layer. The kind 'rules' prints the access rules.");
+        services.AddSparkCommand<SparkVerifyCommand>(SparkVerifyCommand.Flag,
+            "Writes nothing; runs every check startup makes without a database, the model and the security baseline, and prints every problem (the merge-queue gate). Exits 2 when a file cannot be read, else 3 when a check fails.");
+        services.AddSparkCommand<SparkVerifyCommand>(SparkVerifyCommand.RulesFlag,
+            "As --spark-verify, for the access rules alone.");
+        services.AddSparkCoreChecks();
         services.AddSparkCommand<SparkSecurityInitCommand>(SparkSecurityInitExtensions.InitFlag,
             "Writes a starting App_Data/security.json that grants nothing; never overwrites one.");
         services.AddSparkCommand<SparkSecurityPostureCommand>(SparkSecurityVerificationExtensions.SynchronizeFlag,
@@ -53,6 +59,13 @@ internal sealed partial class SparkModelCommand : ISparkCommand
 
     public async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
+        // The access rules are code and compose from no file, so they come from the services (#912, D9).
+        if (SparkDescribeCommand.TryParse([.. args], out var kind, out var name, out _) && string.Equals(kind, SparkDescribeCommand.RulesKind, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Write(SparkDescribeCommand.DescribeRules(provider.GetRequiredService<IAccessRuleCatalog>(), name));
+            return 0;
+        }
+
         var exitCode = SparkCoreCommands.ExitCodeOf(() =>
             SparkDevelopmentExtensions.RunModelCommands(new SparkCommandHost(registrations.Services, environment), [.. args]));
         // The model JSON first, then the migration for it (D24): a provider with a schema scaffolds one.

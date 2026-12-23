@@ -233,18 +233,18 @@ public class AttributeRightsTests
     }
 
     /// <summary>
-    /// Read ⇒ Query mirrors the type-level rule: a grant of Read implies Query, a denial of Read does
-    /// not deny Query ("list, but no click-through" stays expressible).
+    /// Read and Query are apart (#912, D17), as at type level: neither a grant nor a denial of the one says anything
+    /// about the other.
     /// </summary>
     [Fact]
-    public void Read_implies_Query_for_grants_only_as_at_type_level()
+    public void Read_and_Query_are_apart_as_at_type_level()
     {
         var denyRead = Config(Grant("QueryRead/Song"), Deny("Read/Song/Lyrics"));
         Effective("Read", denyRead).IsAllowed("Lyrics").Should().BeFalse();
         Effective("Query", denyRead).IsAllowed("Lyrics").Should().BeTrue();
 
         var importantRead = Config(Grant("QueryRead/Song"), Deny("Query/Song/Lyrics"), Grant("Read/Song/Lyrics", important: true));
-        Effective("Query", importantRead).IsAllowed("Lyrics").Should().BeTrue("the important Read grant implies an important Query grant");
+        Effective("Query", importantRead).IsAllowed("Lyrics").Should().BeFalse("a Read grant says nothing about Query");
     }
 
     [Fact]

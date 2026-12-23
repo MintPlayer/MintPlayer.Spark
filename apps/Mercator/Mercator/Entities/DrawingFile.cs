@@ -29,6 +29,13 @@ public class DrawingFile
     /// </summary>
     public const string KindJob = "job";
 
+    /// <summary>
+    /// A Trimble JobXML the drawing's field data may be read from (field notes PRD D53), kept without the serials, the correction
+    /// service's endpoint, the job properties' operator and the folders of the files it names (<see cref="Services.SurveyJobXml"/>).
+    /// Only whoever may edit the drawing lists or reads it.
+    /// </summary>
+    public const string KindJobXml = "jobxml";
+
     public string? Id { get; set; }
 
     /// <summary>The drawing's document id, <c>Drawings/{key}</c>.</summary>
@@ -66,6 +73,13 @@ public class DrawingFile
     public bool Complete { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// The source this file is a version of (docs/mercator_field_notes_PRD.md D42): 32 lower-case hex digits the browser gives it when it
+    /// reads the job, so the points it draws can name their source before the file is kept. A job measured further and kept again is a newer
+    /// version of the same source, and the photographs of a job's folder name its source too (D50). Null for a file of no source.
+    /// </summary>
+    public string? Source { get; set; }
 
     public static string PrefixOf(string drawingKey) => $"DrawingFiles/{drawingKey}/";
 

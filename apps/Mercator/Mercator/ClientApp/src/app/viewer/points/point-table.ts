@@ -1,11 +1,15 @@
 import { numberSortKey } from '@mintplayer/mercator-cad';
+import { fieldTimeUtc, type PointField } from '@mintplayer/mercator-formats';
 import type { PointRow } from './point-rows';
 
 // The survey points as the points window lists them (docs/mercator_surveying_PRD.md D4): found by a text, sorted, and with the
 // numbers that are used twice. It follows the worker's changes, so a drawing of 100,000 points is told once.
 
 /** A column of the window. */
-export type PointColumn = 'number' | 'code' | 'height' | 'x' | 'y' | 'quality';
+export type PointColumn = 'number' | 'code' | 'height' | 'x' | 'y' | 'quality' | 'measured';
+
+/** A point's field data, as the page has read it from its source (docs/mercator_field_notes_PRD.md D44); undefined while it hasn't. */
+export type FieldOfRow = (row: PointRow) => PointField | undefined;
 
 export interface PointSort {
   readonly column: PointColumn;
@@ -16,7 +20,7 @@ export interface PointSort {
 export interface PointQuery {
   /** The sketch whose points they are, by its block record. */
   readonly owner: string;
-  /** Part of a number or a code, whatever its case; empty for all. */
+  /** Part of a number, a code or an attribute's value (D51), whatever its case; empty for all. */
   readonly text: string;
   /** Only points whose number another one has too. */
   readonly twice: boolean;
@@ -34,13 +38,20 @@ interface Held {
 }
 
 // By the column; equal ones by their number, and then as they were drawn.
-const ORDERS: Readonly<Record<PointColumn, (a: Held, b: Held) => number>> = {
+const ORDERS: Readonly<Record<PointColumn, (a: Held, b: Held, field: FieldOfRow) => number>> = {
   number: () => 0,
   code: (a, b) => compare(a.codeKey, b.codeKey),
   height: (a, b) => (a.row.height ?? 0) - (b.row.height ?? 0),
   x: (a, b) => a.row.x - b.row.x,
   y: (a, b) => a.row.y - b.row.y,
   quality: (a, b) => Number(isNotFixed(a.row)) - Number(isNotFixed(b.row)) || (a.row.quality?.horizontal ?? 0) - (b.row.quality?.horizontal ?? 0),
+  measured: (a, b, field) => (measuredAt(a.row, field) ?? 0) - (measuredAt(b.row, field) ?? 0),
+};
+
+/** When a point was measured, in milliseconds since 1970; null when its source doesn't say. */
+const measuredAt = (row: PointRow, field: FieldOfRow): number | null => {
+  const measured = field(row)?.measured;
+  return measured === null || measured === undefined ? null : fieldTimeUtc(measured);
 };
 
 /** Whether the receiver had no fixed solution for this point. */
@@ -50,18 +61,28 @@ const isNotFixed = (row: PointRow): boolean => row.quality?.fixed === false;
 export const isDoubtful = (row: PointRow): boolean => (row.doubts?.length ?? 0) > 0;
 
 // What a column has nothing for comes last, whichever way it is sorted.
-const EMPTY: Readonly<Partial<Record<PointColumn, (held: Held) => boolean>>> = {
+const EMPTY: Readonly<Partial<Record<PointColumn, (held: Held, field: FieldOfRow) => boolean>>> = {
   number: ({ row }) => row.number === '',
   code: ({ row }) => row.code === '',
   height: ({ row }) => row.height === null,
   quality: ({ row }) => row.quality === undefined,
+  measured: ({ row }, field) => measuredAt(row, field) === null,
 };
+
+/** Whether one of a point's attributes has `sought` in its value (D51). */
+const inAttributes = (field: PointField | undefined, sought: string): boolean =>
+  field?.attributes.some(({ value }) => value !== null && String(value).toLowerCase().includes(sought)) ?? false;
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export class PointTable {
   private readonly held = new Map<string, Held>();
   private readonly uses = new Map<string, number>();
+  private readonly field: FieldOfRow;
+
+  constructor(field: FieldOfRow = () => undefined) {
+    this.field = field;
+  }
 
   apply(put: readonly PointRow[], removed: readonly string[]): void {
     for (const handle of removed) this.drop(handle);
@@ -95,9 +116,12 @@ export class PointTable {
     return row.number !== '' && (this.uses.get(useOf(row)) ?? 0) > 1;
   }
 
-  /** How many of a sketch's points there are, have a number another one has too, have a quality, had no fixed solution, and carry a mark to look at them. */
-  counts(owner: string): { readonly points: number; readonly twice: number; readonly measured: number; readonly notFixed: number; readonly doubtful: number } {
-    let [points, twice, measured, notFixed, doubtful] = [0, 0, 0, 0, 0];
+  /**
+   * How many of a sketch's points there are, have a number another one has too, have a quality, had no fixed solution, carry a mark to
+   * look at them, and have a time their source gives (D51).
+   */
+  counts(owner: string): { readonly points: number; readonly twice: number; readonly measured: number; readonly notFixed: number; readonly doubtful: number; readonly timed: number } {
+    let [points, twice, measured, notFixed, doubtful, timed] = [0, 0, 0, 0, 0, 0];
     for (const { row } of this.held.values()) {
       if (row.owner !== owner) continue;
       points++;
@@ -105,22 +129,23 @@ export class PointTable {
       if (row.quality !== undefined) measured++;
       if (isNotFixed(row)) notFixed++;
       if (isDoubtful(row)) doubtful++;
+      if (measuredAt(row, this.field) !== null) timed++;
     }
-    return { points, twice, measured, notFixed, doubtful };
+    return { points, twice, measured, notFixed, doubtful, timed };
   }
 
   rows({ owner, text, twice, notFixed, doubtful = false, sort }: PointQuery): PointRow[] {
     const sought = text.trim().toLowerCase();
     const found = [...this.held.values()].filter(
-      ({ row }) => row.owner === owner && (!twice || this.isTwice(row)) && (!notFixed || isNotFixed(row)) && (!doubtful || isDoubtful(row)) && (sought === '' || row.number.toLowerCase().includes(sought) || row.code.toLowerCase().includes(sought)),
+      ({ row }) => row.owner === owner && (!twice || this.isTwice(row)) && (!notFixed || isNotFixed(row)) && (!doubtful || isDoubtful(row)) && (sought === '' || row.number.toLowerCase().includes(sought) || row.code.toLowerCase().includes(sought) || inAttributes(this.field(row), sought)),
     );
     const order = ORDERS[sort.column];
     const empty = EMPTY[sort.column];
     const way = sort.descending ? -1 : 1;
     found.sort(
       (a, b) =>
-        (empty === undefined ? 0 : Number(empty(a)) - Number(empty(b))) ||
-        way * (order(a, b) || compare(a.numberKey, b.numberKey) || a.row.handle.length - b.row.handle.length || compare(a.row.handle, b.row.handle)),
+        (empty === undefined ? 0 : Number(empty(a, this.field)) - Number(empty(b, this.field))) ||
+        way * (order(a, b, this.field) || compare(a.numberKey, b.numberKey) || a.row.handle.length - b.row.handle.length || compare(a.row.handle, b.row.handle)),
     );
     return found.map(({ row }) => row);
   }

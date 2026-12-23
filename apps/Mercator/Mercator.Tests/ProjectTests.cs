@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
@@ -149,14 +150,11 @@ public sealed class ProjectTests : MercatorTest
         (await Mine(Alice)).Should().Equal("Alice's");
         (await Mine(Admin)).Should().BeEmpty();
 
-        using var scope = Container(Alice).CreateScope();
-        var filter = (await ActivatorUtilities.CreateInstance<ProjectActions>(scope.ServiceProvider).GetRowFilterAsync("Read"))!.Compile();
-        filter(new Project { CreatedBy = Alice.Id }).Should().BeTrue();
-        filter(new Project { CreatedBy = Bob.Id }).Should().BeFalse();
-        using var adminScope = Container(Admin).CreateScope();
-        var admin = ActivatorUtilities.CreateInstance<ProjectActions>(adminScope.ServiceProvider);
-        (await admin.GetRowFilterAsync("Query")).Should().BeNull();
-        (await admin.GetRowFilterAsync("Edit"))!.Compile()(new Project { CreatedBy = Bob.Id }).Should().BeFalse();
+        DeclaredRules.Allows(new Project { CreatedBy = Alice.Id }, "Read", Alice.Id).Should().BeTrue();
+        DeclaredRules.Allows(new Project { CreatedBy = Bob.Id }, "Read", Alice.Id).Should().BeFalse();
+        // An administrator reads every user's, and changes none of them.
+        DeclaredRules.Allows(new Project { CreatedBy = Bob.Id }, "Query", Admin.Id, administrator: true).Should().BeTrue();
+        DeclaredRules.Allows(new Project { CreatedBy = Bob.Id }, "Edit", Admin.Id, administrator: true).Should().BeFalse();
     }
 
     [Fact]

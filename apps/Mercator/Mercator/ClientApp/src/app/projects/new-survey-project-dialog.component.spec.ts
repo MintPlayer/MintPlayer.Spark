@@ -6,6 +6,7 @@ import { SparkClientObjectFormComponent } from '@mintplayer/ng-spark/client-obje
 import type { SparkLocalFile } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { NewProjectService, type NewSurveyProject, type SurveyProjectMade } from './new-project.service';
 import { NewSurveyProjectDialogComponent } from './new-survey-project-dialog.component';
 import type { SurveyForm } from './survey-object';
@@ -43,7 +44,8 @@ describe('NewSurveyProjectDialogComponent', () => {
     fixture.detectChanges();
   };
   const form = (): SurveyForm => (fixture.componentInstance as unknown as { context: SurveyForm }).context;
-  const made = (more: Partial<SurveyProjectMade> = {}): SurveyProjectMade => ({ id: 'projects/p', key: 'p', notes: [], survey: null, ...more });
+  const made = (more: Partial<SurveyProjectMade> = {}): SurveyProjectMade => ({ id: 'projects/p', key: 'p', notes: [], survey: null, source: 'c'.repeat(32), drawing: 'k1', ...more });
+  let upload: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     // jsdom has neither of them.
@@ -51,11 +53,13 @@ describe('NewSurveyProjectDialogComponent', () => {
     HTMLDialogElement.prototype.close ??= vi.fn();
     makeOfSurvey = vi.fn(async () => made());
     addSurveyCloud = vi.fn(async () => []);
+    upload = vi.fn(async () => undefined);
     navigate = vi.fn(async () => true);
     closed = 0;
     TestBed.configureTestingModule({
       providers: [
         { provide: NewProjectService, useValue: { makeOfSurvey, addSurveyCloud } },
+        { provide: DrawingFilesService, useValue: { list: async () => ({ files: [], storageBytes: 0, maxStorageBytes: 1 }), upload } },
         { provide: Router, useValue: { navigate } },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { lang: 'nl', page: '2' } } } },
         { provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => (key === 'app.projectNewFailed' ? 'failed: {0}' : key === 'app.projectNewSurveyCloudFailed' ? 'no cloud: {0}' : key), texts: () => undefined } },
@@ -102,11 +106,22 @@ describe('NewSurveyProjectDialogComponent', () => {
     expect(cloud.scans.map(({ photographs = [] }: { photographs?: readonly { photograph: { file: string }; file: File }[] }) => photographs.map(({ photograph, file }) => [photograph.file, file]))).toEqual([
       [['PHOTO.jpg', files[3].file]],
     ]);
-    // The drawing's corrections of the job move the scans (field scans PRD D34): the cloud knows the job by the name the drawing keeps it under.
-    expect(cloud.job).toBe('street.job');
+    // The drawing's corrections of the job move the scans (field scans PRD D34): the cloud knows the job by the source the drawing's points name (D42).
+    expect(cloud.source).toBe('c'.repeat(32));
     await settle();
     // Deleted on the controller, a station without a place, a file that wasn't given.
     expect([...find('notes')!.querySelectorAll('p')].map((note) => note.textContent)).toEqual(['app.scansDeleted', 'app.scansNowhere', 'app.scansMissing']);
+  });
+
+  it('keeps every photograph of the job’s folder with its drawing, under the job’s source (field notes PRD D50)', async () => {
+    const files = ['p/street.job', 'p/street Files/IMG_0001.jpg', 'p/street Files/SdeDatabase.rwi/A/photo.JPG', 'p/street Files/notes.txt', 'p/other Files/IMG_0002.jpg'].map(local);
+    expect(await form().make({ name: 'Street', survey: files[0], codeFiles: [], files })).toBe(true);
+    expect(upload.mock.calls.map(([key, file, name, options]) => [key, file, name, options])).toEqual([
+      ['k1', files[1].file, 'IMG_0001.jpg', { source: 'c'.repeat(32) }],
+      ['k1', files[2].file, 'photo.JPG', { source: 'c'.repeat(32) }],
+    ]);
+    // All went well: the project opens.
+    expect(navigate).toHaveBeenCalled();
   });
 
   it('keeps the project when its cloud fails, and says so', async () => {

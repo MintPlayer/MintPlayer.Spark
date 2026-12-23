@@ -5,8 +5,8 @@ using MintPlayer.Spark.SourceGenerators.Tests.Generators;
 namespace MintPlayer.Spark.SourceGenerators.Tests.Diagnostics;
 
 /// <summary>
-/// SPARK070 (#297): a context property that filters its source, for a type with no row rule. A by-id read, save or
-/// delete never consults the property, only row rules, so such a filter is not access control.
+/// SPARK070 (#297): a context property that filters its source, for a type with no access rule. A by-id read, save or
+/// delete never consults the property, only access rules, so such a filter is not access control.
 /// </summary>
 public class SparkContextFilterAnalyzerTests
 {
@@ -16,7 +16,7 @@ public class SparkContextFilterAnalyzerTests
     [
         .. ActionsRegistrationGeneratorTests.LibraryReferences,
         typeof(SparkContext),
-        typeof(MintPlayer.Spark.Abstractions.Authorization.IRowPolicy),
+        typeof(MintPlayer.Spark.Abstractions.Authorization.SparkAccessRules),
     ];
 
     private const string Entities = """
@@ -54,18 +54,23 @@ public class SparkContextFilterAnalyzerTests
         }
         """;
 
-    /// <summary>A second file of the application: actions classes and row policies.</summary>
+    /// <summary>A second file of the application: its access rules class, with these statements.</summary>
     private static string Rules(string body) => $$"""
-        using System;
-        using System.Linq.Expressions;
+        using System.Collections.Generic;
+        using System.Linq;
         using System.Threading.Tasks;
         using MintPlayer.Spark.Abstractions.Authorization;
-        using MintPlayer.Spark.Actions;
         using TestApp.Entities;
 
         namespace TestApp;
 
-        {{body}}
+        public sealed class AppRules : SparkAccessRules
+        {
+            protected override void Configure(AccessRulesBuilder rules)
+            {
+                {{body}}
+            }
+        }
         """;
 
     private static async Task<IReadOnlyList<Diagnostic>> RunAsync(
@@ -102,7 +107,7 @@ public class SparkContextFilterAnalyzerTests
         var diagnostic = diagnostics.Should().ContainSingle().Which;
         diagnostic.Severity.Should().Be(DiagnosticSeverity.Warning);
         diagnostic.GetMessage().Should().Be(
-            $"'AppContext.{property}' scopes the grid only: reading, saving or deleting a '{entity}' by id bypasses it. If this is access control, give '{entity}' a row rule.");
+            $"'AppContext.{property}' scopes the grid only: reading, saving or deleting a '{entity}' by id bypasses it. If this is access control, give '{entity}' an access rule.");
     }
 
     [Fact]
@@ -209,211 +214,59 @@ public class SparkContextFilterAnalyzerTests
         diagnostics.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("""rules.For<Car>().Using("Public").Read((row, _) => row.IsPublic).WriteAsRead();""")]
+    [InlineData("""rules.For<IOwned>().Using("Owned").Read((row, _) => row.OwnerId != null);""")]
+    [InlineData("""
+        rules.For<Car>().Using("Checked").Check<AppRules>("In code", (_, rows, _, _) =>
+            ValueTask.FromResult<IReadOnlyCollection<Car>>([.. rows.Where(row => row.IsPublic)]));
+        """)]
+    public async Task An_access_rule_that_says_who_may_read_silences_it(string rule)
+        => (await RunAsync([Context(PublicCars), Rules(rule)])).Should().BeEmpty();
+
+    [Theory]
+    // Another type.
+    [InlineData("""rules.For<Person>().Using("Known").Read((row, _) => row.Email != null).WriteAsRead();""")]
+    // As soft deletion: it hides rows from everyone, and says nothing about who may see which.
+    [InlineData("""rules.For<Car>().Using("Not gone").Read((row, _) => row.IsPublic).DoesNotDecideWho();""")]
+    // An attribute, and no row.
+    [InlineData("""rules.For<Car>().Using("Owner").Hide(["OwnerId"], unless: (row, _) => row.IsPublic);""")]
+    // The statement that every row is fine contradicts the filter.
+    [InlineData("""rules.NoRowRule("Every car is public", typeof(Car));""")]
+    public async Task An_access_rule_that_does_not_say_who_may_read_the_type_still_warns(string rule)
+        => ShouldWarnAbout(await RunAsync([Context(PublicCars), Rules(rule)]), "PublicCars", "Car");
+
+    /// <summary>The body of another library's rules cannot be read, so it may cover any type.</summary>
     [Fact]
-    public async Task An_actions_class_that_overrides_GetRowFilterAsync_silences_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public class CarActions : DefaultPersistentObjectActions<Car>
-            {
-                public CarActions() : base(null!) { }
-
-                public override Task<Expression<Func<Car, bool>>?> GetRowFilterAsync(string action)
-                    => Task.FromResult<Expression<Func<Car, bool>>?>(c => c.IsPublic);
-            }
-            """)]);
-
-        diagnostics.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task An_actions_class_that_overrides_IsAllowedAsync_silences_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public class CarActions : DefaultPersistentObjectActions<Car>
-            {
-                public CarActions() : base(null!) { }
-
-                public override Task<bool> IsAllowedAsync(string action, Car entity) => Task.FromResult(entity.IsPublic);
-            }
-            """)]);
-
-        diagnostics.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task An_override_in_a_base_between_the_actions_class_and_the_default_silences_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public abstract class OwnedActions<T> : DefaultPersistentObjectActions<T> where T : class
-            {
-                protected OwnedActions() : base(null!) { }
-
-                public override Task<bool> IsAllowedAsync(string action, T entity) => Task.FromResult(true);
-            }
-
-            public class CarActions : OwnedActions<Car> { }
-            """)]);
-
-        diagnostics.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task An_actions_class_without_a_row_override_does_not_silence_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public class CarActions : DefaultPersistentObjectActions<Car>
-            {
-                public CarActions() : base(null!) { }
-            }
-            """)]);
-
-        ShouldWarnAbout(diagnostics, "PublicCars", "Car");
-    }
-
-    [Fact]
-    public async Task An_actions_class_for_another_type_does_not_silence_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public class PersonActions : DefaultPersistentObjectActions<Person>
-            {
-                public PersonActions() : base(null!) { }
-
-                public override Task<bool> IsAllowedAsync(string action, Person entity) => Task.FromResult(true);
-            }
-            """)]);
-
-        ShouldWarnAbout(diagnostics, "PublicCars", "Car");
-    }
-
-    [Fact]
-    public async Task A_visibility_policy_silences_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public sealed class OwnerPolicy : RowFilterPolicy<Car>
-            {
-                public override bool IsVisibilityDecision => true;
-
-                public override ValueTask<Expression<Func<Car, bool>>?> GetFilterAsync(RowPolicyContext context)
-                    => ValueTask.FromResult<Expression<Func<Car, bool>>?>(null);
-            }
-            """)]);
-
-        diagnostics.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_visibility_policy_on_an_interface_of_the_type_silences_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public sealed class OwnedPolicy : RowFilterPolicy<IOwned>
-            {
-                public override bool IsVisibilityDecision => true;
-
-                public override ValueTask<Expression<Func<IOwned, bool>>?> GetFilterAsync(RowPolicyContext context)
-                    => ValueTask.FromResult<Expression<Func<IOwned, bool>>?>(null);
-            }
-            """)]);
-
-        diagnostics.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task A_visibility_check_policy_silences_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public sealed class OwnerCheck : RowCheckPolicy<Car>
-            {
-                public override bool IsVisibilityDecision { get { return true; } }
-
-                public override ValueTask<bool> IsAllowedAsync(RowPolicyContext context, Car entity) => ValueTask.FromResult(true);
-            }
-            """)]);
-
-        diagnostics.Should().BeEmpty();
-    }
-
-    /// <summary>A soft-delete policy hides rows from everyone: it does not decide who may see which, so it is no row rule here.</summary>
-    [Fact]
-    public async Task A_policy_that_keeps_the_default_still_warns()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public sealed class DeletedPolicy : RowFilterPolicy<Car>
-            {
-                public override ValueTask<Expression<Func<Car, bool>>?> GetFilterAsync(RowPolicyContext context)
-                    => ValueTask.FromResult<Expression<Func<Car, bool>>?>(c => c.IsPublic);
-            }
-            """)]);
-
-        ShouldWarnAbout(diagnostics, "PublicCars", "Car");
-    }
-
-    [Fact]
-    public async Task A_policy_that_says_it_is_no_visibility_decision_still_warns()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public sealed class DeletedPolicy : RowFilterPolicy<IOwned>
-            {
-                public override bool IsVisibilityDecision => false;
-
-                public override ValueTask<Expression<Func<IOwned, bool>>?> GetFilterAsync(RowPolicyContext context)
-                    => ValueTask.FromResult<Expression<Func<IOwned, bool>>?>(null);
-            }
-            """)]);
-
-        ShouldWarnAbout(diagnostics, "PublicCars", "Car");
-    }
-
-    [Fact]
-    public async Task A_visibility_policy_for_another_type_does_not_silence_it()
-    {
-        var diagnostics = await RunAsync([Context(PublicCars), Rules("""
-            public sealed class PersonPolicy : RowFilterPolicy<Person>
-            {
-                public override bool IsVisibilityDecision => true;
-
-                public override ValueTask<Expression<Func<Person, bool>>?> GetFilterAsync(RowPolicyContext context)
-                    => ValueTask.FromResult<Expression<Func<Person, bool>>?>(null);
-            }
-            """)]);
-
-        ShouldWarnAbout(diagnostics, "PublicCars", "Car");
-    }
-
-    [Fact]
-    public async Task A_visibility_policy_in_a_referenced_library_silences_it()
+    public async Task Access_rules_in_a_referenced_library_silence_it()
     {
         var library = GeneratorHarness.CompileToMetadataReference(
-            "CarPolicies",
+            "CarRules",
             ["""
-                using System;
-                using System.Linq.Expressions;
-                using System.Threading.Tasks;
                 using MintPlayer.Spark.Abstractions.Authorization;
 
-                namespace CarPolicies;
+                namespace CarRules;
 
                 public class LibraryCar { public string? Id { get; set; } public bool IsPublic { get; set; } }
 
-                public sealed class LibraryCarPolicy : RowFilterPolicy<LibraryCar>
+                public sealed class LibraryCarRules : SparkAccessRules
                 {
-                    public override bool IsVisibilityDecision => true;
-
-                    public override ValueTask<Expression<Func<LibraryCar, bool>>?> GetFilterAsync(RowPolicyContext context)
-                        => ValueTask.FromResult<Expression<Func<LibraryCar, bool>>?>(null);
+                    protected override void Configure(AccessRulesBuilder rules)
+                        => rules.For<LibraryCar>().Using("Public").Read((row, _) => row.IsPublic);
                 }
                 """],
             References);
 
         var diagnostics = await RunAsync(
-            [Context("public IQueryable<CarPolicies.LibraryCar> LibraryCars => Session.Query<CarPolicies.LibraryCar>().Where(c => c.IsPublic);")],
+            [Context("public IQueryable<CarRules.LibraryCar> LibraryCars => Session.Query<CarRules.LibraryCar>().Where(c => c.IsPublic);")],
             [library]);
 
         diagnostics.Should().BeEmpty();
     }
 
-    /// <summary>The policy's <c>AppliesTo</c> is compiled away in the package; taking it as "everything" would silence the rule in every app with organizations.</summary>
+    /// <summary>The body of the package's rules is compiled away; taking it as "everything" would silence the warning in every app with organizations.</summary>
     [Fact]
-    public async Task The_organizations_policy_covers_only_what_belongs_to_an_organization()
+    public async Task The_organizations_rule_covers_only_what_belongs_to_an_organization()
     {
         var library = GeneratorHarness.CompileToMetadataReference(
             "MintPlayer.Spark.Organizations",
@@ -435,14 +288,10 @@ public class SparkContextFilterAnalyzerTests
 
                 namespace MintPlayer.Spark.Organizations.Services
                 {
-                    internal sealed class OrganizationRowPolicy : IRowFilterPolicy
+                    internal sealed class OrganizationAccessRules : SparkAccessRules
                     {
-                        public bool AppliesTo(Type entityType)
-                            => typeof(IOrganizationOwned).IsAssignableFrom(entityType) || typeof(Models.Organization).IsAssignableFrom(entityType);
-
-                        public bool IsVisibilityDecision => true;
-
-                        public ValueTask<LambdaExpression?> GetFilterAsync(RowPolicyContext context) => ValueTask.FromResult<LambdaExpression?>(null);
+                        protected override void Configure(AccessRulesBuilder rules)
+                            => rules.For<IOrganizationOwned>().Using("Own organization").Read((row, _) => row.OrganizationId != null);
                     }
                 }
                 """],

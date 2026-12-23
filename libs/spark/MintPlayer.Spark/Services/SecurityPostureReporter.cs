@@ -18,6 +18,7 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
 {
     [Inject] private readonly ISecurityConfigurationLoader configLoader;
     [Inject] private readonly IModelLoader modelLoader;
+    [Inject] private readonly IAccessRuleCatalog? accessRules;
 
     public SecurityPosture Describe()
     {
@@ -41,30 +42,28 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
             .Select(l => new SecurityPostureLayer(l.Alias, l.Assembly, l.Hash, config.Libraries?.TryGetValue(l.Alias, out var on) == true && !on))
             .ToList();
 
+        IReadOnlyList<string> rowRules = accessRules is null ? [] : AccessRulePosture.Describe(accessRules);
+
         if (anonymousGroupId is null)
-            return new SecurityPosture([], warnings, notes, table, inert, layers);
+            return new SecurityPosture([], warnings, notes, table, inert, layers, rowRules);
 
         // A caller who has not signed in belongs to the anonymous group and to nothing else: group
         // membership otherwise comes from claims, and an unauthenticated principal carries none that
         // resolve. So the anonymous surface is exactly that group's rights.
         //
-        // Expanded on both sides through the same table and implications the evaluator uses.
+        // Expanded on both sides through the same table the evaluator uses.
         // Reporting the literal strings would print one line for QueryReadEditNewDelete/Person
         // where five rights are granted, and — worse — would leave a right visible that a
         // combined denial takes away.
         var rights = config.Rights.Where(r => r.GroupId == anonymousGroupId).ToList();
 
-        // Grants also carry what they entail (Read ⇒ Query), through the same
-        // SparkRightImplications the evaluator's index consults; denials never do. A report that
-        // expanded grants more narrowly than the evaluator would understate the anonymous
-        // surface, which is the one way this baseline can lie.
-        var denied = Expand(rights.Where(r => r.IsDenied && !r.IsImportant), withImplications: false);
-        var importantDenied = Expand(rights.Where(r => r.IsDenied && r.IsImportant), withImplications: false);
-        var granted = Expand(rights.Where(r => !r.IsDenied), withImplications: true);
+        var denied = Expand(rights.Where(r => r.IsDenied && !r.IsImportant));
+        var importantDenied = Expand(rights.Where(r => r.IsDenied && r.IsImportant));
+        var granted = Expand(rights.Where(r => !r.IsDenied));
 
         // Mirrors RightsDecision.Allows: an important grant survives an ordinary denial, an
         // important denial survives everything.
-        var importantGranted = Expand(rights.Where(r => !r.IsDenied && r.IsImportant), withImplications: true);
+        var importantGranted = Expand(rights.Where(r => !r.IsDenied && r.IsImportant));
         granted.ExceptWith(denied);
         granted.UnionWith(importantGranted);
         granted.ExceptWith(importantDenied);
@@ -82,7 +81,8 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
             notes,
             table,
             inert,
-            layers);
+            layers,
+            rowRules);
     }
 
     /// <summary>One right as a table row. An inert right never resolved, so it shows its token.</summary>
@@ -123,7 +123,7 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
         }
     }
 
-    private static HashSet<string> Expand(IEnumerable<Right> rights, bool withImplications)
+    private static HashSet<string> Expand(IEnumerable<Right> rights)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -139,12 +139,6 @@ internal partial class SecurityPostureReporter : ISecurityPostureReporter
             foreach (var expanded in SparkCombinedActions.Expand(action))
             {
                 result.Add($"{expanded}/{target}");
-
-                if (!withImplications)
-                    continue;
-
-                foreach (var implied in SparkRightImplications.Implied(expanded))
-                    result.Add($"{implied}/{target}");
             }
         }
 

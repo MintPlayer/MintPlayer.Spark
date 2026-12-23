@@ -45,11 +45,9 @@ internal sealed partial class SparkCatalogue : ISparkCatalogue
         var visible = new List<EntityTypeDefinition>(entityTypes.Count());
         foreach (var entityType in entityTypes)
         {
-            // The catalogue is list-scoped: Query gates it, deliberately NOT Read. A type the
-            // caller may only Read (a virtual start page, a Read-without-Query grant) is absent
-            // here and resolved individually via GET /spark/types/{id}, which Read unlocks —
-            // single-object metadata belongs to the single-object right.
-            if (!await permissionService.IsAllowedAsync("Query", entityType.Name, cancellationToken))
+            // Query or Read (#912, D17): the client renders a detail page from this list, so a type the caller may only
+            // open belongs in it. Whether there is a list of its rows is the queries' own answer (ListQueriesAsync).
+            if (!await MaySeeTypeAsync(entityType, cancellationToken))
                 continue;
 
             // This is the load-bearing one for sub-query pruning: spark-po-detail reads the array
@@ -82,15 +80,18 @@ internal sealed partial class SparkCatalogue : ISparkCatalogue
         return visible;
     }
 
+    private async Task<bool> MaySeeTypeAsync(EntityTypeDefinition entityType, CancellationToken cancellationToken)
+        => await permissionService.IsAllowedAsync(SparkCoreActions.Query, entityType.Name, cancellationToken)
+            || await permissionService.IsAllowedAsync(SparkCoreActions.Read, entityType.Name, cancellationToken);
+
     public async Task<EntityTypeDefinition?> GetEntityTypeAsync(string id, string formVerb, CancellationToken cancellationToken = default)
     {
         var entityType = modelLoader.ResolveEntityType(id);
         if (entityType is null)
             return null;
 
-        // Null rather than a refusal — so existence isn't leaked to callers without Query rights.
-        // (A Read grant passes too: Read implies Query at rights-expansion time, #324.)
-        if (!await permissionService.IsAllowedAsync("Query", entityType.Name, cancellationToken))
+        // Null rather than a refusal — so existence isn't leaked to callers without either right.
+        if (!await MaySeeTypeAsync(entityType, cancellationToken))
             return null;
 
         var pruned = await SubQueryPruner.PruneAsync(

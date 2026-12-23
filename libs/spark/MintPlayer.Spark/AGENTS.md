@@ -22,11 +22,9 @@ For writing *tests*, the `MintPlayer.Spark.Testing` package ships its own `AGENT
 - **`App_Data/security.json` is mandatory.** Authorization is not optional and there is no code-level
   way to switch it off — a missing or malformed file refuses startup.
   [Details](#authorization).
-- **`Query` and `Read` are separate rights, but `Read` implies `Query`** (one way, grants only).
-  `Query` without `Read` lists rows in a grid whose first column is *not* a link — the right model
-  whenever a row has no detail page to open. A bare `Read` grant means the same as `QueryRead`,
-  because the type catalogue every page renders from is `Query`-scoped. A *denied* `Read` leaves
-  `Query` alone.
+- **`Query` and `Read` are separate rights, and neither implies the other.** Grant `QueryRead` for a list whose rows open.
+  `Query` alone lists rows in a grid whose first column is *not* a link. `Read` alone opens an object by its address, with no
+  list and no picker.
 - **A 404 does not mean "not found".** Spark answers 404 for *denied* as well as *absent*, so it is
   not an existence oracle. Never write client code that infers absence from a 404.
 - **`{EntityName}Actions` is discovered by simple type name across every loaded assembly**, and the
@@ -59,7 +57,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 var app = builder.Build();
 
 // Spark's commands (ISparkCommand, registered by AddSpark and each package; --spark-help lists them):
-// --spark-synchronize-model / --spark-verify-model / --spark-describe / --spark-init-security /
+// --spark-verify (everything, for CI) / --spark-synchronize-model / --spark-verify-model / --spark-describe / --spark-init-security /
 // --spark-verify-security / --spark-synchronize-security, and the packages' own. True means the host should stop.
 if (await app.RunSparkCommandIfRequestedAsync(args)) return;
 
@@ -94,7 +92,8 @@ breadcrumb, and its `id`. Routes use that **id**, not the type name.
 
 ```
 dotnet run -- --spark-synchronize-model    # regenerate from the entity classes
-dotnet run -- --spark-verify-model         # CI gate; exits 3 on drift, writes nothing
+dotnet run -- --spark-verify               # CI gate: the model, the security baseline and every startup check; exits 3 or 2
+dotnet run -- --spark-verify-model         # the model alone; exits 3 on drift, writes nothing
 ```
 
 **Synchronization is a fixed point, and must stay one.** Running it twice produces byte-identical
@@ -127,7 +126,7 @@ dotnet run -- --spark-describe model SparkUser --layers   # one line per value: 
 dotnet run -- --spark-describe security                   # every effective right, as the evaluator reads it
 ```
 
-Kinds: `actions`, `model`, `translations`, `security` (or `rights`), `programUnits`, `moderation`.
+Kinds: `actions`, `model`, `translations`, `security` (or `rights`), `programUnits`, `moderation`, `rules` (the access rules).
 
 - **A model file naming a library type is a delta.** State only what differs (QnA's `SparkUser.json`
   sets one attribute's `showedOn`). Never copy or change an `id`: library ids are derived and fixed.
@@ -171,9 +170,6 @@ The hooks worth knowing:
 | `MapAsync(obj, existing)` | how the posted object maps onto the entity a save writes |
 | `IBeforeSave<T>` / `IAfterSave<T>` / `IBeforeDelete<T>` / `IAfterDelete<T>` | save/delete interceptors — implement them on the Actions class (no registration) or an interceptor class (`spark.AddInterceptor<T>()`); see `docs/guide-interceptors.md` |
 | `GetDefaultIncludes` | eager-load references in one round trip |
-| `IsAllowedAsync(action, entity)` | **per-row** authorization |
-| `GetRowFilterAsync(action)` | row filter pushed **into the query** |
-| `GetProtectedAttributesAsync` | per-row attribute redaction |
 | `OnRefreshAsync` | reshape the form when a `triggersRefresh` attribute changes |
 | `OnDisableActionsAsync(target, context)` | **the only place** an action is disabled — asked at load and enforced at submit (403) |
 | a `Custom.*` method `(LiveQueryArgs, CancellationToken) → IAsyncEnumerable<IReadOnlyList<T>>` or `IAsyncEnumerable<T>` | an **app stream**: rows for a `"live": true` query that are not in RavenDB; see `docs/guide-live-updates.md` |
@@ -187,31 +183,44 @@ Decide from `context.Entity` (the **stored** entity), the user and stored state 
 submit disagree. `PersistentObject.DisableActions`, `SparkQueryContext`/`CustomQueryArgs.DisableActions`
 and every `IClientAccessor.DisableActions*` overload are deleted. See `docs/guide-custom-actions.md`.
 
-⚠️ **`IsAllowedAsync` runs per row; `GetRowFilterAsync` runs in the database.** Prefer the filter
-where the rule is expressible as an expression — it is the difference between reading a page and
-reading a collection. And note `GetRowFilterAsync` returning `null` means **unrestricted**, not
-"deny": a caller consuming only the filter and ignoring `IsAllowedAsync` sees every row while
-believing it applied the rule. Use `ISparkRowRule<T>.ApplyAsync`, which applies both.
+⚠️ **Which rows a caller reaches is never in an Actions class (#912).** Every application has one class derived from
+`SparkAccessRules` (generated registration `spark.AddAccessRules()`; a second one is SPARK071):
 
-⚠️ **Type-level rights gate row rules.** With no grant on the type at all, `GetRowFilterAsync` never
-runs and signed-in callers are denied too. To restrict a type, *move* the grant to a narrower group
+```csharp
+rules.Scope<AppAccessRules, Me>(async (self, ct) => new(self.principal.Id, await self.permissions.IsAllowedAsync("ReadAll", nameof(Car), ct)));
+rules.For<Car>().Using<Me>("Own cars")
+    .Read((row, me) => me.ReadsAll || row.CreatedBy == me.UserId)
+    .WriteAsRead();
+rules.NoRowRule("Reference data", typeof(Brand));
+```
+
+- **Every type of the model has a rule or a `NoRowRule` with its reason,** or startup refuses. Embedded rows and composed types need none.
+- **A write never follows from `Read`.** Say `Write` (or `New`/`Edit`/`Delete`), `Action("Name", …)` or `WriteAsRead()`. A right in
+  `security.json` for a write that the rule doesn't mention refuses startup.
+- `Hide([…], unless, on)` blanks attributes of a row, `VisibleWith(x => x.Ref)` follows another row, `Check(reason, …)` is the escape hatch
+  (no paging in the database).
+- A lambda uses the row, the scope and constants only. A null in the scope denies. Ask for rights in the scope, never for a group's name.
+- Rules over an interface cover every implementer. Write `x.IsDeleted != true`, **never** `!x.IsDeleted`: a document without the field
+  does not match `!x` in the database.
+- Your own code asks `ISparkRowRule<T>.ApplyAsync`; a raw session query is not filtered.
+- After a change: `--spark-synchronize-security` (the rules are in `securityPosture.txt`), then `--spark-verify`.
+
+⚠️ **Type-level rights gate row rules.** With no grant on the type at all, no access rule is
+asked and signed-in callers are denied too. To restrict a type, *move* the grant to a narrower group
 — never delete it.
 
-**Rules for many types at once** (soft deletion, tenancy, locks) are row policies and interceptors,
-not copies in every Actions class — see `docs/guide-row-security.md`:
+**Rules for many types at once** (soft deletion, tenancy, locks) are access rules over an interface and interceptors,
+not copies per type — see `docs/guide-row-security.md`:
 
-- `spark.AddSparkRowPolicy<T>()` with `RowFilterPolicy<TEntityOrInterface>` (a predicate, pushed
-  down, ANDed with `GetRowFilterAsync`) or `RowCheckPolicy<T>` (per row — switches DB paging off).
-  Write absent-field-safe predicates: `x.IsDeleted != true`, **never** `!x.IsDeleted` (measured: a
-  document without the field does not match `!x`).
+- A library registers its rules with `services.AddSparkLibraryAccessRules<T>()`. They are joined to the application's with AND. An application
+  switches one off with `[ReplacesAccessRule(name, Reason = "…")]` (SPARK072 reports it).
 - Persistence interceptors (#482): `spark.AddInterceptor<T>()` with `IBeforeSave`,
   `IAfterSave`, `IBeforeDelete`, `IAfterDelete`, `IDeleteReplacement` (one per type; replaces the hard
   delete before any before-delete interceptor runs), `IAfterMaterialize`, `IAfterLoad`,
   `INaturalIdCollision`. The framework owns the write: no interceptor or Actions class can skip WITH CHECK,
   the expected change vector or the single commit. Cancel with `throw new SparkCancelException()`.
   No numeric order: registration order, plus `InterceptorStage.Finalize` for interceptors that must run last.
-- ⚠️ An `OnLoadAsync` override that skips the base also skips the read gate for its type — policies
-  included.
+- An `OnLoadAsync` override that skips the base is still checked against the `Read` rule afterwards, but gets no redaction, `can` block or etag.
 - **Soft deletion is a package, not hand-written** — `MintPlayer.Spark.SoftDelete`: entity implements
   `ISoftDeletable` (four **public** properties), host calls `spark.AddSoftDelete()`, grant
   `Restore/T`, `Purge/T`, `ViewDeleted/T` by name. Delete becomes soft, deleted rows vanish from every
@@ -230,7 +239,7 @@ not copies in every Actions class — see `docs/guide-row-security.md`:
 - **Document expiration is core, not hand-written** — entity implements `IExpiring` (public
   `DateTime? ExpiresAtUtc`), optional `"expiresAfter": "7.00:00:00"` in the model JSON for new documents.
   A store-level `OnBeforeStore` mirrors the property into `@expires` (pipeline and raw sessions; not
-  patches/bulk inserts), a row policy hides expired rows on every read path (expired load = 404), and
+  patches/bulk inserts), an access rule hides expired rows on every read path (expired load = 404), and
   `UseSpark()` enables expiration on the database once, never more often than 36 h (Community floor;
   startup refuses less on every licence). A library that writes `@expires` itself declares
   `builder.Registry.RequireDocumentExpiration("Name")`; never send `ConfigureExpirationOperation` by hand.
@@ -241,9 +250,7 @@ not copies in every Actions class — see `docs/guide-row-security.md`:
   call `ConfigureRevisionsOperation` by hand, it replaces the whole configuration). Grant `History/T`
   and `Revert/T` by name. A revert is `SavePersistentObjectAsync(po, Revert)`: `Revert/T` + `Edit/T`,
   row action `"Revert"`. README: `libs/history/MintPlayer.Spark.History/README.md`.
-- Row rules in an Actions class see the **base verb** for the package operations: `"Edit"` for a
-  restore or revert, `"Delete"` for a purge (row policies see the real name). Write rules for the
-  built-in verbs; do not special-case `"Restore"`/`"Revert"`/`"Purge"` there.
+- Restore and revert ask a rule's `Edit`, and a purge its `Delete`. Don't write `Action("Restore", …)`.
 - An add-on package mapping its own `/spark/*` endpoint makes it a generator endpoint class
   (`IPostEndpoint<TRequest>`, dependencies through `[Inject]`, never `RequestServices`) and answers
   through the injected `ISparkAddOnEndpoints` (envelope, the one refusal, 400, 403, 409) — never
@@ -415,7 +422,7 @@ route table):
   update check). Do not add either by hand; see `docs/guide-pwa.md`.
 
 **The startup posture report** prints what an anonymous caller can reach on every boot, including
-when that is nothing. `--spark-verify-security` compares it against a committed
+when that is nothing. `--spark-verify` (and, alone, `--spark-verify-security`) compares it against a committed
 `App_Data/securityPosture.txt` and exits 3 if it moved — because widening that file is a one-line
 diff that reads no differently from narrowing it.
 
@@ -525,7 +532,7 @@ See `libs/mail/MintPlayer.Spark.MailManager/README.md` and `docs/guide-outgoing-
 ## Organizations (`spark.AddOrganizations()`, package `MintPlayer.Spark.Organizations`)
 
 Team or tenant data is never a hand-written `OwnerId` filter: implement `IOrganizationOwned`
-(`string? OrganizationId`) and the package's row policy limits every read and write path to members of
+(`string? OrganizationId`) and the package's access rule limits every read and write path to members of
 that organization with the role the action needs (`[RequiresOrganizationRole("Delete", OrganizationRole.Admin)]`;
 defaults Viewer reads, Member creates/edits, Admin deletes). Non-members get the missing-row 404.
 
@@ -638,7 +645,7 @@ at runtime.
 | SPARK005–006 | sort companions |
 | SPARK007–009 | index / projection / query-index declarations |
 | SPARK010 | `MapControllers()` outside Spark's pipeline |
-| SPARK070 | a `SparkContext` property that filters (`Where`, `Take`, …) for a type with no row rule (an actions override of `GetRowFilterAsync`/`IsAllowedAsync`, or a row policy that decides visibility; soft delete does not count) — the property scopes the grid only, by-id read/save/delete bypass it (warning; suppress a convenience view with the reason) |
+| SPARK070 | a `SparkContext` property that filters (`Where`, `Take`, …) for a type without an access rule that decides who sees a row (soft delete does not count) — the property scopes the grid only, by-id read/save/delete bypass it (warning; suppress a convenience view with the reason) |
 | SPARK020 | `[Authorize]` or `.RequireAuthorization(…)` with a policy name or roles (error) — use `[SparkAuthorize("Action", nameof(Target))]` / `.RequireAuthorization(new SparkAuthorizeAttribute("Action", nameof(Target)))` |
 
 ---

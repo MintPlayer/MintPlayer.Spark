@@ -341,9 +341,8 @@ public class FiService
 }
 
 /// <summary>Every car is visible: the subject of these tests is files, so rows are public on purpose.</summary>
-public class FiCarActions(MintPlayer.Spark.Services.IEntityMapper mapper) : MintPlayer.Spark.Actions.DefaultPersistentObjectActions<FiCar>(mapper), MintPlayer.Spark.Abstractions.Authorization.ISparkOwnsRowSecurity
+public class FiCarActions(MintPlayer.Spark.Services.IEntityMapper mapper) : MintPlayer.Spark.Actions.DefaultPersistentObjectActions<FiCar>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every car is visible; the subject is file attributes.";
 }
 
 public class FiContext : SparkContext

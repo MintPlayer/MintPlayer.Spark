@@ -15,6 +15,8 @@ export interface FileUploadOptions {
   signal?: AbortSignal;
   /** What the server acknowledged so far, in bytes. */
   onProgress?: (done: number, total: number) => void;
+  /** The source the file is a version of (docs/mercator_field_notes_PRD.md D42). */
+  source?: string;
 }
 
 /**
@@ -40,10 +42,10 @@ export class DrawingFilesService {
 
   /** Adds `file` byte for byte as it is (D25: whatever is compressed already stays so; the caller converted what was raw). */
   async upload(drawingKey: string, file: Blob, name: string, options: FileUploadOptions = {}): Promise<DrawingFileInfo> {
-    const { signal, onProgress } = options;
+    const { signal, onProgress, source } = options;
     let session: SparkUploadSession | null = null;
     try {
-      session = await this.sessions.open(FILE_UPLOAD_KIND, drawingKey, { fileName: name, bytes: file.size }, signal);
+      session = await this.sessions.open(FILE_UPLOAD_KIND, drawingKey, { fileName: name, bytes: file.size, ...(source === undefined ? {} : { source }) }, signal);
       const parts = uploadParts(file);
       await this.sessions.upload(session, parts, {
         signal,

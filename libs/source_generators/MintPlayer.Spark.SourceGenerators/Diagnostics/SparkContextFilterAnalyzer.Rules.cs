@@ -11,10 +11,10 @@ public sealed partial class SparkContextFilterAnalyzer
     internal static readonly DiagnosticDescriptor FilteredPropertyRule = new(
         id: "SPARK070",
         title: "A filtered context property is not an authorization boundary",
-        messageFormat: "'{0}' scopes the grid only: reading, saving or deleting a '{1}' by id bypasses it. If this is access control, give '{1}' a row rule.",
+        messageFormat: "'{0}' scopes the grid only: reading, saving or deleting a '{1}' by id bypasses it. If this is access control, give '{1}' an access rule.",
         category: "Security",
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
-        description: "A by-id read, save or delete never consults the SparkContext property, only the type's row rules (an actions class that overrides GetRowFilterAsync or IsAllowedAsync, or a row policy that decides visibility). Give the type a row rule, or suppress the warning with the reason when the property only chooses what a screen is about. See docs/guide-queries-and-sorting.md, \"A scoped property is not an authorization boundary\".",
+        description: "A by-id read, save or delete never consults the SparkContext property, only the access rules (the application's SparkAccessRules class). Give the type a rule there, or suppress the warning with the reason when the property only chooses what a screen is about. See docs/guide-queries-and-sorting.md, \"A scoped property is not an authorization boundary\".",
         customTags: WellKnownDiagnosticTags.CompilationEnd);
 }

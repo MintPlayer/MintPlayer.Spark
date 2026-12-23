@@ -118,7 +118,7 @@ export class Project3dComponent {
   protected readonly clouds = new ProjectClouds({
     members: () => this.overview().members,
     alone: this.alone,
-    open: (fingerprint) => this.pointClouds.open(fingerprint),
+    open: (fingerprint, key, stored) => this.pointClouds.open(fingerprint, stored ? key : undefined),
   });
   /** The cloud whose files are asked for, because its points aren't in this browser. */
   protected readonly wanted = signal<ListedCloud | null>(null);

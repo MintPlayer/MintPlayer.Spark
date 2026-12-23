@@ -246,7 +246,7 @@
   }
 </ng-template>
 
-<app-open-cloud-dialog [(open)]="openingCloud" (opened)="cloudOpened($event)" />
+<app-open-cloud-dialog [(open)]="openingCloud" (opened)="cloudOpened($event)" [sourceOf]="jobSourceOf" />
 
 <bs-modal [open]="asking() !== null" (openChange)="$event || asking.set(null)">
   <ng-container *bsModalHeader>{{ (asking() === 'board' ? 'app.cmdPcbNewBoard' : 'app.projectNewEnclosure') | t }}</ng-container>

@@ -35,6 +35,10 @@ import {
   headWithSeed,
   Dimension,
   isSurveyPoint,
+  pointSourceOf,
+  readKeyValues,
+  SURVEY_APP,
+  type PointSource,
   layerAddCommand,
   leaveSurvey,
   LINK_RECORD,
@@ -79,6 +83,7 @@ import {
   Insert,
   type Operation,
   type RecordObject,
+  type IndexedPoint,
 } from '@mintplayer/mercator-cad';
 import { buffersOfSpace, drawPiece } from '@mintplayer/mercator-drawing3d';
 import {
@@ -259,7 +264,9 @@ import { handleAnimation, heldClips, keyedCommand, keyedEditOf, noteAnimation, o
 import { appIdPairsOf, payloadHeads } from './worker/payload-heads';
 import { redefined, replacedDefinitions } from './worker/definition-change';
 // Annotation PRD D2, M2, M3, M6: fonts, the atlas in pages, and the blocks, attributes and text styles have files of their own.
-import { openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { fetchFont, openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { reportPdf } from '@mintplayer/mercator-survey/pdf';
+import { fillText } from '../fill-text';
 import { accountUserFonts } from './files/user-fonts';
 import { postCellPictures, postEditPictures } from './worker/pictures';
 import { AtlasPoster } from './fonts/atlas-pages';
@@ -776,6 +783,17 @@ async function loadRaster(view: Opened, key: string): Promise<void> {
 }
 
 /** The glyphs a scene drew first, before its tiles: they name their cells in the atlas. */
+/** A report as a PDF (docs/mercator_field_notes_PRD.md D52), in Liberation Sans, as a plot's texts are when the drawing names no font. */
+async function writeReportPdf({ seq, report, pageOf }: Extract<ViewRequest, { type: 'reportPdf' }>): Promise<Extract<ViewResponse, { type: 'reportPdfWritten' }>> {
+  try {
+    const [regular, bold] = await Promise.all([fetchFont('liberation/LiberationSans-Regular.ttf'), fetchFont('liberation/LiberationSans-Bold.ttf')]);
+    const pdf = await reportPdf(report, { regular, bold }, { pageOf: (page, pages) => fillText(pageOf, page, pages), creationDate: new Date() });
+    return { type: 'reportPdfWritten', seq, pdf, failed: null };
+  } catch (error) {
+    return { type: 'reportPdfWritten', seq, pdf: null, failed: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 function postAtlas(view: Opened): void {
   // Annotation PRD D2: each page whose version moved, and nothing else.
   const update = atlasPoster.update(view.atlas);
@@ -1804,7 +1822,14 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
     borderless: borderlessCount(planes),
     pointMode: document.header.pointDisplayMode,
     corners: cornersOf(entities),
+    pointSource: pointSourceOfSelection(entities),
   });
+}
+
+/** The job and record the one selected surveyed point was made from (docs/mercator_field_notes_PRD.md D42, D51); null for anything else. */
+function pointSourceOfSelection(entities: readonly Entity[]): PointSource | null {
+  const [entity] = entities;
+  return entities.length === 1 && isSurveyPoint(entity) ? pointSourceOf(readKeyValues(entity, SURVEY_APP)) : null;
 }
 
 /**
@@ -3749,17 +3774,23 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       .catch(() => post({ type: 'heightsFound', seq: data.seq, heights: data.places.map(() => null) }));
     return;
   }
-  if (data.type === 'findPoints') {
+  if (data.type === 'findPoints' || data.type === 'sourcePoints') {
     if (current === null) return;
     const view = current;
+    const found = (): readonly IndexedPoint[] =>
+      data.type === 'findPoints' ? view.points.index.byNumber(data.number) : view.points.index.all().filter((point) => point.source?.source === data.source);
     // After the edits that came before it: a point drawn just now has its number.
     view.edits
       .then(() => view.points.read())
-      .then(() => post({ type: 'pointsFound', seq: data.seq, points: view.points.index.byNumber(data.number).map((point) => pointRow(view, point)) }))
+      .then(() => post({ type: 'pointsFound', seq: data.seq, points: found().map((point) => pointRow(view, point)) }))
       .catch((error: unknown) => {
         post({ type: 'pointsFound', seq: data.seq, points: [] });
         commandFailed(error);
       });
+    return;
+  }
+  if (data.type === 'reportPdf') {
+    void writeReportPdf(data).then((written) => post(written));
     return;
   }
   if (data.type === 'countDoubts') {

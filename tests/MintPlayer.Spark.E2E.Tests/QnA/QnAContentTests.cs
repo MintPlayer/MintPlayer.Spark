@@ -8,7 +8,7 @@ using static MintPlayer.Spark.E2E.Tests._Infrastructure.QnATestHost;
 namespace MintPlayer.Spark.E2E.Tests.QnA;
 
 /// <summary>
-/// QnA's content rules end to end: SoftDelete (M6), History (M7), the row policy and interceptors
+/// QnA's content rules end to end: SoftDelete (M6), History (M7), the access rule and interceptors
 /// QnA adds through the core seam (M2), and <c>OnDisableActionsAsync</c> (M3).
 /// </summary>
 [Collection(QnAE2ECollection.Name)]

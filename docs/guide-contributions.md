@@ -287,7 +287,7 @@ With `Song.Lyrics`:
 
 | Who | Rights | For |
 |---|---|---|
-| contributors | `Edit/Song` plus attribute denies on the other `Song` attributes (or a per-row `GetProtectedAttributesAsync("Edit")`), and `EditNewDelete/Lyrics` on the row type | adding, editing and withdrawing their own versions; **Add** is offered only with `New/Lyrics` |
+| contributors | `Edit/Song` plus attribute denies on the other `Song` attributes (or a per-row `Hide(…, on: ["Edit"])`), and `EditNewDelete/Lyrics` on the row type | adding, editing and withdrawing their own versions; **Add** is offered only with `New/Lyrics` |
 | history readers | `QueryRead/SongLyricsContribution` and `Read/Song` | the History link, opening a version |
 | moderators | `Delete`, `Restore`, `ViewDeleted`, `Purge` on `SongLyricsContribution` | hiding, restoring, seeing and purging single versions |
 | moderators | `RevertContribution/SongLyricsContribution` (+ `Read`) | revert |
@@ -303,8 +303,8 @@ Two rules from attribute-level rights matter here:
 
 **An owner-only target** (`Edit` limited by a row rule) takes contributions from nobody else: the
 contributor needs `Edit` on the row. Open the row rule for `Edit`, then keep the target's own
-attributes to the owner with `GetProtectedAttributesAsync("Edit", entity)`, returning every attribute
-except the contribution property. QnA does exactly this (`QuestionActions`,
+attributes to the owner with `Hide([…], unless: the owner, on: ["Edit"])`, naming every attribute
+except the contribution property. QnA does exactly this (`QnAAccessRules`,
 `QuestionTranslatorFormInterceptor`).
 
 **A contribution is visible exactly when its target is.** The generated actions judge every
@@ -397,7 +397,7 @@ build behind is fine.
 
 ## See also
 
-- [Authorization](guide-authorization.md): attribute-level rights, precedence, the per-row hook.
+- [Authorization](guide-authorization.md): attribute-level rights, precedence, and the per-row `Hide`.
 - [Moderation](guide-moderation.md): flags, locks, suspension, the review queue.
 - [Soft Delete](../libs/soft_delete/MintPlayer.Spark.SoftDelete/README.md) and
   [History](../libs/history/MintPlayer.Spark.History/README.md).

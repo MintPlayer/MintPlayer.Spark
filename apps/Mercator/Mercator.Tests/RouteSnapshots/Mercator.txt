@@ -41,6 +41,9 @@ GET /api/mercator/library/pcb-usage
 GET /api/mercator/models/{id} | rate-limit=budget:mercator-content
 GET /api/mercator/point-clouds
 POST /api/mercator/point-clouds | antiforgery=required | rate-limit=policy:mercator-save
+POST /api/mercator/point-clouds/room | antiforgery=required | rate-limit=policy:mercator-save
+GET /api/mercator/point-clouds/{key}/index | rate-limit=budget:mercator-content
+GET /api/mercator/point-clouds/{key}/slabs/{number} | rate-limit=budget:mercator-content
 GET /api/mercator/projects/around
 POST /api/mercator/projects/beside | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/projects/{key}

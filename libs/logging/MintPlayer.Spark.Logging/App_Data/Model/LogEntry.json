@@ -2,7 +2,7 @@
   "$schema": "../../../../../schemas/model.schema.json",
   "_comment": [
     "LogEntry, one row of a Log's Entries (#660 G9). Exception is its own attribute so an application can hide it",
-    "through GetProtectedAttributesAsync with \"Entries.Exception\" (G12).",
+    "with an access rule that hides \"Entries.Exception\" (G12).",
     "",
     "HAND-AUTHORED. Ids are UUIDv5 of 'logging:LogEntry[...]', written by 'npm run stamp:library-model-ids'."
   ],

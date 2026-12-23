@@ -19,6 +19,7 @@ const file = (id: string, name: string, kind: 'image' | 'pdf' = 'image'): Drawin
   height: 50,
   createdAt: '2026-12-14T00:00:00Z',
   download: `/f/${id}`,
+  source: null,
 });
 
 const item = (over: Partial<PictureItem>): PictureItem => ({

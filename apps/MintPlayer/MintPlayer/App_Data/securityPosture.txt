@@ -72,6 +72,7 @@ Administrator | grant | QueryReadEditNewDelete/Song | 5e15ffff-0000-4000-8000-00
 Administrator | grant | QueryReadEditNewDelete/SongArtist | 5e15ffff-0000-4000-8000-000000000019 | app
 Administrator | grant | QueryReadEditNewDelete/Tag | 5e15ffff-0000-4000-8000-000000000013 | app
 Administrator | grant | QueryReadEditNewDelete/TagCategory | 5e15ffff-0000-4000-8000-000000000012 | app
+Administrator | grant | ReadAll/Playlist | 5e15ffff-0000-4000-8000-0000000009a1 | app
 Administrator | grant | Restore/Artist | 5e15ffff-0000-4000-8000-000000000054 | app
 Administrator | grant | Restore/MediumType | 5e15ffff-0000-4000-8000-000000000034 | app
 Administrator | grant | Restore/Person | 5e15ffff-0000-4000-8000-000000000049 | app
@@ -107,6 +108,24 @@ Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:pass
 Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization
 Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
 Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
+
+## Row rules (type | action | rule | name | class)
+Artist | No row rule | The music catalog is public by design, as it was on the legacy site: every visitor reads every row. Writing is an administrator right.
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+ISoftDeletable (also for the system) | Read | (row, rows) => rows.All || (rows.Live && row.IsDeleted != true) || (rows.Deleted && row.IsDeleted == true) | Not deleted | SoftDeleteAccessRules
+ISoftDeletable (also for the system) | Write | as Read | Not deleted | SoftDeleteAccessRules
+MediumType | No row rule | The music catalog is public by design, as it was on the legacy site: every visitor reads every row. Writing is an administrator right.
+Person | No row rule | The music catalog is public by design, as it was on the legacy site: every visitor reads every row. Writing is an administrator right.
+Playlist | New | (row, me) => true | Own and public playlists | MintPlayerAccessRules
+Playlist | Read | (row, me) => me.ReadsAll || row.IsPublic || row.OwnerId == me.UserId | Own and public playlists | MintPlayerAccessRules
+Playlist | Write | (row, me) => me.ReadsAll || row.OwnerId == me.UserId | Own and public playlists | MintPlayerAccessRules
+Song | No row rule | The music catalog is public by design, as it was on the legacy site: every visitor reads every row. Writing is an administrator right.
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
+Tag | No row rule | The music catalog is public by design, as it was on the legacy site: every visitor reads every row. Writing is an administrator right.
+TagCategory | No row rule | The music catalog is public by design, as it was on the legacy site: every visitor reads every row. Writing is an administrator right.
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

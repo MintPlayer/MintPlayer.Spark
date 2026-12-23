@@ -707,7 +707,8 @@
     <!-- The page's header has a search box where there is room (shell/tool-search-box.component.ts). -->
     <button
       type="button"
-      class="tool find"
+      class="tool"
+      [class.find]="barsOutside()"
       [title]="('app.viewerPaletteTitle' | t) + keyTip('palette')"
       [attr.aria-label]="'app.cmdPalette' | t"
       (click)="paletteOpen.set(true)"
@@ -1035,6 +1036,9 @@
   [scaleEditable]="toolState().editing"
   [editable]="toolState().editing"
   [corners]="propertyCorners()"
+  [field]="propertyField()"
+  [reporting]="jobReporting()"
+  (report)="makeJobReport($event)"
   (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
   (cornerEdited)="editCorner($event)"

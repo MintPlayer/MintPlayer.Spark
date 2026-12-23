@@ -316,7 +316,7 @@ blur and therefore behaves as `"ValueChanged"`.
 ⚠️ **There is no `true` any more.** The flag was a boolean before it became `ERefreshTrigger`; a
 model file still saying `"triggersRefresh": true` no longer deserializes. Write `"Auto"`.
 
-⚠️ **Redaction still applies.** An attribute hidden by `GetProtectedAttributesAsync` stays hidden and
+⚠️ **Redaction still applies.** An attribute hidden by an access rule's `Hide` stays hidden and
 valueless in a refresh response, even if your hook sets it. For a trigger addressed *inside* an
 AsDetail attribute, redaction is coarser than the path: it can withhold `Gate`, never
 `Gate.PatchTarget`. A refresh addressed inside a withheld attribute is refused outright rather than

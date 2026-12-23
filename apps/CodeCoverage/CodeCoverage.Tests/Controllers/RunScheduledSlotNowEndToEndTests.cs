@@ -95,8 +95,8 @@ public class RunScheduledSlotNowEndToEndTests(OwnerPrivacyHostFixture host) : IC
     };
 
     /// <remarks>
-    /// The framework refuses before the action runs: Repository's write row filter, which applies to every action but
-    /// Query and Read (<c>RepositoryActions.GetRowFilterAsync</c>, R39), admits only the owners the caller manages and the
+    /// The framework refuses before the action runs: Repository's write rule, which applies to every action but
+    /// Query and Read (<c>CodeCoverageAccessRules</c>, R39), admits only the owners the caller manages and the
     /// repositories they administer, and <c>CustomActionExecution</c> answers a row it rejects like a missing one (M-3).
     /// The action's own <c>CheckAsync</c> is the second gate (R21) behind it.
     /// </remarks>

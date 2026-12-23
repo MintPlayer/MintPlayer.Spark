@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using CodeCoverage.Dependencies.Lifecycle;
 using CodeCoverage.Entities;
 using CodeCoverage.LookupReferences;
@@ -19,7 +18,7 @@ namespace CodeCoverage.Actions;
 /// grants them.
 /// <para>
 /// ⚠️ The write path is now reachable. <c>Edit/Repository</c> is granted so an owner can set
-/// <c>DeleteBranchOnPrClose</c>, which means <c>GetRowFilterAsync</c> is what stands between a
+/// <c>DeleteBranchOnPrClose</c>, which means the write rule (<c>CodeCoverageAccessRules</c>) is what stands between a
 /// signed-in user and somebody else's repository settings — it is not a refinement of a read rule,
 /// it is the access control. Only <c>DeleteBranchOnPrClose</c> is writable at all: every other
 /// attribute is <c>isReadOnly</c> in the model, which <c>EntityMapper.IsWritableBySchema</c>
@@ -30,7 +29,7 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
 {
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly MintPlayer.Spark.Abstractions.Authorization.IPermissionService permissions;
+    [Inject] private readonly MintPlayer.Spark.Abstractions.Authorization.ISparkRowRule<Repository> rowRule;
     [Inject] private readonly MintPlayer.Spark.Messaging.Abstractions.IMessageBus messageBus;
     [Inject] private readonly IManager manager;
     [Inject] private readonly IEnumerable<CodeCoverage.Forge.IForgeLabels> labels;
@@ -60,7 +59,7 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         // filled the state for anyone whenever a run had recorded one.
         if (po?.Attributes.FirstOrDefault(a => a.Name == nameof(Repository.MergeQueueInCoverageYml)) is { } mergeQueue
             && await session.LoadAsync<Repository>(id) is { } entity
-            && (await GetProtectedAttributesAsync("Read", entity))?.Contains(nameof(Repository.MergeQueueInCoverageYml)) != true)
+            && (await rowRule.GetProtectedAttributesAsync("Read", entity))?.Contains(nameof(Repository.MergeQueueInCoverageYml)) != true)
         {
             var state = (await session.LoadAsync<DependencyUpdateRun>(DependencyUpdateRun.ForRepository(id)))?.FileMergeQueue;
             var key = DependencyFileMergeQueue.TranslationKey(state);
@@ -71,7 +70,7 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         // #527 FR2/D8: what is in effect and from where, under the same deny-by-default question as above.
         if (po is not null
             && await session.LoadAsync<Repository>(id) is { } repository
-            && (await GetProtectedAttributesAsync("Read", repository))?.Contains(nameof(Repository.PrSizeLabelsEffective)) != true)
+            && (await rowRule.GetProtectedAttributesAsync("Read", repository))?.Contains(nameof(Repository.PrSizeLabelsEffective)) != true)
         {
             var account = repository.Account is { } accountId ? await session.LoadAsync<Account>(accountId) : null;
             PrSize.PrSizeLabelForm.ShapeRepository(po, repository, account, labels.Any(l => l.Provider == repository.Provider),
@@ -220,44 +219,6 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
                 "A fixed comparison needs a project target.", nameof(GateSettings.ProjectTarget));
     }
 
-    public override async Task<Expression<Func<Repository, bool>>?> GetRowFilterAsync(string action)
-    {
-        // Empty for anonymous viewers → the read filters reduce to "public only".
-        var owners = await visibility.GetAllowedOwnersAsync();
-
-        // ⚠️ Writes get a different filter, and the difference IS the access control.
-        //
-        // This method used to answer every non-Query action with Filter(owners), on the stated
-        // grounds that "writes are denied at the type level (no Edit/New/Delete right in
-        // security.json)". Granting Edit/Repository — so an owner can set DeleteBranchOnPrClose —
-        // made that false, and the WITH CHECK path (DatabaseAccess + EnsureRowSaveAllowedAsync)
-        // compiles this same predicate: the read filter admits any PUBLIC repository, so leaving it
-        // in place would have let any signed-in user edit any public repository's settings.
-        //
-        // Owners only, no public tier. An empty owner set matches nothing, which is the correct
-        // reading of "signed in, manages nothing". The predicate is pushed into the query: see ApiTokenActions for what a
-        // non-translatable one costs, and why Contains is translatable through the Spark session.
-        //
-        // R39 (D-O12): the owners the viewer MANAGES, plus the repositories they administer on the forge — not the owner set,
-        // which a read-only member of an organization reaches as well.
-        if (action is not ("Query" or "Read"))
-        {
-            var managed = await visibility.GetManagedOwnersAsync();
-            var administered = await visibility.GetAdministeredRepositoryIdsAsync();
-            // Typed, so the store matches the document key ignoring case; the RavenDB query rewriter turns Contains into an In.
-            var administeredIds = administered.Select(Id<Repository>.FromTrusted).ToArray();
-            return repository => managed.Contains(repository.OwnerKey) || administeredIds.Contains(repository.Id);
-        }
-
-        // The one place the two READ rules diverge. "Query" is the grid — a listing, which must stop
-        // advertising a repository we have lost access to. "Read" is the detail page, which is
-        // where /{provider}/r/{owner}/{name} lands, so it has to keep resolving for a disconnected repository
-        // or every shared report link and every README badge dies with the transfer.
-        return action == "Query"
-            ? RepositoryVisibility.ListingFilter(owners)
-            : RepositoryVisibility.Filter(owners);
-    }
-
     /// <summary>
     /// The repositories a caller may scope an upload token to — the option list behind
     /// <c>ApiToken.RepositoryIds</c>.
@@ -298,28 +259,6 @@ public partial class RepositoryActions : DefaultPersistentObjectActions<Reposito
         // indexed ones. On RavenDB the index answers, so the query makes no auto-index (D-O18, #756 M8i).
         return session.Query<Repository, Indexes.Repositories_Overview_View>()
             .Where(r => r.Account == account.Id.Value);
-    }
-
-    /// <summary>
-    /// The settings are the owner's (D-A5): everything but the public face is blanked for anyone who neither manages the
-    /// repository nor is an administrator. BadgeToken is a credential (badge access on private repos), so it stays the
-    /// managers' alone — an administrator reads the settings, not the secret.
-    /// </summary>
-    /// <remarks>
-    /// Deny by default, like <c>AccountActions</c>: <see cref="OwnerSettings.ProtectedRepositoryAttributes"/> is every
-    /// property not on the public list. The repository grids show only public attributes, so no sort or filter oracle
-    /// reaches a protected one.
-    /// </remarks>
-    public override async Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Repository entity)
-    {
-        // A manager of the account, or an administrator of this repository (R39, D-O12): both may edit its settings, so both
-        // read them, the badge token included (a repository admin already reads the private repository it unlocks).
-        if (await visibility.CanManageRepositoryAsync(entity))
-            return null;
-
-        return await permissions.IsAllowedAsync(OwnerSettingsRights.ReadSettings, nameof(Repository))
-            ? [nameof(Repository.BadgeToken)]
-            : OwnerSettings.ProtectedRepositoryAttributes;
     }
 
     public override IReadOnlyCollection<string>? GetDefaultIncludes() => [nameof(Repository.Account)];

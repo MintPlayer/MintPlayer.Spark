@@ -8,7 +8,7 @@ using MintPlayer.Spark.Tests._Infrastructure;
 namespace MintPlayer.Spark.Tests.Organizations;
 
 /// <summary>
-/// The row policy (<c>docs/seo_analyzer_PRD.md</c> X11, §4.2) through the real route table: an
+/// The access rule (<c>docs/seo_analyzer_PRD.md</c> X11, §4.2) through the real route table: an
 /// <see cref="IOrganizationOwned"/> row is reached only by members of its organization with the role the
 /// action requires, a non-member gets the missing-row 404 and never sees it listed (#453), and the policy
 /// ANDs with the expiration policy (X1). Also the organization pages of the generic UI: create, the
@@ -205,7 +205,7 @@ public class OrganizationRowFilterTests : OrganizationsTestHost
     [Fact]
     public async Task Without_AddOrganizations_the_packages_types_are_closed_to_everyone()
     {
-        // The library's model and rights come with the reference; its row policy only with AddOrganizations().
+        // The library's model and rights come with the reference; its access rule only with AddOrganizations().
         WithPackage = false;
         var ann = await SeedUserAsync("ann");
         var organization = new Organization { Id = Organization.NewId(), Name = "Acme", CreatedBy = ann.Id };

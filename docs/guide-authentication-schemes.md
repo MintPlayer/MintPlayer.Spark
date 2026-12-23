@@ -315,8 +315,8 @@ migration would have locked every signed-in Fleet user out of Company. That is t
 paragraph exists to prevent.
 
 **And never simply delete the grant.** Type-level rights gate row rules — `DatabaseAccess.cs:84` runs
-before the row gate at `:106` — so with no grant at all `GetRowFilterAsync` and `IsAllowedAsync` never
-run and *every* caller is denied, signed-in ones included. A row rule narrows an admitted right; it
+before the row gate at `:106` — so with no grant at all no access rule is
+asked and *every* caller is denied, signed-in ones included. A row rule narrows an admitted right; it
 cannot grant one.
 
 A file still declaring a group named `Everyone` with no `wellKnown` block **fails to load**, with

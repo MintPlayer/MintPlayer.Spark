@@ -27,6 +27,12 @@
       "isDenied": false
     },
     {
+      "key": "f0000001-0000-0000-0000-0000000009a1",
+      "resource": "ReadAll/Car",
+      "groupId": "a1b2c3d4-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "ca000002-0000-0000-0000-000000000001",
       "resource": "ScatterRegistrationOffsets/Car",
       "groupId": "a1b2c3d4-0000-0000-0000-000000000001",
@@ -57,9 +63,21 @@
       "isDenied": false
     },
     {
+      "key": "b0000001-0000-0000-0000-0000000009a1",
+      "resource": "ReadAll/Car",
+      "groupId": "b0000001-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "b0000001-0000-0000-0000-000000000012",
       "resource": "ReadEditNew/Car",
       "groupId": "b0000001-0000-0000-0000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "b0000002-0000-0000-0000-0000000009a1",
+      "resource": "ReadAll/Car",
+      "groupId": "b0000002-0000-0000-0000-000000000001",
       "isDenied": false
     },
     {

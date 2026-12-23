@@ -484,9 +484,8 @@ public class SpContext : SparkContext
     public IQueryable<SpRun> Runs => Session.Query<SpRun>();
 }
 
-public class SpRunActions(MintPlayer.Spark.Services.IEntityMapper mapper) : DefaultPersistentObjectActions<SpRun>(mapper), ISparkOwnsRowSecurity
+public class SpRunActions(MintPlayer.Spark.Services.IEntityMapper mapper) : DefaultPersistentObjectActions<SpRun>(mapper)
 {
-    public string RowSecurityRationale => "Spike fixture: every run is public.";
 }
 
 /// <summary>Records the live engine's log lines (the index wait's outcome per evaluation) with their time.</summary>

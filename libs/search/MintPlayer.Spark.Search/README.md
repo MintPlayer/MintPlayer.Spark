@@ -17,7 +17,7 @@ Opt a type in from its model JSON:
 - `label` defaults to the type's `breadcrumb`. Two visible objects with the same label get the type's label, and a
   number among the namesakes of one type, so every suggestion names exactly one object.
 - `fields` are searched besides the label's attributes. Only string and string-collection properties count.
-- Every hit is re-read through the type's list query as the caller, so query rights, row policies and redaction
+- Every hit is re-read through the type's list query as the caller, so query rights, access rules and redaction
   apply exactly as on the list page. A provider only proposes candidates.
 - On RavenDB the app's generated `Spark_Search` index answers. The generator writes it into the application (never a
   library) when the app references this package. An engine package (`MintPlayer.Spark.Search.OpenSearch`, RavenDB

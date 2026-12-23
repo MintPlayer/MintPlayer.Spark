@@ -11,7 +11,7 @@ namespace MintPlayer.Spark.Tests.Organizations;
 /// The SeoTester trigger's shape (<c>docs/default_index_PRD.md</c> §1, SP3): a site's Organization picker was empty because
 /// the query-less <c>[Reference(typeof(Organization))]</c> had no query. The fix is an <c>Organizations</c> root on the
 /// application's context, whose minted <c>GetOrganizations</c> runs over the package's type. That must list exactly what
-/// the package's own <c>Custom.Organizations</c> lists, under the package's row policy, for every kind of caller: otherwise
+/// the package's own <c>Custom.Organizations</c> lists, under the package's access rule, for every kind of caller: otherwise
 /// the picker would offer an organization the caller cannot see, or hide one the caller may pick.
 /// </summary>
 public class OrganizationsRootPickerTests : OrganizationsTestHost

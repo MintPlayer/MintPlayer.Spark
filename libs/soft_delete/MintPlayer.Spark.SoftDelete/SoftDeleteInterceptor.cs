@@ -134,8 +134,8 @@ internal sealed partial class SoftDeleteInterceptor
     }
 
     /// <summary>
-    /// Core does not row-check references on save (D1 gap), so a caller could point a reference at a
-    /// row the reference picker never offered — a deleted one. Refused (400) unless the caller holds
+    /// Core already refuses a posted reference to a row the caller may not see (#912, D13), with the words of a missing
+    /// one. This covers what application code sets on the entity itself. Refused (400) unless the caller holds
     /// <c>ViewDeleted</c> on the target type. Only references this save changes are checked: an
     /// existing reference to a row deleted since stays saveable.
     /// </summary>

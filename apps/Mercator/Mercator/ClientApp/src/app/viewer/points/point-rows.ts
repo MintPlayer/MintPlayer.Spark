@@ -1,4 +1,4 @@
-import type { IndexedPoint, PointMarks, PointQuality } from '@mintplayer/mercator-cad';
+import type { IndexedPoint, PointMarks, PointQuality, PointSource } from '@mintplayer/mercator-cad';
 import type { Opened } from '../view.worker';
 import type { ViewResponse } from '../view.protocol';
 
@@ -19,6 +19,8 @@ export interface PointRow extends PointMarks {
   readonly layer: string;
   /** How well it was measured (D30), where its file said. */
   readonly quality?: PointQuality;
+  /** The job and record it was made from (docs/mercator_field_notes_PRD.md D42): its field data is read by it. */
+  readonly source?: PointSource;
 }
 
 /** The points a message holds: more of them would hold up the page while it reads the message. */
@@ -29,7 +31,7 @@ const nameOf = (view: Opened, layer: string): string => {
   return typeof name === 'string' ? name : '';
 };
 
-export const pointRow = (view: Opened, { handle, cell, owner, x, y, number, code, height, layer, quality, run, drawn, checked, doubts }: IndexedPoint): PointRow => ({
+export const pointRow = (view: Opened, { handle, cell, owner, x, y, number, code, height, layer, quality, run, drawn, checked, doubts, source }: IndexedPoint): PointRow => ({
   handle,
   cell: cell === null ? null : (view.cellNumbers.get(cell) ?? null),
   owner,
@@ -44,6 +46,7 @@ export const pointRow = (view: Opened, { handle, cell, owner, x, y, number, code
   ...(drawn === undefined ? {} : { drawn }),
   ...(checked === undefined ? {} : { checked }),
   ...(doubts === undefined ? {} : { doubts }),
+  ...(source === undefined ? {} : { source }),
 });
 
 /** Tells the page what changed in the points since the last time, and how far the read is that runs. */

@@ -72,7 +72,8 @@ silently dropping the unit, because a silently missing menu entry reads exactly 
 authorization problem. `--spark-verify-model` applies the same rule, so the merge queue refuses
 what startup would. A missing `programUnits.json` is fine: no menu is a valid choice.
 
-There is deliberately **no visibility data in the file**. What a caller sees is derived from
+There is deliberately **no visibility data in the file**, and a file with a `rights` field refuses
+startup. What a caller sees is derived from
 `security.json` rights on each unit's target; groups whose units all filtered away are not sent
 at all. `GET /spark/program-units` is therefore caller-scoped — which is why the client re-fetches
 it on sign-in/out.

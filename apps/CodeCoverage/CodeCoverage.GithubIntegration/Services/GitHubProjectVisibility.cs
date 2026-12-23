@@ -70,7 +70,7 @@ public static class GitHubProjectVisibility
     /// <summary>
     /// The GitHub logins within a set of <c>provider:login</c> keys, dropping every other forge's.
     /// </summary>
-    private static string[] GitHubLoginsOf(string[] allowedOwnerKeys)
+    public static string[] GitHubLoginsOf(string[] allowedOwnerKeys)
         => [.. allowedOwnerKeys
             .Select(key => ForgeOwner.TryParse(key, out var owner) ? owner : null)
             .Where(owner => owner is { Provider: EForgeProvider.GitHub })

@@ -3,7 +3,7 @@ import type { ScanPhotograph } from './job-photographs';
 import type { JobScan } from './job-scans';
 import { BELGIAN_LAMBERT_72_ORIGIN } from './job-system';
 import type { StationPlace } from './job-total-station';
-import { isSurveyFile, jobsIn, scanFilesOf } from './survey-folder';
+import { isSurveyFile, jobsIn, photographKey, photographsOf, scanFilesOf } from './survey-folder';
 
 // docs/mercator_field_scans_PRD.md D25 to D27, M4: the job and its scans among the files of a folder, by their paths alone. Made-up names.
 
@@ -69,6 +69,19 @@ describe('jobsIn', () => {
     expect(jobsIn(given('street Files/SdeDatabase.rwi/a.rwcx', 'street.job')).map(({ name, scanFiles }) => [name, scanFiles])).toEqual([['street', 1]]);
     expect(jobsIn(given('street.job')).map(({ name, scanFiles }) => [name, scanFiles])).toEqual([['street', 0]]);
     expect(jobsIn(given('photo.jpg'))).toEqual([]);
+  });
+});
+
+describe('photographsOf (field notes PRD D50)', () => {
+  it('takes every photograph below the job\'s folder, at any depth and whatever its case, and nothing of another job', () => {
+    const files = ['p/street.job', 'p/Street Files/IMG_0001.JPG', 'p/street Files/SdeDatabase.rwi/A/photo.jpeg', 'p/street Files/plan.png', 'p/street Files/notes.txt', 'p/other Files/IMG_0002.jpg', 'p/IMG_0003.jpg'].map(
+      (path) => ({ path }),
+    );
+    expect(photographsOf(files[0], files).map(({ path }) => path)).toEqual(['p/Street Files/IMG_0001.JPG', 'p/street Files/SdeDatabase.rwi/A/photo.jpeg', 'p/street Files/plan.png']);
+  });
+
+  it('names a photograph by its own name in lower case, whatever folder it is in', () => {
+    expect([photographKey('p/street Files/IMG_0001.JPG'), photographKey('IMG_0001.jpg'), photographKey('Files\\Img_0001.jpg')]).toEqual(['img_0001.jpg', 'img_0001.jpg', 'img_0001.jpg']);
   });
 });
 

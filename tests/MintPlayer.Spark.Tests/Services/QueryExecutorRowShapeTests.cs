@@ -239,13 +239,10 @@ public class RowShapeEntity
     public string? Label { get; set; }
 }
 
-public class RowShapeActions : ISparkOwnsRowSecurity
+public class RowShapeActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
+    // Which rows: Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. Declared
+    // explicitly because the framework can no longer tell a composed type that owns its scoping from one that forgot.
 
     public IEnumerable<PersistentObject> PersistentObjectRows() => [];
 

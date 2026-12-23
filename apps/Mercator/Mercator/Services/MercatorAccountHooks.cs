@@ -18,6 +18,7 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
 {
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly DrawingService drawings;
+    [Inject] private readonly MintPlayer.Spark.Files.Storage.IFileStore files;
 
     public async Task OnDeletingAccountAsync(ISparkAccount account, CancellationToken cancellationToken)
     {
@@ -69,9 +70,12 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
         // And what is known of the user's point clouds (docs/mercator_point_clouds_PRD.md D1). Their points are in the browser, which empties itself.
         using (var clouds = store.OpenSession())
         {
-            foreach (var cloud in await PointCloudService.OfAsync(clouds, account.Id, cancellationToken))
+            var gone = await PointCloudService.OfAsync(clouds, account.Id, cancellationToken);
+            foreach (var cloud in gone)
                 clouds.Delete(cloud);
             await clouds.SaveChangesAsync(cancellationToken);
+            // Their slabs (field notes PRD D55): RavenDB's attachments went with the documents, another store's objects go here.
+            foreach (var cloud in gone) await PointCloudService.DeleteStoredAsync(files, cloud.Id!, cancellationToken);
         }
 
         // And the user's own makers of circuit boards and their reports about them (docs/mercator_pcb_quality_PRD.md Q-D21h). A maker

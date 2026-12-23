@@ -10,6 +10,10 @@ export interface BuiltFrame {
   readonly seq: number;
   readonly owner?: number;
   readonly body: readonly number[];
+  /** When it was stored: seconds since 1980 on the controller's clock; 1.5e9 by default. */
+  readonly time?: number;
+  /** The time zone in minutes (UTC is the time plus it); -60 by default. */
+  readonly zone?: number;
 }
 
 function crc16(bytes: readonly number[]): number {
@@ -37,7 +41,7 @@ export function buildJob(frames: readonly BuiltFrame[], version: readonly [numbe
   out.push(...u16(version[0]), ...u16(version[1]), version[2], 0, 0, 0, 0);
   frames.forEach((frame, index) => {
     // pre, mid, 0x2a, owner, type, record id, flags, time (seconds since 1980), time zone, body, then the CRC of all that.
-    const head = [0, 0x31, 0x2a, ...u32(frame.owner ?? 0), ...u16(version[1] === VERSION_2019[1] && frame.type >= 0xcd ? frame.type - 2 : frame.type), ...u16(frame.seq), 0, 0, ...f64(1.5e9), ...u16(0xffc4)];
+    const head = [0, 0x31, 0x2a, ...u32(frame.owner ?? 0), ...u16(version[1] === VERSION_2019[1] && frame.type >= 0xcd ? frame.type - 2 : frame.type), ...u16(frame.seq), 0, 0, ...f64(frame.time ?? 1.5e9), ...u16((frame.zone ?? -60) & 0xffff)];
     const body = [...frame.body];
     const whole = [...head, ...body];
     const checksum = u16(crc16(whole));
@@ -111,7 +115,8 @@ export function keyedFrames(seq: number, name: string, north: number, east: numb
   return [
     pointRecord(seq, name, ['cp'], [0x46, 0x31, 0x27, 0, 0x03, 0, klass]),
     { type: 0x11, seq: seq + 1, body: [0, ...f64(north), ...f64(east), ...f64(height)] },
-    { type: 0xd1, seq: seq + 2, owner: seq, body: [0, 1] },
+    // A point's record of attributes, with no code that has any (docs/mercator_field_notes_PRD.md F22).
+    { type: 0xd1, seq: seq + 2, owner: seq, body: [0, 0, 0, 0, 0] },
   ];
 }
 
@@ -147,6 +152,31 @@ export const instrumentFrame = (seq: number, model = 'SX10'): BuiltFrame => {
 
 /** The record that gives a point another name. */
 export const renamingFrame = (seq: number, point: number, name: string): BuiltFrame => ({ type: 0xd0, seq, owner: point, body: [0, 0, ...text(name), 0] });
+
+/** An attribute's value as `0xd1` holds it (docs/mercator_field_notes_PRD.md F22): a number (null: not filled in), a text, a list's item, or a photograph. */
+export type BuiltAttribute =
+  | { readonly name: string; readonly number: number | null }
+  | { readonly name: string; readonly text: string }
+  | { readonly name: string; readonly item: number; readonly text: string }
+  | { readonly name: string; readonly photo: true };
+
+/** The values of a point's codes' attributes (`0xd1`), owned by the point's record. */
+export function attributesFrame(seq: number, point: number, codes: readonly { readonly code: string; readonly attributes: readonly BuiltAttribute[] }[]): BuiltFrame {
+  const body = [0, ...u32(codes.length)];
+  for (const { code, attributes } of codes) {
+    body.push(0, ...text(code), 0, ...u32(attributes.length));
+    for (const attribute of attributes) {
+      if ('number' in attribute) body.push(...u16(0), ...text(attribute.name), 0, ...(attribute.number === null ? [0xa0, 0xc8, 0xeb, 0x85, 0xf3, 0xcc, 0xe1, 0x7f] : f64(attribute.number)));
+      else if ('item' in attribute) body.push(...u16(2), ...text(attribute.name), 0, ...u16(attribute.item & 0xffff), ...text(attribute.text), 0);
+      else if ('photo' in attribute) body.push(...u16(8), ...text(attribute.name), 0, 0);
+      else body.push(...u16(1), ...text(attribute.name), 0, ...text(attribute.text), 0);
+    }
+  }
+  return { type: 0xd1, seq, owner: point, body };
+}
+
+/** A note (`0x01`) on a record: its text with CRLF between the lines, and a 0. */
+export const noteFrame = (seq: number, owner: number, note: string): BuiltFrame => ({ type: 0x01, seq, owner, body: [...text(note.replace(/\n/gu, '\r\n')), 0] });
 
 /** Where the instrument found a free station: coordinates as typed ones, and their errors after them. */
 export const freeStationResult = (seq: number, name: string, north: number, east: number, height: number): BuiltFrame[] => [

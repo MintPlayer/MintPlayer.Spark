@@ -4,8 +4,8 @@
 
 ## Layers: libraries that ship rights (alias | assembly | hash)
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
-identity-provider | MintPlayer.Spark.IdentityProvider | a47cb40caae8
-organizations | MintPlayer.Spark.Organizations | 3f770bc98628
+identity-provider | MintPlayer.Spark.IdentityProvider | 81e89fea8f35
+organizations | MintPlayer.Spark.Organizations | 7ee8af80acb1
 
 ## Reachable without signing in (expanded)
 (nothing)
@@ -73,6 +73,24 @@ Signed-in users (organizations:users) | grant | QueryRead/OrganizationInvitation
 Signed-in users (organizations:users) | grant | QueryReadEdit/OrganizationMembership | organizations:memberships | organizations
 Signed-in users (organizations:users) | grant | QueryReadEditNewDelete/Organization | organizations:organizations | organizations
 Signed-in users (organizations:users) | grant | TransferOrganizationOwnership/OrganizationMembership | organizations:transfer-action | organizations
+
+## Row rules (type | action | rule | name | class)
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+IOrganizationOwned | Read | (row, me) => me.Ids.Contains(row.OrganizationId) | Members of the row's organization | OrganizationAccessRules
+IOrganizationOwned | Write | as Read | Members of the row's organization | OrganizationAccessRules
+OidcApplication | Read | (row, me) => me.ManagesAll || row.Members.Any(m => m.UserId == me.UserId && m.Status == OidcMemberStatuses.Active && (m.Role == OidcMemberRoles.Admin || m.Role == OidcMemberRoles.Developer)) | Own applications | IdentityProviderAccessRules
+OidcApplication | Write | as Read | Own applications | IdentityProviderAccessRules
+OidcAuditEvent | Read | (row, me) => me.ManagesAll || (row.ApplicationId != null && me.AdminOf.Contains(row.ApplicationId)) | Audit trail of own applications | IdentityProviderAccessRules
+OidcGrant | No row rule | Every user's grants, which only identity-provider administrators hold a right on (D9).
+OidcResource | Read | (row, me) => true | Own resources | IdentityProviderAccessRules
+OidcResource | Write | (row, me) => me.ManagesAll || (row.Kind == OidcResourceKinds.Api && row.Owners.Contains(me.UserId!)) | Own resources | IdentityProviderAccessRules
+Organization | New | (row, me) => true | Own organizations | OrganizationAccessRules
+Organization | Read | (row, me) => me.Keys.Contains(row.Id) | Own organizations | OrganizationAccessRules
+Organization | Write | as Read | Own organizations | OrganizationAccessRules
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

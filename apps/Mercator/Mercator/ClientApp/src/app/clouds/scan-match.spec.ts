@@ -11,7 +11,7 @@ const station = (record: number, place: GridPlace | null): StationPlace => ({ re
 
 describe('cloudScans', () => {
   it('places each scan where the job put its station, the eye at the instrument, and names the stations it puts nowhere (D25)', () => {
-    const kept = { scans: { job: 'survey.job', stations: [34, null, 35, 36, 34, 35] } };
+    const kept = { scans: { source: 'a'.repeat(32), stations: [34, null, 35, 36, 34, 35] } };
     const stations = [station(34, { x: 150_000, y: 170_000, z: 20 }), station(35, null), station(36, { x: 150_010, y: 170_000, z: null })];
     const { scans, unplaced } = cloudScans(kept, stations);
     expect(scans).toEqual([

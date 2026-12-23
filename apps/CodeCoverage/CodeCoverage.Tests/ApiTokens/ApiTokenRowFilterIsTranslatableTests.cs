@@ -1,3 +1,5 @@
+using CodeCoverage.Security;
+using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Forge;
@@ -13,7 +15,7 @@ using Xunit;
 namespace CodeCoverage.Tests.ApiTokens;
 
 /// <summary>
-/// <see cref="ApiTokenActions.GetRowFilterAsync"/> must return a predicate RavenDB can translate,
+/// The access rule of <see cref="ApiToken"/> must give a predicate RavenDB can translate,
 /// because Spark pushes it into the database query — and it must show a caller exactly the tokens
 /// of the accounts they manage.
 /// </summary>
@@ -28,7 +30,7 @@ namespace CodeCoverage.Tests.ApiTokens;
 ///   ---> Expression type not supported: System.Linq.Expressions.TypedParameterExpression
 /// </code>
 /// <para>
-/// ⚠️ These tests call the <b>real</b> <c>GetRowFilterAsync</c>, against a real session, rather than
+/// ⚠️ These tests ask the <b>real</b> <see cref="CodeCoverageAccessRules"/>, against a real session, rather than
 /// restating its expression. Since 2026-10-02 the filter matches <see cref="ApiToken.Account"/>
 /// (a document id) against the ids of the accounts whose owner key the caller manages, which it
 /// looks up through <c>Accounts_Overview</c> — so the lookup is under test as well.
@@ -43,20 +45,20 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
     private static readonly string AliceOnGitLab = Account.DocumentId(EForgeProvider.GitLab, 1);
 
     /// <summary>
-    /// Builds the real actions class with substituted dependencies, resolving the generated
+    /// Builds the real class with substituted dependencies, resolving the generated
     /// constructor by parameter type so that adding an <c>[Inject]</c> field does not break this.
     /// </summary>
     /// <remarks>
     /// <paramref name="owners"/> is given as bare GitHub logins for readability and qualified here
     /// (<c>github:alice</c>), which is what the real visibility service returns.
     /// </remarks>
-    private static ApiTokenActions Actions(ISparkSession session, string[] owners)
+    private static T Create<T>(ISparkSession session, string[] owners)
     {
         var visibility = Substitute.For<ISparkVisibility>().ManagingWhatItSees();
         visibility.GetAllowedOwnersAsync().Returns(Task.FromResult(
             owners.Select(ForgeOwner.KeyFromUnqualifiedLogin).ToArray()));
 
-        var ctor = typeof(ApiTokenActions).GetConstructors()
+        var ctor = typeof(T).GetConstructors()
             .OrderByDescending(c => c.GetParameters().Length)
             .First();
 
@@ -71,7 +73,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
             })
             .ToArray();
 
-        return (ApiTokenActions)ctor.Invoke(args);
+        return (T)ctor.Invoke(args);
     }
 
     /// <summary>
@@ -87,7 +89,7 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
     private static async Task<Expression<Func<ApiToken, bool>>> RowFilterAsync(
         ISparkSession session, string[] owners, string action = "Query")
     {
-        var filter = await Actions(session, owners).GetRowFilterAsync(action);
+        var filter = await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(session, owners)).FilterAsync<ApiToken>(action);
         filter.Should().NotBeNull(); // an empty owner set must still produce a filter that matches nothing
         return filter!;
     }
@@ -147,12 +149,12 @@ public class ApiTokenRowFilterIsTranslatableTests : CoverageTest
             Parent = parent,
             ParentType = parent.Name,
         };
-        var actions = Actions(session, ["alice", "bob"]);
+        var actions = Create<ApiTokenActions>(session, ["alice", "bob"]);
 
         // The custom query yields the view's rows since #756 M8i: Spark rebinds the filter onto them (RowSecurity).
         var spark = session;
         var rows = await spark.ToListAsync(actions.Account_UploadTokens(args)
-            .Where((await actions.GetRowFilterAsync("Query"))!.ForRows<CodeCoverage.Indexes.VApiToken>()) // the row filter Spark composes on top
+            .Where((await RowFilterAsync(session, ["alice", "bob"])).ForRows<CodeCoverage.Indexes.VApiToken>()) // the row filter Spark composes on top
             .OrderByDescending(t => t.CreatedAtUtc));                                  // the query's declared sort
 
         rows.Select(t => t.Description).Should().BeEquivalentTo(["a1", "a2"]);

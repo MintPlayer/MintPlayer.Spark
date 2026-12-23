@@ -13,6 +13,7 @@ import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { fillText } from '../fill-text';
 import { failureText } from '../pcb/pcb-parts';
+import { newSourceId } from '../viewer/files/keep-job';
 import { surveySystem } from '../viewer/points/points-file';
 import { mercatorCloudActions, type CloudForm, type CloudLook, type KnownCloud } from './cloud-object';
 import type { CloudFile, SeenCloud } from './cloud.protocol';
@@ -65,6 +66,11 @@ export class OpenCloudDialogComponent {
   readonly opened = output<{ readonly id: string; readonly key: string }>();
   /** The points of the known one are in this browser. */
   readonly restored = output();
+  /**
+   * The source a job is among the drawings it may belong to (docs/mercator_field_notes_PRD.md D42): the cloud of its scans names it, so that a
+   * drawing's corrections of that job move them. Null when no drawing keeps the job: the cloud then names a source of its own.
+   */
+  readonly sourceOf = input<(name: string, bytes: Uint8Array) => Promise<string | null>>(async () => null);
 
   protected readonly colors = Color;
   protected readonly actions = { MercatorCloud: mercatorCloudActions };
@@ -148,7 +154,7 @@ export class OpenCloudDialogComponent {
     this.step.set('looking');
     const files = (this.files = this.clouds.files());
     await this.unlessStopped(async () => {
-      const seen = await files.look(await this.cloudFilesOf(given, job), job?.file.file.name);
+      const seen = await files.look(await this.cloudFilesOf(given, job), job === null ? undefined : await this.jobSource(job));
       if (files !== this.files) return;
       this.seen.set(seen);
       this.step.set('ask');
@@ -162,6 +168,15 @@ export class OpenCloudDialogComponent {
       }
     });
     return { jobs, job, seen: this.seen(), system: this.jobSystem() };
+  }
+
+  /** The job's source among the drawings it may belong to, else one of its own. */
+  private async jobSource({ file: { file } }: FolderJob<SparkLocalFile>): Promise<string> {
+    try {
+      return (await this.sourceOf()(file.name, new Uint8Array(await file.arrayBuffer()))) ?? newSourceId();
+    } catch {
+      return newSourceId();
+    }
   }
 
   private async cloudFilesOf(given: readonly SparkLocalFile[], job: FolderJob<SparkLocalFile> | null): Promise<CloudFile[]> {

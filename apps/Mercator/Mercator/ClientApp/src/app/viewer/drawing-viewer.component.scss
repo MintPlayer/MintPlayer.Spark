@@ -550,10 +550,12 @@ canvas.loupe {
 
 /*
  * The saves' status beside the drawing's name (§5.36), as wide whatever it says: the toolbar keeps its rows (§5.51). A
- * longer message shows in full in its tooltip.
+ * longer message shows in full in its tooltip. A width, not a flex-basis: Firefox sizes the bar around it by the text
+ * otherwise, and the bar then wraps and unwraps with every save.
  */
 .save-status {
-  flex: 0 0 8rem;
+  flex: none;
+  width: 8rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -591,8 +593,11 @@ canvas.loupe {
   @include tool-button;
 }
 
-/* The magnifier: in the editor only where the page's header has no room for the search box. */
-:host(.bars-outside) .find {
+/*
+ * The magnifier: in the editor only where the page's header has no room for the search box (tool-search-box.component.scss
+ * has the same width). Not by `:host`: the editor's toolbar stands in the dock, outside this component's element.
+ */
+.find {
   @media (min-width: 768px) {
     display: none;
   }
@@ -643,7 +648,7 @@ canvas.loupe {
   }
 
   .save-status {
-    flex: none;
+    width: auto;
   }
 
   .layout-buttons {

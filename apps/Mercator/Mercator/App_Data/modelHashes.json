@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "modelHash": "fbc0079020a6e56f93d1680de396d760f19badfbdb98cf343ab93e785417cc80",
+  "modelHash": "fa13508e5e6478794782e3e273e151c35b2b2a497777cb8e2d69c2a3f78fcaf7",
   "contextRoots": "e83d02ad4d4d919c36ae520666cbc08450fb3e22a8508a6b6e81f2da5f4324c2",
-  "modelFiles": "c6e6220ac676bc3c3e4d89b71e2d1444bb04967ddfcfb2a4236058edc4dd2d03",
+  "modelFiles": "210d839605fb6ee6fe9481fd55a97be2b2340be6077cd00d95c8e63f25c27cd8",
   "files": {
     "CodeFeature.json": "4a58093a62a259aa8127c459cc3fb3a60ba0d177c0324d6ec2e4aa64eed42d0b",
     "CodeLibrary.json": "9fbe7c355fcfe74d1ce26af4a54fce6c351fe75e3213240c4b45fca2fe5b9538",
@@ -30,6 +30,7 @@
     "PcbComponentPinPad.json": "f8501083428ce3753aa134a327864b1e6ccb3361513bf0124b4e9bdc79ab1dc3",
     "PcbMaker.json": "2330f681b136c7a172f33a900c6eb580622f6e7c6bee430a19e9f4dfb1b81831",
     "PcbMakerReport.json": "2bb6db32d096074cbe220b9572bf0110cc54a5c603e46710b9e57a79ff3aaa9e",
+    "PcbParts.json": "88ef30fa9533e3467b73c08cf85fb40c09cac15331d2e62fa1bc969e0f430ebf",
     "PointCloud.json": "e367f5ca628ffca16dec236b0970de92784bc9e5fede242545b65d14501794e4",
     "PointCloudBox.json": "8474638128c21f2aaeea7c70ce7734f861482c2920da814e632f88cb4168e7ae",
     "PointCloudFile.json": "4920ca64115d2237be6de0a61bf38fc16fbc8e09eb0c71e33f5bacdf60dfad55",
@@ -66,8 +67,7 @@
     "ProjectPlace": "59fa9834a3554dbd038e393c0c8303d8726471dc3cbe38ced652d3b44ec6903d"
   },
   "configFiles": {
-    "actions.json": "1c8a6e6ebf9fa43f7a4b6ab3cd827e99aa99505c8fafd8b16c07fef56d214359",
-    "programUnits.json": "a08294f4cec8b8d22ba2f7382655045cdb1c26082ee70ea8ed6fb45e20e1f1ba"
+    "actions.json": "1c8a6e6ebf9fa43f7a4b6ab3cd827e99aa99505c8fafd8b16c07fef56d214359"
   },
   "libraries": {
     "authorization": "MintPlayer.Spark.Authorization",
@@ -102,7 +102,7 @@
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     },
     "programUnits.json": {
-      "app": "a08294f4cec8b8d22ba2f7382655045cdb1c26082ee70ea8ed6fb45e20e1f1ba",
+      "app": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "notifications": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   }

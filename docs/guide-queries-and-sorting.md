@@ -428,10 +428,10 @@ channel. An unknown column is a 400.
 
 `POST /spark/queries/execute` and `/spark/queries/distinct-values` take an optional
 `"deleted": "exclude" | "include" | "only"` (default `exclude`; ng-spark:
-`executeQuery(id, { deleted: 'include' })`). Core does not filter on it: it hands it to every row
-policy as `RowPolicyContext.Deleted`, and the policy that implements soft deletion decides whether
+`executeQuery(id, { deleted: 'include' })`). Core does not filter on it: it hands it to the access rules
+as `AccessScopeContext.Deleted`, and the rule that implements soft deletion decides whether
 this caller may widen the view (only holders of `ViewDeleted` on the type). See
-[guide-row-security.md](./guide-row-security.md#row-policies--one-rule-for-many-types-460).
+[guide-row-security.md](./guide-row-security.md#rules-of-a-library).
 
 If the request carries no sort columns, the query falls back to the `sortColumns` defined in the query JSON file.
 
@@ -542,8 +542,8 @@ Two things worth knowing:
 - **The check runs on the declared name, before sort-companion redirection.** A companion
   (`{Name}Sort`) is only ever used when it is ignored for the Spark model, so it is never an attribute
   itself and would fail the check. Sorting by the complex field it stands in for keeps working.
-- **The gate is `showedOn`, not the redaction hook.** `GetProtectedAttributesAsync` takes an entity
-  and may answer differently per row, so it cannot decide a query-level operation — and by the time
+- **The gate is `showedOn`, not the redaction hook.** The `Hide` of an access rule is judged on a row
+  and may answer differently for each, so it cannot decide a query-level operation — and by the time
   rows exist, the ordering has already happened.
 
 ## Generating the index instead of writing it
@@ -712,7 +712,7 @@ demo. (`[GenerateIndex(IsDefault = false)]` no longer exists.)
 typeof(Motorcycle))]` (`SPARK052` for a bare marker), each must have an `AddMap<T>` in the index (`SPARK053`), and the
 index must derive from `SparkMultiMapIndexCreationTask<TReduceResult>` (`SPARK055`). That base writes a collection field
 into every map, and the executor narrows T's queries on it before row security, paging and totals. Without the
-narrowing a motorcycle would come back as a bicycle, outside the bicycle's row policy. A JavaScript index cannot be a
+narrowing a motorcycle would come back as a bicycle, outside the bicycle's access rule. A JavaScript index cannot be a
 default (`SPARK054`). `tests/MintPlayer.Spark.Tests/Queries/MultiMapDefaultIndexTests.cs` is the worked example and
 pins the narrowing.
 
@@ -758,11 +758,11 @@ produces exactly the query it always did.
 ### A scoped property is not an authorization boundary
 
 > **SPARK070 warns about it.** A public `IQueryable<T>` property of a context whose getter filters (`Where`, `Take`,
-> `Skip`, …) is reported when nothing in the compilation gives `T` a row rule: an actions class that overrides
-> `GetRowFilterAsync` or `IsAllowedAsync`, or a row policy that decides visibility (a soft-delete policy does not).
+> `Skip`, …) is reported when no access rule covers `T`: a rule of the application's access rules class, or a library's that
+> decides who sees a row (soft deletion does not).
 > `Session.Query<T>()`, a view and a sort are not filters. If the property only chooses what a screen is about,
 > suppress the warning with `#pragma warning disable SPARK070 // the reason`. It stays silent where it cannot judge:
-> a getter that calls a helper method, and a policy it cannot read in a referenced library
+> a getter that calls a helper method, and a rule it cannot read in a referenced library
 > (`docs/diagnostics.md`, SPARK070).
 
 It scopes the **grid**. A by-id read, save or delete never consults the context property — those go

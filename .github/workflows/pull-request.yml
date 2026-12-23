@@ -121,15 +121,17 @@ jobs:
     - name: Restore the Spark app binaries the verifications need
       run: npx nx run-many --target=build --projects="$(basename -a $SPARK_APPS | paste -sd, -)"
 
-    # Catches a change that touched the entity classes without regenerating the model. Without this
-    # the mismatch is only noticed at deployment, where it stops the application from starting.
+    # One command per app that checks everything startup checks (#912, D19): the model against the entity classes, the committed
+    # security baseline (App_Data/securityPosture.txt) against the effective rights and access rules, and every check that core and
+    # the referenced libraries register. A new check needs no change here.
     #
-    # --spark-verify-model writes nothing and needs no database: model synchronization reflects over
-    # property types and never opens a session, which is why no RavenDB service container appears
-    # here. --no-build reuses the output built above, so the model verified is the one the binary was
-    # compiled against. Exit 3 means drift; the run fails before the slow test suite.
-    - name: Verify Spark models are in sync
+    # It writes nothing and needs no database. --no-build reuses the output built above, so what is verified is what the binary was
+    # compiled against. Exit 3: a check failed (the log names each problem and the command that fixes it). Exit 2: a file cannot be
+    # read. Every app runs, so one failure does not hide another's.
+    - name: Verify the Spark apps
+      timeout-minutes: 5
       run: |
+        failed=0
         for project in $SPARK_APPS; do
           name="$(basename "$project")"
           # Globbed rather than hardcoding net11.0, so a target-framework bump cannot turn this
@@ -140,34 +142,10 @@ jobs:
             exit 1
           fi
           echo "::group::$project"
-          dotnet run --project "$project" --no-build -c Debug -- --spark-verify-model
+          dotnet run --project "$project" --no-build -c Debug -- --spark-verify || { echo "::error::$name failed --spark-verify."; failed=1; }
           echo "::endgroup::"
         done
-
-    # The same idea one layer up: security.json is a data file, and widening the set of rights
-    # reachable WITHOUT signing in is a one-line diff that reads no differently from narrowing it.
-    # The committed App_Data/securityPosture.txt turns that into something a reviewer sees change.
-    # It is the table of every effective right with the layer it came from (composition D4), so a
-    # library that ships rights, or an update that changes them, shows up here too.
-    #
-    # Needs no database either -- the posture is computed from configuration alone. Exit 3 means
-    # the posture moved (with a ::warning:: of its own when the anonymous surface did); run
-    # --spark-synchronize-security and commit the baseline. Exit 2: security.json does not compose.
-    - name: Verify the anonymous surface has not widened
-      run: |
-        for project in $SPARK_APPS; do
-          name="$(basename "$project")"
-          # Globbed rather than hardcoding net11.0, so a target-framework bump cannot turn this
-          # guard into a false alarm. Better than dotnet's start-process error, which names a path
-          # without saying why it is absent.
-          if [ -z "$(ls -d $project/bin/Debug/*/$name 2>/dev/null)" ]; then
-            echo "::error::$name was not built and no cached output was restored for it, so it cannot be verified."
-            exit 1
-          fi
-          echo "::group::$project"
-          dotnet run --project "$project" --no-build -c Debug -- --spark-verify-security
-          echo "::endgroup::"
-        done
+        exit $failed
 
   # The affected Angular apps' production builds, so a broken import, type error or budget overrun blocks the
   # PR: the apps have no test target, so nothing else builds them before a deploy. A job of its own beside

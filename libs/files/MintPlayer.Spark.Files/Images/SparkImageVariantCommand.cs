@@ -1,5 +1,6 @@
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Commands;
+using MintPlayer.Spark.Abstractions.Storage;
 
 namespace MintPlayer.Spark.Files.Images;
 
@@ -15,9 +16,14 @@ internal sealed partial class SparkImageVariantCommand : ISparkCommand
     internal const string ForceFlag = "--force";
 
     [Inject] private readonly ImageVariantRegenerator regenerator;
+    [Inject] private readonly ISparkStoreConnection? connection;
 
     public async Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
+        // A command runs without UseSpark, which connects otherwise.
+        if (connection is not null)
+            await connection.ConnectAsync(cancellationToken);
+
         var result = await regenerator.RunAsync(args.Contains(ForceFlag), cancellationToken);
         Console.WriteLine($"Image variants: {result.Images} image(s) looked at, {result.Regenerated} regenerated, {result.Failed} failed.");
         return result.Failed > 0 ? 1 : 0;

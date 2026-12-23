@@ -52,7 +52,12 @@ public class SiteTests(SeoTesterHostFixture host)
         var origin = $"{Guid.NewGuid():N}"[..12] + ".example.com";
 
         (await CreateSiteAsync(host, origin, Acme, Max)).Status.Should().Be(HttpStatusCode.NotFound, "New needs Admin (D23)");
-        (await CreateSiteAsync(host, origin, Acme, Bob)).Status.Should().Be(HttpStatusCode.NotFound, "Bob is not in Acme");
+        // Bob is not in Acme, so he may not even refer to it: the answer is that of an organization that does not exist (#912, D13).
+        var stranger = await CreateSiteAsync(host, origin, Acme, Bob);
+        var missing = await CreateSiteAsync(host, origin, "Organizations/none", Bob);
+        stranger.Status.Should().Be(HttpStatusCode.BadRequest, stranger.Raw);
+        stranger.Raw.Should().Contain("refers to a record that does not exist");
+        stranger.Raw.Should().Be(missing.Raw);
         (await CreateSiteAsync(host, origin, Acme, Ann)).Status.Should().Be(HttpStatusCode.Created);
         var duplicate = await CreateSiteAsync(host, "https://" + origin + "/other", Acme, Ann);
         duplicate.Status.Should().Be(HttpStatusCode.BadRequest, duplicate.Raw);

@@ -9,7 +9,7 @@ namespace MintPlayer.Spark;
 /// <para>
 /// A multi-map returns the entries of every collection it maps. Queried as <c>Query&lt;Car, Vehicles&gt;()</c>
 /// with no filter, a <c>Bike</c> comes back materialized as a <c>Car</c> — the wrong row, rendered with the
-/// wrong type's template, and outside <c>Bike</c>'s row policy. The query executor therefore narrows a
+/// wrong type's template, and outside <c>Bike</c>'s access rule. The query executor therefore narrows a
 /// multi-map default to the queried type's collection, through this shape:
 /// <code>
 /// session.Query&lt;SparkCollectionRow, Vehicles&gt;()

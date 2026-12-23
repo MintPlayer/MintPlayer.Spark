@@ -135,7 +135,7 @@ public class MercatorPcbLibraryTests : MercatorBrowserTest
     public async Task The_parts_page_imports_a_KiCad_footprint_files_it_in_a_library_and_opens_it()
     {
         var page = await PcbPageAsync("pcb-parts");
-        await page.GotoAsync("/pcb/parts");
+        await page.GotoAsync("/po/pcb-parts");
         await Pw.Expect(page.Locator("[data-pcb-parts-loading]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
 
         // A footprint and a file that is not KiCad's: the footprint is made, the other file is named.

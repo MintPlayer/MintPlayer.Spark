@@ -41,19 +41,16 @@ public class VmLyric
     public string Language { get; set; } = "";
 }
 
-public class VmItemActions(IEntityMapper mapper) : DefaultPersistentObjectActions<VmItem>(mapper), ISparkOwnsRowSecurity
+public class VmItemActions(IEntityMapper mapper) : DefaultPersistentObjectActions<VmItem>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
-public class VmSongActions(IEntityMapper mapper) : DefaultPersistentObjectActions<VmSong>(mapper), ISparkOwnsRowSecurity
+public class VmSongActions(IEntityMapper mapper) : DefaultPersistentObjectActions<VmSong>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
-public class VmLyricActions(IEntityMapper mapper) : DefaultPersistentObjectActions<VmLyric>(mapper), ISparkOwnsRowSecurity
+public class VmLyricActions(IEntityMapper mapper) : DefaultPersistentObjectActions<VmLyric>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
 public sealed class VmPingAction : ICustomAction

@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -14,16 +13,7 @@ namespace CodeCoverage.Actions;
 /// </summary>
 public partial class VersioningRunActions : DefaultPersistentObjectActions<VersioningRun>
 {
-    [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
-
-    public override async Task<Expression<Func<VersioningRun, bool>>?> GetRowFilterAsync(string action)
-    {
-        // Contains over the visible set: the RavenDB query rewriter turns it into an In, the other stores translate it, and
-        // a loaded row asks the set, which ignores case (ISparkVisibility.GetVisibleRepositoryIdsAsync).
-        var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return r => repoIds.Contains(r.Repository);
-    }
 
     /// <summary>
     /// Custom query: a repository's runs, newest first. Source: "Custom.Repository_VersioningRuns". Streamed by the

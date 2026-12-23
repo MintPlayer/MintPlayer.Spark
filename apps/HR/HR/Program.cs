@@ -30,6 +30,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
     spark.UseContext<HRContext>();
     spark.AddActions();
+    spark.AddAccessRules();
     spark.AddMigrations(); // generated: discovers ISparkMigration classes, runs them once at startup
 
     // Explicit since preview.60: the default is now Disabled, matching the client's opt-in

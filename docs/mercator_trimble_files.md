@@ -73,7 +73,7 @@ version 4.19.7. 30 of the 59 weren't seen before. 48 of them name their code fil
 
 | Record | Where | What is known |
 |---|---|---|
-| `0x34` | 8 at the end of a job with GPS and a total station | 4 bytes each, owned by a `0xd0` (new name or note). When it is allowed, the job is read, and every point agrees with Business Center (above). So it changes no point. What it says is unknown |
+| `0x34` | 8 at the end of a job with GPS and a total station | 4 bytes each, owned by a `0xd0` (a new name, or the job's name). When it is allowed, the job is read, and every point agrees with Business Center (above). So it changes no point. What it says is unknown |
 | `0x62` and `0x5f` | One each, in a job where one point was set out on a line | What was set out, and how far off it was (below). When they are allowed, the job is read, and its point and both references agree with the JobXML within 1.1 mm |
 
 ### A point that was set out
@@ -92,6 +92,21 @@ Known from a JobXML that the surveyor exported on the controller for one of the 
 - **The heights are of no use when the drawing has none.** The line that was set out had height 0, so the height is off by the point's own height. Two other points are 60 m off in the same way.
 - The way of setting out (`ToTheLine` here) is in the JobXML as a word. Where it stands in the `.job` isn't known.
 - It is one point on one line. Points set out on an arc, a road or a surface weren't seen.
+- **Mercator reads them** (`setOut` of a point's field data, field notes PRD M1). On that job, all five differences agree exactly with the JobXML's.
+
+### What the surveyor noted in the field
+
+Read by `job-field.ts` (field notes PRD M1, S6, S23 to S25). Checked against the archive's 106 JobXML: the scripts print counts only.
+
+| Record | What | Checked |
+|---|---|---|
+| `0xd1`, owned by the point | **The attributes' values.** `u8 0, u32 codes`; per code `u8 0, text, u32 n`; per value `u16 kind, text name, value`. Kinds: 0 a number (f64, `0x7fe1ccf385ebc8a0` when not filled in), 1 a text, 2 a list's item (`i16` item and the text), 8 a photograph (one byte 0). In 9 records a code has no 0 before it and a second text after it; none of them has a value | All 37,292 records read to their end. 5,930 of 5,944 values equal the JobXML's, none differ |
+| | **A point without one** takes that of the nearest point before it with its name that has one, else the nearest after it, as the JobXML does: a shot back to a point, a point measured again. The 14 values left are a list's word in 4 jobs, on points that no `0xd1` covers | 101 values come this way |
+| Frame time | **When a point was measured:** the time of its record's first version, and the zone | 34,554 of 34,554 points |
+| `0x01` | **A note:** the text, CRLF between the lines, and 0. It hangs on its owner: a point, a station, a target, a scan, or 0, the job. Texts are UTF-8 (18 notes hold an `ë` as `c3 ab`); bytes that aren't UTF-8 read as Windows-1252 | 101 of the 103 notes the surveyor wrote, one more equal but for its spaces, one not found; the other 106 are one text the export adds itself |
+| `0xd0` kind 2 | **The job's name**, record 0, owned by 0: one in every job. Not a note | 495 jobs |
+| `0x20`, `0x21` | **A GPS point's quality**, records point + 3 and + 4. `0x20` (174 bytes): PDOP at 30, GDOP 38, HDOP 46, VDOP 54, RMS 94, the observation's start and end as week (u16) and seconds (f64) at 122/124 and 132/134. `0x21`: the satellites, u8 at 1. The fix type isn't read | 1,831 points: the DOPs and the time all; RMS 1,819 (the JobXML has none for the 12 others); satellites 1,806 (the 25 others have no `0x21`) |
+| `0xab` | **A point's photograph:** the point's record id (u16) at 1, the file's name from 5; owned by 0. The point's attribute of kind 8 doesn't name it. The file stands in the job's `<job> Files` folder | 7 records; the JobXML's `MediaFileRecord` names the same point in 2 of 2 |
 
 ## 4. Scans: `.rwcx`
 
@@ -313,7 +328,7 @@ for f-theta, 0 for a plain one. For the telescope camera all of that is one byte
 | 19 | u8 | 1: the exposure is the same for all |
 | 20 | u32 | The number of photographs |
 
-**`0xab`, a file from elsewhere:** its name stands at 5.
+**`0xab`, a point's photograph:** its name stands at 5, and the point's record id at 1 (§3, "What the surveyor noted in the field").
 
 ### From a pixel to a direction
 

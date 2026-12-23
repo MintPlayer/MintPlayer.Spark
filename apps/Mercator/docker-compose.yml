@@ -44,6 +44,10 @@ services:
       # against their pins, and kept on the server's attached volume (a bind mount below), never in the image or RavenDB. The mirror
       # stops, and says so in the log, when the disk has under 1 GB free.
       - Mercator__Models__Root=/var/lib/mercator/models
+      # The account without the storage limit (docs/mercator_field_notes_PRD.md D54), by its id or e-mail address: from the server's .env, never
+      # the repository. Empty, every account has the limit. The 10 GB free-disk floor holds for every account, and it measures the app's own
+      # disk, which is also the disk of RavenDB's volume.
+      - Mercator__Quotas__UnlimitedStorageAccounts__0=${MERCATOR_UNLIMITED_STORAGE_ACCOUNT:-}
       # Sign-in providers (D15). A provider without a ClientId is not offered, so the site starts with email and passkeys.
       - Spark__Auth__Providers__GitHub__ClientId=${GITHUB_CLIENT_ID:-}
       - Spark__Auth__Providers__GitHub__ClientSecret=${GITHUB_CLIENT_SECRET:-}

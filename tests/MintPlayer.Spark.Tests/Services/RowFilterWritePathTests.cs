@@ -7,11 +7,11 @@ using MintPlayer.Spark.Tests._Infrastructure;
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// Edit and delete of a row that <c>GetRowFilterAsync</c> hides, through <see cref="IDatabaseAccess"/>.
+/// Edit and delete of a row that an access rule hides, through <see cref="IDatabaseAccess"/>.
 /// <para>
 /// <b>These are the regression detectors for row security.</b> Everything else in the suite covers
 /// the <em>list</em>: pushdown, projection fallback, redaction, the <c>can</c> block. If someone
-/// ever "scopes rows" in <c>OnQueryAsync</c> and deletes their <c>GetRowFilterAsync</c> override,
+/// ever "scopes rows" in <c>OnQueryAsync</c> and deletes their access rule,
 /// every one of those tests still passes — the list is the one thing that misuse gets right — while
 /// edit, delete and detail-by-id fall wide open. These two fail, which is the entire point of
 /// writing them.

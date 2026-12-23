@@ -54,8 +54,11 @@ All of them are Claude's proposals, unless the owner is named.
 
 - **D1 — A cloud is a document of its own, and a new kind of member of a project.** It keeps the name, the number of points, the box, the coordinate system, the unit and a fingerprint of the file. As the 3D views PRD's D32 says,
   it is part of the model: views, sections and cameras are made from it, and never the other way round.
-- **D2 — The points stay on the user's own computer** (#762 Q-B's first option). The server never gets them. On another computer the project shows the cloud's box and asks for the file; the fingerprint says whether it is the
-  same one.
+- **D2 — The points stay on the user's own computer** (#762 Q-B's first option). **Taken back 2026-12-22** by the owner: the clouds move to the
+  server ([mercator_field_notes_PRD.md](mercator_field_notes_PRD.md) D55, its M9). As it was built first: the server never got them; on another
+  computer the project showed the cloud's box and asked for the file, and the fingerprint said whether it was the same one. Since M9 the
+  tiles go to the server in slabs as they are made, and another computer reads them from there; asking for the file stays only for a cloud
+  made before, whose tiles the server doesn't have.
   - *Rejected for now:* on the server. A cloud of 100 million points is 0.8 GB (F4), and a user has 500 MB.
   - **As built:** the tiles are in the browser's private storage, in one folder for each cloud, named by its fingerprint. So two projects with the same files share it, and opening them again takes no time.
     - The fingerprint is made of a digest of each file, in the order of the digests: the names and the order of the files don't matter.

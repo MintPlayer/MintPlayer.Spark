@@ -30,7 +30,7 @@ namespace MintPlayer.Spark.Services;
 /// check resolved the caller's groups), so in practice it completes synchronously.
 /// </para>
 /// <para>
-/// What the net does not do is the per-row <c>GetProtectedAttributesAsync</c> redaction: that needs the
+/// What the net does not do is the per-row redaction of an access rule's <c>Hide</c>: that needs the
 /// stored document, and stays with the read paths that have it.
 /// </para>
 /// </remarks>

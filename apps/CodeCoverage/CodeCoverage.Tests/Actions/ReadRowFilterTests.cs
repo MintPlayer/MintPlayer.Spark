@@ -1,3 +1,5 @@
+using CodeCoverage.Security;
+using MintPlayer.Spark.Testing;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark;
 using CodeCoverage.Tests._Infrastructure;
@@ -110,6 +112,10 @@ public class ReadRowFilterTests : CoverageTest
         return (T)ctor.Invoke(args);
     }
 
+    /// <summary>The application's access rules for that viewer (#912).</summary>
+    private static AccessRulesRequest RulesFor(ISparkVisibility visibility, ISparkSession session)
+        => AccessRulesEvaluator.For(CreateActions<CodeCoverageAccessRules>(visibility, session));
+
     private static CustomQueryArgs ParentArgs(string parentType, string parentId) => new()
     {
         Query = new SparkQuery { Id = Guid.NewGuid(), Name = "Test", Source = "Custom.Test" },
@@ -120,8 +126,7 @@ public class ReadRowFilterTests : CoverageTest
     private async Task<string[]> VisibleCommitsAsync(ISparkStore store, params string[] logins)
     {
         using var session = store.OpenSession();
-        var actions = CreateActions<CommitActions>(VisibilityFor(session, logins), session);
-        var filter = await actions.GetRowFilterAsync("Query");
+        var filter = await RulesFor(VisibilityFor(session, logins), session).FilterAsync<Commit>("Query");
         var rows = await session.ToListAsync(session.Query<Commit>().Where(filter!));
         return [.. rows.Select(c => c.Id.Value).Order(StringComparer.Ordinal)];
     }
@@ -358,11 +363,11 @@ public class ReadRowFilterTests : CoverageTest
         await SeedAsync(store);
         await WaitForConsistencyAsync();
         using var session = store.OpenSession();
-        var actions = CreateActions<BuildActions>(VisibilityFor(session, logins), session);
+        var rules = RulesFor(VisibilityFor(session, logins), session);
 
         var commitId = Commit.DocumentId(EForgeProvider.GitHub, repo, "0123abcd");
 
-        (await actions.IsAllowedAsync("Read", BuildOf(commitId))).Should().Be(expected);
+        (await rules.AllowsAsync(BuildOf(commitId), "Read")).Should().Be(expected);
     }
 
     /// <summary>
@@ -383,9 +388,9 @@ public class ReadRowFilterTests : CoverageTest
         await SeedAsync(store);
         await WaitForConsistencyAsync();
         using var session = store.OpenSession();
-        var actions = CreateActions<BuildActions>(VisibilityFor(session), session);
+        var rules = RulesFor(VisibilityFor(session), session);
 
-        (await actions.IsAllowedAsync("Read", BuildOf(commitId))).Should().Be(expected);
+        (await rules.AllowsAsync(BuildOf(commitId), "Read")).Should().Be(expected);
     }
 
     [Fact]
@@ -430,9 +435,7 @@ public class ReadRowFilterTests : CoverageTest
         await SeedBoardsAsync(store);
         await WaitForConsistencyAsync();
         using var session = store.OpenSession();
-        var actions = CreateActions<GitHubProjectActions>(VisibilityFor(session, "acme"), session);
-
-        var filter = await actions.GetRowFilterAsync(action);
+        var filter = await RulesFor(VisibilityFor(session, "acme"), session).FilterAsync<GitHubProject>(action);
         var boards = await session.ToListAsync(session.Query<GitHubProject>().Where(filter!));
 
         boards.Select(b => b.Name).Should().Equal("Roadmap");
@@ -445,9 +448,7 @@ public class ReadRowFilterTests : CoverageTest
         await SeedBoardsAsync(store);
         await WaitForConsistencyAsync();
         using var session = store.OpenSession();
-        var actions = CreateActions<GitHubProjectActions>(VisibilityFor(session), session);
-
-        var filter = await actions.GetRowFilterAsync("Query");
+        var filter = await RulesFor(VisibilityFor(session), session).FilterAsync<GitHubProject>("Query");
 
         (await session.ToListAsync(session.Query<GitHubProject>().Where(filter!))).Should().BeEmpty();
     }

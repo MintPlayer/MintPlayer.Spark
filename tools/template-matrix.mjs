@@ -12,7 +12,7 @@
 //      version unique to this run. Unique, because NuGet caches a package by id and version: a fixed version would
 //      restore a previous run's bytes from the global packages folder.
 //   2. .NET, per variant: dotnet new, restore from the feed (and nuget.org for third-party packages), build without the
-//      client (EnableSpaBuilder=false), --spark-synchronize-model, --spark-verify-model. Neither flag starts the host or
+//      client (EnableSpaBuilder=false), --spark-synchronize-model, --spark-synchronize-security, --spark-verify. No flag starts the host or
 //      touches the database, so no RavenDB server is needed.
 //   3. Client, per distinct client: the ClientApp's package.json is the same in every variant and only a few sources
 //      have #if regions, so one shared node_modules serves them all and each distinct set of sources is built once.
@@ -161,7 +161,8 @@ await pool(selected, parallel, async variant => {
     ...(RELATIONAL.some(store => variant.args.includes(store))
       ? [['rebuild', 'dotnet', ['build', join(dir, `${variant.name}.slnx`), '--no-restore', '-nologo', '-p:EnableSpaBuilder=false'], dir]]
       : []),
-    ['verify', 'dotnet', ['run', '--project', host, '--no-build', '--no-launch-profile', '--', '--spark-verify-model'], join(dir, variant.name)],
+    ['security', 'dotnet', ['run', '--project', host, '--no-build', '--no-launch-profile', '--', '--spark-synchronize-security'], join(dir, variant.name)],
+    ['verify', 'dotnet', ['run', '--project', host, '--no-build', '--no-launch-profile', '--', '--spark-verify'], join(dir, variant.name)],
   ];
   for (const [step, command, commandArgs, cwd] of steps) {
     const result = typeof command === 'function' ? await command() : await run(`${variant.name}.${step}`, command, commandArgs, cwd);

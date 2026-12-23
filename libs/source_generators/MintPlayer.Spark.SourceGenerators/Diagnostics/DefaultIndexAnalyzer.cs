@@ -102,7 +102,7 @@ public sealed class DefaultIndexAnalyzer : DiagnosticAnalyzer
 
     /// <summary>
     /// D4: without the collection discriminator <c>SparkMultiMapIndexCreationTask</c> injects, a multi-map default
-    /// returns every mapped collection's rows as <c>T</c> (and bypasses those collections' row policies).
+    /// returns every mapped collection's rows as <c>T</c> (and bypasses those collections' access rules).
     /// </summary>
     internal static readonly DiagnosticDescriptor MultiMapNotSparkRule = new(
         id: "SPARK055",

@@ -9,12 +9,8 @@ using MintPlayer.Spark.Queries;
 
 namespace DemoApp.Actions;
 
-public partial class PersonActions : DefaultPersistentObjectActions<Person>, ISparkOwnsRowSecurity, IBeforeSave<Person>
+public partial class PersonActions : DefaultPersistentObjectActions<Person>, IBeforeSave<Person>
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Demo data, published in full on purpose: security.json grants this type to the anonymous role so the sample app works with no sign-in. There is nothing per-caller in a demo Person, so no filter would have anything to narrow. A real application listing people would need one.";
-
     [Inject] private readonly ISparkSession session;
 
     public ValueTask OnBeforeSaveAsync(Person entity, SaveContext context)

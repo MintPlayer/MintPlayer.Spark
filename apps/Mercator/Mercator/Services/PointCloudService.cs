@@ -1,9 +1,15 @@
+using System.Security.Cryptography;
+using System.Text;
 using Mercator.Entities;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Files.Storage;
 
 namespace Mercator.Services;
+
+/// <summary>The cloud a browser is about to make tiles of: how many points it has, for the room they need (field notes PRD D55).</summary>
+public sealed record PointCloudRoomRequest(long Points);
 
 /// <summary>The box round a cloud, in its own unit.</summary>
 public sealed record PointCloudBoxState(double MinX, double MinY, double MinZ, double MaxX, double MaxY, double MaxZ);
@@ -28,7 +34,8 @@ public sealed record PointCloudState(
     double Unit,
     PointCloudBoxState? Box,
     IReadOnlyList<PointCloudFileState> Files,
-    string Fingerprint);
+    string Fingerprint,
+    bool Stored = false);
 
 /// <summary>
 /// A user's point clouds (docs/mercator_point_clouds_PRD.md D1, D2). The server keeps their name, size and place; their points stay in the
@@ -52,6 +59,8 @@ public sealed partial class PointCloudService
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
     [Inject] private readonly MercatorAccess access;
+    [Inject] private readonly DrawingService drawings;
+    [Inject] private readonly IFileStore files;
 
     /// <summary>A user's clouds: at most the quota, so one request.</summary>
     internal static Task<List<PointCloud>> OfAsync(ISparkSession session, string ownerId, CancellationToken ct)
@@ -85,13 +94,100 @@ public sealed partial class PointCloudService
         cloud.Unit,
         cloud.Box is { } b ? new(b.MinX, b.MinY, b.MinZ, b.MaxX, b.MaxY, b.MaxZ) : null,
         [.. cloud.Files.Select(f => new PointCloudFileState(f.Name, f.Points))],
-        cloud.Fingerprint);
+        cloud.Fingerprint,
+        cloud.Stored);
 
-    /// <summary><c>GET /api/mercator/point-clouds</c>: the fingerprints of the caller's clouds, so that a browser can throw away the points of those that are gone.</summary>
+    /// <summary>
+    /// <c>GET /api/mercator/point-clouds</c>: the fingerprints of the caller's clouds, so that a browser can throw away the points of those that are
+    /// gone, and the clouds themselves (field notes PRD D55): <c>{ id, key, name, fingerprint, points, stored, tileBytes, slabs }</c>, where
+    /// <c>stored</c> says that the tiles are on the server, whatever this browser has.
+    /// </summary>
     public async Task<IResult> ListAsync(CancellationToken ct)
-        => access.UserId is { } userId
-            ? TypedResults.Ok(new { fingerprints = (await OfAsync(session, userId, ct)).Select(c => c.Fingerprint).Distinct() })
-            : TypedResults.Unauthorized();
+    {
+        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        var mine = await OfAsync(session, userId, ct);
+        return TypedResults.Ok(new
+        {
+            fingerprints = mine.Select(c => c.Fingerprint).Distinct(),
+            clouds = mine.OrderBy(c => c.Name, StringComparer.Ordinal).Select(c => new
+            {
+                id = c.Id,
+                key = ProjectService.KeyOfId(c.Id!),
+                name = c.Name,
+                fingerprint = c.Fingerprint,
+                points = c.Points,
+                stored = c.Stored,
+                tileBytes = c.TileBytes,
+                slabs = c.Slabs,
+                cloud = StateOf(c),
+            }),
+        });
+    }
+
+    /// <summary>The most bytes a point makes of tiles (S30: 5.1 for a scan, 7.8 for a classified aerial cloud), for the room asked before they are made.</summary>
+    internal const double MostBytesAPoint = 7.8;
+
+    /// <summary>
+    /// <c>POST /api/mercator/point-clouds/room</c> with <c>{ points }</c>: whether the tiles of so many points would fit the caller's storage and the disk
+    /// (field notes PRD D55, D54), asked before they are made. 200 with the estimate, or the refusal of the storage or the disk.
+    /// </summary>
+    public async Task<IResult> RoomAsync(PointCloudRoomRequest request, CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        if (request.Points is not (> 0 and <= MaxPoints)) return new MercatorRefusal(400, "pointCloud.shape", "What the browser says about the point cloud is not complete.").ToResult();
+        var estimate = (long)Math.Ceiling(request.Points * MostBytesAPoint);
+        if (await drawings.RoomRefusalAsync(userId, await drawings.StorageBytesAsync(userId, ct, fresh: true) + estimate, estimate, ct) is { } room)
+            return room.ToResult();
+        return TypedResults.Ok(new { bytes = estimate });
+    }
+
+    /// <summary>The caller's complete cloud <paramref name="key"/>: its document, or the answer to give.</summary>
+    private async Task<(PointCloud? Cloud, IResult? Error)> StoredCloudAsync(string key, CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return (null, TypedResults.Unauthorized());
+        var cloud = await session.LoadAsync<PointCloud>(PointCloudSlabs.IdOf(key), ct);
+        return cloud is { Stored: true } && cloud.CreatedBy == userId ? (cloud, null) : (null, TypedResults.NotFound());
+    }
+
+    /// <summary><c>GET /api/mercator/point-clouds/{key}/index</c>: the gzipped index of a stored cloud, what the browser kept of it with the tiles' slabs.</summary>
+    public async Task<IResult> IndexAsync(string key, CancellationToken ct)
+    {
+        var (cloud, error) = await StoredCloudAsync(key, ct);
+        if (cloud is null) return error!;
+        var name = PointCloudSlabs.IndexFile;
+        var length = await LengthOfAsync(cloud.Id!, name, ct);
+        return length is null ? TypedResults.NotFound() : new StoredFileResult(files, files.EntityKey(cloud.Id!, name), name, "application/gzip", length.Value, EtagOf(cloud, name, length.Value), immutable: true);
+    }
+
+    /// <summary><c>GET /api/mercator/point-clouds/{key}/slabs/{number}</c>: a slab, whole or by <c>Range</c> (<see cref="StoredFileResult"/>).</summary>
+    public async Task<IResult> SlabAsync(string key, int number, CancellationToken ct)
+    {
+        var (cloud, error) = await StoredCloudAsync(key, ct);
+        if (cloud is null) return error!;
+        if (number < 1 || number > cloud.Slabs) return TypedResults.NotFound();
+        var name = PointCloudSlabs.Name(number);
+        var length = await LengthOfAsync(cloud.Id!, name, ct);
+        return length is null ? TypedResults.NotFound() : new StoredFileResult(files, files.EntityKey(cloud.Id!, name), name + ".bin", "application/octet-stream", length.Value, EtagOf(cloud, name, length.Value), immutable: true);
+    }
+
+    private async Task<long?> LengthOfAsync(string id, string name, CancellationToken ct)
+    {
+        // A store lists by the prefix of an entity, never by a whole key: an object store refuses that (PostgreSQL leg, PR #935).
+        var key = files.EntityKey(id, name);
+        await foreach (var item in files.ListAsync(files.EntityPrefix(id), ct)) if (item.Key == key) return item.Length;
+        return null;
+    }
+
+    private static string EtagOf(PointCloud cloud, string name, long length)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{cloud.Id}|{cloud.Fingerprint}|{name}|{length}")));
+
+    /// <summary>The objects of a cloud's tiles, with its document gone or about to be: another store's objects are removed here, RavenDB's went with the document.</summary>
+    public static async Task DeleteStoredAsync(IFileStore files, string id, CancellationToken ct)
+    {
+        var names = new List<string>();
+        await foreach (var item in files.ListAsync(files.EntityPrefix(id), ct)) names.Add(item.Key);
+        foreach (var name in names) await files.DeleteAsync(name, ct);
+    }
 
     /// <summary><c>POST /api/mercator/point-clouds</c>: a cloud that a browser made tiles of becomes a document of the caller's.</summary>
     public async Task<IResult> CreateAsync(PointCloudRequest request, CancellationToken ct)

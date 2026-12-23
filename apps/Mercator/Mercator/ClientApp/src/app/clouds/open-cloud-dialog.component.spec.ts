@@ -60,7 +60,8 @@ describe('OpenCloudDialogComponent', () => {
     await settle();
     return answer;
   };
-  const looked = (): readonly CloudFile[] => (workers.at(-1)!.asked[0] as Extract<CloudRequest, { type: 'look' }>).files;
+  const asked = (): Extract<CloudRequest, { type: 'look' }> => workers.at(-1)!.asked[0] as Extract<CloudRequest, { type: 'look' }>;
+  const looked = (): readonly CloudFile[] => asked().files;
 
   beforeEach(async () => {
     HTMLDialogElement.prototype.showModal ??= vi.fn();
@@ -120,6 +121,18 @@ describe('OpenCloudDialogComponent', () => {
     ]);
     // B's file wasn't given.
     expect([...find('left')!.querySelectorAll('p')].map((line) => line.textContent)).toEqual(['app.scansMissing']);
+    // No drawing keeps the job: the cloud names a source of its own (field notes PRD D42).
+    expect(asked().source).toMatch(/^[0-9a-f]{32}$/u);
+  });
+
+  it("names the source of the job that a drawing of the project keeps, which the drawing's corrections move the scans by (field notes PRD D42)", async () => {
+    const sourceOf = vi.fn<(name: string) => Promise<string>>(async () => 'd'.repeat(32));
+    fixture.componentRef.setInput('sourceOf', sourceOf);
+    const points = [{ line: 1, number: 'S1', x: 150000, y: 170000, z: 20 }];
+    surveyOf.mockResolvedValue({ scans: [scan(10, 'SdeDatabase.rwi/A.rwcx')], stationPlaces: [station], points, projection: {} } as unknown as JobPoints);
+    await look(['p/street.job', 'p/street Files/SdeDatabase.rwi/A.rwcx']);
+    expect(sourceOf.mock.calls.map(([name]) => name)).toEqual(['street.job']);
+    expect(asked().source).toBe('d'.repeat(32));
   });
 
   it("gives a job's scan the files of its photographs, which colour it (D31)", async () => {

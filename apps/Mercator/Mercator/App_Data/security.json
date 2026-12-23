@@ -1,7 +1,7 @@
 {
   "$schema": "../../../../schemas/security.schema.json",
   "_comment": [
-    "A drawing is its creator's (docs/mercator_PRD.md D26; CreatedBy, stamped by History): DrawingActions.GetRowFilterAsync",
+    "A drawing is its creator's (docs/mercator_PRD.md D26; CreatedBy, stamped by History): MercatorAccessRules",
     "except the starter style drawing (docs/mercator_styles_symbols_PRD.md D46): everyone reads it, nobody edits it, and it is",
     "copied through POST /api/mercator/starter/copy; its read paths are DrawingService.LoadReadableAsync, not rights here.",
     "narrows every right below to the caller's own drawings (an administrator sees all). New is granted to signed-in users;",
@@ -10,17 +10,17 @@
     "types MercatorShape, MercatorLayer and MercatorLinetype (docs/mercator_PRD.md §5.55, D70; since #811 the one place to edit a",
     "shape, docs/mercator_style_editor_PRD.md); they live in the browser only (docs/spark_client_objects_PRD.md D11): their client",
     "actions are gated by these rights, for anonymous visitors and signed-in users alike. No stored data is behind them.",
-    "A folder of a drawing library is its creator's too (docs/mercator_drawing_folders_PRD.md D2): FolderActions.GetRowFilterAsync",
+    "A folder of a drawing library is its creator's too (docs/mercator_drawing_folders_PRD.md D2): MercatorAccessRules",
     "narrows the Folder rights to the caller's own folders (an administrator sees all), and its before-save hook keeps names",
     "unique among sibling folders, holds the folder quota (D4) and files folders and drawings only into the owner's folders.",
-    "A code library is its creator's as well (docs/mercator_surveying_PRD.md D13): CodeLibraryActions.GetRowFilterAsync",
+    "A code library is its creator's as well (docs/mercator_surveying_PRD.md D13): MercatorAccessRules",
     "narrows its rights to the caller's own, and to reading the starters (D32), which nobody edits or deletes. CodeFeature and",
     "CodeWord are its rows: they have no page or data of their own, and their rights only show the buttons of its two lists.",
-    "A project is its creator's too (docs/mercator_pcb_PRD.md D21): ProjectActions.GetRowFilterAsync narrows the Project rights to",
+    "A project is its creator's too (docs/mercator_pcb_PRD.md D21): MercatorAccessRules narrows the Project rights to",
     "the caller's own (an administrator reads all), its before-save hook holds the members' rules and its quota is MaxProjects (D24).",
-    "A point cloud is its creator's too (docs/mercator_point_clouds_PRD.md D1): PointCloudActions.GetRowFilterAsync narrows the PointCloud",
+    "A point cloud is its creator's too (docs/mercator_point_clouds_PRD.md D1): MercatorAccessRules narrows the PointCloud",
     "rights to the caller's own (an administrator reads all). There is no New: one is made by opening its files in a project.",
-    "A maker of circuit boards (docs/mercator_pcb_quality_PRD.md Q-D21h) is its creator's or shared: PcbMakerActions.GetRowFilterAsync",
+    "A maker of circuit boards (docs/mercator_pcb_quality_PRD.md Q-D21h) is its creator's or shared: MercatorAccessRules",
     "lets everyone read the shared ones, a user change their own, and an administrator the shared ones. A report about one is read and",
     "deleted by who sent it and by an administrator (PcbMakerReportActions).",
     "The windows New project from a survey… and Open a point cloud… are the JSON-only virtual types MercatorSurvey and MercatorCloud",
@@ -111,6 +111,12 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000002",
       "resource": "QueryReadEdit/Drawing",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-0000000009a1",
+      "resource": "ReadAll/Drawing",
       "groupId": "3e010000-0000-4000-8000-000000000001",
       "isDenied": false
     },
@@ -381,6 +387,12 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000079",
       "resource": "QueryRead/PcbMakerReport",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000085",
+      "resource": "Read/PcbParts",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },

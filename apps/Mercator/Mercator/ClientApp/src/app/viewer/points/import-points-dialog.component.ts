@@ -11,7 +11,6 @@ import {
   LIST_COLUMNS,
   LIST_SEPARATORS,
   listFormatFor,
-  isJobFile,
   readCoordinateList,
   TEXT_ENCODINGS,
   withColumn,
@@ -46,7 +45,7 @@ import type { ImportPointsHost, PointsImported } from './import-points-host';
 import { qualityText } from './quality-text';
 import { boxOfPoints, crsName, placementFor, placementNote, placementsIn, strayed, systemOf, type PlacedPoints, type PointPlacement } from './points-file';
 import type { SurveyCodesHost } from './survey-codes-host';
-import { named, readSurveyFile, surveyNotes } from './survey-file';
+import { isSurveyFile, named, readSurveyFile, surveyNotes } from './survey-file';
 import { libraryForSurvey, readSurvey, tableOf, type CodeCorrection, type SurveyPoint } from './survey-reading';
 
 /** The lines the preview shows. */
@@ -391,7 +390,20 @@ export class ImportPointsDialogComponent {
     const codes = this.libraryCodes();
     const points = this.surveyPoints();
     const draw = codes === null ? null : await this.codes().toDraw(codes, points.map(({ code }) => code));
-    const marked = placed.points.map((point, i) => (points[i].checked === codeMark(point.code) ? { ...point, checked: true as const } : point));
+    // A job's points name its source and their record in it (docs/mercator_field_notes_PRD.md D42); a base station has no record.
+    const file = this.file();
+    const job = this.job();
+    // A JobXML is a source as a `.job` is (D53).
+    const source = job !== null && job.records.length > 0 && file !== null && isSurveyFile(file.bytes) ? await this.host().page.sourceOf(file.name, file.bytes) : null;
+    const records = new Map(job?.points.map((point, i) => [point.line, job.records[i]]) ?? []);
+    const marked = placed.points.map((point, i) => {
+      const record = source === null ? undefined : records.get(Number(points[i].id));
+      return {
+        ...point,
+        ...(points[i].checked === codeMark(point.code) ? { checked: true as const } : {}),
+        ...(source === null || record === undefined ? {} : { source: { source, record } }),
+      };
+    });
     const done = await this.host().import(marked, this.existing(), draw);
     this.running.set(false);
     if (done.refused !== null) {
@@ -399,8 +411,7 @@ export class ImportPointsDialogComponent {
       return;
     }
     // A job goes with the drawing its points went into, without its login (docs/mercator_field_scans_PRD.md D32).
-    const file = this.file();
-    if (file !== null && isJobFile(file.bytes)) this.host().page.keepJob(file.name, file.bytes);
+    if (file !== null && source !== null) this.host().page.keepJob(file.name, file.bytes, source);
     this.open.set(false);
     this.imported.emit(done);
   }

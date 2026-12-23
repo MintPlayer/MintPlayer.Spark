@@ -1,3 +1,5 @@
+using CodeCoverage.Security;
+using MintPlayer.Spark.Testing;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions.Storage;
 using CodeCoverage.Tests._Infrastructure;
@@ -234,22 +236,6 @@ public class RemainingActionsTests : CoverageTest
         MyAccountRowActions.WithAvatarFallback(row).AvatarUrl.Should().Be(expected);
     }
 
-    /// <summary>Every class that opts out of framework row security must say why, in words a reviewer can check.</summary>
-    [Fact]
-    public void Every_self_securing_actions_class_states_its_rationale()
-    {
-        ISparkOwnsRowSecurity[] owners =
-        [
-            Create<MyAccountRowActions>(),
-            Create<AccountActions>(),
-            Create<ApiTokenActions>(),
-            Create<ProjectColumnActions>(),
-        ];
-
-        foreach (var owner in owners)
-            owner.RowSecurityRationale.Length.Should().BeGreaterThan(100, owner.GetType().Name);
-    }
-
     // ------------------------------------------------------------------------------------------
     // Protected attributes
     // ------------------------------------------------------------------------------------------
@@ -281,9 +267,9 @@ public class RemainingActionsTests : CoverageTest
     {
         var account = new Account { Login = "acme", InstallationId = 5 };
 
-        (await Create<AccountActions>(Managing("github:acme")).GetProtectedAttributesAsync("Read", account)).Should().BeNull();
-        (await Create<AccountActions>(Managing("github:other"), Administrator()).GetProtectedAttributesAsync("Read", account)).Should().BeNull();
-        var outsider = await Create<AccountActions>(Managing("github:other")).GetProtectedAttributesAsync("Read", account);
+        (await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Managing("github:acme"))).HiddenAsync(account)).Should().BeEmpty();
+        (await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Managing("github:other"), Administrator())).HiddenAsync(account)).Should().BeEmpty();
+        var outsider = await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Managing("github:other"))).HiddenAsync(account);
         outsider.Should().Contain(nameof(Account.DependencyRules));
         outsider.Should().Contain(nameof(Account.DeleteBranchOnPrClose));
         outsider.Should().NotContain(nameof(Account.Login));
@@ -295,10 +281,10 @@ public class RemainingActionsTests : CoverageTest
     {
         var repository = new Repository { OwnerLogin = "acme", BadgeToken = "t" };
 
-        (await Create<RepositoryActions>(Managing("github:acme")).GetProtectedAttributesAsync("Read", repository)).Should().BeNull();
-        (await Create<RepositoryActions>(Managing(), Administrator()).GetProtectedAttributesAsync("Read", repository))
+        (await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Managing("github:acme"))).HiddenAsync(repository)).Should().BeEmpty();
+        (await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Managing(), Administrator())).HiddenAsync(repository))
             .Should().Equal(nameof(Repository.BadgeToken));
-        var outsider = await Create<RepositoryActions>(Managing()).GetProtectedAttributesAsync("Read", repository);
+        var outsider = await AccessRulesEvaluator.For(Create<CodeCoverageAccessRules>(Managing())).HiddenAsync(repository);
         outsider.Should().Contain(nameof(Repository.BadgeToken));
         outsider.Should().Contain(nameof(Repository.DependencyUpdates));
         outsider.Should().NotContain(nameof(Repository.FullName));

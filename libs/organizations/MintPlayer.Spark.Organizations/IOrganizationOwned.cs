@@ -4,7 +4,7 @@ namespace MintPlayer.Spark.Organizations;
 
 /// <summary>
 /// A document that belongs to an organization (<c>docs/seo_analyzer_PRD.md</c> X11, §4.2). Implementing
-/// it is the whole row rule: the package's row policy limits every path that asks row security to the
+/// it is the whole row rule: the package's access rule limits every path that asks row security to the
 /// members of <see cref="OrganizationId"/> holding the role the action requires
 /// (<see cref="RequiresOrganizationRoleAttribute"/>; Viewer to read, Member to create and edit, Admin to
 /// delete by default). Anyone else gets the missing-row 404 and never sees the row in a list (#453).

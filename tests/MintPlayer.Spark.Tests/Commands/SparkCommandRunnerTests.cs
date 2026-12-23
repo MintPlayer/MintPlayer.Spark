@@ -129,7 +129,8 @@ public class SparkCommandRunnerTests
             .Select(d => ((SparkCommandDescription)d.ImplementationInstance!).Flag).ToList();
         string[] expected = [
             "--spark-synchronize-model", "--spark-verify-model", "--spark-describe",
-            "--spark-init-security", "--spark-synchronize-security", "--spark-verify-security"];
+            "--spark-init-security", "--spark-synchronize-security", "--spark-verify-security",
+            "--spark-verify", "--spark-verify-rules"];
         expected.Except(flags).Should().BeEmpty();
         services.Should().Contain(d => d.ServiceType == typeof(ISparkCommand) && Equals(d.ServiceKey, "--spark-verify-security"));
     }

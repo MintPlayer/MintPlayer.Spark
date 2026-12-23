@@ -115,15 +115,11 @@ public class QueryWithoutReadTests : SparkTestDriver
     }
 
     /// <summary>
-    /// The reverse pair does NOT come apart (#324): <b>Read implies Query</b>, expanded at grant
-    /// time. A caller who may open every row individually may list them — a listing discloses
-    /// nothing that reading the rows one by one would not — and Vidyano's rights editor encodes
-    /// the same rule by only ever offering <c>Query</c>, <c>QueryRead</c>, … as a bundle, never a
-    /// bare Read. So a bare <c>Read/X</c> grant is a complete grid grant, and every surface that
-    /// asks for <c>Query</c> — the type catalogue included — answers yes.
+    /// The reverse (#912, D17): <c>Read</c> without <c>Query</c> opens a row whose id the caller knows, and lists nothing.
+    /// The catalogue still has the type, because the detail page renders from it.
     /// </summary>
     [Fact]
-    public async Task Read_implies_Query_so_a_bare_Read_grant_lists_and_reads()
+    public async Task Read_without_Query_opens_a_row_and_lists_nothing()
     {
         var (factory, client) = await HostAsync("Read/GuardedDoc");
         await using var _ = factory;
@@ -131,18 +127,18 @@ public class QueryWithoutReadTests : SparkTestDriver
 
         var permissions = await client.GetPermissionsAsync(DocTypeId.ToString());
         permissions!.CanRead.Should().BeTrue();
-        permissions.CanQuery.Should().BeTrue("Read implies Query");
+        permissions.CanQuery.Should().BeFalse();
 
         (await client.GetPersistentObjectAsync(DocTypeId, "docs/1")).Should().NotBeNull();
-        (await client.ExecuteQueryAsync(AllDocsQueryId)).Items.Should().HaveCount(2);
+        using var http = factory.CreateClient();
+        (await http.GetAsync($"/spark/queries/{AllDocsQueryId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         (await client.ListEntityTypesAsync()).Should().ContainSingle(
-            "the catalogue is Query-scoped, and Read reaches it through the implication — without "
-            + "which a Read-only type's detail page has no metadata to render from");
+            "a Read-only type's detail page has no other metadata to render from");
     }
 
     /// <summary>
-    /// The implication widens grants only. A denied <c>Read</c> says nothing about <c>Query</c> —
+    /// A denied <c>Read</c> says nothing about <c>Query</c> —
     /// otherwise "list but no click-through" could not be expressed by denial, only by omission.
     /// </summary>
     [Fact]
@@ -179,7 +175,7 @@ public class QueryWithoutReadTests : SparkTestDriver
 
     /// <summary>
     /// The floor: a right that is neither Query nor Read leaks nothing. Both metadata surfaces
-    /// stay closed, so the implication above widens exactly one edge and no more.
+    /// stay closed.
     /// </summary>
     [Fact]
     public async Task A_type_with_neither_right_is_hidden_from_both_metadata_surfaces()

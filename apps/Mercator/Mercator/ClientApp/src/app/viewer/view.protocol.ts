@@ -1,5 +1,5 @@
 import type { SheetTemplate } from '@mintplayer/mercator-snap';
-import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, SkippedShapes } from '@mintplayer/mercator-cad';
+import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, PointSource, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { SpaceContent } from '@mintplayer/mercator-drawing3d';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
@@ -49,6 +49,11 @@ export interface PropertiesAnswer {
    * point is linked to it. Null for any other selection.
    */
   readonly corners: PropertyCorner[] | null;
+  /**
+   * The job and record the one selected surveyed point was made from (docs/mercator_field_notes_PRD.md D42, D51): the page reads its field
+   * data from the kept job. Null for any other selection, and for a point without the link.
+   */
+  readonly pointSource: PointSource | null;
 }
 
 /** One corner of the Properties window's list. */
@@ -68,6 +73,7 @@ import type { PointRow } from './points/point-rows';
 import type { FitViewRequest, FitViewResponse } from './fit/fit.protocol';
 import type { ParcelsViewRequest, ParcelsViewResponse } from './parcels/parcels.protocol';
 import type { SurveyCodesViewRequest, SurveyCodesViewResponse } from './points/survey-codes.protocol';
+import type { Report } from '@mintplayer/mercator-survey';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
 import type { AnimateEdit, AnimationAckResponse, AnimationFrameResponse, AnimationRequest, AnimationStateResponse } from './animation/animation.protocol';
@@ -162,6 +168,13 @@ export type ViewRequest =
   | { type: 'watchPoints'; on: boolean }
   /** The survey points with a number (surveying PRD D6): reads the drawing's points first when that was not done. */
   | { type: 'findPoints'; seq: number; number: string }
+  /** The survey points read from a source (docs/mercator_field_notes_PRD.md D42), for the job's report (D52); answered as `findPoints` is. */
+  | { type: 'sourcePoints'; seq: number; source: string }
+  /**
+   * A report as a PDF (the job's report, docs/mercator_field_notes_PRD.md D52), written here, where the plot's PDF writer is: `pageOf` is the
+   * text of a page's number, `{0}` the page and `{1}` how many. Answered by `reportPdfWritten`.
+   */
+  | { type: 'reportPdf'; seq: number; report: Report; pageOf: string }
   /** How many survey points of a sketch carry a mark that says to look at them (survey upload PRD D11): reads the drawing's points first. */
   | { type: 'countDoubts'; owner: string }
   /** Every cell's pictures and pages, for the image manager's counts over the whole drawing (annotation PRD D17); answered by `pictures` messages. */
@@ -405,6 +418,8 @@ export type ViewResponse =
   /** What changed in the survey points since the last time; `reading` while there are more to come (surveying PRD D4). */
   | { type: 'points'; put: PointRow[]; removed: readonly string[]; reading: PointReading | null; failed: boolean }
   | { type: 'pointsFound'; seq: number; points: PointRow[] }
+  /** The answer to `reportPdf`: the file, or why there is none. */
+  | { type: 'reportPdfWritten'; seq: number; pdf: Blob | null; failed: string | null }
   /** The answer to `countDoubts`. */
   | { type: 'doubtsCounted'; owner: string; count: number }
   /** A height per place asked for, in drawing units; null where no survey point with a height stands. */

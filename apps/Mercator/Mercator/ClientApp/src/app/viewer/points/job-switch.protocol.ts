@@ -12,8 +12,12 @@ export interface JobPlace {
   readonly height: number | null;
 }
 
-/** A point of the job that the switch moves: where the corrections that are on put it, and where those that will be on put it. */
+/**
+ * A point of the job that the switch moves: its record, by which the drawing's points name it (docs/mercator_field_notes_PRD.md D42), where
+ * the corrections that are on put it, and where those that will be on put it. The number is only shown.
+ */
 export interface JobPointMove {
+  readonly record: number;
   readonly number: string;
   readonly from: JobPlace;
   readonly to: JobPlace;
@@ -35,7 +39,7 @@ export type KeptJobs = readonly KeptSurveyJob<JobCorrection>[];
 
 export type JobSwitchViewRequest =
   /** Which points the moves find; asked while the user chooses, so that those moved by hand are named first. */
-  | { readonly type: 'checkJobSwitch'; readonly seq: number; readonly owner: string; readonly moves: readonly JobPointMove[] }
+  | { readonly type: 'checkJobSwitch'; readonly seq: number; readonly owner: string; readonly source: string; readonly moves: readonly JobPointMove[] }
   /**
    * Moves the points, and what is linked to them, and keeps `jobs` in the drawing, as one undoable command. `handMoved` says whether a point moved
    * by hand since goes along.
@@ -45,6 +49,8 @@ export type JobSwitchViewRequest =
       readonly seq: number;
       readonly owner: string;
       readonly name: string;
+      /** The job's source: the points that name it and a move's record move. */
+      readonly source: string;
       readonly moves: readonly JobPointMove[];
       readonly handMoved: boolean;
       readonly jobs: KeptJobs;

@@ -47,24 +47,24 @@ export class JobCorrectionsHost {
   }
 
   /** Which of the points the drawing has where the job puts them; null when its points could not be read. */
-  check(moves: readonly JobPointMove[]): Promise<JobSwitchCheck | null> {
+  check(source: string, moves: readonly JobPointMove[]): Promise<JobSwitchCheck | null> {
     const owner = this.page.owner();
     if (owner === null) return Promise.resolve(null);
     const seq = ++this.asked;
     return new Promise((resolve) => {
       this.checks.set(seq, resolve);
-      this.page.send({ type: 'checkJobSwitch', seq, owner, moves });
+      this.page.send({ type: 'checkJobSwitch', seq, owner, source, moves });
     });
   }
 
   /** Moves the points and keeps `jobs` in the drawing, as one command named `name`. */
-  switch(name: string, moves: readonly JobPointMove[], handMoved: boolean, jobs: KeptJobs): Promise<JobSwitched> {
+  switch(name: string, source: string, moves: readonly JobPointMove[], handMoved: boolean, jobs: KeptJobs): Promise<JobSwitched> {
     const owner = this.page.owner();
     const seq = ++this.asked;
     if (owner === null) return Promise.resolve({ type: 'jobSwitched', seq, refused: 'failed', moved: 0 });
     return new Promise((resolve) => {
       this.switches.set(seq, resolve);
-      this.page.send({ type: 'switchJob', seq, owner, name, moves, handMoved, jobs });
+      this.page.send({ type: 'switchJob', seq, owner, name, source, moves, handMoved, jobs });
     });
   }
 }
