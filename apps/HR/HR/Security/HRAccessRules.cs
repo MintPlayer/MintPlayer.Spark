@@ -11,8 +11,9 @@ public sealed class HRAccessRules : SparkAccessRules
     {
         rules.NoRowRule("Companies are the tenant boundary, not something inside it: every signed-in HR user may see their names.", typeof(Company));
         rules.NoRowRule("Public reference data (a description and a regime), and nothing about a person.", typeof(Profession));
-        // Two open ends of the demo, stated as they are: a real HR application would narrow both.
+        // An open end of the demo, stated as it is: a real HR application would narrow it.
         rules.NoRowRule("Every HR role sees every person, home address and birth date included.", typeof(Person));
-        rules.NoRowRule("Every HR role sees every car copied from Fleet, although Fleet itself shows a user only their own.", typeof(Car));
+        // Fleet shows a user their own cars. The owner is a Fleet user id, which names nobody here, so HR can't tell whose car it is.
+        rules.NoRowRule("Copied from Fleet, where most users see only their own cars, so only administrators and HR managers hold a right on it.", typeof(Car));
     }
 }
