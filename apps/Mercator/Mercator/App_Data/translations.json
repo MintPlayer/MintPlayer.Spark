@@ -218,6 +218,21 @@
       "fr": "Un clic sur une forme retient le point et demande ses distances ; Entrée le place. Désactivé, le clic le place aussitôt.",
       "nl": "Een klik op een vorm houdt het punt vast en vraagt zijn afstanden; Enter plaatst het. Uit, dan plaatst de klik het meteen."
     },
+    "aidCoords": {
+      "en": "POINT",
+      "fr": "POINT",
+      "nl": "PUNT"
+    },
+    "aidCoordsNote": {
+      "en": "Point confirmation. While it is on, a click on a free spot asks for the point's coordinates: type X, Enter, Y, Enter. Enter alone takes the point where you clicked. Tab goes on to the height and the length. A click on an existing point never asks; for a click on a shape, see OSNAP's settings.",
+      "fr": "Confirmation de point. Tant qu'elle est active, un clic à un endroit libre demande les coordonnées du point : tapez X, Entrée, Y, Entrée. Entrée seule prend le point là où vous avez cliqué. Tab passe à la hauteur et à la longueur. Un clic sur un point existant ne demande jamais rien ; pour un clic sur une forme, voyez les réglages d'OSNAP.",
+      "nl": "Puntbevestiging. Zolang ze aan staat, vraagt een klik op een vrije plaats de coördinaten van het punt: typ X, Enter, Y, Enter. Enter alleen neemt het punt waar u klikte. Tab gaat verder naar de hoogte en de lengte. Een klik op een bestaand punt vraagt nooit iets; voor een klik op een vorm, zie de instellingen van OSNAP."
+    },
+    "aidCoordsTitle": {
+      "en": "Point confirmation: a click on a free spot asks for its coordinates",
+      "fr": "Confirmation de point : un clic à un endroit libre demande ses coordonnées",
+      "nl": "Puntbevestiging: een klik op een vrije plaats vraagt de coördinaten"
+    },
     "aidDyn": {
       "en": "DYN",
       "fr": "DYN",
@@ -4857,6 +4872,11 @@
       "en": "Shapes around the page on/off",
       "fr": "Formes autour de la page",
       "nl": "Vormen rond de pagina aan/uit"
+    },
+    "cmdToggleCoords": {
+      "en": "Point confirmation on/off",
+      "fr": "Confirmation de point",
+      "nl": "Puntbevestiging aan/uit"
     },
     "cmdToggleDyn": {
       "en": "Dynamic input on/off",
@@ -14329,6 +14349,16 @@
       "en": "L: the line's new length",
       "fr": "L : la nouvelle longueur de la ligne",
       "nl": "L: de nieuwe lengte van de lijn"
+    },
+    "panelXTitle": {
+      "en": "X: the point's X coordinate; Enter goes on to Y",
+      "fr": "X : la coordonnée X du point ; Entrée passe à Y",
+      "nl": "X: de X-coördinaat van het punt; Enter gaat verder naar Y"
+    },
+    "panelYTitle": {
+      "en": "Y: the point's Y coordinate; Enter places the point",
+      "fr": "Y : la coordonnée Y du point ; Entrée place le point",
+      "nl": "Y: de Y-coördinaat van het punt; Enter plaatst het punt"
     },
     "paperSpace": {
       "en": "Paper",

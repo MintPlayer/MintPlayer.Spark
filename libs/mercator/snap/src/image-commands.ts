@@ -25,7 +25,7 @@ const CLOSE = option('close', 'C');
 async function pickPolygon(io: CommandIo, prompt: string, min = 3): Promise<Vec2[] | null> {
   const points: Vec2[] = [];
   for (;;) {
-    const at = await io.point({ prompt, from: points[points.length - 1], options: points.length >= min ? [CLOSE] : [], enter: points.length >= min });
+    const at = await io.point({ prompt, indicates: true, from: points[points.length - 1], options: points.length >= min ? [CLOSE] : [], enter: points.length >= min });
     if (isPoint(at)) points.push(at);
     else if (isOption(at, 'close') || at === null) break;
     else return null;
@@ -37,7 +37,7 @@ async function pickPolygon(io: CommandIo, prompt: string, min = 3): Promise<Vec2
 async function askPairs(io: CommandIo, need: number): Promise<{ source: Vec2; world: Vec2 }[] | null> {
   const pairs: { source: Vec2; world: Vec2 }[] = [];
   for (;;) {
-    const source = await io.point({ prompt: 'imagePickPixel', enter: pairs.length >= need });
+    const source = await io.point({ prompt: 'imagePickPixel', indicates: true, enter: pairs.length >= need });
     if (source === null && pairs.length >= need) return pairs;
     if (!isPoint(source)) return null;
     const world = await io.point({ prompt: 'imageWorldPoint', from: source });
@@ -113,9 +113,9 @@ async function imageClip(io: CommandIo): Promise<void> {
   if (how === null) return;
   if (how === 'off') return imageChange(io, [image], { kind: 'clipOff' });
   if (how === 'rectangle') {
-    const a = await io.point({ prompt: 'clipFirst' });
+    const a = await io.point({ prompt: 'clipFirst', indicates: true });
     if (!isPoint(a)) return;
-    const b = await io.point({ prompt: 'clipSecond', from: a });
+    const b = await io.point({ prompt: 'clipSecond', indicates: true, from: a });
     if (isPoint(b)) imageChange(io, [image], { kind: 'clipRectangle', min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])], max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])] });
     return;
   }
@@ -201,9 +201,9 @@ async function pdfClip(io: CommandIo): Promise<void> {
   if (how === null) return;
   if (how === 'off') return underlayChange(io, [one], { kind: 'clipOff' });
   if (how === 'rectangle') {
-    const a = await io.point({ prompt: 'clipFirst' });
+    const a = await io.point({ prompt: 'clipFirst', indicates: true });
     if (!isPoint(a)) return;
-    const b = await io.point({ prompt: 'clipSecond', from: a });
+    const b = await io.point({ prompt: 'clipSecond', indicates: true, from: a });
     if (isPoint(b)) underlayChange(io, [one], { kind: 'clipRectangle', min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])], max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])] });
     return;
   }

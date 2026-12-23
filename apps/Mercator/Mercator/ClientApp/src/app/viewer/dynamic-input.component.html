@@ -14,6 +14,10 @@
       <!-- Point-on-shape PRD D11: the distances to the shape's neighbouring points, A and B, and D or L in one place. -->
       <div class="panel-fields">
         @for (f of p.fields; track f.field) {
+          <!-- Point confirmation PRD D12: X, Y, Z and then the length, on the panel and with Tab. -->
+          @if (p.free && f.field === 'length') {
+            <ng-container [ngTemplateOutlet]="zBox" />
+          }
           <label class="panel-row" [class.disabled]="!f.enabled">
             <span class="panel-letter" [attr.data-viewer-panel-letter]="f.field">{{ letters[f.field] }}</span>
             <input
@@ -34,6 +38,9 @@
               [attr.data-viewer-panel-field]="f.field"
             />
           </label>
+        }
+        @if (p.free && !hasLength(p)) {
+          <ng-container [ngTemplateOutlet]="zBox" />
         }
       </div>
       @if (p.held) {
@@ -90,29 +97,34 @@
         />
       }
     }
-    @if (height(); as z) {
-      <!-- Leftovers PRD D29: the height the point gets, to type over or to empty. -->
-      <label class="panel-row height-row">
-        <span class="panel-letter">Z</span>
-        <input
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          spellcheck="false"
-          [value]="heightText(z)"
-          [placeholder]="z.several ? ('app.dynHeightSeveral' | t) : ''"
-          [attr.aria-label]="'app.dynHeight' | t"
-          [attr.aria-invalid]="heightInvalid()"
-          [class.invalid]="heightInvalid()"
-          [title]="'app.dynHeightTitle' | t"
-          (focus)="heightBox.select()"
-          (input)="typeHeight($event)"
-          (keydown)="heightKey($event)"
-          (blur)="heightInvalid.set(false)"
-          #heightBox
-          data-viewer-dyn-height
-        />
-      </label>
+    @if (panel()?.free !== true) {
+      <ng-container [ngTemplateOutlet]="zBox" />
     }
+    <ng-template #zBox>
+      @if (height(); as z) {
+        <!-- Leftovers PRD D29: the height the point gets, to type over or to empty. -->
+        <label class="panel-row height-row">
+          <span class="panel-letter">Z</span>
+          <input
+            type="text"
+            inputmode="decimal"
+            autocomplete="off"
+            spellcheck="false"
+            [value]="heightText(z)"
+            [placeholder]="z.several ? ('app.dynHeightSeveral' | t) : ''"
+            [attr.aria-label]="'app.dynHeight' | t"
+            [attr.aria-invalid]="heightInvalid()"
+            [class.invalid]="heightInvalid()"
+            [title]="'app.dynHeightTitle' | t"
+            (focus)="heightBox.select()"
+            (input)="typeHeight($event)"
+            (keydown)="heightKey($event)"
+            (blur)="heightInvalid.set(false)"
+            #heightBox
+            data-viewer-dyn-height
+          />
+        </label>
+      }
+    </ng-template>
   </bs-form>
 </div>

@@ -392,6 +392,7 @@ build them side by side.
 - **A drawing that was imported before keeps its flat lines.** The file has the heights, so importing it again gives them. There is no migration: the drawing doesn't say which lines came from where, and the
   owner doesn't need the data that is there now (G1).
 - **A height that was filled in looks measured** (D29). Pythagoras has the same, but asks to confirm each point; Mercator places a corner at the click.
+  Since #937 it asks too, with point confirmation on (`docs/mercator_point_confirmation_PRD.md`).
 - **The wrong order of clicks in Connect gives the corner the less accurate height** (D2). Shift and Undo are the way out.
 - **A 3D polyline has no arcs.** Join and Fillet with one must refuse rather than flatten (D5).
 - **Coverage from the browser can look better than it is** (F8's trap). S3 decides that before anything is reported.
