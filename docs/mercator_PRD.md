@@ -6147,6 +6147,9 @@ Draw/Modify/Navigate panes".
       lost a row at its bottom after the first touch, and the view kept its centre.
   - The save status in the toolbar keeps its place until the lease is ours, at a fixed width. A longer message shows
     in full in its tooltip.
+    - The width is a `width`, not a `flex-basis` (2026-12-23). Firefox takes the text's width, not the basis, when it
+      sizes the bar by its content. In a copy of the bar in Firefox 150 it was 741 px wide for "Opgeslagen" (two rows)
+      and 794 px for "Nog niet opgeslagen" (one row), so it wrapped and unwrapped with every line drawn. Chrome did not.
   - The viewer test's check that every toolbar control is on screen still looked for the bar over the canvas. It now
     looks in the toolbar's pane.
 - **A docked bar keeps its content's height,** as a CAD program's toolbars do, and the drawing takes the rest of the
