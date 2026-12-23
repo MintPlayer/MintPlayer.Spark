@@ -307,6 +307,8 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
     load. A target type with `NoRowRule` skips the rule.
   - **What changes for a caller:** a new site in somebody else's organization answers 400 "refers to a record that does not exist" where it
     was a 404, and a new link to a soft-deleted row says the same instead of "refers to a deleted …".
+  - **A holder of `ViewDeleted` may still link to a deleted row.** The check asks for deleted rows too, and soft delete's rule honours that
+    only for a holder. The first version did not ask, and refused them.
 - **D14: a hidden row answers exactly like a missing one,** in status, message and label, for every verb, for a parent and for a
   reference. In a list or a breadcrumb it is left out, and it never makes the rest of the page fail.
 - **D15: an operation checks all its rows before it writes the first one.** Bulk delete does so today. A custom action's selection does too.

@@ -37,8 +37,8 @@ internal sealed partial class AccessRuleRuntime : IAccessRuleRuntime
     [Inject] private readonly IAccessRuleCatalog catalog;
     [Inject] private readonly IServiceProvider services;
 
-    private readonly Dictionary<(AccessScopeDeclaration Scope, Type? EntityType, string? Action), Task<object?>> scopes = [];
-    private readonly Dictionary<(AccessExpression Rule, Type? EntityType, string? Action), Delegate> hideRules = [];
+    private readonly Dictionary<(AccessScopeDeclaration Scope, Type? EntityType, string? Action, SparkDeletedFilter? Deleted), Task<object?>> scopes = [];
+    private readonly Dictionary<(AccessExpression Rule, Type? EntityType, string? Action, SparkDeletedFilter? Deleted), Delegate> hideRules = [];
     private readonly Dictionary<(Type Target, string Id), bool> readable = new(ReadableKey.Instance);
 
     public IReadOnlyList<AccessRuleDeclaration> RulesFor(Type entityType, bool systemContext)
@@ -109,7 +109,8 @@ internal sealed partial class AccessRuleRuntime : IAccessRuleRuntime
                     continue;
 
                 var scope = catalog.ScopeOf(rule);
-                var key = (hide.Unless, scope.PerTarget ? context.EntityType : null, scope.PerTarget ? context.Action : null);
+                var key = (hide.Unless, scope.PerTarget ? context.EntityType : null, scope.PerTarget ? context.Action : null,
+                    scope.PerTarget ? context.Deleted : (SparkDeletedFilter?)null);
                 if (!hideRules.TryGetValue(key, out var shown))
                     hideRules[key] = shown = AccessRuleBinder.Bind(hide.Unless.Lambda, await ScopeAsync(rule, context)).Compile();
                 if (!(bool)shown.DynamicInvoke(row)!)
@@ -122,7 +123,8 @@ internal sealed partial class AccessRuleRuntime : IAccessRuleRuntime
     private Task<object?> ScopeAsync(AccessRuleDeclaration rule, AccessScopeContext context)
     {
         var scope = catalog.ScopeOf(rule);
-        var key = (scope, scope.PerTarget ? context.EntityType : null, scope.PerTarget ? context.Action : null);
+        var key = (scope, scope.PerTarget ? context.EntityType : null, scope.PerTarget ? context.Action : null,
+            scope.PerTarget ? context.Deleted : (SparkDeletedFilter?)null);
         if (!scopes.TryGetValue(key, out var value))
         {
             var instance = (SparkAccessRules)services.GetRequiredService(scope.Rules);

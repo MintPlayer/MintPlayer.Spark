@@ -173,8 +173,11 @@ internal interface IRowSecurity
     Task<IReadOnlySet<string>> WhichMayReadAsync(ISparkSession session, Type entityType, IReadOnlyCollection<string> ids)
         => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
 
-    /// <summary>The loaded rows of <paramref name="entityType"/> that the row rules let the caller reach for <paramref name="action"/>.</summary>
-    Task<IReadOnlyList<object>> FilterLoadedAsync(Type entityType, string action, IReadOnlyList<object> rows)
+    /// <summary>
+    /// The loaded rows of <paramref name="entityType"/> that the row rules let the caller reach for <paramref name="action"/>.
+    /// <paramref name="deleted"/> replaces the mode the request asked for; a rule still honours it only for a caller who may see deleted rows.
+    /// </summary>
+    Task<IReadOnlyList<object>> FilterLoadedAsync(Type entityType, string action, IReadOnlyList<object> rows, SparkDeletedFilter? deleted = null)
         => Task.FromResult(rows);
 }
 
@@ -225,11 +228,11 @@ internal partial class RowSecurity : IRowSecurity
     // Per-request memo (#239 M2). RowSecurity is Scoped, so these live exactly one request — one
     // connection for a stream, cleared on the re-auth tick (ResetRequestFilterCache, M3). Plain
     // Dictionary, not Concurrent: a request scope has no internal parallelism in the row paths.
-    private readonly Dictionary<(Type EntityType, string Action), Task<LambdaExpression?>> filterExpressionMemo = new();
-    private readonly Dictionary<(Type EntityType, string Action), Delegate?> compiledFilterMemo = new();
+    private readonly Dictionary<(Type EntityType, string Action, SparkDeletedFilter Deleted), Task<LambdaExpression?>> filterExpressionMemo = new();
+    private readonly Dictionary<(Type EntityType, string Action, SparkDeletedFilter Deleted), Delegate?> compiledFilterMemo = new();
 
     public Task<LambdaExpression?> GetFilterExpressionAsync(Type entityType, string action)
-        => GetFilterAsync(entityType, action);
+        => GetFilterAsync(entityType, action, DeletedFor(entityType));
 
     public async Task<bool> IsAllowedAsync(Type entityType, string action, object entity)
     {
@@ -237,10 +240,10 @@ internal partial class RowSecurity : IRowSecurity
         return rule is null || (await rule([entity])).Count == 1;
     }
 
-    public async Task<IReadOnlyList<object>> FilterLoadedAsync(Type entityType, string action, IReadOnlyList<object> rows)
+    public async Task<IReadOnlyList<object>> FilterLoadedAsync(Type entityType, string action, IReadOnlyList<object> rows, SparkDeletedFilter? deleted = null)
     {
         if (rows.Count == 0) return rows;
-        var rule = await ResolveEffectiveRuleAsync(entityType, action);
+        var rule = await ResolveEffectiveRuleAsync(entityType, action, deleted);
         return rule is null ? rows : await rule(rows);
     }
 
@@ -309,13 +312,15 @@ internal partial class RowSecurity : IRowSecurity
     private bool GovernsTheSystem(Type entityType)
         => AccessRulesFor(entityType, systemContext: true).Count > 0;
 
-    private AccessScopeContext CreateScopeContext(Type entityType, string action, bool systemContext) => new()
+    // Scoped to the type the request asked about: a reference or breadcrumb of another type
+    // resolved in the same request sees live rows only.
+    private SparkDeletedFilter DeletedFor(Type entityType) => requestState?.DeletedFor(entityType) ?? SparkDeletedFilter.Exclude;
+
+    private AccessScopeContext CreateScopeContext(Type entityType, string action, bool systemContext, SparkDeletedFilter? deleted = null) => new()
     {
         EntityType = entityType,
         Action = action,
-        // Scoped to the type the request asked about: a reference or breadcrumb of another type
-        // resolved in the same request sees live rows only.
-        Deleted = requestState?.DeletedFor(entityType) ?? SparkDeletedFilter.Exclude,
+        Deleted = deleted ?? DeletedFor(entityType),
         IsSubQuery = requestState?.IsSubQuery ?? false,
         IsSystemContext = systemContext,
         User = httpContextAccessor?.HttpContext?.User,
@@ -415,7 +420,7 @@ internal partial class RowSecurity : IRowSecurity
         if (systemContext && !GovernsTheSystem(entityType))
             return new RowFilterComposition(queryable, RowFilterMode.SystemContext, refined);
 
-        var filter = await GetFilterAsync(entityType, action);
+        var filter = await GetFilterAsync(entityType, action, DeletedFor(entityType));
         if (filter is null)
             return new RowFilterComposition(queryable, RowFilterMode.NoRule, refined);
 
@@ -653,8 +658,11 @@ internal partial class RowSecurity : IRowSecurity
     /// this caller. It takes all rows at once and returns those that pass, in their own order, so a
     /// rule that needs other documents loads them in one request (#912, D18).
     /// </summary>
-    private async Task<Func<IReadOnlyList<object>, Task<IReadOnlyList<object>>>?> ResolveEffectiveRuleAsync(Type entityType, string action)
+    private async Task<Func<IReadOnlyList<object>, Task<IReadOnlyList<object>>>?> ResolveEffectiveRuleAsync(
+        Type entityType, string action, SparkDeletedFilter? deletedMode = null)
     {
+        var deleted = deletedMode ?? DeletedFor(entityType);
+
         // The system acting — module sync under an mTLS principal, background work with no HTTP
         // request — is not a viewer, and row rules scope viewers. Type-level authorization
         // (security.json Module:* groups) still governs which types it may touch.
@@ -667,7 +675,7 @@ internal partial class RowSecurity : IRowSecurity
         if (!systemContext && coverage?.IsEmbeddedOnly(entityType) == true)
             return static _ => Task.FromResult<IReadOnlyList<object>>([]);
 
-        var filter = await GetFilterAsync(entityType, action);
+        var filter = await GetFilterAsync(entityType, action, deleted);
         var refines = AccessRulesFor(entityType, systemContext).Any(Refines);
 
         if (filter is null && !refines)
@@ -676,7 +684,7 @@ internal partial class RowSecurity : IRowSecurity
         // Compiled once per (type, action) per request (memoized), because the expression captures
         // request-scoped state and cannot be cached across requests, but re-compiling it for every
         // row / every can-block action within one request is pure waste.
-        var compiledFilter = GetCompiledFilter(entityType, action, filter);
+        var compiledFilter = GetCompiledFilter(entityType, action, deleted, filter);
         return async subjects =>
         {
             var passed = new List<object>(subjects.Count);
@@ -687,7 +695,7 @@ internal partial class RowSecurity : IRowSecurity
             }
 
             return refines && passed.Count > 0
-                ? await accessRules!.RefineAsync(this, passed, CreateScopeContext(entityType, action, systemContext))
+                ? await accessRules!.RefineAsync(this, passed, CreateScopeContext(entityType, action, systemContext, deleted))
                 : passed;
         };
     }
@@ -697,9 +705,9 @@ internal partial class RowSecurity : IRowSecurity
     /// (never <c>Expression.Invoke</c>, which RavenDB does not translate), constant-folded. Null when nothing restricts the
     /// caller. Memoized for the request, and concurrent awaiters share the one <see cref="Task"/>.
     /// </summary>
-    private Task<LambdaExpression?> GetFilterAsync(Type entityType, string action)
+    private Task<LambdaExpression?> GetFilterAsync(Type entityType, string action, SparkDeletedFilter deleted)
     {
-        var key = (entityType, action);
+        var key = (entityType, action, deleted);
         if (!filterExpressionMemo.TryGetValue(key, out var task))
             filterExpressionMemo[key] = task = CombineAsync();
         return task;
@@ -708,19 +716,19 @@ internal partial class RowSecurity : IRowSecurity
         {
             if (accessRules is null)
                 return null;
-            var parts = await accessRules.GetFiltersAsync(CreateScopeContext(entityType, action, IsSystemContext));
+            var parts = await accessRules.GetFiltersAsync(CreateScopeContext(entityType, action, IsSystemContext, deleted));
             return parts.Count == 0 ? null : RowFilterExpressions.Combine(entityType, parts);
         }
     }
 
     /// <summary>The compiled filter delegate for this (type, action), memoized for the request so a
     /// detail read's Read/Edit/Delete checks and every row of a page reuse one compile.</summary>
-    private Delegate? GetCompiledFilter(Type entityType, string action, LambdaExpression? filter)
+    private Delegate? GetCompiledFilter(Type entityType, string action, SparkDeletedFilter deleted, LambdaExpression? filter)
     {
         if (filter is null)
             return null;
 
-        var key = (entityType, action);
+        var key = (entityType, action, deleted);
         if (!compiledFilterMemo.TryGetValue(key, out var compiled))
         {
             compiled = filter.Compile();

@@ -112,9 +112,10 @@ help). A 403 comes only after the row gate, and names the withheld action.
 the defaults, on a create) replace whatever was posted. Mark them read-only in the model if they
 are attributes at all.
 
-**References.** Core does not row-check references on save, so the interceptor refuses (400) a save
-that points a `[Reference]` at a deleted row unless the caller holds `ViewDeleted` on the target
-type. Only references the save **changes** are checked — an existing reference to a row deleted
+**References.** A save that points a `[Reference]` at a deleted row is refused (400) unless the caller
+holds `ViewDeleted` on the target type. The answer is the one for a missing row, "refers to a record
+that does not exist", so it does not tell that the row was deleted. A reference your own code sets
+gets "refers to a deleted …" instead. Only references the save **changes** are checked — an existing reference to a row deleted
 since does not block other edits. (Checked for `string` and string-collection properties.)
 
 **Natural ids.** Creating an `IHasNaturalId` row whose derived id a deleted row holds would be an

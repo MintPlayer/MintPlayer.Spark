@@ -166,8 +166,10 @@ internal sealed partial class ReferenceTargetValidation : IReferenceTargetValida
                 var open = group.Where(r => !visible.Contains(r.Key)).ToList();
                 if (open.Count == 0 || !await permissionService.IsAllowedAsync(action, definition.Name, cancellationToken))
                     continue;
+                // Deleted rows too: a save asks for no deleted rows, but a caller who may see them may link to one.
                 var kept = new HashSet<object>(
-                    await rowSecurity.FilterLoadedAsync(group.Key, action, [.. open.Select(r => r.Row)]), ReferenceEqualityComparer.Instance);
+                    await rowSecurity.FilterLoadedAsync(group.Key, action, [.. open.Select(r => r.Row)], SparkDeletedFilter.Include),
+                    ReferenceEqualityComparer.Instance);
                 visible.UnionWith(open.Where(r => kept.Contains(r.Row)).Select(r => r.Key));
             }
         }
