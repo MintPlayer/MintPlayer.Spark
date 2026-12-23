@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Tests._Infrastructure;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
@@ -34,21 +36,18 @@ public class RowSecurityProjectionBatchingTests : RavenSparkTestDriver
         public string Title { get; set; } = string.Empty;
     }
 
-    public class NoteActions : DefaultPersistentObjectActions<Note>
+    /// <summary>Rows belong to alice.</summary>
+    public sealed class NoteRules : SparkAccessRules
     {
-        public NoteActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
-        public override Task<bool> IsAllowedAsync(string action, Note entity)
-            => Task.FromResult(entity.Owner == "alice");
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.For<Note>().Using("Alice's notes")
+                .Read((row, _) => row.Owner == "alice")
+                .WriteAsRead();
+        }
     }
 
-    private static RowSecurity CreateRowSecurity()
-    {
-        var modelLoader = Substitute.For<IModelLoader>();
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Note)).Returns(new NoteActions(new EntityMapper(modelLoader)));
-        return new RowSecurity(actionsResolver);
-    }
+    private static RowSecurity CreateRowSecurity() => DeclaredRules.RowSecurity<NoteRules>();
 
     [Fact]
     public async Task A_projection_page_beyond_the_session_request_cap_is_filtered_in_one_round_trip()

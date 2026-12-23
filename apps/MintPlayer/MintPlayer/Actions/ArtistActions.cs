@@ -7,11 +7,9 @@ using MintPlayer.Spark.Queries;
 
 namespace MintPlayer.Actions;
 
-public partial class ArtistActions : DefaultPersistentObjectActions<Artist>, ISparkOwnsRowSecurity
+public partial class ArtistActions : DefaultPersistentObjectActions<Artist>
 {
     [Inject] private readonly ISparkSession session;
-
-    public string RowSecurityRationale => CatalogRowSecurity.Rationale;
 
     /// <summary>The bands a person plays in. Source: "Custom.Person_Artists".</summary>
     public Task<IQueryable<Artist>> Person_Artists(CustomQueryArgs args)

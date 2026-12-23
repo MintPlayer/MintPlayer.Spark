@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -8,19 +7,10 @@ using MintPlayer.Spark.Notifications.Models;
 
 namespace MintPlayer.Spark.Notifications.Actions;
 
-/// <summary>
-/// The caller's own notifications, and nobody else's: the row rule is "<c>UserId == my user</c> or
-/// <c>VisitorId == my visitor</c>" on every action (<c>docs/notification_bell_PRD.md</c> R4), so anyone else's
-/// notification is the missing-row 404 (#453) and a caller with neither identity has none. The rule rides every
-/// read path, the live socket included (X4).
-/// </summary>
+/// <summary>The bell and the notifications screen. Whose rows they show is <c>NotificationAccessRules</c>.</summary>
 public partial class NotificationActions : DefaultPersistentObjectActions<Notification>
 {
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly ISparkCurrentPrincipal principal;
-
-    public override Task<Expression<Func<Notification, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<Expression<Func<Notification, bool>>?>(NotificationOwner.Of(principal).Filter());
 
     /// <summary>The list (<c>"live": true</c>): newest first by the query's sort.</summary>
     public IQueryable<Notification> MyNotifications() => session.Query<Notification>();
@@ -33,10 +23,6 @@ public partial class NotificationActions : DefaultPersistentObjectActions<Notifi
 public partial class PushSubscriptionActions : DefaultPersistentObjectActions<PushSubscription>
 {
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
-
-    public override Task<Expression<Func<PushSubscription, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<Expression<Func<PushSubscription, bool>>?>(OwnRows.For<PushSubscription>(httpContextAccessor, s => s.UserId));
 
     public IQueryable<PushSubscription> MyPushSubscriptions() => session.Query<PushSubscription>();
 }
@@ -45,10 +31,6 @@ public partial class PushSubscriptionActions : DefaultPersistentObjectActions<Pu
 public partial class NotificationPreferenceActions : DefaultPersistentObjectActions<NotificationPreference>
 {
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
-
-    public override Task<Expression<Func<NotificationPreference, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<Expression<Func<NotificationPreference, bool>>?>(OwnRows.For<NotificationPreference>(httpContextAccessor, p => p.UserId));
 
     public IQueryable<NotificationPreference> MyNotificationPreferences() => session.Query<NotificationPreference>();
 }
@@ -67,31 +49,4 @@ internal readonly record struct NotificationOwner(string? UserId, string? Visito
 
     public bool Owns(Notification notification)
         => (UserId is not null && notification.UserId == UserId) || (VisitorId is not null && notification.VisitorId == VisitorId);
-
-    /// <summary>The row filter. The captured values become query parameters, never spliced RQL.</summary>
-    public Expression<Func<Notification, bool>> Filter()
-    {
-        var userId = UserId;
-        var visitorId = VisitorId;
-        if (userId is not null && visitorId is not null)
-            return n => n.UserId == userId || n.VisitorId == visitorId;
-        if (userId is not null)
-            return n => n.UserId == userId;
-        if (visitorId is not null)
-            return n => n.VisitorId == visitorId;
-        return _ => false;
-    }
-}
-
-/// <summary>The "rows of the signed-in user" predicate, with a closed door for an anonymous caller.</summary>
-internal static class OwnRows
-{
-    public static Expression<Func<T, bool>> For<T>(IHttpContextAccessor accessor, Expression<Func<T, string?>> owner)
-    {
-        if (NotificationCaller.Id(accessor) is not { } userId)
-            return _ => false;
-        // owner(x) == userId, built as an expression so the row filter is translated to RQL with userId as a parameter.
-        var body = Expression.Equal(owner.Body, Expression.Constant(userId, typeof(string)));
-        return Expression.Lambda<Func<T, bool>>(body, owner.Parameters);
-    }
 }

@@ -10,7 +10,7 @@ namespace MintPlayer.Spark.Benchmarks;
 /// typed interface. The reflective arm copies the production pattern: the <see cref="MethodInfo"/> fetched from
 /// <see cref="ReflectionCache"/> by (actions type, name), <c>Invoke</c> with <c>DoNotWrapExceptions</c>, then the
 /// result read through <c>GetCompletedTaskResult</c> (<c>DatabaseAccess.GetCachedActionMethod</c>, <c>RowSecurity</c>).
-/// 50 calls = one query page of the per-row <c>IsAllowedAsync</c> check.
+/// 50 calls = one query page of a per-row hook (<see cref="IBmRowHook{T}"/>).
 /// </summary>
 [MemoryDiagnoser]
 public class HookDispatchBenchmarks
@@ -58,7 +58,7 @@ public class HookDispatchBenchmarks
     [Benchmark]
     public async Task<int> Direct_IsAllowed_x50()
     {
-        var typed = (IPersistentObjectActions<BmOrder>)actions;
+        var typed = (IBmRowHook<BmOrder>)actions;
         var allowed = 0;
         foreach (var row in rows)
         {

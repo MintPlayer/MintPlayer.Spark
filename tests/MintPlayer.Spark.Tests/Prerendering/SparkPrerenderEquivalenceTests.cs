@@ -28,15 +28,13 @@ public class PeCar
 }
 
 public class PeCarActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<PeCar>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<PeCar>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is server-rendering equivalence.";
 }
 
 public class PeDriverActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<PeDriver>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<PeDriver>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is server-rendering equivalence.";
 }
 
 public class PeContext : SparkContext

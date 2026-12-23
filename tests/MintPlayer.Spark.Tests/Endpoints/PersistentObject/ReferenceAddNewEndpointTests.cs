@@ -87,13 +87,12 @@ public class ReferenceAddNewEndpointTests : SparkTestDriver
         public int RequestsAtHook;
     }
 
-    public class RanShopActions : DefaultPersistentObjectActions<RanShop>, ISparkOwnsRowSecurity
+    public class RanShopActions : DefaultPersistentObjectActions<RanShop>
     {
         public RanShopActions(IEntityMapper mapper) : base(mapper) { }
-        public string RowSecurityRationale => "Test fixture: every shop is written by the test that reads it.";
     }
 
-    public class RanSupplierActions : DefaultPersistentObjectActions<RanSupplier>, ISparkOwnsRowSecurity
+    public class RanSupplierActions : DefaultPersistentObjectActions<RanSupplier>
     {
         private readonly Recorder recorder;
         private readonly ISparkSession session;
@@ -103,8 +102,6 @@ public class ReferenceAddNewEndpointTests : SparkTestDriver
             this.recorder = recorder;
             this.session = session;
         }
-
-        public string RowSecurityRationale => "Test fixture: every supplier is written by the test that reads it.";
 
         public override async Task OnNewAsync(SparkNewArgs args)
         {

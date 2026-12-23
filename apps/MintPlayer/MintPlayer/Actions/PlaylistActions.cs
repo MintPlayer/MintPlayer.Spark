@@ -1,5 +1,4 @@
 using MintPlayer.Spark.Abstractions.Storage;
-using System.Linq.Expressions;
 using MintPlayer.Entities;
 using MintPlayer.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -17,17 +16,6 @@ public partial class PlaylistActions : DefaultPersistentObjectActions<Playlist>,
 {
     [Inject] private readonly MintPlayerAccess access;
     [Inject] private readonly ISparkSession session;
-
-    public override async Task<Expression<Func<Playlist, bool>>?> GetRowFilterAsync(string action)
-    {
-        if (action == "New" || await access.IsAdministratorAsync())
-            return null;
-
-        var userId = access.UserId;
-        if (action is "Read" or "Query")
-            return userId is null ? p => p.IsPublic : p => p.IsPublic || p.OwnerId == userId;
-        return userId is null ? p => false : p => p.OwnerId == userId;
-    }
 
     /// <summary>The creator becomes the owner; an edit never changes the owner.</summary>
     public ValueTask OnBeforeSaveAsync(Playlist entity, SaveContext context)

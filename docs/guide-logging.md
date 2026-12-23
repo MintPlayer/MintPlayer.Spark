@@ -83,26 +83,18 @@ The shipped `LogActions` then gates every log by its record:
 | has a `RelatedPersistentObjectId` | whoever may read that record, through its type right and its row rules; nobody if the record is gone |
 | has none | whoever holds `Read/Log` |
 
-⚠️ `Read` implies `Query` in Spark, so `Read/Log` also opens the `Logs` list. Its rows pass the same gate, so the list
-only ever shows logs the caller could open one by one.
+`Read/Log` opens a single log. The `Logs` list needs `QueryRead/Log`; its rows pass the same gate, so it only ever shows logs
+the caller could open one by one.
 
 ## 4. Narrowing it in your application
 
-Derive from the library's class under the same name (see
-[Overriding a library's actions class](guide-library-layers.md#overriding-a-librarys-actions-class)), and call `base`:
+Which records a caller reaches is an [access rule](guide-row-security.md). The library's own rule applies on top of yours, so
+a narrower rule needs no replacement. To loosen the library's rule, see [Rules of a library](guide-row-security.md#rules-of-a-library).
 
 ```csharp
-public partial class LogActions : MintPlayer.Spark.Logging.Actions.LogActions
-{
-    [Inject] private readonly IHttpContextAccessor http;
-
-    // The list for administrators only; detail loads keep the record-based rule.
-    public override async Task<bool> IsAllowedAsync(string action, Log entity)
-        => await base.IsAllowedAsync(action, entity)
-            && (action != "Query" || http.HttpContext!.User.IsInRole("Administrators"));
-
-    // Exceptions only for callers who may change the record.
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Log entity)
-        => …; // ["Entries.Exception"] for the others: an AsDetail column is named by its dotted path
-}
+// Exceptions only for callers who may change the record.
+rules.For<Log>().Using<Reader>("Exceptions")
+    .Hide(["Entries.Exception"], unless: (row, me) => me.MayChange);
 ```
+
+Who may list the logs at all is `Query/Log` in `security.json`.

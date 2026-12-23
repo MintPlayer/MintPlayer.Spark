@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
@@ -112,16 +113,11 @@ public sealed class PcbComponentTests : MercatorTest
         // An administrator's own list is theirs alone: the others' components are in no one's list but their owner's.
         (await MyComponentsAsync(Admin)).Should().BeEmpty();
 
-        using var scope = Container(Alice).CreateScope();
-        var filter = (await ActivatorUtilities.CreateInstance<PcbComponentActions>(scope.ServiceProvider).GetRowFilterAsync("Read"))!.Compile();
-        filter(new PcbComponent { CreatedBy = Alice.Id }).Should().BeTrue();
-        filter(new PcbComponent { CreatedBy = Bob.Id }).Should().BeFalse();
-
-        using var adminScope = Container(Admin).CreateScope();
-        var admin = ActivatorUtilities.CreateInstance<PcbComponentActions>(adminScope.ServiceProvider);
-        (await admin.GetRowFilterAsync("Query")).Should().BeNull();
-        // An administrator reads every user's components, and changes none of them.
-        (await admin.GetRowFilterAsync("Edit"))!.Compile()(new PcbComponent { CreatedBy = Bob.Id }).Should().BeFalse();
+        DeclaredRules.Allows(new PcbComponent { CreatedBy = Alice.Id }, "Read", Alice.Id).Should().BeTrue();
+        DeclaredRules.Allows(new PcbComponent { CreatedBy = Bob.Id }, "Read", Alice.Id).Should().BeFalse();
+        // An administrator reads every user's, and changes none of them.
+        DeclaredRules.Allows(new PcbComponent { CreatedBy = Bob.Id }, "Query", Admin.Id, administrator: true).Should().BeTrue();
+        DeclaredRules.Allows(new PcbComponent { CreatedBy = Bob.Id }, "Edit", Admin.Id, administrator: true).Should().BeFalse();
     }
 
     [Fact]

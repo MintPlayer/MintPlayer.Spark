@@ -16,7 +16,7 @@ namespace Mercator.Services;
 /// </summary>
 /// <remarks>
 /// Today's answer is the creator's: the creator reads and edits, an administrator reads and edits nothing through the
-/// editor's API (the Spark page's filter is the administrator's own, <see cref="ReadFilter"/>), and the starter style drawing
+/// editor's API (what one reaches through Spark's pages is in <c>MercatorAccessRules</c>), and the starter style drawing
 /// (D46) is read by everyone and edited by nobody. A refusal is a 404, never a 403, so another user's ids do not leak (D26).
 /// </remarks>
 [Register(ServiceLifetime.Scoped)]
@@ -103,17 +103,4 @@ public sealed partial class MercatorAccess
 
     /// <summary>The drawings that count against, and go with, the account <paramref name="ownerId"/> (its list, its storage, its removal).</summary>
     public static Expression<Func<Drawing, bool>> StoredFor(string ownerId) => d => d.CreatedBy == ownerId;
-
-    /// <summary>
-    /// Spark's row filter for a drawing (<c>DrawingActions</c>): an administrator reads every drawing and edits all but the
-    /// starter; anyone else reads their own and the starter, and edits their own.
-    /// </summary>
-    public async Task<Expression<Func<Drawing, bool>>?> RowFilterAsync(bool reads)
-    {
-        var starter = MercatorStarter.DrawingId;
-        if (await IsAdministratorAsync()) return reads ? null : d => d.Id != starter;
-        var userId = UserId;
-        if (userId is null) return reads ? d => d.Id == starter : d => false;
-        return reads ? ReadableBy(userId) : EditableBy(userId);
-    }
 }

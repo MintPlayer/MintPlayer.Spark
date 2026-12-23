@@ -20,7 +20,7 @@ namespace MintPlayer.Spark.Tests.Contributions;
 /// <summary>
 /// Contributions M6 — the shape the QnA demo needs (<c>Question.Translations</c>): an <see cref="IAuditable"/>
 /// target under History and SoftDelete, whose own attributes only its owner writes
-/// (<c>GetProtectedAttributesAsync("Edit")</c>), while anyone holding <c>Edit</c> on the type may add their
+/// (a <c>Hide</c> on <c>Edit</c>), while anyone holding <c>Edit</c> on the type may add their
 /// version of a row.
 /// </summary>
 /// <remarks>
@@ -76,6 +76,7 @@ public class ContributionsAuditedTargetTests : SparkTestDriver
                 s.AddSingleton(identity);
                 s.AddScoped<ISparkCurrentPrincipal, CoCurrentUser>();
                 s.AddScoped<CaPostActions>();
+                s.AddSparkLibraryAccessRules<CaPostRules>();
             },
             configureSpark: spark =>
             {
@@ -238,10 +239,21 @@ public partial class CaNote
 }
 
 /// <summary>QnA's rule in miniature: everyone may edit (to contribute), only the owner writes the title.</summary>
-public class CaPostActions(IEntityMapper mapper, CoIdentity identity) : DefaultPersistentObjectActions<CaPost>(mapper), ISparkOwnsRowSecurity
+public class CaPostActions(IEntityMapper mapper) : DefaultPersistentObjectActions<CaPost>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: the per-row hook is the rule under test.";
+}
 
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, CaPost entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(action == "Edit" && entity.OwnerId != identity.Id ? ["Title"] : null);
+/// <summary>QnA's rule in miniature: everyone may edit (to contribute), only the owner writes the title.</summary>
+public sealed class CaPostRules(CoIdentity identity) : SparkAccessRules
+{
+    private readonly CoIdentity identity = identity;
+
+    public sealed record Me(string? Id);
+
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.Scope<CaPostRules, Me>((self, _) => ValueTask.FromResult<Me?>(new(self.identity.Id)));
+        rules.For<CaPost>().Using<Me>("Title of the owner")
+            .Hide(["Title"], unless: (row, me) => row.OwnerId == me.Id, on: ["Edit"]);
+    }
 }

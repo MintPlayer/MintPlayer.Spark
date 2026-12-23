@@ -9,8 +9,8 @@
     "through the breadcrumb, and no query lists users.",
     "",
     "security.json grants Read/SparkUser to visitors and signed-in users (MCP PRD D19, 2026-10-12: a",
-    "reference is shown only to a caller who may Read its target type). QnA's Actions/SparkUserActions",
-    "row rule limits it to authors of a published question or a live answer, so it never publishes",
+    "reference is shown only to a caller who may Read its target type). QnA's Security/QnAAccessRules",
+    "limits it to authors of a published question or a live answer, so it never publishes",
     "every user; anyone else renders the placeholder. Only UserName is in the model."
   ],
   "persistentObject": {

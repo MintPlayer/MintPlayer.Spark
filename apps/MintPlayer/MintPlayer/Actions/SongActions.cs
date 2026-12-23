@@ -12,12 +12,10 @@ using MintPlayer.Spark.Queries;
 
 namespace MintPlayer.Actions;
 
-public partial class SongActions : DefaultPersistentObjectActions<Song>, IBeforeSave<Song>, ISparkOwnsRowSecurity
+public partial class SongActions : DefaultPersistentObjectActions<Song>, IBeforeSave<Song>
 {
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly IMessageOutbox outbox;
-
-    public string RowSecurityRationale => CatalogRowSecurity.Rationale;
 
     /// <summary>The songs that credit an artist. Source: "Custom.Artist_Songs".</summary>
     public Task<IQueryable<Song>> Artist_Songs(CustomQueryArgs args)

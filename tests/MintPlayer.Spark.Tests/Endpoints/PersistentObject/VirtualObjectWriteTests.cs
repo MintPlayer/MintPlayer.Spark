@@ -162,13 +162,13 @@ public sealed class VirtualNoteBook
 }
 
 /// <summary>A class-less type with no save hook, so a create of it is confirmed, never stored; only its rule is here.</summary>
-public sealed class VirtualConfirmActions : ISparkOwnsRowSecurity
+public sealed class VirtualConfirmActions
 {
     private readonly VirtualNoteBook book;
 
     public VirtualConfirmActions(VirtualNoteBook book) => this.book = book;
 
-    public string RowSecurityRationale => "Test fixture: no rows.";
+    // Which rows: Test fixture: no rows.
 
     public Task OnDisableActionsAsync(IReadOnlyList<MintPlayer.Spark.Actions.DisableActionsItem> items)
     {
@@ -183,13 +183,13 @@ public sealed class VirtualConfirmActions : ISparkOwnsRowSecurity
 }
 
 /// <summary>Found by name, like <see cref="VirtualStartPageActions"/>; it owns the type's storage.</summary>
-public sealed class VirtualNoteActions : ISparkOwnsRowSecurity
+public sealed class VirtualNoteActions
 {
     private readonly VirtualNoteBook book;
 
     public VirtualNoteActions(VirtualNoteBook book) => this.book = book;
 
-    public string RowSecurityRationale => "Test fixture: one shared in-memory note book, no per-caller data.";
+    // Which rows: Test fixture: one shared in-memory note book, no per-caller data.
 
     public Task<Abstractions.PersistentObject> OnSaveAsync(Abstractions.PersistentObject obj)
     {

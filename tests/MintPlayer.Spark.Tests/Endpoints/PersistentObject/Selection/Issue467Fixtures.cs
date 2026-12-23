@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
@@ -10,6 +11,8 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Endpoints.PersistentObject.Selection.I467Rules))]
 
 namespace MintPlayer.Spark.Tests.Endpoints.PersistentObject.Selection;
 
@@ -31,10 +34,6 @@ public class I467Note
 /// </summary>
 public class I467NoteActions(IEntityMapper entityMapper) : DefaultPersistentObjectActions<I467Note>(entityMapper)
 {
-    public override Task<Expression<Func<I467Note, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<Expression<Func<I467Note, bool>>?>(
-            string.Equals(action, "Delete", StringComparison.OrdinalIgnoreCase) ? null : n => n.Owner == "alice");
-
     public override Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
         if (context.Entity is I467Note { Title: "frozen" })
@@ -222,4 +221,16 @@ internal sealed class I467CompressionFilter : IStartupFilter
             app.UseResponseCompression();
             next(app);
         };
+}
+
+/// <summary>Alice's notes, which anyone may delete.</summary>
+public sealed class I467Rules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<I467Note>().Using("Alice's notes")
+            .Read((row, _) => row.Owner == "alice")
+            .WriteAsRead()
+            .Delete((row, _) => true);
+    }
 }

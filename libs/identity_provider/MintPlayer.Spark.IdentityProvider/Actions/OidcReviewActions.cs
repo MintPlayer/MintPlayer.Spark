@@ -13,12 +13,11 @@ public sealed record OidcScopeApproval(string Id, string Application, string Sco
 /// Backs <c>Custom.ScopeApprovals</c>: the pending scope approvals the caller may decide, i.e. those on
 /// APIs they own, or all of them for an identity-provider administrator (D4).
 /// </summary>
-internal sealed partial class OidcScopeApprovalActions : ISparkOwnsRowSecurity
+internal sealed partial class OidcScopeApprovalActions
 {
-    public string RowSecurityRationale =>
-        "Rows are filtered here, before they leave: a pending scope is listed only when the caller owns its API " +
-        "resource (OidcResource.Owners), or holds ManageAll/IdentityProvider. The row carries the application's " +
-        "display name and the scope, nothing else of the application.";
+    // Which rows: Rows are filtered here, before they leave: a pending scope is listed only when the caller owns its API
+    // resource (OidcResource.Owners), or holds ManageAll/IdentityProvider. The row carries the application's display name
+    // and the scope, nothing else of the application.
 
     public const string QueryAlias = "oidc-scope-approvals";
 
@@ -52,11 +51,10 @@ internal sealed partial class OidcScopeApprovalActions : ISparkOwnsRowSecurity
 public sealed record OidcGoLiveReview(string Id, string Application, string ClientId, DateTime? RequestedAt);
 
 /// <summary>Backs <c>Custom.GoLiveReviews</c>: applications waiting for an administrator's go-live decision.</summary>
-internal sealed partial class OidcGoLiveReviewActions : ISparkOwnsRowSecurity
+internal sealed partial class OidcGoLiveReviewActions
 {
-    public string RowSecurityRationale =>
-        "Only Query/OidcGoLiveReview reaches these rows, and the library grants it to identity-provider:administrators " +
-        "alone. A row is an application's id, display name and client id.";
+    // Which rows: Only Query/OidcGoLiveReview reaches these rows, and the library grants it to
+    // identity-provider:administrators alone. A row is an application's id, display name and client id.
 
     public const string QueryAlias = "oidc-golive-reviews";
 

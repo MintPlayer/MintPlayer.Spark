@@ -1,6 +1,7 @@
+using CodeCoverage.Security;
+using MintPlayer.Spark.Testing;
 using CodeCoverage.Forge;
 using System.Linq.Expressions;
-using CodeCoverage.Actions;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using NSubstitute;
@@ -15,9 +16,9 @@ namespace CodeCoverage.Tests.Actions;
 /// </summary>
 /// <remarks>
 /// Until <c>Edit</c> was granted so an owner could set <c>DeleteBranchOnPrClose</c>, neither type
-/// had a usable write rule and neither needed one: <c>RepositoryActions</c> answered every
+/// had a usable write rule and neither needed one: a repository answered every
 /// non-<c>Query</c> action with the anonymous-tier read filter (<c>!IsPrivate || owner</c>), and
-/// <c>AccountActions</c> returned no filter at all — which <c>RowSecurity</c> reads as ALLOWED.
+/// an account had no filter at all, which meant ALLOWED.
 /// <para>
 /// Granting the right turned both into live holes: any signed-in user could have edited any PUBLIC
 /// repository's settings, and any account whatsoever. These tests exist because the fix is
@@ -48,22 +49,15 @@ public class WriteRowFilterTests : CoverageRavenTest
     }
 
     /// <summary>
-    /// Builds the real actions class, resolving the generated constructor by parameter type so an
-    /// added <c>[Inject]</c> field does not break this. Only the visibility service participates in
-    /// a row filter; anything that cannot be proxied is passed as null, so a filter that starts
-    /// using one fails loudly rather than passing against a stub.
+    /// The application's access rules (#912) for that viewer. The generated constructor is resolved by parameter type, so an
+    /// added <c>[Inject]</c> field does not break this; anything that cannot be proxied is null, so a rule that starts using
+    /// one fails loudly rather than passing against a stub.
     /// </summary>
-    private static T CreateActions<T>(ISparkVisibility visibility)
+    private static AccessRulesRequest RulesFor(ISparkVisibility visibility)
     {
-        var ctor = typeof(T).GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
-        var args = ctor.GetParameters()
-            .Select(p =>
-            {
-                if (p.ParameterType == typeof(ISparkVisibility)) return visibility;
-                return StandIn.For(p.ParameterType);
-            })
-            .ToArray();
-        return (T)ctor.Invoke(args);
+        var constructor = typeof(CodeCoverageAccessRules).GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
+        return AccessRulesEvaluator.For((CodeCoverageAccessRules)constructor.Invoke(
+            [.. constructor.GetParameters().Select(p => p.ParameterType == typeof(ISparkVisibility) ? visibility : StandIn.For(p.ParameterType))]));
     }
 
     private static async Task SeedRepositoriesAsync(IDocumentStore store)
@@ -111,9 +105,7 @@ public class WriteRowFilterTests : CoverageRavenTest
     {
         using var store = GetDocumentStore();
         await SeedRepositoriesAsync(store);
-        var actions = CreateActions<RepositoryActions>(VisibilityFor("acme"));
-
-        var filter = await actions.GetRowFilterAsync(action);
+        var filter = await RulesFor(VisibilityFor("acme")).FilterAsync<Repository>(action);
 
         filter.Should().NotBeNull("a null filter means UNRESTRICTED, which on a write path is the hole");
         (await MatchingRepositoriesAsync(store, filter))
@@ -125,9 +117,7 @@ public class WriteRowFilterTests : CoverageRavenTest
     {
         using var store = GetDocumentStore();
         await SeedRepositoriesAsync(store);
-        var actions = CreateActions<RepositoryActions>(VisibilityFor());
-
-        var filter = await actions.GetRowFilterAsync("Edit");
+        var filter = await RulesFor(VisibilityFor()).FilterAsync<Repository>("Edit");
 
         (await MatchingRepositoriesAsync(store, filter)).Should().BeEmpty();
     }
@@ -144,9 +134,7 @@ public class WriteRowFilterTests : CoverageRavenTest
     {
         using var store = GetDocumentStore();
         await SeedRepositoriesAsync(store);
-        var actions = CreateActions<RepositoryActions>(VisibilityFor("acme"));
-
-        var filter = await actions.GetRowFilterAsync(action);
+        var filter = await RulesFor(VisibilityFor("acme")).FilterAsync<Repository>(action);
 
         (await MatchingRepositoriesAsync(store, filter))
             .Should().Equal("acme/public-of-acme", "other/public-of-other");
@@ -172,7 +160,7 @@ public class WriteRowFilterTests : CoverageRavenTest
     }
 
     /// <summary>
-    /// <c>AccountActions</c> had no <c>GetRowFilterAsync</c> at all, and a missing rule is ALLOWED —
+    /// An account had no row rule at all, and a missing one was ALLOWED —
     /// so granting <c>Edit/Account</c> without this would have let any signed-in user edit any
     /// account in the database.
     /// </summary>
@@ -184,9 +172,7 @@ public class WriteRowFilterTests : CoverageRavenTest
     {
         using var store = GetDocumentStore();
         await SeedAccountsAsync(store);
-        var actions = CreateActions<AccountActions>(VisibilityFor("acme"));
-
-        var filter = await actions.GetRowFilterAsync(action);
+        var filter = await RulesFor(VisibilityFor("acme")).FilterAsync<Account>(action);
 
         filter.Should().NotBeNull("null means unrestricted; on a write path that is the defect");
         (await MatchingAccountsAsync(store, filter)).Should().Equal("acme");
@@ -203,9 +189,7 @@ public class WriteRowFilterTests : CoverageRavenTest
     {
         using var store = GetDocumentStore();
         await SeedAccountsAsync(store);
-        var actions = CreateActions<AccountActions>(VisibilityFor());
-
-        var filter = await actions.GetRowFilterAsync(action);
+        var filter = await RulesFor(VisibilityFor()).FilterAsync<Account>(action);
 
         filter.Should().BeNull("accounts are public to read, deliberately");
     }

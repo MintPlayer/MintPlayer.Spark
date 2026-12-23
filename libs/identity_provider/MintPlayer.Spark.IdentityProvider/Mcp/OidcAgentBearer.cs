@@ -126,7 +126,7 @@ internal sealed partial class OidcAgentBearerHandler : AuthenticationHandler<Aut
         var identity = new ClaimsIdentity(
             [
                 new Claim("sub", userId),
-                // The local id under the name application code reads too (Actions, row policies, quotas), as a cookie carries it.
+                // The local id under the name application code reads too (Actions, access rules, quotas), as a cookie carries it.
                 new Claim(ClaimTypes.NameIdentifier, userId),
                 new Claim("name", user.UserName ?? userId),
                 new Claim("client_id", clientId),

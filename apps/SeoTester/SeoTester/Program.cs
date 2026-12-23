@@ -49,6 +49,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // Generated over this assembly: the Actions classes (Actions/), the custom actions (CustomActions/), the
     // interceptors that keep a site's server-owned fields (Interceptors/) and the re-verification sweep (cron).
     spark.AddActions();
+    spark.AddAccessRules();
     spark.AddCustomActions();
     spark.AddInterceptors();
     spark.AddCronJobs();

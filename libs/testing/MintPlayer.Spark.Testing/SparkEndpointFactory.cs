@@ -122,7 +122,8 @@ public class SparkEndpointFactory<TContext> : IAsyncDisposable
         string environment = "Testing",
         Action<MintPlayer.Spark.Services.IIndexCatalog>? configureIndexCatalog = null,
         SparkTestSecurity? security = null,
-        bool deployAllIndexes = false)
+        bool deployAllIndexes = false,
+        bool requireAccessRules = false)
     {
         ArgumentNullException.ThrowIfNull(database);
         Database = database;
@@ -168,6 +169,8 @@ public class SparkEndpointFactory<TContext> : IAsyncDisposable
                     .ConfigureServices(services =>
                     {
                         services.AddRouting();
+                        // A fixture model declares only the types its test is about (#912, D5).
+                        services.AddSingleton(new MintPlayer.Spark.Services.AccessRuleCoverageOptions(requireAccessRules));
                         services.AddSpark(spark =>
                         {
                             // The database's provider, pointed at that database by ConfigureServices below.

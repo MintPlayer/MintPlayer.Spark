@@ -12,7 +12,7 @@ using Raven.Client.Documents;
 namespace MintPlayer.Spark.Tests.Live;
 
 /// <summary>
-/// The live socket (X4) through the real route table, the organizations row policy and the expiration filter
+/// The live socket (X4) through the real route table, the organizations access rule and the expiration filter
 /// (<see cref="OgNote"/> is organization-owned and expiring, its type and query are <c>"live": true</c>).
 /// </summary>
 /// <remarks>

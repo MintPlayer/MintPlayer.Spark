@@ -15,7 +15,7 @@ namespace MintPlayer.Spark.Services;
 /// <para>
 /// <b>Absent, not blanked.</b> A static right does not vary per row, so removing the attribute
 /// discloses nothing a row could not: every row of the type is missing the same attribute for the
-/// same caller. That is the difference from the per-row <c>GetProtectedAttributesAsync</c> hook,
+/// same caller. That is the difference from the per-row <c>Hide</c> of an access rule,
 /// which keeps the attribute and empties its value, because a per-row absence would itself be the
 /// signal.
 /// </para>

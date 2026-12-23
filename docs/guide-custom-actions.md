@@ -137,7 +137,7 @@ It travels as the response envelope's `result`. In Angular,
 wins, and a retry prompt (449) never carries one — the attempt that completes does.
 
 ⚠️ **The value bypasses redaction and row security.** The framework serializes it as given. Returning
-an entity hands the caller every field on it, including ones `GetProtectedAttributesAsync` hides on
+an entity hands the caller every field on it, including ones an access rule hides on
 every read path — return a purpose-built shape.
 
 ### SparkCustomAction vs ICustomAction
@@ -760,8 +760,8 @@ withheld on an object target refuses `POST /spark/po/load` (and the live socket'
 withheld on a query target refuses `POST /spark/queries/execute` and `/distinct-values`. Both answer as
 a missing object or query does — 404, or the uniform 401 for an anonymous caller — never 403, so a
 withheld read confirms nothing. `Read` judges one object; it does not remove rows from a list (that is
-`GetRowFilterAsync`) or hide attributes (that is `GetProtectedAttributesAsync`, see
-[guide-row-security.md](./guide-row-security.md#per-viewer-attribute-redaction)).
+an access rule's `Read` or `Query`) or hide attributes (that is its `Hide`, see
+[guide-row-security.md](./guide-row-security.md#hidden-attributes)).
 
 **Narrowing, never widening.** `security.json` is the allow-list: the hook only runs for a caller the
 type right, the attribute rights and the row rule already admitted, and it can only take actions away.

@@ -32437,6 +32437,13 @@
         "nl": "Ontbrekende fabrikant"
       }
     },
+    "PcbParts": {
+      "label": {
+        "en": "Parts library",
+        "fr": "Bibliothèque de composants",
+        "nl": "Onderdelenbibliotheek"
+      }
+    },
     "PointCloud": {
       "attributes": {
         "Box": {

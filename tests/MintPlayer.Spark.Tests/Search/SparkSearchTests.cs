@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Json;
@@ -9,6 +10,8 @@ using MintPlayer.Spark.OpenSearchDescription;
 using MintPlayer.Spark.Search;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Search.SrchSongRules))]
 
 namespace MintPlayer.Spark.Tests.Search;
 
@@ -24,8 +27,6 @@ public class SrchSong
 /// <summary>A hidden song is invisible to every read, as a row rule hides a row from the list page.</summary>
 public class SrchSongActions(IEntityMapper entityMapper) : DefaultPersistentObjectActions<SrchSong>(entityMapper)
 {
-    public override Task<Expression<Func<SrchSong, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<Expression<Func<SrchSong, bool>>?>(s => !s.Hidden);
 }
 
 public class SrchContext : SparkContext
@@ -201,5 +202,16 @@ public class SparkSearchTests : SparkTestDriver
 
         ((int)response.StatusCode).Should().BeInRange(300, 399);
         response.Headers.Location!.OriginalString.Should().StartWith(expected);
+    }
+}
+
+/// <summary>A hidden song is in no answer.</summary>
+public sealed class SrchSongRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<SrchSong>().Using("Not hidden")
+            .Read((row, _) => !row.Hidden)
+            .WriteAsRead();
     }
 }

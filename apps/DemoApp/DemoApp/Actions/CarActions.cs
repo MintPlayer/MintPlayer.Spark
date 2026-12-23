@@ -7,12 +7,8 @@ using MintPlayer.Spark.Queries;
 
 namespace DemoApp.Actions;
 
-public partial class CarActions : DefaultPersistentObjectActions<Car>, ISparkOwnsRowSecurity
+public partial class CarActions : DefaultPersistentObjectActions<Car>
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Demo data, published in full on purpose — see PersonActions. Note the Fleet demo scopes its own Car type by driver, which is the shape a real application wants.";
-
     [Inject] private readonly ISparkSession session;
 
     /// <summary>

@@ -12,7 +12,7 @@ namespace SeoTester.Catalogue;
 /// (<c>docs/seo_analyzer_PRD.md</c> F5, §4.5): each check's title, summary, how-to-fix explanation, platform snippets and
 /// docs link, plus the category and severity labels. Anonymous, because the public share page (X6, D31) shows a run's
 /// results to anyone holding its link and needs the same texts; the catalogue is the same public reference text for
-/// everyone (D32, <c>CheckDefinitionActions.RowSecurityRationale</c>) and holds nothing per user or organization.
+/// everyone (D32, the <c>NoRowRule</c> in <c>SeoTesterAccessRules</c>) and holds nothing per user or organization.
 /// The texts are the catalogue's current ones (D32), as in the printed report.
 /// </summary>
 internal sealed partial class CatalogueEndpoint : IGetEndpoint

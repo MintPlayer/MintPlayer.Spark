@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.Services;
@@ -23,18 +22,6 @@ public partial class CodeLibraryActions : DefaultPersistentObjectActions<CodeLib
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly CodeLibraryService libraries;
     [Inject] private readonly ITranslationsLoader? translations;
-
-    public override async Task<Expression<Func<CodeLibrary, bool>>?> GetRowFilterAsync(string action)
-    {
-        var reads = action is "Read" or "Query";
-        // Spark asks this for a custom action too, by its name. A copy only reads, and takes the caller's own or a starter.
-        var copies = action == CopyCodeLibraryAction.Name;
-        var system = MercatorStarter.SystemOwner;
-        if (!copies && await access.IsAdministratorAsync()) return reads ? null : l => l.CreatedBy != system;
-        var userId = access.UserId;
-        if (userId is null) return l => false;
-        return reads || copies ? l => l.CreatedBy == userId || l.CreatedBy == system : l => l.CreatedBy == userId;
-    }
 
     /// <summary>
     /// The caller's own libraries and the starters. An administrator's row filter lets every user's through, and those

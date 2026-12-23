@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using Mercator.Actions;
 using Mercator.CustomActions;
@@ -182,40 +183,39 @@ public sealed class PcbMakerTests : MercatorTest
     // ---- whose it is ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task A_shared_maker_is_read_by_everyone_and_changed_by_an_administrator_and_ones_own_by_its_owner()
+    public void A_shared_maker_is_read_by_everyone_and_changed_by_an_administrator_and_ones_own_by_its_owner()
     {
         var mine = new PcbMaker { CreatedBy = Alice.Id };
         var theirs = new PcbMaker { CreatedBy = Bob.Id };
         var shared = new PcbMaker { CreatedBy = "users/another-admin", Shared = true };
         var starter = PcbMakerStarters.All[0];
 
-        async Task<(bool Mine, bool Theirs, bool Shared, bool Starter)> AllowedAsync(User user, string action)
+        (bool Mine, bool Theirs, bool Shared, bool Starter) Allowed(User user, string action)
         {
-            using var scope = Container(user).CreateScope();
-            var filter = (await ActivatorUtilities.CreateInstance<PcbMakerActions>(scope.ServiceProvider).GetRowFilterAsync(action))?.Compile() ?? (_ => true);
-            return (filter(mine), filter(theirs), filter(shared), filter(starter));
+            bool May(PcbMaker maker) => DeclaredRules.Allows(maker, action, user.Id, user == Administrator);
+            return (May(mine), May(theirs), May(shared), May(starter));
         }
 
         foreach (var action in new[] { "Read", "Query" })
         {
-            (await AllowedAsync(Alice, action)).Should().Be((true, false, true, true));
-            (await AllowedAsync(Visitor, action)).Should().Be((false, false, true, true));
-            (await AllowedAsync(Administrator, action)).Should().Be((true, true, true, true));
+            Allowed(Alice, action).Should().Be((true, false, true, true));
+            Allowed(Visitor, action).Should().Be((false, false, true, true));
+            Allowed(Administrator, action).Should().Be((true, true, true, true));
         }
-        (await AllowedAsync(Alice, CopyPcbMakerAction.Name)).Should().Be((true, false, true, true));
-        (await AllowedAsync(Visitor, CopyPcbMakerAction.Name)).Should().Be((false, false, false, false));
+        Allowed(Alice, CopyPcbMakerAction.Name).Should().Be((true, false, true, true));
+        Allowed(Visitor, CopyPcbMakerAction.Name).Should().Be((false, false, false, false));
 
-        (await AllowedAsync(Alice, "Edit")).Should().Be((true, false, false, false));
-        (await AllowedAsync(Alice, "Delete")).Should().Be((true, false, false, false));
-        (await AllowedAsync(Visitor, "Edit")).Should().Be((false, false, false, false));
+        Allowed(Alice, "Edit").Should().Be((true, false, false, false));
+        Allowed(Alice, "Delete").Should().Be((true, false, false, false));
+        Allowed(Visitor, "Edit").Should().Be((false, false, false, false));
         // An administrator does not change what is a user's own, and cannot delete what the next start would bring back.
-        (await AllowedAsync(Administrator, "Edit")).Should().Be((false, false, true, true));
-        (await AllowedAsync(Administrator, "Delete")).Should().Be((false, false, true, false));
+        Allowed(Administrator, "Edit").Should().Be((false, false, true, true));
+        Allowed(Administrator, "Delete").Should().Be((false, false, true, false));
 
-        (await AllowedAsync(Administrator, SharePcbMakerAction.Name)).Should().Be((true, true, false, false));
-        (await AllowedAsync(Administrator, StopSharingPcbMakerAction.Name)).Should().Be((false, false, true, true));
-        (await AllowedAsync(Alice, SharePcbMakerAction.Name)).Should().Be((false, false, false, false));
-        (await AllowedAsync(Alice, StopSharingPcbMakerAction.Name)).Should().Be((false, false, false, false));
+        Allowed(Administrator, SharePcbMakerAction.Name).Should().Be((true, true, false, false));
+        Allowed(Administrator, StopSharingPcbMakerAction.Name).Should().Be((false, false, true, true));
+        Allowed(Alice, SharePcbMakerAction.Name).Should().Be((false, false, false, false));
+        Allowed(Alice, StopSharingPcbMakerAction.Name).Should().Be((false, false, false, false));
     }
 
     [Fact]
@@ -398,22 +398,18 @@ public sealed class PcbMakerTests : MercatorTest
     }
 
     [Fact]
-    public async Task A_report_is_read_by_who_sent_it_and_by_an_administrator()
+    public void A_report_is_read_by_who_sent_it_and_by_an_administrator()
     {
         var report = new PcbMakerReport { CreatedBy = Alice.Id };
 
-        async Task<bool> AllowedAsync(User user, string action)
-        {
-            using var scope = Container(user).CreateScope();
-            return ((await ActivatorUtilities.CreateInstance<PcbMakerReportActions>(scope.ServiceProvider).GetRowFilterAsync(action))?.Compile() ?? (_ => true))(report);
-        }
+        bool Allowed(User user, string action) => DeclaredRules.Allows(report, action, user.Id, user == Administrator);
 
         foreach (var action in new[] { "Read", "Query", "Delete" })
         {
-            (await AllowedAsync(Alice, action)).Should().BeTrue();
-            (await AllowedAsync(Administrator, action)).Should().BeTrue();
-            (await AllowedAsync(Bob, action)).Should().BeFalse();
-            (await AllowedAsync(Visitor, action)).Should().BeFalse();
+            Allowed(Alice, action).Should().BeTrue();
+            Allowed(Administrator, action).Should().BeTrue();
+            Allowed(Bob, action).Should().BeFalse();
+            Allowed(Visitor, action).Should().BeFalse();
         }
     }
 }

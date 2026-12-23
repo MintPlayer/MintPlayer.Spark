@@ -115,13 +115,10 @@ public class VirtualObjectEndpointTests(SparkSharedDatabase database)
 /// <summary>Found by name; plain class — no base class, no CLR entity anywhere. The framework
 /// routes the virtual type's page load to the standard OnLoadAsync(id, parent) signature; the
 /// class scaffolds its own object via IManager, the dialog-PO idiom.</summary>
-public sealed class VirtualStartPageActions : ISparkOwnsRowSecurity
+public sealed class VirtualStartPageActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
+    // Which rows: Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. Declared
+    // explicitly because the framework can no longer tell a composed type that owns its scoping from one that forgot.
 
     private readonly IManager manager;
 

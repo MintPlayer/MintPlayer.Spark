@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
@@ -193,23 +194,17 @@ public sealed class PointCloudTests : MercatorTest
     }
 
     [Fact]
-    public async Task Only_its_creator_changes_a_cloud_and_an_administrator_reads_it()
+    public void Only_its_creator_changes_a_cloud_and_an_administrator_reads_it()
     {
         var mine = new PointCloud { CreatedBy = "users/alice" };
-        async Task<bool> May(User user, string action)
-        {
-            await using var services = Container(user);
-            using var scope = services.CreateScope();
-            var filter = await ActivatorUtilities.CreateInstance<PointCloudActions>(scope.ServiceProvider).GetRowFilterAsync(action);
-            return filter is null || filter.Compile()(mine);
-        }
+        bool May(User user, string action) => DeclaredRules.Allows(mine, action, user.Id, user == Administrator);
 
-        (await May(Alice, "Edit")).Should().BeTrue();
-        (await May(Alice, "Delete")).Should().BeTrue();
-        (await May(Bob, "Read")).Should().BeFalse();
-        (await May(Visitor, "Query")).Should().BeFalse();
-        (await May(Administrator, "Read")).Should().BeTrue();
-        (await May(Administrator, "Edit")).Should().BeFalse();
+        May(Alice, "Edit").Should().BeTrue();
+        May(Alice, "Delete").Should().BeTrue();
+        May(Bob, "Read").Should().BeFalse();
+        May(Visitor, "Query").Should().BeFalse();
+        May(Administrator, "Read").Should().BeTrue();
+        May(Administrator, "Edit").Should().BeFalse();
     }
 
     [Fact]

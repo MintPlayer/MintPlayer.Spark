@@ -36,8 +36,8 @@ re-evaluation per viewer.
 Every push re-runs the HTTP read (`/spark/po/load` or `/spark/queries/execute`) in a fresh DI scope under the
 viewer's own principal. So for each push:
 
-- row security applies, including the organizations row policy and the expiration filter;
-- `GetProtectedAttributesAsync` redaction, attribute rights and `OnDisableActionsAsync` apply;
+- row security applies, including the organizations access rule and the expiration filter;
+- the `Hide` of an access rule, attribute rights and `OnDisableActionsAsync` apply;
 - a right revoked in `security.json`, or a membership removed, applies to the next evaluation, and every
   subscription is re-evaluated at least once a minute (`Revalidate`) even without a write.
 

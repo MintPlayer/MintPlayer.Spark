@@ -317,7 +317,7 @@ internal sealed partial class RefreshPersistentObject : IPostEndpoint<RefreshPer
     private async Task<IReadOnlyCollection<string>> RedactedOnLoadAsync(EntityTypeDefinition entityType, string id)
     {
         var clrType = typeResolver.Resolve(entityType.ClrType);
-        if (clrType is null || !rowSecurity.HasProtectedAttributesHook(clrType))
+        if (clrType is null || !rowSecurity.HidesAttributes(clrType))
             return [];
 
         var documents = await RowSecurity.LoadBaseDocumentsAsync(session, clrType, [id], CancellationToken.None);

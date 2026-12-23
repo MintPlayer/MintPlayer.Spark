@@ -131,13 +131,6 @@ public static partial class SparkSectionIds
     }
 
     /// <summary>Startup's check: throws naming every problem <see cref="Validate"/> finds.</summary>
-    internal static void ThrowIfInvalid(IEnumerable<EntityTypeDefinition> entityTypes, IEnumerable<SparkQuery> queries)
-    {
-        var problems = Validate(entityTypes, queries);
-        if (problems.Count > 0)
-            throw new InvalidOperationException("Invalid section ids (#721): " + string.Join(" ", problems));
-    }
-
     /// <summary>
     /// Adds the served-only <c>anchor</c> property to the <see cref="AttributeGroup"/> and <see cref="AttributeTab"/>
     /// contracts of the HTTP JSON options (Dec1). The synchronizer's own options never get it, so no model file does.

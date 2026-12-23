@@ -8,6 +8,8 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Services.EvNoteRules))]
+
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
@@ -168,14 +170,9 @@ public class EvContext : SparkContext
 }
 
 /// <summary>WITH CHECK refuses a note whose resulting title is <see cref="Forbidden"/>.</summary>
-public class EvNoteActions(IEntityMapper mapper) : DefaultPersistentObjectActions<EvNote>(mapper), ISparkOwnsRowSecurity
+public class EvNoteActions(IEntityMapper mapper) : DefaultPersistentObjectActions<EvNote>(mapper)
 {
     public const string Forbidden = "forbidden";
-
-    public string RowSecurityRationale => "Test fixture: the row rule is the refusal under test.";
-
-    public override Task<bool> IsAllowedAsync(string action, EvNote entity)
-        => Task.FromResult(entity.Title != Forbidden);
 }
 
 /// <summary>
@@ -200,5 +197,16 @@ public sealed class EvSideWritingInterceptor(ISparkSession session) : IBeforeSav
         await session.StoreAsync(new EvSide { Note = context.Id }, $"EvSides/deleted/{note.Title}");
         if (note.Title == Locked)
             throw new InvalidOperationException("The note is locked.");
+    }
+}
+
+/// <summary>WITH CHECK refuses a note whose resulting title is forbidden.</summary>
+public sealed class EvNoteRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<EvNote>().Using("Not forbidden")
+            .Read((row, _) => row.Title != EvNoteActions.Forbidden)
+            .WriteAsRead();
     }
 }

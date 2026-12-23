@@ -64,7 +64,7 @@ internal static class ExpirationStartup
                 "Document expiration cannot govern these types:" + Environment.NewLine
                 + string.Join(Environment.NewLine, problems.Select(p => "  - " + p)));
 
-        // A provider without the capability still hides expired rows (the row policy); they only stay on disk.
+        // A provider without the capability still hides expired rows (the access rule); they only stay on disk.
         if (services.GetService<ISparkStoreExpiration>() is not { } store)
             return;
 

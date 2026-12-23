@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
@@ -8,25 +7,13 @@ using MintPlayer.Spark.Abstractions.Storage;
 
 namespace QnA.Actions;
 
-/// <summary>Answers: the same author-or-moderator row rule as questions, and the answers sub-query.</summary>
+/// <summary>The answers sub-query.</summary>
 public partial class AnswerActions : DefaultPersistentObjectActions<Answer>
 {
-    [Inject] private readonly QnAAccess access;
     [Inject] private readonly ISparkSession session;
 
-    /// <inheritdoc cref="QuestionActions.GetRowFilterAsync"/>
-    public override async Task<Expression<Func<Answer, bool>>?> GetRowFilterAsync(string action)
-    {
-        if (action is not ("Edit" or "Delete"))
-            return null;
-        if (await access.IsModeratorAsync())
-            return null;
-        var userId = access.UserId;
-        return userId is null ? a => false : a => a.AuthorId == userId;
-    }
-
     /// <summary>
-    /// The answers on a question's page. Row policies apply to custom queries like to every other read
+    /// The answers on a question's page. Access rules apply to custom queries like to every other read
     /// path, so deleted answers are hidden here without a word about <c>IsDeleted</c> (SoftDelete).
     /// Source: "Custom.Question_Answers".
     /// </summary>

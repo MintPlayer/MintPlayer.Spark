@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.PackageVersioning;
 using CodeCoverage.Services;
@@ -17,14 +16,6 @@ public partial class ChangelogReleaseActions : DefaultPersistentObjectActions<Ch
 {
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
-
-    public override async Task<Expression<Func<ChangelogRelease, bool>>?> GetRowFilterAsync(string action)
-    {
-        // Contains over the visible set: the RavenDB query rewriter turns it into an In, the other stores translate it, and
-        // a loaded row asks the set, which ignores case (ISparkVisibility.GetVisibleRepositoryIdsAsync).
-        var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return r => repoIds.Contains(r.Repository);
-    }
 
     /// <summary>
     /// Custom query: a repository's released versions, newest first. Source: "Custom.Repository_Changelog". Read by the
@@ -46,12 +37,6 @@ public partial class UpcomingChangelogActions : DefaultPersistentObjectActions<U
 {
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
-
-    public override async Task<Expression<Func<UpcomingChangelog, bool>>?> GetRowFilterAsync(string action)
-    {
-        var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return r => repoIds.Contains(r.Repository);
-    }
 
     /// <summary>
     /// Custom query: a repository's lines, the default branch first. Source: "Custom.Repository_UpcomingChangelog". Empty

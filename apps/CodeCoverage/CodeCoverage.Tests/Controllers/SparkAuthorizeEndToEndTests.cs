@@ -112,7 +112,7 @@ public class SparkAuthorizeEndToEndTests
     /// <c>settings/gate</c> used to be the case here and is gone the same way: the gate is edited
     /// through the Spark PO form on <c>Repository</c> now (#413), so there are no gate endpoints to
     /// carry the attribute. What replaced that coverage is <c>Edit/Repository</c> in
-    /// <c>security.json</c> plus <c>RepositoryActions.GetRowFilterAsync</c>&apos;s write arm, which
+    /// <c>security.json</c> plus the write rule on <c>Repository</c>, which
     /// is what keeps a signed-in user out of a repository they do not manage.
     /// <para>
     /// <c>badge-token</c> is a POST, so this probes it as one. A GET would answer 405 before any
@@ -309,7 +309,7 @@ public class SparkAuthorizeEndToEndTests
     /// <summary>
     /// <c>security.json</c> grants anonymous <c>QueryRead/Commit</c> and <c>QueryRead/Build</c>, so the
     /// only thing between an anonymous caller and a private repository's commits and builds is the
-    /// row rule — <c>CommitActions.GetRowFilterAsync</c> and <c>BuildActions.IsAllowedAsync</c> over
+    /// row rule — the rules on <c>Commit</c> and <c>Build</c> in <c>CodeCoverageAccessRules</c>, over
     /// the real <c>SparkVisibility</c>. Through the pipeline, the private id must be byte-identical to
     /// an unused one; the public id loading proves the comparison is not two identical refusals of
     /// everything.

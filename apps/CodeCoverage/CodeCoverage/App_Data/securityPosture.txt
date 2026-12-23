@@ -5,21 +5,18 @@
 ## Layers: libraries that ship rights (alias | assembly | hash)
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
 dashboards | MintPlayer.Spark.Dashboards | 4684f577b028
-identity-provider | MintPlayer.Spark.IdentityProvider | a47cb40caae8 | switched off
-logging | MintPlayer.Spark.Logging | 07ea1af27978
+identity-provider | MintPlayer.Spark.IdentityProvider | 81e89fea8f35 | switched off
+logging | MintPlayer.Spark.Logging | 36702cdc7fad
 notifications | MintPlayer.Spark.Notifications | 0da69183be2b
-organizations | MintPlayer.Spark.Organizations | 3f770bc98628 | switched off
+organizations | MintPlayer.Spark.Organizations | 7ee8af80acb1 | switched off
 
 ## Reachable without signing in (expanded)
 Browse/Coverage
-Query/Account
 Query/BackportAttempt
 Query/Build
 Query/ChangelogRelease
 Query/CommandInvocation
 Query/Commit
-Query/Home
-Query/Log
 Query/PlatformRelease
 Query/Repository
 Query/UpcomingChangelog
@@ -39,7 +36,6 @@ Read/VersioningRun
 
 ## Granted to @anonymous
 Anonymous visitors | grant | Browse/Coverage | c0e5a9e1-0000-4000-8000-000000000021 | app
-Anonymous visitors | grant | QueryRead/Account | c0e5a9e1-0000-4000-8000-000000000001 | app
 Anonymous visitors | deny | QueryRead/Account/OwnerKey | c0e5a9e1-0000-4000-8000-000000000081 | app
 Anonymous visitors | grant | QueryRead/BackportAttempt | c0e5a9e1-0000-4000-8000-0000000000ae | app
 Anonymous visitors | grant | QueryRead/Build | c0e5a9e1-0000-4000-8000-000000000004 | app
@@ -54,12 +50,14 @@ Anonymous visitors | deny | QueryRead/Repository/OwnerKey | c0e5a9e1-0000-4000-8
 Anonymous visitors | deny | QueryRead/Repository/PreviousFullNames | c0e5a9e1-0000-4000-8000-000000000085 | app
 Anonymous visitors | grant | QueryRead/UpcomingChangelog | c0e5a9e1-0000-4000-8000-0000000000ba | app
 Anonymous visitors | grant | QueryRead/VersioningRun | c0e5a9e1-0000-4000-8000-0000000000a7 | app
+Anonymous visitors | grant | Read/Account | c0e5a9e1-0000-4000-8000-000000000001 | app
 Anonymous visitors | grant | Read/Home | c0e5a9e1-0000-4000-8000-000000000041 | app
 Anonymous visitors | grant | Read/Log | c0e5a9e1-0000-4000-8000-0000000000b3 | app
 
 ## Rights
 Administrators | grant | ClearAvatar/Account | c0e5a9e1-0000-4000-8000-0000000000b7 | app
-Administrators | grant | ListAll/Log | c0e5a9e1-0000-4000-8000-0000000000b5 | app
+Administrators | grant | QueryRead/Account | c0e5a9e1-0000-4000-8000-0000000000d1 | app
+Administrators | grant | QueryRead/Log | c0e5a9e1-0000-4000-8000-0000000000b5 | app
 Administrators | grant | QueryRead/RepositoryGraphState | c0e5a9e1-0000-4000-8000-000000000092 | app
 Administrators | grant | ReadSettings/Account | c0e5a9e1-0000-4000-8000-000000000096 | app
 Administrators | grant | ReadSettings/Repository | c0e5a9e1-0000-4000-8000-000000000097 | app
@@ -79,7 +77,6 @@ Signed-in users | grant | New/ForgeCheck | c0e5a9e1-0000-4000-8000-0000000000ad 
 Signed-in users | grant | New/SetUpFeatures | c0e5a9e1-0000-4000-8000-0000000000b0 | app
 Signed-in users | grant | Query/DependencyOnboardingRow | c0e5a9e1-0000-4000-8000-0000000000a3 | app
 Signed-in users | grant | Query/MyAccountRow | c0e5a9e1-0000-4000-8000-000000000051 | app
-Signed-in users | grant | QueryRead/Account | c0e5a9e1-0000-4000-8000-000000000011 | app
 Signed-in users | deny | QueryRead/Account/OwnerKey | c0e5a9e1-0000-4000-8000-000000000082 | app
 Signed-in users | grant | QueryRead/BackportAttempt | c0e5a9e1-0000-4000-8000-0000000000af | app
 Signed-in users | grant | QueryRead/Build | c0e5a9e1-0000-4000-8000-000000000014 | app
@@ -100,6 +97,7 @@ Signed-in users | grant | QueryReadEditNewDelete/DependencyRule | c0e5a9e1-0000-
 Signed-in users | grant | QueryReadEditNewDelete/EventColumnMapping | c0e5a9e1-0000-4000-8000-000000000066 | app
 Signed-in users | grant | QueryReadEditNewDelete/PrSizeIgnoreRule | c0e5a9e1-0000-4000-8000-0000000000a6 | app
 Signed-in users | grant | QueryReadEditNewDelete/PrSizeLabel | c0e5a9e1-0000-4000-8000-0000000000a5 | app
+Signed-in users | grant | Read/Account | c0e5a9e1-0000-4000-8000-000000000011 | app
 Signed-in users | grant | Read/DependencyOnboardingScope | c0e5a9e1-0000-4000-8000-0000000000a4 | app
 Signed-in users | grant | Read/ForgeAccounts | c0e5a9e1-0000-4000-8000-000000000053 | app
 Signed-in users | deny | Read/ForgeAccounts/Provider | c0e5a9e1-0000-4000-8000-000000000087 | app
@@ -123,6 +121,63 @@ Signed-in users (notifications:users) | grant | Delete/PushSubscription | notifi
 Signed-in users (notifications:users) | grant | QueryRead/Notification | notifications:notifications | notifications
 Signed-in users (notifications:users) | grant | QueryRead/PushSubscription | notifications:devices | notifications
 Signed-in users (notifications:users) | grant | QueryReadEditNewDelete/NotificationPreference | notifications:preferences | notifications
+
+## Row rules (type | action | rule | name | class)
+Account | Hide AutoCutReleaseBranches, Changelog, DeleteBranchOnPrClose, DependencyBisectBudget, DependencyCooldown, DependencyOnboardingMergeQueue, DependencyRules, DependencyScheduleFrequency, DependencyScheduleHour, DependencyScheduleWeekday, DependencyTimeZone, DependencyUpdates, GitHubId, InstallationId, MergeQueueApprovalFloor, MergeQueueBypassRole, MergeQueueCheckExclusions, OwnerKey, PrSizeIgnoreRules, PrSizeLabelScale, PrSizeLabels, PrSizeLabelsUnavailable, PrTemplate, PrTitleCorrection, ReleaseOnTag, ReleaseRole | unless (row, me) => me.ReadsAccountSettings || me.Owners.Contains(row.OwnerKey) | Account settings | CodeCoverageAccessRules
+Account | Read | (row, me) => true | Account settings | CodeCoverageAccessRules
+Account | Write | (row, me) => me.Owners.Contains(row.OwnerKey) | Account settings | CodeCoverageAccessRules
+ApiToken | Read | (row, me) => me.Accounts.Contains(row.Account) | Tokens of managed accounts | CodeCoverageAccessRules
+ApiToken | Write | as Read | Tokens of managed accounts | CodeCoverageAccessRules
+BackportAttempt | Read | (row, me) => me.Repositories.Contains(row.Repository) | Backports of visible repositories | CodeCoverageAccessRules
+BackportAttempt | Write | as Read | Backports of visible repositories | CodeCoverageAccessRules
+Build | Check in code | A build names its commit alone, and the repository is inside that id, in one of two shapes. | Builds of visible repositories | CodeCoverageAccessRules
+ChangelogRelease | Read | (row, me) => me.Repositories.Contains(row.Repository) | Changelogs of visible repositories | CodeCoverageAccessRules
+ChangelogRelease | Write | as Read | Changelogs of visible repositories | CodeCoverageAccessRules
+CommandInvocation | Read | (row, me) => me.Repositories.Contains(row.Repository) | Commands on visible repositories | CodeCoverageAccessRules
+CommandInvocation | Write | as Read | Commands on visible repositories | CodeCoverageAccessRules
+Commit | Read | (row, me) => me.Repositories.Contains(row.Repository!) | Commits of visible repositories | CodeCoverageAccessRules
+Commit | Write | as Read | Commits of visible repositories | CodeCoverageAccessRules
+ForgeCheck | No row rule | Options of a picker, never documents: each query answers from the parent the caller was allowed to read, and only to who manages it (ForgeCheckActions, ProjectColumnActions).
+GitHubProject | Read | (row, me) => row.Connection != RepositoryConnection.Disconnected && me.Logins.Contains(row.OwnerLogin) | Boards | CodeCoverageAccessRules
+GitHubProject | Write | as Read | Boards | CodeCoverageAccessRules
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+IOrganizationOwned | Read | (row, me) => me.Ids.Contains(row.OrganizationId) | Members of the row's organization | OrganizationAccessRules
+IOrganizationOwned | Write | as Read | Members of the row's organization | OrganizationAccessRules
+Log | Check in code | A log opens exactly when the record it belongs to does, and that record can be of any type. | Readable with its record | LoggingAccessRules
+Log | Hide Entries.Exception | unless (row, me) => me.Manages(row.RelatedPersistentObjectId) | Exceptions are for managers | CodeCoverageAccessRules
+Notification | Read | (row, me) => row.UserId == me.UserId || row.VisitorId == me.VisitorId | Own notifications | NotificationAccessRules
+Notification | Write | as Read | Own notifications | NotificationAccessRules
+NotificationPreference | Read | (row, me) => row.UserId == me.AccountId | Own notification preferences | NotificationAccessRules
+NotificationPreference | Write | as Read | Own notification preferences | NotificationAccessRules
+OidcApplication | Read | (row, me) => me.ManagesAll || row.Members.Any(m => m.UserId == me.UserId && m.Status == OidcMemberStatuses.Active && (m.Role == OidcMemberRoles.Admin || m.Role == OidcMemberRoles.Developer)) | Own applications | IdentityProviderAccessRules
+OidcApplication | Write | as Read | Own applications | IdentityProviderAccessRules
+OidcAuditEvent | Read | (row, me) => me.ManagesAll || (row.ApplicationId != null && me.AdminOf.Contains(row.ApplicationId)) | Audit trail of own applications | IdentityProviderAccessRules
+OidcGrant | No row rule | Every user's grants, which only identity-provider administrators hold a right on (D9).
+OidcResource | Read | (row, me) => true | Own resources | IdentityProviderAccessRules
+OidcResource | Write | (row, me) => me.ManagesAll || (row.Kind == OidcResourceKinds.Api && row.Owners.Contains(me.UserId!)) | Own resources | IdentityProviderAccessRules
+Organization | New | (row, me) => true | Own organizations | OrganizationAccessRules
+Organization | Read | (row, me) => me.Keys.Contains(row.Id) | Own organizations | OrganizationAccessRules
+Organization | Write | as Read | Own organizations | OrganizationAccessRules
+PlatformRelease | No row rule | Copied from what the platforms publish themselves (release indexes, npm dist-tags), and nobody writes one through Spark.
+ProjectColumn | No row rule | Options of a picker, never documents: each query answers from the parent the caller was allowed to read, and only to who manages it (ForgeCheckActions, ProjectColumnActions).
+PushSubscription | Read | (row, me) => row.UserId == me.AccountId | Own devices | NotificationAccessRules
+PushSubscription | Write | as Read | Own devices | NotificationAccessRules
+Repository | Hide AutoCutReleaseBranches, BadgeToken, Changelog, DeleteBranchOnPrClose, DependencyBisectBudget, DependencyCooldown, DependencyOnboardingMergeQueue, DependencyScheduleFrequency, DependencyScheduleHour, DependencySchedulePolicy, DependencyScheduleWeekday, DependencyUpdates, ForkUploads, Gate, GitHubId, KnownChecks, MergeQueueApprovalFloor, MergeQueueBypassRole, MergeQueueCheckExclusions, MergeQueueCheckExclusionsPolicy, MergeQueueInCoverageYml, OwnerKey, PrSizeIgnoreRules, PrSizeLabelState, PrSizeLabels, PrSizeLabelsEffective, PrTemplate, PrTitleCorrection, PreviousFullNames, ReleaseOnTag, ReleaseRole | unless (row, me) => me.ReadsRepositorySettings || me.Owners.Contains(row.OwnerKey) || me.Repositories.Contains(row.Id) | Repository settings | CodeCoverageAccessRules
+Repository | Hide BadgeToken | unless (row, me) => me.Owners.Contains(row.OwnerKey) || me.Repositories.Contains(row.Id) | Repository settings | CodeCoverageAccessRules
+Repository | Query | (row, me) => (row.Connection != RepositoryConnection.Disconnected && !row.IsPrivate) || me.Owners.Contains(row.OwnerKey) | Visible repositories | CodeCoverageAccessRules
+Repository | Read | (row, me) => !row.IsPrivate || me.Owners.Contains(row.OwnerKey) | Visible repositories | CodeCoverageAccessRules
+Repository | Read | (row, me) => true | Repository settings | CodeCoverageAccessRules
+Repository | Write | (row, me) => me.Owners.Contains(row.OwnerKey) || me.Repositories.Contains(row.Id) | Repository settings | CodeCoverageAccessRules
+Repository | Write | as Read | Visible repositories | CodeCoverageAccessRules
+RepositoryGraphState | No row rule | The state of the commit graphs, which only administrators hold a right on.
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
+UpcomingChangelog | Read | (row, me) => me.Repositories.Contains(row.Repository) | Upcoming changelogs of visible repositories | CodeCoverageAccessRules
+UpcomingChangelog | Write | as Read | Upcoming changelogs of visible repositories | CodeCoverageAccessRules
+VersioningRun | Read | (row, me) => me.Repositories.Contains(row.Repository) | Versioning runs of visible repositories | CodeCoverageAccessRules
+VersioningRun | Write | as Read | Versioning runs of visible repositories | CodeCoverageAccessRules
 
 ## Inert: libraries switched off in "libraries"
 identity-provider:administrators | grant | ApproveDeveloper/OidcDeveloperRequest | identity-provider:developer-requests-approve | identity-provider

@@ -16,28 +16,7 @@ namespace MintPlayer.Spark.IdentityProvider.Actions;
 public partial class OidcResourceActions : DefaultPersistentObjectActions<OidcResource>
 {
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
-    [Inject] private readonly IAccessControl accessControl;
 
-    /// <summary>Every resource, narrowed for writes by <see cref="GetRowFilterAsync"/>.</summary>
+    /// <summary>Every resource, narrowed for writes by <c>IdentityProviderAccessRules</c>.</summary>
     public IQueryable<OidcResource> Resources() => session.Query<OidcResource>();
-
-    public override async Task<Expression<Func<OidcResource, bool>>?> GetRowFilterAsync(string action)
-    {
-        if (await accessControl.IsAllowedAsync(OidcApplicationActions.ManageAllResource))
-            return null;
-
-        // Reading is open to whoever holds the type right: the scopes are the menu an application
-        // picks from, and discovery publishes most of them anyway.
-        if (action is "Query" or "Read")
-            return null;
-
-        var userId = httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (string.IsNullOrEmpty(userId))
-            return resource => false;
-
-        // Identity resources are the provider's own (openid, profile, email): administrators only.
-        // A new API passes because the interceptor makes its creator its first owner first.
-        return resource => resource.Kind == OidcResourceKinds.Api && resource.Owners.Contains(userId);
-    }
 }

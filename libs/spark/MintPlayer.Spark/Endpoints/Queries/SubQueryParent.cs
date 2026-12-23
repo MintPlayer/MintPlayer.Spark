@@ -16,7 +16,7 @@ namespace MintPlayer.Spark.Endpoints.Queries;
 /// that parent.
 /// </para>
 /// <para>
-/// Core decides nothing here. The mode is only carried to the row policies, and the SoftDelete
+/// Core decides nothing here. The mode is only carried to the access rules, and the SoftDelete
 /// package's policy honours anything but <see cref="SparkDeletedFilter.Exclude"/> only for callers
 /// holding <c>ViewDeleted</c> on the parent's type — exactly as on <c>/spark/po/load</c>. For anyone
 /// else a deleted parent is filtered out like any hidden row, so the caller gets the same 404 a missing
@@ -33,17 +33,17 @@ internal static class SubQueryParent
 {
     public static async Task<Abstractions.PersistentObject?> ResolveAsync(
         IDatabaseAccess databaseAccess,
-        IRowPolicyRequestState rowPolicyRequestState,
+        IRowRequestState rowRequestState,
         IRowSecurity rowSecurity,
         EntityTypeDefinition parentEntityType,
         string parentId,
         SparkDeletedFilter? parentDeleted)
     {
-        var rowsDeleted = rowPolicyRequestState.Deleted;
-        var rowsScope = rowPolicyRequestState.DeletedScopeClrType;
+        var rowsDeleted = rowRequestState.Deleted;
+        var rowsScope = rowRequestState.DeletedScopeClrType;
 
-        rowPolicyRequestState.Deleted = parentDeleted ?? SparkDeletedFilter.Exclude;
-        rowPolicyRequestState.DeletedScopeClrType = parentEntityType.ClrType;
+        rowRequestState.Deleted = parentDeleted ?? SparkDeletedFilter.Exclude;
+        rowRequestState.DeletedScopeClrType = parentEntityType.ClrType;
         // Dropped on the way in too: a filter memoized under the rows' mode must not serve the parent.
         rowSecurity.ResetRequestFilterCache();
         try
@@ -52,8 +52,8 @@ internal static class SubQueryParent
         }
         finally
         {
-            rowPolicyRequestState.Deleted = rowsDeleted;
-            rowPolicyRequestState.DeletedScopeClrType = rowsScope;
+            rowRequestState.Deleted = rowsDeleted;
+            rowRequestState.DeletedScopeClrType = rowsScope;
             rowSecurity.ResetRequestFilterCache();
         }
     }

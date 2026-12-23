@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Mercator.Entities;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -22,15 +21,6 @@ public partial class PointCloudActions : DefaultPersistentObjectActions<PointClo
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly ITranslationsLoader? translations;
-
-    public override async Task<Expression<Func<PointCloud, bool>>?> GetRowFilterAsync(string action)
-    {
-        var reads = action is "Read" or "Query";
-        if (reads && await access.IsAdministratorAsync()) return null;
-        var userId = access.UserId;
-        if (userId is null) return c => false;
-        return c => c.CreatedBy == userId;
-    }
 
     /// <summary>
     /// The caller's own clouds. An administrator's row filter lets every user's through, and those belong in no one's list.

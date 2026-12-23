@@ -30,6 +30,9 @@ internal static class SparkDescribeCommand
     internal const string Flag = "--spark-describe";
     internal const string LayersFlag = "--layers";
 
+    /// <summary>The access rules (#912, D9): declared in code, so <see cref="DescribeRules"/> prints them and not <see cref="Describe"/>.</summary>
+    internal const string RulesKind = "rules";
+
     internal static readonly string[] Kinds = ["actions", "model", "translations", "security", "programUnits", "moderation"];
 
     /// <summary>The kind, name and <c>--layers</c> after <see cref="Flag"/>; <see langword="false"/> when the flag is absent.</summary>
@@ -54,7 +57,7 @@ internal static class SparkDescribeCommand
         var normalized = Kinds.FirstOrDefault(k => string.Equals(k, kind, StringComparison.OrdinalIgnoreCase))
             ?? (string.Equals(kind, "rights", StringComparison.OrdinalIgnoreCase) ? "security" : null)
             ?? throw new ArgumentException(
-                $"{Flag} needs a kind: {string.Join(", ", Kinds)}" + (kind is null ? "." : $"; '{kind}' is none of them."));
+                $"{Flag} needs a kind: {string.Join(", ", Kinds)}, {RulesKind}" + (kind is null ? "." : $"; '{kind}' is none of them."));
 
         var aliases = libraries.ToDictionary(l => l.AssemblyName, l => l.Alias, StringComparer.Ordinal);
         string LayerName(string layer) => aliases.TryGetValue(layer, out var alias) ? alias : "app";
@@ -145,6 +148,15 @@ internal static class SparkDescribeCommand
             }
         }
 
+        return output.ToString();
+    }
+
+    /// <summary>The access rules as the security baseline states them, narrowed to one entity type.</summary>
+    internal static string DescribeRules(IAccessRuleCatalog catalog, string? type)
+    {
+        var output = new StringBuilder("rules (type | action | rule | name | class)").AppendLine();
+        foreach (var line in AccessRulePosture.Describe(catalog).Where(line => type is null || line.Split(' ')[0].Equals(type, StringComparison.OrdinalIgnoreCase)))
+            output.AppendLine(line);
         return output.ToString();
     }
 

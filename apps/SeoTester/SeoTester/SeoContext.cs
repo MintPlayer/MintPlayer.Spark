@@ -7,7 +7,7 @@ namespace SeoTester;
 
 /// <summary>
 /// SeoTester's collections (<c>docs/seo_analyzer_PRD.md</c> §4.2). Organizations, settings and notifications are their
-/// packages' own documents. What each caller sees of sites, runs and pages is the organizations row policy; the
+/// packages' own documents. What each caller sees of sites, runs and pages is the organizations access rule; the
 /// catalogue is public to signed-in users and the audit log is the administrators'.
 /// </summary>
 public partial class SeoContext : SparkContext
@@ -21,7 +21,7 @@ public partial class SeoContext : SparkContext
     /// The package's organizations, as a plain entity root (<c>docs/default_index_PRD.md</c>, D6): it mints the query
     /// <c>Site.OrganizationId</c>'s query-less <c>[Reference(typeof(Organization))]</c> resolves to, so the site form's
     /// picker lists the caller's organizations. Without it the reference had no query and the picker stayed empty
-    /// (SPARK056). Its rows are the package's row policy, the same the package's own <c>Custom.Organizations</c> lists
+    /// (SPARK056). Its rows are the package's access rule, the same the package's own <c>Custom.Organizations</c> lists
     /// (SP3). The minted alias steps aside from that query's (<c>organizations-2</c>, D11), and the audit-named
     /// <c>CreatedBy</c> is created hidden by the default <c>spark.ModelAttributes</c> convention (D9).
     /// </summary>

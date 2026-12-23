@@ -70,6 +70,8 @@ internal partial class ProgramUnitsLoader : IProgramUnitsLoader, IDisposable
         ProgramUnitsConfiguration config;
         try
         {
+            if (DescribeLeftoverRights(composed) is { } leftover)
+                throw new SparkProgramUnitsConfigurationException(leftover);
             config = JsonSerializer.Deserialize<ProgramUnitsConfiguration>(composed, jsonOptions)
                 ?? new ProgramUnitsConfiguration();
         }
@@ -88,12 +90,10 @@ internal partial class ProgramUnitsLoader : IProgramUnitsLoader, IDisposable
         foreach (var group in config.ProgramUnitGroups)
         {
             group.Name = ResolveName(group.Name, $"Program unit group '{group.Id}'");
-            if (DescribeInvalidRights(group.Rights, $"Program unit group '{group.Id}'") is { } groupProblem)
-                throw new SparkProgramUnitsConfigurationException(groupProblem);
             foreach (var unit in group.ProgramUnits)
             {
                 unit.Name = ResolveName(unit.Name, $"Program unit '{unit.Id}'");
-                if ((DescribeInvalidTarget(unit) ?? DescribeInvalidRights(unit.Rights, $"Program unit '{unit.Id}'")) is { } problem)
+                if (DescribeInvalidTarget(unit) is { } problem)
                     throw new SparkProgramUnitsConfigurationException(problem);
                 unit.Type = CanonicalType(unit.Type)!;
             }
@@ -127,31 +127,31 @@ internal partial class ProgramUnitsLoader : IProgramUnitsLoader, IDisposable
     };
 
     /// <summary>
-    /// Why a group's or a unit's <c>rights</c> cannot be checked, or <see langword="null"/> when they can: each is
-    /// <c>Action/Target</c>, one slash with a name on both sides, as security.json's resources are. A right that can never
-    /// match would hide the entry from everyone, which reads exactly like a rights problem, so it refuses startup instead.
+    /// Why a file that still has <c>rights</c> is refused, or <see langword="null"/>. Rights are only in <c>security.json</c>
+    /// (#912, D1), and ignoring the field silently would show an entry that somebody meant to hide.
     /// </summary>
-    internal static string? DescribeInvalidRights(string[]? rights, string owner)
+    internal static string? DescribeLeftoverRights(string json)
     {
-        foreach (var right in rights ?? [])
-        {
-            if (RightParts(right) is null)
-                return $"{owner} names the right \"{JsonEncodedText.Encode(right ?? "", JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\", " +
-                    "which is not 'Action/Target' (e.g. \"NewPcbDesign/Drawing\").";
-        }
-        return null;
-    }
+        using var document = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        return Find(document.RootElement) is { } owner
+            ? $"{owner} has the field 'rights', which no longer exists. An entry follows the right of what it opens, in security.json: "
+                + "'Query' for a list and 'Read' for a persistent object. A 'url' entry is visible to everyone."
+            : null;
 
-    /// <summary>A right's action and target, or <see langword="null"/> when it is not <c>Action/Target</c>.</summary>
-    internal static (string Action, string Target)? RightParts(string? right)
-    {
-        if (string.IsNullOrWhiteSpace(right)) return null;
-        var parts = right.Split('/');
-        if (parts.Length != 2) return null;
-        var (action, target) = (parts[0], parts[1]);
-        return action.Length == 0 || target.Length == 0 || action.Trim() != action || target.Trim() != target
-            ? null
-            : (action, target);
+        static string? Find(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    if (element.EnumerateObject().Any(p => string.Equals(p.Name, "rights", StringComparison.OrdinalIgnoreCase)))
+                        return $"Program unit '{element.EnumerateObject().FirstOrDefault(p => string.Equals(p.Name, "id", StringComparison.OrdinalIgnoreCase)).Value}'";
+                    return element.EnumerateObject().Select(p => Find(p.Value)).FirstOrDefault(found => found is not null);
+                case JsonValueKind.Array:
+                    return element.EnumerateArray().Select(Find).FirstOrDefault(found => found is not null);
+                default:
+                    return null;
+            }
+        }
     }
 
     /// <summary>

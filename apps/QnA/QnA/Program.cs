@@ -36,6 +36,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
     spark.UseContext<QnAContext>();
     spark.AddActions();
+    spark.AddAccessRules();
     spark.AddInterceptors();
     spark.AddCustomActions();
     // Generated: runs the migrations referenced packages ship once at startup. QnA has none of its
@@ -82,14 +83,13 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // Translator names come from QnAUserNames through AddHistoryUserNameResolver above.
     spark.AddContributions();
 
-    // QnA's own rules through the core seams — a row policy and four interceptors (AddInterceptors above
-    // registers them too; listed here so the setup reads in one place).
-    spark.AddSparkRowPolicy<DraftQuestionPolicy>();
+    // QnA's own rules through the core seams: four interceptors (AddInterceptors above registers them too;
+    // listed here so the setup reads in one place). Who reaches which row is in Security/QnAAccessRules.cs.
     spark.AddInterceptor<QuestionTagsInterceptor>();
     spark.AddInterceptor<ClosedQuestionInterceptor>();
     spark.AddInterceptor<DeleteReasonInterceptor>();
     // A translator who is not the question's author sees its own attributes read-only (a UI hint;
-    // QuestionActions.GetProtectedAttributesAsync is the enforcement).
+    // QnAAccessRules' Hide is the enforcement).
     spark.AddInterceptor<QuestionTranslatorFormInterceptor>();
 });
 

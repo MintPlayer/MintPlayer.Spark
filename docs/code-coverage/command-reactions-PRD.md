@@ -384,6 +384,8 @@ command hints the bot writes are in:
 Each item supersedes the §6 text it names.
 
 - **D1. Admins list logs through `ListAll/Log`, not `Query/Log`** (supersedes M6 "`Query/Log` for admins").
+  - **Reversed by #912** (2026-12-23, `docs/access_rules_PRD.md` D17): `Read` no longer opens the list, so `QueryRead/Log` for administrators
+    says it. `ListAll/Log` and the workaround in `LogActions` are gone.
   - In Spark a `Read` grant also opens the list: `Read/Log` for everyone would have let everyone list every log.
   - So CodeCoverage's `LogActions` (`apps/CodeCoverage/CodeCoverage/Actions/LogActions.cs`) refuses `Query` and
     disables it in `OnDisableActionsAsync` unless the caller holds the custom right `ListAll/Log`. That is the

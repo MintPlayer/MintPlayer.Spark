@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
@@ -159,34 +160,33 @@ public sealed class CodeLibraryTests : MercatorTest
     // ---- D13: whose it is -----------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task A_library_is_its_owners_and_a_starter_is_read_by_everyone_signed_in_and_changed_by_nobody()
+    public void A_library_is_its_owners_and_a_starter_is_read_by_everyone_signed_in_and_changed_by_nobody()
     {
         var mine = new CodeLibrary { CreatedBy = Alice.Id };
         var theirs = new CodeLibrary { CreatedBy = Bob.Id };
         var starter = CodeLibraryStarters.All[0];
 
-        async Task<(bool Mine, bool Theirs, bool Starter)> AllowedAsync(User user, string action)
+        (bool Mine, bool Theirs, bool Starter) Allowed(User user, string action)
         {
-            using var scope = Container(user).CreateScope();
-            var filter = (await ActivatorUtilities.CreateInstance<CodeLibraryActions>(scope.ServiceProvider).GetRowFilterAsync(action))?.Compile() ?? (_ => true);
-            return (filter(mine), filter(theirs), filter(starter));
+            bool May(CodeLibrary library) => DeclaredRules.Allows(library, action, user.Id, user == Administrator);
+            return (May(mine), May(theirs), May(starter));
         }
 
         foreach (var action in new[] { "Read", "Query" })
         {
-            (await AllowedAsync(Alice, action)).Should().Be((true, false, true));
-            (await AllowedAsync(Administrator, action)).Should().Be((true, true, true));
-            (await AllowedAsync(Visitor, action)).Should().Be((false, false, false));
+            Allowed(Alice, action).Should().Be((true, false, true));
+            Allowed(Administrator, action).Should().Be((true, true, true));
+            Allowed(Visitor, action).Should().Be((false, false, false));
         }
         // A starter is there to be copied. Nobody copies another user's, an administrator included.
         foreach (var user in new[] { Alice, Administrator })
-            (await AllowedAsync(user, CopyCodeLibraryAction.Name)).Should().Be((user == Alice, false, true));
-        (await AllowedAsync(Visitor, CopyCodeLibraryAction.Name)).Should().Be((false, false, false));
+            Allowed(user, CopyCodeLibraryAction.Name).Should().Be((user == Alice, false, true));
+        Allowed(Visitor, CopyCodeLibraryAction.Name).Should().Be((false, false, false));
         foreach (var action in new[] { "Edit", "Delete" })
         {
-            (await AllowedAsync(Alice, action)).Should().Be((true, false, false));
-            (await AllowedAsync(Administrator, action)).Should().Be((true, true, false));
-            (await AllowedAsync(Visitor, action)).Should().Be((false, false, false));
+            Allowed(Alice, action).Should().Be((true, false, false));
+            Allowed(Administrator, action).Should().Be((true, true, false));
+            Allowed(Visitor, action).Should().Be((false, false, false));
         }
     }
 
@@ -499,23 +499,6 @@ public sealed class CodeLibraryTests : MercatorTest
 
         (await RunAsync<CopyCodeLibraryAction>(Alice, args, quota: 1)).Operations.Should().ContainSingle().Which.Should().BeOfType<NotifyOperation>();
         (await RunAsync<CopyCodeLibraryAction>(Visitor, args)).Operations.Should().BeEmpty();
-    }
-
-    // A code or a word is a row of its library: the right that shows the list's buttons must not store one by itself.
-    [Fact]
-    public async Task A_code_or_a_word_on_its_own_is_refused_to_everyone()
-    {
-        foreach (var user in new[] { Alice, Administrator })
-        {
-            using var scope = Container(user).CreateScope();
-            var codes = ActivatorUtilities.CreateInstance<CodeFeatureActions>(scope.ServiceProvider);
-            var words = ActivatorUtilities.CreateInstance<CodeWordActions>(scope.ServiceProvider);
-            foreach (var action in new[] { "Read", "New", "Edit", "Delete" })
-            {
-                (await codes.IsAllowedAsync(action, new CodeFeature { Code = "gb" })).Should().BeFalse();
-                (await words.IsAllowedAsync(action, new CodeWord { Word = "s" })).Should().BeFalse();
-            }
-        }
     }
 
     // ---- the account (main PRD D26, §5.27) ------------------------------------------------------------------------

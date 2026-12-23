@@ -82,27 +82,21 @@ public sealed partial class BmContext : SparkContext
     public IQueryable<BmCustomer> Customers => Session.Query<BmCustomer>();
 }
 
-public class BmOrderActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmOrder>(mapper), ISparkOwnsRowSecurity
+/// <summary>A per-row hook for the dispatch benchmark. Spark itself has none left on an actions class (#912).</summary>
+public interface IBmRowHook<in T>
 {
-    public string RowSecurityRationale => "Benchmark fixture: every row is visible.";
+    Task<bool> IsAllowedAsync(string action, T row);
 }
 
-public class BmCustomerActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmCustomer>(mapper), ISparkOwnsRowSecurity
+public class BmOrderActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmOrder>(mapper), IBmRowHook<BmOrder>
 {
-    public string RowSecurityRationale => "Benchmark fixture: every row is visible.";
+    public Task<bool> IsAllowedAsync(string action, BmOrder row) => Task.FromResult(true);
 }
 
-public class BmLineActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmLine>(mapper), ISparkOwnsRowSecurity
-{
-    public string RowSecurityRationale => "Benchmark fixture: every row is visible.";
-}
+public class BmCustomerActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmCustomer>(mapper);
 
-public class BmAddressActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmAddress>(mapper), ISparkOwnsRowSecurity
-{
-    public string RowSecurityRationale => "Benchmark fixture: every row is visible.";
-}
+public class BmLineActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmLine>(mapper);
 
-public class BmCoordinatesActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmCoordinates>(mapper), ISparkOwnsRowSecurity
-{
-    public string RowSecurityRationale => "Benchmark fixture: every row is visible.";
-}
+public class BmAddressActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmAddress>(mapper);
+
+public class BmCoordinatesActions(IEntityMapper mapper) : DefaultPersistentObjectActions<BmCoordinates>(mapper);

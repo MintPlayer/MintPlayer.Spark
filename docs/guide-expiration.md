@@ -58,7 +58,7 @@ The store deletes an expired document at its next sweep, every `DeleteFrequency`
 RavenDB's **Community licence the sweep runs at most every 36 hours**, and Spark keeps that floor on every store. A
 document can therefore linger up to 36 h past its time. The guarantee is the read filter, not the sweep:
 
-- A row policy (`ExpirationRowPolicy`) adds `!(ExpiresAtUtc <= now)` to every path that asks row security:
+- Core's own access rule (`ExpirationAccessRules`) adds `!(ExpiresAtUtc <= now)` to every path that asks row security:
   lists, custom queries and sub-queries, distinct values, live pushes, breadcrumbs, reference pickers, the
   edit/delete gates, custom-action selections. A load of an expired document is the missing-row **404**
   (#453: missing ≡ no access).

@@ -409,7 +409,7 @@ public class ExpirationTests : SparkTestDriver
 
     /// <summary>
     /// The store's own expiry is its expiration capability's (the stamper, <see cref="ISparkStoreExpiration"/>). InMemory
-    /// leaves it out by design: its rows carry no expiry, and the expiration row policy alone hides them (#777).
+    /// leaves it out by design: its rows carry no expiry, and the expiration access rule alone hides them (#777).
     /// </summary>
     private void RequireExpiration()
         => Skip.IfNot(Store.Capabilities.HasFlag(SparkStoreCapabilities.Expiration), "The store has no expiration capability (InMemory).");

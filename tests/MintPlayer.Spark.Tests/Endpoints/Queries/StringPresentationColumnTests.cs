@@ -188,13 +188,10 @@ public class StringPresentationColumnTests(StringPresentationColumnTests.Host ho
 }
 
 /// <summary>Found by name — the composed-query seam. Rows are computed; nothing is stored.</summary>
-public sealed class GalleryActions : ISparkOwnsRowSecurity
+public sealed class GalleryActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
+    // Which rows: Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. Declared
+    // explicitly because the framework can no longer tell a composed type that owns its scoping from one that forgot.
 
     public IEnumerable<GalleryRow> GetRows() =>
     [

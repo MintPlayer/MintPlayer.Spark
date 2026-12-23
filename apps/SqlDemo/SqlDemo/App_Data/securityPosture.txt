@@ -29,5 +29,14 @@ Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkey
 Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
 Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
 
+## Row rules (type | action | rule | name | class)
+Author | No row rule | A public book catalogue: every visitor sees every book and author, and neither has an owner.
+Book | No row rule | A public book catalogue: every visitor sees every book and author, and neither has an owner.
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
+
 ## Inert: libraries switched off in "libraries"
 (nothing)

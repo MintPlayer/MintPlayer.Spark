@@ -10,6 +10,8 @@ using Raven.Client.Documents;
 using Raven.Client.Documents.Linq;
 using Raven.Client.Documents.Session;
 
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Services.RowRuleLedgerRules))]
+
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
@@ -17,8 +19,8 @@ namespace MintPlayer.Spark.Tests.Services;
 /// controllers and jobs.
 /// <para>
 /// The shape suggested in the issue — a bare <c>FilterAsync(action)</c> returning a predicate — is
-/// the one shape not to ship, and the first test here is why: <c>GetRowFilterAsync</c> returns
-/// <c>null</c> for a type that expresses its policy through <c>IsAllowedAsync</c> alone, so a caller
+/// the one shape not to ship, and the first test here is why: the filter is
+/// <c>null</c> for a type whose rule is a <c>Check</c> alone, so a caller
 /// consuming only the filter sees every row while believing it applied the rule.
 /// </para>
 /// </summary>
@@ -53,11 +55,10 @@ public class SparkRowRuleTests : SparkTestDriver
         });
 
     [Fact]
-    public async Task ApplyAsync_applies_the_filter_and_the_per_row_hook()
+    public async Task ApplyAsync_applies_the_filter_and_the_per_row_check()
     {
-        // THE discriminating check for D4. GuardedDocActions overrides IsAllowedAsync and nothing
-        // else, so its GetRowFilterAsync returns null — "unrestricted" — and a FilterAsync-shaped
-        // API would hand this caller every row.
+        // THE discriminating check for D4. GuardedDoc's rule is a Check and nothing else, so its
+        // filter is null — "unrestricted" — and a FilterAsync-shaped API would hand this caller every row.
         await SeedAsync(
             new GuardedDoc { Id = "docs/a", Name = "A", IsVisible = true },
             new GuardedDoc { Id = "docs/b", Name = "B", IsVisible = false });
@@ -71,7 +72,7 @@ public class SparkRowRuleTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task GetFilterAsync_returns_null_for_a_hook_only_type()
+    public async Task GetFilterAsync_returns_null_for_a_type_with_a_check_only()
     {
         // Documented, and documented for a reason: null means UNRESTRICTED, and here it means it
         // while the type is in fact restricted. This pins the trap rather than the fix.
@@ -92,7 +93,7 @@ public class SparkRowRuleTests : SparkTestDriver
         var filter = await rule.GetFilterAsync("Query");
 
         filter.Should().NotBeNull();
-        filter!.Compile()(new RowRuleLedger { Owner = RowRuleLedgerActions.CurrentOwner }).Should().BeTrue();
+        filter!.Compile()(new RowRuleLedger { Owner = RowRuleLedgerRules.CurrentOwner }).Should().BeTrue();
         filter.Compile()(new RowRuleLedger { Owner = "someone-else" }).Should().BeFalse();
     }
 
@@ -127,14 +128,14 @@ public class SparkRowRuleTests : SparkTestDriver
         // source of truth is what keeps a list and a detail screen from disagreeing.
         var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
 
-        (await rule.IsAllowedAsync("Read", new RowRuleLedger { Owner = RowRuleLedgerActions.CurrentOwner }))
+        (await rule.IsAllowedAsync("Read", new RowRuleLedger { Owner = RowRuleLedgerRules.CurrentOwner }))
             .Should().BeTrue();
         (await rule.IsAllowedAsync("Read", new RowRuleLedger { Owner = "someone-else" }))
             .Should().BeFalse();
     }
 
     [Fact]
-    public async Task GetProtectedAttributesAsync_reports_what_the_actions_class_protects()
+    public async Task GetProtectedAttributesAsync_reports_what_the_rules_hide()
     {
         var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
 
@@ -142,21 +143,21 @@ public class SparkRowRuleTests : SparkTestDriver
             "Read", new RowRuleLedger { Owner = "someone-else" });
 
         protectedNames.Should().BeEquivalentTo(["Amount"]);
-        (await rule.GetProtectedAttributesAsync("Read", new RowRuleLedger { Owner = RowRuleLedgerActions.CurrentOwner }))
+        (await rule.GetProtectedAttributesAsync("Read", new RowRuleLedger { Owner = RowRuleLedgerRules.CurrentOwner }))
             .Should().BeNull();
     }
 
     [Fact]
-    public async Task Hooks_are_invoked_once_per_type_and_action_per_request()
+    public async Task A_scope_is_resolved_once_per_request()
     {
-        // F7: the memo bounds hook invocations to one per (type, action) per request because
+        // F7: the memo bounds the resolutions to one per request because
         // RavenDB caps a session at 30 requests. A public facade with its own memo would double
         // them on any request that touched both a controller and /spark, silently.
         await SeedAsync(
-            new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
-            new RowRuleLedger { Id = "ledgers/b", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 2 });
+            new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerRules.CurrentOwner, Amount = 1 },
+            new RowRuleLedger { Id = "ledgers/b", Owner = RowRuleLedgerRules.CurrentOwner, Amount = 2 });
 
-        RowRuleLedgerActions.FilterInvocations = 0;
+        RowRuleLedgerRules.ScopeResolutions = 0;
 
         var rule = _factory.GetService<ISparkRowRule<RowRuleLedger>>();
         var rowSecurity = _factory.GetService<IRowSecurity>();
@@ -168,7 +169,7 @@ public class SparkRowRuleTests : SparkTestDriver
         await rowSecurity.ComposeRowFilterAsync(
             session.Query<RowRuleLedger>(), typeof(RowRuleLedger), typeof(RowRuleLedger), "Query");
 
-        RowRuleLedgerActions.FilterInvocations.Should().Be(1);
+        RowRuleLedgerRules.ScopeResolutions.Should().Be(1);
     }
 
     /// <remarks>
@@ -198,7 +199,7 @@ public class SparkRowRuleTests : SparkTestDriver
             // not the collection. Asserted on the emitted RQL, because a correct row count is equally
             // consistent with reading everything and discarding most of it in memory.
             await SeedAsync(
-                new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
+                new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerRules.CurrentOwner, Amount = 1 },
                 new RowRuleLedger { Id = "ledgers/b", Owner = "someone-else", Amount = 2 });
 
             using var rql = RqlRecorder.Attach(Store);
@@ -221,7 +222,7 @@ public class SparkRowRuleTests : SparkTestDriver
             // session.Query<VRepository, Repositories_Overview>() exactly like this.
             await Store.ExecuteIndexAsync(new RowRuleLedgers_Overview());
             await SeedAsync(
-                new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerActions.CurrentOwner, Amount = 1 },
+                new RowRuleLedger { Id = "ledgers/a", Owner = RowRuleLedgerRules.CurrentOwner, Amount = 1 },
                 new RowRuleLedger { Id = "ledgers/b", Owner = "someone-else", Amount = 2 });
             await Store.WaitForIndexingAsync();
 
@@ -257,7 +258,7 @@ public class SparkRowRuleTests : SparkTestDriver
     }
 }
 
-/// <summary>A filter-only rule: the half of the policy <c>GuardedDocActions</c> does not exercise.</summary>
+/// <summary>A filter-only rule: the half of the policy <c>GuardedDoc</c> does not exercise.</summary>
 public class RowRuleLedger
 {
     public string? Id { get; set; }
@@ -265,21 +266,27 @@ public class RowRuleLedger
     public decimal Amount { get; set; }
 }
 
-public class RowRuleLedgerActions(IEntityMapper entityMapper) : DefaultPersistentObjectActions<RowRuleLedger>(entityMapper)
+public sealed class RowRuleLedgerRules : SparkAccessRules
 {
     internal const string CurrentOwner = "alice";
 
-    /// <summary>Counts real hook invocations, so the per-request memo is observable.</summary>
-    internal static int FilterInvocations;
+    /// <summary>Counts how often the scope is resolved, so that once per request is observable.</summary>
+    internal static int ScopeResolutions;
 
-    public override Task<Expression<Func<RowRuleLedger, bool>>?> GetRowFilterAsync(string action)
+    public sealed record Me(string Owner);
+
+    protected override void Configure(AccessRulesBuilder rules)
     {
-        Interlocked.Increment(ref FilterInvocations);
-        return Task.FromResult<Expression<Func<RowRuleLedger, bool>>?>(l => l.Owner == CurrentOwner);
+        rules.Scope<RowRuleLedgerRules, Me>((_, _) =>
+        {
+            Interlocked.Increment(ref ScopeResolutions);
+            return ValueTask.FromResult<Me?>(new(CurrentOwner));
+        });
+        rules.For<RowRuleLedger>().Using<Me>("Own ledgers")
+            .Read((row, me) => row.Owner == me.Owner)
+            .WriteAsRead()
+            .Hide(["Amount"], unless: (row, me) => row.Owner == me.Owner);
     }
-
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, RowRuleLedger entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(entity.Owner == CurrentOwner ? null : ["Amount"]);
 }
 
 /// <summary>No rule at all — the case that must cost nothing and hide nothing.</summary>

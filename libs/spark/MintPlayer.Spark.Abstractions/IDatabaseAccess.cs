@@ -81,9 +81,9 @@ public interface IDatabaseAccess
     /// <c>"Revert"</c>, the disabled-action hook refuses it when <c>Revert</c>, <c>Edit</c> or
     /// <c>Save</c> is withheld, and the document must exist.
     /// <para>
-    /// An Actions class's own row hooks (<c>GetRowFilterAsync</c> / <c>IsAllowedAsync</c>) are asked
+    /// The access rules are asked
     /// about the base verb — <c>Edit</c> for a restore or revert, <c>Delete</c> for a purge — so a rule
-    /// written for the built-in verbs also governs them; row policies see the real name.
+    /// written for the built-in verbs also governs them; access rules see the real name.
     /// </para>
     /// </summary>
     Task<PersistentObject> SavePersistentObjectAsync(PersistentObject persistentObject, Interceptors.PersistentObjectOperation operation);

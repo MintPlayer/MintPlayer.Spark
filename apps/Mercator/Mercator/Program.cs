@@ -33,6 +33,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.UseRavenDb();
     spark.UseContext<MercatorContext>();
     spark.AddActions();
+    spark.AddAccessRules();
 
     spark.AddAuthentication<SparkUser>(auth =>
     {

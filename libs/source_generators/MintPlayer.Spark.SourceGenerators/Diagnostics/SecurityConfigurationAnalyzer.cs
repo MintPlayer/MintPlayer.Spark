@@ -466,11 +466,6 @@ public sealed class SecurityConfigurationAnalyzer : DiagnosticAnalyzer
                         denied[key] = entry = (location, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                     entry.Denied.Add(attribute);
                 }
-                else if (verb == "Read")
-                {
-                    // A grant mentions what it implies (Read ⇒ Query), as the runtime index expands it.
-                    Mention(right.GroupId, "Query", type, attribute);
-                }
             }
         }
 

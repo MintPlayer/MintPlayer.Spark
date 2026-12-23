@@ -282,15 +282,6 @@ public sealed record GroupRights(
         foreach (var action in SparkCombinedActions.Expand(written.Action))
         {
             yield return written with { Action = action.ToUpperInvariant() };
-
-            // What the action entails — Read ⇒ Query (see SparkRightImplications). Grants only:
-            // a denial that took Query away with Read would make "list, but no click-through"
-            // inexpressible by denial.
-            if (isDenied)
-                continue;
-
-            foreach (var implied in SparkRightImplications.Implied(action))
-                yield return written with { Action = implied.ToUpperInvariant() };
         }
     }
 }

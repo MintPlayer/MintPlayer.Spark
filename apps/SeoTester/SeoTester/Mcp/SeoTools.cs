@@ -29,7 +29,7 @@ namespace SeoTester.Mcp;
 /// <para>
 /// <b>Only Spark's checked paths</b> (MCP PRD §4.5, analyzer SPARK050): <see cref="IQueryExecutor"/> and the
 /// <c>PersistentObject</c> methods of <see cref="IDatabaseAccess"/> for every read, <see cref="ISparkMcpActions"/> for the
-/// write. So <c>security.json</c>, the organizations row policy (Viewer reads, Member starts a scan), attribute rights and
+/// write. So <c>security.json</c>, the organizations access rule (Viewer reads, Member starts a scan), attribute rights and
 /// the agent layers inside <c>IPermissionService</c> decide exactly as on the web, and a site, scan or page the caller may
 /// not see answers like one that does not exist (<see cref="SparkMcpResult.Refuse"/>, D17).
 /// </para>

@@ -22,7 +22,7 @@ public sealed partial class OperatorDashboardActions : SparkDashboardActions
 
 /// <summary>
 /// Usage, abuse and site figures of the operator dashboard. Read with a raw session on purpose: the operator sees every
-/// organization's sites (D28), which no row policy would show. The database's size and collections come from the
+/// organization's sites (D28), which no access rule would show. The database's size and collections come from the
 /// package's built-in store statistics.
 /// </summary>
 internal sealed partial class OperatorDashboardFigures : IDashboardProvider

@@ -85,13 +85,11 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
         => SparkValueObjects.Register(typeof(RetryProbeLine), "Id", row => ((RetryProbeLine)row).Id.ToString());
 
     /// <summary>Raises one retry from every hook it overrides, once each.</summary>
-    public class RetryProbeActions : DefaultPersistentObjectActions<RetryProbe>, ISparkOwnsRowSecurity,
+    public class RetryProbeActions : DefaultPersistentObjectActions<RetryProbe>,
         MintPlayer.Spark.Abstractions.Interceptors.IBeforeSave<RetryProbe>, MintPlayer.Spark.Abstractions.Interceptors.IBeforeDelete<RetryProbe>
     {
         private readonly IRetryAccessor retry;
         public RetryProbeActions(IEntityMapper mapper, IRetryAccessor retry) : base(mapper) => this.retry = retry;
-
-        public string RowSecurityRationale => "Test fixture; every probe is created by the test that reads it.";
 
         private void PromptOnce(string title)
         {
@@ -142,12 +140,10 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
     /// and the exception left the pipeline unhandled. Now that a load is <c>POST /spark/po/load</c> it
     /// goes through the same seam as every other hook, which is the claim these rows keep honest.
     /// </remarks>
-    public class RetryProbeReadActions : DefaultPersistentObjectActions<RetryProbeRead>, ISparkOwnsRowSecurity
+    public class RetryProbeReadActions : DefaultPersistentObjectActions<RetryProbeRead>
     {
         private readonly IRetryAccessor retry;
         public RetryProbeReadActions(IEntityMapper mapper, IRetryAccessor retry) : base(mapper) => this.retry = retry;
-
-        public string RowSecurityRationale => "Test fixture; every probe is created by the test that reads it.";
 
         public override Task<Po?> OnLoadAsync(string id, Po? parent)
         {
@@ -187,12 +183,10 @@ public class RetryFromEveryHookTests(RetryFromEveryHookTests.Host host)
     }
 
     /// <summary>Raises a retry from the two row-lifecycle hooks.</summary>
-    public class RetryProbeLineActions : DefaultPersistentObjectActions<RetryProbeLine>, ISparkOwnsRowSecurity
+    public class RetryProbeLineActions : DefaultPersistentObjectActions<RetryProbeLine>
     {
         private readonly IRetryAccessor retry;
         public RetryProbeLineActions(IEntityMapper mapper, IRetryAccessor retry) : base(mapper) => this.retry = retry;
-
-        public string RowSecurityRationale => "Test fixture; lines are reachable only through RetryProbe.";
 
         public override Task OnNewAsync(SparkNewArgs args)
         {

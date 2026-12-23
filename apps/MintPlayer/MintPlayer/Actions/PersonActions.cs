@@ -5,10 +5,8 @@ using MintPlayer.Spark.Actions;
 
 namespace MintPlayer.Actions;
 
-public partial class PersonActions : DefaultPersistentObjectActions<Person>, IBeforeSave<Person>, ISparkOwnsRowSecurity
+public partial class PersonActions : DefaultPersistentObjectActions<Person>, IBeforeSave<Person>
 {
-    public string RowSecurityRationale => CatalogRowSecurity.Rationale;
-
     public ValueTask OnBeforeSaveAsync(Person entity, SaveContext context)
     {
         entity.FirstName = entity.FirstName.Trim();

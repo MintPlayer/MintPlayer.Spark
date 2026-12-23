@@ -75,8 +75,8 @@ public interface ISparkAddOnEndpoints
     IResult ConcurrencyConflict(Exception? exception = null);
 
     /// <summary>
-    /// Carries a request's <c>deleted: exclude|include|only</c> field to row policies
-    /// (<c>RowPolicyContext.Deleted</c>, #460 T2), exactly as <c>/spark/po/load</c> and the query
+    /// Carries a request's <c>deleted: exclude|include|only</c> field to access rules
+    /// (<c>AccessScopeContext.Deleted</c>, #460 T2), exactly as <c>/spark/po/load</c> and the query
     /// endpoints do. Call it <b>before anything asks row security in the request</b> — row filters are
     /// memoized per request. Core filters nothing on it; the SoftDelete package honours it only for
     /// holders of <c>ViewDeleted/T</c>, so an add-on passes the flag through and gates nothing itself.
@@ -101,7 +101,7 @@ internal sealed partial class SparkAddOnEndpoints : ISparkAddOnEndpoints
 {
     [Inject] private readonly IClientAccessor client;
     [Inject] private readonly IModelLoader modelLoader;
-    [Inject] private readonly IRowPolicyRequestState rowPolicyRequestState;
+    [Inject] private readonly IRowRequestState rowRequestState;
 
     public EntityTypeDefinition? ResolveType(ISparkTypedRequest? request)
         => SparkRequestType.Resolve(modelLoader, request);
@@ -127,11 +127,11 @@ internal sealed partial class SparkAddOnEndpoints : ISparkAddOnEndpoints
         => ClientResult.ConcurrencyConflict(client, exception);
 
     public void UseDeletedFilter(SparkDeletedFilter? deleted)
-        => rowPolicyRequestState.Deleted = deleted ?? SparkDeletedFilter.Exclude;
+        => rowRequestState.Deleted = deleted ?? SparkDeletedFilter.Exclude;
 
     public void UseDeletedFilter(SparkDeletedFilter? deleted, EntityTypeDefinition? entityType)
     {
-        rowPolicyRequestState.Deleted = deleted ?? SparkDeletedFilter.Exclude;
-        rowPolicyRequestState.DeletedScopeClrType = entityType?.ClrType;
+        rowRequestState.Deleted = deleted ?? SparkDeletedFilter.Exclude;
+        rowRequestState.DeletedScopeClrType = entityType?.ClrType;
     }
 }

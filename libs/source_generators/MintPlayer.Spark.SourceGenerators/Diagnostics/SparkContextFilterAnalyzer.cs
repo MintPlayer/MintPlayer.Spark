@@ -29,31 +29,19 @@ namespace MintPlayer.Spark.SourceGenerators.Diagnostics;
 /// <c>SparkView&lt;TRow&gt;</c>) is skipped: a row of a view has no by-id read.
 /// </para>
 /// <para>
-/// <b>A row rule</b> silences the warning for <c>T</c> (the same two sources as <c>RowSecurity.GetRowRuleKinds</c>, with
-/// <c>RowRuleKinds.DecidesVisibility</c>):
+/// <b>An access rule</b> silences the warning for <c>T</c>: a <c>rules.For&lt;T&gt;()</c> with a <c>Read</c>, a <c>VisibleWith</c> or a
+/// <c>Check</c> in a <c>SparkAccessRules</c> class (#912), for <c>T</c>, a base type of it or an interface it implements. One that
+/// says <c>DoesNotDecideWho()</c>, such as soft deletion's, does not, and neither does <c>NoRowRule</c>.
 /// </para>
-/// <list type="bullet">
-/// <item>an actions class for exactly <c>T</c> (a <c>DefaultPersistentObjectActions&lt;T&gt;</c> subclass) that overrides
-/// <c>GetRowFilterAsync</c> or <c>IsAllowedAsync</c>, itself or in a base class between it and
-/// <c>DefaultPersistentObjectActions&lt;T&gt;</c>;</item>
-/// <item>a row policy (<c>IRowPolicy</c>) that covers <c>T</c>, a base type of <c>T</c> or an interface it implements, and
-/// whose <c>IsVisibilityDecision</c> is not <see langword="false"/>. A soft-delete policy, which keeps the default, does not
-/// silence it.</item>
-/// </list>
 /// <para>
 /// <b>What it cannot see</b>, and what it does then (it stays silent where it cannot judge):
 /// </para>
 /// <list type="bullet">
 /// <item>A getter that calls a helper method, reads a local or another property: the helper may filter, so nothing is reported.
 /// A <c>Where</c> anywhere in the chain is still found, also under an extension method that is not LINQ.</item>
-/// <item>A policy's <c>IsVisibilityDecision</c> that is not a literal <c>true</c> or <c>false</c> in source, or any
-/// override in a referenced library (its body is not readable): taken as <c>true</c>.</item>
-/// <item>A policy's <c>AppliesTo</c> that is overridden and has no <c>typeof(...)</c> in source, or is in a referenced
-/// library: taken as covering every type, so it silences the warning for the whole compilation. The organizations
-/// package's policy is known by name (<c>ShippedPolicyCoverage</c>). Referenced assemblies are searched when they reference
-/// <c>MintPlayer.Spark.Abstractions</c>.</item>
-/// <item>Whether a policy is registered (<c>AddSparkRowPolicy</c>), whether an actions class is the one the app resolves, and
-/// a policy that decides per type at run time.</item>
+/// <item>The rules of a referenced library: its method bodies are not readable, so an application library with an access rules
+/// class silences the warning for the whole compilation. What the organizations package covers is known by name
+/// (<c>ShippedCoverage</c>).</item>
 /// <item>A filter inside a view's own map, which the property only names.</item>
 /// </list>
 /// Test projects (<c>IsTestProject</c>) are left out, as SPARK069 does. There is no code fix: the right rule is the application's.

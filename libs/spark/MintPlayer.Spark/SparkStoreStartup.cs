@@ -11,6 +11,8 @@ namespace MintPlayer.Spark;
 /// <remarks>
 /// <para>In order:</para>
 /// <list type="number">
+/// <item>The connection (#912): it waits for the server, and creates the database where the options ask for it. Creating the
+/// store does neither, so a command that reads no data needs no server.</item>
 /// <item>The schema (#536 D33). It is applied, or refused while migrations are pending and
 /// <c>Spark:Database:ApplyMigrations</c> is false. A store without a schema (RavenDB, in-memory) skips it.</item>
 /// <item>The views. The index catalog is filled and frozen, and the provider deploys them (#551 D20).</item>
@@ -47,6 +49,9 @@ public static class SparkStoreStartup
         var readiness = services.GetService<SparkStoreReadiness>();
         try
         {
+            if (services.GetService<ISparkStoreConnection>() is { } connection)
+                await connection.ConnectAsync(cancellationToken);
+
             if (alwaysApplySchema && services.GetService<ISparkSchemaMigrator>() is { } migrator)
                 await migrator.ApplyAsync(cancellationToken);
             else

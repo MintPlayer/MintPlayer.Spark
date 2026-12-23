@@ -108,7 +108,7 @@ public static class SparkAttributeRights
 /// </para>
 /// <para>
 /// <see cref="Attributes"/> holds only the attributes some attribute-level right of the caller's
-/// groups mentions for this verb (combined verbs and the Read ⇒ Query grant implication included),
+/// groups mentions for this verb (combined verbs included),
 /// already composed with the type decision. Every other attribute inherits <see cref="TypeAllowed"/>
 /// — ask through <see cref="IsAllowed"/> rather than reading the dictionary, so the inherit rule is
 /// never re-implemented at a call site.

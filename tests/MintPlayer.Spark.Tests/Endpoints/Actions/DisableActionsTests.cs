@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Collections.Concurrent;
 using System.Net;
@@ -14,6 +15,8 @@ using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Endpoints.Actions.DisProbeRules))]
 
 namespace MintPlayer.Spark.Tests.Endpoints.Actions;
 
@@ -82,9 +85,6 @@ public class DisableActionsTests : SparkTestDriver
     public class DisProbeActions(IEntityMapper mapper, DisProbeRecorder recorder)
         : DefaultPersistentObjectActions<DisProbe>(mapper)
     {
-        public override Task<bool> IsAllowedAsync(string action, DisProbe entity)
-            => Task.FromResult(entity.Reference != "hidden");
-
         public override async Task OnDisableActionsAsync(IReadOnlyList<DisableActionsItem> items)
         {
             recorder.Batches.Enqueue(items.Count);
@@ -842,4 +842,15 @@ public class DisableActionsTests : SparkTestDriver
             new SparkQuery { Id = ClosedQueryId, Name = "DisProbesClosed", Source = "Database.Probes", EntityType = "DisProbe" },
         ],
     };
+}
+
+/// <summary>A row that refers to "hidden" is invisible, for every action.</summary>
+public sealed class DisProbeRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<DisableActionsTests.DisProbe>().Using("Not hidden")
+            .Read((row, _) => row.Reference != "hidden")
+            .WriteAsRead();
+    }
 }

@@ -13,7 +13,7 @@ namespace MintPlayer.Spark.Abstractions;
 /// a referenced assembly's metadata holds no constructor bodies, so the <c>AddMap&lt;X&gt;</c> calls cannot
 /// be read from there. A multi-map default must derive from <c>SparkMultiMapIndexCreationTask</c>: Spark
 /// injects a collection discriminator into each map and filters on it, so <c>T</c>'s queries never return
-/// another mapped collection's rows as <c>T</c> (which would also bypass that collection's row policy).</item>
+/// another mapped collection's rows as <c>T</c> (which would also bypass that collection's access rule).</item>
 /// </list>
 /// <para>
 /// Election, per entity type: a type claimed by exactly one index has that default, with or without a

@@ -27,34 +27,6 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     private bool CurrentUserIsAdmin => CurrentUser?.IsInRole(AdminRole) == true;
 
     /// <summary>
-    /// Row-level auth (H-2), expression form (#236): administrators and service/machine principals
-    /// see/edit/create everything (null = no restriction); regular *users* only act on cars they
-    /// created; a truly anonymous caller (already blocked by entity-type authz in Fleet's
-    /// security.json) gets a filter that matches nothing. The framework pushes this into the
-    /// RavenDB query on list paths, compiles it for single-row (detail/edit/delete) checks, and —
-    /// since #236 M2 — evaluates it as a WITH CHECK on create. That last point is why the
-    /// service-account case matters: a machine token with <c>ReadEditNew/Car</c> has no user id to
-    /// own a row by, so it must be treated as unrestricted rather than denied — otherwise it could
-    /// not create the cars its type-level right grants. One rule, every path.
-    /// </summary>
-    public override Task<System.Linq.Expressions.Expression<Func<Car, bool>>?> GetRowFilterAsync(string action)
-    {
-        System.Linq.Expressions.Expression<Func<Car, bool>>? filter;
-        if (CurrentUserIsAdmin) filter = null;
-        else
-        {
-            var userId = CurrentUserId;
-            if (!string.IsNullOrEmpty(userId)) filter = car => car.CreatedBy == userId;
-            // Authenticated but no user id → a service/machine principal acting under type-level
-            // rights (e.g. Machine:FleetApi). Not a person to scope rows to, so unrestricted.
-            else if (CurrentUser?.Identity?.IsAuthenticated == true) filter = null;
-            // Truly anonymous → nothing.
-            else filter = car => false;
-        }
-        return Task.FromResult(filter);
-    }
-
-    /// <summary>
     /// Reshapes the form as the vehicle's status changes — the interactive half of the story
     /// <see cref="OnBeforeSaveAsync"/> tells on save. Its retry prompt already says marking a car
     /// stolen "will lock the vehicle record"; until this hook existed, that sentence was only a
@@ -214,7 +186,7 @@ public partial class CarActions : DefaultPersistentObjectActions<Car>,
     /// <summary>
     /// Custom query: cars from 2020 onward. The point of this demo query is that <b>row security
     /// composes onto it for free</b> — a non-admin sees only their own recent cars with no code
-    /// here, because the framework applies <c>GetRowFilterAsync</c> to every query surface. Since #271
+    /// here, because the framework applies the access rule on <c>Car</c> to every query surface. Since #271
     /// <c>CreatedBy</c> is a generated audit member (<c>IAuditCreated</c>) rather than an
     /// <c>[IgnoreProperty]</c> field, <c>VCar</c> (the <c>Cars_Overview</c> projection) carries it and the
     /// filter is pushed into the store's query.

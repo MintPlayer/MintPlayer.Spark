@@ -10,11 +10,10 @@ namespace MintPlayer.Spark.IdentityProvider.Actions;
 public sealed record OidcApplicationSecretRow(string Id, string? Description, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? LastUsedAt);
 
 /// <summary>Backs <c>Custom.Secrets</c>, the secrets list on an application's page (D5).</summary>
-internal sealed partial class OidcApplicationSecretRowActions : ISparkOwnsRowSecurity
+internal sealed partial class OidcApplicationSecretRowActions
 {
-    public string RowSecurityRationale =>
-        "Rows come from the parent OidcApplication only, which the executor re-loads through the members-only " +
-        "read path first. A row carries the secret's id, note and dates; the hash is never projected.";
+    // Which rows: Rows come from the parent OidcApplication only, which the executor re-loads through the members-only read
+    // path first. A row carries the secret's id, note and dates; the hash is never projected.
 
     public const string QueryAlias = "oidc-application-secrets";
 

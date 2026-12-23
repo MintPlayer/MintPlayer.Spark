@@ -19,7 +19,7 @@ namespace MintPlayer.Spark.Tests.Contributions;
 /// Contributions M5b, PRD Q7: the generated contributions query (the History link's target) leaves out
 /// every hidden contribution — withdrawn by its author, hidden by a revert, hidden by a moderator — by
 /// default, and lists them only for <c>ViewDeleted</c> holders asking with <c>deleted=include|only</c>.
-/// Without <c>ViewDeleted</c> the flag is ignored silently (SoftDelete's row policy), so the answer is
+/// Without <c>ViewDeleted</c> the flag is ignored silently (SoftDelete's access rule), so the answer is
 /// the default list. Fixtures are the generated <c>CoSong.Lyrics</c> types of <see cref="ContributionsRuntimeTests"/>.
 /// </summary>
 public class ContributionsHiddenVisibilityTests : SparkTestDriver
