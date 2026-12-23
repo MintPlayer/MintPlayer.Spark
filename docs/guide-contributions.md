@@ -293,6 +293,9 @@ With `Song.Lyrics`:
 | moderators | `RevertContribution/SongLyricsContribution` (+ `Read`) | revert |
 | moderators | `Read/SongLyricsCurrent` + `Delete/SongLyricsCurrent` | remove a whole version |
 
+A version and the current version open only for who may read their song: `Read/Song` and its access rule both count. The package brings
+that rule, so the application declares nothing for the generated types.
+
 Two rules from attribute-level rights matter here:
 
 - **The type right is required.** An attribute grant without the type grant does nothing, so a

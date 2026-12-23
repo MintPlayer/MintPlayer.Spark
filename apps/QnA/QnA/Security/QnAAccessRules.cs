@@ -51,9 +51,6 @@ public sealed partial class QnAAccessRules : SparkAccessRules
             .Check<QnAAccessRules>(
                 "An account is readable while it wrote a visible post, and posts are other documents than the account.",
                 async (self, rows, context, ct) => context.Action is "Read" or "Query" ? await self.VisibleAuthorsAsync(rows, ct) : []);
-
-        // An open end, stated as it is: its sibling, the contribution, does follow the question.
-        rules.NoRowRule("The translation that is shown now, which does not check whether the caller may see its question.", typeof(QuestionTranslationsCurrent));
     }
 
     /// <summary>

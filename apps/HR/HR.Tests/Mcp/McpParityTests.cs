@@ -195,7 +195,7 @@ public class McpParityTests : RavenSparkTestDriver
         var expected = new Dictionary<string, Dictionary<string, HttpStatusCode>>
         {
             ["manager"] = new() { ["people"] = HttpStatusCode.OK, ["companies"] = HttpStatusCode.OK, ["professions"] = HttpStatusCode.OK, ["cars"] = HttpStatusCode.OK },
-            ["viewer"] = new() { ["people"] = HttpStatusCode.OK, ["companies"] = HttpStatusCode.OK, ["professions"] = HttpStatusCode.OK, ["cars"] = HttpStatusCode.OK },
+            ["viewer"] = new() { ["people"] = HttpStatusCode.OK, ["companies"] = HttpStatusCode.OK, ["professions"] = HttpStatusCode.OK, ["cars"] = HttpStatusCode.NotFound },
             ["restricted"] = new() { ["people"] = HttpStatusCode.OK, ["companies"] = HttpStatusCode.NotFound, ["professions"] = HttpStatusCode.OK, ["cars"] = HttpStatusCode.NotFound },
             ["anonymous"] = new() { ["people"] = HttpStatusCode.Unauthorized, ["companies"] = HttpStatusCode.OK, ["professions"] = HttpStatusCode.OK, ["cars"] = HttpStatusCode.Unauthorized },
         };

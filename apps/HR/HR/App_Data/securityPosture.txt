@@ -42,14 +42,13 @@ Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkey
 Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
 Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
 Viewers | grant | QueryRead/Address | c0000003-0000-0000-0000-000000000003 | app
-Viewers | grant | QueryRead/Car | c0000003-0000-0000-0000-000000000004 | app
 Viewers | grant | QueryRead/CarreerJob | c0000003-0000-0000-0000-000000000006 | app
 Viewers | grant | QueryRead/Company | c0000003-0000-0000-0000-000000000002 | app
 Viewers | grant | QueryRead/Person | c0000003-0000-0000-0000-000000000001 | app
 Viewers | grant | QueryRead/Profession | c0000003-0000-0000-0000-000000000005 | app
 
 ## Row rules (type | action | rule | name | class)
-Car | No row rule | Every HR role sees every car copied from Fleet, although Fleet itself shows a user only their own.
+Car | No row rule | Copied from Fleet, where most users see only their own cars, so only administrators and HR managers hold a right on it.
 Company | No row rule | Companies are the tenant boundary, not something inside it: every signed-in HR user may see their names.
 IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
 IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
