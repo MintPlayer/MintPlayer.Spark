@@ -158,12 +158,12 @@ Vidyano 7.
 ### The menu
 - **D1: `rights` leaves `programUnits.json`.** It goes from both classes, the loader, the endpoint, the verify command and the docs. A
   file that still has it refuses startup with a message naming `security.json`. Ignoring it silently would show a hidden entry.
-- **D2: a `url` entry gets its right in `security.json`: `Open/{alias}`** (Q1).
-  - `Open` becomes a reserved verb, and a `url` entry must have an `alias`. No right means hidden, as for every other target.
-  - An `Open` right on an alias that no `url` entry has refuses startup, as an unknown attribute does.
-  - The right decides only the menu. The page behind a `url` keeps its own guard, and the guide must say so.
-  - This replaces the documented rule that a `url` unit is always visible. The 12 entries each get a grant. PCB parts goes to
-    "Signed-in users"; the others keep today's audience, anonymous visitors and signed-in users.
+- **D2: a menu entry follows what it points to** (G6). A list needs `Query` on its type and an object needs `Read`, as today.
+  - **A `url` entry stays public,** as `guide-program-units.md` documents. It is only for links that everyone may see.
+  - **PCB parts becomes an object:** a type without a C# class or documents, as `HostMetrics` is in CodeCoverage, with `Read/PcbParts` for
+    "Signed-in users". Its entry opens `/po/pcb-parts`, and Mercator routes that address to the existing page.
+  - The whole menu stays one response, `GET /spark/program-units`, filtered by the server.
+  - Dropped: a right `Open/{alias}` for each link. It would protect only the menu, and need 12 grants to hide one entry.
 
 ### The access rules class
 - **D3: one class per application, derived from `SparkAccessRules`.** A second one in the same application refuses startup. A big one can
@@ -292,7 +292,7 @@ Each one ends with its answer written here, and with the decision it confirms or
 | **S4: every type declared** | How long is the list of exemptions? | List every model type in the 11 applications with its declaration, including composed types without a C# class and embedded row types. | The list is in this file. If exemptions dominate, D5 gets a way to group them. |
 | **S5: library rules** | Do the four `IRowPolicy` classes fit, and how does an application change a library's rule? | Port organizations (which depends on the type, the action and "is this a sub-query") and soft deletion (which also binds the system context). Decide between AND only and a replace by name. | `IRowPolicy` is removed, or kept for libraries only, with the reason. |
 | **S6: rules as text** | Can the baseline show a lambda stably? | Compare the compiler's own source text of the argument with a printed expression tree. Vidyano 7 prints the tree, and compiler-made names leak into it for captured variables and for `Contains` on an array. Check that a captured variable is refused, and that the output is the same on Windows and Linux and in Debug and Release. | A one-word change in a rule gives a one-line diff, and nothing else does. |
-| **S7: `Open/{alias}`** | Does the verb fit `security.json`? | Check the reserved verbs, SPARK011's list of known targets, library layers, and the baseline. | An unknown alias is refused at startup and in the build. |
+| **S7: dropped** | The `Open/{alias}` right is not built (D2). | – | – |
 | **S8: the check after `OnLoadAsync`** | What does D10 break? | Go through the six `OnLoadAsync` overrides: which skip the base, and what does each return (composed pages have no row)? | Each case is checked, or has a stated reason not to be. |
 | **S9: every way in** | Which paths take an id from the client, and which run without a user? | List Spark's own paths, and the applications' and libraries' endpoints, custom actions and services that load by id (about 60 files). List the jobs, workers, webhooks and signed endpoints that use a path that asks the rules. Note for each who checks the row. Try an analyzer for a load by a client's id, and count its false alarms. | Every path has a check, a fix in this plan, or a stated reason. The analyzer is in or out. |
 
@@ -301,8 +301,8 @@ Each one ends with its answer written here, and with the decision it confirms or
 One pull request. Milestones end type-checked; the tests run once, at the end, in the pull request's CI.
 
 - [ ] **M0: spikes S1–S9.** Their answers go into §3 and §4. Stop and ask the owner if S1, S2 or S3 changes the shape in D3.
-- [ ] **M1: the menu (D1, D2).** The field goes and the `Open` right comes. Grants for the 12 `url` entries, Mercator's five arrays removed,
-  the baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
+- [ ] **M1: the menu (D1, D2).** The field and Mercator's five arrays go. PCB parts becomes an object with its own right. The model and the
+  security baselines synchronized. `docs/mercator_pcb_PRD.md` D25 gets a note that the flag is gone.
 - [ ] **M2: record today's answers.** For every type with a rule, a table of (user, action, row) and today's answer, committed as a
   golden file before any rule moves.
   - **Through real requests,** not by calling the old hooks. Then it also catches what a custom query, an action or a hidden attribute decides.
@@ -347,12 +347,10 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G3 | One lambda per rule, or a filter and a check? | One lambda. Entity and column security in `security.json` and the row filter all stay supported. |
 | G4 | Must every type be declared? (Q3) | Yes, an undeclared type refuses startup, as Vidyano does. The source generator registers the class. |
 | G5 | A read rule without a write rule? | Refuses startup. |
+| G6 | Who sees a menu entry? (Q1) | Whoever may see what it points to: a list or an object by its right. A link stays public, and PCB parts becomes an object. |
 
 ### Open
 
-- **Q1: how does `security.json` decide on a `url` menu entry?**
-  - **A (recommended):** a right, `Open/{alias}`, and no right means hidden. 12 entries need a grant.
-  - **B:** `url` entries stay visible to everyone, as documented today. PCB parts then shows to anonymous visitors.
 - **Q4: PCB makers appears in the menu for anonymous visitors** once `rights` is gone, because `security.json` lets them read it. Is that
   right, or should that grant go?
 - **Q5: is the two-user probe (D16) part of this work?** Recommended: yes. The first version of this file proposed a separate issue. The
