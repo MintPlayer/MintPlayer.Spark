@@ -129,6 +129,7 @@ jobs:
     # compiled against. Exit 3: a check failed (the log names each problem and the command that fixes it). Exit 2: a file cannot be
     # read. Every app runs, so one failure does not hide another's.
     - name: Verify the Spark apps
+      timeout-minutes: 5
       run: |
         failed=0
         for project in $SPARK_APPS; do

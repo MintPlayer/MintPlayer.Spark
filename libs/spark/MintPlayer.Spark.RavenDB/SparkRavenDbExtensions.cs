@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Hosting;
 using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.RavenDB;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -6,7 +5,6 @@ using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Storage.Raven;
 using Raven.Client.Documents;
 using Raven.Client.Documents.Session;
-using Raven.Client.ServerWide.Operations;
 
 namespace MintPlayer.Spark;
 
@@ -33,7 +31,7 @@ public static class SparkRavenDbExtensions
         var services = builder.Services;
         services.AddSingleton(options);
 
-        services.AddSingleton<IDocumentStore>(sp =>
+        services.AddSingleton<IDocumentStore>(_ =>
         {
             var store = new DocumentStore
             {
@@ -49,28 +47,14 @@ public static class SparkRavenDbExtensions
             // Spark:RavenDb. Nothing configured = nothing changes (local dev, the tests).
             SparkRavenDbSecurity.Apply(store, options);
 
+            // Initializing opens no connection. ISparkStoreConnection does, at startup.
             store.Initialize();
-
-            // Wait for RavenDB to become available (handles container startup ordering in docker-compose, etc.)
-            WaitForConnection(store, options);
-
-            var hostEnvironment = sp.GetRequiredService<IHostEnvironment>();
-            if (hostEnvironment.IsDevelopment() || options.EnsureDatabaseCreated)
-            {
-                var databaseNames = store.Maintenance.Server.Send(new GetDatabaseNamesOperation(0, int.MaxValue));
-                if (!databaseNames.Contains(options.Database))
-                {
-                    store.Maintenance.Server.Send(new CreateDatabaseOperation(o =>
-                        o.Regular(options.Database).WithReplicationFactor(1)
-                    ));
-                }
-            }
-
             return store;
         });
 
         AddRavenDbSessions(services);
-        services.AddSingleton<ISparkStoreBootstrap>(sp => new RavenStoreBootstrap(sp.GetRequiredService<IDocumentStore>()));
+        services.AddSingleton<ISparkStoreConnection, RavenStoreConnection>();
+        services.AddSingleton<ISparkStoreBootstrap, RavenStoreBootstrap>();
         return builder;
     }
 
@@ -94,34 +78,5 @@ public static class SparkRavenDbExtensions
         // ([Register]ed in this package).
         services.AddSparkRavenDbServices();
         return services;
-    }
-
-    private static void WaitForConnection(IDocumentStore store, RavenDbOptions options)
-    {
-        var maxRetries = options.MaxConnectionRetries;
-        if (maxRetries <= 0) return;
-
-        var delay = TimeSpan.FromSeconds(Math.Max(options.RetryDelaySeconds, 1));
-
-        for (var attempt = 1; attempt <= maxRetries; attempt++)
-        {
-            try
-            {
-                store.Maintenance.Server.Send(new GetDatabaseNamesOperation(0, 1));
-                if (attempt > 1)
-                {
-                    Console.WriteLine($"Successfully connected to RavenDB after {attempt} attempts.");
-                }
-                return;
-            }
-            catch (Exception ex) when (attempt < maxRetries)
-            {
-                Console.WriteLine($"Waiting for RavenDB to become available (attempt {attempt}/{maxRetries}): {ex.Message}");
-                Thread.Sleep(delay);
-            }
-        }
-
-        // Final attempt — let the exception propagate if it still fails
-        store.Maintenance.Server.Send(new GetDatabaseNamesOperation(0, 1));
     }
 }

@@ -1,4 +1,6 @@
+using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.Configuration;
 using Raven.Client.Documents;
 using Raven.Client.Exceptions;
 using Raven.Client.ServerWide.Operations;
@@ -6,17 +8,18 @@ using Raven.Client.ServerWide.Operations;
 namespace MintPlayer.Spark.Storage.Raven;
 
 /// <summary>
-/// Creates the database when the server lacks it (<see cref="ISparkStoreBootstrap"/>), in every environment: the store
+/// Waits for the server, and creates the database when it lacks it (<see cref="ISparkStoreBootstrap"/>), in every environment: the store
 /// it serves holds only framework values, such as Replication's registry. RavenDB needs no tables.
 /// </summary>
-internal sealed class RavenStoreBootstrap : ISparkStoreBootstrap
+internal sealed partial class RavenStoreBootstrap : ISparkStoreBootstrap
 {
-    private readonly IDocumentStore store;
-
-    public RavenStoreBootstrap(IDocumentStore store) => this.store = store;
+    [Inject] private readonly IDocumentStore store;
+    [Inject] private readonly RavenDbOptions options;
 
     public async Task EnsureFrameworkAsync(CancellationToken cancellationToken = default)
     {
+        await RavenStoreConnection.WaitForServerAsync(store, options, cancellationToken);
+
         var record = await store.Maintenance.Server.SendAsync(new GetDatabaseRecordOperation(store.Database), cancellationToken);
         if (record is not null)
             return;

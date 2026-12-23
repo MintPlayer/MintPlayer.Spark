@@ -287,6 +287,12 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
   - **It runs every check and prints every problem,** also after the first one fails. The exit codes stay: 2 for a configuration that cannot be
     read, 3 for a failed check, and 2 wins.
   - **No database.** A check that needs one (the keys of stored embedded rows) says so, and the command prints it as skipped.
+    - **The command hung on CI at first.** Merely creating the RavenDB store waited for the server and created the database, and some rules
+      classes inject a session. It went unnoticed on a machine where RavenDB runs.
+    - **Creating a store never connects now.** Connecting is a step of its own (`ISparkStoreConnection`), which `UseSpark` and
+      `--spark-migrate` run first, as the relational stores already did with their schema.
+    - Not decided by the environment's name: CI and a developer both run the applications as Development.
+    - Checked with every database address pointing at a closed port. The CI step also stops after 5 minutes.
   - **What stays outside the list:** the checks of the machine it runs on (stored encryption keys, what the database supports). A pipeline
     cannot answer those.
   - **`--spark-verify-rules`** runs the checks of the access rules alone. `--spark-verify-model` and `--spark-verify-security` stay, for use by hand.
