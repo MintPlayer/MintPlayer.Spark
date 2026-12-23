@@ -3238,6 +3238,11 @@
       "fr": "nettoyer, doublons",
       "nl": "opkuisen, opruimen, dubbele lijnen"
     },
+    "cmdPalette": {
+      "en": "Command palette",
+      "fr": "Palette de commandes",
+      "nl": "Opdrachtenpalet"
+    },
     "cmdPan": {
       "en": "Pan",
       "fr": "Déplacer la vue",
