@@ -450,6 +450,9 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
   MintPlayer, Mercator, CodeCoverage.
   - **Open ends, kept as they were and now stated as a reason in the class:** HR's `Person` and Fleet's copy of it, HR's replicated `Car`, and
     QnA's `QuestionTranslationsCurrent`, which does not check whether the caller may see its question. They are the owner's to decide.
+    - **Decided on 2026-12-23, in a later pull request.** The contributions library's rule covers the current version too, so it follows its
+      question. In HR, Viewers no longer hold a right on the copied `Car`. A row rule can't tell whose car it is, because the owner is a Fleet
+      user id. Both `Person` types stay as they are: demo data without an obvious narrower rule.
   - A composed type needs no declaration (D5), so the reason why its rows are safe is a comment in its Actions class, no longer checked.
 - [x] **M6: delete the old way (D7, D10).** The three hooks, `ISparkOwnsRowSecurity`, and `IRowPolicy`. SPARK070 and the
   startup messages point at the new class. The templates too.
