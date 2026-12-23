@@ -263,19 +263,28 @@ public sealed partial class MercatorAccessRules : SparkAccessRules
 - **D11: no guard on the raw session.** `ISparkSession` stays unfiltered. An application's own endpoint asks `ISparkRowRule<T>`, which
   reads the same rules. A guard there caused nearly every production break in §2.3, and Spark's own paths already ask the rule.
   **What we give up:** an application's own endpoint that forgets to ask stays open, where a guard would have refused. S9 lists those
-  endpoints, and D16 probes them.
+  endpoints, and an application can add its own to D16's probe.
 - **D12: the rules are testable without a database or a host.** `MintPlayer.Spark.Testing` gets an evaluator: this row, this scope, this
   action, allowed or not. It is not proof by itself (D16).
 
 ### Rows a caller may not see
-- **D13: a save may only add a reference to a row the caller can read.** This closes the hole of §2.2. A hidden target gets the same answer
-  as a missing one. An id the row already held is kept, whether or not the caller can see its target, and is never dropped silently.
+- **D13: a save may only add a reference to a row the caller can see,** in a list or by opening it (G8). This closes the hole of §2.2. A
+  hidden target gets the same answer as a missing one. An id the row already held is kept, whether or not the caller can see its target,
+  and is never dropped silently.
+  - **No extra database request:** the save already loads its new targets to check their collection, and the rule is judged on that same
+    load. A target type with `NoRowRule` skips the rule.
 - **D14: a hidden row answers exactly like a missing one,** in status, message and label, for every verb, for a parent and for a
   reference. In a list or a breadcrumb it is left out, and it never makes the rest of the page fail.
 - **D15: an operation checks all its rows before it writes the first one.** Bulk delete does so today. A custom action's selection does too.
   The guide says it for an application's own services.
-- **D16: a two-user probe in `MintPlayer.Spark.Testing`** (Q5). It signs in as a user who may not see a row, sends that row's id through
-  every Spark path that takes one, and expects D14's answer. It runs without any lifted security.
+- **D16: a two-user probe in `MintPlayer.Spark.Testing`** (G9). It signs in as a user who may not see a row, sends that row's id through
+  every Spark path that takes one, and expects D14's answer. It runs without any lifted security. It covers Spark's own paths only, so a
+  green run says nothing about an endpoint that the application did not add.
+- **D18: the rules fit in the session's 30 database requests** (owner, 2026-12-23: "Keep in mind that we can only do 30 database requests").
+  - **The number of requests never depends on the number of rows.** `VisibleWith` and `Check` load what they need for all rows at once.
+  - A scope costs at most one resolution per request, and only when a rule needs it (D4).
+  - No rule raises the cap or opens a session of its own to get around it.
+  - The tests of M3 count the requests for a list, a detail page, a save with many references and a bulk action.
 
 ### Considered and not proposed
 - **Row filters named in `security.json`** (a right that carries a filter's name, as Vidyano 7 allows). It allows a different row rule per
@@ -295,7 +304,7 @@ Each one ends with its answer written here, and with the decision it confirms or
 |---|---|---|---|
 | **S1: the hardest rules on paper** | Does D6 express every production rule? | Write the new declaration for `PcbMaker` (six different answers), `Repository`, `Account`, `CodeLibrary`, `OidcApplication`, `Question` and Fleet's `Car` (whose machine accounts have no user id). Compare `(row, scope) => bool` with `scope => filter`. | All seven compile against stub types, or the API is changed. |
 | **S2: from lambda to query** | Does `me.ReadsAll \|\| …` reach the database as a clean query? | Evaluate the scope's parts to constants, fold `true \|\| x` and `false && x`, apply D4's null rule. Compare the queries with today's on RavenDB, SQL Server and PostgreSQL. Include `!=` and `!(…)` with a null, a null or empty set, a negated `Contains`, upper and lower case (memory compares exactly, the stores may not), and a set of 10, 1,000 and 10,000 ids. | No query is worse than today's, a null opens nothing, memory and database agree on every row, and the largest workable set is written here. |
-| **S3: rules that depend on other rows** | Can `VisibleWith` and `Check` replace the re-entrant rules? | Port `ContributionActions<T>`, both `LogActions`, `SparkUserActions` and `BuildActions`. Count the database requests for one page, against the cap of 30 per session. Try two types that refer to each other. | No more requests than today, and a cycle is refused at startup. |
+| **S3: rules that depend on other rows** | Can `VisibleWith` and `Check` replace the re-entrant rules? | Port `ContributionActions<T>`, both `LogActions`, `SparkUserActions` and `BuildActions`. Count the database requests for one page, against the cap of 30 per session. Try two types that refer to each other. | The number of requests is the same for 1 row and for 100 (D18), never more than today, and a cycle is refused at startup. `SparkUserActions` loses its separate session. |
 | **S4: every type declared** | How long is the list of exemptions? | List every model type in the 11 applications with its declaration, including composed types without a C# class and embedded row types. | The list is in this file. If exemptions dominate, D5 gets a way to group them. |
 | **S5: library rules** | Do the four `IRowPolicy` classes fit, and how does an application change a library's rule? | Port organizations (which depends on the type, the action and "is this a sub-query") and soft deletion (which also binds the system context). Decide between AND only and a replace by name. | `IRowPolicy` is removed, or kept for libraries only, with the reason. |
 | **S6: rules as text** | Can the baseline show a lambda stably? | Compare the compiler's own source text of the argument with a printed expression tree. Vidyano 7 prints the tree, and compiler-made names leak into it for captured variables and for `Contains` on an array. Check that a captured variable is refused, and that the output is the same on Windows and Linux and in Debug and Release. | A one-word change in a rule gives a one-line diff, and nothing else does. |
@@ -356,13 +365,13 @@ One pull request. Milestones end type-checked; the tests run once, at the end, i
 | G5 | A read rule without a write rule? | Refuses startup. |
 | G6 | Who sees a menu entry? (Q1) | Whoever may see what it points to: a list or an object by its right. A link stays public, and PCB parts becomes an object. |
 | G7 | Does `Read` imply `Query`? | No longer. |
+| G8 | May a save link to a row the caller can't see? | No, and the check stays efficient: no extra database request (D13, D18). |
+| G9 | Is the two-user probe part of this work? (Q5) | Yes, in the same pull request. |
 
 ### Open
 
 - **Q4: PCB makers appears in the menu for anonymous visitors** once `rights` is gone, because `security.json` lets them read it. Is that
   right, or should that grant go?
-- **Q5: is the two-user probe (D16) part of this work?** Recommended: yes. The first version of this file proposed a separate issue. The
-  second round changed that: elsewhere, trying hidden ids by hand found critical holes after the test suites were green (§2.3).
 - **Q6: an observe mode,** where a new rule only reports what it would refuse? Recommended: no. It needs the old and the new rules side by
   side in production, against D7. Most of what it would have caught elsewhere came from the session guard, which we don't build. M2
   compares the answers before the release instead.
