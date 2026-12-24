@@ -114,7 +114,7 @@ describe('the marks', () => {
       const { lines, texts: [number, name] } = pinMark(pin);
       expect(lines).toEqual([[10, 5, 12.54, 5]]);
       expect(number).toMatchObject({ value: '1', rotation: 0, horizontal: 'center' });
-      expect([number!.x, number!.y]).toEqual([11.27, 5.6]);
+      expect([number!.x, number!.y]).toEqual([11.27, 5.8]);
       expect(name).toMatchObject({ value: '%%oRESET%%o/PB5', y: 5, horizontal: 'right' });
       expect(name!.x).toBeCloseTo(9.5, 9);
       expect(name!.rotation).toBeCloseTo(0, 9);

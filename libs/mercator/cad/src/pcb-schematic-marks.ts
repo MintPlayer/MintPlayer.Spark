@@ -101,8 +101,11 @@ export interface PinShape {
   readonly showNumber: boolean;
 }
 
-/** The pin's texts, as the component wizard's preview draws them (part-preview.ts): the number beside the line, the name in the body. */
-const PIN_NUMBER = { height: 0.9, gap: 0.6 };
+/**
+ * The pin's texts in the sizes of the component wizard's preview (part-preview.ts): the number beside the line, the name in the body.
+ * The number stands a little further off than there, since a sheet's line has a width and touched it.
+ */
+const PIN_NUMBER = { height: 0.9, gap: 0.8 };
 const PIN_NAME = { height: 1, gap: 0.5 };
 
 /** KiCad's ~{RESET}, a name with a bar over it, in a TEXT's own codes. */
