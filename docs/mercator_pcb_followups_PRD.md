@@ -712,6 +712,22 @@ Each spike answers one question, records the answer here with its evidence, and 
 
 ## 9. Log
 
+- **2026-12-24 (#942), found while building the design for the PCB guide:**
+  - **Wires did not join the shipped pin headers.** The pack build wrote every number with six decimals, a pin's angle too, so π became
+    3.141593 and the end of a 3.81 mm pin lay 1.32 nm off; the netlist joins within 1 nm. Measured in the packs: 7 of 47 Basics, 9,980 of
+    28,197 KiCad symbols and 112 of 743 LibrePCB symbols. `netlist()` gave two nets for the rounded angle and one for π.
+  - **The data is corrected, not the tolerance.** A pin's angle keeps twelve decimals in a pack (`PackOutput.KeepPinAngles`), which also gives
+    the part a new version (D28). The editor reads an angle within 1e-6 rad of a quarter turn as that quarter turn (`pinDirection`), so placed
+    copies work at once, and `M_202612241200_PcbPinsPointExactly` corrects the stored records. A wider tolerance was refused: it would join
+    points that really are apart, and leave the data wrong.
+  - **Every import stores the exact angle** (owner's question, same day). The KiCad, Eagle and LibrePCB readers did; the EasyEDA reader
+    rounded to six decimals itself (`ezSnap`) and no longer does. `pinEntity`, the one place that makes a drawing's pin from a library's or
+    an imported file's, also corrects a rounded quarter turn, so a new reader cannot bring it back.
+  - **A pin's number and name are drawn** (`pinMark`), on the sheet and in an exported DXF or DWG. They were in the data, and only the
+    wizard's preview drew them.
+  - **A part's value has its own row in Properties** (`partValue`, `MercatorShape.PartValue`). Its attribute's row had no attribute in the
+    model, so the panel dropped it.
+
 - **2026-12-17:** the demo on production, from schematic symbols and footprints to the board in 3D with LibrePCB's models
   attached by hand. Update from library then broke the routed board (#878), which a freeze, rip-up and route repaired.
 - **2026-12-17:** issues #876–#901 filed; six agents investigated; this file written.

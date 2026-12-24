@@ -972,7 +972,8 @@ fn ezPinOf(shape: string, frame: EzFrame): PackPin {
   pin.pinType = ezPinType(ezField(c, 2))
   pin.x = frame.x(dotX + length * Math.cos(theta))
   pin.y = frame.y(dotY + length * Math.sin(theta))
-  pin.rotation = ezSnap(Math.PI - theta)
+  // Not snapped as a length is: six decimals of an angle put a long pin's end off the grid (#942).
+  pin.rotation = Math.PI - theta
   pin.length = frame.len(length)
   var name = List<string>()
   var number = List<string>()

@@ -42,8 +42,11 @@ internal static class PackChecks
             {
                 foreach (var pin in symbol.pins)
                 {
-                    var endX = pin.x + pin.length * Math.Cos(pin.rotation);
-                    var endY = pin.y + pin.length * Math.Sin(pin.rotation);
+                    // As the pack holds it: a wire has to join this end, not the converter's (#942).
+                    var rotation = Math.Round(pin.rotation, PackOutput.AngleDecimals);
+                    var length = Math.Round(pin.length, 6);
+                    var endX = Math.Round(pin.x, 6) + length * Math.Cos(rotation);
+                    var endY = Math.Round(pin.y, 6) + length * Math.Sin(rotation);
                     if (!OnGrid(endX) || !OnGrid(endY))
                         report.OffGridPins.Add($"{library.Library.source} {library.Library.name}:{symbol.name} pin {pin.number} ends at ({endX:0.####}, {endY:0.####})");
                 }
@@ -96,7 +99,10 @@ internal static class PackChecks
         return problems;
     }
 
-    private static bool OnGrid(double value) => Math.Abs(value / Grid - Math.Round(value / Grid)) < 1e-3;
+    /// <summary>How close a wire must come to a pin's end to join it, in mm: the netlist's tolerance (schematic.pg).</summary>
+    private const double Joins = 1e-6;
+
+    private static bool OnGrid(double value) => Math.Abs(value - Math.Round(value / Grid) * Grid) <= Joins;
 
     private static void CheckComponents(SourcedLibrary library, Dictionary<string, PackSymbol> symbols, Dictionary<string, PackFootprint> footprints)
     {

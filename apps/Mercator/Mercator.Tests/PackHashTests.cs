@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mercator.Pcb;
 using Mercator.Pcb.Packs;
 using Mercator.Services;
@@ -37,6 +38,22 @@ public class PackHashTests
         var renamed = Symbol();
         renamed.description = "Resistor";
         PackHash.Of(renamed).Should().NotBe(hash);
+    }
+
+    [Theory]
+    [InlineData(Math.PI)]
+    [InlineData(Math.PI / 2)]
+    [InlineData(3 * Math.PI / 2)]
+    public void A_packed_pins_end_is_where_a_wire_on_the_grid_joins_it(double rotation)
+    {
+        // #942: at six decimals the end of a header's 3.81 mm pin was 1.3 nm off, and the netlist joins within 1 nm.
+        var symbol = new PackSymbol { pins = [new PackPin { rotation = rotation, length = 3.81 }] };
+        foreach (var options in new[] { PackOutput.PackJson, PackOutput.BasicsJson })
+        {
+            var pin = JsonSerializer.Deserialize<PackSymbol>(JsonSerializer.Serialize(symbol, options), options)!.pins[0];
+            Math.Abs(pin.length * Math.Cos(pin.rotation) - 3.81 * Math.Cos(rotation)).Should().BeLessThan(1e-9);
+            Math.Abs(pin.length * Math.Sin(pin.rotation) - 3.81 * Math.Sin(rotation)).Should().BeLessThan(1e-9);
+        }
     }
 
     [Fact]

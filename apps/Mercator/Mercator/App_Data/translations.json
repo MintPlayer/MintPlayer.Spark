@@ -31192,6 +31192,13 @@
             "nl": "Footprint"
           }
         },
+        "PartValue": {
+          "label": {
+            "en": "Value",
+            "fr": "Valeur",
+            "nl": "Waarde"
+          }
+        },
         "PatternAngle": {
           "label": {
             "en": "Pattern angle",
