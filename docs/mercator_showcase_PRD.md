@@ -6,7 +6,12 @@
 - **Done:** the layouts of all three boards; the design check gives 0 errors, and 78 warnings about silkscreen near pads.
   - Panel: 60 × 34 mm, 21 of 21 connections, 4 vias. Clips `d09` (use it up to its AUTOROUTE) and `d09b`.
   - Head: 42 × 26 mm (planned 40 × 25), 21 of 21 connections, 2 vias. Clips `d10` (outline and holes) and `d10b`.
-- **Next:** the enclosures. The enclosure drawing has followed all three boards.
+- **Done:** both enclosures.
+  - Base ("Dusk enclosure"): Main with Panel on it, 76.6 × 50 × 29.8 mm outside; the USB opening in front, the cable's at the back, and in the lid the button, the trimmer, the small light and the beeper. Clip `d11`.
+  - Head ("Dusk enclosure (2)", `Drawings/00f9633b-f401-452d-8c34-2df49298b60d`): 58.6 × 31 × 22 mm; the cable's opening in front, and in the lid four for the LEDs and one for the sensor. Clip `d12`.
+  - Each still has a "To look at": the cable's plug stays 3.8 and 2.2 mm behind its opening. That is meant: wires come out, not the plug.
+  - The project's 3D view with both: clip `d13`, picture `43-project-3d` (the article's lead picture).
+- **Next:** the outputs (parts list, panel, FAB, cable drawing, STL/3MF), then cutting the clips.
 - The project is on production as "Dusk"; its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosure `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8`.
 - The first subject, a night light on one board, was recorded up to its 3D view and then dropped for this one (owner, 2026-12-24). §2 has what it taught.
 - Working files are in the git-ignored `.playwright-mcp/guide/`: helper scripts, clips and pictures. They exist on one computer only.
@@ -64,6 +69,10 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
   - Cause: `footprintToDrawing` (`libs/mercator/pcb/src/pack-drawing.ts`) gives `Sheet` the top copper as its fallback layer, and `FOOTPRINT_LAYERS` has no layer of the role User. Every such shape therefore lands on the top copper.
   - Reach: 830 of the 15,226 shipped KiCad footprints have a shape of the role User or None (counted in the local packs). Copies that people already placed keep the copper, so a fix needs a data migration too.
   - Dusk: the ring and the note were deleted from the owner's copy of the footprint, and the part updated with PCBUPDATE.
+- **An enclosure's drawing has no layer "Case lid" or "Case floor", and no way to add one.** The 3D window tells the user to draw on them. Dusk got the layer from a small DXF (`lid.mjs`) through "Import into this drawing"; after that, drawing on it works.
+- **A case's height comes from the parts' plain bodies, not from their 3D models.** The beeper's model is 9.5 mm tall and went through the lid, without a warning. Dusk gives it a 12.8 mm hole, so it sits level with the lid.
+- **The picture lets the cable go up through the lid**, also when its connector has an opening in a wall.
+- **Erasing a board's copy from an enclosure keeps its link**, so the project page still draws the board there until the link is detached in the Links window.
 - **RIPUP leaves the teardrops behind**, without the tracks they belonged to. TEARDROPS, Remove takes them away.
 - **AUTOROUTE after a ground area can leave ground islands:** it takes the area as connected, then its own tracks cut it. Route first, pour after.
 - **The connectors that Mercator makes have copper on the bottom only** (J3, J6), also for a maker that plates holes, while the library's headers have it on both sides. The rule is written down
@@ -142,8 +151,8 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 - **D5 — The article is a draft.** The owner publishes it.
 - **D6 (owner, 2026-12-24) — The videos go to YouTube before the article is written.** "we need to upload the videos to youtube first". The article then embeds them by their links.
   - Claude's: a video per chapter and one of the whole, each with a title, a description and chapter times prepared beside it.
-  - **The owner's, the same day:** "You can upload videos to my youtube account (best private if possible)". So Claude uploads them, as private.
-  - A private video can't be watched by the readers of the article. The owner makes them unlisted or public when the article is published.
+  - **The owner's, the same day:** "You can upload videos to my youtube account (best private if possible)". Corrected later that day: "I don't actually mean 'private' but more like unlisted". So Claude uploads them as **unlisted**.
+  - Whoever has the link can watch an unlisted video, so the article can show them as they are.
 - **D8 (owner, 2026-12-24) — The USB-C socket gets a 3D model.** "You can create or find a usb-socket model somewhere". Claude makes one, so that its licence is ours.
   - Made with a script from the outside sizes (8.94 × 7.3 × 3.2 mm; `usb-model.mjs`, 55 KB as `.glb`), set on the owner's own copy of the footprint with BODY3D, and taken into Dusk with PCBUPDATE. It stands right on Main.
   - Everybody else still gets the plain block. To ship it, the pack builder needs a place for models of our own (`PackModels.cs` takes them from KiCad and LibrePCB only).
