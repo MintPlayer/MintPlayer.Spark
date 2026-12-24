@@ -16,6 +16,7 @@ public sealed partial class MercatorAccessTests
         "MercatorAccessRules.cs", // the row rules themselves
         "MercatorAccess.cs",
         "MercatorStarter.cs",
+        "M_202612242000_PcbValuesAndGuides.cs", // finds an owner's footprint by its name; it runs for every drawing, for no user
         "CodeLibraryActions.cs",
         "CodeLibraryService.cs",
         "CodeLibraryStarters.cs",

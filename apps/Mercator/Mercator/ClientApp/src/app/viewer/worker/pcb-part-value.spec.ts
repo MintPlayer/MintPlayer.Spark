@@ -29,7 +29,10 @@ async function values(open: OpenDesign, designator: string): Promise<{ gate: str
 /** What ATTEDIT does with a part's gate. */
 async function attedit(open: OpenDesign, designator: string, value: string): Promise<void> {
   const copy = (await placedParts(open.host)).find(({ entity }) => entity.pcb!.part!.designator === designator && !onBoard(open.document, entity))!;
-  const request = { type: 'modify', seq: 1, owner: hexOf(copy.entity.owner!.handle), name: 'ATTEDIT', entities: [{ handle: copy.records[0][0], cell: null }] };
+  const owner = hexOf(copy.entity.owner!.handle);
+  // A selected shape names the cell it is stored in.
+  const cell = open.host.view.cells.findIndex((one) => one.owner === owner);
+  const request = { type: 'modify', seq: 1, owner, name: 'ATTEDIT', entities: [{ handle: copy.records[0][0], cell }] };
   await annotationModify(open.host, request as never, { kind: 'attribute', op: { op: 'fill', values: { VALUE: value } } });
 }
 
@@ -71,9 +74,10 @@ describe('a value typed on a sheet', () => {
 
   it('reaches a frozen board when it is thawed', async () => {
     const open = await placed();
+    const { footprint } = await values(open, 'R1');
     await open.change({ op: 'freeze', frozen: true });
     await attedit(open, 'R1', '5k1');
-    expect(await values(open, 'R1')).toMatchObject({ gate: '5k1', footprint: null });
+    expect(await values(open, 'R1')).toEqual({ gate: '5k1', footprint });
     await open.change({ op: 'freeze', frozen: false });
     expect(await values(open, 'R1')).toEqual({ gate: '5k1', footprint: '5k1' });
   });
