@@ -2052,6 +2052,18 @@
         "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
       },
       {
+        "id": "db7755c5-14f0-48af-afdb-564109b2bf87",
+        "name": "PartValue",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 183,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": [],
+        "group": "4cc42b5f-9095-417b-a636-b35bb52394ad"
+      },
+      {
         "id": "509822c7-7da8-4a59-97d3-12308ba43fd7",
         "name": "PartFootprint",
         "dataType": "string",

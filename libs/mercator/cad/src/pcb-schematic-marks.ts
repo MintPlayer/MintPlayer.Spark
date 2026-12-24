@@ -52,6 +52,20 @@ const frame = (rotation: number): { ux: number; uy: number; nx: number; ny: numb
   return { ux, uy, nx: -uy, ny: ux };
 };
 
+/** A quarter turn, and how far an angle may be off one and still mean it. */
+const QUARTER = Math.PI / 2;
+const NEARLY = 1e-6;
+
+/**
+ * The unit direction of a pin's angle. A quarter turn is exact, also when it was stored rounded: 3.141593 for π puts the end of a
+ * 3.81 mm pin 1.3 nm off, which is more than the netlist's 1 nm, so a wire on the grid did not join it (#942).
+ */
+export function pinDirection(rotation: number): readonly [number, number] {
+  const turns = Math.round(rotation / QUARTER);
+  if (Math.abs(rotation - turns * QUARTER) > NEARLY) return [Math.cos(rotation), Math.sin(rotation)];
+  return ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[((turns % 4) + 4) % 4];
+}
+
 /** An angle in (-π, π]. */
 const normal = (angle: number): number => {
   let a = angle % (2 * Math.PI);
@@ -68,6 +82,43 @@ function runningText(value: string, x: number, y: number, rotation: number, heig
   const a = normal(rotation);
   const flipped = a > Math.PI / 2 + 1e-9 || a < -Math.PI / 2 + 1e-9;
   return { value, x, y, rotation: flipped ? normal(a + Math.PI) : a, height, horizontal: flipped ? 'right' : 'left', vertical };
+}
+
+/** What a pin's mark needs of it. */
+export interface PinShape {
+  readonly number: string;
+  readonly name: string;
+  readonly location: { readonly x: number; readonly y: number };
+  readonly rotation: number;
+  readonly length: number;
+  readonly showName: boolean;
+  readonly showNumber: boolean;
+}
+
+/** The pin's texts, as the component wizard's preview draws them (part-preview.ts): the number beside the line, the name in the body. */
+const PIN_NUMBER = { height: 0.9, gap: 0.6 };
+const PIN_NAME = { height: 1, gap: 0.5 };
+
+/** KiCad's ~{RESET}, a name with a bar over it, in a TEXT's own codes. */
+const barred = (name: string): string => name.replace(/~\{([^}]*)\}/g, '%%o$1%%o');
+
+/** A pin: its line from the body to its free end, its number beside the line and its name just inside the body, both upright. */
+export function pinMark(pin: PinShape): SchematicMark {
+  const { x, y } = pin.location;
+  const [dx, dy] = pinDirection(pin.rotation);
+  const texts: MarkText[] = [];
+  if (pin.showNumber && pin.number !== '') {
+    const { rotation } = runningText('', 0, 0, pin.rotation, 1, 'middle');
+    const { nx, ny } = frame(rotation);
+    const { height, gap } = PIN_NUMBER;
+    const half = pin.length / 2;
+    texts.push({ value: pin.number, x: x + dx * half + nx * gap, y: y + dy * half + ny * gap, rotation, height, horizontal: 'center', vertical: 'middle' });
+  }
+  if (pin.showName && pin.name !== '' && pin.name !== '~') {
+    const { height, gap } = PIN_NAME;
+    texts.push(runningText(barred(pin.name), x - dx * gap, y - dy * gap, pin.rotation + Math.PI, height, 'middle'));
+  }
+  return { lines: [[x, y, x + dx * pin.length, y + dy * pin.length]], circles: [], dots: [], texts };
 }
 
 /** A text centred on (x, y) beyond a power glyph, upright and across the stem when the stem is vertical. */

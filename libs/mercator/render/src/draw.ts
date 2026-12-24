@@ -1,7 +1,7 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
-  boardOfSpace, boardSignalEnds, copperLayersOf, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbSheetSymbol, PcbVia, markTextEntity, schematicMark,
+  boardOfSpace, boardSignalEnds, copperLayersOf, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbSheetSymbol, PcbVia, markTextEntity, pinMark, schematicMark,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
@@ -784,7 +784,7 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   } else if (entity instanceof PcbVia) {
     pcbVia(entity, sink, m, style);
   } else if (entity instanceof PcbPin) {
-    pcbPin(entity, sink, m, style);
+    pcbPin(entity, sink, context, m, style);
   } else if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol || entity instanceof PcbBoardSymbol) {
     schematicEntity(entity, sink, context, m, style);
   }
@@ -931,10 +931,21 @@ function pcbVia(via: PcbVia, sink: DrawSink, m: Matrix, style: DrawStyle): void 
   sink.point(apply(vm, 0, 0), style);
 }
 
-/** A pin (PCB PRD D2): a line from its location along `rotation` (radians) for `length`; both ends are endpoint snaps, and the free end is where a wire joins. */
-function pcbPin(pin: PcbPin, sink: DrawSink, m: Matrix, style: DrawStyle): void {
-  const end = [pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation)] as const;
-  sink.segment(apply(m, pin.location.x, pin.location.y), apply(m, end[0], end[1]), 0, style);
+/**
+ * A pin (PCB PRD D2): a line from its location along `rotation` (radians) for `length`; both ends are endpoint snaps, and the free
+ * end is where a wire joins. Its number and name (#942) are placed as the pin lies on the sheet, not in its block, so they read
+ * upright on a turned or mirrored part too.
+ */
+function pcbPin(pin: PcbPin, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
+  const [[x0, y0, x1, y1]] = pinMark(pin).lines;
+  const from = apply(m, x0, y0);
+  const to = apply(m, x1, y1);
+  sink.segment(from, to, 0, style);
+  const size = Math.hypot(m[0], m[1]);
+  const place = multiply(translate(from[0], from[1]), scale(size, size));
+  const { number, name, length, showName, showNumber } = pin;
+  const lying = pinMark({ number, name, length, showName, showNumber, location: { x: 0, y: 0 }, rotation: Math.atan2(to[1] - from[1], to[0] - from[0]) });
+  for (const mt of lying.texts) text(markTextEntity(mt), sink, context, place, style, true);
 }
 
 /**
@@ -1314,7 +1325,8 @@ const horizontalOf = (h: TextHorizontalAlignment): 'left' | 'center' | 'right' |
 const verticalOf = (v: TextVerticalAlignmentType): 'baseline' | 'bottom' | 'middle' | 'top' =>
   v === TextVerticalAlignmentType.Bottom ? 'bottom' : v === TextVerticalAlignmentType.Middle ? 'middle' : v === TextVerticalAlignmentType.Top ? 'top' : 'baseline';
 
-function text(entity: TextEntity, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
+/** `bars` keeps the line codes (%%o, a bar over a pin's name), which a TEXT otherwise draws without. */
+function text(entity: TextEntity, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle, bars = false): void {
   const value = plainText(entity.value);
   if (value.trim() === '') return;
   const om = multiply(m, ocs(entity.normal));
@@ -1334,7 +1346,7 @@ function text(entity: TextEntity, sink: DrawSink, context: DrawContext, m: Matri
   }
   const info = textStyleInfo(entity.style, entity.mirror);
   const layout = context.engine.line({
-    value,
+    value: bars ? entity.value : value,
     height: entity.height,
     width: entity.widthFactor || 1,
     oblique: entity.obliqueAngle,
