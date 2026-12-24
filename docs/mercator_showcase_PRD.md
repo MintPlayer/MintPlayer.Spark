@@ -2,21 +2,16 @@
 
 ## 0. Resume here
 
-- **Now:** M1 (record the project). Chapters 1 to 4 are recorded, and Main is laid out and routed (clips `d01` to `d08`).
-- **Done:** the layouts of all three boards; the design check gives 0 errors, and 78 warnings about silkscreen near pads.
-  - Panel: 60 × 34 mm, 21 of 21 connections, 4 vias. Clips `d09` (use it up to its AUTOROUTE) and `d09b`.
-  - Head: 42 × 26 mm (planned 40 × 25), 21 of 21 connections, 2 vias. Clips `d10` (outline and holes) and `d10b`.
-- **Done:** both enclosures.
-  - Base ("Dusk enclosure"): Main with Panel on it, 76.6 × 50 × 29.8 mm outside; the USB opening in front, the cable's at the back, and in the lid the button, the trimmer, the small light and the beeper. Clip `d11`.
-  - Head ("Dusk enclosure (2)", `Drawings/00f9633b-f401-452d-8c34-2df49298b60d`): 58.6 × 31 × 22 mm; the cable's opening in front, and in the lid four for the LEDs and one for the sensor. Clip `d12`.
-  - Each still has a "To look at": the cable's plug stays 3.8 and 2.2 mm behind its opening. That is meant: wires come out, not the plug.
-  - The project's 3D view with both: clip `d13`, picture `43-project-3d` (the article's lead picture).
-- **Done:** a clip of the "Take apart" slider on its own (`d14`, 15 s; the owner asked for it).
-- **Waiting:** the parts list and the fab files, for the values (§2.3). Clip `d15` shows the list without values and has to be done again.
-- **Next:** the panel, the cable's drawing and STL/3MF, which don't need the values; then cutting the clips.
-- The project is on production as "Dusk"; its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosure `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8`.
+- **What stands:** Dusk is on production with three routed boards (0 errors in the design check, 78 warnings about silkscreen near pads) and two enclosures.
+  - Its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosures `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8` (base) and `drawings/00f9633b-f401-452d-8c34-2df49298b60d` (head).
+  - Main 60 × 45 mm, Panel 60 × 34 mm, Head 42 × 26 mm (planned 40 × 25). Base 76.6 × 50 × 29.8 mm outside, head 58.6 × 31 × 22 mm.
+  - Each enclosure still has a "To look at": the cable's plug stays 3.8 and 2.2 mm behind its opening. That is meant: wires come out, not the plug.
+- **The videos** are on YouTube, unlisted (D6): one per chapter, and one of the whole with chapter times. The guide links them.
+- **The guide** is `docs/guide-mercator-pcb.md`, with its pictures in `docs/images/mercator-pcb/`.
+- **The article** is a draft on Medium, for the owner to read and publish (D5).
+- **Defects met on the way:** §2.3. The two serious ones are #944.
 - The first subject, a night light on one board, was recorded up to its 3D view and then dropped for this one (owner, 2026-12-24). §2 has what it taught.
-- Working files are in the git-ignored `.playwright-mcp/guide/`: helper scripts, clips and pictures. They exist on one computer only.
+- Working files (clips, helper scripts, the cut script) are in the git-ignored `.playwright-mcp/guide/`. They exist on one computer only.
 
 ## 1. Goal
 
@@ -34,8 +29,8 @@ and later that day:
 - the project "Dusk" (§3) stands on mercator.mintplayer.com: one schematic, three boards, two enclosures, with no errors in its checks;
 - every chapter of §5 has a clip and pictures, without a name or an e-mail address in any of them;
 - a Medium article tells the whole story with those clips and pictures, as a draft that the owner publishes;
-- the repository has the mp4, the chosen pictures and `docs/guide-mercator-pcb.md`, linked from the README's Developer Guides. The second request doesn't mention these; they are kept from the first until
-  the owner drops them.
+- the repository has the chosen pictures and `docs/guide-mercator-pcb.md`, linked from the README's Developer Guides, with links to the videos (D9). The second request doesn't mention these; they are kept
+  from the first until the owner drops them.
 
 ## 2. Notes from the first recordings (the night light)
 
@@ -53,7 +48,9 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
 - **The last warning was the USB pair:** 11.7 and 20.6 mm long, where the pair allows 0.1 mm of difference. The router doesn't match the lengths; TUNE does that.
 - **A wire that ends beside a pin looks joined and isn't.** That was a defect in the shipped 6-pin header (#942), solved in #943.
 
-### 2.3 Seen in Mercator, not reported yet
+### 2.3 Seen in Mercator
+
+The two marked "serious" are reported in #944 and solved in #945, with a data migration for the designs that already had them. The others are not reported yet.
 
 - A sheet made with NEWSHEET has no number in its title block; Sheet 1 has one.
 - "New PCB design" drops `?lang` from the address.
@@ -79,6 +76,8 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
   - Cause: ATTEDIT and the Properties row "Value" (#942, #943; `partValue` in `libs/mercator/snap/src/properties-pcb.ts`) change only the text of the VALUE attribute. BOM and the fab files read the part's own parameter `Value` (`partValue` in `pcb-placeholders.ts`).
   - The other way round works: the `parameters` op of BOM also changes the text (`pcb-modify.ts`). But BOM sets a whole line at once, so it can't give 14 equal resistors different values.
   - A fix also has to deal with designs whose text and parameter already differ.
+- **The parts list hides its values.** The BOM window is 500 px wide and its table 1246 px, so on a normal screen the column Value is out of sight, and the bar to scroll to it is below the last line. It could be a wide
+  window, or have Value beside the designators.
 - **RIPUP leaves the teardrops behind**, without the tracks they belonged to. TEARDROPS, Remove takes them away.
 - **AUTOROUTE after a ground area can leave ground islands:** it takes the area as connected, then its own tracks cut it. Route first, pour after.
 - **The connectors that Mercator makes have copper on the bottom only** (J3, J6), also for a maker that plates holes, while the library's headers have it on both sides. The rule is written down
@@ -91,6 +90,9 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
 - On a board the status bar writes "X 85.791 mm", on a sheet without the unit. The helper reads both.
 - A failed mouse move leaves the middle button down.
 - A new sheet is A3 and Sheet 1 is A4, so their title blocks are in different places.
+- **Record at the size of the screen.** The first clips were made at 1600 × 900 on a screen of 1536 × 864: a grey strip came below the page and its right side was cut off. The cut crops those clips; the later ones are
+  1536 × 864 with the browser full screen.
+- Look at the frames before writing a caption. Several captions named a step that the picture didn't show yet.
 - Try a step before recording it. A clip with a mistake is recorded again or cut.
 
 ## 3. The project: "Dusk", a desk lamp that dims itself
@@ -162,6 +164,9 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 - **D8 (owner, 2026-12-24) — The USB-C socket gets a 3D model.** "You can create or find a usb-socket model somewhere". Claude makes one, so that its licence is ours.
   - Made with a script from the outside sizes (8.94 × 7.3 × 3.2 mm; `usb-model.mjs`, 55 KB as `.glb`), set on the owner's own copy of the footprint with BODY3D, and taken into Dusk with PCBUPDATE. It stands right on Main.
   - Everybody else still gets the plain block. To ship it, the pack builder needs a place for models of our own (`PackModels.cs` takes them from KiCad and LibrePCB only).
+- **D9 — The mp4 files are not in the repository.** Together the chapters are more than 75 MB, and git keeps every version for good. The guide links to YouTube instead; the files are with the working files (§0).
+- **D10 — "Suggest a split" is not shown.** D2 planned a short chapter for it. The circuit was already divided by its sheets, so the chapter would have shown something that Dusk didn't use.
+- **D11 — Nine chapters instead of ten.** The electrical check is in the chapter about the schematic's division, and each board has a chapter of its own (§5).
 - **D7 — What goes wrong is said.** A limit or a defect met while recording goes into §2.3 and is reported to the owner, not hidden by the cut.
 
 ## 5. Chapters
@@ -169,15 +174,14 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 | # | Chapter | Shows |
 |---|---|---|
 | 1 | A new project | name, boards and enclosure in one form, the project page |
-| 2 | The schematic | three sheets, library parts, values, supplies, net classes, title blocks |
-| 3 | The electrical check | errors that lead to their place |
-| 4 | Three boards | "Send to board", the board connection symbol, the connection window, a cable with plugs |
-| 5 | Laying them out | maker's rules, outlines, mounting holes, placing, the shared header that moves on both boards |
-| 6 | Copper | automatic routing, ground areas, teardrops, a net followed across boards |
-| 7 | The design check | 0 errors on each board, and what the warnings mean |
-| 8 | The enclosures | the case made around the boards, openings, lid, screws, posts, the assembly's tree with its collisions |
-| 9 | The whole in 3D | taken apart, cut open, the project's own 3D view with both cases and the cable |
-| 10 | Getting it made | parts list, panel, files per board, the cable's drawing, STL and 3MF of the cases |
+| 2 | The schematic | three sheets, library parts, wires, supplies, net names, values |
+| 3 | One schematic, three boards | "Send to board", the board connection symbol, the connection window, a cable with plugs, the electrical check |
+| 4 | The Main board | outline, mounting holes, placing by hand and automatically, automatic routing |
+| 5 | The Panel board | the shared header that stands on both boards, the controls, a ground area, the design check |
+| 6 | The Head board | the LEDs around the sensor, a net followed across boards, 0 errors on all three |
+| 7 | The enclosures | the case made around the boards, openings at the connectors, holes in the lid, a section |
+| 8 | The whole lamp in 3D | the project's own 3D view with both cases and the cable, taken apart |
+| 9 | Getting it made | parts list, files per board, panel, the cable's drawing, STL and 3MF of the cases |
 
 ## 6. Milestones
 
@@ -186,7 +190,7 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 - **M2** — The enclosures and the files: chapters 8 to 10, recorded.
 - **M3** — The edit: clips cut and joined to mp4, with their titles and descriptions; then on YouTube (D6).
 - **M3b** — The article, as a draft on Medium, with the YouTube links in it.
-- **M4** — The guide in the repository, with its pictures, the mp4 and the README link; one pull request with this PRD.
+- **M4** — The guide in the repository, with its pictures, the links to the videos and the README link; one pull request with this PRD.
 
 ## 7. Log
 
