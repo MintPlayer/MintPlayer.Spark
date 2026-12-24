@@ -127,8 +127,8 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 - **D3 — Recorded on production,** in the owner's account, since that is what a reader gets. The account's name and e-mail stay out of every picture.
 - **D4 — The night light's design and clips stay where they are** until the owner says they may go. The same holds for the older "PCB design" and the component "Programming header".
 - **D5 — The article is a draft.** The owner publishes it.
-- **D6 — Clips in the article.** To be checked in M3: Medium is not known to take video files, only pictures, GIFs and links to a video site. If so, each chapter gets a short GIF, and the whole mp4 needs a
-  place such as YouTube, which is the owner's to choose and upload to.
+- **D6 (owner, 2026-12-24) — The videos go to YouTube before the article is written.** "we need to upload the videos to youtube first". The article then embeds them by their links.
+  - Claude's: a video per chapter and one of the whole, each with a title, a description and chapter times prepared beside it. Nothing is uploaded before the owner has said to which channel, and whether it is public or unlisted.
 - **D7 — What goes wrong is said.** A limit or a defect met while recording goes into §2.3 and is reported to the owner, not hidden by the cut.
 
 ## 5. Chapters
@@ -151,7 +151,8 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 - **M0** — This PRD.
 - **M1** — The design: chapters 1 to 7, recorded.
 - **M2** — The enclosures and the files: chapters 8 to 10, recorded.
-- **M3** — The edit and the article: clips cut, GIFs and mp4 made, the article as a draft on Medium.
+- **M3** — The edit: clips cut and joined to mp4, with their titles and descriptions; then on YouTube (D6).
+- **M3b** — The article, as a draft on Medium, with the YouTube links in it.
 - **M4** — The guide in the repository, with its pictures, the mp4 and the README link; one pull request with this PRD.
 
 ## 7. Log
