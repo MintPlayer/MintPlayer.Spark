@@ -3,7 +3,10 @@
 ## 0. Resume here
 
 - **Now:** M1 (record the project). Chapters 1 to 4 are recorded, and Main is laid out and routed (clips `d01` to `d08`).
-- **Next:** the layouts of Panel and Head, then the enclosures.
+- **Done:** the layouts of all three boards; the design check gives 0 errors, and 78 warnings about silkscreen near pads.
+  - Panel: 60 × 34 mm, 21 of 21 connections, 4 vias. Clips `d09` (use it up to its AUTOROUTE) and `d09b`.
+  - Head: 42 × 26 mm (planned 40 × 25), 21 of 21 connections, 2 vias. Clips `d10` (outline and holes) and `d10b`.
+- **Next:** the enclosures. The enclosure drawing has followed all three boards.
 - The project is on production as "Dusk"; its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosure `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8`.
 - The first subject, a night light on one board, was recorded up to its 3D view and then dropped for this one (owner, 2026-12-24). §2 has what it taught.
 - Working files are in the git-ignored `.playwright-mcp/guide/`: helper scripts, clips and pictures. They exist on one computer only.
@@ -56,6 +59,13 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
   - The mark stands on the area's edge, 0.2 mm from the pin. `drc.pg` puts a mark there when it finds no two shapes of different nets that touch, so the two may be joined through copper without a net.
   - Not the cause: cutting the area into strips without holes (`holeFreePieces`). 400 random layouts gave no wrong piece.
   - Main now has its ground area on the top only, with every ground connection routed as a track, and 0 errors.
+- **A guide drawing in a KiCad footprint becomes copper (serious: it would be manufactured).** Found on the trimmer (`Potentiometer_Bourns_TC33X_Vertical`): its circle and its note "Wiper may be anywhere within circle shown" were on `F.Cu`, and the ring joined all three pads.
+  - The shipped pack is right: both shapes have the role User (15), from KiCad's `Dwgs.User` and `Cmts.User`.
+  - Cause: `footprintToDrawing` (`libs/mercator/pcb/src/pack-drawing.ts`) gives `Sheet` the top copper as its fallback layer, and `FOOTPRINT_LAYERS` has no layer of the role User. Every such shape therefore lands on the top copper.
+  - Reach: 830 of the 15,226 shipped KiCad footprints have a shape of the role User or None (counted in the local packs). Copies that people already placed keep the copper, so a fix needs a data migration too.
+  - Dusk: the ring and the note were deleted from the owner's copy of the footprint, and the part updated with PCBUPDATE.
+- **RIPUP leaves the teardrops behind**, without the tracks they belonged to. TEARDROPS, Remove takes them away.
+- **AUTOROUTE after a ground area can leave ground islands:** it takes the area as connected, then its own tracks cut it. Route first, pour after.
 - **The connectors that Mercator makes have copper on the bottom only** (J3, J6), also for a maker that plates holes, while the library's headers have it on both sides. The rule is written down
   (`docs/mercator_pcb_quality_PRD.md` §3, 2). "Plate the holes" is only offered beside one kind of warning, so here there was no quick way to choose it.
 
