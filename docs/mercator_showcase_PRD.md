@@ -2,7 +2,9 @@
 
 ## 0. Resume here
 
-- **Now:** M1 (record the project). Nothing of the new project "Dusk" is recorded yet.
+- **Now:** M1 (record the project). Chapters 1 to 4 are recorded, and Main is laid out and routed (clips `d01` to `d08`).
+- **Next:** the "short" that the design check reports on Main (§2.3), then the layouts of Panel and Head.
+- The project is on production as "Dusk"; its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosure `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8`.
 - The first subject, a night light on one board, was recorded up to its 3D view and then dropped for this one (owner, 2026-12-24). §2 has what it taught.
 - Working files are in the git-ignored `.playwright-mcp/guide/`: helper scripts, clips and pictures. They exist on one computer only.
 
@@ -45,7 +47,14 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
 
 - A sheet made with NEWSHEET has no number in its title block; Sheet 1 has one.
 - "New PCB design" drops `?lang` from the address.
-- The USB-C socket is a plain block in 3D.
+- **The USB-C socket has no 3D model** (the owner noticed it too), so it is a plain block. The shipped models come from KiCad's package, and version 10.0.9 has no file for this type: `packs/report.json` lists it as
+  missing. It needs another source, or another socket as the default. Until then no picture goes close to it.
+- **A board stays in a stack after its last plug left it.** Head was still listed in the stack when it had moved to a cable. Only a stack that no connection uses is taken away. Way round it: make the plug a ribbon cable
+  and then a plug again.
+- **Open: the design check reports "A short between GND and LAMP" on Main.** It comes with the ground area on the bottom, and not without it. A clearance of 0.25 mm, taking the teardrops away and moving the connector by
+  1.27 mm all leave it. On the drawing there is a gap all around that pin and nothing at the marked place, so it may be a false alarm; that is not proven.
+- **The connectors that Mercator makes have copper on the bottom only** (J3, J6), also for a maker that plates holes, while the library's headers have it on both sides. The rule is written down
+  (`docs/mercator_pcb_quality_PRD.md` §3, 2). "Plate the holes" is only offered beside one kind of warning, so here there was no quick way to choose it.
 
 ### 2.4 What it taught about recording
 
@@ -75,10 +84,12 @@ Considered and dropped: a weather station (Mercator ships no such sensor or disp
 | Board | Size | Parts | Stands in |
 |---|---|---|---|
 | **Main** | 60 × 45 mm | USB-C socket, 2 × 5.1 kΩ, ATtiny85, capacitors, reset resistor, programming header | base, on the floor |
-| **Panel** | 60 × 45 mm | knob, button, beeper with its transistor and diode, power LED | base, plugged onto Main, under the lid |
+| **Panel** | 60 × 34 mm | trimmer, button, beeper with its transistor and diode, power LED | base, plugged onto Main, under the lid |
 | **Head** | 40 × 25 mm | 4 white LEDs with resistors, their transistor, light sensor | head |
 
-The sizes are a start; they may change while placing.
+The Panel is less deep than Main, so the plug of the cable and the programming header, which are both tall, stay free beside it.
+
+**The "knob" is a trimmer.** The potentiometer that Mercator ships is a small one that is set with a screwdriver. So the lid gets a hole to reach it, and the text calls it a trimmer.
 
 ### 3.2 The circuit
 
@@ -145,4 +156,6 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 
 ## 7. Log
 
+- **2026-12-24** — Dusk is on production: three sheets, 31 parts, 0 errors in the electrical check before the boards were divided. "Send to board" found by itself that the Panel comes loose by cutting BEEP, BUTTON and KNOB, and
+  the Head by cutting LAMP and LIGHT, as planned in §3.2. Mercator first stacked all three boards on one connector; the Head got a JST XH cable of 4 wires and 400 mm instead. Main: 33 of 33 connections routed, 9 vias, 397 mm.
 - **2026-12-24** — The night light was recorded up to 3D, then dropped for this project. This PRD was written from its notes.
