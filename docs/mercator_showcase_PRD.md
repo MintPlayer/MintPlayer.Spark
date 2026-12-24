@@ -3,7 +3,7 @@
 ## 0. Resume here
 
 - **Now:** M1 (record the project). Chapters 1 to 4 are recorded, and Main is laid out and routed (clips `d01` to `d08`).
-- **Next:** the "short" that the design check reports on Main (§2.3), then the layouts of Panel and Head.
+- **Next:** the layouts of Panel and Head, then the enclosures.
 - The project is on production as "Dusk"; its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosure `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8`.
 - The first subject, a night light on one board, was recorded up to its 3D view and then dropped for this one (owner, 2026-12-24). §2 has what it taught.
 - Working files are in the git-ignored `.playwright-mcp/guide/`: helper scripts, clips and pictures. They exist on one computer only.
@@ -53,6 +53,9 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
   and then a plug again.
 - **Open: the design check reports "A short between GND and LAMP" on Main.** It comes with the ground area on the bottom, and not without it. A clearance of 0.25 mm, taking the teardrops away and moving the connector by
   1.27 mm all leave it. On the drawing there is a gap all around that pin and nothing at the marked place, so it may be a false alarm; that is not proven.
+  - The mark stands on the area's edge, 0.2 mm from the pin. `drc.pg` puts a mark there when it finds no two shapes of different nets that touch, so the two may be joined through copper without a net.
+  - Not the cause: cutting the area into strips without holes (`holeFreePieces`). 400 random layouts gave no wrong piece.
+  - Main now has its ground area on the top only, with every ground connection routed as a track, and 0 errors.
 - **The connectors that Mercator makes have copper on the bottom only** (J3, J6), also for a maker that plates holes, while the library's headers have it on both sides. The rule is written down
   (`docs/mercator_pcb_quality_PRD.md` §3, 2). "Plate the holes" is only offered beside one kind of warning, so here there was no quick way to choose it.
 
@@ -128,7 +131,12 @@ Openings at connectors follow the connectors (D22 of `docs/mercator_multi_board_
 - **D4 — The night light's design and clips stay where they are** until the owner says they may go. The same holds for the older "PCB design" and the component "Programming header".
 - **D5 — The article is a draft.** The owner publishes it.
 - **D6 (owner, 2026-12-24) — The videos go to YouTube before the article is written.** "we need to upload the videos to youtube first". The article then embeds them by their links.
-  - Claude's: a video per chapter and one of the whole, each with a title, a description and chapter times prepared beside it. Nothing is uploaded before the owner has said to which channel, and whether it is public or unlisted.
+  - Claude's: a video per chapter and one of the whole, each with a title, a description and chapter times prepared beside it.
+  - **The owner's, the same day:** "You can upload videos to my youtube account (best private if possible)". So Claude uploads them, as private.
+  - A private video can't be watched by the readers of the article. The owner makes them unlisted or public when the article is published.
+- **D8 (owner, 2026-12-24) — The USB-C socket gets a 3D model.** "You can create or find a usb-socket model somewhere". Claude makes one, so that its licence is ours.
+  - Made with a script from the outside sizes (8.94 × 7.3 × 3.2 mm; `usb-model.mjs`, 55 KB as `.glb`), set on the owner's own copy of the footprint with BODY3D, and taken into Dusk with PCBUPDATE. It stands right on Main.
+  - Everybody else still gets the plain block. To ship it, the pack builder needs a place for models of our own (`PackModels.cs` takes them from KiCad and LibrePCB only).
 - **D7 — What goes wrong is said.** A limit or a defect met while recording goes into §2.3 and is reported to the owner, not hidden by the cut.
 
 ## 5. Chapters
