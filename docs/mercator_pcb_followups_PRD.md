@@ -734,3 +734,18 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **2026-12-17:** grilled (§4.1). Measured for it: production's disk (22 GB free of 150 GB; an empty 10 GB volume), the
   image (592 MB, packs 22 MB), the pack index (71,640 entries; "0805" 35 rows, "0402" 69), LibrePCB Base (96 components,
   129 devices, 713 packages) and KiCad's standard families (3,641 of 15,226 footprints).
+- **2026-12-24 (#944), found while recording the PCB guide:**
+  - **A value typed on a sheet is the part's own.** ATTEDIT and the Properties row changed only the VALUE text, and the parts list and the fab
+    files read the part's `Value` parameter: 14 resistors of four values came out as one line "R". Both now set the parameter
+    (`setOwnValue`), and the part's other copies follow in the same command (`valueFollowers`). A board that is frozen or that another tab holds
+    gets it when it is brought in step (`applyDesignPlan`). An emptied value leaves the part its component's.
+  - **A footprint's drawing gets the layers its shapes need** (`Edge.Cuts`, `KeepOut`, `User.1`), and a shape without a layer goes to the fab
+    layer, never to the copper. Before, the top copper was the fallback: 830 KiCad footprints had a guide drawing on it, 181 a board edge and
+    27 LibrePCB footprints a keep-out (counted in the shipped packs).
+  - **`M_202612242000_PcbValuesAndGuides` corrects the stored drawings, snapshots too.** The text on the sheet wins over the part's value, except
+    when it is only the component's name. That also holds for a text that went stale because the component's default changed later; the two can't
+    be told apart, and the sheet is what the user sees. A shape leaves the copper only when the shipped footprint has a guide, an edge or
+    a keep-out of the same geometry and no copper there, so what a user drew stays.
+  - **The migration adds no layer.** A shape goes to the layer of its role, or to `F.Fab` when the drawing has none: a new layer would need a
+    handle and a head record that the server otherwise never makes (D32). Updating the part from the library gives it the exact layers.
+  - **A migration that ran stays as it is.** Its cell helper is copied, not shared, and stands inside the migration, as SPARK069 asks.

@@ -333,6 +333,11 @@ describe('the rows of a placed gate (§5.5 C6, D19)', () => {
     expect(row('partValue').get(insert)).toBe('x');
     expect(row('partValue').set?.(insert, '5k1', tables as never)).toBe(true);
     expect(insert.attributes.map((attribute) => attribute.value)).toEqual(['U?A', '5k1']);
+    // The part keeps it, once: the parts list and the fab files read the part and not the text (#944).
+    expect(row('partValue').set?.(insert, ' 10k ', tables as never)).toBe(true);
+    expect(insert.pcb!.part!.parameters.map(({ name, value }) => [name, value])).toEqual([['Value', '10k']]);
+    expect(row('partValue').set?.(insert, '', tables as never)).toBe(true);
+    expect(insert.pcb!.part!.parameters).toEqual([]);
     insert.attributes.pop();
     expect(row('partValue').applies?.(insert)).toBe(false);
     expect(row('partValue').applies?.(new Insert())).toBe(false);

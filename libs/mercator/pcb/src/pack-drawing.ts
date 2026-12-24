@@ -84,6 +84,16 @@ const FOOTPRINT_LAYERS: readonly PartLayer[] = [
   { name: 'B.Paste', role: PcbLayerRole.PasteBottom, copper: -1 },
 ];
 
+/**
+ * What a footprint may draw beside its own layers (#944): the board's edge, a keep-out, a guide for the reader. A footprint's drawing gets such a layer
+ * when it has a shape for it.
+ */
+const EXTRA_LAYERS: readonly PartLayer[] = [
+  { name: 'Edge.Cuts', role: PcbLayerRole.Outline, copper: -1 },
+  { name: 'KeepOut', role: PcbLayerRole.KeepOut, copper: -1 },
+  { name: 'User.1', role: PcbLayerRole.User, copper: -1 },
+];
+
 /** The layers a kind's template has. */
 export const partLayers = (kind: PartKind): readonly PartLayer[] => (kind === 'Symbol' ? SYMBOL_LAYERS : FOOTPRINT_LAYERS);
 
@@ -331,8 +341,10 @@ export function symbolToDrawing(document: CadDocument, symbol: PackSymbol, info:
 
 /** Puts a footprint's shapes and pads into `document`, a footprint template, and sets the part info (the mask and paste expansion too). */
 export function footprintToDrawing(document: CadDocument, footprint: PackFootprint, info: Partial<PcbPartInfo> = {}): CadDocument {
-  const top = layerOfRole(document, PcbLayerRole.Copper, 0);
-  const sheet = new Sheet(document, top);
+  const roles = new Set(footprint.shapes.map(({ role }) => (role === PcbLayerRole.None ? PcbLayerRole.User : role)));
+  addLayers(document, EXTRA_LAYERS.filter(({ role }) => roles.has(role) && layerOfRole(document, role) === null));
+  // A shape whose role has no layer is a drawing, never copper: copper would be made (#944).
+  const sheet = new Sheet(document, layerOfRole(document, PcbLayerRole.FabTop));
   addShapes(sheet, document, footprint.shapes, PcbLayerRole.User);
   for (const pad of footprint.pads) sheet.add(padEntity(pad), layerOfRole(document, PcbLayerRole.Copper, pad.bottom ? -1 : 0));
   sheet.done();

@@ -349,6 +349,9 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
             await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
             await CommandAsync(page, line);
         }
+        // Until the page renders, the suggestions for what was typed still cover the drawing: a click at once took "lengthen" from the list
+        // of L, in place of a point (#945's CI).
+        await RenderedAsync(page);
     }
 
     /// <summary>The drawing's changes are stored.</summary>

@@ -43,6 +43,7 @@ import {
   pinsOffGrid,
   makeBlockPlan,
   rescalePaperText,
+  setOwnValue,
   shiftShapes,
   pageSetupOf,
   sheetScaleOf,
@@ -58,6 +59,7 @@ import {
   titleBlockCandidates,
   titleBlockShapes,
   unitsPerMetreOf,
+  VALUE_TAG,
   isPcbDesign,
   body3dSettings,
   type AnnotationChange,
@@ -657,7 +659,13 @@ async function attributeModify(context: Context, op: Extract<AnnotationChange, {
     const insert = copy.entity as Insert;
     if (insert.block === null) continue;
     if (op.op === 'sync') syncInsert(insert, styles);
-    else if (op.op === 'fill') fillValues(insert, op.values);
+    else if (op.op === 'fill') {
+      const { changed } = fillValues(insert, op.values);
+      // A placed part's value is the part's own, not only its text (#944).
+      const part = insert.pcb?.part ?? null;
+      const value = insert.attributes.find(({ tagName }) => tagName.toUpperCase() === VALUE_TAG);
+      if (part !== null && value !== undefined && changed.includes(value.tagName)) setOwnValue(part, value.value);
+    }
     else {
       const fields = attributeDefinitionsOf(insert.block).map((definition) => ({ tag: definition.tagName, field: fieldOf(definition) }));
       const scale = sheetScales.get(hex((insert.owner?.handle ?? 0) as number)) ?? null;

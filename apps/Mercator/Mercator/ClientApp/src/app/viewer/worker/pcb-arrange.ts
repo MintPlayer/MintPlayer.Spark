@@ -37,13 +37,13 @@ export type { Box } from '@mintplayer/mercator-pcb';
 import {
   buildInsert,
   turnedOver,
-  componentValue,
   DESIGNATOR_TAG,
   footprintOutline,
   footprintPadNets,
   insertSpec,
   onPad,
   partFieldValues,
+  partValue,
   VALUE_TAG,
   type ArrangeFacts,
   type BoardMove,
@@ -224,7 +224,7 @@ export function newFootprint(host: StylesHost, document: CadDocument, space: Blo
     parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
     padNets,
   });
-  const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+  const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: partValue(part.parameters, component) };
   const insert = buildInsert(block, insertSpec([at[0], at[1]], { rotation, values }), (style) => document.textStyles.get(style) ?? null);
   if (bottom) insert.xScale = -1;
   insert.pcb = Object.assign(new PcbShape(), { part: placed });
