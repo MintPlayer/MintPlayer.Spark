@@ -129,4 +129,18 @@ describe('a part drawing', () => {
     expect(back.shapes.map((s) => s.role).sort()).toEqual([PcbLayerRole.SilkTop, PcbLayerRole.CourtyardTop, PcbLayerRole.FabTop].sort());
     expect(back.maskExpansion).toBe(0.05);
   });
+
+  it('keeps a guide, a board edge and a keep-out off the copper, and brings them back (#944)', () => {
+    const roles = [PcbLayerRole.User, PcbLayerRole.Outline, PcbLayerRole.KeepOut, PcbLayerRole.None, PcbLayerRole.Copper];
+    const drawn = Object.assign(footprint(), { shapes: roles.map((role, at) => shape(PackShapeKind.Circle, [at, 0], { radius: 1.8, role })) });
+    const doc = footprintToDrawing(partTemplate(template(), 'Footprint'), drawn);
+    const shapes = doc.modelSpace()!.entities.filter((e) => !(e instanceof PcbPad));
+    expect(shapes.map((e) => e.layer?.name)).toEqual(['User.1', 'Edge.Cuts', 'KeepOut', 'User.1', 'F.Cu']);
+    const handles = [...doc.layers.entries(), ...doc.modelSpace()!.entities].map((e) => e.handle);
+    expect(new Set(handles).size).toBe(handles.length);
+    expect(() => toRecords(doc)).not.toThrow();
+    expect(drawingToFootprint(doc, 'X').footprint.shapes.map((s) => s.role)).toEqual([PcbLayerRole.User, PcbLayerRole.Outline, PcbLayerRole.KeepOut, PcbLayerRole.User, PcbLayerRole.Copper]);
+    // A footprint without them gets no layer more than it had.
+    expect(footprintToDrawing(partTemplate(template(), 'Footprint'), footprint()).layers.get('User.1')).toBeNull();
+  });
 });

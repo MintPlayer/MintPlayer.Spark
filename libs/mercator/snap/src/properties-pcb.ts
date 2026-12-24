@@ -8,6 +8,7 @@ const DESIGNATOR_TAG = 'DESIGNATOR';
 
 /** The attribute that shows a placed part's value (PCB PRD D19). */
 const VALUE_TAG = 'VALUE';
+import { setOwnValue, showValue } from './pcb-placeholders';
 import type { PropertyKind, PropertyValue } from './properties';
 import type { PropertyDef, RowGeometry } from './properties-annotation';
 
@@ -204,7 +205,7 @@ const valueOf = (e: Entity): AttributeEntity | undefined => (isPart(e) ? (e as I
 
 /**
  * A placed gate's own rows (§5.5 C6, D19), among the INSERT's: its designator, which its DESIGNATOR attribute follows (with the gate's
- * letter: U1A), its value, which is its VALUE attribute's text (#942), and its footprint, the block of one of the component's packages. A designator
+ * letter: U1A), its value, which its VALUE attribute shows (#942) and the part keeps as its own (#944), and its footprint, the block of one of the component's packages. A designator
  * cannot be empty, nor can a footprint be taken away here: the ERC names a part without one.
  */
 export const PCB_PART_ROWS: readonly PropertyDef[] = [
@@ -234,10 +235,9 @@ export const PCB_PART_ROWS: readonly PropertyDef[] = [
     applies: (e: Entity) => valueOf(e) !== undefined,
     get: (e: Insert) => valueOf(e)?.value ?? '',
     set: (e: Insert, v) => {
-      const attribute = valueOf(e);
-      if (attribute === undefined || typeof v !== 'string') return false;
-      attribute.value = v;
-      if (attribute.mText !== null) attribute.mText.value = v;
+      if (valueOf(e) === undefined || typeof v !== 'string') return false;
+      showValue(e, v);
+      setOwnValue(e.pcb!.part!, v);
       return true;
     },
   },
