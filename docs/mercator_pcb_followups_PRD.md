@@ -720,6 +720,9 @@ Each spike answers one question, records the answer here with its evidence, and 
     the part a new version (D28). The editor reads an angle within 1e-6 rad of a quarter turn as that quarter turn (`pinDirection`), so placed
     copies work at once, and `M_202612241200_PcbPinsPointExactly` corrects the stored records. A wider tolerance was refused: it would join
     points that really are apart, and leave the data wrong.
+  - **Every import stores the exact angle** (owner's question, same day). The KiCad, Eagle and LibrePCB readers did; the EasyEDA reader
+    rounded to six decimals itself (`ezSnap`) and no longer does. `pinEntity`, the one place that makes a drawing's pin from a library's or
+    an imported file's, also corrects a rounded quarter turn, so a new reader cannot bring it back.
   - **A pin's number and name are drawn** (`pinMark`), on the sheet and in an exported DXF or DWG. They were in the data, and only the
     wizard's preview drew them.
   - **A part's value has its own row in Properties** (`partValue`, `MercatorShape.PartValue`). Its attribute's row had no attribute in the

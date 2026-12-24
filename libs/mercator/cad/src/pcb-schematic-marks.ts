@@ -57,12 +57,18 @@ const QUARTER = Math.PI / 2;
 const NEARLY = 1e-6;
 
 /**
- * The unit direction of a pin's angle. A quarter turn is exact, also when it was stored rounded: 3.141593 for π puts the end of a
- * 3.81 mm pin 1.3 nm off, which is more than the netlist's 1 nm, so a wire on the grid did not join it (#942).
+ * A pin's angle, exact when it means a quarter turn: 3.141593 for π puts the end of a 3.81 mm pin 1.3 nm off, which is more than the
+ * netlist's 1 nm, so a wire on the grid did not join it (#942). Every imported pin's angle goes through this.
  */
+export function pinAngle(rotation: number): number {
+  const quarter = Math.round(rotation / QUARTER) * QUARTER;
+  return Math.abs(rotation - quarter) > NEARLY ? rotation : quarter + 0;
+}
+
+/** The unit direction of a pin's angle, exact at a quarter turn, also for one that was stored rounded. */
 export function pinDirection(rotation: number): readonly [number, number] {
   const turns = Math.round(rotation / QUARTER);
-  if (Math.abs(rotation - turns * QUARTER) > NEARLY) return [Math.cos(rotation), Math.sin(rotation)];
+  if (pinAngle(rotation) !== turns * QUARTER) return [Math.cos(rotation), Math.sin(rotation)];
   return ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const)[((turns % 4) + 4) % 4];
 }
 

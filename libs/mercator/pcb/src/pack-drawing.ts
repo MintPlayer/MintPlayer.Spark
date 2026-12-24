@@ -20,6 +20,7 @@ import {
   PcbPadLayerShape,
   PcbPartInfo,
   PcbPin,
+  pinAngle,
   TextEntity,
   TextStyle,
   toRecords,
@@ -273,13 +274,14 @@ function addShapes(sheet: Sheet, document: CadDocument, shapes: readonly PackSha
   }
 }
 
+/** A library or imported pin as a drawing's: the one way in for every reader, so a rounded quarter turn becomes exact here (#942). */
 export function pinEntity(pin: PackPin): PcbPin {
   return Object.assign(new PcbPin(), {
     number: pin.number,
     name: pin.name,
     pinType: pin.pinType,
     location: xyz(pin.x, pin.y),
-    rotation: pin.rotation,
+    rotation: pinAngle(pin.rotation),
     length: pin.length,
     showName: pin.showName,
     showNumber: pin.showNumber,

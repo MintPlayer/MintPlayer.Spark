@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { drawingScaleOf, LineWeightType, layerOfRole, PcbLayerRole, PcbPad, PcbPin, readDxf, TextEntity, toRecords, type CadDocument } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { PackFootprint, PackPad, PackPadKind, PackPadShape, PackPin, PackPinType, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
-import { drawingToFootprint, drawingToSymbol, footprintToDrawing, partLayers, partTemplate, symbolToDrawing } from './pack-drawing';
+import { drawingToFootprint, drawingToSymbol, footprintToDrawing, partLayers, pinEntity, partTemplate, symbolToDrawing } from './pack-drawing';
 
 const template = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', 'cad', 'templates', 'new-drawing.dxf')))).document;
 
@@ -40,6 +40,19 @@ function footprint(): PackFootprint {
   ];
   return made;
 }
+
+describe('an imported pin (#942)', () => {
+  const angle = (rotation: number) => pinEntity(Object.assign(new PackPin(), { rotation })).rotation;
+
+  it('points exactly along an axis when its angle was rounded off a quarter turn', () => {
+    expect([0, 1.570796, 3.141593, 4.712389, -1.570796].map(angle)).toEqual([0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2, -Math.PI / 2]);
+  });
+
+  it('keeps any other angle', () => {
+    expect(angle(0.785398)).toBe(0.785398);
+    expect(angle(1.5707)).toBe(1.5707);
+  });
+});
 
 describe('a part drawing', () => {
   it('starts from a template in mm with the layers of its kind by role', () => {
