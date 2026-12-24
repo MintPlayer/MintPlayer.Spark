@@ -11,7 +11,9 @@
   - Head ("Dusk enclosure (2)", `Drawings/00f9633b-f401-452d-8c34-2df49298b60d`): 58.6 × 31 × 22 mm; the cable's opening in front, and in the lid four for the LEDs and one for the sensor. Clip `d12`.
   - Each still has a "To look at": the cable's plug stays 3.8 and 2.2 mm behind its opening. That is meant: wires come out, not the plug.
   - The project's 3D view with both: clip `d13`, picture `43-project-3d` (the article's lead picture).
-- **Next:** the outputs (parts list, panel, FAB, cable drawing, STL/3MF), then cutting the clips.
+- **Done:** a clip of the "Take apart" slider on its own (`d14`, 15 s; the owner asked for it).
+- **Waiting:** the parts list and the fab files, for the values (§2.3). Clip `d15` shows the list without values and has to be done again.
+- **Next:** the panel, the cable's drawing and STL/3MF, which don't need the values; then cutting the clips.
 - The project is on production as "Dusk"; its design is `drawings/b7752b58-bb09-4a3d-bd8c-2a0162d247db`, its enclosure `drawings/2068b262-d340-47e9-aad1-f637e72d1ae8`.
 - The first subject, a night light on one board, was recorded up to its 3D view and then dropped for this one (owner, 2026-12-24). §2 has what it taught.
 - Working files are in the git-ignored `.playwright-mcp/guide/`: helper scripts, clips and pictures. They exist on one computer only.
@@ -73,6 +75,10 @@ the design check, and 3D. The electrical check gave 0 errors and 0 warnings; the
 - **A case's height comes from the parts' plain bodies, not from their 3D models.** The beeper's model is 9.5 mm tall and went through the lid, without a warning. Dusk gives it a 12.8 mm hole, so it sits level with the lid.
 - **The picture lets the cable go up through the lid**, also when its connector has an opening in a wall.
 - **Erasing a board's copy from an enclosure keeps its link**, so the project page still draws the board there until the link is detached in the Links window.
+- **A value typed on a sheet never reaches the parts list (serious: wrong parts get ordered).** Dusk's sheets show 5k1, 10k and 100, but BOM has one line of 14 resistors with the value "R".
+  - Cause: ATTEDIT and the Properties row "Value" (#942, #943; `partValue` in `libs/mercator/snap/src/properties-pcb.ts`) change only the text of the VALUE attribute. BOM and the fab files read the part's own parameter `Value` (`partValue` in `pcb-placeholders.ts`).
+  - The other way round works: the `parameters` op of BOM also changes the text (`pcb-modify.ts`). But BOM sets a whole line at once, so it can't give 14 equal resistors different values.
+  - A fix also has to deal with designs whose text and parameter already differ.
 - **RIPUP leaves the teardrops behind**, without the tracks they belonged to. TEARDROPS, Remove takes them away.
 - **AUTOROUTE after a ground area can leave ground islands:** it takes the area as connected, then its own tracks cut it. Route first, pour after.
 - **The connectors that Mercator makes have copper on the bottom only** (J3, J6), also for a maker that plates holes, while the library's headers have it on both sides. The rule is written down
