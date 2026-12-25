@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next in M3b is F34, the commands, the E2E and the look in all four windows, and M3c after that.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **M3b is built. What is still open of it is in the last lines of its steps. The next is M3c, from S22 on.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -196,7 +196,9 @@ the browser, **[read]** is read in the code.
   - Renaming a camera, or an undo, switches the cuts on again and lets go of the chosen one [seen for the rename].
   - *Camera here* while looking through a camera copies its cuts, also when they are off [read], although D21 says it gets none.
   - Off isn't remembered: after a reload the cuts are on [read].
-- **F34 — Leaving a camera of the board alone, chosen from the picture of everything,** probably doesn't bring back the window as it was [read, not seen]. It is checked in M3b.
+- **F34 — Leaving a camera of the board alone, chosen from the picture of everything,** didn't bring back the window as it was. *Fixed on 2026-12-25.* The two pictures take each other's place, and what the window was went with the first. Now the two share that memory.
+- **F41 — A camera placed from the window's own place stood in the way of the handles** [seen, 2026-12-25]. After *Camera here* the camera's body is at the window's eye, before everything. A press on the handle of a section then hit the body, and turned the view instead.
+  *Fixed:* a press goes through a mark that can't be moved, and one at the window's own eye has no size.
 - **F35 — `renderStill` draws parallel pictures already** (`look.ts`: a lens is `perspective` or `parallel`) [read]. Only the export's row has no source for one: it knows `zone` and `camera` (`image-setup.ts`).
 - **F36 — What `project3d` doesn't do yet** [read]: it takes triangles only, no lines, so an ordinary drawing has no view; it can't clip a body or close it with a cut face; it draws no line where two bodies pass through each other.
 - **F37 — Names for dimensions stop in the worker, and are few** [read]. A case's surfaces have names, but the page gets only the meshes. An opening is named after its connector's designator, which numbering again gives to another
@@ -922,7 +924,8 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
 - [x] **Saves that erase nothing** (D37; 2026-12-25, tried with two tabs on one project): `revision` out and in, 409, joining by id; the list of sections is kept when it is left out (with the sections). `DrawingImageSetupService.cs`, `V/images/image-setup.store.ts`, `.service.ts` and
   `image-setup-merge.ts`. *Check:* two copies of a project each
   add a camera, and both are there.
-- [ ] **F34, still to be seen in the browser,** with a design that stands in an enclosure.
+- [x] **F34** (2026-12-25): seen and fixed, with a design of two boards. From the picture of everything, turned, with its parts apart and cut, through a camera of the board alone and back: angle, distance, gap and cut were the same. The other way round too.
+  A design in an enclosure uses the same picture, and was not tried.
 - [x] **The defects of F33** (2026-12-25). Tried in the browser on a board: a rename keeps the chosen cut and "off"; a camera taken from a camera while the cuts are off has none; leaving brings the window's cuts back; "off" is there again after a reload.
   Not tried by hand: the PNG through a camera with the cuts off. The specs are in `scene-cuts.spec.ts` and CI runs them; `Stage3dComponent` has no spec of its own yet. The rules go in `SceneCuts` (`V/cuts/scene-cuts.ts`), which needs no WebGL to be tested:
   - `follow(cuts)` beside `show(cuts, off)`: for a camera that is looked through already. Cuts that are the same leave the chosen one and "off" alone. `followCamera` in `stage3d.component.ts` uses `show` for another camera only.
@@ -950,9 +953,11 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   - **Checked in the browser** on a board alone, seen from above at 10 pixels a millimetre, as a PNG of 1920 × 1080 made with the dialog. What is 68.8 × 244.2 pixels large by its measures was 70 × 244 in the file, in the middle to the pixel. The views were there after a reload.
   - **Two defects found by that, both fixed:** the preview, which is smaller than the picture, drew at the scale of the picture, so the view was far too large in it. And with views alone the dialog said that there was nothing to make images from.
   - **Not tried by hand:** a view of a drawing with heights, of a point cloud, of a project, and the background colour, which has no field yet. The cube of the plan's check is in `view-look.test.ts`, which CI runs.
-- [ ] Commands, icons and search words; texts in three languages (Mercator has no golden file of them); no route changes.
-- [ ] E2E: a section kept, hidden with *Marks*, there again after a reload, and in an enclosure and a project, which have none yet. A front view exported at a given size.
-- [ ] A look in the browser at 1440 and 390 px, in all four windows.
+- [x] Commands, icons and search words (2026-12-25): `KEEPVIEW`, tried as it is typed, and words for sections with a name. Texts in three languages (Mercator has no golden file of them); no route changes.
+- [x] E2E, written on 2026-12-25 and **not run yet** (CI does): a section kept with a name, hidden with *Marks*, there again after a reload; a view from above of a board of 40 by 30 mm that gives 400 by 300 pixels, and its scale after a reload.
+  - *Not in it:* an enclosure and a project. They were tried by hand (the next line).
+- [x] A look in the browser at 1440 and 390 px (2026-12-25): a section kept, marked and dragged by its handle, and a view kept, in the picture of everything and on a project's page. F41 was found by it.
+  - **Not seen:** an ordinary drawing's window (the account for these checks has none), and at 390 px the picture of the design, whose 3D window lies behind another tab there. They use the same component.
 
 **M3c, the strip section** (outline of 2026-12-25; files in `v3-10-strip-3d.md` §7 and `v3-11-strip-2d.md`)
 - [x] The answers to Q8 to Q11 (2026-12-25).

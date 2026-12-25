@@ -27,6 +27,9 @@ export const cameraPoints = (camera: PlacedCamera): readonly Vec3[] => [camera.p
 /** Of the lines round what a camera sees, when there are many cameras: whole, those would hide the model that they all look at. */
 export const SHORT = 0.15;
 
+/** A camera nearer than this part of the way to what it aims at is the window itself: it was placed from there, or is looked through again. */
+const AT_THE_EYE = 0.02;
+
 /** `reach`: how far its lines go to what it aims at, 1 for all the way. */
 export function cameraMark(camera: PlacedCamera, movable: boolean, reach = 1): CameraMark {
   // Its lines are counted from where it stands: 32-bit numbers hold them wherever that is.
@@ -41,10 +44,11 @@ export function cameraMark(camera: PlacedCamera, movable: boolean, reach = 1): C
     return middle + (camera.up[i] / (vec3Length(camera.up) || 1)) * vec3Length(vec3Sub(rightTop, leftTop)) * 0.15;
   }) as [number, number, number];
   const eye: Vec3 = [0, 0, 0];
+  const away = vec3Length(from(camera.aim));
   const lines = [...corners.flatMap((corner, i) => [eye, corner, corner, corners[(i + 1) % 4]]), leftTop, roof, roof, rightTop];
   node.lines = Float32Array.from(lines.flat());
   node.color = COLOR;
-  const block = (at: Vec3, color: Rgba): SceneNode => node.add(Object.assign(new SceneNode(), { matrix: mat4Translate(...at), mesh: box([-1, -1, -1], [1, 1, 1]), color, inFront: true }));
+  const block = (at: Vec3, color: Rgba): SceneNode => node.add(Object.assign(new SceneNode(), { matrix: mat4Translate(...at), mesh: box([-1, -1, -1], [1, 1, 1]), color, inFront: true, pressedThrough: !movable }));
   const blocks: { readonly handle: SceneNode; readonly what: 'position' | 'aim'; readonly part: number }[] = [{ handle: block(eye, COLOR), what: 'position', part: movable ? 1 : STILL }];
   if (movable) blocks.push({ handle: block(from(camera.aim), AIM_COLOR), what: 'aim', part: 0.75 });
   return {
@@ -57,8 +61,9 @@ export function cameraMark(camera: PlacedCamera, movable: boolean, reach = 1): C
     sized: (look, height, half) => {
       for (const { handle, what, part } of blocks) {
         const at = camera[what];
-        // One at the eye itself or behind it has no size, and a matrix of nothing can't be turned round.
-        const size = Math.max(1e-6, pixelSize(look, height, depthOf(look, at)) * half * part);
+        // One at the eye itself or behind it has no size, or it would be before everything that is pressed. A matrix of nothing can't be turned round.
+        const depth = depthOf(look, at);
+        const size = depth < AT_THE_EYE * away ? 1e-6 : Math.max(1e-6, pixelSize(look, height, depth) * half * part);
         handle.matrix = mat4Multiply(mat4Translate(...from(at)), mat4Scale(size, size, size));
       }
     },

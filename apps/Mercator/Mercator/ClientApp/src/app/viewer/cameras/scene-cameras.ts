@@ -1,11 +1,24 @@
 import { computed, signal, type Signal } from '@angular/core';
-import type { PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
+import type { OrbitCamera, PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
 import type { CameraScene, ImageCamera, ImageView, ScenePoint } from '../images/image-setup';
 import type { ImageSetupStore } from '../images/image-setup.store';
+import type { WindowCuts } from '../cuts/scene-cuts';
 import { SceneSections } from '../cuts/scene-sections';
 
 // The cameras of a drawing or a project as its 3D windows use them (docs/mercator_3d_views_PRD.md D6, D7): which one is looked through, and
 // what the user changes by turning, zooming and switching things off meanwhile. They are kept in the image setup, beside the exports.
+
+/** How a window was before a camera was looked through. */
+export interface WindowBefore {
+  readonly window: OrbitCamera;
+  readonly moved: boolean;
+  readonly scene: CameraScene;
+  readonly cuts: WindowCuts;
+}
+
+export interface WindowMemory {
+  before: WindowBefore | null;
+}
 
 /** A 3D window, as the cameras see it. */
 export interface SceneView {
@@ -15,6 +28,8 @@ export interface SceneView {
   show(scene: CameraScene): void;
   /** Whether this window can show that. */
   sees(scene: CameraScene): boolean;
+  /** Of a window with two pictures, a board alone and everything, that take each other's place: what it was is kept for both (F34). */
+  memory?(): WindowMemory | undefined;
 }
 
 /** The steps back and forward, where no other history has them. */
@@ -87,6 +102,8 @@ export class SceneCameras {
 
   /** The command: a camera from what the 3D window shows. */
   readonly here = new WindowWish();
+  /** The command: the view of the 3D window is kept. */
+  readonly view = new WindowWish();
   /** The command: a cut in the 3D window. */
   readonly section = new WindowWish();
 

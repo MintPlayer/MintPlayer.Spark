@@ -1,6 +1,6 @@
 import { lookAt, type Look, type PlacedCamera, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
-import { cameraMark, cameraPoints, SHORT } from './camera-marks';
+import { cameraMark, cameraPoints, SHORT, type CameraMark } from './camera-marks';
 import { boundsWithCameras, cameraNames, MOST_NAMES, nearestNamed } from './camera-names';
 
 // Cameras seen from outside (docs/mercator_3d_views_PRD.md D7).
@@ -17,6 +17,23 @@ describe('cameraMark', () => {
     // Among many it can go, but not from one that is to be taken hold of.
     for (const mark of [still, movable]) mark.body(false);
     expect([still, movable].map(({ node }) => node.children.map(({ visible }) => visible))).toEqual([[false], [true, true]]);
+  });
+});
+
+describe('cameraMark, before what is pressed', () => {
+  const sizeOf = (mark: CameraMark): number => mark.node.children[0].matrix[0];
+  const lookFrom = (y: number) => lookAt([0, y, 0], [0, 0, 0], [0, 0, 1], { kind: 'perspective', tanHalf: 0.4 });
+
+  it('lets a press through when it can not be moved', () => {
+    expect([true, false].map((movable) => cameraMark(cameraAt([0, -100, 0]), movable).node.children.map((block) => block.pressedThrough))).toEqual([[false, false], [true]]);
+  });
+
+  it('has no size where the window itself looks from', () => {
+    const mark = cameraMark(cameraAt([0, -100, 0]), true);
+    mark.sized(lookFrom(-100.01), 500, 7);
+    expect(sizeOf(mark)).toBe(1e-6);
+    mark.sized(lookFrom(-200), 500, 7);
+    expect(sizeOf(mark)).toBeGreaterThan(0.5);
   });
 });
 

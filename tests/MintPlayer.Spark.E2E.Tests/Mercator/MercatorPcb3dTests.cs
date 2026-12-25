@@ -226,6 +226,62 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         (await NumberInAsync(position)).Should().Be(moved);
     }
 
+    [Fact]
+    public async Task A_kept_section_and_a_kept_view_are_there_after_a_reload_and_the_view_gives_a_picture_at_its_scale()
+    {
+        var (page, window) = await OpenBoardIn3dAsync("pcb-view");
+
+        // A section with a name (3D views PRD D36), marked in the window until marks are off (D35).
+        await CutThroughTheMiddleAsync(window, "front");
+        await window.Locator("[data-cut-keep]").ClickAsync(new() { Timeout = Timeout });
+        var name = window.Locator("[data-section-name]");
+        await name.FillAsync("Middle");
+        await name.PressAsync("Tab");
+        var mark = window.Locator("[data-cut-named='Middle']");
+        await Pw.Expect(mark).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await window.Locator("[data-marks] input").ClickAsync();
+        await Pw.Expect(mark).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await window.Locator("[data-marks] input").ClickAsync();
+        await Pw.Expect(mark).ToHaveCountAsync(1, new() { Timeout = Timeout });
+
+        // The whole board of 40 by 30 mm from above, at 10 pixels a millimetre (D38).
+        await window.Locator("[data-cut-off]").ClickAsync();
+        await window.Locator("[data-stage3d-view='top']").ClickAsync();
+        await window.Locator("[data-view-keep]").ClickAsync();
+        await window.Locator("[data-view-list-toggle]").ClickAsync(new() { Timeout = Timeout });
+        // The save that has the scale, since an earlier one can still be on its way.
+        await page.RunAndWaitForResponseAsync(
+            async () =>
+            {
+                var scale = window.Locator("[data-view-scale]");
+                await scale.FillAsync("10");
+                await scale.PressAsync("Tab");
+            },
+            response => response.Url.EndsWith("/image-setup") && response.Request.Method == "PUT" && response.Ok
+                && response.Request.PostData?.Contains("\"scale\":10") == true,
+            new() { Timeout = Timeout });
+        await window.Locator("[data-view-exports]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-image-export]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await NewExportAsync(page, "PNG at sizes");
+        var (_, png) = await ExportOneFileAsync(page);
+        var picture = await LookAtAsync(page, png, "image/png");
+        (picture.Width, picture.Height, picture.Corner).Should().Be((1920, 1080, 0));
+        picture.Opaque.Should().BeInRange(400 * 300 * 97 / 100, 400 * 300 * 101 / 100, "the board is 400 by 300 pixels, but for its holes");
+        await page.Locator("[data-plot-close]").ClickAsync();
+
+        // The section is there again by its name, still off, and the view with its scale.
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        if (await window.CountAsync() == 0)
+        {
+            await CommandAsync(page, "BOARD3D");
+        }
+        await Pw.Expect(window).ToHaveAttributeAsync("data-pcb-board3d-drawn", "", new() { Timeout = Timeout });
+        await Pw.Expect(mark).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await window.Locator("[data-view-list-toggle]").ClickAsync(new() { Timeout = Timeout });
+        await Pw.Expect(window.Locator("[data-view-scale]")).ToHaveValueAsync("10", new() { Timeout = Timeout });
+    }
+
     private static async Task CutThroughTheMiddleAsync(ILocator window, string seenFrom)
     {
         await window.Locator("[data-cut-section]").ClickAsync();

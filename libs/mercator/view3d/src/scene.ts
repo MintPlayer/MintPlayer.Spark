@@ -31,6 +31,8 @@ export class SceneNode {
   uncut = false;
   /** It is seen through everything that stands before it: something to take hold of. */
   inFront = false;
+  /** A press goes through it, to what is behind it: a sign that is only to be seen. */
+  pressedThrough = false;
   /** Its meshes are thin sheets, such as copper: they have no inside, and that is as it should be. */
   sheet = false;
   /** Free text for the owner of the scene, to find a node again (the viewer ignores it). */
@@ -114,7 +116,7 @@ export function raycast(root: SceneNode, origin: Vec3, direction: Vec3, cut: rea
     if (!node.visible) return;
     const uncut = whole || node.uncut;
     const kept = uncut ? all : left;
-    if (kept !== null && node.mesh && node.mesh.indices.length >= 3) {
+    if (kept !== null && !node.pressedThrough && node.mesh && node.mesh.indices.length >= 3) {
       const hit = rayOnMesh(node.mesh, node.mesh, world, coordsBounds(node.mesh.positions), origin, dir, kept);
       if (hit && (!best || hit.distance < best.distance)) best = { ...hit, point: vec3Add(origin, vec3Scale(dir, hit.distance)), node };
     }

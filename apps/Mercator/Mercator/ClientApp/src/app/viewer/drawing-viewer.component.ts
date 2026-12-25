@@ -397,7 +397,7 @@ import type { Drawing3DSource } from './space/drawing3d-panel.component';
 import { inMillimetres } from './space/drawing-in-space';
 import { WorkerSpace } from './space/worker-space';
 import { startViewWorker } from './view-worker';
-import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, SECTION_3D, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, KEEP_VIEW, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, SECTION_3D, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
 import { AtlasMirror } from './fonts/atlas-pages';
@@ -4783,6 +4783,10 @@ export class DrawingViewerComponent implements PartsHost {
         // 3D views PRD D7: from what the 3D window shows; without one it is opened, and the camera is placed once there is a picture.
         if (!this.cameras.editable()) this.log(this.elsewhereText());
         else if (!this.cameras.here.ask()) this.open3d();
+        return;
+      case KEEP_VIEW:
+        if (!this.cameras.editable()) this.log(this.elsewhereText());
+        else if (!this.cameras.view.ask()) this.open3d();
         return;
       case SECTION_3D:
         if (!this.cameras.section.ask()) this.open3d();

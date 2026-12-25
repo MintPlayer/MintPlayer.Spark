@@ -2938,6 +2938,21 @@
       "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
       "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
     },
+    "cmdKeepView": {
+      "en": "Keep view",
+      "fr": "Garder la vue",
+      "nl": "Aanzicht bewaren"
+    },
+    "cmdKeepViewTitle": {
+      "en": "Keep the view of the 3D window, to make images of it at a scale (KEEPVIEW)",
+      "fr": "Garder la vue de la fenêtre 3D, pour en faire des images à l'échelle (KEEPVIEW)",
+      "nl": "Het aanzicht van het 3D-venster bewaren, om er afbeeldingen op schaal van te maken (KEEPVIEW)"
+    },
+    "cmdKeepViewWords": {
+      "en": "front view, side view, top view, isometric, projection, elevation, image of a view",
+      "fr": "vue de face, vue de côté, vue de dessus, isométrique, projection, élévation",
+      "nl": "vooraanzicht, zijaanzicht, bovenaanzicht, isometrisch, projectie, gevelaanzicht"
+    },
     "cmdJoinWords": {
       "en": "connect, merge, one line",
       "fr": "relier, fusionner, une seule ligne",
@@ -4504,9 +4519,9 @@
       "nl": "Opensnijden wat het 3D-venster toont: klik op een vlak en versleep het snijvlak (SECTIONPLANE)"
     },
     "cmdSection3dWords": {
-      "en": "cut open, cutaway, slice, clipping plane, inside, box",
-      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte",
-      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok"
+      "en": "cut open, cutaway, slice, clipping plane, inside, box, cross-section, section with a name",
+      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte, coupe transversale, coupe avec un nom",
+      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok, dwarsdoorsnede, doorsnede met een naam"
     },
     "cmdSelect": {
       "en": "Select (rectangle)",

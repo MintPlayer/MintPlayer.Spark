@@ -8,7 +8,7 @@ import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { Board3DFacts } from '../annotate/annotation.protocol';
-import type { SceneCameras, SceneView } from '../cameras/scene-cameras';
+import type { SceneCameras, SceneView, WindowMemory } from '../cameras/scene-cameras';
 import { AssemblyModel, readerOf, type AssemblySource, type AssemblyWish } from '../assembly/assembly-model';
 import { caseRound, nameOfBoard } from '../assembly/assembly-scene';
 import { Assembly3dComponent } from '../assembly/assembly3d.component';
@@ -127,8 +127,10 @@ export class PcbBoard3dPanelComponent {
   protected readonly restShown = computed(() => this.withRest() && this.hasRest());
   protected readonly rest = signal<AssemblyModel | null>(null);
   protected readonly implementations = computed<Readonly<Record<string, number>>>(() => this.viewer().rest.wish()?.implementations ?? {});
+  private readonly memory: WindowMemory = { before: null };
   /** The board alone, as a camera keeps it. */
   protected readonly view: SceneView = {
+    memory: () => this.memory,
     scene: () => {
       const { rest } = this.viewer();
       const [key, board, implementation] = [rest.drawingKey(), rest.board() ?? 0, rest.implementation()];

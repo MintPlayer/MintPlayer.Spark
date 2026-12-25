@@ -26,7 +26,6 @@ import {
   type Drag,
   type HeightRange,
   type Look,
-  type OrbitCamera,
   type PlacedCamera,
   type RayHit,
   type SceneSource,
@@ -46,7 +45,7 @@ import { boundsWithCameras, cameraNames, MOST_NAMES, nearestNamed, type CameraNa
 import { pictureOf, pngOf } from '../cameras/camera-pictures';
 import { CameraToolsComponent } from '../cameras/camera-tools.component';
 import { ViewToolsComponent } from '../cameras/view-tools.component';
-import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/scene-cameras';
+import { keptOf, placedOf, type SceneCameras, type SceneView, type WindowBefore, type WindowMemory } from '../cameras/scene-cameras';
 import { cutMark, type CutMark } from '../cuts/cut-marks';
 import { CutToolsComponent, type MiddlePlane } from '../cuts/cut-tools.component';
 import { cutOf, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure, type WindowCuts } from '../cuts/scene-cuts';
@@ -178,7 +177,17 @@ export class Stage3dComponent {
   /** Half a side of the blocks that a camera or a cut is moved by, in pixels: more for a finger. */
   private readonly handleSize = this.document.defaultView?.matchMedia?.('(pointer: coarse)').matches === true ? 14 : 7;
   /** How the window was before a camera was looked through. */
-  private before: { readonly window: OrbitCamera; readonly moved: boolean; readonly scene: CameraScene; readonly cuts: WindowCuts } | null = null;
+  private get before(): WindowBefore | null {
+    return (this.view()?.memory?.() ?? this.own).before;
+  }
+  private set before(before: WindowBefore | null) {
+    (this.view()?.memory?.() ?? this.own).before = before;
+  }
+  private readonly own: WindowMemory = { before: null };
+  /** The window's other picture takes over: what is shown here isn't the window's own any more. */
+  private over = false;
+  /** The window was put back as it was, also when its scene arrives after that. */
+  private restored = false;
   /** The camera whose cuts are shown: when it is changed, they follow, and another one brings its own. */
   private seen: string | null = null;
   /** What the window shows of the camera's scene: another one is the user's change. */
@@ -268,6 +277,7 @@ export class Stage3dComponent {
     if (this.framed || !this.ready()) return;
     this.framed = true;
     if (this.through() !== null) return;
+    if (this.restored) return this.reframe();
     viewer.setView('iso');
     this.frameAll();
   }
@@ -330,7 +340,7 @@ export class Stage3dComponent {
         this.cuts.show(cuts.cuts, cuts.off, cuts.sections);
         this.settleSections();
       }
-      else this.before = { ...this.before, cuts };
+      else if (!this.isElsewhere(this.before)) this.before = { ...this.before, cuts };
     });
   });
 
@@ -455,7 +465,7 @@ export class Stage3dComponent {
     this.showCuts();
     this.unfilled.set([this.scene(), ...this.framing()].flatMap((node) => openBodies(node, this.planes())));
     const name = this.remembers();
-    if (this.through() === null && name !== null) rememberCuts(name, this.ownCuts());
+    if (this.through() === null && name !== null && !this.over) rememberCuts(name, this.ownCuts());
   }
 
   private ownCuts(): WindowCuts {
@@ -518,6 +528,12 @@ export class Stage3dComponent {
 
   // ---- the cameras ----
 
+  /** Whether that was the window's other picture: everything, where this is a board alone, or the other way round. */
+  private isElsewhere({ scene }: WindowBefore): boolean {
+    const view = this.view();
+    return view !== null && (scene.board === null) !== (view.scene().board === null);
+  }
+
   /** What the window shows now, as a camera keeps it: cuts too. */
   private sceneNow(view: SceneView): CameraScene {
     return { ...view.scene(), cuts: this.cuts.all().map(keptCut) };
@@ -531,7 +547,7 @@ export class Stage3dComponent {
       if (camera !== null && view !== null) {
         // A window that wasn't looking through one shows it whoever changed it last: another window can have.
         if (this.before === null) this.before = { window: this.viewer!.camera, moved: this.moved, scene: view.scene(), cuts: this.ownCuts() };
-        else if (cameras?.isOwn(camera)) return;
+        else if (this.seen !== null && cameras?.isOwn(camera)) return;
         view.show(camera.scene);
         const cuts = (camera.scene.cuts ?? []).map(cutOf);
         if (this.seen === camera.id) this.cuts.follow(cuts);
@@ -541,6 +557,13 @@ export class Stage3dComponent {
         this.lookThrough();
       } else if (this.before !== null) {
         const { window, moved, scene, cuts } = this.before;
+        // The camera was chosen in the other picture of this window, which puts the rest back when it is there.
+        if (view !== null && this.isElsewhere(this.before) && view.sees(scene)) {
+          this.over = true;
+          view.show(scene);
+          return;
+        }
+        this.restored = true;
         this.before = null;
         this.seen = null;
         this.frame.set(null);
@@ -584,6 +607,7 @@ export class Stage3dComponent {
     const cameras = this.cameras();
     if (cameras === null || this.view() === null || !cameras.editable() || !this.ready() || !this.drawing()) return;
     onCleanup(untracked(() => cameras.here.ready(() => this.placeHere())));
+    onCleanup(untracked(() => cameras.view.ready(() => this.keepView())));
   });
 
   private windowSize(): { readonly width: number; readonly height: number } {
