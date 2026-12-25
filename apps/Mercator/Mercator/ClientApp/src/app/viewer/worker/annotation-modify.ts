@@ -93,6 +93,7 @@ import { pcbFootprintCheck } from './pcb-footprint-check';
 import { arrangeFacts } from './pcb-arrange';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 import { pcbAdvancedAnswer } from './pcb-advanced-query';
+import { stripPoints } from './strip-points';
 
 // The worker's handling of the blocks, attributes and text styles (annotation PRD D17, M2, M6). The planners are in the snap library
 // (`block-plans.ts`, `attributes.ts`, `text-styles.ts`, `title-block.ts`); this file reads the records they need, over all the cells
@@ -230,6 +231,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       return { kind: 'wholeDrawing', records: toRecords(document) };
     }
     if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
+    if (query.kind === 'stripPoints') return { kind: 'stripPoints', points: await stripPoints(host) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
       return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };

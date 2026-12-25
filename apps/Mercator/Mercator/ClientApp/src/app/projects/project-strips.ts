@@ -80,9 +80,9 @@ export class ProjectStrips implements StripDrawer {
       const cut = keptCut(box);
       const strip = await this.collect(host, box, frame, stopped, told);
       const { fillStrip, MOST_STRIP_POINTS } = await import('@mintplayer/mercator-cad');
-      const { x, y } = strip.points(MOST_STRIP_POINTS);
+      const { x, y, depth } = strip.points(MOST_STRIP_POINTS);
       if (x.length === 0) throw new Error(this.lang.t('app.stripEmpty'));
-      const metres = (all: Float64Array): Float64Array => all.map((value) => value / 1000);
+      const metres = (all: ArrayLike<number>): Float64Array => Float64Array.from(all, (value) => value / 1000);
       const plane = planeOf(frame, level, host.origin());
       const picture = level || frame.depth < SURFACE ? null : strip.picture();
       const name = `${this.lang.t(level ? 'app.cutStripLevel' : 'app.cutSection')} ${section.name}`;
@@ -91,7 +91,7 @@ export class ProjectStrips implements StripDrawer {
         ...(level && plane.crs !== null ? { crs: plane.crs } : {}),
         fill: (document, place) => {
           const pixel = (picture?.pixel ?? 0) / 1000;
-          fillStrip(document, plane, layers, { x: metres(x), y: metres(y) }, place === null ? undefined : (layer) => place(layer, [pixel, 0, 0, pixel, 0, plane.origin[2]]));
+          fillStrip(document, plane, layers, { x: metres(x), y: metres(y), depth: metres(depth) }, place === null ? undefined : (layer) => place(layer, [pixel, 0, 0, pixel, 0, plane.origin[2]]));
         },
         ...(picture === null ? {} : { picture: { file: await pngOf(picture), name: `${name}.png` } }),
       };

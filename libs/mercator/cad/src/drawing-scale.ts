@@ -1,3 +1,6 @@
+import { CadDictionary } from './generated/cadobject';
+import type { CadDocument } from './generated/document';
+import { DictionaryVariable, Scale } from './generated/objects/smallobjects';
 import type { Command, Operation } from './edits';
 import { entryOf, entryTarget, pairsOf, withPairs } from './groups';
 import type { RecordObject, RecordValue } from './records';
@@ -39,6 +42,37 @@ function entryNamed(records: Records, dictionary: RecordObject, name: string): [
     if (target !== undefined && record !== undefined) return [target, record];
   }
   return null;
+}
+
+/** Gives a drawing that is being made the scale 1:`scale`, as {@link drawingScaleCommand} does for one that is open. */
+export function setDrawingScale(document: CadDocument, scale: number): void {
+  const root = document.rootDictionary;
+  if (root === null) throw new Error('The drawing has no root dictionary.');
+  const dictionary = (name: string): CadDictionary => {
+    const known = root.get(name);
+    if (known instanceof CadDictionary) return known;
+    const made = new CadDictionary();
+    made.handle = document.header.handleSeed++;
+    root.add(name, made);
+    return made;
+  };
+  const name = scaleNameOf(scale);
+  const variables = dictionary(VARIABLE_DICTIONARY);
+  const known = variables.get(SCALE_VARIABLE);
+  if (known instanceof DictionaryVariable) known.value = name;
+  else {
+    const variable = new DictionaryVariable();
+    variable.handle = document.header.handleSeed++;
+    variable.value = name;
+    variables.add(SCALE_VARIABLE, variable);
+  }
+  const list = dictionary(SCALE_LIST);
+  if (list.get(name) !== null) return;
+  const entry = new Scale();
+  entry.handle = document.header.handleSeed++;
+  entry.paperUnits = 1;
+  entry.drawingUnits = scale;
+  list.add(name, entry);
 }
 
 /** The drawing's scale n (1:n): its CANNOSCALE when that is a 1:n name, else {@link DEFAULT_DRAWING_SCALE}. */

@@ -217,6 +217,7 @@ const SURVEY = group(
     'jobCorrections',
     'redrawCodes',
     flyout('pointEdit', 'renumber', 'arrangeLabels', 'fitPoints'),
+    flyout('strip', 'findLines', 'fitLine'),
     flyout('survey', 'surveyPolar', 'surveyIntersectBearings', 'surveyIntersectDistances', 'surveyIntersectBearingDistance', 'surveyPerpendicularFoot', 'surveyStation', 'surveyInverse'),
     flyout('parcels', 'divideParcel', 'parcels'),
   ],

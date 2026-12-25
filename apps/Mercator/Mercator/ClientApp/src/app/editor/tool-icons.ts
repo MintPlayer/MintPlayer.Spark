@@ -217,6 +217,9 @@ const SURVEY_ICONS: Readonly<Record<string, string>> = {
   surveyPerpendicularFoot: icon(ref('M1.5 12H14.5') + dashed('M9 3V12') + dot(9, 3) + made(9, 12)),
   surveyStation: icon(ref('M1.5 12.5H14.5M5 11V14M10.5 11V14') + dashed('M10.5 12.5V5.5') + dot(1.5, 12.5) + made(10.5, 5)),
   fitPoints: icon(path('M9 3H13V7') + dashed('M3 13L13 3') + dot(3, 13) + dot(13, 3) + ref('M2.5 8.5V2.5H8.5')),
+  // The points of a strip: two walls and their corner found in them, and one line along a stroke.
+  findLines: icon(ref('M4.5 13.5H4.6M4.7 10.5H4.8M4.4 7.5H4.5M7 4.6H7.1M10 4.8H10.1M13 4.5H13.1') + path('M2.5 14V2.5H14')),
+  fitLine: icon(ref('M2 11.5H2.1M4.5 11.8H4.6M6 8.5H6.1M8.5 9H8.6M10 5.8H10.1M12.5 6H12.6') + path('M1.5 13.5L14 3') + dot(1.5, 13.5) + dot(14, 3)),
   // A parcel cut by a line parallel to its side, the part cut off drawn solid; and a parcel with its corners listed.
   divideParcel: icon(path('M2 2.5H14V13.5H2Z') + ref('M2 7.5H14M2 2.5V7.5') + dashed('M2 9.5H14') + dot(2, 7.5) + dot(14, 7.5)),
   parcels: icon(path('M2 2.5H9V9H2Z M7 7H14V13.5H7Z') + dot(2, 2.5) + dot(9, 2.5) + dot(2, 9) + dot(7, 13.5) + dot(14, 13.5) + dot(14, 7)),

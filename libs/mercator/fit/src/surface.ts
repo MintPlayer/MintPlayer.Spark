@@ -23,16 +23,24 @@ export interface Surface {
 /** Looked for in this order: the smallest circle with enough points says it. In metres. */
 const REACH = [0.03, 0.06, 0.12, 0.24] as const;
 const ENOUGH = 7;
+/** A larger circle takes one point of each square this many times smaller than itself: a facade fills it, and all of its points would be thousands. */
+const ACROSS = 6;
+/** After so many points it lets others have a turn. */
+const STEP = 1000;
 
-export function surfaceOf({ x, y, depth }: Points): Surface {
+/** Halfway the strip that these points are in. */
+export const middleOf = ({ depth }: Points): number => (depth === undefined || depth.length === 0 ? 0 : (least(depth) + most(depth)) / 2);
+
+/** Each step gives the part of the points that is done. `middle`: for points that are a part of the strip's. */
+export function* surfaceOf({ x, y, depth }: Points, middle = middleOf({ x, y, depth })): Generator<number, Surface> {
   const count = x.length;
-  const middle = depth === undefined ? 0 : (least(depth) + most(depth)) / 2;
-  const grids = REACH.map((reach) => new Grid(x, y, reach));
+  const grids = REACH.map((reach, k) => new Grid(x, y, reach, k === 0 ? 0 : reach / ACROSS));
   const normals: (Place | null)[] = [];
   const places: Place[] = [];
   const spacing = new Float64Array(count);
   const rough: number[] = [];
   for (let i = 0; i < count; i++) {
+    if (i % STEP === 0) yield i / count;
     const here: Place = [x[i], y[i]];
     let [tilt, flat]: [Place | null, FittedLine | null] = [null, null];
     // The smallest circle that shows a direction: a larger one goes round corners, and in a smaller one a rough surface is as wide as it is long.
@@ -46,7 +54,7 @@ export function surfaceOf({ x, y, depth }: Points): Surface {
       if (flat !== null && flat.rms < 0.22 * reach && flat.rms < 0.02) break;
       flat = null;
     }
-        normals.push(flat === null ? null : [-flat.d[1], flat.d[0]]);
+    normals.push(flat === null ? null : [-flat.d[1], flat.d[0]]);
     places.push(flat !== null && tilt !== null ? moved(x[i], y[i], depth![i] - middle, tilt) : here);
     if (flat !== null) rough.push(flat.rms);
   }
@@ -97,8 +105,16 @@ class Grid {
     private readonly x: ArrayLike<number>,
     private readonly y: ArrayLike<number>,
     private readonly cell: number,
+    /** One point of each square of this size; 0: all of them. */
+    thinned: number,
   ) {
+    const taken = new Set<number>();
     for (let i = 0; i < x.length; i++) {
+      if (thinned > 0) {
+        const square = Math.floor(x[i] / thinned) * 67_108_859 + Math.floor(y[i] / thinned);
+        if (taken.has(square)) continue;
+        taken.add(square);
+      }
       const key = this.key(x[i], y[i], 0, 0);
       const found = this.cells.get(key);
       if (found === undefined) this.cells.set(key, [i]);

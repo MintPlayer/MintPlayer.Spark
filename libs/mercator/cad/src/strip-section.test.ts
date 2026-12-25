@@ -6,8 +6,9 @@ import { RasterImage } from './generated/entities/image';
 import { Line, Point } from './generated/entities/line';
 import { XYZ } from './generated/math/points';
 import type { Layer } from './generated/tables/layer';
+import { drawingScaleOf, setDrawingScale } from './drawing-scale';
 import { writeDocumentDxf } from './export';
-import { readCadFile } from './index';
+import { readCadFile, toRecords } from './index';
 import { fillStrip, keptStripOf, stripInDrawing, stripInSpace, stripOfDrawing, type StripPlane } from './strip-section';
 
 // The drawing of a strip through a point cloud (docs/mercator_3d_views_PRD.md D44, D45).
@@ -35,14 +36,28 @@ describe('the drawing of a strip', () => {
 
   it('keeps the points on a locked layer that is not printed, and where the strip stood, in a DXF too', () => {
     const document = template();
-    fillStrip(document, WALL, LAYERS, { x: [0, 1, 2], y: [0, 0.5, 1] });
+    fillStrip(document, WALL, LAYERS, { x: [0, 1, 2], y: [0, 0.5, 1], depth: [0, 0.0304, 0.06] });
     const read = again(document);
     expect(pointsOf(read)).toEqual([[0, 18, 0], [1, 18.5, 0], [2, 19, 0]]);
+    expect(read.modelSpace()!.entities.map((entity) => (entity as Point).thickness)).toEqual([0, 0.03, 0.06]);
     const layer = read.layers.get('Cloud points')!;
     expect([layer.flags & 4, layer.plot]).toEqual([4, false]);
     expect(stripOfDrawing(read)).toMatchObject({ plane: WALL, layers: LAYERS });
     // There is no layer for a picture without one.
     expect(read.layers.get('Cloud picture')).toBeNull();
+  });
+
+  it('starts at 1:50, and keeps the scale that the user gives it', () => {
+    const document = template();
+    const scaleNow = (of: CadDocument): number => {
+      const { records } = toRecords(of);
+      return drawingScaleOf(records.entries(), of.rootDictionary!.handle.toString(16).toUpperCase());
+    };
+    fillStrip(document, WALL, LAYERS, { x: [0], y: [0] });
+    expect(scaleNow(again(document))).toBe(50);
+    setDrawingScale(document, 20);
+    fillStrip(document, WALL, LAYERS, { x: [0, 1], y: [0, 1] });
+    expect(scaleNow(document)).toBe(20);
   });
 
   it('is drawn under everything else, also when it is made again: the points, the picture, and then what the user drew', () => {

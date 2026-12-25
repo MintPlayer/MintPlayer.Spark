@@ -2693,6 +2693,36 @@
       "fr": "arrondir un angle, coin arrondi, rayon",
       "nl": "hoek afronden, ronde hoek, straal"
     },
+    "cmdFindLines": {
+      "en": "Find the lines",
+      "fr": "Trouver les lignes",
+      "nl": "Lijnen zoeken"
+    },
+    "cmdFindLinesTitle": {
+      "en": "Find the straight lines and arcs in the points of a section, and choose which ones to draw",
+      "fr": "Trouver les droites et les arcs dans les points d’une coupe, et choisir ceux à dessiner",
+      "nl": "De rechte lijnen en bogen in de punten van een doorsnede zoeken, en kiezen welke er getekend worden"
+    },
+    "cmdFindLinesWords": {
+      "en": "regression, point cloud, detect walls",
+      "fr": "régression, nuage de points, détecter les murs",
+      "nl": "regressie, puntenwolk, muren herkennen"
+    },
+    "cmdFitLine": {
+      "en": "Fit a line",
+      "fr": "Ajuster une ligne",
+      "nl": "Lijn inpassen"
+    },
+    "cmdFitLineTitle": {
+      "en": "Lay a line or an arc through the points of a section, along a stroke",
+      "fr": "Faire passer une ligne ou un arc par les points d’une coupe, le long d’un trait",
+      "nl": "Een lijn of boog door de punten van een doorsnede leggen, langs een streek"
+    },
+    "cmdFitLineWords": {
+      "en": "regression, best fit, point cloud",
+      "fr": "régression, meilleure droite, nuage de points",
+      "nl": "regressie, beste lijn, puntenwolk"
+    },
     "cmdFitPoints": {
       "en": "Fit onto points",
       "fr": "Ajuster sur des points",
@@ -11960,10 +11990,40 @@
       "fr": "Le raccord demande deux objets différents.",
       "nl": "Afronden vraagt twee verschillende objecten."
     },
+    "messageFindLinesDone": {
+      "en": "Lines and arcs drawn: {0}.",
+      "fr": "Lignes et arcs dessinés : {0}.",
+      "nl": "Lijnen en bogen getekend: {0}."
+    },
+    "messageFindLinesNothing": {
+      "en": "No lines were found in the points.",
+      "fr": "Aucune ligne n’a été trouvée dans les points.",
+      "nl": "Er zijn geen lijnen gevonden in de punten."
+    },
+    "messageFindLinesOne": {
+      "en": "This one has {0} points, on average {1} mm beside it.",
+      "fr": "Celle-ci a {0} points, en moyenne à {1} mm.",
+      "nl": "Deze heeft {0} punten, gemiddeld {1} mm ernaast."
+    },
     "messageFitDone": {
       "en": "Fitted onto {0} pairs. Largest distance left: {1}.",
       "fr": "Ajusté sur {0} paires. Plus grande distance restante : {1}.",
       "nl": "Ingepast op {0} paren. Grootste resterende afstand: {1}."
+    },
+    "messageFitLineDone": {
+      "en": "Laid through {0} points, on average {1} mm beside it.",
+      "fr": "Passe par {0} points, en moyenne à {1} mm.",
+      "nl": "Door {0} punten gelegd, gemiddeld {1} mm ernaast."
+    },
+    "messageFitLineDoubtful": {
+      "en": "Doubtful: laid through {0} points, on average {1} mm beside it, or with large gaps.",
+      "fr": "Douteux : passe par {0} points, en moyenne à {1} mm, ou avec de grands vides.",
+      "nl": "Twijfelachtig: door {0} punten gelegd, gemiddeld {1} mm ernaast, of met grote gaten."
+    },
+    "messageFitLineNothing": {
+      "en": "There are too few points along the stroke.",
+      "fr": "Il y a trop peu de points le long du trait.",
+      "nl": "Er liggen te weinig punten langs de streek."
     },
     "messageFollowViewChosen": {
       "en": "It belongs to the view at 1:{0}.",
@@ -13425,6 +13485,11 @@
       "fr": "Étirer demande une fenêtre d'au moins trois coins.",
       "nl": "Rekken vraagt een venster van minstens drie hoeken."
     },
+    "messageStripNone": {
+      "en": "This drawing has no points of a section through a point cloud.",
+      "fr": "Ce dessin n’a pas de points d’une coupe dans un nuage de points.",
+      "nl": "Deze tekening heeft geen punten van een doorsnede door een puntenwolk."
+    },
     "messageSurveyLineEmpty": {
       "en": "These are the same point. A line needs two.",
       "fr": "C'est le même point. Une ligne en demande deux.",
@@ -13670,6 +13735,11 @@
       "fr": "Tout",
       "nl": "Alles"
     },
+    "optionAllFound": {
+      "en": "All",
+      "fr": "Tout",
+      "nl": "Alles"
+    },
     "optionAngle": {
       "en": "Angle",
       "fr": "Angle",
@@ -13904,6 +13974,16 @@
       "en": "Fit",
       "fr": "Ajusté",
       "nl": "Passend"
+    },
+    "optionFitArc": {
+      "en": "Arc",
+      "fr": "Arc",
+      "nl": "Boog"
+    },
+    "optionFitLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
     },
     "optionFlip": {
       "en": "Flip",
@@ -14289,6 +14369,11 @@
       "en": "Style",
       "fr": "Style",
       "nl": "Stijl"
+    },
+    "optionSureFound": {
+      "en": "Only the sure ones",
+      "fr": "Seulement les sûres",
+      "nl": "Alleen de zekere"
     },
     "optionSurveyLeft": {
       "en": "Left",
@@ -23295,6 +23380,21 @@
       "fr": "Deuxième objet",
       "nl": "Tweede object"
     },
+    "promptFindLinesFound": {
+      "en": "Taken: {0} of {1}. Click a line to take it or leave it out. Amber ones are doubtful.",
+      "fr": "Choisies : {0} sur {1}. Cliquez sur une ligne pour la prendre ou la laisser. Les orange sont douteuses.",
+      "nl": "Gekozen: {0} van {1}. Klik op een lijn om ze te kiezen of weg te laten. De oranje zijn twijfelachtig."
+    },
+    "promptFindLinesPart": {
+      "en": "Finding the lines: {0}%",
+      "fr": "Recherche des lignes : {0} %",
+      "nl": "Lijnen zoeken: {0}%"
+    },
+    "promptFindLinesRunning": {
+      "en": "Finding the lines…",
+      "fr": "Recherche des lignes…",
+      "nl": "Lijnen zoeken…"
+    },
     "promptFirstCorner": {
       "en": "First corner",
       "fr": "Premier coin",
@@ -23305,10 +23405,30 @@
       "fr": "Premier point",
       "nl": "Eerste punt"
     },
+    "promptFitArcFrom": {
+      "en": "Where the arc begins",
+      "fr": "Début de l’arc",
+      "nl": "Begin van de boog"
+    },
+    "promptFitArcThrough": {
+      "en": "A point halfway along the arc",
+      "fr": "Un point au milieu de l’arc",
+      "nl": "Een punt halverwege de boog"
+    },
     "promptFitFrom": {
       "en": "Point on the shapes [Enter to finish]",
       "fr": "Point sur les formes [Entrée pour terminer]",
       "nl": "Punt op de vormen [Enter om te stoppen]"
+    },
+    "promptFitLineFrom": {
+      "en": "Where the line begins, near the points",
+      "fr": "Début de la ligne, près des points",
+      "nl": "Begin van de lijn, bij de punten"
+    },
+    "promptFitLineTo": {
+      "en": "Where it ends",
+      "fr": "Fin",
+      "nl": "Einde"
     },
     "promptFitPoints": {
       "en": "How to fit the shapes",
@@ -24684,6 +24804,11 @@
       "en": "Opposite corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
+    },
+    "promptStripPoints": {
+      "en": "Reading the points…",
+      "fr": "Lecture des points…",
+      "nl": "De punten lezen…"
     },
     "promptSubtractFrom": {
       "en": "Select the shapes to keep",

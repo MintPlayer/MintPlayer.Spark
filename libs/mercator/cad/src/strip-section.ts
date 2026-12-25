@@ -6,6 +6,7 @@ import { Point } from './generated/entities/line';
 import { XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
 import { Color } from './generated/color';
+import { setDrawingScale } from './drawing-scale';
 import { jsonOf, recordIn, textRecord } from './xrecord-json';
 
 // The drawing of a strip through a point cloud (docs/mercator_3d_views_PRD.md D44, D45): the points in it as ordinary points on a layer that can be snapped
@@ -47,6 +48,13 @@ export interface StripHandles {
   /** The first free one for a picture and what it needs. */
   readonly picture: number;
   readonly end: number;
+}
+
+/** Points on a strip, in metres. */
+export interface StripPlaces {
+  readonly x: ArrayLike<number>;
+  readonly y: ArrayLike<number>;
+  readonly depth?: ArrayLike<number>;
 }
 
 export interface KeptStrip {
@@ -93,15 +101,18 @@ export function stripOfDrawing(document: CadDocument): KeptStrip | null {
   return record === null ? null : keptStripOf(jsonOf(record));
 }
 
+/** 1:50, of a building. At the 1:500 of a site plan a pen of 0.25 mm covers 12 cm of wall, and the points under it. */
+const STRIP_SCALE = 50;
 const LOCKED = 4;
 /** Grey: what is drawn over it stands out, on a light and on a dark background. */
 const GREY = 8;
 
 /**
  * Puts the points of a strip in a drawing, in place of those of the strip that it had: what was drawn over them stays. `x` and `y` are on the strip.
+ * How deep in the strip a point lies is kept as its thickness, which no plan shows: a roof that slopes through the strip is a band without it.
  * With `picture`, that puts a picture of the strip on the layer that it is given: over the points, which can still be snapped to, and under all else.
  */
-export function fillStrip(document: CadDocument, plane: StripPlane, names: StripLayers, { x, y }: { readonly x: ArrayLike<number>; readonly y: ArrayLike<number> }, picture?: (layer: Layer) => void): void {
+export function fillStrip(document: CadDocument, plane: StripPlane, names: StripLayers, { x, y, depth }: StripPlaces, picture?: (layer: Layer) => void): void {
   const model = document.modelSpace();
   const root = document.rootDictionary;
   if (model === null || root === null) throw new Error('The drawing has no model space.');
@@ -114,6 +125,7 @@ export function fillStrip(document: CadDocument, plane: StripPlane, names: Strip
   // The strip's own record has the last one, so whoever counts on from the highest handle leaves the others free.
   header.handleSeed = Math.max(first, kept.end + 1);
   emptied(document, model, layers);
+  if (before === null) setDrawingScale(document, STRIP_SCALE);
   const layerOf = (name: string): Layer => {
     const known = document.layers.get(name);
     if (known !== null) return known;
@@ -131,6 +143,7 @@ export function fillStrip(document: CadDocument, plane: StripPlane, names: Strip
     const point = new Point();
     const [px, py] = stripInDrawing(plane, x[i], y[i]);
     point.location = new XYZ(px, py, 0);
+    if (depth !== undefined) point.thickness = Math.round(1000 * depth[i]) / 1000;
     point.layer = layer;
     point.handle = kept.points + i;
     point.owner = model;

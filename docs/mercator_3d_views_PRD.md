@@ -1007,9 +1007,15 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
     **Still open:** reading and writing the drawing holds the page for 2 to 5 s with that many points. A worker would take that away.
   - Not seen yet: a dimension on it, *Floor plan* made into a drawing, a changed cloud (only a changed strip is noticed), a phone.
 - [x] Drawn corners before cloud points (`snap/src/cell-snaps.ts`, `LayerFilter.behind`): what is drawn has its own turn first. A point of the cloud goes before a mere place along a line. What is hidden takes no place among the nearest any more either.
-- [ ] *Fit a line* or an arc along a stroke, *Remove the points*.
+- [x] *Fit a line* (`FITLINE`) along a stroke, or an arc through a third place (`fit/src/stroke.ts`, `snap/src/strip-commands.ts`). It is as long as the stroke, and the command line says through how many points it goes and how far they lie beside it.
+- [ ] *Remove the points*.
 - [x] The library of *Find the lines* (D48), `libs/mercator/fit`, which knows no drawing. S25's plan and S27's faults are its tests, with a fixed seed.
-- [ ] *Find the lines* in the drawing: in a worker, then the proposals, as the autorouter shows its own.
+- [x] *Find the lines* (`FINDLINES`) in the drawing (2026-12-25), in a worker, with *Stop*. The proposals are blue; the doubtful ones are amber and dashed, and are left out until they are clicked. A click also says how well a line fits. *Keep* draws them as one undo step.
+  - **Seen in the browser** on a cross-section of the made-up house: all walls, the floor and the roof in 0.4 s, each one line, 8 of 8 sure. Kept, taken back and drawn again. At 390 px too.
+  - **Each point keeps its depth in the strip,** as its `thickness` (DXF code 39), which nothing in Mercator draws. The roof of the house slopes through the strip; without the depths it came apart into 17 pieces, 12 of them doubtful.
+  - *A facade* has no lines to find: its points fill it. That takes some 6 s for 86,000 points and then says so. There the picture is what is drawn over. Finding the edges of windows in it is another problem.
+  - **A new section starts at 1:50** (it was the 1:500 of a site plan). There a pen of 0.25 mm covers 12 cm of wall, so the lines hid the points they were laid through.
+  - A section from before this day has no depths, or isn't known as a strip at all: *Make again* puts that right for the first kind.
 - [ ] *Copy to the plan* as 3D polylines. *Check:* they lie within 5 mm of the made-up wall in the project's 3D.
 - [ ] The level strip for a floor plan, which stands at its own coordinates.
 - [ ] A side view of an ordinary drawing as loose lines (D46).

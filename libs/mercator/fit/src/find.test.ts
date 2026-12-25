@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findShapes, randomOf, type FoundShape } from './find';
+import { finding, findShapes, randomOf, type FoundShape } from './find';
 import { circleOf, circleThrough, lineThrough, type Place } from './fit';
 import { columnsOf, PLAN, scanned, type Truth } from './testing';
 
@@ -64,6 +64,7 @@ describe('findShapes', () => {
     const found = findShapes(columnsOf(wall(0, 6, 0.03)));
     expect(found).toHaveLength(1);
     expect(found[0].length).toBeGreaterThan(5.7);
+    expect(findShapes(columnsOf([...wall(0, 2, 0.004), ...wall(2.1, 4, 0.004, 7)]))).toHaveLength(1);
     // Near by, a gap of 0.2 m is one.
     expect(findShapes(columnsOf([...wall(0, 2, 0.004), ...wall(2.2, 4, 0.004, 7)]))).toHaveLength(2);
   });
@@ -102,12 +103,18 @@ describe('findShapes', () => {
     expect(found[0].from[0]).toBeGreaterThan(found[0].to[0]);
   });
 
+  it('gives up a filled area, as a facade is, in little time', () => {
+    const random = randomOf(2);
+    const found = findShapes(columnsOf(Array.from({ length: 60_000 }, (): Place => [random() * 2, random() * 1])));
+    expect(found.filter(({ doubtful }) => !doubtful)).toEqual([]);
+  });
+
   it('stops when it is told to, and finds nothing in nothing', () => {
     expect(findShapes({ x: [], y: [] })).toEqual([]);
     expect(findShapes(columnsOf(wall(0, 4, 0.004)), { signal: { aborted: true } })).toEqual([]);
-    const told: number[] = [];
-    findShapes(columnsOf(wall(0, 4, 0.004)), { progress: (part) => told.push(part) });
-    expect([told[0], told[told.length - 1]]).toEqual([0, 1]);
+    const told = [...finding(columnsOf(wall(0, 4, 0.004)))];
+    expect([told[0], told[1]]).toEqual([0, 0.5]);
+    expect(told).toEqual([...told].sort((a, b) => a - b));
   });
 });
 

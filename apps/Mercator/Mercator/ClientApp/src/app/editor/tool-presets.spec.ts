@@ -61,6 +61,7 @@ const FLYOUTS: Readonly<Record<string, string>> = {
   'annotate/dimensions fly:styles': 'dimStyle dimApplyStyle leaderStyle textStyle textStyleCurrent',
   'annotate/dimensions fly:tables': 'boundaryLabels labelsRefresh coordinateTable coordinatesCsv legend northArrow scaleBar tablesRefresh',
   'survey/main fly:pointEdit': 'renumber arrangeLabels fitPoints',
+  'survey/main fly:strip': 'findLines fitLine',
   'survey/main fly:survey': 'surveyPolar surveyIntersectBearings surveyIntersectDistances surveyIntersectBearingDistance surveyPerpendicularFoot surveyStation surveyInverse',
   'survey/main fly:parcels': 'divideParcel parcels',
   'insert/blocks fly:block': 'insertBlock blockBase blockRename blockPurge replacedFonts',

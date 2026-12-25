@@ -27,8 +27,6 @@ export interface FindOptions {
   /** For which places are tried: the same number gives the same lines. */
   readonly seed?: number;
   readonly signal?: { readonly aborted: boolean };
-  /** The part of the points that is explained or given up. */
-  readonly progress?: (part: number) => void;
 }
 
 /** The least break that ends a piece; where the points are further apart, it is longer. */
@@ -48,7 +46,24 @@ interface Run {
 
 /** What is found, the longest row of points first. */
 export function findShapes(points: Points, options: FindOptions = {}): FoundShape[] {
-  const { places, normals, spacing, rough } = surfaceOf(points);
+  const steps = finding(points, options);
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** The same in small steps, each of which gives the part that is done, for who has to do something else between them. */
+export function* finding(points: Points, options: FindOptions = {}): Generator<number, FoundShape[]> {
+  // Half of it for the surface of each point, and half for the lines.
+  const surfaces = surfaceOf(points);
+  let surface = surfaces.next();
+  while (surface.done !== true) {
+    yield surface.value / 2;
+    if (options.signal?.aborted === true) return [];
+    surface = surfaces.next();
+  }
+  const { places, normals, spacing, rough } = surface.value;
   const shortest = options.shortest ?? 0.1;
   const random = randomOf(options.seed ?? 1);
   const wide = Math.max(0.004, 2.8 * rough);
@@ -68,8 +83,9 @@ export function findShapes(points: Points, options: FindOptions = {}): FoundShap
     return longest(shape, near, spacing);
   };
 
-  while (left.length >= LEAST_POINTS && options.signal?.aborted !== true) {
-    options.progress?.(1 - left.length / all);
+  while (left.length >= LEAST_POINTS) {
+    yield 1 - left.length / all / 2;
+    if (options.signal?.aborted === true) break;
     const pick = (): number => left[Math.floor(random() * left.length)];
     let best: { readonly shape: Fitted; readonly run: Run } | null = null;
     const attempt = (shape: Fitted): void => {
@@ -96,8 +112,31 @@ export function findShapes(points: Points, options: FindOptions = {}): FoundShap
     if (taken.length === 0) break;
     if (lone && run.to - run.from >= shortest) found.push({ shape, run });
   }
-  options.progress?.(1);
-  return withCorners(found, places, spacing, rough);
+  return withCorners(joined(found, places, wide), places, spacing, rough);
+}
+
+/** Pieces of one line with less than this between them are one: thinner than any opening. */
+const APART = 0.12;
+
+function joined(found: readonly { readonly shape: Fitted; readonly run: Run }[], places: readonly Place[], wide: number) {
+  const pieces = [...found];
+  for (let i = 0; i < pieces.length; i++)
+    for (let j = pieces.length - 1; j > i; j--) {
+      const [p, q] = [pieces[i], pieces[j]];
+      if (p.shape.kind !== 'line' || q.shape.kind !== 'line' || Math.abs(p.shape.d[0] * q.shape.d[1] - p.shape.d[1] * q.shape.d[0]) > 0.02) continue;
+      const ends = [placeAt(q.shape, q.run.from), placeAt(q.shape, q.run.to)];
+      const far = ends.map((end) => along(p.shape, end));
+      if (Math.max(...far) < p.run.from - APART || Math.min(...far) > p.run.to + APART || ends.some((end) => Math.abs(beside(p.shape, end)) > wide)) continue;
+      const own = [...p.run.on, ...q.run.on].map(([, k]) => k);
+      const shape = lineThrough(own.map((k) => places[k]));
+      if (shape === null) continue;
+      const on = own.map((k): [number, number] => [along(shape, places[k]), k]).sort((a, b) => a[0] - b[0]);
+      pieces[i] = { shape, run: { on, from: on[0][0], to: on[on.length - 1][0] } };
+      pieces.splice(j, 1);
+      // It is longer now, so those that were too far can be near.
+      j = pieces.length;
+    }
+  return pieces;
 }
 
 /** Fitted to its own points, again and again, because it then has others. An arc has to be clearly better than a line: a circle fits any line. */

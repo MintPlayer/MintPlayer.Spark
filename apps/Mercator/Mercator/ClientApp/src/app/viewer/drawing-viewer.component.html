@@ -208,7 +208,7 @@
         <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
       }
       @for (s of o.shown; track $index) {
-        <polyline class="shown" [class.wire]="s.wire" [class.copper]="s.color !== null" [style.color]="s.color" [attr.points]="s.points" data-viewer-shown />
+        <polyline class="shown" [class.wire]="s.wire" [class.copper]="s.color !== null" [class.found]="s.found !== undefined" [class.left]="s.found?.taken === false" [class.doubtful]="s.found?.doubtful === true" [style.color]="s.color" [attr.points]="s.points" data-viewer-shown />
       }
       @for (p of o.preview; track $index) {
         <polyline class="preview" [attr.points]="p" data-viewer-preview />

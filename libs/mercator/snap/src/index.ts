@@ -92,6 +92,7 @@ export * from './plane-region';
 export * from './fit-commands';
 export * from './paste-special';
 export * from './point-commands';
+export * from './strip-commands';
 export * from './parcel-commands';
 export * from './parcel-shapes';
 export * from './survey-commands';
