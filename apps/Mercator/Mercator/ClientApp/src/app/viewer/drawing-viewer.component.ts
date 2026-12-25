@@ -4988,8 +4988,9 @@ export class DrawingViewerComponent implements PartsHost {
       modify: (name, entities, change) => {
         if (name === 'pcbMove' || name === 'pcbPlaceAll' || name === 'pcbAutoroute') this.partsMoved = true;
         // 3D views PRD D46: a copy, which changes nothing here.
-        if (change.kind === 'stripCopy') {
-          this.send({ type: 'copyShapes', seq: ++this.clipSeq, id: crypto.randomUUID(), name, entities: [...entities], space: true });
+        if (change.kind === 'stripCopy' || change.kind === 'sideView') {
+          const seen = change.kind === 'stripCopy' ? 'space' : { from: change.from, to: change.to, depth: change.depth };
+          this.send({ type: 'copyShapes', seq: ++this.clipSeq, id: crypto.randomUUID(), name, entities: [...entities], seen });
           return;
         }
         this.modify(name, entities, change);
@@ -7934,14 +7935,14 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       case 'shapesCopied': {
         if (message.count === 0) {
-          this.log(message.space ? this.lang.t(keyOf('message', 'stripCopyNothing')) : this.clipText('clipNothing'));
+          this.log(message.seen !== null ? this.lang.t(keyOf('message', message.seen === 'side' ? 'sideViewNothing' : 'stripCopyNothing')) : this.clipText('clipNothing'));
           return;
         }
         this.clipboard.announce({ id: message.id, count: message.count, drawingKey: this.key() });
         if (message.cut) this.selection.clear();
         if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipCopiedSome');
         else this.log(this.clipText(`${message.cut ? 'clipCut' : 'clipCopied'}${message.count === 1 ? 'One' : ''}`, message.count));
-        if (message.space) this.log(this.lang.t(keyOf('message', 'stripCopied')));
+        if (message.seen !== null) this.log(this.lang.t(keyOf('message', message.seen === 'side' ? 'sideViewCopied' : 'stripCopied')));
         return;
       }
       case 'shapesPasted': {

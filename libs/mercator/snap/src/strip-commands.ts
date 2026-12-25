@@ -158,10 +158,24 @@ const stripCopy: ModifyCommand['run'] = async (io) => {
   if (shapes.length > 0) io.modify('stripCopy', shapes, { kind: 'stripCopy' });
 };
 
+/** SIDEVIEW: shapes of the plan as they look from the side, as loose lines on the clipboard. It looks across a line, to its left. */
+const sideView: ModifyCommand['run'] = async (io) => {
+  const shapes = await io.select({ prompt: 'sideViewShapes' });
+  if (shapes.length === 0) return;
+  const from = await io.point({ prompt: 'sideViewFrom' });
+  if (!isPoint(from)) return;
+  const to = await io.point({ prompt: 'sideViewTo', from, preview: (cursor) => [{ kind: 'line', from, to: cursor }] });
+  if (!isPoint(to) || (to[0] === from[0] && to[1] === from[1])) return;
+  const depth = await io.length({ prompt: 'sideViewDepth' });
+  if (typeof depth !== 'number' || !(depth > 0)) return;
+  io.modify('sideView', shapes, { kind: 'sideView', from: [from[0], from[1]], to: [to[0], to[1]], depth });
+};
+
 /** The commands on the points of a strip, as the registry takes them. */
 export const STRIP_COMMANDS: readonly ModifyCommand[] = [
   { id: 'findLines', group: 'survey', aliases: ['FINDLINES'], run: findLines },
   { id: 'fitLine', group: 'survey', aliases: ['FITLINE'], run: fitLine },
   { id: 'stripCopy', group: 'survey', aliases: ['STRIPCOPY'], run: stripCopy },
   { id: 'stripRemove', group: 'survey', aliases: ['STRIPREMOVE'], run: async (io) => io.modify('stripRemove', [], { kind: 'stripRemove' }) },
+  { id: 'sideView', group: 'survey', aliases: ['SIDEVIEW'], run: sideView },
 ];

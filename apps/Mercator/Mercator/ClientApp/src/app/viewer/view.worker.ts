@@ -16,6 +16,8 @@ import {
   type ClipboardShape,
   isCollected,
   shapeInSpace,
+  sideViewOf,
+  type SideView,
   stripOfDrawing,
   type HeadTargets,
   type SkippedShapes,
@@ -2567,35 +2569,45 @@ function commandFailed(error: unknown): void {
 async function copyShapes(view: Opened, request: Extract<ViewRequest, { type: 'copyShapes' }>): Promise<void> {
   const started = performance.now();
   const cut = request.cut === true;
-  const { payload, skipped, kept } = request.space === true ? await spacePayload(view, request.entities, request.id) : await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
+  const { payload, skipped, kept } = request.seen !== undefined ? await seenPayload(view, request.entities, request.id, request.seen) : await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
   if (payload.count > 0) await writeClipboard(payload);
   if (cut && kept.length > 0) {
     const command = recorded(view, eraseCommand(request.name, kept.map((f) => f.records)));
     await applyEdit(view, command.operations, ownersOf(command), started);
   }
-  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut, space: request.space === true });
+  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut, seen: request.seen === undefined ? null : request.seen === 'space' ? 'space' : 'side' });
 }
 
-/** What is drawn on a section as 3D polylines at their place in the project (3D views PRD D46), in its coordinate system. Nothing in a drawing that is no section. */
-async function spacePayload(view: Opened, entities: readonly SelectedEntity[], id: string): ReturnType<typeof copiedPayload> {
+/**
+ * What is drawn on a section as 3D polylines at their place in the project (3D views PRD D46), in its coordinate system: nothing in a drawing
+ * that is no section. Or shapes of a plan as they look from the side.
+ */
+async function seenPayload(view: Opened, entities: readonly SelectedEntity[], id: string, seen: 'space' | SideView): ReturnType<typeof copiedPayload> {
   const { document } = view.builder.entities([]);
-  const plane = stripOfDrawing(document)?.plane;
+  const plane = seen === 'space' ? stripOfDrawing(document)?.plane : undefined;
+  const looked = (entity: Entity): Entity[] | null => {
+    if (seen !== 'space') return sideViewOf(entity, seen);
+    const placed = shapeInSpace(plane!, entity);
+    return placed === null ? null : [placed];
+  };
   const skipped = new Map<string, number>();
   const shapes: ClipboardShape[] = [];
   const kept: { entity: Entity; records: [string, RecordObject][] }[] = [];
-  for (const { records } of plane === undefined ? [] : await readShapes(view, entities, false)) {
+  for (const { records } of seen === 'space' && plane === undefined ? [] : await readShapes(view, entities, false)) {
     const entity = view.builder.detached(records)[0] as Entity;
-    const placed = shapeInSpace(plane!, entity);
-    if (placed === null) {
+    const shown = looked(entity);
+    if (shown === null) {
       const type = records[0][1].$t;
       skipped.set(type, (skipped.get(type) ?? 0) + 1);
       continue;
     }
     // Only its records are wanted: they never go in this drawing.
-    const { operations } = addEntitiesCommand('stripCopy', [placed], document.modelSpace()!, entity.layer, view.seed);
-    const own = operations.flatMap((operation): [string, RecordObject][] => (operation.op === 'put' ? [[operation.handle, operation.record]] : []));
-    shapes.push(own);
-    kept.push({ entity: placed, records: own });
+    for (const placed of shown) {
+      const { operations } = addEntitiesCommand('stripCopy', [placed], document.modelSpace()!, entity.layer, view.seed);
+      const own = operations.flatMap((operation): [string, RecordObject][] => (operation.op === 'put' ? [[operation.handle, operation.record]] : []));
+      shapes.push(own);
+      kept.push({ entity: placed, records: own });
+    }
   }
   const payload = buildClipboardPayload(id, { drawingKey: view.key, crs: plane?.crs ?? '' }, null, shapes, headRecordsOf(view));
   const measurer = measurerOf(document);
@@ -2635,7 +2647,7 @@ async function pasteSpecialShapes(view: Opened, request: Extract<ViewRequest, { 
   const { plan } = request;
   const special = specialPaste(stored.shapes, plan, stored.base);
   const preview = request.type === 'pastePreview';
-  await pastePayload(view, stored, request.seq, request.owner, preview ? 'preview' : request.name, [0, 0], [], special === null ? wholePlan(plan) : null, special, preview ? 'preview' : 'special');
+  await pastePayload(view, stored, request.seq, request.owner, preview ? 'preview' : request.name, [0, 0], [], special === null ? wholePlan(plan) : null, special, preview ? 'preview' : 'special', plan.at !== undefined);
 }
 
 /** DUPLICATE: copy and paste in one command, the clipboard left alone. */
@@ -2665,6 +2677,8 @@ async function pastePayload(
   // Paste special is a paste from the clipboard, not an import: another coordinate system still refuses it. A preview records
   // nothing, and answers with the outlines.
   purpose: 'paste' | 'special' | 'preview' = 'paste',
+  // Put down at a point: their old coordinates don't matter, so there is nothing to warn of.
+  atPoint = false,
 ): Promise<void> {
   const started = performance.now();
   // A sheet's own paste (`pasteInto`, seq -1: a template's paper, a copied sheet) answers nothing. The sheet's command says what it
@@ -2681,7 +2695,7 @@ async function pastePayload(
       refused,
       sourceCrs: payload.source.crs,
       targetCrs: view.crs,
-      crsUnknown: crsUnknown(payload.source.crs, view.crs),
+      crsUnknown: !atPoint && crsUnknown(payload.source.crs, view.crs),
     });
   };
   // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.

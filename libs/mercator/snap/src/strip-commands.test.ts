@@ -138,6 +138,36 @@ describe('FITLINE', () => {
   });
 });
 
+describe('STRIPCOPY and STRIPREMOVE', () => {
+  it('copy what was selected, and take the points away without asking for shapes', async () => {
+    const changes: unknown[] = [];
+    const selection = new SelectionSet();
+    selection.apply([{ handle: '2A', cell: null } as unknown as Parameters<SelectionSet['apply']>[0][number]], 'replace');
+    const more = { selection, modify: (name: string, shapes: readonly unknown[], change: unknown) => void changes.push([name, shapes.length, change]) };
+    start('stripCopy', [], more);
+    await settle();
+    start('stripRemove', [], more);
+    await settle();
+    expect(changes).toEqual([['stripCopy', 1, { kind: 'stripCopy' }], ['stripRemove', 0, { kind: 'stripRemove' }]]);
+  });
+});
+
+describe('SIDEVIEW', () => {
+  it('asks for a line and a depth, and copies what was selected', async () => {
+    const changes: unknown[] = [];
+    const selection = new SelectionSet();
+    const shape = { handle: '2A', cell: null } as unknown as Parameters<SelectionSet['apply']>[0][number];
+    selection.apply([shape], 'replace');
+    const { session, pick } = start('sideView', [], { selection, modify: (name, shapes, change) => void changes.push([name, shapes.length, change]) });
+    await settle();
+    await pick(1, 2);
+    await pick(5, 2);
+    typed(session, '3');
+    await settle();
+    expect(changes).toEqual([['sideView', 1, { kind: 'sideView', from: [1, 2], to: [5, 2], depth: 3 }]]);
+  });
+});
+
 describe('what is found', () => {
   it('is drawn as a line, an arc or a circle, and knows how far a place is from it', () => {
     expect(draftOfFound(arc)).toEqual({ kind: 'arc', center: [10, 0], radius: 2, start: 0, end: Math.PI / 2 });

@@ -4683,6 +4683,16 @@
       "fr": "Régler le papier, la table de plumes et l'origine d'impression de la feuille",
       "nl": "Het papier, de pentabel en de afdrukoorsprong van het blad instellen"
     },
+    "cmdSideView": {
+      "en": "Side view",
+      "fr": "Vue de côté",
+      "nl": "Zijaanzicht"
+    },
+    "cmdSideViewTitle": {
+      "en": "Copy shapes of the plan as they look from the side, as loose lines: the distance along a line to the right, the height up",
+      "fr": "Copier des formes du plan vues de côté, en lignes libres : la distance le long d’une ligne vers la droite, la hauteur vers le haut",
+      "nl": "Vormen van het plan kopiëren zoals ze er van opzij uitzien, als losse lijnen: de afstand langs een lijn naar rechts, de hoogte naar boven"
+    },
     "cmdSnapPoint": {
       "en": "Mark snap point",
       "fr": "Marquer le point d'accrochage",
@@ -13479,6 +13489,16 @@
       "en": "There is no such sheet.",
       "fr": "Cette feuille n'existe pas.",
       "nl": "Dat blad bestaat niet."
+    },
+    "messageSideViewCopied": {
+      "en": "Use Paste at point to place the side view, in this drawing or in another one.",
+      "fr": "Utilisez Coller au point pour placer la vue de côté, dans ce dessin ou dans un autre.",
+      "nl": "Gebruik Plakken op punt om het zijaanzicht te plaatsen, in deze tekening of in een andere."
+    },
+    "messageSideViewNothing": {
+      "en": "Nothing was copied: none of these shapes lies behind that line within that depth.",
+      "fr": "Rien n’a été copié : aucune de ces formes ne se trouve derrière cette ligne à cette profondeur.",
+      "nl": "Er is niets gekopieerd: geen van deze vormen ligt binnen die diepte achter die lijn."
     },
     "messageSketchCommand": {
       "en": "This command runs in the layout \"{0}\": it takes its points there. Press Escape to end it.",
@@ -24789,6 +24809,26 @@
       "en": "Page setup",
       "fr": "Mise en page",
       "nl": "Pagina-instelling"
+    },
+    "promptSideViewDepth": {
+      "en": "How far behind the line",
+      "fr": "Profondeur derrière la ligne",
+      "nl": "Hoe ver achter de lijn"
+    },
+    "promptSideViewFrom": {
+      "en": "Left end of the line to look across",
+      "fr": "Extrémité gauche de la ligne par-dessus laquelle on regarde",
+      "nl": "Linkeruiteinde van de lijn waarover je kijkt"
+    },
+    "promptSideViewShapes": {
+      "en": "Select the shapes to see from the side",
+      "fr": "Sélectionnez les formes à voir de côté",
+      "nl": "Selecteer de vormen om van opzij te zien"
+    },
+    "promptSideViewTo": {
+      "en": "Right end of the line",
+      "fr": "Extrémité droite de la ligne",
+      "nl": "Rechteruiteinde van de lijn"
     },
     "promptSnapPointPoint": {
       "en": "Specify snap point",

@@ -1,4 +1,4 @@
-import type { Draft, EnclosureCase, RenumberRule, Similarity } from '@mintplayer/mercator-cad';
+import type { Draft, EnclosureCase, RenumberRule, SideView, Similarity } from '@mintplayer/mercator-cad';
 import { angleOf, distance, ellipseOutline, fromUcs, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, toUcs, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { PlaceHeight } from './cell-snaps';
 import { heightsAlong, type PlacedCorner } from './draft-heights';
@@ -392,6 +392,8 @@ export type Modification =
   | { readonly kind: 'stripRemove' }
   /** The shapes go on the clipboard as 3D polylines, at their place in the project (D46). The drawing doesn't change. */
   | { readonly kind: 'stripCopy' }
+  /** The shapes go on the clipboard as they look from the side: across a line, to its left, as deep as this (D46). The drawing doesn't change. */
+  | ({ readonly kind: 'sideView' } & SideView)
   // `affine`: the matrix is no similarity (a fit onto points, surveying PRD D21); arcs stay arcs, fitted at their centres.
   | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean; readonly affine?: true }
   | { readonly kind: 'kernel'; readonly op: KernelOp }

@@ -1029,7 +1029,11 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   - The drawing itself is flat, so in the 3D window it lies at height 0, as every plan does. Its copied lines are at the right height.
   - One proposal left out by a click and taken again; the click says how well it fits. A drawn corner snaps before the cloud under it.
   - **Fixed on the way:** a dimension on a new section was ten times too large. The section was given its 1:50, but its dimension styles were still those of 1:500 (`setDrawingScale`).
-- [ ] A side view of an ordinary drawing as loose lines (D46).
+- [x] A side view of an ordinary drawing as loose lines (D46; `SIDEVIEW`, 2026-12-25). Choose shapes, a line on the plan and a depth. It looks across the line to its left, so the line's start is on the left. The shapes go on the clipboard with the distance along the line as x and the height as y, and *Paste at point* puts them down in any drawing. What lies before the line, beyond the depth or past the ends is cut off.
+  - Lines, polylines, arcs, circles, 3D polylines and points. Anything else (texts, dimensions, blocks, hatches) is counted as left out. Curves become chords within 1 mm.
+  - *Check:* the upright lines of section F, pasted in the floor plan before, seen from the side: 8 of 8, the walls at 0, 0.3, 4.9, 5.1, 9.7 and 10 m and the ground floor at height 20.000. Pasted beside the plan and undone.
+  - *All* takes only what is drawn as lines at that moment (`mercator_shortcuts_PRD.md` D34), so in a large drawing that is zoomed out it misses shapes. This holds for every command.
+  - **Fixed on the way:** a paste at a point said "pasted at the same coordinates" when there was no coordinate system.
 
 **M4a** (outline; the steps and files are in `v3-7-views.md` §6, 4.1 to 4.4)
 - [ ] S16 and S17, and S8 for two tabs.

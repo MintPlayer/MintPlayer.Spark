@@ -223,6 +223,8 @@ const SURVEY_ICONS: Readonly<Record<string, string>> = {
   // A line on an upright section laid down on the plan, and the points of a section struck out.
   stripCopy: icon(ref('M2 9V2.5H9V9Z') + path('M4 7L7 4.5') + dashed('M7 11.5L14 13.5') + path('M11 4.5C13.5 5 14 7 13.5 9.5M11.8 8.2L13.4 9.8L15 8')),
   stripRemove: icon(ref('M3 4H3.1M6 3.5H6.1M9 4.2H9.1M12 3.6H12.1M3.2 7H3.3M6.2 7.4H6.3M3 10H3.1M6 10.6H6.1M9 7H9.1') + path('M9.5 9.5L14 14M14 9.5L9.5 14')),
+  // A house from the side, above the line on the plan it is looked at from.
+  sideView: icon(path('M3.5 9V5.5L8 2.5L12.5 5.5V9Z') + dashed('M2 13H14') + path('M8 13V10.8M6.9 11.9L8 10.8L9.1 11.9')),
   // A parcel cut by a line parallel to its side, the part cut off drawn solid; and a parcel with its corners listed.
   divideParcel: icon(path('M2 2.5H14V13.5H2Z') + ref('M2 7.5H14M2 2.5V7.5') + dashed('M2 9.5H14') + dot(2, 7.5) + dot(14, 7.5)),
   parcels: icon(path('M2 2.5H9V9H2Z M7 7H14V13.5H7Z') + dot(2, 2.5) + dot(9, 2.5) + dot(2, 9) + dot(7, 13.5) + dot(14, 13.5) + dot(14, 7)),

@@ -94,8 +94,8 @@ const SAG = 0.001;
 
 type Pair = readonly [number, number];
 
-/** The corners of a shape that is drawn on a strip; null for one that is no line. */
-function cornersOf(entity: Entity): { readonly corners: readonly Pair[]; readonly closed: boolean } | null {
+/** The corners of a flat shape; null for one that is no line. */
+export function cornersOf(entity: Entity): { readonly corners: readonly Pair[]; readonly closed: boolean } | null {
   const round = (center: Pair, radius: number, start: number, end: number): Pair[] => {
     const chords = arcSegments([center[0], center[1]], radius, start, end, SAG);
     return [chords[0].from, ...chords.map(({ to }) => to)] as Pair[];
