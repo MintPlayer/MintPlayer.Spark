@@ -8,6 +8,7 @@ const SETUP: ImageSetup = {
   zones: [{ id: 'z1', name: 'Logo', centre: { x: 1, y: 2 }, width: 10, height: 10, angle: 0 }],
   cameras: [],
   sections: [],
+  views: [],
   exports: [{ id: 'e1', name: 'app', format: 'ico', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] }],
 };
 
@@ -184,7 +185,7 @@ describe('ImageSetupStore', () => {
     store.addCamera(CAMERA);
     await vi.advanceTimersByTimeAsync(1_000);
     const [a, b] = store.cameras();
-    server.elsewhere((setup) => ({ zones: [], sections: [], cameras: setup.cameras.map((camera) => ({ ...camera, name: 'There', lens: 80 })), exports: setup.exports }));
+    server.elsewhere((setup) => ({ zones: [], sections: [], views: [], cameras: setup.cameras.map((camera) => ({ ...camera, name: 'There', lens: 80 })), exports: setup.exports }));
     store.changeCamera(a.id, { name: 'Here' });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(store.zones()).toEqual([]);

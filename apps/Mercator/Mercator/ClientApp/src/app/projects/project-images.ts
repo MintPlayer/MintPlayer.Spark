@@ -31,7 +31,7 @@ export class ProjectImages {
     this.cameras = new SceneCameras({ store, editable: () => true, openExports: () => this.open.set(true), history: store });
     this.controller = new ImageExportController({
       post: (request, transfer) => this.post(request, transfer),
-      pictures: (asks, signal) => this.studio.pictures(asks, store.cameras(), signal),
+      pictures: (asks, signal) => this.studio.pictures(asks, store.cameras(), signal, store.views()),
       store,
       drawingKey: key,
       drawing: false,

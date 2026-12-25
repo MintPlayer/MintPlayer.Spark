@@ -976,7 +976,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** Image export (#850 M8): the plot dialog's second mode. Its requests go to the worker, its answers come back through `receive`. */
   protected readonly imageExport = new ImageExportController({
     post: (request, transfer) => this.send(request, transfer),
-    pictures: (asks, signal) => this.studio.pictures(asks, this.imageSetup.cameras(), signal),
+    pictures: (asks, signal) => this.studio.pictures(asks, this.imageSetup.cameras(), signal, this.imageSetup.views()),
     store: this.imageSetup,
     drawingKey: () => this.key(),
     newName: (n) => `${this.lang.t('app.imgNewName')} ${n}`,

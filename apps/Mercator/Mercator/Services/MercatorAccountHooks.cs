@@ -241,7 +241,7 @@ public sealed partial class MercatorImageSetupPersonalData : ISparkPersonalDataC
         return result;
     }
 
-    private static bool Empty(ImageSetup? setup) => setup is null || (setup.Zones.Count == 0 && setup.Cameras.Count == 0 && setup.Exports.Count == 0 && setup.Sections.Count == 0);
+    private static bool Empty(ImageSetup? setup) => setup is null || (setup.Zones.Count == 0 && setup.Cameras.Count == 0 && setup.Exports.Count == 0 && setup.Sections.Count == 0 && setup.Views.Count == 0);
 }
 
 /// <summary>The account's own fonts and pen tables in "Download my data" (annotation PRD D2, D15): each one's name, kind and size.</summary>

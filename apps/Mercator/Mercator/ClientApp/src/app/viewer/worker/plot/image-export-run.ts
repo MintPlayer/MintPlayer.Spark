@@ -83,7 +83,7 @@ function imagesIn(sheet: Sheet, job: ImageExportJob): StillImages {
   const cameras = cameraPictures(job);
   return {
     of: (source, size, maskable) => {
-      if (source.kind === 'camera') return cameras.of(source, size, maskable);
+      if (source.kind !== 'zone') return cameras.of(source, size, maskable);
       const zone = zoneOf(sheet, source);
       return pixelsOf(sheet, sheet.source, maskable ? maskableZone(zone) : zoneSheetOf(zone), size);
     },

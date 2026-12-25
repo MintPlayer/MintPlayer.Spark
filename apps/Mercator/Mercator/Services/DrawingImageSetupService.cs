@@ -38,6 +38,8 @@ public sealed record CameraSceneRequest(
     CameraDrawingRequest? Drawing = null,
     List<SceneCutRequest>? Cuts = null);
 
+public sealed record ImageViewRequest(string? Id, string? Name, ScenePointRequest? Direction, ScenePointRequest? Up, double? Scale, string? Background, CameraSceneRequest? Scene);
+
 public sealed record ImageCameraRequest(
     string? Id,
     string? Name,
@@ -67,10 +69,10 @@ public sealed record ImageExportRequest(
 
 /// <summary>
 /// The whole of a drawing's or a project's image zones, cameras and named exports, as the page saves them. <c>Revision</c> is the one that it
-/// started from; a page from before it was asked for sends none, and is let through. Without <c>Sections</c> the stored ones stay, because
-/// such a page doesn't know of them.
+/// started from; a page from before it was asked for sends none, and is let through. Without <c>Sections</c> or <c>Views</c> the stored ones
+/// stay, because such a page doesn't know of them.
 /// </summary>
-public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports, int? Revision = null, List<SceneSectionRequest>? Sections = null);
+public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports, int? Revision = null, List<SceneSectionRequest>? Sections = null, List<ImageViewRequest>? Views = null);
 
 /// <summary>
 /// A drawing's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12, docs/mercator_3d_views_PRD.md D6–D9):
@@ -84,6 +86,8 @@ public sealed partial class DrawingImageSetupService
     public const int MaxCameras = 200;
     public const int MaxExports = 100;
     public const int MaxSections = 200;
+    public const int MaxViews = 200;
+    public const double MaxScale = 10_000;
     public const int MaxRowsPerExport = 64;
     public const int MaxNameLength = 80;
     /// <summary>The most pixels a side: what a picture in tiles is made of without trouble (3D views PRD S1).</summary>
@@ -195,17 +199,7 @@ public sealed partial class DrawingImageSetupService
                 Width = c.Width!.Value,
                 Height = c.Height!.Value,
                 Background = c.Background,
-                Scene = new CameraScene
-                {
-                    Board = c.Scene!.Board,
-                    Cases = c.Scene.Cases!,
-                    Lids = c.Scene.Lids ?? true,
-                    Apart = c.Scene.Apart ?? 0,
-                    Hidden = [.. (c.Scene.Hidden ?? []).Select(h => new SceneRef { Kind = h.Kind!, Id = h.Id!, Layers = [.. h.Layers ?? []] })],
-                    Implementations = [.. (c.Scene.Implementations ?? []).Select(i => new SceneImplementation { Design = i.Design!, Implementation = i.Implementation!.Value })],
-                    Drawing = c.Scene.Drawing is { } drawing ? new CameraDrawing { Stretch = drawing.Stretch!.Value, ByHeight = drawing.ByHeight ?? false, CloudColors = drawing.CloudColors } : null,
-                    Cuts = [.. (c.Scene.Cuts ?? []).Select(CutOf)],
-                },
+                Scene = SceneOf(c.Scene!),
             })
             .ToList();
         setup.Exports = request.Exports!
@@ -236,6 +230,12 @@ public sealed partial class DrawingImageSetupService
                 .Select(s => new SceneSection { Id = s.Id!, Name = s.Name!.Trim(), Board = s.Board, Drawing = s.Drawing ?? false, Cut = CutOf(s.Cut!) })
                 .ToList();
         }
+        if (request.Views is { } views)
+        {
+            setup.Views = views
+                .Select(v => new ImageView { Id = v.Id!, Name = v.Name!.Trim(), Direction = PointOf(v.Direction!), Up = PointOf(v.Up!), Scale = v.Scale, Background = v.Background, Scene = SceneOf(v.Scene!) })
+                .ToList();
+        }
         setup.Revision++;
         setup.ModifiedAt = DateTimeOffset.UtcNow;
         try
@@ -257,6 +257,18 @@ public sealed partial class DrawingImageSetupService
 
     private static object Shape(ScenePoint point) => new { x = point.X, y = point.Y, z = point.Z };
 
+    private static CameraScene SceneOf(CameraSceneRequest scene) => new()
+    {
+        Board = scene.Board,
+        Cases = scene.Cases!,
+        Lids = scene.Lids ?? true,
+        Apart = scene.Apart ?? 0,
+        Hidden = [.. (scene.Hidden ?? []).Select(h => new SceneRef { Kind = h.Kind!, Id = h.Id!, Layers = [.. h.Layers ?? []] })],
+        Implementations = [.. (scene.Implementations ?? []).Select(i => new SceneImplementation { Design = i.Design!, Implementation = i.Implementation!.Value })],
+        Drawing = scene.Drawing is { } drawing ? new CameraDrawing { Stretch = drawing.Stretch!.Value, ByHeight = drawing.ByHeight ?? false, CloudColors = drawing.CloudColors } : null,
+        Cuts = [.. (scene.Cuts ?? []).Select(CutOf)],
+    };
+
     /// <summary>What a kind of cut has no use for isn't kept.</summary>
     private static SceneCut CutOf(SceneCutRequest cut) => cut.Kind == "box"
         ? new() { Kind = "box", At = PointOf(cut.At!), Size = PointOf(cut.Size!), Turn = cut.Turn ?? 0 }
@@ -270,6 +282,18 @@ public sealed partial class DrawingImageSetupService
         thickness = cut.Thickness,
         size = cut.Size is null ? null : Shape(cut.Size),
         turn = cut.Turn,
+    };
+
+    private static object Shape(CameraScene scene) => new
+    {
+        board = scene.Board,
+        cases = scene.Cases,
+        lids = scene.Lids,
+        apart = scene.Apart,
+        hidden = scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
+        implementations = scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
+        drawing = scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight, cloudColors = drawing.CloudColors } : null,
+        cuts = scene.Cuts.Select(Shape),
     };
 
     internal static object Shape(ImageSetup? setup) => new
@@ -295,18 +319,9 @@ public sealed partial class DrawingImageSetupService
             width = c.Width,
             height = c.Height,
             background = c.Background,
-            scene = new
-            {
-                board = c.Scene.Board,
-                cases = c.Scene.Cases,
-                lids = c.Scene.Lids,
-                apart = c.Scene.Apart,
-                hidden = c.Scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
-                implementations = c.Scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
-                drawing = c.Scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight, cloudColors = drawing.CloudColors } : null,
-                cuts = c.Scene.Cuts.Select(Shape),
-            },
+            scene = Shape(c.Scene),
         }),
+        views = (setup?.Views ?? []).Select(v => new { id = v.Id, name = v.Name, direction = Shape(v.Direction), up = Shape(v.Up), scale = v.Scale, background = v.Background, scene = Shape(v.Scene) }),
         sections = (setup?.Sections ?? []).Select(s => new { id = s.Id, name = s.Name, board = s.Board, drawing = s.Drawing, cut = Shape(s.Cut) }),
         exports = (setup?.Exports ?? []).Select(e => new
         {
@@ -340,6 +355,7 @@ public sealed partial class DrawingImageSetupService
         if (request.Zones.Count > MaxZones) return Refuse("zones.count", $"A drawing has at most {MaxZones} image zones.");
         if (request.Cameras.Count > MaxCameras) return Refuse("cameras.count", $"A drawing has at most {MaxCameras} cameras.");
         if (request.Exports.Count > MaxExports) return Refuse("exports.count", $"A drawing has at most {MaxExports} exports.");
+        if (request.Views is { Count: > MaxViews }) return Refuse("views.count", $"A drawing has at most {MaxViews} views.");
         if (request.Sections is { Count: > MaxSections }) return Refuse("sections.count", $"A drawing has at most {MaxSections} sections.");
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -359,6 +375,19 @@ public sealed partial class DrawingImageSetupService
             if (c is null || c.Id is null || !ItemId().IsMatch(c.Id)) return Refuse("camera.id", "A camera's id is lower case letters, digits and hyphens, at most 64.");
             if (!ids.Add(c.Id)) return Refuse("camera.id", "Two cameras have the same id.");
             if (Validate(c) is { } refusal) return refusal;
+        }
+
+        ids.Clear();
+        foreach (var v in request.Views ?? [])
+        {
+            if (v is null || v.Id is null || !ItemId().IsMatch(v.Id)) return Refuse("view.id", "A view's id is lower case letters, digits and hyphens, at most 64.");
+            if (!ids.Add(v.Id)) return Refuse("view.id", "Two views have the same id.");
+            if (!GoodName(v.Name)) return Refuse("view.name", $"A view's name is 1 to {MaxNameLength} characters.");
+            var nowhere = new ScenePointRequest(0, 0, 0);
+            if (!Finite(v.Direction) || !Finite(v.Up) || Apart(v.Direction!, nowhere) < 1e-6 || Apart(v.Up!, nowhere) < 1e-6) return Refuse("view.direction", "A view looks somewhere, and its way up points somewhere.");
+            if (v.Scale is { } scale && !(scale > 0 && scale <= MaxScale)) return Refuse("view.scale", $"A view's scale is above 0 and at most {MaxScale} pixels a millimetre.");
+            if (v.Background is { } background && !Matte().IsMatch(background)) return Refuse("view.background", "A background is a colour as #rrggbb in lower case.");
+            if (Validate(v.Scene) is { } refusal) return refusal;
         }
 
         ids.Clear();
@@ -389,7 +418,7 @@ public sealed partial class DrawingImageSetupService
                     return Refuse("row.size", $"A width and a height are 1 to {MaxSize} pixels.");
                 if (Square(e.Format) && width != height) return Refuse("row.size", $"An image in {e.Format} is as wide as it is high.");
                 if (Sized(e.Format) && width > MaxIconSize) return Refuse("row.size", $"A size in {e.Format} is at most {MaxIconSize} pixels.");
-                if (r.Source is not { Kind: "zone" or "camera", Id: { } source } || !ItemId().IsMatch(source)) return Refuse("row.source", "A row names a zone or a camera by its id.");
+                if (r.Source is not { Kind: "zone" or "camera" or "view", Id: { } source } || !ItemId().IsMatch(source)) return Refuse("row.source", "A row names a zone, a camera or a view by its id.");
                 if (!images.Add(Square(e.Format) ? (width, height, null, null) : (width, height, r.Source.Kind, source))) return Refuse("row.size", "An image appears once in an export.");
                 if (r.ImageFormat is { } imageFormat && (!Sized(e.Format) || imageFormat is not ("bmp" or "png")))
                     return Refuse("row.imageFormat", "Only a row of an icon, a cursor or an animated cursor has an image format, bmp or png.");
@@ -420,7 +449,13 @@ public sealed partial class DrawingImageSetupService
             return Refuse("camera.size", $"A camera's width and height are 1 to {MaxSize} pixels.");
         if (c.Background is { } background && !Matte().IsMatch(background)) return Refuse("camera.background", "A background is a colour as #rrggbb in lower case.");
 
-        if (c.Scene is not { } scene) return Refuse("camera.scene", "A camera says what it sees.");
+        return Validate(c.Scene);
+    }
+
+    /// <summary>What a camera or a view sees.</summary>
+    private static IResult? Validate(CameraSceneRequest? seen3d)
+    {
+        if (seen3d is not { } scene) return Refuse("camera.scene", "A camera says what it sees.");
         if (scene.Board is < 0) return Refuse("camera.scene", "A board has a number.");
         if (scene.Cases is not ("solid" or "clear" or "off")) return Refuse("camera.scene", "The cases are solid, clear or off.");
         if (scene.Apart is { } apart && !(apart >= 0 && apart <= 1)) return Refuse("camera.scene", "How far apart things are is 0 to 1.");

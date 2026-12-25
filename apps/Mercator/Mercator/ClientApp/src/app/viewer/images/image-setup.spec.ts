@@ -10,9 +10,11 @@ import {
   validateExport,
   validateImageSetup,
   validateSection,
+  validateView,
   validateZone,
   type ImageCamera,
   type ImageExport,
+  type ImageView,
   type ImageZone,
   type SceneCut,
   type SceneSection,
@@ -68,12 +70,12 @@ describe('defaultImageFormat', () => {
 
 describe('validation', () => {
   it('accepts a plain setup', () => {
-    expect(validateImageSetup({ zones: [ZONE], sections: [], cameras: [], exports: [EXPORT] })).toBeNull();
+    expect(validateImageSetup({ zones: [ZONE], sections: [], views: [], cameras: [], exports: [EXPORT] })).toBeNull();
   });
 
   it('keeps a row whose zone is gone, and reports it', () => {
     const exp: ImageExport = { ...EXPORT, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'gone' } }] };
-    expect(validateImageSetup({ zones: [ZONE], sections: [], cameras: [], exports: [exp] })).toBeNull();
+    expect(validateImageSetup({ zones: [ZONE], sections: [], views: [], cameras: [], exports: [exp] })).toBeNull();
     expect(missingRows(exp, { zones: [ZONE], cameras: [] })).toHaveLength(1);
     expect(missingRows(EXPORT, { zones: [ZONE], cameras: [] })).toHaveLength(0);
   });
@@ -98,7 +100,7 @@ describe('validation', () => {
     expect(validateCamera({ ...CAMERA, width: 8193 })).not.toBeNull();
     expect(validateCamera({ ...CAMERA, background: 'white' })).not.toBeNull();
     expect(validateCamera({ ...CAMERA, scene: { ...CAMERA.scene, apart: 2 } })).not.toBeNull();
-    expect(validateImageSetup({ zones: [], sections: [], cameras: [CAMERA, CAMERA], exports: [] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [], sections: [], views: [], cameras: [CAMERA, CAMERA], exports: [] })).toMatch(/same id/);
   });
 
   it('accepts cuts of each kind in a camera, and refuses one without a place, a direction or a size', () => {
@@ -149,7 +151,18 @@ describe('validation', () => {
     for (const bad of [{ id: 'S 1' }, { name: ' ' }, { board: -1 }, { board: 0.5 }, { drawing: true }, { cut: { ...section.cut, normal: null } }]) {
       expect(validateSection({ ...section, ...bad }), JSON.stringify(bad)).toEqual(expect.any(String));
     }
-    expect(validateImageSetup({ zones: [], cameras: [], exports: [], sections: [section, section] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [], cameras: [], exports: [], views: [], sections: [section, section] })).toMatch(/same id/);
+  });
+
+  it('accepts a view that fits or has a scale, and refuses one that looks nowhere', () => {
+    const view: ImageView = { id: 'v1', name: 'Front', direction: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 }, scale: 10, background: null, scene: CAMERA.scene };
+    expect([view, { ...view, scale: null, background: '#ffffff' }].map(validateView)).toEqual([null, null]);
+    for (const bad of [{ id: 'V' }, { name: '' }, { direction: { x: 0, y: 0, z: 0 } }, { up: { x: 0, y: 0, z: Number.NaN } }, { scale: 0 }, { scale: 1e6 }, { background: 'white' }]) {
+      expect(validateView({ ...view, ...bad }), JSON.stringify(bad)).toEqual(expect.any(String));
+    }
+    const row = { width: 300, height: 200, source: { kind: 'view', id: 'v1' } } as const;
+    expect(missingRows({ rows: [row] }, { zones: [], cameras: [{ id: 'v1' }], views: [view] })).toEqual([]);
+    expect(missingRows({ rows: [row] }, { zones: [], cameras: [{ id: 'v1' }] })).toEqual([row]);
   });
 
   it('names sections by the first letter that is free, without those that look like a number', () => {
@@ -164,7 +177,7 @@ describe('validation', () => {
     expect(validateExport({ ...EXPORT, format: 'jpg' as never })).not.toBeNull();
     expect(validateZone({ ...ZONE, width: 0 })).not.toBeNull();
     expect(validateZone({ ...ZONE, centre: { x: NaN, y: 0 } })).not.toBeNull();
-    expect(validateImageSetup({ zones: [ZONE, ZONE], sections: [], cameras: [], exports: [] })).toMatch(/same id/);
-    expect(validateImageSetup({ zones: [], sections: [], cameras: [], exports: [EXPORT, EXPORT] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [ZONE, ZONE], sections: [], views: [], cameras: [], exports: [] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [], sections: [], views: [], cameras: [], exports: [EXPORT, EXPORT] })).toMatch(/same id/);
   });
 });

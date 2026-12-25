@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageZone, type SceneSection } from './image-setup';
+import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageView, type ImageZone, type SceneSection } from './image-setup';
 import { mergedSetup } from './image-setup-merge';
 import { ImageSetupConflict, ImageSetupService, type ImageSetupOwner, type StoredImageSetup } from './image-setup.service';
 
@@ -38,6 +38,7 @@ export class ImageSetupStore {
   readonly cameras = computed(() => this.setup().cameras);
   readonly exports = computed(() => this.setup().exports);
   readonly sections = computed(() => this.setup().sections);
+  readonly views = computed(() => this.setup().views);
   /** True once the setup has been read. */
   readonly loaded = signal(false);
   readonly status = signal<ImageSetupSaveStatus>('saved');
@@ -153,6 +154,20 @@ export class ImageSetupStore {
   /** Removes a section. The cameras that were cut by it keep their copy (D36). */
   removeSection(id: string): string | null {
     return this.change((setup) => ({ ...setup, sections: setup.sections.filter((section) => section.id !== id) }));
+  }
+
+  addView(view: Omit<ImageView, 'id'>): ImageView | string {
+    const added: ImageView = { ...view, id: newImageSetupId() };
+    return this.change((setup) => ({ ...setup, views: [...setup.views, added] })) ?? added;
+  }
+
+  changeView(id: string, patch: Partial<Omit<ImageView, 'id'>>): string | null {
+    return this.change((setup) => ({ ...setup, views: setup.views.map((view) => (view.id === id ? { ...view, ...patch } : view)) }));
+  }
+
+  /** Removes a view. Rows that pointed at it stay, as they do for a zone. */
+  removeView(id: string): string | null {
+    return this.change((setup) => ({ ...setup, views: setup.views.filter((view) => view.id !== id) }));
   }
 
   undo(): boolean {

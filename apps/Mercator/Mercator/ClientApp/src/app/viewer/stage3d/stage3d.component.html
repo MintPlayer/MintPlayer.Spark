@@ -73,6 +73,9 @@
   @if (cameras(); as own) {
     @if (own.usable() && view() !== null && !blind()) {
       <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
+      @if (through() === null) {
+        <app-view-tools [cameras]="own" [listed]="keptViews()" [ready]="ready()" [withExports]="listed().length === 0" (keep)="keepView()" (look)="lookAsView($event)" (exports)="openExports()" />
+      }
     }
   }
 

@@ -115,15 +115,30 @@ export interface ImageCamera {
   readonly scene: CameraScene;
 }
 
+/** A view that pictures are made of (D38): a direction and no place, without perspective. */
+export interface ImageView {
+  readonly id: string;
+  readonly name: string;
+  /** From the eye into the scene. */
+  readonly direction: ScenePoint;
+  readonly up: ScenePoint;
+  /** So many pixels for a millimetre; null: as large as it fits. */
+  readonly scale: number | null;
+  /** `#rrggbb`; null for none. */
+  readonly background: string | null;
+  readonly scene: CameraScene;
+}
+
 /** What there is to make images from. */
 export interface ImageSources {
   readonly zones: readonly { readonly id: string }[];
   readonly cameras: readonly { readonly id: string }[];
+  readonly views?: readonly { readonly id: string }[];
 }
 
 /** What an image is made from. */
 export interface ImageSource {
-  readonly kind: 'zone' | 'camera';
+  readonly kind: 'zone' | 'camera' | 'view';
   readonly id: string;
 }
 
@@ -156,9 +171,10 @@ export interface ImageSetup {
   readonly cameras: readonly ImageCamera[];
   readonly exports: readonly ImageExport[];
   readonly sections: readonly SceneSection[];
+  readonly views: readonly ImageView[];
 }
 
-export const EMPTY_IMAGE_SETUP: ImageSetup = { zones: [], cameras: [], exports: [], sections: [] };
+export const EMPTY_IMAGE_SETUP: ImageSetup = { zones: [], cameras: [], exports: [], sections: [], views: [] };
 
 export const IMAGE_EXPORT_FORMATS: readonly ImageExportFormat[] = ['ico', 'cur', 'png', 'jpeg', 'bmp', 'webset', 'ani', 'gif', 'apng', 'svg', 'webp'];
 
@@ -166,6 +182,9 @@ export const MAX_ZONES = 200;
 export const MAX_CAMERAS = 200;
 export const MAX_EXPORTS = 100;
 export const MAX_SECTIONS = 200;
+export const MAX_VIEWS = 200;
+/** Pixels a millimetre. */
+export const MAX_SCALE = 10_000;
 export const MAX_ROWS_PER_EXPORT = 64;
 export const MAX_NAME_LENGTH = 80;
 export const MAX_SIZE = MAX_FRAME;
@@ -248,9 +267,12 @@ export function imageKey(format: ImageExportFormat, { width, height, source }: I
   return isSquareFormat(format) ? `${width}` : `${width}x${height}/${source.kind}/${source.id}`;
 }
 
-/** The rows whose zone or camera is gone (D3): the export refuses to run until they point at one again. */
-export function missingRows(exp: Pick<ImageExport, 'rows'>, { zones, cameras }: ImageSources): ImageExportRow[] {
-  const ids = { zone: new Set(zones.map(z => z.id)), camera: new Set(cameras.map(c => c.id)) };
+/** A picture in 3D, which the page makes and the drawing's worker can't. */
+export const isIn3d = ({ kind }: Pick<ImageSource, 'kind'>): boolean => kind !== 'zone';
+
+/** The rows whose zone, camera or view is gone (D3): the export refuses to run until they point at one again. */
+export function missingRows(exp: Pick<ImageExport, 'rows'>, { zones, cameras, views = [] }: ImageSources): ImageExportRow[] {
+  const ids = { zone: new Set(zones.map(z => z.id)), camera: new Set(cameras.map(c => c.id)), view: new Set(views.map(v => v.id)) };
   return exp.rows.filter(({ source }) => !ids[source.kind].has(source.id));
 }
 
@@ -308,6 +330,11 @@ export function validateCamera(camera: ImageCamera): string | null {
   if (!(lens >= MIN_LENS && lens <= MAX_LENS)) return `A lens is ${MIN_LENS} to ${MAX_LENS} mm.`;
   if (!goodSide(width) || !goodSide(height)) return `A camera's width and height are 1 to ${MAX_SIZE} pixels.`;
   if (background !== null && !MATTE.test(background)) return 'A background is a colour as #rrggbb in lower case.';
+  return validateScene(scene);
+}
+
+/** What a camera or a view sees. */
+function validateScene(scene: CameraScene): string | null {
   if (scene.board !== null && (!Number.isInteger(scene.board) || scene.board < 0)) return 'A board has a number.';
   if (!(scene.apart >= 0 && scene.apart <= 1)) return 'How far apart things are is 0 to 1.';
   if (scene.drawing != null && !(scene.drawing.stretch >= 1 && scene.drawing.stretch <= MAX_STRETCH)) return `Heights are shown 1 to ${MAX_STRETCH} times as large.`;
@@ -355,6 +382,15 @@ export function validateExport(exp: ImageExport): string | null {
   return null;
 }
 
+export function validateView({ id, name, direction, up, scale, background, scene }: ImageView): string | null {
+  if (!ID.test(id)) return 'A view\'s id is lower case letters, digits and hyphens, at most 64.';
+  if (!goodName(name)) return `A view's name is 1 to ${MAX_NAME_LENGTH} characters.`;
+  if (![direction, up].every((way) => goodPoint(way) && Math.hypot(way.x, way.y, way.z) >= 1e-6)) return 'A view looks somewhere, and its way up points somewhere.';
+  if (scale !== null && !(scale > 0 && scale <= MAX_SCALE)) return `A view's scale is above 0 and at most ${MAX_SCALE} pixels a millimetre.`;
+  if (background !== null && !MATTE.test(background)) return 'A background is a colour as #rrggbb in lower case.';
+  return validateScene(scene);
+}
+
 export function validateSection({ id, name, board, drawing, cut }: SceneSection): string | null {
   if (!ID.test(id)) return 'A section\'s id is lower case letters, digits and hyphens, at most 64.';
   if (!goodName(name)) return `A section's name is 1 to ${MAX_NAME_LENGTH} characters.`;
@@ -382,6 +418,14 @@ export function validateImageSetup(setup: ImageSetup): string | null {
   if (setup.cameras.length > MAX_CAMERAS) return `A drawing has at most ${MAX_CAMERAS} cameras.`;
   if (setup.exports.length > MAX_EXPORTS) return `A drawing has at most ${MAX_EXPORTS} exports.`;
   if (setup.sections.length > MAX_SECTIONS) return `A drawing has at most ${MAX_SECTIONS} sections.`;
+  if (setup.views.length > MAX_VIEWS) return `A drawing has at most ${MAX_VIEWS} views.`;
+  const viewIds = new Set<string>();
+  for (const view of setup.views) {
+    const refusal = validateView(view);
+    if (refusal) return refusal;
+    if (viewIds.has(view.id)) return 'Two views have the same id.';
+    viewIds.add(view.id);
+  }
   const sectionIds = new Set<string>();
   for (const section of setup.sections) {
     const refusal = validateSection(section);

@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is *Pictures of a view* in M3b, and M3c after M3b.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next in M3b is F34, the commands, the E2E and the look in all four windows, and M3c after that.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -945,7 +945,11 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
     have a body. That took 1.0 ms more in the middle (0.6 to 1.6 ms), so just at the limit, and 1.6 ms more at 95%. Measured on the owner's laptop, one run.
   - **Not seen yet:** 390 px (another window lay over it), and the other three windows. They are in the last step of M3b.
   - As planned (D35): `V/stage3d`, `cut-marks.ts`, `camera-marks.ts`, `camera-names.ts`. *Check:* every active cut has a mark, also after a reload; a picture with marks on is the same as with marks off.
-- [ ] **Pictures of a view** (D38): the source `view` in the export's rows, on the page and on the server, *Keep view*, the preview. *Check:* a cube of 10 mm seen from the front at 10 pixels a millimetre is 100 × 100 pixels.
+- [x] **Pictures of a view** (D38, 2026-12-25): the source `view` in the export's rows, on the page and on the server, *Keep view*, the preview. Views are a list of their own in the setup, beside the cameras and the sections, with a name and a scale in pixels a millimetre (empty: as large as it fits).
+  A save that leaves the list out keeps it, as for sections. The look is `lookOfView` in `libs/mercator/view3d/src/view-look.ts`. A cut takes something away from the picture, and doesn't move the rest.
+  - **Checked in the browser** on a board alone, seen from above at 10 pixels a millimetre, as a PNG of 1920 × 1080 made with the dialog. What is 68.8 × 244.2 pixels large by its measures was 70 × 244 in the file, in the middle to the pixel. The views were there after a reload.
+  - **Two defects found by that, both fixed:** the preview, which is smaller than the picture, drew at the scale of the picture, so the view was far too large in it. And with views alone the dialog said that there was nothing to make images from.
+  - **Not tried by hand:** a view of a drawing with heights, of a point cloud, of a project, and the background colour, which has no field yet. The cube of the plan's check is in `view-look.test.ts`, which CI runs.
 - [ ] Commands, icons and search words; texts in three languages (Mercator has no golden file of them); no route changes.
 - [ ] E2E: a section kept, hidden with *Marks*, there again after a reload, and in an enclosure and a project, which have none yet. A front view exported at a given size.
 - [ ] A look in the browser at 1440 and 390 px, in all four windows.

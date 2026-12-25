@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import {
   boundsCenter,
+  cameraAxes,
   cameraAfterWindow,
   cameraFromWindow,
   cutOnSurface,
@@ -44,6 +45,7 @@ import { cameraMark, SHORT, type CameraMark } from '../cameras/camera-marks';
 import { boundsWithCameras, cameraNames, MOST_NAMES, nearestNamed, type CameraName } from '../cameras/camera-names';
 import { pictureOf, pngOf } from '../cameras/camera-pictures';
 import { CameraToolsComponent } from '../cameras/camera-tools.component';
+import { ViewToolsComponent } from '../cameras/view-tools.component';
 import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/scene-cameras';
 import { cutMark, type CutMark } from '../cuts/cut-marks';
 import { CutToolsComponent, type MiddlePlane } from '../cuts/cut-tools.component';
@@ -51,7 +53,7 @@ import { cutOf, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, Sce
 import { ownerOf, seesSection } from '../cuts/scene-sections';
 import { downloadFile } from '../images/image-export-delivery';
 import { SceneMarks, type MarksPart } from './scene-marks';
-import { CAMERA_FRAMES, type CameraScene, type ImageCamera, type SceneSection } from '../images/image-setup';
+import { CAMERA_FRAMES, type CameraScene, type ImageCamera, type ImageView, type SceneSection } from '../images/image-setup';
 
 /** The views the stage offers, in its row of buttons, with their names. */
 export const STAGE3D_VIEWS: readonly { readonly view: ViewName; readonly key: string }[] = [
@@ -90,7 +92,7 @@ const MIDDLE_NORMALS: Readonly<Record<MiddlePlane, Vec3>> = { level: [0, 0, 1], 
  */
 @Component({
   selector: 'app-stage3d',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, CameraToolsComponent, CutToolsComponent, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsCheckboxComponent, CameraToolsComponent, CutToolsComponent, SparkIconComponent, TranslateKeyPipe, ViewToolsComponent],
   templateUrl: './stage3d.component.html',
   styleUrl: './stage3d.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -632,6 +634,32 @@ export class Stage3dComponent {
     const placed = cameraFromWindow(viewer.camera, size.width / size.height, width, height, this.bounds() ?? undefined);
     // It sees what is seen here: cuts that are off for a moment are none.
     cameras.add({ name: nameOf(), ...keptOf(placed), background: null, scene: { ...view.scene(), cuts: this.cuts.active().map(keptCut) } });
+  }
+
+  /** The views that this window can show: they see what cameras do. */
+  protected readonly keptViews = computed<readonly ImageView[]>(() => (this.cameras()?.views() ?? []).filter(({ scene }) => this.view()?.sees(scene) === true));
+
+  /** The direction that the window looks in, with what it shows and how it is cut (D38). */
+  protected keepView(): void {
+    const [cameras, view, viewer] = [this.cameras(), this.view(), this.viewer];
+    if (cameras === null || view === null || viewer === null) return;
+    const names = new Set(cameras.views().map(({ name }) => name));
+    let at = 1;
+    const nameOf = (): string => `${this.language.t('app.viewName')} ${at}`;
+    while (names.has(nameOf())) at++;
+    const { forward, up } = cameraAxes(viewer.camera);
+    const pointOf = ([x, y, z]: Vec3) => ({ x, y, z });
+    cameras.addView({ name: nameOf(), direction: pointOf(forward), up: pointOf(up), scale: null, background: null, scene: { ...view.scene(), cuts: this.cuts.active().map(keptCut) } });
+  }
+
+  /** The window turns as the view looks. What it shows and cuts stays its own. */
+  protected lookAsView({ direction: { x, y, z } }: ImageView): void {
+    this.moved = false;
+    this.withMarks = false;
+    this.orthographic.set(true);
+    if (this.viewer !== null) this.viewer.projection = 'orthographic';
+    this.viewer?.face([-x, -y, -z]);
+    this.frameAll();
   }
 
   /** The dialog is not in what is full screen, so that ends first. */

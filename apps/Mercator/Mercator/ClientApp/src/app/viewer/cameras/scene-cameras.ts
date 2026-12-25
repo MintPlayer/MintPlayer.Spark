@@ -1,6 +1,6 @@
 import { computed, signal, type Signal } from '@angular/core';
 import type { PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
-import type { CameraScene, ImageCamera, ScenePoint } from '../images/image-setup';
+import type { CameraScene, ImageCamera, ImageView, ScenePoint } from '../images/image-setup';
 import type { ImageSetupStore } from '../images/image-setup.store';
 import { SceneSections } from '../cuts/scene-sections';
 
@@ -26,7 +26,7 @@ export interface CameraHistory {
 }
 
 export interface SceneCamerasOptions {
-  readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded' | 'sections' | 'addSection' | 'changeSection' | 'removeSection'>;
+  readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded' | 'sections' | 'addSection' | 'changeSection' | 'removeSection' | 'views' | 'addView' | 'changeView' | 'removeView'>;
   /** Whether the user may change them now. */
   readonly editable: () => boolean;
   /** Opens the exports, which make images of the cameras. */
@@ -105,6 +105,8 @@ export class SceneCameras {
   readonly history: CameraHistory | null;
   /** The sections beside them (D36): the same windows show both, and they have one history. */
   readonly sections: SceneSections;
+  /** The views that pictures are made of (D38). */
+  readonly views = computed(() => this.options.store.views());
 
   constructor(private readonly options: SceneCamerasOptions) {
     this.history = options.history ?? null;
@@ -151,6 +153,25 @@ export class SceneCameras {
     if (!this.editable()) return;
     if (this.chosen() === id) this.look(null);
     this.error.set(this.options.store.removeCamera(id));
+  }
+
+  addView(view: Omit<ImageView, 'id'>): void {
+    if (!this.editable()) return;
+    this.commit();
+    const added = this.options.store.addView(view);
+    this.error.set(typeof added === 'string' ? added : null);
+  }
+
+  changeView(id: string, patch: Partial<Omit<ImageView, 'id'>>): void {
+    if (!this.editable()) return;
+    this.commit();
+    this.error.set(this.options.store.changeView(id, patch));
+  }
+
+  removeView(id: string): void {
+    if (!this.editable()) return;
+    this.commit();
+    this.error.set(this.options.store.removeView(id));
   }
 
   openExports(): void {

@@ -8886,14 +8886,19 @@
       "nl": "Exports"
     },
     "imgFail_cameraStill": {
-      "en": "SVG and animated formats are made from image zones only, not from a camera.",
-      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
-      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+      "en": "SVG and animated formats are made from image zones only, not from a camera or a view.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra ou d'une vue.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera of een aanzicht."
     },
     "imgFail_missingCamera": {
       "en": "An image points at a camera that is gone.",
       "fr": "Une image pointe vers une caméra qui n'existe plus.",
       "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
+    "imgFail_missingView": {
+      "en": "An image points at a view that is gone.",
+      "fr": "Une image pointe vers une vue qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een aanzicht dat niet meer bestaat."
     },
     "imgFail_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -9081,9 +9086,9 @@
       "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
     },
     "imgNoZones": {
-      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or a camera in the 3D window.",
-      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou une caméra dans la fenêtre 3D.",
-      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of een camera in het 3D-venster."
+      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or keep a camera or a view in the 3D window.",
+      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou gardez une caméra ou une vue dans la fenêtre 3D.",
+      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of bewaar een camera of een aanzicht in het 3D-venster."
     },
     "imgPreset_cursor": {
       "en": "Cursor",
@@ -9146,14 +9151,19 @@
       "nl": "Op licht"
     },
     "imgProblem_cameraStill": {
-      "en": "SVG and animated formats are made from image zones only, not from a camera.",
-      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
-      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+      "en": "SVG and animated formats are made from image zones only, not from a camera or a view.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra ou d'une vue.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera of een aanzicht."
     },
     "imgProblem_missingCamera": {
       "en": "An image points at a camera that is gone.",
       "fr": "Une image pointe vers une caméra qui n'existe plus.",
       "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
+    "imgProblem_missingView": {
+      "en": "An image points at a view that is gone.",
+      "fr": "Une image pointe vers une vue qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een aanzicht dat niet meer bestaat."
     },
     "imgProblem_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -9220,6 +9230,16 @@
       "fr": "Cette image pointe vers une caméra supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
       "nl": "Deze afbeelding wijst naar een verwijderde camera. Kies een andere bron, anders kan de export niet draaien."
     },
+    "imgRowMissingView": {
+      "en": "(view is gone)",
+      "fr": "(la vue n'existe plus)",
+      "nl": "(aanzicht bestaat niet meer)"
+    },
+    "imgRowMissingViewNote": {
+      "en": "This image points at a view that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une vue supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderd aanzicht. Kies een andere bron, anders kan de export niet draaien."
+    },
     "imgRowMissingNote": {
       "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
       "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
@@ -9274,6 +9294,11 @@
       "en": "Lines to paste into your page's head",
       "fr": "Lignes à coller dans le head de votre page",
       "nl": "Regels om in de head van je pagina te plakken"
+    },
+    "imgView": {
+      "en": "view",
+      "fr": "vue",
+      "nl": "aanzicht"
     },
     "imgWebsetHint": {
       "en": "Makes favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, a maskable icon-512-maskable.png and site.webmanifest, from the zone of the first image. An image of one of those sizes takes its own zone.",
@@ -29021,6 +29046,56 @@
       "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB), surveys (Trimble .job or JobXML, or a list of points) and code files (.fxl, .cdf).",
       "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB), les levés (.job ou JobXML Trimble, ou une liste de points) et les fichiers de codes (.fxl, .cdf).",
       "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB), opmetingen (Trimble-.job of JobXML, of een puntenlijst) en codebestanden (.fxl, .cdf)."
+    },
+    "viewExportTitle": {
+      "en": "Make images of the views, at an exact size",
+      "fr": "Créer des images des vues, d'une taille exacte",
+      "nl": "Afbeeldingen maken van de aanzichten, op een exacte maat"
+    },
+    "viewKeep": {
+      "en": "Keep view",
+      "fr": "Garder la vue",
+      "nl": "Aanzicht bewaren"
+    },
+    "viewKeepTitle": {
+      "en": "Keep the direction, what is shown and how it is cut, to make images of without perspective",
+      "fr": "Garder la direction, ce qui est montré et la coupe, pour en faire des images sans perspective",
+      "nl": "De richting, wat er te zien is en de snede bewaren, om er afbeeldingen zonder perspectief van te maken"
+    },
+    "viewLook": {
+      "en": "Look from this side",
+      "fr": "Regarder de ce côté",
+      "nl": "Van deze kant kijken"
+    },
+    "viewName": {
+      "en": "View",
+      "fr": "Vue",
+      "nl": "Aanzicht"
+    },
+    "viewRemove": {
+      "en": "Remove this view",
+      "fr": "Supprimer cette vue",
+      "nl": "Dit aanzicht verwijderen"
+    },
+    "viewScale": {
+      "en": "Scale (px/mm)",
+      "fr": "Échelle (px/mm)",
+      "nl": "Schaal (px/mm)"
+    },
+    "viewScaleFit": {
+      "en": "fit",
+      "fr": "ajuster",
+      "nl": "passend"
+    },
+    "viewScaleTitle": {
+      "en": "So many pixels for a millimetre. Empty: as large as it fits in the image.",
+      "fr": "Autant de pixels par millimètre. Vide : aussi grand que l'image le permet.",
+      "nl": "Zoveel pixels per millimeter. Leeg: zo groot als het in de afbeelding past."
+    },
+    "viewViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Aanzichten"
     },
     "viewer3dTabTitle": {
       "en": "Show the board in 3D, beside the drawing",

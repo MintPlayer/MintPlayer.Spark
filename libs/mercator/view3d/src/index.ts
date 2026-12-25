@@ -58,6 +58,8 @@ export type { PlacedCamera, WindowFrame } from './placed-camera';
 export { MAX_FRAME, MAX_LENS, MIN_LENS, cameraAfterWindow, cameraFromWindow, cornersAt, frameInWindow, lookOfCamera, movedCamera, windowThrough } from './placed-camera';
 
 export type { Lens, Look, PicturePart } from './look';
+export type { ViewDirection } from './view-look';
+export { lookOfView } from './view-look';
 export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, onScreen, pixelSize, rayThrough } from './look';
 
 export type { Cut, CutPlane } from './cut';

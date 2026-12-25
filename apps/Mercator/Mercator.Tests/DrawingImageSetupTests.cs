@@ -100,6 +100,9 @@ public sealed class DrawingImageSetupTests : MercatorTest
     private static ImageSetupRequest With(ImageCameraRequest camera) => new([], [camera], []);
 
     private static ImageSetupRequest WithCuts(params SceneCutRequest[] cuts) => With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, Cuts: [.. cuts]) });
+    private static ImageViewRequest View(string id = "v1", string name = "Front")
+        => new(id, name, new ScenePointRequest(0, 1, 0), new ScenePointRequest(0, 0, 1), 10, null, new CameraSceneRequest(1, "off", true, 0, Cuts: [Block]));
+    private static ImageSetupRequest WithViews(params ImageViewRequest[] views) => new([], [], [], Views: [.. views]);
     private static ImageSetupRequest WithSections(params SceneSectionRequest[] sections) => new([], [], [], Sections: [.. sections]);
     private static readonly ScenePointRequest Up = new(0, 0, 1);
     private static readonly ScenePointRequest Middle = new(25, 20, 0.8);
@@ -230,6 +233,14 @@ public sealed class DrawingImageSetupTests : MercatorTest
     [
         [new ImageSetupRequest(null, [], [])],
         [new ImageSetupRequest([], null, [])],
+        [WithViews(View("V 1"))],
+        [WithViews(View(), View())],
+        [WithViews(View(name: " "))],
+        [WithViews(View() with { Direction = new ScenePointRequest(0, 0, 0) })],
+        [WithViews(View() with { Up = null })],
+        [WithViews(View() with { Scale = 0 })],
+        [WithViews(View() with { Background = "white" })],
+        [WithViews(View() with { Scene = null })],
         [WithSections(new SceneSectionRequest("S 1", "A", Block))],
         [WithSections(new SceneSectionRequest("s1", "A", Block), new SceneSectionRequest("s1", "B", Block))],
         [WithSections(new SceneSectionRequest("s1", " ", Block))],
@@ -383,6 +394,25 @@ public sealed class DrawingImageSetupTests : MercatorTest
         // An empty list removes them.
         Status(await Put(sp, key, WithSections())).Should().Be(200);
         DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("sections").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Views_and_the_pictures_of_them_are_saved_and_read_again()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        var export = Export("png", new ImageExportRowRequest(300, 200, new ImageSourceRequest("view", "v1")));
+        Status(await Put(sp, key, WithViews(View(), View("v2", "Iso") with { Scale = null, Background = "#ffffff" }) with { Exports = [export] })).Should().Be(200);
+        // A page that doesn't know of views leaves them.
+        Status(await Put(sp, key, new ImageSetupRequest([], [], [export]))).Should().Be(200);
+
+        var body = DrawingFileFlowTests.Body(await Get(sp, key));
+        var views = body.GetProperty("views");
+        views.GetArrayLength().Should().Be(2);
+        (views[0].GetProperty("name").GetString(), views[0].GetProperty("direction").GetProperty("y").GetDouble(), views[0].GetProperty("scale").GetDouble()).Should().Be(("Front", 1d, 10d));
+        (views[0].GetProperty("scene").GetProperty("board").GetInt32(), views[0].GetProperty("scene").GetProperty("cuts").GetArrayLength()).Should().Be((1, 1));
+        (views[1].GetProperty("scale").ValueKind, views[1].GetProperty("background").GetString()).Should().Be((JsonValueKind.Null, "#ffffff"));
+        body.GetProperty("exports")[0].GetProperty("rows")[0].GetProperty("source").GetProperty("kind").GetString().Should().Be("view");
     }
 
     [Fact]
