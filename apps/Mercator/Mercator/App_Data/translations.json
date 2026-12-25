@@ -27160,6 +27160,61 @@
       "fr": "Enregistrer le dessin tel qu'il est maintenant, pour y revenir plus tard",
       "nl": "De tekening opslaan zoals ze nu is, om er later naar terug te keren"
     },
+    "stripAgain": {
+      "en": "Make again",
+      "fr": "Refaire",
+      "nl": "Opnieuw maken"
+    },
+    "stripAgainTitle": {
+      "en": "Collect the points again, as the strip is now. What was drawn over them stays.",
+      "fr": "Rassembler à nouveau les points, selon la bande actuelle. Ce qui a été dessiné par-dessus reste.",
+      "nl": "De punten opnieuw verzamelen, zoals de strook nu is. Wat erover getekend werd, blijft."
+    },
+    "stripCollecting": {
+      "en": "Collecting points…",
+      "fr": "Collecte des points…",
+      "nl": "Punten verzamelen…"
+    },
+    "stripDraw": {
+      "en": "Make a drawing",
+      "fr": "Faire un dessin",
+      "nl": "Tekening maken"
+    },
+    "stripDrawTitle": {
+      "en": "A drawing with the points of this strip, to draw lines over",
+      "fr": "Un dessin avec les points de cette bande, pour tracer des lignes par-dessus",
+      "nl": "Een tekening met de punten van deze strook, om lijnen over te trekken"
+    },
+    "stripEmpty": {
+      "en": "There are no points in this strip.",
+      "fr": "Il n'y a pas de points dans cette bande.",
+      "nl": "Er zijn geen punten in deze strook."
+    },
+    "stripLayerPicture": {
+      "en": "Cloud picture",
+      "fr": "Image du nuage",
+      "nl": "Wolkbeeld"
+    },
+    "stripLayerPoints": {
+      "en": "Cloud points",
+      "fr": "Points du nuage",
+      "nl": "Wolkpunten"
+    },
+    "stripOpen": {
+      "en": "Open the drawing",
+      "fr": "Ouvrir le dessin",
+      "nl": "Tekening openen"
+    },
+    "stripOutdated": {
+      "en": "The strip has moved since",
+      "fr": "La bande a bougé depuis",
+      "nl": "De strook is sindsdien verplaatst"
+    },
+    "stripSnapshot": {
+      "en": "{0} before the points were made again",
+      "fr": "{0} avant que les points soient refaits",
+      "nl": "{0} voor de punten opnieuw gemaakt werden"
+    },
     "styleAdd": {
       "en": "Add layer",
       "fr": "Ajouter un calque",

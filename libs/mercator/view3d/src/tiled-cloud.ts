@@ -94,6 +94,11 @@ export class TiledCloud implements SceneSource {
     this.tell();
   }
 
+  /** Where `put` placed it. */
+  get placed(): Mat4 {
+    return this.place;
+  }
+
   bounds(): Bounds3 | null {
     return this.store.root.count === 0 && this.store.root.children.length === 0 ? null : this.boxOf(this.store.root);
   }

@@ -92,4 +92,28 @@ describe('StripPoints', () => {
     const smaller = strip.picture(40);
     expect([smaller.width, smaller.height, smaller.pixel]).toEqual([40, 30, 0.1]);
   });
+
+  it('closes the holes between the points of a wall in a picture, and leaves a window open and as large as it is', () => {
+    // A point in one of every five cells or so.
+    const next = noise(3);
+    const positions: number[] = [];
+    for (let i = 0; i < 60_000; i++) {
+      const [x, z] = [4 * next(), 3 * next()];
+      if (!inWindow(x, z)) positions.push(x, 0.1, z);
+    }
+    const strip = new StripPoints(frame, 0.0065);
+    strip.add({ origin: FAR, positions: Float32Array.from(positions) }, mat4Identity());
+    const { width, height, pixel, data } = strip.picture();
+    expect(strip.kept / (width * height)).toBeLessThan(0.25);
+    const filled = (x0: number, x1: number, y0: number, y1: number): number => {
+      let [some, all] = [0, 0];
+      for (let x = Math.ceil(x0 / pixel); x < Math.floor(x1 / pixel); x++)
+        for (let y = Math.ceil(y0 / pixel); y < Math.floor(y1 / pixel); y++, all++) if (data[4 * ((height - 1 - y) * width + x) + 3] === 255) some++;
+      return some / all;
+    };
+    expect(filled(2.2, 3.8, 0.2, 2.8)).toBeGreaterThan(0.99);
+    // A corner's two sides can close a little of it.
+    expect(filled(1.05, 1.95, 1.05, 1.95)).toBe(0);
+    expect(filled(1, 2, 1, 2)).toBeLessThan(0.03);
+  });
 });

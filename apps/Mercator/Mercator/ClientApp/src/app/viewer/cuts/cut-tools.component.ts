@@ -8,6 +8,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { SceneSection } from '../images/image-setup';
 import { inMeasure, inScene, MILLIMETRES, unitName, type SceneCuts, type SceneMeasure } from './scene-cuts';
 import type { SceneSections } from './scene-sections';
+import { StripToolsComponent } from './strip-tools.component';
 
 /** The planes through the middle of everything: one level, and two upright ones. */
 export type MiddlePlane = 'level' | 'front' | 'side';
@@ -48,7 +49,7 @@ function changed(cut: Cut, key: FieldKey, typed: number | null): Cut | null {
  */
 @Component({
   selector: 'app-cut-tools',
-  imports: [BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, SparkIconComponent, StripToolsComponent, TranslateKeyPipe],
   templateUrl: './cut-tools.component.html',
   styleUrl: './cut-tools.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -124,6 +125,14 @@ export class CutToolsComponent {
     this.cuts().change(movedOn(strip.box, times * this.step() * this.measure().unit, strip.level));
     this.moved.emit();
   }
+
+  /** Its drawing belongs to the section. */
+  protected readonly keepStrip = (): SceneSection | null => {
+    this.keep.emit();
+    // `listed` has it at the next round only.
+    const id = this.cuts().section();
+    return this.sections()?.all().find((section) => section.id === id) ?? null;
+  };
 
   protected drawStrip(): void {
     const cuts = this.cuts();

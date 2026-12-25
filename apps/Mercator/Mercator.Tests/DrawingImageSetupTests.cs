@@ -248,6 +248,9 @@ public sealed class DrawingImageSetupTests : MercatorTest
         [WithSections(new SceneSectionRequest("s1", "A", new SceneCutRequest("plane", Middle)))],
         [WithSections(new SceneSectionRequest("s1", "A", Block, Board: -1))],
         [WithSections(new SceneSectionRequest("s1", "A", Block, Board: 0, Drawing: true))],
+        [WithSections(new SceneSectionRequest("s1", "A", Block, Made: new("drawings/x", Block)))],
+        [WithSections(new SceneSectionRequest("s1", "A", Block, Made: new("d1", null)))],
+        [WithSections(new SceneSectionRequest("s1", "A", Block, Made: new("d1", new SceneCutRequest("plane", Middle))))],
         [WithSections([.. Enumerable.Range(0, 201).Select(i => new SceneSectionRequest($"s{i}", "A", Block))])],
         [Setup(Export("jpg", Row(16)))],
         [Setup(Export("png", Row(0)))],
@@ -378,13 +381,17 @@ public sealed class DrawingImageSetupTests : MercatorTest
         var sp = Container("users/1");
         var key = await DrawingFileFlowTests.CreateAsync(sp);
         var plane = new SceneCutRequest("plane", Middle, Up, Thickness: 3);
-        Status(await Put(sp, key, WithSections(new("s1", " A ", plane, Board: 2), new("s2", "B", Block, Drawing: true)))).Should().Be(200);
+        Status(await Put(sp, key, WithSections(new("s1", " A ", plane, Board: 2), new("s2", "B", Block, Drawing: true, Made: new("d1", Block))))).Should().Be(200);
 
         var sections = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("sections");
         sections.GetArrayLength().Should().Be(2);
         (sections[0].GetProperty("name").GetString(), sections[0].GetProperty("board").GetInt32(), sections[0].GetProperty("drawing").GetBoolean()).Should().Be(("A", 2, false));
         (sections[0].GetProperty("cut").GetProperty("kind").GetString(), sections[0].GetProperty("cut").GetProperty("thickness").ValueKind).Should().Be(("plane", JsonValueKind.Null));
         (sections[1].GetProperty("board").ValueKind, sections[1].GetProperty("drawing").GetBoolean(), sections[1].GetProperty("cut").GetProperty("turn").GetDouble()).Should().Be((JsonValueKind.Null, true, 0.5));
+
+        // The drawing that was made of a strip (3D views PRD D44).
+        sections[0].GetProperty("made").ValueKind.Should().Be(JsonValueKind.Null);
+        (sections[1].GetProperty("made").GetProperty("drawing").GetString(), sections[1].GetProperty("made").GetProperty("cut").GetProperty("kind").GetString()).Should().Be(("d1", "box"));
 
         // A tab from before there were sections sends no list of them.
         Status(await Put(sp, key, With(Camera()))).Should().Be(200);

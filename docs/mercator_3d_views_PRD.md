@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **M3b is built. What is still open of it is in the last lines of its steps. M3c is being built: S22 passed, and the strip in the 3D window works. The next is the section's drawing.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **M3b is built. What is still open of it is in the last lines of its steps. M3c is being built: S22 passed, the strip in the 3D window works, and so does its drawing. The next are S23 and S24, and drawing over the points.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -199,6 +199,9 @@ the browser, **[read]** is read in the code.
 - **F34 — Leaving a camera of the board alone, chosen from the picture of everything,** didn't bring back the window as it was. *Fixed on 2026-12-25.* The two pictures take each other's place, and what the window was went with the first. Now the two share that memory.
 - **F45 — A camera placed from the window's own place stood in the way of the handles** [seen, 2026-12-25]. After *Camera here* the camera's body is at the window's eye, before everything. A press on the handle of a section then hit the body, and turned the view instead.
   *Fixed:* a press goes through a mark that can't be moved, and one at the window's own eye has no size.
+- **F46 — A picture could stay away when its drawing opened** [seen and fixed, 2026-12-25]. Older than this work, and it held for every picture. The first tiles are asked for before the file is there. When it came, those were forgotten first and then answered with
+  nothing, which was kept as a failure: 6 of 7 tiles never came until the user zoomed. A tile that is forgotten while it is on its way isn't a failure any more (`TileRequests`).
+- **F47 — The screen drew all points over all lines,** whatever their order in the drawing [read, seen]. A few survey points don't show it; 200,000 cloud points hide every line that is drawn over them. See D45, *as built*.
 - **F35 — `renderStill` draws parallel pictures already** (`look.ts`: a lens is `perspective` or `parallel`) [read]. Only the export's row has no source for one: it knows `zone` and `camera` (`image-setup.ts`).
 - **F36 — What `project3d` doesn't do yet** [read]: it takes triangles only, no lines, so an ordinary drawing has no view; it can't clip a body or close it with a cut face; it draws no line where two bodies pass through each other.
 - **F37 — Names for dimensions stop in the worker, and are few** [read]. A case's surfaces have names, but the page gets only the meshes. An opening is named after its connector's designator, which numbering again gives to another
@@ -497,9 +500,15 @@ One scene, three ways out of it:
     points and leaves the lines. It is the owner's rule of D40.
 - **D45 (proposed) — Points for a thin strip, a picture as well for a wall.** The two reports differed (picture, or points), and the strip decides:
   - **Points:** one real point for each cell of 5 mm, at most 200,000, as ordinary points on a layer that can be snapped to and not selected. In a floor plan or a cross-section the points lie on lines, and this is enough. They go along in a DXF or DWG.
-  - **A picture too, for a facade.** 200,000 points over 20 × 10 m is one in 3 cm, which is too coarse to draw by. The picture has a pixel for 5 mm (4,000 × 2,000), in the cloud's colours or its brightness, at true scale under the points. It is made in a worker from
+  - **A picture too, for a facade.** 200,000 points over 20 × 10 m is one in 3 cm, which is too coarse to draw by. The picture has a pixel for 5 mm (4,000 × 2,000), in the cloud's colours or its brightness, at true scale. It is made in a worker from
     the tiles, not by the 3D window, which leaves points out.
   - **To draw well:** a drawn corner goes before a cloud point when snapping. *Fit a line* takes the points along a stroke and lays a line through them, and says how well it fits. *Remove the points* takes them away in one step.
+  - **As built (2026-12-25):**
+    - **The order is points, picture, and then what is drawn.** The points can still be snapped to under the picture. A layer state has a mark for it (`LayerState.under`), which the drawing gets from the strip's record, so other drawings keep their order (F47).
+      In a DXF the order is that of the handles: the lowest are kept for the points and the picture, so it also holds after *Make again*.
+    - **The picture closes its holes.** A scan has a point in only a few of a hundred cells of 5 mm (S22: 107,000 on 20 m of facade), so a picture of single pixels showed nothing. Holes as wide as the cloud's own spacing, at most 6 cm to each side, take the
+      colour of the nearest point. A window stays open and as large as it was.
+    - A picture is made from a strip of 15 cm or thicker; a thinner one has points only.
   - *Rejected:* a kind of point layer of Mercator's own. No other program would see it. One block with all points: each movement of the mouse would go through all of them.
 - **D46 (proposed) — What was drawn on a section has a place in space.** The plane is known, so a line on it is known in 3D. *Copy to the plan* makes 3D polylines of the chosen lines. This is what no pasted picture can do, and Trimble's program ranks first for it.
   - **The same with lines in place of points:** a side view of an ordinary drawing as loose, editable lines (in Pythagoras: x → x, y → z), for a line and a depth. It shares everything but the source, and comes last.
@@ -976,8 +985,14 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   - **As built, and other than D43 said:** no mark on the kept section. Any box is a strip through its thinnest side (`stripOf`), so *Flip*, *Previous*, *Next* and *Look straight at it* work on every box in a window with a cloud, and nothing new is stored.
   - Both ends of the line are taken at one height. "From above" is a hair off vertical, so a roof and a floor under two presses turned the line by 0.13°.
   - Not built: *Along the wall*, which comes with *Find the lines*. To take a roof away while drawing, a level plane from *Section* does it; the strip's points don't mind that plane.
-- [ ] Collecting: thinned points and the picture (`cloud/src/strip.ts`, built; its use comes with the drawing). **On the page, not in a worker:** S22 shows some 6 ms a tile, and between two tiles the page goes on. A worker would need the cloud's place, bend and moves a second time. *Check:* a made-up wall with a window, held against a count of every point.
-- [ ] The section's drawing: x along the line, y the height, the points on their layer, the plane kept with it (as the animation is, so that a DXF keeps it), *Make again*. *Check:* a dimension on it is the true size, and its lines stay after *Make again*.
+- [x] Collecting: thinned points and the picture (`cloud/src/strip.ts`). **On the page, not in a worker:** S22 shows some 6 ms a tile, and between two tiles the page goes on. A worker would need the cloud's place, bend and moves a second time. *Check:* a made-up wall with a window, held against a count of every point.
+- [x] The section's drawing (2026-12-25): x along the line, y the height, the points on their layer, the plane kept with it, *Make again*. `cad/src/strip-section.ts`, `projects/project-strips.ts`, `V/cuts/strip-tools.component.ts`. Tried in the browser on the made-up house:
+  a cross-section, and the front with its picture; a drawn line stays after *Make again* and lies over the points and the picture.
+  - **As built:** the page makes it, not the server. The drawing has the plane in a record (`MERCATOR_STRIP`), which a DXF keeps. The kept section says which drawing is made of it and how the strip stood then (`made`), so the 3D window says that it is out of date;
+    the drawing itself doesn't say so yet. *Make again* takes the drawing for editing first, and leaves a snapshot.
+  - **Times** in the development build, beside a 3D window: a cross-section 1.8 s, the front (1.2 million points, 85,000 kept, a picture of 2,129 × 1,292) 4.5 to 18 s. The browser's own PNG encoder waited 7 s for the page to be idle, so `PngEncoder` does it.
+    **Still open:** reading and writing the drawing holds the page for 2 to 5 s with that many points. A worker would take that away.
+  - Not seen yet: a dimension on it, *Floor plan* made into a drawing, a changed cloud (only a changed strip is noticed), a phone.
 - [ ] Drawing: drawn corners before cloud points, *Fit a line* or an arc along a stroke, *Remove the points*.
 - [ ] *Find the lines* (D48), in a worker: a library of its own that knows no drawing, then the proposals. S27 with real strips. *Check:* the table of S25 as a test, with a fixed seed.
 - [ ] *Copy to the plan* as 3D polylines. *Check:* they lie within 5 mm of the made-up wall in the project's 3D.

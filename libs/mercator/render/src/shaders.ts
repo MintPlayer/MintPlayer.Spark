@@ -356,6 +356,8 @@ precision highp float;
 ${VIEW}
 ${LAYERS}
 uniform float u_pointSize;
+/** 0 every point, 1 those that lie under everything else (LayerState.under), 2 the others. */
+uniform int u_part;
 layout(location = 0) in vec2 a_at;
 layout(location = 1) in vec4 a_color;
 layout(location = 2) in uvec4 a_layer;
@@ -367,6 +369,15 @@ void main() {
   if (color.a < 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
+  }
+  // Also where the layer state itself isn't applied, as in a stored raster: the order is the same there.
+  if (u_part != 0) {
+    uint own = a_layer.x | ((a_layer.y & 127u) << 8u);
+    float state = own == ${NO_LAYER}u ? 1.0 : layerTexel(own).a;
+    if ((state > 0.75 && state < 0.95) != (u_part == 1)) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
   }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float halfPx = u_pointSize * 0.5 + 1.0;
@@ -533,6 +544,8 @@ uniform bool u_layerState;
 // own that is pure white (premultiplied: every channel is the coverage) is black, as the colour 7 is on paper. A ByLayer pixel takes the layer
 // state, which the page gives light colours.
 uniform bool u_light;
+/** 0 every pixel, 1 those of the points that lie under everything else (LayerState.under), 2 the others. */
+uniform int u_part;
 in vec2 v_uv;
 out vec4 o_color;
 
@@ -547,6 +560,7 @@ uvec4 layerAt(vec2 uv) {
 
 void main() {
   vec4 color = texture(u_image, v_uv);
+  bool under = false;
   if (u_layerState && color.a > 0.0) {
     uvec4 id = layerAt(v_uv);
     vec2 texel = 1.0 / vec2(textureSize(u_rasterLayer, 0));
@@ -555,10 +569,12 @@ void main() {
       uint index = id.r | (id.g << 8u);
       vec4 state = texelFetch(u_layers, ivec2(int(index & 255u), int(index >> 8u)), 0);
       if (state.a < 0.75) discard;
+      under = state.a < 0.95;
       if (id.b == 255u) color.rgb = state.rgb * color.a;
       else if (u_light && id.b == 128u && all(lessThan(abs(color.rgb - vec3(color.a)), vec3(0.5 / 255.0)))) color.rgb = vec3(0.0);
     }
   }
+  if (u_part != 0 && under != (u_part == 1)) discard;
   o_color = color;
 }`;
 

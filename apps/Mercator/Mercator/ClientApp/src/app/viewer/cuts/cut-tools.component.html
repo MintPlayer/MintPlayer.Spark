@@ -108,6 +108,9 @@
             {{ 'app.cutFacing' | t }}
           </button>
         }
+        @if (strip(); as one) {
+          <app-strip-tools [strip]="one" [section]="chosen()" [keep]="keepStrip" />
+        }
         @if (chosen(); as section) {
           <button type="button" [color]="colors.secondary" [title]="'app.cutSectionLeave' | t" [attr.aria-label]="'app.cutSectionLeave' | t" (click)="use.emit(section)" data-section-leave>
             <spark-icon name="eye-slash" />

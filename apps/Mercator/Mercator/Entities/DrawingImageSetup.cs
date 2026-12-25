@@ -195,6 +195,19 @@ public class SceneSection
     public bool Drawing { get; set; }
 
     public SceneCut Cut { get; set; } = new();
+
+    /// <summary>The drawing that was made of it, of a strip of a point cloud (3D views PRD D44); null: none.</summary>
+    public SectionDrawing? Made { get; set; }
+}
+
+/// <summary>The drawing of a strip of a point cloud.</summary>
+public class SectionDrawing
+{
+    /// <summary>Its key.</summary>
+    public string Drawing { get; set; } = string.Empty;
+
+    /// <summary>The cut as it was when its points were collected: another one says that the drawing is out of date.</summary>
+    public SceneCut Cut { get; set; } = new();
 }
 
 /// <summary>How a camera shows a drawing's heights (3D views PRD D24).</summary>

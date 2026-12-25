@@ -81,6 +81,8 @@ export interface SceneSection {
   /** Made in a drawing's own 3D window or among a project's drawings, and not among boards and cases. */
   readonly drawing: boolean;
   readonly cut: SceneCut;
+  /** The drawing that was made of it, of a strip of a point cloud (D44): its key, and the cut as it was then. */
+  readonly made?: { readonly drawing: string; readonly cut: SceneCut } | null;
 }
 
 /** How many planes each kind takes of a picture. */
@@ -391,12 +393,13 @@ export function validateView({ id, name, direction, up, scale, background, scene
   return validateScene(scene);
 }
 
-export function validateSection({ id, name, board, drawing, cut }: SceneSection): string | null {
+export function validateSection({ id, name, board, drawing, cut, made }: SceneSection): string | null {
   if (!ID.test(id)) return 'A section\'s id is lower case letters, digits and hyphens, at most 64.';
   if (!goodName(name)) return `A section's name is 1 to ${MAX_NAME_LENGTH} characters.`;
   if (board !== null && (!Number.isInteger(board) || board < 0)) return 'A board has a number.';
   if (board !== null && drawing) return 'A section is of a board or of a drawing, not of both.';
-  return validateCuts([cut]);
+  if (made != null && !ID.test(made.drawing)) return 'A drawing has a key.';
+  return validateCuts([cut]) ?? (made == null ? null : validateCuts([made.cut]));
 }
 
 /** The letters of sections, without those that are read as a number. */

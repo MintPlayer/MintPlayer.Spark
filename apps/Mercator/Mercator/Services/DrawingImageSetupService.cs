@@ -26,7 +26,10 @@ public sealed record SceneCutRequest(
     ScenePointRequest? Size = null,
     double? Turn = null);
 
-public sealed record SceneSectionRequest(string? Id, string? Name, SceneCutRequest? Cut, int? Board = null, bool? Drawing = null);
+public sealed record SceneSectionRequest(string? Id, string? Name, SceneCutRequest? Cut, int? Board = null, bool? Drawing = null, SectionDrawingRequest? Made = null);
+
+/// <summary>The drawing of a strip, and the cut it was made with (3D views PRD D44).</summary>
+public sealed record SectionDrawingRequest(string? Drawing, SceneCutRequest? Cut);
 
 public sealed record CameraSceneRequest(
     int? Board,
@@ -227,7 +230,7 @@ public sealed partial class DrawingImageSetupService
         if (request.Sections is { } sections)
         {
             setup.Sections = sections
-                .Select(s => new SceneSection { Id = s.Id!, Name = s.Name!.Trim(), Board = s.Board, Drawing = s.Drawing ?? false, Cut = CutOf(s.Cut!) })
+                .Select(s => new SceneSection { Id = s.Id!, Name = s.Name!.Trim(), Board = s.Board, Drawing = s.Drawing ?? false, Cut = CutOf(s.Cut!), Made = s.Made is null ? null : new SectionDrawing { Drawing = s.Made.Drawing!, Cut = CutOf(s.Made.Cut!) } })
                 .ToList();
         }
         if (request.Views is { } views)
@@ -322,7 +325,7 @@ public sealed partial class DrawingImageSetupService
             scene = Shape(c.Scene),
         }),
         views = (setup?.Views ?? []).Select(v => new { id = v.Id, name = v.Name, direction = Shape(v.Direction), up = Shape(v.Up), scale = v.Scale, background = v.Background, scene = Shape(v.Scene) }),
-        sections = (setup?.Sections ?? []).Select(s => new { id = s.Id, name = s.Name, board = s.Board, drawing = s.Drawing, cut = Shape(s.Cut) }),
+        sections = (setup?.Sections ?? []).Select(s => new { id = s.Id, name = s.Name, board = s.Board, drawing = s.Drawing, cut = Shape(s.Cut), made = s.Made is null ? null : new { drawing = s.Made.Drawing, cut = Shape(s.Made.Cut) } }),
         exports = (setup?.Exports ?? []).Select(e => new
         {
             id = e.Id,
@@ -400,6 +403,10 @@ public sealed partial class DrawingImageSetupService
             if (s.Board is not null && s.Drawing == true) return Refuse("section.board", "A section is of a board or of a drawing, not of both.");
             if (s.Cut is null) return Refuse("section.cut", "A section has a cut.");
             if (Validate([s.Cut], "section.cut") is { } refusal) return refusal;
+            if (s.Made is not { } made) continue;
+            if (made.Drawing is null || !ItemId().IsMatch(made.Drawing)) return Refuse("section.made", "A drawing has a key.");
+            if (made.Cut is null) return Refuse("section.made", "The drawing of a section has the cut that it was made with.");
+            if (Validate([made.Cut], "section.made") is { } refused) return refused;
         }
 
         ids.Clear();

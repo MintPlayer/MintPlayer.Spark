@@ -6,6 +6,8 @@ import { mat4Multiply, mat4Translate, vec3Dot, vec3Sub, type Mat4, type PointBlo
 /** Cells a side in one piece of the grid. */
 const PIECE = 64;
 const NO_COLOR = 170;
+/** The widest hole that a picture closes, to each side, in cells. */
+const MOST_REACH = 12;
 
 interface Piece {
   /** How far each cell's point is from the depth that is wanted, plus 1; 0 for an empty cell. */
@@ -96,8 +98,11 @@ export class StripPoints {
     return { x, y, depth, colors, cell };
   }
 
-  /** At true scale, no side longer than `most` pixels. */
-  picture(most = 8192): FlatPicture {
+  /**
+   * At true scale, no side longer than `most` pixels. A scan seldom has a point in each cell, so holes as wide as its own spacing take the colour of the
+   * nearest point. What is wider, as a window is, stays open and as large as it was.
+   */
+  picture(most = 4096): FlatPicture {
     const times = Math.ceil(Math.max(this.columns, this.rows) / most);
     if (times > 1) return this.coarser(times).picture(most);
     const { columns: width, rows: height, cell } = this;
@@ -109,7 +114,17 @@ export class StripPoints {
       data[at + 2] = b;
       data[at + 3] = 255;
     });
+    closeHoles(data, width, height, this.reach());
     return { width, height, pixel: cell, data };
+  }
+
+  /** How far a hole between the points of one surface goes, in cells: by how full the cells are, there where there are any. */
+  private reach(): number {
+    const blocks = new Set<number>();
+    const across = Math.ceil(this.columns / 8);
+    this.each((x, y) => blocks.add((this.at(y, this.rows) >> 3) * across + (this.at(x, this.columns) >> 3)));
+    const full = this.kept / (64 * Math.max(1, blocks.size));
+    return full > 0.8 ? 0 : Math.min(MOST_REACH, Math.ceil(1.5 / Math.sqrt(full)));
   }
 
   private coarser(times: number): StripPoints {
@@ -153,6 +168,55 @@ export class StripPoints {
         const x = (left + (i % PIECE) + (within[2 * i] + 0.5) / 256) * this.cell;
         const y = (bottom + Math.floor(i / PIECE) + (within[2 * i + 1] + 0.5) / 256) * this.cell;
         visit(x, y, depth[i], rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]);
+      }
+    }
+  }
+}
+
+const FAR = 60_000;
+
+/** Grows what is there by `reach` pixels and takes as much off again, so that holes close and edges stay where they were. */
+function closeHoles(data: Uint8ClampedArray, width: number, height: number, reach: number): void {
+  if (reach === 0) return;
+  const count = width * height;
+  const nearest = new Int32Array(count);
+  const away = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    nearest[i] = i;
+    away[i] = data[4 * i + 3] === 0 ? FAR : 0;
+  }
+  spread(away, width, height, nearest);
+  // A pixel aside is 3, and one across a corner 4.
+  const most = 3 * reach;
+  const inside = away.map((far) => (far <= most ? FAR : 0));
+  spread(inside, width, height);
+  for (let i = 0; i < count; i++) {
+    if (away[i] === 0 || inside[i] <= most) continue;
+    const from = 4 * nearest[i];
+    data.copyWithin(4 * i, from, from + 4);
+  }
+}
+
+/** Gives each pixel how far the nearest 0 is, and in `nearest` which one that is. */
+function spread(away: Uint16Array, width: number, height: number, nearest?: Int32Array): void {
+  const look = (i: number, from: number, step: number): void => {
+    if (away[from] + step >= away[i]) return;
+    away[i] = away[from] + step;
+    if (nearest !== undefined) nearest[i] = nearest[from];
+  };
+  for (const way of [1, -1]) {
+    for (let row = 0; row < height; row++) {
+      const y = way === 1 ? row : height - 1 - row;
+      for (let column = 0; column < width; column++) {
+        const x = way === 1 ? column : width - 1 - column;
+        const i = y * width + x;
+        const [before, after] = [x - way >= 0 && x - way < width, x + way >= 0 && x + way < width];
+        if (before) look(i, i - way, 3);
+        if (row === 0) continue;
+        const above = i - way * width;
+        look(i, above, 3);
+        if (before) look(i, above - way, 4);
+        if (after) look(i, above + way, 4);
       }
     }
   }
