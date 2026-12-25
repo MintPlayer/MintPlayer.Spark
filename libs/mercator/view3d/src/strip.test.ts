@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cutPlanes, staysAfter } from './cut';
 import type { Vec3 } from './math';
-import { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedRound } from './strip';
+import { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedRound, type BoxCut } from './strip';
 
 // A strip through a point cloud (docs/mercator_3d_views_PRD.md D43).
 
@@ -57,7 +57,7 @@ describe('stripFrame', () => {
   });
 
   it('is through the thinnest side of any box, and round the same place', () => {
-    const box = { kind: 'box', center: [1, 2, 3], size: [0.06, 10, 4], turn: 0 } as const;
+    const box: BoxCut = { kind: 'box', center: [1, 2, 3], size: [0.06, 10, 4], turn: 0 };
     const { box: strip, level } = stripOf(box);
     expect([level, strip.size]).toEqual([false, [10, 0.06, 4]]);
     const { min, max } = stripBounds(stripFrame(strip));

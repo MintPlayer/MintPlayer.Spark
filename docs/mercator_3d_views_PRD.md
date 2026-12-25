@@ -826,6 +826,19 @@ upright, at directions that have nothing to do with the walls. The finder is the
   3. *A wall that crosses the strip at an angle becomes a band* of up to several centimetres, and the line lies somewhere in it. The depth in the strip is known for each point, so it can be brought to the middle of the strip. A strip square to the walls (*Along the wall*, D43) doesn't have it.
   4. *A flat ceiling became an arc* where bands lie at its ends. An arc has to fit clearly better than a line.
 
+**S27, the four faults put right (2026-12-25)** (`libs/mercator/fit`, `harness/fit2.ts` and `faults.ts`), on the same 28 strips and the plan of S25:
+
+- **The plan** is as good as with the finder of the spike: 128 of 128 at 3 and 6 mm of roughness, 126 of 128 at 10 mm, and at most 2 pieces too many in eight plans. The offset is 0.1 to 0.3 mm in the middle.
+- **Two halves of the same points** agree on 91% of the length (it was 82%).
+- *Far walls:* the gap and the size of the neighbourhood follow the spacing on the spot. 6 m with a point each 3 cm is one line, and a gap of 20 cm in a wall near by is still a gap.
+- *Plants:* a piece has to have clearly more points than the strips beside it. What still comes out of leaves is short and touches nothing longer, and is called doubtful.
+- *Askew walls:* with the depth of each point, a wall at 10 to 40° comes out within 0.1 mm of the middle of the strip, with 1.2 mm of roughness instead of 14.6 mm. **The drawing of a strip has no depths,** and there the line lies in the middle of the band too, but is called rough.
+- *A flat ceiling* stays a line; an arch of 2.4 m that rises 5 cm is found as an arc.
+- **Still open:** the mark was 80% of what a surveyor draws, and nobody has drawn these strips. At most 4 s for a strip, so it runs in a worker.
+
+**S24, the snapping (2026-12-25): passed** (`harness/s24.ts`). 200,000 points and 200 lines over them: at most 0.9 ms for a snap, against the mark of 16 ms; 26 MB. The same run showed that drawn corners had to go first: in the overview the end of a line, 3 pixels
+from the cursor, was never found (0 of 200), because 256 points were nearer. Now 101 of 200, and the others have a crossing of two lines nearer. Opening and moving with 200,000 points weren't measured apart; a drawing with 85,000 opened in 2.7 s in the browser.
+
 ## 7. Milestones
 
 | | What | Spikes | Size |
@@ -979,7 +992,7 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   | Upright, 20 m, 40 cm thick | 164,751 | 36 | 0.2 s | 106,935 | 160 MB |
   | Upright, 100 m, 1 m thick | 290,302 | 37 | 0.2 s | 133,410 | 151 MB |
   | Level, 40 × 40 m, 6 cm thick | 906,660 | 407 | 2.4 s | 81,176 | 230 MB |
-- [ ] S23 and S24.
+- [ ] S23, which needs a surveyor. S24: the snapping passed; the frames a second are still to be measured.
 - [x] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/src/strip.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
 - [x] *Strip* and *Floor plan* in the 3D window, wherever a point cloud is shown (2026-12-25). Tried in the browser on a made-up house at 1400 and 390 px: two presses at one height give a turn of 0, the front side stays at −911.37 mm while the back is dragged.
   - **As built, and other than D43 said:** no mark on the kept section. Any box is a strip through its thinnest side (`stripOf`), so *Flip*, *Previous*, *Next* and *Look straight at it* work on every box in a window with a cloud, and nothing new is stored.
@@ -993,8 +1006,10 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   - **Times** in the development build, beside a 3D window: a cross-section 1.8 s, the front (1.2 million points, 85,000 kept, a picture of 2,129 × 1,292) 4.5 to 18 s. The browser's own PNG encoder waited 7 s for the page to be idle, so `PngEncoder` does it.
     **Still open:** reading and writing the drawing holds the page for 2 to 5 s with that many points. A worker would take that away.
   - Not seen yet: a dimension on it, *Floor plan* made into a drawing, a changed cloud (only a changed strip is noticed), a phone.
-- [ ] Drawing: drawn corners before cloud points, *Fit a line* or an arc along a stroke, *Remove the points*.
-- [ ] *Find the lines* (D48), in a worker: a library of its own that knows no drawing, then the proposals. S27 with real strips. *Check:* the table of S25 as a test, with a fixed seed.
+- [x] Drawn corners before cloud points (`snap/src/cell-snaps.ts`, `LayerFilter.behind`): what is drawn has its own turn first. A point of the cloud goes before a mere place along a line. What is hidden takes no place among the nearest any more either.
+- [ ] *Fit a line* or an arc along a stroke, *Remove the points*.
+- [x] The library of *Find the lines* (D48), `libs/mercator/fit`, which knows no drawing. S25's plan and S27's faults are its tests, with a fixed seed.
+- [ ] *Find the lines* in the drawing: in a worker, then the proposals, as the autorouter shows its own.
 - [ ] *Copy to the plan* as 3D polylines. *Check:* they lie within 5 mm of the made-up wall in the project's 3D.
 - [ ] The level strip for a floor plan, which stands at its own coordinates.
 - [ ] A side view of an ordinary drawing as loose lines (D46).

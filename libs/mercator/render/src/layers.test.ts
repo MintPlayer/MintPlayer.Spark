@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { CadDocument, Color, Layer, LayerFlags, LAYER_APP, PcbLayer, PcbLayerRole, fillStrip, readCadFile, readKeyValues } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Color, Layer, LayerFlags, LAYER_APP, PcbLayer, PcbLayerRole, fillStrip, readKeyValues } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
 import { LAYER_HIDDEN, LAYER_SHOWN, LAYER_TEXTURE_WIDTH, LAYER_UNDER, applyLayerMode, layerAcceptsShapes, layerModeOf, layerStatePixels, layerStatesOf } from './layers';
 
@@ -62,7 +60,9 @@ describe('the layer state (§5.21, styles PRD D43)', () => {
   });
 
   it('marks the layer with the points of a strip, which lie under everything else (3D views PRD D45)', () => {
-    const { document } = readCadFile(new Uint8Array(readFileSync(join(__dirname, '..', '..', 'cad', 'templates', 'new-drawing.dxf'))));
+    const document = layered();
+    document.rootDictionary = new CadDictionary();
+    document.blockRecords.add(new BlockRecord(blockModelSpaceName));
     const plane = { origin: [0, 0, 0], right: [1, 0, 0], up: [0, 0, 1], width: 1, height: 1, depth: 0.06, level: false, crs: null } as const;
     fillStrip(document, plane, { points: 'Points', picture: 'Picture' }, { x: [0.5], y: [0.5] });
     const states = layerStatesOf(new DrawContext(document));
