@@ -1,4 +1,4 @@
-import type { Draft, EnclosureCase, RenumberRule, Similarity } from '@mintplayer/mercator-cad';
+import type { Draft, EnclosureCase, RenumberRule, SideView, Similarity } from '@mintplayer/mercator-cad';
 import { angleOf, distance, ellipseOutline, fromUcs, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, toUcs, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { PlaceHeight } from './cell-snaps';
 import { heightsAlong, type PlacedCorner } from './draft-heights';
@@ -12,6 +12,7 @@ import type { AnnotationChange } from './annotation-ops';
 import type { SheetChange } from './sheet-ops';
 import type { AnnotateChange, AnnotationHost } from './dimension-ops';
 import type { PcbChange } from './pcb-place';
+import type { LineFinder } from '@mintplayer/mercator-fit';
 import type { AutorouteStarter } from '@mintplayer/mercator-pcb';
 import type { LinkChange } from './document-link-ops';
 import type { AnnotationSpace } from './annotation-space';
@@ -113,6 +114,12 @@ export interface PointRequest {
   readonly area?: (cursor: Vec2) => number | null;
   /** The point becomes a corner, which has a height (docs/mercator_leftovers_PRD.md D28, D29). */
   readonly corner?: CornerRequest;
+  /** The key of the option that Enter answers. */
+  readonly entered?: string;
+  /** Shown over the drawing with a button per option, as {@link ChoiceRequest.review}, while a click still answers a point: FINDLINES' proposals. */
+  readonly review?: boolean;
+  /** What is drawn meanwhile. */
+  readonly shown?: readonly ShownDrafts[];
 }
 
 /**
@@ -187,6 +194,8 @@ export interface ShownDrafts {
   /** A copper layer, from the top. */
   readonly copper?: number;
   readonly wires?: boolean;
+  /** Lines found in the points of a strip (docs/mercator_3d_views_PRD.md D48): taken or left out, and whether they may be wrong. */
+  readonly found?: { readonly taken: boolean; readonly doubtful: boolean };
 }
 
 /** A command's request for one of its options, typed or Enter for the default (POLYGON's Inscribed or Circumscribed). */
@@ -379,6 +388,12 @@ export interface QuickSelectRequest {
  */
 export type Modification =
   | { readonly kind: 'erase' }
+  /** What came with a strip of a point cloud goes: its points and its picture (docs/mercator_3d_views_PRD.md D45). */
+  | { readonly kind: 'stripRemove' }
+  /** The shapes go on the clipboard as 3D polylines, at their place in the project (D46). The drawing doesn't change. */
+  | { readonly kind: 'stripCopy' }
+  /** The shapes go on the clipboard as they look from the side: across a line, to its left, as deep as this (D46). The drawing doesn't change. */
+  | ({ readonly kind: 'sideView' } & SideView)
   // `affine`: the matrix is no similarity (a fit onto points, surveying PRD D21); arcs stay arcs, fitted at their centres.
   | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean; readonly affine?: true }
   | { readonly kind: 'kernel'; readonly op: KernelOp }
@@ -444,6 +459,8 @@ export interface CommandRequest {
   readonly enter?: boolean;
   /** What Enter answers: a number, or a choice's option key. */
   readonly default?: number | string;
+  /** A point prompt: see {@link PointRequest.entered}. */
+  readonly entered?: string;
   readonly min?: number;
   readonly max?: number;
   readonly preview?: (cursor: Vec2) => readonly Draft[];
@@ -599,6 +616,8 @@ export interface CommandIo {
   update?(change: ChoiceUpdate): void;
   /** The page's way to run the autorouter, beside the page in workers; without one the command runs it itself. */
   readonly autoroute?: AutorouteStarter;
+  /** The page's way to find the lines in a strip's points, beside the page; without one the command does it itself. */
+  readonly findLines?: LineFinder;
   /** Hands the page an op it applies as one undoable step where it changes the drawing (D39, D37); it says so when it cannot. */
   apply?(op: CommandOp): void;
   /** The active user coordinate system (D37): what a command's defaults (TEXT's rotation, RECTANG's axes) follow. World without a page. */
@@ -685,6 +704,7 @@ export interface CommandHost {
   /** The question that stands says or shows something else ({@link CommandIo.update}); without it nothing of that is drawn. */
   updated?(): void;
   readonly autoroute?: AutorouteStarter;
+  readonly findLines?: LineFinder;
   last: DraftEnd | null;
   /** The symbol chosen in the app's picker (styles PRD D27); none without one. */
   symbol?: SymbolChoice | null;
@@ -976,6 +996,7 @@ export class CommandSession {
         host.updated?.();
       },
       autoroute: host.autoroute,
+      findLines: host.findLines,
       apply: (op) => host.apply?.(op),
       ucs: () => this.ucs,
       lock: (direction) => {
@@ -1148,6 +1169,10 @@ export class CommandSession {
     }
     if (request.default !== undefined) {
       this.respond(request.default);
+      return true;
+    }
+    if (request.entered !== undefined) {
+      this.respond({ option: request.entered });
       return true;
     }
     if (request.enter !== true) return false;

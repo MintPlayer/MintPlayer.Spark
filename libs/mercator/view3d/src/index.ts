@@ -58,6 +58,10 @@ export type { PlacedCamera, WindowFrame } from './placed-camera';
 export { MAX_FRAME, MAX_LENS, MIN_LENS, cameraAfterWindow, cameraFromWindow, cornersAt, frameInWindow, lookOfCamera, movedCamera, windowThrough } from './placed-camera';
 
 export type { Lens, Look, PicturePart } from './look';
+export type { BoxCut, StripFrame, StripLine } from './strip';
+export { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedAlong, turnedRound } from './strip';
+export type { ViewDirection } from './view-look';
+export { lookOfView } from './view-look';
 export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, onScreen, pixelSize, rayThrough } from './look';
 
 export type { Cut, CutPlane } from './cut';
@@ -91,5 +95,5 @@ export { Renderer3D } from './renderer';
 export type { Still, StillPicture } from './still';
 export { renderStill } from './still';
 
-export type { Drag, ViewerOptions } from './viewer';
+export type { Drag, ViewerOptions, ViewRay } from './viewer';
 export { Viewer3D } from './viewer';

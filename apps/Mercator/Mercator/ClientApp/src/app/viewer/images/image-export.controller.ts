@@ -33,6 +33,8 @@ import {
   type ImageSource,
   type ImageZone,
   type RowImageFormat,
+  CAMERA_FRAMES,
+  isIn3d,
 } from './image-setup';
 import type { ImageSetupStore } from './image-setup.store';
 import { WEBP_WASM_URL } from './webp-encoders';
@@ -80,7 +82,7 @@ export const IMAGE_PREVIEW_DELAY_MS = 350;
 export const MAX_PICTURE_BYTES = 400 * 1024 * 1024;
 
 /** The part of the store the export uses, so that a spec gives its own. */
-export type ImageSetupSource = Pick<ImageSetupStore, 'zones' | 'cameras' | 'exports' | 'zone' | 'camera' | 'export' | 'addExport' | 'changeExport' | 'removeExport'>;
+export type ImageSetupSource = Pick<ImageSetupStore, 'zones' | 'cameras' | 'views' | 'exports' | 'zone' | 'camera' | 'export' | 'addExport' | 'changeExport' | 'removeExport'>;
 
 export interface ImageExportControllerOptions {
   /** Sends to the worker; what is in `transfer` moves there instead of being copied. */
@@ -149,6 +151,7 @@ export class ImageExportController {
   readonly exports = computed(() => this.options.store.exports());
   readonly zones = computed(() => this.options.store.zones());
   readonly cameras = computed(() => this.options.store.cameras());
+  readonly views = computed(() => this.options.store.views());
 
   readonly selected = computed<ImageExport | null>(() => {
     const exports = this.exports();
@@ -158,17 +161,17 @@ export class ImageExportController {
 
   readonly problems = computed<ExportProblem[]>(() => {
     const exp = this.selected();
-    return exp === null ? [] : exportProblems(exp, { zones: this.zones(), cameras: this.cameras() }, this.clips());
+    return exp === null ? [] : exportProblems(exp, { zones: this.zones(), cameras: this.cameras(), views: this.views() }, this.clips());
   });
 
   readonly missingRows = computed<ImageExportRow[]>(() => {
     const exp = this.selected();
-    return exp === null ? [] : missingRows(exp, { zones: this.zones(), cameras: this.cameras() });
+    return exp === null ? [] : missingRows(exp, { zones: this.zones(), cameras: this.cameras(), views: this.views() });
   });
 
   readonly fileNames = computed<string[]>(() => {
     const exp = this.selected();
-    return exp === null ? [] : exportFileNames(exp, exp.name, new Map([...this.zones(), ...this.cameras()].map(({ id, name }) => [id, name])));
+    return exp === null ? [] : exportFileNames(exp, exp.name, new Map([...this.zones(), ...this.cameras(), ...this.views()].map(({ id, name }) => [id, name])));
   });
 
   /** The animated formats need a clip to play. */
@@ -184,18 +187,22 @@ export class ImageExportController {
     return row?.source.kind === 'zone' ? (this.options.store.zone(row.source.id) ?? null) : null;
   }
 
-  /** What a new export of `format` is made from: the first zone, or else the first camera where the format can be made from one. */
+  /** What a new export of `format` is made from: the first zone, or else the first camera or view where the format can be made from one. */
   firstSource(format: ImageExportFormat): ImageSource | null {
     const [zone] = this.zones();
     if (zone !== undefined) return { kind: 'zone', id: zone.id };
-    const [camera] = this.cameras();
-    return camera === undefined || onlyZones(format) ? null : { kind: 'camera', id: camera.id };
+    if (onlyZones(format)) return null;
+    const [[camera], [view]] = [this.cameras(), this.views()];
+    if (camera !== undefined) return { kind: 'camera', id: camera.id };
+    return view === undefined ? null : { kind: 'view', id: view.id };
   }
 
   /** One image from `source`, at the size that suits it: a camera's own frame, or a size that fits the format. */
   private rowFrom(format: ImageExportFormat, source: ImageSource): ImageExportRow {
     const camera = source.kind === 'camera' ? this.options.store.camera(source.id) : undefined;
     if (camera !== undefined && !isSquareFormat(format)) return rowOf(format, source, camera.width, camera.height);
+    // A view has no frame of its own: it starts with that of a new camera.
+    if (source.kind === 'view' && !isSquareFormat(format)) return rowOf(format, source, CAMERA_FRAMES[0].width, CAMERA_FRAMES[0].height);
     return rowOf(format, source, isSizedFormat(format) ? 32 : 256);
   }
 
@@ -288,7 +295,7 @@ export class ImageExportController {
         return isSquareFormat(format) ? rowOf(format, source, side) : rowOf(format, source, width, height);
       }),
     );
-    const wantsClip = takesClip(format) && !rows.some(({ source }) => source.kind === 'camera');
+    const wantsClip = takesClip(format) && !rows.some(({ source }) => isIn3d(source));
     this.change({
       format,
       rows,
@@ -349,7 +356,7 @@ export class ImageExportController {
     const size = camera === undefined || isSquareFormat(exp.format) ? {} : { width: camera.width, height: camera.height };
     this.change({
       rows: exp.rows.map((one, i) => (i === index ? { ...one, source, ...size } : one)),
-      ...(camera !== undefined && !onlyZones(exp.format) ? { clip: null } : {}),
+      ...(isIn3d(source) && !onlyZones(exp.format) ? { clip: null } : {}),
     });
   }
 
@@ -417,7 +424,7 @@ export class ImageExportController {
   // ------------------------------------------------------------------------------------------------ the preview
 
   private jobOf(exp: ImageExport, pictures: readonly CameraPicture[]): ImageExportJob {
-    return { export: exp, zones: this.zones(), cameras: this.cameras().map(({ id, name }) => ({ id, name })), pictures, stem: safeStem(exp.name), wasmUrl: WEBP_WASM_URL };
+    return { export: exp, zones: this.zones(), cameras: this.cameras().map(({ id, name }) => ({ id, name })), views: this.views().map(({ id, name }) => ({ id, name })), pictures, stem: safeStem(exp.name), wasmUrl: WEBP_WASM_URL };
   }
 
   /** Has the pictures of the export's cameras made, when it has any, and sends the job to the worker. */

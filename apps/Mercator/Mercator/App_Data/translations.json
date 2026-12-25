@@ -958,16 +958,6 @@
       "fr": "Supprimer cette caméra",
       "nl": "Deze camera verwijderen"
     },
-    "camShow": {
-      "en": "Show cameras",
-      "fr": "Montrer les caméras",
-      "nl": "Camera's tonen"
-    },
-    "camShowTitle": {
-      "en": "Show every camera in the picture, with its name and what it sees, and step back until they fit. They can only be moved while their list is open",
-      "fr": "Montrer chaque caméra dans l'image, avec son nom et ce qu'elle voit, et reculer jusqu'à ce qu'elles y tiennent. On ne peut les déplacer que quand leur liste est ouverte",
-      "nl": "Elke camera tonen in het beeld, met haar naam en wat ze ziet, en achteruitgaan tot ze erin passen. Verplaatsen kan alleen terwijl hun lijst open is"
-    },
     "camStop": {
       "en": "Stop looking through this camera",
       "fr": "Ne plus regarder à travers cette caméra",
@@ -2703,6 +2693,36 @@
       "fr": "arrondir un angle, coin arrondi, rayon",
       "nl": "hoek afronden, ronde hoek, straal"
     },
+    "cmdFindLines": {
+      "en": "Find the lines",
+      "fr": "Trouver les lignes",
+      "nl": "Lijnen zoeken"
+    },
+    "cmdFindLinesTitle": {
+      "en": "Find the straight lines and arcs in the points of a section, and choose which ones to draw",
+      "fr": "Trouver les droites et les arcs dans les points d’une coupe, et choisir ceux à dessiner",
+      "nl": "De rechte lijnen en bogen in de punten van een doorsnede zoeken, en kiezen welke er getekend worden"
+    },
+    "cmdFindLinesWords": {
+      "en": "regression, point cloud, detect walls",
+      "fr": "régression, nuage de points, détecter les murs",
+      "nl": "regressie, puntenwolk, muren herkennen"
+    },
+    "cmdFitLine": {
+      "en": "Fit a line",
+      "fr": "Ajuster une ligne",
+      "nl": "Lijn inpassen"
+    },
+    "cmdFitLineTitle": {
+      "en": "Lay a line or an arc through the points of a section, along a stroke",
+      "fr": "Faire passer une ligne ou un arc par les points d’une coupe, le long d’un trait",
+      "nl": "Een lijn of boog door de punten van een doorsnede leggen, langs een streek"
+    },
+    "cmdFitLineWords": {
+      "en": "regression, best fit, point cloud",
+      "fr": "régression, meilleure droite, nuage de points",
+      "nl": "regressie, beste lijn, puntenwolk"
+    },
     "cmdFitPoints": {
       "en": "Fit onto points",
       "fr": "Ajuster sur des points",
@@ -2947,6 +2967,21 @@
       "en": "Join lines, arcs and polylines that touch into one object",
       "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
       "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
+    },
+    "cmdKeepView": {
+      "en": "Keep view",
+      "fr": "Garder la vue",
+      "nl": "Aanzicht bewaren"
+    },
+    "cmdKeepViewTitle": {
+      "en": "Keep the view of the 3D window, to make images of it at a scale (KEEPVIEW)",
+      "fr": "Garder la vue de la fenêtre 3D, pour en faire des images à l'échelle (KEEPVIEW)",
+      "nl": "Het aanzicht van het 3D-venster bewaren, om er afbeeldingen op schaal van te maken (KEEPVIEW)"
+    },
+    "cmdKeepViewWords": {
+      "en": "front view, side view, top view, isometric, projection, elevation, image of a view",
+      "fr": "vue de face, vue de côté, vue de dessus, isométrique, projection, élévation",
+      "nl": "vooraanzicht, zijaanzicht, bovenaanzicht, isometrisch, projectie, gevelaanzicht"
     },
     "cmdJoinWords": {
       "en": "connect, merge, one line",
@@ -4514,9 +4549,9 @@
       "nl": "Opensnijden wat het 3D-venster toont: klik op een vlak en versleep het snijvlak (SECTIONPLANE)"
     },
     "cmdSection3dWords": {
-      "en": "cut open, cutaway, slice, clipping plane, inside, box",
-      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte",
-      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok"
+      "en": "cut open, cutaway, slice, clipping plane, inside, box, cross-section, section with a name",
+      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte, coupe transversale, coupe avec un nom",
+      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok, dwarsdoorsnede, doorsnede met een naam"
     },
     "cmdSelect": {
       "en": "Select (rectangle)",
@@ -4648,6 +4683,16 @@
       "fr": "Régler le papier, la table de plumes et l'origine d'impression de la feuille",
       "nl": "Het papier, de pentabel en de afdrukoorsprong van het blad instellen"
     },
+    "cmdSideView": {
+      "en": "Side view",
+      "fr": "Vue de côté",
+      "nl": "Zijaanzicht"
+    },
+    "cmdSideViewTitle": {
+      "en": "Copy shapes of the plan as they look from the side, as loose lines: the distance along a line to the right, the height up",
+      "fr": "Copier des formes du plan vues de côté, en lignes libres : la distance le long d’une ligne vers la droite, la hauteur vers le haut",
+      "nl": "Vormen van het plan kopiëren zoals ze er van opzij uitzien, als losse lijnen: de afstand langs een lijn naar rechts, de hoogte naar boven"
+    },
     "cmdSnapPoint": {
       "en": "Mark snap point",
       "fr": "Marquer le point d'accrochage",
@@ -4702,6 +4747,26 @@
       "en": "make longer, deform",
       "fr": "allonger, déformer",
       "nl": "uitrekken, langer maken, vervormen"
+    },
+    "cmdStripCopy": {
+      "en": "Copy to the plan",
+      "fr": "Copier vers le plan",
+      "nl": "Naar het plan kopiëren"
+    },
+    "cmdStripCopyTitle": {
+      "en": "Copy what is drawn on a section as 3D polylines at their place in the project, to paste in another drawing",
+      "fr": "Copier ce qui est dessiné sur une coupe en polylignes 3D à leur place dans le projet, pour les coller dans un autre dessin",
+      "nl": "Wat op een doorsnede getekend is kopiëren als 3D-polylijnen op hun plaats in het project, om in een andere tekening te plakken"
+    },
+    "cmdStripRemove": {
+      "en": "Remove the points",
+      "fr": "Supprimer les points",
+      "nl": "Punten verwijderen"
+    },
+    "cmdStripRemoveTitle": {
+      "en": "Remove the points and the picture of a section, and keep what is drawn over them",
+      "fr": "Supprimer les points et l’image d’une coupe, et garder ce qui est dessiné dessus",
+      "nl": "De punten en de afbeelding van een doorsnede verwijderen, en behouden wat erover getekend is"
     },
     "cmdSubtract": {
       "en": "Subtract",
@@ -6240,6 +6305,16 @@
       "fr": "Garder l'autre côté",
       "nl": "De andere kant laten staan"
     },
+    "cutKeep": {
+      "en": "Keep as section",
+      "fr": "Garder comme coupe",
+      "nl": "Bewaren als doorsnede"
+    },
+    "cutKeepTitle": {
+      "en": "Keep this cut with a name, for everyone who may see this",
+      "fr": "Garder cette coupe avec un nom, pour tous ceux qui peuvent voir ceci",
+      "nl": "Deze snede met een naam bewaren, voor iedereen die dit mag zien"
+    },
     "cutKind_box": {
       "en": "Box",
       "fr": "Boîte",
@@ -6285,6 +6360,31 @@
       "fr": "Supprimer cette coupe",
       "nl": "Deze snede verwijderen"
     },
+    "cutSections": {
+      "en": "Sections",
+      "fr": "Coupes",
+      "nl": "Doorsneden"
+    },
+    "cutSectionsTitle": {
+      "en": "The sections that were kept with a name",
+      "fr": "Les coupes gardées avec un nom",
+      "nl": "De doorsneden die met een naam bewaard zijn"
+    },
+    "cutSectionUse": {
+      "en": "Cut this window by this section",
+      "fr": "Couper cette fenêtre par cette coupe",
+      "nl": "Dit venster met deze doorsnede doorsnijden"
+    },
+    "cutSectionLeave": {
+      "en": "No longer cut this window by this section. The section is kept.",
+      "fr": "Ne plus couper cette fenêtre par cette coupe. La coupe est gardée.",
+      "nl": "Dit venster niet meer met deze doorsnede doorsnijden. De doorsnede blijft bewaard."
+    },
+    "cutSectionRemove": {
+      "en": "Remove this section, for everyone",
+      "fr": "Supprimer cette coupe, pour tout le monde",
+      "nl": "Deze doorsnede verwijderen, voor iedereen"
+    },
     "cutSection": {
       "en": "Section",
       "fr": "Coupe",
@@ -6294,6 +6394,61 @@
       "en": "Cut it open: click a face to put a cutting plane there, then drag the plane (SECTIONPLANE)",
       "fr": "Couper : cliquez sur une face pour y poser un plan de coupe, puis faites glisser le plan (SECTIONPLANE)",
       "nl": "Opensnijden: klik op een vlak om er een snijvlak op te leggen, en versleep het (SECTIONPLANE)"
+    },
+    "cutStrip": {
+      "en": "Strip",
+      "fr": "Bande",
+      "nl": "Strook"
+    },
+    "cutStripFlipTitle": {
+      "en": "Look at the strip from the other side",
+      "fr": "Regarder la bande de l'autre côté",
+      "nl": "De strook van de andere kant bekijken"
+    },
+    "cutStripFrom": {
+      "en": "Click where the line of the strip begins: it will be at the left",
+      "fr": "Cliquez où commence la ligne de la bande : ce sera à gauche",
+      "nl": "Klik waar de lijn van de strook begint: dat komt links"
+    },
+    "cutStripLevel": {
+      "en": "Floor plan",
+      "fr": "Plan",
+      "nl": "Grondplan"
+    },
+    "cutStripLevelTitle": {
+      "en": "A thin level strip of the point cloud, 1 m above the lowest points",
+      "fr": "Une bande horizontale mince du nuage de points, à 1 m au-dessus des points les plus bas",
+      "nl": "Een dunne vlakke strook van de puntenwolk, 1 m boven de laagste punten"
+    },
+    "cutStripNext": {
+      "en": "Next",
+      "fr": "Suivante",
+      "nl": "Volgende"
+    },
+    "cutStripPrevious": {
+      "en": "Previous",
+      "fr": "Précédente",
+      "nl": "Vorige"
+    },
+    "cutStripStep": {
+      "en": "Step",
+      "fr": "Pas",
+      "nl": "Stap"
+    },
+    "cutStripStepTitle": {
+      "en": "How far Previous and Next move the strip",
+      "fr": "De combien Précédente et Suivante déplacent la bande",
+      "nl": "Hoe ver Vorige en Volgende de strook verplaatsen"
+    },
+    "cutStripTitle": {
+      "en": "Draw a line from above, and keep only the points in a thin strip along it",
+      "fr": "Tracer une ligne vue d'en haut, et ne garder que les points dans une bande mince le long d'elle",
+      "nl": "Van bovenaf een lijn trekken, en alleen de punten in een dunne strook erlangs houden"
+    },
+    "cutStripTo": {
+      "en": "Click where the line ends",
+      "fr": "Cliquez où la ligne se termine",
+      "nl": "Klik waar de lijn eindigt"
     },
     "cutUnfilled": {
       "en": "Cut, but not filled, because it is not a closed body:",
@@ -8861,14 +9016,19 @@
       "nl": "Exports"
     },
     "imgFail_cameraStill": {
-      "en": "SVG and animated formats are made from image zones only, not from a camera.",
-      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
-      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+      "en": "SVG and animated formats are made from image zones only, not from a camera or a view.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra ou d'une vue.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera of een aanzicht."
     },
     "imgFail_missingCamera": {
       "en": "An image points at a camera that is gone.",
       "fr": "Une image pointe vers une caméra qui n'existe plus.",
       "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
+    "imgFail_missingView": {
+      "en": "An image points at a view that is gone.",
+      "fr": "Une image pointe vers une vue qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een aanzicht dat niet meer bestaat."
     },
     "imgFail_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -9056,9 +9216,9 @@
       "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
     },
     "imgNoZones": {
-      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or a camera in the 3D window.",
-      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou une caméra dans la fenêtre 3D.",
-      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of een camera in het 3D-venster."
+      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or keep a camera or a view in the 3D window.",
+      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou gardez une caméra ou une vue dans la fenêtre 3D.",
+      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of bewaar een camera of een aanzicht in het 3D-venster."
     },
     "imgPreset_cursor": {
       "en": "Cursor",
@@ -9121,14 +9281,19 @@
       "nl": "Op licht"
     },
     "imgProblem_cameraStill": {
-      "en": "SVG and animated formats are made from image zones only, not from a camera.",
-      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
-      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+      "en": "SVG and animated formats are made from image zones only, not from a camera or a view.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra ou d'une vue.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera of een aanzicht."
     },
     "imgProblem_missingCamera": {
       "en": "An image points at a camera that is gone.",
       "fr": "Une image pointe vers une caméra qui n'existe plus.",
       "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
+    "imgProblem_missingView": {
+      "en": "An image points at a view that is gone.",
+      "fr": "Une image pointe vers une vue qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een aanzicht dat niet meer bestaat."
     },
     "imgProblem_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -9195,6 +9360,16 @@
       "fr": "Cette image pointe vers une caméra supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
       "nl": "Deze afbeelding wijst naar een verwijderde camera. Kies een andere bron, anders kan de export niet draaien."
     },
+    "imgRowMissingView": {
+      "en": "(view is gone)",
+      "fr": "(la vue n'existe plus)",
+      "nl": "(aanzicht bestaat niet meer)"
+    },
+    "imgRowMissingViewNote": {
+      "en": "This image points at a view that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une vue supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderd aanzicht. Kies een andere bron, anders kan de export niet draaien."
+    },
     "imgRowMissingNote": {
       "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
       "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
@@ -9249,6 +9424,11 @@
       "en": "Lines to paste into your page's head",
       "fr": "Lignes à coller dans le head de votre page",
       "nl": "Regels om in de head van je pagina te plakken"
+    },
+    "imgView": {
+      "en": "view",
+      "fr": "vue",
+      "nl": "aanzicht"
     },
     "imgWebsetHint": {
       "en": "Makes favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, a maskable icon-512-maskable.png and site.webmanifest, from the zone of the first image. An image of one of those sizes takes its own zone.",
@@ -11290,6 +11470,16 @@
       "fr": "Le dessin n’a aucun lien.",
       "nl": "De tekening heeft geen koppelingen."
     },
+    "marks": {
+      "en": "Marks",
+      "fr": "Repères",
+      "nl": "Markeringen"
+    },
+    "marksTitle": {
+      "en": "Show where the cameras and the sections are. They are never in a picture. Fit takes them into view.",
+      "fr": "Montrer où se trouvent les caméras et les coupes. Elles ne sont jamais dans une image. Ajuster les fait entrer dans la vue.",
+      "nl": "Tonen waar de camera's en de doorsneden zijn. Ze staan nooit op een afbeelding. Passend maken brengt ze in beeld."
+    },
     "measure": {
       "en": "Measure",
       "fr": "Mesurer",
@@ -11830,10 +12020,40 @@
       "fr": "Le raccord demande deux objets différents.",
       "nl": "Afronden vraagt twee verschillende objecten."
     },
+    "messageFindLinesDone": {
+      "en": "Lines and arcs drawn: {0}.",
+      "fr": "Lignes et arcs dessinés : {0}.",
+      "nl": "Lijnen en bogen getekend: {0}."
+    },
+    "messageFindLinesNothing": {
+      "en": "No lines were found in the points.",
+      "fr": "Aucune ligne n’a été trouvée dans les points.",
+      "nl": "Er zijn geen lijnen gevonden in de punten."
+    },
+    "messageFindLinesOne": {
+      "en": "This one has {0} points, on average {1} mm beside it.",
+      "fr": "Celle-ci a {0} points, en moyenne à {1} mm.",
+      "nl": "Deze heeft {0} punten, gemiddeld {1} mm ernaast."
+    },
     "messageFitDone": {
       "en": "Fitted onto {0} pairs. Largest distance left: {1}.",
       "fr": "Ajusté sur {0} paires. Plus grande distance restante : {1}.",
       "nl": "Ingepast op {0} paren. Grootste resterende afstand: {1}."
+    },
+    "messageFitLineDone": {
+      "en": "Laid through {0} points, on average {1} mm beside it.",
+      "fr": "Passe par {0} points, en moyenne à {1} mm.",
+      "nl": "Door {0} punten gelegd, gemiddeld {1} mm ernaast."
+    },
+    "messageFitLineDoubtful": {
+      "en": "Doubtful: laid through {0} points, on average {1} mm beside it, or with large gaps.",
+      "fr": "Douteux : passe par {0} points, en moyenne à {1} mm, ou avec de grands vides.",
+      "nl": "Twijfelachtig: door {0} punten gelegd, gemiddeld {1} mm ernaast, of met grote gaten."
+    },
+    "messageFitLineNothing": {
+      "en": "There are too few points along the stroke.",
+      "fr": "Il y a trop peu de points le long du trait.",
+      "nl": "Er liggen te weinig punten langs de streek."
     },
     "messageFollowViewChosen": {
       "en": "It belongs to the view at 1:{0}.",
@@ -13270,6 +13490,16 @@
       "fr": "Cette feuille n'existe pas.",
       "nl": "Dat blad bestaat niet."
     },
+    "messageSideViewCopied": {
+      "en": "Use Paste at point to place the side view, in this drawing or in another one.",
+      "fr": "Utilisez Coller au point pour placer la vue de côté, dans ce dessin ou dans un autre.",
+      "nl": "Gebruik Plakken op punt om het zijaanzicht te plaatsen, in deze tekening of in een andere."
+    },
+    "messageSideViewNothing": {
+      "en": "Nothing was copied: none of these shapes lies behind that line within that depth.",
+      "fr": "Rien n’a été copié : aucune de ces formes ne se trouve derrière cette ligne à cette profondeur.",
+      "nl": "Er is niets gekopieerd: geen van deze vormen ligt binnen die diepte achter die lijn."
+    },
     "messageSketchCommand": {
       "en": "This command runs in the layout \"{0}\": it takes its points there. Press Escape to end it.",
       "fr": "Cette commande est en cours dans la mise en page « {0} » : elle y prend ses points. Appuyez sur Échap pour la terminer.",
@@ -13294,6 +13524,21 @@
       "en": "Stretch needs a window of three corners or more.",
       "fr": "Étirer demande une fenêtre d'au moins trois coins.",
       "nl": "Rekken vraagt een venster van minstens drie hoeken."
+    },
+    "messageStripCopied": {
+      "en": "In the other drawing, use Paste at original coordinates.",
+      "fr": "Dans l’autre dessin, utilisez Coller aux coordonnées d’origine.",
+      "nl": "Gebruik in de andere tekening Plakken op de oorspronkelijke coördinaten."
+    },
+    "messageStripCopyNothing": {
+      "en": "Nothing was copied. This takes lines, arcs, circles and polylines from a section through a point cloud.",
+      "fr": "Rien n’a été copié. Ceci prend des lignes, arcs, cercles et polylignes d’une coupe dans un nuage de points.",
+      "nl": "Er is niets gekopieerd. Dit neemt lijnen, bogen, cirkels en polylijnen van een doorsnede door een puntenwolk."
+    },
+    "messageStripNone": {
+      "en": "This drawing has no points of a section through a point cloud.",
+      "fr": "Ce dessin n’a pas de points d’une coupe dans un nuage de points.",
+      "nl": "Deze tekening heeft geen punten van een doorsnede door een puntenwolk."
     },
     "messageSurveyLineEmpty": {
       "en": "These are the same point. A line needs two.",
@@ -13540,6 +13785,11 @@
       "fr": "Tout",
       "nl": "Alles"
     },
+    "optionAllFound": {
+      "en": "All",
+      "fr": "Tout",
+      "nl": "Alles"
+    },
     "optionAngle": {
       "en": "Angle",
       "fr": "Angle",
@@ -13774,6 +14024,16 @@
       "en": "Fit",
       "fr": "Ajusté",
       "nl": "Passend"
+    },
+    "optionFitArc": {
+      "en": "Arc",
+      "fr": "Arc",
+      "nl": "Boog"
+    },
+    "optionFitLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
     },
     "optionFlip": {
       "en": "Flip",
@@ -14159,6 +14419,11 @@
       "en": "Style",
       "fr": "Style",
       "nl": "Stijl"
+    },
+    "optionSureFound": {
+      "en": "Only the sure ones",
+      "fr": "Seulement les sûres",
+      "nl": "Alleen de zekere"
     },
     "optionSurveyLeft": {
       "en": "Left",
@@ -23165,6 +23430,21 @@
       "fr": "Deuxième objet",
       "nl": "Tweede object"
     },
+    "promptFindLinesFound": {
+      "en": "Taken: {0} of {1}. Click a line to take it or leave it out. Amber ones are doubtful.",
+      "fr": "Choisies : {0} sur {1}. Cliquez sur une ligne pour la prendre ou la laisser. Les orange sont douteuses.",
+      "nl": "Gekozen: {0} van {1}. Klik op een lijn om ze te kiezen of weg te laten. De oranje zijn twijfelachtig."
+    },
+    "promptFindLinesPart": {
+      "en": "Finding the lines: {0}%",
+      "fr": "Recherche des lignes : {0} %",
+      "nl": "Lijnen zoeken: {0}%"
+    },
+    "promptFindLinesRunning": {
+      "en": "Finding the lines…",
+      "fr": "Recherche des lignes…",
+      "nl": "Lijnen zoeken…"
+    },
     "promptFirstCorner": {
       "en": "First corner",
       "fr": "Premier coin",
@@ -23175,10 +23455,30 @@
       "fr": "Premier point",
       "nl": "Eerste punt"
     },
+    "promptFitArcFrom": {
+      "en": "Where the arc begins",
+      "fr": "Début de l’arc",
+      "nl": "Begin van de boog"
+    },
+    "promptFitArcThrough": {
+      "en": "A point halfway along the arc",
+      "fr": "Un point au milieu de l’arc",
+      "nl": "Een punt halverwege de boog"
+    },
     "promptFitFrom": {
       "en": "Point on the shapes [Enter to finish]",
       "fr": "Point sur les formes [Entrée pour terminer]",
       "nl": "Punt op de vormen [Enter om te stoppen]"
+    },
+    "promptFitLineFrom": {
+      "en": "Where the line begins, near the points",
+      "fr": "Début de la ligne, près des points",
+      "nl": "Begin van de lijn, bij de punten"
+    },
+    "promptFitLineTo": {
+      "en": "Where it ends",
+      "fr": "Fin",
+      "nl": "Einde"
     },
     "promptFitPoints": {
       "en": "How to fit the shapes",
@@ -24510,6 +24810,26 @@
       "fr": "Mise en page",
       "nl": "Pagina-instelling"
     },
+    "promptSideViewDepth": {
+      "en": "How far behind the line",
+      "fr": "Profondeur derrière la ligne",
+      "nl": "Hoe ver achter de lijn"
+    },
+    "promptSideViewFrom": {
+      "en": "Left end of the line to look across",
+      "fr": "Extrémité gauche de la ligne par-dessus laquelle on regarde",
+      "nl": "Linkeruiteinde van de lijn waarover je kijkt"
+    },
+    "promptSideViewShapes": {
+      "en": "Select the shapes to see from the side",
+      "fr": "Sélectionnez les formes à voir de côté",
+      "nl": "Selecteer de vormen om van opzij te zien"
+    },
+    "promptSideViewTo": {
+      "en": "Right end of the line",
+      "fr": "Extrémité droite de la ligne",
+      "nl": "Rechteruiteinde van de lijn"
+    },
     "promptSnapPointPoint": {
       "en": "Specify snap point",
       "fr": "Indiquer le point d'accrochage",
@@ -24554,6 +24874,16 @@
       "en": "Opposite corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
+    },
+    "promptStripCopyShapes": {
+      "en": "Select the lines to copy",
+      "fr": "Sélectionnez les lignes à copier",
+      "nl": "Selecteer de lijnen om te kopiëren"
+    },
+    "promptStripPoints": {
+      "en": "Reading the points…",
+      "fr": "Lecture des points…",
+      "nl": "De punten lezen…"
     },
     "promptSubtractFrom": {
       "en": "Select the shapes to keep",
@@ -27030,6 +27360,76 @@
       "fr": "Enregistrer le dessin tel qu'il est maintenant, pour y revenir plus tard",
       "nl": "De tekening opslaan zoals ze nu is, om er later naar terug te keren"
     },
+    "stripAgain": {
+      "en": "Make again",
+      "fr": "Refaire",
+      "nl": "Opnieuw maken"
+    },
+    "stripAgainTitle": {
+      "en": "Collect the points again, as the strip is now. What was drawn over them stays.",
+      "fr": "Rassembler à nouveau les points, selon la bande actuelle. Ce qui a été dessiné par-dessus reste.",
+      "nl": "De punten opnieuw verzamelen, zoals de strook nu is. Wat erover getekend werd, blijft."
+    },
+    "stripAlong": {
+      "en": "Along the wall",
+      "fr": "Le long du mur",
+      "nl": "Langs de muur"
+    },
+    "stripAlongTitle": {
+      "en": "Turn the strip to the wall that stands along it. A thin strip also moves onto the wall",
+      "fr": "Tourner la bande selon le mur qui la longe. Une bande mince se place aussi sur le mur",
+      "nl": "De strook draaien naar de muur die erlangs staat. Een dunne strook komt ook op de muur te liggen"
+    },
+    "stripCollecting": {
+      "en": "Collecting points…",
+      "fr": "Collecte des points…",
+      "nl": "Punten verzamelen…"
+    },
+    "stripDraw": {
+      "en": "Make a drawing",
+      "fr": "Faire un dessin",
+      "nl": "Tekening maken"
+    },
+    "stripDrawTitle": {
+      "en": "A drawing with the points of this strip, to draw lines over",
+      "fr": "Un dessin avec les points de cette bande, pour tracer des lignes par-dessus",
+      "nl": "Een tekening met de punten van deze strook, om lijnen over te trekken"
+    },
+    "stripEmpty": {
+      "en": "There are no points in this strip.",
+      "fr": "Il n'y a pas de points dans cette bande.",
+      "nl": "Er zijn geen punten in deze strook."
+    },
+    "stripLayerPicture": {
+      "en": "Cloud picture",
+      "fr": "Image du nuage",
+      "nl": "Wolkbeeld"
+    },
+    "stripLayerPoints": {
+      "en": "Cloud points",
+      "fr": "Points du nuage",
+      "nl": "Wolkpunten"
+    },
+    "stripNoWall": {
+      "en": "No wall was found within 30 cm along this strip.",
+      "fr": "Aucun mur n’a été trouvé à moins de 30 cm le long de cette bande.",
+      "nl": "Er is geen muur gevonden binnen 30 cm langs deze strook."
+    },
+    "stripOpen": {
+      "en": "Open the drawing",
+      "fr": "Ouvrir le dessin",
+      "nl": "Tekening openen"
+    },
+    "stripOutdated": {
+      "en": "The strip has moved since",
+      "fr": "La bande a bougé depuis",
+      "nl": "De strook is sindsdien verplaatst"
+    },
+    "stripSnapshot": {
+      "en": "{0} before the points were made again",
+      "fr": "{0} avant que les points soient refaits",
+      "nl": "{0} voor de punten opnieuw gemaakt werden"
+    },
     "styleAdd": {
       "en": "Add layer",
       "fr": "Ajouter un calque",
@@ -28986,6 +29386,56 @@
       "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB), surveys (Trimble .job or JobXML, or a list of points) and code files (.fxl, .cdf).",
       "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB), les levés (.job ou JobXML Trimble, ou une liste de points) et les fichiers de codes (.fxl, .cdf).",
       "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB), opmetingen (Trimble-.job of JobXML, of een puntenlijst) en codebestanden (.fxl, .cdf)."
+    },
+    "viewExportTitle": {
+      "en": "Make images of the views, at an exact size",
+      "fr": "Créer des images des vues, d'une taille exacte",
+      "nl": "Afbeeldingen maken van de aanzichten, op een exacte maat"
+    },
+    "viewKeep": {
+      "en": "Keep view",
+      "fr": "Garder la vue",
+      "nl": "Aanzicht bewaren"
+    },
+    "viewKeepTitle": {
+      "en": "Keep the direction, what is shown and how it is cut, to make images of without perspective",
+      "fr": "Garder la direction, ce qui est montré et la coupe, pour en faire des images sans perspective",
+      "nl": "De richting, wat er te zien is en de snede bewaren, om er afbeeldingen zonder perspectief van te maken"
+    },
+    "viewLook": {
+      "en": "Look from this side",
+      "fr": "Regarder de ce côté",
+      "nl": "Van deze kant kijken"
+    },
+    "viewName": {
+      "en": "View",
+      "fr": "Vue",
+      "nl": "Aanzicht"
+    },
+    "viewRemove": {
+      "en": "Remove this view",
+      "fr": "Supprimer cette vue",
+      "nl": "Dit aanzicht verwijderen"
+    },
+    "viewScale": {
+      "en": "Scale (px/mm)",
+      "fr": "Échelle (px/mm)",
+      "nl": "Schaal (px/mm)"
+    },
+    "viewScaleFit": {
+      "en": "fit",
+      "fr": "ajuster",
+      "nl": "passend"
+    },
+    "viewScaleTitle": {
+      "en": "So many pixels for a millimetre. Empty: as large as it fits in the image.",
+      "fr": "Autant de pixels par millimètre. Vide : aussi grand que l'image le permet.",
+      "nl": "Zoveel pixels per millimeter. Leeg: zo groot als het in de afbeelding past."
+    },
+    "viewViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Aanzichten"
     },
     "viewer3dTabTitle": {
       "en": "Show the board in 3D, beside the drawing",

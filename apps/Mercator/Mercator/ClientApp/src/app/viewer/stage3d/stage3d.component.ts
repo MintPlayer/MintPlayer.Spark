@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import {
   boundsCenter,
+  cameraAxes,
   cameraAfterWindow,
   cameraFromWindow,
   cutOnSurface,
@@ -9,12 +10,20 @@ import {
   fitCamera,
   frameInWindow,
   lookOfCamera,
+  mat4Translate,
   movedCamera,
   openBodies,
   SceneNode,
   stretchedCut,
+  stripBounds,
+  stripBox,
+  stripFrame,
+  stripOf,
+  TiledCloud,
   unionBounds,
+  vec3Add,
   vec3Dot,
+  vec3Scale,
   vec3Sub,
   Viewer3D,
   windowThrough,
@@ -25,13 +34,13 @@ import {
   type Drag,
   type HeightRange,
   type Look,
-  type OrbitCamera,
   type PlacedCamera,
   type RayHit,
   type SceneSource,
   type SurfacePoint,
   type Vec3,
   type ViewName,
+  type ViewRay,
   type WindowFrame,
 } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -40,16 +49,19 @@ import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { cameraMark, cameraPoints, type CameraMark } from '../cameras/camera-marks';
-import { boundsWithCameras, cameraNames, type CameraName } from '../cameras/camera-names';
+import { cameraMark, SHORT, type CameraMark } from '../cameras/camera-marks';
+import { boundsWithCameras, cameraNames, MOST_NAMES, nearestNamed, type CameraName } from '../cameras/camera-names';
 import { pictureOf, pngOf } from '../cameras/camera-pictures';
 import { CameraToolsComponent } from '../cameras/camera-tools.component';
-import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/scene-cameras';
+import { ViewToolsComponent } from '../cameras/view-tools.component';
+import { keptOf, placedOf, type SceneCameras, type SceneView, type WindowBefore, type WindowMemory } from '../cameras/scene-cameras';
 import { cutMark, type CutMark } from '../cuts/cut-marks';
 import { CutToolsComponent, type MiddlePlane } from '../cuts/cut-tools.component';
-import { cutOf, keptCut, MILLIMETRES, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure } from '../cuts/scene-cuts';
+import { cutOf, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure, type WindowCuts } from '../cuts/scene-cuts';
+import { ownerOf, seesSection } from '../cuts/scene-sections';
 import { downloadFile } from '../images/image-export-delivery';
-import { CAMERA_FRAMES, type CameraScene, type ImageCamera } from '../images/image-setup';
+import { SceneMarks, type MarksPart } from './scene-marks';
+import { CAMERA_FRAMES, type CameraScene, type ImageCamera, type ImageView, type SceneSection } from '../images/image-setup';
 
 /** The views the stage offers, in its row of buttons, with their names. */
 export const STAGE3D_VIEWS: readonly { readonly view: ViewName; readonly key: string }[] = [
@@ -61,6 +73,22 @@ export const STAGE3D_VIEWS: readonly { readonly view: ViewName; readonly key: st
   { view: 'left', key: 'app.pcbBoard3dViewLeft' },
   { view: 'right', key: 'app.pcbBoard3dViewRight' },
 ];
+
+/** A name in the picture that is pressed (D35): a camera, a cut of the window by its place in the list, or a section that doesn't cut it now. */
+type MarkedThing =
+  | { readonly kind: 'camera'; readonly camera: ImageCamera }
+  | { readonly kind: 'cut'; readonly at: number; readonly section: SceneSection | null }
+  | { readonly kind: 'section'; readonly section: SceneSection };
+
+interface MarkName extends CameraName {
+  readonly kind: MarkedThing['kind'];
+  readonly bright: boolean;
+}
+
+/** How thick a strip begins, in millimetres (D43), and how high above the lowest a level one is: through doors and windows, as a floor plan. */
+const STRIP = 60;
+const PLAN_HEIGHT = 1000;
+const LINE_COLOR = [0.6, 0.9, 0.35, 1] as const;
 
 /** Which way the planes through the middle face: what lies before them, seen from the first view, goes. */
 const MIDDLE_NORMALS: Readonly<Record<MiddlePlane, Vec3>> = { level: [0, 0, 1], front: [0, -1, 0], side: [1, 0, 0] };
@@ -77,7 +105,7 @@ const MIDDLE_NORMALS: Readonly<Record<MiddlePlane, Vec3>> = { level: [0, 0, 1], 
  */
 @Component({
   selector: 'app-stage3d',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, CameraToolsComponent, CutToolsComponent, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsCheckboxComponent, CameraToolsComponent, CutToolsComponent, SparkIconComponent, TranslateKeyPipe, ViewToolsComponent],
   templateUrl: './stage3d.component.html',
   styleUrl: './stage3d.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -135,27 +163,51 @@ export class Stage3dComponent {
   protected readonly through = computed(() => this.listed().find(({ id }) => id === this.cameras()?.through()?.id) ?? null);
   /** The cameras are listed under the picture, and seen in it with blocks that move them. */
   protected readonly camerasOpen = signal(false);
-  /** They are seen in the picture, also while the list is closed. */
-  protected readonly camerasShown = signal(false);
+  /** The layer of marks (D35): whether cameras and sections are seen from outside. */
+  protected readonly marksShown = inject(SceneMarks);
   /** Their names in the picture. They are made again for every frame, and mostly the same. */
-  protected readonly names = signal<readonly CameraName[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  protected readonly names = signal<readonly MarkName[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   /** Where the picture of the camera that is looked through lies in the window. */
   protected readonly frame = signal<WindowFrame | null>(null);
   /** What the user takes hold of. It is never cut, and never in an image. */
   private readonly handles = Object.assign(new SceneNode(), { uncut: true });
   private readonly marks = this.handles.add(new SceneNode());
   protected readonly cuts = new SceneCuts();
+  /** The sections whose numbers this window has. */
+  protected readonly sections = computed<readonly SceneSection[]>(() => {
+    const scene = this.view()?.scene();
+    return scene === undefined ? [] : (this.cameras()?.sections.all() ?? []).filter((section) => seesSection(section, scene));
+  });
+  /** There is a point cloud to take a strip of, and no camera whose picture would be turned for it. */
+  protected readonly strips = computed(() => this.through() === null && this.sources().some((source) => source instanceof TiledCloud));
+  /** The line of a strip while it is drawn. */
+  private readonly line = this.handles.add(Object.assign(new SceneNode(), { inFront: true, color: LINE_COLOR }));
   /** What is cut and can't be filled, because it isn't closed. */
   protected readonly unfilled = signal<readonly string[]>([]);
   private readonly cutMarks = this.handles.add(new SceneNode());
   private cutMark: CutMark | null = null;
+  private markedCuts: { readonly id: string; readonly name: string; readonly thing: MarkedThing; readonly bright: boolean; readonly kept: boolean; readonly mark: CutMark }[] = [];
+  /** The user asked for everything, marks too. */
+  private withMarks = false;
   /** While a cut is dragged, only the picture and its numbers follow. */
   private dragging = false;
   private marked: { readonly camera: ImageCamera; readonly mark: CameraMark }[] = [];
   /** Half a side of the blocks that a camera or a cut is moved by, in pixels: more for a finger. */
   private readonly handleSize = this.document.defaultView?.matchMedia?.('(pointer: coarse)').matches === true ? 14 : 7;
   /** How the window was before a camera was looked through. */
-  private before: { readonly window: OrbitCamera; readonly moved: boolean; readonly scene: CameraScene; readonly cuts: readonly Cut[] } | null = null;
+  private get before(): WindowBefore | null {
+    return (this.view()?.memory?.() ?? this.own).before;
+  }
+  private set before(before: WindowBefore | null) {
+    (this.view()?.memory?.() ?? this.own).before = before;
+  }
+  private readonly own: WindowMemory = { before: null };
+  /** The window's other picture takes over: what is shown here isn't the window's own any more. */
+  private over = false;
+  /** The window was put back as it was, also when its scene arrives after that. */
+  private restored = false;
+  /** The camera whose cuts are shown: when it is changed, they follow, and another one brings its own. */
+  private seen: string | null = null;
   /** What the window shows of the camera's scene: another one is the user's change. */
   private shown = '';
   private readonly drawing = signal(false);
@@ -177,8 +229,8 @@ export class Stage3dComponent {
           moved: () => this.placeThrough(),
           beforeDraw: (look, height) => {
             this.marked.forEach(({ mark }) => mark.sized(look, height, this.handleSize));
-            this.nameCameras(look, height);
             this.cutMark?.sized(look, height, this.handleSize);
+            this.nameMarks(look, height);
           },
         });
       } catch {
@@ -239,9 +291,11 @@ export class Stage3dComponent {
     this.sourced = sources;
     viewer.changed(node);
     if (this.cuts.active().length > 0 && !this.dragging) this.settleCuts();
+    else this.placeCutMarks(this.bounds());
     if (this.framed || !this.ready()) return;
     this.framed = true;
     if (this.through() !== null) return;
+    if (this.restored) return this.reframe();
     viewer.setView('iso');
     this.frameAll();
   }
@@ -267,7 +321,10 @@ export class Stage3dComponent {
     const viewer = this.viewer;
     const [bounds, camera] = [this.bounds(), this.through()];
     if (viewer === null) return;
-    if (camera === null) return viewer.fit((this.camerasShown() ? boundsWithCameras(bounds, this.listed().map((one) => cameraPoints(placedOf(one)))) : bounds) ?? undefined);
+    if (camera === null) {
+      const marks = this.withMarks ? [...this.marked.map(({ mark }) => mark.points), ...this.markedCuts.map(({ mark }) => mark.points)] : [];
+      return viewer.fit(boundsWithCameras(bounds, marks) ?? undefined);
+    }
     const placed = placedOf(camera);
     const { lens } = lookOfCamera(placed);
     if (bounds === null || lens.kind !== 'perspective') return;
@@ -278,12 +335,15 @@ export class Stage3dComponent {
 
   protected setView(name: ViewName): void {
     this.moved = false;
+    this.withMarks = false;
     this.viewer?.setView(name);
     this.frameAll();
   }
 
+  /** Everything, and the marks round it. */
   protected fit(): void {
     this.moved = false;
+    this.withMarks = true;
     this.frameAll();
   }
 
@@ -293,11 +353,55 @@ export class Stage3dComponent {
   private readonly recall = effect(() => {
     const name = this.remembers();
     untracked(() => {
-      const cuts = name === null ? [] : rememberedCuts(name);
-      if (this.before === null) this.cuts.show(cuts);
-      else this.before = { ...this.before, cuts };
+      const cuts = name === null ? NO_CUTS : rememberedCuts(name);
+      if (this.before === null) {
+        this.cuts.show(cuts.cuts, cuts.off, cuts.sections);
+        this.settleSections();
+      }
+      else if (!this.isElsewhere(this.before)) this.before = { ...this.before, cuts };
     });
   });
+
+  /** A section was moved elsewhere, or by an undo, or is gone. */
+  private readonly followSections = effect(() => {
+    this.cameras()?.usable();
+    this.cameras()?.sections.all();
+    untracked(() => this.settleSections());
+  });
+
+  private settleSections(): void {
+    const cameras = this.cameras();
+    // Before they were read, none of them is gone. While one is dragged, the hand is right.
+    if (cameras?.usable() === true && !this.dragging) this.cuts.settle(cameras.sections.all());
+  }
+
+  /** The chosen cut was moved by hand: the section that it is goes along, for who may change it. */
+  protected keepMoved(): void {
+    const [sections, id, cut] = [this.cameras()?.sections, this.cuts.section(), this.cuts.cut()];
+    if (sections === undefined || id === null || cut === null) return;
+    if (sections.editable()) sections.move(id, cut);
+    else this.cuts.link(null);
+  }
+
+  /** The chosen cut gets a name. A camera has cuts of its own, so there it stays a loose one. */
+  protected keepSection(): void {
+    const [sections, scene, cut] = [this.cameras()?.sections, this.view()?.scene(), this.cuts.cut()];
+    if (sections === undefined || scene === undefined || cut === null) return;
+    const id = sections.add(cut, ownerOf(scene));
+    if (id !== null && this.through() === null) this.cuts.link(id);
+  }
+
+  /** The window is cut by a section, or no longer. A camera gets a copy. */
+  protected useSection(section: SceneSection): void {
+    if (this.cuts.sections().includes(section.id)) this.cuts.leave(section.id);
+    else this.cuts.add(cutOf(section.cut), this.through() === null ? section.id : null);
+  }
+
+  /** It is gone from this window too, where another window keeps it as a loose cut. */
+  protected removeSection(section: SceneSection): void {
+    this.cuts.leave(section.id);
+    this.cameras()?.sections.remove(section.id);
+  }
 
   private readonly followCuts = effect(() => {
     this.cuts.active();
@@ -311,8 +415,82 @@ export class Stage3dComponent {
 
   private readonly followWaiting = effect(() => {
     const waiting = this.cuts.waiting();
-    if (this.drawing() && this.viewer !== null) this.viewer.tapped = waiting ? (on) => this.cutAt(on) : null;
+    const strip = this.cuts.strip();
+    if (!this.drawing() || this.viewer === null) return;
+    this.viewer.tapped = waiting ? (on) => this.cutAt(on) : strip !== null ? (on, ray) => this.stripAt(this.lineEnd(on, ray)) : null;
+    if (strip === null) untracked(() => this.showLine(null, null));
   });
+
+  // ---- a strip of a cloud (D43) ----
+
+  /** From above and without perspective, where a wall is a line and a press says where, however high what it hits is. */
+  protected drawStrip(): void {
+    this.setOrthographic(true);
+    this.setView('top');
+    this.cuts.strip.set({ from: null });
+  }
+
+  /** From above, both ends are taken at one height: straight down is not quite straight, so a roof and a floor under one pixel lie some millimetres apart. */
+  private lineEnd(on: SurfacePoint | null, ray: ViewRay): Vec3 | null {
+    return Math.abs(ray.direction[2]) > 0.99 ? this.onLevel(ray) : (on?.point ?? this.onLevel(ray));
+  }
+
+  private stripAt(point: Vec3 | null): void {
+    const [strip, bounds] = [this.cuts.strip(), this.bounds()];
+    if (strip === null || bounds === null || point === null) return;
+    const { from } = strip;
+    if (from === null) {
+      this.cuts.strip.set({ from: point });
+      return this.showLine(point, point);
+    }
+    // A double press is no line.
+    if (Math.hypot(point[0] - from[0], point[1] - from[1]) < STRIP) return;
+    const [low, high] = [bounds.min[2], bounds.max[2]];
+    const room = 0.02 * (high - low) + 1;
+    this.cuts.add(this.inScene(stripBox({ from: [from[0], from[1]], to: [point[0], point[1]], front: STRIP / 2, back: STRIP / 2, low: low - room, high: high + room })));
+  }
+
+  /** The line follows the mouse to where it would end. */
+  protected drawTo({ offsetX, offsetY }: PointerEvent): void {
+    const from = this.cuts.strip()?.from ?? null;
+    if (from === null || this.viewer === null) return;
+    const to = this.onLevel(this.viewer.rayAt(offsetX, offsetY));
+    if (to !== null) this.showLine(from, to);
+  }
+
+  /** The line, with a cross at its beginning: a finger doesn't show where it is before it presses. */
+  private showLine(from: Vec3 | null, to: Vec3 | null): void {
+    const viewer = this.viewer;
+    if (viewer === null || (from === null && this.line.lines === null)) return;
+    viewer.changed(this.line);
+    if (from === null || to === null) this.line.lines = null;
+    else {
+      const bounds = this.bounds();
+      const cross = bounds === null ? STRIP : 0.01 * Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
+      this.line.matrix = mat4Translate(...from);
+      this.line.lines = Float32Array.from([-cross, 0, 0, cross, 0, 0, 0, -cross, 0, 0, cross, 0, 0, 0, 0, to[0] - from[0], to[1] - from[1], 0]);
+    }
+    viewer.render();
+  }
+
+  /** Where a look goes through the level in the middle of everything. */
+  private onLevel({ origin, direction }: ViewRay): Vec3 | null {
+    const bounds = this.bounds();
+    if (bounds === null || Math.abs(direction[2]) < 1e-3) return null;
+    const z = boundsCenter(bounds)[2];
+    return vec3Add(origin, vec3Scale(direction, (z - origin[2]) / direction[2]));
+  }
+
+  /** What a floor plan is of: everything, at the height of doors and windows. */
+  protected cutLevelStrip(): void {
+    const bounds = this.bounds();
+    if (bounds === null) return;
+    const [x, y, z] = boundsCenter(bounds);
+    const [low, high] = [bounds.min[2], bounds.max[2]];
+    const at = high - low > 2 * PLAN_HEIGHT * this.stretch() ? low + PLAN_HEIGHT * this.stretch() : z;
+    const room = 2 + 0.02 * Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
+    this.cuts.add(this.inScene({ kind: 'box', center: [x, y, at], size: [bounds.max[0] - bounds.min[0] + room, bounds.max[1] - bounds.min[1] + room, STRIP * this.stretch()], turn: 0, level: true }));
+  }
 
   private readonly followSection = effect((onCleanup) => {
     const cameras = this.cameras();
@@ -329,20 +507,61 @@ export class Stage3dComponent {
     const viewer = this.viewer;
     if (viewer === null) return;
     viewer.cut = this.planes();
-    const cut = this.cuts.off() ? null : this.cuts.cut();
-    // While its nodes are still there: what the graphics card has of them goes with them.
-    viewer.changed(this.cutMarks);
-    for (const old of [...this.cutMarks.children]) this.cutMarks.remove(old);
-    this.cutMark = cut === null || bounds === null ? null : cutMark(stretchedCut(cut, this.stretch()), bounds);
-    if (this.cutMark !== null) this.cutMarks.add(this.cutMark.node);
+    this.placeCutMarks(bounds);
     viewer.render();
   }
+
+  /** The chosen cut with its blocks, and the others with their names when sections are marked: also the kept ones that don't cut this window now. */
+  private placeCutMarks(bounds: Bounds3 | null): void {
+    // While its nodes are still there: what the graphics card has of them goes with them.
+    this.viewer?.changed(this.cutMarks);
+    for (const old of [...this.cutMarks.children]) this.cutMarks.remove(old);
+    this.cutMark = null;
+    this.markedCuts = [];
+    if (bounds === null) return;
+    const [off, chosen, cuts, ids, sections] = [this.cuts.off(), this.cuts.chosen(), this.cuts.all(), this.cuts.sections(), this.sections()];
+    const all = this.marksShown.sections() && this.through() === null;
+    cuts.forEach((cut, at) => {
+      const inHand = at === chosen && !off;
+      if (!inHand && !all) return;
+      const section = sections.find(({ id }) => id === ids[at]) ?? null;
+      const mark = cutMark(stretchedCut(cut, this.stretch()), bounds, { grips: inHand, dim: off, strip: this.strips() });
+      if (inHand) this.cutMark = mark;
+      const name = section?.name ?? `${this.language.t(`app.cutKind_${cut.kind}`)} ${at + 1}`;
+      this.markedCuts.push({ id: `cut ${at}`, name, thing: { kind: 'cut', at, section }, bright: !off, kept: inHand, mark });
+    });
+    for (const section of all ? sections : []) {
+      if (ids.includes(section.id)) continue;
+      const mark = cutMark(stretchedCut(cutOf(section.cut), this.stretch()), bounds, { grips: false, dim: true });
+      this.markedCuts.push({ id: `section ${section.id}`, name: section.name, thing: { kind: 'section', section }, bright: false, kept: false, mark });
+    }
+    for (const { mark } of this.markedCuts) this.cutMarks.add(mark.node);
+  }
+
+  private readonly followCutMarks = effect(() => {
+    this.sections();
+    this.marksShown.sections();
+    this.through();
+    this.cuts.off();
+    this.cuts.chosen();
+    this.language.language();
+    if (!this.drawing()) return;
+    untracked(() => {
+      if (this.dragging) return;
+      this.placeCutMarks(this.bounds());
+      this.viewer?.render();
+    });
+  });
 
   private settleCuts(): void {
     this.showCuts();
     this.unfilled.set([this.scene(), ...this.framing()].flatMap((node) => openBodies(node, this.planes())));
     const name = this.remembers();
-    if (this.through() === null && name !== null) rememberCuts(name, this.cuts.all());
+    if (this.through() === null && name !== null && !this.over) rememberCuts(name, this.ownCuts());
+  }
+
+  private ownCuts(): WindowCuts {
+    return { cuts: this.cuts.all(), off: this.cuts.off(), sections: this.cuts.sections() };
   }
 
   /** A cut that was made in the picture, where heights can be larger than they are. */
@@ -371,7 +590,19 @@ export class Stage3dComponent {
 
   protected faceCut(): void {
     const cut = this.cuts.cut();
-    if (cut === null || cut.kind === 'box') return;
+    if (cut === null) return;
+    if (cut.kind === 'box') {
+      const seen = stretchedCut(cut, this.stretch());
+      if (seen.kind !== 'box' || !this.strips()) return;
+      const { box, level } = stripOf(seen);
+      const frame = stripFrame(box, level);
+      this.setOrthographic(true);
+      this.viewer?.face(vec3Scale(frame.forward, -1));
+      this.viewer?.fit(stripBounds(frame));
+      // A resize leaves it as it is.
+      this.moved = true;
+      return;
+    }
     const seen = stretchedCut(cut, this.stretch());
     this.moved = false;
     if (seen.kind !== 'box') this.viewer?.face(seen.normal);
@@ -392,12 +623,20 @@ export class Stage3dComponent {
       },
       end: () => {
         this.dragging = false;
+        this.keepMoved();
+        this.settleSections();
         this.settleCuts();
       },
     };
   }
 
   // ---- the cameras ----
+
+  /** Whether that was the window's other picture: everything, where this is a board alone, or the other way round. */
+  private isElsewhere({ scene }: WindowBefore): boolean {
+    const view = this.view();
+    return view !== null && (scene.board === null) !== (view.scene().board === null);
+  }
 
   /** What the window shows now, as a camera keeps it: cuts too. */
   private sceneNow(view: SceneView): CameraScene {
@@ -411,18 +650,30 @@ export class Stage3dComponent {
     untracked(() => {
       if (camera !== null && view !== null) {
         // A window that wasn't looking through one shows it whoever changed it last: another window can have.
-        if (this.before === null) this.before = { window: this.viewer!.camera, moved: this.moved, scene: view.scene(), cuts: this.cuts.all() };
-        else if (cameras?.isOwn(camera)) return;
+        if (this.before === null) this.before = { window: this.viewer!.camera, moved: this.moved, scene: view.scene(), cuts: this.ownCuts() };
+        else if (this.seen !== null && cameras?.isOwn(camera)) return;
         view.show(camera.scene);
-        this.cuts.show((camera.scene.cuts ?? []).map(cutOf));
+        const cuts = (camera.scene.cuts ?? []).map(cutOf);
+        if (this.seen === camera.id) this.cuts.follow(cuts);
+        else this.cuts.show(cuts);
+        this.seen = camera.id;
         this.shown = JSON.stringify(this.sceneNow(view));
         this.lookThrough();
       } else if (this.before !== null) {
         const { window, moved, scene, cuts } = this.before;
+        // The camera was chosen in the other picture of this window, which puts the rest back when it is there.
+        if (view !== null && this.isElsewhere(this.before) && view.sees(scene)) {
+          this.over = true;
+          view.show(scene);
+          return;
+        }
+        this.restored = true;
         this.before = null;
+        this.seen = null;
         this.frame.set(null);
         view?.show(scene);
-        this.cuts.show(cuts);
+        this.cuts.show(cuts.cuts, cuts.off, cuts.sections);
+        this.settleSections();
         this.viewer!.camera = window;
         this.orthographic.set(window.orthographic);
         this.moved = moved;
@@ -446,11 +697,12 @@ export class Stage3dComponent {
 
   private readonly followMarks = effect(() => {
     const open = this.camerasOpen();
-    const shown = (open || this.camerasShown()) && this.through() === null ? this.listed() : [];
+    const shown = (open || this.marksShown.cameras()) && this.through() === null ? this.listed() : [];
     const movable = open && this.cameras()?.editable() === true;
     if (!this.drawing()) return;
     untracked(() => {
-      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera), movable) }));
+      const reach = shown.length > MOST_NAMES && !movable ? SHORT : 1;
+      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera), movable, reach) }));
       this.placeMarks();
     });
   });
@@ -459,6 +711,7 @@ export class Stage3dComponent {
     const cameras = this.cameras();
     if (cameras === null || this.view() === null || !cameras.editable() || !this.ready() || !this.drawing()) return;
     onCleanup(untracked(() => cameras.here.ready(() => this.placeHere())));
+    onCleanup(untracked(() => cameras.view.ready(() => this.keepView())));
   });
 
   private windowSize(): { readonly width: number; readonly height: number } {
@@ -500,7 +753,8 @@ export class Stage3dComponent {
     const from = this.through();
     if (from !== null) {
       const { id: _, ...rest } = from;
-      cameras.add({ ...rest, name: nameOf() });
+      // Cuts that are off for a moment are none, as below.
+      cameras.add({ ...rest, name: nameOf(), scene: { ...rest.scene, cuts: this.cuts.active().map(keptCut) } });
       return;
     }
     const [{ width, height }] = CAMERA_FRAMES;
@@ -510,22 +764,68 @@ export class Stage3dComponent {
     cameras.add({ name: nameOf(), ...keptOf(placed), background: null, scene: { ...view.scene(), cuts: this.cuts.active().map(keptCut) } });
   }
 
+  /** The views that this window can show: they see what cameras do. */
+  protected readonly keptViews = computed<readonly ImageView[]>(() => (this.cameras()?.views() ?? []).filter(({ scene }) => this.view()?.sees(scene) === true));
+
+  /** The direction that the window looks in, with what it shows and how it is cut (D38). */
+  protected keepView(): void {
+    const [cameras, view, viewer] = [this.cameras(), this.view(), this.viewer];
+    if (cameras === null || view === null || viewer === null) return;
+    const names = new Set(cameras.views().map(({ name }) => name));
+    let at = 1;
+    const nameOf = (): string => `${this.language.t('app.viewName')} ${at}`;
+    while (names.has(nameOf())) at++;
+    const { forward, up } = cameraAxes(viewer.camera);
+    const pointOf = ([x, y, z]: Vec3) => ({ x, y, z });
+    cameras.addView({ name: nameOf(), direction: pointOf(forward), up: pointOf(up), scale: null, background: null, scene: { ...view.scene(), cuts: this.cuts.active().map(keptCut) } });
+  }
+
+  /** The window turns as the view looks. What it shows and cuts stays its own. */
+  protected lookAsView({ direction: { x, y, z } }: ImageView): void {
+    this.moved = false;
+    this.withMarks = false;
+    this.orthographic.set(true);
+    if (this.viewer !== null) this.viewer.projection = 'orthographic';
+    this.viewer?.face([-x, -y, -z]);
+    this.frameAll();
+  }
+
   /** The dialog is not in what is full screen, so that ends first. */
   protected async openExports(): Promise<void> {
     if (this.document.fullscreenElement != null) await this.document.exitFullscreen().catch(() => undefined);
     this.cameras()?.openExports();
   }
 
-  /** A new camera stands where the window looks from, so the window steps back to show it. */
-  protected showCameras(on: boolean): void {
-    this.camerasShown.set(on);
-    if (on) this.fit();
-    else this.reframe();
+  /** The view stays where it is: *Fit* takes the marks in. */
+  protected showMarks(part: MarksPart, on: boolean): void {
+    this.marksShown.set(part, on);
   }
 
-  private nameCameras(look: Look, height: number): void {
-    const named = this.marked.map(({ camera: { id, name }, mark: { points } }) => ({ id, name, points }));
-    this.names.set(cameraNames(named, look, this.windowSize().width, height));
+  private nameMarks(look: Look, height: number): void {
+    // The chosen cut has its blocks: without the layer it needs no name.
+    const cuts = this.marksShown.sections() && this.through() === null ? this.markedCuts : [];
+    const all = [
+      ...this.marked.map(({ camera: { id, name }, mark: { points } }) => ({ id: `camera ${id}`, name, points, kind: 'camera' as const, bright: true })),
+      ...cuts.map(({ id, name, thing: { kind }, bright, kept, mark: { points } }) => ({ id, name, points, kind, bright, kept })),
+    ];
+    const named = nearestNamed(all, look);
+    const marks = new Map(named.map((one) => [one.id, one]));
+    for (const { camera, mark } of this.marked) mark.body(marks.has(`camera ${camera.id}`));
+    this.names.set(cameraNames(named, look, this.windowSize().width, height).map((one) => ({ ...one, kind: marks.get(one.id)!.kind, bright: marks.get(one.id)!.bright })));
+  }
+
+  /** A camera is looked through. A cut is chosen, and a second press puts it down again; a section is switched on and off by it. */
+  protected pressName({ id }: MarkName): void {
+    const camera = this.marked.find((one) => `camera ${one.camera.id}` === id)?.camera;
+    if (camera !== undefined) return this.cameras()?.look(camera.id);
+    const thing = this.markedCuts.find((one) => one.id === id)?.thing;
+    if (thing === undefined || thing.kind === 'camera') return;
+    if (thing.kind === 'section') return this.useSection(thing.section);
+    const inHand = this.cuts.chosen() === thing.at;
+    if (this.cuts.off()) this.cuts.off.set(false);
+    else if (inHand && thing.section !== null) return this.cuts.leave(thing.section.id);
+    else if (inHand) return this.cuts.choose(thing.at);
+    if (!inHand) this.cuts.choose(thing.at);
   }
 
   private placeMarks(): void {
@@ -591,7 +891,9 @@ export class Stage3dComponent {
     this.cameras()?.commit();
     const camera = this.through();
     if (camera !== null) {
-      const picture = await pictureOf(placedOf(camera), camera.background, { nodes: [this.scene(), ...this.framing()], sources: this.sources(), heights: this.heights(), cut: this.planes() }, camera);
+      // As an export of it has it: with its cuts, also while they are off here.
+      const cut = cutPlanes((camera.scene.cuts ?? []).map((one) => stretchedCut(cutOf(one), this.stretch())));
+      const picture = await pictureOf(placedOf(camera), camera.background, { nodes: [this.scene(), ...this.framing()], sources: this.sources(), heights: this.heights(), cut }, camera);
       return downloadFile(await pngOf(picture), `${this.fileName()} - ${camera.name}.png`);
     }
     this.handles.visible = false;

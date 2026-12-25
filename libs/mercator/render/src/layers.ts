@@ -1,4 +1,4 @@
-import { Color, LAYER_APP, LayerFlags, readKeyValues, writeKeyValues, type Layer } from '@mintplayer/mercator-cad';
+import { Color, LAYER_APP, LayerFlags, readKeyValues, stripOfDrawing, writeKeyValues, type Layer } from '@mintplayer/mercator-cad';
 import type { DrawContext, Rgb } from './draw';
 
 /**
@@ -20,10 +20,14 @@ export interface LayerState {
   pcb?: { readonly role: number; readonly copper: number };
   /** The drawing's own current layer, which its header names. */
   current?: true;
+  /** Its points lie under everything else, the pictures too: those of a strip through a point cloud, to draw over (docs/mercator_3d_views_PRD.md D45). */
+  under?: true;
 }
 
 /** A layer-state texel's alpha: what is on the layer is drawn. */
 export const LAYER_SHOWN = 255;
+/** The same, of a layer whose points lie under everything else ({@link LayerState.under}). */
+export const LAYER_UNDER = 224;
 /** The layer is hidden: what is on it is not drawn, and neither is a block's whole content when it is its INSERT's layer. */
 export const LAYER_HIDDEN = 0;
 
@@ -65,6 +69,7 @@ export const NO_LAYER = 0x7fff;
 /** The drawing's layers as it has them, in the draw context's order (the indexes primitives carry). */
 export function layerStatesOf(context: DrawContext): LayerState[] {
   const current = context.document.layers.get(context.document.header.currentLayerName) ?? context.document.layer('0');
+  const strip = stripOfDrawing(context.document)?.layers.points;
   return context.layers.map((layer) => ({
     name: layer.name,
     // A layer's own colour is never ByLayer or ByBlock; were it so, it reads as ACI 7.
@@ -72,6 +77,7 @@ export function layerStatesOf(context: DrawContext): LayerState[] {
     mode: layerModeOf(layer),
     ...(layer.pcb === null || layer.pcb === undefined ? {} : { pcb: { role: layer.pcb.role, copper: layer.pcb.copper } }),
     ...(layer === current ? { current: true as const } : {}),
+    ...(layer.name === strip ? { under: true as const } : {}),
   }));
 }
 
@@ -80,7 +86,7 @@ export function layerStatePixels(states: readonly LayerState[]): Uint8Array {
   const rows = Math.max(1, Math.ceil(states.length / LAYER_TEXTURE_WIDTH));
   const pixels = new Uint8Array(rows * LAYER_TEXTURE_WIDTH * 4);
   states.forEach((state, i) => {
-    pixels.set([state.rgb[0], state.rgb[1], state.rgb[2], state.mode === 'hidden' ? LAYER_HIDDEN : LAYER_SHOWN], i * 4);
+    pixels.set([state.rgb[0], state.rgb[1], state.rgb[2], state.mode === 'hidden' ? LAYER_HIDDEN : state.under ? LAYER_UNDER : LAYER_SHOWN], i * 4);
   });
   return pixels;
 }

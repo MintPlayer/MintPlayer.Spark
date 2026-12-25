@@ -6,7 +6,7 @@
   <div class="images-form">
     <!-- The exports of the drawing (D3) -->
     <h3 class="section">{{ 'app.imgExports' | t }}</h3>
-    @if (c.zones().length === 0 && c.cameras().length === 0) {
+    @if (c.zones().length === 0 && c.cameras().length === 0 && c.views().length === 0) {
       <p class="hint" data-image-no-zones>{{ 'app.imgNoZones' | t }}</p>
     }
     <bs-grid stopFullWidthAt="never">
@@ -106,13 +106,16 @@
               <span class="label">{{ 'app.imgRowSource' | t }}</span>
               <bs-select [ngModel]="valueOf(row.source)" (ngModelChange)="setRowSource($index, $event)" [disabled]="running" [attr.aria-label]="'app.imgRowSource' | t" data-image-row-source>
                 @if (missing) {
-                  <option [ngValue]="valueOf(row.source)">{{ (row.source.kind === 'camera' ? 'app.imgRowMissingCamera' : 'app.imgRowMissing') | t }}</option>
+                  <option [ngValue]="valueOf(row.source)">{{ (row.source.kind === 'camera' ? 'app.imgRowMissingCamera' : row.source.kind === 'view' ? 'app.imgRowMissingView' : 'app.imgRowMissing') | t }}</option>
                 }
                 @for (z of c.zones(); track z.id) {
                   <option [ngValue]="'zone/' + z.id">{{ z.name }}</option>
                 }
                 @for (camera of c.cameras(); track camera.id) {
                   <option [ngValue]="'camera/' + camera.id">{{ camera.name }} ({{ 'app.imgCamera' | t }})</option>
+                }
+                @for (view of c.views(); track view.id) {
+                  <option [ngValue]="'view/' + view.id">{{ view.name }} ({{ 'app.imgView' | t }})</option>
                 }
               </bs-select>
             </div>
@@ -130,7 +133,7 @@
               <spark-icon name="trash" />
             </button>
             @if (missing) {
-              <small class="problem row-note" data-image-row-missing>{{ (row.source.kind === 'camera' ? 'app.imgRowMissingCameraNote' : 'app.imgRowMissingNote') | t }}</small>
+              <small class="problem row-note" data-image-row-missing>{{ (row.source.kind === 'camera' ? 'app.imgRowMissingCameraNote' : row.source.kind === 'view' ? 'app.imgRowMissingViewNote' : 'app.imgRowMissingNote') | t }}</small>
             } @else if (isSized(exp.format) && row.imageFormat === 'bmp' && row.width >= 256) {
               <small class="hint row-note">{{ 'app.imgRowBmp256' | t }}</small>
             }
@@ -212,7 +215,7 @@
       @if (c.fileNames().length > 0) {
         <p class="hint" data-image-names>{{ c.fileNames().join(', ') }}</p>
       }
-    } @else if (c.zones().length > 0 || c.cameras().length > 0) {
+    } @else if (c.zones().length > 0 || c.cameras().length > 0 || c.views().length > 0) {
       <p class="hint" data-image-no-exports>{{ 'app.imgNoExports' | t }}</p>
     }
   </div>

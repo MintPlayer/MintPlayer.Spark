@@ -1,5 +1,5 @@
 import type { ZoneSheet } from '@mintplayer/mercator-plot';
-import { defaultImageFormat, missingRows, type ImageExport, type ImageExportFormat, type ImageExportRow, type ImagePoint, type ImageSource, type ImageSources, type ImageZone, type RowImageFormat } from './image-setup';
+import { isIn3d, defaultImageFormat, missingRows, type ImageExport, type ImageExportFormat, type ImageExportRow, type ImagePoint, type ImageSource, type ImageSources, type ImageZone, type RowImageFormat } from './image-setup';
 import type { CameraPictureAsk, ClipInfo } from './image-export-types';
 
 // What an export is, before any pixel is drawn (docs/mercator_image_icon_export_PRD.md D3, D7, D11, D12, D18): which of its rows can run,
@@ -16,7 +16,7 @@ export function takesClip(format: ImageExportFormat): boolean {
   return needsClip(format) || format === 'svg' || format === 'webp';
 }
 
-export type ExportProblem = 'noRows' | 'missingZone' | 'missingCamera' | 'cameraStill' | 'noClip' | 'unknownClip';
+export type ExportProblem = 'noRows' | 'missingZone' | 'missingCamera' | 'missingView' | 'cameraStill' | 'noClip' | 'unknownClip';
 
 /** What stops the export from running, in the order the dialog says it. */
 export function exportProblems(exp: ImageExport, sources: ImageSources, clips: readonly ClipInfo[]): ExportProblem[] {
@@ -25,9 +25,10 @@ export function exportProblems(exp: ImageExport, sources: ImageSources, clips: r
   const missing = new Set(missingRows(exp, sources).map(({ source }) => source.kind));
   if (missing.has('zone')) problems.push('missingZone');
   if (missing.has('camera')) problems.push('missingCamera');
+  if (missing.has('view')) problems.push('missingView');
   const clip = exp.clip ?? null;
   // A clip plays in the drawing, and a camera's picture is no line drawing.
-  if ((clip !== null || onlyZones(exp.format)) && exp.rows.some(({ source }) => source.kind === 'camera')) problems.push('cameraStill');
+  if ((clip !== null || onlyZones(exp.format)) && exp.rows.some(({ source }) => isIn3d(source))) problems.push('cameraStill');
   else if (clip === null && needsClip(exp.format)) problems.push('noClip');
   else if (clip !== null && !clips.some((c) => c.name === clip)) problems.push('unknownClip');
   return problems;
@@ -164,7 +165,10 @@ export function webSetSource(exp: Pick<ImageExport, 'rows'>, size: number): Imag
 }
 
 /** Whether the web set has an `icon.svg`: a camera's picture has no lines to write in one. */
-export const webSetHasSvg = (exp: Pick<ImageExport, 'rows'>): boolean => webSetSource(exp, 512)?.kind !== 'camera';
+export const webSetHasSvg = (exp: Pick<ImageExport, 'rows'>): boolean => {
+  const source = webSetSource(exp, 512);
+  return source === null || !isIn3d(source);
+};
 
 /** The images an export has: its rows, smallest first, or for the web set its sizes. */
 export function imagesOf(exp: ImageExport): ImageExportRow[] {
@@ -175,9 +179,15 @@ export function imagesOf(exp: ImageExport): ImageExportRow[] {
   });
 }
 
+/** Of the longer side, which is rounded the least. */
+const shrunkBy = (row: ImageExportRow): number => {
+  const size = previewSizeOf(row);
+  return Math.max(size.width, size.height) / Math.max(row.width, row.height);
+};
+
 /** The pictures that the page makes for an export, or for its preview: the worker has nothing in 3D. */
 export function cameraPicturesOf(exp: ImageExport, preview = false): CameraPictureAsk[] {
-  const asks = imagesOf(exp).flatMap((row): CameraPictureAsk[] => (row.source.kind === 'camera' ? [{ camera: row.source.id, ...(preview ? previewSizeOf(row) : { width: row.width, height: row.height }), maskable: false }] : []));
+  const asks = imagesOf(exp).flatMap((row): CameraPictureAsk[] => (isIn3d(row.source) ? [{ camera: row.source.id, ...(row.source.kind === 'view' ? { view: true as const, ...(preview ? { shrunk: shrunkBy(row) } : {}) } : {}), ...(preview ? previewSizeOf(row) : { width: row.width, height: row.height }), maskable: false }] : []));
   const large = exp.format === 'webset' && !preview ? asks.find(({ width }) => width === 512) : undefined;
   return large === undefined ? asks : [...asks, { ...large, maskable: true }];
 }

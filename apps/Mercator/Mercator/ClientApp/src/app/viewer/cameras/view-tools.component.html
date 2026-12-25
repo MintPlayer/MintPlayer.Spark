@@ -1,0 +1,43 @@
+@let editable = cameras().editable();
+<div class="bar" role="group" [attr.aria-label]="'app.viewViews' | t" data-views>
+  <button type="button" [color]="colors.secondary" [disabled]="!ready() || !editable" [title]="'app.viewKeepTitle' | t" (click)="keep.emit()" data-view-keep>
+    <spark-icon name="bookmark" />
+    {{ 'app.viewKeep' | t }}
+  </button>
+  @if (listed().length > 0) {
+    <button type="button" [color]="open() ? colors.primary : colors.secondary" [attr.aria-pressed]="open()" (click)="open.set(!open())" data-view-list-toggle>
+      {{ 'app.viewViews' | t }} ({{ listed().length }})
+    </button>
+    @if (withExports()) {
+      <button type="button" [color]="colors.secondary" [title]="'app.viewExportTitle' | t" (click)="exports.emit()" data-view-exports>
+        <spark-icon name="download" />
+        {{ 'app.imgModeImages' | t }}
+      </button>
+    }
+  }
+</div>
+
+@if (open() && listed().length > 0) {
+  <bs-form class="settings" data-view-list>
+    @for (view of listed(); track view.id) {
+      <div class="fields" [attr.data-view]="view.name">
+        <label class="wide">
+          <span>{{ 'app.imgName' | t }}</span>
+          <input type="text" autocomplete="off" spellcheck="false" maxlength="80" [value]="view.name" [disabled]="!editable" (change)="rename(view, $event)" data-view-name />
+        </label>
+        <label>
+          <span>{{ 'app.viewScale' | t }}</span>
+          <input type="number" min="0" [max]="maxScale" step="any" inputmode="decimal" autocomplete="off" [value]="view.scale ?? ''" [placeholder]="'app.viewScaleFit' | t" [title]="'app.viewScaleTitle' | t" [disabled]="!editable" (change)="setScale(view, $event)" data-view-scale />
+        </label>
+        <span class="bar">
+          <button type="button" [color]="colors.secondary" [title]="'app.viewLook' | t" [attr.aria-label]="'app.viewLook' | t" (click)="look.emit(view)" data-view-look>
+            <spark-icon name="eye" />
+          </button>
+          <button type="button" [color]="colors.secondary" [disabled]="!editable" [title]="'app.viewRemove' | t" [attr.aria-label]="'app.viewRemove' | t" (click)="cameras().removeView(view.id)" data-view-remove>
+            <spark-icon name="trash" />
+          </button>
+        </span>
+      </div>
+    }
+  </bs-form>
+}

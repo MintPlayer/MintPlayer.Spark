@@ -34,14 +34,19 @@ export interface Drag {
   end(): void;
 }
 
+export interface ViewRay {
+  readonly origin: Vec3;
+  readonly direction: Vec3;
+}
+
 export class Viewer3D {
   readonly root = new SceneNode();
   /** The orbit camera; the controls change it, and `fit`, `setView` and `projection` too. */
   camera: OrbitCamera = createCamera();
   /** What is taken away from the scene; `render` shows a change. */
   cut: readonly CutPlane[] = [];
-  /** While there is one, a press that doesn't move tells it what it was on, and takes hold of nothing. */
-  tapped: ((on: SurfacePoint | null) => void) | null = null;
+  /** While there is one, a press that doesn't move tells it what it was on and which ray it went along, and takes hold of nothing. */
+  tapped: ((on: SurfacePoint | null, ray: ViewRay) => void) | null = null;
   /** The size of a point in pixels, and the most points in a frame. */
   pointSize = 2;
   points = 2_000_000;
@@ -195,11 +200,12 @@ export class Viewer3D {
       invalidate: () => this.render(),
       pick: (x, y) => this.surface(x, y)?.point ?? null,
       hold: (x, y) => (this.tapped === null ? this.hold(x, y) : null),
-      tap: (x, y) => this.tapped?.(this.surface(x, y)),
+      tap: (x, y) => this.tapped?.(this.surface(x, y), this.rayAt(x, y)),
     };
   }
 
-  private ray(x: number, y: number): { origin: Vec3; direction: Vec3 } {
+  /** Into the scene, from a place in the canvas, in its CSS pixels. */
+  rayAt(x: number, y: number): ViewRay {
     const r = this.canvas.getBoundingClientRect();
     const look = lookOfOrbit(this.camera);
     const { near } = clipRange(look, this.sceneBounds());
@@ -207,13 +213,13 @@ export class Viewer3D {
   }
 
   private hit(x: number, y: number): RayHit | null {
-    const ray = this.ray(x, y);
+    const ray = this.rayAt(x, y);
     return raycast(this.root, ray.origin, ray.direction, this.cut);
   }
 
   /** What is seen at a pixel, also of what isn't made of nodes. */
   private surface(x: number, y: number): SurfacePoint | null {
-    const { origin, direction } = this.ray(x, y);
+    const { origin, direction } = this.rayAt(x, y);
     const ask = this.ask();
     const { look } = ask;
     const across = (depth: number): number => pixelSize(look, this.canvas.clientHeight, depth);
@@ -225,7 +231,7 @@ export class Viewer3D {
 
   private hold(x: number, y: number): Held | null {
     if (this.grab === undefined) return null;
-    const from = this.ray(x, y);
+    const from = this.rayAt(x, y);
     const hit = (this.handles?.visible ? raycast(this.handles, from.origin, from.direction) : null) ?? raycast(this.root, from.origin, from.direction, this.cut);
     const drag = hit === null ? null : this.grab(hit);
     if (hit === null || drag === null) return null;
@@ -233,7 +239,7 @@ export class Viewer3D {
     if (typeof over === 'object') {
       return {
         to: (toX, toY) => {
-          const ray = this.ray(toX, toY);
+          const ray = this.rayAt(toX, toY);
           const point = nearestOnLine(hit.point, over.along, ray.origin, ray.direction);
           if (point !== null) drag.to(point);
         },
@@ -243,7 +249,7 @@ export class Viewer3D {
     const normal: Vec3 = over === 'facing' ? lookOfOrbit(this.camera).forward : [0, 0, 1];
     return {
       to: (toX, toY) => {
-        const ray = this.ray(toX, toY);
+        const ray = this.rayAt(toX, toY);
         const slope = vec3Dot(ray.direction, normal);
         // A look along the plane meets it nowhere, or behind the eye.
         const far = Math.abs(slope) < 1e-3 ? -1 : vec3Dot(vec3Sub(hit.point, ray.origin), normal) / slope;

@@ -293,7 +293,7 @@ internal sealed partial class GetImageSetupEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetAsync(Key, httpContext.RequestAborted);
 }
 
-/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, cameras, exports }</c>: saves the lists whole, for whoever may edit the drawing.</summary>
+/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, cameras, exports, revision }</c>: saves the lists whole, for whoever may edit the drawing. A 409 with what is stored when that is another revision.</summary>
 [MemberOf<MercatorDrawingsGroup>]
 internal sealed partial class SetImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
 {
@@ -684,7 +684,7 @@ internal sealed partial class GetProjectImageSetupEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetOfProjectAsync(Key, httpContext.RequestAborted);
 }
 
-/// <summary><c>PUT /api/mercator/projects/{key}/image-setup</c> with <c>{ zones: [], cameras, exports }</c>: saves the lists whole.</summary>
+/// <summary><c>PUT /api/mercator/projects/{key}/image-setup</c> with <c>{ zones: [], cameras, exports, revision }</c>: saves the lists whole, as a drawing's.</summary>
 [MemberOf<MercatorProjectsGroup>]
 internal sealed partial class SetProjectImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
 {

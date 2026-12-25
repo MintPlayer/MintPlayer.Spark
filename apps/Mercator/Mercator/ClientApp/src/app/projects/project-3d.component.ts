@@ -24,6 +24,7 @@ import { linkIdOf } from '../viewer/links/document-links';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { ImageExportDialogComponent } from '../viewer/images/image-export-dialog.component';
 import { ImageSetupStore } from '../viewer/images/image-setup.store';
+import { STRIP_DRAWER } from '../viewer/cuts/strip-drawer';
 import { HeightToolsComponent } from '../viewer/space/height-tools.component';
 import { choicesOf, drawingsOf, placeOf, placesAfter, standsOf, wishOf, type Stand } from './project-3d';
 import { OpenCloudDialogComponent } from '../clouds/open-cloud-dialog.component';
@@ -33,6 +34,7 @@ import { ProjectCloudsToolsComponent } from './project-clouds-tools.component';
 import type { ProjectOrigin } from './project-coordinates';
 import { ProjectDrawings } from './project-drawings';
 import { ProjectImages } from './project-images';
+import { ProjectStrips } from './project-strips';
 import type { ProjectOverview, ProjectPlace } from './project-page';
 import type { Standing } from './project-standing';
 
@@ -77,7 +79,7 @@ interface Movable {
     SparkIconComponent,
     TranslateKeyPipe,
   ],
-  providers: [ImageSetupStore],
+  providers: [ImageSetupStore, ProjectStrips, { provide: STRIP_DRAWER, useExisting: ProjectStrips }],
   templateUrl: './project-3d.component.html',
   styleUrl: './project-3d.component.scss',
   host: { '(document:keydown)': 'images.key($event)' },
@@ -122,6 +124,9 @@ export class Project3dComponent {
   });
   /** The cloud whose files are asked for, because its points aren't in this browser. */
   protected readonly wanted = signal<ListedCloud | null>(null);
+  /** The drawings of strips: they are of a cloud that is here already, so they aren't shown until the user wants them. */
+  private readonly ofStrips = computed<ReadonlySet<string>>(() => new Set(this.setup.sections().flatMap(({ made }) => (made == null ? [] : [made.drawing]))));
+  private readonly strips = inject(ProjectStrips);
   protected readonly drawings = new ProjectDrawings({
     drawings: this.listed,
     clouds: this.clouds,
@@ -131,6 +136,7 @@ export class Project3dComponent {
     origin: this.origin,
     keepOrigin: (origin) => this.keepOrigin(origin),
     keepPlaces: (places) => void this.keepPlaces(places),
+    aside: this.ofStrips,
   });
   /** The enclosures and the loose boards. */
   private readonly stands = computed<ReadonlyMap<string, Stand>>(() => {
@@ -170,6 +176,13 @@ export class Project3dComponent {
   private readonly key = computed(() => this.overview().key);
 
   constructor() {
+    this.strips.of({
+      key: () => this.overview().key,
+      drawings: () => new Set(this.overview().members.flatMap(({ type, id }) => (type === 'drawing' ? [id.replace(/^drawings\//, '')] : []))),
+      sources: () => this.clouds.sources(),
+      stretch: () => this.drawings.stretched(),
+      origin: () => this.origin(),
+    });
     effect(() => {
       const wish = this.wish();
       untracked(() => void this.model.show(wish));
@@ -188,6 +201,7 @@ export class Project3dComponent {
       if (key !== undefined && !untracked(this.clouds.shown).has(key)) untracked(() => this.clouds.switch(key, true));
     });
     inject(DestroyRef).onDestroy(() => {
+      this.strips.stop();
       this.images.stop();
       this.drawings.stop();
       this.model.stop();

@@ -30,6 +30,7 @@ import type {
   StackupLayerSettings,
   VariantSettings,
   Body3DSettings,
+  StripPoints,
 } from '@mintplayer/mercator-snap';
 
 /** A model file a part of the board names (§5.10 T7): the footprint drawing's key, the file's id and its format; `key` joins them. */
@@ -294,6 +295,8 @@ export type AnnotationQuery =
   | { readonly kind: 'templateTexts'; readonly owner: string }
   /** The page setup of every sheet, by name: the setup form starts from the paper the chosen sheet has (annotation PRD D10). */
   | { readonly kind: 'pageSetups' }
+  /** The points of the strip of a point cloud that the drawing is of (docs/mercator_3d_views_PRD.md D45). */
+  | { readonly kind: 'stripPoints' }
   /** A symbol's pins and which of them have their free end off the 50 mil grid (PCB PRD §5.4 L6): the owner's model space. */
   | { readonly kind: 'pcbPins'; readonly owner: string }
   /**
@@ -810,6 +813,7 @@ export type AnnotationAnswer =
   | { readonly kind: 'sheetTexts'; readonly candidates: readonly TitleBlockCandidate[] }
   | { readonly kind: 'templateTexts'; readonly sheet: string | null; readonly texts: readonly TemplateText[] }
   | { readonly kind: 'pageSetups'; readonly setups: Readonly<Record<string, PageSetup>> }
+  | { readonly kind: 'stripPoints'; readonly points: StripPoints | null }
   | { readonly kind: 'pcbPins'; readonly total: number; readonly off: readonly PinOffGrid[] }
   /** The design's own markers (ERC, symbols, boards, connections), and each board's DRC apart, every board of the design in its order. */
   | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[]; readonly drc: readonly PcbBoardChecked[] }

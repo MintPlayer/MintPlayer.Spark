@@ -47,7 +47,7 @@ describe('CameraToolsComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         ImageSetupStore,
-        { provide: ImageSetupService, useValue: { get: async () => EMPTY_IMAGE_SETUP, put: async (_owner: unknown, setup: unknown) => setup } },
+        { provide: ImageSetupService, useValue: { get: async () => ({ setup: EMPTY_IMAGE_SETUP, revision: 0 }), put: async (_owner: unknown, setup: unknown) => ({ setup, revision: 0 }) } },
         { provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => key } },
       ],
     });
@@ -85,21 +85,6 @@ describe('CameraToolsComponent', () => {
     look.click();
     await settle();
     expect([cameras.through(), find('camera-settings')]).toEqual([null, null]);
-  });
-
-  it('asks for the cameras to be shown in the picture, but not while one is looked through', async () => {
-    const show = vi.fn();
-    fixture.componentInstance.show.subscribe(show);
-    expect(find('camera-show')).toBeNull();
-    cameras.add(FRONT);
-    await settle();
-    const box = (): HTMLInputElement => find('camera-show')!.querySelector('input')!;
-    expect(box().disabled).toBe(true);
-    cameras.look(null);
-    await settle();
-    expect(box().disabled).toBe(false);
-    box().click();
-    expect(show.mock.calls).toEqual([[true]]);
   });
 
   it('changes the name, the size, the lens and the background of the camera that is looked through', async () => {

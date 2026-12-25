@@ -1,5 +1,5 @@
 import type { SheetTemplate } from '@mintplayer/mercator-snap';
-import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, PointSource, SkippedShapes } from '@mintplayer/mercator-cad';
+import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, PointSource, SideView, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { SpaceContent } from '@mintplayer/mercator-drawing3d';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
@@ -252,7 +252,7 @@ export type ViewRequest =
    * rows they name, writes the payload to IndexedDB itself and answers `shapesCopied` with the metadata only. With `cut` it
    * also erases them in the same command (one undo). `base` is the point a paste at a point hangs them by.
    */
-  | { type: 'copyShapes'; seq: number; id: string; name: string; entities: SelectedEntity[]; cut?: boolean; base?: [number, number] }
+  | { type: 'copyShapes'; seq: number; id: string; name: string; entities: SelectedEntity[]; cut?: boolean; base?: [number, number]; seen?: 'space' | SideView }
   /**
    * The shape clipboard's paste into the layout `owner`: `offset` is added to every shape in mode 'offset' (the page
    * decides it, D10), 'original' pastes at the source's coordinates. At a point it is `pasteSpecial` with a plan that changes
@@ -440,7 +440,7 @@ export type ViewResponse =
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }
   /** A copy or cut done (D29): the payload is in IndexedDB; this is only its metadata. `skipped` are the shapes left out (D32). */
-  | { type: 'shapesCopied'; seq: number; id: string; count: number; skipped: SkippedShapes[]; extents: ClipboardExtents | null; crs: string; cut: boolean }
+  | { type: 'shapesCopied'; seq: number; id: string; count: number; skipped: SkippedShapes[]; extents: ClipboardExtents | null; crs: string; cut: boolean; seen: 'space' | 'side' | null }
   /**
    * A paste or duplicate done, after its `edited`: the pasted shapes (which become the selection), and what was left out.
    * `refused` is 'crs' when the copy came from a drawing in another CRS (D34; both are named), 'empty' with nothing on the
