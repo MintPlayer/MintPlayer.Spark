@@ -31,6 +31,8 @@ export interface ProjectDrawingsHost {
   /** The project had no point at 0, and this is what it gets. Never rejects, and `origin` has one after it. */
   keepOrigin(origin: ProjectOrigin): Promise<void>;
   keepPlaces(places: readonly ProjectPlace[]): void;
+  /** The keys of those that aren't shown until the user, or a camera, wants them. */
+  aside?(): ReadonlySet<string>;
 }
 
 /** How many are shown at first in a project of drawings alone: each is a worker with the whole drawing in it. */
@@ -55,7 +57,7 @@ export class ProjectDrawings implements AssemblyDrawings {
     () => {
       const keys = this.host.drawings().map(({ key }) => key);
       const chosen = this.chosen();
-      if (chosen === null) return new Set(this.host.alone() ? keys.slice(0, AT_FIRST) : []);
+      if (chosen === null) return new Set(this.host.alone() ? keys.filter((key) => this.host.aside?.().has(key) !== true).slice(0, AT_FIRST) : []);
       return new Set(keys.filter((key) => chosen.has(key)));
     },
     { equal: same },

@@ -20,6 +20,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.UsePostgreSql();
 
     spark.UseContext<ReadingsContext>();
+    spark.AddAccessRules();
     // Generated: runs the data migrations referenced packages ship (Authorization's) once at startup.
     spark.AddMigrations();
 

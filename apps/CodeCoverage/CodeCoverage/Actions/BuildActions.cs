@@ -9,36 +9,11 @@ using MintPlayer.Spark.Queries;
 namespace CodeCoverage.Actions;
 
 /// <summary>
-/// A build is visible iff its commit's repository is. Builds carry no owner
-/// fields; the repo is recovered from the Commit reference's id shape
-/// (Commits/{repoGitHubId}/{sha}) — not expressible as a pushdown expression,
-/// so this stays the per-row predicate. The only I/O behind it is the
-/// per-request memoized repo-id list, so per-row evaluation is in-memory.
+/// The builds of a commit. Which ones a caller sees: <c>CodeCoverageAccessRules</c>.
 /// </summary>
 public partial class BuildActions : DefaultPersistentObjectActions<Build>
 {
-    [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
-
-    public override async Task<bool> IsAllowedAsync(string action, Build entity)
-    {
-        var repoId = RepositoryIdFromCommitId(entity.Commit);
-        if (repoId is null) return false;
-        var visible = await visibility.GetVisibleRepositoryIdsAsync();
-        return visible.Contains(repoId, StringComparer.OrdinalIgnoreCase);
-    }
-
-    /// <remarks>
-    /// ⚠️ This used to parse <c>parts[1]</c> as a <c>long</c> directly. With the forge segment that
-    /// reads <c>"github"</c>, the parse fails, this returns null, and
-    /// <see cref="IsAllowedAsync"/> denies <em>every build in the system</em> — silently, because
-    /// it fails closed and the grid simply goes blank. The shape-aware parse lives on
-    /// <see cref="Commit.TryParseRepository"/> so the id format has one reader.
-    /// </remarks>
-    private static string? RepositoryIdFromCommitId(string? commitId)
-        => Commit.TryParseRepository(commitId, out var provider, out var repositoryId)
-            ? Repository.DocumentId(provider, repositoryId)
-            : null;
 
     public override IReadOnlyCollection<string>? GetDefaultIncludes() => [nameof(Build.Commit)];
 

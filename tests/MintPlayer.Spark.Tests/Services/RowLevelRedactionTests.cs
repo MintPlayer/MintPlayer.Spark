@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Tests._Infrastructure;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
@@ -12,7 +14,7 @@ using NSubstitute;
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// M4 (#236) — per-viewer attribute redaction: <c>GetProtectedAttributesAsync</c> names the
+/// M4 (#236) — per-viewer attribute redaction: a rule's <c>Hide</c> names the
 /// attributes of a specific row this caller must not see, and the framework nulls them out of the
 /// mapped payload. Redacts rather than omits (dropping the attribute would break name-indexed
 /// clients and leak the rule via schema mismatch), shields the same attributes from write-back,
@@ -42,24 +44,24 @@ public class RowLevelRedactionTests : SparkTestDriver
         public string BadgeToken { get; set; } = string.Empty;
     }
 
-    /// <summary>alice manages her own repos and may see their tokens; every other row's token is redacted.</summary>
-    public class RepoActions : DefaultPersistentObjectActions<Repo>
+    /// <summary>alice manages her own repos and may see their tokens; every other row's token is hidden.</summary>
+    public sealed class RepoRules : SparkAccessRules
     {
-        public RepoActions(IEntityMapper entityMapper, IHttpContextAccessor? accessor = null)
-            : base(entityMapper, accessor) { }
-
-        public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Repo entity)
-            => Task.FromResult<IReadOnlyCollection<string>?>(
-                entity.Owner == "alice" ? null : ["BadgeToken"]);
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.For<Repo>().Using("Hidden BadgeToken")
+                .Hide(["BadgeToken"], unless: (row, _) => row.Owner == "alice");
+        }
     }
 
-    /// <summary>Protects a column inside the embedded AsDetail rows.</summary>
-    public class DottedRepoActions : DefaultPersistentObjectActions<Repo>
+    /// <summary>Hides a column inside the embedded AsDetail rows.</summary>
+    public sealed class DottedRepoRules : SparkAccessRules
     {
-        public DottedRepoActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
-        public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Repo entity)
-            => Task.FromResult<IReadOnlyCollection<string>?>(["Jobs.Salary"]);
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.For<Repo>().Using("Hidden Jobs.Salary")
+                .Hide(["Jobs.Salary"], unless: (row, _) => false);
+        }
     }
 
     private static IModelLoader CreateModelLoader()
@@ -87,9 +89,7 @@ public class RowLevelRedactionTests : SparkTestDriver
     {
         var modelLoader = CreateModelLoader();
         var mapper = new EntityMapper(modelLoader);
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Repo)).Returns(new RepoActions(mapper));
-        return (new RowSecurity(actionsResolver, null, accessor), mapper);
+        return (DeclaredRules.RowSecurity<RepoRules>(accessor), mapper);
     }
 
     [Fact]
@@ -161,14 +161,11 @@ public class RowLevelRedactionTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task A_type_without_the_hook_is_untouched()
+    public async Task A_type_with_nothing_to_hide_is_untouched()
     {
         var modelLoader = CreateModelLoader();
         var mapper = new EntityMapper(modelLoader);
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Repo))
-            .Returns(new DefaultPersistentObjectActions<Repo>(mapper));
-        var rowSecurity = new RowSecurity(actionsResolver);
+        var rowSecurity = DeclaredRules.RowSecurity([]);
 
         var repo = new Repo { Id = "repos/1", Name = "n", Owner = "bob", BadgeToken = "tok" };
         var po = mapper.AsSystem().ToPersistentObject(repo, RepoTypeId);
@@ -177,17 +174,13 @@ public class RowLevelRedactionTests : SparkTestDriver
         await rowSecurity.RedactAsync(session, [(po, repo)], typeof(Repo), typeof(Repo), "Query");
 
         po["BadgeToken"].Value.Should().Be("tok");
-        session.NumberOfRequests.Should().Be(0, "no hook, no work");
+        session.NumberOfRequests.Should().Be(0, "no rule, no work");
     }
 
     [Fact]
     public async Task A_dotted_name_redacts_a_column_inside_AsDetail_children()
     {
-        var modelLoader = CreateModelLoader();
-        var mapper = new EntityMapper(modelLoader);
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Repo)).Returns(new DottedRepoActions(mapper));
-        var rowSecurity = new RowSecurity(actionsResolver);
+        var rowSecurity = DeclaredRules.RowSecurity<DottedRepoRules>();
 
         var child = new PersistentObject
         {

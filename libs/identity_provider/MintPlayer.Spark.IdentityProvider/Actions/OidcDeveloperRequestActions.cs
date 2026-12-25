@@ -15,12 +15,11 @@ public sealed record OidcDeveloperRequest(string Id, string? UserName, string? E
 /// (<c>docs/identity_provider_platform_PRD.md</c> D2). A virtual type: its rows are the <see cref="OidcDeveloper"/>
 /// documents whose status is <c>Requested</c>, with the requesting user's name and email.
 /// </summary>
-internal sealed partial class OidcDeveloperRequestActions : ISparkOwnsRowSecurity
+internal sealed partial class OidcDeveloperRequestActions
 {
-    public string RowSecurityRationale =>
-        "Rows are the users with a pending developer request. Only Query/OidcDeveloperRequest reaches them, and " +
-        "the library's security.json grants it to identity-provider:administrators alone. The projection carries " +
-        "the user name, email and request date: what an administrator needs to decide, and nothing of the credentials.";
+    // Which rows: Rows are the users with a pending developer request. Only Query/OidcDeveloperRequest reaches them, and the
+    // library's security.json grants it to identity-provider:administrators alone. The projection carries the user name,
+    // email and request date: what an administrator needs to decide, and nothing of the credentials.
 
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly OidcUserDocuments users;

@@ -44,7 +44,7 @@ internal sealed partial class DistinctValues : IPostEndpoint<DistinctValuesReque
     [Inject] private readonly IDatabaseAccess databaseAccess;
     [Inject] private readonly IModelLoader modelLoader;
     [Inject] private readonly IPermissionService permissionService;
-    [Inject] private readonly IRowPolicyRequestState rowPolicyRequestState;
+    [Inject] private readonly IRowRequestState rowRequestState;
     [Inject] private readonly IRowSecurity rowSecurity;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
 
@@ -64,8 +64,8 @@ internal sealed partial class DistinctValues : IPostEndpoint<DistinctValuesReque
         }
 
         // T2 (#460): the same soft-deletion mode as the grid, so the panel offers what the grid can show.
-        rowPolicyRequestState.Deleted = request.Deleted ?? SparkDeletedFilter.Exclude;
-        rowPolicyRequestState.IsSubQuery = !string.IsNullOrEmpty(request.ParentId);
+        rowRequestState.Deleted = request.Deleted ?? SparkDeletedFilter.Exclude;
+        rowRequestState.IsSubQuery = !string.IsNullOrEmpty(request.ParentId);
 
         var query = queryLoader.ResolveQuery(id);
 
@@ -79,7 +79,7 @@ internal sealed partial class DistinctValues : IPostEndpoint<DistinctValuesReque
 
         // Scoped to the query's own type, as in Execute.cs.
         if (query.EntityType is not null)
-            rowPolicyRequestState.DeletedScopeClrType = modelLoader.ResolveEntityType(query.EntityType)?.ClrType;
+            rowRequestState.DeletedScopeClrType = modelLoader.ResolveEntityType(query.EntityType)?.ClrType;
 
         if (query.EntityType is not null &&
             !await permissionService.IsAllowedAsync("Query", query.EntityType, httpContext.RequestAborted))
@@ -128,7 +128,7 @@ internal sealed partial class DistinctValues : IPostEndpoint<DistinctValuesReque
         var parentEntityType = modelLoader.ResolveEntityType(request.ParentType);
         var parent = parentEntityType is null
             ? null
-            : await SubQueryParent.ResolveAsync(databaseAccess, rowPolicyRequestState, rowSecurity,
+            : await SubQueryParent.ResolveAsync(databaseAccess, rowRequestState, rowSecurity,
                 parentEntityType, request.ParentId, request.ParentDeleted);
 
         // Raised rather than returned, so the caller's catch turns it into the same 404 every other

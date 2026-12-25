@@ -6,7 +6,7 @@ namespace MintPlayer.Spark.Abstractions.Storage;
 /// needs expiring; the provider stamps what it stores and runs the sweep.
 /// </summary>
 /// <remarks>
-/// Every Spark read hides an expired row whether or not the store ever deletes it (the expiration row policy), so a
+/// Every Spark read hides an expired row whether or not the store ever deletes it (the expiration access rule), so a
 /// provider without this capability still never shows one: its expired rows only stay on disk.
 /// </remarks>
 public interface ISparkStoreExpiration

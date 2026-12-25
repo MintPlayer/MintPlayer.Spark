@@ -7,7 +7,7 @@ namespace MintPlayer.Spark.Organizations.Services;
 
 /// <summary>
 /// A user's memberships as <c>organization id → role</c>, read once per request (scoped) and shared by
-/// every type the row policy filters (§12 "Spike S13", design (a)).
+/// every type the access rule filters (§12 "Spike S13", design (a)).
 /// </summary>
 /// <remarks>
 /// <para>

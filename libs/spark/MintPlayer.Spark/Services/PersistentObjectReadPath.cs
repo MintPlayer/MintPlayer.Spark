@@ -27,7 +27,7 @@ internal sealed partial class PersistentObjectReadPath : IPersistentObjectReadPa
     [Inject] private readonly IModelLoader modelLoader;
     [Inject] private readonly IRetryAccessor retryAccessor;
     [Inject] private readonly IDisabledActionsEvaluator disabledActions;
-    [Inject] private readonly IRowPolicyRequestState rowPolicyRequestState;
+    [Inject] private readonly IRowRequestState rowRequestState;
     [Inject] private readonly MintPlayer.Spark.Abstractions.Links.ISparkEntityLinks links;
 
     public async Task<PersistentObject?> LoadAsync(PersistentObjectReferenceRequest request, CancellationToken cancellationToken)
@@ -46,8 +46,8 @@ internal sealed partial class PersistentObjectReadPath : IPersistentObjectReadPa
         // T2 on the load side (#460, M7): a ViewDeleted holder opening a row from the recycle bin.
         // Set before anything asks row security, because row filters are memoized per request.
         // Only for this type: the row's references (a live question of a deleted answer) stay live.
-        rowPolicyRequestState.Deleted = request.Deleted ?? SparkDeletedFilter.Exclude;
-        rowPolicyRequestState.DeletedScopeClrType = entityType.ClrType;
+        rowRequestState.Deleted = request.Deleted ?? SparkDeletedFilter.Exclude;
+        rowRequestState.DeletedScopeClrType = entityType.ClrType;
 
         try
         {

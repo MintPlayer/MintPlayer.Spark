@@ -40,15 +40,13 @@ public class McpWtDriver
 }
 
 public class McpWtCarActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<McpWtCar>(mapper), ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<McpWtCar>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is MCP plans.";
 }
 
 public class McpWtDriverActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<McpWtDriver>(mapper), ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<McpWtDriver>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is MCP plans.";
 }
 
 public class McpWtContext : SparkContext

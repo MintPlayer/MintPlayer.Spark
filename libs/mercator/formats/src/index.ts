@@ -6,6 +6,8 @@ export * from './file-text';
 export * from './fxl';
 export * from './job-adjustment';
 export * from './job-corrections';
+export * from './job-field';
+export * from './job-versions';
 export * from './job-frames';
 export * from './least-squares';
 export * from './job-gps';

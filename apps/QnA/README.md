@@ -45,7 +45,7 @@ POST).
 | **M12 Moderation** | `AddModeration<SparkUser>()`, `App_Data/moderation.json`, the privilege groups in `App_Data/security.json` | Vote on a question (the `Votes` column is the `spark-vote` widget; its `rendererOptions.type` names the type, because a grid row carries none). Your reputation sits in the topbar with the not-yet-credited part beside it. Flag a post, then open **Review queue** as a moderator. Lock a post from the moderator panel under its detail page; the author can no longer save, delete or revert it (400). |
 | **M6 SoftDelete** | `AddSoftDelete()`, `withSoftDelete()`, `Interceptors/DeleteReasonInterceptor.cs` | Delete an answer: it disappears from every list, sub-query and reference picker. A moderator's **Deleted** toggle shows the recycle bin; **Restore** / **Purge** on the row. A moderator removing someone else's question or answer is asked why (a retry action, #467 D20); the reason is kept on the post. Authors removing their own are not asked. |
 | **M7 History** | `AddHistory()`, `"revisions": { "enabled": true }` in both model files, `withHistory()`, `QnAUserNames` | Edit a question twice: the History card lists the revisions with names (resolved at read time from ids), shows a diff, and a moderator can **Revert**. |
-| **M2 row policy** | `Security/DraftQuestionPolicy.cs` | Tick **Draft**: the question is visible to you only, on every read path — lists, detail, vote and flag targets. |
+| **Access rules** (#912) | `Security/QnAAccessRules.cs` | Tick **Draft**: the question is visible to you only, on every read path — lists, detail, vote and flag targets. |
 | **M2 interceptors** | `Interceptors/QuestionTagsInterceptor.cs`, `Interceptors/ClosedQuestionInterceptor.cs` | Tags are normalised on every save (`C#, c# ,Spark` → `c#, spark`). A closed question refuses new answers (400), on every write path. |
 | **M3 `OnDisableActionsAsync`** | `Actions/QuestionActions.cs` | **Close** / **Reopen** are offered only to the author or a moderator, and only the one that applies. The author cannot delete a question that has answers (Delete is hidden, and refused with 403 at submit). |
 | **M15 sub-query selection & actions** | `"queries": [{ "query": "question-answers", "selectionMode": "multiple" }]` in `Model/Question.json`; `DuplicateAnswer` in `App_Data/actions.json` + `CustomActions/DuplicateAnswerAction.cs` | On a question, the **Answers** card has checkboxes, a select-all box and an "N selected ⊗" chip. **Delete** on a selection soft-deletes those answers in one request (all or none; they land in the recycle bin). **Duplicate** (`=1`) is enabled with exactly one row ticked, and sits in every row's `⋮` menu next to Delete. **New** opens the create page with the question already filled in: nothing in QnA does that — the base `OnNewAsync` fills `Answer.QuestionId`, the one reference to Question, because the New came from the question's sub-query (D19). |
@@ -60,7 +60,7 @@ classes' row rule narrows it to the author — or a moderator, who is whoever ho
 (`Services/QnAAccess.cs`). No earned privilege can grant `Lock`, so moderation cannot be farmed (D12).
 
 Translations are the exception, and the reason `Edit` on a question is open to everyone signed in:
-a contribution is saved through its target's `Edit`. `QuestionActions.GetProtectedAttributesAsync`
+a contribution is saved through its target's `Edit`. The `Hide` on `Question` in `QnAAccessRules`
 keeps every other attribute of the question to its author or a moderator (the save drops them), and
 `QuestionTranslatorFormInterceptor` marks them read-only on the loaded object so the form leaves them
 out. The row type needs `EditNewDelete/QuestionTranslation`; the history
@@ -86,8 +86,8 @@ checked against its output.
 
 `App_Data/Model/*.json` and `modelHashes.json` are generated (`dotnet run -- --spark-synchronize-model`)
 and then hand-edited (labels, read-only framework fields, renderers, `revisions`, the
-`Question_Answers` sub-query); synchronization keeps the edits. CI runs `--spark-verify-model` and
-`--spark-verify-security` for QnA like for the other apps. The anonymous surface
+`Question_Answers` sub-query); synchronization keeps the edits. CI runs `--spark-verify`
+for QnA like for the other apps. The anonymous surface
 (`App_Data/securityPosture.txt`) is `Query`/`Read` on both types: anyone may read the site.
 
 ## Test seams

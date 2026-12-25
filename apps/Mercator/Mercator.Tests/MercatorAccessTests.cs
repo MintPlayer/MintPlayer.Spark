@@ -13,8 +13,10 @@ public sealed partial class MercatorAccessTests
     // for drawings.
     private static readonly string[] Allowed =
     [
+        "MercatorAccessRules.cs", // the row rules themselves
         "MercatorAccess.cs",
         "MercatorStarter.cs",
+        "M_202612242000_PcbValuesAndGuides.cs", // finds an owner's footprint by its name; it runs for every drawing, for no user
         "CodeLibraryActions.cs",
         "CodeLibraryService.cs",
         "CodeLibraryStarters.cs",
@@ -28,6 +30,8 @@ public sealed partial class MercatorAccessTests
         "PcbMakerStarters.cs",
         "PointCloudActions.cs",
         "PointCloudService.cs",
+        // The upload of a cloud's tiles (field notes PRD D55): only the cloud's owner sends them, and their room is the owner's.
+        "PointCloudUploadHandler.cs",
         "ProjectActions.cs",
         "ProjectService.cs",
         "Storage_ByOwner.cs",

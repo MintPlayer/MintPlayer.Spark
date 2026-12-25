@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild, viewChildren } from '@angular/core';
+import { afterNextRender, ApplicationRef, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
@@ -86,7 +86,7 @@ import {
   WORLD_UCS,
 } from '@mintplayer/mercator-core';
 import { label } from '@mintplayer/keymap';
-import { mirrorAcross, PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
+import { mirrorAcross, PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type PointSource, type Similarity } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -127,6 +127,7 @@ import {
   PCB_FREEZE,
   PCB_KICAD_EXPORT,
   PIN_GRID,
+  gridStep,
   type InputSettings,
   PCB_SAVE_LIBRARY,
   PCB_TRAY_DIALOG,
@@ -151,6 +152,7 @@ import {
   type AutorouteSettings,
   PCB_QUERY_DIALOG,
   PCB_SILK_IMAGE_DIALOG,
+  STRIP_POINTS_DIALOG,
   PCB_STACKUP_DIALOG,
   PCB_VARIANTS_DIALOG,
   PCB_SEND_DIALOG,
@@ -190,6 +192,7 @@ import {
   type CommandOp,
   type InverseOp,
   type CommandRequest,
+  type ShownDrafts,
   type InPlaceEdit,
   type CommandRun,
   type DraftEnd,
@@ -296,6 +299,13 @@ import { ImportPointsDialogComponent } from './points/import-points-dialog.compo
 import { JobCorrectionsDialogComponent, type JobCorrectionsPage } from './points/job-corrections-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
 import { JobCorrectionsHost } from './points/job-corrections-host';
+import { FieldSources } from './points/field-sources';
+import type { PointFieldOf } from './points/field-view';
+import { jobReport } from './points/job-report';
+import { lambert72 } from './points/job-points';
+import { openSurveyJob } from './points/survey-file';
+import { ReportPdfHost } from './points/report-pdf-host';
+import type { JobCorrection, JobPoints } from '@mintplayer/mercator-formats';
 import { placementFor } from './points/points-file';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
 import { FitDialogComponent } from './fit/fit-dialog.component';
@@ -330,7 +340,9 @@ import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
 import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction, PcbRepairAction } from './pcb/pcb-checks-panel.component';
+import type { RepairFacts } from './pcb/pcb-checks-state';
 import { PcbMakerPage } from './pcb/pcb-maker-page';
+import { PcbMakerQuestionComponent } from './pcb/pcb-maker-question.component';
 import { PcbMakersService } from './pcb/pcb-makers.service';
 import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardChecked, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
@@ -355,6 +367,7 @@ import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
 import { PcbAutorouteDialogComponent } from './pcb/pcb-autoroute-dialog.component';
 import { AutorouteSettingsKept } from './pcb/autoroute-settings';
 import { autorouteBeside } from './pcb/autoroute-workers';
+import { findLinesBeside } from './worker/find-lines';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
 import { ConvertCrsDialogComponent, type StoreDrawing } from './crs/convert-crs-dialog.component';
@@ -387,7 +400,7 @@ import type { Drawing3DSource } from './space/drawing3d-panel.component';
 import { inMillimetres } from './space/drawing-in-space';
 import { WorkerSpace } from './space/worker-space';
 import { startViewWorker } from './view-worker';
-import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, SECTION_3D, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+import { AID_COMMANDS, CAMERA_HERE, CASE3D, DRAWING3D, KEEP_VIEW, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, SECTION_3D, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
 // Annotation PRD D2, M2, M3, M6: fonts, blocks, attributes and text styles live in ./fonts and ./annotate; this file calls them at a few places.
 import { AtlasMirror } from './fonts/atlas-pages';
@@ -412,7 +425,7 @@ import { ANNOTATE_COMMAND_IDS, ANNOTATE_FORMS, LEGEND_COMMAND_IDS } from './dime
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
-import { keepJob } from './files/keep-job';
+import { keepJob, newestOfSource, newSourceId, sourceOfJob } from './files/keep-job';
 import { readClipboard } from './clipboard-store';
 import { copyFilesForPaste } from './pictures/paste-files';
 import { FileDialogsComponent } from './pictures/file-dialogs.component';
@@ -661,7 +674,7 @@ interface MeasureOverlay {
   points: [number, number][];
   marker: { x: number; y: number; d: string; kind: SnapKind } | null;
   /** What a command shows before it is kept (command UI PRD D45), as SVG points: `color` for copper, `wire` for a connection to make. */
-  shown: { points: string; color: string | null; wire: boolean }[];
+  shown: { points: string; color: string | null; wire: boolean; found?: ShownDrafts['found'] }[];
   /** A drafting command's preview (§5.34): its outlines as SVG points, and its lone points. */
   preview: string[];
   dots: [number, number][];
@@ -830,6 +843,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbLibraryDialogComponent,
     PcbPinDialogComponent,
     PcbBoardSetupDialogComponent,
+    PcbMakerQuestionComponent,
     PcbRulesDialogComponent,
     PcbStackupDialogComponent,
     PcbBody3dDialogComponent,
@@ -965,7 +979,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** Image export (#850 M8): the plot dialog's second mode. Its requests go to the worker, its answers come back through `receive`. */
   protected readonly imageExport = new ImageExportController({
     post: (request, transfer) => this.send(request, transfer),
-    pictures: (asks, signal) => this.studio.pictures(asks, this.imageSetup.cameras(), signal),
+    pictures: (asks, signal) => this.studio.pictures(asks, this.imageSetup.cameras(), signal, this.imageSetup.views()),
     store: this.imageSetup,
     drawingKey: () => this.key(),
     newName: (n) => `${this.lang.t('app.imgNewName')} ${n}`,
@@ -1205,6 +1219,9 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly propertyBorderless = signal(0);
   /** The corners of the one selected polyline (leftovers PRD D30); null for any other selection. */
   protected readonly propertyCorners = signal<readonly PropertyCorner[] | null>(null);
+  /** What the surveyor noted on the one selected point (docs/mercator_field_notes_PRD.md D51); null for any other selection. */
+  protected readonly propertyField = signal<PointFieldOf | null>(null);
+  private fieldSeq = 0;
   protected readonly propertyPointMode = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
   /** Styles PRD D43: the layers that take no new shapes; the Layer pickers mark them. */
@@ -1377,6 +1394,7 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly autorouteForm = computed(() => (this.dialog() === PCB_AUTOROUTE_DIALOG ? (this.dialogData() as AutorouteForm) : null));
   private readonly autorouteSettings = new AutorouteSettingsKept();
   private readonly autoroute = autorouteBeside();
+  private readonly findLines = findLinesBeside();
   protected readonly pcbRulesDialog = PCB_RULES_DIALOG;
   /** §5.6 B6, B7: the rules, nets and copper layers RULES and ZONE open with; null while the worker reads them. */
   protected readonly pcbRules = signal<PcbRulesFacts | null>(null);
@@ -1427,6 +1445,8 @@ export class DrawingViewerComponent implements PartsHost {
   /** The shape clipboard (D29): what Paste can paste, and the browser's copy, cut and paste events. */
   protected readonly clipboard = inject(ShapeClipboardService);
   private readonly drawingFiles = inject(DrawingFilesService);
+  /** The field data of the drawing's sources, read once each while the drawing is open (D44). */
+  private readonly fieldSources = new FieldSources(this.drawingFiles, () => this.key());
   /** How many entities the last Select All took, to say a copy of them is of what is drawn (D34). */
   private selectedAll = 0;
   private layerSeq = 0;
@@ -1783,6 +1803,7 @@ export class DrawingViewerComponent implements PartsHost {
     inject(StyleLibraryService),
   );
   private readonly injector = inject(Injector);
+  private readonly application = inject(ApplicationRef);
   private readonly imports = inject(DrawingImportService);
   private readonly newDrawings = inject(DrawingUploadService);
   private readonly starters = inject(StarterService);
@@ -1790,7 +1811,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** PCB PRD §5.5 C9: a design's components and the user's library, both ways; `pcbDesign` is whether the drawing is a design. */
   private pcbDesign = false;
   /** C9: the wire ends of a design's sheet that touch nothing, drawn red; asked again on each edit and when the sheet changes. */
-  private readonly pcbDangling = signal<{ owner: string; ends: readonly (readonly [number, number])[] } | null>(null);
+  private readonly pcbDangling = signal<{ owner: string; ends: readonly (readonly [number, number])[]; offGrid: readonly (readonly [number, number])[] } | null>(null);
   private readonly danglingFollowsSheet = effect(() => {
     const owner = this.activeOwner();
     untracked(() => void this.refreshDangling(owner));
@@ -1836,20 +1857,27 @@ export class DrawingViewerComponent implements PartsHost {
     lightNet: (net) => this.lightNet(net === null ? null : { owner: '', net }),
     show: (owner) => this.showLayout(owner),
   });
-  /** Who makes the board in view (docs/mercator_pcb_quality_PRD.md Q-D21d): the Board window's card, and the account's maker for a board without one. */
+  /** Who makes the boards (docs/mercator_pcb_capabilities_PRD.md C-D1): the Board window's card, the question, and the boards that follow. */
   readonly pcbMaker = new PcbMakerPage({
     makers: inject(PcbMakersService),
     state: this.pcbBoard,
     board: computed(() => this.boards.active()?.id ?? null),
     drawing: computed(() => this.key()),
     editing: computed(() => this.editSession.lease() === 'editing'),
+    nameOf: (id) => {
+      const board = this.boards.byId(id);
+      return board === null ? '' : this.boards.nameOf(board);
+    },
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
     modify: (name, entities, change) => this.modify(name, entities, change),
     check: () => void this.runErc(true),
   });
   private readonly makerFollows = effect(() => this.pcbMaker.follow());
-  /** Whether the maker of a board can plate the hole of a component: what the Checks window offers goes by it. */
-  readonly platesHoles = (board: number | null): boolean => this.pcbBoard()?.boards.find(({ id }) => id === board)?.maker.platesHoles ?? false;
+  /** What the maker of a board can do: what the Checks window offers goes by it. */
+  readonly repairFacts = (board: number | null): RepairFacts => {
+    const maker = this.pcbBoard()?.boards.find(({ id }) => id === board)?.maker;
+    return { plates: maker?.platesHoles ?? false, unknown: maker?.id === '' };
+  };
   /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
   readonly links = new DocumentLinks({
     annotation: this.annotation,
@@ -2003,6 +2031,7 @@ export class DrawingViewerComponent implements PartsHost {
     selection: () => this.selection.handles,
     scale: () => this.lengthScale(),
     pointLabels: () => this.pointLabelNames(),
+    fieldOf: (source) => this.fieldSources.of(source),
   });
 
   /** The import of survey points (surveying PRD D8 to D12): always into the model, whichever sketch is in view. */
@@ -2020,7 +2049,8 @@ export class DrawingViewerComponent implements PartsHost {
       return bd72GridLoaded();
     },
     heights: loadHeightModel,
-    keepJob: (name, bytes) => void this.keepImportedJob(name, bytes),
+    sourceOf: (name, bytes) => this.sourceOfJob(name, bytes),
+    keepJob: (name, bytes, source) => void this.keepImportedJob(name, bytes, source),
   });
 
   /** The corrections the drawing keeps of its jobs, and their switch (docs/mercator_field_scans_PRD.md D34). */
@@ -2036,16 +2066,21 @@ export class DrawingViewerComponent implements PartsHost {
    * the places of a job's points in it, as the import window places them first, and the overlaps of its scans, from their cloud in this browser.
    */
   protected readonly jobCorrectionsPage: JobCorrectionsPage = {
-    jobs: async () => (await this.drawingFiles.list(this.key())).files.filter((file) => file.kind === 'job').map(({ id, name }) => ({ id, name })),
+    // One row per source (docs/mercator_field_notes_PRD.md D42): its newest file, which a newer version of the job is.
+    jobs: async () => {
+      const { files } = await this.drawingFiles.list(this.key());
+      const sources = [...new Set(files.filter((file) => file.kind === 'job').map((file) => file.source).filter((source): source is string => source !== null))];
+      return sources.map((source) => newestOfSource(files, source)!).map(({ id, name, source }) => ({ id, name, source: source! }));
+    },
     bytes: async (id) => new Uint8Array(await (await this.drawingFiles.download(this.key(), id)).arrayBuffer()),
     grids: async () => (await this.importPoints.page.grid()) && (await loadHeightModel()),
     angleUnit: () => this.angleUnit(),
     say: (error) => this.drawingFiles.say(error),
     kept: () => this.jobCorrections.kept(),
     place: async (points, system) => (await this.importPoints.place(points, placementFor(system, this.crs(), this.ucs.active())))?.points ?? null,
-    check: (moves) => this.jobCorrections.check(moves),
-    switch: (name, moves, handMoved, jobs) => this.jobCorrections.switch(name, moves, handMoved, jobs),
-    overlaps: (job, stations, progress, signal) => this.pointClouds.jobOverlaps(job, stations, progress, signal),
+    check: (source, moves) => this.jobCorrections.check(source, moves),
+    switch: (name, source, moves, handMoved, jobs) => this.jobCorrections.switch(name, source, moves, handMoved, jobs),
+    overlaps: (source, stations, progress, signal) => this.pointClouds.jobOverlaps(source, stations, progress, signal),
   };
 
   /** The parcels form: the areas and corners of closed shapes, the area report and the cadastral coordinate file (surveying PRD D23, D24). */
@@ -3140,8 +3175,8 @@ export class DrawingViewerComponent implements PartsHost {
     const board = this.boards.active();
     const change = asked.kind === 'pcb' && asked.board === undefined && board !== null ? { ...asked, board: board.id } : asked;
     const layout = this.sketch.layout;
-    // DETACHALL with nothing selected names no entity: the worker looks through every cell (D11).
-    const wholeDrawing = change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true;
+    // DETACHALL with nothing selected and STRIPREMOVE name no entity: the worker looks through every cell (D11).
+    const wholeDrawing = change.kind === 'stripRemove' || (change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true);
     // Styles PRD D27: Insert symbol and Hotspot name no entity either: they add one.
     // Annotation PRD M2, M6: a new INSERT or ATTDEF adds one too, and text styles, ATTSYNC and the fields name no shape.
     const adds = (change.kind === 'symbol' && (change.op.op === 'insert' || change.op.op === 'mark')) || (change.kind === 'block' && change.op.op === 'insert') || (change.kind === 'attribute' && change.op.op === 'define');
@@ -3213,7 +3248,7 @@ export class DrawingViewerComponent implements PartsHost {
   clipboardPaste(mode: ClipboardPasteMode | 'offset' = 'offset'): void {
     const layout = this.sketch.layout;
     if (!layout || !this.pasteReady()) return;
-    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio) : ([0, 0] as [number, number]);
+    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio, this.onSchematicSheet()) : ([0, 0] as [number, number]);
     const seq = ++this.clipSeq;
     void this.pictureFilesOfClipboard().then((files) => this.send({ type: 'pasteShapes', seq, owner: layout.owner, name: 'paste', mode, offset, ...(files === null ? {} : { files }) }));
   }
@@ -3284,7 +3319,8 @@ export class DrawingViewerComponent implements PartsHost {
       this.log(this.elsewhereText());
       return;
     }
-    const step = pasteOffset(this.sketch.getView().pixel * devicePixelRatio);
+    const one = pasteOffset(this.sketch.getView().pixel * devicePixelRatio);
+    const step = this.onSchematicSheet() ? gridStep(one) : one;
     this.send({ type: 'duplicateShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'duplicate', entities, offset: [step, step] });
   }
 
@@ -4639,6 +4675,7 @@ export class DrawingViewerComponent implements PartsHost {
       case 'togglePolar':
       case 'toggleOtrack':
       case 'toggleDyn':
+      case 'toggleCoords':
       case 'toggleAround':
       case 'toggleFrames':
         this.toggleAid(command.id.slice('toggle'.length).toLowerCase() as AidToggle | 'link');
@@ -4751,6 +4788,10 @@ export class DrawingViewerComponent implements PartsHost {
         if (!this.cameras.editable()) this.log(this.elsewhereText());
         else if (!this.cameras.here.ask()) this.open3d();
         return;
+      case KEEP_VIEW:
+        if (!this.cameras.editable()) this.log(this.elsewhereText());
+        else if (!this.cameras.view.ask()) this.open3d();
+        return;
       case SECTION_3D:
         if (!this.cameras.section.ask()) this.open3d();
         return;
@@ -4836,9 +4877,13 @@ export class DrawingViewerComponent implements PartsHost {
     return this.tool instanceof CommandSession ? this.tool : null;
   }
 
-  /** The panel moved, placed or let go of the held point: the cursor, the preview and the panel are measured again. */
+  /**
+   * The panel moved, placed or let go of the held point: the cursor, the preview and the panel are measured again. Drawn before the next
+   * key: a box that Tab reached would lose its selection when its new value came later, and Enter would not know that X was typed.
+   */
   protected panelChanged(): void {
     this.updateMeasure();
+    this.application.tick();
   }
 
   /**
@@ -4942,6 +4987,12 @@ export class DrawingViewerComponent implements PartsHost {
       heightsAt: (at) => this.heightsAt(at),
       modify: (name, entities, change) => {
         if (name === 'pcbMove' || name === 'pcbPlaceAll' || name === 'pcbAutoroute') this.partsMoved = true;
+        // 3D views PRD D46: a copy, which changes nothing here.
+        if (change.kind === 'stripCopy' || change.kind === 'sideView') {
+          const seen = change.kind === 'stripCopy' ? 'space' : { from: change.from, to: change.to, depth: change.depth };
+          this.send({ type: 'copyShapes', seq: ++this.clipSeq, id: crypto.randomUUID(), name, entities: [...entities], seen });
+          return;
+        }
         this.modify(name, entities, change);
       },
       outlines: (entities) => this.outlines(entities),
@@ -4956,9 +5007,11 @@ export class DrawingViewerComponent implements PartsHost {
       selectAll: () => this.selectAll(),
       selection: this.selection,
       undo: () => this.undo(),
+      placed: (point) => this.showPlaced(point),
       changed: () => this.commandChanged(session),
       updated: () => this.commandUpdated(session),
       autoroute: this.autoroute,
+      findLines: this.findLines,
       get last() {
         return lastDrawn.end;
       },
@@ -4984,6 +5037,10 @@ export class DrawingViewerComponent implements PartsHost {
       unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
       annotationSpace: () => this.annotationSpace(),
       inModel: () => !this.inPaper(),
+      offGridJoints: () => {
+        const sheet = this.pcbDangling();
+        return sheet === null || sheet.owner !== this.activeOwner() ? [] : sheet.offGrid;
+      },
       fieldContext: this.annotation.fieldContext,
       // Annotation PRD D4 to D8: what the dimension, leader, label and table commands read of the drawing.
       annotation: () => this.annotate.host,
@@ -5244,6 +5301,14 @@ export class DrawingViewerComponent implements PartsHost {
       void this.answerRouteBoard((request.data as { ratsnest?: boolean } | undefined)?.ratsnest === true);
       return;
     }
+    // 3D views PRD D45, D48: FINDLINES and FITLINE take the strip's points as the worker reads them.
+    if (request.kind === 'dialog' && request.dialog === STRIP_POINTS_DIALOG) {
+      void this.annotation.ask({ kind: 'stripPoints' }).then(
+        ({ points }) => this.answerDialog(points),
+        () => this.answerDialog(null),
+      );
+      return;
+    }
     // PCB PRD §5.9: what P6's commands ask of the worker, answered without a form; SILKIMAGE's image read to its pixels.
     if (request.kind === 'dialog' && request.dialog === PCB_QUERY_DIALOG) {
       void this.annotation.ask({ kind: 'pcbAdvanced', ask: request.data as PcbQuery }).then(
@@ -5374,9 +5439,11 @@ export class DrawingViewerComponent implements PartsHost {
     this.review.set({
       text: this.promptText(request),
       options: (request.options ?? []).map(({ key, alias }) => ({ key, alias, label: this.lang.t(keyOf('option', key)) })),
-      primary: typeof request.default === 'string' ? request.default : null,
+      primary: request.entered ?? (typeof request.default === 'string' ? request.default : null),
     });
     if (!live) this.bringIntoView(request);
+    // Asked again after each click: the user looks where they like meanwhile.
+    if (request.kind === 'point') this.reviewLive = true;
   }
 
   private bringIntoView(request: CommandRequest): void {
@@ -5395,14 +5462,14 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** What the running review shows, as outlines in the world: made once for a question, and placed on the screen at each frame. */
-  private shownOutlines: { readonly request: CommandRequest; readonly shown: { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean }[] } | null = null;
-  private shownOf(request: CommandRequest | null): { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean }[] {
+  private shownOutlines: { readonly request: CommandRequest; readonly shown: { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean; readonly found: ShownDrafts['found'] }[] } | null = null;
+  private shownOf(request: CommandRequest | null): { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean; readonly found: ShownDrafts['found'] }[] {
     if (request?.shown === undefined) return [];
     if (this.shownOutlines?.request !== request) {
-      const shown = request.shown.flatMap(({ drafts, copper, wires }) => {
+      const shown = request.shown.flatMap(({ drafts, copper, wires, found }) => {
         const layer = copper === undefined ? null : this.layerOfCopper(copper);
         const color = layer === null ? null : cssColor(layer.rgb);
-        return previewOutlines(drafts, 0).map((outline) => ({ outline, color, wire: wires === true }));
+        return previewOutlines(drafts, 0).map((outline) => ({ outline, color, wire: wires === true, found }));
       });
       this.shownOutlines = { request, shown };
     }
@@ -5556,6 +5623,11 @@ export class DrawingViewerComponent implements PartsHost {
   private pcbGridOf(sketch: SketchView): number | null {
     if (!this.pcbDesign) return null;
     return sketch.layout?.model === true ? (this.pcbBoard()?.grid ?? BOARD_GRID.mm) : PIN_GRID;
+  }
+
+  /** Whether a design's sheet is on screen: what is copied there lands on its grid. */
+  private onSchematicSheet(): boolean {
+    return this.pcbDesign && this.sketch.layout?.model !== true;
   }
 
   /** The canvas as the coordinate systems' maths sees it. */
@@ -5787,11 +5859,82 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** Keeps a job whose points were imported with this drawing (field scans PRD D32), and says so in the command strip. */
-  private async keepImportedJob(name: string, bytes: Uint8Array): Promise<void> {
+  private async keepImportedJob(name: string, bytes: Uint8Array, source: string): Promise<void> {
     try {
-      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name)) === 'kept') this.log(this.clipText('jobKept', name));
+      if ((await keepJob(this.drawingFiles, this.key(), new Blob([bytes as BlobPart]), name, source)) === 'kept') {
+        this.fieldSources.forget();
+        this.points.refreshFields();
+        this.log(this.clipText('jobKept', name));
+      }
     } catch (error) {
       this.log(this.clipText('jobNotKept', name, error instanceof Error ? error.message : String(error)));
+    }
+  }
+
+  /** The field data of the selected point (D51), from its source's newest kept file; nothing when the drawing keeps none, or not for this user. */
+  private async showField(link: PointSource | null): Promise<void> {
+    const asked = ++this.fieldSeq;
+    if (link === null) {
+      this.propertyField.set(null);
+      return;
+    }
+    const read = await this.fieldSources.of(link.source);
+    if (asked !== this.fieldSeq) return;
+    const point = read?.field.points.get(link.record);
+    this.propertyField.set(read === null || point === undefined ? null : { job: read.name, point, photographs: read.photographs, source: link.source });
+  }
+
+  /** Whether a job's report is being made: its button waits. */
+  protected readonly jobReporting = signal(false);
+  private readonly reportPdfs = new ReportPdfHost((request) => this.send(request));
+
+  /**
+   * The report of the job a point was read from (docs/mercator_field_notes_PRD.md D52): a PDF in the page's language and units, from the
+   * source's newest kept file and the drawing's points of it, saved through the browser.
+   */
+  protected async makeJobReport(source: string): Promise<void> {
+    if (this.jobReporting()) return;
+    this.jobReporting.set(true);
+    const say = (key: string, ...values: (string | number)[]): string => fillText(this.lang.t(key), ...values);
+    try {
+      const read = await this.fieldSources.of(source);
+      if (read === null) throw new Error(this.lang.t('app.jobReportNone'));
+      const kept = this.jobCorrections.kept().find((job) => job.source === source);
+      const corrections = (kept?.corrections ?? []).filter(({ on }) => on).map(({ correction }) => correction);
+      const [points, survey] = await Promise.all([this.points.ofSource(source), this.jobSurvey(source, corrections)]);
+      const report = jobReport(
+        { job: read.name, drawing: this.name(), crs: this.crs() || null, made: new Date().toLocaleString(this.lang.language()), field: read.field, points, survey, corrections },
+        { t: (key) => this.lang.t(key), say, scale: this.lengthScale(), angle: this.angleUnit() },
+      );
+      // Written in the view worker, where the plot's PDF writer is.
+      const pdf = await this.reportPdfs.write(report, this.lang.t('app.jobReportPage'));
+      downloadFile(pdf, say('app.jobReportFile', read.name.replace(/\.[^.]*$/u, '').replace(/[\\/:*?"<>|]/gu, '_')));
+    } catch (error) {
+      this.notifications.add(say('app.jobReportFailed', error instanceof Error ? error.message : String(error)), NotificationKind.Error);
+    } finally {
+      this.jobReporting.set(false);
+    }
+  }
+
+  /** The stations of a source's newest `.job`, read with the corrections that are on; null for a JobXML (D53), or a job that can't be read now. */
+  private async jobSurvey(source: string, corrections: readonly JobCorrection[]): Promise<JobPoints | null> {
+    const file = newestOfSource((await this.drawingFiles.list(this.key())).files, source);
+    if (file?.kind !== 'job') return null;
+    const bytes = new Uint8Array(await (await this.drawingFiles.download(this.key(), file.id)).arrayBuffer());
+    const opened = await openSurveyJob(bytes, this.jobCorrectionsPage.grids);
+    if (opened.kind !== 'job') return null;
+    return corrections.length === 0 ? opened.survey : (opened.job.read(lambert72, corrections).job ?? opened.survey);
+  }
+
+  /**
+   * The source an imported job is (docs/mercator_field_notes_PRD.md D42): the one of the drawing's kept jobs it is, or a newer version of
+   * (S31), else a new one. A list of the drawing's files that fails makes it a new source: the points still name it, and the job is kept as one.
+   */
+  private async sourceOfJob(name: string, bytes: Uint8Array): Promise<string> {
+    try {
+      return (await sourceOfJob(this.drawingFiles, this.key(), bytes, name)) ?? newSourceId();
+    } catch {
+      return newSourceId();
     }
   }
 
@@ -6014,6 +6157,17 @@ export class DrawingViewerComponent implements PartsHost {
       this.selection.click(world, this.measureContext(), selectionModeOf(keys, this.touchSelect()), touch);
     }
     this.updateMeasure();
+    // Point confirmation PRD S4: drawn within the click, so the X box has the focus before the first digit, and a phone opens its keyboard.
+    if (tool instanceof CommandSession && tool.panel()?.free === true) this.application.tick();
+  }
+
+  /** A point placed by its typed coordinates that lies off the screen comes into view, at the same scale (point confirmation PRD D10). */
+  private showPlaced(point: Vec2): void {
+    if (!this.renderer) return;
+    const view = this.sketch.getView();
+    const { canvas } = this;
+    const [x, y] = cssAt(view, canvas, point);
+    if (x < 0 || y < 0 || x > canvas.clientWidth || y > canvas.clientHeight) this.setView({ ...view, x: point[0], y: point[1] });
   }
 
   /**
@@ -6294,7 +6448,7 @@ export class DrawingViewerComponent implements PartsHost {
         closed: false,
         points: from === undefined ? [] : [css(from)],
         marker,
-        shown: this.shownOf(tool.request).map(({ outline, color, wire }) => ({ points: svg(outline), color, wire })),
+        shown: this.shownOf(tool.request).map(({ outline, color, wire, found }) => ({ points: svg(outline), color, wire, found })),
         preview: outlines.filter((outline) => outline.length > 1).map(svg),
         dots: outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0])),
         highlight: tool.highlight === null ? [] : previewOutlines([tool.highlight], reach).map(svg),
@@ -6367,7 +6521,7 @@ export class DrawingViewerComponent implements PartsHost {
     const dynWanted = aids.dyn && request !== null && cursor !== null && this.hoverCss !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle');
     // Point-on-shape PRD D11, D18: one panel, DYN on or off. Hovering it follows the cursor; held, it stays beside its point.
     const panel = tool.panel();
-    const anchor = panel === null ? null : panel.held ? css(panel.point) : this.hoverCss;
+    const anchor = panel === null ? null : panel.held ? css(panel.anchor ?? panel.point) : this.hoverCss;
     // Leftovers PRD D28: while a height is chosen, its list is at the click and nothing else.
     const choice = tool.heightChoice();
     if (choice !== null) {
@@ -6377,12 +6531,12 @@ export class DrawingViewerComponent implements PartsHost {
     } else if (this.heightMenu() !== null) this.heightMenu.set(null);
     // Leftovers PRD D29: the Z box, with DYN off only where there is a height to see.
     const box = tool.heightBox();
-    const height = box !== null && (aids.dyn || box.typed || box.several || box.height !== null) ? box : null;
+    const height = box !== null && (aids.dyn || box.typed || box.several || box.height !== null || panel?.free === true) ? box : null;
     if (choice !== null) {
       this.dyn.set(null);
     } else if (panel !== null && anchor !== null) {
-      const { x, flipX, flipY } = this.panelPlace(anchor, canvas);
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held, height });
+      const { x, y, flipX, flipY } = this.panelPlace(anchor, canvas);
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y, flipX, flipY, panel, showDyn: dynWanted && !panel.held, height });
     } else if ((dynWanted || height !== null) && cursor !== null && this.hoverCss !== null) {
       this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: dynWanted, height });
     } else if (this.dyn() !== null) {
@@ -6438,9 +6592,10 @@ export class DrawingViewerComponent implements PartsHost {
    * placed from. The edges choose first: near the right and the bottom, which keeps clear of the ↵ button, it flips. A
    * canvas narrower than the panel beside its point (a phone's) slides it across to stay on the canvas, still above or
    * below the point. A tool window over the drawing hides the panel as an edge would, so the first of the four placements
-   * that stays above the ↵ strip and under nothing but the viewer's own is taken. The panel's size is its own once shown.
+   * that stays above the ↵ strip and under nothing but the viewer's own is taken. Where none does, on a canvas that is low for the
+   * four boxes of a point's coordinates, it slides down or up to stay whole. The panel's size is its own once shown.
    */
-  private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; flipX: boolean; flipY: boolean } {
+  private panelPlace(anchor: readonly [number, number], canvas: HTMLCanvasElement): { x: number; y: number; flipX: boolean; flipY: boolean } {
     const box = this.layer().nativeElement.querySelector<HTMLElement>('[data-viewer-panel]');
     // Its first showing is placed by the estimate: once drawn, it is placed again by its own size.
     if (box === null) afterNextRender(() => this.scheduleMeasure(), { injector: this.injector });
@@ -6462,11 +6617,12 @@ export class DrawingViewerComponent implements PartsHost {
           const over = document.elementFromPoint(rect.left + x, rect.top + y);
           return over === null || this.sketch.elements?.host.contains(over) === true;
         });
-      return { x: anchor[0] + left - beside, flipX, flipY, clear };
+      const kept = Math.max(0, Math.min(top, bottom - height));
+      return { x: anchor[0] + left - beside, y: anchor[1] + kept - top, flipX, flipY, clear };
     };
     const placements = ([edges, [!edges[0], edges[1]], [edges[0], !edges[1]], [!edges[0], !edges[1]]] as const).map(place);
-    const { x, flipX, flipY } = placements.find((p) => p.clear) ?? placements[0];
-    return { x, flipX, flipY };
+    const { x, y, flipX, flipY } = placements.find((p) => p.clear) ?? placements[0];
+    return { x, y, flipX, flipY };
   }
 
   /**
@@ -6909,8 +7065,8 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     try {
-      const { ends } = await this.annotation.ask({ kind: 'pcbDangling', owner });
-      this.pcbDangling.set({ owner, ends });
+      const { ends, offGrid } = await this.annotation.ask({ kind: 'pcbDangling', owner });
+      this.pcbDangling.set({ owner, ends, offGrid });
       this.updateMeasure();
     } catch {
       // A drawing closed or opened again meanwhile: the next edit or sheet asks again.
@@ -7710,6 +7866,7 @@ export class DrawingViewerComponent implements PartsHost {
           this.propertyBorder.set(message.border);
           this.propertyBorderless.set(message.borderless);
           this.propertyCorners.set(message.corners);
+          void this.showField(message.pointSource);
           this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);
           // #811 D7: the drawing's own linetypes; the style library's line styles join them as it is read.
@@ -7741,6 +7898,9 @@ export class DrawingViewerComponent implements PartsHost {
       case 'pointsFound':
       case 'doubtsCounted':
         this.points.receive(message);
+        return;
+      case 'reportPdfWritten':
+        this.reportPdfs.receive(message);
         return;
       case 'fitCandidates':
       case 'pasteInfo':
@@ -7775,13 +7935,14 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       case 'shapesCopied': {
         if (message.count === 0) {
-          this.log(this.clipText('clipNothing'));
+          this.log(message.seen !== null ? this.lang.t(keyOf('message', message.seen === 'side' ? 'sideViewNothing' : 'stripCopyNothing')) : this.clipText('clipNothing'));
           return;
         }
         this.clipboard.announce({ id: message.id, count: message.count, drawingKey: this.key() });
         if (message.cut) this.selection.clear();
         if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipCopiedSome');
         else this.log(this.clipText(`${message.cut ? 'clipCut' : 'clipCopied'}${message.count === 1 ? 'One' : ''}`, message.count));
+        if (message.seen !== null) this.log(this.lang.t(keyOf('message', message.seen === 'side' ? 'sideViewCopied' : 'stripCopied')));
         return;
       }
       case 'shapesPasted': {

@@ -70,6 +70,56 @@ export function stationText(shift: StationOffset, turn: number, unit: ReadoutAng
   return turn === 0 ? parts : `${parts} · ${signed(formatAngle(turn, unit), turn)}`;
 }
 
+/** A sentence of the page's texts, filled in. */
+export type CorrectionSay = (key: string, ...values: (string | number)[]) => string;
+
+const TAU = 2 * Math.PI;
+const correctionMetres = (value: number): string => formatLength(value, 'm', { decimals: 3 });
+const stationName = (survey: Pick<JobPoints, 'stationPlaces'> | null, record: number): string =>
+  survey?.stationPlaces.find((station) => station.record === record)?.name ?? String(record);
+
+/** What a correction corrects, as the window lists it and the job's report prints it (docs/mercator_field_notes_PRD.md D52). */
+export function correctionWhat(correction: JobCorrection, survey: Pick<JobPoints, 'stationPlaces' | 'prisms'> | null, say: CorrectionSay): string {
+  switch (correction.kind) {
+    case 'instrumentHeight':
+      return say('app.jobCorrectionsEntryInstrumentHeight', stationName(survey, correction.station));
+    case 'targetHeight': {
+      const readings = correction.readings.join(',');
+      const prism = survey?.prisms.find((one) => one.readings.join(',') === readings);
+      return say('app.jobCorrectionsEntryTargetHeight', prism?.name ?? correction.readings.length);
+    }
+    case 'nail':
+      return say('app.jobCorrectionsEntryNail', stationName(survey, correction.station));
+    case 'nailPlace':
+      return say('app.jobCorrectionsEntryNailPlace', correction.name);
+    case 'bearingBack':
+      return say('app.jobCorrectionsEntryBearingBack', stationName(survey, correction.station));
+    case 'station':
+      return say('app.jobCorrectionsEntryStation', stationName(survey, correction.station));
+  }
+}
+
+/** A correction's value: a height or a place in metres, a nail's name, a bearing or a station's shift. */
+export function correctionValue(correction: JobCorrection, survey: Pick<JobPoints, 'stationPlaces'> | null, unit: ReadoutAngleUnit): string {
+  switch (correction.kind) {
+    case 'instrumentHeight':
+    case 'targetHeight':
+      return correctionMetres(correction.height);
+    case 'nail':
+      return correction.name;
+    case 'nailPlace': {
+      const { x, y, z } = correction.place;
+      return [x, y, ...(z === null ? [] : [z])].map(correctionMetres).join(' / ');
+    }
+    case 'bearingBack': {
+      const back = survey?.stationPlaces.find((station) => station.record === correction.station)?.bearingBack ?? null;
+      return back === null ? '' : formatAngle((((back + correction.turn) % TAU) + TAU) % TAU, unit);
+    }
+    case 'station':
+      return stationText(correction.shift, correction.turn, unit);
+  }
+}
+
 /** A number typed in a field: null for an empty field, NaN for one that isn't a number. */
 export const typedNumber = (text: string): number | null => (text.trim() === '' ? null : Number(text.trim().replace(',', '.')));
 

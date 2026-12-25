@@ -7,12 +7,8 @@ using MintPlayer.Spark.Queries;
 
 namespace Fleet.Actions;
 
-public partial class CompanyActions : DefaultPersistentObjectActions<Company>, ISparkOwnsRowSecurity
+public partial class CompanyActions : DefaultPersistentObjectActions<Company>
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Companies are the tenant boundary rather than something inside it: a driver must be able to see the company they belong to, and the Cars underneath it ARE scoped, by CarActions.GetRowFilterAsync. Listing company names to a signed-in fleet user is intended.";
-
     // Backs the StreamCompanies live query, an app stream (docs/guide-live-updates.md). Companies are a replicated
     // read-only copy from HR; this streams a small in-memory snapshot with periodic
     // employee-count drift so the live socket demonstrates incremental patches even

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Commands;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -86,7 +87,8 @@ public static class SparkModerationExtensions
             .AddJob<ModerationCreditingJob>(jobs.CreditingSchedule, "Moderation.Crediting")
             .AddJob<ModerationFraudDetectorJob>(jobs.DetectorSchedule, "Moderation.FraudDetector"));
 
-        builder.Registry.AddMiddleware(app => ModerationStartupCheck.Run(app.ApplicationServices));
+        builder.Services.AddSparkCheck("moderation (Spark:Moderation, moderation.json)", ModerationStartupCheck.Problems);
+        builder.Registry.AddMiddleware(app => ModerationStartupCheck.LogPrivileges(app.ApplicationServices));
         // Daily counters and IP observations carry @expires. Declared here rather than left to Messaging,
         // which happened to enable expiration too: nothing said this library relied on it.
         builder.Registry.RequireDocumentExpiration("Moderation");

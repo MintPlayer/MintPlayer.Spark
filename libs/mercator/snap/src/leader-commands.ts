@@ -70,6 +70,7 @@ async function leader(io: CommandIo): Promise<void> {
   for (;;) {
     const answer = await io.point({
       prompt: points.length === 0 ? 'leaderFirstPoint' : 'leaderNextPoint',
+      ...(points.length > 0 ? { indicates: true as const } : {}),
       enter: points.length >= 2,
       options: points.length > 0 ? [UNDO] : undefined,
       ...(points.length > 0 ? { from: points[points.length - 1] } : {}),
@@ -99,6 +100,7 @@ async function multileader(io: CommandIo): Promise<void> {
   while (content === null) {
     const answer = await io.point({
       prompt: tips.length === 0 ? 'multileaderArrow' : 'multileaderContent',
+      ...(tips.length > 0 ? { indicates: true as const } : {}),
       options: tips.length > 0 ? [ADD] : undefined,
       ...(tips.length > 0 ? { from: tips[0] } : {}),
       preview: tips.length === 0 ? undefined : (cursor) => previewMulti(host, { lines: tips.map((t) => ({ points: [p3(t), p3(cursor)] })), contentAt: p3(cursor), style }),
@@ -129,7 +131,7 @@ async function multileaderEdit(io: CommandIo): Promise<void> {
   if (picked === undefined) return;
   const what = await io.choice({ prompt: 'multileaderEditWhat', options: [ADD, REMOVE], default: 'add' });
   if (what === null) return;
-  const at = await io.point({ prompt: what === 'add' ? 'multileaderArrow' : 'multileaderRemoveNear' });
+  const at = await io.point({ prompt: what === 'add' ? 'multileaderArrow' : 'multileaderRemoveNear', ...(what === 'add' ? {} : { indicates: true as const }) });
   if (!isPoint(at)) return;
   run(io, 'multileaderEdit', what === 'add' ? { op: 'addArrow', to: at } : { op: 'removeArrow', near: at }, [picked]);
 }

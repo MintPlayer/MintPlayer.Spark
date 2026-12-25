@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.LookupReferences;
@@ -47,13 +46,6 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, FolderService.ScopeOf(entity.Kind), CancellationToken.None))
             throw FolderService.NoSuchFolder.ToException(translations, nameof(Drawing.FolderId));
     }
-
-    /// <summary>
-    /// The starter style drawing (styles PRD D46) is the one drawing that is not its creator's: everyone reads it, and
-    /// nobody edits or deletes it, an administrator included. The system owns it, so no one passes the owner rule on it.
-    /// </summary>
-    public override async Task<Expression<Func<Drawing, bool>>?> GetRowFilterAsync(string action)
-        => await access.RowFilterAsync(action is "Read" or "Query");
 
     /// <summary>
     /// Past the drawing quota or the storage quota (D29), New and New style drawing are withheld (#735, PRD §5.26): the

@@ -10,7 +10,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { PcbMarker } from '../annotate/annotation.protocol';
-import { markerCounts, markerId, markerText, repairsOf, visibleMarkers } from './pcb-checks-state';
+import { markerCounts, markerId, markerText, repairsOf, visibleMarkers, wantsMaker, type RepairFacts } from './pcb-checks-state';
 
 /** A marker excluded with its reason, or taken back (reason null). */
 export interface PcbExclusionAction {
@@ -24,7 +24,13 @@ export interface PcbRepairAction {
   readonly repair: PcbRepair;
 }
 
-const REPAIR_TEXTS: Readonly<Record<PcbRepair, string>> = { otherSide: 'app.pcbRepairOtherSide', plateHoles: 'app.pcbRepairPlateHoles', viaSizes: 'app.pcbRepairViaSizes' };
+const REPAIR_TEXTS: Readonly<Record<PcbRepair, string>> = {
+  otherSide: 'app.pcbRepairOtherSide',
+  addVia: 'app.pcbRepairAddVia',
+  plateHoles: 'app.pcbRepairPlateHoles',
+  plateAll: 'app.pcbMakerPlateAll',
+  viaSizes: 'app.pcbRepairViaSizes',
+};
 
 /**
  * The Checks window (docs/mercator_pcb_PRD.md §5.5 C7, D13): the ERC's markers, errors first. A marker's button shows it on its sheet; a
@@ -55,9 +61,11 @@ export class PcbChecksPanelComponent {
   readonly boardName = input<(board: number | null) => string>(() => '');
   /** Puts the names of the boards in a check's text. */
   readonly withNames = input<(text: string) => string>((text) => text);
-  /** Whether the maker of a marker's board can plate the hole of a component. */
-  readonly plates = input<(board: number | null) => boolean>(() => false);
+  /** What the maker of a marker's board can do. */
+  readonly makers = input<(board: number | null) => RepairFacts>(() => ({ plates: false, unknown: false }));
   readonly repair = output<PcbRepairAction>();
+  /** "Choose a manufacturer". */
+  readonly chooseMaker = output<void>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();
   readonly showLinks = output<void>();
@@ -85,7 +93,11 @@ export class PcbChecksPanelComponent {
   }
 
   protected repairs(marker: PcbMarker): readonly PcbRepair[] {
-    return marker.excluded === null ? repairsOf(marker, this.plates()(marker.board)) : [];
+    return marker.excluded === null ? repairsOf(marker, this.makers()(marker.board)) : [];
+  }
+
+  protected wantsMaker(marker: PcbMarker): boolean {
+    return marker.excluded === null && wantsMaker(marker, this.makers()(marker.board));
   }
 
   protected typed(event: Event): string {

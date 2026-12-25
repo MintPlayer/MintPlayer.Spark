@@ -51,7 +51,8 @@ export type ColorResponse =
 
 export type CloudRequest =
   /** `job` is the name of the job whose scans are among the files: the cloud keeps it (docs/mercator_field_scans_PRD.md D34). */
-  | { readonly type: 'look'; readonly files: readonly CloudFile[]; readonly job?: string }
+  /** `source`: that of the job whose scans are among the files, which the kept cloud names (docs/mercator_field_notes_PRD.md D42). */
+  | { readonly type: 'look'; readonly files: readonly CloudFile[]; readonly source?: string }
   /** Makes tiles of what was looked into, in this folder of the browser's private storage. */
   | { readonly type: 'make'; readonly folder: string };
 

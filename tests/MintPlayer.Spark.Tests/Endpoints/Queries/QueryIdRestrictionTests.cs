@@ -289,14 +289,8 @@ public class QueryIdRestrictionTests : SparkTestDriver
 }
 
 /// <summary>Found by name — a composed type's actions class. Rows are computed; nothing is stored.</summary>
-public sealed class GadgetActions : ISparkOwnsRowSecurity
+public sealed class GadgetActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
-
     private static readonly GadgetRow[] All =
     [
         new("gadgets/1", "Alpha", 100),
@@ -322,14 +316,8 @@ public sealed class GadgetActions : ISparkOwnsRowSecurity
 /// Returns an IQueryable and declares NO hook, so the framework's default id filter is what narrows
 /// it. That is the path the demo exercised and the suite did not.
 /// </summary>
-public sealed class WidgetlessActions : ISparkOwnsRowSecurity
+public sealed class WidgetlessActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
-
     public IQueryable<GadgetRow> GetQueryableGadgets() => new[]
     {
         new GadgetRow("gadgets/1", "Alpha", 100),
@@ -339,14 +327,8 @@ public sealed class WidgetlessActions : ISparkOwnsRowSecurity
 }
 
 /// <summary>The same shape without the hook — the loud-failure case.</summary>
-public sealed class UnnarrowableActions : ISparkOwnsRowSecurity
+public sealed class UnnarrowableActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
-
     public IEnumerable<NumericRow> GetUnnarrowable() =>
     [
         new(1, "Alpha", 100),
@@ -357,14 +339,8 @@ public sealed class UnnarrowableActions : ISparkOwnsRowSecurity
 /// A plain List with an ordinary string id — the shape of nearly every composed query, and the one
 /// that must work with no hook at all.
 /// </summary>
-public sealed class PlainListActions : ISparkOwnsRowSecurity
+public sealed class PlainListActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
-
     public IEnumerable<GadgetRow> GetPlainList() =>
     [
         new("gadgets/1", "Alpha", 100),
@@ -402,14 +378,8 @@ public sealed class PersonActions(
 /// Declares its rows as an interface while returning concrete ones — the shape whose grid rendered
 /// and whose narrowing threw, before both sides read the id off the same place.
 /// </summary>
-public sealed class WeaklyDeclaredActions : ISparkOwnsRowSecurity
+public sealed class WeaklyDeclaredActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Test fixture: the rows are literals with no per-caller data, so there is nothing to scope. " +
-        "Declared explicitly because the framework can no longer tell a composed type that owns its " +
-        "scoping from one that forgot.";
-
     public IEnumerable<IHasGadgetId> GetWeaklyDeclared() =>
     [
         new GadgetRow("gadgets/1", "Alpha", 100),

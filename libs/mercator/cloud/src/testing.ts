@@ -13,6 +13,17 @@ export const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync
 /** Where the made-up room lies: Lambert-sized coordinates. */
 export const BASE: Vec3 = [150_000, 170_000, 20];
 
+/** Numbers from 0 to 1 that are the same every run (mulberry32). Not with the sum of `noise`: that one outgrows the whole numbers that are exact, and soon repeats itself. */
+export function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
 /** A little noise that is the same every run: ±1 mm. */
 export function noise(seed: number): () => number {
   let state = seed;

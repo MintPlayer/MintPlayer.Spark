@@ -14,6 +14,11 @@ import {
   translation,
   type ClipboardPayload,
   type ClipboardShape,
+  isCollected,
+  shapeInSpace,
+  sideViewOf,
+  type SideView,
+  stripOfDrawing,
   type HeadTargets,
   type SkippedShapes,
   type BlockDefinition,
@@ -35,6 +40,10 @@ import {
   headWithSeed,
   Dimension,
   isSurveyPoint,
+  pointSourceOf,
+  readKeyValues,
+  SURVEY_APP,
+  type PointSource,
   layerAddCommand,
   leaveSurvey,
   LINK_RECORD,
@@ -79,6 +88,7 @@ import {
   Insert,
   type Operation,
   type RecordObject,
+  type IndexedPoint,
 } from '@mintplayer/mercator-cad';
 import { buffersOfSpace, drawPiece } from '@mintplayer/mercator-drawing3d';
 import {
@@ -259,7 +269,9 @@ import { handleAnimation, heldClips, keyedCommand, keyedEditOf, noteAnimation, o
 import { appIdPairsOf, payloadHeads } from './worker/payload-heads';
 import { redefined, replacedDefinitions } from './worker/definition-change';
 // Annotation PRD D2, M2, M3, M6: fonts, the atlas in pages, and the blocks, attributes and text styles have files of their own.
-import { openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { fetchFont, openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { reportPdf } from '@mintplayer/mercator-survey/pdf';
+import { fillText } from '../fill-text';
 import { accountUserFonts } from './files/user-fonts';
 import { postCellPictures, postEditPictures } from './worker/pictures';
 import { AtlasPoster } from './fonts/atlas-pages';
@@ -271,7 +283,9 @@ import { caseModify } from './worker/case-modify';
 import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
+import { numberCopies } from './worker/part-copies';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
+import { settleOnSheet } from './worker/sheet-grid';
 import { boardsWaiting } from './worker/document-links';
 import { ContentStatement } from './worker/stated-content';
 import { linkModify } from './worker/reference-links';
@@ -776,6 +790,17 @@ async function loadRaster(view: Opened, key: string): Promise<void> {
 }
 
 /** The glyphs a scene drew first, before its tiles: they name their cells in the atlas. */
+/** A report as a PDF (docs/mercator_field_notes_PRD.md D52), in Liberation Sans, as a plot's texts are when the drawing names no font. */
+async function writeReportPdf({ seq, report, pageOf }: Extract<ViewRequest, { type: 'reportPdf' }>): Promise<Extract<ViewResponse, { type: 'reportPdfWritten' }>> {
+  try {
+    const [regular, bold] = await Promise.all([fetchFont('liberation/LiberationSans-Regular.ttf'), fetchFont('liberation/LiberationSans-Bold.ttf')]);
+    const pdf = await reportPdf(report, { regular, bold }, { pageOf: (page, pages) => fillText(pageOf, page, pages), creationDate: new Date() });
+    return { type: 'reportPdfWritten', seq, pdf, failed: null };
+  } catch (error) {
+    return { type: 'reportPdfWritten', seq, pdf: null, failed: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 function postAtlas(view: Opened): void {
   // Annotation PRD D2: each page whose version moved, and nothing else.
   const update = atlasPoster.update(view.atlas);
@@ -870,6 +895,20 @@ async function relayout(view: Opened): Promise<void> {
   post({ type: 'relaid', cells: redrawn, layers }, [...transfer]);
 }
 
+/**
+ * A cell as it was when the drawing was opened. Null for one the server has no more because a save left it empty: that one
+ * missing cell kept all the others from being drawn (3D views PRD F47).
+ */
+async function openedCell(view: Opened, cell: { readonly name: string; readonly version: number }): Promise<Awaited<ReturnType<typeof fetchBytes>> | null> {
+  const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`;
+  try {
+    return await fetchBytes(view.cache, cacheName(view.key, view.generation, cell.name, cell.version), url, 'application/gzip');
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404 && mayBeGone(view, cell.name)) return null;
+    throw error;
+  }
+}
+
 async function loadCells(view: Opened, batch: number[]): Promise<void> {
   for (const cell of batch) cellsInFlight.add(cell);
   try {
@@ -879,18 +918,13 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
       batch.map((index) => {
         const cell = view.cells[index];
         stats.primitives += cell.primitives;
-        return fetchBytes(
-          view.cache,
-          cacheName(view.key, view.generation, cell.name, cell.version),
-          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
-          'application/gzip',
-        );
+        return openedCell(view, cell);
       }),
     );
-    stats.cached = bodies.filter((b) => b.cached).length;
+    stats.cached = bodies.filter((b) => b?.cached).length;
     stats.fetchMs = performance.now() - at;
     at = performance.now();
-    const records = await Promise.all(bodies.map((b) => readCellRecords(b.bytes)));
+    const records = await Promise.all(bodies.map((b) => (b === null ? [] : readCellRecords(b.bytes))));
     // What each cell's dimensions follow (annotation PRD D6): the edit then scans only the cells that need it.
     records.forEach((cellRecords, i) => noteCellRecords(view, batch[i], cellRecords));
     stats.parseMs = performance.now() - at;
@@ -1242,6 +1276,13 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const plan = change.kind === 'kernel' ? copyPlan(change.op, change.op.op === 'arrayPath' && found.length > 0 ? [view.builder.detached(found[0].records)[0] as Entity] : []) : null;
   if (change.kind === 'erase') {
     if (found.length > 0) command = await releaseInCommand(stylesHost(view), request.owner, eraseCommand(request.name, found.map((f) => f.records)));
+  } else if (change.kind === 'stripRemove') {
+    // 3D views PRD D45: the points and the picture of a strip, in every cell. What the user drew stays, on their layers too.
+    const strip = stripOfDrawing(view.builder.entities([]).document);
+    const cells = view.saves.cellsOf(request.owner).map(({ cell }) => cell);
+    const collected = strip === null ? [] : await collectEntities(view, cells, [request.owner], (entity) => isCollected(entity, strip.layers), new Set());
+    if (collected.length === 0) said.push('stripNone');
+    else command = eraseCommand(request.name, collected.map(({ records }) => records));
   } else if (change.kind === 'kernel' && plan === null) {
     command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
     // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
@@ -1280,6 +1321,8 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         }
       }
     }
+    // Followups PRD D32: a part, a wire or a label that moved on a schematic sheet lands on its grid, where it can be wired.
+    await settleOnSheet(stylesHost(view), request.owner, changed, copy);
     // Nodes (§5.42): a copy has none; a move frees what it shares with geometry it leaves, and the rest goes along.
     if (copy) {
       changed.forEach((c) => detachVertices(c.entity, null));
@@ -1300,6 +1343,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     );
     if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
+      const numbered = await numberCopies(stylesHost(view), request.name, copies, false);
       command = newEntitiesCommand(request.name, copies);
       const { document } = view.builder.entities([]);
       for (const owner of new Set(copies.map((copy) => handleKeyOf(copy.owner)))) {
@@ -1308,6 +1352,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         placeNew(view, owner, document, own, command.operations.filter((operation) => handles.has(operation.handle ?? '')));
       }
       if (pictures !== null) command = joined(pictures, command);
+      if (numbered !== null) command = joined(command, numbered);
     } else if (changed.length > 0) {
       command = replaceCommand(request.name, changed);
       if (pictures !== null) command = joined(pictures, command);
@@ -1465,6 +1510,10 @@ async function kernelCommand(
   const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
   refused.push(...outcome.refused);
   said.push(...outcome.said);
+  if (op.op === 'stretch') {
+    const stretched = outcome.replaced.flatMap(({ original, pieces }) => pieces.map((entity) => ({ records: copies.find((c) => c.entity === original)!.records, entity })));
+    await settleOnSheet(stylesHost(view), owner, stretched, false);
+  }
   const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
   for (const { original, pieces } of outcome.replaced) {
     const was = before.get(original);
@@ -1739,17 +1788,19 @@ async function changeEntities(
   }
   if (changed.length === 0) return null;
   changed.push(...neighbours.values());
+  await settleOnSheet(stylesHost(view), owner, changed, copy);
   // The corners of a polyline that is 3D from now on are objects of their own.
   for (const { entity } of changed) numberParts(entity, view.seed);
   if (!copy) return survey === null ? replaceCommand(name, changed) : joined(survey.command, replaceCommand(name, changed));
   const copies = changed.map((c) => c.entity);
+  const numbered = await numberCopies(stylesHost(view), name, copies, false);
   const command = newEntitiesCommand(name, copies);
   for (const owner of new Set(copies.map((c) => handleKeyOf(c.owner)))) {
     const own = copies.filter((c) => handleKeyOf(c.owner) === owner);
     const keys = new Set(own.flatMap((c) => entityRecordHandles(c)));
     placeNew(view, owner, document, own, command.operations.filter((operation) => keys.has(operation.handle ?? '')));
   }
-  return command;
+  return numbered === null ? command : joined(command, numbered);
 }
 
 /** The grips of the selected entities (§5.38), none for a selection past AutoCAD's limit of 100. */
@@ -1804,7 +1855,14 @@ async function answerProperties(view: Opened, request: Extract<ViewRequest, { ty
     borderless: borderlessCount(planes),
     pointMode: document.header.pointDisplayMode,
     corners: cornersOf(entities),
+    pointSource: pointSourceOfSelection(entities),
   });
+}
+
+/** The job and record the one selected surveyed point was made from (docs/mercator_field_notes_PRD.md D42, D51); null for anything else. */
+function pointSourceOfSelection(entities: readonly Entity[]): PointSource | null {
+  const [entity] = entities;
+  return entities.length === 1 && isSurveyPoint(entity) ? pointSourceOf(readKeyValues(entity, SURVEY_APP)) : null;
 }
 
 /**
@@ -2511,13 +2569,50 @@ function commandFailed(error: unknown): void {
 async function copyShapes(view: Opened, request: Extract<ViewRequest, { type: 'copyShapes' }>): Promise<void> {
   const started = performance.now();
   const cut = request.cut === true;
-  const { payload, skipped, kept } = await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
+  const { payload, skipped, kept } = request.seen !== undefined ? await seenPayload(view, request.entities, request.id, request.seen) : await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
   if (payload.count > 0) await writeClipboard(payload);
   if (cut && kept.length > 0) {
     const command = recorded(view, eraseCommand(request.name, kept.map((f) => f.records)));
     await applyEdit(view, command.operations, ownersOf(command), started);
   }
-  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut });
+  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut, seen: request.seen === undefined ? null : request.seen === 'space' ? 'space' : 'side' });
+}
+
+/**
+ * What is drawn on a section as 3D polylines at their place in the project (3D views PRD D46), in its coordinate system: nothing in a drawing
+ * that is no section. Or shapes of a plan as they look from the side.
+ */
+async function seenPayload(view: Opened, entities: readonly SelectedEntity[], id: string, seen: 'space' | SideView): ReturnType<typeof copiedPayload> {
+  const { document } = view.builder.entities([]);
+  const plane = seen === 'space' ? stripOfDrawing(document)?.plane : undefined;
+  const looked = (entity: Entity): Entity[] | null => {
+    if (seen !== 'space') return sideViewOf(entity, seen);
+    const placed = shapeInSpace(plane!, entity);
+    return placed === null ? null : [placed];
+  };
+  const skipped = new Map<string, number>();
+  const shapes: ClipboardShape[] = [];
+  const kept: { entity: Entity; records: [string, RecordObject][] }[] = [];
+  for (const { records } of seen === 'space' && plane === undefined ? [] : await readShapes(view, entities, false)) {
+    const entity = view.builder.detached(records)[0] as Entity;
+    const shown = looked(entity);
+    if (shown === null) {
+      const type = records[0][1].$t;
+      skipped.set(type, (skipped.get(type) ?? 0) + 1);
+      continue;
+    }
+    // Only its records are wanted: they never go in this drawing.
+    for (const placed of shown) {
+      const { operations } = addEntitiesCommand('stripCopy', [placed], document.modelSpace()!, entity.layer, view.seed);
+      const own = operations.flatMap((operation): [string, RecordObject][] => (operation.op === 'put' ? [[operation.handle, operation.record]] : []));
+      shapes.push(own);
+      kept.push({ entity: placed, records: own });
+    }
+  }
+  const payload = buildClipboardPayload(id, { drawingKey: view.key, crs: plane?.crs ?? '' }, null, shapes, headRecordsOf(view));
+  const measurer = measurerOf(document);
+  const extents = extentsOf(kept.map(({ entity }) => measurer.measure(entity).box));
+  return { payload: { ...payload, extents, base: null }, skipped: [...skipped].map(([typeName, n]) => ({ typeName, n })), kept };
 }
 
 /** The page's paste, from IndexedDB. */
@@ -2552,7 +2647,7 @@ async function pasteSpecialShapes(view: Opened, request: Extract<ViewRequest, { 
   const { plan } = request;
   const special = specialPaste(stored.shapes, plan, stored.base);
   const preview = request.type === 'pastePreview';
-  await pastePayload(view, stored, request.seq, request.owner, preview ? 'preview' : request.name, [0, 0], [], special === null ? wholePlan(plan) : null, special, preview ? 'preview' : 'special');
+  await pastePayload(view, stored, request.seq, request.owner, preview ? 'preview' : request.name, [0, 0], [], special === null ? wholePlan(plan) : null, special, preview ? 'preview' : 'special', plan.at !== undefined);
 }
 
 /** DUPLICATE: copy and paste in one command, the clipboard left alone. */
@@ -2582,6 +2677,8 @@ async function pastePayload(
   // Paste special is a paste from the clipboard, not an import: another coordinate system still refuses it. A preview records
   // nothing, and answers with the outlines.
   purpose: 'paste' | 'special' | 'preview' = 'paste',
+  // Put down at a point: their old coordinates don't matter, so there is nothing to warn of.
+  atPoint = false,
 ): Promise<void> {
   const started = performance.now();
   // A sheet's own paste (`pasteInto`, seq -1: a template's paper, a copied sheet) answers nothing. The sheet's command says what it
@@ -2598,7 +2695,7 @@ async function pastePayload(
       refused,
       sourceCrs: payload.source.crs,
       targetCrs: view.crs,
-      crsUnknown: crsUnknown(payload.source.crs, view.crs),
+      crsUnknown: !atPoint && crsUnknown(payload.source.crs, view.crs),
     });
   };
   // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
@@ -2669,6 +2766,8 @@ async function pastePayload(
     const move = special === null ? null : placeSpecial(special, copies, previewOutlines(drawn, 0).flat());
     if (purpose === 'preview') outlines = move === null ? drawn : simplified(drawn.map((draft) => transformDraft(draft, move)));
     else if (copies.length > 0) {
+      // A sheet's own paste (seq -1) is a copy of a whole sheet, which stays as it was drawn.
+      if (seq >= 0) await settleOnSheet(stylesHost(view), owner, copies.map((entity) => ({ records: [], entity })), true);
       const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
       linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
       copies.forEach(leaveSurvey);
@@ -2682,9 +2781,13 @@ async function pastePayload(
         }),
         copies.map((copy) => ({ old: pasted.get(copy)?.old ?? '', entity: copy })),
       );
+      const numbered = await numberCopies(stylesHost(view), name, copies, !same);
       added = newEntitiesCommand(name, copies);
       placeNew(view, owner, document, copies, added.operations);
       if (pictures !== null) added = joined(pictures, added);
+      if (numbered !== null) added = joined(added, numbered);
+      // What is pasted onto a wire gets its junction, and the boards their parts, in this step and not in the next one.
+      if (seq >= 0 && view.sheetOwners.has(owner)) added = await pcbFollowersInCommand(stylesHost(view), owner, added);
     }
   } catch (error) {
     // The drawing is left as it was, without the rows put above.
@@ -3032,7 +3135,8 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
 async function takeSave(view: Opened): Promise<void> {
   const { batch, parts, gone } = nextSave(view);
-  view.tightened = batch === null ? [] : await tightenCells(view, batch);
+  // Asked for while a save is on its way, there is no batch, and that save's boxes still wait for its answer.
+  if (batch !== null) view.tightened = [...(await tightenCells(view, batch)), ...batch.cells.filter(({ entities }) => entities === 0).map(({ cell }) => ({ cell, box: null }))];
   // PCB PRD §5.8 J2, multi-board PRD D27: what the drawing holds goes with each save, so the server knows it without reading the content (D32).
   if (batch !== null) view.statement.changed([...batch.cells.map(({ cell }) => cell), ...batch.ops.flatMap((op) => (op.op === 'head' || op.cell === null ? [] : [op.cell]))]);
   const stated = batch === null ? null : await view.statement.with(stylesHost(view));
@@ -3407,18 +3511,8 @@ async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
   for (let i = 0; i < cells.length; i += SNAP_CELLS_AT_ONCE) {
     const batch = cells.slice(i, i + SNAP_CELLS_AT_ONCE);
     const started = performance.now();
-    const bodies = await Promise.all(
-      batch.map((index) => {
-        const cell = view.cells[index];
-        return fetchBytes(
-          view.cache,
-          cacheName(view.key, view.generation, cell.name, cell.version),
-          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
-          'application/gzip',
-        );
-      }),
-    );
-    const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+    const bodies = await Promise.all(batch.map((index) => openedCell(view, view.cells[index])));
+    const records = await Promise.all(bodies.map((body) => (body === null ? [] : readCellRecords(body.bytes))));
     const { document, entities } = view.builder.entities(records.map((cellRecords, j) => ({ key: view.cells[batch[j]].name, records: cellRecords })));
     const geometry = geometryOf(document);
     const packed = entities.map((list, j) => ({ cell: batch[j], snaps: packSnaps(geometry, list) }));
@@ -3749,17 +3843,23 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       .catch(() => post({ type: 'heightsFound', seq: data.seq, heights: data.places.map(() => null) }));
     return;
   }
-  if (data.type === 'findPoints') {
+  if (data.type === 'findPoints' || data.type === 'sourcePoints') {
     if (current === null) return;
     const view = current;
+    const found = (): readonly IndexedPoint[] =>
+      data.type === 'findPoints' ? view.points.index.byNumber(data.number) : view.points.index.all().filter((point) => point.source?.source === data.source);
     // After the edits that came before it: a point drawn just now has its number.
     view.edits
       .then(() => view.points.read())
-      .then(() => post({ type: 'pointsFound', seq: data.seq, points: view.points.index.byNumber(data.number).map((point) => pointRow(view, point)) }))
+      .then(() => post({ type: 'pointsFound', seq: data.seq, points: found().map((point) => pointRow(view, point)) }))
       .catch((error: unknown) => {
         post({ type: 'pointsFound', seq: data.seq, points: [] });
         commandFailed(error);
       });
+    return;
+  }
+  if (data.type === 'reportPdf') {
+    void writeReportPdf(data).then((written) => post(written));
     return;
   }
   if (data.type === 'countDoubts') {

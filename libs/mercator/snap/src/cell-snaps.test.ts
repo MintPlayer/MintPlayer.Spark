@@ -92,6 +92,25 @@ describe('a cell\'s snaps (PRD §5.24)', () => {
     expect(cell.bytes).toBeGreaterThan(0);
   });
 
+  it('takes a drawn corner before the points of a cloud, however many are nearer, and such a point where nothing is drawn (3D views PRD D45)', () => {
+    const { pairs, geometry } = drawing();
+    // Layer 1 has a cloud: 900 points within 3 cm of the end of line 1, and one alone.
+    const kadaster = pairs.find(([id]) => id === '6')![1].layer;
+    const cloud = Array.from({ length: 900 }, (_, i) => [X + ((i % 30) - 15) * 0.002, Y + (Math.floor(i / 30) - 15) * 0.002]);
+    const points = [...cloud, [X + 8, Y + 0.05]].map(([x, y], i): [string, Entity] => [`p${i}`, Object.assign(new Point(), { location: new XYZ(x, y, 0), layer: kadaster })]);
+    const cells = [new CellSnaps(packSnaps(geometry, [...pairs, ...points]))];
+    const filter = layerFilter(states({ 1: { mode: 'snap', under: true } }), 'snap');
+    const snap = (x: number, y: number, radius = 0.1) => snapCells(cells, [x, y], radius, {}, filter);
+    // At this place 256 points are nearer than the corner is.
+    expect(snap(X + 0.02, Y + 0.02)).toMatchObject({ kind: 'endpoint', ids: ['1'] });
+    // Beside a line, a point of the cloud goes before a mere place on that line.
+    expect(snap(X + 8.01, Y + 0.04)).toMatchObject({ kind: 'node', ids: ['p900'] });
+    expect(snap(X + 9.01, Y + 0.04)).toMatchObject({ kind: 'nearest', ids: ['1'] });
+    // Hidden, they are not there at all.
+    const hidden = layerFilter(states({ 1: { mode: 'hidden', under: true } }), 'snap');
+    expect(snapCells(cells, [X + 8.01, Y + 0.04], 0.1, {}, hidden)).toMatchObject({ kind: 'nearest' });
+  });
+
   it('finds an intersection of two entities in different cells', () => {
     const a = new CellSnaps(packSnaps(geometry, pairs.filter(([id]) => id === '1')));
     const b = new CellSnaps(packSnaps(geometry, pairs.filter(([id]) => id === '2')));

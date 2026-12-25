@@ -229,7 +229,7 @@ internal partial class IndexCatalog : IIndexCatalog
                     $"Multi-map index {entry.IndexType.FullName} claims [DefaultIndex] but does not derive from " +
                     $"SparkMultiMapIndexCreationTask<T>. Only that base adds the collection discriminator a multi-map " +
                     $"default needs; without it a query for one mapped type returns the other types' rows as that " +
-                    $"type, outside their row policies. Change the base class.");
+                    $"type, outside their access rules. Change the base class.");
 
             case RavenIndexKind.MultiMap:
                 return listed;

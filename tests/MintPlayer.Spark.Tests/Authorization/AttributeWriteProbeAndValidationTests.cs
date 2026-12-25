@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
@@ -6,6 +7,8 @@ using MintPlayer.Spark.Client;
 using MintPlayer.Spark.Models;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Authorization.WvItemRules))]
 
 namespace MintPlayer.Spark.Tests.Authorization;
 
@@ -29,12 +32,8 @@ public class WvItem : IHasNaturalId
 
 /// <summary>The per-row hook protects <c>Pin</c> on a locked item.</summary>
 public class WvItemActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<WvItem>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<WvItem>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is attribute rights.";
-
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, WvItem entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(entity.Locked ? ["Pin"] : null);
 }
 
 public class WvContext : SparkContext
@@ -239,4 +238,14 @@ public class AttributeWriteProbeAndValidationTests : SparkTestDriver
             ],
         },
     };
+}
+
+/// <summary>The Pin of a locked item is hidden.</summary>
+public sealed class WvItemRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<WvItem>().Using("Hidden Pin")
+            .Hide(["Pin"], unless: (row, _) => row.Locked != true);
+    }
 }

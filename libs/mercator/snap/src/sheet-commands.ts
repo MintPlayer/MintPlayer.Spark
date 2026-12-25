@@ -68,9 +68,9 @@ async function askShows(io: CommandIo): Promise<ViewShows | null> {
   let box: { min: Vec2; max: Vec2 } | null = null;
   let current: { center: Vec2; height: number } | null = null;
   if (way === 'window') {
-    const a = await io.point({ prompt: 'viewWindowFirst' });
+    const a = await io.point({ prompt: 'viewWindowFirst', indicates: true });
     if (!isPoint(a)) return null;
-    const b = await io.point({ prompt: 'viewWindowSecond', from: a });
+    const b = await io.point({ prompt: 'viewWindowSecond', indicates: true, from: a });
     if (!isPoint(b)) return null;
     box = { min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])], max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])] };
   } else {
@@ -181,7 +181,7 @@ async function viewClip(io: CommandIo): Promise<void> {
   }
   const points: Vec2[] = [];
   for (;;) {
-    const at = await io.point({ prompt: 'viewClipPoint', from: points[points.length - 1], options: points.length >= 3 ? [CLOSE] : [], enter: points.length >= 3 });
+    const at = await io.point({ prompt: 'viewClipPoint', indicates: true, from: points[points.length - 1], options: points.length >= 3 ? [CLOSE] : [], enter: points.length >= 3 });
     if (isPoint(at)) points.push(at);
     else if (isOption(at, 'close') || at === null) break;
     else return;

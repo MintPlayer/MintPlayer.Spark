@@ -8,7 +8,7 @@ from the codes. TypeScript only, without Angular, the DOM or the app. Nothing in
 | Trimble `.job` (binary) | `openJob`, in two steps | none is published; what we found is below |
 | Trimble JobXML (`.jxl`, or no extension at all) | `readJobXml` | [Trimble's schema](https://ww2.trimble.com/schema/JobXML/6_2/JobXMLSchema-6.27.xsd) |
 | A list of coordinates (`.csv`, `.txt`) | `detectListFormat`, `readCoordinateList` | any separator, decimal point or comma, columns in any order |
-| Trimble code file (`.fxl`, XML) | `readFxl` | none; schema version 9 |
+| Trimble code file (`.fxl`, XML) | `readFxl`; each code's attributes `readFxlAttributes` | none; schema version 9 |
 | Pythagoras code file (`.CDF`, text) | `readCdf` | none |
 
 Files are recognised by what is in them and never by their name: `isJobFile`, `isJobXml`, `isFxl`, `isCdf`. The two readers of code files
@@ -53,8 +53,8 @@ those from `0xcb` on are 2 lower. Jobs of the older *Trimble Survey Controller* 
 | 5 | 2 | the type of the record |
 | 7 | 2 | its own id, which is the id in the JobXML too |
 | 9 | 2 | flags |
-| 11 | 8 | when: a float, in seconds since 1980 |
-| 19 | 2 | the time zone |
+| 11 | 8 | when: a float, in seconds since 1980 on the controller's clock (`time` of a frame) |
+| 19 | 2 | the time zone in minutes: UTC is the time plus it (`zone`) |
 | 21 | … | the body |
 | the last 2 | 2 | CRC-16/ARC of everything from offset −2 |
 
@@ -71,22 +71,26 @@ job's own state (id 16, type `0x33` or `0x55`) is the only one whose checksum is
 | `0x15`, `0x16` | a total station's reading: circle, zenith angle and slope distance; or the angles alone |
 | `0x1a`, `0x1c`, `0x1d`, `0x1b` | the weather, the instrument, the station, the bearing back |
 | `0x23` | how precise a GPS point is, in plan and in height |
+| `0x20`, `0x21` | a GPS point's quality: PDOP, GDOP, HDOP, VDOP, RMS and how long it was observed; the number of satellites (`gps` of a point's field data, `job-field.ts`). The fix type is *not read* |
 | `0x24` to `0x29`, `0x57` | the coordinate system |
 | `0x2d`, `0x2e` | the antenna, and how high it stood |
 | `0x5c`, `0x76`, `0x78` | how far the instrument found itself off on known points |
 | `0x87` | the target: the height and the constant of the prism |
-| `0xcd`, `0xce`, `0xd0` | a point deleted or brought back, a target changed afterwards, a new name or a note |
-| `0x5e`, `0x5f`, `0x62` | a point that was set out: how far off it was, the same along a line, and the line. *Not read yet*; their fields are in `docs/mercator_trimble_files.md`. A job with them is read, and agrees with its JobXML within 1.1 mm |
+| `0xcd`, `0xce`, `0xd0` | a point deleted or brought back, a target changed afterwards, a point's new name or (kind 2, record 0) the job's name |
+| `0x5e`, `0x5f`, `0x62` | a point that was set out: how far off it was, the same along a line, and the line (`setOut` of a point's field data). A job with them is read, agrees with its JobXML within 1.1 mm, and its differences equal the JobXML's |
 | `0x34` | 4 bytes, owned by a `0xd0`. *What it says isn't known*; a job with it agrees with Trimble Business Center in all its points |
 | `0x36` | the settings of the codes. The name of the `.fxl` the job was made with is read (`codeFile`, the last one); the rest is *not read yet* |
-| `0xd1` | the values of a code's attributes. Only counted, *not read yet* |
-| `0x01` | a note. *Not read yet* |
+| `0xd1` | the values of a point's codes' attributes: a number, a text, a list's item or a photograph (`attributes` of a point's field data). A point without one takes the nearest same-named point's, earlier first, as the JobXML does |
+| `0x01` | a note, on the record it hangs on, written whole again in a new record when it is changed: the newest holds it, a line a note. Owner 0 is the job, whose notes are each a record of their own (`notes` of the field data) |
+| `0xab` | a point's photograph: the point's record id at byte 1, the file's name from byte 5 (`photographs` of a point's field data) |
 | `0x8b` | an SX10 scan: its station, kind, file, number of points, spacing, correction for the weather, and whether it was deleted (`readScans`, `job-scans.ts`; `scans` of a read job). Its station is placed even when no reading names it (`stationPlaces`). Fields in `docs/mercator_trimble_files.md` §5 |
 | `0x8e`, `0x8c`, `0xb0`, `0xb1` | a panorama, a photograph, and the cameras: each scan's overview photographs with their camera, through the last version of their panorama, which names the scan (`readPhotographs`, `job-photographs.ts`; `photographs` of a scan). Where a scan's point falls in one: `photographProjector`. The fields are in `docs/mercator_trimble_files.md` §6 |
 | `0x80`, `0x97` | the job's properties, and **the login of a correction service. Their bodies are never read, kept or shown** |
 
 `KNOWN_RECORDS` in `job-frames.ts` has all types that real files hold, also those whose meaning isn't used. What reading the rest would bring is planned in
-`docs/mercator_field_data_PRD.md`.
+`docs/mercator_field_data_PRD.md`. **The field data** (`field()` of an opened job, `job-field.ts`) is read on demand and checked against the
+archive's JobXML in `docs/mercator_field_notes_PRD.md` §8. A JobXML gives the same field data (`readJobXmlField`), by the same record ids, and
+`isJobXmlVersionOf` tells whether one holds every record of another. `photographsOf` gives the photographs below a job's `<job> Files`.
 
 ## From measurements to points
 

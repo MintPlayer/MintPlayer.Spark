@@ -53,6 +53,71 @@
   line-height: 1.25rem;
 }
 
+/* Field notes PRD D51: what the surveyor noted on the one selected point, a label and its value on each line. */
+.field-data {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+.field-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.field-heading {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field-lines {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr;
+  gap: 0.125rem 0.75rem;
+  margin: 0;
+
+  dt {
+    font-weight: normal;
+    color: var(--bs-secondary-color);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.field-notes {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+// The report stands apart from what it reports on.
+.field-report {
+  margin-top: 0.75rem;
+}
+
+// Two photographs side by side: the panel is narrow, and a click opens one whole.
+.field-photographs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--bs-border-radius-sm);
+  }
+}
+
+.field-missing {
+  overflow-wrap: anywhere;
+  color: var(--bs-secondary-color);
+}
+
 /* #811 D2: a tab's form, below the tabs, a little apart. */
 bs-tab-control .shape-form {
   display: block;

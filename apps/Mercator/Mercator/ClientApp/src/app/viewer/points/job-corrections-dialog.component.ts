@@ -29,7 +29,7 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { ScanComparison } from '../../clouds/scan-match';
 import { fillText } from '../../fill-text';
 import type { JobSwitched } from './job-corrections-host';
-import { correctionKey, movesOf, stationText, turnTo, typedNumber, withAxis, type PointMove } from './job-corrections-preview';
+import { correctionKey, correctionValue, correctionWhat, movesOf, turnTo, typedNumber, withAxis, type PointMove } from './job-corrections-preview';
 import { nailName, proposalsOf, proposedCorrection, restsOnOff, shownMisfits, type StationProposal } from './job-corrections-scans';
 import { lambert72 } from './job-points';
 import type { JobPlace, JobPointMove, JobSwitchCheck, KeptJobs } from './job-switch.protocol';
@@ -37,9 +37,11 @@ import { systemOf } from './points-file';
 import { named, openSurveyJob, type SurveyJobOpened } from './survey-file';
 
 /** A job kept with the drawing (docs/mercator_field_scans_PRD.md D32). */
+/** A job the drawing keeps: the newest file of its source (docs/mercator_field_notes_PRD.md D42). */
 export interface KeptJob {
   readonly id: string;
   readonly name: string;
+  readonly source: string;
 }
 
 /** What the window needs of the viewer. */
@@ -57,14 +59,14 @@ export interface JobCorrectionsPage {
   /** A job's points where the drawing has them, as the import window places them first; null when NGI's grid can't be had. */
   place(points: readonly FilePoint[], system: string | null): Promise<readonly ImportedPoint[] | null>;
   /** Which of the points the drawing has where the job puts them; null when its points can't be read. */
-  check(moves: readonly JobPointMove[]): Promise<JobSwitchCheck | null>;
+  check(source: string, moves: readonly JobPointMove[]): Promise<JobSwitchCheck | null>;
   /** Moves the points and keeps `jobs` in the drawing, in one command named `name`. */
-  switch(name: string, moves: readonly JobPointMove[], handMoved: boolean, jobs: KeptJobs): Promise<JobSwitched>;
+  switch(name: string, source: string, moves: readonly JobPointMove[], handMoved: boolean, jobs: KeptJobs): Promise<JobSwitched>;
   /**
    * The overlaps of the job's scans (D25, D37), from the cloud of them in this browser, matched where `stations` (the job's own read) put them;
    * null when no such cloud is here. `signal` stops it.
    */
-  overlaps(job: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal): Promise<ScanComparison | null>;
+  overlaps(source: string, stations: readonly StationPlace[], progress: (done: number, of: number) => void, signal: AbortSignal): Promise<ScanComparison | null>;
 }
 
 /** A correction in the list, with what it is about and its value, as the window says them. */
@@ -94,12 +96,12 @@ const entriesOf = (corrections: readonly KeptCorrection<JobCorrection>[]): Entri
 const onOf = (entries: Entries): JobCorrection[] => [...entries.values()].filter(({ on }) => on).map(({ correction }) => correction);
 const sameEntries = (a: Entries, b: Entries): boolean => JSON.stringify([...a].sort(([x], [y]) => x.localeCompare(y))) === JSON.stringify([...b].sort(([x], [y]) => x.localeCompare(y)));
 
-/** The points whose place differs between two reads of the job, by the record each was made from: those that have one in both. */
-function changedPoints(before: JobPoints, after: JobPoints): (readonly [FilePoint, FilePoint])[] {
+/** The points whose place differs between two reads of the job, with the record each was made from: those that have one in both. */
+function changedPoints(before: JobPoints, after: JobPoints): (readonly [number, FilePoint, FilePoint])[] {
   const now = new Map(after.records.map((record, i) => [record, after.points[i]]));
   return before.records.flatMap((record, i) => {
     const [was, next] = [before.points[i], now.get(record)];
-    return next === undefined || (next.x === was.x && next.y === was.y && next.z === was.z) ? [] : [[was, next] as const];
+    return next === undefined || (next.x === was.x && next.y === was.y && next.z === was.z) ? [] : [[record, was, next] as const];
   });
 }
 
@@ -168,11 +170,12 @@ export class JobCorrectionsDialogComponent {
     const opened = this.opened();
     return opened?.kind === 'refused' ? fillText(this.lang.t(opened.reason), opened.found) : null;
   });
-  private readonly jobName = computed(() => this.jobs()?.find(({ id }) => id === this.chosen())?.name ?? null);
+  /** The chosen job's source (docs/mercator_field_notes_PRD.md D42): the corrections, the points and the scans' cloud hang on it. */
+  private readonly jobSource = computed(() => this.jobs()?.find(({ id }) => id === this.chosen())?.source ?? null);
   /** What the drawing keeps of the job: the corrections its points are in now. */
   private readonly stored = computed((): Entries => {
-    const name = this.jobName();
-    const kept = name === null ? undefined : this.page().kept().find(({ job }) => job === name);
+    const source = this.jobSource();
+    const kept = source === null ? undefined : this.page().kept().find((job) => job.source === source);
     return entriesOf(kept?.corrections ?? []);
   });
   /** The job as the drawing has it, computed with the corrections it keeps switched on; the survey itself without any (S20: the same to the bit). */
@@ -335,8 +338,8 @@ export class JobCorrectionsDialogComponent {
 
   /** Matches the job's scans in a worker, and adjusts the stations to them and to their nails (D25, D37). */
   protected async compare(): Promise<void> {
-    const [name, survey] = [this.jobName(), this.survey()];
-    if (name === null || survey === null || this.comparing() !== null) return;
+    const [source, survey] = [this.jobSource(), this.survey()];
+    if (source === null || survey === null || this.comparing() !== null) return;
     const stop = new AbortController();
     this.stopComparison = stop;
     this.comparing.set({ done: 0, of: 0 });
@@ -345,7 +348,7 @@ export class JobCorrectionsDialogComponent {
       const progress = (done: number, of: number): void => {
         if (!stop.signal.aborted) this.comparing.set({ done, of });
       };
-      const cloud = await this.page().overlaps(name, survey.stationPlaces, progress, stop.signal);
+      const cloud = await this.page().overlaps(source, survey.stationPlaces, progress, stop.signal);
       if (!stop.signal.aborted) this.compared.set({ cloud });
     } catch (error) {
       if (!stop.signal.aborted) this.compareFailed.set(this.page().say(error));
@@ -432,26 +435,28 @@ export class JobCorrectionsDialogComponent {
       this.switching.set({ moves: [], check: { here: 0, handMoved: [], locked: [], absent: 0 } });
       return;
     }
-    const placed = await this.page().place([...pairs.map(([was]) => was), ...pairs.map(([, next]) => next)], systemOf(survey.points, survey));
+    const placed = await this.page().place([...pairs.map(([, was]) => was), ...pairs.map(([, , next]) => next)], systemOf(survey.points, survey));
     if (asked !== this.checked) return;
     if (placed === null) {
       this.applied.set({ text: this.lang.t('app.importPointsJobNoGrids'), failed: true });
       return;
     }
-    const moves = pairs.map(([was], i): JobPointMove => ({ number: was.number, from: placeOf(placed[i]), to: placeOf(placed[pairs.length + i]) }));
-    const check = await this.page().check(moves);
+    const source = this.jobSource();
+    if (source === null) return;
+    const moves = pairs.map(([record, was], i): JobPointMove => ({ record, number: was.number, from: placeOf(placed[i]), to: placeOf(placed[pairs.length + i]) }));
+    const check = await this.page().check(source, moves);
     if (asked === this.checked) this.switching.set({ moves, check });
   }
 
   /** Moves the points in the drawing, with what is linked to them, and keeps the list in it, in one step. */
   protected async apply(): Promise<void> {
-    const [name, switching, survey, corrected] = [this.jobName(), this.switching(), this.survey(), this.corrected()?.job];
-    if (name === null || switching === null || survey === null || corrected === undefined || !this.canApply()) return;
+    const [source, switching, survey, corrected] = [this.jobSource(), this.switching(), this.survey(), this.corrected()?.job];
+    if (source === null || switching === null || survey === null || corrected === undefined || !this.canApply()) return;
     // The scans move with the stations from where the job itself put them (D23): their cloud was made of the job as it was measured.
-    const job = { job: name, corrections: [...this.entries().values()], stations: stationShifts(survey.stationPlaces, corrected.stationPlaces) };
+    const job = { source, corrections: [...this.entries().values()], stations: stationShifts(survey.stationPlaces, corrected.stationPlaces) };
     this.applying.set(true);
     try {
-      const done = await this.page().switch(SWITCH, switching.moves, this.handMoved(), withSurveyJob(this.page().kept(), job));
+      const done = await this.page().switch(SWITCH, source, switching.moves, this.handMoved(), withSurveyJob(this.page().kept(), job));
       this.applied.set(
         done.refused !== null
           ? { text: this.lang.t(`app.jobCorrectionsRefused_${done.refused}`), failed: true }
@@ -488,43 +493,11 @@ export class JobCorrectionsDialogComponent {
   }
 
   private whatOf(correction: JobCorrection): string {
-    switch (correction.kind) {
-      case 'instrumentHeight':
-        return this.say('app.jobCorrectionsEntryInstrumentHeight', this.stationName(correction.station));
-      case 'targetHeight': {
-        const readings = correction.readings.join(',');
-        const prism = this.survey()?.prisms.find((one) => one.readings.join(',') === readings);
-        return this.say('app.jobCorrectionsEntryTargetHeight', prism?.name ?? correction.readings.length);
-      }
-      case 'nail':
-        return this.say('app.jobCorrectionsEntryNail', this.stationName(correction.station));
-      case 'nailPlace':
-        return this.say('app.jobCorrectionsEntryNailPlace', correction.name);
-      case 'bearingBack':
-        return this.say('app.jobCorrectionsEntryBearingBack', this.stationName(correction.station));
-      case 'station':
-        return this.say('app.jobCorrectionsEntryStation', this.stationName(correction.station));
-    }
+    return correctionWhat(correction, this.survey(), this.say);
   }
 
   private valueOf(correction: JobCorrection): string {
-    switch (correction.kind) {
-      case 'instrumentHeight':
-      case 'targetHeight':
-        return metres(correction.height);
-      case 'nail':
-        return correction.name;
-      case 'nailPlace': {
-        const { x, y, z } = correction.place;
-        return [x, y, ...(z === null ? [] : [z])].map(metres).join(' / ');
-      }
-      case 'bearingBack': {
-        const back = this.survey()?.stationPlaces.find((station) => station.record === correction.station)?.bearingBack ?? null;
-        return back === null ? '' : this.angleText(back + correction.turn);
-      }
-      case 'station':
-        return stationText(correction.shift, correction.turn, this.page().angleUnit());
-    }
+    return correctionValue(correction, this.survey(), this.page().angleUnit());
   }
 
   protected kindText(station: StationPlace): string {

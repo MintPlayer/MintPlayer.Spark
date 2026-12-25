@@ -208,7 +208,7 @@
         <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
       }
       @for (s of o.shown; track $index) {
-        <polyline class="shown" [class.wire]="s.wire" [class.copper]="s.color !== null" [style.color]="s.color" [attr.points]="s.points" data-viewer-shown />
+        <polyline class="shown" [class.wire]="s.wire" [class.copper]="s.color !== null" [class.found]="s.found !== undefined" [class.left]="s.found?.taken === false" [class.doubtful]="s.found?.doubtful === true" [style.color]="s.color" [attr.points]="s.points" data-viewer-shown />
       }
       @for (p of o.preview; track $index) {
         <polyline class="preview" [attr.points]="p" data-viewer-preview />
@@ -389,7 +389,7 @@
       }
       <app-command-line
         [shown]="commandShown()"
-        [steer]="dyn() === null || !dyn()!.showDyn"
+        [steer]="dyn() === null || !(dyn()!.showDyn || dyn()!.panel?.free)"
         [prompt]="commandPrompt() ?? pagePick()?.prompt ?? null"
         [options]="commandOptions()"
         [lines]="commandLines()"
@@ -707,7 +707,8 @@
     <!-- The page's header has a search box where there is room (shell/tool-search-box.component.ts). -->
     <button
       type="button"
-      class="tool find"
+      class="tool"
+      [class.find]="barsOutside()"
       [title]="('app.viewerPaletteTitle' | t) + keyTip('palette')"
       [attr.aria-label]="'app.cmdPalette' | t"
       (click)="paletteOpen.set(true)"
@@ -1035,6 +1036,9 @@
   [scaleEditable]="toolState().editing"
   [editable]="toolState().editing"
   [corners]="propertyCorners()"
+  [field]="propertyField()"
+  [reporting]="jobReporting()"
+  (report)="makeJobReport($event)"
   (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
   (cornerEdited)="editCorner($event)"
@@ -1053,6 +1057,8 @@
 <app-pcb-zone-dialog [open]="dialog() === pcbZoneDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB quality PRD Q-D31: what AUTOROUTE goes for, and on which layers. -->
 <app-pcb-autoroute-dialog [open]="autorouteForm() !== null" [form]="autorouteForm()" (submitted)="routeWith($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB capabilities PRD C-D25: who makes the user's boards, asked once. -->
+<app-pcb-maker-question [page]="pcbMaker" />
 <app-pcb-rules-dialog [open]="dialog() === pcbRulesDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.9 A4, A8, A10: the stack-up, the Lengths window and the assembly variants. -->
 <app-pcb-stackup-dialog [open]="dialog() === pcbStackupDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

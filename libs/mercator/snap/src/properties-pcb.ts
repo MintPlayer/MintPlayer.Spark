@@ -1,10 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  Insert, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, PcbVia, XYZ, type Entity,
+  Insert, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, PcbVia, XYZ, type AttributeEntity, type Entity,
 } from '@mintplayer/mercator-cad';
 
 /** The attribute tag a placed gate shows its designator in (as `pcb-place.ts` makes it). */
 const DESIGNATOR_TAG = 'DESIGNATOR';
+
+/** The attribute that shows a placed part's value (PCB PRD D19). */
+const VALUE_TAG = 'VALUE';
+import { setOwnValue, showValue } from './pcb-placeholders';
 import type { PropertyKind, PropertyValue } from './properties';
 import type { PropertyDef, RowGeometry } from './properties-annotation';
 
@@ -196,9 +200,12 @@ const LABEL: RowGeometry = {
 
 const isPart = (e: Entity): boolean => e instanceof Insert && e.pcb?.part !== null && e.pcb?.part !== undefined;
 
+/** The attribute that shows a placed gate's value; undefined for anything else, and for a symbol without a value text. */
+const valueOf = (e: Entity): AttributeEntity | undefined => (isPart(e) ? (e as Insert).attributes.find((attribute) => attribute.tagName.toUpperCase() === VALUE_TAG) : undefined);
+
 /**
  * A placed gate's own rows (§5.5 C6, D19), among the INSERT's: its designator, which its DESIGNATOR attribute follows (with the gate's
- * letter: U1A), and its footprint, the block of one of the component's packages. Its value is its VALUE attribute's row. A designator
+ * letter: U1A), its value, which its VALUE attribute shows (#942) and the part keeps as its own (#944), and its footprint, the block of one of the component's packages. A designator
  * cannot be empty, nor can a footprint be taken away here: the ERC names a part without one.
  */
 export const PCB_PART_ROWS: readonly PropertyDef[] = [
@@ -223,6 +230,18 @@ export const PCB_PART_ROWS: readonly PropertyDef[] = [
     },
   },
   {
+    key: 'partValue',
+    kind: 'text',
+    applies: (e: Entity) => valueOf(e) !== undefined,
+    get: (e: Insert) => valueOf(e)?.value ?? '',
+    set: (e: Insert, v) => {
+      if (valueOf(e) === undefined || typeof v !== 'string') return false;
+      showValue(e, v);
+      setOwnValue(e.pcb!.part!, v);
+      return true;
+    },
+  },
+  {
     key: 'partFootprint',
     kind: 'text',
     applies: isPart,
@@ -236,8 +255,8 @@ export const PCB_PART_ROWS: readonly PropertyDef[] = [
   },
 ];
 
-/** The attribute a placed gate shows its designator in: its own row edits it (`PCB_PART_ROWS`), so the attribute rows leave it out. */
-export const isPartDesignator = (entity: Entity, tag: string): boolean => isPart(entity) && tag.toUpperCase() === DESIGNATOR_TAG;
+/** An attribute a placed gate has a row of its own for (`PCB_PART_ROWS`), its designator or its value: the attribute rows leave it out. */
+export const isPartText = (entity: Entity, tag: string): boolean => isPart(entity) && [DESIGNATOR_TAG, VALUE_TAG].includes(tag.toUpperCase());
 
 /** The rows of a pin, a pad and a via, and of the schematic's junction, no-connect flag and label. */
 export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD, VIA, JUNCTION, NO_CONNECT, LABEL];

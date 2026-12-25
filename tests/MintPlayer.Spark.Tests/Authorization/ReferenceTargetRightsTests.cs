@@ -31,15 +31,13 @@ public class RtCar
 }
 
 public class RtCarActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<RtCar>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<RtCar>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is reference target rights.";
 }
 
 public class RtDriverActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<RtDriver>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<RtDriver>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is reference target rights.";
 }
 
 public class RtContext : SparkContext
@@ -273,9 +271,10 @@ public class ReferenceTargetRightsTests : SparkTestDriver
     }
 
     [Fact]
-    public async Task Creating_with_Read_on_the_target_fills_the_required_reference()
+    public async Task Creating_with_QueryRead_on_the_target_fills_the_required_reference()
     {
-        var (client, _) = await StartAsync(CarAndDriver);
+        // Query as well: a caller who may not list the target has no picker, so the attribute is read-only (#912, D17).
+        var (client, _) = await StartAsync(["QueryReadEditNew/RtCar", "QueryRead/RtDriver"]);
 
         var po = await client.NewPersistentObjectAsync(CarTypeId);
         Set(po, "Name", "Gamma");

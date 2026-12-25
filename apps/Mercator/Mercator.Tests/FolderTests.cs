@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
@@ -118,24 +119,20 @@ public sealed class FolderTests : MercatorTest
     // ---- D2: a folder is its owner's -----------------------------------------------------------------------------
 
     [Fact]
-    public async Task A_folder_is_its_owners_and_an_administrator_sees_every_one()
+    public void A_folder_is_its_owners_and_an_administrator_sees_every_one()
     {
         var mine = new Folder { Id = "folders/mine", Name = "Gent", CreatedBy = Alice.Id };
         var theirs = new Folder { Id = "folders/theirs", Name = "Gent", CreatedBy = Bob.Id };
 
-        async Task<(bool Mine, bool Theirs)> VisibleAsync(User user, string action)
-        {
-            using var scope = Container(user).CreateScope();
-            var filter = await ActivatorUtilities.CreateInstance<FolderActions>(scope.ServiceProvider).GetRowFilterAsync(action);
-            return (filter is null || filter.Compile()(mine), filter is null || filter.Compile()(theirs));
-        }
-
         foreach (var action in new[] { "Read", "Query", "Edit", "Delete" })
         {
-            (await VisibleAsync(Alice, action)).Should().Be((true, false));
-            (await VisibleAsync(new User(null), action)).Should().Be((false, false));
-            (await VisibleAsync(new User("users/admin", MercatorAccess.AdministratorGroup), action)).Should().Be((true, true));
+            Allowed(action, Alice.Id).Should().Be((true, false));
+            Allowed(action, null).Should().Be((false, false));
+            Allowed(action, "users/admin", administrator: true).Should().Be((true, true));
         }
+
+        (bool Mine, bool Theirs) Allowed(string action, string? userId, bool administrator = false)
+            => (DeclaredRules.Allows(mine, action, userId, administrator), DeclaredRules.Allows(theirs, action, userId, administrator));
     }
 
     // ---- D3: names ------------------------------------------------------------------------------------------------

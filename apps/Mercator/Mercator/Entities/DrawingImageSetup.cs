@@ -20,6 +20,15 @@ public abstract class ImageSetup
 
     public List<ImageExport> Exports { get; set; } = [];
 
+    /// <summary>The cuts that were kept with a name (3D views PRD D36). A camera has copies of its own, so none of these is in a picture.</summary>
+    public List<SceneSection> Sections { get; set; } = [];
+
+    /// <summary>The views that pictures are made of (3D views PRD D38): each a direction, without a place.</summary>
+    public List<ImageView> Views { get; set; } = [];
+
+    /// <summary>Goes up by one with every save, so that a page that saves an older copy is told (3D views PRD D37).</summary>
+    public int Revision { get; set; }
+
     public DateTimeOffset ModifiedAt { get; set; }
 }
 
@@ -149,6 +158,59 @@ public class SceneCut
 
     /// <summary>How far a box is turned round the way up, in radians.</summary>
     public double? Turn { get; set; }
+
+    /// <summary>Of a box that was drawn as a strip (3D views PRD D43): whether that is a level one (a floor plan), or an upright one.</summary>
+    public bool? Level { get; set; }
+}
+
+/// <summary>A view that pictures are made of, without perspective (3D views PRD D38).</summary>
+public class ImageView
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>From the eye into the scene.</summary>
+    public ScenePoint Direction { get; set; } = new();
+
+    public ScenePoint Up { get; set; } = new();
+
+    /// <summary>So many pixels for a millimetre; null: as large as it fits in the picture.</summary>
+    public double? Scale { get; set; }
+
+    /// <summary><c>#rrggbb</c>; null for none.</summary>
+    public string? Background { get; set; }
+
+    public CameraScene Scene { get; set; } = new();
+}
+
+/// <summary>A cut with a name, kept beside the cameras (3D views PRD D36).</summary>
+public class SceneSection
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The board whose own numbers the cut is in; null: those of everything that belongs together, or of the drawing.</summary>
+    public int? Board { get; set; }
+
+    /// <summary>It was made in the drawing's own 3D window, or among a project's drawings, and not among boards and cases.</summary>
+    public bool Drawing { get; set; }
+
+    public SceneCut Cut { get; set; } = new();
+
+    /// <summary>The drawing that was made of it, of a strip of a point cloud (3D views PRD D44); null: none.</summary>
+    public SectionDrawing? Made { get; set; }
+}
+
+/// <summary>The drawing of a strip of a point cloud.</summary>
+public class SectionDrawing
+{
+    /// <summary>Its key.</summary>
+    public string Drawing { get; set; } = string.Empty;
+
+    /// <summary>The cut as it was when its points were collected: another one says that the drawing is out of date.</summary>
+    public SceneCut Cut { get; set; } = new();
 }
 
 /// <summary>How a camera shows a drawing's heights (3D views PRD D24).</summary>

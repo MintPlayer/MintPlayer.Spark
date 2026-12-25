@@ -92,10 +92,10 @@ public sealed class DrawingFileFlowTests : MercatorTest
 
     /// <summary>The upload as the library drives it: open, the parts, commit. The last answer, and the session.</summary>
     internal static async Task<(SparkUploadResult Result, SparkUploadSessionInfo Session)> UploadAsync(
-        ServiceProvider sp, string user, string key, byte[] bytes, string name = "scan.jpg", int partSize = 1 << 20, long? declared = null)
+        ServiceProvider sp, string user, string key, byte[] bytes, string name = "scan.jpg", int partSize = 1 << 20, long? declared = null, string? source = null)
     {
-        var opened = await In(sp, s => s.GetRequiredService<DrawingFileUploadHandler>().OpenAsync(
-            Session(user, key), JsonDocument.Parse($$"""{"fileName":"{{name}}","bytes":{{declared ?? bytes.Length}}}""").RootElement.Clone(), default));
+        var request = JsonSerializer.SerializeToElement(new { fileName = name, bytes = declared ?? bytes.Length, source }, JsonSerializerOptions.Web);
+        var opened = await In(sp, s => s.GetRequiredService<DrawingFileUploadHandler>().OpenAsync(Session(user, key), request, default));
         if (!opened.Succeeded) return (opened, Session(user, key));
         var session = Session(user, key, opened.State);
         var parts = 0;
@@ -347,6 +347,35 @@ public sealed class DrawingFileFlowTests : MercatorTest
         Status(await In(owner, s => s.GetRequiredService<DrawingService>().DeleteAsync(key, default))).Should().Be(204);
         Status(await In(owner, s => s.GetRequiredService<DrawingFileService>().DownloadAsync(key, FileId(committed), default))).Should().Be(404);
         (await StorageAsync(owner, "users/1")).Should().Be(before);
+    }
+
+    [Fact]
+    public async Task A_job_is_kept_as_a_version_of_its_source_and_a_source_that_is_not_one_is_refused()
+    {
+        // docs/mercator_field_notes_PRD.md D42: the drawing's points name the job by its source, which every version of its file shares.
+        var sp = Container("users/1");
+        var key = await CreateAsync(sp);
+        var source = new string('a', 32);
+
+        var (first, _) = await UploadAsync(sp, "users/1", key, SurveyJobFileTests.MadeUpJob(), name: "site.job", source: source);
+        first.Succeeded.Should().BeTrue(first.Error);
+        var (later, _) = await UploadAsync(sp, "users/1", key, SurveyJobFileTests.MadeUpJob(), name: "site 2.job", source: source);
+        later.Succeeded.Should().BeTrue(later.Error);
+        var (none, _) = await UploadAsync(sp, "users/1", key, TestPictures.Jpeg(60, 40), name: "scan.jpg");
+        none.Succeeded.Should().BeTrue(none.Error);
+        var files = Body(await In(sp, s => s.GetRequiredService<DrawingFileService>().ListAsync(key, default))).GetProperty("files").EnumerateArray()
+            .ToDictionary(file => file.GetProperty("name").GetString()!, file => file.GetProperty("source"));
+        files["site.job"].GetString().Should().Be(source);
+        files["site 2.job"].GetString().Should().Be(source);
+        files["scan.jpg"].ValueKind.Should().Be(JsonValueKind.Null);
+
+        foreach (var wrong in new[] { new string('A', 32), new string('a', 31), "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "" })
+        {
+            var (refused, _) = await UploadAsync(sp, "users/1", key, SurveyJobFileTests.MadeUpJob(), name: "site.job", source: wrong);
+            refused.Succeeded.Should().BeFalse(wrong);
+            refused.Status.Should().Be(400);
+            refused.Code.Should().Be("file.source");
+        }
     }
 
     [Fact]

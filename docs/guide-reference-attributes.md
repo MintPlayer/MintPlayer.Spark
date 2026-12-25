@@ -220,7 +220,7 @@ in-memory equivalents.
 
 > **Entity-backed is not the same as composed.** Because the target's model declares a `clrType`,
 > such a query is *not* a `clrType`-less composed query, and none of the composed-query costs apply
-> — no `ISparkOwnsRowSecurity` to implement, no row-filtering or redaction responsibility moved onto
+> — no row-filtering or redaction responsibility moved onto
 > your actions class.
 
 #### Traps
@@ -242,8 +242,8 @@ in-memory equivalents.
   showing the raw value. For an embedded target there is no document to load, so the option list is
   what makes the label readable. This covers values already stored: a save cannot newly write a
   dangling id any more (see [The save checks the target](#the-save-checks-the-target)).
-- **`GetRowFilterAsync` cannot do parent scoping.** Its signature is `(string action)` and nothing
-  else; the parent is never forwarded into row security. It is the right tool for "which rows may
+- **An access rule cannot do parent scoping.** It gets the row and the caller's scope, and never
+  the parent. It is the right tool for "which rows may
   *this caller* see" and structurally the wrong tool for "which rows belong to *this parent*".
   Parent scoping belongs in the query method.
 

@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using MintPlayer.Spark.SourceGenerators.Generators;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -7,209 +8,87 @@ namespace MintPlayer.Spark.SourceGenerators.Diagnostics;
 
 public sealed partial class SparkContextFilterAnalyzer
 {
-    private const string ActionsBaseName = "MintPlayer.Spark.Actions.DefaultPersistentObjectActions`1";
-    private const string RowPolicyName = "MintPlayer.Spark.Abstractions.Authorization.IRowPolicy";
-    private const string RowFilterPolicyName = "MintPlayer.Spark.Abstractions.Authorization.RowFilterPolicy`1";
-    private const string RowCheckPolicyName = "MintPlayer.Spark.Abstractions.Authorization.RowCheckPolicy`1";
     private const string AbstractionsAssemblyName = "MintPlayer.Spark.Abstractions";
-    private const string VisibilityProperty = "IsVisibilityDecision";
 
     /// <summary>
-    /// What the visibility policies of Spark's own packages cover. They override <c>AppliesTo</c>, which cannot be read from a
-    /// referenced library, and "may cover anything" would silence the warning in every app that uses organizations.
+    /// What the access rules of Spark's own packages cover. A referenced library's method bodies cannot be read, and "may cover
+    /// anything" would silence the warning in every app that uses organizations.
     /// </summary>
-    private static readonly Dictionary<string, string[]> ShippedPolicyCoverage = new()
-    {
-        ["MintPlayer.Spark.Organizations.Services.OrganizationRowPolicy"] =
-            ["MintPlayer.Spark.Organizations.IOrganizationOwned", "MintPlayer.Spark.Organizations.Models.Organization"],
-    };
+    private static readonly string[] ShippedCoverage =
+        ["MintPlayer.Spark.Organizations.IOrganizationOwned", "MintPlayer.Spark.Organizations.Models.Organization"];
 
     /// <summary>
-    /// The row rules of a compilation, as <c>RowSecurity.GetRowRuleKinds(...).DecidesVisibility()</c> counts them at
-    /// startup: an actions rule, or a row policy that decides visibility.
+    /// The types that the compilation's access rules classes narrow (#912): <c>rules.For&lt;T&gt;()</c> with a <c>Read</c>, a
+    /// <c>VisibleWith</c> or a <c>Check</c>, unless the rule says <c>DoesNotDecideWho()</c>. A <c>NoRowRule</c> does not count:
+    /// it states that every row is fine, which a filtered property contradicts.
     /// </summary>
     private sealed class RowRules
     {
-        private readonly HashSet<INamedTypeSymbol> actionsEntities = new(SymbolEqualityComparer.Default);
-        private readonly List<List<INamedTypeSymbol>?> policyCoverage = [];
+        private static readonly HashSet<string> Narrowing = ["Read", "VisibleWith", "Check"];
+
+        private readonly List<INamedTypeSymbol> covered = [];
+        private bool coversAnything;
 
         public static RowRules Build(Compilation compilation, System.Threading.CancellationToken ct)
         {
             var rules = new RowRules();
-            var actionsBase = compilation.GetTypeByMetadataName(ActionsBaseName);
-            var filterBase = compilation.GetTypeByMetadataName(RowFilterPolicyName);
-            var checkBase = compilation.GetTypeByMetadataName(RowCheckPolicyName);
-            var rowPolicy = compilation.GetTypeByMetadataName(RowPolicyName);
+            var rulesBase = compilation.GetTypeByMetadataName(AccessRulesFilter.AccessRules);
+            if (rulesBase is null)
+                return rules;
 
-            var assemblies = new List<IAssemblySymbol> { compilation.Assembly };
-            foreach (var reference in compilation.SourceModule.ReferencedAssemblySymbols)
-                if (reference.Modules.Any(m => m.ReferencedAssemblies.Any(a => a.Name == AbstractionsAssemblyName)))
-                    assemblies.Add(reference);
+            rules.covered.AddRange(ShippedCoverage.Select(compilation.GetTypeByMetadataName).OfType<INamedTypeSymbol>());
 
-            foreach (var assembly in assemblies)
+            foreach (var type in AllTypes(compilation.Assembly.GlobalNamespace))
             {
-                foreach (var type in AllTypes(assembly.GlobalNamespace))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    if (type.TypeKind != TypeKind.Class)
-                        continue;
-
-                    if (actionsBase is not null)
-                        rules.AddActions(type, actionsBase);
-
-                    if (rowPolicy is not null && !type.IsAbstract && type.TypeParameters.Length == 0
-                        && type.AllInterfaces.Contains(rowPolicy, SymbolEqualityComparer.Default))
-                        rules.AddPolicy(type, compilation, filterBase, checkBase, ct);
-                }
+                ct.ThrowIfCancellationRequested();
+                if (type.TypeKind == TypeKind.Class && DerivesFrom(type, rulesBase))
+                    rules.AddDeclared(type, compilation, ct);
             }
+
+            // Another library's rules cannot be read, so they may cover anything.
+            rules.coversAnything = compilation.SourceModule.ReferencedAssemblySymbols
+                .Where(a => !a.Name.StartsWith("MintPlayer.Spark", System.StringComparison.Ordinal)
+                    && a.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == AbstractionsAssemblyName)))
+                .SelectMany(a => AllTypes(a.GlobalNamespace))
+                .Any(type => type.TypeKind == TypeKind.Class && !type.IsAbstract && DerivesFrom(type, rulesBase));
 
             return rules;
         }
 
-        public bool Covers(INamedTypeSymbol entity)
+        public bool Covers(INamedTypeSymbol entity) => coversAnything || covered.Any(c => IsAssignable(entity, c));
+
+        private void AddDeclared(INamedTypeSymbol type, Compilation compilation, System.Threading.CancellationToken ct)
         {
-            if (actionsEntities.Contains(entity))
-                return true;
-
-            foreach (var covered in policyCoverage)
+            foreach (var reference in type.DeclaringSyntaxReferences)
             {
-                // null: the policy's coverage could not be read, so it may cover anything.
-                if (covered is null || covered.Any(c => IsAssignable(entity, c)))
-                    return true;
-            }
+                var syntax = reference.GetSyntax(ct);
+                if (!compilation.ContainsSyntaxTree(syntax.SyntaxTree))
+                    continue;
 
-            return false;
-        }
-
-        private void AddActions(INamedTypeSymbol type, INamedTypeSymbol actionsBase)
-        {
-            var overrides = false;
-            for (var current = type; current is not null; current = current.BaseType)
-            {
-                if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, actionsBase))
+                var model = compilation.GetSemanticModel(syntax.SyntaxTree);
+                foreach (var call in syntax.DescendantNodes().OfType<InvocationExpressionSyntax>())
                 {
-                    if (overrides && current.TypeArguments[0] is INamedTypeSymbol entity)
-                        actionsEntities.Add(entity);
-                    return;
+                    if (call.Expression is not MemberAccessExpressionSyntax { Name: GenericNameSyntax { Identifier.ValueText: "For", TypeArgumentList.Arguments: { Count: 1 } arguments } })
+                        continue;
+
+                    var chain = ChainedCalls(call).ToList();
+                    if (chain.Contains("DoesNotDecideWho") || !chain.Any(Narrowing.Contains))
+                        continue;
+                    if (model.GetTypeInfo(arguments[0], ct).Type is INamedTypeSymbol row)
+                        covered.Add(row);
                 }
-
-                if (current.GetMembers().OfType<IMethodSymbol>().Any(m =>
-                        m.IsOverride && (m.Name == "GetRowFilterAsync" || m.Name == "IsAllowedAsync")))
-                    overrides = true;
             }
         }
 
-        private void AddPolicy(
-            INamedTypeSymbol type, Compilation compilation, INamedTypeSymbol? filterBase, INamedTypeSymbol? checkBase,
-            System.Threading.CancellationToken ct)
+        /// <summary>The names of the methods called on the result of <paramref name="call"/>, one after another.</summary>
+        private static IEnumerable<string> ChainedCalls(SyntaxNode call)
         {
-            if (!DecidesVisibility(type, filterBase, checkBase, compilation, ct))
-                return;
-
-            policyCoverage.Add(CoveredTypes(type, filterBase, checkBase, compilation, ct));
-        }
-
-        private static bool IsTypedBase(INamedTypeSymbol type, INamedTypeSymbol? filterBase, INamedTypeSymbol? checkBase)
-            => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, filterBase)
-               || SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, checkBase);
-
-        /// <summary>
-        /// Whether the policy's <c>IsVisibilityDecision</c> is not <see langword="false"/>. The most derived declaration
-        /// decides; reaching <c>RowFilterPolicy&lt;T&gt;</c> or <c>RowCheckPolicy&lt;T&gt;</c> means the default, which is false.
-        /// A value that is not a literal, or is in a referenced library, is taken as true.
-        /// </summary>
-        private static bool DecidesVisibility(
-            INamedTypeSymbol type, INamedTypeSymbol? filterBase, INamedTypeSymbol? checkBase, Compilation compilation,
-            System.Threading.CancellationToken ct)
-        {
-            for (var current = type; current is not null; current = current.BaseType)
+            var current = call;
+            while (current.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax next } member && member.Expression == current)
             {
-                if (IsTypedBase(current, filterBase, checkBase))
-                    return false;
-
-                var property = current.GetMembers().OfType<IPropertySymbol>().FirstOrDefault(p =>
-                    !p.IsStatic
-                    && (p.Name == VisibilityProperty
-                        || p.ExplicitInterfaceImplementations.Any(i => i.Name == VisibilityProperty)));
-                if (property is null)
-                    continue;
-
-                var declaration = property.DeclaringSyntaxReferences
-                    .Select(r => r.GetSyntax(ct))
-                    .OfType<PropertyDeclarationSyntax>()
-                    .FirstOrDefault();
-                var literal = declaration is null ? null : ReturnedLiteral(declaration);
-                return literal != false;
+                yield return member.Name.Identifier.ValueText;
+                current = next;
             }
-
-            // No declaration at all: the interface's default, false.
-            return false;
-        }
-
-        /// <summary>The <see langword="true"/> or <see langword="false"/> a property always returns, or <see langword="null"/> when that is not a literal.</summary>
-        private static bool? ReturnedLiteral(PropertyDeclarationSyntax declaration)
-        {
-            ExpressionSyntax? body = declaration.ExpressionBody?.Expression;
-            if (body is null)
-            {
-                var getter = declaration.AccessorList?.Accessors
-                    .FirstOrDefault(a => a.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.GetAccessorDeclaration));
-                body = getter?.ExpressionBody?.Expression
-                    ?? (getter?.Body?.Statements is { Count: 1 } statements && statements[0] is ReturnStatementSyntax { Expression: { } returned }
-                        ? returned
-                        : null)
-                    ?? declaration.Initializer?.Value;
-            }
-
-            while (body is ParenthesizedExpressionSyntax parenthesized)
-                body = parenthesized.Expression;
-
-            return body?.Kind() switch
-            {
-                Microsoft.CodeAnalysis.CSharp.SyntaxKind.TrueLiteralExpression => true,
-                Microsoft.CodeAnalysis.CSharp.SyntaxKind.FalseLiteralExpression => false,
-                _ => null,
-            };
-        }
-
-        /// <summary>
-        /// The types the policy covers, or <see langword="null"/> when that cannot be read. A policy that does not override
-        /// <c>AppliesTo</c> covers its <c>T</c>; one that does is read from the <c>typeof(...)</c> in its method.
-        /// </summary>
-        private static List<INamedTypeSymbol>? CoveredTypes(
-            INamedTypeSymbol type, INamedTypeSymbol? filterBase, INamedTypeSymbol? checkBase, Compilation compilation,
-            System.Threading.CancellationToken ct)
-        {
-            if (ShippedPolicyCoverage.TryGetValue(type.ToDisplayString(), out var shipped))
-                return shipped.Select(name => type.ContainingAssembly.GetTypeByMetadataName(name)).OfType<INamedTypeSymbol>().ToList();
-
-            for (var current = type; current is not null; current = current.BaseType)
-            {
-                if (IsTypedBase(current, filterBase, checkBase))
-                    return current.TypeArguments[0] is INamedTypeSymbol covered ? [covered] : null;
-
-                var appliesTo = current.GetMembers("AppliesTo").OfType<IMethodSymbol>()
-                    .FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 1);
-                if (appliesTo is null)
-                    continue;
-
-                var declaration = appliesTo.DeclaringSyntaxReferences
-                    .Select(r => r.GetSyntax(ct))
-                    .OfType<MethodDeclarationSyntax>()
-                    .FirstOrDefault();
-                if (declaration is null || !compilation.ContainsSyntaxTree(declaration.SyntaxTree))
-                    return null;
-
-                var model = compilation.GetSemanticModel(declaration.SyntaxTree);
-                var types = declaration.DescendantNodes()
-                    .OfType<TypeOfExpressionSyntax>()
-                    .Select(t => model.GetTypeInfo(t.Type, ct).Type)
-                    .OfType<INamedTypeSymbol>()
-                    .ToList();
-                return types.Count == 0 ? null : types;
-            }
-
-            return null;
         }
 
         /// <summary>Whether <paramref name="entity"/> is <paramref name="target"/>, derives from it or implements it.</summary>

@@ -11,7 +11,7 @@ namespace CodeCoverage.Services;
 /// need GitHub-granted access to the owner — and it was written three times: in
 /// <c>BrowseController.ResolveVisibleRepository</c>, in
 /// <see cref="SparkVisibility"/>'s id query, and in
-/// <c>RepositoryActions.GetRowFilterAsync</c>. Two surfaces over the same
+/// the row rule on <c>Repository</c>. Two surfaces over the same
 /// documents, two languages of expression, kept in step by a doc-comment.
 /// The next visibility concept — an org allowlist, private-but-shared, an
 /// unlisted state — has to land in both, and the generic /spark surface is the

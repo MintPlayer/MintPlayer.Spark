@@ -74,23 +74,15 @@ public class RowLifecycleEndpointTests : SparkTestDriver
     /// undecided. A fixture is exactly the place that rule is meant to be answered rather than
     /// worked around, so it is answered.
     /// </remarks>
-    public class InvoiceActions : DefaultPersistentObjectActions<Invoice>, ISparkOwnsRowSecurity
+    public class InvoiceActions : DefaultPersistentObjectActions<Invoice>
     {
         public InvoiceActions(IEntityMapper mapper) : base(mapper) { }
-
-        public string RowSecurityRationale =>
-            "Test fixture. Every invoice in this database is created by the test that reads it, so "
-            + "there is no other caller's data to scope away.";
     }
 
     /// <summary>Overrides both hooks: defaults a new line, refuses to release a settled one.</summary>
-    public class InvoiceLineActions : DefaultPersistentObjectActions<InvoiceLine>, ISparkOwnsRowSecurity
+    public class InvoiceLineActions : DefaultPersistentObjectActions<InvoiceLine>
     {
         public InvoiceLineActions(IEntityMapper mapper) : base(mapper) { }
-
-        public string RowSecurityRationale =>
-            "Test fixture. Lines are embedded in Invoice and reachable only through it, so they are "
-            + "scoped by whatever scopes the parent.";
 
         public override Task OnNewAsync(SparkNewArgs args)
         {

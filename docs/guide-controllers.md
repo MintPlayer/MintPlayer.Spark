@@ -189,7 +189,7 @@ public sealed class RepositoriesController(
 ```
 
 `ApplyAsync` pushes the filter into the query where it is translatable, then narrows what comes back
-by the compiled predicate **and** the per-row hook.
+by the compiled predicate **and** the rules' `Check` and `VisibleWith`.
 
 **Use it rather than composing the filter yourself.** `GetFilterAsync` returns the raw predicate, and
 `null` means *unrestricted* — never coalesce it to `x => false`, which inverts the rule. Worse,
@@ -210,7 +210,7 @@ collection and it is the only correct answer — judging ownership from a partia
 silently passes everything. A projected row must carry an `Id`, or nothing can be correlated back and
 no rows are returned.
 
-Hooks are invoked at most once per `(type, action)` per request, shared with the Spark pipeline's own
+A scope is resolved at most once per `(type, action)` per request, shared with the Spark pipeline's own
 memo. A request that hits both a controller and `/spark` for the same type pays for one invocation,
 not two — which matters, because RavenDB caps a session at 30 requests.
 

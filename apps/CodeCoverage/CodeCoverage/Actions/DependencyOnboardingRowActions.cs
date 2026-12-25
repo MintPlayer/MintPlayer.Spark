@@ -26,18 +26,16 @@ public sealed record DependencyOnboardingRow(
 /// Backs <c>Custom.DependencyOnboardingRows</c>, the onboarding page's grid (D-O14). The framework searches, sorts, pages and
 /// keeps the selection; the query action <c>EnableDependencyUpdates</c> runs on it.
 /// </summary>
-public partial class DependencyOnboardingRowActions : ISparkOwnsRowSecurity
+public partial class DependencyOnboardingRowActions
 {
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "Rows are GENERATED from the caller's own management rights rather than filtered afterwards: " +
-        "IDependencyOnboardingService.ListAsync (Dependencies/Onboarding/DependencyOnboardingService.cs) lists the " +
-        "repositories of the forge installations the caller's own credential reaches, and keeps only those whose account the " +
-        "caller manages (ISparkVisibility.CanManageOwnerAsync, R39) or that the forge says the caller administers (R33). The " +
-        "parent DependencyOnboardingScope only narrows that list to the installation its setup-redirect query names; an " +
-        "installation of someone else, or a malformed one, narrows it to nothing (D-O13). An anonymous caller is refused " +
-        "before this runs (Query/DependencyOnboardingRow is granted to the authenticated role only), and the query action " +
-        "re-checks every selected row when it executes.";
+    // Which rows: Rows are GENERATED from the caller's own management rights rather than filtered afterwards:
+    // IDependencyOnboardingService.ListAsync (Dependencies/Onboarding/DependencyOnboardingService.cs) lists the repositories
+    // of the forge installations the caller's own credential reaches, and keeps only those whose account the caller manages
+    // (ISparkVisibility.CanManageOwnerAsync, R39) or that the forge says the caller administers (R33). The parent
+    // DependencyOnboardingScope only narrows that list to the installation its setup-redirect query names; an installation
+    // of someone else, or a malformed one, narrows it to nothing (D-O13). An anonymous caller is refused before this runs
+    // (Query/DependencyOnboardingRow is granted to the authenticated role only), and the query action re-checks every
+    // selected row when it executes.
 
     [Inject] private readonly IDependencyOnboardingService onboarding;
     [Inject] private readonly IManager manager;

@@ -19,7 +19,7 @@ namespace SeoTester.Reports;
 /// (<see cref="ISeoFetcher"/>, the fetcher container in Production, D54: no private addresses, redirects re-checked, the crawler's user agent), and answers the
 /// bytes only when:
 /// <list type="bullet">
-/// <item>the caller may read the page (the <c>Read/PageResult</c> right and the organization row policy; an expired
+/// <item>the caller may read the page (the <c>Read/PageResult</c> right and the organization access rule; an expired
 /// page is gone), else the one 404 (#453);</item>
 /// <item>the tag is an absolute http(s) URL without user info;</item>
 /// <item>the answer is a 2xx of at most <see cref="OgImageRules.MaxBytes"/> (a larger one is refused, never cut);</item>

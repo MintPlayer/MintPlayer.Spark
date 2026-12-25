@@ -88,6 +88,9 @@ for this public repository are free, but they take time; a local sweep takes lon
 the owner works on.
 - Push finished work and open its pull request: the pull request's checks are the sweep. Never run
   `npm run test:affected` here, and stop one that is running.
+- **Run no tests at all here, not even one class** (owner, 2026-12-23: "Don't run the tests here. It takes too long").
+  That covers `dotnet test`, `nx test` and vitest, on every store. Compiling is fine. Write the code and its tests,
+  compile, push, and open the pull request.
 - Never push unfinished work just to get a run.
 - A plan's "gate: run `test:affected`" step is obsolete: the gate is push, pull request, and its checks.
 
@@ -131,7 +134,7 @@ pushes the tags (#544 D3), and `publish` follows it.
 
 - When CI is red, read the failure from its log first:
   `gh run view <run> --job <job> --log-failed`, grepping for `Failed` and `Error Message`.
-- Locally, re-run only the single failing test class while fixing it.
+- Fix it from the log, compile, and push: CI runs the test again. Don't run the failing class locally (above).
 - A local-only failure may come from the machine's environment rather than the code. For example,
   a `RAVENDB_LICENSE` that holds the Community licence gives a `LicenseLimitException` ("revisions
   1000 > licensed 2") that CI never sees.

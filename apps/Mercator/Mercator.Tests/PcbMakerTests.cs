@@ -1,9 +1,11 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using Mercator.Actions;
 using Mercator.CustomActions;
 using Mercator.Entities;
 using Mercator.LookupReferences;
 using Mercator.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
@@ -136,6 +138,10 @@ public sealed class PcbMakerTests : MercatorTest
             maker.Id.Should().MatchRegex("^pcbmakers/[0-9a-f-]{36}$");
         }
 
+        // A rivet is pressed flat, and the solder of a wire stands out.
+        PcbMakerStarters.All.Where(m => !m.ViasUnderParts).Select(m => m.Id).Should().Equal(PcbMakerStarters.WiresId);
+        new PcbMaker().ViasUnderParts.Should().BeTrue("a maker from before says nothing of it");
+
         // How a fab reads the turn of a part on the bottom: seen in JLCPCB's viewer (SP4), and said on PCBWay's page.
         PcbMakerStarters.All.Where(m => m.BottomParts != EMercatorBottomParts.NotChecked).Select(m => (m.Name, m.BottomParts)).Should().Equal(
             ("JLCPCB", EMercatorBottomParts.SeenFromBelow), ("PCBWay", EMercatorBottomParts.SeenFromAbove));
@@ -182,40 +188,39 @@ public sealed class PcbMakerTests : MercatorTest
     // ---- whose it is ----------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task A_shared_maker_is_read_by_everyone_and_changed_by_an_administrator_and_ones_own_by_its_owner()
+    public void A_shared_maker_is_read_by_everyone_and_changed_by_an_administrator_and_ones_own_by_its_owner()
     {
         var mine = new PcbMaker { CreatedBy = Alice.Id };
         var theirs = new PcbMaker { CreatedBy = Bob.Id };
         var shared = new PcbMaker { CreatedBy = "users/another-admin", Shared = true };
         var starter = PcbMakerStarters.All[0];
 
-        async Task<(bool Mine, bool Theirs, bool Shared, bool Starter)> AllowedAsync(User user, string action)
+        (bool Mine, bool Theirs, bool Shared, bool Starter) Allowed(User user, string action)
         {
-            using var scope = Container(user).CreateScope();
-            var filter = (await ActivatorUtilities.CreateInstance<PcbMakerActions>(scope.ServiceProvider).GetRowFilterAsync(action))?.Compile() ?? (_ => true);
-            return (filter(mine), filter(theirs), filter(shared), filter(starter));
+            bool May(PcbMaker maker) => DeclaredRules.Allows(maker, action, user.Id, user == Administrator);
+            return (May(mine), May(theirs), May(shared), May(starter));
         }
 
         foreach (var action in new[] { "Read", "Query" })
         {
-            (await AllowedAsync(Alice, action)).Should().Be((true, false, true, true));
-            (await AllowedAsync(Visitor, action)).Should().Be((false, false, true, true));
-            (await AllowedAsync(Administrator, action)).Should().Be((true, true, true, true));
+            Allowed(Alice, action).Should().Be((true, false, true, true));
+            Allowed(Visitor, action).Should().Be((false, false, true, true));
+            Allowed(Administrator, action).Should().Be((true, true, true, true));
         }
-        (await AllowedAsync(Alice, CopyPcbMakerAction.Name)).Should().Be((true, false, true, true));
-        (await AllowedAsync(Visitor, CopyPcbMakerAction.Name)).Should().Be((false, false, false, false));
+        Allowed(Alice, CopyPcbMakerAction.Name).Should().Be((true, false, true, true));
+        Allowed(Visitor, CopyPcbMakerAction.Name).Should().Be((false, false, false, false));
 
-        (await AllowedAsync(Alice, "Edit")).Should().Be((true, false, false, false));
-        (await AllowedAsync(Alice, "Delete")).Should().Be((true, false, false, false));
-        (await AllowedAsync(Visitor, "Edit")).Should().Be((false, false, false, false));
+        Allowed(Alice, "Edit").Should().Be((true, false, false, false));
+        Allowed(Alice, "Delete").Should().Be((true, false, false, false));
+        Allowed(Visitor, "Edit").Should().Be((false, false, false, false));
         // An administrator does not change what is a user's own, and cannot delete what the next start would bring back.
-        (await AllowedAsync(Administrator, "Edit")).Should().Be((false, false, true, true));
-        (await AllowedAsync(Administrator, "Delete")).Should().Be((false, false, true, false));
+        Allowed(Administrator, "Edit").Should().Be((false, false, true, true));
+        Allowed(Administrator, "Delete").Should().Be((false, false, true, false));
 
-        (await AllowedAsync(Administrator, SharePcbMakerAction.Name)).Should().Be((true, true, false, false));
-        (await AllowedAsync(Administrator, StopSharingPcbMakerAction.Name)).Should().Be((false, false, true, true));
-        (await AllowedAsync(Alice, SharePcbMakerAction.Name)).Should().Be((false, false, false, false));
-        (await AllowedAsync(Alice, StopSharingPcbMakerAction.Name)).Should().Be((false, false, false, false));
+        Allowed(Administrator, SharePcbMakerAction.Name).Should().Be((true, true, false, false));
+        Allowed(Administrator, StopSharingPcbMakerAction.Name).Should().Be((false, false, true, true));
+        Allowed(Alice, SharePcbMakerAction.Name).Should().Be((false, false, false, false));
+        Allowed(Alice, StopSharingPcbMakerAction.Name).Should().Be((false, false, false, false));
     }
 
     [Fact]
@@ -336,6 +341,72 @@ public sealed class PcbMakerTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_copy_keeps_whether_a_via_can_be_under_a_part()
+    {
+        await SeedStartersAsync();
+        (await AsAsync(Alice, s => s.CopyAsync(PcbMakerStarters.WiresId, Alice.Id!, default)))!.ViasUnderParts.Should().BeFalse();
+        (await AsAsync(Alice, s => s.CopyAsync(PcbMakerStarters.JlcpcbId, Alice.Id!, default)))!.ViasUnderParts.Should().BeTrue();
+    }
+
+    // ---- the user as a maker (docs/mercator_pcb_capabilities_PRD.md C-D7) --------------------------------------------
+
+    private Task<int?> MyselfAsync(User user, string? vias, bool plates = false, bool under = true, int? quota = null)
+        => AsAsync(user, async s => ((IStatusCodeHttpResult)await s.MyselfAsync(user.Id!, new PcbMyselfRequest(vias, plates, under), default)).StatusCode, quota);
+
+    [Fact]
+    public async Task Myself_is_one_maker_of_the_users_own_with_the_numbers_of_how_they_make_vias()
+    {
+        (await MyselfAsync(Alice, "rivets", plates: true)).Should().Be(200);
+        var id = PcbMakerService.MyselfId(Alice.Id!);
+        id.Should().MatchRegex("^pcbmakers/[0-9a-f-]{36}$");
+        PcbMakerService.MyselfId(Bob.Id!).Should().NotBe(id);
+
+        var made = (await StoredAsync(id))!;
+        (made.CreatedBy, made.Shared, made.PlatesHoles, made.ViasUnderParts).Should().Be((Alice.Id, false, true, true));
+        (made.ViaDrills, made.StartViaDiameter, made.MaxCopperLayers).Should().Be(("0.7 0.9 1.1 1.5 1.7 2", 3, 2));
+
+        // Asked again it is the same one, with the other way's numbers.
+        (await MyselfAsync(Alice, "wires", under: false)).Should().Be(200);
+        var changed = (await StoredAsync(id))!;
+        (changed.ViaDrills, changed.PlatesHoles, changed.ViasUnderParts, changed.MaxCopperLayers).Should().Be((null, false, false, 2));
+
+        (await MyselfAsync(Alice, "none")).Should().Be(200);
+        (await StoredAsync(id))!.MaxCopperLayers.Should().Be(1);
+        (await AsAsync(Alice, s => s.NewMakerRefusalAsync(Alice.Id!, default), quota: 2)).Should().BeNull("there is one, not three");
+    }
+
+    [Fact]
+    public async Task Another_answer_of_myself_leaves_the_numbers_that_the_user_typed()
+    {
+        await MyselfAsync(Alice, "wires");
+        var id = PcbMakerService.MyselfId(Alice.Id!);
+        using (var session = Store.OpenSession())
+        {
+            var own = (await session.LoadAsync<PcbMaker>(id))!;
+            (own.Name, own.MinClearance) = ("My kitchen", 0.25);
+            await session.SaveChangesAsync();
+        }
+
+        await MyselfAsync(Alice, "wires", plates: true);
+        var kept = (await StoredAsync(id))!;
+        (kept.Name, kept.MinClearance, kept.PlatesHoles).Should().Be(("My kitchen", 0.25, true));
+
+        await MyselfAsync(Alice, "rivets", plates: true);
+        var other = (await StoredAsync(id))!;
+        (other.Name, other.MinClearance).Should().Be(("My kitchen", 0.4));
+    }
+
+    [Fact]
+    public async Task Myself_is_refused_for_another_way_to_make_vias_and_past_the_quota()
+    {
+        (await MyselfAsync(Alice, "glue")).Should().Be(400);
+        (await MyselfAsync(Alice, null)).Should().Be(400);
+        await SeedAsync(Alice, "Kitchen");
+        (await MyselfAsync(Alice, "wires", quota: 1)).Should().Be(409);
+        (await StoredAsync(PcbMakerService.MyselfId(Alice.Id!))).Should().BeNull();
+    }
+
+    [Fact]
     public async Task Sharing_a_users_maker_shares_a_copy_and_the_user_keeps_their_own()
     {
         var hers = await SeedAsync(Alice, "Small fab", clearance: 0.12);
@@ -398,22 +469,18 @@ public sealed class PcbMakerTests : MercatorTest
     }
 
     [Fact]
-    public async Task A_report_is_read_by_who_sent_it_and_by_an_administrator()
+    public void A_report_is_read_by_who_sent_it_and_by_an_administrator()
     {
         var report = new PcbMakerReport { CreatedBy = Alice.Id };
 
-        async Task<bool> AllowedAsync(User user, string action)
-        {
-            using var scope = Container(user).CreateScope();
-            return ((await ActivatorUtilities.CreateInstance<PcbMakerReportActions>(scope.ServiceProvider).GetRowFilterAsync(action))?.Compile() ?? (_ => true))(report);
-        }
+        bool Allowed(User user, string action) => DeclaredRules.Allows(report, action, user.Id, user == Administrator);
 
         foreach (var action in new[] { "Read", "Query", "Delete" })
         {
-            (await AllowedAsync(Alice, action)).Should().BeTrue();
-            (await AllowedAsync(Administrator, action)).Should().BeTrue();
-            (await AllowedAsync(Bob, action)).Should().BeFalse();
-            (await AllowedAsync(Visitor, action)).Should().BeFalse();
+            Allowed(Alice, action).Should().BeTrue();
+            Allowed(Administrator, action).Should().BeTrue();
+            Allowed(Bob, action).Should().BeFalse();
+            Allowed(Visitor, action).Should().BeFalse();
         }
     }
 }

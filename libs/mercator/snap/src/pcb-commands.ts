@@ -1,4 +1,4 @@
-import { PcbLayerRole, type Draft, type PcbDraft, type PcbPad, type PcbPin } from '@mintplayer/mercator-cad';
+import { PcbLayerRole, pinDirection, type Draft, type PcbDraft, type PcbPad, type PcbPin } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { DraftingCommand } from './drafting-commands';
@@ -46,7 +46,10 @@ const option = (key: string, alias: string): CommandOption => ({ key, alias });
 export const onGrid = (point: Vec2, step: number): Vec2 => (step > 0 ? [Math.round(point[0] / step) * step, Math.round(point[1] / step) * step] : point);
 
 /** The pin's free end: where a wire joins. */
-export const pinEnd = (location: Vec2, rotation: number, length: number): Vec2 => [location[0] + Math.cos(rotation) * length, location[1] + Math.sin(rotation) * length];
+export const pinEnd = (location: Vec2, rotation: number, length: number): Vec2 => {
+  const [dx, dy] = pinDirection(rotation);
+  return [location[0] + dx * length, location[1] + dy * length];
+};
 
 /** Whether a value lies on a grid, within a nanometre (the document keeps 1 nm, D10). */
 export const isOnGrid = (value: number, step: number): boolean => {
@@ -88,6 +91,7 @@ const pin: CommandRun = async (io) => {
     const current: PcbPinChoice = choice;
     const answer = await io.point({
       prompt: 'pcbPinAt',
+      indicates: true,
       enter: true,
       preview: (cursor) => {
         const at = onGrid(cursor, PIN_GRID);

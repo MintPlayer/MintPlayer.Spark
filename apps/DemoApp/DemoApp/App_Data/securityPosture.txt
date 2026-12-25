@@ -27,7 +27,6 @@ Query/Address
 Query/Bicycle
 Query/Car
 Query/Company
-Query/LookupReferences
 Query/Motorcycle
 Query/Person
 Query/StartPage
@@ -44,25 +43,36 @@ Read/StartPage
 Anonymous visitors | grant | CopyCarsToCompany/Car | d0000001-0000-0000-0000-000000000008 | app
 Anonymous visitors | grant | Query/Address | d0000001-0000-0000-0000-000000000005 | app
 Anonymous visitors | grant | Query/Stock | d0000001-0000-0000-0000-000000000004 | app
+Anonymous visitors | grant | QueryRead/StartPage | d0000001-0000-0000-0000-000000000007 | app
 Anonymous visitors | grant | QueryReadEditNewDelete/Bicycle | d0000001-0000-0000-0000-000000000009 | app
 Anonymous visitors | grant | QueryReadEditNewDelete/Car | d0000001-0000-0000-0000-000000000003 | app
 Anonymous visitors | grant | QueryReadEditNewDelete/Company | d0000001-0000-0000-0000-000000000002 | app
 Anonymous visitors | grant | QueryReadEditNewDelete/Motorcycle | d0000001-0000-0000-0000-00000000000a | app
 Anonymous visitors | grant | QueryReadEditNewDelete/Person | d0000001-0000-0000-0000-000000000001 | app
-Anonymous visitors | grant | Read/StartPage | d0000001-0000-0000-0000-000000000007 | app
 Anonymous visitors | grant | ReadEdit/LookupReferences | d0000001-0000-0000-0000-000000000006 | app
 
 ## Rights
 Signed-in users | grant | CopyCarsToCompany/Car | d000000f-0000-0000-0000-000000000008 | app
 Signed-in users | grant | Query/Address | d000000f-0000-0000-0000-000000000005 | app
 Signed-in users | grant | Query/Stock | d000000f-0000-0000-0000-000000000004 | app
+Signed-in users | grant | QueryRead/StartPage | d000000f-0000-0000-0000-000000000007 | app
 Signed-in users | grant | QueryReadEditNewDelete/Bicycle | d000000f-0000-0000-0000-000000000009 | app
 Signed-in users | grant | QueryReadEditNewDelete/Car | d000000f-0000-0000-0000-000000000003 | app
 Signed-in users | grant | QueryReadEditNewDelete/Company | d000000f-0000-0000-0000-000000000002 | app
 Signed-in users | grant | QueryReadEditNewDelete/Motorcycle | d000000f-0000-0000-0000-00000000000a | app
 Signed-in users | grant | QueryReadEditNewDelete/Person | d000000f-0000-0000-0000-000000000001 | app
-Signed-in users | grant | Read/StartPage | d000000f-0000-0000-0000-000000000007 | app
 Signed-in users | grant | ReadEdit/LookupReferences | d000000f-0000-0000-0000-000000000006 | app
+
+## Row rules (type | action | rule | name | class)
+Address | No row rule | Demo data without an owner, published in full on purpose.
+Bicycle | No row rule | Demo data without an owner, published in full on purpose.
+Car | No row rule | Demo data without an owner, published in full on purpose.
+Company | No row rule | Demo data without an owner, published in full on purpose.
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+Motorcycle | No row rule | Demo data without an owner, published in full on purpose.
+Person | No row rule | Demo data without an owner, published in full on purpose.
+Stock | No row rule | Demo data without an owner, published in full on purpose.
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

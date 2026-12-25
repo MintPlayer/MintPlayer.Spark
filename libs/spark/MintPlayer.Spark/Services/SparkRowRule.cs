@@ -24,7 +24,6 @@ namespace MintPlayer.Spark.Services;
 internal sealed partial class SparkRowRule<T> : ISparkRowRule<T> where T : class
 {
     [Inject] private readonly IRowSecurity rowSecurity;
-    [Inject] private readonly IActionsResolver actionsResolver;
     [Inject] private readonly ISparkSession session;
 
     public Task<IReadOnlyList<T>> ApplyAsync(
@@ -54,7 +53,7 @@ internal sealed partial class SparkRowRule<T> : ISparkRowRule<T> where T : class
 
     public Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(
         string action, T entity, CancellationToken cancellationToken = default)
-        => actionsResolver.Resolve<T>().GetProtectedAttributesAsync(action, entity);
+        => rowSecurity.GetProtectedAttributesAsync(typeof(T), action, entity);
 
     public async Task<Expression<Func<T, bool>>?> GetFilterAsync(
         string action, CancellationToken cancellationToken = default)

@@ -124,8 +124,12 @@ public class MercatorPcbLibraryTests : MercatorBrowserTest
         await Pw.Expect(complete).ToBeVisibleAsync();
         var save = page.Locator("[data-pcb-pins-save]");
         await save.ClickAsync();
+        // Save is disabled while it saves as well as after it, and a reload in between cuts the save off (#948's CI). "Map by number" is
+        // disabled only while it saves, so it is enabled again when the save is over.
         await Pw.Expect(save).ToBeDisabledAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-pins-map]")).ToBeEnabledAsync(new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-pins-save-failed]")).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToBeDisabledAsync(new() { Timeout = Timeout });
         await page.ReloadAsync();
         await Pw.Expect(PadOf(page, "1")).ToHaveValueAsync("2", new() { Timeout = Timeout });
         await Pw.Expect(PadOf(page, "2")).ToHaveValueAsync("1");
@@ -135,7 +139,7 @@ public class MercatorPcbLibraryTests : MercatorBrowserTest
     public async Task The_parts_page_imports_a_KiCad_footprint_files_it_in_a_library_and_opens_it()
     {
         var page = await PcbPageAsync("pcb-parts");
-        await page.GotoAsync("/pcb/parts");
+        await page.GotoAsync("/po/pcb-parts");
         await Pw.Expect(page.Locator("[data-pcb-parts-loading]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
 
         // A footprint and a file that is not KiCad's: the footprint is made, the other file is named.

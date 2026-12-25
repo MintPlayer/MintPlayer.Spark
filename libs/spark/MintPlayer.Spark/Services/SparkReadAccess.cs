@@ -20,6 +20,12 @@ public interface ISparkReadAccess
     /// answer is no existence oracle.
     /// </summary>
     Task<bool> MayReadAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Those of <paramref name="ids"/> for which <see cref="MayReadAsync"/> is true, ignoring case. The number of requests
+    /// depends on how many types they are of, never on how many there are.
+    /// </summary>
+    Task<IReadOnlySet<string>> WhichMayReadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default);
 }
 
 [Register(typeof(ISparkReadAccess), Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped)]
@@ -32,33 +38,52 @@ internal sealed partial class SparkReadAccess : ISparkReadAccess
     [Inject] private readonly IPermissionService permissionService;
     [Inject] private readonly IRowSecurity rowSecurity;
 
+    /// <summary>What this request already decided: a list asks about every row, and its page and its total ask twice.</summary>
+    private readonly Dictionary<string, bool> decided = new(StringComparer.OrdinalIgnoreCase);
+
     public async Task<bool> MayReadAsync(string id, CancellationToken cancellationToken = default)
+        => !string.IsNullOrEmpty(id) && (await WhichMayReadAsync([id], cancellationToken)).Contains(id);
+
+    public async Task<IReadOnlySet<string>> WhichMayReadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(id))
-            return false;
+        var unknown = ids
+            .Where(id => !string.IsNullOrEmpty(id) && !decided.ContainsKey(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (unknown.Count > 0)
+            await DecideAsync(unknown, cancellationToken);
+        return ids.Where(id => !string.IsNullOrEmpty(id) && decided[id]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
-        // Untyped, only to read the stored collection, and in a side session: the document may deserialize to a JObject
+    private async Task DecideAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    {
+        // Untyped, only to read the stored collections, and in a side session: a document may deserialize to a JObject
         // when its CLR type does not resolve, and that must not become the request session's tracked instance.
-        string? collection;
+        var collections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         using (var probe = store.OpenSession())
-            collection = await probe.LoadAsync<object>(id, cancellationToken) is { } document
-                ? probe.GetStoredCollectionName(document)
-                : null;
-        if (string.IsNullOrEmpty(collection))
-            return false;
-
-        foreach (var definition in modelLoader.GetEntityTypes())
         {
-            if (typeResolver.Resolve(definition.ClrType) is not { } clrType
-                || !string.Equals(session.GetCollectionName(clrType), collection, StringComparison.Ordinal))
-                continue;
-
-            // AreAllowedAsync loads the row under its declared type and applies the type's row rule; the collection was
-            // matched just now, which is the guard it asks its callers to have applied.
-            return await permissionService.IsAllowedAsync("Read", definition.Name, cancellationToken)
-                && await rowSecurity.AreAllowedAsync(session, clrType, "Read", [id]);
+            foreach (var (id, document) in await probe.LoadAsync<object>(ids, cancellationToken))
+            {
+                if (document is not null && probe.GetStoredCollectionName(document) is { Length: > 0 } collection)
+                    collections[id] = collection;
+            }
         }
 
-        return false;
+        foreach (var id in ids)
+            decided[id] = false;
+
+        foreach (var ofOneType in collections.GroupBy(c => c.Value, c => c.Key, StringComparer.Ordinal))
+        {
+            var found = modelLoader.GetEntityTypes()
+                .Select(definition => (Definition: definition, ClrType: typeResolver.Resolve(definition.ClrType)))
+                .FirstOrDefault(type => type.ClrType is { } clrType
+                    && string.Equals(session.GetCollectionName(clrType), ofOneType.Key, StringComparison.Ordinal));
+            if (found.ClrType is null || !await permissionService.IsAllowedAsync("Read", found.Definition.Name, cancellationToken))
+                continue;
+
+            // It loads the rows under their declared type and applies the type's row rules.
+            foreach (var id in await rowSecurity.WhichMayReadAsync(session, found.ClrType, [.. ofOneType]))
+                decided[id] = true;
+        }
     }
 }

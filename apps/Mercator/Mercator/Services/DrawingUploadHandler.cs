@@ -221,7 +221,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
 
             // Approximate while batches are in flight (each sees the others' totals only once stored); the commit is exact.
             var storage = await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken);
-            if (delta > 0 && storage + import.Bytes + delta > Q.MaxStorageBytes) return StorageQuota();
+            if (delta > 0 && await drawings.RoomRefusalAsync(MercatorAccess.StorageOwnerOf(drawing)!, storage + import.Bytes + delta, delta, cancellationToken) is { } room) return Refused(room);
 
             for (var i = 0; i < cells.Count; i++)
             {
@@ -301,7 +301,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         using var s = store.OpenSession();
         s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
-        if (content?.Generation == generation) return Committed(drawing, content, await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken));
+        if (content?.Generation == generation) return await CommittedAsync(drawing, content, await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken), cancellationToken);
         var import = await s.LoadAsync<DrawingImport>(DrawingService.ImportId(key, generation), cancellationToken);
         if (import is null) return Gone();
         content ??= await DrawingService.StoreEmptyContentAsync(s, drawing, key, cancellationToken);
@@ -341,7 +341,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         var headJson = head.GetRawText();
         var bytes = headJson.Length + chunkBytes + cellBytes + rasterBytes;
         var others = await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken) - drawing.ContentBytes;
-        if (others + bytes > Q.MaxStorageBytes) return StorageQuota();
+        if (await drawings.RoomRefusalAsync(MercatorAccess.StorageOwnerOf(drawing)!, others + bytes, 0, cancellationToken) is { } room) return Refused(room);
 
         var old = content.Generation;
         content.Generation = generation;
@@ -363,7 +363,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
             // A fresh session after a lost write: the winner's content, not the copy the losing session holds.
             using var fresh = store.OpenSession();
             var current = await fresh.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
-            if (current?.Generation == generation) return Committed(drawing, current, others + current.Bytes);
+            if (current?.Generation == generation) return await CommittedAsync(drawing, current, others + current.Bytes, cancellationToken);
             return Conflict(current?.Version ?? content.Version - 1);
         }
 
@@ -377,7 +377,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         // (docs/mercator_library_update_PRD.md S5). A tab that went on with the records it has would save them into it.
         leases.Replaced(key);
         channels.PublishRestored(key, content.Version, drawing.Crs);
-        return Committed(drawing, content, others + bytes);
+        return await CommittedAsync(drawing, content, others + bytes, cancellationToken);
     }
 
     /// <summary>
@@ -399,10 +399,13 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         await drawings.DeleteGenerationAsync(key, generation, cancellationToken);
     }
 
-    private SparkUploadResult Committed(Drawing drawing, DrawingContent content, long storage)
-        => SparkUploadResult.Success(new { version = content.Version, generation = content.Generation, usage = drawings.Usage(drawing, storage) });
+    private async Task<SparkUploadResult> CommittedAsync(Drawing drawing, DrawingContent content, long storage, CancellationToken cancellationToken)
+    {
+        var max = await drawings.ShownMaxStorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, storage, cancellationToken);
+        return SparkUploadResult.Success(new { version = content.Version, generation = content.Generation, usage = drawings.Usage(drawing, storage, max) });
+    }
 
-    private SparkUploadResult StorageQuota() => SparkUploadResult.Refused(413, "quota.storage", drawings.StorageRefusal.English);
+    private static SparkUploadResult Refused(MercatorRefusal refusal) => SparkUploadResult.Refused(refusal.Status, refusal.Code, refusal.English);
 
     private static SparkUploadResult Missing() => SparkUploadResult.Refused(404, "drawing.missing", "The drawing does not exist.");
 

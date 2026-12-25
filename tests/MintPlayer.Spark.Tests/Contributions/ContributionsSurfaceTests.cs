@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authentication;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Client;
@@ -307,6 +308,23 @@ public class ContributionsSurfaceTests : SparkTestDriver
             JsonContent.Create(Wire.Typed(ContributionTypeId, id: ContributionId("en", "Latn", Bob))), requiresAntiforgery: true);
         restored.StatusCode.Should().Be(HttpStatusCode.OK, await restored.Content.ReadAsStringAsync());
         (await ReadAsync<CoSongLyricsCurrent>(host, CurrentId("en", "Latn")))!.ContributorId.Should().Be(Bob);
+    }
+
+    [Fact]
+    public async Task A_current_version_is_as_hidden_as_its_target()
+    {
+        var host = await StartAsync(services: s => s.AddSparkLibraryAccessRules<CoSongHiddenFromCarolRules>());
+        await AddAsync(host, "en", "Latn", "alice's text");
+        var id = CurrentId("en", "Latn");
+
+        var current = await host.Client.GetPersistentObjectAsync(CurrentTypeId, id);
+        current.Should().NotBeNull("alice may read the song");
+
+        host.Identity.Id = Carol;
+        (await host.Client.GetPersistentObjectAsync(CurrentTypeId, id)).Should().BeNull("carol holds the right on the type, and may not read the song");
+        var delete = () => host.Client.DeletePersistentObjectAsync(current!);
+        (await delete.Should().ThrowAsync<SparkClientException>()).Which.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ReadAsync<CoSongLyricsCurrent>(host, id)).Should().NotBeNull();
     }
 
     [Fact]
@@ -669,4 +687,20 @@ public sealed class CoGuardFor(string lockedId, CoIdentity identity) : ISatellit
         => identity.Id == "users/moderator" && string.Equals(context.DocumentId, lockedId, StringComparison.OrdinalIgnoreCase)
             ? throw new SparkValidationException($"{context.DocumentId} is locked.")
             : ValueTask.CompletedTask;
+}
+
+/// <summary>Everyone but Carol may read a song.</summary>
+public sealed class CoSongHiddenFromCarolRules(CoIdentity identity) : SparkAccessRules
+{
+    private readonly CoIdentity identity = identity;
+
+    public sealed record Me(bool IsCarol);
+
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.Scope<CoSongHiddenFromCarolRules, Me>((self, _) => ValueTask.FromResult<Me?>(new(self.identity.Id == "users/carol")));
+        rules.For<CoSong>().Using<Me>("Not for Carol")
+            .Read((row, me) => !me.IsCarol)
+            .WriteAsRead();
+    }
 }

@@ -96,7 +96,7 @@ node tools/template-matrix.mjs
 
 It packs every package the template pins from the current commit into a local feed, then generates every variant
 (minimal on each store, defaults, OIDC, all features on, and each feature alone). Each variant is restored from that
-feed only and built, then run with `--spark-synchronize-model` and `--spark-verify-model`. On SQL Server and PostgreSQL
+feed only and built, then run with `--spark-synchronize-model`, `--spark-synchronize-security` and `--spark-verify`. On SQL Server and PostgreSQL
 it is built again after synchronize, which compiles the migration synchronize wrote. The defaults variant and the
 PostgreSQL one also get every item template. Each distinct Angular client is built once, against one shared `node_modules`. It takes about 11 minutes,
 and needs no RavenDB server.

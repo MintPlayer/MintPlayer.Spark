@@ -1,10 +1,25 @@
 import { computed, signal, untracked, type Signal } from '@angular/core';
-import { makerDiffers, makerIsStale, raisedSizes, sizesOf, startSizes, type Modification, type PcbMakerFacts, type PcbOp, type PcbSizes } from '@mintplayer/mercator-snap';
-import type { PcbBoardRow, PcbBoardState } from '../annotate/annotation.protocol';
-import type { PcbMakersService } from './pcb-makers.service';
+import {
+  boardMaker,
+  hasMaker,
+  makerDiffers,
+  makerFor,
+  makerIsStale,
+  sizesOf,
+  type BoardMaker,
+  type MakerChoice,
+  type MakerSource,
+  type Modification,
+  type PcbMakerFacts,
+  type PcbOp,
+  type PcbSizes,
+} from '@mintplayer/mercator-snap';
+import type { PcbBoardRow, PcbBoardState, PcbImplementationRow } from '../annotate/annotation.protocol';
+import type { MakerAbilities, PcbMakersService } from './pcb-makers.service';
 
-// Who makes the board in view (docs/mercator_pcb_quality_PRD.md Q-D21d): the board's own maker, else the account's, else none. Choosing one changes
-// no copper. The check then runs at once, and lists what that maker cannot make.
+// Who makes the boards of the open design (docs/mercator_pcb_capabilities_PRD.md C-D1 to C-D5, C-D25 to C-D28): a board's own maker, else its
+// implementation's, else the account's, else nobody. The boards that follow are kept up to date here, as steps that undo takes back, until their files
+// for the fab are made. No choice changes any copper; the check then lists what the maker cannot make.
 
 export interface MakerPageHost {
   readonly makers: PcbMakersService;
@@ -15,141 +30,288 @@ export interface MakerPageHost {
   readonly drawing: Signal<string>;
   /** This tab may change the drawing. */
   readonly editing: Signal<boolean>;
+  /** A board as the page calls it. */
+  nameOf(board: number): string;
   say(key: string, ...values: (string | number)[]): void;
   modify(name: string, entities: readonly [], change: Modification): void;
   /** Runs the check, whose errors depend on the maker. */
   check(): void;
 }
 
+/** What a board follows, given who the account's maker is. */
+const targetOf = (row: PcbBoardRow, implementation: PcbImplementationRow | null, account: string): { readonly source: MakerSource; readonly id: string } =>
+  makerFor({ now: row.maker.id, from: row.makerFrom, pinned: row.pinned, implementation: implementation?.maker ?? '' }, account);
+
 export class PcbMakerPage {
-  /** The board in view, with its maker and the sizes it is drawn with. */
-  readonly row = computed<PcbBoardRow | null>(() => this.host.state()?.boards.find(({ id }) => id === this.host.board()) ?? null);
+  /** The board in view, with its maker and the sizes it is drawn with; the design's first while a sheet is in view. */
+  readonly row = computed<PcbBoardRow | null>(() => this.rows().find(({ id }) => id === this.host.board()) ?? null);
+  private readonly rows = computed<readonly PcbBoardRow[]>(() => this.host.state()?.boards ?? []);
+  /** The way to build the design that the board in view is of. */
+  readonly implementation = computed<PcbImplementationRow | null>(() => this.implementationOf(this.row()));
   readonly list = computed(() => this.host.makers.list() ?? []);
   readonly account = computed(() => this.host.makers.account());
+  /** The maker that the user is themselves (C-D7), whether they said what they can do or not; null for a visitor. */
+  readonly myself = computed(() => this.host.makers.myself());
   readonly editing = computed(() => this.host.editing());
   readonly signedIn = computed(() => this.host.makers.signedIn());
+  /** Where the maker of the board in view comes from (C-D28). */
+  readonly source = computed<MakerSource>(() => {
+    const row = this.row();
+    return row === null ? 'none' : targetOf(row, this.implementation(), this.account() ?? '').source;
+  });
+  /** What the board in view would follow without a maker of its own: the one of the implementation, or of the account. */
+  readonly above = computed(() => this.nameOf(this.implementation()?.maker || this.account() || ''));
+  readonly accountName = computed(() => this.nameOf(this.account() ?? ''));
 
-  /** The board's maker as their document is now; null while it is read, and when it is gone. */
-  private readonly now = signal<PcbMakerFacts | null>(null);
-  /** The board's numbers are not its maker's: those changed since, or somebody typed others. */
+  /** The makers as their documents are now; null for one that is gone. */
+  private readonly known = signal<ReadonlyMap<string, PcbMakerFacts | null>>(new Map());
+  private readonly reading = new Set<string>();
+  /** The board's numbers are not its maker's: those changed since its files were made, or the user took a step back. */
   readonly differs = computed(() => {
-    const [row, now] = [this.row(), this.now()];
-    return row !== null && now !== null && now.id === row.maker.id && makerDiffers(row.maker, now);
+    const row = this.row();
+    const now = row === null ? null : (this.known().get(row.maker.id) ?? null);
+    return row !== null && now !== null && makerDiffers(row.maker, now);
   });
   readonly stale = computed(() => makerIsStale(this.row()?.maker.checked ?? '', new Date()));
 
-  /** The maker being read, so that an answer that comes late is left. */
-  private reading = '';
-  /** The boards that took the account's maker over in this session: one that the user takes back stays without. */
+  /** The window that asks who makes the user's boards (C-D25) was put away; it comes again with "Choose a manufacturer". */
+  private readonly away = signal(false);
+  private readonly wanted = signal(false);
+  /** Asked once, when the first design is open; then when the user wants to choose. */
+  readonly asks = computed(() => this.wanted() || (!this.away() && this.account() === null && this.editing() && this.rows().length > 0));
+
+  /** What was put on a board in this session: one that the user takes back is not pressed on them again. */
   private readonly offered = new Set<string>();
+  /** The user chose something that the account keeps: the check runs when the boards have it. */
+  private chosen = false;
   /** The list is shown elsewhere, where the user may change it. */
-  private away = false;
+  private elsewhere = false;
 
   constructor(private readonly host: MakerPageHost) {}
 
+  private implementationOf(row: PcbBoardRow | null): PcbImplementationRow | null {
+    return row === null ? null : (this.host.state()?.implementations.find(({ boards }) => boards.includes(row.id)) ?? null);
+  }
+
+  private nameOf(id: string): string {
+    if (id === '') return '';
+    return (
+      this.host.makers.list()?.find((maker) => maker.id === id)?.name ??
+      this.known().get(id)?.name ??
+      this.host.state()?.implementations.find(({ maker }) => maker === id)?.makerName ??
+      this.rows().find(({ maker }) => maker.id === id)?.maker.name ??
+      ''
+    );
+  }
+
   /**
-   * Called again when the board, its maker, the account's or the right to change the drawing changes. Reads the board's maker, and gives a board
-   * without one the account's, as a step that undo takes back.
+   * Called again when a board, a maker, the account's or the right to change the drawing changes. Reads the makers, and gives the boards that follow
+   * the one they have to have, with its numbers as they are now, in one step.
    */
   follow(): void {
-    const row = this.row();
-    const account = this.account();
-    const editing = this.editing();
-    const key = this.key();
-    if (row === null) return;
+    const [rows, account, editing, known] = [this.rows(), this.account(), this.editing(), this.known()];
+    const fresh = this.host.makers.fresh();
+    if (rows.length === 0) return;
     untracked(() => {
-      if (this.host.makers.list() === null) void this.host.makers.load();
-      if (this.reading !== row.maker.id) void this.read(row.maker.id);
-      if (row.maker.id !== '' || !account || !editing || this.offered.has(key)) return;
-      this.offered.add(key);
-      void this.take(account, 'pcbMakerFromAccount');
+      if (!fresh) void this.host.makers.load();
+      const targets = rows.map((row) => ({ row, ...targetOf(row, this.implementationOf(row), account ?? '') }));
+      const ids = new Set([...targets.map(({ id }) => id), ...rows.map(({ maker }) => maker.id)].filter((id) => id !== ''));
+      const unread = [...ids].filter((id) => !known.has(id));
+      for (const id of unread) void this.read(id);
+      if (!editing || unread.length > 0) return;
+      const changes: BoardMaker[] = [];
+      for (const { row, source, id } of targets) {
+        const maker = known.get(id) ?? null;
+        // Whom the account has is not known (yet), or the maker is gone: the board stays as it is.
+        if (source === 'pinned' || (source === 'none' && account === undefined) || (id !== '' && maker === null)) continue;
+        const change = this.changeOf(row, maker);
+        if (change === null || this.offered.has(this.key(change))) continue;
+        this.offered.add(this.key(change));
+        changes.push(change);
+      }
+      if (changes.length === 0) return;
+      this.change(changes);
+      const names = [...new Set(changes.map(({ maker }) => maker.name).filter((name) => name !== ''))];
+      if (names.length > 0) this.host.say(this.chosen ? 'pcbMakerTaken' : 'pcbMakerFollowed', names.join(', '));
+      // The check shows its window, which is for a choice of the user's, not for a design that is only opened.
+      if (this.chosen) this.host.check();
+      this.chosen = false;
     });
   }
 
-  private key(): string {
-    return `${this.host.drawing()}/${this.row()?.id}`;
+  private changeOf(row: PcbBoardRow, maker: PcbMakerFacts | null): BoardMaker | null {
+    return boardMaker(row.id, row.maker, row.sizes, maker, maker === null ? null : this.host.makers.lastSizes(maker.id));
   }
 
-  private async read(id: string): Promise<void> {
-    this.reading = id;
-    this.now.set(null);
+  /** A maker put on a board, by its numbers. */
+  private key({ board, maker }: BoardMaker): string {
+    return `${this.host.drawing()}/${board}/${JSON.stringify(maker)}`;
+  }
+
+  private async read(id: string): Promise<PcbMakerFacts | null> {
+    if (this.reading.has(id)) return null;
+    this.reading.add(id);
     const facts = await this.host.makers.facts(id);
-    if (this.reading === id) this.now.set(facts);
+    this.reading.delete(id);
+    this.known.update((known) => new Map([...known, [id, facts]]));
+    return facts;
   }
 
-  /** The user chose who makes the board. The first choice is also what their next boards take. */
+  /** The user chose who makes the boards of this implementation; empty follows the account. A drawing without one has the choice on its board. */
   async choose(id: string): Promise<void> {
+    const implementation = this.implementation();
+    if (implementation === null) return this.chooseBoard(id);
+    await this.take(id, (name) => ({ level: 'implementation', implementation: implementation.id, maker: id === '' ? null : { id, name } }), (row) => ({
+      row,
+      implementation: this.implementationOf(row)?.id === implementation.id ? { ...implementation, maker: id } : this.implementationOf(row),
+    }));
+  }
+
+  /** The user chose who makes the board in view; empty follows the implementation or the account. */
+  async chooseBoard(id: string): Promise<void> {
+    const shown = this.row();
+    if (shown === null) return;
+    const own = id !== '';
+    await this.take(id, () => ({ level: 'board', board: shown.id, own }), (row) => ({
+      row: row.id === shown.id ? { ...row, pinned: '', makerFrom: own ? 'board' : 'above', maker: own ? { ...row.maker, id } : row.maker } : row,
+      implementation: this.implementationOf(row),
+    }));
+  }
+
+  /** "Follow again" (C-D3), after the files for the fab were made; on a board that follows, its maker's numbers after a step back. */
+  async followAgain(): Promise<void> {
+    const row = this.row();
+    if (row !== null) await this.chooseBoard(row.makerFrom === 'above' ? '' : row.maker.id);
+  }
+
+  /** Every hole of a component on this board plated (C-D15), in one step. */
+  plateAll(): void {
+    const row = this.row();
+    if (row !== null) this.host.modify('pcbRepair', [], { kind: 'pcb', board: row.id, op: { op: 'repair', repair: 'plateAll', handles: [] } });
+  }
+
+  /** One choice, and what comes of it for every board: `seen` is a board, and its implementation, as they are after it. */
+  private async take(
+    id: string,
+    choice: (name: string) => MakerChoice,
+    seen: (row: PcbBoardRow) => { readonly row: PcbBoardRow; readonly implementation: PcbImplementationRow | null },
+  ): Promise<void> {
     if (!this.host.editing()) {
       this.host.say('pcbLibraryNotEditing');
       return;
     }
-    // The account's maker is for the boards after this one, which has its answer: `follow` would give it to this board as a step of its own.
-    this.offered.add(this.key());
-    if (!this.account() && this.account() !== undefined) await this.useForNew(id);
-    await this.take(id);
+    const account = this.account() ?? '';
+    const targets = this.rows().map((row) => ({ now: row, after: targetOf(seen(row).row, seen(row).implementation, account) }));
+    const facts = new Map<string, PcbMakerFacts | null>();
+    for (const one of new Set([id, ...targets.map(({ after }) => after.id)])) if (one !== '') facts.set(one, await this.host.makers.facts(one));
+    if (id !== '' && (facts.get(id) ?? null) === null) {
+      this.host.say('pcbMakerGone');
+      return;
+    }
+    this.known.update((known) => new Map([...known, ...facts]));
+    const changes = targets.flatMap(({ now, after }) => {
+      const maker = facts.get(after.id) ?? null;
+      return after.source === 'pinned' || (after.id !== '' && maker === null) ? [] : (this.changeOf(now, maker) ?? []);
+    });
+    for (const change of changes) this.offered.add(this.key(change));
+    this.change(changes, choice(facts.get(id)?.name ?? ''));
+    const name = facts.get(id)?.name ?? this.nameOf(targets.find(({ now }) => now.id === this.row()?.id)?.after.id ?? '');
+    if (name === '') this.host.say('pcbMakerNobody');
+    else this.host.say('pcbMakerTaken', name);
+    // Those whose files are made did not come along (C-D3).
+    const stayed = targets.filter(({ now, after }) => after.source === 'pinned' && this.implementationOf(now)?.id === this.implementation()?.id && now.maker.id !== id);
+    if (stayed.length > 0) this.host.say('pcbMakerPinnedStay', stayed.map(({ now }) => this.host.nameOf(now.id)).join(', '));
+    this.host.check();
+  }
+
+  private change(boards: readonly BoardMaker[], choice?: MakerChoice): void {
+    const [first] = boards;
+    const board = this.row()?.id ?? first?.board;
+    this.host.modify('pcbMaker', [], { kind: 'pcb', ...(board === undefined ? {} : { board }), op: { op: 'maker', ...(choice === undefined ? {} : { choice }), boards } });
+  }
+
+  // ---- The account, and the question ----
+
+  /**
+   * The answer to "Who makes your boards?" (C-D25): the account's, so the boards of every design that has no maker of its own follow it. For a visitor,
+   * and in a design that already has its maker, it is this implementation's.
+   */
+  async answer(id: string): Promise<void> {
+    this.away.set(true);
+    this.wanted.set(false);
+    if (this.account() === undefined || this.source() === 'implementation' || this.source() === 'board') {
+      await this.choose(id);
+      return;
+    }
+    this.chosen = true;
+    if (await this.useForAll(id)) return;
+    this.chosen = false;
+    await this.choose(id);
   }
 
   /** "I don't know yet": it isn't asked again. */
   async unknown(): Promise<void> {
-    await this.useForNew('');
+    this.away.set(true);
+    this.wanted.set(false);
+    if (this.account() === null) await this.useForAll('');
   }
 
-  /** The user's next boards take this maker. */
-  async useForNew(id: string): Promise<void> {
+  /** The window is put away without an answer. */
+  later(): void {
+    this.away.set(true);
+    this.wanted.set(false);
+  }
+
+  /** "Choose a manufacturer" beside an error that comes from having none (C-D26). */
+  ask(): void {
+    this.wanted.set(true);
+  }
+
+  /** The account's maker: who makes every board that has no other. Whether it could be kept. */
+  async useForAll(id: string): Promise<boolean> {
     try {
       await this.host.makers.setAccount(id);
+      return true;
     } catch {
       this.host.say('pcbMakerNotSaved');
+      return false;
     }
   }
 
-  /** The numbers of the board's maker as they are now. */
-  async takeOver(): Promise<void> {
-    const row = this.row();
-    if (row !== null && row.maker.id !== '') await this.choose(row.maker.id);
-  }
-
-  private async take(id: string, said?: string): Promise<void> {
-    const row = this.row();
-    if (row === null) return;
-    const maker = await this.host.makers.facts(id);
-    if (maker === null) {
-      this.host.say('pcbMakerGone');
-      return;
+  /** What the user can do who makes their own boards (C-D7). Gives the maker that they are; null when it could not be kept, which is said. */
+  async sayMyself(abilities: MakerAbilities): Promise<string | null> {
+    try {
+      const id = await this.host.makers.setMyself(abilities);
+      // The boards that follow them get the new numbers.
+      this.chosen = this.rows().some(({ maker, pinned }) => maker.id === id && pinned === '');
+      await this.read(id);
+      const facts = this.known().get(id) ?? null;
+      if (facts === null || this.rows().every(({ maker }) => maker.id !== id || hasMaker(maker, facts))) this.chosen = false;
+      return id;
+    } catch {
+      this.host.say('pcbMakerMyselfNotSaved');
+      return null;
     }
-    // Another maker starts with its own sizes, or the ones the user drew with last for it; the same one only raises what it can't make any more.
-    const sizes = row.maker.id === id ? raisedSizes(row.sizes, maker) : startSizes(maker, this.host.makers.lastSizes(id));
-    if (row.maker.id === id) this.now.set(maker);
-    this.change('pcbMaker', row.id, { op: 'maker', maker, sizes });
-    this.host.say(said ?? 'pcbMakerTaken', maker.name);
-    // The check shows its window, which is for a choice of the user's, not for a design that is only opened.
-    if (said === undefined) this.host.check();
-  }
-
-  private change(name: string, board: number, op: PcbOp): void {
-    this.host.modify(name, [], { kind: 'pcb', board, op });
   }
 
   /** The sizes a change of the board draws with from now on are the ones its maker's next board starts with (Q-D21e). */
   remember(op: PcbOp): void {
     const row = this.row();
-    if (row === null) return;
-    const [maker, sizes]: readonly [string, PcbSizes] =
-      op.op === 'sizes' ? [row.maker.id, { ...sizesOf(row.sizes), ...op.sizes }] : op.op === 'rules' ? [op.rules.maker.id, op.rules.sizes] : ['', row.sizes];
-    if (maker !== '') void this.host.makers.remember(maker, sizes);
+    if (row === null || row.maker.id === '') return;
+    const sizes: PcbSizes | null = op.op === 'sizes' ? { ...sizesOf(row.sizes), ...op.sizes } : op.op === 'rules' ? op.rules.sizes : null;
+    if (sizes !== null) void this.host.makers.remember(row.maker.id, sizes);
   }
 
   /** The list, or the form of a report, opens in another tab of the browser. */
   left(): void {
-    this.away = true;
+    this.elsewhere = true;
   }
 
   /** The user is back on this page: what they changed there is read. */
   back(): void {
-    if (!this.away) return;
-    this.away = false;
+    if (!this.elsewhere) return;
+    this.elsewhere = false;
     void this.host.makers.load();
-    const id = this.row()?.maker.id ?? '';
-    if (id !== '') void this.read(id);
+    for (const id of this.known().keys()) void this.read(id);
   }
 }

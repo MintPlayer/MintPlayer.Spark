@@ -288,8 +288,7 @@ public sealed partial class MercatorSnapshotAccess : IEditorSnapshotAccess
 public sealed partial class MercatorSnapshotQuota : IEditorSnapshotQuota
 {
     [Inject] private readonly DrawingService drawings;
-    [Inject] private readonly IOptions<MercatorQuotas> quotas;
 
     public async Task<bool> HasRoomAsync(string ownerId, long additionalBytes, CancellationToken cancellationToken)
-        => await drawings.StorageBytesAsync(ownerId, cancellationToken, fresh: true) + additionalBytes <= quotas.Value.MaxStorageBytes;
+        => await drawings.RoomRefusalAsync(ownerId, await drawings.StorageBytesAsync(ownerId, cancellationToken, fresh: true) + additionalBytes, additionalBytes, cancellationToken) is null;
 }

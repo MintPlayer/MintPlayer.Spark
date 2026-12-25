@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "_comment": [
+    "HAND-AUTHORED and NOT generated. The PCB parts library (docs/mercator_pcb_PRD.md §5.4 L8) is a page of Mercator's own.",
+    "This type has no class and no documents: it only gives the page a right of its own, Read/PcbParts, which its menu entry",
+    "follows (docs/access_rules_PRD.md D2). app.routes.ts puts the page at /po/pcb-parts."
+  ],
+  "persistentObject": {
+    "id": "3e0c0de0-4a5e-4d1b-9b7e-3e00000000a5",
+    "name": "PcbParts",
+    "alias": "pcb-parts",
+    "tabs": [],
+    "groups": [],
+    "attributes": []
+  },
+  "queries": []
+}

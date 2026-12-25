@@ -1,10 +1,12 @@
 import {
   addEntitiesCommand,
   boardOfOwner,
+  boardOfSpace,
   currentLayer,
   designAfter,
   eraseCommand,
   headerCommand,
+  Insert,
   isDesignPiece,
   layerOfRole,
   Line,
@@ -28,9 +30,9 @@ import {
   type RecordValue,
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
-import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
+import { isPcbDesign, ownValue, partValue, setOwnValue, sheetsOf, showValue } from '@mintplayer/mercator-snap';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
-import { boardOwner, designPlan, onBoard } from './pcb-board';
+import { boardOwner, designPlan, onBoard, placedParts } from './pcb-board';
 import { applyDesignPlan } from './pcb-board-apply';
 import { arrangePorts } from './pcb-advanced-modify';
 import { symbolNamesCommand } from './pcb-board-symbols';
@@ -118,9 +120,47 @@ export function withReferredRecords(given: readonly (readonly [string, RecordObj
 export async function pcbFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
   const document: CadDocument = host.view.builder.entities([]).document;
   if (!isPcbDesign(document)) return command;
-  command = changedLocally(host, document, owner, command);
+  command = await valueFollowers(host, document, changedLocally(host, document, owner, command));
   const followed = boardOfOwner(document, owner) !== null ? command : await portFollowers(host, document, owner, await sheetFollowers(host, document, owner, command));
   return boardFollowers(host, document, followed);
+}
+
+/** The own value of the placed part a record is, by the part's id; null for any other record. */
+function partValueIn(record: RecordObject | null | undefined): { id: number; value: string } | null {
+  const part = record?.$t === 'Insert' ? ((record['pcb'] as RecordObject | null | undefined)?.['part'] as RecordObject | null | undefined) : null;
+  if (part === null || part === undefined) return null;
+  const parameters = (part['parameters'] as RecordObject[] | undefined) ?? [];
+  const own = parameters.find((parameter) => String(parameter['name'] ?? '').toLowerCase() === 'value');
+  return { id: Number(part['id'] ?? 0), value: String(own?.['value'] ?? '') };
+}
+
+/**
+ * A part is one part on every sheet and board: a value given to one of its gates, or to its footprint, is given to its other copies in the same
+ * command (#944). A board that is frozen or that another tab holds is left alone; `applyDesignPlan` brings it in step later.
+ */
+async function valueFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
+  const after = finalStates(command.operations);
+  const values = new Map<number, string>();
+  for (const [handle, record] of finalStates(command.inverses)) {
+    const was = partValueIn(record);
+    const now = partValueIn(after.get(handle));
+    if (was !== null && now !== null && was.id === now.id && was.value !== now.value) values.set(now.id, now.value);
+  }
+  if (values.size === 0) return command;
+  const followers = (await placedParts(host)).filter(({ records, entity }) => {
+    const part = entity.pcb!.part!;
+    const value = values.get(part.id);
+    if (value === undefined || after.has(records[0][0]) || (ownValue(part) ?? '') === value) return false;
+    const board = boardOfSpace(document, entity.owner?.handle);
+    return board === null || !host.view.parts.leavesAlone(board);
+  });
+  if (followers.length === 0) return command;
+  for (const { entity } of followers) {
+    const part = entity.pcb!.part!;
+    setOwnValue(part, values.get(part.id)!);
+    if (entity instanceof Insert) showValue(entity, partValue(part.parameters, document.header.pcb!.components.find(({ id }) => id === part.component)));
+  }
+  return joined(command, replaceCommand(command.name, followers));
 }
 
 /**

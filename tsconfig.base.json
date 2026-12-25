@@ -15,6 +15,7 @@
       "@mintplayer/mercator-render": ["./libs/mercator/render/src/index.ts"],
       "@mintplayer/mercator-snap": ["./libs/mercator/snap/src/index.ts"],
       "@mintplayer/mercator-survey": ["./libs/mercator/survey/src/index.ts"],
+      "@mintplayer/mercator-survey/pdf": ["./libs/mercator/survey/src/report-pdf.ts"],
       "@mintplayer/mercator-underlay": ["./libs/mercator/underlay/src/index.ts"],
       "@mintplayer/mercator-underlay/pdf": ["./libs/mercator/underlay/src/pdf.ts"],
       "@mintplayer/mercator-text": ["./libs/mercator/text/src/index.ts"],
@@ -29,7 +30,8 @@
       "@mintplayer/mercator-enclosure": ["./libs/mercator/enclosure/src/index.ts"],
       "@mintplayer/mercator-project3d": ["./libs/mercator/project3d/src/index.ts"],
       "@mintplayer/mercator-drawing3d": ["./libs/mercator/drawing3d/src/index.ts"],
-      "@mintplayer/mercator-cloud": ["./libs/mercator/cloud/src/index.ts"]
+      "@mintplayer/mercator-cloud": ["./libs/mercator/cloud/src/index.ts"],
+      "@mintplayer/mercator-fit": ["./libs/mercator/fit/src/index.ts"]
     }
   }
 }

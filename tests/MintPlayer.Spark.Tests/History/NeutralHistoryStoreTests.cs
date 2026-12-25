@@ -133,7 +133,7 @@ public class NeutralHistoryStoreTests : SparkTestDriver
         (await AsAsync(sp => sp.GetRequiredService<ISparkSoftDelete>().RestoreAsync(NoteTypeId, id))).Should().NotBeNull();
         (await ReadAsync(id))!.IsDeleted.Should().BeFalse();
 
-        // Only a deleted row can be purged (SoftDeleteRowPolicy).
+        // Only a deleted row can be purged (SoftDeleteAccessRules).
         await client.DeletePersistentObjectAsync((await client.GetPersistentObjectAsync(NoteTypeId, id))!);
         await AsAsync(async sp => { await sp.GetRequiredService<ISparkSoftDelete>().PurgeAsync(NoteTypeId, id); return 0; });
 

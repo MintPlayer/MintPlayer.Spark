@@ -82,17 +82,15 @@ public class ConstructionRightsTests(ConstructionRightsTests.Host host)
     }
 
     public class CanaryVaultActions(IEntityMapper mapper)
-        : DefaultPersistentObjectActions<CanaryVault>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+        : DefaultPersistentObjectActions<CanaryVault>(mapper)
     {
-        public string RowSecurityRationale => "Test fixture: every row is visible; the subject is attribute rights.";
     }
 
     // The fixture grants QueryReadEditNew/CanaryVaultEntry anonymously too, so its rows need the same
     // recorded decision or the row-policy gate (#236) refuses startup.
     public class CanaryVaultEntryActions(IEntityMapper mapper)
-        : DefaultPersistentObjectActions<CanaryVaultEntry>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+        : DefaultPersistentObjectActions<CanaryVaultEntry>(mapper)
     {
-        public string RowSecurityRationale => "Test fixture: every row is visible; the subject is attribute rights.";
     }
 
     /// <summary>A loaded object in an action's result.</summary>

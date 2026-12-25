@@ -227,7 +227,7 @@ MintPlayer.Spark/
 | [Registering applications (developers)](docs/guide-identity-provider-developers.md) | For developers using a Spark identity provider: becoming a developer, teams and invitations, Development and Live, secrets shown once, scopes and API resources, client authentication, dynamic registration |
 | [MCP server (planned)](docs/guide-mcp.md) | Letting AI agents (Claude Code, Codex, Gemini) use your app as the signed-in user: three sign-in setups, `agentPermissions` per app, type and grant, generic and own tools, propose → apply for changes, fencing untrusted text. End users: [Connect an AI agent](docs/guide-mcp-agents.md) |
 | [Authorization](docs/guide-authorization.md) | `security.json`: rights, combined actions (no wildcards), the four precedence tiers, and what `Query` without `Read` does to a grid |
-| [Row Security](docs/guide-row-security.md) | Row filters and checks per type, row policies for many types, persistent-object interceptors, `WITH CHECK`, attribute redaction — and the documented override gaps |
+| [Row Security](docs/guide-row-security.md) | One access rules class per application: who reaches which rows, hidden attributes, the rules of libraries, and how to verify them |
 | [Authentication Schemes & Well-Known Groups](docs/guide-authentication-schemes.md) | Every scheme in the repo, the `anonymous`/`authenticated` groups, what an unauthenticated caller gets, and what happens when authentication fails |
 | [Passkeys (WebAuthn)](docs/guide-passkeys.md) | Turning them on, why they are gated separately from `SparkLocalCredentials`, why sign-in takes no username, pinning the relying-party id — and why the ceremony challenge must never reach the client |
 | [Controllers](docs/guide-controllers.md) | Mounting your own MVC controllers inside Spark's pipeline, CSRF on endpoints you wrote, `[SparkAuthorize]`, and reusing a row rule outside `/spark` |
@@ -267,6 +267,7 @@ MintPlayer.Spark/
 | [Testing without a browser — `SparkClient`](libs/client/MintPlayer.Spark.Client/README.md) | Drive a real Spark backend from C# over the same protocol the Angular frontend uses: CRUD, queries, actions, auth. What it covers, what it cannot do yet, and why it will never replace browser tests |
 | [`@mintplayer/ng-spark`](libs/node_packages/ng-spark/README.md) | The Angular front end: `provideSpark()`, `sparkRoutes()` and every secondary entry point — panels, soft delete, history, moderation, renderers, client operations, `withSparkTimezone` |
 | [`@mintplayer/ng-spark/auth`](libs/node_packages/ng-spark/auth/README.md) | The Angular half of Authorization: `withAuth()`, `sparkAuthRoutes(...)` with `withLocalLogin` / `withRegistration` / `withExternalLogin` / `withPasskeys` / `withAccount()`, the guards and entry points |
+| [Designing a PCB in Mercator](docs/guide-mercator-pcb.md) | For users of [Mercator](https://mercator.mintplayer.com), the CAD app in this repository: one project from start to end with videos, from the schematic over three boards and a cable to two enclosures and the files for the maker |
 
 ### Reference
 
@@ -490,8 +491,7 @@ A pull request must pass these before merging.
 [`pull-request.yml`](.github/workflows/pull-request.yml), job `pull-request`:
 - **Build affected projects** — `nx affected --target=build`, .NET and Angular.
 - **Type-check the npm packages' specs** — `tsc --noEmit` on ng-spark's `tsconfig.spec.json` (auth entries included) (vitest does not type-check, and ng-packagr skips specs).
-- **Verify Spark models are in sync** — `--spark-verify-model` for every app (DemoApp, HR, Fleet, QnA, SparkId, CodeCoverage).
-- **Verify the anonymous surface has not widened** — `--spark-verify-security` against each app's committed `securityPosture.txt`.
+- **Verify the Spark apps** — `--spark-verify` for every app: the model, the security baseline (`securityPosture.txt`), the access rules and every other startup check.
 - **Verify a changed package was version-bumped** — every touched `libs/` package must carry a new version.
 - **Run tests** — `nx run-many --target=test`: all .NET test projects (including E2E) and vitest.
 - **Verify coverage report paths**, then upload coverage to coverage.mintplayer.com.

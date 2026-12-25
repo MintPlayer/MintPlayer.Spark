@@ -34,6 +34,9 @@ public interface IContribution
 /// </summary>
 public interface ICurrentContribution
 {
+    /// <summary>The document id of the target entity.</summary>
+    string TargetId { get; set; }
+
     /// <summary>The user whose contribution is current.</summary>
     string ContributorId { get; set; }
 

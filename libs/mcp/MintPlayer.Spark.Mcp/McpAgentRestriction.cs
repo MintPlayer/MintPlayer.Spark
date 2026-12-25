@@ -15,7 +15,8 @@ namespace MintPlayer.Spark.Mcp;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Read or Write.</b> <c>Read</c>, <c>Query</c> and <c>QueryRead</c> need <see cref="EAgentPermission.Read"/>;
+/// <b>Read or Write.</b> <c>Read</c>, <c>Query</c>, <c>QueryRead</c> and <c>ReadAll</c> (the right an access rule asks for
+/// "sees every row", #912 D4) need <see cref="EAgentPermission.Read"/>;
 /// every other action — <c>Edit</c>, <c>New</c>, <c>Delete</c>, a custom action, <c>ViewDeleted</c> — needs
 /// <see cref="EAgentPermission.Write"/>. Unknown means Write: a new verb fails closed.
 /// </para>
@@ -90,6 +91,7 @@ internal sealed partial class McpAgentRestriction : IAgentRequestRestriction
         => action.Equals("Read", StringComparison.OrdinalIgnoreCase)
            || action.Equals("Query", StringComparison.OrdinalIgnoreCase)
            || action.Equals("QueryRead", StringComparison.OrdinalIgnoreCase)
+           || action.Equals("ReadAll", StringComparison.OrdinalIgnoreCase)
             ? EAgentPermission.Read
             : EAgentPermission.Write;
 }

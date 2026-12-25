@@ -56,14 +56,7 @@ internal static class StaleAttributeDenials
 
                 Add(mentioned, (right.GroupId, verb.ToUpperInvariant(), type.ToUpperInvariant()), attribute);
                 if (right.IsDenied)
-                {
                     Add(denied, (right.GroupId, verb.ToUpperInvariant(), type.ToUpperInvariant()), attribute);
-                    continue;
-                }
-
-                // A grant mentions what it implies (Read ⇒ Query), exactly as the index expands it.
-                foreach (var implied in SparkRightImplications.Implied(verb))
-                    Add(mentioned, (right.GroupId, implied.ToUpperInvariant(), type.ToUpperInvariant()), attribute);
             }
         }
 

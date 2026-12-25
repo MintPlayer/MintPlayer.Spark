@@ -1,5 +1,6 @@
-import { lookOfCamera, NodeSource, renderStill, type CutPlane, type HeightRange, type PlacedCamera, type Rgba, type SceneNode, type SceneSource, type StillPicture } from '@mintplayer/mercator-view3d';
+import { lookOfCamera, lookOfView, NodeSource, unionBounds, type Bounds3, type Look, type Vec3, renderStill, type CutPlane, type HeightRange, type PlacedCamera, type Rgba, type SceneNode, type SceneSource, type StillPicture } from '@mintplayer/mercator-view3d';
 import { MASKABLE_ROOM } from '../images/image-export-plan';
+import type { ImageView, ScenePoint } from '../images/image-setup';
 
 /** `#rrggbb` as the renderer takes it. */
 export function colorOf(hex: string): Rgba {
@@ -24,11 +25,10 @@ export interface PictureContent {
   readonly cut?: readonly CutPlane[];
 }
 
-/** A camera's picture. In a picture of another shape than its frame there is more to be seen beside the frame. */
-export function pictureOf(camera: PlacedCamera, background: string | null, { nodes, sources = [], heights = null, cut = [] }: PictureContent, { width, height, maskable = false }: PictureSize, signal?: AbortSignal): Promise<StillPicture> {
+function drawn(look: Look, background: string | null, { nodes, sources = [], heights = null, cut = [] }: PictureContent, { width, height }: PictureSize, signal?: AbortSignal): Promise<StillPicture> {
   return renderStill(
     {
-      look: lookOfCamera(camera, { width, height }, maskable ? MASKABLE_ROOM : 0),
+      look,
       width,
       height,
       cut,
@@ -41,6 +41,21 @@ export function pictureOf(camera: PlacedCamera, background: string | null, { nod
     },
     signal,
   );
+}
+
+/** A camera's picture. In a picture of another shape than its frame there is more to be seen beside the frame. */
+export function pictureOf(camera: PlacedCamera, background: string | null, content: PictureContent, size: PictureSize, signal?: AbortSignal): Promise<StillPicture> {
+  return drawn(lookOfCamera(camera, size, size.maskable === true ? MASKABLE_ROOM : 0), background, content, size, signal);
+}
+
+const vectorOf = ({ x, y, z }: ScenePoint): Vec3 => [x, y, z];
+
+/** A picture of a view (D38), round everything that it sees: a cut takes something away, and doesn't move the rest. */
+export function viewPictureOf({ direction, up, scale: whole, background }: Pick<ImageView, 'direction' | 'up' | 'scale' | 'background'>, content: PictureContent, size: PictureSize & { readonly shrunk?: number }, signal?: AbortSignal): Promise<StillPicture> {
+  const scale = whole === null ? null : whole * (size.shrunk ?? 1);
+  const boxes = [...content.nodes.map((node) => node.worldBounds()), ...(content.sources ?? []).map((source) => source.main?.() ?? source.bounds())];
+  const bounds = boxes.reduce<Bounds3 | null>((all, box) => unionBounds(all, box), null) ?? { min: [-1, -1, -1], max: [1, 1, 1] };
+  return drawn(lookOfView({ direction: vectorOf(direction), up: vectorOf(up) }, bounds, size, scale, size.maskable === true ? MASKABLE_ROOM : 0), background, content, size, signal);
 }
 
 /** The picture as a PNG file. */

@@ -13,6 +13,7 @@ import {
   PcbPad,
   PcbPadKind,
   PcbPin,
+  PcbRules,
   PcbVia,
   readDxf,
   fromRecords,
@@ -69,10 +70,10 @@ describe('importedDesignToDrawing', () => {
 
   it('keeps the rules the file states', () => {
     const [{ rules }] = design.boards;
-    near(rules.minClearance, 8 * 0.0254);
-    near(rules.minTrackWidth, 0.15);
-    near(rules.minDrill, 0.3);
-    near(rules.minAnnularRing, 0.254);
+    near(rules.clearance, 8 * 0.0254);
+    // Whoever made it there is nobody here: a board's limits are its maker's (docs/mercator_pcb_capabilities_PRD.md C-D11).
+    const unmade = new PcbRules();
+    expect([rules.minClearance, rules.minTrackWidth, rules.minDrill, rules.minAnnularRing]).toEqual([unmade.minClearance, unmade.minTrackWidth, unmade.minDrill, unmade.minAnnularRing]);
   });
 
   it('names the nets the board has, by id', () => {

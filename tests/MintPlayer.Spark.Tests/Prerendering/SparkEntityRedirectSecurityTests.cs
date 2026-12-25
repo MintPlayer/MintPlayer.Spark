@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -10,6 +11,8 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.Prerendering;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Prerendering.ErRepoRules))]
 
 namespace MintPlayer.Spark.Tests.Prerendering;
 
@@ -24,14 +27,8 @@ public class ErRepo
 
 /// <summary>An anonymous visitor reads public repositories only: the row-level rule CodeCoverage's RepositoryActions applies.</summary>
 public class ErRepoActions(IEntityMapper mapper)
-    : DefaultPersistentObjectActions<ErRepo>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+    : DefaultPersistentObjectActions<ErRepo>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: a private repository is hidden from every caller.";
-
-    public override Task<bool> IsAllowedAsync(string action, ErRepo entity) => Task.FromResult(!entity.IsPrivate);
-
-    public override Task<System.Linq.Expressions.Expression<Func<ErRepo, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<System.Linq.Expressions.Expression<Func<ErRepo, bool>>?>(r => !r.IsPrivate);
 }
 
 public class ErContext : SparkContext
@@ -151,4 +148,15 @@ public class SparkEntityRedirectSecurityTests : SparkTestDriver
             ],
         },
     };
+}
+
+/// <summary>Public repositories only.</summary>
+public sealed class ErRepoRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<ErRepo>().Using("Public")
+            .Read((row, _) => !row.IsPrivate)
+            .WriteAsRead();
+    }
 }

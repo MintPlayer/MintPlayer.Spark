@@ -4,7 +4,8 @@ import type { RecordObject } from './records';
 
 // The corrections of the jobs a drawing's points were read from (docs/mercator_field_scans_PRD.md D33, D34, D36), in the drawing itself: each
 // with whether it is on, so that everyone who opens the drawing, its export and the project's 3D see the state it is in. A switch changes this
-// record in the same command as the points it moves, so an undo takes both back. The jobs themselves are files of the drawing (D32).
+// record in the same command as the points it moves, so an undo takes both back. The jobs themselves are files of the drawing (D32), and a job is
+// named by its source (docs/mercator_field_notes_PRD.md D42), which every version of its file shares, never by the file's name.
 
 /** The name of the XRecord. */
 export const JOBS_RECORD = 'MERCATOR_JOBS';
@@ -31,8 +32,8 @@ export interface KeptCorrection<C = unknown> {
 
 /** What a drawing keeps of one job. */
 export interface KeptSurveyJob<C = unknown> {
-  /** The job's file, by its name, as it is kept with the drawing. */
-  readonly job: string;
+  /** The job's source (docs/mercator_field_notes_PRD.md D42): the id its kept files share, and its points name. */
+  readonly source: string;
   readonly corrections: readonly KeptCorrection<C>[];
   /** The stations that the corrections which are on move: the scans of the job's cloud move with them (D23). */
   readonly stations: readonly KeptStationShift[];
@@ -49,9 +50,9 @@ function isShift(value: unknown): value is KeptStationShift {
 
 function isKeptJob(value: unknown): value is KeptSurveyJob {
   if (value === null || typeof value !== 'object') return false;
-  const { job, corrections, stations } = value as { [member in keyof KeptSurveyJob]?: unknown };
+  const { source, corrections, stations } = value as { [member in keyof KeptSurveyJob]?: unknown };
   return (
-    typeof job === 'string' &&
+    typeof source === 'string' &&
     Array.isArray(corrections) &&
     corrections.every(
       (kept: unknown) =>
@@ -82,7 +83,7 @@ export function surveyJobsOf<C>(records: Iterable<readonly [string, RecordObject
 
 /** The kept jobs with this one as it now is: in its place, or after the others; a job without a correction any more isn't kept. */
 export function withSurveyJob<C>(kept: readonly KeptSurveyJob<C>[], job: KeptSurveyJob<C>): KeptSurveyJob<C>[] {
-  const at = kept.findIndex((other) => other.job === job.job);
+  const at = kept.findIndex((other) => other.source === job.source);
   const next = at < 0 ? [...kept, job] : kept.map((other, i) => (i === at ? job : other));
   return next.filter(({ corrections }) => corrections.length > 0);
 }

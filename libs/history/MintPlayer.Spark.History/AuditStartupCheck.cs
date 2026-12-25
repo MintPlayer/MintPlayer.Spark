@@ -6,7 +6,7 @@ using MintPlayer.Spark.Services;
 namespace MintPlayer.Spark.History;
 
 /// <summary>
-/// What <c>AddHistory()</c> checks when <c>UseSpark()</c> runs (#271): every model type implementing
+/// What <c>AddHistory()</c> checks at startup and in <c>--spark-verify</c> (#271, #912 D19): every model type implementing
 /// <see cref="IAuditCreated"/> or <see cref="IAuditModified"/> declares those members as public
 /// read/write instance properties of the interface's types. Refuses startup otherwise.
 /// </summary>
@@ -26,23 +26,12 @@ internal static class AuditStartupCheck
         (typeof(IAuditModified), nameof(IAuditModified.ModifiedAt), typeof(DateTimeOffset?)),
     ];
 
-    public static void Run(IServiceProvider services)
-    {
-        var modelLoader = services.GetRequiredService<IModelLoader>();
-
-        var problems = modelLoader.GetEntityTypes()
+    public static IReadOnlyList<string> Problems(IServiceProvider services)
+        => [.. services.GetRequiredService<IModelLoader>().GetEntityTypes()
             .Select(definition => Resolve(definition.ClrType))
-            .Where(type => type is not null)
-            .Select(type => type!)
+            .OfType<Type>()
             .Distinct()
-            .SelectMany(MemberProblems)
-            .ToList();
-
-        if (problems.Count > 0)
-            throw new InvalidOperationException(
-                "History cannot stamp these audit members:" + Environment.NewLine
-                + string.Join(Environment.NewLine, problems.Select(p => "  - " + p)));
-    }
+            .SelectMany(MemberProblems)];
 
     internal static IEnumerable<string> MemberProblems(Type type)
     {

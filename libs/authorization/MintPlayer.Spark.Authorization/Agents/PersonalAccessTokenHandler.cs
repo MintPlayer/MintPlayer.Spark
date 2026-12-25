@@ -70,7 +70,7 @@ internal sealed partial class PersonalAccessTokenHandler : AuthenticationHandler
         var identity = new ClaimsIdentity(
             [
                 new Claim("sub", grant.UserId),
-                // The local id under the name application code reads too (Actions, row policies, quotas), as a cookie carries it.
+                // The local id under the name application code reads too (Actions, access rules, quotas), as a cookie carries it.
                 new Claim(ClaimTypes.NameIdentifier, grant.UserId),
                 new Claim("name", user.UserName ?? grant.UserId),
                 new Claim(PersonalAccessTokens.GrantClaim, grant.Id.Value),

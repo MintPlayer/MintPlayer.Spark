@@ -54,15 +54,20 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
     }
 
     /// <summary>The worked example: rows belong to their owner, exactly as the Fleet demo does it.</summary>
-    public class NoteActions : DefaultPersistentObjectActions<Note>
+    public sealed class NoteRules : SparkAccessRules
     {
         /// <summary>Stands in for the signed-in principal.</summary>
         public static string CurrentUser = "alice";
 
-        public NoteActions(IEntityMapper entityMapper) : base(entityMapper) { }
+        public sealed record Me(string UserId);
 
-        public override Task<bool> IsAllowedAsync(string action, Note entity)
-            => Task.FromResult(entity.Owner == CurrentUser);
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.Scope<NoteRules, Me>((_, _) => ValueTask.FromResult<Me?>(new(CurrentUser)));
+            rules.For<Note>().Using<Me>("Own notes")
+                .Read((row, me) => row.Owner == me.UserId)
+                .WriteAsRead();
+        }
     }
 
     /// <summary>An entity with no rule at all — must keep behaving exactly as before.</summary>
@@ -120,8 +125,7 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
         _referenceResolver.GetReferenceProperties(Arg.Any<Type>(), Arg.Any<Type>())
             .Returns(new List<(PropertyInfo Property, ReferenceAttribute Attribute)>());
 
-        // The real resolver, so the real Actions class is found by the real convention.
-        _actionsResolver.ResolveForType(typeof(Note)).Returns(new NoteActions(entityMapper));
+        _actionsResolver.ResolveForType(typeof(Note)).Returns(new DefaultPersistentObjectActions<Note>(entityMapper));
         _actionsResolver.ResolveForType(typeof(Memo)).Returns(new DefaultPersistentObjectActions<Memo>(entityMapper));
 
         var permissive = Substitute.For<IRowSecurity>();
@@ -131,7 +135,7 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
         var scope = Services.CreateAsyncScope();
         scopes.Add(scope);
         var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
-        var rowSecurity = new RowSecurity(_actionsResolver);
+        var rowSecurity = DeclaredRules.RowSecurity<NoteRules>();
         return new QueryExecutor(
             session, entityMapper, _modelLoader, _contextResolver, _indexCatalog,
             _permissionService, _actionsResolver, _referenceResolver,
@@ -162,7 +166,7 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
     public async Task A_list_query_returns_only_the_callers_rows()
     {
         await SeedNotesAsync();
-        NoteActions.CurrentUser = "alice";
+        NoteRules.CurrentUser = "alice";
 
         var results = (await CreateExecutor().ExecuteQueryAsync(Query("Notes", "Note"))).Items.ToList();
 
@@ -176,7 +180,7 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
     public async Task Another_users_rows_are_not_disclosed()
     {
         await SeedNotesAsync();
-        NoteActions.CurrentUser = "bob";
+        NoteRules.CurrentUser = "bob";
 
         var results = (await CreateExecutor().ExecuteQueryAsync(Query("Notes", "Note"))).Items.ToList();
 
@@ -189,7 +193,7 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
     public async Task A_caller_who_owns_nothing_sees_nothing()
     {
         await SeedNotesAsync();
-        NoteActions.CurrentUser = "mallory";
+        NoteRules.CurrentUser = "mallory";
 
         var results = (await CreateExecutor().ExecuteQueryAsync(Query("Notes", "Note"))).Items.ToList();
 
@@ -213,16 +217,13 @@ public class RowLevelQueryAuthorizationTests : SparkTestDriver
     }
 
     [Fact]
-    public void HasRowRule_distinguishes_an_override_from_the_inherited_default()
+    public void HasRowRule_is_true_only_for_a_type_with_a_rule()
     {
-        var rowSecurity = new RowSecurity(_actionsResolver);
-        var entityMapper = new EntityMapper(_modelLoader);
-        _actionsResolver.ResolveForType(typeof(Note)).Returns(new NoteActions(entityMapper));
-        _actionsResolver.ResolveForType(typeof(Memo)).Returns(new DefaultPersistentObjectActions<Memo>(entityMapper));
+        var rowSecurity = DeclaredRules.RowSecurity<NoteRules>();
 
         rowSecurity.HasRowRule(typeof(Note)).Should().BeTrue();
         rowSecurity.HasRowRule(typeof(Memo)).Should().BeFalse(
-            "the permissive default is not a rule, and treating it as one would put every type "
+            "no rule is no rule, and treating it as one would put every type "
             + "through the strict unverifiable-row handling for no reason");
     }
 }

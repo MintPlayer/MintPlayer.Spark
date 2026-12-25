@@ -35,8 +35,13 @@ internal sealed partial class NotificationInbox
         {
             // The values are parameters (never spliced). The index may lag a just-stored notification by a few
             // milliseconds; a click on "mark all" a moment after a push is answered by the next one.
-            targets = await session.ToListAsync(session.Query<Notification>()
-                .Where(owner.Filter())
+            // A null side never matches the documents whose field is null, hence the two tests on it.
+            var (userId, visitorId) = (owner.UserId, owner.VisitorId);
+            var unread = session.Query<Notification>();
+            var own = userId is null ? unread.Where(n => n.VisitorId == visitorId)
+                : visitorId is null ? unread.Where(n => n.UserId == userId)
+                : unread.Where(n => n.UserId == userId || n.VisitorId == visitorId);
+            targets = await session.ToListAsync(own
                 .Where(n => n.IsRead != true)
                 .Take(MarkAllLimit), cancellationToken);
         }

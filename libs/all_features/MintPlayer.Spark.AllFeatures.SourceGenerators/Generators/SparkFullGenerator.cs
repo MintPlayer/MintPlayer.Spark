@@ -73,6 +73,15 @@ public class SparkFullGenerator : IncrementalGenerator
                         };
                     }
 
+                    if (global::MintPlayer.Spark.SourceGenerators.Generators.AccessRulesFilter.IsRegistrable(classSymbol))
+                    {
+                        return new SparkFullDiscoveredType
+                        {
+                            Kind = "AccessRules",
+                            TypeName = string.Empty
+                        };
+                    }
+
                     if (global::MintPlayer.Spark.SourceGenerators.Generators.LiveChannelFilter.IsRegistrable(classSymbol))
                     {
                         return new SparkFullDiscoveredType

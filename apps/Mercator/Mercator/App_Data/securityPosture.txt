@@ -46,6 +46,7 @@ Administrator | grant | QueryReadEdit/Folder | 3e01ffff-0000-4000-8000-000000000
 Administrator | grant | QueryReadEditNewDelete/CodeFeature | 3e01ffff-0000-4000-8000-000000000060 | app
 Administrator | grant | QueryReadEditNewDelete/CodeWord | 3e01ffff-0000-4000-8000-000000000062 | app
 Administrator | grant | QueryReadEditNewDelete/PcbMaker | 3e01ffff-0000-4000-8000-000000000076 | app
+Administrator | grant | ReadAll/Drawing | 3e01ffff-0000-4000-8000-0000000009a1 | app
 Administrator | grant | SharePcbMaker/PcbMaker | 3e01ffff-0000-4000-8000-000000000077 | app
 Administrator | grant | StopSharingPcbMaker/PcbMaker | 3e01ffff-0000-4000-8000-000000000078 | app
 Signed-in users | grant | CopyCodeLibrary/CodeLibrary | 3e01ffff-0000-4000-8000-000000000066 | app
@@ -85,6 +86,7 @@ Signed-in users | grant | QueryReadEditNewDelete/CodeWord | 3e01ffff-0000-4000-8
 Signed-in users | grant | QueryReadEditNewDelete/PcbComponent | 3e01ffff-0000-4000-8000-00000000006c | app
 Signed-in users | grant | QueryReadEditNewDelete/PcbMaker | 3e01ffff-0000-4000-8000-000000000074 | app
 Signed-in users | grant | QueryReadEditNewDelete/Project | 3e01ffff-0000-4000-8000-000000000071 | app
+Signed-in users | grant | Read/PcbParts | 3e01ffff-0000-4000-8000-000000000085 | app
 Signed-in users | grant | ReportFile/Drawing | 3e01ffff-0000-4000-8000-000000000014 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
 Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization
@@ -96,6 +98,42 @@ Signed-in users (notifications:users) | grant | Delete/PushSubscription | notifi
 Signed-in users (notifications:users) | grant | QueryRead/Notification | notifications:notifications | notifications
 Signed-in users (notifications:users) | grant | QueryRead/PushSubscription | notifications:devices | notifications
 Signed-in users (notifications:users) | grant | QueryReadEditNewDelete/NotificationPreference | notifications:preferences | notifications
+
+## Row rules (type | action | rule | name | class)
+CodeLibrary | CopyCodeLibrary | (row, me) => row.CreatedBy == me.UserId || (me.UserId != null && row.CreatedBy == MercatorStarter.SystemOwner) | Own code libraries and the starters | MercatorAccessRules
+CodeLibrary | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId || (me.UserId != null && row.CreatedBy == MercatorStarter.SystemOwner) | Own code libraries and the starters | MercatorAccessRules
+CodeLibrary | Write | (row, me) => row.CreatedBy == me.UserId || (me.ReadsAll && row.CreatedBy != MercatorStarter.SystemOwner) | Own code libraries and the starters | MercatorAccessRules
+Drawing | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId || row.Id == MercatorStarter.DrawingId | Own drawings and the starter | MercatorAccessRules
+Drawing | Write | (row, me) => row.Id != MercatorStarter.DrawingId && (me.ReadsAll || row.CreatedBy == me.UserId) | Own drawings and the starter | MercatorAccessRules
+Folder | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId | Own folders | MercatorAccessRules
+Folder | Write | as Read | Own folders | MercatorAccessRules
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+ImportReport | No row rule | Reports of files that would not import, which only administrators hold a right on.
+Notification | Read | (row, me) => row.UserId == me.UserId || row.VisitorId == me.VisitorId | Own notifications | NotificationAccessRules
+Notification | Write | as Read | Own notifications | NotificationAccessRules
+NotificationPreference | Read | (row, me) => row.UserId == me.AccountId | Own notification preferences | NotificationAccessRules
+NotificationPreference | Write | as Read | Own notification preferences | NotificationAccessRules
+PcbComponent | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId | Own PCB components | MercatorAccessRules
+PcbComponent | Write | (row, me) => row.CreatedBy == me.UserId | Own PCB components | MercatorAccessRules
+PcbMaker | CopyPcbMaker | (row, me) => me.UserId != null && (row.Shared || row.CreatedBy == me.UserId) | Shared and own PCB makers | MercatorAccessRules
+PcbMaker | Delete | (row, me) => (!row.Shared && row.CreatedBy == me.UserId) || (me.ReadsAll && row.Shared && row.CreatedBy != MercatorStarter.SystemOwner) | Shared and own PCB makers | MercatorAccessRules
+PcbMaker | Read | (row, me) => me.ReadsAll || row.Shared || row.CreatedBy == me.UserId | Shared and own PCB makers | MercatorAccessRules
+PcbMaker | SharePcbMaker | (row, me) => me.ReadsAll && !row.Shared | Shared and own PCB makers | MercatorAccessRules
+PcbMaker | StopSharingPcbMaker | (row, me) => me.ReadsAll && row.Shared | Shared and own PCB makers | MercatorAccessRules
+PcbMaker | Write | (row, me) => (!row.Shared && row.CreatedBy == me.UserId) || (me.ReadsAll && (row.Shared || row.CreatedBy == MercatorStarter.SystemOwner)) | Shared and own PCB makers | MercatorAccessRules
+PcbMakerReport | New | (row, me) => row.CreatedBy == me.UserId | Own PCB maker reports | MercatorAccessRules
+PcbMakerReport | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId | Own PCB maker reports | MercatorAccessRules
+PcbMakerReport | Write | as Read | Own PCB maker reports | MercatorAccessRules
+PointCloud | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId | Own point clouds | MercatorAccessRules
+PointCloud | Write | (row, me) => row.CreatedBy == me.UserId | Own point clouds | MercatorAccessRules
+Project | Read | (row, me) => me.ReadsAll || row.CreatedBy == me.UserId | Own projects | MercatorAccessRules
+Project | Write | (row, me) => row.CreatedBy == me.UserId | Own projects | MercatorAccessRules
+PushSubscription | Read | (row, me) => row.UserId == me.AccountId | Own devices | NotificationAccessRules
+PushSubscription | Write | as Read | Own devices | NotificationAccessRules
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

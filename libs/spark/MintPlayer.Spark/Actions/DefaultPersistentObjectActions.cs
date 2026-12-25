@@ -167,7 +167,7 @@ public partial class DefaultPersistentObjectActions<T> : IPersistentObjectAction
         foreach (var entity in entities)
             mapped.Add((await entityMapper.ToPersistentObjectAsync(entity, breadcrumbs), entity));
 
-        // Per-viewer attribute redaction (#236 G4) — GetProtectedAttributesAsync may hide specific
+        // Per-viewer attribute redaction (#236 G4) — an access rule may hide specific
         // attributes of a row from this caller (e.g. a secret only managers may view). Already plural.
         await rowSecurity.RedactAsync(session, mapped, typeof(T), typeof(T), "Read");
 
@@ -274,29 +274,6 @@ public partial class DefaultPersistentObjectActions<T> : IPersistentObjectAction
     }
 
     /// <summary>
-    /// Row-level authorization hook. Answers whether the current principal may perform the
-    /// given <paramref name="action"/> on this specific <paramref name="entity"/> instance.
-    /// The entity-type-level check (<see cref="Abstractions.Authorization.IPermissionService"/>)
-    /// has already succeeded by the time this is called — this is the second layer that
-    /// enforces ownership, tenant isolation, or any other per-row policy.
-    ///
-    /// Returning false translates to 404 for single-entity reads (so existence isn't
-    /// leaked; see security audit M-3), a filtered-out row in list responses, or a
-    /// rejected write. The default is permissive — override in an application-specific
-    /// Actions class to enforce row-level policy. Overriding is a clear signal to code
-    /// reviewers that the class takes responsibility for row-level security.
-    ///
-    /// This is the hook every read path consults — list, query, stream and detail alike.
-    ///
-    /// Inject <c>IHttpContextAccessor</c> into your Actions class to reach the current
-    /// <c>ClaimsPrincipal</c>.
-    /// </summary>
-    /// <param name="action">One of "Read" / "Query" / "Edit" / "Delete" / "New" — the
-    /// same vocabulary used by <c>IPermissionService.IsAllowedAsync</c>.</param>
-    /// <param name="entity">The specific row being evaluated.</param>
-    public virtual Task<bool> IsAllowedAsync(string action, T entity) => Task.FromResult(true);
-
-    /// <summary>
     /// Shapes how a query result is <b>presented</b>, per request. Called for every query on this
     /// entity type, whether its source is <c>Database.*</c> or <c>Custom.*</c>.
     /// <para>
@@ -313,7 +290,7 @@ public partial class DefaultPersistentObjectActions<T> : IPersistentObjectAction
     /// reason, and the reasoning is unchanged: a query-level filter guards only the <i>list</i>. A
     /// detail read by id runs no query, so a filter never sees it — trim the list to eight cars and
     /// a caller can still open, edit or delete car nine by id. Row security belongs in
-    /// <see cref="GetRowFilterAsync"/>, from which the framework derives every path — list, detail,
+    /// the access rules (<see cref="Abstractions.Authorization.SparkAccessRules"/>), from which the framework derives every path — list, detail,
     /// edit, delete, create (WITH CHECK), streaming and breadcrumb loads — so they cannot drift.
     /// </para>
     /// <para>
@@ -357,99 +334,6 @@ public partial class DefaultPersistentObjectActions<T> : IPersistentObjectAction
         foreach (var item in items)
             await OnDisableActionsAsync(item.Target, item.Context);
     }
-
-    /// <summary>
-    /// Row-level authorization as a composable filter. Where <see cref="IsAllowedAsync"/> judges
-    /// one materialized row, this expresses the same policy as a predicate the framework can push
-    /// into the RavenDB query itself — so a list over a row-scoped type reads only the caller's
-    /// rows instead of the whole collection.
-    ///
-    /// <para><b>Why this hook rather than filtering the query yourself.</b> You might expect to
-    /// scope rows by customizing the list query (an "OnQuery"-style hook that returns a filtered
-    /// <c>IQueryable</c>). Two reasons that isn't what row security uses — and why there is
-    /// deliberately no such hook (the old <c>OnQueryAsync</c> was removed):
-    /// <list type="number">
-    ///   <item><b>One rule, every path.</b> A query filter guards only the <i>list</i>. Row security
-    ///   must also gate a <i>detail</i> read (a load by id — no query runs, so a query filter never
-    ///   sees it), an <i>edit</i>/<i>delete</i> of a specific row, and a <i>create</i>/<i>edit</i>
-    ///   that would stamp a row into someone else's scope (SQL's <c>WITH CHECK</c>), plus streaming
-    ///   and breadcrumb reference loads. The framework derives <b>all</b> of those from this single
-    ///   expression, so they cannot drift out of sync. A per-query filter would leave detail reads
-    ///   and writes wide open — filter the list to 8 cars and a caller could still open, edit, or
-    ///   delete car #9 by id. Spreading the rule across per-path hooks is exactly how a list screen
-    ///   ends up leaking rows the detail screen protects.</item>
-    ///   <item><b>An expression, not a pre-filtered query.</b> Because you return an
-    ///   <see cref="System.Linq.Expressions.Expression{TDelegate}"/> the framework can both push it
-    ///   into the RavenDB query <i>and</i> <c>Compile()</c> it to answer "may this one already-loaded
-    ///   row be edited?" — a filtered <c>IQueryable</c> is opaque and can't be reused for a
-    ///   single-row decision. It also lets the framework keep owning query construction (projection
-    ///   and index selection, <c>.Include()</c>s, sorting, paging, the collection guard): you
-    ///   contribute only the predicate and the rest still works.</item>
-    /// </list></para>
-    ///
-    /// Evaluated per request: capture request-scoped data (the current user, an allow-list) as
-    /// locals so it lands in the expression as constants. Return <c>null</c> to mean "no
-    /// restriction for this caller" (e.g. an administrator).
-    ///
-    /// If only this member is overridden, single-row checks (detail, edit, delete) are derived by
-    /// compiling the expression — one source of truth, list and detail cannot diverge. If
-    /// <see cref="IsAllowedAsync"/> is also overridden, both must allow the row (the filter
-    /// narrows, the predicate refines). When the query runs against an index projection, the
-    /// filter cannot compose (it is typed on the entity, not the projection) and the framework
-    /// falls back to post-materialization filtering with a batched base-document reload — never
-    /// silently unfiltered.
-    ///
-    /// The predicate's properties must be queryable in RavenDB for the pushdown to apply: on a
-    /// plain collection query anything on the document works; on a static index the fields it
-    /// names must be indexed.
-    ///
-    /// <para><b>Async construction, synchronous expression.</b> The hook may <c>await</c> while
-    /// building the filter (fetch an allow-list, query the store) — the returned
-    /// <see cref="System.Linq.Expressions.Expression{TDelegate}"/> stays synchronous and RavenDB-
-    /// translatable.</para>
-    ///
-    /// <para><b>Cost contract.</b> The framework invokes this hook <b>at most once per
-    /// (entity type, action) per request</b> and caches the result, so awaiting I/O here is safe —
-    /// the cost is bounded by the model, never by row count, page size, or streaming batch count.
-    /// On a stream the cache refreshes on the periodic re-authorization tick (~every 10 batches), so
-    /// a filter is at most that stale. Because the result is cached per request, the filter must be
-    /// a <b>pure function of request-scoped state</b> — do not depend on something you mutate later
-    /// in the same request. (By contrast <see cref="IsAllowedAsync"/> is genuinely per-row and is
-    /// NOT memoized; express I/O-backed rules here, not there.)</para>
-    ///
-    /// <para><b>Pair with <see cref="GetDefaultIncludes"/> on reference-heavy types.</b> The filter
-    /// narrows <i>which</i> rows come back, but each surviving row's referenced documents (rendered
-    /// as breadcrumbs) are still fetched — and an async filter already spends request budget, so on
-    /// a reference-heavy row-scoped type a page can march toward RavenDB's per-session request cap.
-    /// Level-1 <c>[Reference]</c> properties are <c>.Include()</c>d automatically; override
-    /// <see cref="GetDefaultIncludes"/> to prime <i>additional</i> references (embedded dotted paths,
-    /// or reference ids not decorated <c>[Reference]</c>) so they arrive in the same round-trip
-    /// rather than one load apiece.</para>
-    /// </summary>
-    /// <param name="action">Same vocabulary as <see cref="IsAllowedAsync"/>.</param>
-    public virtual Task<System.Linq.Expressions.Expression<Func<T, bool>>?> GetRowFilterAsync(string action)
-        => Task.FromResult<System.Linq.Expressions.Expression<Func<T, bool>>?>(null);
-
-    /// <summary>
-    /// Per-viewer attribute redaction. Names the attributes of this specific row that the current
-    /// caller must not see; the framework nulls their values at mapping time on every read path
-    /// (detail, list, query, stream), and shields them from write-back on
-    /// updates. Null or empty means nothing is redacted — the default, costing nothing.
-    ///
-    /// A dotted name ("Jobs.Salary") redacts a column inside an AsDetail attribute's embedded
-    /// rows — the one place a row filter can't reach, since embedded rows aren't rows. A protected
-    /// attribute is blanked indistinguishably from an empty one (no visibility flag, no marker), and
-    /// its posted value is dropped on save — dotted names included (contributions M2c-2b): asked with
-    /// <c>"Edit"</c> it is always dropped, asked with <c>"Read"</c> it is dropped unless the client
-    /// marked it changed, so posting the blank back never wipes the stored value.
-    ///
-    /// The canonical case: a secret only managers of this row may view —
-    /// <c>CanManage(entity) ? null : ["BadgeToken"]</c>. Redaction is per row and per caller;
-    /// evaluated against the base entity even when the query returned index projections.
-    /// </summary>
-    /// <param name="action">Same vocabulary as <see cref="IsAllowedAsync"/>.</param>
-    public virtual Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, T entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(null);
 
     /// <summary>
     /// Called when the value of an attribute declaring <c>"triggersRefresh": "Auto"</c> (or any other

@@ -12,7 +12,7 @@ namespace MintPlayer.Spark.Queries;
 /// exactly that reason, and the reasoning has not changed: a query-level filter guards only the
 /// <i>list</i>. A detail read by id runs no query, so a filter never sees it — filter the list to
 /// eight cars and a caller can still open, edit or delete car nine by id. Row security belongs in
-/// <c>GetRowFilterAsync</c>, which the framework applies to every path (list, detail, edit, delete,
+/// the access rules (<c>SparkAccessRules</c>), which the framework applies to every path (list, detail, edit, delete,
 /// create, streaming and breadcrumb loads) from one expression, so they cannot drift apart.
 /// </para>
 /// <para>

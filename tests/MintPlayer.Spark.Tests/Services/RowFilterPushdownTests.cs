@@ -1,9 +1,7 @@
 using MintPlayer.Spark.Tests._Infrastructure;
-using System.Linq.Expressions;
 using System.Reflection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
-using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Configuration;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Services.Breadcrumb;
@@ -16,13 +14,13 @@ using Raven.Client.Documents.Session;
 namespace MintPlayer.Spark.Tests.Services;
 
 /// <summary>
-/// M1 (#236) — <c>GetRowFilter</c>: the row rule as an expression the framework composes into the
+/// M1 (#236), #912: the access rule as an expression the framework composes into the
 /// RavenDB query, with single-row checks derived by compiling the same expression.
 /// <para>
-/// Derivation, not interaction: filter-only types get list and detail from one source of truth;
-/// predicate-only types behave exactly as before; types with both must pass both. A null return
-/// means "no restriction for this caller"; a constant-false means "nothing", evaluated in memory
-/// because a constant predicate need not (and may not) survive query translation.
+/// Derivation, not interaction: a rule of expressions gives list and detail from one source of truth, and a type with a
+/// check too must pass both. A rule that is true for every row means "no restriction for this caller"; one that is false for
+/// every row means "nothing", evaluated in memory because a constant predicate need not (and may not) survive query
+/// translation.
 /// </para>
 /// </summary>
 public class RowFilterPushdownTests : RavenSparkTestDriver
@@ -40,61 +38,59 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
         public string Title { get; set; } = string.Empty;
     }
 
-    /// <summary>Filter-only: the expression is the whole policy.</summary>
-    public class ScopedNoteActions : DefaultPersistentObjectActions<Note>
+    /// <summary>Who is asking.</summary>
+    public sealed class Caller
     {
-        public static string? CurrentUser = "alice";
-        public static bool IsAdmin;
+        public string? UserId { get; set; } = "alice";
+        public bool IsAdmin { get; set; }
+        /// <summary>How often a scope was resolved, to pin the M2 memo.</summary>
+        public int Resolutions { get; set; }
+    }
 
-        public ScopedNoteActions(IEntityMapper entityMapper) : base(entityMapper) { }
+    public sealed record Me(string? UserId, bool IsAdmin);
 
-        public override async Task<Expression<Func<Note, bool>>?> GetRowFilterAsync(string action)
+    /// <summary>Expressions only. The scope is asked per type and action, as one that depends on the action would be.</summary>
+    public sealed class ScopedNoteRules(Caller caller) : SparkAccessRules
+    {
+        private readonly Caller caller = caller;
+
+        protected override void Configure(AccessRulesBuilder rules)
         {
-            await Task.Yield();   // prove the async path: genuinely suspends before returning
-            if (IsAdmin) return null;
-            var user = CurrentUser;
-            if (string.IsNullOrEmpty(user)) return n => false;
-            return n => n.Owner == user;
+            rules.Scope<ScopedNoteRules, Me>(async (self, context, _) =>
+            {
+                await Task.Yield();   // prove the async path: genuinely suspends before returning
+                self.caller.Resolutions++;
+                return new Me(self.caller.UserId, self.caller.IsAdmin);
+            });
+            rules.For<Note>().Using<Me>("Own notes")
+                .Read((row, me) => me.IsAdmin || row.Owner == me.UserId)
+                .WriteAsRead();
         }
     }
 
-    /// <summary>Both members: the filter narrows to the owner, the predicate refines per action.</summary>
-    public class GuardedNoteActions : DefaultPersistentObjectActions<Note>
+    /// <summary>Both: the expression narrows to the owner, the check refines per action.</summary>
+    public sealed class GuardedNoteRules : SparkAccessRules
     {
-        public GuardedNoteActions(IEntityMapper entityMapper) : base(entityMapper) { }
-
-        public override Task<Expression<Func<Note, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<Expression<Func<Note, bool>>?>(n => n.Owner == "alice");
-
-        public override Task<bool> IsAllowedAsync(string action, Note entity)
-            => Task.FromResult(action != "Edit" || !entity.Title.Contains("locked"));
+        protected override void Configure(AccessRulesBuilder rules)
+            => rules.For<Note>().Using("Alice's notes")
+                .Read((row, _) => row.Owner == "alice")
+                .WriteAsRead()
+                .Check<GuardedNoteRules>("Only an edit is refused", (_, rows, context, _) =>
+                    ValueTask.FromResult<IReadOnlyCollection<Note>>([.. rows.Where(row => context.Action != "Edit" || !row.Title.Contains("locked"))]));
     }
 
-    /// <summary>Counts how many times the async hook actually runs, to pin the M2 memo.</summary>
-    public class CountingNoteActions : DefaultPersistentObjectActions<Note>
-    {
-        public int Invocations;
-        public CountingNoteActions(IEntityMapper entityMapper) : base(entityMapper) { }
+    private readonly Caller caller = new();
 
-        public override Task<Expression<Func<Note, bool>>?> GetRowFilterAsync(string action)
-        {
-            Interlocked.Increment(ref Invocations);
-            return Task.FromResult<Expression<Func<Note, bool>>?>(n => n.Owner == "alice");
-        }
-    }
+    private RowSecurity Scoped() => DeclaredRules.RowSecurity<ScopedNoteRules>(services: caller);
 
     [Fact]
-    public async Task The_hook_runs_once_per_type_action_per_request_independent_of_row_count()
+    public async Task A_scope_is_resolved_once_per_type_action_per_request_independent_of_row_count()
     {
-        // M2 (#239): an async hook that does I/O must run a bounded number of times — bounded by
+        // M2 (#239): a scope that does I/O must be resolved a bounded number of times — bounded by
         // the model (distinct type×action), never by rows/pages/batches — or the breadcrumb loop
         // alone blows RavenDB's 30-request session cap. RowSecurity is scoped, so one instance = one
         // request; the memo must collapse repeated (type, action) resolutions to a single invocation.
-        var modelLoader = Substitute.For<IModelLoader>();
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        var actions = new CountingNoteActions(new EntityMapper(modelLoader));
-        actionsResolver.ResolveForType(typeof(Note)).Returns(actions);
-        var rowSecurity = new RowSecurity(actionsResolver);
+        var rowSecurity = Scoped();
 
         // Ten single-row checks + a 50-row list filter, all action "Read".
         for (var i = 0; i < 10; i++)
@@ -103,34 +99,30 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
         var rows = Enumerable.Range(0, 50).Select(_ => (object)new Note { Owner = "alice" }).ToList();
         await rowSecurity.FilterAsync(session.AsSparkSession(), rows, typeof(Note), typeof(Note), "Read");
 
-        actions.Invocations.Should().Be(1,
-            "the hook is memoized per (type, action) per request — invariant of row count");
+        caller.Resolutions.Should().Be(1,
+            "the scope is memoized per (type, action) per request — invariant of row count");
 
-        // A different action is a distinct key → one more invocation, not zero and not per-row.
+        // A different action is a distinct key → one more resolution, not zero and not per-row.
         await rowSecurity.IsAllowedAsync(typeof(Note), "Edit", new Note { Owner = "alice" });
-        actions.Invocations.Should().Be(2);
+        caller.Resolutions.Should().Be(2);
     }
 
     [Fact]
-    public async Task ResetRequestFilterCache_forces_the_next_resolution_to_re_invoke_the_hook()
+    public async Task ResetRequestFilterCache_forces_the_next_check_to_resolve_the_scope_again()
     {
         // M3 (#239): the streaming re-auth tick calls ResetRequestFilterCache so a frozen row
         // filter can't keep serving revoked rows for the socket's life. Proves the reset clears
         // the memo — after it, a shrunk allow-list is re-read.
-        var modelLoader = Substitute.For<IModelLoader>();
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        var actions = new CountingNoteActions(new EntityMapper(modelLoader));
-        actionsResolver.ResolveForType(typeof(Note)).Returns(actions);
-        var rowSecurity = new RowSecurity(actionsResolver);
+        var rowSecurity = Scoped();
 
         await rowSecurity.IsAllowedAsync(typeof(Note), "Read", new Note { Owner = "alice" });
         await rowSecurity.IsAllowedAsync(typeof(Note), "Read", new Note { Owner = "alice" });
-        actions.Invocations.Should().Be(1, "memoized within the request");
+        caller.Resolutions.Should().Be(1, "memoized within the request");
 
         rowSecurity.ResetRequestFilterCache();
 
         await rowSecurity.IsAllowedAsync(typeof(Note), "Read", new Note { Owner = "alice" });
-        actions.Invocations.Should().Be(2, "the reset drops the memo, so the hook re-runs (allow-list re-read)");
+        caller.Resolutions.Should().Be(2, "the reset drops the memo, so the scope is resolved again (allow-list re-read)");
     }
 
     [Fact]
@@ -138,11 +130,11 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     {
         // G5 (#236): read-everyone, edit/delete only your own — the detail page must gate its
         // Edit and Delete buttons independently, which only per-row evaluation can express.
-        var rowSecurity = CreateRowSecurity(em => new GuardedNoteActions(em));
+        var rowSecurity = DeclaredRules.RowSecurity<GuardedNoteRules>();
         var lockedRow = new Note { Owner = "alice", Title = "Alice's locked" };
 
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Edit", lockedRow))
-            .Should().BeFalse("the predicate refuses Edit on a locked row");
+            .Should().BeFalse("the check refuses Edit on a locked row");
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Delete", lockedRow))
             .Should().BeTrue("but Delete is still allowed — the block must carry both, not one flag");
     }
@@ -150,23 +142,9 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     [Fact]
     public void A_type_with_no_row_rule_reports_no_row_rule_so_the_can_block_is_skipped()
     {
-        var modelLoader = Substitute.For<IModelLoader>();
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Note))
-            .Returns(new DefaultPersistentObjectActions<Note>(new EntityMapper(modelLoader)));
-
-        new RowSecurity(actionsResolver).HasRowRule(typeof(Note)).Should().BeFalse(
+        DeclaredRules.RowSecurity([]).HasRowRule(typeof(Note)).Should().BeFalse(
             "GetPersistentObjectAsync only computes the can block when HasRowRule is true — "
             + "unruled types leave it null and clients fall back to type-level permissions");
-    }
-
-    private static RowSecurity CreateRowSecurity<TActions>(Func<IEntityMapper, TActions> factory)
-        where TActions : DefaultPersistentObjectActions<Note>
-    {
-        var modelLoader = Substitute.For<IModelLoader>();
-        var actionsResolver = Substitute.For<IActionsResolver>();
-        actionsResolver.ResolveForType(typeof(Note)).Returns(factory(new EntityMapper(modelLoader)));
-        return new RowSecurity(actionsResolver);
     }
 
     private Task SeedNotesAsync()
@@ -181,10 +159,8 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     public async Task The_filter_composes_into_the_raven_query_and_narrows_it_server_side()
     {
         await SeedNotesAsync();
-        ScopedNoteActions.CurrentUser = "alice";
-        ScopedNoteActions.IsAdmin = false;
 
-        var rowSecurity = CreateRowSecurity(em => new ScopedNoteActions(em));
+        var rowSecurity = Scoped();
         using var session = Store.OpenAsyncSession();
 
         var composition = await rowSecurity.ComposeRowFilterAsync(session.Query<Note>(), typeof(Note), typeof(Note), "Query");
@@ -202,9 +178,7 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     [Fact]
     public async Task Filter_only_mode_derives_single_row_checks_from_the_same_expression()
     {
-        ScopedNoteActions.CurrentUser = "alice";
-        ScopedNoteActions.IsAdmin = false;
-        var rowSecurity = CreateRowSecurity(em => new ScopedNoteActions(em));
+        var rowSecurity = Scoped();
 
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Read", new Note { Owner = "alice" }))
             .Should().BeTrue();
@@ -212,22 +186,21 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
             .Should().BeFalse("list and detail derive from one expression and cannot diverge");
 
         rowSecurity.HasRowRule(typeof(Note)).Should().BeTrue(
-            "a GetRowFilter override is a row rule — the strict unverifiable-row handling must apply");
+            "an expression is a row rule — the strict unverifiable-row handling must apply");
     }
 
     [Fact]
-    public async Task A_null_filter_means_no_restriction_for_this_caller()
+    public async Task A_rule_that_is_true_for_every_row_means_no_restriction_for_this_caller()
     {
         await SeedNotesAsync();
-        ScopedNoteActions.CurrentUser = "alice";
-        ScopedNoteActions.IsAdmin = true;
-        var rowSecurity = CreateRowSecurity(em => new ScopedNoteActions(em));
+        caller.IsAdmin = true;
+        var rowSecurity = Scoped();
 
         using var session = Store.OpenAsyncSession();
         var notes = (await session.Query<Note>().ToListAsync()).Cast<object>().ToList();
         var visible = await rowSecurity.FilterAsync(session.AsSparkSession(), notes, typeof(Note), typeof(Note), "Query");
 
-        visible.Should().HaveCount(3, "an administrator's GetRowFilter returns null — nothing is restricted");
+        visible.Should().HaveCount(3, "the rule names the administrator, so nothing is restricted");
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Edit", new Note { Owner = "bob" })).Should().BeTrue();
     }
 
@@ -235,9 +208,8 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     public async Task A_constant_false_filter_denies_everything_without_query_translation()
     {
         await SeedNotesAsync();
-        ScopedNoteActions.CurrentUser = null;
-        ScopedNoteActions.IsAdmin = false;
-        var rowSecurity = CreateRowSecurity(em => new ScopedNoteActions(em));
+        caller.UserId = null;
+        var rowSecurity = Scoped();
 
         using var session = Store.OpenAsyncSession();
 
@@ -256,9 +228,9 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     }
 
     [Fact]
-    public async Task Both_members_overridden_means_both_must_allow()
+    public async Task An_expression_and_a_check_must_both_allow()
     {
-        var rowSecurity = CreateRowSecurity(em => new GuardedNoteActions(em));
+        var rowSecurity = DeclaredRules.RowSecurity<GuardedNoteRules>();
 
         var lockedOwnRow = new Note { Owner = "alice", Title = "Alice's locked" };
         var openOwnRow = new Note { Owner = "alice", Title = "Alice's first" };
@@ -266,18 +238,16 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
 
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Read", lockedOwnRow)).Should().BeTrue();
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Edit", lockedOwnRow)).Should().BeFalse(
-            "the filter admits the owner but the predicate refuses Edit on a locked row — AND semantics");
+            "the filter admits the owner but the check refuses Edit on a locked row — AND semantics");
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Edit", openOwnRow)).Should().BeTrue();
         (await rowSecurity.IsAllowedAsync(typeof(Note), "Edit", foreignRow)).Should().BeFalse(
-            "the filter already excludes foreign rows regardless of what the predicate would say");
+            "the filter already excludes foreign rows regardless of what the check would say");
     }
 
     [Fact]
     public async Task A_projection_falls_back_to_the_batched_reload_with_the_compiled_filter()
     {
-        ScopedNoteActions.CurrentUser = "alice";
-        ScopedNoteActions.IsAdmin = false;
-        var rowSecurity = CreateRowSecurity(em => new ScopedNoteActions(em));
+        var rowSecurity = Scoped();
 
         string aliceId, bobId;
         using (var session = Store.OpenAsyncSession())
@@ -315,7 +285,7 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
         filterSession.Advanced.NumberOfRequests.Should().Be(1);
     }
 
-    // --- E2E through the real QueryExecutor, filter-only actions class -----------------------
+    // --- E2E through the real QueryExecutor, a rule of expressions -----------------------
 
     private static readonly Guid NoteTypeId = Guid.Parse("c7c7c7c7-7777-7777-7777-c7c7c7c7c7c7");
 
@@ -328,8 +298,6 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
     public async Task A_list_query_through_the_executor_returns_only_the_callers_rows()
     {
         await SeedNotesAsync();
-        ScopedNoteActions.CurrentUser = "alice";
-        ScopedNoteActions.IsAdmin = false;
 
         var modelLoader = Substitute.For<IModelLoader>();
         var contextResolver = Substitute.For<ISparkContextResolver>();
@@ -363,9 +331,9 @@ public class RowFilterPushdownTests : RavenSparkTestDriver
         indexCatalog.GetByIndexName(Arg.Any<string>()).Returns((IndexCatalogEntry?)null);
         referenceResolver.GetReferenceProperties(Arg.Any<Type>(), Arg.Any<Type>())
             .Returns(new List<(PropertyInfo Property, ReferenceAttribute Attribute)>());
-        actionsResolver.ResolveForType(typeof(Note)).Returns(new ScopedNoteActions(entityMapper));
+        actionsResolver.ResolveForType(typeof(Note)).Returns(new MintPlayer.Spark.Actions.DefaultPersistentObjectActions<Note>(entityMapper));
 
-        var rowSecurity = new RowSecurity(actionsResolver);
+        var rowSecurity = Scoped();
         using var session = Store.OpenAsyncSession();
         var executor = new QueryExecutor(
             session.AsSparkSession(), entityMapper, modelLoader, contextResolver, indexCatalog,

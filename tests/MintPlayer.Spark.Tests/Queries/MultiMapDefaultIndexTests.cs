@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Services;
@@ -6,6 +7,8 @@ using Raven.Client.Documents;
 using Raven.Client.Documents.Indexes;
 using Raven.Client.Documents.Linq;
 using Raven.Client.Documents.Operations.Indexes;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.Queries.MultiMapDefaultIndexTests.MmRules))]
 
 namespace MintPlayer.Spark.Tests.Queries;
 
@@ -124,22 +127,30 @@ public class MultiMapDefaultIndexTests : RavenSparkTestDriver
         public IQueryable<MmVan> MmVans => Session.Query<MmVan>();
     }
 
-    /// <summary>When enabled, the row policy of both queried types: only owner "a".</summary>
-    public static class MmRowPolicy
+    /// <summary>When enabled, the access rule of both queried types: only owner "a".</summary>
+    public static class MmRuleSwitch
     {
         public static bool Enabled;
     }
 
     public class MmCarActions(IEntityMapper entityMapper) : MintPlayer.Spark.Actions.DefaultPersistentObjectActions<MmCar>(entityMapper)
     {
-        public override Task<System.Linq.Expressions.Expression<Func<MmCar, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<System.Linq.Expressions.Expression<Func<MmCar, bool>>?>(MmRowPolicy.Enabled ? c => c.Owner == "a" : null);
     }
 
     public class MmVanActions(IEntityMapper entityMapper) : MintPlayer.Spark.Actions.DefaultPersistentObjectActions<MmVan>(entityMapper)
     {
-        public override Task<System.Linq.Expressions.Expression<Func<MmVan, bool>>?> GetRowFilterAsync(string action)
-            => Task.FromResult<System.Linq.Expressions.Expression<Func<MmVan, bool>>?>(MmRowPolicy.Enabled ? v => v.Owner == "a" : null);
+    }
+
+    public sealed class MmRules : SparkAccessRules
+    {
+        public sealed record Switch(bool Enabled);
+
+        protected override void Configure(AccessRulesBuilder rules)
+        {
+            rules.Scope<MmRules, Switch>((_, _) => ValueTask.FromResult<Switch?>(new(MmRuleSwitch.Enabled)));
+            rules.For<MmCar>().Using<Switch>("Cars of a").Read((row, me) => !me.Enabled || row.Owner == "a").WriteAsRead();
+            rules.For<MmVan>().Using<Switch>("Vans of a").Read((row, me) => !me.Enabled || row.Owner == "a").WriteAsRead();
+        }
     }
 
     private static EntityTypeFile Model(Type entityType, string indexName, int seed) => new()
@@ -173,7 +184,7 @@ public class MultiMapDefaultIndexTests : RavenSparkTestDriver
 
     public override async Task DisposeAsync()
     {
-        MmRowPolicy.Enabled = false;
+        MmRuleSwitch.Enabled = false;
         foreach (var factory in _factories) await factory.DisposeAsync();
         await base.DisposeAsync();
     }
@@ -201,7 +212,7 @@ public class MultiMapDefaultIndexTests : RavenSparkTestDriver
     [InlineData(true, true)]
     public async Task A_multi_map_default_returns_only_the_queried_types_rows(bool withView, bool rowPolicy)
     {
-        MmRowPolicy.Enabled = rowPolicy;
+        MmRuleSwitch.Enabled = rowPolicy;
         var (entityType, index, seed) = withView ? (typeof(MmCar), typeof(MmVehicles), 1) : (typeof(MmVan), typeof(MmFleetNoView), 2);
 
         // Both context roots get their model, so the host describes the whole context either way.

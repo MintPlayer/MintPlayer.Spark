@@ -293,7 +293,7 @@ internal sealed partial class GetImageSetupEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetAsync(Key, httpContext.RequestAborted);
 }
 
-/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, cameras, exports }</c>: saves the lists whole, for whoever may edit the drawing.</summary>
+/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, cameras, exports, revision }</c>: saves the lists whole, for whoever may edit the drawing. A 409 with what is stored when that is another revision.</summary>
 [MemberOf<MercatorDrawingsGroup>]
 internal sealed partial class SetImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
 {
@@ -684,7 +684,7 @@ internal sealed partial class GetProjectImageSetupEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetOfProjectAsync(Key, httpContext.RequestAborted);
 }
 
-/// <summary><c>PUT /api/mercator/projects/{key}/image-setup</c> with <c>{ zones: [], cameras, exports }</c>: saves the lists whole.</summary>
+/// <summary><c>PUT /api/mercator/projects/{key}/image-setup</c> with <c>{ zones: [], cameras, exports, revision }</c>: saves the lists whole, as a drawing's.</summary>
 [MemberOf<MercatorProjectsGroup>]
 internal sealed partial class SetProjectImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
 {
@@ -823,6 +823,55 @@ internal sealed partial class CreatePointCloudEndpoint : IPostEndpoint<PointClou
         => clouds.CreateAsync(request, cancellationToken);
 }
 
+/// <summary>
+/// <c>POST /api/mercator/point-clouds/room</c> with <c>{ points }</c>: whether the tiles of that many points would fit, before they are made (field notes
+/// PRD D55). 200 <c>{ bytes }</c> with the estimate, or the refusal of the storage or the disk with the room it needs.
+/// </summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class PointCloudRoomEndpoint : IPostEndpoint<PointCloudRoomRequest>
+{
+    public static string Path => "/room";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly PointCloudService clouds;
+
+    public override Task<IResult> HandleAsync(PointCloudRoomRequest request, CancellationToken cancellationToken)
+        => clouds.RoomAsync(request, cancellationToken);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/point-clouds/{key}/index</c>: the gzipped index of a cloud whose tiles are on the server (field notes PRD D55), for its owner. Never
+/// changes, so it is cached for good.
+/// </summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class GetPointCloudIndexEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/index";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly PointCloudService clouds;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => clouds.IndexAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/point-clouds/{key}/slabs/{number}</c>: a slab of at most 4 MB, with <c>Range</c> and an ETag (field notes PRD D55), for the cloud's
+/// owner. Never changes, so it is cached for good.
+/// </summary>
+[MemberOf<MercatorPointCloudsGroup>]
+internal sealed partial class GetPointCloudSlabEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/slabs/{number}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string Number { get; set; } = "";
+    [Inject] private readonly PointCloudService clouds;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => int.TryParse(Number, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? clouds.SlabAsync(Key, number, httpContext.RequestAborted)
+            : Task.FromResult<IResult>(TypedResults.NotFound());
+}
+
 /// <summary>The caller's settings (docs/mercator_PRD.md D11, §5.42).</summary>
 internal sealed class MercatorSettingsGroup : IEndpointGroup
 {
@@ -849,6 +898,25 @@ internal sealed partial class SetUserSettingsEndpoint : IPutEndpoint<UserSetting
 
     public override Task<IResult> HandleAsync(UserSettingsRequest request, CancellationToken cancellationToken)
         => settings.SetAsync(request, cancellationToken);
+}
+
+/// <summary>Who makes circuit boards, beside the makers' own pages (docs/mercator_pcb_capabilities_PRD.md C-D7).</summary>
+internal sealed class MercatorPcbMakersGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/pcb-makers";
+}
+
+/// <summary><c>PUT /api/mercator/pcb-makers/myself</c>: what the caller can do who makes their own boards; answers <c>{ id }</c>, the maker they are.</summary>
+[MemberOf<MercatorPcbMakersGroup>]
+internal sealed partial class SetPcbMyselfEndpoint : IPutEndpoint<PcbMyselfRequest>
+{
+    public static string Path => "/myself";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [Inject] private readonly PcbMakerService makers;
+    [Inject] private readonly MercatorAccess access;
+
+    public override async Task<IResult> HandleAsync(PcbMyselfRequest request, CancellationToken cancellationToken)
+        => access.UserId is { } userId ? await makers.MyselfAsync(userId, request, cancellationToken) : TypedResults.Unauthorized();
 }
 
 /// <summary>The bell's announcement of a new version of the legal texts (docs/mercator_leftovers_PRD.md D31).</summary>

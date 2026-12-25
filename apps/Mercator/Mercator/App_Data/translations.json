@@ -218,6 +218,21 @@
       "fr": "Un clic sur une forme retient le point et demande ses distances ; Entrée le place. Désactivé, le clic le place aussitôt.",
       "nl": "Een klik op een vorm houdt het punt vast en vraagt zijn afstanden; Enter plaatst het. Uit, dan plaatst de klik het meteen."
     },
+    "aidCoords": {
+      "en": "POINT",
+      "fr": "POINT",
+      "nl": "PUNT"
+    },
+    "aidCoordsNote": {
+      "en": "Point confirmation. While it is on, a click on a free spot asks for the point's coordinates: type X, Enter, Y, Enter. Enter alone takes the point where you clicked. Tab goes on to the height and the length. A click on an existing point never asks; for a click on a shape, see OSNAP's settings.",
+      "fr": "Confirmation de point. Tant qu'elle est active, un clic à un endroit libre demande les coordonnées du point : tapez X, Entrée, Y, Entrée. Entrée seule prend le point là où vous avez cliqué. Tab passe à la hauteur et à la longueur. Un clic sur un point existant ne demande jamais rien ; pour un clic sur une forme, voyez les réglages d'OSNAP.",
+      "nl": "Puntbevestiging. Zolang ze aan staat, vraagt een klik op een vrije plaats de coördinaten van het punt: typ X, Enter, Y, Enter. Enter alleen neemt het punt waar u klikte. Tab gaat verder naar de hoogte en de lengte. Een klik op een bestaand punt vraagt nooit iets; voor een klik op een vorm, zie de instellingen van OSNAP."
+    },
+    "aidCoordsTitle": {
+      "en": "Point confirmation: a click on a free spot asks for its coordinates",
+      "fr": "Confirmation de point : un clic à un endroit libre demande ses coordonnées",
+      "nl": "Puntbevestiging: een klik op een vrije plaats vraagt de coördinaten"
+    },
     "aidDyn": {
       "en": "DYN",
       "fr": "DYN",
@@ -942,16 +957,6 @@
       "en": "Remove this camera",
       "fr": "Supprimer cette caméra",
       "nl": "Deze camera verwijderen"
-    },
-    "camShow": {
-      "en": "Show cameras",
-      "fr": "Montrer les caméras",
-      "nl": "Camera's tonen"
-    },
-    "camShowTitle": {
-      "en": "Show every camera in the picture, with its name and what it sees, and step back until they fit. They can only be moved while their list is open",
-      "fr": "Montrer chaque caméra dans l'image, avec son nom et ce qu'elle voit, et reculer jusqu'à ce qu'elles y tiennent. On ne peut les déplacer que quand leur liste est ouverte",
-      "nl": "Elke camera tonen in het beeld, met haar naam en wat ze ziet, en achteruitgaan tot ze erin passen. Verplaatsen kan alleen terwijl hun lijst open is"
     },
     "camStop": {
       "en": "Stop looking through this camera",
@@ -1772,6 +1777,26 @@
       "en": "US survey foot",
       "fr": "Pied topographique américain",
       "nl": "Amerikaanse landmeetvoet"
+    },
+    "cloudUploadAgain": {
+      "en": "Send again",
+      "fr": "Envoyer à nouveau",
+      "nl": "Opnieuw versturen"
+    },
+    "cloudUploadDismiss": {
+      "en": "Leave it",
+      "fr": "Laisser",
+      "nl": "Laten staan"
+    },
+    "cloudUploadFailed": {
+      "en": "{0}: sending the tiles to the server failed: {1} The point cloud stays on this computer.",
+      "fr": "{0} : l'envoi des tuiles au serveur a échoué : {1} Le nuage de points reste sur cet ordinateur.",
+      "nl": "{0}: het versturen van de tegels naar de server is mislukt: {1} De puntenwolk blijft op deze computer."
+    },
+    "cloudUploading": {
+      "en": "{0}: sending the tiles to the server, {1}%. Keep this tab open until it is done.",
+      "fr": "{0} : envoi des tuiles au serveur, {1} %. Gardez cet onglet ouvert jusqu'à la fin.",
+      "nl": "{0}: de tegels worden naar de server verstuurd, {1}%. Houd dit tabblad open tot het klaar is."
     },
     "cmdAlign": {
       "en": "Align",
@@ -2668,6 +2693,36 @@
       "fr": "arrondir un angle, coin arrondi, rayon",
       "nl": "hoek afronden, ronde hoek, straal"
     },
+    "cmdFindLines": {
+      "en": "Find the lines",
+      "fr": "Trouver les lignes",
+      "nl": "Lijnen zoeken"
+    },
+    "cmdFindLinesTitle": {
+      "en": "Find the straight lines and arcs in the points of a section, and choose which ones to draw",
+      "fr": "Trouver les droites et les arcs dans les points d’une coupe, et choisir ceux à dessiner",
+      "nl": "De rechte lijnen en bogen in de punten van een doorsnede zoeken, en kiezen welke er getekend worden"
+    },
+    "cmdFindLinesWords": {
+      "en": "regression, point cloud, detect walls",
+      "fr": "régression, nuage de points, détecter les murs",
+      "nl": "regressie, puntenwolk, muren herkennen"
+    },
+    "cmdFitLine": {
+      "en": "Fit a line",
+      "fr": "Ajuster une ligne",
+      "nl": "Lijn inpassen"
+    },
+    "cmdFitLineTitle": {
+      "en": "Lay a line or an arc through the points of a section, along a stroke",
+      "fr": "Faire passer une ligne ou un arc par les points d’une coupe, le long d’un trait",
+      "nl": "Een lijn of boog door de punten van een doorsnede leggen, langs een streek"
+    },
+    "cmdFitLineWords": {
+      "en": "regression, best fit, point cloud",
+      "fr": "régression, meilleure droite, nuage de points",
+      "nl": "regressie, beste lijn, puntenwolk"
+    },
     "cmdFitPoints": {
       "en": "Fit onto points",
       "fr": "Ajuster sur des points",
@@ -2838,16 +2893,6 @@
       "fr": "Importer des points de levé depuis une liste de coordonnées (CSV, TXT) ou un JobXML",
       "nl": "Meetpunten importeren uit een coördinatenlijst (CSV, TXT) of een JobXML"
     },
-    "cmdJobCorrections": {
-      "en": "Job corrections",
-      "fr": "Corrections du job",
-      "nl": "Correcties van de job"
-    },
-    "cmdJobCorrectionsTitle": {
-      "en": "Correct what was typed in on the controller for a job kept with the drawing: an instrument or target height, a station's nail, that nail's coordinates, a bearing back. Shows which points move before anything changes",
-      "fr": "Corriger ce qui a été saisi sur le carnet pour un job gardé avec le dessin : une hauteur d'instrument ou de cible, le clou d'une station, les coordonnées de ce clou, un gisement arrière. Montre quels points bougent avant que rien ne change",
-      "nl": "Corrigeren wat op de controller is ingetikt voor een job die bij de tekening bewaard is: een instrument- of doelhoogte, de nagel van een station, de coördinaten van die nagel, een achterwaartse richting. Toont welke punten bewegen voordat er iets verandert"
-    },
     "cmdInsertBlock": {
       "en": "Insert block",
       "fr": "Insérer un bloc",
@@ -2903,6 +2948,16 @@
       "fr": "montrer seulement",
       "nl": "alleen tonen"
     },
+    "cmdJobCorrections": {
+      "en": "Job corrections",
+      "fr": "Corrections du job",
+      "nl": "Correcties van de job"
+    },
+    "cmdJobCorrectionsTitle": {
+      "en": "Correct what was typed in on the controller for a job kept with the drawing: an instrument or target height, a station's nail, that nail's coordinates, a bearing back. Shows which points move before anything changes",
+      "fr": "Corriger ce qui a été saisi sur le carnet pour un job gardé avec le dessin : une hauteur d'instrument ou de cible, le clou d'une station, les coordonnées de ce clou, un gisement arrière. Montre quels points bougent avant que rien ne change",
+      "nl": "Corrigeren wat op de controller is ingetikt voor een job die bij de tekening bewaard is: een instrument- of doelhoogte, de nagel van een station, de coördinaten van die nagel, een achterwaartse richting. Toont welke punten bewegen voordat er iets verandert"
+    },
     "cmdJoin": {
       "en": "Join",
       "fr": "Joindre",
@@ -2912,6 +2967,21 @@
       "en": "Join lines, arcs and polylines that touch into one object",
       "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
       "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
+    },
+    "cmdKeepView": {
+      "en": "Keep view",
+      "fr": "Garder la vue",
+      "nl": "Aanzicht bewaren"
+    },
+    "cmdKeepViewTitle": {
+      "en": "Keep the view of the 3D window, to make images of it at a scale (KEEPVIEW)",
+      "fr": "Garder la vue de la fenêtre 3D, pour en faire des images à l'échelle (KEEPVIEW)",
+      "nl": "Het aanzicht van het 3D-venster bewaren, om er afbeeldingen op schaal van te maken (KEEPVIEW)"
+    },
+    "cmdKeepViewWords": {
+      "en": "front view, side view, top view, isometric, projection, elevation, image of a view",
+      "fr": "vue de face, vue de côté, vue de dessus, isométrique, projection, élévation",
+      "nl": "vooraanzicht, zijaanzicht, bovenaanzicht, isometrisch, projectie, gevelaanzicht"
     },
     "cmdJoinWords": {
       "en": "connect, merge, one line",
@@ -3909,14 +3979,14 @@
       "nl": "koperlijn, koperspoor, baan, koper tekenen, pads verbinden, sporen"
     },
     "cmdPcbRules": {
-      "en": "Design rules",
-      "fr": "Règles de conception",
-      "nl": "Ontwerpregels"
+      "en": "Net classes",
+      "fr": "Classes de nets",
+      "nl": "Netklassen"
     },
     "cmdPcbRulesTitle": {
-      "en": "The board's minimums from a fab's preset or your own, and the net classes (RULES)",
-      "fr": "Les minimums de la carte, d'un préréglage de fabricant ou du vôtre, et les classes de nets (RULES)",
-      "nl": "De minima van de printplaat uit een voorinstelling van een fabrikant of uw eigen, en de netklassen (RULES)"
+      "en": "What the copper of this board is drawn with, and the net classes (RULES)",
+      "fr": "Avec quoi le cuivre de cette carte est dessiné, et les classes de nets (RULES)",
+      "nl": "Waarmee het koper van deze print getekend wordt, en de netklassen (RULES)"
     },
     "cmdPcbSaveLibrary": {
       "en": "Save to library",
@@ -4479,9 +4549,9 @@
       "nl": "Opensnijden wat het 3D-venster toont: klik op een vlak en versleep het snijvlak (SECTIONPLANE)"
     },
     "cmdSection3dWords": {
-      "en": "cut open, cutaway, slice, clipping plane, inside, box",
-      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte",
-      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok"
+      "en": "cut open, cutaway, slice, clipping plane, inside, box, cross-section, section with a name",
+      "fr": "couper, écorché, tranche, plan de coupe, intérieur, boîte, coupe transversale, coupe avec un nom",
+      "nl": "opensnijden, snede, plak, snijvlak, binnenkant, blok, dwarsdoorsnede, doorsnede met een naam"
     },
     "cmdSelect": {
       "en": "Select (rectangle)",
@@ -4613,6 +4683,16 @@
       "fr": "Régler le papier, la table de plumes et l'origine d'impression de la feuille",
       "nl": "Het papier, de pentabel en de afdrukoorsprong van het blad instellen"
     },
+    "cmdSideView": {
+      "en": "Side view",
+      "fr": "Vue de côté",
+      "nl": "Zijaanzicht"
+    },
+    "cmdSideViewTitle": {
+      "en": "Copy shapes of the plan as they look from the side, as loose lines: the distance along a line to the right, the height up",
+      "fr": "Copier des formes du plan vues de côté, en lignes libres : la distance le long d’une ligne vers la droite, la hauteur vers le haut",
+      "nl": "Vormen van het plan kopiëren zoals ze er van opzij uitzien, als losse lijnen: de afstand langs een lijn naar rechts, de hoogte naar boven"
+    },
     "cmdSnapPoint": {
       "en": "Mark snap point",
       "fr": "Marquer le point d'accrochage",
@@ -4667,6 +4747,26 @@
       "en": "make longer, deform",
       "fr": "allonger, déformer",
       "nl": "uitrekken, langer maken, vervormen"
+    },
+    "cmdStripCopy": {
+      "en": "Copy to the plan",
+      "fr": "Copier vers le plan",
+      "nl": "Naar het plan kopiëren"
+    },
+    "cmdStripCopyTitle": {
+      "en": "Copy what is drawn on a section as 3D polylines at their place in the project, to paste in another drawing",
+      "fr": "Copier ce qui est dessiné sur une coupe en polylignes 3D à leur place dans le projet, pour les coller dans un autre dessin",
+      "nl": "Wat op een doorsnede getekend is kopiëren als 3D-polylijnen op hun plaats in het project, om in een andere tekening te plakken"
+    },
+    "cmdStripRemove": {
+      "en": "Remove the points",
+      "fr": "Supprimer les points",
+      "nl": "Punten verwijderen"
+    },
+    "cmdStripRemoveTitle": {
+      "en": "Remove the points and the picture of a section, and keep what is drawn over them",
+      "fr": "Supprimer les points et l’image d’une coupe, et garder ce qui est dessiné dessus",
+      "nl": "De punten en de afbeelding van een doorsnede verwijderen, en behouden wat erover getekend is"
     },
     "cmdSubtract": {
       "en": "Subtract",
@@ -4837,6 +4937,11 @@
       "en": "Shapes around the page on/off",
       "fr": "Formes autour de la page",
       "nl": "Vormen rond de pagina aan/uit"
+    },
+    "cmdToggleCoords": {
+      "en": "Point confirmation on/off",
+      "fr": "Confirmation de point",
+      "nl": "Puntbevestiging aan/uit"
     },
     "cmdToggleDyn": {
       "en": "Dynamic input on/off",
@@ -6200,6 +6305,16 @@
       "fr": "Garder l'autre côté",
       "nl": "De andere kant laten staan"
     },
+    "cutKeep": {
+      "en": "Keep as section",
+      "fr": "Garder comme coupe",
+      "nl": "Bewaren als doorsnede"
+    },
+    "cutKeepTitle": {
+      "en": "Keep this cut with a name, for everyone who may see this",
+      "fr": "Garder cette coupe avec un nom, pour tous ceux qui peuvent voir ceci",
+      "nl": "Deze snede met een naam bewaren, voor iedereen die dit mag zien"
+    },
     "cutKind_box": {
       "en": "Box",
       "fr": "Boîte",
@@ -6245,6 +6360,31 @@
       "fr": "Supprimer cette coupe",
       "nl": "Deze snede verwijderen"
     },
+    "cutSections": {
+      "en": "Sections",
+      "fr": "Coupes",
+      "nl": "Doorsneden"
+    },
+    "cutSectionsTitle": {
+      "en": "The sections that were kept with a name",
+      "fr": "Les coupes gardées avec un nom",
+      "nl": "De doorsneden die met een naam bewaard zijn"
+    },
+    "cutSectionUse": {
+      "en": "Cut this window by this section",
+      "fr": "Couper cette fenêtre par cette coupe",
+      "nl": "Dit venster met deze doorsnede doorsnijden"
+    },
+    "cutSectionLeave": {
+      "en": "No longer cut this window by this section. The section is kept.",
+      "fr": "Ne plus couper cette fenêtre par cette coupe. La coupe est gardée.",
+      "nl": "Dit venster niet meer met deze doorsnede doorsnijden. De doorsnede blijft bewaard."
+    },
+    "cutSectionRemove": {
+      "en": "Remove this section, for everyone",
+      "fr": "Supprimer cette coupe, pour tout le monde",
+      "nl": "Deze doorsnede verwijderen, voor iedereen"
+    },
     "cutSection": {
       "en": "Section",
       "fr": "Coupe",
@@ -6254,6 +6394,61 @@
       "en": "Cut it open: click a face to put a cutting plane there, then drag the plane (SECTIONPLANE)",
       "fr": "Couper : cliquez sur une face pour y poser un plan de coupe, puis faites glisser le plan (SECTIONPLANE)",
       "nl": "Opensnijden: klik op een vlak om er een snijvlak op te leggen, en versleep het (SECTIONPLANE)"
+    },
+    "cutStrip": {
+      "en": "Strip",
+      "fr": "Bande",
+      "nl": "Strook"
+    },
+    "cutStripFlipTitle": {
+      "en": "Look at the strip from the other side",
+      "fr": "Regarder la bande de l'autre côté",
+      "nl": "De strook van de andere kant bekijken"
+    },
+    "cutStripFrom": {
+      "en": "Click where the line of the strip begins: it will be at the left",
+      "fr": "Cliquez où commence la ligne de la bande : ce sera à gauche",
+      "nl": "Klik waar de lijn van de strook begint: dat komt links"
+    },
+    "cutStripLevel": {
+      "en": "Floor plan",
+      "fr": "Plan",
+      "nl": "Grondplan"
+    },
+    "cutStripLevelTitle": {
+      "en": "A thin level strip of the point cloud, 1 m above the lowest points",
+      "fr": "Une bande horizontale mince du nuage de points, à 1 m au-dessus des points les plus bas",
+      "nl": "Een dunne vlakke strook van de puntenwolk, 1 m boven de laagste punten"
+    },
+    "cutStripNext": {
+      "en": "Next",
+      "fr": "Suivante",
+      "nl": "Volgende"
+    },
+    "cutStripPrevious": {
+      "en": "Previous",
+      "fr": "Précédente",
+      "nl": "Vorige"
+    },
+    "cutStripStep": {
+      "en": "Step",
+      "fr": "Pas",
+      "nl": "Stap"
+    },
+    "cutStripStepTitle": {
+      "en": "How far Previous and Next move the strip",
+      "fr": "De combien Précédente et Suivante déplacent la bande",
+      "nl": "Hoe ver Vorige en Volgende de strook verplaatsen"
+    },
+    "cutStripTitle": {
+      "en": "Draw a line from above, and keep only the points in a thin strip along it",
+      "fr": "Tracer une ligne vue d'en haut, et ne garder que les points dans une bande mince le long d'elle",
+      "nl": "Van bovenaf een lijn trekken, en alleen de punten in een dunne strook erlangs houden"
+    },
+    "cutStripTo": {
+      "en": "Click where the line ends",
+      "fr": "Cliquez où la ligne se termine",
+      "nl": "Klik waar de lijn eindigt"
     },
     "cutUnfilled": {
       "en": "Cut, but not filled, because it is not a closed body:",
@@ -7165,6 +7360,11 @@
       "fr": "{0} mesure {2} mm et {1} {3} mm ; la paire permet {4} mm d’écart",
       "nl": "{0} is {2} mm en {1} {3} mm lang; het paar laat {4} mm verschil toe"
     },
+    "ercCodePanelMakers": {
+      "en": "The boards of this panel have different makers: {0}",
+      "fr": "Les cartes de ce panneau ont des fabricants différents : {0}",
+      "nl": "De printen van dit paneel hebben verschillende fabrikanten: {0}"
+    },
     "ercCodePartNoBoard": {
       "en": "{0} is on no board yet",
       "fr": "{0} n'est encore sur aucune carte",
@@ -7220,6 +7420,11 @@
       "fr": "Une larme qui ne touche plus aucune piste de son net",
       "nl": "Een druppel die geen spoor van zijn net meer raakt"
     },
+    "ercCodeThermalHoles": {
+      "en": "The holes under {0} are not plated, so its pad has no copper on the other side",
+      "fr": "Les trous sous {0} ne sont pas métallisés : sa pastille n'a pas de cuivre de l'autre côté",
+      "nl": "De gaten onder {0} zijn niet doorgemetalliseerd, dus het pad heeft geen koper aan de andere kant"
+    },
     "ercCodeTrackWidth": {
       "en": "A track {0} mm wide; the rule asks {1} mm",
       "fr": "Une piste de {0} mm de large ; la règle demande {1} mm",
@@ -7274,6 +7479,11 @@
       "en": "A {0} via from layer {2} to {3} that the rules do not allow ({1})",
       "fr": "Un via {0} de la couche {2} à {3} que les règles ne permettent pas ({1})",
       "nl": "Een {0}-via van laag {2} naar {3} die de regels niet toelaten ({1})"
+    },
+    "ercCodeViaUnderPart": {
+      "en": "A via under {0}, where this board's maker can't have one",
+      "fr": "Un via sous {0}, où le fabricant de cette carte ne peut pas en faire",
+      "nl": "Een via onder {0}, waar de fabrikant van deze print er geen kan maken"
     },
     "export": {
       "en": "Export",
@@ -7374,6 +7584,111 @@
       "en": "Reading cells",
       "fr": "Lecture des cellules",
       "nl": "Cellen lezen"
+    },
+    "fieldAttributesByName": {
+      "en": "From an earlier or later point with this name",
+      "fr": "D'un point antérieur ou ultérieur portant ce nom",
+      "nl": "Van een eerder of later punt met deze naam"
+    },
+    "fieldEast": {
+      "en": "East",
+      "fr": "Est",
+      "nl": "Oost"
+    },
+    "fieldGps": {
+      "en": "GPS",
+      "fr": "GPS",
+      "nl": "GPS"
+    },
+    "fieldHdop": {
+      "en": "HDOP",
+      "fr": "HDOP",
+      "nl": "HDOP"
+    },
+    "fieldHeight": {
+      "en": "Height",
+      "fr": "Hauteur",
+      "nl": "Hoogte"
+    },
+    "fieldJob": {
+      "en": "Job",
+      "fr": "Job",
+      "nl": "Job"
+    },
+    "fieldLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
+    },
+    "fieldLineHeight": {
+      "en": "Height off the line",
+      "fr": "Écart de hauteur sur la ligne",
+      "nl": "Hoogteverschil op de lijn"
+    },
+    "fieldMeasured": {
+      "en": "Measured",
+      "fr": "Mesuré le",
+      "nl": "Gemeten op"
+    },
+    "fieldNorth": {
+      "en": "North",
+      "fr": "Nord",
+      "nl": "Noord"
+    },
+    "fieldNotes": {
+      "en": "Notes",
+      "fr": "Notes",
+      "nl": "Notities"
+    },
+    "fieldObserved": {
+      "en": "Observed for",
+      "fr": "Durée d'observation",
+      "nl": "Waargenomen gedurende"
+    },
+    "fieldPdop": {
+      "en": "PDOP",
+      "fr": "PDOP",
+      "nl": "PDOP"
+    },
+    "fieldPhotographMissing": {
+      "en": "Not kept: it was not given along with the job",
+      "fr": "Pas gardée : elle n'a pas été donnée avec le job",
+      "nl": "Niet bewaard: ze werd niet met de job meegegeven"
+    },
+    "fieldPhotographs": {
+      "en": "Photographs",
+      "fr": "Photos",
+      "nl": "Foto's"
+    },
+    "fieldRms": {
+      "en": "RMS",
+      "fr": "RMS",
+      "nl": "RMS"
+    },
+    "fieldSatellites": {
+      "en": "Satellites",
+      "fr": "Satellites",
+      "nl": "Satellieten"
+    },
+    "fieldSetOut": {
+      "en": "Set-out difference",
+      "fr": "Écart d'implantation",
+      "nl": "Uitzetverschil"
+    },
+    "fieldSideways": {
+      "en": "Off the line",
+      "fr": "Écart latéral",
+      "nl": "Zijdelings van de lijn"
+    },
+    "fieldStation": {
+      "en": "Chainage",
+      "fr": "Abscisse",
+      "nl": "Afstand langs de lijn"
+    },
+    "fieldVdop": {
+      "en": "VDOP",
+      "fr": "VDOP",
+      "nl": "VDOP"
     },
     "fileListActions": {
       "en": "Actions",
@@ -8701,14 +9016,19 @@
       "nl": "Exports"
     },
     "imgFail_cameraStill": {
-      "en": "SVG and animated formats are made from image zones only, not from a camera.",
-      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
-      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+      "en": "SVG and animated formats are made from image zones only, not from a camera or a view.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra ou d'une vue.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera of een aanzicht."
     },
     "imgFail_missingCamera": {
       "en": "An image points at a camera that is gone.",
       "fr": "Une image pointe vers une caméra qui n'existe plus.",
       "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
+    "imgFail_missingView": {
+      "en": "An image points at a view that is gone.",
+      "fr": "Une image pointe vers une vue qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een aanzicht dat niet meer bestaat."
     },
     "imgFail_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -8896,9 +9216,9 @@
       "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
     },
     "imgNoZones": {
-      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or a camera in the 3D window.",
-      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou une caméra dans la fenêtre 3D.",
-      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of een camera in het 3D-venster."
+      "en": "There is nothing to make images from yet. Place an image zone on the drawing, or keep a camera or a view in the 3D window.",
+      "fr": "Il n'y a encore rien pour créer des images. Placez une zone d'image sur le dessin, ou gardez une caméra ou une vue dans la fenêtre 3D.",
+      "nl": "Er is nog niets om afbeeldingen van te maken. Plaats een beeldzone op de tekening, of bewaar een camera of een aanzicht in het 3D-venster."
     },
     "imgPreset_cursor": {
       "en": "Cursor",
@@ -8961,14 +9281,19 @@
       "nl": "Op licht"
     },
     "imgProblem_cameraStill": {
-      "en": "SVG and animated formats are made from image zones only, not from a camera.",
-      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra.",
-      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera."
+      "en": "SVG and animated formats are made from image zones only, not from a camera or a view.",
+      "fr": "Le SVG et les formats animés sont créés à partir de zones d'image seulement, pas d'une caméra ou d'une vue.",
+      "nl": "SVG en bewegende formaten worden alleen van beeldzones gemaakt, niet van een camera of een aanzicht."
     },
     "imgProblem_missingCamera": {
       "en": "An image points at a camera that is gone.",
       "fr": "Une image pointe vers une caméra qui n'existe plus.",
       "nl": "Een afbeelding wijst naar een camera die niet meer bestaat."
+    },
+    "imgProblem_missingView": {
+      "en": "An image points at a view that is gone.",
+      "fr": "Une image pointe vers une vue qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een aanzicht dat niet meer bestaat."
     },
     "imgProblem_missingZone": {
       "en": "An image points at a zone that is gone.",
@@ -9035,6 +9360,16 @@
       "fr": "Cette image pointe vers une caméra supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
       "nl": "Deze afbeelding wijst naar een verwijderde camera. Kies een andere bron, anders kan de export niet draaien."
     },
+    "imgRowMissingView": {
+      "en": "(view is gone)",
+      "fr": "(la vue n'existe plus)",
+      "nl": "(aanzicht bestaat niet meer)"
+    },
+    "imgRowMissingViewNote": {
+      "en": "This image points at a view that was deleted. Choose another source, or the export cannot run.",
+      "fr": "Cette image pointe vers une vue supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderd aanzicht. Kies een andere bron, anders kan de export niet draaien."
+    },
     "imgRowMissingNote": {
       "en": "This image points at a zone that was deleted. Choose another source, or the export cannot run.",
       "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre source, sinon l'export ne peut pas s'exécuter.",
@@ -9089,6 +9424,11 @@
       "en": "Lines to paste into your page's head",
       "fr": "Lignes à coller dans le head de votre page",
       "nl": "Regels om in de head van je pagina te plakken"
+    },
+    "imgView": {
+      "en": "view",
+      "fr": "vue",
+      "nl": "aanzicht"
     },
     "imgWebsetHint": {
       "en": "Makes favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, a maskable icon-512-maskable.png and site.webmanifest, from the zone of the first image. An image of one of those sizes takes its own zone.",
@@ -9940,15 +10280,15 @@
       "fr": "Scans de {0} et {1}",
       "nl": "Scans van {0} en {1}"
     },
-    "jobCorrectionsMisfits": {
-      "en": "Misfits",
-      "fr": "Écarts",
-      "nl": "Afwijkingen"
-    },
     "jobCorrectionsMisfitShot": {
       "en": "{0} to {1}",
       "fr": "{0} vers {1}",
       "nl": "{0} naar {1}"
+    },
+    "jobCorrectionsMisfits": {
+      "en": "Misfits",
+      "fr": "Écarts",
+      "nl": "Afwijkingen"
     },
     "jobCorrectionsMisfitsNone": {
       "en": "No overlap, and nothing left out.",
@@ -10010,11 +10350,6 @@
       "fr": "Ce dessin ne garde aucun job. Un job dont les points sont importés ou envoyés est gardé avec le dessin, et corrigé ici.",
       "nl": "Deze tekening bewaart geen job. Een job waarvan de punten geïmporteerd of geüpload worden, wordt bij de tekening bewaard en hier gecorrigeerd."
     },
-    "jobCorrectionsNote": {
-      "en": "The job itself never changes: its points are computed again with the corrections that are on. Below is which points move, and how far; the drawing changes only when you apply them, in one step that Undo takes back.",
-      "fr": "Le job lui-même ne change jamais : ses points sont recalculés avec les corrections activées. Ci-dessous figurent les points qui bougent, et de combien ; le dessin ne change que lorsque vous les appliquez, en une seule étape qu'Annuler défait.",
-      "nl": "De job zelf verandert nooit: de punten worden opnieuw berekend met de correcties die aan staan. Hieronder staat welke punten bewegen en hoe ver; de tekening verandert pas wanneer u ze toepast, in één stap die Ongedaan maken terugdraait."
-    },
     "jobCorrectionsNotGiven": {
       "en": "measured, not typed in",
       "fr": "mesuré, pas saisi",
@@ -10024,6 +10359,11 @@
       "en": "Only the coordinates of a nail that was typed in or measured with GPS can be corrected. This one was measured from another station.",
       "fr": "Seules les coordonnées d'un clou saisi ou mesuré au GPS peuvent être corrigées. Celui-ci a été mesuré depuis une autre station.",
       "nl": "Alleen de coördinaten van een nagel die ingetikt of met GPS gemeten is, kunnen gecorrigeerd worden. Deze is gemeten vanaf een ander station."
+    },
+    "jobCorrectionsNote": {
+      "en": "The job itself never changes: its points are computed again with the corrections that are on. Below is which points move, and how far; the drawing changes only when you apply them, in one step that Undo takes back.",
+      "fr": "Le job lui-même ne change jamais : ses points sont recalculés avec les corrections activées. Ci-dessous figurent les points qui bougent, et de combien ; le dessin ne change que lorsque vous les appliquez, en une seule étape qu'Annuler défait.",
+      "nl": "De job zelf verandert nooit: de punten worden opnieuw berekend met de correcties die aan staan. Hieronder staat welke punten bewegen en hoe ver; de tekening verandert pas wanneer u ze toepast, in één stap die Ongedaan maken terugdraait."
     },
     "jobCorrectionsOnTitle": {
       "en": "Switch this correction on or off",
@@ -10184,6 +10524,91 @@
       "en": "What",
       "fr": "Quoi",
       "nl": "Wat"
+    },
+    "jobReport": {
+      "en": "Report of the job…",
+      "fr": "Rapport du job…",
+      "nl": "Rapport van de job…"
+    },
+    "jobReportCode": {
+      "en": "Attributes of code {0}",
+      "fr": "Attributs du code {0}",
+      "nl": "Attributen van code {0}"
+    },
+    "jobReportCorrection": {
+      "en": "Correction",
+      "fr": "Correction",
+      "nl": "Correctie"
+    },
+    "jobReportCorrections": {
+      "en": "Corrections that are on",
+      "fr": "Corrections appliquées",
+      "nl": "Ingeschakelde correcties"
+    },
+    "jobReportDrawing": {
+      "en": "Drawing",
+      "fr": "Dessin",
+      "nl": "Tekening"
+    },
+    "jobReportFailed": {
+      "en": "The report could not be made: {0}",
+      "fr": "Le rapport n'a pas pu être créé : {0}",
+      "nl": "Het rapport kon niet worden gemaakt: {0}"
+    },
+    "jobReportFile": {
+      "en": "{0} report.pdf",
+      "fr": "Rapport {0}.pdf",
+      "nl": "Rapport {0}.pdf"
+    },
+    "jobReportMade": {
+      "en": "Report made",
+      "fr": "Rapport créé",
+      "nl": "Rapport gemaakt"
+    },
+    "jobReportMiss": {
+      "en": "Nail off by",
+      "fr": "Écart du clou",
+      "nl": "Afwijking van de nagel"
+    },
+    "jobReportNone": {
+      "en": "The drawing keeps no file of this job, or you may not read it.",
+      "fr": "Le dessin ne garde aucun fichier de ce job, ou vous ne pouvez pas le lire.",
+      "nl": "De tekening bewaart geen bestand van deze job, of u mag het niet lezen."
+    },
+    "jobReportPage": {
+      "en": "Page {0} of {1}",
+      "fr": "Page {0} sur {1}",
+      "nl": "Pagina {0} van {1}"
+    },
+    "jobReportPoints": {
+      "en": "Points",
+      "fr": "Points",
+      "nl": "Punten"
+    },
+    "jobReportSystem": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatenstelsel"
+    },
+    "jobReportTitle": {
+      "en": "Report of the job {0}",
+      "fr": "Rapport du job {0}",
+      "nl": "Rapport van de job {0}"
+    },
+    "jobReportTitleHint": {
+      "en": "Make the report of this point’s job as a PDF",
+      "fr": "Créer le rapport du job de ce point en PDF",
+      "nl": "Het rapport van de job van dit punt als PDF maken"
+    },
+    "jobReportValue": {
+      "en": "Value",
+      "fr": "Valeur",
+      "nl": "Waarde"
+    },
+    "jobReportZone": {
+      "en": "Time zone",
+      "fr": "Fuseau horaire",
+      "nl": "Tijdzone"
     },
     "keepEditing": {
       "en": "Keep editing",
@@ -11045,6 +11470,16 @@
       "fr": "Le dessin n’a aucun lien.",
       "nl": "De tekening heeft geen koppelingen."
     },
+    "marks": {
+      "en": "Marks",
+      "fr": "Repères",
+      "nl": "Markeringen"
+    },
+    "marksTitle": {
+      "en": "Show where the cameras and the sections are. They are never in a picture. Fit takes them into view.",
+      "fr": "Montrer où se trouvent les caméras et les coupes. Elles ne sont jamais dans une image. Ajuster les fait entrer dans la vue.",
+      "nl": "Tonen waar de camera's en de doorsneden zijn. Ze staan nooit op een afbeelding. Passend maken brengt ze in beeld."
+    },
     "measure": {
       "en": "Measure",
       "fr": "Mesurer",
@@ -11585,10 +12020,40 @@
       "fr": "Le raccord demande deux objets différents.",
       "nl": "Afronden vraagt twee verschillende objecten."
     },
+    "messageFindLinesDone": {
+      "en": "Lines and arcs drawn: {0}.",
+      "fr": "Lignes et arcs dessinés : {0}.",
+      "nl": "Lijnen en bogen getekend: {0}."
+    },
+    "messageFindLinesNothing": {
+      "en": "No lines were found in the points.",
+      "fr": "Aucune ligne n’a été trouvée dans les points.",
+      "nl": "Er zijn geen lijnen gevonden in de punten."
+    },
+    "messageFindLinesOne": {
+      "en": "This one has {0} points, on average {1} mm beside it.",
+      "fr": "Celle-ci a {0} points, en moyenne à {1} mm.",
+      "nl": "Deze heeft {0} punten, gemiddeld {1} mm ernaast."
+    },
     "messageFitDone": {
       "en": "Fitted onto {0} pairs. Largest distance left: {1}.",
       "fr": "Ajusté sur {0} paires. Plus grande distance restante : {1}.",
       "nl": "Ingepast op {0} paren. Grootste resterende afstand: {1}."
+    },
+    "messageFitLineDone": {
+      "en": "Laid through {0} points, on average {1} mm beside it.",
+      "fr": "Passe par {0} points, en moyenne à {1} mm.",
+      "nl": "Door {0} punten gelegd, gemiddeld {1} mm ernaast."
+    },
+    "messageFitLineDoubtful": {
+      "en": "Doubtful: laid through {0} points, on average {1} mm beside it, or with large gaps.",
+      "fr": "Douteux : passe par {0} points, en moyenne à {1} mm, ou avec de grands vides.",
+      "nl": "Twijfelachtig: door {0} punten gelegd, gemiddeld {1} mm ernaast, of met grote gaten."
+    },
+    "messageFitLineNothing": {
+      "en": "There are too few points along the stroke.",
+      "fr": "Il y a trop peu de points le long du trait.",
+      "nl": "Er liggen te weinig punten langs de streek."
     },
     "messageFollowViewChosen": {
       "en": "It belongs to the view at 1:{0}.",
@@ -11990,6 +12455,11 @@
       "fr": "Ce n'est pas une porte placée d'un composant.",
       "nl": "Dat is geen geplaatste poort van een onderdeel."
     },
+    "messagePcbAddViaBlocked": {
+      "en": "There is no room for a via near that pad. Route the track again with ROUTE.",
+      "fr": "Il n'y a pas de place pour un via près de cette pastille. Routez la piste à nouveau avec ROUTE.",
+      "nl": "Er is geen plaats voor een via bij dat pad. Routeer het spoor opnieuw met ROUTE."
+    },
     "messagePcbAnnotateNothing": {
       "en": "Every part is numbered already.",
       "fr": "Tous les composants sont déjà numérotés.",
@@ -12021,9 +12491,19 @@
       "nl": "Er valt niets meer te routeren."
     },
     "messagePcbBarredBodySide": {
-      "en": "That pad is soldered on the other side: its hole is not plated. Change layer, or plate the hole in the footprint.",
-      "fr": "Cette pastille se soude de l'autre côté : son trou n'est pas métallisé. Changez de couche, ou métallisez le trou dans l'empreinte.",
-      "nl": "Die pad wordt aan de andere kant gesoldeerd: het gat is niet doorgemetalliseerd. Ga naar de andere laag, of metalliseer het gat in de footprint."
+      "en": "That pad is soldered on the other side: its hole is not plated. Plate it in the footprint, or change layer with a via.",
+      "fr": "Cette pastille se soude de l'autre côté : son trou n'est pas métallisé. Métallisez-le dans l'empreinte, ou changez de couche avec un via.",
+      "nl": "Dat pad wordt aan de andere kant gesoldeerd: het gat is niet doorgemetalliseerd. Metalliseer het in de footprint, of ga met een via naar de andere laag."
+    },
+    "messagePcbBarredBodySideOneLayer": {
+      "en": "That pad is soldered on the other side, and this board has one layer of copper. Put the part on the other side.",
+      "fr": "Cette pastille se soude de l'autre côté, et cette carte n'a qu'une couche de cuivre. Mettez le composant de l'autre côté.",
+      "nl": "Dat pad wordt aan de andere kant gesoldeerd, en deze print heeft één koperlaag. Zet het onderdeel op de andere kant."
+    },
+    "messagePcbBarredBodySideVia": {
+      "en": "That pad is soldered on the other side: this board's maker can't plate its hole. Change layer with a via before the pad.",
+      "fr": "Cette pastille se soude de l'autre côté : le fabricant de cette carte ne peut pas métalliser son trou. Changez de couche avec un via avant la pastille.",
+      "nl": "Dat pad wordt aan de andere kant gesoldeerd: de fabrikant van deze print kan het gat niet doormetalliseren. Ga vóór het pad met een via naar de andere laag."
     },
     "messagePcbBarredComponentHole": {
       "en": "A component goes through that hole, so there is no room for a via.",
@@ -12049,6 +12529,11 @@
       "en": "That is not on the board.",
       "fr": "Ce n'est pas sur la carte.",
       "nl": "Dat ligt niet op de printplaat."
+    },
+    "messagePcbBarredUnderPart": {
+      "en": "This board's maker can't have a via under a part.",
+      "fr": "Le fabricant de cette carte ne peut pas faire de via sous un composant.",
+      "nl": "De fabrikant van deze print kan geen via onder een onderdeel maken."
     },
     "messagePcbBoardEmpty": {
       "en": "Give it a name first.",
@@ -12109,11 +12594,6 @@
       "en": "The drawing of the cable was made: {0}.",
       "fr": "Le plan du câble a été créé : {0}.",
       "nl": "De tekening van de kabel is gemaakt: {0}."
-    },
-    "messagePcbClassesRaised": {
-      "en": "{0} net class(es) had sizes this maker cannot make: they were raised to the minimum.",
-      "fr": "{0} classe(s) de nets avaient des tailles que ce fabricant ne peut pas faire : elles ont été portées au minimum.",
-      "nl": "{0} netklasse(n) hadden maten die deze fabrikant niet kan maken: ze zijn tot het minimum verhoogd."
     },
     "messagePcbCompleteSymbolDone": {
       "en": "This symbol already parts the circuit: nothing leads round it.",
@@ -12365,25 +12845,40 @@
       "fr": "{0} enregistré dans votre bibliothèque.",
       "nl": "{0} opgeslagen in je bibliotheek."
     },
-    "messagePcbMakerFromAccount": {
-      "en": "This board starts with your own choice: {0}. You can change it in the Board window.",
-      "fr": "Cette carte commence avec votre propre choix : {0}. Vous pouvez le changer dans la fenêtre Carte.",
-      "nl": "Deze print begint met je eigen keuze: {0}. Je kunt dat wijzigen in het venster Printplaat."
+    "messagePcbMakerFollowed": {
+      "en": "The maker of these boards: {0}. You can change it in the Board window.",
+      "fr": "Le fabricant de ces cartes : {0}. Vous pouvez le changer dans la fenêtre Carte.",
+      "nl": "De fabrikant van deze printen: {0}. Je kunt dat wijzigen in het venster Printplaat."
     },
     "messagePcbMakerGone": {
       "en": "That maker no longer exists, or it is not shared with you.",
       "fr": "Ce fabricant n'existe plus, ou n'est pas partagé avec vous.",
       "nl": "Die fabrikant bestaat niet meer, of is niet met je gedeeld."
     },
+    "messagePcbMakerMyselfNotSaved": {
+      "en": "What you can do yourself could not be saved.",
+      "fr": "Ce que vous pouvez faire vous-même n'a pas pu être enregistré.",
+      "nl": "Wat je zelf kunt, kon niet bewaard worden."
+    },
+    "messagePcbMakerNobody": {
+      "en": "Nobody makes these boards yet.",
+      "fr": "Personne ne fabrique encore ces cartes.",
+      "nl": "Nog niemand maakt deze printen."
+    },
     "messagePcbMakerNotSaved": {
-      "en": "Your choice for new boards could not be saved.",
-      "fr": "Votre choix pour les nouvelles cartes n'a pas pu être enregistré.",
-      "nl": "Je keuze voor nieuwe printen kon niet bewaard worden."
+      "en": "Your choice for all your boards could not be saved.",
+      "fr": "Votre choix pour toutes vos cartes n'a pas pu être enregistré.",
+      "nl": "Je keuze voor al je printen kon niet bewaard worden."
+    },
+    "messagePcbMakerPinnedStay": {
+      "en": "Their files for the fab are made, so these boards keep their maker: {0}.",
+      "fr": "Leurs fichiers de fabrication sont faits, donc ces cartes gardent leur fabricant : {0}.",
+      "nl": "De bestanden voor de fabrikant zijn gemaakt, dus deze printen houden hun fabrikant: {0}."
     },
     "messagePcbMakerTaken": {
-      "en": "{0} makes this board. The Checks window lists what they cannot make.",
-      "fr": "{0} fabrique cette carte. La fenêtre Contrôles montre ce que ce fabricant ne peut pas faire.",
-      "nl": "{0} maakt deze print. Het venster Controles toont wat die niet kan maken."
+      "en": "The maker is now {0}. The Checks window lists what they cannot make.",
+      "fr": "Le fabricant est maintenant {0}. La fenêtre Contrôles montre ce que ce fabricant ne peut pas faire.",
+      "nl": "De fabrikant is nu {0}. Het venster Controles toont wat die niet kan maken."
     },
     "messagePcbMoveNoPart": {
       "en": "There is no part here.",
@@ -12995,6 +13490,16 @@
       "fr": "Cette feuille n'existe pas.",
       "nl": "Dat blad bestaat niet."
     },
+    "messageSideViewCopied": {
+      "en": "Use Paste at point to place the side view, in this drawing or in another one.",
+      "fr": "Utilisez Coller au point pour placer la vue de côté, dans ce dessin ou dans un autre.",
+      "nl": "Gebruik Plakken op punt om het zijaanzicht te plaatsen, in deze tekening of in een andere."
+    },
+    "messageSideViewNothing": {
+      "en": "Nothing was copied: none of these shapes lies behind that line within that depth.",
+      "fr": "Rien n’a été copié : aucune de ces formes ne se trouve derrière cette ligne à cette profondeur.",
+      "nl": "Er is niets gekopieerd: geen van deze vormen ligt binnen die diepte achter die lijn."
+    },
     "messageSketchCommand": {
       "en": "This command runs in the layout \"{0}\": it takes its points there. Press Escape to end it.",
       "fr": "Cette commande est en cours dans la mise en page « {0} » : elle y prend ses points. Appuyez sur Échap pour la terminer.",
@@ -13019,6 +13524,21 @@
       "en": "Stretch needs a window of three corners or more.",
       "fr": "Étirer demande une fenêtre d'au moins trois coins.",
       "nl": "Rekken vraagt een venster van minstens drie hoeken."
+    },
+    "messageStripCopied": {
+      "en": "In the other drawing, use Paste at original coordinates.",
+      "fr": "Dans l’autre dessin, utilisez Coller aux coordonnées d’origine.",
+      "nl": "Gebruik in de andere tekening Plakken op de oorspronkelijke coördinaten."
+    },
+    "messageStripCopyNothing": {
+      "en": "Nothing was copied. This takes lines, arcs, circles and polylines from a section through a point cloud.",
+      "fr": "Rien n’a été copié. Ceci prend des lignes, arcs, cercles et polylignes d’une coupe dans un nuage de points.",
+      "nl": "Er is niets gekopieerd. Dit neemt lijnen, bogen, cirkels en polylijnen van een doorsnede door een puntenwolk."
+    },
+    "messageStripNone": {
+      "en": "This drawing has no points of a section through a point cloud.",
+      "fr": "Ce dessin n’a pas de points d’une coupe dans un nuage de points.",
+      "nl": "Deze tekening heeft geen punten van een doorsnede door een puntenwolk."
     },
     "messageSurveyLineEmpty": {
       "en": "These are the same point. A line needs two.",
@@ -13265,6 +13785,11 @@
       "fr": "Tout",
       "nl": "Alles"
     },
+    "optionAllFound": {
+      "en": "All",
+      "fr": "Tout",
+      "nl": "Alles"
+    },
     "optionAngle": {
       "en": "Angle",
       "fr": "Angle",
@@ -13499,6 +14024,16 @@
       "en": "Fit",
       "fr": "Ajusté",
       "nl": "Passend"
+    },
+    "optionFitArc": {
+      "en": "Arc",
+      "fr": "Arc",
+      "nl": "Boog"
+    },
+    "optionFitLine": {
+      "en": "Line",
+      "fr": "Ligne",
+      "nl": "Lijn"
     },
     "optionFlip": {
       "en": "Flip",
@@ -13885,6 +14420,11 @@
       "fr": "Style",
       "nl": "Stijl"
     },
+    "optionSureFound": {
+      "en": "Only the sure ones",
+      "fr": "Seulement les sûres",
+      "nl": "Alleen de zekere"
+    },
     "optionSurveyLeft": {
       "en": "Left",
       "fr": "Gauche",
@@ -14119,6 +14659,16 @@
       "en": "L: the line's new length",
       "fr": "L : la nouvelle longueur de la ligne",
       "nl": "L: de nieuwe lengte van de lijn"
+    },
+    "panelXTitle": {
+      "en": "X: the point's X coordinate; Enter goes on to Y",
+      "fr": "X : la coordonnée X du point ; Entrée passe à Y",
+      "nl": "X: de X-coördinaat van het punt; Enter gaat verder naar Y"
+    },
+    "panelYTitle": {
+      "en": "Y: the point's Y coordinate; Enter places the point",
+      "fr": "Y : la coordonnée Y du point ; Entrée place le point",
+      "nl": "Y: de Y-coördinaat van het punt; Enter plaatst het punt"
     },
     "paperSpace": {
       "en": "Paper",
@@ -15730,6 +16280,16 @@
       "fr": "Vérification…",
       "nl": "Bezig met controleren…"
     },
+    "pcbChecksChooseMaker": {
+      "en": "Choose a maker",
+      "fr": "Choisir un fabricant",
+      "nl": "Fabrikant kiezen"
+    },
+    "pcbChecksChooseMakerTitle": {
+      "en": "Nobody makes this board yet, so its holes count as not plated. Say who does.",
+      "fr": "Personne ne fabrique encore cette carte : ses trous comptent comme non métallisés. Dites qui la fabrique.",
+      "nl": "Nog niemand maakt deze print, dus de gaten gelden als niet doorgemetalliseerd. Zeg wie dat doet."
+    },
     "pcbChecksClean": {
       "en": "No errors or warnings.",
       "fr": "Aucune erreur ni avertissement.",
@@ -16885,6 +17445,31 @@
       "fr": "Fabricant de circuits imprimés",
       "nl": "Printfabrikant"
     },
+    "pcbMakerAnswer": {
+      "en": "Use this maker",
+      "fr": "Utiliser ce fabricant",
+      "nl": "Deze fabrikant gebruiken"
+    },
+    "pcbMakerAnswerTitle": {
+      "en": "This maker makes all your boards, unless you choose another for one",
+      "fr": "Ce fabricant fait toutes vos cartes, sauf si vous en choisissez un autre pour une carte",
+      "nl": "Deze fabrikant maakt al je printen, tenzij je voor een print een andere kiest"
+    },
+    "pcbMakerAsAccount": {
+      "en": "As for all my boards ({0})",
+      "fr": "Comme pour toutes mes cartes ({0})",
+      "nl": "Zoals voor al mijn printen ({0})"
+    },
+    "pcbMakerAsOthers": {
+      "en": "As the others ({0})",
+      "fr": "Comme les autres ({0})",
+      "nl": "Zoals de andere ({0})"
+    },
+    "pcbMakerAsOthersNone": {
+      "en": "As the others",
+      "fr": "Comme les autres",
+      "nl": "Zoals de andere"
+    },
     "pcbMakerChoose": {
       "en": "Choose a maker",
       "fr": "Choisissez un fabricant",
@@ -16895,15 +17480,30 @@
       "fr": "Les valeurs de cette carte diffèrent de celles que ce fabricant a maintenant.",
       "nl": "De waarden van deze print verschillen van wat deze fabrikant nu heeft."
     },
+    "pcbMakerFollowAgain": {
+      "en": "Follow again",
+      "fr": "Suivre à nouveau",
+      "nl": "Weer volgen"
+    },
     "pcbMakerForNew": {
-      "en": "Use for my new boards",
-      "fr": "Utiliser pour mes nouvelles cartes",
-      "nl": "Gebruiken voor mijn nieuwe printen"
+      "en": "Use for all my boards",
+      "fr": "Utiliser pour toutes mes cartes",
+      "nl": "Gebruiken voor al mijn printen"
     },
     "pcbMakerForNewTitle": {
-      "en": "Every new board of yours starts with this maker",
-      "fr": "Chacune de vos nouvelles cartes commence avec ce fabricant",
-      "nl": "Elke nieuwe print van jou begint met deze fabrikant"
+      "en": "Every board of yours that has no maker of its own gets this one",
+      "fr": "Chacune de vos cartes sans fabricant à elle reçoit celui-ci",
+      "nl": "Elke print van jou zonder eigen fabrikant krijgt deze"
+    },
+    "pcbMakerFromImplementation": {
+      "en": "Chosen for this implementation.",
+      "fr": "Choisi pour cette implémentation.",
+      "nl": "Gekozen voor deze implementatie."
+    },
+    "pcbMakerFromYourAccount": {
+      "en": "Your choice for all your boards.",
+      "fr": "Votre choix pour toutes vos cartes.",
+      "nl": "Je keuze voor al je printen."
     },
     "pcbMakerManage": {
       "en": "My makers",
@@ -16915,10 +17515,35 @@
       "fr": "Les fabricants que vous pouvez choisir ; copiez-en un, ou ajoutez le vôtre (s'ouvre dans un nouvel onglet)",
       "nl": "De fabrikanten waaruit je kunt kiezen; kopieer er een, of voeg je eigen toe (opent in een nieuw tabblad)"
     },
+    "pcbMakerMyself": {
+      "en": "Myself",
+      "fr": "Moi-même",
+      "nl": "Ikzelf"
+    },
     "pcbMakerNone": {
       "en": "No maker is chosen. The holes of components count as not plated, and the checks use cautious minimums.",
       "fr": "Aucun fabricant n'est choisi. Les trous des composants comptent comme non métallisés, et les contrôles prennent des minimums prudents.",
       "nl": "Er is geen fabrikant gekozen. De gaten van componenten gelden als niet doorgemetalliseerd, en de controles gebruiken voorzichtige minima."
+    },
+    "pcbMakerNotUnder": {
+      "en": "Cannot have a via under a part.",
+      "fr": "Ne peut pas faire de via sous un composant.",
+      "nl": "Kan geen via onder een onderdeel maken."
+    },
+    "pcbMakerPinned": {
+      "en": "Its files for the fab were made on {0}. The board keeps the maker it had then.",
+      "fr": "Ses fichiers de fabrication ont été faits le {0}. La carte garde le fabricant de ce moment.",
+      "nl": "De bestanden voor de fabrikant zijn gemaakt op {0}. De print houdt de fabrikant van toen."
+    },
+    "pcbMakerPlateAll": {
+      "en": "Plate them all",
+      "fr": "Tous les métalliser",
+      "nl": "Allemaal doormetalliseren"
+    },
+    "pcbMakerPlateAllTitle": {
+      "en": "Set every component hole on this board as plated, in the footprints of this design, as one step",
+      "fr": "Régler chaque trou de composant de cette carte comme métallisé, dans les empreintes de cette conception, en une étape",
+      "nl": "Stel elk componentgat op deze print in als doorgemetalliseerd, in de footprints van dit ontwerp, als één stap"
     },
     "pcbMakerPlates": {
       "en": "Plates the holes of components: a pad that is set as plated has copper on every layer.",
@@ -16931,14 +17556,14 @@
       "nl": "Metalliseert de gaten van componenten niet door: een pootje wordt gesoldeerd aan de kant tegenover het component, en het pad heeft alleen daar koper."
     },
     "pcbMakerQuestion": {
-      "en": "How do you make your boards?",
-      "fr": "Comment fabriquez-vous vos cartes ?",
-      "nl": "Hoe maak je je printen?"
+      "en": "Who makes your boards?",
+      "fr": "Qui fabrique vos cartes ?",
+      "nl": "Wie maakt je printen?"
     },
     "pcbMakerQuestionNote": {
-      "en": "Choose a maker, or the way you make them yourself. It decides the sizes your tracks and vias start with, whether the hole of a component can be plated, and what the checks call an error. Your next boards start with it too.",
-      "fr": "Choisissez un fabricant, ou votre façon de les faire vous-même. Cela décide des tailles de départ des pistes et des vias, si le trou d'un composant peut être métallisé, et de ce que les contrôles appellent une erreur. Vos prochaines cartes commencent aussi avec.",
-      "nl": "Kies een fabrikant, of de manier waarop je ze zelf maakt. Dat bepaalt met welke maten je sporen en via's beginnen, of het gat van een component doorgemetalliseerd kan worden, en wat de controles een fout noemen. Je volgende printen beginnen er ook mee."
+      "en": "Choose a maker, or yourself. It decides whether the hole of a component can be plated, where a via can be, the sizes your tracks and vias start with, and what the checks call an error. You can choose another for one design or one board in the Board window.",
+      "fr": "Choisissez un fabricant, ou vous-même. Cela décide si le trou d'un composant peut être métallisé, où un via peut être, des tailles de départ des pistes et des vias, et de ce que les contrôles appellent une erreur. Vous pouvez en choisir un autre pour une conception ou une carte dans la fenêtre Carte.",
+      "nl": "Kies een fabrikant, of jezelf. Dat bepaalt of het gat van een component doorgemetalliseerd kan worden, waar een via kan staan, met welke maten je sporen en via's beginnen, en wat de controles een fout noemen. Voor één ontwerp of één print kun je een andere kiezen in het venster Printplaat."
     },
     "pcbMakerReport": {
       "en": "Report a missing maker",
@@ -16961,14 +17586,24 @@
       "nl": "Overnemen"
     },
     "pcbMakerTakeTitle": {
-      "en": "Give this board the maker's numbers as they are now, as one step that can be undone",
-      "fr": "Donner à cette carte les valeurs actuelles du fabricant, en une étape qui peut être annulée",
-      "nl": "Geef deze print de huidige waarden van de fabrikant, als één stap die ongedaan gemaakt kan worden"
+      "en": "Give this board the maker it follows, with their numbers as they are now, as one step that can be undone",
+      "fr": "Donner à cette carte le fabricant qu'elle suit, avec ses valeurs actuelles, en une étape qui peut être annulée",
+      "nl": "Geef deze print de fabrikant die hij volgt, met de huidige waarden, als één stap die ongedaan gemaakt kan worden"
+    },
+    "pcbMakerThisBoard": {
+      "en": "This board",
+      "fr": "Cette carte",
+      "nl": "Deze print"
+    },
+    "pcbMakerThisBoardTitle": {
+      "en": "Another maker for this board alone",
+      "fr": "Un autre fabricant pour cette carte seule",
+      "nl": "Een andere fabrikant voor alleen deze print"
     },
     "pcbMakerTitle": {
-      "en": "Who makes this board: the checks go by what they can make",
-      "fr": "Qui fabrique cette carte : les contrôles suivent ce que ce fabricant peut faire",
-      "nl": "Wie deze print maakt: de controles gaan uit van wat die kan maken"
+      "en": "Who makes these boards: the checks go by what they can make",
+      "fr": "Qui fabrique ces cartes : les contrôles suivent ce que ce fabricant peut faire",
+      "nl": "Wie deze printen maakt: de controles gaan uit van wat die kan maken"
     },
     "pcbMakerUnknown": {
       "en": "I don't know yet",
@@ -16979,6 +17614,11 @@
       "en": "Go on without a maker; you can choose one here later",
       "fr": "Continuer sans fabricant ; vous pourrez en choisir un ici plus tard",
       "nl": "Ga verder zonder fabrikant; je kunt er hier later een kiezen"
+    },
+    "pcbMakerUnplated": {
+      "en": "This maker can plate component holes, and {0} on this board are set as not plated.",
+      "fr": "Ce fabricant peut métalliser les trous des composants, et {0} sur cette carte sont réglés comme non métallisés.",
+      "nl": "Deze fabrikant kan componentgaten doormetalliseren, en {0} op deze print staan als niet doorgemetalliseerd."
     },
     "pcbMakerViaDrills": {
       "en": "Holes for vias: {0} mm",
@@ -16994,6 +17634,66 @@
       "en": "The 3D model could not be fetched, so the part was copied with the generated body.",
       "fr": "Le modèle 3D n'a pas pu être récupéré ; le composant a été copié avec le corps généré.",
       "nl": "Het 3D-model kon niet worden opgehaald; het onderdeel is gekopieerd met het gegenereerde blok."
+    },
+    "pcbMyselfNoVias": {
+      "en": "Not: one layer of copper",
+      "fr": "Pas : une couche de cuivre",
+      "nl": "Niet: één koperlaag"
+    },
+    "pcbMyselfPlates": {
+      "en": "I can plate the holes of components",
+      "fr": "Je peux métalliser les trous des composants",
+      "nl": "Ik kan de gaten van componenten doormetalliseren"
+    },
+    "pcbMyselfPlatesTitle": {
+      "en": "A plated hole joins the copper of both sides with a lead in it. Rivets do not count: they fill the hole.",
+      "fr": "Un trou métallisé relie le cuivre des deux côtés avec une broche dedans. Les rivets ne comptent pas : ils remplissent le trou.",
+      "nl": "Een doorgemetalliseerd gat verbindt het koper van beide kanten met een pootje erin. Holnieten tellen niet: die vullen het gat."
+    },
+    "pcbMyselfRivets": {
+      "en": "With rivets",
+      "fr": "Avec des rivets",
+      "nl": "Met holnieten"
+    },
+    "pcbMyselfSave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Bewaren"
+    },
+    "pcbMyselfSaveTitle": {
+      "en": "Keep what you can do; your boards are checked with it",
+      "fr": "Garder ce que vous pouvez faire ; vos cartes sont contrôlées avec cela",
+      "nl": "Bewaar wat je kunt; je printen worden ermee gecontroleerd"
+    },
+    "pcbMyselfUnder": {
+      "en": "I can have a via under a part",
+      "fr": "Je peux faire un via sous un composant",
+      "nl": "Ik kan een via onder een onderdeel maken"
+    },
+    "pcbMyselfUnderTitle": {
+      "en": "Off, a via under a part is an error, and VIA and ROUTE refuse it: the solder of a wire keeps the part from lying flat",
+      "fr": "Désactivé, un via sous un composant est une erreur, et VIA et ROUTE le refusent : la soudure d'un fil empêche le composant d'être à plat",
+      "nl": "Uit is een via onder een onderdeel een fout, en VIA en ROUTE weigeren die: door het soldeer van een draadje ligt het onderdeel niet vlak"
+    },
+    "pcbMyselfUse": {
+      "en": "I make them myself",
+      "fr": "Je les fabrique moi-même",
+      "nl": "Ik maak ze zelf"
+    },
+    "pcbMyselfVias": {
+      "en": "Joining the two sides",
+      "fr": "Relier les deux côtés",
+      "nl": "De twee kanten verbinden"
+    },
+    "pcbMyselfViasTitle": {
+      "en": "How you make a via yourself",
+      "fr": "Comment vous faites un via vous-même",
+      "nl": "Hoe je zelf een via maakt"
+    },
+    "pcbMyselfWires": {
+      "en": "With wires soldered on both sides",
+      "fr": "Avec des fils soudés des deux côtés",
+      "nl": "Met draadjes, aan beide kanten gesoldeerd"
     },
     "pcbNetMore": {
       "en": "and {n} more",
@@ -18725,6 +19425,16 @@
       "fr": "Lecture de la carte…",
       "nl": "De printplaat wordt gelezen…"
     },
+    "pcbRepairAddVia": {
+      "en": "Add a via",
+      "fr": "Ajouter un via",
+      "nl": "Via toevoegen"
+    },
+    "pcbRepairAddViaTitle": {
+      "en": "Take the track to the other side with a via before the pad",
+      "fr": "Amener la piste de l'autre côté avec un via avant la pastille",
+      "nl": "Breng het spoor met een via vóór het pad naar de andere kant"
+    },
     "pcbRepairOtherSide": {
       "en": "Other side",
       "fr": "Autre côté",
@@ -18755,61 +19465,6 @@
       "fr": "Donner à chaque via de cette carte que le fabricant ne peut pas faire la taille possible la plus proche",
       "nl": "Geef elke via van deze print die de fabrikant niet kan maken de dichtstbijzijnde maat die wel kan"
     },
-    "pcbRuleCopperToEdge": {
-      "en": "Copper to edge (mm)",
-      "fr": "Cuivre au bord (mm)",
-      "nl": "Koper tot rand (mm)"
-    },
-    "pcbRuleCopperToHole": {
-      "en": "Copper to a hole (mm)",
-      "fr": "Cuivre jusqu'à un trou (mm)",
-      "nl": "Koper tot een gat (mm)"
-    },
-    "pcbRuleMinAnnularRing": {
-      "en": "Annular ring (mm)",
-      "fr": "Couronne (mm)",
-      "nl": "Ringbreedte (mm)"
-    },
-    "pcbRuleMinClearance": {
-      "en": "Clearance (mm)",
-      "fr": "Isolement (mm)",
-      "nl": "Afstand (mm)"
-    },
-    "pcbRuleMinDrill": {
-      "en": "Drill (mm)",
-      "fr": "Perçage (mm)",
-      "nl": "Boring (mm)"
-    },
-    "pcbRuleMinHoleToHole": {
-      "en": "Hole to hole (mm)",
-      "fr": "Trou à trou (mm)",
-      "nl": "Gat tot gat (mm)"
-    },
-    "pcbRuleMinSilkWidth": {
-      "en": "Silkscreen width (mm)",
-      "fr": "Largeur de sérigraphie (mm)",
-      "nl": "Zeefdrukbreedte (mm)"
-    },
-    "pcbRuleMinTrackWidth": {
-      "en": "Track width (mm)",
-      "fr": "Largeur de piste (mm)",
-      "nl": "Spoorbreedte (mm)"
-    },
-    "pcbRuleMinViaAnnularRing": {
-      "en": "Annular ring of a via (mm)",
-      "fr": "Anneau de cuivre d'un via (mm)",
-      "nl": "Koperring van een via (mm)"
-    },
-    "pcbRuleMinViaDrill": {
-      "en": "Via drill (mm)",
-      "fr": "Perçage d'un via (mm)",
-      "nl": "Boring van een via (mm)"
-    },
-    "pcbRuleSilkToPad": {
-      "en": "Silkscreen to pad (mm)",
-      "fr": "Sérigraphie à pastille (mm)",
-      "nl": "Zeefdruk tot pad (mm)"
-    },
     "pcbRulesAddClass": {
       "en": "Add a class",
       "fr": "Ajouter une classe",
@@ -18826,24 +19481,14 @@
       "nl": "Toepassen"
     },
     "pcbRulesApplyTitle": {
-      "en": "Store the rules in the design as one step",
-      "fr": "Enregistrer les règles dans la conception en une étape",
-      "nl": "De regels in één stap in het ontwerp opslaan"
-    },
-    "pcbRulesAtLeast": {
-      "en": "At least {0}",
-      "fr": "Au moins {0}",
-      "nl": "Minstens {0}"
+      "en": "Store the sizes and the classes in the design as one step",
+      "fr": "Enregistrer les tailles et les classes dans la conception en une étape",
+      "nl": "De maten en de klassen in één stap in het ontwerp opslaan"
     },
     "pcbRulesBoardSizes": {
       "en": "The board",
       "fr": "La carte",
       "nl": "De print"
-    },
-    "pcbRulesChecked": {
-      "en": "Checked on",
-      "fr": "Vérifié le",
-      "nl": "Gecontroleerd op"
     },
     "pcbRulesClassClearance": {
       "en": "Clearance",
@@ -18870,15 +19515,10 @@
       "fr": "Via",
       "nl": "Via"
     },
-    "pcbRulesMakerTitle": {
-      "en": "Whose numbers fill the form; what they cannot make is raised, and shown",
-      "fr": "Dont les valeurs remplissent le formulaire ; ce que ce fabricant ne peut pas faire est augmenté, et montré",
-      "nl": "Wiens waarden het formulier vullen; wat die niet kan maken wordt verhoogd, en getoond"
-    },
-    "pcbRulesMm": {
-      "en": "In millimetres",
-      "fr": "En millimètres",
-      "nl": "In millimeter"
+    "pcbRulesCounts": {
+      "en": "{0} for {1}",
+      "fr": "{0} pour {1}",
+      "nl": "{0} voor {1}"
     },
     "pcbRulesNetClassTitle": {
       "en": "The class whose rules this net follows",
@@ -18894,26 +19534,6 @@
       "en": "The board's sizes",
       "fr": "Les tailles de la carte",
       "nl": "De maten van de print"
-    },
-    "pcbRulesNoMaker": {
-      "en": "No maker: keep these numbers",
-      "fr": "Aucun fabricant : garder ces valeurs",
-      "nl": "Geen fabrikant: deze waarden houden"
-    },
-    "pcbRulesOneOf": {
-      "en": "One of {0}",
-      "fr": "Une de {0}",
-      "nl": "Een van {0}"
-    },
-    "pcbRulesPlatesHoles": {
-      "en": "The holes of components can be plated",
-      "fr": "Les trous des composants peuvent être métallisés",
-      "nl": "De gaten van componenten kunnen doorgemetalliseerd worden"
-    },
-    "pcbRulesPlatesHolesTitle": {
-      "en": "Off, every pad with a hole has copper on the soldering side only, also where its footprint says it is plated",
-      "fr": "Désactivé, chaque pastille percée n'a du cuivre que du côté de la soudure, même si l'empreinte la dit métallisée",
-      "nl": "Uit heeft elk pad met een gat alleen koper aan de soldeerkant, ook waar de footprint zegt dat het doorgemetalliseerd is"
     },
     "pcbRulesRemoveClass": {
       "en": "Remove",
@@ -18931,34 +19551,9 @@
       "nl": "Maten"
     },
     "pcbRulesSizesNote": {
-      "en": "What ROUTE, VIA and the autorouter draw with, in millimetres. A net with a class has the sizes of its class.",
-      "fr": "Ce avec quoi ROUTE, VIA et l'autorouteur dessinent, en millimètres. Un net avec une classe a les tailles de sa classe.",
-      "nl": "Waarmee ROUTE, VIA en de autorouter tekenen, in millimeter. Een net met een klasse heeft de maten van die klasse."
-    },
-    "pcbRulesStale": {
-      "en": "More than a year ago: check them against the fab's own pages.",
-      "fr": "Il y a plus d'un an : vérifiez-les sur les pages du fabricant.",
-      "nl": "Meer dan een jaar geleden: controleer ze op de pagina's van de fabrikant."
-    },
-    "pcbRulesViaDrills": {
-      "en": "Holes for vias (mm)",
-      "fr": "Trous pour les vias (mm)",
-      "nl": "Gaten voor via's (mm)"
-    },
-    "pcbRulesViaDrillsAny": {
-      "en": "Any size",
-      "fr": "Toute taille",
-      "nl": "Elke maat"
-    },
-    "pcbRulesViaDrillsTitle": {
-      "en": "The holes there is a drill or a rivet for, with a space between them; empty for any size",
-      "fr": "Les trous pour lesquels il y a un foret ou un rivet, séparés par une espace ; vide pour toute taille",
-      "nl": "De gaten waarvoor er een boor of een klinknagel is, met een spatie ertussen; leeg voor elke maat"
-    },
-    "pcbRulesWas": {
-      "en": "Was {0}",
-      "fr": "Était {0}",
-      "nl": "Was {0}"
+      "en": "In millimetres, as you want them. A size that the maker of a board can't make stays here, and beneath it is what counts on that maker's boards.",
+      "fr": "En millimètres, comme vous les voulez. Une taille que le fabricant d'une carte ne peut pas faire reste ici, avec en dessous celle qui compte sur ses cartes.",
+      "nl": "In millimeter, zoals je ze wilt. Een maat die de fabrikant van een print niet kan maken blijft hier staan, met eronder wat op zijn printen geldt."
     },
     "pcbSendApply": {
       "en": "Send",
@@ -21490,6 +22085,11 @@
       "fr": "Code",
       "nl": "Code"
     },
+    "pointsCorrections": {
+      "en": "Corrections",
+      "fr": "Corrections",
+      "nl": "Correcties"
+    },
     "pointsCount": {
       "en": "{0} points",
       "fr": "{0} points",
@@ -21570,15 +22170,25 @@
       "fr": "Les points du dessin n'ont pas pu être lus.",
       "nl": "De punten van de tekening konden niet gelezen worden."
     },
+    "pointsHasNotes": {
+      "en": "The surveyor noted something on this point",
+      "fr": "Le géomètre a noté quelque chose sur ce point",
+      "nl": "De landmeter noteerde iets bij dit punt"
+    },
+    "pointsHasPhotographs": {
+      "en": "This point has photographs",
+      "fr": "Ce point a des photos",
+      "nl": "Dit punt heeft foto's"
+    },
     "pointsImport": {
       "en": "Import",
       "fr": "Importer",
       "nl": "Importeren"
     },
-    "pointsCorrections": {
-      "en": "Corrections",
-      "fr": "Corrections",
-      "nl": "Correcties"
+    "pointsMeasured": {
+      "en": "Measured",
+      "fr": "Mesuré le",
+      "nl": "Gemeten op"
     },
     "pointsNoneFound": {
       "en": "No point matches.",
@@ -21611,14 +22221,14 @@
       "nl": "De punten van de tekening worden gelezen…"
     },
     "pointsSearch": {
-      "en": "Search number or code",
-      "fr": "Chercher un numéro ou un code",
-      "nl": "Zoek nummer of code"
+      "en": "Search number, code or attribute",
+      "fr": "Chercher un numéro, un code ou un attribut",
+      "nl": "Zoek nummer, code of attribuut"
     },
     "pointsSearchTitle": {
-      "en": "Show only the points with this in their number or code",
-      "fr": "Afficher seulement les points dont le numéro ou le code contient ce texte",
-      "nl": "Alleen de punten tonen met dit in hun nummer of code"
+      "en": "Show only the points with this in their number, their code or the value of one of their attributes",
+      "fr": "Afficher seulement les points dont le numéro, le code ou la valeur d'un attribut contient ce texte",
+      "nl": "Alleen de punten tonen met dit in hun nummer, hun code of de waarde van een van hun attributen"
     },
     "pointsSelectAllTitle": {
       "en": "Select every point this list shows",
@@ -22039,6 +22649,16 @@
       "en": "Open the project",
       "fr": "Ouvrir le projet",
       "nl": "Het project openen"
+    },
+    "projectNewSurveyPhotographs": {
+      "en": "The photographs are kept with the drawing:",
+      "fr": "Les photos sont gardées avec le dessin :",
+      "nl": "De foto's worden bij de tekening bewaard:"
+    },
+    "projectNewSurveyPhotographsRefused": {
+      "en": "The project was made, but {0} photographs of the job were not kept: {1}",
+      "fr": "Le projet a été créé, mais {0} photos du job n'ont pas été gardées : {1}",
+      "nl": "Het project werd gemaakt, maar {0} foto's van de job werden niet bewaard: {1}"
     },
     "projectNewSurveyScans": {
       "en": "{0} (scans: {1})",
@@ -22810,6 +23430,21 @@
       "fr": "Deuxième objet",
       "nl": "Tweede object"
     },
+    "promptFindLinesFound": {
+      "en": "Taken: {0} of {1}. Click a line to take it or leave it out. Amber ones are doubtful.",
+      "fr": "Choisies : {0} sur {1}. Cliquez sur une ligne pour la prendre ou la laisser. Les orange sont douteuses.",
+      "nl": "Gekozen: {0} van {1}. Klik op een lijn om ze te kiezen of weg te laten. De oranje zijn twijfelachtig."
+    },
+    "promptFindLinesPart": {
+      "en": "Finding the lines: {0}%",
+      "fr": "Recherche des lignes : {0} %",
+      "nl": "Lijnen zoeken: {0}%"
+    },
+    "promptFindLinesRunning": {
+      "en": "Finding the lines…",
+      "fr": "Recherche des lignes…",
+      "nl": "Lijnen zoeken…"
+    },
     "promptFirstCorner": {
       "en": "First corner",
       "fr": "Premier coin",
@@ -22820,10 +23455,30 @@
       "fr": "Premier point",
       "nl": "Eerste punt"
     },
+    "promptFitArcFrom": {
+      "en": "Where the arc begins",
+      "fr": "Début de l’arc",
+      "nl": "Begin van de boog"
+    },
+    "promptFitArcThrough": {
+      "en": "A point halfway along the arc",
+      "fr": "Un point au milieu de l’arc",
+      "nl": "Een punt halverwege de boog"
+    },
     "promptFitFrom": {
       "en": "Point on the shapes [Enter to finish]",
       "fr": "Point sur les formes [Entrée pour terminer]",
       "nl": "Punt op de vormen [Enter om te stoppen]"
+    },
+    "promptFitLineFrom": {
+      "en": "Where the line begins, near the points",
+      "fr": "Début de la ligne, près des points",
+      "nl": "Begin van de lijn, bij de punten"
+    },
+    "promptFitLineTo": {
+      "en": "Where it ends",
+      "fr": "Fin",
+      "nl": "Einde"
     },
     "promptFitPoints": {
       "en": "How to fit the shapes",
@@ -23641,9 +24296,9 @@
       "nl": "Breedte van het spoor, in mm"
     },
     "promptPcbRules": {
-      "en": "Design rules",
-      "fr": "Règles de conception",
-      "nl": "Ontwerpregels"
+      "en": "Net classes",
+      "fr": "Classes de nets",
+      "nl": "Netklassen"
     },
     "promptPcbSend": {
       "en": "Send to board",
@@ -24155,6 +24810,26 @@
       "fr": "Mise en page",
       "nl": "Pagina-instelling"
     },
+    "promptSideViewDepth": {
+      "en": "How far behind the line",
+      "fr": "Profondeur derrière la ligne",
+      "nl": "Hoe ver achter de lijn"
+    },
+    "promptSideViewFrom": {
+      "en": "Left end of the line to look across",
+      "fr": "Extrémité gauche de la ligne par-dessus laquelle on regarde",
+      "nl": "Linkeruiteinde van de lijn waarover je kijkt"
+    },
+    "promptSideViewShapes": {
+      "en": "Select the shapes to see from the side",
+      "fr": "Sélectionnez les formes à voir de côté",
+      "nl": "Selecteer de vormen om van opzij te zien"
+    },
+    "promptSideViewTo": {
+      "en": "Right end of the line",
+      "fr": "Extrémité droite de la ligne",
+      "nl": "Rechteruiteinde van de lijn"
+    },
     "promptSnapPointPoint": {
       "en": "Specify snap point",
       "fr": "Indiquer le point d'accrochage",
@@ -24199,6 +24874,16 @@
       "en": "Opposite corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
+    },
+    "promptStripCopyShapes": {
+      "en": "Select the lines to copy",
+      "fr": "Sélectionnez les lignes à copier",
+      "nl": "Selecteer de lijnen om te kopiëren"
+    },
+    "promptStripPoints": {
+      "en": "Reading the points…",
+      "fr": "Lecture des points…",
+      "nl": "De punten lezen…"
     },
     "promptSubtractFrom": {
       "en": "Select the shapes to keep",
@@ -24845,6 +25530,11 @@
       "fr": "Aucune sélection : propriétés courantes des nouveaux objets",
       "nl": "Niets geselecteerd: de huidige eigenschappen van nieuwe objecten"
     },
+    "propertiesField": {
+      "en": "Field data",
+      "fr": "Données de terrain",
+      "nl": "Veldgegevens"
+    },
     "propertiesNo": {
       "en": "No",
       "fr": "Non",
@@ -25015,6 +25705,36 @@
       "fr": "Mercator conserve les polices TrueType et OpenType, les polices SHX et les tables de plumes CTB et STB.",
       "nl": "Mercator bewaart TrueType- en OpenType-lettertypen, SHX-lettertypen en CTB- en STB-pentabellen."
     },
+    "refusalCloudBytes": {
+      "en": "The slabs that arrived do not add up to the size that was announced. Send the point cloud again.",
+      "fr": "Les blocs reçus ne correspondent pas à la taille annoncée. Envoyez à nouveau le nuage de points.",
+      "nl": "De ontvangen blokken komen niet overeen met de aangekondigde grootte. Verstuur de puntenwolk opnieuw."
+    },
+    "refusalCloudGone": {
+      "en": "The point cloud is not there, or it is not yours.",
+      "fr": "Le nuage de points n'existe pas, ou il n'est pas à vous.",
+      "nl": "De puntenwolk bestaat niet, of hij is niet van jou."
+    },
+    "refusalCloudIndex": {
+      "en": "The index of the point cloud's tiles is not right. Send the point cloud again.",
+      "fr": "L'index des tuiles du nuage de points n'est pas correct. Envoyez à nouveau le nuage de points.",
+      "nl": "De index van de tegels van de puntenwolk klopt niet. Verstuur de puntenwolk opnieuw."
+    },
+    "refusalCloudInvalid": {
+      "en": "A part of the point cloud's upload is not what the server expects.",
+      "fr": "Une partie de l'envoi du nuage de points n'est pas ce que le serveur attend.",
+      "nl": "Een deel van het versturen van de puntenwolk is niet wat de server verwacht."
+    },
+    "refusalCloudSlabs": {
+      "en": "Not all slabs of the point cloud arrived. Send it again.",
+      "fr": "Tous les blocs du nuage de points ne sont pas arrivés. Envoyez-le à nouveau.",
+      "nl": "Niet alle blokken van de puntenwolk zijn aangekomen. Verstuur hem opnieuw."
+    },
+    "refusalCloudStored": {
+      "en": "The tiles of this point cloud are on the server already.",
+      "fr": "Les tuiles de ce nuage de points sont déjà sur le serveur.",
+      "nl": "De tegels van deze puntenwolk staan al op de server."
+    },
     "refusalCodeLibraryCodeColour": {
       "en": "The colour of the code \"{0}\" is written as #rrggbb.",
       "fr": "La couleur du code « {0} » s'écrit #rrggbb.",
@@ -25145,15 +25865,15 @@
       "fr": "Ce fichier ne peut pas être envoyé tel qu'il est décrit.",
       "nl": "Dit bestand kan niet verzonden worden zoals het beschreven is."
     },
-    "refusalFileParts": {
-      "en": "Not all parts of the file arrived. Send it again.",
-      "fr": "Toutes les parties du fichier ne sont pas arrivées. Envoyez-le à nouveau.",
-      "nl": "Niet alle delen van het bestand zijn aangekomen. Verstuur het opnieuw."
-    },
     "refusalFileJob": {
       "en": "Mercator keeps a job of Trimble Access only when it reads it, so that its login is surely left out.",
       "fr": "Mercator ne garde un job de Trimble Access que s'il le lit, pour être sûr d'en retirer l'identifiant.",
       "nl": "Mercator bewaart een job van Trimble Access alleen als het die leest, zodat de aanmelding er zeker uit is."
+    },
+    "refusalFileParts": {
+      "en": "Not all parts of the file arrived. Send it again.",
+      "fr": "Toutes les parties du fichier ne sont pas arrivées. Envoyez-le à nouveau.",
+      "nl": "Niet alle delen van het bestand zijn aangekomen. Verstuur het opnieuw."
     },
     "refusalFilePixels": {
       "en": "This picture is larger than Mercator can keep.",
@@ -25279,6 +25999,11 @@
       "en": "Write the sizes with spaces between them, such as 0.7 0.9 1.1: at most {0}, each up to {1} mm.",
       "fr": "Séparez les tailles par des espaces, comme 0.7 0.9 1.1 : au plus {0}, chacune jusqu'à {1} mm.",
       "nl": "Schrijf de maten met spaties ertussen, zoals 0.7 0.9 1.1: hoogstens {0}, elk tot {1} mm."
+    },
+    "refusalPcbMakerVias": {
+      "en": "Say how the two sides of your boards are joined: with rivets, with wires, or not.",
+      "fr": "Dites comment les deux côtés de vos cartes sont reliés : avec des rivets, avec des fils, ou pas.",
+      "nl": "Zeg hoe de twee kanten van je printen verbonden worden: met holnieten, met draadjes, of niet."
     },
     "refusalPcbMakerWebsite": {
       "en": "A web address starts with https://.",
@@ -26634,6 +27359,76 @@
       "en": "Save the drawing as it is now, to come back to it later",
       "fr": "Enregistrer le dessin tel qu'il est maintenant, pour y revenir plus tard",
       "nl": "De tekening opslaan zoals ze nu is, om er later naar terug te keren"
+    },
+    "stripAgain": {
+      "en": "Make again",
+      "fr": "Refaire",
+      "nl": "Opnieuw maken"
+    },
+    "stripAgainTitle": {
+      "en": "Collect the points again, as the strip is now. What was drawn over them stays.",
+      "fr": "Rassembler à nouveau les points, selon la bande actuelle. Ce qui a été dessiné par-dessus reste.",
+      "nl": "De punten opnieuw verzamelen, zoals de strook nu is. Wat erover getekend werd, blijft."
+    },
+    "stripAlong": {
+      "en": "Along the wall",
+      "fr": "Le long du mur",
+      "nl": "Langs de muur"
+    },
+    "stripAlongTitle": {
+      "en": "Turn the strip to the wall that stands along it. A thin strip also moves onto the wall",
+      "fr": "Tourner la bande selon le mur qui la longe. Une bande mince se place aussi sur le mur",
+      "nl": "De strook draaien naar de muur die erlangs staat. Een dunne strook komt ook op de muur te liggen"
+    },
+    "stripCollecting": {
+      "en": "Collecting points…",
+      "fr": "Collecte des points…",
+      "nl": "Punten verzamelen…"
+    },
+    "stripDraw": {
+      "en": "Make a drawing",
+      "fr": "Faire un dessin",
+      "nl": "Tekening maken"
+    },
+    "stripDrawTitle": {
+      "en": "A drawing with the points of this strip, to draw lines over",
+      "fr": "Un dessin avec les points de cette bande, pour tracer des lignes par-dessus",
+      "nl": "Een tekening met de punten van deze strook, om lijnen over te trekken"
+    },
+    "stripEmpty": {
+      "en": "There are no points in this strip.",
+      "fr": "Il n'y a pas de points dans cette bande.",
+      "nl": "Er zijn geen punten in deze strook."
+    },
+    "stripLayerPicture": {
+      "en": "Cloud picture",
+      "fr": "Image du nuage",
+      "nl": "Wolkbeeld"
+    },
+    "stripLayerPoints": {
+      "en": "Cloud points",
+      "fr": "Points du nuage",
+      "nl": "Wolkpunten"
+    },
+    "stripNoWall": {
+      "en": "No wall was found within 30 cm along this strip.",
+      "fr": "Aucun mur n’a été trouvé à moins de 30 cm le long de cette bande.",
+      "nl": "Er is geen muur gevonden binnen 30 cm langs deze strook."
+    },
+    "stripOpen": {
+      "en": "Open the drawing",
+      "fr": "Ouvrir le dessin",
+      "nl": "Tekening openen"
+    },
+    "stripOutdated": {
+      "en": "The strip has moved since",
+      "fr": "La bande a bougé depuis",
+      "nl": "De strook is sindsdien verplaatst"
+    },
+    "stripSnapshot": {
+      "en": "{0} before the points were made again",
+      "fr": "{0} avant que les points soient refaits",
+      "nl": "{0} voor de punten opnieuw gemaakt werden"
     },
     "styleAdd": {
       "en": "Add layer",
@@ -28591,6 +29386,56 @@
       "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB), surveys (Trimble .job or JobXML, or a list of points) and code files (.fxl, .cdf).",
       "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB), les levés (.job ou JobXML Trimble, ou une liste de points) et les fichiers de codes (.fxl, .cdf).",
       "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB), opmetingen (Trimble-.job of JobXML, of een puntenlijst) en codebestanden (.fxl, .cdf)."
+    },
+    "viewExportTitle": {
+      "en": "Make images of the views, at an exact size",
+      "fr": "Créer des images des vues, d'une taille exacte",
+      "nl": "Afbeeldingen maken van de aanzichten, op een exacte maat"
+    },
+    "viewKeep": {
+      "en": "Keep view",
+      "fr": "Garder la vue",
+      "nl": "Aanzicht bewaren"
+    },
+    "viewKeepTitle": {
+      "en": "Keep the direction, what is shown and how it is cut, to make images of without perspective",
+      "fr": "Garder la direction, ce qui est montré et la coupe, pour en faire des images sans perspective",
+      "nl": "De richting, wat er te zien is en de snede bewaren, om er afbeeldingen zonder perspectief van te maken"
+    },
+    "viewLook": {
+      "en": "Look from this side",
+      "fr": "Regarder de ce côté",
+      "nl": "Van deze kant kijken"
+    },
+    "viewName": {
+      "en": "View",
+      "fr": "Vue",
+      "nl": "Aanzicht"
+    },
+    "viewRemove": {
+      "en": "Remove this view",
+      "fr": "Supprimer cette vue",
+      "nl": "Dit aanzicht verwijderen"
+    },
+    "viewScale": {
+      "en": "Scale (px/mm)",
+      "fr": "Échelle (px/mm)",
+      "nl": "Schaal (px/mm)"
+    },
+    "viewScaleFit": {
+      "en": "fit",
+      "fr": "ajuster",
+      "nl": "passend"
+    },
+    "viewScaleTitle": {
+      "en": "So many pixels for a millimetre. Empty: as large as it fits in the image.",
+      "fr": "Autant de pixels par millimètre. Vide : aussi grand que l'image le permet.",
+      "nl": "Zoveel pixels per millimeter. Leeg: zo groot als het in de afbeelding past."
+    },
+    "viewViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Aanzichten"
     },
     "viewer3dTabTitle": {
       "en": "Show the board in 3D, beside the drawing",
@@ -30892,6 +31737,13 @@
             "nl": "Footprint"
           }
         },
+        "PartValue": {
+          "label": {
+            "en": "Value",
+            "fr": "Valeur",
+            "nl": "Waarde"
+          }
+        },
         "PatternAngle": {
           "label": {
             "en": "Pattern angle",
@@ -32024,6 +32876,18 @@
             "nl": "Gaten die er zijn voor een via (mm)"
           }
         },
+        "ViasUnderParts": {
+          "description": {
+            "en": "Whether the maker can have a via under a part. The solder of a wire through the board keeps a part from lying flat.",
+            "fr": "Si le fabricant peut faire un via sous un composant. La soudure d'un fil à travers la carte empêche un composant d'être à plat.",
+            "nl": "Of de fabrikant een via onder een onderdeel kan maken. Door het soldeer van een draadje door de print ligt een onderdeel niet vlak."
+          },
+          "label": {
+            "en": "Vias under parts",
+            "fr": "Vias sous les composants",
+            "nl": "Via's onder onderdelen"
+          }
+        },
         "Website": {
           "description": {
             "en": "The page with the maker's numbers.",
@@ -32165,6 +33029,13 @@
         "en": "Missing maker",
         "fr": "Fabricant manquant",
         "nl": "Ontbrekende fabrikant"
+      }
+    },
+    "PcbParts": {
+      "label": {
+        "en": "Parts library",
+        "fr": "Bibliothèque de composants",
+        "nl": "Onderdelenbibliotheek"
       }
     },
     "PointCloud": {

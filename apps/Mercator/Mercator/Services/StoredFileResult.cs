@@ -11,7 +11,7 @@ namespace Mercator.Services;
 /// and anything a browser cannot show as a picture is an attachment. The ETag is the file's SHA-256; the cache is private and
 /// revalidated, so a right that was taken away is not outlived by a cached copy.
 /// </summary>
-public sealed class StoredFileResult(IFileStore files, string key, string name, string contentType, long length, string sha256) : IResult
+public sealed class StoredFileResult(IFileStore files, string key, string name, string contentType, long length, string sha256, bool immutable = false) : IResult
 {
     public async Task ExecuteAsync(HttpContext httpContext)
     {
@@ -20,7 +20,8 @@ public sealed class StoredFileResult(IFileStore files, string key, string name, 
         var etag = new EntityTagHeaderValue($"\"{sha256}\"");
 
         response.Headers.ETag = etag.ToString();
-        response.Headers.CacheControl = "private, no-cache";
+        // A point cloud's slab never changes (field notes PRD D55): the owner's browser keeps it without asking again.
+        response.Headers.CacheControl = immutable ? "private, max-age=31536000, immutable" : "private, no-cache";
         response.Headers.AcceptRanges = "bytes";
         response.Headers["Content-Security-Policy"] = SparkFileServing.ContentSecurityPolicy;
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";

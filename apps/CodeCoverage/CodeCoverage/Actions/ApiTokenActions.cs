@@ -1,6 +1,5 @@
 using CodeCoverage.Forge;
 using Microsoft.AspNetCore.Identity;
-using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Indexes;
 using CodeCoverage.LookupReferences;
@@ -39,7 +38,7 @@ namespace CodeCoverage.Actions;
 /// should not depend on it.
 /// </para>
 /// </remarks>
-public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>, ISparkOwnsRowSecurity, IBeforeSave<ApiToken>, IAfterSave<ApiToken>
+public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>, IBeforeSave<ApiToken>, IAfterSave<ApiToken>
 {
     public override async Task OnNewAsync(SparkNewArgs args)
     {
@@ -52,76 +51,12 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
         return po;
     }
 
-    /// <inheritdoc />
-    public string RowSecurityRationale =>
-        "An upload token is a credential for one account, so only that account's managers may see " +
-        "that it exists, what it is called, and when it was created or revoked. The grant in " +
-        "security.json is Authenticated — every signed-in user manages something — so the row " +
-        "filter, not the grant, is what separates one user's tokens from another's. The token hash " +
-        "itself is never projected at all: ApiToken.Hash carries [IgnoreProperty], which keeps it " +
-        "out of the model rather than relying on this filter.";
-
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly IManager manager;
     // Stamps CreatedByUserId. Same pair DeleteDataAction uses to answer "who is asking".
     [Inject] private readonly UserManager<MintPlayer.Spark.Authorization.Identity.SparkUser> userManager;
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
-
-    /// <summary>
-    /// Restricted to the accounts the caller manages, for every action.
-    /// </summary>
-    /// <remarks>
-    /// No per-action divergence, unlike <c>Repository</c>: there is no shareable-link case here, so
-    /// a detail page has no reason to resolve for a token the caller may not list.
-    /// <para>
-    /// ⚠️ An empty owner set produces a filter that matches nothing, which is the correct reading
-    /// of "signed in, manages nothing" — and is why this must return a filter rather than
-    /// <see langword="null"/> for that case.
-    /// </para>
-    /// <para>
-    /// ⚠️ This filter is <b>pushed into the database query</b> (<c>RowSecurity.ComposeRowFilterAsync</c> does so whenever
-    /// the element type equals the entity type, which holds here), so it must be translatable. Written with
-    /// <c>Contains</c> over RavenDB's own session it took down both ApiToken query surfaces in production with a bare 500
-    /// — while every test stayed green, because the save path <em>compiles</em> this same expression and runs it in
-    /// memory, where it is valid: a <c>string[]</c> receiver binds to <c>MemoryExtensions.Contains</c>, and RavenDB's
-    /// LINQ provider throws <c>NotSupportedException: Expression type not supported: TypedParameterExpression</c>.
-    /// </para>
-    /// <para>
-    /// <c>Contains</c> is safe now because the app queries through <see cref="ISparkSession"/> (#756): its RavenDB
-    /// provider turns either <c>Contains</c> into an <c>In</c> before RavenDB's provider sees it, and the other stores
-    /// translate it themselves. A test that runs this filter must query through the Spark session too.
-    /// </para>
-    /// </remarks>
-    public override async Task<Expression<Func<ApiToken, bool>>?> GetRowFilterAsync(string action)
-    {
-        // Typed (#756 M8j), so the store matches the reference ignoring case; the RavenDB query rewriter turns Contains
-        // into an In. The elements are the reference's own type, Id<Account>?, for Contains to bind.
-        Id<Account>?[] accountIds = [.. (await ManagedAccountIdsAsync()).Select(Id<Account>.FromTrusted)];
-        // No null guard: an In simply does not match a null field, and adding one back would
-        // reintroduce the OrElse/AndAlso shape the provider chokes on.
-        return token => accountIds.Contains(token.Account);
-    }
-
-    /// <summary>
-    /// The document ids of the accounts the caller manages: the visibility service answers in owner
-    /// keys (<c>github:acme</c>), and a token names its account by document id.
-    /// </summary>
-    /// <remarks>
-    /// An owner the caller manages but which has no Account document contributes nothing — it cannot
-    /// own a token either, since a token is only created from an account's page.
-    /// </remarks>
-    private async Task<List<string>> ManagedAccountIdsAsync()
-    {
-        // Managed, not merely visible (R39, D-O12): an upload token is the account's credential.
-        var owners = await visibility.GetManagedOwnersAsync();
-        if (owners.Length == 0)
-            return [];
-
-        var accounts = await session.ToListAsync(session.Query<Indexes.VAccount, Indexes.Accounts_Overview_View>()
-            .Where(a => owners.Contains(a.OwnerKey)));
-        return [.. accounts.Select(a => a.Id).OfType<string>()];
-    }
 
     /// <summary>
     /// Mints the credential on create, and stamps everything the caller must not choose.
@@ -249,7 +184,7 @@ public partial class ApiTokenActions : DefaultPersistentObjectActions<ApiToken>,
     /// <remarks>
     /// A <c>Custom.*</c> source rather than <c>Database.*</c> because a Database query drops
     /// parentId, so it would list every token instead of the account's. The framework still applies
-    /// <see cref="GetRowFilterAsync"/> and the sort on top of what this returns — the parent scope
+    /// the row rule (<c>CodeCoverageAccessRules</c>) and the sort on top of what this returns — the parent scope
     /// here is about <em>which</em> account is being shown, not about who may see it.
     /// </remarks>
     [NoInterfaceMember]

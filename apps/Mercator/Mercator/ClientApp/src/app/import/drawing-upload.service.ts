@@ -1,11 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, Injector } from '@angular/core';
-import type { CadDocument } from '@mintplayer/mercator-cad';
+import type { CadDocument, Layer } from '@mintplayer/mercator-cad';
 import type { JobPoints } from '@mintplayer/mercator-formats';
 import type { PackFootprint, PackModel, PackSymbol } from '@mintplayer/mercator-pcb';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import type { StyleItemSeed } from '@mintplayer/mercator-snap';
+import type { ImagePlace, StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import type { CodeLibrary } from '../codes/code-rows';
 import { DrawingFilesService } from '../viewer/files/drawing-files.service';
@@ -33,6 +33,8 @@ export interface UploadOutcome {
   codes?: CodeLibrary | null;
   /** A survey: what was read of it, a job's scans and stations too (docs/mercator_field_scans_PRD.md D28). */
   survey?: JobPoints;
+  /** A survey's source, which its drawing's points name (docs/mercator_field_notes_PRD.md D42): a cloud of its scans names it too. */
+  source?: string;
 }
 
 /** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
@@ -68,6 +70,15 @@ export interface UploadOptions {
   libraries?: readonly CodeLibrary[];
   /** A job's scans go with it into the project that is made of it (field scans PRD D28); else its notes say where they go. */
   withScans?: boolean;
+}
+
+/** A drawing that is made on the page (`makeDrawing`). */
+export interface NewDrawing {
+  /** The system its coordinates are in. */
+  readonly crs?: string;
+  readonly picture?: { readonly file: Blob; readonly name: string };
+  /** Puts everything in it. `place` puts its picture in: on this layer, by the matrix from its pixels to the drawing. Null when it has none. */
+  fill(document: CadDocument, place: ((layer: Layer, matrix: ImagePlace['matrix']) => void) | null): void;
 }
 
 /** The error a cancelled upload fails with: the view shows it as cancelled, not as a failure. */
@@ -528,6 +539,59 @@ export class DrawingUploadService {
     return { key: created.key };
   }
 
+  /** A new drawing at the top level, made on the page, under `name` or the first free " (n)" after it. All of it or nothing. */
+  async makeDrawing(name: string, drawing: NewDrawing, options: ImportOptions = {}): Promise<{ key: string; name: string }> {
+    const [{ newDrawingTemplate }, listed] = await Promise.all([
+      import('./new-drawing-template'),
+      firstValueFrom(this.http.get<{ drawings: { name: string }[] }>('/api/mercator/drawings')),
+    ]);
+    const free = freeName(name, listed.drawings.map((one) => one.name));
+    const document = await newDrawingTemplate();
+    const created = await this.createDrawing({ name: free, crs: drawing.crs, folderId: null });
+    let content: Blob;
+    try {
+      content = await this.filled(created.key, document, drawing, options.signal);
+    } catch (error) {
+      await this.discard(created.key);
+      throw error;
+    }
+    await this.importOrDelete(created, content, options);
+    return { key: created.key, name: free };
+  }
+
+  /** Makes a part of a drawing again: it is taken for editing first, and a snapshot keeps how it was. One that is open elsewhere is refused. */
+  async remakeDrawing(existing: { readonly key: string; readonly name: string }, drawing: NewDrawing, snapshot: string, options: ImportOptions = {}): Promise<void> {
+    const lease = `remake-${crypto.randomUUID()}`;
+    const held: string[] = [];
+    await this.hold(existing, lease, held);
+    const renewing = setInterval(() => void this.lease(existing.key, lease, 'lease').catch(() => undefined), LEASE_RENEW_MS);
+    try {
+      await this.snapshot(existing, lease, snapshot);
+      options.signal?.throwIfAborted();
+      const { document, version } = await this.stored(existing.key);
+      await this.imports.import(existing.key, version, await this.filled(existing.key, document, drawing, options.signal), options);
+    } finally {
+      clearInterval(renewing);
+      await Promise.all(held.map((key) => this.lease(key, lease, 'lease/release').catch(() => undefined)));
+    }
+  }
+
+  private async filled(key: string, document: CadDocument, { picture, fill }: NewDrawing, signal: AbortSignal | undefined): Promise<Blob> {
+    const [{ writeDocumentDxf }, { placeImagePlan }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
+    const stored = picture === undefined ? null : await this.files.upload(key, picture.file, picture.name, { signal });
+    fill(
+      document,
+      stored === null
+        ? null
+        : (layer, matrix) => {
+            const file = { id: stored.id, name: stored.name, pixelsWide: stored.width, pixelsHigh: stored.height };
+            const placed = placeImagePlan(document, file, { matrix }, document.modelSpace(), (image) => void (image.layer = layer));
+            if ('refused' in placed) throw new Error(this.lang.t('app.messageImportFailed'));
+          },
+    );
+    return new Blob([writeDocumentDxf(document).data as BlobPart]);
+  }
+
   /** Deletes a drawing this upload made, when what it was made for failed. */
   async discard(key: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(key)}`)).catch(() => undefined);
@@ -545,14 +609,14 @@ export class DrawingUploadService {
     const drawing = new SparkProgress([{ key: 'drawing', label: this.lang.t('app.uploadSurveyDrawing'), unit: 'none' }]);
     drawing.start('drawing');
     progress(drawing);
-    const { blob, crs, notes, codes, survey } = await surveys.drawingOf(file, libraries ?? [], signal, withScans !== true);
+    const { blob, crs, notes, codes, survey, source } = await surveys.drawingOf(file, libraries ?? [], signal, withScans !== true);
     drawing.finish('drawing');
     signal.throwIfAborted();
     const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
     await this.importOrDelete(created, blob, { signal, progress });
     // A job goes with its drawing, without its login (field scans PRD D32); the drawing stands when that fails, and the notes say so.
-    const notKept = await surveys.keepJob(created.key, file);
-    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey };
+    const notKept = await surveys.keepJob(created.key, file, source);
+    return { keys: [created.key], folderId: null, notes: notKept === null ? notes : [...notes, notKept], codes, survey, ...(source === null ? {} : { source }) };
   }
 
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<number> {

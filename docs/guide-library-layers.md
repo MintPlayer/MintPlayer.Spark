@@ -27,6 +27,7 @@ dotnet run -- --spark-describe <kind> [name] [--layers]
 | `security` (or `rights`) | a right's key or resource |
 | `programUnits` | a program unit or group id |
 | `moderation` | a section (`Privileges`) |
+| `rules` | an entity type: the [access rules](guide-row-security.md), which are code and have no layers |
 
 Without `--layers` it prints the composed JSON. Rights print as a `key | resource | group | effect`
 table, resolved the way the evaluator reads them, with the inert rights and any problems. With
@@ -176,6 +177,7 @@ version, so a version bump alone changes nothing. A version 1 file says it preda
 library update that changes them, is a diff in that file in the same pull request.
 
 ```
+dotnet run -- --spark-verify                # everything at once, for a pipeline
 dotnet run -- --spark-verify-model          # exit 3 on drift
 dotnet run -- --spark-synchronize-model     # accept it, then commit modelHashes.json
 dotnet run -- --spark-verify-security       # exit 3 on drift, 2 when security.json does not compose
@@ -204,19 +206,20 @@ lookup ambiguous. To take it over, **derive from the library's class** under the
 ```csharp
 public partial class LogActions : MintPlayer.Spark.Logging.LogActions
 {
-    public override async Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Log entity) => …;
+    public override Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context) => …;
 }
 ```
 
 The application's source generator sees the derivation and records it as
 `[assembly: SparkActionsOverride(typeof(Log), typeof(App.LogActions))]`, and the resolver then picks your class. It
 picks the most derived one only when every other class with that name is one of its bases, so two unrelated classes
-with one name still throw at startup. Calling `base` keeps the library's protections; not calling it drops them.
+with one name still throw at startup. Calling `base` keeps the library's behaviour; not calling it drops it. Which rows a
+caller reaches is not decided here: see [Rules of a library](guide-row-security.md#rules-of-a-library).
 
 | | |
 |---|---|
 | SPARK061 | (error) another referenced project already overrides the same library class with a class that is not one of your class's bases |
-| SPARK062 | (warning) a class with a referenced library's actions class name that does not derive from it, which drops the library's protections and makes resolution ambiguous |
+| SPARK062 | (warning) a class with a referenced library's actions class name that does not derive from it, which drops the library's behaviour and makes resolution ambiguous |
 
 A host that does not run the generator records nothing and keeps the ambiguity error.
 

@@ -8,8 +8,8 @@ namespace MintPlayer.Spark.Abstractions;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Core only <b>carries</b> the flag: it reaches every row policy through
-/// <c>RowPolicyContext.Deleted</c>. Core itself knows nothing about deletion. The policy that acts
+/// Core only <b>carries</b> the flag: it reaches every access rule through
+/// <c>AccessScopeContext.Deleted</c>. Core itself knows nothing about deletion. The policy that acts
 /// on it (the SoftDelete package's) decides whether the caller may widen the view — it is honoured
 /// only for holders of <c>ViewDeleted/T</c>, and <see cref="Exclude"/> for everyone else.
 /// </para>

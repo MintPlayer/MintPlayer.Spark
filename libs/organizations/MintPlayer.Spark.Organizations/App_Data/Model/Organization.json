@@ -2,7 +2,7 @@
   "$schema": "../../../../../schemas/model.schema.json",
   "_comment": [
     "Organization (docs/seo_analyzer_PRD.md X11). Only Name is the user's: the rest is set by the package.",
-    "Who sees, renames and deletes one is the package's row policy (members; Admin; Owner).",
+    "Who sees, renames and deletes one is the package's access rules (members; Admin; Owner).",
     "",
     "HAND-AUTHORED. Ids are UUIDv5 of 'organizations:Organization[...]', written by 'npm run stamp:library-model-ids'."
   ],

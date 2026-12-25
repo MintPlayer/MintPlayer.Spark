@@ -64,16 +64,14 @@ public class TypeConflationTests : SparkTestDriver
         public IQueryable<ConflationClosed> Closeds => Session.Query<ConflationClosed>();
     }
 
-    public class ConflationOpenActions : DefaultPersistentObjectActions<ConflationOpen>, ISparkOwnsRowSecurity
+    public class ConflationOpenActions : DefaultPersistentObjectActions<ConflationOpen>
     {
         public ConflationOpenActions(IEntityMapper mapper) : base(mapper) { }
-        public string RowSecurityRationale => "Test fixture; every row is created by the test that reads it.";
     }
 
-    public class ConflationClosedActions : DefaultPersistentObjectActions<ConflationClosed>, ISparkOwnsRowSecurity
+    public class ConflationClosedActions : DefaultPersistentObjectActions<ConflationClosed>
     {
         public ConflationClosedActions(IEntityMapper mapper) : base(mapper) { }
-        public string RowSecurityRationale => "Test fixture; the point is that it is unreachable.";
     }
 
     private SparkEndpointFactory<ConflationContext> _factory = null!;

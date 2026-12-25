@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Mercator.Entities;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -26,15 +25,6 @@ public partial class PcbComponentActions : DefaultPersistentObjectActions<PcbCom
     [Inject] private readonly PcbComponentService components;
     [Inject] private readonly ITranslationsLoader? translations;
     [Inject] private readonly PcbPackIndex packs;
-
-    public override async Task<Expression<Func<PcbComponent, bool>>?> GetRowFilterAsync(string action)
-    {
-        var reads = action is "Read" or "Query";
-        if (reads && await access.IsAdministratorAsync()) return null;
-        var userId = access.UserId;
-        if (userId is null) return c => false;
-        return c => c.CreatedBy == userId;
-    }
 
     /// <summary>
     /// The caller's own components. An administrator's row filter lets every user's through, and those belong in no one's

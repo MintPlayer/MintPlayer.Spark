@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Collections.Concurrent;
@@ -18,6 +19,8 @@ using MintPlayer.Spark.Services;
 using MintPlayer.Spark.SoftDelete;
 using MintPlayer.Spark.Testing;
 using Xunit.Abstractions;
+
+[assembly: SparkLibraryAccessRules(typeof(MintPlayer.Spark.Tests.History.HiNoteRules))]
 
 namespace MintPlayer.Spark.Tests.History;
 
@@ -817,16 +820,6 @@ public sealed class HiUser(string? id) : ISparkCurrentPrincipal
 /// </summary>
 public class HiNoteActions(IEntityMapper mapper) : DefaultPersistentObjectActions<HiNote>(mapper)
 {
-    public override Task<Expression<Func<HiNote, bool>>?> GetRowFilterAsync(string action) => Task.FromResult<Expression<Func<HiNote, bool>>?>(action switch
-    {
-        "Read" or "Query" => x => x.Owner != "hidden",
-        "Edit" => x => x.Owner != "other",
-        _ => null,
-    });
-
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, HiNote entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(entity.Title == "classified" ? ["Secret"] : null);
-
     public override Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
         if (context.Entity is HiNote { Title: "frozen" })
@@ -838,4 +831,17 @@ public class HiNoteActions(IEntityMapper mapper) : DefaultPersistentObjectAction
 public class HiContext : SparkContext
 {
     public IQueryable<HiNote> Notes => Session.Query<HiNote>();
+}
+
+/// <summary>Hidden notes, another owner's notes, and the secret of a classified one.</summary>
+public sealed class HiNoteRules : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.For<HiNote>().Using("Hidden and other")
+            .Read((row, _) => row.Owner != "hidden")
+            .Write((row, _) => true)
+            .Edit((row, _) => row.Owner != "other")
+            .Hide(["Secret"], unless: (row, _) => row.Title != "classified");
+    }
 }

@@ -1,3 +1,4 @@
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Tests._Infrastructure;
 using System.Net;
 using System.Reflection;
@@ -66,39 +67,31 @@ public class WrOuter
     }
 }
 
-/// <summary>What the per-row hook protects on a locked item; set per test.</summary>
+/// <summary>What the access rule hides on a locked item; set per test, before its host starts.</summary>
 public sealed class WrProtection
 {
     public List<string> Names { get; } = [];
 }
 
-public class WrItemActions(IEntityMapper mapper, WrProtection protection)
-    : DefaultPersistentObjectActions<WrItem>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+public class WrItemActions(IEntityMapper mapper)
+    : DefaultPersistentObjectActions<WrItem>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture: every row is visible; the subject is attribute rights.";
-
-    public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, WrItem entity)
-        => Task.FromResult<IReadOnlyCollection<string>?>(entity.Locked && protection.Names.Count > 0 ? [.. protection.Names] : null);
 }
 
-public class WrTagActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrTag>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+public class WrTagActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrTag>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
-public class WrLineActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrLine>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+public class WrLineActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrLine>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
-public class WrSpecActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrSpec>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+public class WrSpecActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrSpec>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
-public class WrNestedActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrOuter.WrNested>(mapper), Abstractions.Authorization.ISparkOwnsRowSecurity
+public class WrNestedActions(IEntityMapper mapper) : DefaultPersistentObjectActions<WrOuter.WrNested>(mapper)
 {
-    public string RowSecurityRationale => "Test fixture.";
 }
 
 /// <summary>Residual (a): prompts with the item, its Pin filled by the action itself.</summary>
@@ -164,6 +157,7 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
             configureServices: services =>
             {
                 services.AddSingleton(protection);
+                services.AddSparkLibraryAccessRules<WrItemRules>();
                 services.AddScoped<WrItemActions>();
                 services.AddScoped<WrTagActions>();
                 services.AddScoped<WrLineActions>();
@@ -565,5 +559,15 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
             => string.Equals(requested, name, StringComparison.OrdinalIgnoreCase) ? action : null;
 
         public IReadOnlyList<string> GetRegisteredActionNames() => [name];
+    }
+}
+
+public sealed class WrItemRules(WrProtection protection) : SparkAccessRules
+{
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        if (protection.Names.Count > 0)
+            rules.For<WrItem>().Using("Protected on a locked item")
+                .Hide([.. protection.Names], unless: (row, _) => row.Locked != true);
     }
 }

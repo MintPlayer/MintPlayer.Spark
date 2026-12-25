@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Mercator.Entities;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -22,15 +21,6 @@ public partial class ProjectActions : DefaultPersistentObjectActions<Project>, I
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly ProjectService projects;
     [Inject] private readonly ITranslationsLoader? translations;
-
-    public override async Task<Expression<Func<Project, bool>>?> GetRowFilterAsync(string action)
-    {
-        var reads = action is "Read" or "Query";
-        if (reads && await access.IsAdministratorAsync()) return null;
-        var userId = access.UserId;
-        if (userId is null) return p => false;
-        return p => p.CreatedBy == userId;
-    }
 
     /// <summary>
     /// The caller's own projects. An administrator's row filter lets every user's through, and those belong in no one's list.

@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using CodeCoverage.Entities;
 using CodeCoverage.Services;
 using MintPlayer.SourceGenerators.Attributes;
@@ -17,14 +16,6 @@ public partial class BackportAttemptActions : DefaultPersistentObjectActions<Bac
     [Inject] private readonly ISparkVisibility visibility;
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly IEnumerable<IForgeAccessService> accounts;
-
-    public override async Task<Expression<Func<BackportAttempt, bool>>?> GetRowFilterAsync(string action)
-    {
-        // Contains over the visible set: the RavenDB query rewriter turns it into an In, the other stores translate it, and
-        // a loaded row asks the set, which ignores case (ISparkVisibility.GetVisibleRepositoryIdsAsync).
-        var repoIds = await visibility.GetVisibleRepositoryIdsAsync();
-        return a => repoIds.Contains(a.Repository);
-    }
 
     /// <summary>
     /// Custom query: a repository's backports, newest first. Source: "Custom.Repository_BackportAttempts". Streamed by the

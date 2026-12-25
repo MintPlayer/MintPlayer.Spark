@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.Spark.Abstractions.Builder;
+using MintPlayer.Spark.Abstractions.Storage;
 using Raven.Client.Documents;
 using Raven.Client.ServerWide;
 using Raven.TestDriver;
@@ -105,6 +106,8 @@ public sealed class RavenSparkTestDatabase : ISparkTestDatabase
     {
         services.RemoveAll<IDocumentStore>();
         services.AddSingleton(Store);
+        // This store is connected and its database exists.
+        services.RemoveAll<ISparkStoreConnection>();
     }
 
     public Task WaitForConsistencyAsync(IServiceProvider services, TimeSpan? timeout = null, CancellationToken cancellationToken = default)

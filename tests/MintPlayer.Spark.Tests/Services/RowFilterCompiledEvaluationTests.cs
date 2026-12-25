@@ -11,7 +11,7 @@ namespace MintPlayer.Spark.Tests.Services;
 /// <para>
 /// Nothing validates that a filter written with RavenDB-only LINQ survives that second use. This is
 /// the test that does. <c>apps/CodeCoverage</c> ships exactly such a filter —
-/// <c>CommitActions.GetRowFilterAsync</c> returns <c>c => c.Repository!.In(repoIds)</c> — and it is
+/// the rule of its <c>Commit</c> asks whether a set of ids contains the repository — and it is
 /// safe today only because <c>Commit</c> has no index binding, so the compiled path is unreachable
 /// for it. Add <c>[GenerateIndex]</c> or an <c>indexName</c> to that type and this becomes live.
 /// </para>
@@ -66,7 +66,7 @@ public class RowFilterCompiledEvaluationTests
     }
 
     /// <summary>
-    /// The shape <c>CommitActions</c> actually uses: <c>.In()</c> over a reference property whose
+    /// The shape a rule over a reference uses: <c>.In()</c> over a reference property whose
     /// value is a document id, with the allow-list supplied at request time.
     /// </summary>
     [Fact]

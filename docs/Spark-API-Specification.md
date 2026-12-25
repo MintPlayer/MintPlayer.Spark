@@ -71,7 +71,7 @@ Routes that declare `IMemberOf<SparkGroup>` directly append their Path to `/spar
 
 **`POST /spark/po/load`** — `Endpoints/PersistentObject/Get.cs`
 
-- **Request body**: `{ objectTypeId, id, deleted?, retryResults? }` — `deleted` (`exclude` default, `include`, `only`) is honoured through the soft-delete row policy for holders of `ViewDeleted/T` (#460), so a row can be opened from the recycle bin
+- **Request body**: `{ objectTypeId, id, deleted?, retryResults? }` — `deleted` (`exclude` default, `include`, `only`) is honoured through the soft-delete access rule for holders of `ViewDeleted/T` (#460), so a row can be opened from the recycle bin
 - **Response shapes**:
   - `200 OK` — a bare `PersistentObject` (**not** enveloped); `disabledActions` lists what `OnDisableActionsAsync` withheld for the stored object, and `notifications` (`[{ message, kind }]`, omitted when none) what the hooks said for its page (#735)
   - `404 Not Found` — object unknown, type unknown, or denied — indistinguishable by design

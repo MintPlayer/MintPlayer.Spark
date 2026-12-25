@@ -105,6 +105,8 @@ reflects over property types and never opens a session — so it runs anywhere, 
 
 ## Verifying in CI
 
+In a pipeline run `--spark-verify`, which checks the model with everything else. For the model alone:
+
 ```bash
 dotnet build <project> -c Debug
 dotnet run --project <project> --no-build -c Debug -- --spark-verify-model

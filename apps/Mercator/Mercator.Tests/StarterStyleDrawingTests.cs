@@ -1,3 +1,4 @@
+using Mercator.Tests._Infrastructure;
 using System.Reflection;
 using System.Text.Json;
 using Mercator.Actions;
@@ -284,35 +285,21 @@ public sealed class StarterStyleDrawingTests : MercatorTest
     }
 
     [Fact]
-    public async Task The_row_filter_lets_everyone_read_the_starter_and_nobody_change_it()
+    public void The_access_rule_lets_everyone_read_the_starter_and_nobody_change_it()
     {
-        static async Task<(bool Reads, bool Edits)> FilterAsync(ServiceProvider sp, string reading, string writing)
+        var starter = new Drawing { Id = MercatorStarter.DrawingId, CreatedBy = MercatorStarter.SystemOwner };
+        foreach (var (userId, administrator) in new[] { (null, false), ("users/1", false), ("users/1", true) })
         {
-            using var scope = sp.CreateScope();
-            var actions = ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider);
-            var starter = new Drawing { Id = MercatorStarter.DrawingId, CreatedBy = MercatorStarter.SystemOwner };
-            var read = await actions.GetRowFilterAsync(reading);
-            var write = await actions.GetRowFilterAsync(writing);
-            return (read is null || read.Compile()(starter), write is null || write.Compile()(starter));
-        }
-
-        foreach (var (user, reading, writing) in new[]
-        {
-            (new User(null), "Read", "Edit"),
-            (new User("users/1"), "Query", "Delete"),
-            (new User("users/1", MercatorAccess.AdministratorGroup), "Read", "Edit"),
-        })
-        {
-            var (reads, edits) = await FilterAsync(Container(user), reading, writing);
-            reads.Should().BeTrue();
-            edits.Should().BeFalse();
+            foreach (var action in new[] { "Read", "Query" })
+                DeclaredRules.Allows(starter, action, userId, administrator).Should().BeTrue();
+            foreach (var action in new[] { "Edit", "Delete" })
+                DeclaredRules.Allows(starter, action, userId, administrator).Should().BeFalse();
         }
 
         // Someone else's drawing is still invisible to a user, and an administrator still sees it.
         var theirs = new Drawing { Id = "Drawings/x", CreatedBy = "users/2" };
-        using var scope = Container(new User("users/1")).CreateScope();
-        var filter = await ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider).GetRowFilterAsync("Read");
-        filter!.Compile()(theirs).Should().BeFalse();
+        DeclaredRules.Allows(theirs, "Read", "users/1").Should().BeFalse();
+        DeclaredRules.Allows(theirs, "Read", "users/1", administrator: true).Should().BeTrue();
     }
 
     // ---- the kind, the list and the quota ------------------------------------------------------------------------

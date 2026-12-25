@@ -12,7 +12,7 @@ namespace CodeCoverage.Tests.Controllers;
 /// <summary>
 /// Who reads the bot's logs on this server (#660 G14–G16), through the real composition root: the library's rule (a log
 /// opens exactly when its related record does) under CodeCoverage's <c>security.json</c> (<c>Read/Log</c> for everyone,
-/// <c>ListAll/Log</c> for the Administrators) and its own <c>LogActions</c> (the list for administrators, an exception's
+/// <c>QueryRead/Log</c> for the Administrators) and its own <c>LogActions</c> (the list for administrators, an exception's
 /// text for the repository's managers).
 /// </summary>
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
@@ -107,7 +107,7 @@ public class LogAccessEndToEndTests(OwnerPrivacyHostFixture host) : IClassFixtur
 
         var (status, body) = await host.PostAsync("/spark/queries/execute", new { queryId = LogsQueryId }, user);
 
-        status.Should().NotBe(HttpStatusCode.OK, "Read/Log implies Query, so CodeCoverage's LogActions withholds the list (G14)");
+        status.Should().NotBe(HttpStatusCode.OK, "Read/Log opens one log, and only the Administrators hold Query/Log (G14)");
         body.Should().NotContain(TextMarker);
     }
 

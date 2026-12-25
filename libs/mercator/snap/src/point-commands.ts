@@ -1,6 +1,7 @@
 import type { RenumberRule } from '@mintplayer/mercator-cad';
 import { FIT_COMMANDS } from './fit-commands';
 import type { ModifyCommand } from './modify-commands';
+import { STRIP_COMMANDS } from './strip-commands';
 
 // The commands on survey points (docs/mercator_surveying_PRD.md).
 
@@ -39,4 +40,5 @@ export const POINT_COMMANDS: readonly ModifyCommand[] = [
   { id: 'renumber', group: 'survey', aliases: [], run: renumber },
   { id: 'arrangeLabels', group: 'survey', aliases: [], run: arrangeLabels },
   ...FIT_COMMANDS,
+  ...STRIP_COMMANDS,
 ];

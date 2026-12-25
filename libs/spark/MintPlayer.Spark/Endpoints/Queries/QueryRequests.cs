@@ -55,7 +55,7 @@ internal sealed class ExecuteQueryRequest : IRetryableRequest
 
     /// <summary>
     /// Whether deleted rows are excluded (default), included, or the only rows (#460, T2). Carried to
-    /// every row policy through <c>RowPolicyContext.Deleted</c>; honoured by the SoftDelete package's
+    /// every access rule through <c>AccessScopeContext.Deleted</c>; honoured by the SoftDelete package's
     /// policy only for holders of <c>ViewDeleted/T</c>. Core itself filters nothing on it.
     /// </summary>
     public SparkDeletedFilter? Deleted { get; set; }
@@ -64,7 +64,7 @@ internal sealed class ExecuteQueryRequest : IRetryableRequest
     /// The soft-deletion mode the PARENT (<see cref="ParentId"/>) is resolved under (#460) — set to
     /// <c>include</c> by a sub-query on a detail page opened from the recycle bin. Independent of
     /// <see cref="Deleted"/>, which stays the rows' own filter. Like <see cref="Deleted"/> it is only
-    /// carried to the row policies: the SoftDelete package honours it for holders of
+    /// carried to the access rules: the SoftDelete package honours it for holders of
     /// <c>ViewDeleted/{ParentType}</c>, and everyone else gets the same 404 a missing parent gives.
     /// </summary>
     /// <remarks>

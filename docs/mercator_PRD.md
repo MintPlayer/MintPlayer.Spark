@@ -6147,6 +6147,9 @@ Draw/Modify/Navigate panes".
       lost a row at its bottom after the first touch, and the view kept its centre.
   - The save status in the toolbar keeps its place until the lease is ours, at a fixed width. A longer message shows
     in full in its tooltip.
+    - The width is a `width`, not a `flex-basis` (2026-12-23). Firefox takes the text's width, not the basis, when it
+      sizes the bar by its content. In a copy of the bar in Firefox 150 it was 741 px wide for "Opgeslagen" (two rows)
+      and 794 px for "Nog niet opgeslagen" (one row), so it wrapped and unwrapped with every line drawn. Chrome did not.
   - The viewer test's check that every toolbar control is on screen still looked for the bar over the canvas. It now
     looks in the toolbar's pane.
 - **A docked bar keeps its content's height,** as a CAD program's toolbars do, and the drawing takes the rest of the
@@ -7234,10 +7237,10 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 - Spike S12.
 - **TIN** from points with breaklines and boundaries.
 - **Contours** with labels, and spot heights.
-- **Longitudinal profiles** and **cross sections.**
+- **Longitudinal profiles** and **cross sections**: moved to [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md) (D26, M6).
 - **Volumes**, surface against surface or against a plane (cut and fill).
 - Slope analysis and arrows.
-- A 3D view.
+- A 3D view: built, see [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md) (M2).
 - TIN export: LandXML surfaces and DXF 3DFACE.
 
 ### Stage 7: point clouds (PR 8)

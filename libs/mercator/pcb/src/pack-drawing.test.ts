@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { drawingScaleOf, LineWeightType, layerOfRole, PcbLayerRole, PcbPad, PcbPin, readDxf, TextEntity, toRecords, type CadDocument } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { PackFootprint, PackPad, PackPadKind, PackPadShape, PackPin, PackPinType, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
-import { drawingToFootprint, drawingToSymbol, footprintToDrawing, partLayers, partTemplate, symbolToDrawing } from './pack-drawing';
+import { drawingToFootprint, drawingToSymbol, footprintToDrawing, partLayers, pinEntity, partTemplate, symbolToDrawing } from './pack-drawing';
 
 const template = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', 'cad', 'templates', 'new-drawing.dxf')))).document;
 
@@ -40,6 +40,19 @@ function footprint(): PackFootprint {
   ];
   return made;
 }
+
+describe('an imported pin (#942)', () => {
+  const angle = (rotation: number) => pinEntity(Object.assign(new PackPin(), { rotation })).rotation;
+
+  it('points exactly along an axis when its angle was rounded off a quarter turn', () => {
+    expect([0, 1.570796, 3.141593, 4.712389, -1.570796].map(angle)).toEqual([0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2, -Math.PI / 2]);
+  });
+
+  it('keeps any other angle', () => {
+    expect(angle(0.785398)).toBe(0.785398);
+    expect(angle(1.5707)).toBe(1.5707);
+  });
+});
 
 describe('a part drawing', () => {
   it('starts from a template in mm with the layers of its kind by role', () => {
@@ -115,5 +128,19 @@ describe('a part drawing', () => {
     expect(back.pads[1]).toMatchObject({ kind: PackPadKind.ThroughHole, drill: 0.5, bottom: true });
     expect(back.shapes.map((s) => s.role).sort()).toEqual([PcbLayerRole.SilkTop, PcbLayerRole.CourtyardTop, PcbLayerRole.FabTop].sort());
     expect(back.maskExpansion).toBe(0.05);
+  });
+
+  it('keeps a guide, a board edge and a keep-out off the copper, and brings them back (#944)', () => {
+    const roles = [PcbLayerRole.User, PcbLayerRole.Outline, PcbLayerRole.KeepOut, PcbLayerRole.None, PcbLayerRole.Copper];
+    const drawn = Object.assign(footprint(), { shapes: roles.map((role, at) => shape(PackShapeKind.Circle, [at, 0], { radius: 1.8, role })) });
+    const doc = footprintToDrawing(partTemplate(template(), 'Footprint'), drawn);
+    const shapes = doc.modelSpace()!.entities.filter((e) => !(e instanceof PcbPad));
+    expect(shapes.map((e) => e.layer?.name)).toEqual(['User.1', 'Edge.Cuts', 'KeepOut', 'User.1', 'F.Cu']);
+    const handles = [...doc.layers.entries(), ...doc.modelSpace()!.entities].map((e) => e.handle);
+    expect(new Set(handles).size).toBe(handles.length);
+    expect(() => toRecords(doc)).not.toThrow();
+    expect(drawingToFootprint(doc, 'X').footprint.shapes.map((s) => s.role)).toEqual([PcbLayerRole.User, PcbLayerRole.Outline, PcbLayerRole.KeepOut, PcbLayerRole.User, PcbLayerRole.Copper]);
+    // A footprint without them gets no layer more than it had.
+    expect(footprintToDrawing(partTemplate(template(), 'Footprint'), footprint()).layers.get('User.1')).toBeNull();
   });
 });

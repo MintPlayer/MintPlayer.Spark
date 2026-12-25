@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using Mercator.Entities;
 using Mercator.LookupReferences;
@@ -94,14 +93,6 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
         target.DisableActions("New");
         if (context.Phase == DisableActionsPhase.Load)
             target.AddNotification(refusal.Say(translations), NotificationKind.Warning);
-    }
-
-    /// <summary>The owner's folders, every action alike (D2). WITH CHECK holds a create to the same rule.</summary>
-    public override async Task<Expression<Func<Folder, bool>>?> GetRowFilterAsync(string action)
-    {
-        if (await access.IsAdministratorAsync()) return null;
-        var userId = access.UserId;
-        return userId is null ? f => false : f => f.CreatedBy == userId;
     }
 
     /// <summary>

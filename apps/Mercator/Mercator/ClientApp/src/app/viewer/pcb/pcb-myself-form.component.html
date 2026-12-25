@@ -1,0 +1,17 @@
+<bs-form class="abilities" data-pcb-myself>
+  <label>
+    {{ 'app.pcbMyselfVias' | t }}
+    <bs-select [title]="'app.pcbMyselfViasTitle' | t" [disabled]="disabled()" [ngModel]="vias()" (ngModelChange)="way($event)" data-pcb-myself-vias>
+      @for (one of ways; track one.value) {
+        <option [ngValue]="one.value">{{ one.text | t }}</option>
+      }
+    </bs-select>
+  </label>
+  <bs-checkbox [disabled]="disabled()" [checked]="platesHoles()" (checkedChange)="platesHoles.set($event === true)" [title]="'app.pcbMyselfPlatesTitle' | t" data-pcb-myself-plates>{{ 'app.pcbMyselfPlates' | t }}</bs-checkbox>
+  @if (vias() !== 'none') {
+    <bs-checkbox [disabled]="disabled()" [checked]="viasUnderParts()" (checkedChange)="viasUnderParts.set($event === true)" [title]="'app.pcbMyselfUnderTitle' | t" data-pcb-myself-under>{{ 'app.pcbMyselfUnder' | t }}</bs-checkbox>
+  }
+  <div>
+    <button type="button" [color]="maker() === null ? colors.primary : colors.secondary" [disabled]="disabled() || !changed()" [title]="'app.pcbMyselfSaveTitle' | t" (click)="submit()" data-pcb-myself-save>{{ (maker() === null ? 'app.pcbMyselfUse' : 'app.pcbMyselfSave') | t }}</button>
+  </div>
+</bs-form>

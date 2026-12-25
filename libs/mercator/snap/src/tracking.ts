@@ -285,6 +285,11 @@ export interface InputSettings {
    * shape holds the point for the panel's boxes, and Enter places it. Off, it places at once. On when absent.
    */
   confirm?: boolean;
+  /**
+   * Point confirmation (docs/mercator_point_confirmation_PRD.md D7): a click on a free spot holds the point and asks for its
+   * coordinates. Off, and when absent, it places at once.
+   */
+  coords?: boolean;
 }
 
 export const DEFAULT_INPUT: InputSettings = {

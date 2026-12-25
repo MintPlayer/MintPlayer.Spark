@@ -16,8 +16,8 @@ export interface ProjectCloudsHost {
   members(): readonly ProjectMember[];
   /** There are no boards or enclosures to show. */
   alone(): boolean;
-  /** Null when its points aren't in this browser. */
-  open(fingerprint: string): Promise<OpenCloud | null>;
+  /** Null when its points aren't in this browser, and aren't on the server (`stored`) to fetch (field notes PRD D55). `key` is the cloud's. */
+  open(fingerprint: string, key: string, stored: boolean): Promise<OpenCloud | null>;
 }
 
 /** A cloud in the list beside the picture. */
@@ -47,7 +47,7 @@ const NO_MOVES: ReadonlyMap<number, Mat4> = new Map();
  */
 export function scanMoves(kept: Pick<KeptCloud, 'scans'>, jobs: readonly KeptSurveyJob[], unit = 1): ReadonlyMap<number, Mat4> {
   const scans = kept.scans;
-  const job = scans === undefined ? undefined : jobs.find((one) => one.job === scans.job);
+  const job = scans === undefined ? undefined : jobs.find((one) => one.source === scans.source);
   if (scans === undefined || job === undefined) return NO_MOVES;
   const shifts = new Map(job.stations.map((shift) => [shift.record, shift]));
   const moves = new Map<number, Mat4>();
@@ -300,8 +300,8 @@ export class ProjectClouds {
   private read(key: string): Promise<OpenCloud | null> {
     let opening = this.opening.get(key);
     if (opening !== undefined) return opening;
-    const { fingerprint } = this.all().find((one) => one.key === key)!.cloud;
-    opening = this.host.open(fingerprint);
+    const { fingerprint, stored } = this.all().find((one) => one.key === key)!.cloud;
+    opening = this.host.open(fingerprint, key, stored === true);
     this.opening.set(key, opening);
     const told = (state: OpenCloud | 'away' | 'failed'): void => {
       if (this.opening.get(key) === opening) this.opened.update((now) => new Map([...now, [key, state]]));

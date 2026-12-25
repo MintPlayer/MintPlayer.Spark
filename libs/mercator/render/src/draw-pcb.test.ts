@@ -1,4 +1,4 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Entity, Layer, LineWeightType, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, XYZ } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDocument, Entity, Insert, Layer, LineWeightType, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, type FillPattern, type Matrix, type Vec2 } from './draw';
 
@@ -24,7 +24,10 @@ class Recorder implements DrawSink {
   point(at: Vec2): void {
     this.points.push(at);
   }
-  glyph(_matrix: Matrix): void {}
+  glyphs: Matrix[] = [];
+  glyph(matrix: Matrix): void {
+    this.glyphs.push(matrix);
+  }
   fill(loops: number[][], style: DrawStyle, _pattern: FillPattern | null): void {
     this.fills.push({ loops });
     this.fillWeights.push(style.weight);
@@ -202,5 +205,27 @@ describe('PcbPin', () => {
     expect(drawn.segments[0].b[0]).toBeCloseTo(1, 9);
     expect(drawn.segments[0].b[1]).toBeCloseTo(3.5, 9);
     expectBox(bounds(pin), [1, 1, 1, 3.5]);
+  });
+
+  it('draws its number and name, upright on a turned and on a mirrored part (#942)', () => {
+    const drawn = (rotation: number, xScale: number): Recorder => {
+      const pin = Object.assign(new PcbPin(), { number: '1', name: 'VCC', location: new XYZ(1, 0, 0), length: 2.54 });
+      const block = new BlockRecord('SYM');
+      const layer = new Layer('0');
+      pin.layer = layer;
+      pin.owner = block;
+      block.entities.push(pin);
+      return record(Object.assign(new Insert(), { block, rotation, xScale }));
+    };
+    for (const [rotation, xScale] of [[0, 1], [Math.PI, 1], [0, -1]] as const) {
+      const { glyphs: letters } = drawn(rotation, xScale);
+      // "1" and "VCC": each letter's own x axis runs to the right and its y axis up.
+      expect(letters).toHaveLength(4);
+      for (const [a, b, , d] of letters) {
+        expect(a).toBeGreaterThan(0);
+        expect(b).toBeCloseTo(0, 9);
+        expect(d).toBeGreaterThan(0);
+      }
+    }
   });
 });

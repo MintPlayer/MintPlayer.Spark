@@ -48,7 +48,8 @@ public sealed record SecurityPosture(
     IReadOnlyList<string>? Notes = null,
     IReadOnlyList<SecurityPostureRow>? Rights = null,
     IReadOnlyList<SecurityPostureRow>? Inert = null,
-    IReadOnlyList<SecurityPostureLayer>? Layers = null)
+    IReadOnlyList<SecurityPostureLayer>? Layers = null,
+    IReadOnlyList<string>? RowRules = null)
 {
 
     /// <summary>

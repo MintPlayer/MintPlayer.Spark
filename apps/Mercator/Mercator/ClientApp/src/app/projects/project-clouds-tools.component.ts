@@ -9,6 +9,8 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { fillText } from '../fill-text';
+import { PointCloudsService, type CloudUpload } from '../clouds/point-clouds.service';
 import type { ListedCloud, ProjectClouds } from './project-clouds';
 
 const COLORS: readonly { readonly colors: CloudColors; readonly label: string }[] = [
@@ -43,6 +45,33 @@ export class ProjectCloudsToolsComponent {
   /** Those that are shown as a box alone. */
   protected readonly away = computed(() => this.clouds().list().filter(({ shown, state }) => shown && state === 'away'));
   protected readonly failed = computed(() => this.clouds().list().filter(({ shown, state }) => shown && state === 'failed'));
+
+  private readonly pointClouds = inject(PointCloudsService);
+  /** The clouds whose tiles are being sent to the server from this tab, or failed to be (field notes PRD D55). */
+  protected readonly sending = computed(() =>
+    this.clouds()
+      .list()
+      .flatMap((cloud) => {
+        const upload = this.pointClouds.uploads().get(cloud.key);
+        return upload === undefined ? [] : [{ cloud, upload }];
+      }),
+  );
+
+  protected sendingText(name: string, { done, total }: CloudUpload): string {
+    return fillText(this.language.t('app.cloudUploading'), name, total === 0 ? 0 : Math.floor((100 * done) / total));
+  }
+
+  protected failedText(name: string, { error }: CloudUpload): string {
+    return fillText(this.language.t('app.cloudUploadFailed'), name, error ?? '');
+  }
+
+  protected send(cloud: ListedCloud): void {
+    void this.pointClouds.upload(cloud.key, cloud.fingerprint);
+  }
+
+  protected dismiss(key: string): void {
+    this.pointClouds.dismissUpload(key);
+  }
 
   protected points(count: number): string {
     return new Intl.NumberFormat(this.language.language(), { notation: 'compact', maximumFractionDigits: 1 }).format(count);

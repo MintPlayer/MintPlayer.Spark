@@ -24,6 +24,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.UseControllers();
 
     spark.AddActions();
+    spark.AddAccessRules();
 });
 
 // Configure SPA static files

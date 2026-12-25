@@ -244,7 +244,7 @@ export const tuneCommand: CommandRun = async (io) => {
   let style = 0;
   let pair = false;
   for (;;) {
-    const picked = await io.point({ prompt: pair ? 'pcbTunePairPick' : 'pcbTunePick', options: [ACCORDION, TROMBONE, PAIR], enter: true });
+    const picked = await io.point({ prompt: pair ? 'pcbTunePairPick' : 'pcbTunePick', indicates: true, options: [ACCORDION, TROMBONE, PAIR], enter: true });
     if (isOption(picked, 'accordion') || isOption(picked, 'trombone')) {
       style = isOption(picked, 'trombone') ? 1 : 0;
       continue;

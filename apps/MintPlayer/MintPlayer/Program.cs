@@ -33,6 +33,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
     spark.UseContext<MintPlayerContext>();
     spark.AddActions();
+    spark.AddAccessRules();
     spark.AddMigrations();
 
     spark.AddAuthentication<SparkUser>(auth =>

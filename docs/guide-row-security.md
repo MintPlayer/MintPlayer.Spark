@@ -1,260 +1,244 @@
 # Row-level security
 
-Spark enforces authorization at two levels. **Entity-type** authorization — "may this principal query/read/edit/delete this *type* at all" — is configured declaratively in `security.json` (see the Authorization package). **Row-level** authorization — "may this principal act on *this specific row*" — is expressed in code, on the entity's Actions class, and enforced by the framework on every path that can return or write a row: detail get, list, query, live updates, breadcrumb reference loads, create, edit, and delete.
+Access control has two places, and each answers its own question:
 
-This guide covers the row-level layer end to end. It is auth-package-agnostic: it hooks the Actions classes and reads the principal from the request, needing nothing from `MintPlayer.Spark.Authorization`.
+| Place | Question it answers |
+|---|---|
+| `App_Data/security.json` ([authorization guide](guide-authorization.md)) | Which group may do what, on which type, attribute and menu entry? |
+| One **access rules class** per application | Which rows does that right reach, and which attributes of a row stay hidden? |
 
-## The four hooks
+An Actions class holds behaviour only: loading, mapping, defaults, custom queries, and which buttons make sense in the current state
+(`OnDisableActionsAsync`). It has no hook that decides who reaches a row.
 
-All four are optional `virtual` members on `DefaultPersistentObjectActions<T>`. Override none and the type is unscoped (exactly as before). Override any and the framework does the rest — you never call these yourself.
+Spark applies the rules on every path that returns or writes a row: detail pages, lists, custom queries, sub-queries, distinct values, live
+updates, breadcrumbs, reference pickers, create, edit, delete, bulk delete and custom actions.
 
-| Hook | Purpose | Shape |
-|---|---|---|
-| `GetRowFilterAsync(action)` | The row rule as an expression the framework **pushes into the RavenDB query**. The primary hook. Construction may `await`. | `Task<Expression<Func<T,bool>>?>` |
-| `IsAllowedAsync(action, entity)` | The row rule as a per-row predicate. A refinement, or a standalone for rules an expression can't capture. | `Task<bool>` |
-| `GetProtectedAttributesAsync(action, entity)` | Names attributes of a row to **hide from this viewer** (per-row, per-attribute redaction). | `Task<IReadOnlyCollection<string>?>` |
-| — | (create/edit write checks and the per-row UI `can` block are derived automatically from the two rules above.) | |
-
-`action` is one of `"Query"`, `"Read"`, `"Edit"`, `"Delete"`, `"New"` — the same vocabulary as `IPermissionService`. Most rules ignore it; use it when a row is, say, readable by all but editable by few.
-
-## `GetRowFilterAsync` — the primary hook
-
-Prefer this. It expresses the rule as an expression, so the framework composes it into the RavenDB query and a list over a row-scoped type reads **only the caller's rows** instead of the whole collection. **Construction is async** — you can `await` an allow-list — while the returned expression stays synchronous and RavenDB-translatable.
+## The access rules class
 
 ```csharp
-public class RepositoryActions : DefaultPersistentObjectActions<Repository>
+public sealed partial class FleetAccessRules : SparkAccessRules
 {
-    [Inject] private readonly IOrgAccess orgAccess;
+    [Inject] private readonly ISparkCurrentPrincipal principal;
+    [Inject] private readonly IPermissionService permissions;
 
-    public override async Task<Expression<Func<Repository, bool>>?> GetRowFilterAsync(string action)
+    public sealed record Driver(string? UserId, bool ReadsAll);
+
+    protected override void Configure(AccessRulesBuilder rules)
     {
-        // Capture request-scoped data as locals so it lands in the expression as constants.
-        var owners = await orgAccess.GetAllowedOwnersAsync();
-        return r => !r.IsPrivate || owners.Contains(r.OwnerLogin);
+        rules.Scope<FleetAccessRules, Driver>(async (self, ct) => new(
+            self.principal.IsAuthenticated ? self.principal.Id : null,
+            await self.permissions.IsAllowedAsync("ReadAll", nameof(Car), ct)));
+
+        rules.For<Car>().Using<Driver>("Own cars")
+            .Read((row, me) => me.ReadsAll || row.CreatedBy == me.UserId)
+            .WriteAsRead();
+
+        rules.NoRowRule("Companies are the tenant boundary, not something inside it.", typeof(Company));
     }
 }
 ```
 
-Worked example in the repo: `apps/CodeCoverage`'s `GitHubProjectActions.GetRowFilterAsync` awaits
-the caller's GitHub-org allow-list (live, per-request-cached) and returns the shared predicate from
-`GitHubProjectVisibility.Filter`, pushed down as `owner in (…)`.
+- **Registration.** The source generator writes `spark.AddAccessRules()`, and `AddSparkFull` calls it. By hand it is
+  `spark.UseAccessRules<FleetAccessRules>()`.
+- **One class per application.** A second one is a build error (SPARK071). Split a big one over files with `partial`.
+- **The rules are declared once, the scope is resolved per request.** The resolver gets a fresh instance as `self`, so use `self.principal` and
+  not the field of the class that declares.
+- **A lambda may use the row, the scope and constants,** and no captured variable.
+- `rules.For<T>()` takes an interface too, and then covers every type that implements it. Several rules on one type are joined with AND.
 
-Two spellings in that predicate are load-bearing rather than stylistic, and both are easy to get
-wrong in a way that only shows up in production:
+### Every type is declared
 
-```csharp
-project => project.Connection != RepositoryConnection.Disconnected
-        && project.OwnerLogin.In(allowedOwners);
-```
+Startup refuses while a type of the model has neither a rule nor `NoRowRule(reason, types…)`, and names every such type. So does
+[`--spark-verify`](#checking-the-rules-in-ci). Three kinds of types need no declaration:
 
-- **`In()`, not `Contains`.** RavenDB's LINQ provider fails two ways on .NET 10: a `string[]`
-  receiver binds to the untranslatable `MemoryExtensions.Contains`, and `List<string>.Contains`
-  throws `TypedParameterExpression`. `In()` also has a real in-memory implementation, which the
-  compiled single-row checks rely on when they evaluate this same expression against one loaded
-  document.
-- **`!= Disconnected`, not `== Connected`.** An absent JSON field satisfies no equality, so
-  equality hides every document written before the field existed. Negation matches the absent
-  field, which is what makes the rule correct for old documents without a migration.
+- **A row type embedded in another document** follows its parent. A document of that type on its own is refused, whatever rights it holds.
+- **A composed type** has no documents. Its query method or `OnLoadAsync` is the only thing between the caller and the rows.
+- **A type that a library's rule covers,** if that rule decides *who* sees a row (organizations). Soft deletion and expiration hide a row from
+  everyone, so they don't count.
 
-> **Cost contract (why awaiting I/O here is safe).** The framework invokes the hook **at most once per (entity type, action) per request** and caches the result — bounded by the model, never by row count or page size. A live subscription re-evaluates in a fresh DI scope on every push and at least once per `Spark:Live:Revalidate` (1 minute), so a filter is at most that stale there ([live updates](guide-live-updates.md)). Because the result is cached per request, the filter must be a **pure function of request-scoped state**. `IsAllowedAsync`, by contrast, is genuinely per-row and is **not** memoized — express I/O-backed rules as a `GetRowFilterAsync` expression, not in `IsAllowedAsync`.
+### What a rule can say
 
-- **Return `null`** to mean *no restriction for this caller* — an administrator, say. The type still has a rule; this caller just isn't scoped by it.
-- **Return a constant predicate** (`r => false`) for a caller who may see nothing. Constant predicates are evaluated in memory rather than pushed into RQL (RavenDB's provider need not translate them).
-- The predicate's properties must be **queryable**: on a plain collection query, anything on the document; on a static index, the fields the index stores.
-
-### Derivation — one rule, every path
-
-You write the rule once; the framework derives every enforcement point:
-
-- **Only `GetRowFilterAsync` overridden** → list paths push the expression into the query; single-row checks (detail, edit, delete) compile the same expression. List and detail cannot diverge — they're the same expression.
-- **Only `IsAllowedAsync` overridden** → post-materialization filtering, exactly the original behavior.
-- **Both** → **AND** semantics: the filter narrows, the predicate refines. Use this when part of the rule is expressible (`Owner == me`, pushes down) and part isn't (`&& !IsBusinessHoursLockout()`, per-row).
-
-A startup diagnostic logs each row-scoped type and the mode it runs in.
-
-### Projection queries push down when they can — never silently unfiltered
-
-When a query returns an **index projection** (e.g. `VCar` from a `Cars_Overview` index), the predicate is typed on the entity (`Car`). The framework **rebinds it onto the projection by member name** (#285): when every member the predicate reads exists on `VCar` with the same type, the rebound predicate goes into the index query, so the database only returns rows the rule allows. When a member is missing — the index does not store `Owner` — it falls back to post-materialization filtering. Either way it then loads the base documents for the page in **one batched request** and evaluates the compiled rule against those. A one-time diagnostic records which branch ran. The result is filtered either way — the pushdown is an optimization, never the only gate.
-
-⚠️ Rebinding is by **name and type**, not meaning. A projection property that shares a name and type with an entity property but holds something else (a display name in `Owner` where the entity holds an id) narrows the index query wrongly and hides rows the rule would allow (it never shows a row the rule forbids — the reload still judges the documents). Keep projection fields that a row rule reads identical to the entity's.
-
-## Row policies — one rule for many types (#460)
-
-A rule that is not about any one entity — soft deletion, tenancy, a moderation lock — is a **row policy**: written once, applied to every type it claims, ANDed with each type's own rule. Register it with `AddSparkRowPolicy<T>()` (scoped):
-
-```csharp
-public sealed class HideDeleted : RowFilterPolicy<ISoftDeletable>   // covers every implementer
-{
-    public override bool BypassInSystemContext => false;            // background work skips deleted rows too
-    public override ValueTask<Expression<Func<ISoftDeletable, bool>>?> GetFilterAsync(RowPolicyContext context)
-        => ValueTask.FromResult<Expression<Func<ISoftDeletable, bool>>?>(
-            context.Deleted == SparkDeletedFilter.Exclude ? x => x.IsDeleted != true : null);
-}
-
-builder.Services.AddSpark(builder.Configuration, spark => spark.AddSparkRowPolicy<HideDeleted>());
-```
-
-- **Two kinds.** `IRowFilterPolicy` (helper `RowFilterPolicy<T>`) returns a predicate that is pushed into the query — paging stays in the database. `IRowCheckPolicy` (helper `RowCheckPolicy<T>`) judges each materialized row, which **switches database paging off** for the types it applies to; prefer a filter.
-- **`AppliesTo(Type)`** decides which types a policy governs. The helpers use `typeof(T).IsAssignableFrom`, so an interface covers every implementer. The answer must depend on the type alone — it is cached process-wide.
-- **How it composes.** Effective filter = the Actions class's `GetRowFilterAsync` AND every applicable filter policy, joined by rebinding each predicate onto one parameter and `AndAlso` (never `Expression.Invoke`, which RavenDB does not translate). A constant `false` from anyone short-circuits; a constant `true` is dropped. The combined filter goes where the Actions filter always went — before column filters and search — and is memoized per (type, action) per request exactly like it. Measured (#460 spike S1, Lucene and Corax): `where ((Owner = $p0 and IsDeleted != $p1)) and (Category = $p2) and (search(Title, $p3) or search(Body, $p4))`. Per-row rule = compiled filter AND `IsAllowedAsync` AND every check policy.
-- **Rebinding is by member name.** A predicate over `ISoftDeletable` reads `x.IsDeleted`; it is rebound as `row.IsDeleted` on each entity (and on an index projection, #285). Every member it reads must exist on the target with the same type, or composing throws — at the first request that needs it — rather than silently dropping the predicate.
-- **A policy returns a predicate, never a query.** It is not handed the `IQueryable` — RavenDB groups adjacent `Search` clauses and a policy-placed `Where` could be OR-ed into the search group.
-- **Absent fields.** `x.IsDeleted != true` matches a document with no `IsDeleted` field; `!x.IsDeleted` / `== false` does **not** — measured on both engines, collection and static index (#460 spike S3). In memory the two agree, which is exactly why the database-side difference is a trap.
-- **`RowPolicyContext`** carries the entity type, the action (including custom action names), the request's `Deleted` mode (the `deleted: exclude|include|only` field of a query request — core only carries it), `IsSystemContext` and the `User`.
-- **System context.** Policies are skipped for the system by default (`BypassInSystemContext => true`), like Actions-class rules. A policy that returns `false` still applies to module sync and background work.
-- **Which rules count as "declaring a row policy".** The anonymous-readable startup validator counts the Actions class's rule and policies with `IsVisibilityDecision => true` — a soft-delete filter on every type does not satisfy it. The `SparkQueryPage<T>` refusal counts the Actions rule, check policies and visibility policies, not a non-visibility filter policy. The per-row `can` block is computed whenever any rule or policy applies.
-- **Everywhere `IRowSecurity` is asked**: list, detail, custom queries, sub-queries, distinct values, live pushes and app streams ([live updates](guide-live-updates.md)), breadcrumbs, the edit/delete gates, custom-action selections and `WITH CHECK`.
-
-⚠️ **Known gap (D1, documented, not fixed):** an Actions class that overrides `OnLoadAsync` without calling the base takes over the read gate for its type — policies included. The write side has no such gap since #482: the framework owns every write, and `WITH CHECK` cannot be skipped. References are not row-checked on save; since #609 a save only checks that a newly written reference id names a document in the declared collection ([guide](guide-reference-attributes.md#the-save-checks-the-target)), and breadcrumb reference loads drop a document of another collection before row security is asked.
-
-## Persistence interceptors (#460, #482)
-
-Cross-cutting write behaviour — stamping, soft deletion, locks — is a persistence interceptor: a DI service implementing one interface per phase, registered with `spark.AddInterceptor<T>()` (or found by the generated `AddInterceptors()`). The framework runs interceptors only after every gate passed. See the [interceptors guide](guide-interceptors.md) for the whole sequence; in short:
-
-| Hook | When |
+| Call | Meaning |
 |---|---|
-| `IBeforeSave` | after mapping, **before** `WITH CHECK` and the write — mutate `context.Entity` to stamp it; `InterceptorStage.Finalize` runs after every `Default` interceptor |
-| `IAfterSave` | after the commit, each isolated |
-| `IDeleteReplacement` | before any before-delete interceptor; returns whether the delete becomes a save of the entity (one per type) |
-| `IBeforeDelete` | before the delete or its replacement is written; `context.IsReplaced` is final |
-| `IAfterDelete` | after the delete, or the replacement, was committed |
-| `IAfterLoad` | after an entity-backed object was loaded through the row-gated read path |
+| `Read` | Who may open a row, and see it in a list. |
+| `Query` | Who sees it in a list, where that is less than who may open it. |
+| `Write`, or `New`, `Edit` and `Delete` apart | Who may write a row. **It never follows from `Read`.** |
+| `WriteAsRead()` | Whoever may read a row may write it, as far as `security.json` grants the write. |
+| `Action("Name", …)` | Who may use a custom action on a row. Left out, it is the write rule. |
+| `Hide([…], unless, on)` | Blanks attributes unless the rule holds. See [Hidden attributes](#hidden-attributes). |
+| `VisibleWith(x => x.Reference)` | The row is reachable only while the caller may read the row that the reference points to. |
+| `Check(reason, …)` | For a rule that no expression can say. It gets all rows at once, and turns off paging in the database. |
+| `AlsoForTheSystem()` | Holds for background work too. |
+| `DoesNotDecideWho()` | Hides rows from everyone, so the type still needs a declaration. |
 
-- **Order:** no numeric order. Within a phase, registration order (not a contract); the two structural rules are the replacement first and the `Finalize` stage last.
-- **Replacing a delete** is decided by the framework before any interceptor, so nothing can defeat it: the tracked entity (as the interceptors left it) is saved, and replication forwards a **save** rather than a hard delete (#460 spike S4). A purge (`DeletePersistentObjectAsync(typeId, id, PersistentObjectOperation.Purge)`) is never replaced.
-- **Context:** `Operation` (`Save`, `New`, `Delete`, `Revert`, `Restore`, `Purge`, `Sync` — the explicit kinds come from the `IDatabaseAccess` overloads that take a `PersistentObjectOperation`; module sync passes `Sync`, which reaches only interceptors with `HandlesSync`), the submitted `PersistentObject`, `Before` (the stored entity, from a separate session), `Entity`, `Id`, `User`, `IsSystemContext`, `Session`.
-- **Refusing:** throw — `SparkRowLevelAccessDeniedException` is a 404, `SparkValidationException` a 400, `SparkCancelException` a silent no-op.
+**A granted write needs a write rule.** When `security.json` grants `New`, `Edit`, `Delete` or a custom action on a type whose rule says nothing
+about it, startup refuses. So a change in `security.json` alone can stop the application, and `--spark-verify` reports that in CI.
 
-- **`INaturalIdCollision`** — a create of an `IHasNaturalId` type derived an id an existing row holds, and the row gate refused the caller that row. Core answers 404; an interceptor may throw its own exception first to explain (SoftDelete: "restore it instead"). Whatever it throws tells the caller about a row it may not see — explain only to callers entitled to know.
+**Restore, revert and purge** (soft deletion, history) ask the write rules: `Edit` for a restore or a revert, `Delete` for a purge.
 
-### Restore and purge are gated under their own names
+### The scope
 
-`IDatabaseAccess` treats the two SoftDelete operations as their own verbs, so a row policy can confine them to deleted rows while `Edit` / `Delete` keep hiding those rows:
+A scope is a record of values about the caller. It is resolved with `await`, only when a rule needs it. An application may have several, so a
+list doesn't pay for a lookup that only writes need.
 
-| Operation | Type-level right | Row-gate action | Refused by the disabled-action hook when withheld |
-|---|---|---|---|
-| `SavePersistentObjectAsync(po, Restore)` | `Restore/T` | `"Restore"` | `Restore`, `Edit`, `Save` |
-| `DeletePersistentObjectAsync(typeId, id, Purge)` | `Purge/T` | `"Purge"` | `Purge`, `Delete` |
-| `SavePersistentObjectAsync(po, Revert)` (History) | `Revert/T` **and** `Edit/T` | `"Revert"` | `Revert`, `Edit`, `Save` |
+- **Resolved at most once per request.** A resolver that takes an `AccessScopeContext` (the type, the action, the deleted mode, the user) is
+  resolved once per type and action. So awaiting I/O in it is safe, and its number of database requests never depends on the number of rows.
+- **No scope (`null`) denies** every rule that uses it.
+- **A comparison with a null of the scope is unknown, as in SQL, and denies.** `row.CreatedBy == me.UserId` gives an anonymous visitor no row at
+  all, also not the rows without a creator. `row.DeletedOn == null` keeps its normal meaning, because that null is not the scope's.
+- **Ask for rights, not for group names:** `IsAllowedAsync("ReadAll", nameof(Car))`. Then `security.json` stays the only file that says who an
+  administrator is.
+- **Test a field of the row where you can,** not a list of ids in the scope. Such a list misses a row made later in the same request, and grows
+  without a limit.
+- **Machine accounts have no user id.** An ownership rule refuses their creates, unless the scope says that they reach every row, as Fleet's
+  `ReadsAll` does.
 
-A restore or revert never creates: an id that names nothing is a 404. The `WITH CHECK` after a restore or revert still asks `"Edit"`.
+### Writing a predicate the database can answer
 
-**The Actions class sees the base verb.** Row *policies* get the real name (`RowPolicyContext.Action` is `"Restore"`, `"Purge"`, `"Revert"`) — that is how SoftDelete confines a restore to a deleted row. An Actions class's own `GetRowFilterAsync` / `IsAllowedAsync` is asked about the base verb instead: `"Edit"` for a restore or revert, `"Delete"` for a purge. So a rule written for the built-in verbs ("only the owner may edit") governs them too, instead of an unfamiliar name falling through to "unrestricted" (#460, M7). The packages that use all this are [`MintPlayer.Spark.SoftDelete`](../libs/soft_delete/MintPlayer.Spark.SoftDelete/README.md) and [`MintPlayer.Spark.History`](../libs/history/MintPlayer.Spark.History/README.md) — use them rather than a hand-written soft-delete policy or revert.
+The bound rule is pushed into the query, so paging stays in the database, and is compiled for the check of a single row.
 
-If an interceptor refuses a delete after the replacement changed the entity (SoftDelete marked it, a lock said no), `IDatabaseAccess` evicts the entity from the request session, so no later save in the request writes the half-made change.
+- **A list of the scope: `me.Owners.Contains(row.Owner)`** works on every store.
+- **Documents from before a field existed:** `row.IsDeleted != true` matches a document without the field. `!row.IsDeleted` and `== false` don't,
+  while in memory they do.
+- **Projections:** on a query over an index projection the rule is rebound by member name. When the projection has every member that the rule
+  reads, with the same type, it runs in the database. Otherwise it runs after the rows are loaded. The result is filtered either way. Keep a
+  projection field that a rule reads identical to the entity's.
 
-## Write-side enforcement (`WITH CHECK`)
+## Hidden attributes
 
-The row rule also guards writes, judged against the entity's **resulting** state (after mapping and the before-save interceptors, so any ownership stamping has happened):
-
-- **create** → the new row must satisfy the rule (you can't create a document stamped with someone else's owner);
-- **edit** → the *post-update* state must satisfy the rule, in addition to the pre-update check (you can't edit a row *into* someone else's scope).
-
-Denial surfaces as **403** on create and **404** on delete (matching the read path: an authorized-but-forbidden instance is indistinguishable from not-found). An **update** of a row the caller can no longer read answers **409 `deleted`**, the same answer as a row that is gone or soft-deleted (#467, D15/D30c). One answer for all three keeps it from being an existence oracle, and the form tells the user "somebody else deleted this record" instead of re-creating it.
-
-### Bulk writes go through the Read gate too (#467, D11/D12)
-
-A selection is ids the browser sent, so the server re-fetches the rows before acting on them:
-
-- `/spark/po/delete-many` and a custom action on a selection need the **`queryId`** the rows were ticked in. The rows are fetched **through that query**, with its right, filter, row filter and parent, and must each be **readable** (the `Read` right and the `Read` row rule, in the list's deleted mode).
-- A row that is missing, outside the query or unreadable refuses the **whole** request with 404, exactly like a missing id, and is never named.
-- Then each row passes its own `Delete` gates (the right and the `Delete` row rule) and `OnDisableActionsAsync`. A row that fails those is named in the refusal (D18), because it already passed the Read gate and naming it discloses nothing.
-- Every row carries the etag it was listed with; a row changed since then is a 409 (D14).
-
-So naming another query of the same type cannot widen a selection past what its own list shows. The detail is in [guide-custom-actions.md, "The bulk Delete"](./guide-custom-actions.md#the-bulk-delete).
-
-> **⚠️ Service / machine accounts and the create check.** Because the rule now runs as a `WITH CHECK` on create, a per-user ownership filter (`car => car.CreatedBy == userId`) will **reject a create by a principal that has no user id** — a machine / client-credentials token with type-level `New` rights but no `sub` claim. Such a principal has the right to create but no identity to own the row by, so a filter that returns `car => false` for "no user" blocks it. Return `null` (unrestricted) for authenticated service principals — treat "no user id but authenticated" as a machine, and reserve the deny-everything branch for a *truly anonymous* caller. Fleet's `CarActions.GetRowFilterAsync` shows the pattern.
-
-## Per-viewer attribute redaction
-
-`GetProtectedAttributesAsync` names attributes of a specific row that this caller must not see. The framework nulls their values and marks them invisible at mapping time, on every read path:
+`Hide` blanks attributes of a row for a caller who may not see them, on every read path:
 
 ```csharp
-// A secret only managers of this repository may view.
-public override Task<IReadOnlyCollection<string>?> GetProtectedAttributesAsync(string action, Repository entity)
-    => CanManage(entity)
-        ? Task.FromResult<IReadOnlyCollection<string>?>(null)
-        : Task.FromResult<IReadOnlyCollection<string>?>(["BadgeToken"]);
+rules.For<Repository>().Using<Manager>("The badge token is for managers")
+    .Hide([nameof(Repository.BadgeToken)], unless: (row, me) => me.ManagedOwners.Contains(row.OwnerId));
 ```
 
-- Redaction **nulls, not omits**: the attribute stays in the payload with `Value = null` and its model flags untouched — no flag, no marker, byte-identical to a genuinely empty attribute. Dropping it would break name-indexed clients and leak the rule via a schema mismatch.
-- A **dotted name** (`"Jobs.Salary"`) redacts a column inside an AsDetail attribute's embedded rows — the one place a row filter can't reach, since embedded rows aren't rows.
-- **Write-back is shielded**: a client that received a redacted (nulled) value and submits the form back cannot clobber the stored secret — protected attributes are restored to their stored value before the merge.
-- Zero cost for types that don't override the hook.
+- **Blanked, not left out:** the attribute stays in the answer with an empty value, exactly like an attribute that is empty. Leaving it out would
+  tell the caller about the row.
+- `"Jobs.Salary"` reaches a column inside embedded rows.
+- **Saves are protected:** a hidden attribute keeps its stored value, whatever the client sends.
+- `on: ["Edit"]` makes it hold for the named actions only. QnA does so for a question that others may translate but not change.
+- A hidden attribute still needs `"canFilter": false`: see the
+  [authorization guide](guide-authorization.md#️-redacting-an-attribute-is-not-enough-also-set-canfilter-false).
 
-## Custom actions
+An attribute that a whole group may never see is not a row rule. That is an attribute right in `security.json`.
 
-`CustomActionArgs.Parent` and `SelectedItems` are both produced **server-side** from the ids the client named — neither is the object the browser posted. `Parent` goes through the row-gated read path; `SelectedItems` is re-materialized by re-running the query the rows came from (#327), so it carries that query's own projection. A denied or missing id refuses the whole request with a 404 and your action never runs. The submitted parent stays available as `SubmittedParent` for actions that edit (treat it as untrusted); there is no submitted form of a selection, because a row was never a document. See [guide-custom-actions.md](./guide-custom-actions.md).
+## Writes
+
+- **Create:** the row must pass the rule as it is saved.
+- **Edit:** the row must pass as stored **and** as saved, so nobody moves a row into someone else's scope.
+- **New references:** a save may only add a reference to a row that the caller can see, in a list or by opening it. A hidden target is refused in
+  the same words as a missing one. A reference that the row already held is kept. This costs no extra database request.
+- **An operation checks all its rows before it writes the first one.** A bulk delete and a custom action on a selection do so. Do the same in a
+  service of your own.
+
+### Bulk writes go through the Read rule too
+
+A selection is ids the browser sent, so the server fetches the rows again before acting on them:
+
+- `/spark/po/delete-many` and a custom action on a selection need the `queryId` the rows were ticked in. The rows are fetched **through that
+  query**, with its right, filter, row rule and parent, and must each be readable.
+- A row that is missing, outside the query or unreadable refuses the **whole** request with 404, and is never named.
+- Then each row passes its own `Delete` rule and `OnDisableActionsAsync`. A row that fails those is named, because the caller can read it.
+- Every row carries the etag it was listed with. A row changed since then is a 409.
+
+See [guide-custom-actions.md, "The bulk Delete"](./guide-custom-actions.md#the-bulk-delete).
+
+## A hidden row answers like a missing one
+
+In status, message and label, for every verb, for a parent and for a reference. In a list or a breadcrumb it is left out.
+
+- A load, a delete or an action answers 404. An update answers 409 `deleted`, as for a row that is gone. A create that fails the rule is a 403.
+- The check of a detail page runs after `OnLoadAsync`, also when an override doesn't call the base. The base also does the includes, the
+  hidden attributes, the `can` block and the etag, so an override normally calls it and decorates the result.
+- `SparkRowProbe` in `MintPlayer.Spark.Testing` asks every endpoint about a hidden and a missing row, and reports each difference.
+
+## Rules of a library
+
+A library ships its own class for its own types and interfaces, registered with `services.AddSparkLibraryAccessRules<T>()` or
+`[assembly: SparkLibraryAccessRules(typeof(T))]`. Its rules apply on top of the application's, with AND.
+
+An application may switch one off, visibly:
+
+```csharp
+[ReplacesAccessRule(AccountRules.OwnAccount, Reason = "The name of whoever wrote a visible post is public, beside that post.")]
+public sealed partial class QnAAccessRules : SparkAccessRules
+```
+
+The analyzer reports it (SPARK072), so suppress it there when it is meant. Without a reason it is a build error (SPARK073), and a name that no
+library has is refused at startup. From then on your own rule decides alone, and misses every later fix of the library's rule.
+
+## Asking the rules from your own code
+
+A raw session query is not filtered. An endpoint or a service of your own asks `ISparkRowRule<T>`, which reads the same rules: see
+[guide-controllers.md](guide-controllers.md).
+
+## Checking the rules in CI
+
+```bash
+dotnet run -- --spark-describe rules [type]        # prints the declared rules
+dotnet run -- --spark-synchronize-security         # accepts a change: writes App_Data/securityPosture.txt
+dotnet run -- --spark-verify                       # everything startup checks, the model and the baseline (for a pipeline)
+dotnet run -- --spark-verify-rules                 # the access rules alone
+```
+
+The baseline lists every rule, hidden attribute, exemption and replacement with its text and reason. A changed rule is a line in the diff.
+
+**In a unit test,** `AccessRulesEvaluator` answers for a row, a scope and an action, without a database or a host:
+
+```csharp
+var rules = AccessRulesEvaluator.For(new FleetAccessRules(principal, permissions));
+(await rules.AllowsAsync(new Car { CreatedBy = "users/alice" }, "Read")).Should().BeTrue();
+```
+
+It doesn't judge `VisibleWith`, which needs the referenced rows. It says nothing about a custom query or an endpoint either: that is what the
+probe is for.
 
 ## The generic UI (`can` block)
 
-For a row-scoped type, `GET /spark/{type}/{id}` attaches a `can: { edit, delete }` block to the PO, computed per row. `spark-po-detail` prefers it over the type-level permissions, so a row the caller may read but not edit doesn't render an Edit button that would 404. The block is **absent** for types with no row rule — clients fall back to `GET /spark/permissions/{type}` — so this is fully backward-compatible.
+For a type with a row rule, a loaded object carries `can: { edit, delete }`, computed for that row. The detail page prefers it over the rights on
+the type, so a row that the caller may read but not edit has no Edit button. Each value also needs the right in `security.json`. The block is
+absent for a type without a rule.
 
-Each value is the **intersection** of the caller's type-level right and the row rule (#243): a `QueryRead`-only grant yields `can: { edit: false, delete: false }` no matter what the row rule says, so the block never claims more than `GET /spark/permissions/{type}` would. You do **not** need to special-case write actions in `GetRowFilterAsync` (e.g. return `x => false` for `"Edit"`/`"Delete"`) on a read-only surface — the type-level right already caps the block.
+## ⚠️ Anonymous read: the row rule is the only gate
 
-## ⚠️ Anonymous / public read — the row filter is the only gate
+When you grant `Query` or `Read` on a type to the `anonymous` group, the row rule is the only thing between the public internet and the whole
+collection. Test the anonymous caller explicitly: a mistake shows up as extra rows, not as an error.
 
-A common pattern: grant a type's `Query`/`Read` right to the **`anonymous`** well-known group in `security.json`, then use `GetRowFilterAsync` to expose only the public subset. Coverage does exactly this — anonymous viewers see public repositories; authenticated viewers additionally see private repos their identity can access:
-
-```csharp
-public override async Task<Expression<Func<Repository, bool>>?> GetRowFilterAsync(string action)
-{
-    if (currentUser.IsAdmin) return null;                       // no restriction
-    var owners = await orgAccess.GetAllowedOwnersAsync();       // empty for anonymous
-    return r => !r.IsPrivate || owners.Contains(r.OwnerLogin);
-}
-```
-
-**When you grant `anonymous`, the row filter is the only thing between the public internet and the entire collection.** There is no second gate behind it. Consequences to hold in mind:
-
-- A bug that returns `null` (no restriction) instead of a restricting expression discloses **every row**, including private ones. Fail toward the restrictive branch: default `owners` to empty, and only widen it for an authenticated, authorized caller.
-- The filter runs for **every** request to that type, authenticated or not. Don't assume a caller exists — an anonymous request has no user id.
-- Row-level denial on this path is a filtered-out row, not an error — a mistake is silent. Test the anonymous case explicitly.
-
-If you are not deliberately publishing a public subset, **do not grant `anonymous`** — grant `authenticated` (or a named group) instead and let the row filter refine within it.
-
-⚠️ Note that `anonymous` is **not** the old `Everyone`: it applies only while the caller has not signed in. A right that both an anonymous visitor and a signed-in user should have is two grants. And never simply *delete* a type-level grant to lock a type down — type-level rights gate row rules, so with no grant at all `GetRowFilterAsync` never runs and signed-in callers are denied too.
+`anonymous` applies only while the caller has not signed in. A right that visitors and signed-in users should both have is two grants. Never
+delete a type's grant to lock it down: rights come before row rules, so without a grant nobody gets in, signed-in users included.
 
 ## System context (module sync)
 
-Module-to-module sync (authenticated via mTLS) writes on behalf of other modules' users; a viewer-scoped rule must not refuse it. Such requests carry an explicit `SparkSystemContext` claim and are exempt from row rules — entity-type rights (`security.json`'s `Module:*` groups) still govern which types a module may touch.
+Module-to-module sync writes on behalf of other modules' users. Such a request carries an explicit `SparkSystemContext` claim and skips the row
+rules, except those with `AlsoForTheSystem()`. The rights of the `Module:*` groups still decide which types a module may touch. The absence of an
+HTTP request is **not** system context.
 
-The exemption is **positive-claim-only** and fails closed: the mere absence of an HTTP request is *not* system context (that's the default state of tests and every non-request path). If you cannot prove the caller is the system, the caller is treated as a viewer and the rules apply.
+## Persistence interceptors
 
-## Reducing round-trips — `GetDefaultIncludes()`
+Cross-cutting write behaviour (stamping, soft deletion, locks) is an interceptor, not a row rule: see the
+[interceptors guide](guide-interceptors.md). An interceptor that refuses throws `SparkRowLevelAccessDeniedException` (404),
+`SparkValidationException` (400) or `SparkCancelException` (nothing happens).
 
-Complementary to the row filter's memo (which bounds how often *your hook* runs), `GetDefaultIncludes()` bounds how often the *framework* round-trips for referenced documents. Properties decorated `[Reference(typeof(X), "GetX")]` are already auto-included; override `GetDefaultIncludes()` to add more:
+`INaturalIdCollision` is worth knowing here: a create derived an id that a hidden row holds. Core answers 404. An interceptor may explain more,
+but only to callers who may know about the row.
+
+## Distinct-value lists are a security surface
+
+`POST /spark/queries/distinct-values` returns the values behind a column's filter panel. They are computed in memory, over rows that passed the
+rules, never by a database facet. Three rules to keep:
+
+1. **Refused and empty are the same answer.**
+2. **A denied reference is dropped, not shown.**
+3. **No counts per value.** A count tells how many hidden rows there are.
+
+## Fewer requests: `GetDefaultIncludes()`
+
+Referenced documents of `[Reference]` properties are included already. Override `GetDefaultIncludes()` on the Actions class to add more:
 
 ```csharp
 public override IReadOnlyCollection<string>? GetDefaultIncludes() => ["Company", "Address.City"];
 ```
 
-- Paths are **dotted JSON paths into the document**: `"Company"` for a top-level reference id, `"Address.City"` for an id nested inside an **embedded** object.
-- They do **not cross a document boundary** — RavenDB has no recursive include, so a chain through a referenced *document* (`Car → Owner → Owner.Company`) can't be expressed here. Use an index that projects the deeper id, or let the breadcrumb resolver's batched load handle it.
-- Applied on detail, list, and query, and so on every live push of a RavenDB-backed live query (a push re-runs that read). On an **app stream** the framework can't apply them (your live `Custom.*` method, e.g. `StreamItems(LiveQueryArgs, CancellationToken)`, builds its own query) — include what you need in that query yourself.
-- A path whose first segment isn't a property of the type logs a one-time warning and includes nothing.
-- Overriding `OnLoadAsync` without calling the base takes over the whole detail read pipeline — the includes, but also the collection guard, the row-level Read gate, redaction, the per-row `can` block and the etag all live in the default `OnLoadAsync` (#324). The typical override calls `await base.OnLoadAsync(id, parent)` and decorates the result.
-
-## Distinct-value lists are a security surface (#431)
-
-`POST /spark/queries/distinct-values` returns the values behind a column's filter panel. It is the
-strongest read surface in the query pipeline, and it is built accordingly.
-
-**Values are computed in memory, over rows the gate has already secured** — never by a RavenDB facet.
-A facet aggregates in the database, where the row filter frequently is not: `ComposeRowFilterAsync`
-refuses to compose into a projection query, which is the default shape for an indexed query, and the
-gate that filters those runs after materialization. A facet on such a query would publish values drawn
-from rows the caller cannot read — the same oracle class as the `?sortColumns=` hardening, except
-returning the values rather than leaking their order.
-
-It is also the only place reference columns can work at all: breadcrumb text is resolved after
-materialization and is not an index term, so a facet has nothing to aggregate.
-
-Three rules the implementation keeps, and a reviewer should check:
-
-1. **Refused and empty are the same answer.** A column the caller may not enumerate and a column with
-   nothing to list return the same object. The difference is a fact about their rights.
-2. **A denied reference is dropped, not shown.** It arrives carrying the redaction placeholder rather
-   than a name; listing it would confirm the row exists.
-3. **No per-value counts, ever.** A count is a cardinality oracle for rows the caller may not see —
-   the same refusal already recorded for an author-supplied `TotalItems`.
+The paths are dotted JSON paths inside the document, and don't cross into a referenced one. An app stream builds its own query, so include what
+you need there yourself.

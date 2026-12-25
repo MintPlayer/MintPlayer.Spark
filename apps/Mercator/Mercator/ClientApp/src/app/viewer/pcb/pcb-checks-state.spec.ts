@@ -1,7 +1,7 @@
 import { noNetName } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
 import type { PcbMarker } from '../annotate/annotation.protocol';
-import { markerCounts, markerId, markerKey, markerText, repairsOf, visibleMarkers } from './pcb-checks-state';
+import { markerCounts, markerId, markerKey, markerText, repairsOf, visibleMarkers, wantsMaker } from './pcb-checks-state';
 
 // The Checks window's state (docs/mercator_pcb_PRD.md §5.5 C7): a marker's text, the counts, and the markers it lists.
 
@@ -31,10 +31,18 @@ const t = (key: string): string => texts[key] ?? key;
 
 describe('a repair (docs/mercator_pcb_quality_PRD.md Q-D18)', () => {
   it('is offered for what it repairs, and plating only where the maker can do it', () => {
-    expect(repairsOf({ code: 'padBodySide' }, true)).toEqual(['otherSide', 'plateHoles']);
-    expect(repairsOf({ code: 'padBodySide' }, false)).toEqual(['otherSide']);
-    expect(repairsOf({ code: 'viaSize' }, false)).toEqual(['viaSizes']);
-    expect(repairsOf({ code: 'clearance' }, true)).toEqual([]);
+    const [can, cannot] = [{ plates: true }, { plates: false }];
+    expect(repairsOf({ code: 'padBodySide' }, can)).toEqual(['plateHoles', 'addVia', 'otherSide']);
+    expect(repairsOf({ code: 'padBodySide' }, cannot)).toEqual(['addVia', 'otherSide']);
+    expect([repairsOf({ code: 'thermalHoles' }, can), repairsOf({ code: 'thermalHoles' }, cannot)]).toEqual([['plateHoles'], []]);
+    expect(repairsOf({ code: 'viaSize' }, cannot)).toEqual(['viaSizes']);
+    expect(repairsOf({ code: 'clearance' }, can)).toEqual([]);
+  });
+
+  it('is choosing a maker where that is what is missing', () => {
+    expect(wantsMaker({ code: 'padBodySide' }, { unknown: true })).toBe(true);
+    expect(wantsMaker({ code: 'padBodySide' }, { unknown: false })).toBe(false);
+    expect(wantsMaker({ code: 'clearance' }, { unknown: true })).toBe(false);
   });
 });
 

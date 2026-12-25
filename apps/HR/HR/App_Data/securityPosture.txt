@@ -13,7 +13,7 @@ Read/Profession
 
 ## Granted to @anonymous
 Anonymous visitors | grant | QueryRead/Company | 00000000-0000-0000-0000-000000000001 | app
-Anonymous visitors | grant | Read/Profession | 00000000-0000-0000-0000-000000000002 | app
+Anonymous visitors | grant | QueryRead/Profession | 00000000-0000-0000-0000-000000000002 | app
 
 ## Rights
 Administrators | grant | Edit/LookupReferences | e0000009-0000-0000-0000-000000000002 | app
@@ -34,19 +34,29 @@ Module:Fleet | grant | ReadEditNew/Person | b0000002-0000-0000-0000-000000000012
 Module:Fleet | grant | Replicate/Companies | b0000002-0000-0000-0000-000000000022 | app
 Module:Fleet | grant | Replicate/People | b0000002-0000-0000-0000-000000000011 | app
 Signed-in users | grant | QueryRead/Company | 00000000-0000-0000-0000-00000000000f | app
+Signed-in users | grant | QueryRead/Profession | 00000000-0000-0000-0000-000000000010 | app
 Signed-in users | grant | Read/LookupReferences | e0000009-0000-0000-0000-000000000001 | app
-Signed-in users | grant | Read/Profession | 00000000-0000-0000-0000-000000000010 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
 Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization
 Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization
 Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
 Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
 Viewers | grant | QueryRead/Address | c0000003-0000-0000-0000-000000000003 | app
-Viewers | grant | QueryRead/Car | c0000003-0000-0000-0000-000000000004 | app
 Viewers | grant | QueryRead/CarreerJob | c0000003-0000-0000-0000-000000000006 | app
 Viewers | grant | QueryRead/Company | c0000003-0000-0000-0000-000000000002 | app
 Viewers | grant | QueryRead/Person | c0000003-0000-0000-0000-000000000001 | app
 Viewers | grant | QueryRead/Profession | c0000003-0000-0000-0000-000000000005 | app
+
+## Row rules (type | action | rule | name | class)
+Car | No row rule | Copied from Fleet, where most users see only their own cars, so only administrators and HR managers hold a right on it.
+Company | No row rule | Companies are the tenant boundary, not something inside it: every signed-in HR user may see their names.
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+Person | No row rule | Every HR role sees every person, home address and birth date included.
+Profession | No row rule | Public reference data (a description and a regime), and nothing about a person.
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
 
 ## Inert: libraries switched off in "libraries"
 (nothing)

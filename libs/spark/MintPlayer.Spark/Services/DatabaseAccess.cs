@@ -26,6 +26,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
     [Inject] private readonly IReferenceResolver referenceResolver;
     [Inject] private readonly Breadcrumb.IBreadcrumbResolver breadcrumbResolver;
     [Inject] private readonly IRowSecurity rowSecurity;
+    [Inject] private readonly IAccessRuleCoverage? accessRuleCoverage;
     [Inject] private readonly ICollectionGuard collectionGuard;
     [Inject] private readonly ISparkTypeResolver typeResolver;
     [Inject] private readonly ISparkInterceptorPipeline interceptors;
@@ -108,6 +109,12 @@ internal partial class DatabaseAccess : IDatabaseAccess
         var task = (Task)onLoadMethod.Invoke(actions, HookInvoke, binder: null, parameters: [id, null], culture: null)!;
         await task;
         var loaded = (PersistentObject?)task.GetCompletedTaskResult();
+        // An override need not have called the base, which checks the row (#912, D10). When it did, the row is still tracked and
+        // this costs no request. A type without documents of its own has no row to check: its actions class answers for it.
+        if (loaded is not null && SparkStoredTypes.HasDocuments(entityType) && accessRuleCoverage?.IsEmbeddedOnly(entityType) != true
+            && rowSecurity.HasRowRule(entityType)
+            && !await rowSecurity.AreAllowedAsync(session, entityType, "Read", [loaded.Id ?? id]))
+            return null;
         if (loaded is not null)
             await interceptors.RunAfterLoadAsync(entityType, [loaded]);
         return loaded;
@@ -335,7 +342,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
         // there's no instance yet to filter on; the entity-type-level "New" check
         // above is sufficient.
         //
-        // A restore is gated under its own action name, so a row policy can say "only a deleted row
+        // A restore is gated under its own action name, so a access rule can say "only a deleted row
         // can be restored" while Edit keeps hiding deleted rows.
         if (!string.IsNullOrEmpty(persistentObject.Id))
         {
@@ -505,7 +512,7 @@ internal partial class DatabaseAccess : IDatabaseAccess
         var entityTypeDefinition = modelLoader.GetEntityType(objectTypeId);
         if (entityTypeDefinition == null) return false;
 
-        // A purge is its own right (Purge/T) and its own row-gate action, so a row policy can confine
+        // A purge is its own right (Purge/T) and its own row-gate action, so a access rule can confine
         // it to rows that are already soft-deleted while Delete keeps hiding them (#460, SoftDelete).
         var deleteAction = operation == PersistentObjectOperation.Purge ? "Purge" : "Delete";
         await permissionService.EnsureAuthorizedAsync(deleteAction, entityTypeDefinition.Name);

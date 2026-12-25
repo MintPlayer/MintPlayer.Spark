@@ -162,7 +162,7 @@
     },
     "test": {
       "executor": "@nx/angular:unit-test",
-      "dependsOn": ["^generate", "test-production-build"],
+      "dependsOn": ["^generate", "test-production-build", "test-worker-types"],
       "inputs": ["default", "^production", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/Model/*.json", "{workspaceRoot}/apps/Mercator/Mercator/App_Data/translations.json"],
       "options": {
         "tsConfig": "apps/Mercator/Mercator/ClientApp/tsconfig.spec.json",
@@ -181,6 +181,19 @@
         "local": {
           "coverage": false
         }
+      }
+    },
+    "test-worker-types": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "dependsOn": ["^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.worker.json --noEmit --rootDir ../../../..",
+        "cwd": "apps/Mercator/Mercator/ClientApp"
+      },
+      "configurations": {
+        "local": {}
       }
     },
     "test-production-build": {

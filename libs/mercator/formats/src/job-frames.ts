@@ -35,6 +35,10 @@ export interface JobFrame {
   readonly owner: number;
   /** Empty for the records of a correction service's login (0x97) and the job's properties (0x80): they are never kept. */
   readonly body: Uint8Array;
+  /** When the record was stored: seconds since 1980-01-01 on the controller's clock (docs/mercator_field_notes_PRD.md F25). */
+  readonly time: number;
+  /** The controller's time zone, in minutes: UTC is `time` plus this. */
+  readonly zone: number;
 }
 
 /**
@@ -115,7 +119,15 @@ export function readJobFrames(bytes: Uint8Array): JobFramesResult {
     if (kept && damaged === null && !(seq === 16 && (type === 0x33 || type === 0x55)) && (end < at + 23 || crc16(bytes, at - 2, end - 2) !== view.getUint16(end - 2, true))) {
       damaged = `0x${type.toString(16)}`;
     }
-    frames.push({ index, type, seq, owner: view.getUint32(at + 1, true), body: kept ? bytes.subarray(at + 21, Math.max(at + 21, end - 2)) : EMPTY });
+    frames.push({
+      index,
+      type,
+      seq,
+      owner: view.getUint32(at + 1, true),
+      body: kept ? bytes.subarray(at + 21, Math.max(at + 21, end - 2)) : EMPTY,
+      time: view.getFloat64(at + 11, true),
+      zone: view.getInt16(at + 19, true),
+    });
   });
   if (damaged !== null) return refuse('broken', damaged);
 

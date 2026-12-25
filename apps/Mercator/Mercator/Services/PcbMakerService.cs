@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Mercator.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -26,6 +28,12 @@ public sealed partial class MercatorAdministrators : IMercatorAdministrators
     public async Task<IReadOnlyList<string>> IdsAsync()
         => (await users.GetUsersInRoleAsync(MercatorAccess.AdministratorGroup)).Select(u => u.Id).OfType<string>().ToList();
 }
+
+/// <summary>
+/// What the user says of the boards they make themselves (docs/mercator_pcb_capabilities_PRD.md C-D7). <paramref name="Vias"/> is how two sides are
+/// joined: <c>rivets</c>, <c>wires</c>, or <c>none</c>, which leaves one layer of copper.
+/// </summary>
+public sealed record PcbMyselfRequest(string? Vias, bool PlatesHoles, bool ViasUnderParts);
 
 /// <summary>
 /// The makers of circuit boards and the reports about them (docs/mercator_pcb_quality_PRD.md Q-D21g, Q-D21h): what a maker may
@@ -183,6 +191,53 @@ public sealed partial class PcbMakerService
         return await StoreAsync(copy, userId, ct);
     }
 
+    /// <summary>The id of the maker that a user is themselves: worked out from the account, so there is one however often it is asked.</summary>
+    public static string MyselfId(string userId)
+        => $"pcbmakers/{new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"pcb-myself/{userId}")).AsSpan(0, 16)):D}";
+
+    /// <summary>
+    /// "Myself" (docs/mercator_pcb_capabilities_PRD.md C-D7): the caller as a maker, made the first time and changed after that. Another way to make vias
+    /// brings the numbers of the hand-made maker that has it; the other answers leave every number as it is.
+    /// </summary>
+    public async Task<IResult> MyselfAsync(string userId, PcbMyselfRequest request, CancellationToken ct)
+    {
+        if (request.Vias is not ("rivets" or "wires" or "none"))
+            return DrawingService.Problem(400, "pcbMaker.vias", "Vias are made of rivets or wires, or there are none.");
+
+        var id = MyselfId(userId);
+        var maker = await MakerAsync(id, ct);
+        var isNew = maker is null;
+        if (isNew && await NewMakerRefusalAsync(userId, ct) is { } refusal)
+            return refusal.ToResult();
+
+        maker ??= new PcbMaker { Name = manager.GetTranslatedMessage("app.pcbMakerMyself") };
+        if (isNew || ViasOf(maker) != request.Vias)
+        {
+            var (name, website, notes) = (maker.Name, maker.Website, maker.Notes);
+            Fill(maker, PcbMakerStarters.All.Single(m => m.Id == (request.Vias == "rivets" ? PcbMakerStarters.RivetsId : PcbMakerStarters.WiresId)));
+            (maker.Name, maker.Website, maker.Notes, maker.CheckedOn) = (name, website, notes, null);
+            if (request.Vias == "none") maker.MaxCopperLayers = 1;
+        }
+        maker.PlatesHoles = request.PlatesHoles;
+        maker.ViasUnderParts = request.ViasUnderParts;
+        Check(maker);
+
+        maker.ModifiedBy = userId;
+        maker.ModifiedAt = DateTimeOffset.UtcNow;
+        if (isNew)
+        {
+            maker.CreatedBy = userId;
+            maker.CreatedAt = maker.ModifiedAt;
+            await session.StoreAsync(maker, id, ct);
+        }
+        await session.SaveChangesAsync(ct);
+        return TypedResults.Ok(new { id });
+    }
+
+    /// <summary>How a hand-made maker joins two sides: what its numbers say.</summary>
+    internal static string ViasOf(PcbMaker maker)
+        => maker.MaxCopperLayers == 1 ? "none" : maker.ViaDrills is null ? "wires" : "rivets";
+
     /// <summary>
     /// "Share with everyone", for an administrator. Their own maker, or one that was shared before, becomes everyone's; of
     /// another user's a copy does, so the user keeps their own to change. Null when there is no such maker.
@@ -265,6 +320,7 @@ public sealed partial class PcbMakerService
         target.SilkToPad = source.SilkToPad;
         target.MinSilkWidth = source.MinSilkWidth;
         target.PlatesHoles = source.PlatesHoles;
+        target.ViasUnderParts = source.ViasUnderParts;
         target.ViaDrills = source.ViaDrills;
         target.MaxBoardThickness = source.MaxBoardThickness;
         target.MaxCopperLayers = source.MaxCopperLayers;

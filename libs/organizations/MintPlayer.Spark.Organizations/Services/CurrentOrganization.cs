@@ -15,10 +15,10 @@ namespace MintPlayer.Spark.Organizations.Services;
 /// <remarks>
 /// <para>
 /// The choice is a cookie (<see cref="CookieName"/>, per browser, like the theme), never trusted: every
-/// request checks it against the caller's memberships, read once per request anyway by the row policy
+/// request checks it against the caller's memberships, read once per request anyway by the access rule
 /// (<see cref="OrganizationMembershipReader"/>). A cookie naming an organization the caller is not (or no
 /// longer) a member of counts as no choice, so a removed member, or the next user on a shared browser,
-/// simply sees all of their own organizations. The cookie can only narrow what the row policy already allows.
+/// simply sees all of their own organizations. The cookie can only narrow what the access rule already allows.
 /// </para>
 /// <para>
 /// Nothing is stored server-side: switching writes no document and adds no load per request.
@@ -58,7 +58,7 @@ internal sealed partial class CurrentOrganization
             return chosen;
 
         // The membership's own OrganizationId where there is one: a personal organization created before #536 keeps
-        // "Organizations/personal/…" there, and the row policy's in-memory check of a new row compares ordinally.
+        // "Organizations/personal/…" there, and the access rule's in-memory check of a new row compares ordinally.
         var personal = Organization.PersonalIdFor(userId).Value;
         return roles.Keys.FirstOrDefault(id => string.Equals(id, personal, StringComparison.OrdinalIgnoreCase)) ?? personal;
     }

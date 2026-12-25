@@ -56,6 +56,8 @@ export const DRAWING3D = 'drawing3d';
 export const CAMERA_HERE = 'cameraHere';
 /** A cut in the 3D window (docs/mercator_3d_views_PRD.md D34): that window has the button, so no tool set does. */
 export const SECTION_3D = 'section3d';
+/** The view of the 3D window, kept to make images of (docs/mercator_3d_views_PRD.md D38): that window has the button, so no tool set does. */
+export const KEEP_VIEW = 'keepView';
 
 /**
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
@@ -147,6 +149,7 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: DRAWING3D, group: 'view', aliases: ['VIEW3D'], name: keyOf('cmd', DRAWING3D) },
   { id: CAMERA_HERE, group: 'view', aliases: ['CAMERA'], name: keyOf('cmd', CAMERA_HERE) },
   { id: SECTION_3D, group: 'view', aliases: ['SECTIONPLANE'], name: keyOf('cmd', SECTION_3D) },
+  { id: KEEP_VIEW, group: 'view', aliases: ['KEEPVIEW'], name: keyOf('cmd', KEEP_VIEW) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },
@@ -219,6 +222,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'togglePolar', group: 'view', aliases: [], name: keyOf('cmd', 'togglePolar') },
   { id: 'toggleOtrack', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOtrack') },
   { id: 'toggleDyn', group: 'view', aliases: [], name: keyOf('cmd', 'toggleDyn') },
+  // Point confirmation PRD D7: a click on a free spot asks for its coordinates. No key of its own.
+  { id: 'toggleCoords', group: 'view', aliases: [], name: keyOf('cmd', 'toggleCoords') },
   // Annotation PRD D47: a sheet's surroundings, on white, as Pythagoras shows a page over its drawing. No key of its own.
   { id: 'toggleAround', group: 'view', aliases: [], name: keyOf('cmd', 'toggleAround') },
   // #850 D10: the page frames of the plot sheets' views and the image zones on Model, and the command that makes a zone from two corners.
@@ -236,6 +241,7 @@ export const AID_COMMANDS = {
   polar: 'togglePolar',
   otrack: 'toggleOtrack',
   dyn: 'toggleDyn',
+  coords: 'toggleCoords',
   around: 'toggleAround',
   frames: 'toggleFrames',
 } as const;

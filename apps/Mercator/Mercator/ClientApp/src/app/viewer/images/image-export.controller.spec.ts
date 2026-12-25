@@ -36,6 +36,7 @@ function fakeStore(setup: ImageSetup): ImageSetupSource & { setup: ReturnType<ty
     setup: state,
     zones: computed(() => state().zones),
     cameras: computed(() => state().cameras),
+    views: computed(() => state().views),
     exports: computed(() => state().exports),
     zone: (id) => state().zones.find((z) => z.id === id),
     camera: (id) => state().cameras.find((c) => c.id === id),

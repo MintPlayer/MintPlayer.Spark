@@ -112,6 +112,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // (no Edit/New/Delete right exists), so the generic UI is read-only.
     // The /api controllers remain the primary read surface for the vanity pages.
     spark.AddActions();
+    spark.AddAccessRules();
 
     // The six /api controllers mount through Spark rather than through a bare
     // MapControllers(): they then run at the pipeline stage Spark chose, behind

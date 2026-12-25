@@ -26,6 +26,7 @@ import {
   markTextEntity,
   mirrorAcross,
   noConnectMark,
+  pinMark,
   junctionMark,
   readCadFile,
   readDxf,
@@ -104,6 +105,33 @@ describe('the marks', () => {
     expect(junctionMark(Object.assign(new PcbJunction(), { location: new XYZ(1, 2, 0), diameter: 0.8 }))).toEqual({ lines: [], circles: [], dots: [{ x: 1, y: 2, radius: 0.4 }], texts: [] });
     const cross = noConnectMark(Object.assign(new PcbNoConnect(), { location: new XYZ(1, 2, 0), size: 2 }));
     expect(cross.lines).toEqual([[0, 1, 2, 3], [0, 3, 2, 1]]);
+  });
+
+  describe('of a pin (#942)', () => {
+    const pin = { number: '1', name: '~{RESET}/PB5', location: { x: 10, y: 5 }, rotation: 0, length: 2.54, showName: true, showNumber: true };
+
+    it('is its line, its number beside the line and its name in the body, a barred part with a bar', () => {
+      const { lines, texts: [number, name] } = pinMark(pin);
+      expect(lines).toEqual([[10, 5, 12.54, 5]]);
+      expect(number).toMatchObject({ value: '1', rotation: 0, horizontal: 'center' });
+      expect([number!.x, number!.y]).toEqual([11.27, 5.8]);
+      expect(name).toMatchObject({ value: '%%oRESET%%o/PB5', y: 5, horizontal: 'right' });
+      expect(name!.x).toBeCloseTo(9.5, 9);
+      expect(name!.rotation).toBeCloseTo(0, 9);
+    });
+
+    it('reads upright at every quarter turn', () => {
+      const read = (rotation: number) => pinMark({ ...pin, rotation }).texts.map((text) => [Math.round((text.rotation * 180) / Math.PI) + 0, text.horizontal]);
+      expect(read(Math.PI)).toEqual([[0, 'center'], [0, 'left']]);
+      expect(read(Math.PI / 2)).toEqual([[90, 'center'], [90, 'right']]);
+      expect(read((3 * Math.PI) / 2)).toEqual([[90, 'center'], [90, 'left']]);
+    });
+
+    it('shows no text that is off or empty', () => {
+      expect(pinMark({ ...pin, showName: false, showNumber: false }).texts).toEqual([]);
+      expect(pinMark({ ...pin, name: '~', number: '' }).texts).toEqual([]);
+      expect(pinMark({ ...pin, name: '' }).texts.map((text) => text.value)).toEqual(['1']);
+    });
   });
 
   it('set a local label\'s name just above its point, reading along the wire', () => {

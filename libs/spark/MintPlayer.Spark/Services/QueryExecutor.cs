@@ -975,7 +975,7 @@ internal sealed record DatabasePage(int TotalItems);
             // collection here, at the one place every Database.* query acquires its index, so row
             // security, column filters, search, sort and the projection below all compose on top
             // (docs/default_index_PRD.md, D4/SP1). Unnarrowed, a Bike would come back as a Car and
-            // outside Bike's row policy.
+            // outside Bike's access rule.
             var indexQuery = queryProvider.OpenIndex(entityType, indexType, entry.FiltersByCollection(entityType));
 
             // Re-root rather than replace: a context property may have composed a predicate onto its
@@ -1274,31 +1274,8 @@ internal sealed record DatabasePage(int TotalItems);
                     $"type has no document behind it, so its actions class is the only thing that can produce " +
                     $"rows; without one the query has no source at all.");
 
-        // M4. A composed type gets no row filtering and no redaction — see the block above
-        // FilterAsync for why that is correct rather than an omission. What was NOT correct is that
-        // skipping deliberately and forgetting entirely produced identical silence: both were
-        // "entityType is null, so no enforcement", and nothing could tell them apart.
-        //
-        // So the type must say so. This is a declaration, not a mechanism — implementing it enforces
-        // nothing — but it makes the author's intent reviewable, and the required rationale makes it
-        // a sentence someone had to write rather than an interface anyone can paste on. The bar is
-        // deliberately "name where the scoping lives": in practice it is often two layers below the
-        // actions class, in a service that starts from the caller's own identity, and that service is
-        // then the single line of defence with no framework backstop behind it.
-        if (entityType is null)
-        {
-            if (actionsInstance is not ISparkOwnsRowSecurity { RowSecurityRationale.Length: > 0 })
-            {
-                throw new InvalidOperationException(
-                    $"'{entityTypeDefinition.Name}' declares no clrType, so its rows are computed rather than " +
-                    $"stored and the framework cannot filter or redact them — only the type-level Query right " +
-                    $"applies. That is allowed, but it must be stated: make " +
-                    $"'{entityTypeDefinition.Name}Actions' implement ISparkOwnsRowSecurity and use " +
-                    $"RowSecurityRationale to say how it returns only rows this caller may see, naming the " +
-                    $"file or service that does the scoping. Without the declaration, a type that forgot to " +
-                    $"scope its rows is indistinguishable from one that deliberately owns the job.");
-            }
-        }
+        // A composed type gets no row filtering and no redaction: its rows are computed, so there is no document to judge.
+        // The method below is the only thing between the caller and the rows (#912, D5).
 
         // Find the custom query method
         var methodInfo = ResolveCustomQueryMethod(actionsInstance.GetType(), methodName);

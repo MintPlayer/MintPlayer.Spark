@@ -112,7 +112,8 @@ A third segment scopes a right to one attribute: `Edit/Song/Lyrics`, `QueryRead/
   unlocks it: `Edit/Song/Lyrics` without `Edit/Song` allows nothing. For an attribute that some
   attribute right mentions, the type right and the attribute right together are ranked with the
   four tiers of [Precedence](#precedence) across all groups; an attribute no right mentions inherits
-  the type decision. `Read` ⇒ `Query` applies to attribute grants exactly as to type grants.
+  the type decision. `Read` and `Query` are separate
+  here too: `Read/Song/Lyrics` says nothing about the column in a list.
 - **The contributor pattern:** grant `Edit/Song`, deny `Edit/Song/{each other attribute}`.
 - **The stale-deny trap:** an attribute added later is mentioned by none of those denials and
   inherits the type grant. **SPARK024** (a warning) and a startup posture note
@@ -137,11 +138,11 @@ attribute is not in the payload at all — no name, no value, no metadata — fo
 
 Removal is safe to do statically because it does not vary per row: every row of the type lacks the
 same attribute for the same caller, so the absence says nothing about any one row. That is exactly
-why the per-row `GetProtectedAttributesAsync` hook is different — it keeps the attribute and empties
+why the per-row `Hide` of an access rule is different — it keeps the attribute and empties
 its value, since a per-row absence would itself be the signal.
 
 **Breadcrumbs and `po.Name`** render a token for a refused attribute (static `Read`, or `Query` on a
-grid row) or for an attribute the per-row hook protects on that row as **empty** — the same output an
+grid row) or for an attribute an access rule's `Hide` protects on that row as **empty** — the same output an
 empty value produces. This holds for the row's own breadcrumb and for every reference target's,
 judged by the target type's own rights and hook, and for an embedded AsDetail row's breadcrumb.
 
@@ -167,7 +168,7 @@ values no column shows. It now matches only attributes on the caller's query sur
 searched). A property of the row type that belongs to no model attribute is no longer searched
 either. The in-memory search fallback follows the same rule, plus the rendered name/breadcrumb.
 
-What the per-row hook still cannot close: a value it protects on an attribute that **is** a shown,
+What `Hide` still cannot close: a value it protects on an attribute that **is** a shown,
 queryable column remains searchable, sortable and filterable, for the reason given
 [below](#️-redacting-an-attribute-is-not-enough-also-set-canfilter-false). Use a static
 attribute right when the rule does not depend on the row.
@@ -181,11 +182,11 @@ shielded object):
 
 | Save | Dropped | What the entity keeps |
 |---|---|---|
-| Update | `Edit`-denied attributes of the type; inside AsDetail rows, the row type's `Edit`-denied attributes on a row that claims a stored row by its key, its `New`-denied ones on any other row; what the per-row hook protects on the stored row (dotted names reach into rows: `Jobs.Salary`) | The stored value — of every kind: scalars, references and reference arrays, TranslatedStrings, whole AsDetail collections, embedded objects, and each stored row's own value |
+| Update | `Edit`-denied attributes of the type; inside AsDetail rows, the row type's `Edit`-denied attributes on a row that claims a stored row by its key, its `New`-denied ones on any other row; what an access rule's `Hide` protects on the stored row (dotted names reach into rows: `Jobs.Salary`) | The stored value — of every kind: scalars, references and reference arrays, TranslatedStrings, whole AsDetail collections, embedded objects, and each stored row's own value |
 | Create | `New`-denied attributes (rows: the row type's `New` denials) | The CLR default or the field initializer |
 
 `isValueChanged` does not matter for a refused attribute: it is dropped however the client flags it.
-The per-row hook is asked on the **stored** row: what it protects for `Edit` is always dropped; what it
+`Hide` is asked on the **stored** row: what it protects for `Edit` is always dropped; what it
 protects only for `Read` is dropped unless the client marked it changed — the caller was shown a blank,
 so posting the blank back never wipes the value, while a deliberate new value for a write-only field
 still lands. Adding and removing AsDetail rows stays governed by the row type's type-level `New` and
@@ -203,9 +204,9 @@ response echoed it.) A caller who may save but not read the row gets the saved o
 `Edit`-denied attribute holds a different value in the revision, the revert still succeeds, keeps the
 current value there, and the response carries a warning notification ("Reverted partially: …") in the
 envelope's `operations` — the channel every Spark client already shows. Per-row protection never
-triggers the warning: whether a row protects an attribute is what that hook hides.
+triggers the warning: whether a row protects an attribute is what `Hide` keeps to itself.
 
-**The per-row hook blanks indistinguishably.** A protected attribute keeps its place and its model
+**`Hide` blanks indistinguishably.** A protected attribute keeps its place and its model
 flags; only its value (and a reference's breadcrumb, an AsDetail attribute's rows) is emptied. There is
 no marker, so its JSON is byte-identical to a genuinely empty attribute's —
 the form renders it as an empty field. A persistent object in a **retry prompt** is presented the same
@@ -251,7 +252,7 @@ showing and hiding (Fleet shows `PoliceReportNumber` only on a stolen car) is th
 
 ---
 
-## `Query` without `Read`: the pair worth knowing
+## `Query` and `Read` are separate
 
 The difference is visible in the UI:
 
@@ -259,22 +260,13 @@ The difference is visible in the UI:
 |---|---|---|
 | `QueryRead/Car` | lists rows | links to `/po/car/{id}` |
 | `Query/Car` | lists rows | **plain text, no link** |
-| `Read/Car` alone | lists rows — **`Read` implies `Query`** | links to `/po/car/{id}` |
+| `Read/Car` alone | **no list**, and no picker | `/po/car/{id}` opens for whoever has the address |
 
-**`Read` implies `Query`, one way.** A caller who may open every row individually may list them:
-a grid discloses nothing that reading the rows one by one would not, and withholding the listing
-would only break the pages that render *from* the type catalogue (`GET /spark/types`) — a
-detail page whose metadata never arrives renders blank. So `Read/Car` and `QueryRead/Car` mean
-the same thing, which is also how Vidyano's rights editor models it: it offers `Query`,
-`QueryRead`, `QueryReadEdit` … as bundles and never a bare `Read`.
+**Neither right implies the other** (#912). Use `QueryRead/Car` for a list whose rows open. `Read/Car` alone fits a page
+without a list: a dashboard, a start page, or an object reached through a link.
 
-The implication is applied once, when the file is expanded into the rights index — evaluation
-stays a set lookup — and it has two deliberate asymmetries:
-
-- **The inverse does not hold.** `Query` without `Read` stays exactly what the rest of this
-  section describes.
-- **It widens grants only.** A *denied* `Read` leaves `Query` alone, so "list, but no
-  click-through" remains expressible by denial and not only by omission.
+- A caller with either right gets the type from `GET /spark/types`, because pages render from it.
+- A reference to a type the caller may read but not query shows its value, and cannot be changed: there is no list to pick from.
 
 `Query` without `Read` is how you publish a list whose rows have no detail page. The grid
 (`spark-query-grid`, which backs both the routed page and the sub-query card) gates the row
@@ -373,7 +365,7 @@ differently.
 
 ## Never delete a type-level grant to lock something down
 
-Type-level rights **gate row rules**. With no grant at all, `GetRowFilterAsync` never runs, and
+Type-level rights **gate row rules**. With no grant at all, no access rule is asked, and
 signed-in callers are denied along with everyone else. To restrict a type, *move* the grant to a
 narrower group — do not remove it. See [row security](guide-row-security.md).
 
@@ -415,17 +407,22 @@ refusing — otherwise an anonymous visitor would be bounced to sign-in merely f
 **At startup**, every application prints which rights an anonymous caller holds — including when
 that is nothing, because silence is indistinguishable from the check not running.
 
-**In CI**, `--spark-verify-security` compares the effective rights against a committed
+**In CI**, `--spark-verify` runs every check that startup runs, without a database: the model, the security
+baseline, the [access rules](guide-row-security.md) and the checks of the referenced libraries. It prints every
+problem and exits 3, or 2 when a file cannot be read. A check that a new version adds needs no change to your workflow.
+
+Part of it, and runnable alone, `--spark-verify-security` compares the effective rights against a committed
 `App_Data/securityPosture.txt` and exits 3 if anything moved. The file is a table of every effective
 right (`group | effect | resource | key | layer`), with the anonymous surface in sections of its own,
 the rights of switched-off libraries marked inert, and one line per library that ships rights. A
 failure prints the changed lines and the layer that changed them, and an anonymous section that moved
 also gets a `::warning::` annotation. Exit 2 means `security.json` does not compose at all, or cannot
 be read. Verify also exits 3 when `rights` is out of order ([the order](#the-shape-of-the-file)), which
-synchronize fixes by moving whole rights.
+synchronize fixes by moving whole rights. The same file lists the declared access rules.
 
 ```bash
-dotnet run -- --spark-verify-security     # the gate
+dotnet run -- --spark-verify              # the gate: everything
+dotnet run -- --spark-verify-security     # the baseline alone
 dotnet run -- --spark-synchronize-security  # sort rights, accept the change, then commit both files
 ```
 
@@ -536,7 +533,7 @@ always a rename. There is no opt-out, because a shared right cannot be made safe
 
 ## ⚠️ Redacting an attribute is not enough: also set `canFilter: false`
 
-`GetProtectedAttributesAsync` nulls an attribute's **value in the response**. It does not change what
+The `Hide` of an [access rule](guide-row-security.md#hidden-attributes) empties an attribute's **value in the response**. It does not change what
 the attribute is worth **filtering on**, and per-column filters (#431) compare the value stored in
 the database.
 
@@ -557,7 +554,7 @@ may never read, and with a handful of requests it reads the number outright.
 **Both default to `true`, so this is an obligation rather than a default.**
 
 It cannot be closed by the framework, and the reason is worth knowing because it applies to sorting
-too. `GetProtectedAttributesAsync` takes an *entity* and may answer differently for every row, so it
+too. `Hide` is judged on a *row* and may answer differently for every one, so it
 cannot decide a *query-level* operation — by the time rows exist to ask about, the filtering and the
 ordering have already happened. Filtering and sorting are therefore gated on the static signals
 (`showedOn`, `canSort`, `canFilter`, `canListDistincts`), and matching them to a dynamic redaction

@@ -164,7 +164,9 @@ public static class SparkExtensions
         // ("live": true). The hub is the notifier, so an app's explicit calls and the change sources meet in
         // one place: one LiveHub, also as ISparkLiveNotifier ([Register], AddSparkServices() above).
         services.AddSparkConfigurationSection<Live.SparkLiveOptions>(Live.SparkLiveOptions.SectionName);
-        services.AddSparkRowPolicy<Expiration.ExpirationRowPolicy>();
+        Abstractions.Authorization.SparkAccessRulesExtensions.AddSparkLibraryAccessRules<Expiration.ExpirationAccessRules>(services);
+        // The rules that libraries ship for their own types hold with the reference alone, as their models do (#912, D8).
+        Abstractions.Authorization.SparkAccessRulesExtensions.AddReferencedLibraryAccessRules(services);
         // ExpiresAtUtc is the framework's on pipeline writes (D41): a client can neither extend nor clear it.
         Abstractions.Interceptors.SparkBuilderInterceptorExtensions.AddSparkInterceptor<Expiration.ExpirationInterceptor>(services);
 
@@ -487,21 +489,10 @@ public static class SparkExtensions
 
         VerifySparkSecurityConfiguration(app);
 
-        VerifySparkReservedActions();
-
-        // MCP PRD D6: a type's "agentPermissions" must not grant Write without Read. Checked whether or not
-        // the MCP package is installed, so a model is valid before the package that reads it arrives.
-        AgentPermissionsCheck.Verify(app.ApplicationServices.GetRequiredService<IModelLoader>());
-
-        // Compose the action catalogue now (#467, D7): an invalid actions.json layer refuses startup
-        // in its own words, and a conflict between two libraries is logged, instead of either
-        // surfacing on the first request that lists actions.
-        app.ApplicationServices.GetRequiredService<IActionsCatalogueLoader>().GetCatalogue();
-
-        // The menu too: a programUnits.json that does not load (an unknown type, a missing target, a url that is
-        // neither an app path nor an absolute http(s) URL) refuses startup in the loader's words, instead of
-        // failing the first GET /spark/program-units long after the deployment went green.
-        app.ApplicationServices.GetRequiredService<IProgramUnitsLoader>().GetProgramUnits();
+        // Everything else that must be right (#912, D19): core's checks and each library's, the list --spark-verify runs in CI.
+        // The actions catalogue and the menu among them, so a file that does not load refuses startup in the loader's
+        // words instead of failing the first request that reads it.
+        Services.SparkChecks.RefuseProblems(app.ApplicationServices, needsDatabase: false);
 
         ReportSecurityPosture(app);
 
@@ -514,7 +505,7 @@ public static class SparkExtensions
         // would have fixed the data — permanently, since the fix can then never run. Calling it
         // inline here is ordered by construction, unlike registering another AfterSpark action,
         // which would depend on whether the app called AddMigrations() before or after.
-        VerifySparkValueObjectKeys(app);
+        Services.SparkChecks.RefuseProblems(app.ApplicationServices, needsDatabase: true);
 
         return app;
     }
@@ -547,36 +538,6 @@ public static class SparkExtensions
         registry.MapEndpoints(endpoints);
 
         return endpoints;
-    }
-
-    /// <summary>
-    /// Refuses to start while any stored embedded row is missing its key.
-    /// </summary>
-    /// <remarks>
-    /// See <see cref="ValueObjectKeyVerifier"/> for why this asks the database rather than the
-    /// model, and why it throws rather than warns. No Development exemption, following
-    /// <c>VerifySparkSecurityConfiguration</c>: the failure is data integrity, and the migration
-    /// that fixes it has already had its chance to run by this point in startup.
-    /// </remarks>
-    private static void VerifySparkValueObjectKeys(IApplicationBuilder app)
-    {
-        // A provider that cannot hold a keyless row (one fed only through Spark) has nothing to scan.
-        if (app.ApplicationServices.GetService<Abstractions.Storage.ISparkStoreRowKeyScan>() is not { } scan)
-            return;
-        var store = app.ApplicationServices.GetRequiredService<Abstractions.Storage.ISparkStore>();
-
-        using var scope = app.ApplicationServices.CreateScope();
-        var sparkContext = scope.ServiceProvider.GetService<SparkContext>();
-        if (sparkContext is null)
-        {
-            // No context registered means no model to walk — an app that never called UseContext<T>().
-            return;
-        }
-
-        ValueObjectKeyVerifier
-            .VerifyAsync(sparkContext.GetType(), store, scan, Console.WriteLine, CancellationToken.None)
-            .GetAwaiter()
-            .GetResult();
     }
 
     /// <summary>
@@ -649,101 +610,13 @@ public static class SparkExtensions
     /// and the generator that fixes it takes one command.
     /// </para>
     /// </summary>
-    /// <summary>
-    /// Refuses to start when a custom action is named like a reserved verb (#460 contributions, Q2):
-    /// the action would share that verb's right. SPARK023 reports the same at build time for the
-    /// application's own compilation; this catches an action shipped by a referenced library, and an
-    /// application built without the analyzer.
-    /// </summary>
-    private static void VerifySparkReservedActions()
-        => SparkReservedActionRegistry.EnsureNoCollisions(
-            CustomActionResolver.DiscoveredActionTypes.Select(kv => (kv.Key, kv.Value)),
-            SparkReservedActionRegistry.All);
-
     private static void VerifySparkSecurityConfiguration(IApplicationBuilder app)
     {
         // The command that writes the file must not be blocked by the check that requires it.
         if (Environment.GetCommandLineArgs().Contains(Extensions.SparkSecurityInitExtensions.InitFlag))
             return;
 
-        var configuration = app.ApplicationServices
-            .GetRequiredService<Abstractions.Authorization.ISecurityConfigurationLoader>()
-            .GetConfiguration();
-
-        VerifyRowPolicyDeclarations(app, configuration);
-
-        // Same trip, different file: force the query alias index to build now. It is lazy, so a
-        // duplicate alias would otherwise surface as a 500 on whichever request first needed a
-        // query — in an unrelated place, long after the mistake. Here it is a startup failure that
-        // names both queries.
-        var queries = app.ApplicationServices.GetRequiredService<IQueryLoader>().GetQueries();
-
-        // A parentReference that names nothing, or names a reference to another type, would make a
-        // sub-query New silently fill nothing (#460, D19). Refused here, naming every offender.
-        var parentReferenceProblems = SparkSubQueries.ValidateParentReferences(
-            app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries);
-        if (parentReferenceProblems.Count > 0)
-            throw new InvalidOperationException(
-                "Invalid sub-query parentReference: " + string.Join(" ", parentReferenceProblems));
-
-        // A lookup listing another type than the reference targets, or a defaultAttribute that names no
-        // String of the target, would make a picker store the wrong type or prefill nothing (reference
-        // add-new PRD D13, D17). Refused here, naming every offender.
-        var referenceProblems = SparkReferences.Validate(
-            app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries,
-            app.ApplicationServices.GetRequiredService<ISparkTypeResolver>().Resolve);
-        if (referenceProblems.Count > 0)
-            throw new InvalidOperationException(
-                "Invalid Reference attribute: " + string.Join(" ", referenceProblems));
-
-        // Two sections of one type with the same section id would make a #fragment link reach either, and a name that
-        // gives no id would render none (#721, Dec7). Refused here, naming every offender.
-        SparkSectionIds.ThrowIfInvalid(app.ApplicationServices.GetRequiredService<IModelLoader>().GetEntityTypes(), queries);
-    }
-
-    /// <summary>
-    /// Refuses a type reachable by a well-known group whose row policy nobody stated.
-    /// </summary>
-    /// <remarks>
-    /// Runs in its own scope: the services that can answer "does this type have a row rule" are
-    /// request-scoped, because in a request they memoize per caller. Nothing here depends on a
-    /// caller — the question is about the actions class, not the principal — so a throwaway scope is
-    /// the honest way to ask it at startup rather than at the first request that would have leaked.
-    /// </remarks>
-    private static void VerifyRowPolicyDeclarations(
-        IApplicationBuilder app, Abstractions.Authorization.SecurityConfiguration configuration)
-    {
-        using var scope = app.ApplicationServices.CreateScope();
-
-        var modelLoader = scope.ServiceProvider.GetService<IModelLoader>();
-        var rowSecurity = scope.ServiceProvider.GetService<IRowSecurity>();
-        var actionsResolver = scope.ServiceProvider.GetService<IActionsResolver>();
-        if (modelLoader is null || rowSecurity is null || actionsResolver is null)
-            return;
-
-        var problems = RowPolicyDeclarationValidator.Validate(
-            configuration,
-            [.. modelLoader.GetEntityTypes()],
-            type => ResolveClrType(type) is { } clr
-                && rowSecurity.GetRowRuleKinds(clr).DecidesVisibility(),
-            type => ResolveClrType(type) is { } clr
-                ? TryResolve(() => actionsResolver.ResolveForType(clr))
-                : TryResolve(() => actionsResolver.ResolveByEntityName(type.Name)));
-
-        if (problems.Count > 0)
-            throw new Services.SparkSecurityConfigurationException(
-                string.Join(Environment.NewLine + Environment.NewLine, problems));
-
-        static Type? ResolveClrType(EntityTypeDefinition type)
-            => string.IsNullOrEmpty(type.ClrType) ? null : SparkTypeResolver.ResolveClrType(type.ClrType);
-
-        // A type whose actions class cannot be constructed is a different failure with its own
-        // message elsewhere; it must not be reported here as an undeclared row policy.
-        static object? TryResolve(Func<object?> resolve)
-        {
-            try { return resolve(); }
-            catch { return null; }
-        }
+        app.ApplicationServices.GetRequiredService<Abstractions.Authorization.ISecurityConfigurationLoader>().GetConfiguration();
     }
 
     /// <summary>

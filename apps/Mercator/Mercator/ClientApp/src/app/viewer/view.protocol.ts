@@ -1,5 +1,5 @@
 import type { SheetTemplate } from '@mintplayer/mercator-snap';
-import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, SkippedShapes } from '@mintplayer/mercator-cad';
+import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, HandleState, PointSource, SideView, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { SpaceContent } from '@mintplayer/mercator-drawing3d';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
@@ -49,6 +49,11 @@ export interface PropertiesAnswer {
    * point is linked to it. Null for any other selection.
    */
   readonly corners: PropertyCorner[] | null;
+  /**
+   * The job and record the one selected surveyed point was made from (docs/mercator_field_notes_PRD.md D42, D51): the page reads its field
+   * data from the kept job. Null for any other selection, and for a point without the link.
+   */
+  readonly pointSource: PointSource | null;
 }
 
 /** One corner of the Properties window's list. */
@@ -68,6 +73,7 @@ import type { PointRow } from './points/point-rows';
 import type { FitViewRequest, FitViewResponse } from './fit/fit.protocol';
 import type { ParcelsViewRequest, ParcelsViewResponse } from './parcels/parcels.protocol';
 import type { SurveyCodesViewRequest, SurveyCodesViewResponse } from './points/survey-codes.protocol';
+import type { Report } from '@mintplayer/mercator-survey';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
 import type { AnimateEdit, AnimationAckResponse, AnimationFrameResponse, AnimationRequest, AnimationStateResponse } from './animation/animation.protocol';
@@ -162,6 +168,13 @@ export type ViewRequest =
   | { type: 'watchPoints'; on: boolean }
   /** The survey points with a number (surveying PRD D6): reads the drawing's points first when that was not done. */
   | { type: 'findPoints'; seq: number; number: string }
+  /** The survey points read from a source (docs/mercator_field_notes_PRD.md D42), for the job's report (D52); answered as `findPoints` is. */
+  | { type: 'sourcePoints'; seq: number; source: string }
+  /**
+   * A report as a PDF (the job's report, docs/mercator_field_notes_PRD.md D52), written here, where the plot's PDF writer is: `pageOf` is the
+   * text of a page's number, `{0}` the page and `{1}` how many. Answered by `reportPdfWritten`.
+   */
+  | { type: 'reportPdf'; seq: number; report: Report; pageOf: string }
   /** How many survey points of a sketch carry a mark that says to look at them (survey upload PRD D11): reads the drawing's points first. */
   | { type: 'countDoubts'; owner: string }
   /** Every cell's pictures and pages, for the image manager's counts over the whole drawing (annotation PRD D17); answered by `pictures` messages. */
@@ -239,7 +252,7 @@ export type ViewRequest =
    * rows they name, writes the payload to IndexedDB itself and answers `shapesCopied` with the metadata only. With `cut` it
    * also erases them in the same command (one undo). `base` is the point a paste at a point hangs them by.
    */
-  | { type: 'copyShapes'; seq: number; id: string; name: string; entities: SelectedEntity[]; cut?: boolean; base?: [number, number] }
+  | { type: 'copyShapes'; seq: number; id: string; name: string; entities: SelectedEntity[]; cut?: boolean; base?: [number, number]; seen?: 'space' | SideView }
   /**
    * The shape clipboard's paste into the layout `owner`: `offset` is added to every shape in mode 'offset' (the page
    * decides it, D10), 'original' pastes at the source's coordinates. At a point it is `pasteSpecial` with a plan that changes
@@ -405,6 +418,8 @@ export type ViewResponse =
   /** What changed in the survey points since the last time; `reading` while there are more to come (surveying PRD D4). */
   | { type: 'points'; put: PointRow[]; removed: readonly string[]; reading: PointReading | null; failed: boolean }
   | { type: 'pointsFound'; seq: number; points: PointRow[] }
+  /** The answer to `reportPdf`: the file, or why there is none. */
+  | { type: 'reportPdfWritten'; seq: number; pdf: Blob | null; failed: string | null }
   /** The answer to `countDoubts`. */
   | { type: 'doubtsCounted'; owner: string; count: number }
   /** A height per place asked for, in drawing units; null where no survey point with a height stands. */
@@ -425,7 +440,7 @@ export type ViewResponse =
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }
   /** A copy or cut done (D29): the payload is in IndexedDB; this is only its metadata. `skipped` are the shapes left out (D32). */
-  | { type: 'shapesCopied'; seq: number; id: string; count: number; skipped: SkippedShapes[]; extents: ClipboardExtents | null; crs: string; cut: boolean }
+  | { type: 'shapesCopied'; seq: number; id: string; count: number; skipped: SkippedShapes[]; extents: ClipboardExtents | null; crs: string; cut: boolean; seen: 'space' | 'side' | null }
   /**
    * A paste or duplicate done, after its `edited`: the pasted shapes (which become the selection), and what was left out.
    * `refused` is 'crs' when the copy came from a drawing in another CRS (D34; both are named), 'empty' with nothing on the
