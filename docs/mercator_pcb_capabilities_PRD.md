@@ -137,7 +137,7 @@ Pages read 2026-12-25; the addresses are in report 3.
 ### 4.3 Wishes and limits
 
 - **C-D12 (owner). A net class keeps what the user typed, and each board applies the stricter of the two** (F7): clearance and track width the larger, a via the nearest that can be made. One function does
-  it, `netSizes` (S `pcb-rules.ts`), for ROUTE, the autorouter, the pours and the check. The window shows where another number counts: "0.2 (0.4 on Prototype)". `applyMaker` raises no class any
+  it, `netSizes` (S `pcb-rules.ts`), for ROUTE, the autorouter, the pours and the check. The window shows under a size what counts instead, for each maker of the design's boards: "0.4 for Hand-made, wires". `applyMaker` raises no class any
   more; this replaces that part of QP Q-D1.
 - **C-D13 (owner). A pad made in the app starts as plated** (F1): the wizard, the connectors, the pad dialog. The maker has the last word, so nothing changes on a hand-made board. A footprint can still say
   "not plated" for one hole. This changes QP Q1.
@@ -156,8 +156,9 @@ Pages read 2026-12-25; the addresses are in report 3.
   | The same, and no vias under parts | The same, with the via outside every part |
   | One layer of copper | Refuses: there is no other side |
 
-- **C-D17. The refusal says what helps** (F4), where there is no place for a via: "J1 is soldered on the bottom, and its hole is not plated. V puts a via." Plating is named only when the maker can.
-- **C-D18. "Join it with a via"** is a repair of `padBodySide` (F3), the first one when the hole cannot be plated. It is C-D16's work on a track that is there, and is offered only when it leaves no new error.
+- **C-D17. The refusal says what helps** (F4), where there is no place for a via. It has three texts: change layer with a via before the pad; the same or plate the hole, only when the maker can; and on one copper layer, put the part on the other side. It speaks of "that pad", the one
+  that was pointed at, and does not name the part.
+- **C-D18. "Join it with a via"** is a repair of `padBodySide` (F3), the first one when the hole cannot be plated. It is C-D16's work on a track that is there. The button always stands at the error; it changes the board only when that leaves fewer errors and no new kind, and says so when there is no room.
 
 ### 4.5 A via under a part
 
@@ -178,7 +179,7 @@ Pages read 2026-12-25; the addresses are in report 3.
   does not. The card in the Board window stays, to see and change it.
 - **C-D26. "I don't know yet" counts as not plated,** as now, and each error that comes from it (`padBodySide`, `thermalHoles`) has a button "Choose a manufacturer".
 - **C-D27. A visitor without an account** has the card too, with the shared makers, for this design only: the implementation and its boards. There is no account's maker and no "Myself", which need a place to be kept.
-- **C-D28. The card says where the maker comes from:** "JLCPCB, from this implementation", "Myself, from your account", "JLCPCB, pinned on 25 December".
+- **C-D28. The card says where the maker comes from,** in a line under the choice: chosen for this implementation, your choice for all your boards, or the day its files for the fab were made. A board's own choice shows in its own list.
 
 ## 5. The grill (owner, 2026-12-25)
 
@@ -317,7 +318,7 @@ Written with the code, run by CI. **F** = fails on today's code.
   fault that nobody had reported. Checked again by hand in the code: `padCopper`, `holePad` and the thermal vias, `barredAt`, `viaOk`, the repairs, the starters, the card.
 - **2026-12-25, the grill:** ten questions (§5). It turned the free numbers per board into one choice of maker on three levels, made the user a maker, and found F7. The owner's press makes flat vias, so
   the rule about vias under parts is for boards with wires only.
-- **2026-12-25, built.** Changed while building: the fields of C-D4, how C-D16's via is taken, the autorouter in C-D21, and where C-D25 asks; each is written there. Checked by hand in the browser with a new
+- **2026-12-25, built.** Changed while building: the fields of C-D4, the note in C-D12's window, how C-D16's via is taken, the texts of C-D17, when C-D18 is offered, the autorouter in C-D21, where C-D25 asks, and C-D28's line; each is written there. Checked by hand in the browser with a new
   account: the question at an imported design, answered with "Myself" and wires; a track on the top to a header's pin, which ended with a via; the headers turned over, and "Add a via" at both errors; another maker and
   undo; the window "Net classes".
 - **Not written of §8:** the specs that a board with wires is autorouted whole, that the barred areas are not in the KiCad export nor the pours, and that no maker question comes back by "Choose a manufacturer" in
