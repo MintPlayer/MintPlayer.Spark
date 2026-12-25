@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { stripOf } from '@mintplayer/mercator-view3d';
+import type { BoxCut, stripOf } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
@@ -18,6 +18,9 @@ import { STRIP_DRAWER } from './strip-drawer';
         <span class="hint" role="status" data-strip-busy>{{ 'app.stripCollecting' | t }} {{ percent(now.part) }} %</span>
         <button type="button" [color]="colors.secondary" (click)="drawer.stop()" data-strip-stop>{{ 'common.cancel' | t }}</button>
       } @else {
+        @if (!strip().level) {
+          <button type="button" [color]="colors.secondary" [disabled]="drawer.busy() !== null" [title]="'app.stripAlongTitle' | t" (click)="along()" data-strip-along>{{ 'app.stripAlong' | t }}</button>
+        }
         <button type="button" [color]="made() === null ? colors.primary : colors.secondary" [disabled]="drawer.busy() !== null" [title]="(made() === null ? 'app.stripDrawTitle' : 'app.stripAgainTitle') | t" (click)="make()" data-strip-draw>
           <spark-icon name="pencil" />
           {{ (made() === null ? 'app.stripDraw' : 'app.stripAgain') | t }}
@@ -47,6 +50,8 @@ export class StripToolsComponent {
   readonly section = input<SceneSection | null>(null);
   /** Keeps it as a section, whose drawing it then is; null when it can't be kept. */
   readonly keep = input.required<() => SceneSection | null>();
+  /** It was turned to the wall that stands along it. */
+  readonly turned = output<BoxCut>();
 
   protected readonly colors = Color;
   protected readonly drawer = inject(STRIP_DRAWER, { optional: true });
@@ -59,6 +64,13 @@ export class StripToolsComponent {
     return now !== null && now.section === this.section()?.id ? now : null;
   });
   protected readonly percent = (part: number): number => Math.round(100 * part);
+
+  protected async along(): Promise<void> {
+    const { box } = this.strip();
+    const next = (await this.drawer?.along(box)) ?? null;
+    // Another strip was chosen meanwhile, or this one was moved.
+    if (next !== null && JSON.stringify(this.strip().box) === JSON.stringify(box)) this.turned.emit(next);
+  }
 
   protected make(): void {
     const section = this.section() ?? this.keep()();

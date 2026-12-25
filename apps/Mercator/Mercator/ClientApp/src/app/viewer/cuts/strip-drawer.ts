@@ -12,6 +12,8 @@ export interface StripDrawer {
   drawingOf(section: SceneSection): { readonly link: readonly unknown[]; readonly outdated: boolean } | null;
   /** The first time a new drawing; after that the points of that one are collected again, and what was drawn over them stays. In millimetres, heights as they are. */
   make(section: SceneSection, strip: { readonly box: BoxCut; readonly level: boolean }): Promise<void>;
+  /** The strip turned to the wall that stands along it (D43); null when there is none, which `error` says. */
+  along(box: BoxCut): Promise<BoxCut | null>;
   stop(): void;
 }
 

@@ -59,7 +59,7 @@ export { MAX_FRAME, MAX_LENS, MIN_LENS, cameraAfterWindow, cameraFromWindow, cor
 
 export type { Lens, Look, PicturePart } from './look';
 export type { BoxCut, StripFrame, StripLine } from './strip';
-export { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedRound } from './strip';
+export { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedAlong, turnedRound } from './strip';
 export type { ViewDirection } from './view-look';
 export { lookOfView } from './view-look';
 export { clipRange, depthOf, lookAt, lookMatrix, lookOfOrbit, onScreen, pixelSize, rayThrough } from './look';

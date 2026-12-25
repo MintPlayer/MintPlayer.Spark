@@ -31,6 +31,12 @@ export function stripBox({ from, to, front, back, low, high }: StripLine): BoxCu
 /** The same box, looked at from the other side. */
 export const turnedRound = (box: BoxCut): BoxCut => ({ ...box, turn: box.turn > 0 ? box.turn - Math.PI : box.turn + Math.PI });
 
+/**
+ * A strip turned about its middle, as far as the wall that was found along it is. `beside`: how far beyond its middle that wall stands; given, the
+ * strip's middle comes to stand on it.
+ */
+export const turnedAlong = (box: BoxCut, turn: number, beside = 0): BoxCut => ({ ...box, turn: box.turn + turn, center: vec3Add(box.center, vec3Scale(stripFrame(box).forward, beside)) });
+
 /** The next strip, so far beyond this one, or above a level one; before it when `by` is below 0. */
 export const movedOn = (box: BoxCut, by: number, level = false): BoxCut => ({ ...box, center: vec3Add(box.center, vec3Scale(level ? [0, 0, 1] : stripFrame(box).forward, by)) });
 

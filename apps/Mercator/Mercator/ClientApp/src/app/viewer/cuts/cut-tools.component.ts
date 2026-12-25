@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { flipped, movedOn, numbersOf, stripOf, THINNEST_CUT, turnedRound, withNumbers, withThickness, type Cut, type Vec3 } from '@mintplayer/mercator-view3d';
+import { flipped, movedOn, numbersOf, stripOf, THINNEST_CUT, turnedRound, withNumbers, withThickness, type BoxCut, type Cut, type Vec3 } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
@@ -158,6 +158,11 @@ export class CutToolsComponent {
     const cut = this.cuts().cut();
     if (cut === null) return;
     this.cuts().change(cut.kind === 'box' ? turnedRound(stripOf(cut).box) : flipped(cut));
+    this.moved.emit();
+  }
+
+  protected turn(box: BoxCut): void {
+    this.cuts().change(box);
     this.moved.emit();
   }
 

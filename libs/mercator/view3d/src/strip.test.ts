@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { cutPlanes, staysAfter } from './cut';
 import type { Vec3 } from './math';
-import { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedRound, type BoxCut } from './strip';
+import { fromStrip, movedOn, stripBounds, stripBox, stripFrame, stripOf, turnedAlong, turnedRound, type BoxCut } from './strip';
 
 // A strip through a point cloud (docs/mercator_3d_views_PRD.md D43).
 
 const EAST = { from: [100, 50], to: [110, 50], front: 0.1, back: 0.3, low: 2, high: 5 } as const;
 const near = (a: readonly number[], b: readonly number[]): void => b.forEach((one, i) => expect(a[i]).toBeCloseTo(one, 9));
+
+describe('turnedAlong', () => {
+  it('puts the middle of a strip on the wall, and only turns it when nothing is said about that', () => {
+    // Along y, so beyond it is towards smaller x.
+    const box = stripBox({ from: [10, 0], to: [10, 8], front: 0.5, back: 0.5, low: 0, high: 3 });
+    const on = turnedAlong(box, 0.1, 0.25);
+    expect(on.turn).toBeCloseTo(Math.PI / 2 + 0.1, 12);
+    [9.75, 4, 1.5].forEach((value, axis) => expect(on.center[axis]).toBeCloseTo(value, 12));
+    expect(turnedAlong(box, 0.1).center).toEqual(box.center);
+  });
+});
 
 describe('stripBox', () => {
   it('keeps what is so far before and so far behind the line, and nothing else', () => {

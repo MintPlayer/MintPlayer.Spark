@@ -1,7 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import type { StripPlane } from '@mintplayer/mercator-cad';
-import { cutPlanes, mat4Multiply, mat4Scale, stretchedCut, stripFrame, TiledCloud, type BoxCut, type SceneSource, type StripFrame } from '@mintplayer/mercator-view3d';
+import {
+  cutPlanes, mat4Multiply, mat4Scale, stretchedCut, stripFrame, TiledCloud, turnedAlong,
+  type BoxCut, type Mat4, type PointBlock, type SceneSource, type StripFrame,
+} from '@mintplayer/mercator-view3d';
 import { sparkProgressPercent, type SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
@@ -20,6 +23,9 @@ const CELL = 5;
 const COLLECTING = 0.2;
 /** From this thickness on the strip is of a surface, and not of what it cuts: the points of a drawing are too few for that, so a picture lies under them (D45). */
 const SURFACE = 150;
+/** A wall is looked for this near to the middle of a strip, in places of this size. */
+const BESIDE = 300;
+const PLACE = 20;
 
 interface StripHost {
   /** The project's key. */
@@ -120,19 +126,50 @@ export class ProjectStrips implements StripDrawer {
     }
   }
 
-  /** Every point of the clouds that are shown. Between two tiles the page goes on (S22). */
+  async along(box: BoxCut): Promise<BoxCut | null> {
+    const host = this.host;
+    if (host === null || this.stopping !== null) return null;
+    const { signal: stopped } = (this.stopping = new AbortController());
+    this.collecting.set({ section: '', part: 0 });
+    this.error.set(null);
+    try {
+      const [{ UprightPoints }, { wallAlong }] = await Promise.all([import('@mintplayer/mercator-cloud'), import('@mintplayer/mercator-fit')]);
+      const [long, thick, high] = box.size;
+      const wide: BoxCut = { ...box, size: [long, 2 * BESIDE, high] };
+      const upright = new UprightPoints(stripFrame(wide, true), PLACE);
+      await this.pointsIn(host, wide, stopped, () => undefined, (block, place) => upright.add(block, place));
+      const { x, y } = upright.places();
+      const wall = wallAlong({ x: x.map((value) => value / 1000), y: y.map((value) => (value - BESIDE) / 1000) }, long / 1000);
+      if (wall === null) throw new Error(this.lang.t('app.stripNoWall'));
+      // A thin strip is meant to be in the wall. A thick one stands so far before and behind it as the user wants.
+      return turnedAlong(box, wall.turn, thick < SURFACE ? wall.beside * 1000 : 0);
+    } catch (error) {
+      if (!stopped.aborted) this.error.set(error instanceof Error ? error.message : String(error));
+      return null;
+    } finally {
+      this.stopping = null;
+      this.collecting.set(null);
+    }
+  }
+
+  /** Every point of the clouds that are shown. */
   private async collect(host: StripHost, box: BoxCut, frame: StripFrame, stopped: AbortSignal, told: (part: number) => void) {
     const { StripPoints } = await import('@mintplayer/mercator-cloud');
     // Of a thin strip the middle counts, where its line was drawn; of a surface what is in front.
     const strip = new StripPoints(frame, CELL, frame.depth < SURFACE ? frame.depth / 2 : 0);
+    await this.pointsIn(host, box, stopped, told, (block, place) => strip.add(block, place));
+    return strip;
+  }
+
+  /** Between two tiles the page goes on (S22). */
+  private async pointsIn(host: StripHost, box: BoxCut, stopped: AbortSignal, told: (part: number) => void, add: (block: PointBlock, place: Mat4) => void): Promise<void> {
     const stretch = host.stretch();
     const planes = cutPlanes([stretchedCut(box, stretch)]);
     const clouds = host.sources().filter((source): source is TiledCloud => source instanceof TiledCloud);
     for (const [i, cloud] of clouds.entries()) {
       const place = mat4Multiply(mat4Scale(1, 1, 1 / stretch), cloud.placed);
-      for await (const block of cloud.pointsAfter(planes, stopped, (part) => told((i + part) / clouds.length))) strip.add(block, place);
+      for await (const block of cloud.pointsAfter(planes, stopped, (part) => told((i + part) / clouds.length))) add(block, place);
     }
-    return strip;
   }
 }
 

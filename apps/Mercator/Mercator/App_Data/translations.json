@@ -27330,6 +27330,16 @@
       "fr": "Rassembler à nouveau les points, selon la bande actuelle. Ce qui a été dessiné par-dessus reste.",
       "nl": "De punten opnieuw verzamelen, zoals de strook nu is. Wat erover getekend werd, blijft."
     },
+    "stripAlong": {
+      "en": "Along the wall",
+      "fr": "Le long du mur",
+      "nl": "Langs de muur"
+    },
+    "stripAlongTitle": {
+      "en": "Turn the strip to the wall that stands along it. A thin strip also moves onto the wall",
+      "fr": "Tourner la bande selon le mur qui la longe. Une bande mince se place aussi sur le mur",
+      "nl": "De strook draaien naar de muur die erlangs staat. Een dunne strook komt ook op de muur te liggen"
+    },
     "stripCollecting": {
       "en": "Collecting points…",
       "fr": "Collecte des points…",
@@ -27359,6 +27369,11 @@
       "en": "Cloud points",
       "fr": "Points du nuage",
       "nl": "Wolkpunten"
+    },
+    "stripNoWall": {
+      "en": "No wall was found within 30 cm along this strip.",
+      "fr": "Aucun mur n’a été trouvé à moins de 30 cm le long de cette bande.",
+      "nl": "Er is geen muur gevonden binnen 30 cm langs deze strook."
     },
     "stripOpen": {
       "en": "Open the drawing",

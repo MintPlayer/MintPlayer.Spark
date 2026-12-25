@@ -35,5 +35,6 @@ export type { CloudMeasure } from './measure';
 export { measureCloud } from './measure';
 export type { FlatPicture, FlatPoints } from './strip';
 export { StripPoints } from './strip';
+export { UprightPoints } from './upright';
 export type { CloudColors, CloudLook } from './view';
 export { CloudTiles } from './view';
