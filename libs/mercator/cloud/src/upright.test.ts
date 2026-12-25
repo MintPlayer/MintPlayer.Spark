@@ -1,13 +1,13 @@
 import { mat4Identity, stripBox, stripFrame, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
-import { noise } from './testing';
+import { random } from './testing';
 import { UprightPoints } from './upright';
 
 const FAR: Vec3 = [150_000, 170_000, 20];
 
 describe('UprightPoints', () => {
   it('has the places of a wall, and none of the floor and the ceiling before it', () => {
-    const next = noise(7);
+    const next = random(7);
     const positions = new Float32Array(3 * 60_000);
     for (let i = 0; i < 60_000; i++) {
       // A wall along x of 4 by 3 m; before it a floor and a ceiling.

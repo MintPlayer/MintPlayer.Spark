@@ -13,13 +13,19 @@ export const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync
 /** Where the made-up room lies: Lambert-sized coordinates. */
 export const BASE: Vec3 = [150_000, 170_000, 20];
 
-/** A little noise that is the same every run: ±1 mm. */
-export function noise(seed: number): () => number {
+/** Numbers from 0 to 1 that are the same every run. */
+export function random(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return (state / 2_147_483_648 - 0.5) * 0.002;
+    return state / 2_147_483_648;
   };
+}
+
+/** A little noise that is the same every run: ±1 mm. */
+export function noise(seed: number): () => number {
+  const next = random(seed);
+  return () => (next() - 0.5) * 0.002;
 }
 
 /** A made-up room: a floor, four walls and a pillar, a point every `step` metres, starting `from` into the grid. */

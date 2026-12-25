@@ -80,15 +80,16 @@ describe('the drawing of a strip', () => {
       const arch = new LwPolyline();
       arch.vertices = [new LwPolylineVertex(new XY(1, 20)), new LwPolylineVertex(new XY(3, 20))];
       arch.vertices[0].bulge = bulge;
-      const { vertices, isClosed } = shapeInSpace(WALL, arch)!;
-      expect(isClosed).toBe(false);
+      const drawn = shapeInSpace(WALL, arch)!;
+      const { vertices } = drawn;
+      expect(drawn.isClosed()).toBe(false);
       for (const { location } of vertices) expect(Math.hypot(location.y - 170_002, location.z - 20)).toBeCloseTo(1, 6);
       expect(Math.sign(vertices[vertices.length >> 1].location.z - 20)).toBe(-bulge);
     }
     const circle = new Circle();
     circle.center = new XYZ(2, 20, 0);
     circle.radius = 0.4;
-    expect(shapeInSpace(WALL, circle)!.isClosed).toBe(true);
+    expect(shapeInSpace(WALL, circle)!.isClosed()).toBe(true);
     expect(shapeInSpace(WALL, new Point())).toBeNull();
   });
 

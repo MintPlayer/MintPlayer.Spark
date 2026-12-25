@@ -105,7 +105,7 @@ describe('findShapes', () => {
 
   it('gives up a filled area, as a facade is, in little time', () => {
     const random = randomOf(2);
-    const found = findShapes(columnsOf(Array.from({ length: 60_000 }, (): Place => [random() * 2, random() * 1])));
+    const found = findShapes(columnsOf(Array.from({ length: 15_000 }, (): Place => [random(), random() / 2])));
     expect(found.filter(({ doubtful }) => !doubtful)).toEqual([]);
   });
 

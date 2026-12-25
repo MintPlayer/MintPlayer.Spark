@@ -61,7 +61,7 @@ of `docs/mercator_PRD.md` §6, brought forward by the owner on 2026-12-21 (`docs
   there already (`ScenePart.flat`).
 - **F15 — Tiles know neither directions nor where the scanner stood** [read]. So a plane has no front and back of its own, and the two faces of a thin wall are told apart by their distance only.
 - **F16 — Licences and a patent** [searched; this is no legal advice]. CGAL's code is GPL and PEAC's is AGPL, so neither is copied or translated. US patent 9,412,040 (Mitsubishi Electric Research Laboratories, until 2034 by Google Patents, with one in Japan and none shown in Europe) describes joining pieces of
-  points in a graph. Its first claim begins with a depth map, a grid of pixels, and joins the node with the least mean squared error first. We have no depth map, and D13 joins another pair by another measure. Whether that is enough is a question for §6.
+  points in a graph. Its first claim begins with a depth map, a grid of pixels, and joins the node with the least mean squared error first. We have no depth map, and D13 joins another pair by another measure. The owner doesn't want it looked into further (§6).
 
 ## 3. Decisions
 
@@ -194,15 +194,17 @@ All of them are Claude's proposals, unless the owner is named.
     | 50 mm | 166 | 92% | 67 mm |
     | 100 mm | 135 | 95% | 96 mm |
 
+  - **Planes at any slope:** the house turned 33° and then tilted 27°, so that nothing lies along the grid of the pieces, gives the same 13 planes from 3 to 100 mm, each within 0.1 mm up to 8 mm and within 0.5 mm at 50 mm.
+  - **Found by it:** the areas were wrong, by up to 1.8 times (123.7 m² for a floor of 69.6 m²), because cells were counted that a plane only touches. The area has to be measured in the plane itself, or *Smallest plane* means something else for each slope.
   - Not tried: more than one scan together, a browser, and drawing it.
-- [ ] **C9 — Are they the right planes, and where does the slider start?** Three real scans, one of them several scans together, with the walls, floors and roofs marked by hand first. Passes when at the starting value 90% of the marked area is one plane each, under 2% of the points is in a wrong one, and the start is
+- [ ] **C9 — Are they the right planes, and where does the slider start?** Three real jobs, one of them of several scans together. What is right comes from the surveyor's own drawing (PYT, DWG or DXF) of the same job (owner, 2026-12-25), for the walls and corners it has; roofs and ceilings are marked by hand first. Passes when at the starting value 90% of the marked area is one plane each, under 2% of the points is in a wrong one, and the start is
   within 1.5 times what the eye chooses. Try first: 3 × the noise of the flattest half, between 3 and 30 mm. *If it fails:* a fixed start of 10 mm; the farthest points in the measure in place of the mean.
 - [ ] **C10 — Traps,** made up and with a known answer: a niche 5 cm deep, a wall of 10 cm with two faces, window reveals, stairs, a wall that bulges 3 cm, a round column, and two scans 5 mm apart. Passes when at 15 mm the niche and both faces are apart, the steps are found, and the
   bulging wall is at most 3 planes. The two scans are one wall at 15 mm. *If it fails:* smaller pieces at edges; more weight on D15.
 - [ ] **C11 — Does the slider keep up?** A number for each point and the colours in a texture (F14), with 8 million points drawn. Passes when the picture follows within 50 ms and no points are sent again. Also: does `bs-range` tell its value while it is dragged? *If it fails:* colour the thinned points only.
 - [ ] **C12 — From the tiles, in the browser.** Collecting a room at 2 cm within 5 s and a cloud of 60 million within 30 s, with at most 512 MB more and the page never held for 100 ms; and each drawn point its plane, within 10 ms a tile, with under 2% other than an exact count says. The points drawn are not
   those the planes were found in, so this is the largest unknown of the drawing. *If it fails:* a box only, and no whole cloud.
-- [ ] **C13 — Edges and corners** (D17). The made-up house: every corner within 5 mm and none that isn't there. A real building against corners measured with a total station: half within 5 mm and 95% within 15 mm. *If it fails:* edges are proposals that are clicked one by one.
+- [ ] **C13 — Edges and corners** (D17). The made-up house: every corner within 5 mm and none that isn't there. A real building against the corners in the surveyor's drawing of it: half within 5 mm and 95% within 15 mm. *If it fails:* edges are proposals that are clicked one by one.
 - [ ] **C14 — The same answer each time.** The points in another order give the same planes; with half of the points 95% of the area stays the same; a plane keeps its colour while the slider moves, and when it comes back.
 - [ ] **C15 — The slider for *Find the lines*** (D18). A new value within 0.5 s on a cross-section with what is kept, and at the starting value the same lines as now. Its tests with faults (3D views PRD, S27) pass at that value.
 
@@ -230,8 +232,9 @@ One pull request for each.
 - Is it right that a cloud stays on the computer where it was opened (D2)? **Answered 2026-12-22:** no, the clouds are on the server (D2, taken back).
 - One or two real LAS files from TBC, and one E57, to try. They stay out of the repository.
 - C4: a cloud on your phone. Open one there, and turn it: does it follow your finger?
-- The patent in F16: do you want somebody who knows patents to look at it before the planes are published? Claude's reading is no legal advice. The spikes don't have to wait for it.
-- C9 and C13: which scan has walls that you or a surveyor know well, and corners that were measured with the total station too? Without one Claude marks them by eye.
+- The patent in F16: should somebody who knows patents look at it before the planes are published? **Answered 2026-12-25:** "Don't bother."
+- C9 and C13: which scan has walls and corners that are known? **Answered 2026-12-25:** "All surveys should have a pyt or dwg/dxf file next to it." Counted without names: 28 jobs in `artifacts/Projects` have scans. 5 have a drawing in the same folder, and the name or number of 21 is found among
+  the drawings in `tmp/sourcefiles` and `D:\Papa\Opmetingen`. Whether those are drawings of the same building is seen when they are opened.
 
 ## 7. Log
 

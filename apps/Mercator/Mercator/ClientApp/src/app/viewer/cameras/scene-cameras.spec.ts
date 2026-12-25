@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { Cut } from '@mintplayer/mercator-view3d';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_IMAGE_SETUP, type ImageCamera } from '../images/image-setup';
 import { ImageSetupService } from '../images/image-setup.service';
@@ -47,7 +48,7 @@ describe('SceneCameras', () => {
 
   it('has sections in the same history, which get the next letter and no step for nothing', () => {
     const { sections } = cameras;
-    const plane = { kind: 'plane', at: [0, 0, 5], normal: [0, 0, 1] } as const;
+    const plane: Extract<Cut, { kind: 'plane' }> = { kind: 'plane', at: [0, 0, 5], normal: [0, 0, 1] };
     const id = sections.add(plane, { board: null, drawing: true })!;
     sections.add(plane, { board: 1, drawing: false });
     expect(sections.all().map(({ name, board, drawing }) => [name, board, drawing])).toEqual([['A', null, true], ['B', 1, false]]);

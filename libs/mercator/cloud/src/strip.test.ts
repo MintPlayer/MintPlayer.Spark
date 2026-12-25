@@ -1,7 +1,7 @@
 import { mat4Identity, mat4Translate, stripBox, stripFrame, type PointBlock, type Vec3 } from '@mintplayer/mercator-view3d';
 import { describe, expect, it } from 'vitest';
 import { StripPoints } from './strip';
-import { noise } from './testing';
+import { random } from './testing';
 
 // The points of a strip, laid flat (docs/mercator_3d_views_PRD.md D45).
 
@@ -9,7 +9,7 @@ const FAR: Vec3 = [150_000, 170_000, 20];
 /** A wall along x of 4 by 3 m, 0.1 m behind the line, with a window from 1 to 2 m and from 1 to 2 m high whose glass lies 0.3 m deeper. */
 const inWindow = (x: number, z: number): boolean => x > 1 && x < 2 && z > 1 && z < 2;
 function wall(count: number, seed = 1): PointBlock {
-  const next = noise(seed);
+  const next = random(seed);
   const positions = new Float32Array(3 * count);
   const colors = new Uint8Array(3 * count);
   for (let i = 0; i < count; i++) {
@@ -95,7 +95,7 @@ describe('StripPoints', () => {
 
   it('closes the holes between the points of a wall in a picture, and leaves a window open and as large as it is', () => {
     // A point in one of every five cells or so.
-    const next = noise(3);
+    const next = random(3);
     const positions: number[] = [];
     for (let i = 0; i < 60_000; i++) {
       const [x, z] = [4 * next(), 3 * next()];
