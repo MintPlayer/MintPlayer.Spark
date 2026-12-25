@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **M3b is built. What is still open of it is in the last lines of its steps. M3c is being built: S22 passed, the strip in the 3D window works, and so do its drawing, *Find the lines*, *Fit a line*, *Copy to the plan* and *Remove the points* (2026-12-25). The unticked lines of M3c in §8 are what is left. The next are S23 and S24, and drawing over the points.** §1.2 says what of the issue is done.
+- **NOW (2026-12-25): M3b and M3c are built,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`, and go in as one pull request. What wasn't seen or tried is under each step of §8; the one unticked line is S23, which needs a surveyor. **The next is M6** (profiles), then M4s, M4a, M4b and M5. §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -843,6 +843,8 @@ upright, at directions that have nothing to do with the walls. The finder is the
 - *A flat ceiling* stays a line; an arch of 2.4 m that rises 5 cm is found as an arc.
 - **Still open:** the mark was 80% of what a surveyor draws, and nobody has drawn these strips. At most 4 s for a strip, so it runs in a worker.
 
+**S24, the drawing (2026-12-25): passed.** The made-up house in one section of 9 m deep, so with as many points as a drawing takes (200,000) and the picture under them. It is ready ("Saved") 2.6 s after its address is opened, and all of it was seen at 7.6 s at the latest, when the picture was taken. Moving and zooming it, from the whole house to a few metres: 220 to 240 frames a second for the page, 19 of 20 within 4 ms. The first movement after opening has one frame of 0.2 s. Measured on the development machine, not on a phone or a slow laptop.
+
 **S24, the snapping (2026-12-25): passed** (`harness/s24.ts`). 200,000 points and 200 lines over them: at most 0.9 ms for a snap, against the mark of 16 ms; 26 MB. The same run showed that drawn corners had to go first: in the overview the end of a line, 3 pixels
 from the cursor, was never found (0 of 200), because 256 points were nearer. Now 101 of 200, and the others have a crossing of two lines nearer. Opening and moving with 200,000 points weren't measured apart; a drawing with 85,000 opened in 2.7 s in the browser.
 
@@ -999,10 +1001,11 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   | Upright, 20 m, 40 cm thick | 164,751 | 36 | 0.2 s | 106,935 | 160 MB |
   | Upright, 100 m, 1 m thick | 290,302 | 37 | 0.2 s | 133,410 | 151 MB |
   | Level, 40 × 40 m, 6 cm thick | 906,660 | 407 | 2.4 s | 81,176 | 230 MB |
-- [ ] S23, which needs a surveyor. S24: the snapping passed; the frames a second are still to be measured.
+- [ ] S23, which needs a surveyor.
+- [x] S24: the snapping, the opening and the frames a second passed.
 - [x] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/src/strip.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
 - [x] *Strip* and *Floor plan* in the 3D window, wherever a point cloud is shown (2026-12-25). Tried in the browser on a made-up house at 1400 and 390 px: two presses at one height give a turn of 0, the front side stays at −911.37 mm while the back is dragged.
-  - **As built, and other than D43 said:** no mark on the kept section. Any box is a strip through its thinnest side (`stripOf`), so *Flip*, *Previous*, *Next* and *Look straight at it* work on every box in a window with a cloud, and nothing new is stored.
+  - **As built, and other than D43 said:** no mark on the kept section. Any box is a strip through its thinnest side (`stripOf`), so *Flip*, *Previous*, *Next* and *Look straight at it* work on every box in a window with a cloud. Since F49 a box that is drawn as a strip keeps its kind (`level`); only another box is guessed.
   - Both ends of the line are taken at one height. "From above" is a hair off vertical, so a roof and a floor under two presses turned the line by 0.13°.
   - *Along the wall* (2026-12-25): a button on an upright strip. It takes the places with points above each other within 0.3 m of the strip (so no floor or ceiling), tries every small turn, and counts how much of the line has a wall; then it lays a line through that wall. The nearer face of a wall wins. A strip thinner than 15 cm also moves onto the wall; a thicker one keeps its distance. Where walls are only crossed it says that there is none.
     Seen in the browser: the facade's strip, turned 2° by hand, stands at 0° again after 0.5 s. A fit alone was not enough: with the line 3° off it laid its line from one face of the wall to the other.

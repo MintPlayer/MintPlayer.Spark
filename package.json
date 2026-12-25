@@ -45,6 +45,7 @@
     "libs/mercator/project3d",
     "libs/mercator/drawing3d",
     "libs/mercator/cloud",
+    "libs/mercator/fit",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"
