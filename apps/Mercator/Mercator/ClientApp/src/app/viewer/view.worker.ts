@@ -278,7 +278,9 @@ import { caseModify } from './worker/case-modify';
 import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
+import { numberCopies } from './worker/part-copies';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
+import { settleOnSheet } from './worker/sheet-grid';
 import { boardsWaiting } from './worker/document-links';
 import { ContentStatement } from './worker/stated-content';
 import { linkModify } from './worker/reference-links';
@@ -1298,6 +1300,8 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         }
       }
     }
+    // Followups PRD D32: a part, a wire or a label that moved on a schematic sheet lands on its grid, where it can be wired.
+    await settleOnSheet(stylesHost(view), request.owner, changed, copy);
     // Nodes (§5.42): a copy has none; a move frees what it shares with geometry it leaves, and the rest goes along.
     if (copy) {
       changed.forEach((c) => detachVertices(c.entity, null));
@@ -1318,6 +1322,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     );
     if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
+      const numbered = await numberCopies(stylesHost(view), request.name, copies, false);
       command = newEntitiesCommand(request.name, copies);
       const { document } = view.builder.entities([]);
       for (const owner of new Set(copies.map((copy) => handleKeyOf(copy.owner)))) {
@@ -1326,6 +1331,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         placeNew(view, owner, document, own, command.operations.filter((operation) => handles.has(operation.handle ?? '')));
       }
       if (pictures !== null) command = joined(pictures, command);
+      if (numbered !== null) command = joined(command, numbered);
     } else if (changed.length > 0) {
       command = replaceCommand(request.name, changed);
       if (pictures !== null) command = joined(pictures, command);
@@ -1483,6 +1489,10 @@ async function kernelCommand(
   const outcome: KernelOutcome = runKernel(copies.map((c) => c.entity), op, contents);
   refused.push(...outcome.refused);
   said.push(...outcome.said);
+  if (op.op === 'stretch') {
+    const stretched = outcome.replaced.flatMap(({ original, pieces }) => pieces.map((entity) => ({ records: copies.find((c) => c.entity === original)!.records, entity })));
+    await settleOnSheet(stylesHost(view), owner, stretched, false);
+  }
   const moves: { node: NodeId; from: Vec2; to: Vec2 }[] = [];
   for (const { original, pieces } of outcome.replaced) {
     const was = before.get(original);
@@ -1757,17 +1767,19 @@ async function changeEntities(
   }
   if (changed.length === 0) return null;
   changed.push(...neighbours.values());
+  await settleOnSheet(stylesHost(view), owner, changed, copy);
   // The corners of a polyline that is 3D from now on are objects of their own.
   for (const { entity } of changed) numberParts(entity, view.seed);
   if (!copy) return survey === null ? replaceCommand(name, changed) : joined(survey.command, replaceCommand(name, changed));
   const copies = changed.map((c) => c.entity);
+  const numbered = await numberCopies(stylesHost(view), name, copies, false);
   const command = newEntitiesCommand(name, copies);
   for (const owner of new Set(copies.map((c) => handleKeyOf(c.owner)))) {
     const own = copies.filter((c) => handleKeyOf(c.owner) === owner);
     const keys = new Set(own.flatMap((c) => entityRecordHandles(c)));
     placeNew(view, owner, document, own, command.operations.filter((operation) => keys.has(operation.handle ?? '')));
   }
-  return command;
+  return numbered === null ? command : joined(command, numbered);
 }
 
 /** The grips of the selected entities (§5.38), none for a selection past AutoCAD's limit of 100. */
@@ -2694,6 +2706,8 @@ async function pastePayload(
     const move = special === null ? null : placeSpecial(special, copies, previewOutlines(drawn, 0).flat());
     if (purpose === 'preview') outlines = move === null ? drawn : simplified(drawn.map((draft) => transformDraft(draft, move)));
     else if (copies.length > 0) {
+      // A sheet's own paste (seq -1) is a copy of a whole sheet, which stays as it was drawn.
+      if (seq >= 0) await settleOnSheet(stylesHost(view), owner, copies.map((entity) => ({ records: [], entity })), true);
       const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
       linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
       copies.forEach(leaveSurvey);
@@ -2707,9 +2721,13 @@ async function pastePayload(
         }),
         copies.map((copy) => ({ old: pasted.get(copy)?.old ?? '', entity: copy })),
       );
+      const numbered = await numberCopies(stylesHost(view), name, copies, !same);
       added = newEntitiesCommand(name, copies);
       placeNew(view, owner, document, copies, added.operations);
       if (pictures !== null) added = joined(pictures, added);
+      if (numbered !== null) added = joined(added, numbered);
+      // What is pasted onto a wire gets its junction, and the boards their parts, in this step and not in the next one.
+      if (seq >= 0 && view.sheetOwners.has(owner)) added = await pcbFollowersInCommand(stylesHost(view), owner, added);
     }
   } catch (error) {
     // The drawing is left as it was, without the rows put above.

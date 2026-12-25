@@ -127,6 +127,7 @@ import {
   PCB_FREEZE,
   PCB_KICAD_EXPORT,
   PIN_GRID,
+  gridStep,
   type InputSettings,
   PCB_SAVE_LIBRARY,
   PCB_TRAY_DIALOG,
@@ -1806,7 +1807,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** PCB PRD §5.5 C9: a design's components and the user's library, both ways; `pcbDesign` is whether the drawing is a design. */
   private pcbDesign = false;
   /** C9: the wire ends of a design's sheet that touch nothing, drawn red; asked again on each edit and when the sheet changes. */
-  private readonly pcbDangling = signal<{ owner: string; ends: readonly (readonly [number, number])[] } | null>(null);
+  private readonly pcbDangling = signal<{ owner: string; ends: readonly (readonly [number, number])[]; offGrid: readonly (readonly [number, number])[] } | null>(null);
   private readonly danglingFollowsSheet = effect(() => {
     const owner = this.activeOwner();
     untracked(() => void this.refreshDangling(owner));
@@ -3243,7 +3244,7 @@ export class DrawingViewerComponent implements PartsHost {
   clipboardPaste(mode: ClipboardPasteMode | 'offset' = 'offset'): void {
     const layout = this.sketch.layout;
     if (!layout || !this.pasteReady()) return;
-    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio) : ([0, 0] as [number, number]);
+    const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio, this.onSchematicSheet()) : ([0, 0] as [number, number]);
     const seq = ++this.clipSeq;
     void this.pictureFilesOfClipboard().then((files) => this.send({ type: 'pasteShapes', seq, owner: layout.owner, name: 'paste', mode, offset, ...(files === null ? {} : { files }) }));
   }
@@ -3314,7 +3315,8 @@ export class DrawingViewerComponent implements PartsHost {
       this.log(this.elsewhereText());
       return;
     }
-    const step = pasteOffset(this.sketch.getView().pixel * devicePixelRatio);
+    const one = pasteOffset(this.sketch.getView().pixel * devicePixelRatio);
+    const step = this.onSchematicSheet() ? gridStep(one) : one;
     this.send({ type: 'duplicateShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'duplicate', entities, offset: [step, step] });
   }
 
@@ -5020,6 +5022,10 @@ export class DrawingViewerComponent implements PartsHost {
       unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
       annotationSpace: () => this.annotationSpace(),
       inModel: () => !this.inPaper(),
+      offGridJoints: () => {
+        const sheet = this.pcbDangling();
+        return sheet === null || sheet.owner !== this.activeOwner() ? [] : sheet.offGrid;
+      },
       fieldContext: this.annotation.fieldContext,
       // Annotation PRD D4 to D8: what the dimension, leader, label and table commands read of the drawing.
       annotation: () => this.annotate.host,
@@ -5592,6 +5598,11 @@ export class DrawingViewerComponent implements PartsHost {
   private pcbGridOf(sketch: SketchView): number | null {
     if (!this.pcbDesign) return null;
     return sketch.layout?.model === true ? (this.pcbBoard()?.grid ?? BOARD_GRID.mm) : PIN_GRID;
+  }
+
+  /** Whether a design's sheet is on screen: what is copied there lands on its grid. */
+  private onSchematicSheet(): boolean {
+    return this.pcbDesign && this.sketch.layout?.model !== true;
   }
 
   /** The canvas as the coordinate systems' maths sees it. */
@@ -7029,8 +7040,8 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     try {
-      const { ends } = await this.annotation.ask({ kind: 'pcbDangling', owner });
-      this.pcbDangling.set({ owner, ends });
+      const { ends, offGrid } = await this.annotation.ask({ kind: 'pcbDangling', owner });
+      this.pcbDangling.set({ owner, ends, offGrid });
       this.updateMeasure();
     } catch {
       // A drawing closed or opened again meanwhile: the next edit or sheet asks again.
