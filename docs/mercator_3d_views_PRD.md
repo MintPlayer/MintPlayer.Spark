@@ -1,21 +1,21 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) and M2 (ordinary drawings and the whole project in 3D) are built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
-open to override.
+**Status (2026-12-25):** M0 to M3 are merged: the spikes, cameras, ordinary drawings and the whole project in 3D, and cutting in 3D. Point clouds, which came next, are merged too. Investigated again on 2026-12-25 for what is left.
+**Next is M3b** (§8): cameras and sections shown in 3D as a layer that can be hidden, sections with a name that are kept, and pictures of a front, side or isometric view. D1, D6, D11, D12's three places, D16, D31, D32, D33,
+D35's layer and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and open to override.
 
 This file is both the PRD and the plan. It builds on:
 - `docs/mercator_pcb_PRD.md` ("PCB" below): the shared 3D library (PCB D20), links between documents (PCB D22);
 - `docs/mercator_multi_board_PRD.md` ("MB" below): the enclosure and the project in 3D (MB D20–D25, D36);
 - `docs/mercator_image_icon_export_PRD.md` ("IMG" below): image zones and named exports (IMG D2–D5);
 - `docs/mercator_annotation_plotting_PRD.md`: sheets, viewports, dimensions, plotting;
-- `docs/mercator_PRD.md` §6: Stage 6 (terrain) and Stage 7 (point clouds), neither of them built. §4.5 says what this work takes over from Stage 6.
+- `docs/mercator_PRD.md` §6: Stage 6 (terrain), not built, and Stage 7 (point clouds), whose first part is built (`docs/mercator_point_clouds_PRD.md`). §4.5 says what this work takes over from Stage 6.
 
 ## 0. Resume here
 
-- **M3 is merged (#927, 2026-12-21),** cutting in 3D: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
-  all passed that day, without a fallback.
-- **NOW:** the point clouds and the meshes made from them, with a PRD of their own (§7). It starts from the renderer, the project's real coordinates and the cuts that are there now.
-  - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
+- **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8, and nothing of it is built yet. After it comes M4a, the first view on a sheet. §1.2 says what of the issue is done.
+  - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
     height tools, the worker's cells (`WorkerSpace`) and the drawings of a project (`stored-drawings.ts`). Where they stand in a project is in `projects/project-drawings.ts` and `project-coordinates.ts`.
@@ -26,10 +26,11 @@ This file is both the PRD and the plan. It builds on:
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
-- **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
-  profiles (M6) → more (M7).
-- **Easy to forget:** what is stored changes in M1 and M2, before the first cloud (D33). A link misses a change of a case's settings (F28).
-- Branch `feat/911-mercator-3d-views`, from master `f28551baf`, for M0 and M1. This file goes in with them, because every merge starts release runs (owner, 2026-12-19).
+- **The order (§7):** marks and kept sections (M3b) → views on sheets (M4a, M4b) → sections on sheets (M5) → profiles (M6, which can go earlier) → more (M7).
+- **Easy to forget:** a link misses a change of a case's settings (F28). A list that is added to the image setup has to count in `Empty()` of `MercatorAccountHooks.cs`, or it is missing from "Download my data" (D36).
+- This file goes in with M3b, because every merge starts release runs (owner, 2026-12-19).
+- The three reports of 2026-12-25 are in `tmp/views-3d/` too: `v3-6-cameras-cuts.md`, `v3-7-views.md` and `v3-8-sections-profiles.md`, with the browser scripts `browser/marks-1.js` to `marks-3.js` and the probe
+  `harness/loops.ts`.
 - The five investigators' reports, with a file and line or a URL per claim, are in the git-ignored `tmp/views-3d/` (`v3-1` to `v3-5`), with the probe of F13 in `tmp/views-3d/probe/`.
 
 ## 1. Goal
@@ -62,6 +63,18 @@ So there are three things to place, and one scene to place them in:
 - **A section.** Draw the line A–A over the front view, move to the side, click. The case, the board and the parts are cut, each with its own hatch.
 - **A look inside.** In 3D, drag a cutting plane through the closed enclosure and see whether the parts fit under the lid.
 - **A surveyor's drawing in 3D.** Open an ordinary drawing with heights and turn it. Draw a line across it and get the long profile (lengteprofiel), or a cross profile (dwarsprofiel) every 20 m.
+
+### 1.2 Where the issue stands (2026-12-25)
+
+| What the issue or the owner asks | State | Where it goes |
+|---|---|---|
+| Does 3D exist for ordinary drawings too? | **Done:** a 3D window for every drawing, and drawings in a project's 3D | M2 |
+| Position a camera, export the picture | **Done:** PNG, BMP, JPEG, WebP, ICO, CUR and the web set, in a chosen size | M1 |
+| Position a view, export it as an image | **Missing.** The standard views and *Orthographic* are there, but the window's PNG is a screenshot in the window's size | M3b (D38) |
+| Position a view, as a sub-drawing | **Missing.** The calculation of the lines is there and isn't used by the app | M4a, M4b |
+| Position a "doorsnede" | **In 3D: done,** as a plane, slice or box, but without a name and kept only in one browser or in a camera. **On a sheet: missing** | M3b (D36), M5 |
+| Cameras shown in 3D, as a layer that can be hidden | **Half:** *Show cameras* is there, off at first and forgotten after a reload | M3b (D35) |
+| Cut-throughs shown in 3D, as a layer that can be hidden | **Missing:** only the chosen one is drawn, and none after a reload | M3b (D35, D36) |
 
 ## 2. Findings
 
@@ -150,6 +163,36 @@ Checked in the code by an investigator unless marked otherwise. "Checked twice" 
   saying so. The rule is there for a reason: two documents that link each other would otherwise never settle. So it isn't loosened; the case's settings get a time of their own.
 - **F27 — The word "view" is taken.** In Dutch, *weergave* is a sheet's window on the drawing (`cmdViewAdd`, "Nieuwe weergave") and *Aanzichten* is already the 3D window's list of directions (`namedViews`).
   In French both are *vue*. *Ontbinden* is EXPLODE, so an exploded view needs another word.
+
+### 2.6 Looked at again (2026-12-25)
+
+Three investigators read the code of the merged milestones and what M4 to M6 will start from. The main session looked in the browser, on a PCB design, and read the lines again that the decisions rest on. **[seen]** is seen in
+the browser, **[read]** is read in the code.
+
+- **F29 — Active cuts aren't marked.** With two planes in the picture there is one outline. When neither is chosen there is none, and after a reload none is chosen: a model that is cut twice then looks like a model that is broken
+  [seen]. The outline has no name either, so it doesn't say whether it is *Plane 1* or *Plane 2*. The cause is `showCuts` in `stage3d.component.ts`, which draws only the chosen one.
+- **F30 — *Show cameras* is off at first, and forgotten after a reload** [seen]. It is a checkbox among the camera's tools, which is there only when the window has a camera. Two cameras at one place look like one with two names.
+- **F31 — A cut has no identity.** It is numbers in a camera (`CameraScene.Cuts`) or in one browser's `localStorage`. No other device or person sees it, and a sheet can't point at it.
+- **F32 — An older copy of the image setup erases cameras.** The setup is saved whole and nothing compares versions: a save without the cameras, sent as a page would that was opened before them, was answered with 200, and both
+  were gone [seen]. A project's page has no lock on editing, so two tabs should be enough [read]. **This is a loss of data in production, also without M3b.**
+- **F33 — Four defects of "cuts off" with a camera:**
+  - Switching the cuts off while looking through a camera isn't kept with it: the camera still had 2 cuts while the picture had none [seen]. So the window's PNG is whole and the named export is cut [read]. D7 says they are the same.
+  - Renaming a camera, or an undo, switches the cuts on again and lets go of the chosen one [seen for the rename].
+  - *Camera here* while looking through a camera copies its cuts, also when they are off [read], although D21 says it gets none.
+  - Off isn't remembered: after a reload the cuts are on [read].
+- **F34 — Leaving a camera of the board alone, chosen from the picture of everything,** probably doesn't bring back the window as it was [read, not seen]. It is checked in M3b.
+- **F35 — `renderStill` draws parallel pictures already** (`look.ts`: a lens is `perspective` or `parallel`) [read]. Only the export's row has no source for one: it knows `zone` and `camera` (`image-setup.ts`).
+- **F36 — What `project3d` doesn't do yet** [read]: it takes triangles only, no lines, so an ordinary drawing has no view; it can't clip a body or close it with a cut face; it draws no line where two bodies pass through each other.
+- **F37 — Names for dimensions stop in the worker, and are few** [read]. A case's surfaces have names, but the page gets only the meshes. An opening is named after its connector's designator, which numbering again gives to another
+  part, against D17's own duty. A board's items know only a part's designator; its holes know nothing (`Item3D` in `pcb/src/board-3d.ts`).
+- **F38 — A stepped cut (A–A with a corner) can't be said** [read]. What stays is where all planes agree (`cut.ts`), and a stepped cut is several such parts together.
+- **F39 — `heights.ts` gives no height for a 3D face** [read], so F19 and D26 said too much. A profile has to cross a line with a face itself.
+- **F40 — A cloud's points are only in the browser that opened them** (point clouds PRD, D2). So a view or section with a cloud can't be made again elsewhere.
+- **F41 — The two halves of "a view follows" that exist** [read]: the links say when a source changed, but one link has one source, and an enclosure's view has several. And a link's description is lost in a DXF or DWG; the
+  animation's, in an XRecord, isn't (`cad/src/animation-xrecord.ts`).
+- **F42 — Not there:** a way to change a drawing outside its undo steps, clipping of a block, a dash-dot line type, a rule for the next letter. **There:** a dimension's own overrides of its style (`annotate/src/dim-style.ts`), so one
+  on a 1:2 view can read true; hatches with 13 patterns; `clipper2-ts` for joining and subtracting shapes.
+- **Tests:** `Stage3dComponent`, where all of this comes together, has no spec. Cameras and cuts in an enclosure and in a project have no E2E.
 
 ## 3. The shape of it
 
@@ -256,10 +299,21 @@ One scene, three ways out of it:
   - *Rejected:* in the drawing's header, as the animation clips are. An export would then point from the database into the drawing.
 - **D10 — A turning picture.** A camera that goes round its aim once, in a given time, as GIF, WebP or APNG, through the encoders that exist (IMG D18). A path along several cameras uses the same.
 
+- **D37 — A save never erases what it didn't know** (F32). The setup's answer has its `modifiedAt`, and a save sends the one it started from. When the stored one is newer, the server answers 409 with what it has. The page then puts
+  its own additions, changes and removals, by id, on top of that and saves again.
+  - What both changed in one camera: the later save wins, for that camera alone.
+  - A list that a save leaves out is kept as it was. A page from before M3b, still open in a tab, knows no sections and would remove them otherwise.
+  - *Rejected:* a lock on a project's page. Two people may well place cameras at the same time; only their lists got in each other's way.
+
 ### 4.3 Views
 
 - **D11 (owner, 2026-12-21) — A view is a parallel projection, always:** front, back, left, right, top, bottom, isometric. *Claude's addition:* also "as I look now" for any other direction. It has a scale, a choice of
   hidden lines (dashed or none), and what it shows.
+- **D38 — A view as a picture doesn't wait for sheets** (F35). A row of the named exports gets a third kind of source, `view`: a direction (the six sides, isometric, or as the window looks now), what is shown and cut, a background, and a
+  scale or "fit". It is drawn as a camera's picture is, in the exact size of the row, but parallel.
+  - It is kept beside the cameras, with a name and an id. In the 3D window it is made by *Keep view*, beside the standard views. It has no mark in 3D: a view has a direction and no place.
+  - The same thing is what M4a puts on a sheet: *Place on a sheet* starts from it, and so does the SVG, which needs the lines.
+  - The issue asks this first under 2 ("export iso view as image").
 - **D12 — A view is made of real shapes, in a block on a sheet.** The block holds the lines at true size, and its insert has the view's scale. The view's description (source, direction, scale, what is shown) is
   kept with the block in the drawing. So a view can be moved, copied, undone, plotted, exported, snapped to and dimensioned with what exists.
   - Its lines are on layers of their own (visible, hidden, cut, hatch), so their pens can be chosen.
@@ -286,6 +340,13 @@ One scene, three ways out of it:
   - **It follows everything it shows, not only the document it was made from** (F28): a view of an enclosure in a third drawing depends on the enclosure and on each design whose board stands in it. It keeps the
     time of each, and a change of the case's settings counts as a change.
   - *Make plain* turns it into ordinary shapes for good, as Solid Edge's *Convert to 2D View* does.
+  - **Settled on 2026-12-25 (F28, F36, F41, F42):**
+    - The times are compared with a new time of the model, which moves with the shapes **and** with the settings that a body is made from, and never with the bookkeeping of links or views. So two documents that show each other settle.
+    - The view's description has its own list of sources with their times, and states one link for each. It is written as the animation's is, so that a DXF or DWG keeps it (D30).
+    - In a document's own view the source isn't a link: the document is its own source.
+    - **Who makes it again:** the tab that holds the part with the view's sheet (MB §8.2), and nobody else. That answers S8's question; S8 still has to prove it.
+    - **A view is derived, so making it again shouldn't be an undo step of its own.** Undo takes back the change, and the view is then made again from what stands. S16 decides whether that can be done.
+    - **With a point cloud:** a view keeps its last picture, and says that the points are not in this browser (F40).
 - **D17 — A dimension on a view never lies.** After an update it measures the same thing again. When that is gone, it keeps its last value, turns red and is listed, as in Solid Edge (F23). It never jumps to
   something else in silence.
   - **How (settled by S6, 2026-12-21):** it holds on to surfaces by name, never to a place or to a number in the mesh. What builds a body names its surfaces ("the opening of J1, its left side"). Two planes meet in one
@@ -293,13 +354,15 @@ One scene, three ways out of it:
   - A side that the view sees edge-on is held by itself, and the outline of something round by its limb. At the end of a case with rounded corners there is no edge.
   - The sides of an outline are recognised by the order of their directions, wherever the outline starts.
   - **What has no name can't be dimensioned**, and the pointer shows that. A body from a file (STEP, GLB) has no names, so its lines have no dimensions that follow; an ordinary dimension beside it stays possible.
+  - **Still to do (F37):** the names have to come out of the worker, openings need a name from the connector's handle, and a board's holes, parts and sides need names at all (S18). What was measured has to give the two points
+    of the dimension too, not only its length.
   - **The builder's duty:** a name never goes to another thing. A designator does when parts are numbered again, and so does a place in a list. So names come from handles (M4).
 - **D18 — Detail views:** a circle or a rectangle on a view, a letter and a larger scale. The picture is the same lines, cut at the edge.
 
 ### 4.4 Sections
 
 - **D19 — One kind of cut for everything:** a box with a place, a direction and a size. A plane is a box without an end on one side. A slice, for a cloud, is a thin box. Stepped cuts (A–A with a corner) are a line
-  with several planes. What a cut does depends on what it meets:
+  with several planes, for which the code has no kind yet (F38, S14). What a cut does depends on what it meets:
 
   | What is cut | In 3D | In a drawing |
   |---|---|---|
@@ -319,6 +382,7 @@ One scene, three ways out of it:
     - *Rejected:* triangles for each face (too slow while dragging, and wrong for overlapping bodies in one mesh); a rough fill while dragging (not needed).
   - A body that isn't closed is shown open and is named, never filled wrongly.
 - **D21 — A cut is kept with what uses it:** a camera (for a cutaway picture) or a section view. The 3D window remembers its last one as a setting of the window, not of the drawing.
+  - **Changed on 2026-12-25 by D36:** a cut can also be kept by itself, as a section with a name. A camera still has its own copy, and what a window cuts for a moment still stays in the browser.
   - **As built (2026-12-21):** a camera has them in `CameraScene.cuts`, at most 12 planes together (a box is six). A cut that is made or moved while a camera is looked through is the camera's, and the window has its own back when the
     camera is left. A camera that is placed while the cuts are off gets none.
   - The browser keeps the cuts of the last 30 windows that had some (`localStorage`). *Rejected:* on the server, where a look inside would be a change of a shared document.
@@ -338,11 +402,41 @@ One scene, three ways out of it:
     - The window's *PNG* and a camera's pictures are cut, and never show the handles. The `.glb` isn't cut: it is the model.
     - `SECTIONPLANE` (`SECTION3D`) opens the 3D window and waits for the click. Escape stops waiting.
     - The middle is the middle of everything in the window. A point that was left at 0,0 puts it somewhere between, as it does with the window's first look (§11, M2).
+- **D35 (owner, 2026-12-25: "The cameras and cut-throughs should be shown on the 3D renderer, probably as its own layer that can be hidden") — Marks: a layer of the 3D window with cameras and sections.**
+  - **One switch, *Marks*, with two under it:** *Cameras* and *Sections*. A survey can have forty cameras and one section, and then only one of the two is in the way. It takes the place of *Show cameras*.
+  - It is in the shared stage, so every 3D window has it: a board, an enclosure, a project, an ordinary drawing. It is there also when there is nothing to mark yet.
+  - **On at first,** and the browser remembers it, one setting for all windows.
+  - **It is no part of the model.** The other lists of a window say what a camera sees (`CameraScene.Hidden`), and this one doesn't: switching it never changes a camera, and marks are never in a picture or a `.glb`.
+  - **Opening a window doesn't step back for the marks,** and neither does switching them on. *Fit* takes them in. Until now *Show cameras* framed anew, which a layer that is on at first can't do.
+  - **A section's mark** is its outline, a small arrow for the side that is looked at, and its name. There are three looks: bright with handles when it is chosen, bright when it cuts, dim when it is off. So a mark also shows
+    where a section *would* cut. The cuts that aren't kept are marked as well, as *Plane 1* and so on, so an open model always shows why it is open (F29).
+  - **A camera's own cuts have no marks** until it is looked through. With ten cameras they would hide the model. **Q6** asks the owner.
+  - **The name is a button:** on a camera it looks through it, on a section it switches the cut on and chooses it, and a second press undoes that. Lines are too thin to press, above all with a finger. Handles are there only for what
+    is chosen or while the list is open, so turning the view never moves anything (D7).
+  - While a camera is looked through, no mark is in its frame but the chosen cut.
+  - **Many marks:** names stack as they do now. Above 20, only the nearest have their names, and the others get theirs when they are pointed at. S20 looks at this with 50.
+  - *Rejected:* two loose layers (two switches to find, for one question: "get this out of my way"). The marks in the plan's layers: they aren't shapes of the drawing.
+- **D36 — A section is a thing of its own, with a name, kept beside the cameras.** *Keep as section* does it for a cut that is there.
+  - **It has** an id, a name, one cut (plane, slice or box), and whose numbers these are: one board's, a drawing's, or everything's. That is what a camera has too, and without it a board's section stands in the wrong place in the
+    enclosure. The first names are the letters A, B, C, without I, O and Q.
+  - **Where:** `ImageSetup.Sections`, for a drawing and for a project. Undo, saving, rights, deletion and "Download my data" are then those of the cameras (D9). Nothing stored has to be converted.
+  - **Which sections cut in a window** is that window's own and stays in the browser. Moving a section is a change for everyone who may see the drawing, as moving a camera is.
+  - **A camera keeps a copy** of its cuts, no reference. A picture that is exported again next month mustn't change because somebody moved a section, and deleting one can't break an export. *Use section A* in a camera copies it.
+  - **A section on a sheet points at this one** (D22): the line A–A over a view and the plane A in 3D are one thing. Moving either moves both, and *Place on a sheet* starts from the 3D window.
+    - The sheet's block keeps the section's id **and** the numbers it was last made with. So a DXF is complete by itself, and a section that was deleted leaves its view as it is, marked as no longer following.
+  - *Rejected:*
+    - *In the drawing's own document* (as v3-8 advises): a project has no document of its own, a DXF import would bring sections in twice, and cameras and sections would have two kinds of undo in one list.
+    - *Only marks, with nothing kept:* it hides the clutter, but a "doorsnede" would still be nameless and on one computer (F31), and M5 would have to make this after all.
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
+  - **The line is the section of D36,** drawn over a view. It needs a view on a sheet, so M4a comes first.
+  - What lies behind needs bodies that are clipped and closed again at the plane, which `project3d` can't do yet (F36, S12). If S12 fails, "only the cut" is the first version.
+  - One plain rule for the words: the letter and the language are kept, and the caption is written again from them.
 - **D23 — Hatching:** each part has its own hatch at 45°, turned or spaced differently from its neighbour, the same in every section. Screws and pins aren't cut, by drawing convention, with a switch per part. Mercator
   makes the pattern itself, because no licence for AutoCAD's pattern file was found (`docs/mercator_styles_symbols_PRD.md:266`).
   - The exact numbers of ISO 128 (arrows, line widths, spacing) weren't confirmed: the standard has to be bought. They are settings with ordinary defaults, not a claim to follow the norm.
+  - **What it needs first (2026-12-25):** a board's scene that still knows its parts (F11), because everything of one layer and colour is one mesh now; and one shape for each part. Two outlines over each other in one hatch leave a hole,
+    so a part's own are joined first, and a pin is taken out of the board it stands in (S13). Nothing says yet that a body is a screw.
 
 ### 4.5 Ordinary drawings, and what comes over from Stage 6
 
@@ -373,6 +467,9 @@ One scene, three ways out of it:
 - **D26 — Profiles without a terrain model.** A line over the drawing gives a long profile, and a distance ("every 20 m", so far left and right) gives cross profiles along it. The heights come from the lines and
   faces that the line crosses, and from points within a chosen distance, marked as projected. The drawing gets the ground line, a reference height, rows with distances and heights, and its own scale for heights.
   - It is a section view (D22) with another way of drawing, so it follows its source and is placed on a sheet like one.
+  - **Changed on 2026-12-25: the first version stands by itself.** It is drawn in the plan as an ordinary block, from the lines and 3D polylines that are crossed (exact) and the points within a distance (marked), and has *Make
+    again*. It needs neither M4 nor M5, so M6 can go before them. Following by itself, faces (F39) and clouds come after it.
+  - The user chooses which layers give heights, because a pipe under a road crosses the same line. Where nothing is crossed the ground is a straight line, and the drawing says so.
   - **What stays in Stage 6:** the terrain model itself, contours, volumes. It becomes one more source for the same profile. "A 3D view" and "profiles and cross sections" move from Stage 6 to here.
 - **D27 — Drawings together in a project's 3D.** Drawings with the same coordinate system stand at their own coordinates. One without a coordinate system gets a place, a height and a turn by hand, as an enclosure has
   now (`Project.Places`, MB D36). One with another system isn't moved silently: it says so, and offers what CONVERT does. A board in millimetres and a survey in metres each keep their unit.
@@ -415,6 +512,7 @@ One scene, three ways out of it:
 
 - **D29 — One way to say what is shown,** for a camera, a view and a section, in a drawing and in a project: a list of things, each with a kind (drawing, design with its board, enclosure; later terrain and cloud), its id,
   and optionally layers. A cloud is then a new kind and not a new format. A thing that was deleted, or that the user may not read, is left out, and the list says that something is missing without its name.
+  - **As built:** the list says what is *left out* (`CameraScene.Hidden`), with the kinds board, drawing and cloud. Cases and lids are settings beside it. A view and a section use the same.
 - **D30 — In a DXF or DWG** a view and a section are an ordinary block with lines, hatches and texts, so they open anywhere. Mercator's description travels in a record of its own, as the animation's does, so that a
   view still follows its model after a round trip. AutoCAD's own objects for this (VIEWBASE, SECTIONPLANE) aren't written: they are closed formats, kept as they are when read.
 
@@ -440,6 +538,11 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
   - A: as the window does now, with clean edges round the parts as a choice, and soft shadows in M7. **Recommended.**
   - B: as real as possible, with materials and reflections, as KiCad's ray tracer. That is a large piece of work on its own.
 - **Q5 — One pull request for all of it, or one per milestone?** **Left to Claude: one per milestone,** as the owner chose for the several boards (MB §7). Each is usable by itself. M0 and M1 go together, with this file.
+
+**New on 2026-12-25. M3b can be built with the answers under "Recommended"; both are easy to change later.**
+
+- **Q6 — Should the cuts of a camera be marked too, while you don't look through it?** *Recommended:* no, only sections and what the window cuts now (D35).
+- **Q7 — May the marks be on at first?** *Recommended:* yes, without moving the window's view for them (D35).
 
 ## 6. Spikes
 
@@ -489,6 +592,9 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
     - Silk has to be drawn from the drawing's own strokes: as a body it is a union of short strokes.
 - **S5 — Where bodies meet** (D13). A lead through a hole, a screw in a post, a part sunk into the case. **Pass:** the line where they meet is there, and it costs at most 30 % more time.
   - **And models from files:** 100 STEP models from the KiCad pack are cut. At least 90 give closed outlines; the others are named, not filled wrongly, and nothing hangs.
+  - **The first half passed (2026-12-25),** `tmp/views-3d/harness/loops.ts`: do the pieces of a closed body join end to start, by their exact bits? Two real boards in their case: 3,096 cuts, all joined. A scene of 1,120 bodies: 6,068 cuts,
+    all joined. Nearly half of the cuts lay exactly in a face or through a corner. So an outline needs no tolerance, for our own bodies.
+  - **Left:** the STEP models (there are none in the repository), and the line where bodies meet with its cost.
 - **S6 — Dimensions that survive** (D17). Twenty dimensions on a front view and a section. Then twenty changes: a connector moves, a hole gets larger, a wall thicker, a part goes, a part comes.
   - **Pass:** after each change every dimension measures the same thing as before, or is marked as lost. **Not one measures something else.**
   - **Fail:** only things with a name can be dimensioned (D17).
@@ -561,6 +667,20 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 - **S11 — A profile without a terrain model** (D26). Five real drawings with heights. **Pass:** at every line that is crossed the height is right within 1 mm, and the owner finds the profile usable beside one from
   Pythagoras.
 
+**New on 2026-12-25.** The numbers go on from S11 and are this file's own. Each comes just before the milestone that it can change.
+
+| | Question | Pass | If it fails | For |
+|---|---|---|---|---|
+| **S12** | Can a body be clipped at a plane and closed again, so that the lines behind the cut are right? | A case with a board, against the judge of S3: no wrong and no missing line, in at most twice the time of a view | The first section view has only the cut | M5 |
+| **S13** | Do hatches per part come out right for a pin in a pad, a screw in a post and a part in the case? | No hatch over another, no hole that isn't there | The largest first, each on a white ground | M5 |
+| **S14** | Can the screen show a stepped cut? | 30 frames per second with 144,000 triangles, filled exactly | Stepped only on a sheet; in 3D a mark, with one leg cut | M5 |
+| **S15** | Can the worker give all heights near a line of a large stored drawing without reading all of it? | At most 2 s on S9's largest made-up drawing | It reads the whole, and shows how far it is | M6 |
+| **S16** | Can a view be made again without an undo step of its own, and is it right after undo, redo and a reload? | One Ctrl+Z takes back the change, and the view fits it; the server has the same as the tab | Two steps, said so; or only by *Update view* | M4b |
+| **S17** | How long and how large is a view of a real enclosure with two boards, models of parts included? | At most 2 s, at most 20,000 shapes in the block, and saving and panning as fast as before | Parts as boxes, chosen per view | M4a |
+| **S18** | Can every hole, part and side of a board get a name from its handle? | S6 again with dimensions on boards: none measures something else | Only the case can have dimensions that follow, as D17 allows | M4b |
+| **S19** | Does a view's description survive DXF and DWG, and does another program open the file? | Written and read back by Mercator, and ezdxf finds no error | The description is lost on export, and Mercator says so before it | M4b |
+| **S20** | Is a window with 50 marks still readable, also at 390 px, and as fast? | The model can be seen and every mark found; at most 1 ms more a frame | Names only when pointed at, and in the list | M3b |
+
 ## 7. Milestones
 
 | | What | Spikes | Size |
@@ -570,9 +690,11 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 | **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): the project's point at 0, and places with a height and a turn. Heights in the cells turned out not to be needed (S9). The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
 | **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
 | → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
-| **M4** | **Views.** `project3d` in full; first view, its neighbours, isometric; scale, hidden lines, captions; in the same drawing, in another one, and *Save as a drawing*; following the model (F28); dimensions; SVG and pictures of a view (D11–D17) | S5, S8 | L |
-| **M5** | **Sections and details on a sheet.** Cutting line with letters, stepped cuts, hatches per part, detail views, the first-angle symbol (D18, D22, D23) | | L |
-| **M6** | **Profiles.** Long and cross profiles from lines, faces and points (D26) | S11 | M |
+| **M3b** | **Marks and sections.** The layer *Marks* (D35), sections with a name (D36), saves that erase nothing (D37), pictures of a view (D38), and the defects of F33 and F34 | S20 | M |
+| **M4a** | **The first view on a sheet.** The model's own sheet: front, side, top or isometric, a scale, visible lines, real shapes in a block, *Update view* by hand. It can be plotted, snapped to, dimensioned and exported (D12–D14) | S17 | M |
+| **M4b** | **Views that belong together and follow.** Neighbours, hidden lines, captions (D15); following in the same document and from others (D16, F28); *Save as a drawing*; dimensions that follow (D17); SVG; DXF and DWG (D30) | S8, S16, S18, S19, S5's meeting lines | L |
+| **M5** | **Sections and details on a sheet.** Cutting line with letters, stepped cuts, hatches per part, detail views, the first-angle symbol (D18, D22, D23) | S12, S13, S14, S5's STEP models | L |
+| **M6** | **Profiles.** Long and cross profiles from lines, points and then faces (D26). The first version needs neither M4 nor M5 | S11, S15 | M |
 | **M7** | **More.** The table below | | M |
 
 - **The order is the owner's (2026-12-21): the road to the clouds first.** A cloud needs the renderer, a scene with real coordinates and a way to cut; it needs no sheets and no hidden lines. And what is stored has to be
@@ -648,8 +770,6 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] *Extrude* and *3D face* (D25; 2026-12-21).
 - [x] Texts in three languages, commands, E2E, browser check (2026-12-21).
 
-**M4 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
-
 **M3** (worked out 2026-12-21, on branch `feat/911-mercator-cuts-3d`)
 - [x] S7: cut faces in `view3d`, exact while dragging (2026-12-21, D20 "As built").
 - [x] `view3d`: a ray that sees the cut (what is gone is not hit, a cut face is, with its direction); a drag along a line; what is never cut; a cut under exaggerated heights; a look straight at a plane.
@@ -658,6 +778,32 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] Bodies that aren't closed are named (D20).
 - [x] Command, icons, search words, texts in three languages.
 - [x] E2E: a board cut, dragged, a camera's picture with the cut, the same after a reload (`MercatorPcb3dTests`). Looked at in the browser too, at 1440 and 390 px (§11).
+
+**M3b** (worked out 2026-12-25, on branch `feat/911-mercator-marks-sections`)
+
+One pull request, with this file in it. The order puts the loss of data first. `V/` is `ClientApp/src/app/viewer/`.
+- [ ] **Saves that erase nothing** (D37): `modifiedAt` out and in, 409, joining by id, a list that is left out is kept. `DrawingImageSetupService.cs`, `V/images/image-setup.store.ts` and `.service.ts`. *Check:* two copies of a project each
+  add a camera, and both are there.
+- [ ] **The defects of F33 and F34.** "Off" becomes a part of the window's state that a rename and an undo leave alone, and that a reload remembers. Looking through a camera with the cuts off says so, and its PNG button gives the camera's
+  picture, as D7 says. *Check:* the first spec of `Stage3dComponent`, which has these cases by name.
+- [ ] **Sections, stored** (D36): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
+  stranger's 404, deletion, and a download with nothing but sections. They run on PostgreSQL in CI too.
+- [ ] **Sections in the window:** *Keep as section*, the list with a name, on and off, and *Remove*; moved by its handles as one undo step; *Use section* in a camera. `V/cuts/`, and `SceneView` says which sections a window sees.
+- [ ] **S20, then the layer *Marks*** (D35): `V/stage3d`, `cut-marks.ts`, `camera-marks.ts`, `camera-names.ts`. *Check:* every active cut has a mark, also after a reload; a picture with marks on is the same as with marks off.
+- [ ] **Pictures of a view** (D38): the source `view` in the export's rows, on the page and on the server, *Keep view*, the preview. *Check:* a cube of 10 mm seen from the front at 10 pixels a millimetre is 100 × 100 pixels.
+- [ ] Commands, icons and search words; texts in three languages with their golden file; no route changes.
+- [ ] E2E: a section kept, hidden with *Marks*, there again after a reload, and in an enclosure and a project, which have none yet. A front view exported at a given size.
+- [ ] A look in the browser at 1440 and 390 px, in all four windows.
+
+**M4a** (outline; the steps and files are in `v3-7-views.md` §6, 4.1 to 4.4)
+- [ ] S17.
+- [ ] From a scene to bodies. The page can make a scene without a window (`CameraStudio`), so a view starts there. Double lines go, and pieces in line become one.
+- [ ] The lines in a worker, which can be stopped.
+- [ ] The block, its insert and its description, on layers of their own. One Ctrl+Z removes it.
+- [ ] *Model view*: the direction, the scale, *Update view*; from *Keep view* of M3b too; the same on a phone.
+- [ ] E2E: the front of an enclosure on a sheet, plotted at 1:2 and measured.
+
+**M4b, M5, M6 and M7** are worked out when their turn comes, after their spikes. The first outlines are in `v3-7-views.md` §6 and `v3-8-sections-profiles.md` §5.
 
 ## 9. Out of scope
 
@@ -679,7 +825,17 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **M2, M4 and M5 are large.** M1 and M3 are useful without M4 and M5.
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
+- **Marks that hide the model.** They are on at first, in every window. S20 looks at it with 50, and one switch hides them all.
+- **The setup's rules change under open tabs.** A page from before M3b sends no `modifiedAt` and no sections. It is let through as before, so it can still erase cameras until it is reloaded, but not sections (D37).
+
 ## 11. Log
+
+- **2026-12-25, investigated again** (owner: "Figure out what's already implemented, what's still missing, what needs to be corrected"). Three investigators read the code, the main session looked in the browser. What came out is in
+  §1.2 and §2.6. New: D35 to D38, S12 to S20, M3b, and M4 in two parts.
+  - **The reports disagreed on where a section is kept:** beside the cameras (v3-6) or in the drawing's document (v3-8). Settled for beside the cameras, with the reasons in D36.
+  - **One report was corrected:** a shaded picture of a view needs no new way of drawing, because `renderStill` takes a parallel look (F35). That is why pictures of views come in M3b and not with the sheets.
+  - **Corrected in this file:** the status and §0 (point clouds are merged), D16, D17, D19, D21, D22, D23, D26 and D29. The Mercator PRD and plan no longer list profiles and the 3D view under Stage 6.
+  - **Not run:** the second half of S5 and S12 to S20. **Not seen in the browser:** F34, and the marks in an enclosure, a project and an ordinary drawing, which share the same code.
 
 - **2026-12-21, the cameras shown in every 3D window** (owner's question; D7, "Shown"), in the same pull request as M3. Looked at in a project with four cameras: two of a case and two of a survey of 200 m. The window steps back
   for the first two only, and a drag that starts on a camera turns the view and moves nothing.

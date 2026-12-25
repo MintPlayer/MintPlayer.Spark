@@ -7237,10 +7237,10 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 - Spike S12.
 - **TIN** from points with breaklines and boundaries.
 - **Contours** with labels, and spot heights.
-- **Longitudinal profiles** and **cross sections.**
+- **Longitudinal profiles** and **cross sections**: moved to [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md) (D26, M6).
 - **Volumes**, surface against surface or against a plane (cut and fill).
 - Slope analysis and arrows.
-- A 3D view.
+- A 3D view: built, see [mercator_3d_views_PRD.md](mercator_3d_views_PRD.md) (M2).
 - TIN export: LandXML surfaces and DXF 3DFACE.
 
 ### Stage 7: point clouds (PR 8)
