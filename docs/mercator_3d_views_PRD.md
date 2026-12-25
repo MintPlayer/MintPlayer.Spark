@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8, and nothing of it is built yet. After it comes M4a, the first view on a sheet. §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second is worked out there and not begun. Coding was stopped on 2026-12-25 to look into D42 first. §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -444,6 +444,19 @@ One scene, three ways out of it:
   - *Rejected:*
     - *In the drawing's own document* (as v3-8 advises): a project has no document of its own, a DXF import would bring sections in twice, and cameras and sections would have two kinds of undo in one list.
     - *Only marks, with nothing kept:* it hides the clutter, but a "doorsnede" would still be nameless and on one computer (F31), and M5 would have to make this after all.
+- **D42 (from the owner, 2026-12-25; being investigated, not decided) — The strip section: a surveyor's way from a point cloud to a drawing.** How it is done today, with CloudCompare or Blender and then Pythagoras:
+  1. Look from the top and draw a line over the cloud. In 3D it is an upright plane.
+  2. Slide two arrows, square to the line, one to each side. They say how thick the section is.
+  3. Everything between the two planes is projected on the plane: a flat picture of points.
+  4. Paste that in 2D into Pythagoras.
+  5. Draw the lines by hand along the points.
+  - **What Mercator has of it:** a slice with a thickness and handles in 3D (D34), and the exact points of a slice (`TiledCloud.pointsAfter`, used by tests only). It has no line drawn from the top, one thickness for both sides instead of an
+    arrow for each, and no way for the points to get to 2D.
+  - **What it could spare the surveyor:** the change of program, since the cloud and the drawing are both in Mercator. The lines are still drawn by hand; finding them by itself is another question (point clouds PRD, C5).
+  - **It touches:** the kept sections (D36), the profiles (D26, M6), the side views of a survey (D41), and step 2 of the point clouds PRD's order ("slices and drawing on it"). These may turn out to be one feature. The answer to that
+    decides the order after M3b.
+  - **Also proposed by Claude the same day, and not answered:** pasting a side view of an ordinary drawing as loose, editable lines (what is done in Pythagoras with x → x, y → z), with a line for the direction and a depth. It is the same
+    movement as steps 1 to 4, with lines in place of points.
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
   - **The line is the section of D36,** drawn over a view. It needs a view on a sheet, so M4a comes first.
@@ -805,7 +818,12 @@ One pull request, with this file in it. The order puts the loss of data first. `
 - [x] **Saves that erase nothing** (D37; 2026-12-25, tried with two tabs on one project): `revision` out and in, 409, joining by id; the list of sections is kept when it is left out (with the sections). `DrawingImageSetupService.cs`, `V/images/image-setup.store.ts`, `.service.ts` and
   `image-setup-merge.ts`. *Check:* two copies of a project each
   add a camera, and both are there.
-- [ ] **The defects of F33 and F34.** "Off" becomes a part of the window's state that a rename and an undo leave alone, and that a reload remembers. Looking through a camera with the cuts off says so, and its PNG button gives the camera's
+- [ ] **The defects of F33 and F34.** Worked out on 2026-12-25, not begun. The rules go in `SceneCuts` (`V/cuts/scene-cuts.ts`), which needs no WebGL to be tested:
+  - `follow(cuts)` beside `show(cuts, off)`: for a camera that is looked through already. Cuts that are the same leave the chosen one and "off" alone. `followCamera` in `stage3d.component.ts` uses `show` for another camera only.
+  - `rememberCuts` and `rememberedCuts` keep "off" too, and so does `before`, the window as it was.
+  - `exportPng` through a camera takes the camera's own cuts, not the window's active ones. `placeHere` from a camera takes the active ones.
+  - F34 has to be seen in the browser first, with a design that stands in an enclosure.
+  - In short: "off" becomes a part of the window's state that a rename and an undo leave alone, and that a reload remembers. Looking through a camera with the cuts off says so, and its PNG button gives the camera's
   picture, as D7 says. *Check:* the first spec of `Stage3dComponent`, which has these cases by name.
 - [ ] **Sections, stored** (D36): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
   stranger's 404, deletion, and a download with nothing but sections. They run on PostgreSQL in CI too.
@@ -852,6 +870,8 @@ One pull request, with this file in it. The order puts the loss of data first. `
 
 ## 11. Log
 
+- **2026-12-25, coding stopped after the first step of M3b,** at commit `9b5c8684d`, to look into the strip section (D42), which the owner told of. Two tabs on one project were tried in the browser: both cameras stay, and an undo in one tab
+  takes back only its own.
 - **2026-12-25, the owner on the direction:** 3D is for looking (D39), and a view on a sheet is read-only, updates itself, and leaves alone what is drawn over it, but a dimension follows or is marked as not connected (D40). The order in §7 changed with it: profiles go before views.
 - **2026-12-25, investigated again** (owner: "Figure out what's already implemented, what's still missing, what needs to be corrected"). Three investigators read the code, the main session looked in the browser. What came out is in
   §1.2 and §2.6. New: D35 to D38, S12 to S20, M3b, and M4 in two parts.
