@@ -197,7 +197,7 @@ the browser, **[read]** is read in the code.
   - *Camera here* while looking through a camera copies its cuts, also when they are off [read], although D21 says it gets none.
   - Off isn't remembered: after a reload the cuts are on [read].
 - **F34 — Leaving a camera of the board alone, chosen from the picture of everything,** didn't bring back the window as it was. *Fixed on 2026-12-25.* The two pictures take each other's place, and what the window was went with the first. Now the two share that memory.
-- **F41 — A camera placed from the window's own place stood in the way of the handles** [seen, 2026-12-25]. After *Camera here* the camera's body is at the window's eye, before everything. A press on the handle of a section then hit the body, and turned the view instead.
+- **F45 — A camera placed from the window's own place stood in the way of the handles** [seen, 2026-12-25]. After *Camera here* the camera's body is at the window's eye, before everything. A press on the handle of a section then hit the body, and turned the view instead.
   *Fixed:* a press goes through a mark that can't be moved, and one at the window's own eye has no size.
 - **F35 — `renderStill` draws parallel pictures already** (`look.ts`: a lens is `perspective` or `parallel`) [read]. Only the export's row has no source for one: it knows `zone` and `camera` (`image-setup.ts`).
 - **F36 — What `project3d` doesn't do yet** [read]: it takes triangles only, no lines, so an ordinary drawing has no view; it can't clip a body or close it with a cut face; it draws no line where two bodies pass through each other.
@@ -956,7 +956,7 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
 - [x] Commands, icons and search words (2026-12-25): `KEEPVIEW`, tried as it is typed, and words for sections with a name. Texts in three languages (Mercator has no golden file of them); no route changes.
 - [x] E2E, written on 2026-12-25 and **not run yet** (CI does): a section kept with a name, hidden with *Marks*, there again after a reload; a view from above of a board of 40 by 30 mm that gives 400 by 300 pixels, and its scale after a reload.
   - *Not in it:* an enclosure and a project. They were tried by hand (the next line).
-- [x] A look in the browser at 1440 and 390 px (2026-12-25): a section kept, marked and dragged by its handle, and a view kept, in the picture of everything and on a project's page. F41 was found by it.
+- [x] A look in the browser at 1440 and 390 px (2026-12-25): a section kept, marked and dragged by its handle, and a view kept, in the picture of everything and on a project's page. F45 was found by it.
   - **Not seen:** an ordinary drawing's window (the account for these checks has none), and at 390 px the picture of the design, whose 3D window lies behind another tab there. They use the same component.
 
 **M3c, the strip section** (outline of 2026-12-25; files in `v3-10-strip-3d.md` §7 and `v3-11-strip-2d.md`)
