@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageCamera, ImageSetup } from './image-setup';
-import { ImageSetupService, type ImageSetupOwner } from './image-setup.service';
+import { ImageSetupConflict, ImageSetupService, type ImageSetupOwner, type StoredImageSetup } from './image-setup.service';
 import { ImageSetupStore } from './image-setup.store';
 
 const SETUP: ImageSetup = {
@@ -23,19 +23,28 @@ const { id: _, ...CAMERA }: ImageCamera = {
   scene: { board: null, cases: 'clear', lids: true, apart: 0, hidden: [], implementations: [] },
 };
 
-/** A server in memory: answers what it was given, or fails while `failing` is set. */
+/** A server in memory: answers what it was given, refuses what started from an older revision, and fails while `failing` is set. */
 class FakeImageSetupService {
   stored: ImageSetup = SETUP;
+  revision = 0;
   failing = false;
   readonly puts: ImageSetup[] = [];
-  async get(): Promise<ImageSetup> {
-    return this.stored;
+  async get(): Promise<StoredImageSetup> {
+    return { setup: this.stored, revision: this.revision };
   }
-  async put(_owner: ImageSetupOwner, setup: ImageSetup): Promise<ImageSetup> {
+  /** What another tab saves. */
+  elsewhere(edit: (setup: ImageSetup) => ImageSetup): void {
+    // Read from an answer, so no object is shared with this page.
+    this.stored = JSON.parse(JSON.stringify(edit(this.stored))) as ImageSetup;
+    this.revision++;
+  }
+  async put(_owner: ImageSetupOwner, setup: ImageSetup, revision: number): Promise<StoredImageSetup> {
     this.puts.push(setup);
     if (this.failing) throw new Error('offline');
+    if (revision !== this.revision) throw new ImageSetupConflict(await this.get());
     this.stored = setup;
-    return setup;
+    this.revision++;
+    return this.get();
   }
 }
 
@@ -140,9 +149,9 @@ describe('ImageSetupStore', () => {
     let release!: () => void;
     const slow = new Promise<void>((resolve) => (release = resolve));
     const put = server.put.bind(server);
-    server.put = async (key, setup) => {
+    server.put = async (key, setup, revision) => {
       await slow;
-      return put(key, setup);
+      return put(key, setup, revision);
     };
     store.changeZone('z1', { name: 'First' });
     await vi.advanceTimersByTimeAsync(1_000);
@@ -152,6 +161,57 @@ describe('ImageSetupStore', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(server.stored.zones[0].name).toBe('Second');
     expect(store.status()).toBe('saved');
+  });
+
+  it('keeps what another tab added, and adds its own', async () => {
+    server.elsewhere((setup) => ({ ...setup, cameras: [{ ...CAMERA, id: 'theirs' }] }));
+    const mine = store.addCamera({ ...CAMERA, name: 'Mine' });
+    if (typeof mine === 'string') throw new Error(mine);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(store.status()).toBe('saved');
+    expect(server.stored.cameras.map(({ id }) => id)).toEqual(['theirs', mine.id]);
+    expect(store.cameras()).toEqual(server.stored.cameras);
+    // An undo takes back what was done here, and nothing else.
+    store.undo();
+    expect(store.cameras().map(({ id }) => id)).toEqual(['theirs']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.stored.cameras.map(({ id }) => id)).toEqual(['theirs']);
+  });
+
+  it('brings in what another tab removed and changed, but not over a change of its own', async () => {
+    store.addCamera(CAMERA);
+    store.addCamera(CAMERA);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const [a, b] = store.cameras();
+    server.elsewhere((setup) => ({ zones: [], cameras: setup.cameras.map((camera) => ({ ...camera, name: 'There', lens: 80 })), exports: setup.exports }));
+    store.changeCamera(a.id, { name: 'Here' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(store.zones()).toEqual([]);
+    expect(store.camera(a.id)).toMatchObject({ name: 'Here', lens: 50 });
+    expect(store.camera(b.id)).toMatchObject({ name: 'There', lens: 80 });
+    expect(server.stored).toEqual(store.setup());
+  });
+
+  it('keeps a removal of its own, and a change of what another tab removed', async () => {
+    store.addCamera(CAMERA);
+    store.addCamera(CAMERA);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const [a, b] = store.cameras();
+    server.elsewhere((setup) => ({ ...setup, cameras: [a] }));
+    store.removeCamera(a.id);
+    store.changeCamera(b.id, { name: 'Back' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.stored.cameras.map(({ id, name }) => [id, name])).toEqual([[b.id, 'Back']]);
+  });
+
+  it('leaves what is the same in both tabs the object that it was', async () => {
+    store.addCamera(CAMERA);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const [camera] = store.cameras();
+    server.elsewhere((setup) => ({ ...setup, zones: [] }));
+    store.changeExport('e1', { name: 'favicon' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(store.cameras()[0]).toBe(camera);
   });
 
   it('flushes a waiting save at once', async () => {

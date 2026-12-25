@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageZone } from './image-setup';
-import { ImageSetupService, type ImageSetupOwner } from './image-setup.service';
+import { mergedSetup } from './image-setup-merge';
+import { ImageSetupConflict, ImageSetupService, type ImageSetupOwner, type StoredImageSetup } from './image-setup.service';
 
 // The open drawing's or project's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4,
 // docs/mercator_3d_views_PRD.md D9). They are kept in the database beside the drawing, not in its records, so they have a history of their
@@ -13,6 +14,8 @@ const SAVE_DELAY_MS = 1_000;
 const RETRY_MS = 5_000;
 /** The undo history keeps this many steps. */
 const HISTORY = 100;
+/** So often a save is made again at once because another tab was first; then it waits as a failed one does. */
+const CONFLICTS = 5;
 
 export type ImageSetupSaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 
@@ -23,6 +26,8 @@ export class ImageSetupStore {
   private owner: ImageSetupOwner | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> | null = null;
+  /** What the server has, as far as this page knows. */
+  private base: StoredImageSetup = { setup: EMPTY_IMAGE_SETUP, revision: 0 };
   private readonly undoStack: ImageSetup[] = [];
   private readonly redoStack: ImageSetup[] = [];
   private readonly listeners: (() => void)[] = [];
@@ -49,7 +54,8 @@ export class ImageSetupStore {
     this.loaded.set(false);
     const stored = await this.service.get(owner);
     if (this.owner !== owner) return;
-    this.setup.set(stored);
+    this.base = stored;
+    this.setup.set(stored.setup);
     this.status.set('saved');
     this.loaded.set(true);
   }
@@ -167,6 +173,15 @@ export class ImageSetupStore {
     this.schedule(SAVE_DELAY_MS);
   }
 
+  /** What another tab saved, with the changes of this one on top. The steps of the history get it too, or an undo would take it away again. */
+  private bringIn(stored: StoredImageSetup): void {
+    const base = this.base.setup;
+    const onTop = (own: ImageSetup): ImageSetup => mergedSetup(base, own, stored.setup);
+    for (const stack of [this.undoStack, this.redoStack]) stack.splice(0, stack.length, ...stack.map(onTop));
+    this.setup.set(onTop(this.setup()));
+    this.base = stored;
+  }
+
   private schedule(delay: number): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -177,24 +192,30 @@ export class ImageSetupStore {
 
   /**
    * Saves the latest setup, one save at a time. A change made during a save has its own timer (`apply`), so it goes after this one
-   * and nothing is lost.
+   * and nothing is lost. When another tab saved in between, its changes are brought in first (D37).
    */
   private async save(): Promise<void> {
     while (this.saving) await this.saving;
     const owner = this.owner;
     if (owner === null || this.timer !== null || this.status() === 'saved') return;
-    const sent = this.setup();
     this.status.set('saving');
     const run = (async () => {
-      try {
-        await this.service.put(owner, sent);
-        if (this.owner === owner && this.setup() === sent) this.status.set('saved');
-      } catch {
-        if (this.owner === owner) {
-          this.status.set('failed');
-          this.schedule(RETRY_MS);
+      for (let attempt = 0; attempt < CONFLICTS; attempt++) {
+        const sent = this.setup();
+        try {
+          const { revision } = await this.service.put(owner, sent, this.base.revision);
+          if (this.owner !== owner) return;
+          this.base = { setup: sent, revision };
+          if (this.setup() === sent) this.status.set('saved');
+          return;
+        } catch (error) {
+          if (this.owner !== owner) return;
+          if (!(error instanceof ImageSetupConflict)) break;
+          this.bringIn(error.stored);
         }
       }
+      this.status.set('failed');
+      this.schedule(RETRY_MS);
     })();
     this.saving = run;
     try {

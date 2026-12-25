@@ -20,6 +20,9 @@ public abstract class ImageSetup
 
     public List<ImageExport> Exports { get; set; } = [];
 
+    /// <summary>Goes up by one with every save, so that a page that saves an older copy is told (3D views PRD D37).</summary>
+    public int Revision { get; set; }
+
     public DateTimeOffset ModifiedAt { get; set; }
 }
 

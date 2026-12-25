@@ -36,7 +36,7 @@ describe('SceneCameras', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     editable.set(true);
-    TestBed.configureTestingModule({ providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => EMPTY_IMAGE_SETUP, put: async (_owner: unknown, setup: unknown) => setup } }] });
+    TestBed.configureTestingModule({ providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => ({ setup: EMPTY_IMAGE_SETUP, revision: 0 }), put: async (_owner: unknown, setup: unknown) => ({ setup, revision: 0 }) } }] });
     store = TestBed.inject(ImageSetupStore);
     cameras = new SceneCameras({ store, editable, openExports: () => undefined, history: store });
     expect(cameras.editable()).toBe(false);

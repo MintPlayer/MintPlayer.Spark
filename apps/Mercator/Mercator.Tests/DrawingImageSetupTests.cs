@@ -136,6 +136,27 @@ public sealed class DrawingImageSetupTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_save_from_an_older_copy_is_refused_with_what_is_stored()
+    {
+        var sp = Container("users/1");
+        var key = await SeedProjectAsync("users/1");
+        DrawingFileFlowTests.Body(await GetOfProject(sp, key)).GetProperty("revision").GetInt32().Should().Be(0);
+        var first = await PutOfProject(sp, key, With(Camera()) with { Revision = 0 });
+        Status(first).Should().Be(200);
+        DrawingFileFlowTests.Body(first).GetProperty("revision").GetInt32().Should().Be(1);
+
+        // A tab that was opened before that camera was placed.
+        var late = await PutOfProject(sp, key, With(Camera("c2", "Side")) with { Revision = 0 });
+        Status(late).Should().Be(409);
+        DrawingFileFlowTests.Body(late).GetProperty("cameras")[0].GetProperty("id").GetString().Should().Be("c1", "the page puts its own changes on top of what is stored");
+        DrawingFileFlowTests.Body(late).GetProperty("revision").GetInt32().Should().Be(1);
+        DrawingFileFlowTests.Body(await GetOfProject(sp, key)).GetProperty("cameras").GetArrayLength().Should().Be(1, "a refused save changes nothing");
+
+        Status(await PutOfProject(sp, key, new ImageSetupRequest([], [Camera(), Camera("c2", "Side")], [], 1))).Should().Be(200);
+        DrawingFileFlowTests.Body(await GetOfProject(sp, key)).GetProperty("cameras").GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
     public async Task Another_account_gets_a_404_to_read_and_to_save()
     {
         var owner = Container("users/1");

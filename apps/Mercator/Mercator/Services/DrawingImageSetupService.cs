@@ -63,8 +63,11 @@ public sealed record ImageExportRequest(
     string? Matte = null,
     ImagePointRequest? Hotspot = null);
 
-/// <summary>The whole of a drawing's or a project's image zones, cameras and named exports, as the page saves them.</summary>
-public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports);
+/// <summary>
+/// The whole of a drawing's or a project's image zones, cameras and named exports, as the page saves them. <c>Revision</c> is the one that it
+/// started from; a page from before it was asked for sends none, and is let through.
+/// </summary>
+public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports, int? Revision = null);
 
 /// <summary>
 /// A drawing's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12, docs/mercator_3d_views_PRD.md D6–D9):
@@ -131,7 +134,7 @@ public sealed partial class DrawingImageSetupService
         if (setup is null)
         {
             setup = new DrawingImageSetup { Id = id, DrawingId = drawing.Id! };
-            await session.StoreAsync(setup, id, ct);
+            await session.StoreAsync(setup, expectedVersion: string.Empty, id, ct);
         }
         return await SaveAsync(setup, request, ct);
     }
@@ -155,13 +158,16 @@ public sealed partial class DrawingImageSetupService
         if (setup is null)
         {
             setup = new ProjectImageSetup { Id = id, ProjectId = project.Id! };
-            await session.StoreAsync(setup, id, ct);
+            await session.StoreAsync(setup, expectedVersion: string.Empty, id, ct);
         }
         return await SaveAsync(setup, request, ct);
     }
 
-    private async Task<IResult> SaveAsync(ImageSetup setup, ImageSetupRequest request, CancellationToken ct)
+    /// <summary>A save that started from an older revision changes nothing: it is answered with a 409 and what is stored, and the page puts its own changes on top of that.</summary>
+    private async Task<IResult> SaveAsync<T>(T setup, ImageSetupRequest request, CancellationToken ct) where T : ImageSetup
     {
+        if (request.Revision is { } revision && revision != setup.Revision) return Changed(setup);
+        if (session.GetVersion(setup) is { Length: > 0 } version) await session.StoreAsync(setup, version, setup.Id!, ct);
         setup.Zones = request.Zones!
             .Select(z => new ImageZone
             {
@@ -220,10 +226,22 @@ public sealed partial class DrawingImageSetupService
                 Hotspot = e.Hotspot is null ? null : new ImagePoint { X = e.Hotspot.X!.Value, Y = e.Hotspot.Y!.Value },
             })
             .ToList();
+        setup.Revision++;
         setup.ModifiedAt = DateTimeOffset.UtcNow;
-        await session.SaveChangesAsync(ct);
+        try
+        {
+            await session.SaveChangesAsync(ct);
+        }
+        catch (SparkStoreConcurrencyException)
+        {
+            // Another save came between the read and this one.
+            session.Clear();
+            return Changed(await session.LoadAsync<T>(setup.Id!, ct));
+        }
         return TypedResults.Ok(Shape(setup));
     }
+
+    private static IResult Changed(ImageSetup? stored) => TypedResults.Json(Shape(stored), statusCode: StatusCodes.Status409Conflict);
 
     private static ScenePoint PointOf(ScenePointRequest point) => new() { X = point.X!.Value, Y = point.Y!.Value, Z = point.Z!.Value };
 
@@ -236,6 +254,7 @@ public sealed partial class DrawingImageSetupService
 
     internal static object Shape(ImageSetup? setup) => new
     {
+        revision = setup?.Revision ?? 0,
         zones = (setup?.Zones ?? []).Select(z => new
         {
             id = z.Id,
