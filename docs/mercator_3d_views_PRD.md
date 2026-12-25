@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW (2026-12-25): M3b and M3c are built,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`, and go in as one pull request. What wasn't seen or tried is under each step of §8; the one unticked line is S23, which needs a surveyor. **The next is M6** (profiles), then M4s, M4a, M4b and M5. §1.2 says what of the issue is done.
+- **NOW (2026-12-25): M3b and M3c are built,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`, and go in as one pull request. What wasn't seen or tried is under each step of §8; the one unticked line is S23, which needs a surveyor. **The next are planes in a point cloud with a slider** (`mercator_point_clouds_PRD.md` §5, item 3; owner, 2026-12-25), and then M6 (profiles), M4s, M4a, M4b and M5. §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
