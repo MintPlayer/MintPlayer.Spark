@@ -150,13 +150,13 @@ All of them are Claude's proposals, unless the owner is named.
 One pull request for each.
 
 1. **Open a cloud:** LAS, LAZ, COPC, E57, XYZ and PTS (D7), one file or many (D8), in a project's 3D window beside everything else. Colours by the file's own, height, brightness or class. Cuts and cameras work, because they are the scene's.
-2. **Slices and drawing on it:** a slice of so many millimetres, exported as DXF; snapping to points; measuring.
+2. **Slices and drawing on it:** a slice of so many millimetres, exported as DXF; snapping to points; measuring. The slice and the drawing on it are now the strip section, `docs/mercator_3d_views_PRD.md` D42 to D46 (M3c), with C5.
 3. **Cleaning:** thinning, loose points, ground against the rest.
 4. **Meshes:** the ground as triangles (with Stage 6's terrain), volumes, and what a cloud of an object needs.
 
 ## 6. Questions for the owner
 
-- Is it right that a cloud stays on the computer where it was opened (D2)? It is built that way.
+- Is it right that a cloud stays on the computer where it was opened (D2)? **Answered 2026-12-22:** no, the clouds are on the server (D2, taken back).
 - One or two real LAS files from TBC, and one E57, to try. They stay out of the repository.
 - C4: a cloud on your phone. Open one there, and turn it: does it follow your finger?
 

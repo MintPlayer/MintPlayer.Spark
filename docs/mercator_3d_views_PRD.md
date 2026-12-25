@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second is worked out there and not begun. Coding was stopped on 2026-12-25 to look into D42 first. §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second is worked out there and not begun. Coding was stopped on 2026-12-25 to look into D42 first. That is done: D43 to D46 are proposed, and **Q8 to Q11 wait for the owner** (§5). §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -26,9 +26,10 @@ This file is both the PRD and the plan. It builds on:
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
-- **The order (§7, changed on 2026-12-25):** marks and kept sections (M3b) → profiles (M6) → side views of ordinary drawings on a sheet (M4s) → views of boards and enclosures (M4a, M4b) → sections on sheets (M5) → more (M7).
+- **The order (§7, changed on 2026-12-25):** marks and kept sections (M3b) → **the strip section of a point cloud (M3c, proposed)** → profiles (M6) → side views of ordinary drawings on a sheet (M4s) → views of boards and enclosures (M4a, M4b) → sections on sheets (M5) → more (M7).
 - **Easy to forget:** a link misses a change of a case's settings (F28). A list that is added to the image setup has to count in `Empty()` of `MercatorAccountHooks.cs`, or it is missing from "Download my data" (D36).
 - This file goes in with M3b, because every merge starts release runs (owner, 2026-12-19).
+- The reports on the strip section are `v3-9-strip-other-tools.md`, `v3-10-strip-3d.md` and `v3-11-strip-2d.md`, in the same folder.
 - The three reports of 2026-12-25 are in `tmp/views-3d/` too: `v3-6-cameras-cuts.md`, `v3-7-views.md` and `v3-8-sections-profiles.md`, with the browser scripts `browser/marks-1.js` to `marks-3.js` and the probe
   `harness/loops.ts`.
 - The five investigators' reports, with a file and line or a URL per claim, are in the git-ignored `tmp/views-3d/` (`v3-1` to `v3-5`), with the probe of F13 in `tmp/views-3d/probe/`.
@@ -187,11 +188,24 @@ the browser, **[read]** is read in the code.
   part, against D17's own duty. A board's items know only a part's designator; its holes know nothing (`Item3D` in `pcb/src/board-3d.ts`).
 - **F38 — A stepped cut (A–A with a corner) can't be said** [read]. What stays is where all planes agree (`cut.ts`), and a stepped cut is several such parts together.
 - **F39 — `heights.ts` gives no height for a 3D face** [read], so F19 and D26 said too much. A profile has to cross a line with a face itself.
-- **F40 — A cloud's points are only in the browser that opened them** (point clouds PRD, D2). So a view or section with a cloud can't be made again elsewhere.
+- **F40 — Clouds are on the server** since field-notes M9 (`docs/mercator_field_notes_PRD.md` D55) [read], which took back point clouds D2. So a view or section of a cloud can be made again on another computer. *Corrected on 2026-12-25:* this said the opposite.
+  Only a cloud from before M9, or one whose upload wasn't finished, is still in one browser alone.
 - **F41 — The two halves of "a view follows" that exist** [read]: the links say when a source changed, but one link has one source, and an enclosure's view has several. And a link's description is lost in a DXF or DWG; the
   animation's, in an XRecord, isn't (`cad/src/animation-xrecord.ts`).
 - **F42 — Not there:** a way to change a drawing outside its undo steps, clipping of a block, a dash-dot line type, a rule for the next letter. **There:** a dimension's own overrides of its style (`annotate/src/dim-style.ts`), so one
   on a 1:2 view can read true; hatches with 13 patterns; `clipper2-ts` for joining and subtracting shapes.
+- **F43 — How others make a strip section** (sources in `v3-9-strip-other-tools.md`):
+  - CloudCompare's *Cross Section* is a box of which each side has its own arrow. Its *Extract Sections* starts from a drawn line, and has one thickness, half to each side. What a user does with both together is D42.
+  - In 2D arrive either points as a DXF, or a picture with a scale. Users complain of points that become heavy ordinary shapes, of an upright section that shows as a line because it isn't laid flat, of a lost scale or place, and of
+    snapping to a wrong point.
+  - Trimble Business Center has the drawing on the section itself, and pastes it flat in the plan. So one program for both isn't new. CloudCompare and CloudWorx step to the next section by one thickness.
+- **F44 — What Mercator has for it** [read]:
+  - A *box* cut has a grip on each side that moves that side only (`cut-shape.ts`). So two arrows are there. A *slice* has one thickness for both sides.
+  - `TiledCloud.pointsAfter` gives the exact points, but one tile at a time and without brightness and class. The window's budget counts the points that are cut away too, so a thin strip can look sparse.
+  - A cloud is seen in a project's 3D window only, not in the 2D plan.
+  - In 2D: a layer that is shown and can be snapped to but not selected (the mode *snap*), snapping to points, ortho, and pictures at true scale. **Not there:** a line that is fitted to points, and a rule that a drawn corner goes before a
+    cloud point (`snap-index.ts` takes the nearest).
+  - Nothing goes to Pythagoras through the clipboard. DXF and DWG do. An export is one file; the pictures that belong beside it weren't found in it, which has to be looked into apart from this.
 - **Tests:** `Stage3dComponent`, where all of this comes together, has no spec. Cameras and cuts in an enclosure and in a project have no E2E.
 
 ## 3. The shape of it
@@ -352,7 +366,7 @@ One scene, three ways out of it:
     - In a document's own view the source isn't a link: the document is its own source.
     - **Who makes it again:** the tab that holds the part with the view's sheet (MB §8.2), and nobody else. That answers S8's question; S8 still has to prove it.
     - **A view is derived, so making it again shouldn't be an undo step of its own.** Undo takes back the change, and the view is then made again from what stands. S16 decides whether that can be done.
-    - **With a point cloud:** a view keeps its last picture, and says that the points are not in this browser (F40).
+    - **With a point cloud:** it is made again as any other. Where the points can't be had (F40), it keeps its last picture and says so.
 - **D40 (owner, 2026-12-25) — A view on a sheet is read-only and updates itself; what is drawn over it doesn't follow.** The owner: "kinda like "read-only" - an auto-updating rectangle when the model changes [...] the user may still want to
   draw a line that snaps to specific points in the projection, but these external lines that snapped to points from a projection don't need to update further".
   - A view, a section and a detail are one thing to the user: moved, given another scale or direction, or deleted as a whole. Their lines can't be edited. *Make plain* (D16) is the way out.
@@ -444,19 +458,34 @@ One scene, three ways out of it:
   - *Rejected:*
     - *In the drawing's own document* (as v3-8 advises): a project has no document of its own, a DXF import would bring sections in twice, and cameras and sections would have two kinds of undo in one list.
     - *Only marks, with nothing kept:* it hides the clutter, but a "doorsnede" would still be nameless and on one computer (F31), and M5 would have to make this after all.
-- **D42 (from the owner, 2026-12-25; being investigated, not decided) — The strip section: a surveyor's way from a point cloud to a drawing.** How it is done today, with CloudCompare or Blender and then Pythagoras:
+- **D42 (from the owner, 2026-12-25) — The strip section: a surveyor's way from a point cloud to a drawing.** How it is done today, with CloudCompare or Blender and then Pythagoras:
   1. Look from the top and draw a line over the cloud. In 3D it is an upright plane.
   2. Slide two arrows, square to the line, one to each side. They say how thick the section is.
   3. Everything between the two planes is projected on the plane: a flat picture of points.
   4. Paste that in 2D into Pythagoras.
   5. Draw the lines by hand along the points.
-  - **What Mercator has of it:** a slice with a thickness and handles in 3D (D34), and the exact points of a slice (`TiledCloud.pointsAfter`, used by tests only). It has no line drawn from the top, one thickness for both sides instead of an
-    arrow for each, and no way for the points to get to 2D.
-  - **What it could spare the surveyor:** the change of program, since the cloud and the drawing are both in Mercator. The lines are still drawn by hand; finding them by itself is another question (point clouds PRD, C5).
-  - **It touches:** the kept sections (D36), the profiles (D26, M6), the side views of a survey (D41), and step 2 of the point clouds PRD's order ("slices and drawing on it"). These may turn out to be one feature. The answer to that
-    decides the order after M3b.
-  - **Also proposed by Claude the same day, and not answered:** pasting a side view of an ordinary drawing as loose, editable lines (what is done in Pythagoras with x → x, y → z), with a line for the direction and a depth. It is the same
-    movement as steps 1 to 4, with lines in place of points.
+  - **Investigated the same day** (F43, F44; `v3-9` to `v3-11`). D43 to D46 are Claude's proposal, and Q8 to Q11 are open.
+- **D43 (proposed) — One feature, *Section of a cloud*, in four movements:**
+  1. **Draw.** *Strip* turns the project's 3D window to look from above, without perspective, and waits for two presses. It places a cut and draws no shape, so 3D stays for looking (D39). *Along the wall* turns the line to fit the points near it.
+     For the time of drawing a level slice can take the roofs away, so that walls show as lines.
+  2. **Slide.** Two arrows, one for each side, and the same two numbers typed. An arrow shows which side is looked at, with the first point of the line at the left; *Flip* looks from the other side. *Previous* and *Next* step by the thickness or a typed distance.
+  3. **Trace.** *Make a drawing of it* gives a 2D drawing with the points in it, and the user draws over them with the tools that exist (D44, D45).
+  4. **Take back.** The lines that were drawn go back into 3D where they belong, as 3D polylines (D46).
+  - **A strip is a box** that is turned along the line: its length, a side each way, and the heights. So `Cut` and what is stored don't change, but for a mark on the kept section (D36) that says it is a strip.
+  - **A floor plan is the same,** with the box lying flat: a thin level strip, for example 1 m above the floor.
+  - It takes over "a slice as DXF" of the point clouds PRD (§5, step 2).
+- **D44 (proposed) — The section is a drawing of its own in the project,** with the distance along the line as x and the **true height as y**, in metres. So heights and dimensions are right in Mercator, in Pythagoras and in AutoCAD alike.
+  - *Rejected:* beside the plan. The height would then need a coordinate system of the user's own, and Pythagoras doesn't take that over from a file. It would also put 100,000 points in the plan. Copying the lines there by hand stays possible.
+  - The drawing keeps the section it was made from, where its plane stands, and from which cloud. When the strip or the cloud changes, it says that it is out of date. **It isn't made again by itself, because somebody has drawn over it;** *Make again* changes the
+    points and leaves the lines. It is the owner's rule of D40.
+- **D45 (proposed) — Points for a thin strip, a picture as well for a wall.** The two reports differed (picture, or points), and the strip decides:
+  - **Points:** one real point for each cell of 5 mm, at most 200,000, as ordinary points on a layer that can be snapped to and not selected. In a floor plan or a cross-section the points lie on lines, and this is enough. They go along in a DXF or DWG.
+  - **A picture too, for a facade.** 200,000 points over 20 × 10 m is one in 3 cm, which is too coarse to draw by. The picture has a pixel for 5 mm (4,000 × 2,000), in the cloud's colours or its brightness, at true scale under the points. It is made in a worker from
+    the tiles, not by the 3D window, which leaves points out.
+  - **To draw well:** a drawn corner goes before a cloud point when snapping. *Fit a line* takes the points along a stroke and lays a line through them, and says how well it fits. *Remove the points* takes them away in one step.
+  - *Rejected:* a kind of point layer of Mercator's own. No other program would see it. One block with all points: each movement of the mouse would go through all of them.
+- **D46 (proposed) — What was drawn on a section has a place in space.** The plane is known, so a line on it is known in 3D. *Copy to the plan* makes 3D polylines of the chosen lines. This is what no pasted picture can do, and Trimble's program ranks first for it.
+  - **The same with lines in place of points:** a side view of an ordinary drawing as loose, editable lines (in Pythagoras: x → x, y → z), for a line and a depth. It shares everything but the source, and comes last.
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
   - **The line is the section of D36,** drawn over a view. It needs a view on a sheet, so M4a comes first.
@@ -573,6 +602,13 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
 
 - **Q6 — Should the cuts of a camera be marked too, while you don't look through it?** *Recommended:* no, only sections and what the window cuts now (D35).
 - **Q7 — May the marks be on at first?** *Recommended:* yes, without moving the window's view for them (D35).
+
+**About the strip section (D42), for the one who uses it:**
+
+- **Q8 — What arrives in Pythagoras today,** a picture or loose points, and are the heights right there?
+- **Q9 — Must the lines be drawn in Pythagoras,** or is it as good to draw them in Mercator and take only the lines along? *Recommended:* in Mercator. The points then needn't go anywhere.
+- **Q10 — Which sections are made most,** facades, cross-sections or floor plans, and how long and how thick are they? It says whether points or the picture comes first (D45).
+- **Q11 — Should the strip section come right after M3b,** before the profiles? *Recommended:* yes. It is work that is done today, by hand, in three programs.
 
 ## 6. Spikes
 
@@ -712,6 +748,16 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 | **S21** | Can a sheet's window show the drawing from the side, with the drawing code of `drawing3d`, on the screen and in a plot? | A made-up survey from the front is the same as its 3D window in parallel, and it plots to scale; a DWG with such a window looks as in AutoCAD | A picture at true scale in the window | M4s |
 | **S20** | Is a window with 50 marks still readable, also at 390 px, and as fast? | The model can be seen and every mark found; at most 1 ms more a frame | Names only when pointed at, and in the list | M3b |
 
+**For the strip section (D43 to D46).** S22 to S24 come before anything of it is built.
+
+| | Question | Pass | If it fails | For |
+|---|---|---|---|---|
+| **S22** | How long does it take to collect a strip from a large cloud? | A facade of 20 m within 5 s from tiles that are here, under 512 MB, with progress | Coarse first and finer after it; more workers | M3c |
+| **S23** | Is it good to draw by? Points of 5 mm, and the picture, against the way of today | The corners are within 1 cm of each other, and the surveyor finds it at least as clear | A finer cell, or a chosen one | M3c |
+| **S24** | Does Mercator stay fast with 200,000 points in a section? | Open within 5 s, 30 frames per second, a snap within 16 ms | Fewer points shown, with the snaps kept beside the picture | M3c |
+| **S25** | Does a line that is fitted lie right? A wall with 3 mm of noise, a window and a tenth of stray points | Within 3 mm and 0.1° | The two presses as they are, and a smaller band | M3c |
+| **S26** | Does Pythagoras take a DXF with 100,000 points, or one with a picture? Only if Q9 asks for it | Within a minute, and it can be moved and snapped to | Only the lines go along | M3c |
+
 ## 7. Milestones
 
 | | What | Spikes | Size |
@@ -722,6 +768,7 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 | **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
 | → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
 | **M3b** | **Marks and sections.** The layer *Marks* (D35), sections with a name (D36), saves that erase nothing (D37), pictures of a view (D38), and the defects of F33 and F34 | S20 | M |
+| **M3c** | **The strip section of a point cloud** (D42 to D46): a line from above, two arrows, a drawing with the points, a fitted line, and back into 3D. *Proposed; Q11 asks for its place* | S22–S26 | L |
 | **M4s** | **Side views of ordinary drawings.** A sheet's window that looks from any side (D41) | S21 | M |
 | **M4a** | **The first view on a sheet.** The model's own sheet: front, side, top or isometric, a scale, visible lines, in a read-only block that updates itself, and dimensions that are marked when they lose their place (D40). It can be plotted, snapped to, dimensioned and exported (D12–D14) | S8, S16, S17 | M |
 | **M4b** | **Views that belong together, and from other documents.** Neighbours, hidden lines, captions (D15); following from another document (D16, F28); *Save as a drawing*; dimensions that follow (D17, D40); SVG; DXF and DWG (D30) | S18, S19, S5's meeting lines | L |
@@ -834,6 +881,17 @@ One pull request, with this file in it. The order puts the loss of data first. `
 - [ ] E2E: a section kept, hidden with *Marks*, there again after a reload, and in an enclosure and a project, which have none yet. A front view exported at a given size.
 - [ ] A look in the browser at 1440 and 390 px, in all four windows.
 
+**M3c, the strip section** (outline of 2026-12-25; files in `v3-10-strip-3d.md` §7 and `v3-11-strip-2d.md`)
+- [ ] The answers to Q8 to Q11; S22, S23 and S24.
+- [ ] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/cut-shape.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
+- [ ] *Strip* in the 3D window, from above, with two large arrows; the level slice; at 390 px too.
+- [ ] Collecting in a worker: thinned points and the picture. *Check:* a made-up wall with a window, held against a count of every point.
+- [ ] The section's drawing: x along the line, y the height, the points on their layer, the plane kept with it (as the animation is, so that a DXF keeps it), *Make again*. *Check:* a dimension on it is the true size, and its lines stay after *Make again*.
+- [ ] Drawing: drawn corners before cloud points, *Fit a line* (S25), *Remove the points*.
+- [ ] *Copy to the plan* as 3D polylines. *Check:* they lie within 5 mm of the made-up wall in the project's 3D.
+- [ ] The level strip for a floor plan, which stands at its own coordinates.
+- [ ] A side view of an ordinary drawing as loose lines (D46).
+
 **M4a** (outline; the steps and files are in `v3-7-views.md` §6, 4.1 to 4.4)
 - [ ] S16 and S17, and S8 for two tabs.
 - [ ] From a scene to bodies. The page can make a scene without a window (`CameraStudio`), so a view starts there. Double lines go, and pieces in line become one.
@@ -870,6 +928,11 @@ One pull request, with this file in it. The order puts the loss of data first. `
 
 ## 11. Log
 
+- **2026-12-25, the strip section investigated** (D42; owner: "launch a team to investigate what I explained"). Three investigators: other programs, the 3D window and the cloud, the 2D drawing. The main session read the lines again that the design rests on. Nothing was
+  built or tried, and the times and sizes in S22 to S24 are estimates until they are run.
+  - **The two agents differed** on what the 2D gets, a picture or points. Both are right for another strip (D45).
+  - **Corrected:** F40, which said that clouds are in one browser only.
+  - **To look into apart from this:** a DXF or DWG export with a picture in it seems to leave the picture's file out (annotation PRD D25 and F44).
 - **2026-12-25, coding stopped after the first step of M3b,** at commit `9b5c8684d`, to look into the strip section (D42), which the owner told of. Two tabs on one project were tried in the browser: both cameras stay, and an undo in one tab
   takes back only its own.
 - **2026-12-25, the owner on the direction:** 3D is for looking (D39), and a view on a sheet is read-only, updates itself, and leaves alone what is drawn over it, but a dimension follows or is marked as not connected (D40). The order in §7 changed with it: profiles go before views.
