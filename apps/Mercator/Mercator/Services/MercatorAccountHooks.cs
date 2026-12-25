@@ -438,6 +438,7 @@ public sealed partial class MercatorPcbMakersPersonalData : ISparkPersonalDataCo
                     silkToPad = m.SilkToPad,
                     minSilkWidth = m.MinSilkWidth,
                     platesHoles = m.PlatesHoles,
+                    viasUnderParts = m.ViasUnderParts,
                     viaDrills = m.ViaDrills,
                     maxBoardThickness = m.MaxBoardThickness,
                     maxCopperLayers = m.MaxCopperLayers,

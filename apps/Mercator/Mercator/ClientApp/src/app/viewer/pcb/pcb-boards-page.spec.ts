@@ -21,7 +21,7 @@ const TEXTS: Record<string, string> = {
   'app.pcbNetMore': '+{n}',
 };
 const row = (id: number, owner: string, over: Partial<PcbBoardRow> = {}): PcbBoardRow => ({
-  id, owner, name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, count: 1, maker: makerOf(new PcbRules()), sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0, ...over,
+  id, owner, name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, count: 1, maker: makerOf(new PcbRules()), sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0, makerFrom: 'above', pinned: '', unplated: 0, ...over,
 });
 const place = (part: number, board: number | null, box: PcbPartPlace['box'], owner = 'S'): PcbPartPlace => ({ part, designator: `R${part}`, board, owner, box });
 const tab = (owner: string, board: LayoutTab['board']): LayoutTab => ({ name: owner, owner, model: board !== null, board });
@@ -30,8 +30,8 @@ const STATE: PcbBoardState = {
   board: 2,
   boards: [row(2, 'M', { parts: 3, layers: ['1', '2', '3', '4'] }), row(5, 'D', { name: 'Display', waiting: 1, frozen: true, pending: 2, color: '#123456' }), row(8, 'P')],
   implementations: [
-    { id: 1, name: '', boards: [2, 5], sheets: [{ sheet: 'Screen', board: 5 }], panel: null },
-    { id: 7, name: 'Product', boards: [8], sheets: [], panel: null },
+    { id: 1, name: '', boards: [2, 5], sheets: [{ sheet: 'Screen', board: 5 }], panel: null, maker: '', makerName: '' },
+    { id: 7, name: 'Product', boards: [8], sheets: [], panel: null, maker: '', makerName: '' },
   ],
   frozen: false,
   pending: 0,

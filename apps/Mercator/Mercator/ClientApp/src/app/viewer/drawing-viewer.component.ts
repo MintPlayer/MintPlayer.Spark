@@ -337,7 +337,9 @@ import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
 import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction, PcbRepairAction } from './pcb/pcb-checks-panel.component';
+import type { RepairFacts } from './pcb/pcb-checks-state';
 import { PcbMakerPage } from './pcb/pcb-maker-page';
+import { PcbMakerQuestionComponent } from './pcb/pcb-maker-question.component';
 import { PcbMakersService } from './pcb/pcb-makers.service';
 import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardChecked, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
@@ -837,6 +839,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbLibraryDialogComponent,
     PcbPinDialogComponent,
     PcbBoardSetupDialogComponent,
+    PcbMakerQuestionComponent,
     PcbRulesDialogComponent,
     PcbStackupDialogComponent,
     PcbBody3dDialogComponent,
@@ -1849,20 +1852,27 @@ export class DrawingViewerComponent implements PartsHost {
     lightNet: (net) => this.lightNet(net === null ? null : { owner: '', net }),
     show: (owner) => this.showLayout(owner),
   });
-  /** Who makes the board in view (docs/mercator_pcb_quality_PRD.md Q-D21d): the Board window's card, and the account's maker for a board without one. */
+  /** Who makes the boards (docs/mercator_pcb_capabilities_PRD.md C-D1): the Board window's card, the question, and the boards that follow. */
   readonly pcbMaker = new PcbMakerPage({
     makers: inject(PcbMakersService),
     state: this.pcbBoard,
     board: computed(() => this.boards.active()?.id ?? null),
     drawing: computed(() => this.key()),
     editing: computed(() => this.editSession.lease() === 'editing'),
+    nameOf: (id) => {
+      const board = this.boards.byId(id);
+      return board === null ? '' : this.boards.nameOf(board);
+    },
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
     modify: (name, entities, change) => this.modify(name, entities, change),
     check: () => void this.runErc(true),
   });
   private readonly makerFollows = effect(() => this.pcbMaker.follow());
-  /** Whether the maker of a board can plate the hole of a component: what the Checks window offers goes by it. */
-  readonly platesHoles = (board: number | null): boolean => this.pcbBoard()?.boards.find(({ id }) => id === board)?.maker.platesHoles ?? false;
+  /** What the maker of a board can do: what the Checks window offers goes by it. */
+  readonly repairFacts = (board: number | null): RepairFacts => {
+    const maker = this.pcbBoard()?.boards.find(({ id }) => id === board)?.maker;
+    return { plates: maker?.platesHoles ?? false, unknown: maker?.id === '' };
+  };
   /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
   readonly links = new DocumentLinks({
     annotation: this.annotation,

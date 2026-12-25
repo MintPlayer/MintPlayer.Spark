@@ -157,6 +157,16 @@ export interface BoardFootprintItem {
   readonly placed: Similarity;
 }
 
+/** What a part covers on the side of its body (docs/mercator_pcb_capabilities_PRD.md C-D20): its courtyard, else the box round its pads. */
+export interface BoardPartArea {
+  readonly id: number;
+  readonly part: number;
+  readonly designator: string;
+  /** 0 the top, 1 the bottom. */
+  readonly side: number;
+  readonly points: number[];
+}
+
 /** A pour: its outline on one copper layer, its net, and its rules. */
 export interface BoardZoneItem {
   readonly id: number;
@@ -191,6 +201,8 @@ export interface BoardModel {
   /** Silkscreen strokes: side 0 the top, 1 the bottom. */
   readonly silk: readonly { readonly id: number; readonly side: number; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly width: number }[];
   readonly courtyards: readonly { readonly id: number; readonly part: number; readonly designator: string; readonly side: number; readonly points: readonly number[] }[];
+  /** Only on a board whose maker can't have a via under a part. */
+  readonly partAreas: readonly BoardPartArea[];
   readonly footprints: readonly BoardFootprintItem[];
   /** The item behind an id: the handle of its entity (a pad's is its footprint's). */
   readonly handleOf: ReadonlyMap<number, string>;
@@ -378,6 +390,7 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
     openEnds: [] as (readonly [number, number])[],
     silk: [] as { id: number; side: number; x0: number; y0: number; x1: number; y1: number; width: number }[],
     courtyards: [] as { id: number; part: number; designator: string; side: number; points: number[] }[],
+    partAreas: [] as BoardPartArea[],
     footprints: [] as BoardFootprintItem[],
     handleOf: new Map<number, string>(),
     cellOf: new Map<string, number | null>(),
@@ -422,6 +435,8 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
       if (layer.pcb?.role === PcbLayerRole.Copper && on(layer) >= 0) model.areas.push({ id: idOf(handle), handle, net, layer: on(layer), points: at(points) });
     }
   };
+  /** What each part's courtyard is drawn with, on the side of its body; only for a board whose maker can't have a via there. */
+  const yards = board === null || board.rules.viasUnderParts ? null : new Map<string, { readonly part: PcbPart; readonly paths: OutlinePath[] }>();
   /** D36: what is drawn on the outline layer, for the loops it makes. */
   const edges: (OutlinePath & { readonly handle: string })[] = [];
 
@@ -519,6 +534,7 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
     const scale = Math.hypot(m[0], m[1]);
     const netOf = new Map(part.padNets.map((padNet) => [padNet.pad, padNet.net]));
     model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360, placed: m });
+    yards?.set(handle, { part, paths: [] });
     for (const inner of entity.block.entities) {
       if (inner instanceof PcbPad) {
         const [x, y] = apply(m, inner.location.x, inner.location.y);
@@ -558,6 +574,10 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
         addCopper(handle, inner, 'drawing', 0, null, { m, bottom: part.bottom });
         continue;
       }
+      // The courtyard on the body's side, in whatever it is drawn: a library draws one as loose lines too, or as a circle.
+      if (yards !== null && innerRole === PcbLayerRole.CourtyardTop && isCurve(inner)) {
+        for (const { points } of drawn(inner).strokes) yards.get(handle)!.paths.push({ points: points.flatMap((x, i) => (i % 2 === 0 ? apply(m, x, points[i + 1]) : [])), closed: false });
+      }
       // The side it is on: the block's top layer is the board's top unless the part is on the bottom.
       const sideOf = (top: PcbLayerRole): number => ((innerRole === top) !== part.bottom ? 0 : 1);
       if (innerRole === PcbLayerRole.SilkTop || innerRole === PcbLayerRole.SilkBottom) {
@@ -575,11 +595,38 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
     model.outlines.push({ id: idOf(handle), handle, points });
   }
   model.openEnds = openEnds;
+  for (const [handle, { part, paths }] of yards ?? []) {
+    const [yard] = outlineLoops(paths).loops.map(({ points }) => points).sort((a, b) => boxSize(b) - boxSize(a));
+    const points = yard ?? padsBox(model.pads.filter((pad) => pad.handle === handle));
+    if (points !== null) model.partAreas.push({ id: idOf(handle), part: part.id, designator: part.designator, side: part.bottom ? 1 : 0, points });
+  }
   const nets = netsByTouch(copperPieces(model));
   if (nets.size === 0) return model;
   const netted = <T extends { readonly id: number; readonly net: number }>(item: T): T => (nets.has(item.id) ? { ...item, net: nets.get(item.id)! } : item);
   return { ...model, tracks: model.tracks.map(netted), areas: model.areas.map(netted), vias: model.vias.map(netted) };
 }
+
+/** The area of the box round x, y pairs. */
+function boxSize(points: readonly number[]): number {
+  const [xs, ys] = [points.filter((_, at) => at % 2 === 0), points.filter((_, at) => at % 2 === 1)];
+  return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+}
+
+/** The box round some pads: what a part without a courtyard covers. Null for none. */
+function padsBox(pads: readonly BoardPadItem[]): number[] | null {
+  if (pads.length === 0) return null;
+  const corners = pads.flatMap((pad) => (pad.polygon.length >= 6 ? pad.polygon : [pad.x - pad.w / 2, pad.y - pad.h / 2, pad.x + pad.w / 2, pad.y + pad.h / 2]));
+  const [xs, ys] = [corners.filter((_, at) => at % 2 === 0), corners.filter((_, at) => at % 2 === 1)];
+  const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [x0, y0, x1, y0, x1, y1, x0, y1];
+}
+
+/**
+ * Where no via can be on a board whose maker can't have one under a part (docs/mercator_pcb_capabilities_PRD.md C-D20, C-D21): what each part covers,
+ * with the outer copper layer of its side as a mask. Never among the board's keep-outs, which the pours and the KiCad file read too.
+ */
+export const viaBarredAreas = ({ partAreas, copperCount }: Pick<BoardModel, 'partAreas' | 'copperCount'>): { readonly points: number[]; readonly layers: number }[] =>
+  partAreas.map(({ side, points }) => ({ points: [...points], layers: side === 0 ? 1 : 1 << (copperCount - 1) }));
 
 /** The width of copper drawn without one, in mm. */
 const DRAWN_WIDTH = 0.25;

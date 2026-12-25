@@ -2020,6 +2020,8 @@ PcbBoard
   rules = {"$t":"PcbRules"}
   stackup = null
   fab = ""
+  makerFrom = ""
+  pinned = ""
   bottomParts = ""
   frozen = false
   links = []
@@ -2153,6 +2155,8 @@ PcbImplementation
   connections = []
   stacks = []
   panel = null
+  maker = ""
+  makerName = ""
 PcbJunction
   handle = 0
   owner = null
@@ -2403,6 +2407,7 @@ PcbRules
   makerName = ""
   makerChecked = ""
   platesHoles = false
+  viasUnderParts = true
   viaDrills = []
   maxThickness = 0
   maxCopper = 0

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rectangle } from './bench';
-import { Board, BoardOutline, BoardPad, BoardTrack, BoardVia, BoardZoneFill, DrcNetClass, DrcRules, drc } from './index';
+import { Board, BoardCourtyard, BoardOutline, BoardPad, BoardTrack, BoardVia, BoardZoneFill, DrcNetClass, DrcRules, drc } from './index';
 import { fillZones, holeFreePieces, type PourObstacles, type PourPoint } from './pours';
 
 // What the check says about holes, about copper beside the board, and about rounding (docs/mercator_pcb_quality_PRD.md §4.1 and §4.3).
@@ -38,6 +38,59 @@ function pad({ board, id }: Made, net: number, x: number, y: number, extra: Part
 }
 
 const found = ({ board }: Made, code: string, rules = new DrcRules()) => drc(board, rules).filter((marker) => marker.code === code);
+
+// docs/mercator_pcb_capabilities_PRD.md C-D20, C-D22.
+describe("a via under a part, for a maker who can't have one there", () => {
+  const cant = Object.assign(new DrcRules(), { viasUnderParts: false });
+  const part = (made: Made, side = 0): number => {
+    const area = Object.assign(new BoardCourtyard(), { id: made.id(), part: 1, designator: 'U1', side, points: rectangle(10, 10, 6, 6) });
+    made.board.partAreas.push(area);
+    return area.id;
+  };
+
+  it('is an error for its whole copper, and none for who can', () => {
+    const made = boardOf();
+    const area = part(made);
+    const [inside, across] = [via(made, 1, 10, 10), via(made, 2, 13.3, 10)];
+    via(made, 3, 13.5, 13.5);
+    const markers = found(made, 'viaUnderPart', cant);
+    expect(markers.map(({ items }) => [...items])).toEqual([[inside, area], [across, area]]);
+    expect(markers.map(({ args }) => [...args])).toEqual([['U1'], ['U1']]);
+    expect(found(made, 'viaUnderPart')).toHaveLength(0);
+  });
+
+  it('counts on the sides that the via reaches', () => {
+    const made = boardOf();
+    made.board.copperLayers = 4;
+    part(made, 1);
+    const blind = via(made, 1, 10, 10);
+    made.board.vias.find(({ id }) => id === blind)!.toLayer = 1;
+    expect(found(made, 'viaUnderPart', cant)).toHaveLength(0);
+    made.board.vias.find(({ id }) => id === blind)!.toLayer = 3;
+    expect(found(made, 'viaUnderPart', cant)).toHaveLength(1);
+  });
+
+  it('is said once when it is in a surface pad too', () => {
+    const made = boardOf();
+    part(made);
+    pad(made, 1, 10, 10, { drill: 0, layers: TOP });
+    via(made, 1, 10, 10);
+    expect([found(made, 'viaUnderPart', cant).length, found(made, 'viaInPad', cant).length]).toEqual([1, 0]);
+    expect(found(made, 'viaInPad')).toHaveLength(1);
+  });
+});
+
+describe('the holes in a surface pad of a part', () => {
+  it('are one warning for the part when they are not plated, and none when they are', () => {
+    const made = boardOf();
+    pad(made, 4, 10, 10, { designator: 'U1', number: '17', drill: 0, layers: TOP, size: 3 });
+    const holes = [9.5, 10.5].map((x) => pad(made, 4, x, 10, { designator: 'U1', number: '17', drill: 0.3, size: 0.6 }));
+    const [marker, ...more] = found(made, 'thermalHoles');
+    expect([[...marker.items], [...marker.args], more.length]).toEqual([holes, ['U1'], 0]);
+    for (const each of made.board.pads) if (each.drill > 0) Object.assign(each, { plated: true, layers: TOP | BOTTOM });
+    expect(found(made, 'thermalHoles')).toHaveLength(0);
+  });
+});
 
 describe('copper beside the board', () => {
   const edge = [0, 0, 40, 0, 40, 30, 0, 30];

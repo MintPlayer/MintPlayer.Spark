@@ -257,6 +257,8 @@ class PcbRules {
   var makerChecked: string = ""
   // Whether the maker can plate the hole of a component (Q-D21b). Without it every component's hole is bare.
   var platesHoles: bool = false
+  // Whether the maker can have a via under a part (docs/mercator_pcb_capabilities_PRD.md C-D10): a drop of solder on it leaves no room.
+  var viasUnderParts: bool = true
   // The only holes there are for a via, such as the sizes of rivets (Q-D21c); empty for any.
   var viaDrills: List<f64> = List<f64>()
   // The thickest board and the most layers of copper the maker can make; 0 for any.
@@ -475,6 +477,11 @@ class PcbBoard {
   var stackup: PcbStackup? = null
   // The fab whose file names the files were last made with (PCB PRD §5.7 F4); empty takes the maker's (PcbRules.fileNames).
   var fab: string = ""
+  // Whose choice its maker (PcbRules.maker) is (docs/mercator_pcb_capabilities_PRD.md C-D4): "board" for its own, "above" when it follows its
+  // implementation and the account. Empty on a board from before that: its own when it has a maker.
+  var makerFrom: string = ""
+  // The day its files for the fab were made (yyyy-MM-dd), since when its maker and the numbers stay as they are (C-D3); empty while it follows.
+  var pinned: string = ""
   // How the pick-and-place file was last told to turn a part on the bottom: above or below; empty takes the maker's (PcbRules.bottomParts).
   var bottomParts: string = ""
   // The sync from the schematic is stopped (PCB PRD D4): the board keeps its netlist, and the changes wait.
@@ -643,6 +650,9 @@ class PcbImplementation {
   var stacks: List<PcbStack> = List<PcbStack>()
   // The boards ordered as one; null when each is ordered by itself.
   var panel: PcbPanel? = null
+  // Who makes its boards (docs/mercator_pcb_capabilities_PRD.md C-D1): the maker's document and its name; empty when it follows the account.
+  var maker: string = ""
+  var makerName: string = ""
 }
 
 // The PCB side of a drawing: a PCB design's nets, components and boards, or a library part's own data. Null in a survey drawing.

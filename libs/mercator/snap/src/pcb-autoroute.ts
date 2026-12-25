@@ -78,6 +78,8 @@ export function autoInput(board: RouteBoard, connections: readonly RatsnestConne
   for (const keepOut of board.keepOuts ?? []) {
     if (keepOut.noTracks || keepOut.noVias) input.keepouts.push(Object.assign(new AutoKeepout(), { points: [...keepOut.points], layers: keepOut.layers, noTracks: keepOut.noTracks, noVias: keepOut.noVias }));
   }
+  // Under a part of a board whose maker can't have a via there. Its vias go through the whole board, so either side counts.
+  for (const area of board.viaBarred ?? []) input.keepouts.push(Object.assign(new AutoKeepout(), { points: [...area.points], layers: area.layers, noTracks: false, noVias: true }));
   for (const net of board.nets) input.rules.push(Object.assign(new AutoNetRule(), { net: net.id, width: net.width, clearance: net.clearance, viaDiameter: net.viaDiameter, viaDrill: net.viaDrill }));
   // A via into a pour (followups PRD D5) stands in as a round pad on every layer, so the router routes the pad to it and keeps the
   // other nets off it. So does a loose end of copper that is there: the router takes all that hangs together with a pad as that pad.
