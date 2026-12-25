@@ -151,6 +151,8 @@ describe('the chosen cut in the picture', () => {
   });
 
   it('keeps the block of a thin slice\'s side clear of the one in its middle', () => {
+    // One that isn't in hand has nothing to take hold of.
+    expect(cutMark(SLICE, shown, { grips: false }).grips.size).toBe(0);
     const mark = cutMark({ ...SLICE, thickness: 0.01 }, shown);
     mark.sized(look, 100, 7);
     const [middle, side] = [...mark.grips.keys()].map((handle) => transformPoint(handle.matrix, [0, 0, 0]));

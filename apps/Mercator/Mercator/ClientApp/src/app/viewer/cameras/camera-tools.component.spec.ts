@@ -87,21 +87,6 @@ describe('CameraToolsComponent', () => {
     expect([cameras.through(), find('camera-settings')]).toEqual([null, null]);
   });
 
-  it('asks for the cameras to be shown in the picture, but not while one is looked through', async () => {
-    const show = vi.fn();
-    fixture.componentInstance.show.subscribe(show);
-    expect(find('camera-show')).toBeNull();
-    cameras.add(FRONT);
-    await settle();
-    const box = (): HTMLInputElement => find('camera-show')!.querySelector('input')!;
-    expect(box().disabled).toBe(true);
-    cameras.look(null);
-    await settle();
-    expect(box().disabled).toBe(false);
-    box().click();
-    expect(show.mock.calls).toEqual([[true]]);
-  });
-
   it('changes the name, the size, the lens and the background of the camera that is looked through', async () => {
     cameras.add(FRONT);
     await settle();

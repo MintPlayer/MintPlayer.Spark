@@ -40,8 +40,8 @@ import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
-import { cameraMark, cameraPoints, type CameraMark } from '../cameras/camera-marks';
-import { boundsWithCameras, cameraNames, type CameraName } from '../cameras/camera-names';
+import { cameraMark, SHORT, type CameraMark } from '../cameras/camera-marks';
+import { boundsWithCameras, cameraNames, MOST_NAMES, nearestNamed, type CameraName } from '../cameras/camera-names';
 import { pictureOf, pngOf } from '../cameras/camera-pictures';
 import { CameraToolsComponent } from '../cameras/camera-tools.component';
 import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/scene-cameras';
@@ -50,6 +50,7 @@ import { CutToolsComponent, type MiddlePlane } from '../cuts/cut-tools.component
 import { cutOf, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure, type WindowCuts } from '../cuts/scene-cuts';
 import { ownerOf, seesSection } from '../cuts/scene-sections';
 import { downloadFile } from '../images/image-export-delivery';
+import { SceneMarks, type MarksPart } from './scene-marks';
 import { CAMERA_FRAMES, type CameraScene, type ImageCamera, type SceneSection } from '../images/image-setup';
 
 /** The views the stage offers, in its row of buttons, with their names. */
@@ -62,6 +63,17 @@ export const STAGE3D_VIEWS: readonly { readonly view: ViewName; readonly key: st
   { view: 'left', key: 'app.pcbBoard3dViewLeft' },
   { view: 'right', key: 'app.pcbBoard3dViewRight' },
 ];
+
+/** A name in the picture that is pressed (D35): a camera, a cut of the window by its place in the list, or a section that doesn't cut it now. */
+type MarkedThing =
+  | { readonly kind: 'camera'; readonly camera: ImageCamera }
+  | { readonly kind: 'cut'; readonly at: number; readonly section: SceneSection | null }
+  | { readonly kind: 'section'; readonly section: SceneSection };
+
+interface MarkName extends CameraName {
+  readonly kind: MarkedThing['kind'];
+  readonly bright: boolean;
+}
 
 /** Which way the planes through the middle face: what lies before them, seen from the first view, goes. */
 const MIDDLE_NORMALS: Readonly<Record<MiddlePlane, Vec3>> = { level: [0, 0, 1], front: [0, -1, 0], side: [1, 0, 0] };
@@ -136,10 +148,10 @@ export class Stage3dComponent {
   protected readonly through = computed(() => this.listed().find(({ id }) => id === this.cameras()?.through()?.id) ?? null);
   /** The cameras are listed under the picture, and seen in it with blocks that move them. */
   protected readonly camerasOpen = signal(false);
-  /** They are seen in the picture, also while the list is closed. */
-  protected readonly camerasShown = signal(false);
+  /** The layer of marks (D35): whether cameras and sections are seen from outside. */
+  protected readonly marksShown = inject(SceneMarks);
   /** Their names in the picture. They are made again for every frame, and mostly the same. */
-  protected readonly names = signal<readonly CameraName[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  protected readonly names = signal<readonly MarkName[]>([], { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   /** Where the picture of the camera that is looked through lies in the window. */
   protected readonly frame = signal<WindowFrame | null>(null);
   /** What the user takes hold of. It is never cut, and never in an image. */
@@ -155,6 +167,9 @@ export class Stage3dComponent {
   protected readonly unfilled = signal<readonly string[]>([]);
   private readonly cutMarks = this.handles.add(new SceneNode());
   private cutMark: CutMark | null = null;
+  private markedCuts: { readonly id: string; readonly name: string; readonly thing: MarkedThing; readonly bright: boolean; readonly kept: boolean; readonly mark: CutMark }[] = [];
+  /** The user asked for everything, marks too. */
+  private withMarks = false;
   /** While a cut is dragged, only the picture and its numbers follow. */
   private dragging = false;
   private marked: { readonly camera: ImageCamera; readonly mark: CameraMark }[] = [];
@@ -185,8 +200,8 @@ export class Stage3dComponent {
           moved: () => this.placeThrough(),
           beforeDraw: (look, height) => {
             this.marked.forEach(({ mark }) => mark.sized(look, height, this.handleSize));
-            this.nameCameras(look, height);
             this.cutMark?.sized(look, height, this.handleSize);
+            this.nameMarks(look, height);
           },
         });
       } catch {
@@ -247,6 +262,7 @@ export class Stage3dComponent {
     this.sourced = sources;
     viewer.changed(node);
     if (this.cuts.active().length > 0 && !this.dragging) this.settleCuts();
+    else this.placeCutMarks(this.bounds());
     if (this.framed || !this.ready()) return;
     this.framed = true;
     if (this.through() !== null) return;
@@ -275,7 +291,10 @@ export class Stage3dComponent {
     const viewer = this.viewer;
     const [bounds, camera] = [this.bounds(), this.through()];
     if (viewer === null) return;
-    if (camera === null) return viewer.fit((this.camerasShown() ? boundsWithCameras(bounds, this.listed().map((one) => cameraPoints(placedOf(one)))) : bounds) ?? undefined);
+    if (camera === null) {
+      const marks = this.withMarks ? [...this.marked.map(({ mark }) => mark.points), ...this.markedCuts.map(({ mark }) => mark.points)] : [];
+      return viewer.fit(boundsWithCameras(bounds, marks) ?? undefined);
+    }
     const placed = placedOf(camera);
     const { lens } = lookOfCamera(placed);
     if (bounds === null || lens.kind !== 'perspective') return;
@@ -286,12 +305,15 @@ export class Stage3dComponent {
 
   protected setView(name: ViewName): void {
     this.moved = false;
+    this.withMarks = false;
     this.viewer?.setView(name);
     this.frameAll();
   }
 
+  /** Everything, and the marks round it. */
   protected fit(): void {
     this.moved = false;
+    this.withMarks = true;
     this.frameAll();
   }
 
@@ -381,14 +403,51 @@ export class Stage3dComponent {
     const viewer = this.viewer;
     if (viewer === null) return;
     viewer.cut = this.planes();
-    const cut = this.cuts.off() ? null : this.cuts.cut();
-    // While its nodes are still there: what the graphics card has of them goes with them.
-    viewer.changed(this.cutMarks);
-    for (const old of [...this.cutMarks.children]) this.cutMarks.remove(old);
-    this.cutMark = cut === null || bounds === null ? null : cutMark(stretchedCut(cut, this.stretch()), bounds);
-    if (this.cutMark !== null) this.cutMarks.add(this.cutMark.node);
+    this.placeCutMarks(bounds);
     viewer.render();
   }
+
+  /** The chosen cut with its blocks, and the others with their names when sections are marked: also the kept ones that don't cut this window now. */
+  private placeCutMarks(bounds: Bounds3 | null): void {
+    // While its nodes are still there: what the graphics card has of them goes with them.
+    this.viewer?.changed(this.cutMarks);
+    for (const old of [...this.cutMarks.children]) this.cutMarks.remove(old);
+    this.cutMark = null;
+    this.markedCuts = [];
+    if (bounds === null) return;
+    const [off, chosen, cuts, ids, sections] = [this.cuts.off(), this.cuts.chosen(), this.cuts.all(), this.cuts.sections(), this.sections()];
+    const all = this.marksShown.sections() && this.through() === null;
+    cuts.forEach((cut, at) => {
+      const inHand = at === chosen && !off;
+      if (!inHand && !all) return;
+      const section = sections.find(({ id }) => id === ids[at]) ?? null;
+      const mark = cutMark(stretchedCut(cut, this.stretch()), bounds, { grips: inHand, dim: off });
+      if (inHand) this.cutMark = mark;
+      const name = section?.name ?? `${this.language.t(`app.cutKind_${cut.kind}`)} ${at + 1}`;
+      this.markedCuts.push({ id: `cut ${at}`, name, thing: { kind: 'cut', at, section }, bright: !off, kept: inHand, mark });
+    });
+    for (const section of all ? sections : []) {
+      if (ids.includes(section.id)) continue;
+      const mark = cutMark(stretchedCut(cutOf(section.cut), this.stretch()), bounds, { grips: false, dim: true });
+      this.markedCuts.push({ id: `section ${section.id}`, name: section.name, thing: { kind: 'section', section }, bright: false, kept: false, mark });
+    }
+    for (const { mark } of this.markedCuts) this.cutMarks.add(mark.node);
+  }
+
+  private readonly followCutMarks = effect(() => {
+    this.sections();
+    this.marksShown.sections();
+    this.through();
+    this.cuts.off();
+    this.cuts.chosen();
+    this.language.language();
+    if (!this.drawing()) return;
+    untracked(() => {
+      if (this.dragging) return;
+      this.placeCutMarks(this.bounds());
+      this.viewer?.render();
+    });
+  });
 
   private settleCuts(): void {
     this.showCuts();
@@ -509,11 +568,12 @@ export class Stage3dComponent {
 
   private readonly followMarks = effect(() => {
     const open = this.camerasOpen();
-    const shown = (open || this.camerasShown()) && this.through() === null ? this.listed() : [];
+    const shown = (open || this.marksShown.cameras()) && this.through() === null ? this.listed() : [];
     const movable = open && this.cameras()?.editable() === true;
     if (!this.drawing()) return;
     untracked(() => {
-      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera), movable) }));
+      const reach = shown.length > MOST_NAMES && !movable ? SHORT : 1;
+      this.marked = shown.map((camera) => ({ camera, mark: cameraMark(placedOf(camera), movable, reach) }));
       this.placeMarks();
     });
   });
@@ -580,16 +640,36 @@ export class Stage3dComponent {
     this.cameras()?.openExports();
   }
 
-  /** A new camera stands where the window looks from, so the window steps back to show it. */
-  protected showCameras(on: boolean): void {
-    this.camerasShown.set(on);
-    if (on) this.fit();
-    else this.reframe();
+  /** The view stays where it is: *Fit* takes the marks in. */
+  protected showMarks(part: MarksPart, on: boolean): void {
+    this.marksShown.set(part, on);
   }
 
-  private nameCameras(look: Look, height: number): void {
-    const named = this.marked.map(({ camera: { id, name }, mark: { points } }) => ({ id, name, points }));
-    this.names.set(cameraNames(named, look, this.windowSize().width, height));
+  private nameMarks(look: Look, height: number): void {
+    // The chosen cut has its blocks: without the layer it needs no name.
+    const cuts = this.marksShown.sections() && this.through() === null ? this.markedCuts : [];
+    const all = [
+      ...this.marked.map(({ camera: { id, name }, mark: { points } }) => ({ id: `camera ${id}`, name, points, kind: 'camera' as const, bright: true })),
+      ...cuts.map(({ id, name, thing: { kind }, bright, kept, mark: { points } }) => ({ id, name, points, kind, bright, kept })),
+    ];
+    const named = nearestNamed(all, look);
+    const marks = new Map(named.map((one) => [one.id, one]));
+    for (const { camera, mark } of this.marked) mark.body(marks.has(`camera ${camera.id}`));
+    this.names.set(cameraNames(named, look, this.windowSize().width, height).map((one) => ({ ...one, kind: marks.get(one.id)!.kind, bright: marks.get(one.id)!.bright })));
+  }
+
+  /** A camera is looked through. A cut is chosen, and a second press puts it down again; a section is switched on and off by it. */
+  protected pressName({ id }: MarkName): void {
+    const camera = this.marked.find((one) => `camera ${one.camera.id}` === id)?.camera;
+    if (camera !== undefined) return this.cameras()?.look(camera.id);
+    const thing = this.markedCuts.find((one) => one.id === id)?.thing;
+    if (thing === undefined || thing.kind === 'camera') return;
+    if (thing.kind === 'section') return this.useSection(thing.section);
+    const inHand = this.cuts.chosen() === thing.at;
+    if (this.cuts.off()) this.cuts.off.set(false);
+    else if (inHand && thing.section !== null) return this.cuts.leave(thing.section.id);
+    else if (inHand) return this.cuts.choose(thing.at);
+    if (!inHand) this.cuts.choose(thing.at);
   }
 
   private placeMarks(): void {

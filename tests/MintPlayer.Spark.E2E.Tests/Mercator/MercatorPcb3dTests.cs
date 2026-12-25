@@ -99,13 +99,15 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         await name.FillAsync("Front");
         await name.PressAsync("Tab");
 
-        // Left again, it is seen from outside: the window steps back for it, and its name stands beside it.
+        // Left again, it is seen from outside while marks are on (3D views PRD D35): Fit steps back for it, and its name stands beside it.
         await window.Locator("[data-camera-list-toggle]").ClickAsync();
         await window.Locator("[data-camera='Front'] [data-camera-look]").ClickAsync();
         await Pw.Expect(window.Locator("[data-stage3d-frame]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
         await window.Locator("[data-camera-list-toggle]").ClickAsync();
+        await window.Locator("[data-marks] input").ClickAsync();
         await Pw.Expect(window.Locator("[data-camera-named]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
-        await window.Locator("[data-camera-show] input").ClickAsync();
+        await window.Locator("[data-marks] input").ClickAsync();
+        await window.Locator("[data-stage3d-fit]").ClickAsync();
         await window.Locator("[data-stage3d-canvas]").ScrollIntoViewIfNeededAsync();
         await Pw.Expect(window.Locator("[data-camera-named='Front']")).ToBeInViewportAsync(new() { Timeout = Timeout });
 

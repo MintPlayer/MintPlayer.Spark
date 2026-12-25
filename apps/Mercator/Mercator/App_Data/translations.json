@@ -958,16 +958,6 @@
       "fr": "Supprimer cette caméra",
       "nl": "Deze camera verwijderen"
     },
-    "camShow": {
-      "en": "Show cameras",
-      "fr": "Montrer les caméras",
-      "nl": "Camera's tonen"
-    },
-    "camShowTitle": {
-      "en": "Show every camera in the picture, with its name and what it sees, and step back until they fit. They can only be moved while their list is open",
-      "fr": "Montrer chaque caméra dans l'image, avec son nom et ce qu'elle voit, et reculer jusqu'à ce qu'elles y tiennent. On ne peut les déplacer que quand leur liste est ouverte",
-      "nl": "Elke camera tonen in het beeld, met haar naam en wat ze ziet, en achteruitgaan tot ze erin passen. Verplaatsen kan alleen terwijl hun lijst open is"
-    },
     "camStop": {
       "en": "Stop looking through this camera",
       "fr": "Ne plus regarder à travers cette caméra",
@@ -11324,6 +11314,16 @@
       "en": "The drawing has no links.",
       "fr": "Le dessin n’a aucun lien.",
       "nl": "De tekening heeft geen koppelingen."
+    },
+    "marks": {
+      "en": "Marks",
+      "fr": "Repères",
+      "nl": "Markeringen"
+    },
+    "marksTitle": {
+      "en": "Show where the cameras and the sections are. They are never in a picture. Fit takes them into view.",
+      "fr": "Montrer où se trouvent les caméras et les coupes. Elles ne sont jamais dans une image. Ajuster les fait entrer dans la vue.",
+      "nl": "Tonen waar de camera's en de doorsneden zijn. Ze staan nooit op een afbeelding. Passend maken brengt ze in beeld."
     },
     "measure": {
       "en": "Measure",
