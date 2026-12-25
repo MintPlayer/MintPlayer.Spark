@@ -589,6 +589,8 @@ export interface CommandIo {
   annotationSpace?(): AnnotationSpace | null;
   /** Whether the active layout is model space: in a PCB design, the board (S2). False on a sheet, and without a page. */
   inModel?(): boolean;
+  /** The active schematic sheet's connection points that are off its grid, where a wire may leave the grid (`nearestJoint`). */
+  offGridJoints?(): readonly Vec2[];
   /** Whether a point drawn here is a survey point, with a number (surveying PRD D1); in a style drawing or on a sheet it is not. */
   surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
@@ -697,6 +699,7 @@ export interface CommandHost {
   annotation?(): AnnotationHost | null;
   annotationSpace?(): AnnotationSpace | null;
   inModel?(): boolean;
+  offGridJoints?(): readonly Vec2[];
   /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. What is drawn there has heights. */
   surveyPoints?(): boolean;
   /** The different heights that the drawing's shapes have at a place, a survey point's first (D28); none without it. */
@@ -964,6 +967,7 @@ export class CommandSession {
       annotation: () => host.annotation?.() ?? null,
       annotationSpace: () => host.annotationSpace?.() ?? null,
       inModel: () => host.inModel?.() === true,
+      offGridJoints: () => host.offGridJoints?.() ?? [],
       surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
       update: (change) => {

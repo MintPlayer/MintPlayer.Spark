@@ -42,6 +42,7 @@ export * from './pcb-placeholders';
 export * from './pcb-body3d';
 export * from './pcb-annotate';
 export * from './pcb-schematic-commands';
+export * from './schematic-grid';
 export * from './pcb-board-sync';
 export * from './pcb-board-plans';
 export * from './pcb-boards-commands';

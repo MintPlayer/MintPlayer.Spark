@@ -303,7 +303,7 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbErc'; readonly boards?: readonly number[] }
   /** C9: the design's components, and its blocks' names. */
   | { readonly kind: 'pcbComponents' }
-  /** C9: a sheet's wire ends that touch nothing, drawn red. */
+  /** C9: a sheet's wire ends that touch nothing, drawn red, and its connection points off the grid, where a wire may join (followups PRD D32). */
   | { readonly kind: 'pcbDangling'; readonly owner: string }
   /** C9, "Save to library": a component's blocks as part drawings. */
   | { readonly kind: 'pcbExport'; readonly libraryId: string }
@@ -814,7 +814,7 @@ export type AnnotationAnswer =
   /** The design's own markers (ERC, symbols, boards, connections), and each board's DRC apart, every board of the design in its order. */
   | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[]; readonly drc: readonly PcbBoardChecked[] }
   | { readonly kind: 'pcbComponents'; readonly components: readonly PcbComponentFacts[]; readonly blocks: readonly string[] }
-  | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[] }
+  | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[]; readonly offGrid: readonly (readonly [number, number])[] }
   | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[] }
   | { readonly kind: 'pcbBoard'; readonly state: PcbBoardState }
   | { readonly kind: 'pcbTray'; readonly choice: TrayChoice | null }

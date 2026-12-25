@@ -187,7 +187,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       return { kind: 'pcbErc', markers, drc };
     }
     if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
-    if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };
+    if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ...(await pcbDangling(host, query.owner)) };
     if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
     if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host, boardOf(host.view.builder.entities([]).document)) };
     if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, boardOf(host.view.builder.entities([]).document), query.part, query.placed) };

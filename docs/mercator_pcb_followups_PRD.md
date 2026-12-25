@@ -331,6 +331,25 @@ other op changes it in place ahead of its command.
     selector. A copy from either view is the same copy with the same origin stamp (the stamp names the raw item). It is
     the escape hatch for a wrong merge, for whoever knows KiCad's names, and the parser's check while it is built; it
     helps only who notices, so the parser stays strict.
+- **D33 (found while checking D32, 2026-12-25): a copied schematic part is a part of its own.** COPY, ARRAY, Paste, Duplicate and a copied sheet
+  give it a new part id and the next free designator (`worker/part-copies.ts`). The gates of one part that are copied together stay one part.
+  A part that was cut and pasted in the same design keeps both.
+  - **Before:** the copy of C1 was C1 with the same id. The netlist reads an id as one part, so it joined the wires of both, the board got one
+    footprint for the two, and the check could not see it.
+  - **Not corrected in stored designs:** which of two symbols was meant as the copy can't be told, and a new id would change nets the user has
+    routed. Deleting the copy and copying again gives it its own.
+- **D32 (owner, 2026-12-25: "users should be able to just wire up the components without bumping into this kind of issues"): what an edit
+  moves on a schematic sheet lands on the 1.27 mm grid, and WIRE reaches a pin that is off it.** It extends D10 of
+  `mercator_pcb_PRD.md` (pins always snap to the schematic grid), which held only while a part was placed.
+  - **Moving:** MOVE, COPY, ROTATE, MIRROR, ALIGN, ARRAY, STRETCH, the grips, the Properties window, Paste, Paste special and Duplicate put
+    a part, wire, label, junction, flag or symbol on the grid by its connection points, whatever SNAP (F9) says
+    (`settleOnGrid`, `worker/sheet-grid.ts`). Texts and other drawing on a sheet stay free, and so does everything on a board.
+  - **Nothing comes loose:** an item that already joins something off the grid stays there. A whole imported sheet can be off the grid.
+  - **Wiring:** WIRE, BUS, LABEL, GLABEL, HLABEL, POWER, NC and JUNCTION go to a pin off the grid when it is nearer than the grid's own
+    point, with object snap or without it (`nearestJoint`). That covers what the grid can't take: a part turned by 30°, a symbol drawn off it,
+    an imported sheet.
+  - **Refused:** a wider join tolerance in the netlist (as in #942, it would join what is apart), and rounding every command on a sheet (it would
+    pull a board connection symbol off the wires of an imported sheet).
 - **D31 (owner, grill Q8, 2026-12-17: B): a merged row offers KiCad first**, then LibrePCB, then the wizard. KiCad is the
   largest library and the one people know. Within the row, the kind follows the context (a resistor symbol chosen →
   the resistor land pattern).
@@ -711,6 +730,20 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **One pull request for 26 issues** is a large review. The milestones are separate commits so it can be read in parts.
 
 ## 9. Log
+
+- **2026-12-25, found by the owner: a capacitor could not be wired.**
+  - **The part was off the grid, not its pins.** C1 stood at (103.51878…, 118.68318…); the other two parts were on multiples of 1.27.
+    PLACE rounds, so an edit after it moved the part: none of them rounded, and SNAP is off by default. WIRE rounds even a point that was snapped
+    to a pin, so it ended up to 0.9 mm from the pin.
+  - **The libraries are right.** The packs on production were checked, all 395 libraries: 28,197 KiCad, 743 LibrePCB and 47 Basics symbols,
+    841,888 pins, and none ends off the grid. No part gets a new version.
+  - **D32** is the fix. Pasting also puts the junctions and the boards in step at once now, and not at the next edit.
+  - **`M_202612251400_SchematicPartsOnGrid` corrects the stored designs:** a part off the grid that nothing is joined to goes to the grid with
+    its texts, when it joins nothing there either. No net changes. A wired part stays, because WIRE reaches it now. Snapshots stay as they were
+    taken: a part that comes back with one can be wired as well.
+  - **It reaches every server.** It uses the app's own stores, so also a server on PostgreSQL or SQL Server, or with `Mercator:Files:Root`; the
+    two migrations before it did nothing there. The migration and the editor are both in the image: whoever hosts Mercator pulls it and starts it
+    again. Nobody has to update a part from the library.
 
 - **2026-12-24 (#942), found while building the design for the PCB guide:**
   - **Wires did not join the shipped pin headers.** The pack build wrote every number with six decimals, a pin's angle too, so π became

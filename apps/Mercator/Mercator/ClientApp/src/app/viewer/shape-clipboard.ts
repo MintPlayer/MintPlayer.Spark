@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { pasteOffset } from '@mintplayer/mercator-core';
+import { gridStep } from '@mintplayer/mercator-snap';
 import type { ClipboardInfo } from './clipboard-store';
 
 // The page's side of the shape clipboard (docs/mercator_shortcuts_PRD.md D29, §4.6). The payload lives in IndexedDB, written
@@ -110,11 +111,13 @@ export class ShapeClipboard {
    * The offset of the next paste (D10): none unless the target drawing is the one the shapes came from, then one step more
    * each time, which starts over with the next copy.
    */
-  nextOffset(drawingKey: string, unitsPerPixel: number): [number, number] {
+  nextOffset(drawingKey: string, unitsPerPixel: number, onGrid = false): [number, number] {
     const info = this.available();
     if (info === null || info.drawingKey !== drawingKey) return [0, 0];
     this.pasted = this.pasted !== null && this.pasted.id === info.id ? { id: info.id, n: this.pasted.n + 1 } : { id: info.id, n: 1 };
-    const step = pasteOffset(unitsPerPixel) * this.pasted.n;
+    const one = pasteOffset(unitsPerPixel);
+    // On a schematic sheet the copy keeps to the grid, where its pins can be wired.
+    const step = (onGrid ? gridStep(one) : one) * this.pasted.n;
     return [step, step];
   }
 }
