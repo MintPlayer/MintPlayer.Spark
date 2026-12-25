@@ -4,8 +4,8 @@ Follows `docs/mercator_pcb_quality_PRD.md` (QP below), which made the makers (§
 
 ## 0. Resume here
 
-- **State (2026-12-25):** investigated, and every question answered by the owner in the grill (§5). Nothing is built.
-- **NEXT:** M0, the spikes of §6; then M1.
+- **State (2026-12-25):** built, M0 to M6. The spikes' answers are in §6.1, what was built otherwise than first decided is in §11.
+- **NEXT:** nothing here; what CI finds in the pull request.
 - **Branch:** `feat/947-mercator-pcb-capabilities`. This file goes in with the code, in one pull request.
 - The raw reports, with a line or a page per claim, are in the git-ignored `tmp/pcb-capabilities/` (`1-plated-holes.md`, `2-via-under-part.md`,
   `3-makers-and-prior-art.md`). What counts from them is in this file; where the owner's answers differ from them, the answers count.
@@ -115,9 +115,10 @@ Pages read 2026-12-25; the addresses are in report 3.
   A message after a switch names the pinned boards that did not follow. This changes QP Q9, by which a board took the account's over when it was made.
 - **C-D4. The board still stores the numbers it is checked with** (`PcbRules`), as the workers and somebody who only reads the design have no account to ask. For a board that follows they are a
   copy that the editor brings up to date when the design opens and at each choice.
-  - New: `PcbBoard.maker` (its own; empty: it follows), `PcbBoard.pinned` (the day), `PcbImplementation.maker` (empty: it follows the account).
-  - An implementation that is not open is brought up to date when it opens, as with the schematic's changes (MB D42).
-  - Only the owner of the design, in an editing tab, brings it up to date: the account that counts is theirs.
+  - New: `PcbBoard.makerFrom` (`board`: its own; `above`: it follows; empty: a board from before, C-D5), `PcbBoard.pinned` (the day), `PcbImplementation.maker` with
+    `makerName` (empty: it follows the account). The board's maker itself stays in its `PcbRules`, so there is one place for it.
+  - All boards of the design are brought up to date together, also those of an implementation that is not open: the design's header has them all (SP1).
+  - Only an editing tab brings them up to date, once per board and maker in a session: what the user takes back with undo is not pressed on them again.
 - **C-D5. Boards from before** have a maker's id or none: an id becomes the board's own choice, none means that it follows. Read that way; no migration.
 - **C-D6. A panel is ordered as one:** boards on one panel with different makers are a warning, `panelMakers`, and its files pin all of them.
 
@@ -145,7 +146,7 @@ Pages read 2026-12-25; the addresses are in report 3.
 
 ### 4.4 The way round
 
-- **C-D16 (owner). ROUTE offers the via.** A click on a pad that is soldered on the other side shows the track with a via before the pad and the last bit on the soldering side; a second click takes it. V still
+- **C-D16 (owner). ROUTE offers the via.** Pointing at a pad that is soldered on the other side shows the track with a via before the pad and the last bit on the soldering side; the click on the pad takes it. V still
   puts one elsewhere. What it offers depends on the board:
 
   | The board | ROUTE |
@@ -164,7 +165,7 @@ Pages read 2026-12-25; the addresses are in report 3.
 - **C-D20. "Under a part" is its courtyard, on the side of its body;** without one, the box round its pads. The via's whole copper counts. A via through the whole board is held to the parts on
   both sides, a blind one to those on the side it reaches, a buried one to none. The margin of the courtyard is room for the solder.
 - **C-D21. One function gives the areas,** `viaBarredAreas(board)`, for `barredAt` (VIA and ROUTE), the autorouter and the drawing. They are never among the board's keep-outs, which also feed the pours and the
-  KiCad export. `viaOk` of the autorouter learns to look at layers. The areas are hatched lightly while such a tool is at work.
+  KiCad export. The autorouter's vias always go through the whole board, so its `viaOk` needs no layers. VIA and ROUTE show the outlines of the areas while they are at work.
 - **C-D22. The check has an error, `viaUnderPart`,** with the via and the part: for a part moved onto a via or turned over, an import, or another maker. `viaInPad` is silent for the same via. Moving and placing
   a part never refuses.
 - **C-D23. No repair for it at first:** the text names RIPUP and AUTOROUTE for that net. It gets "Move the via out" in this pull request if SP2 finds that C-D16's work does it as well.
@@ -173,7 +174,8 @@ Pages read 2026-12-25; the addresses are in report 3.
 ### 4.6 Asking
 
 - **C-D25 (owner). The first design that is made or imported asks "Who makes your boards?",** with Myself, the shared makers, one's own, and "I don't know yet". The answer is the account's, so it is asked once.
-  It stands in the window that makes the design; an import that has no window gets one. The card in the Board window stays, to see and change it.
+  It is a window of its own over the first design that opens in the editor, so a design that is made and one that is imported ask in the same way. Closing it asks again at the next visit; "I don't know yet"
+  does not. The card in the Board window stays, to see and change it.
 - **C-D26. "I don't know yet" counts as not plated,** as now, and each error that comes from it (`padBodySide`, `thermalHoles`) has a button "Choose a manufacturer".
 - **C-D27. A visitor without an account** has the card too, with the shared makers, for this design only: the implementation and its boards. There is no account's maker and no "Myself", which need a place to be kept.
 - **C-D28. The card says where the maker comes from:** "JLCPCB, from this implementation", "Myself, from your account", "JLCPCB, pinned on 25 December".
@@ -203,6 +205,24 @@ None changes tracked code. No test suite and no bench runs on the owner's machin
 | SP2 | Can a via be put before a pad, with its tracks, by what `MovePlan` (S `pcb-move.ts`) and the router have? | A probe on ten cases: free, crowded, a header at 2.54 mm with vias of 3 mm, two tracks on one pad, wires with the via outside the courtyard. What it finds, what it refuses, and whether it is quick enough for a preview | C-D16, C-D18, C-D23. If the places are poor, ROUTE only refuses and names V |
 | SP3 | How many footprints have no closed courtyard, or an odd one: the wizard, the shipped parts, imports from KiCad, EAGLE, EasyEDA and LibrePCB? | A count per source, and what the box round the pads misses for the worst five | C-D20's fallback, and whether arcs and circles must count |
 | SP4 | What do C-D12 and C-D13 change in designs that exist? | The guide's boards: errors and drill files before and after | C-D15, and whether the guide's pictures change |
+
+### 6.1 Answers (2026-12-25)
+
+- **SP1, read in the code; the specs of §8.2 hold it.** The design's header has the rules of every board, whichever implementation is open. So one change of the worker (`{op: 'maker'}`) sets the choice and all
+  the boards that follow, in one undo step, and nothing is left for "when it opens". The page works out who follows what (`makerFor`, S `pcb-maker-levels.ts`), as only it knows the account. Two tabs: only the one
+  that edits does it. Somebody who reads sees the copy on the board. Undo: C-D4.
+- **SP2, a probe with the function itself (`viaBeforePad`, S `pcb-via-join.ts`), each pin joined in turn from one side:**
+
+  | Case | Pads joined |
+  |---|---|
+  | A header 1x8, a terminal with 3 poles, a resistor; rivets of 3 mm and 1.6 mm, wires of 2 mm, and a fab's fine vias | all |
+  | A header with two rows, a DIP-8 | 4 to 8 of 8 to 10; the others are in the back row, behind the tracks of the front one |
+
+  The via is at most 4.3 mm from the pad with vias of 3 mm, and 1.4 to 2.3 mm mostly. The slowest search took 85 ms, and it is done once per pad and start. No via came to a barred place. So ROUTE offers it, and the
+  repair has it. `MovePlan` was not needed. "Move the via out" (C-D23) is not the same work, and is not built.
+- **SP3, read; no count.** The wizard always makes a closed courtyard. KiCad's may be loose lines or a circle, which the board's reader skipped; they are joined now, and the box round the pads takes the place of one
+  that cannot be. There is no shipped pack of parts in the repository to count, so how often that happens is not known.
+- **SP4, read.** Only pads and footprints that are made from now on change; one that exists keeps what it says. The check already took the larger of class and maker. The guide's boards were not checked before and after.
 
 Dropped: measuring how far a rivet stands off (the owner's are flat), and the autorouter's bench with areas under parts. The rivet boards are not touched by that rule any more; a test on
 one hand-made board with wires (§8.4) takes its place.
@@ -297,3 +317,8 @@ Written with the code, run by CI. **F** = fails on today's code.
   fault that nobody had reported. Checked again by hand in the code: `padCopper`, `holePad` and the thermal vias, `barredAt`, `viaOk`, the repairs, the starters, the card.
 - **2026-12-25, the grill:** ten questions (§5). It turned the free numbers per board into one choice of maker on three levels, made the user a maker, and found F7. The owner's press makes flat vias, so
   the rule about vias under parts is for boards with wires only.
+- **2026-12-25, built.** Changed while building: the fields of C-D4, how C-D16's via is taken, the autorouter in C-D21, and where C-D25 asks; each is written there. Checked by hand in the browser with a new
+  account: the question at an imported design, answered with "Myself" and wires; a track on the top to a header's pin, which ended with a via; the headers turned over, and "Add a via" at both errors; another maker and
+  undo; the window "Net classes".
+- **Not written of §8:** the specs that a board with wires is autorouted whole, that the barred areas are not in the KiCad export nor the pours, and that no maker question comes back by "Choose a manufacturer" in
+  the E2E test. The areas are a list of their own that neither reads, and the button has a unit test.

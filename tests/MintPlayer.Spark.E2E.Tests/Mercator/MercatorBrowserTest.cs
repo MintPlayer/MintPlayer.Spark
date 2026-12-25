@@ -236,11 +236,13 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     /// A page signed in as a new user of its own, so each test starts with an empty list. <paramref name="groupName"/> puts the
     /// user in a group: the PCB program unit's rights are the administrators' until P4 (<c>docs/mercator_pcb_PRD.md</c> D25).
     /// </summary>
-    protected async Task<SignedIn> SignInNewUserAsync(Device device, string name, string? groupName = null)
+    /// <param name="asksPcbMaker">The user is asked who makes their boards when their first design opens; nobody else's tests are about that.</param>
+    protected async Task<SignedIn> SignInNewUserAsync(Device device, string name, string? groupName = null, bool asksPcbMaker = false)
     {
         var email = $"{name}-{Guid.NewGuid():N}@e2e.local";
         var password = $"Aa1!{Guid.NewGuid():N}";
         var userId = await Fixture.Host.SeedUserAsync(email, password, groupName);
+        if (!asksPcbMaker) await Fixture.Host.SeedNoPcbMakerAsync(userId);
         var page = await NewPageAsync(device);
         await BrowserSignIn.SignInAsync(page, Fixture.Host.AppUrl, email, password);
         return new SignedIn(page, userId, email, password);

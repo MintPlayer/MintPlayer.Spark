@@ -63,6 +63,10 @@ public partial class PcbMaker : IAuditable
     /// <summary>Whether the maker can plate the hole of a component, so that its copper on both sides is joined.</summary>
     public bool PlatesHoles { get; set; }
 
+    /// <summary>Whether a via can be under a part. Not when solder stands out from it, as on a piece of wire.</summary>
+    /// <remarks>A maker stored before this was asked can: every fab can (docs/mercator_pcb_capabilities_PRD.md C-D10).</remarks>
+    public bool ViasUnderParts { get; set; } = true;
+
     /// <summary>The only holes the maker has for a via, in mm, such as the sizes of their rivets: 0.7 0.9 1.1. Empty: any hole.</summary>
     /// <remarks>Numbers with a space or a semicolon between them; stored with a point and a space.</remarks>
     public string? ViaDrills { get; set; }

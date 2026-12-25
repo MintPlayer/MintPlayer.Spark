@@ -42,6 +42,7 @@ describe('the maker of a board', () => {
     expect(makerDiffers(RIVETS, { ...RIVETS, name: 'Other', checked: '2026-12-19' })).toBe(false);
     expect(makerDiffers(RIVETS, { ...RIVETS, minimums: { ...RIVETS.minimums, copperToHole: 1 } })).toBe(true);
     expect(makerDiffers(RIVETS, { ...RIVETS, platesHoles: true })).toBe(true);
+    expect(makerDiffers(RIVETS, { ...RIVETS, viasUnderParts: false })).toBe(true);
     expect(makerDiffers(RIVETS, { ...RIVETS, viaDrills: [0.6, 1.2] })).toBe(true);
     expect(makerDiffers(RIVETS, { ...RIVETS, viaDrills: [0.6] })).toBe(true);
     expect(makerDiffers(RIVETS, { ...RIVETS, maxCopper: 2 })).toBe(true);
@@ -95,9 +96,19 @@ describe('the sizes of a board', () => {
   it("are the net's class's when it has one, and the board's when it has none", () => {
     const rules = Object.assign(new PcbRules(), sizes(0.4, 0.6, 3, 1));
     const classes = [Object.assign(new PcbNetClass(), { id: 0, ...sizes(9, 9, 9, 9) }), Object.assign(new PcbNetClass(), { id: 2, ...sizes(0.5, 2, 3, 1) })];
+    takeMaker(rules, FAB);
     expect(sizesOf(netSizes(rules, classes, 2))).toEqual(sizes(0.5, 2, 3, 1));
     // Class 0 is the board itself, whatever a file says of it; a class that is gone is none.
     expect(sizesOf(netSizes(rules, classes, 0))).toEqual(sizes(0.4, 0.6, 3, 1));
     expect(sizesOf(netSizes(rules, classes, 7))).toEqual(sizes(0.4, 0.6, 3, 1));
+  });
+
+  it("are wishes: what the maker can't make is what they can, and the class itself stays (docs/mercator_pcb_capabilities_PRD.md C-D12)", () => {
+    const rules = Object.assign(new PcbRules(), sizes(0.2, 0.25, 0.6, 0.3));
+    const thin = Object.assign(new PcbNetClass(), { id: 1, ...sizes(0.1, 0.2, 0.5, 0.25) });
+    takeMaker(rules, RIVETS);
+    expect(sizesOf(netSizes(rules, [thin], 1))).toEqual(sizes(0.3, 0.4, 1.6, 0.6));
+    expect(sizesOf(netSizes(rules, [thin], 0))).toEqual(sizes(0.3, 0.4, 1.6, 0.6));
+    expect([sizesOf(thin), sizesOf(rules)]).toEqual([sizes(0.1, 0.2, 0.5, 0.25), sizes(0.2, 0.25, 0.6, 0.3)]);
   });
 });

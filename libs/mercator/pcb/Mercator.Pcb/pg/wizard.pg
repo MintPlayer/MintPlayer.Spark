@@ -245,6 +245,7 @@ fn smdPad(number: string, x: f64, y: f64, sx: f64, sy: f64): PackPad {
   return p
 }
 
+// A pad with a hole wants plating (docs/mercator_pcb_capabilities_PRD.md C-D13); the board's maker has the last word.
 fn holePad(number: string, shape: PackPadShape, x: f64, y: f64, sx: f64, sy: f64, drill: f64): PackPad {
   let p = PackPad()
   p.number = number
@@ -255,6 +256,7 @@ fn holePad(number: string, shape: PackPadShape, x: f64, y: f64, sx: f64, sy: f64
   p.sizeX = r2(sx)
   p.sizeY = r2(sy)
   p.drill = r2(drill)
+  p.plated = true
   return p
 }
 

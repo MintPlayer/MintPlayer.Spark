@@ -90,7 +90,7 @@ For each connection you choose the kind of connector, the number of pins, the cu
 
 Go to the tab of the board. The order below saves work:
 
-1. **Choose the rules of your board maker.** The width of tracks and the smallest holes then follow what the maker can do.
+1. **Say who makes the board.** Mercator asks it once, at your first design: a board maker, or *Myself* with what you can do. It counts for all your boards; in the Board window you can choose another for one design or one board. The width of tracks and the smallest holes then follow what the maker can do, and also whether a pin's hole joins both sides. Where it does not, `ROUTE` puts a via before the pin.
 2. **Draw the outline**, here 60 × 45 mm with round corners, and the mounting holes.
 3. **Place what the outside world touches by hand:** the USB socket at the edge, the connector of the cable, the programming header. The case depends on them.
 4. **Let Mercator place the rest.** `PLACEALL` puts the small parts near what they are connected to. Look at the proposal, then keep it or ask for another.

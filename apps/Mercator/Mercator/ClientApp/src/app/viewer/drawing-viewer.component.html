@@ -1057,6 +1057,8 @@
 <app-pcb-zone-dialog [open]="dialog() === pcbZoneDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB quality PRD Q-D31: what AUTOROUTE goes for, and on which layers. -->
 <app-pcb-autoroute-dialog [open]="autorouteForm() !== null" [form]="autorouteForm()" (submitted)="routeWith($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB capabilities PRD C-D25: who makes the user's boards, asked once. -->
+<app-pcb-maker-question [page]="pcbMaker" />
 <app-pcb-rules-dialog [open]="dialog() === pcbRulesDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.9 A4, A8, A10: the stack-up, the Lengths window and the assembly variants. -->
 <app-pcb-stackup-dialog [open]="dialog() === pcbStackupDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />

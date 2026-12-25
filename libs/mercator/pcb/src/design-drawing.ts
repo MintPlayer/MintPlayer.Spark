@@ -138,15 +138,16 @@ class Assembler {
     return this.document.layers.get(name);
   }
 
+  /**
+   * The sizes the board was drawn with, as the file has them. Its minimums are not kept (docs/mercator_pcb_capabilities_PRD.md C-D11): they were those
+   * of whoever made it there, and a board's limits are its maker's.
+   */
   private rules(board: ImportedBoard): void {
     const { rules } = this.pcb.boards[0];
-    if (board.rules.clearance > 0) rules.clearance = rules.minClearance = board.rules.clearance;
-    if (board.rules.minTrackWidth > 0) rules.minTrackWidth = board.rules.minTrackWidth;
-    if (board.rules.minDrill > 0) rules.minDrill = board.rules.minDrill;
-    if (board.rules.minAnnularRing > 0) rules.minAnnularRing = board.rules.minAnnularRing;
-    rules.trackWidth = Math.max(rules.trackWidth, rules.minTrackWidth);
-    rules.viaDrill = Math.max(rules.viaDrill, rules.minDrill);
-    rules.viaDiameter = Math.max(rules.viaDiameter, rules.viaDrill + 2 * rules.minAnnularRing);
+    if (board.rules.clearance > 0) rules.clearance = board.rules.clearance;
+    rules.trackWidth = Math.max(rules.trackWidth, board.rules.minTrackWidth);
+    rules.viaDrill = Math.max(rules.viaDrill, board.rules.minDrill);
+    rules.viaDiameter = Math.max(rules.viaDiameter, rules.viaDrill + 2 * Math.max(rules.minAnnularRing, board.rules.minAnnularRing));
     // Nobody says who makes it yet, but a board that has plated holes is made by someone who can plate them (Q-D21b).
     rules.platesHoles = this.imported.libraries.some(({ footprints }) => footprints.some(({ pads }) => pads.some((pad) => pad.plated && pad.drill > 0)));
   }

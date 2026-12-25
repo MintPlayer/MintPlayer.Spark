@@ -1,53 +1,73 @@
 @if (maker(); as maker) {
-  @if (page().signedIn() || maker.id !== '') {
-    <bs-form class="maker" [class.asks]="asks()" data-pcb-maker [attr.data-pcb-maker-asks]="asks() ? '' : null">
-      @if (asks()) {
-        <h6 class="heading">{{ 'app.pcbMakerQuestion' | t }}</h6>
-        <p>{{ 'app.pcbMakerQuestionNote' | t }}</p>
-      }
+  <bs-form class="maker" data-pcb-maker>
+    <div class="choice">
+      <label for="pcb-maker">{{ 'app.pcbMaker' | t }}</label>
+      <bs-select id="pcb-maker" [title]="'app.pcbMakerTitle' | t" [disabled]="!page().editing()" [ngModel]="describing() === 'all' ? myself : forAll()" (ngModelChange)="choose($event)" data-pcb-maker-choice>
+        <option [ngValue]="''">{{ page().accountName() !== '' ? fill('app.pcbMakerAsAccount' | t, page().accountName()) : ('app.pcbMakerChoose' | t) }}</option>
+        @for (one of makers(); track one.id) {
+          <option [ngValue]="one.id">{{ one.id === myself ? ('app.pcbMakerMyself' | t) : one.name }}</option>
+        }
+      </bs-select>
+    </div>
+    @if (several()) {
       <div class="choice">
-        <label for="pcb-maker" [class.visually-hidden]="asks()">{{ 'app.pcbMaker' | t }}</label>
-        <bs-select id="pcb-maker" [title]="'app.pcbMakerTitle' | t" [disabled]="!page().editing()" [ngModel]="maker.id" (ngModelChange)="choose($event)" data-pcb-maker-choice>
-          @if (maker.id === '') {
-            <option [ngValue]="''">{{ 'app.pcbMakerChoose' | t }}</option>
-          }
-          @for (one of makers(); track one.id) {
-            <option [ngValue]="one.id">{{ one.name }}</option>
+        <label for="pcb-maker-board">{{ 'app.pcbMakerThisBoard' | t }}</label>
+        <bs-select id="pcb-maker-board" [title]="'app.pcbMakerThisBoardTitle' | t" [disabled]="!page().editing()" [ngModel]="describing() === 'board' ? myself : forBoard()" (ngModelChange)="chooseBoard($event)" data-pcb-maker-board>
+          <option [ngValue]="''">{{ page().above() !== '' ? fill('app.pcbMakerAsOthers' | t, page().above()) : ('app.pcbMakerAsOthersNone' | t) }}</option>
+          @for (one of boardMakers(); track one.id) {
+            <option [ngValue]="one.id">{{ one.id === myself ? ('app.pcbMakerMyself' | t) : one.name }}</option>
           }
         </bs-select>
-        @if (asks()) {
-          <button type="button" [color]="colors.secondary" [title]="'app.pcbMakerUnknownTitle' | t" (click)="page().unknown()" data-pcb-maker-unknown>{{ 'app.pcbMakerUnknown' | t }}</button>
-        }
       </div>
-      @if (maker.id !== '') {
-        <p data-pcb-maker-plates>{{ (maker.platesHoles ? 'app.pcbMakerPlates' : 'app.pcbMakerPlatesNot') | t }}</p>
-        @if (maker.viaDrills.length > 0) {
-          <p data-pcb-maker-via-drills>{{ drills('app.pcbMakerViaDrills' | t, maker.viaDrills) }}</p>
-        }
-        @if (page().differs()) {
-          <p class="notice" data-pcb-maker-differs>
-            <span>{{ 'app.pcbMakerDiffers' | t }}</span>
-            <button type="button" [color]="colors.secondary" [disabled]="!page().editing()" [title]="'app.pcbMakerTakeTitle' | t" (click)="page().takeOver()" data-pcb-maker-take>{{ 'app.pcbMakerTake' | t }}</button>
-          </p>
-        }
-        @if (page().stale()) {
-          <p class="notice" data-pcb-maker-stale>{{ ('app.pcbMakerStale' | t).replace('{0}', maker.checked) }}</p>
-        }
-        @if (page().account() !== undefined && page().account() !== maker.id) {
-          <p class="notice">
-            <button type="button" [color]="colors.secondary" [title]="'app.pcbMakerForNewTitle' | t" (click)="page().useForNew(maker.id)" data-pcb-maker-for-new>{{ 'app.pcbMakerForNew' | t }}</button>
-          </p>
-        }
-      } @else if (!asks()) {
-        <p data-pcb-maker-none>{{ 'app.pcbMakerNone' | t }}</p>
+    }
+    @if (describing() !== null) {
+      <app-pcb-myself-form [disabled]="working()" (submitted)="say($event)" />
+    } @else if (maker.id !== '') {
+      @if (sourceTexts[page().source()]; as from) {
+        <p class="source" [attr.data-pcb-maker-source]="page().source()">{{ fill(from | t, page().source() === 'pinned' ? (row()?.pinned ?? '') : maker.name) }}</p>
       }
-      @if (page().signedIn()) {
-        <!-- A new tab keeps the drawing as it is. -->
-        <p class="links">
-          <a routerLink="/query/pcb-makers" target="_blank" [title]="'app.pcbMakerManageTitle' | t" (click)="page().left()" data-pcb-maker-manage>{{ 'app.pcbMakerManage' | t }}</a>
-          <a routerLink="/po/pcbmakerreport/new" target="_blank" [title]="'app.pcbMakerReportTitle' | t" (click)="page().left()" data-pcb-maker-report>{{ 'app.pcbMakerReport' | t }}</a>
+      @if (isMyself()) {
+        <app-pcb-myself-form [maker]="maker" [disabled]="working() || !page().editing()" (submitted)="say($event)" />
+      } @else {
+        <p data-pcb-maker-plates>{{ (maker.platesHoles ? 'app.pcbMakerPlates' : 'app.pcbMakerPlatesNot') | t }}</p>
+        @if (!maker.viasUnderParts) {
+          <p data-pcb-maker-under>{{ 'app.pcbMakerNotUnder' | t }}</p>
+        }
+        @if (maker.viaDrills.length > 0) {
+          <p data-pcb-maker-via-drills>{{ fill('app.pcbMakerViaDrills' | t, maker.viaDrills.join(', ')) }}</p>
+        }
+      }
+      @if ((row()?.unplated ?? 0) > 0) {
+        <p class="notice" data-pcb-maker-unplated>
+          <span>{{ fill('app.pcbMakerUnplated' | t, row()!.unplated) }}</span>
+          <button type="button" [color]="colors.secondary" [disabled]="!page().editing()" [title]="'app.pcbMakerPlateAllTitle' | t" (click)="page().plateAll()" data-pcb-maker-plate-all>{{ 'app.pcbMakerPlateAll' | t }}</button>
         </p>
       }
-    </bs-form>
-  }
+      @if (page().source() === 'pinned' || page().differs()) {
+        <p class="notice" data-pcb-maker-differs>
+          @if (page().differs()) {
+            <span>{{ 'app.pcbMakerDiffers' | t }}</span>
+          }
+          <button type="button" [color]="colors.secondary" [disabled]="!page().editing()" [title]="'app.pcbMakerTakeTitle' | t" (click)="page().followAgain()" data-pcb-maker-take>{{ (page().source() === 'pinned' ? 'app.pcbMakerFollowAgain' : 'app.pcbMakerTake') | t }}</button>
+        </p>
+      }
+      @if (page().stale()) {
+        <p class="notice" data-pcb-maker-stale>{{ fill('app.pcbMakerStale' | t, maker.checked) }}</p>
+      }
+      @if (page().account() !== undefined && page().account() !== maker.id) {
+        <p class="notice">
+          <button type="button" [color]="colors.secondary" [title]="'app.pcbMakerForNewTitle' | t" (click)="page().useForAll(maker.id)" data-pcb-maker-for-new>{{ 'app.pcbMakerForNew' | t }}</button>
+        </p>
+      }
+    } @else {
+      <p data-pcb-maker-none>{{ 'app.pcbMakerNone' | t }}</p>
+    }
+    @if (page().signedIn()) {
+      <!-- A new tab keeps the drawing as it is. -->
+      <p class="links">
+        <a routerLink="/query/pcb-makers" target="_blank" [title]="'app.pcbMakerManageTitle' | t" (click)="page().left()" data-pcb-maker-manage>{{ 'app.pcbMakerManage' | t }}</a>
+        <a routerLink="/po/pcbmakerreport/new" target="_blank" [title]="'app.pcbMakerReportTitle' | t" (click)="page().left()" data-pcb-maker-report>{{ 'app.pcbMakerReport' | t }}</a>
+      </p>
+    }
+  </bs-form>
 }

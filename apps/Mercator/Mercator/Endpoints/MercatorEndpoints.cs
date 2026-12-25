@@ -900,6 +900,25 @@ internal sealed partial class SetUserSettingsEndpoint : IPutEndpoint<UserSetting
         => settings.SetAsync(request, cancellationToken);
 }
 
+/// <summary>Who makes circuit boards, beside the makers' own pages (docs/mercator_pcb_capabilities_PRD.md C-D7).</summary>
+internal sealed class MercatorPcbMakersGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/pcb-makers";
+}
+
+/// <summary><c>PUT /api/mercator/pcb-makers/myself</c>: what the caller can do who makes their own boards; answers <c>{ id }</c>, the maker they are.</summary>
+[MemberOf<MercatorPcbMakersGroup>]
+internal sealed partial class SetPcbMyselfEndpoint : IPutEndpoint<PcbMyselfRequest>
+{
+    public static string Path => "/myself";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [Inject] private readonly PcbMakerService makers;
+    [Inject] private readonly MercatorAccess access;
+
+    public override async Task<IResult> HandleAsync(PcbMyselfRequest request, CancellationToken cancellationToken)
+        => access.UserId is { } userId ? await makers.MyselfAsync(userId, request, cancellationToken) : TypedResults.Unauthorized();
+}
+
 /// <summary>The bell's announcement of a new version of the legal texts (docs/mercator_leftovers_PRD.md D31).</summary>
 internal sealed class MercatorLegalNoticeGroup : IEndpointGroup
 {

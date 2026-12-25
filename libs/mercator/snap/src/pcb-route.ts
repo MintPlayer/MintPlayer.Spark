@@ -2,11 +2,12 @@ import type { Draft } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import type { RouteResult } from '@mintplayer/mercator-pcb';
 import { COPPER_OPTION, isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
-import { BARRED_MESSAGES, barredAt, type BarredBy } from './pcb-barriers';
+import { barredAt, barredMessage, type BarredBy } from './pcb-barriers';
 import { movedTracks, pieceAt, pieceIds } from './pcb-pieces';
 import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
 import type { PcbMakerLimits } from './pcb-rules';
 import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
+import { otherSidePad, viaBeforePad, type ViaJoin } from './pcb-via-join';
 
 export { connectPad, connectTrack, connectVia, copperSpan, nearestOnTrack, onPad, routerOf, trackOfRun } from './pcb-route-world';
 export { rulesOf as routeRulesOf };
@@ -94,7 +95,12 @@ export interface RouteBoard {
   readonly autoroute?: AutorouteSettings;
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };
   /** What the board's maker can make (docs/mercator_pcb_quality_PRD.md Q-D21e): TRACKSIZE and VIASIZE keep to it. */
-  readonly maker?: PcbMakerLimits;
+  readonly maker?: PcbMakerLimits & { readonly platesHoles?: boolean };
+  /**
+   * What the parts cover on their side of a board whose maker can't have a via under one (docs/mercator_pcb_capabilities_PRD.md C-D20, C-D21), with the
+   * outer copper layer of that side as a mask. A track may pass; a keep-out it is not.
+   */
+  readonly viaBarred?: readonly { readonly points: readonly number[]; readonly layers: number }[];
   /** §5.9 A1: which via kinds the rules allow, and a micro via's size and the most layers it spans. */
   readonly viaRules?: { readonly blindBuried: boolean; readonly micro: boolean; readonly microDiameter: number; readonly microDrill: number; readonly microMaxSpan: number };
   /** §5.9 A8: the differential pairs by net, with their width and gap (the class's when the pair has none). */
@@ -263,6 +269,9 @@ const pairsOf = (flat: readonly number[]): [number, number][] => {
   return out;
 };
 
+/** The outlines of the parts that no via can be under, which VIA and ROUTE show while they are at work. */
+const barredDrafts = (board: RouteBoard): Draft[] => (board.viaBarred ?? []).map(({ points }) => ({ kind: 'polyline', vertices: pairsOf(points).map(([x, y]) => [x, y, 0] as const), closed: true }));
+
 /** A result's lines and vias as the preview draws them. */
 function resultDrafts(result: RouteResult): Draft[] {
   const drafts: Draft[] = [];
@@ -339,11 +348,12 @@ export const viaCommand: CommandRun = async (io) => {
       io.say('pcbRouteOneLayer');
       return;
     }
-    const at = await io.point({ prompt: 'pcbViaAt', enter: true, raw: true, preview: (cursor) => [{ kind: 'circle', center: viaPlace(board, cursor).at, radius: viaPlace(board, cursor).diameter / 2 }] });
+    const areas = barredDrafts(board);
+    const at = await io.point({ prompt: 'pcbViaAt', enter: true, raw: true, preview: (cursor) => [...areas, { kind: 'circle', center: viaPlace(board, cursor).at, radius: viaPlace(board, cursor).diameter / 2 }] });
     if (!isPoint(at)) return;
     const via = viaPlace(board, at);
     if (!via.fits) {
-      io.say(via.barred === null ? 'pcbViaBlocked' : BARRED_MESSAGES[via.barred]);
+      io.say(via.barred === null ? 'pcbViaBlocked' : barredMessage(board, via.barred));
       continue;
     }
     io.modify('pcbVia', [], {
@@ -478,8 +488,24 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   const tracks: { copper: number; width: number; points: number[] }[] = [{ copper: layer, width, points: [sx, sy] }];
   const vias: RouteViaPlace[] = [];
   const moved = new Map<number, number[]>();
-  const kept: Draft[] = [];
+  const kept: Draft[] = barredDrafts(board);
   const propose = (at: Vec2): RouteResult => router.propose(nextId, 1 << layer, route.net, width, sx, sy, at[0], at[1], mode, posture);
+  /** The way to the pad pointed at, looked for once from where the route is. */
+  let found: { readonly key: string; readonly join: ViaJoin | null } | null = null;
+  /**
+   * The way to a pad that is soldered on the other side: a via before it, and the last bit there (docs/mercator_pcb_capabilities_PRD.md C-D16). Null at any
+   * other place, and when there is no room.
+   */
+  const around = (at: Vec2): ViaJoin | null => {
+    const pad = pending === null && board.copperCount > 1 ? otherSidePad(board, at, layer) : null;
+    if (pad === null) return null;
+    // What the route can end on is read on the pad's own side.
+    route.aim(at, Math.log2(pad.layers & -pad.layers));
+    if (route.end()?.pad !== pad.id) return null;
+    const key = [pad.id, sx, sy, layer, width, posture, route.net].join('/');
+    if (found?.key !== key) found = { key, join: viaBeforePad({ board, router, id: nextId, net: route.net, width, from: [sx, sy], layer, pad, diameter: rules.viaDiameter, drill: rules.viaDrill, posture }) };
+    return found.join;
+  };
   /** The head to a point, with the net of what is there. */
   const head = (at: Vec2): RouteResult => {
     const to = route.aim(at, layer);
@@ -516,7 +542,7 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
     const drill = micro ? board.viaRules!.microDrill : rules.viaDrill;
     const barred = barredAt(board, [result.endX, result.endY], diameter / 2, copperSpan(...span), { drill });
     if (barred !== null) {
-      io.say(BARRED_MESSAGES[barred]);
+      io.say(barredMessage(board, barred));
       return;
     }
     const placed = router.insertVia(result, nextId + 1, diameter / 2, copperSpan(...span));
@@ -524,6 +550,9 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       io.say('pcbRouteBlocked');
       return;
     }
+    keepVia(placed, to, span, diameter, drill, micro);
+  };
+  const keepVia = (placed: RouteResult, to: number, span: readonly [number, number], diameter: number, drill: number, micro: boolean): void => {
     keep(placed);
     route.lay(nextId, copperSpan(...span), diameter, [sx, sy]);
     nextId += 1;
@@ -564,6 +593,8 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       copper: layer,
       preview: (at) => {
         cursor = at;
+        const join = around(at);
+        if (join !== null) return [...kept, ...resultDrafts(join.first), ...resultDrafts(join.second)];
         const result = head(at);
         // Highlight mode: what the straight head would hit, outlined.
         const hit = mode === RouteMode.Highlight ? collided(board, result.collisions) : [];
@@ -625,11 +656,19 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       finish();
       return;
     }
+    const join = around(answer);
+    if (join !== null) {
+      ended = route.end();
+      keepVia(join.first, join.layer, join.span, rules.viaDiameter, rules.viaDrill, false);
+      keep(join.second);
+      finish();
+      return;
+    }
     const result = head(answer);
     // Where no track can be, the click says why; copper the route can end on is where one can.
     const barred = route.end() === null ? barredAt(board, answer, width / 2, 1 << layer, 'track') : null;
     if (barred !== null) {
-      io.say(BARRED_MESSAGES[barred]);
+      io.say(barredMessage(board, barred));
       continue;
     }
     // A head that stopped short is still clean (`limited`): it is kept as far as it went.

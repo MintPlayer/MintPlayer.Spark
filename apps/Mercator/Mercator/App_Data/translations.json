@@ -3944,14 +3944,14 @@
       "nl": "koperlijn, koperspoor, baan, koper tekenen, pads verbinden, sporen"
     },
     "cmdPcbRules": {
-      "en": "Design rules",
-      "fr": "Règles de conception",
-      "nl": "Ontwerpregels"
+      "en": "Net classes",
+      "fr": "Classes de nets",
+      "nl": "Netklassen"
     },
     "cmdPcbRulesTitle": {
-      "en": "The board's minimums from a fab's preset or your own, and the net classes (RULES)",
-      "fr": "Les minimums de la carte, d'un préréglage de fabricant ou du vôtre, et les classes de nets (RULES)",
-      "nl": "De minima van de printplaat uit een voorinstelling van een fabrikant of uw eigen, en de netklassen (RULES)"
+      "en": "What the copper of this board is drawn with, and the net classes (RULES)",
+      "fr": "Avec quoi le cuivre de cette carte est dessiné, et les classes de nets (RULES)",
+      "nl": "Waarmee het koper van deze print getekend wordt, en de netklassen (RULES)"
     },
     "cmdPcbSaveLibrary": {
       "en": "Save to library",
@@ -7205,6 +7205,11 @@
       "fr": "{0} mesure {2} mm et {1} {3} mm ; la paire permet {4} mm d’écart",
       "nl": "{0} is {2} mm en {1} {3} mm lang; het paar laat {4} mm verschil toe"
     },
+    "ercCodePanelMakers": {
+      "en": "The boards of this panel have different makers: {0}",
+      "fr": "Les cartes de ce panneau ont des fabricants différents : {0}",
+      "nl": "De printen van dit paneel hebben verschillende fabrikanten: {0}"
+    },
     "ercCodePartNoBoard": {
       "en": "{0} is on no board yet",
       "fr": "{0} n'est encore sur aucune carte",
@@ -7260,6 +7265,11 @@
       "fr": "Une larme qui ne touche plus aucune piste de son net",
       "nl": "Een druppel die geen spoor van zijn net meer raakt"
     },
+    "ercCodeThermalHoles": {
+      "en": "The holes under {0} are not plated, so its pad has no copper on the other side",
+      "fr": "Les trous sous {0} ne sont pas métallisés : sa pastille n'a pas de cuivre de l'autre côté",
+      "nl": "De gaten onder {0} zijn niet doorgemetalliseerd, dus het pad heeft geen koper aan de andere kant"
+    },
     "ercCodeTrackWidth": {
       "en": "A track {0} mm wide; the rule asks {1} mm",
       "fr": "Une piste de {0} mm de large ; la règle demande {1} mm",
@@ -7314,6 +7324,11 @@
       "en": "A {0} via from layer {2} to {3} that the rules do not allow ({1})",
       "fr": "Un via {0} de la couche {2} à {3} que les règles ne permettent pas ({1})",
       "nl": "Een {0}-via van laag {2} naar {3} die de regels niet toelaten ({1})"
+    },
+    "ercCodeViaUnderPart": {
+      "en": "A via under {0}, where this board's maker can't have one",
+      "fr": "Un via sous {0}, où le fabricant de cette carte ne peut pas en faire",
+      "nl": "Een via onder {0}, waar de fabrikant van deze print er geen kan maken"
     },
     "export": {
       "en": "Export",
@@ -12220,6 +12235,11 @@
       "fr": "Ce n'est pas une porte placée d'un composant.",
       "nl": "Dat is geen geplaatste poort van een onderdeel."
     },
+    "messagePcbAddViaBlocked": {
+      "en": "There is no room for a via near that pad. Route the track again with ROUTE.",
+      "fr": "Il n'y a pas de place pour un via près de cette pastille. Routez la piste à nouveau avec ROUTE.",
+      "nl": "Er is geen plaats voor een via bij dat pad. Routeer het spoor opnieuw met ROUTE."
+    },
     "messagePcbAnnotateNothing": {
       "en": "Every part is numbered already.",
       "fr": "Tous les composants sont déjà numérotés.",
@@ -12251,9 +12271,19 @@
       "nl": "Er valt niets meer te routeren."
     },
     "messagePcbBarredBodySide": {
-      "en": "That pad is soldered on the other side: its hole is not plated. Change layer, or plate the hole in the footprint.",
-      "fr": "Cette pastille se soude de l'autre côté : son trou n'est pas métallisé. Changez de couche, ou métallisez le trou dans l'empreinte.",
-      "nl": "Die pad wordt aan de andere kant gesoldeerd: het gat is niet doorgemetalliseerd. Ga naar de andere laag, of metalliseer het gat in de footprint."
+      "en": "That pad is soldered on the other side: its hole is not plated. Plate it in the footprint, or change layer with a via.",
+      "fr": "Cette pastille se soude de l'autre côté : son trou n'est pas métallisé. Métallisez-le dans l'empreinte, ou changez de couche avec un via.",
+      "nl": "Dat pad wordt aan de andere kant gesoldeerd: het gat is niet doorgemetalliseerd. Metalliseer het in de footprint, of ga met een via naar de andere laag."
+    },
+    "messagePcbBarredBodySideOneLayer": {
+      "en": "That pad is soldered on the other side, and this board has one layer of copper. Put the part on the other side.",
+      "fr": "Cette pastille se soude de l'autre côté, et cette carte n'a qu'une couche de cuivre. Mettez le composant de l'autre côté.",
+      "nl": "Dat pad wordt aan de andere kant gesoldeerd, en deze print heeft één koperlaag. Zet het onderdeel op de andere kant."
+    },
+    "messagePcbBarredBodySideVia": {
+      "en": "That pad is soldered on the other side: this board's maker can't plate its hole. Change layer with a via before the pad.",
+      "fr": "Cette pastille se soude de l'autre côté : le fabricant de cette carte ne peut pas métalliser son trou. Changez de couche avec un via avant la pastille.",
+      "nl": "Dat pad wordt aan de andere kant gesoldeerd: de fabrikant van deze print kan het gat niet doormetalliseren. Ga vóór het pad met een via naar de andere laag."
     },
     "messagePcbBarredComponentHole": {
       "en": "A component goes through that hole, so there is no room for a via.",
@@ -12279,6 +12309,11 @@
       "en": "That is not on the board.",
       "fr": "Ce n'est pas sur la carte.",
       "nl": "Dat ligt niet op de printplaat."
+    },
+    "messagePcbBarredUnderPart": {
+      "en": "This board's maker can't have a via under a part.",
+      "fr": "Le fabricant de cette carte ne peut pas faire de via sous un composant.",
+      "nl": "De fabrikant van deze print kan geen via onder een onderdeel maken."
     },
     "messagePcbBoardEmpty": {
       "en": "Give it a name first.",
@@ -12339,11 +12374,6 @@
       "en": "The drawing of the cable was made: {0}.",
       "fr": "Le plan du câble a été créé : {0}.",
       "nl": "De tekening van de kabel is gemaakt: {0}."
-    },
-    "messagePcbClassesRaised": {
-      "en": "{0} net class(es) had sizes this maker cannot make: they were raised to the minimum.",
-      "fr": "{0} classe(s) de nets avaient des tailles que ce fabricant ne peut pas faire : elles ont été portées au minimum.",
-      "nl": "{0} netklasse(n) hadden maten die deze fabrikant niet kan maken: ze zijn tot het minimum verhoogd."
     },
     "messagePcbCompleteSymbolDone": {
       "en": "This symbol already parts the circuit: nothing leads round it.",
@@ -12595,25 +12625,40 @@
       "fr": "{0} enregistré dans votre bibliothèque.",
       "nl": "{0} opgeslagen in je bibliotheek."
     },
-    "messagePcbMakerFromAccount": {
-      "en": "This board starts with your own choice: {0}. You can change it in the Board window.",
-      "fr": "Cette carte commence avec votre propre choix : {0}. Vous pouvez le changer dans la fenêtre Carte.",
-      "nl": "Deze print begint met je eigen keuze: {0}. Je kunt dat wijzigen in het venster Printplaat."
+    "messagePcbMakerFollowed": {
+      "en": "The maker of these boards: {0}. You can change it in the Board window.",
+      "fr": "Le fabricant de ces cartes : {0}. Vous pouvez le changer dans la fenêtre Carte.",
+      "nl": "De fabrikant van deze printen: {0}. Je kunt dat wijzigen in het venster Printplaat."
     },
     "messagePcbMakerGone": {
       "en": "That maker no longer exists, or it is not shared with you.",
       "fr": "Ce fabricant n'existe plus, ou n'est pas partagé avec vous.",
       "nl": "Die fabrikant bestaat niet meer, of is niet met je gedeeld."
     },
+    "messagePcbMakerMyselfNotSaved": {
+      "en": "What you can do yourself could not be saved.",
+      "fr": "Ce que vous pouvez faire vous-même n'a pas pu être enregistré.",
+      "nl": "Wat je zelf kunt, kon niet bewaard worden."
+    },
+    "messagePcbMakerNobody": {
+      "en": "Nobody makes these boards yet.",
+      "fr": "Personne ne fabrique encore ces cartes.",
+      "nl": "Nog niemand maakt deze printen."
+    },
     "messagePcbMakerNotSaved": {
-      "en": "Your choice for new boards could not be saved.",
-      "fr": "Votre choix pour les nouvelles cartes n'a pas pu être enregistré.",
-      "nl": "Je keuze voor nieuwe printen kon niet bewaard worden."
+      "en": "Your choice for all your boards could not be saved.",
+      "fr": "Votre choix pour toutes vos cartes n'a pas pu être enregistré.",
+      "nl": "Je keuze voor al je printen kon niet bewaard worden."
+    },
+    "messagePcbMakerPinnedStay": {
+      "en": "Their files for the fab are made, so these boards keep their maker: {0}.",
+      "fr": "Leurs fichiers de fabrication sont faits, donc ces cartes gardent leur fabricant : {0}.",
+      "nl": "De bestanden voor de fabrikant zijn gemaakt, dus deze printen houden hun fabrikant: {0}."
     },
     "messagePcbMakerTaken": {
-      "en": "{0} makes this board. The Checks window lists what they cannot make.",
-      "fr": "{0} fabrique cette carte. La fenêtre Contrôles montre ce que ce fabricant ne peut pas faire.",
-      "nl": "{0} maakt deze print. Het venster Controles toont wat die niet kan maken."
+      "en": "The maker is now {0}. The Checks window lists what they cannot make.",
+      "fr": "Le fabricant est maintenant {0}. La fenêtre Contrôles montre ce que ce fabricant ne peut pas faire.",
+      "nl": "De fabrikant is nu {0}. Het venster Controles toont wat die niet kan maken."
     },
     "messagePcbMoveNoPart": {
       "en": "There is no part here.",
@@ -15970,6 +16015,16 @@
       "fr": "Vérification…",
       "nl": "Bezig met controleren…"
     },
+    "pcbChecksChooseMaker": {
+      "en": "Choose a maker",
+      "fr": "Choisir un fabricant",
+      "nl": "Fabrikant kiezen"
+    },
+    "pcbChecksChooseMakerTitle": {
+      "en": "Nobody makes this board yet, so its holes count as not plated. Say who does.",
+      "fr": "Personne ne fabrique encore cette carte : ses trous comptent comme non métallisés. Dites qui la fabrique.",
+      "nl": "Nog niemand maakt deze print, dus de gaten gelden als niet doorgemetalliseerd. Zeg wie dat doet."
+    },
     "pcbChecksClean": {
       "en": "No errors or warnings.",
       "fr": "Aucune erreur ni avertissement.",
@@ -17125,6 +17180,31 @@
       "fr": "Fabricant de circuits imprimés",
       "nl": "Printfabrikant"
     },
+    "pcbMakerAnswer": {
+      "en": "Use this maker",
+      "fr": "Utiliser ce fabricant",
+      "nl": "Deze fabrikant gebruiken"
+    },
+    "pcbMakerAnswerTitle": {
+      "en": "This maker makes all your boards, unless you choose another for one",
+      "fr": "Ce fabricant fait toutes vos cartes, sauf si vous en choisissez un autre pour une carte",
+      "nl": "Deze fabrikant maakt al je printen, tenzij je voor een print een andere kiest"
+    },
+    "pcbMakerAsAccount": {
+      "en": "As for all my boards ({0})",
+      "fr": "Comme pour toutes mes cartes ({0})",
+      "nl": "Zoals voor al mijn printen ({0})"
+    },
+    "pcbMakerAsOthers": {
+      "en": "As the others ({0})",
+      "fr": "Comme les autres ({0})",
+      "nl": "Zoals de andere ({0})"
+    },
+    "pcbMakerAsOthersNone": {
+      "en": "As the others",
+      "fr": "Comme les autres",
+      "nl": "Zoals de andere"
+    },
     "pcbMakerChoose": {
       "en": "Choose a maker",
       "fr": "Choisissez un fabricant",
@@ -17135,15 +17215,30 @@
       "fr": "Les valeurs de cette carte diffèrent de celles que ce fabricant a maintenant.",
       "nl": "De waarden van deze print verschillen van wat deze fabrikant nu heeft."
     },
+    "pcbMakerFollowAgain": {
+      "en": "Follow again",
+      "fr": "Suivre à nouveau",
+      "nl": "Weer volgen"
+    },
     "pcbMakerForNew": {
-      "en": "Use for my new boards",
-      "fr": "Utiliser pour mes nouvelles cartes",
-      "nl": "Gebruiken voor mijn nieuwe printen"
+      "en": "Use for all my boards",
+      "fr": "Utiliser pour toutes mes cartes",
+      "nl": "Gebruiken voor al mijn printen"
     },
     "pcbMakerForNewTitle": {
-      "en": "Every new board of yours starts with this maker",
-      "fr": "Chacune de vos nouvelles cartes commence avec ce fabricant",
-      "nl": "Elke nieuwe print van jou begint met deze fabrikant"
+      "en": "Every board of yours that has no maker of its own gets this one",
+      "fr": "Chacune de vos cartes sans fabricant à elle reçoit celui-ci",
+      "nl": "Elke print van jou zonder eigen fabrikant krijgt deze"
+    },
+    "pcbMakerFromImplementation": {
+      "en": "Chosen for this implementation.",
+      "fr": "Choisi pour cette implémentation.",
+      "nl": "Gekozen voor deze implementatie."
+    },
+    "pcbMakerFromYourAccount": {
+      "en": "Your choice for all your boards.",
+      "fr": "Votre choix pour toutes vos cartes.",
+      "nl": "Je keuze voor al je printen."
     },
     "pcbMakerManage": {
       "en": "My makers",
@@ -17155,10 +17250,35 @@
       "fr": "Les fabricants que vous pouvez choisir ; copiez-en un, ou ajoutez le vôtre (s'ouvre dans un nouvel onglet)",
       "nl": "De fabrikanten waaruit je kunt kiezen; kopieer er een, of voeg je eigen toe (opent in een nieuw tabblad)"
     },
+    "pcbMakerMyself": {
+      "en": "Myself",
+      "fr": "Moi-même",
+      "nl": "Ikzelf"
+    },
     "pcbMakerNone": {
       "en": "No maker is chosen. The holes of components count as not plated, and the checks use cautious minimums.",
       "fr": "Aucun fabricant n'est choisi. Les trous des composants comptent comme non métallisés, et les contrôles prennent des minimums prudents.",
       "nl": "Er is geen fabrikant gekozen. De gaten van componenten gelden als niet doorgemetalliseerd, en de controles gebruiken voorzichtige minima."
+    },
+    "pcbMakerNotUnder": {
+      "en": "Cannot have a via under a part.",
+      "fr": "Ne peut pas faire de via sous un composant.",
+      "nl": "Kan geen via onder een onderdeel maken."
+    },
+    "pcbMakerPinned": {
+      "en": "Its files for the fab were made on {0}. The board keeps the maker it had then.",
+      "fr": "Ses fichiers de fabrication ont été faits le {0}. La carte garde le fabricant de ce moment.",
+      "nl": "De bestanden voor de fabrikant zijn gemaakt op {0}. De print houdt de fabrikant van toen."
+    },
+    "pcbMakerPlateAll": {
+      "en": "Plate them all",
+      "fr": "Tous les métalliser",
+      "nl": "Allemaal doormetalliseren"
+    },
+    "pcbMakerPlateAllTitle": {
+      "en": "Set every component hole on this board as plated, in the footprints of this design, as one step",
+      "fr": "Régler chaque trou de composant de cette carte comme métallisé, dans les empreintes de cette conception, en une étape",
+      "nl": "Stel elk componentgat op deze print in als doorgemetalliseerd, in de footprints van dit ontwerp, als één stap"
     },
     "pcbMakerPlates": {
       "en": "Plates the holes of components: a pad that is set as plated has copper on every layer.",
@@ -17171,14 +17291,14 @@
       "nl": "Metalliseert de gaten van componenten niet door: een pootje wordt gesoldeerd aan de kant tegenover het component, en het pad heeft alleen daar koper."
     },
     "pcbMakerQuestion": {
-      "en": "How do you make your boards?",
-      "fr": "Comment fabriquez-vous vos cartes ?",
-      "nl": "Hoe maak je je printen?"
+      "en": "Who makes your boards?",
+      "fr": "Qui fabrique vos cartes ?",
+      "nl": "Wie maakt je printen?"
     },
     "pcbMakerQuestionNote": {
-      "en": "Choose a maker, or the way you make them yourself. It decides the sizes your tracks and vias start with, whether the hole of a component can be plated, and what the checks call an error. Your next boards start with it too.",
-      "fr": "Choisissez un fabricant, ou votre façon de les faire vous-même. Cela décide des tailles de départ des pistes et des vias, si le trou d'un composant peut être métallisé, et de ce que les contrôles appellent une erreur. Vos prochaines cartes commencent aussi avec.",
-      "nl": "Kies een fabrikant, of de manier waarop je ze zelf maakt. Dat bepaalt met welke maten je sporen en via's beginnen, of het gat van een component doorgemetalliseerd kan worden, en wat de controles een fout noemen. Je volgende printen beginnen er ook mee."
+      "en": "Choose a maker, or yourself. It decides whether the hole of a component can be plated, where a via can be, the sizes your tracks and vias start with, and what the checks call an error. You can choose another for one design or one board in the Board window.",
+      "fr": "Choisissez un fabricant, ou vous-même. Cela décide si le trou d'un composant peut être métallisé, où un via peut être, des tailles de départ des pistes et des vias, et de ce que les contrôles appellent une erreur. Vous pouvez en choisir un autre pour une conception ou une carte dans la fenêtre Carte.",
+      "nl": "Kies een fabrikant, of jezelf. Dat bepaalt of het gat van een component doorgemetalliseerd kan worden, waar een via kan staan, met welke maten je sporen en via's beginnen, en wat de controles een fout noemen. Voor één ontwerp of één print kun je een andere kiezen in het venster Printplaat."
     },
     "pcbMakerReport": {
       "en": "Report a missing maker",
@@ -17201,14 +17321,24 @@
       "nl": "Overnemen"
     },
     "pcbMakerTakeTitle": {
-      "en": "Give this board the maker's numbers as they are now, as one step that can be undone",
-      "fr": "Donner à cette carte les valeurs actuelles du fabricant, en une étape qui peut être annulée",
-      "nl": "Geef deze print de huidige waarden van de fabrikant, als één stap die ongedaan gemaakt kan worden"
+      "en": "Give this board the maker it follows, with their numbers as they are now, as one step that can be undone",
+      "fr": "Donner à cette carte le fabricant qu'elle suit, avec ses valeurs actuelles, en une étape qui peut être annulée",
+      "nl": "Geef deze print de fabrikant die hij volgt, met de huidige waarden, als één stap die ongedaan gemaakt kan worden"
+    },
+    "pcbMakerThisBoard": {
+      "en": "This board",
+      "fr": "Cette carte",
+      "nl": "Deze print"
+    },
+    "pcbMakerThisBoardTitle": {
+      "en": "Another maker for this board alone",
+      "fr": "Un autre fabricant pour cette carte seule",
+      "nl": "Een andere fabrikant voor alleen deze print"
     },
     "pcbMakerTitle": {
-      "en": "Who makes this board: the checks go by what they can make",
-      "fr": "Qui fabrique cette carte : les contrôles suivent ce que ce fabricant peut faire",
-      "nl": "Wie deze print maakt: de controles gaan uit van wat die kan maken"
+      "en": "Who makes these boards: the checks go by what they can make",
+      "fr": "Qui fabrique ces cartes : les contrôles suivent ce que ce fabricant peut faire",
+      "nl": "Wie deze printen maakt: de controles gaan uit van wat die kan maken"
     },
     "pcbMakerUnknown": {
       "en": "I don't know yet",
@@ -17219,6 +17349,11 @@
       "en": "Go on without a maker; you can choose one here later",
       "fr": "Continuer sans fabricant ; vous pourrez en choisir un ici plus tard",
       "nl": "Ga verder zonder fabrikant; je kunt er hier later een kiezen"
+    },
+    "pcbMakerUnplated": {
+      "en": "This maker can plate component holes, and {0} on this board are set as not plated.",
+      "fr": "Ce fabricant peut métalliser les trous des composants, et {0} sur cette carte sont réglés comme non métallisés.",
+      "nl": "Deze fabrikant kan componentgaten doormetalliseren, en {0} op deze print staan als niet doorgemetalliseerd."
     },
     "pcbMakerViaDrills": {
       "en": "Holes for vias: {0} mm",
@@ -17234,6 +17369,66 @@
       "en": "The 3D model could not be fetched, so the part was copied with the generated body.",
       "fr": "Le modèle 3D n'a pas pu être récupéré ; le composant a été copié avec le corps généré.",
       "nl": "Het 3D-model kon niet worden opgehaald; het onderdeel is gekopieerd met het gegenereerde blok."
+    },
+    "pcbMyselfNoVias": {
+      "en": "Not: one layer of copper",
+      "fr": "Pas : une couche de cuivre",
+      "nl": "Niet: één koperlaag"
+    },
+    "pcbMyselfPlates": {
+      "en": "I can plate the holes of components",
+      "fr": "Je peux métalliser les trous des composants",
+      "nl": "Ik kan de gaten van componenten doormetalliseren"
+    },
+    "pcbMyselfPlatesTitle": {
+      "en": "A plated hole joins the copper of both sides with a lead in it. Rivets do not count: they fill the hole.",
+      "fr": "Un trou métallisé relie le cuivre des deux côtés avec une broche dedans. Les rivets ne comptent pas : ils remplissent le trou.",
+      "nl": "Een doorgemetalliseerd gat verbindt het koper van beide kanten met een pootje erin. Holnieten tellen niet: die vullen het gat."
+    },
+    "pcbMyselfRivets": {
+      "en": "With rivets",
+      "fr": "Avec des rivets",
+      "nl": "Met holnieten"
+    },
+    "pcbMyselfSave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Bewaren"
+    },
+    "pcbMyselfSaveTitle": {
+      "en": "Keep what you can do; your boards are checked with it",
+      "fr": "Garder ce que vous pouvez faire ; vos cartes sont contrôlées avec cela",
+      "nl": "Bewaar wat je kunt; je printen worden ermee gecontroleerd"
+    },
+    "pcbMyselfUnder": {
+      "en": "I can have a via under a part",
+      "fr": "Je peux faire un via sous un composant",
+      "nl": "Ik kan een via onder een onderdeel maken"
+    },
+    "pcbMyselfUnderTitle": {
+      "en": "Off, a via under a part is an error, and VIA and ROUTE refuse it: the solder of a wire keeps the part from lying flat",
+      "fr": "Désactivé, un via sous un composant est une erreur, et VIA et ROUTE le refusent : la soudure d'un fil empêche le composant d'être à plat",
+      "nl": "Uit is een via onder een onderdeel een fout, en VIA en ROUTE weigeren die: door het soldeer van een draadje ligt het onderdeel niet vlak"
+    },
+    "pcbMyselfUse": {
+      "en": "I make them myself",
+      "fr": "Je les fabrique moi-même",
+      "nl": "Ik maak ze zelf"
+    },
+    "pcbMyselfVias": {
+      "en": "Joining the two sides",
+      "fr": "Relier les deux côtés",
+      "nl": "De twee kanten verbinden"
+    },
+    "pcbMyselfViasTitle": {
+      "en": "How you make a via yourself",
+      "fr": "Comment vous faites un via vous-même",
+      "nl": "Hoe je zelf een via maakt"
+    },
+    "pcbMyselfWires": {
+      "en": "With wires soldered on both sides",
+      "fr": "Avec des fils soudés des deux côtés",
+      "nl": "Met draadjes, aan beide kanten gesoldeerd"
     },
     "pcbNetMore": {
       "en": "and {n} more",
@@ -18965,6 +19160,16 @@
       "fr": "Lecture de la carte…",
       "nl": "De printplaat wordt gelezen…"
     },
+    "pcbRepairAddVia": {
+      "en": "Add a via",
+      "fr": "Ajouter un via",
+      "nl": "Via toevoegen"
+    },
+    "pcbRepairAddViaTitle": {
+      "en": "Take the track to the other side with a via before the pad",
+      "fr": "Amener la piste de l'autre côté avec un via avant la pastille",
+      "nl": "Breng het spoor met een via vóór het pad naar de andere kant"
+    },
     "pcbRepairOtherSide": {
       "en": "Other side",
       "fr": "Autre côté",
@@ -18995,61 +19200,6 @@
       "fr": "Donner à chaque via de cette carte que le fabricant ne peut pas faire la taille possible la plus proche",
       "nl": "Geef elke via van deze print die de fabrikant niet kan maken de dichtstbijzijnde maat die wel kan"
     },
-    "pcbRuleCopperToEdge": {
-      "en": "Copper to edge (mm)",
-      "fr": "Cuivre au bord (mm)",
-      "nl": "Koper tot rand (mm)"
-    },
-    "pcbRuleCopperToHole": {
-      "en": "Copper to a hole (mm)",
-      "fr": "Cuivre jusqu'à un trou (mm)",
-      "nl": "Koper tot een gat (mm)"
-    },
-    "pcbRuleMinAnnularRing": {
-      "en": "Annular ring (mm)",
-      "fr": "Couronne (mm)",
-      "nl": "Ringbreedte (mm)"
-    },
-    "pcbRuleMinClearance": {
-      "en": "Clearance (mm)",
-      "fr": "Isolement (mm)",
-      "nl": "Afstand (mm)"
-    },
-    "pcbRuleMinDrill": {
-      "en": "Drill (mm)",
-      "fr": "Perçage (mm)",
-      "nl": "Boring (mm)"
-    },
-    "pcbRuleMinHoleToHole": {
-      "en": "Hole to hole (mm)",
-      "fr": "Trou à trou (mm)",
-      "nl": "Gat tot gat (mm)"
-    },
-    "pcbRuleMinSilkWidth": {
-      "en": "Silkscreen width (mm)",
-      "fr": "Largeur de sérigraphie (mm)",
-      "nl": "Zeefdrukbreedte (mm)"
-    },
-    "pcbRuleMinTrackWidth": {
-      "en": "Track width (mm)",
-      "fr": "Largeur de piste (mm)",
-      "nl": "Spoorbreedte (mm)"
-    },
-    "pcbRuleMinViaAnnularRing": {
-      "en": "Annular ring of a via (mm)",
-      "fr": "Anneau de cuivre d'un via (mm)",
-      "nl": "Koperring van een via (mm)"
-    },
-    "pcbRuleMinViaDrill": {
-      "en": "Via drill (mm)",
-      "fr": "Perçage d'un via (mm)",
-      "nl": "Boring van een via (mm)"
-    },
-    "pcbRuleSilkToPad": {
-      "en": "Silkscreen to pad (mm)",
-      "fr": "Sérigraphie à pastille (mm)",
-      "nl": "Zeefdruk tot pad (mm)"
-    },
     "pcbRulesAddClass": {
       "en": "Add a class",
       "fr": "Ajouter une classe",
@@ -19066,24 +19216,14 @@
       "nl": "Toepassen"
     },
     "pcbRulesApplyTitle": {
-      "en": "Store the rules in the design as one step",
-      "fr": "Enregistrer les règles dans la conception en une étape",
-      "nl": "De regels in één stap in het ontwerp opslaan"
-    },
-    "pcbRulesAtLeast": {
-      "en": "At least {0}",
-      "fr": "Au moins {0}",
-      "nl": "Minstens {0}"
+      "en": "Store the sizes and the classes in the design as one step",
+      "fr": "Enregistrer les tailles et les classes dans la conception en une étape",
+      "nl": "De maten en de klassen in één stap in het ontwerp opslaan"
     },
     "pcbRulesBoardSizes": {
       "en": "The board",
       "fr": "La carte",
       "nl": "De print"
-    },
-    "pcbRulesChecked": {
-      "en": "Checked on",
-      "fr": "Vérifié le",
-      "nl": "Gecontroleerd op"
     },
     "pcbRulesClassClearance": {
       "en": "Clearance",
@@ -19110,15 +19250,10 @@
       "fr": "Via",
       "nl": "Via"
     },
-    "pcbRulesMakerTitle": {
-      "en": "Whose numbers fill the form; what they cannot make is raised, and shown",
-      "fr": "Dont les valeurs remplissent le formulaire ; ce que ce fabricant ne peut pas faire est augmenté, et montré",
-      "nl": "Wiens waarden het formulier vullen; wat die niet kan maken wordt verhoogd, en getoond"
-    },
-    "pcbRulesMm": {
-      "en": "In millimetres",
-      "fr": "En millimètres",
-      "nl": "In millimeter"
+    "pcbRulesCounts": {
+      "en": "{0} for {1}",
+      "fr": "{0} pour {1}",
+      "nl": "{0} voor {1}"
     },
     "pcbRulesNetClassTitle": {
       "en": "The class whose rules this net follows",
@@ -19134,26 +19269,6 @@
       "en": "The board's sizes",
       "fr": "Les tailles de la carte",
       "nl": "De maten van de print"
-    },
-    "pcbRulesNoMaker": {
-      "en": "No maker: keep these numbers",
-      "fr": "Aucun fabricant : garder ces valeurs",
-      "nl": "Geen fabrikant: deze waarden houden"
-    },
-    "pcbRulesOneOf": {
-      "en": "One of {0}",
-      "fr": "Une de {0}",
-      "nl": "Een van {0}"
-    },
-    "pcbRulesPlatesHoles": {
-      "en": "The holes of components can be plated",
-      "fr": "Les trous des composants peuvent être métallisés",
-      "nl": "De gaten van componenten kunnen doorgemetalliseerd worden"
-    },
-    "pcbRulesPlatesHolesTitle": {
-      "en": "Off, every pad with a hole has copper on the soldering side only, also where its footprint says it is plated",
-      "fr": "Désactivé, chaque pastille percée n'a du cuivre que du côté de la soudure, même si l'empreinte la dit métallisée",
-      "nl": "Uit heeft elk pad met een gat alleen koper aan de soldeerkant, ook waar de footprint zegt dat het doorgemetalliseerd is"
     },
     "pcbRulesRemoveClass": {
       "en": "Remove",
@@ -19171,34 +19286,9 @@
       "nl": "Maten"
     },
     "pcbRulesSizesNote": {
-      "en": "What ROUTE, VIA and the autorouter draw with, in millimetres. A net with a class has the sizes of its class.",
-      "fr": "Ce avec quoi ROUTE, VIA et l'autorouteur dessinent, en millimètres. Un net avec une classe a les tailles de sa classe.",
-      "nl": "Waarmee ROUTE, VIA en de autorouter tekenen, in millimeter. Een net met een klasse heeft de maten van die klasse."
-    },
-    "pcbRulesStale": {
-      "en": "More than a year ago: check them against the fab's own pages.",
-      "fr": "Il y a plus d'un an : vérifiez-les sur les pages du fabricant.",
-      "nl": "Meer dan een jaar geleden: controleer ze op de pagina's van de fabrikant."
-    },
-    "pcbRulesViaDrills": {
-      "en": "Holes for vias (mm)",
-      "fr": "Trous pour les vias (mm)",
-      "nl": "Gaten voor via's (mm)"
-    },
-    "pcbRulesViaDrillsAny": {
-      "en": "Any size",
-      "fr": "Toute taille",
-      "nl": "Elke maat"
-    },
-    "pcbRulesViaDrillsTitle": {
-      "en": "The holes there is a drill or a rivet for, with a space between them; empty for any size",
-      "fr": "Les trous pour lesquels il y a un foret ou un rivet, séparés par une espace ; vide pour toute taille",
-      "nl": "De gaten waarvoor er een boor of een klinknagel is, met een spatie ertussen; leeg voor elke maat"
-    },
-    "pcbRulesWas": {
-      "en": "Was {0}",
-      "fr": "Était {0}",
-      "nl": "Was {0}"
+      "en": "In millimetres, as you want them. A size that the maker of a board can't make stays here, and beneath it is what counts on that maker's boards.",
+      "fr": "En millimètres, comme vous les voulez. Une taille que le fabricant d'une carte ne peut pas faire reste ici, avec en dessous celle qui compte sur ses cartes.",
+      "nl": "In millimeter, zoals je ze wilt. Een maat die de fabrikant van een print niet kan maken blijft hier staan, met eronder wat op zijn printen geldt."
     },
     "pcbSendApply": {
       "en": "Send",
@@ -23906,9 +23996,9 @@
       "nl": "Breedte van het spoor, in mm"
     },
     "promptPcbRules": {
-      "en": "Design rules",
-      "fr": "Règles de conception",
-      "nl": "Ontwerpregels"
+      "en": "Net classes",
+      "fr": "Classes de nets",
+      "nl": "Netklassen"
     },
     "promptPcbSend": {
       "en": "Send to board",
@@ -25579,6 +25669,11 @@
       "en": "Write the sizes with spaces between them, such as 0.7 0.9 1.1: at most {0}, each up to {1} mm.",
       "fr": "Séparez les tailles par des espaces, comme 0.7 0.9 1.1 : au plus {0}, chacune jusqu'à {1} mm.",
       "nl": "Schrijf de maten met spaties ertussen, zoals 0.7 0.9 1.1: hoogstens {0}, elk tot {1} mm."
+    },
+    "refusalPcbMakerVias": {
+      "en": "Say how the two sides of your boards are joined: with rivets, with wires, or not.",
+      "fr": "Dites comment les deux côtés de vos cartes sont reliés : avec des rivets, avec des fils, ou pas.",
+      "nl": "Zeg hoe de twee kanten van je printen verbonden worden: met holnieten, met draadjes, of niet."
     },
     "refusalPcbMakerWebsite": {
       "en": "A web address starts with https://.",
@@ -32329,6 +32424,18 @@
             "en": "Holes there are for a via (mm)",
             "fr": "Trous disponibles pour un via (mm)",
             "nl": "Gaten die er zijn voor een via (mm)"
+          }
+        },
+        "ViasUnderParts": {
+          "description": {
+            "en": "Whether the maker can have a via under a part. The solder of a wire through the board keeps a part from lying flat.",
+            "fr": "Si le fabricant peut faire un via sous un composant. La soudure d'un fil à travers la carte empêche un composant d'être à plat.",
+            "nl": "Of de fabrikant een via onder een onderdeel kan maken. Door het soldeer van een draadje door de print ligt een onderdeel niet vlak."
+          },
+          "label": {
+            "en": "Vias under parts",
+            "fr": "Vias sous les composants",
+            "nl": "Via's onder onderdelen"
           }
         },
         "Website": {

@@ -178,7 +178,7 @@ step, not a matter of more computing or tuning. (That was the router before Q4. 
 
 ### 4.1 The check and the pours
 
-- **Q-D1. A preset fits the net classes too.** Choosing one raises a class's clearance, track, via and hole that fall below its minimums, shows the old
+- **Q-D1. A preset fits the net classes too.** *(Changed 2026-12-25, `docs/mercator_pcb_capabilities_PRD.md` C-D12: a class keeps what the user typed, and each board applies the stricter of class and maker.)* Choosing one raises a class's clearance, track, via and hole that fall below its minimums, shows the old
   and the new value in the form before Apply, and never lowers one. A class saved below the board's minimums says so at the field.
 - **Q-D2. A via's ring and hole have minimums of their own,** apart from a component hole's (`minViaAnnularRing`, `minViaDrill`). The presets took the
   stricter of the two, which refuses vias that the fab makes every day. The values come from the fabs' own pages (SP5).
@@ -209,7 +209,7 @@ step, not a matter of more computing or tuning. (That was the router before Q4. 
   - a via is always conducting, on a home-made board too, and needs no warning there.
 - **Q-D13 (owner, 2026-12-19). The footprint decides.** Every part with a footprint has its pads as the footprint has them, on every board and in every
   implementation. Two parts with one footprint that differ are "none of our concern": copy the footprint.
-- **Q-D14. One fact is added, `PcbPad.plated`.** A pad made in the app starts with it off; one from a library or a file has what its source says (Q-D21b).
+- **Q-D14. One fact is added, `PcbPad.plated`.** *(Changed 2026-12-25, `docs/mercator_pcb_capabilities_PRD.md` C-D13: a pad made in the app starts with it on.)* A pad made in the app starts with it off; one from a library or a file has what its source says (Q-D21b).
   The sides follow from it, from the board's maker and from the part's side, in one place, the board's reader
   (W `pcb-board-items.ts` `padCopper`). The unrouted lines, the routers, the pours and the files already go by a pad's layers, so they
   follow. The drawing does not read the board: `draw.ts` (`isBareLead`) has the same rule, and a maker that changes the plating has the parts with leads drawn
@@ -229,7 +229,7 @@ step, not a matter of more computing or tuning. (That was the router before Q4. 
 - **Q-D21b (owner, 2026-12-19). What a footprint says of plating counts only where the maker can do it:** "It all depends on what the user can do." A
   footprint keeps what its library or file says. On a board whose maker cannot plate a component's hole, the pad has copper on its soldering side only,
   whatever the footprint says. So a pad is plated when its footprint says so **and** the board's maker can.
-- **Q-D21d (owner, 2026-12-19). What a maker can do is a preset, and it is looked up in this order: the board's own, else the account's, else none.** "Our
+- **Q-D21d (owner, 2026-12-19). What a maker can do is a preset, and it is looked up in this order: the board's own, else the account's, else none.** *(Changed 2026-12-25, `docs/mercator_pcb_capabilities_PRD.md` C-D1: the implementation is between the two.)* "Our
   app should take care of all these different scenarios, different users, different tooling. Probably by having the user pick a sensible default."
   - A preset says, beside the minimums it has today: whether a component's hole can be plated, the via sizes there are and which one is the default, the
     thickest board, and the numbers of copper layers. The fabs' presets get these, and there is one for hand-made boards with Bungard's rivets.
@@ -272,7 +272,7 @@ step, not a matter of more computing or tuning. (That was the router before Q4. 
   my new boards" does it.
 - **A typed minimum keeps the maker.** The board then differs from it, and "Take them over" brings its numbers back. "No maker" keeps the numbers and only
   clears whose they are.
-- **Net class 0 is the board's own sizes,** the first row of RULES' table. Choosing the same maker again raises what fell below; another maker starts with
+- **Net class 0 is the board's own sizes,** the first row of RULES' table. *(Changed 2026-12-25, `docs/mercator_pcb_capabilities_PRD.md` C-D9: the window has the sizes and the classes, and no limits any more.)* Choosing the same maker again raises what fell below; another maker starts with
   the sizes used last with it, else its own.
 - **The side of one copper layer** is `PcbBoard.copperBottom`. The layers keep their numbers, and the drawing keeps both copper layers, so nothing is
   renumbered (SP2).
@@ -420,13 +420,13 @@ a share of allowance between 0.002 and 0.02.
 
 | # | Question | Proposal, or the answer |
 |---|---|---|
-| Q1 | Is "plated" a fact of the board, or of each pad? | **Answered (owner, 2026-12-19): each pad, not plated by default** (Q-D12). First the board, changed right after |
+| Q1 | Is "plated" a fact of the board, or of each pad? | **Answered (owner, 2026-12-19): each pad, not plated by default** (Q-D12). First the board, changed right after. *(Changed 2026-12-25, `docs/mercator_pcb_capabilities_PRD.md` C-D13: a pad made in the app starts as plated, and the maker has the last word.)* |
 | Q2 | May a part be marked "can be soldered on both sides"? | **No** (follows from Q5's answer: a component's pad has copper on one side, or is plated) |
 | Q3 | Vias on a board without plating: forbidden, or allowed with a warning that each needs a wire? | **Allowed, without a warning** (follows from Q5's answer: the owner has a device for them) |
 | Q5 | Is a pad's plating a fact of the footprint, or can each placed part differ from it? | **Answered (owner, 2026-12-19): the footprint** (Q-D13), and a hole is either a via or a component's (Q-D12) |
 | Q7 | A footprint from a library or an import that says "plated": does it keep that, or start as not plated too? | **Answered (owner, 2026-12-19): it depends on what the user can do** (Q-D21b): it keeps it, and it counts only where the maker can plate |
 | Q8 | Where does the app learn what the maker of a board can do? | **Answered (owner, 2026-12-19): the board's preset, else the account's, which is not set at first** (Q-D21d) |
-| Q9 | When the account's preset changes, do boards without a preset of their own change with it, or did they take it over when they were made? | **Answered (owner, 2026-12-19): taken over when the board is made,** and what does not fit its maker is an error of the check (Q-D21d) |
+| Q9 | When the account's preset changes, do boards without a preset of their own change with it, or did they take it over when they were made? | **Answered (owner, 2026-12-19): taken over when the board is made,** and what does not fit its maker is an error of the check (Q-D21d). *(Changed 2026-12-25, `docs/mercator_pcb_capabilities_PRD.md` C-D2, C-D3: a board follows its implementation or the account until its files for the fab are made.)* |
 | Q10 | How wide is the copper round a rivet? | **Answered (owner, 2026-12-19): 3 mm to start with; the size used last is remembered from then on.** VIA places one of that size; a tool nested under it asks for the size first and stores it. Proposed with it: the hole belongs to the size, and it is remembered per maker, so a fab's board does not start at 3 mm |
 | Q11 | Does the remembered size count for ROUTE's vias and the autorouter's too, or for VIA alone? | **Answered (owner, 2026-12-19): a via size and a track width, each remembered by itself;** ROUTE and the autorouter use both (Q-D21e) |
 | Q12 | The smallest gap between copper on a hand-made board | No longer a question: a number of the maker "Hand-made, rivets" that anyone can change in a copy (Q-D21g); it starts at 0.4 mm |

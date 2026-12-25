@@ -558,6 +558,11 @@ export interface PcbBoardRow {
   readonly count: number;
   /** Who makes it (docs/mercator_pcb_quality_PRD.md Q-D21d), with the numbers the board keeps; its id is empty for nobody yet. */
   readonly maker: PcbMakerCopy;
+  /** Whose choice that is (`PcbBoard.makerFrom`, docs/mercator_pcb_capabilities_PRD.md C-D4), and the day its files were made, since when it stays. */
+  readonly makerFrom: string;
+  readonly pinned: string;
+  /** How many holes of components its footprints leave without plating, though its maker could; 0 when they can't. */
+  readonly unplated: number;
   /** What its copper is drawn with, for a net whose class has no sizes. */
   readonly sizes: PcbSizes;
   readonly frozen: boolean;
@@ -576,6 +581,9 @@ export interface PcbImplementationRow {
   readonly sheets: readonly { readonly sheet: string; readonly board: number }[];
   /** Its boards that are ordered as one (D34); null for none. */
   readonly panel: Panel | null;
+  /** Who makes its boards (docs/mercator_pcb_capabilities_PRD.md C-D1), by id and name; empty when it follows the account. */
+  readonly maker: string;
+  readonly makerName: string;
 }
 
 /** A gate on a sheet with the board its part is on in the implementation in view (multi-board PRD D7). */
@@ -744,6 +752,8 @@ export interface PcbNetAbout {
 /** What RULES and ZONE show (§5.6 B6, B7): the rules as they are, the nets and the copper layers from the top. */
 export interface PcbRulesFacts {
   readonly settings: PcbRulesSettings;
+  /** The makers of the design's boards, each once: what they can't make of a size counts over it. */
+  readonly makers: readonly PcbMakerCopy[];
   readonly nets: readonly { readonly id: number; readonly name: string }[];
   readonly copper: readonly { readonly copper: number; readonly name: string }[];
   /** The current copper layer (the layer list's current one), which a new zone takes; the top when another layer is current. */

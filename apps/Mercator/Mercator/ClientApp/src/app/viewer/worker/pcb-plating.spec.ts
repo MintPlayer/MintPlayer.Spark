@@ -3,6 +3,7 @@ import { makerOf, sizesOf, type PcbMakerCopy } from '@mintplayer/mercator-snap';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import type { BoardPadItem } from './pcb-board-items';
+import { pcbBoardState } from './pcb-board';
 import { pcbDrc } from './pcb-board-view';
 import { CHAIN, LEADED, OpenDesign } from './pcb-design-test-kit';
 
@@ -26,7 +27,10 @@ async function leaded(madeBy: PcbMakerCopy, plated = true): Promise<OpenDesign> 
   await make(open, madeBy);
   return open;
 }
-const make = (open: OpenDesign, madeBy: PcbMakerCopy): Promise<string[]> => open.change({ op: 'maker', maker: madeBy, sizes: sizesOf(open.board('').rules) });
+const make = (open: OpenDesign, madeBy: PcbMakerCopy): Promise<string[]> => {
+  const board = open.board('').id;
+  return open.change({ op: 'maker', choice: { level: 'board', board, own: true }, boards: [{ board, maker: madeBy }] });
+};
 
 async function pad(open: OpenDesign, name: string): Promise<BoardPadItem> {
   const found = (await open.read('')).pads.find(({ designator, number }) => `${designator}-${number}` === name);
@@ -123,6 +127,23 @@ describe('a track that ends where the lead is not soldered', () => {
     expect(await trackLayers(open, net)).toEqual([0]);
   });
 
+  it('gets a via before the pad, and its last bit on the other side, as one step', async () => {
+    const open = await leaded(RIVETS);
+    await join(open, 0);
+    for (const left of [1, 0]) {
+      const [{ handles }] = await markersOf(open, 'padBodySide');
+      expect(await open.change({ op: 'repair', repair: 'addVia', handles })).toEqual([]);
+      expect(await markersOf(open, 'padBodySide')).toHaveLength(left);
+    }
+    const { vias } = await open.read('');
+    // One of the rivets that there are.
+    expect(vias.map(({ diameter, drill }) => [diameter, drill])).toEqual([[1.6, 0.6], [1.6, 0.6]]);
+    expect(new Set(await trackLayers(open, netOf(open, 'A')))).toEqual(new Set([0, 1]));
+    expect(await markersOf(open, 'unroutedNet')).toEqual([]);
+    await open.undo();
+    expect((await open.read('')).vias).toHaveLength(1);
+  });
+
   it('stays where it is when something is in the way on the other side, and says so', async () => {
     const open = await leaded(RIVETS);
     const [from, to] = [await pad(open, 'R1-2'), await pad(open, 'R2-1')];
@@ -143,6 +164,32 @@ describe('a track that ends where the lead is not soldered', () => {
     expect(await markersOf(open, 'padBodySide')).toEqual([]);
     await open.undo();
     expect(await copperOf(open, 'R2-2')).toEqual([BOTTOM, false]);
+  });
+});
+
+describe('holes that a maker could plate, and that are not', () => {
+  it('are counted, and plated all at once', async () => {
+    const open = await leaded(RIVETS, false);
+    const unplated = async () => (await pcbBoardState(open.host, open.board(''))).boards[0].unplated;
+    // Nothing to offer while they can't.
+    expect(await unplated()).toBe(0);
+    await make(open, FAB);
+    expect(await unplated()).toBe(4);
+    await open.change({ op: 'repair', repair: 'plateAll', handles: [] });
+    expect([await unplated(), await copperOf(open, 'R1-1'), await copperOf(open, 'R2-2')]).toEqual([0, [TOP | BOTTOM, true], [TOP | BOTTOM, true]]);
+    await open.undo();
+    expect(await unplated()).toBe(4);
+  });
+});
+
+describe('a via under a part', () => {
+  it("is an error where the maker can't have one, also without a courtyard", async () => {
+    const open = await leaded(maker('wires', { viasUnderParts: false }));
+    const via = (x: number, y: number) => ({ at: [x, y] as const, diameter: 0.8, drill: 0.4, from: 0, to: 1 });
+    await open.change({ op: 'route', net: 0, tracks: [], vias: [via(20, 20), via(20, 30)], moved: [] });
+    expect((await markersOf(open, 'viaUnderPart')).map(({ args }) => args)).toEqual([['R1']]);
+    await make(open, FAB);
+    expect(await markersOf(open, 'viaUnderPart')).toEqual([]);
   });
 });
 
@@ -179,15 +226,25 @@ describe('another maker', () => {
     expect(await markersOf(open, 'padBodySide')).toEqual([]);
   });
 
-  it('raises the net classes below their minimums, and says how many', async () => {
+  it('leaves the net classes as the user wants them (docs/mercator_pcb_capabilities_PRD.md C-D12)', async () => {
     const open = await leaded(FAB);
-    const { sizes, ...rules } = { sizes: sizesOf(open.board('').rules), maker: FAB, netClass: {} };
     const thin = { id: 1, name: 'Thin', clearance: 0.2, trackWidth: 0.2, viaDiameter: 0.6, viaDrill: 0.3 };
-    const wide = { id: 2, name: 'Mains', clearance: 3, trackWidth: 2, viaDiameter: 3, viaDrill: 1 };
-    await open.change({ op: 'rules', rules: { ...rules, sizes, classes: [thin, wide] } });
-    expect(await make(open, RIVETS)).toEqual(['pcbClassesRaised:1']);
-    const of = (id: number) => sizesOf(open.design.netClasses.find((one) => one.id === id)!);
-    expect(of(1)).toMatchObject({ viaDiameter: 1.6, viaDrill: 0.6 });
-    expect(of(2)).toEqual(sizesOf(wide));
+    await open.change({ op: 'rules', rules: { sizes: sizesOf(open.board('').rules), netClass: {}, classes: [thin] } });
+    const mine = open.board('').rules.maker;
+    expect(await make(open, RIVETS)).toEqual([]);
+    expect([mine, sizesOf(open.design.netClasses.find(({ id }) => id === 1)!)]).toEqual([FAB.id, sizesOf(thin)]);
+  });
+
+  it('comes to every board that follows, as one step', async () => {
+    const open = await leaded(RIVETS);
+    await open.boards({ do: 'new', board: { name: 'Display', copperLayers: 2 } });
+    const [implementation] = open.design.implementations;
+    const boards = open.design.boards.map(({ id }) => ({ board: id, maker: FAB }));
+    await open.change({ op: 'maker', choice: { level: 'implementation', implementation: implementation.id, maker: FAB }, boards });
+    expect(open.design.boards.map(({ rules }) => rules.maker)).toEqual([FAB.id, FAB.id]);
+    expect(open.design.implementations[0].maker).toBe(FAB.id);
+    await open.undo();
+    expect(open.board('').rules.maker).toBe(RIVETS.id);
+    expect(open.design.implementations[0].maker).toBe('');
   });
 });
