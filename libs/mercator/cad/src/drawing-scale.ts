@@ -44,7 +44,10 @@ function entryNamed(records: Records, dictionary: RecordObject, name: string): [
   return null;
 }
 
-/** Gives a drawing that is being made the scale 1:`scale`, as {@link drawingScaleCommand} does for one that is open. */
+/**
+ * Gives a drawing that is being made the scale 1:`scale`, as {@link drawingScaleCommand} does for one that is open. Its dimension styles
+ * keep their sizes on paper, as they do when the app changes the scale; it has no other shapes of a size on paper yet.
+ */
 export function setDrawingScale(document: CadDocument, scale: number): void {
   const root = document.rootDictionary;
   if (root === null) throw new Error('The drawing has no root dictionary.');
@@ -59,6 +62,9 @@ export function setDrawingScale(document: CadDocument, scale: number): void {
   const name = scaleNameOf(scale);
   const variables = dictionary(VARIABLE_DICTIONARY);
   const known = variables.get(SCALE_VARIABLE);
+  const old = (known instanceof DictionaryVariable ? scaleFromName(known.value) : null) ?? DEFAULT_DRAWING_SCALE;
+  // 0 is "fit to the view", which is drawn as 1.
+  for (const style of document.dimensionStyles.entries()) style.scaleFactor = ((style.scaleFactor > 0 ? style.scaleFactor : 1) * scale) / old;
   if (known instanceof DictionaryVariable) known.value = name;
   else {
     const variable = new DictionaryVariable();

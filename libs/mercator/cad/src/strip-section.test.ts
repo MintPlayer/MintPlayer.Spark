@@ -54,8 +54,13 @@ describe('the drawing of a strip', () => {
       const { records } = toRecords(of);
       return drawingScaleOf(records.entries(), of.rootDictionary!.handle.toString(16).toUpperCase());
     };
+    const sizes = (of: CadDocument): number[] => of.dimensionStyles.entries().map(({ scaleFactor }) => scaleFactor);
+    const before = sizes(document);
+    expect(before.length).toBeGreaterThan(0);
     fillStrip(document, WALL, LAYERS, { x: [0], y: [0] });
     expect(scaleNow(again(document))).toBe(50);
+    // A dimension is as large on paper as in a drawing at 1:500.
+    sizes(document).forEach((size, i) => expect(size).toBeCloseTo(before[i] / 10, 9));
     setDrawingScale(document, 20);
     fillStrip(document, WALL, LAYERS, { x: [0, 1], y: [0, 1] });
     expect(scaleNow(document)).toBe(20);

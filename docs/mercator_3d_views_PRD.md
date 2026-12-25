@@ -1011,7 +1011,7 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
     the drawing itself doesn't say so yet. *Make again* takes the drawing for editing first, and leaves a snapshot.
   - **Times** in the development build, beside a 3D window: a cross-section 1.8 s, the front (1.2 million points, 85,000 kept, a picture of 2,129 × 1,292) 4.5 to 18 s. The browser's own PNG encoder waited 7 s for the page to be idle, so `PngEncoder` does it.
     **Still open:** reading and writing the drawing holds the page for 2 to 5 s with that many points. A worker would take that away.
-  - Not seen yet: a dimension on it, *Floor plan* made into a drawing, a changed cloud (only a changed strip is noticed), a phone.
+  - Not seen yet: a changed cloud (only a changed strip is noticed), a phone.
 - [x] Drawn corners before cloud points (`snap/src/cell-snaps.ts`, `LayerFilter.behind`): what is drawn has its own turn first. A point of the cloud goes before a mere place along a line. What is hidden takes no place among the nearest any more either.
 - [x] *Fit a line* (`FITLINE`) along a stroke, or an arc through a third place (`fit/src/stroke.ts`, `snap/src/strip-commands.ts`). It is as long as the stroke, and the command line says through how many points it goes and how far they lie beside it.
 - [x] *Remove the points* (`STRIPREMOVE`, 2026-12-25). One step to undo; the drawn lines stay, and *Make again* brings the points back. Seen in the browser: 85,000 points and the picture of a facade are gone and saved in 3.6 s. It brought F46 and F47 to light.
@@ -1022,8 +1022,11 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   - *A facade* has no lines to find: its points fill it. That takes some 6 s for 86,000 points and then says so. There the picture is what is drawn over. Finding the edges of windows in it is another problem.
   - **A new section starts at 1:50** (it was the 1:500 of a site plan). There a pen of 0.25 mm covers 12 cm of wall, so the lines hid the points they were laid through.
   - A section from before this day has no depths, or isn't known as a strip at all: *Make again* puts that right for the first kind.
-- [x] *Copy to the plan* as 3D polylines (`STRIPCOPY`, 2026-12-25). The lines go on the clipboard at their place in the project, and *Paste at original coordinates* puts them in any drawing. Arcs and circles become chords within 1 mm. *Check:* the copied wall of the made-up house lies 0.2 mm from the real one (mark: 5 mm). Pasted in another drawing: 8 of 8. Not looked at yet: the pasted lines beside the cloud in the project's 3D window.
-- [ ] The level strip for a floor plan, which stands at its own coordinates.
+- [x] *Copy to the plan* as 3D polylines (`STRIPCOPY`, 2026-12-25). The lines go on the clipboard at their place in the project, and *Paste at original coordinates* puts them in any drawing. Arcs and circles become chords within 1 mm. *Check:* the copied wall of the made-up house lies 0.2 mm from the real one (mark: 5 mm). Pasted in another drawing: 8 of 8, and in the project's 3D window they stand upright at the place of the section.
+- [x] The level strip for a floor plan, which stands at its own coordinates (2026-12-25). Seen in the browser on the made-up house: *Floor plan*, *Make a drawing* (2.2 s), *Find the lines*: 14 of 14 walls, with the gaps of the windows. The corners are at 150,000.000 and 170,008.000, within 0.5 mm of the made-up ones. *Copy to the plan* gives them the height of the section.
+  - The drawing itself is flat, so in the 3D window it lies at height 0, as every plan does. Its copied lines are at the right height.
+  - One proposal left out by a click and taken again; the click says how well it fits. A drawn corner snaps before the cloud under it.
+  - **Fixed on the way:** a dimension on a new section was ten times too large. The section was given its 1:50, but its dimension styles were still those of 1:500 (`setDrawingScale`).
 - [ ] A side view of an ordinary drawing as loose lines (D46).
 
 **M4a** (outline; the steps and files are in `v3-7-views.md` §6, 4.1 to 4.4)
