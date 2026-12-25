@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { flipped, numbersOf, THINNEST_CUT, withNumbers, withThickness, type Cut, type Vec3 } from '@mintplayer/mercator-view3d';
+import { flipped, movedOn, numbersOf, stripOf, THINNEST_CUT, turnedRound, withNumbers, withThickness, type Cut, type Vec3 } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
@@ -76,6 +76,12 @@ export class CutToolsComponent {
   readonly middle = output<MiddlePlane>();
   /** A box round everything is wanted. */
   readonly around = output();
+  /** The window has a point cloud, so a box is a strip of it (D43). */
+  readonly strips = input(false);
+  /** A strip is to be drawn, from above. */
+  readonly stripDrawn = output();
+  /** A level strip of everything is wanted, for a floor plan. */
+  readonly levelStrip = output();
   /** The view is to look straight at the chosen one. */
   readonly facing = output();
 
@@ -93,6 +99,39 @@ export class CutToolsComponent {
     return cut === null || this.cuts().off() ? [] : fieldsOf(inMeasure(cut, this.measure()));
   });
 
+  /** The chosen one as a strip. */
+  protected readonly strip = computed(() => {
+    const cut = this.cuts().cut();
+    return cut?.kind === 'box' && this.strips() ? stripOf(cut) : null;
+  });
+  /** How far the next strip is, as it was typed; null: as thick as this one is. */
+  private readonly typedStep = signal<number | null>(null);
+  protected readonly step = computed(() => {
+    const strip = this.strip();
+    return this.typedStep() ?? (strip === null ? 0 : round(strip.box.size[strip.level ? 2 : 1] / this.measure().unit, 3));
+  });
+
+  protected setStep(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const typed = Number.parseFloat(input.value);
+    this.typedStep.set(typed > 0 ? typed : null);
+    input.value = `${this.step()}`;
+  }
+
+  protected stepStrip(times: number): void {
+    const strip = this.strip();
+    if (strip === null) return;
+    this.cuts().change(movedOn(strip.box, times * this.step() * this.measure().unit, strip.level));
+    this.moved.emit();
+  }
+
+  protected drawStrip(): void {
+    const cuts = this.cuts();
+    if (cuts.strip() !== null) return cuts.cancel();
+    cuts.waiting.set(false);
+    this.stripDrawn.emit();
+  }
+
   protected set(key: FieldKey, event: Event): void {
     const input = event.target as HTMLInputElement;
     const [cuts, typed] = [this.cuts(), Number.parseFloat(input.value)];
@@ -109,7 +148,7 @@ export class CutToolsComponent {
   protected flip(): void {
     const cut = this.cuts().cut();
     if (cut === null) return;
-    this.cuts().change(flipped(cut));
+    this.cuts().change(cut.kind === 'box' ? turnedRound(stripOf(cut).box) : flipped(cut));
     this.moved.emit();
   }
 

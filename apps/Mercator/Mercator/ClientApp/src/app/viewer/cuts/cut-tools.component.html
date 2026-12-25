@@ -8,6 +8,16 @@
     <spark-icon name="bounding-box" />
     {{ 'app.cutBox' | t }}
   </button>
+  @if (strips()) {
+    <button type="button" [color]="c.strip() !== null ? colors.primary : colors.secondary" [disabled]="!ready() || !c.room('box')" [attr.aria-pressed]="c.strip() !== null" [title]="'app.cutStripTitle' | t" (click)="drawStrip()" data-cut-strip>
+      <spark-icon name="distribute-vertical" />
+      {{ 'app.cutStrip' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" [disabled]="!ready() || !c.room('box')" [title]="'app.cutStripLevelTitle' | t" (click)="levelStrip.emit()" data-cut-strip-level>
+      <spark-icon name="border-width" />
+      {{ 'app.cutStripLevel' | t }}
+    </button>
+  }
   @for (cut of c.all(); track $index) {
     <button type="button" [color]="c.chosen() === $index && !c.off() ? colors.primary : colors.secondary" [attr.aria-pressed]="c.chosen() === $index && !c.off()" [title]="'app.cutPick' | t" (click)="c.choose($index)" [attr.data-cut]="cut.kind">
       @if (kept()[$index]; as section) { {{ 'app.cutSection' | t }} {{ section.name }} } @else { {{ 'app.cutKind_' + cut.kind | t }} {{ $index + 1 }} }
@@ -42,6 +52,10 @@
   </ul>
 }
 
+@if (c.strip(); as drawn) {
+  <p class="hint" role="status" data-cut-strip-waiting>{{ (drawn.from === null ? 'app.cutStripFrom' : 'app.cutStripTo') | t }}</p>
+}
+
 @if (c.waiting()) {
   <div class="bar" data-cut-waiting>
     <span class="hint">{{ 'app.cutWaiting' | t }}</span>
@@ -66,6 +80,12 @@
           <input type="number" step="any" inputmode="decimal" autocomplete="off" [value]="one.value ?? ''" [disabled]="one.disabled" [title]="'app.cutFieldTitle_' + one.key | t" (change)="set(one.key, $event)" [attr.data-cut-field]="one.key" />
         </label>
       }
+      @if (strip() !== null) {
+        <label>
+          <span>{{ 'app.cutStripStep' | t }}@if (unit() !== '') { ({{ unit() }}) }</span>
+          <input type="number" step="any" min="0" inputmode="decimal" autocomplete="off" [value]="step()" [title]="'app.cutStripStepTitle' | t" (change)="setStep($event)" data-cut-strip-step />
+        </label>
+      }
       <span class="bar">
         @if (c.cut()?.kind === 'plane') {
           <button type="button" [color]="colors.secondary" [title]="'app.cutFlipTitle' | t" (click)="flip()" data-cut-flip>
@@ -73,7 +93,17 @@
             {{ 'app.cutFlip' | t }}
           </button>
         }
-        @if (c.cut()?.kind !== 'box') {
+        @if (strip(); as one) {
+          @if (!one.level) {
+            <button type="button" [color]="colors.secondary" [title]="'app.cutStripFlipTitle' | t" (click)="flip()" data-cut-flip>
+              <spark-icon name="arrow-left-right" />
+              {{ 'app.cutFlip' | t }}
+            </button>
+          }
+          <button type="button" [color]="colors.secondary" [title]="'app.cutStripStepTitle' | t" (click)="stepStrip(-1)" data-cut-strip-previous>{{ 'app.cutStripPrevious' | t }}</button>
+          <button type="button" [color]="colors.secondary" [title]="'app.cutStripStepTitle' | t" (click)="stepStrip(1)" data-cut-strip-next>{{ 'app.cutStripNext' | t }}</button>
+        }
+        @if (c.cut()?.kind !== 'box' || strip() !== null) {
           <button type="button" [color]="colors.secondary" [title]="'app.cutFacingTitle' | t" (click)="facing.emit()" data-cut-facing>
             {{ 'app.cutFacing' | t }}
           </button>

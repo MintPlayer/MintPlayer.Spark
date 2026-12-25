@@ -6335,6 +6335,61 @@
       "fr": "Couper : cliquez sur une face pour y poser un plan de coupe, puis faites glisser le plan (SECTIONPLANE)",
       "nl": "Opensnijden: klik op een vlak om er een snijvlak op te leggen, en versleep het (SECTIONPLANE)"
     },
+    "cutStrip": {
+      "en": "Strip",
+      "fr": "Bande",
+      "nl": "Strook"
+    },
+    "cutStripFlipTitle": {
+      "en": "Look at the strip from the other side",
+      "fr": "Regarder la bande de l'autre côté",
+      "nl": "De strook van de andere kant bekijken"
+    },
+    "cutStripFrom": {
+      "en": "Click where the line of the strip begins: it will be at the left",
+      "fr": "Cliquez où commence la ligne de la bande : ce sera à gauche",
+      "nl": "Klik waar de lijn van de strook begint: dat komt links"
+    },
+    "cutStripLevel": {
+      "en": "Floor plan",
+      "fr": "Plan",
+      "nl": "Grondplan"
+    },
+    "cutStripLevelTitle": {
+      "en": "A thin level strip of the point cloud, 1 m above the lowest points",
+      "fr": "Une bande horizontale mince du nuage de points, à 1 m au-dessus des points les plus bas",
+      "nl": "Een dunne vlakke strook van de puntenwolk, 1 m boven de laagste punten"
+    },
+    "cutStripNext": {
+      "en": "Next",
+      "fr": "Suivante",
+      "nl": "Volgende"
+    },
+    "cutStripPrevious": {
+      "en": "Previous",
+      "fr": "Précédente",
+      "nl": "Vorige"
+    },
+    "cutStripStep": {
+      "en": "Step",
+      "fr": "Pas",
+      "nl": "Stap"
+    },
+    "cutStripStepTitle": {
+      "en": "How far Previous and Next move the strip",
+      "fr": "De combien Précédente et Suivante déplacent la bande",
+      "nl": "Hoe ver Vorige en Volgende de strook verplaatsen"
+    },
+    "cutStripTitle": {
+      "en": "Draw a line from above, and keep only the points in a thin strip along it",
+      "fr": "Tracer une ligne vue d'en haut, et ne garder que les points dans une bande mince le long d'elle",
+      "nl": "Van bovenaf een lijn trekken, en alleen de punten in een dunne strook erlangs houden"
+    },
+    "cutStripTo": {
+      "en": "Click where the line ends",
+      "fr": "Cliquez où la ligne se termine",
+      "nl": "Klik waar de lijn eindigt"
+    },
     "cutUnfilled": {
       "en": "Cut, but not filled, because it is not a closed body:",
       "fr": "Coupé, mais pas rempli, car ce n'est pas un corps fermé :",

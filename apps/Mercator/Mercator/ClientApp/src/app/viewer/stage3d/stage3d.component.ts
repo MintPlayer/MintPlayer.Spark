@@ -10,12 +10,20 @@ import {
   fitCamera,
   frameInWindow,
   lookOfCamera,
+  mat4Translate,
   movedCamera,
   openBodies,
   SceneNode,
   stretchedCut,
+  stripBounds,
+  stripBox,
+  stripFrame,
+  stripOf,
+  TiledCloud,
   unionBounds,
+  vec3Add,
   vec3Dot,
+  vec3Scale,
   vec3Sub,
   Viewer3D,
   windowThrough,
@@ -32,6 +40,7 @@ import {
   type SurfacePoint,
   type Vec3,
   type ViewName,
+  type ViewRay,
   type WindowFrame,
 } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -75,6 +84,11 @@ interface MarkName extends CameraName {
   readonly kind: MarkedThing['kind'];
   readonly bright: boolean;
 }
+
+/** How thick a strip begins, in millimetres (D43), and how high above the lowest a level one is: through doors and windows, as a floor plan. */
+const STRIP = 60;
+const PLAN_HEIGHT = 1000;
+const LINE_COLOR = [0.6, 0.9, 0.35, 1] as const;
 
 /** Which way the planes through the middle face: what lies before them, seen from the first view, goes. */
 const MIDDLE_NORMALS: Readonly<Record<MiddlePlane, Vec3>> = { level: [0, 0, 1], front: [0, -1, 0], side: [1, 0, 0] };
@@ -164,6 +178,10 @@ export class Stage3dComponent {
     const scene = this.view()?.scene();
     return scene === undefined ? [] : (this.cameras()?.sections.all() ?? []).filter((section) => seesSection(section, scene));
   });
+  /** There is a point cloud to take a strip of, and no camera whose picture would be turned for it. */
+  protected readonly strips = computed(() => this.through() === null && this.sources().some((source) => source instanceof TiledCloud));
+  /** The line of a strip while it is drawn. */
+  private readonly line = this.handles.add(Object.assign(new SceneNode(), { inFront: true, color: LINE_COLOR }));
   /** What is cut and can't be filled, because it isn't closed. */
   protected readonly unfilled = signal<readonly string[]>([]);
   private readonly cutMarks = this.handles.add(new SceneNode());
@@ -397,8 +415,82 @@ export class Stage3dComponent {
 
   private readonly followWaiting = effect(() => {
     const waiting = this.cuts.waiting();
-    if (this.drawing() && this.viewer !== null) this.viewer.tapped = waiting ? (on) => this.cutAt(on) : null;
+    const strip = this.cuts.strip();
+    if (!this.drawing() || this.viewer === null) return;
+    this.viewer.tapped = waiting ? (on) => this.cutAt(on) : strip !== null ? (on, ray) => this.stripAt(this.lineEnd(on, ray)) : null;
+    if (strip === null) untracked(() => this.showLine(null, null));
   });
+
+  // ---- a strip of a cloud (D43) ----
+
+  /** From above and without perspective, where a wall is a line and a press says where, however high what it hits is. */
+  protected drawStrip(): void {
+    this.setOrthographic(true);
+    this.setView('top');
+    this.cuts.strip.set({ from: null });
+  }
+
+  /** From above, both ends are taken at one height: straight down is not quite straight, so a roof and a floor under one pixel lie some millimetres apart. */
+  private lineEnd(on: SurfacePoint | null, ray: ViewRay): Vec3 | null {
+    return Math.abs(ray.direction[2]) > 0.99 ? this.onLevel(ray) : (on?.point ?? this.onLevel(ray));
+  }
+
+  private stripAt(point: Vec3 | null): void {
+    const [strip, bounds] = [this.cuts.strip(), this.bounds()];
+    if (strip === null || bounds === null || point === null) return;
+    const { from } = strip;
+    if (from === null) {
+      this.cuts.strip.set({ from: point });
+      return this.showLine(point, point);
+    }
+    // A double press is no line.
+    if (Math.hypot(point[0] - from[0], point[1] - from[1]) < STRIP) return;
+    const [low, high] = [bounds.min[2], bounds.max[2]];
+    const room = 0.02 * (high - low) + 1;
+    this.cuts.add(this.inScene(stripBox({ from: [from[0], from[1]], to: [point[0], point[1]], front: STRIP / 2, back: STRIP / 2, low: low - room, high: high + room })));
+  }
+
+  /** The line follows the mouse to where it would end. */
+  protected drawTo({ offsetX, offsetY }: PointerEvent): void {
+    const from = this.cuts.strip()?.from ?? null;
+    if (from === null || this.viewer === null) return;
+    const to = this.onLevel(this.viewer.rayAt(offsetX, offsetY));
+    if (to !== null) this.showLine(from, to);
+  }
+
+  /** The line, with a cross at its beginning: a finger doesn't show where it is before it presses. */
+  private showLine(from: Vec3 | null, to: Vec3 | null): void {
+    const viewer = this.viewer;
+    if (viewer === null || (from === null && this.line.lines === null)) return;
+    viewer.changed(this.line);
+    if (from === null || to === null) this.line.lines = null;
+    else {
+      const bounds = this.bounds();
+      const cross = bounds === null ? STRIP : 0.01 * Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
+      this.line.matrix = mat4Translate(...from);
+      this.line.lines = Float32Array.from([-cross, 0, 0, cross, 0, 0, 0, -cross, 0, 0, cross, 0, 0, 0, 0, to[0] - from[0], to[1] - from[1], 0]);
+    }
+    viewer.render();
+  }
+
+  /** Where a look goes through the level in the middle of everything. */
+  private onLevel({ origin, direction }: ViewRay): Vec3 | null {
+    const bounds = this.bounds();
+    if (bounds === null || Math.abs(direction[2]) < 1e-3) return null;
+    const z = boundsCenter(bounds)[2];
+    return vec3Add(origin, vec3Scale(direction, (z - origin[2]) / direction[2]));
+  }
+
+  /** What a floor plan is of: everything, at the height of doors and windows. */
+  protected cutLevelStrip(): void {
+    const bounds = this.bounds();
+    if (bounds === null) return;
+    const [x, y, z] = boundsCenter(bounds);
+    const [low, high] = [bounds.min[2], bounds.max[2]];
+    const at = high - low > 2 * PLAN_HEIGHT * this.stretch() ? low + PLAN_HEIGHT * this.stretch() : z;
+    const room = 2 + 0.02 * Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
+    this.cuts.add(this.inScene({ kind: 'box', center: [x, y, at], size: [bounds.max[0] - bounds.min[0] + room, bounds.max[1] - bounds.min[1] + room, STRIP * this.stretch()], turn: 0 }));
+  }
 
   private readonly followSection = effect((onCleanup) => {
     const cameras = this.cameras();
@@ -433,7 +525,7 @@ export class Stage3dComponent {
       const inHand = at === chosen && !off;
       if (!inHand && !all) return;
       const section = sections.find(({ id }) => id === ids[at]) ?? null;
-      const mark = cutMark(stretchedCut(cut, this.stretch()), bounds, { grips: inHand, dim: off });
+      const mark = cutMark(stretchedCut(cut, this.stretch()), bounds, { grips: inHand, dim: off, strip: this.strips() });
       if (inHand) this.cutMark = mark;
       const name = section?.name ?? `${this.language.t(`app.cutKind_${cut.kind}`)} ${at + 1}`;
       this.markedCuts.push({ id: `cut ${at}`, name, thing: { kind: 'cut', at, section }, bright: !off, kept: inHand, mark });
@@ -498,7 +590,19 @@ export class Stage3dComponent {
 
   protected faceCut(): void {
     const cut = this.cuts.cut();
-    if (cut === null || cut.kind === 'box') return;
+    if (cut === null) return;
+    if (cut.kind === 'box') {
+      const seen = stretchedCut(cut, this.stretch());
+      if (seen.kind !== 'box' || !this.strips()) return;
+      const { box, level } = stripOf(seen);
+      const frame = stripFrame(box, level);
+      this.setOrthographic(true);
+      this.viewer?.face(vec3Scale(frame.forward, -1));
+      this.viewer?.fit(stripBounds(frame));
+      // A resize leaves it as it is.
+      this.moved = true;
+      return;
+    }
     const seen = stretchedCut(cut, this.stretch());
     this.moved = false;
     if (seen.kind !== 'box') this.viewer?.face(seen.normal);

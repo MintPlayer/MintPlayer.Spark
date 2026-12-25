@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **M3b is built. What is still open of it is in the last lines of its steps. The next is M3c, from S22 on.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **M3b is built. What is still open of it is in the last lines of its steps. M3c is being built: S22 passed, and the strip in the 3D window works. The next is the section's drawing.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -961,10 +961,22 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
 
 **M3c, the strip section** (outline of 2026-12-25; files in `v3-10-strip-3d.md` §7 and `v3-11-strip-2d.md`)
 - [x] The answers to Q8 to Q11 (2026-12-25).
-- [ ] S22, S23 and S24.
-- [ ] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/cut-shape.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
-- [ ] *Strip* in the 3D window, from above, with two large arrows; the level slice; at 390 px too.
-- [ ] Collecting in a worker: thinned points and the picture. *Check:* a made-up wall with a window, held against a count of every point.
+- [x] S22 (2026-12-25), on 61.7 million real points of ten SX10 scans, in 2,983 tiles on the disk, in Node and one thread (`tmp/views-3d/harness/s22.ts`). **Passed:** far under the 5 s and the 512 MB. The ten scans lay over each other, each in its own
+  system, which gives more points in a strip, not fewer. The largest job (185 million) and a browser weren't measured.
+
+  | Strip | Points in it | Tiles read | Time | Cells of 5 mm | Memory of the whole program |
+  |---|---|---|---|---|---|
+  | Upright, 20 m, 6 cm thick | 444,757 | 162 | 1.3 s | 94,554 | 171 MB |
+  | Upright, 20 m, 40 cm thick | 164,751 | 36 | 0.2 s | 106,935 | 160 MB |
+  | Upright, 100 m, 1 m thick | 290,302 | 37 | 0.2 s | 133,410 | 151 MB |
+  | Level, 40 × 40 m, 6 cm thick | 906,660 | 407 | 2.4 s | 81,176 | 230 MB |
+- [ ] S23 and S24.
+- [x] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/src/strip.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
+- [x] *Strip* and *Floor plan* in the 3D window, wherever a point cloud is shown (2026-12-25). Tried in the browser on a made-up house at 1400 and 390 px: two presses at one height give a turn of 0, the front side stays at −911.37 mm while the back is dragged.
+  - **As built, and other than D43 said:** no mark on the kept section. Any box is a strip through its thinnest side (`stripOf`), so *Flip*, *Previous*, *Next* and *Look straight at it* work on every box in a window with a cloud, and nothing new is stored.
+  - Both ends of the line are taken at one height. "From above" is a hair off vertical, so a roof and a floor under two presses turned the line by 0.13°.
+  - Not built: *Along the wall*, which comes with *Find the lines*. To take a roof away while drawing, a level plane from *Section* does it; the strip's points don't mind that plane.
+- [ ] Collecting: thinned points and the picture (`cloud/src/strip.ts`, built; its use comes with the drawing). **On the page, not in a worker:** S22 shows some 6 ms a tile, and between two tiles the page goes on. A worker would need the cloud's place, bend and moves a second time. *Check:* a made-up wall with a window, held against a count of every point.
 - [ ] The section's drawing: x along the line, y the height, the points on their layer, the plane kept with it (as the animation is, so that a DXF keeps it), *Make again*. *Check:* a dimension on it is the true size, and its lines stay after *Make again*.
 - [ ] Drawing: drawn corners before cloud points, *Fit a line* or an arc along a stroke, *Remove the points*.
 - [ ] *Find the lines* (D48), in a worker: a library of its own that knows no drawing, then the proposals. S27 with real strips. *Check:* the table of S25 as a test, with a fixed seed.

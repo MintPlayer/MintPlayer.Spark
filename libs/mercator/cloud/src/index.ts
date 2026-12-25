@@ -33,5 +33,7 @@ export type { CloudScan, MatchedOverlap } from './scan-overlaps';
 export { SCAN_POINTS, scanOverlaps, scanPoints } from './scan-overlaps';
 export type { CloudMeasure } from './measure';
 export { measureCloud } from './measure';
+export type { FlatPicture, FlatPoints } from './strip';
+export { StripPoints } from './strip';
 export type { CloudColors, CloudLook } from './view';
 export { CloudTiles } from './view';

@@ -32,6 +32,11 @@ export interface WindowCut {
   readonly section: string | null;
 }
 
+/** A strip that is being drawn: where its line begins, once that was clicked. */
+export interface StripDrawn {
+  readonly from: Vec3 | null;
+}
+
 export class SceneCuts {
   private readonly items = signal<readonly WindowCut[]>([]);
   private readonly picked = signal(-1);
@@ -48,6 +53,8 @@ export class SceneCuts {
   readonly off = signal(false);
   /** The next click on a face puts a plane on it. */
   readonly waiting = signal(false);
+  /** The next two clicks draw the line of a strip, from above (D43); null when none is drawn. */
+  readonly strip = signal<StripDrawn | null>(null);
   readonly active = computed<readonly Cut[]>(() => (this.off() ? [] : this.cuts()));
 
   /** Whether a picture takes one more of this kind. */
@@ -56,7 +63,7 @@ export class SceneCuts {
   }
 
   add(cut: Cut, section: string | null = null): void {
-    this.waiting.set(false);
+    this.cancel();
     if (!this.room(cut.kind)) return;
     this.off.set(false);
     this.items.update((now) => [...now, { cut, section }]);
@@ -112,7 +119,13 @@ export class SceneCuts {
     this.items.set(cuts.map((cut, i) => ({ cut, section: sections[i] ?? null })));
     this.picked.set(-1);
     this.off.set(off);
+    this.cancel();
+  }
+
+  /** Nothing is waited for any more. */
+  cancel(): void {
     this.waiting.set(false);
+    this.strip.set(null);
   }
 
   /** What is shown already was changed elsewhere, by an undo or in a form: the one in hand stays in hand, and what is off stays off. */
