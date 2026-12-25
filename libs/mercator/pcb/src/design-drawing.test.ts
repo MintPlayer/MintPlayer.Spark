@@ -73,8 +73,7 @@ describe('importedDesignToDrawing', () => {
     near(rules.clearance, 8 * 0.0254);
     // Whoever made it there is nobody here: a board's limits are its maker's (docs/mercator_pcb_capabilities_PRD.md C-D11).
     const unmade = new PcbRules();
-    expect([rules.minClearance, rules.minTrackWidth, rules.minDrill]).toEqual([unmade.minClearance, unmade.minTrackWidth, unmade.minDrill]);
-    near(rules.minAnnularRing, 0.254);
+    expect([rules.minClearance, rules.minTrackWidth, rules.minDrill, rules.minAnnularRing]).toEqual([unmade.minClearance, unmade.minTrackWidth, unmade.minDrill, unmade.minAnnularRing]);
   });
 
   it('names the nets the board has, by id', () => {

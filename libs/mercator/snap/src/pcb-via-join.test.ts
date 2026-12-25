@@ -86,7 +86,7 @@ describe('a via under a part', () => {
   });
 
   it('is refused by VIA, and kept out of by the autorouter', async () => {
-    const { said, modified } = await drive(viaCommand, [read(barred), typed('20,20'), typed('')]);
+    const { said, modified } = await drive(viaCommand, [read(barred), typed('20,20'), read(barred), typed('')]);
     expect([said.includes('pcbBarredUnderPart'), modified.length]).toEqual([true, 0]);
     const input = autoInput(barred, []);
     expect(input.keepouts.filter(({ noVias, noTracks }) => noVias && !noTracks)).toHaveLength(1);

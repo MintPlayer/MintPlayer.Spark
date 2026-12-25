@@ -139,7 +139,8 @@ describe('a track that ends where the lead is not soldered', () => {
     // One of the rivets that there are.
     expect(vias.map(({ diameter, drill }) => [diameter, drill])).toEqual([[1.6, 0.6], [1.6, 0.6]]);
     expect(new Set(await trackLayers(open, netOf(open, 'A')))).toEqual(new Set([0, 1]));
-    expect(await markersOf(open, 'unroutedNet')).toEqual([]);
+    // A is joined; nobody routed B.
+    expect((await markersOf(open, 'unroutedNet')).map(({ args }) => args[0])).toEqual(['B']);
     await open.undo();
     expect((await open.read('')).vias).toHaveLength(1);
   });
