@@ -3175,8 +3175,8 @@ export class DrawingViewerComponent implements PartsHost {
     const board = this.boards.active();
     const change = asked.kind === 'pcb' && asked.board === undefined && board !== null ? { ...asked, board: board.id } : asked;
     const layout = this.sketch.layout;
-    // DETACHALL with nothing selected names no entity: the worker looks through every cell (D11).
-    const wholeDrawing = change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true;
+    // DETACHALL with nothing selected and STRIPREMOVE name no entity: the worker looks through every cell (D11).
+    const wholeDrawing = change.kind === 'stripRemove' || (change.kind === 'node' && change.op.op === 'detachAll' && change.op.drawing === true);
     // Styles PRD D27: Insert symbol and Hotspot name no entity either: they add one.
     // Annotation PRD M2, M6: a new INSERT or ATTDEF adds one too, and text styles, ATTSYNC and the fields name no shape.
     const adds = (change.kind === 'symbol' && (change.op.op === 'insert' || change.op.op === 'mark')) || (change.kind === 'block' && change.op.op === 'insert') || (change.kind === 'attribute' && change.op.op === 'define');
@@ -4987,6 +4987,11 @@ export class DrawingViewerComponent implements PartsHost {
       heightsAt: (at) => this.heightsAt(at),
       modify: (name, entities, change) => {
         if (name === 'pcbMove' || name === 'pcbPlaceAll' || name === 'pcbAutoroute') this.partsMoved = true;
+        // 3D views PRD D46: a copy, which changes nothing here.
+        if (change.kind === 'stripCopy') {
+          this.send({ type: 'copyShapes', seq: ++this.clipSeq, id: crypto.randomUUID(), name, entities: [...entities], space: true });
+          return;
+        }
         this.modify(name, entities, change);
       },
       outlines: (entities) => this.outlines(entities),
@@ -7929,13 +7934,14 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       case 'shapesCopied': {
         if (message.count === 0) {
-          this.log(this.clipText('clipNothing'));
+          this.log(message.space ? this.lang.t(keyOf('message', 'stripCopyNothing')) : this.clipText('clipNothing'));
           return;
         }
         this.clipboard.announce({ id: message.id, count: message.count, drawingKey: this.key() });
         if (message.cut) this.selection.clear();
         if (message.skipped.length > 0) this.clipSkipped(message.count, message.skipped, 'clipCopiedSome');
         else this.log(this.clipText(`${message.cut ? 'clipCut' : 'clipCopied'}${message.count === 1 ? 'One' : ''}`, message.count));
+        if (message.space) this.log(this.lang.t(keyOf('message', 'stripCopied')));
         return;
       }
       case 'shapesPasted': {

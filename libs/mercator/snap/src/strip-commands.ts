@@ -152,8 +152,16 @@ const fitLine: ModifyCommand['run'] = async (io) => {
   }
 };
 
+/** STRIPCOPY: what is drawn on a section goes on the clipboard at its place in the project, for the plan. */
+const stripCopy: ModifyCommand['run'] = async (io) => {
+  const shapes = await io.select({ prompt: 'stripCopyShapes' });
+  if (shapes.length > 0) io.modify('stripCopy', shapes, { kind: 'stripCopy' });
+};
+
 /** The commands on the points of a strip, as the registry takes them. */
 export const STRIP_COMMANDS: readonly ModifyCommand[] = [
   { id: 'findLines', group: 'survey', aliases: ['FINDLINES'], run: findLines },
   { id: 'fitLine', group: 'survey', aliases: ['FITLINE'], run: fitLine },
+  { id: 'stripCopy', group: 'survey', aliases: ['STRIPCOPY'], run: stripCopy },
+  { id: 'stripRemove', group: 'survey', aliases: ['STRIPREMOVE'], run: async (io) => io.modify('stripRemove', [], { kind: 'stripRemove' }) },
 ];

@@ -220,6 +220,9 @@ const SURVEY_ICONS: Readonly<Record<string, string>> = {
   // The points of a strip: two walls and their corner found in them, and one line along a stroke.
   findLines: icon(ref('M4.5 13.5H4.6M4.7 10.5H4.8M4.4 7.5H4.5M7 4.6H7.1M10 4.8H10.1M13 4.5H13.1') + path('M2.5 14V2.5H14')),
   fitLine: icon(ref('M2 11.5H2.1M4.5 11.8H4.6M6 8.5H6.1M8.5 9H8.6M10 5.8H10.1M12.5 6H12.6') + path('M1.5 13.5L14 3') + dot(1.5, 13.5) + dot(14, 3)),
+  // A line on an upright section laid down on the plan, and the points of a section struck out.
+  stripCopy: icon(ref('M2 9V2.5H9V9Z') + path('M4 7L7 4.5') + dashed('M7 11.5L14 13.5') + path('M11 4.5C13.5 5 14 7 13.5 9.5M11.8 8.2L13.4 9.8L15 8')),
+  stripRemove: icon(ref('M3 4H3.1M6 3.5H6.1M9 4.2H9.1M12 3.6H12.1M3.2 7H3.3M6.2 7.4H6.3M3 10H3.1M6 10.6H6.1M9 7H9.1') + path('M9.5 9.5L14 14M14 9.5L9.5 14')),
   // A parcel cut by a line parallel to its side, the part cut off drawn solid; and a parcel with its corners listed.
   divideParcel: icon(path('M2 2.5H14V13.5H2Z') + ref('M2 7.5H14M2 2.5V7.5') + dashed('M2 9.5H14') + dot(2, 7.5) + dot(14, 7.5)),
   parcels: icon(path('M2 2.5H9V9H2Z M7 7H14V13.5H7Z') + dot(2, 2.5) + dot(9, 2.5) + dot(2, 9) + dot(7, 13.5) + dot(14, 13.5) + dot(14, 7)),

@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CadDocument } from './generated/document';
 import { RasterImage } from './generated/entities/image';
-import { Line, Point } from './generated/entities/line';
-import { XYZ } from './generated/math/points';
+import { Circle, Line, Point } from './generated/entities/line';
+import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
+import { XY, XYZ } from './generated/math/points';
 import type { Layer } from './generated/tables/layer';
 import { drawingScaleOf, setDrawingScale } from './drawing-scale';
 import { writeDocumentDxf } from './export';
 import { readCadFile, toRecords } from './index';
-import { fillStrip, keptStripOf, stripInDrawing, stripInSpace, stripOfDrawing, type StripPlane } from './strip-section';
+import { fillStrip, keptStripOf, shapeInSpace, stripInDrawing, stripInSpace, stripOfDrawing, type StripPlane } from './strip-section';
 
 // The drawing of a strip through a point cloud (docs/mercator_3d_views_PRD.md D44, D45).
 
@@ -58,6 +59,32 @@ describe('the drawing of a strip', () => {
     setDrawingScale(document, 20);
     fillStrip(document, WALL, LAYERS, { x: [0, 1], y: [0, 1] });
     expect(scaleNow(document)).toBe(20);
+  });
+
+  it('gives what is drawn on it as 3D polylines in the project', () => {
+    const line = new Line();
+    line.startPoint = new XYZ(1, 18, 0);
+    line.endPoint = new XYZ(1, 20.5, 0);
+    const near = (corners: readonly { readonly location: XYZ }[], expected: readonly (readonly number[])[]): void => {
+      expect(corners).toHaveLength(expected.length);
+      corners.forEach(({ location }, i) => [location.x, location.y, location.z].forEach((value, axis) => expect(value).toBeCloseTo(expected[i][axis], 6)));
+    };
+    near(shapeInSpace(WALL, line)!.vertices, [[150_000, 170_001, 18], [150_000, 170_001, 20.5]]);
+    // An arch, one way round and the other: never more than a millimetre from its circle.
+    for (const bulge of [1, -1]) {
+      const arch = new LwPolyline();
+      arch.vertices = [new LwPolylineVertex(new XY(1, 20)), new LwPolylineVertex(new XY(3, 20))];
+      arch.vertices[0].bulge = bulge;
+      const { vertices, isClosed } = shapeInSpace(WALL, arch)!;
+      expect(isClosed).toBe(false);
+      for (const { location } of vertices) expect(Math.hypot(location.y - 170_002, location.z - 20)).toBeCloseTo(1, 6);
+      expect(Math.sign(vertices[vertices.length >> 1].location.z - 20)).toBe(-bulge);
+    }
+    const circle = new Circle();
+    circle.center = new XYZ(2, 20, 0);
+    circle.radius = 0.4;
+    expect(shapeInSpace(WALL, circle)!.isClosed).toBe(true);
+    expect(shapeInSpace(WALL, new Point())).toBeNull();
   });
 
   it('is drawn under everything else, also when it is made again: the points, the picture, and then what the user drew', () => {

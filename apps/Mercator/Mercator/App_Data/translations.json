@@ -4738,6 +4738,26 @@
       "fr": "allonger, déformer",
       "nl": "uitrekken, langer maken, vervormen"
     },
+    "cmdStripCopy": {
+      "en": "Copy to the plan",
+      "fr": "Copier vers le plan",
+      "nl": "Naar het plan kopiëren"
+    },
+    "cmdStripCopyTitle": {
+      "en": "Copy what is drawn on a section as 3D polylines at their place in the project, to paste in another drawing",
+      "fr": "Copier ce qui est dessiné sur une coupe en polylignes 3D à leur place dans le projet, pour les coller dans un autre dessin",
+      "nl": "Wat op een doorsnede getekend is kopiëren als 3D-polylijnen op hun plaats in het project, om in een andere tekening te plakken"
+    },
+    "cmdStripRemove": {
+      "en": "Remove the points",
+      "fr": "Supprimer les points",
+      "nl": "Punten verwijderen"
+    },
+    "cmdStripRemoveTitle": {
+      "en": "Remove the points and the picture of a section, and keep what is drawn over them",
+      "fr": "Supprimer les points et l’image d’une coupe, et garder ce qui est dessiné dessus",
+      "nl": "De punten en de afbeelding van een doorsnede verwijderen, en behouden wat erover getekend is"
+    },
     "cmdSubtract": {
       "en": "Subtract",
       "fr": "Soustraire",
@@ -13484,6 +13504,16 @@
       "en": "Stretch needs a window of three corners or more.",
       "fr": "Étirer demande une fenêtre d'au moins trois coins.",
       "nl": "Rekken vraagt een venster van minstens drie hoeken."
+    },
+    "messageStripCopied": {
+      "en": "In the other drawing, use Paste at original coordinates.",
+      "fr": "Dans l’autre dessin, utilisez Coller aux coordonnées d’origine.",
+      "nl": "Gebruik in de andere tekening Plakken op de oorspronkelijke coördinaten."
+    },
+    "messageStripCopyNothing": {
+      "en": "Nothing was copied. This takes lines, arcs, circles and polylines from a section through a point cloud.",
+      "fr": "Rien n’a été copié. Ceci prend des lignes, arcs, cercles et polylignes d’une coupe dans un nuage de points.",
+      "nl": "Er is niets gekopieerd. Dit neemt lijnen, bogen, cirkels en polylijnen van een doorsnede door een puntenwolk."
     },
     "messageStripNone": {
       "en": "This drawing has no points of a section through a point cloud.",
@@ -24804,6 +24834,11 @@
       "en": "Opposite corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
+    },
+    "promptStripCopyShapes": {
+      "en": "Select the lines to copy",
+      "fr": "Sélectionnez les lignes à copier",
+      "nl": "Selecteer de lijnen om te kopiëren"
     },
     "promptStripPoints": {
       "en": "Reading the points…",

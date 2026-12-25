@@ -14,6 +14,9 @@ import {
   translation,
   type ClipboardPayload,
   type ClipboardShape,
+  isCollected,
+  shapeInSpace,
+  stripOfDrawing,
   type HeadTargets,
   type SkippedShapes,
   type BlockDefinition,
@@ -890,6 +893,20 @@ async function relayout(view: Opened): Promise<void> {
   post({ type: 'relaid', cells: redrawn, layers }, [...transfer]);
 }
 
+/**
+ * A cell as it was when the drawing was opened. Null for one the server has no more because a save left it empty: that one
+ * missing cell kept all the others from being drawn (3D views PRD F47).
+ */
+async function openedCell(view: Opened, cell: { readonly name: string; readonly version: number }): Promise<Awaited<ReturnType<typeof fetchBytes>> | null> {
+  const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`;
+  try {
+    return await fetchBytes(view.cache, cacheName(view.key, view.generation, cell.name, cell.version), url, 'application/gzip');
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404 && mayBeGone(view, cell.name)) return null;
+    throw error;
+  }
+}
+
 async function loadCells(view: Opened, batch: number[]): Promise<void> {
   for (const cell of batch) cellsInFlight.add(cell);
   try {
@@ -899,18 +916,13 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
       batch.map((index) => {
         const cell = view.cells[index];
         stats.primitives += cell.primitives;
-        return fetchBytes(
-          view.cache,
-          cacheName(view.key, view.generation, cell.name, cell.version),
-          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
-          'application/gzip',
-        );
+        return openedCell(view, cell);
       }),
     );
-    stats.cached = bodies.filter((b) => b.cached).length;
+    stats.cached = bodies.filter((b) => b?.cached).length;
     stats.fetchMs = performance.now() - at;
     at = performance.now();
-    const records = await Promise.all(bodies.map((b) => readCellRecords(b.bytes)));
+    const records = await Promise.all(bodies.map((b) => (b === null ? [] : readCellRecords(b.bytes))));
     // What each cell's dimensions follow (annotation PRD D6): the edit then scans only the cells that need it.
     records.forEach((cellRecords, i) => noteCellRecords(view, batch[i], cellRecords));
     stats.parseMs = performance.now() - at;
@@ -1262,6 +1274,13 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const plan = change.kind === 'kernel' ? copyPlan(change.op, change.op.op === 'arrayPath' && found.length > 0 ? [view.builder.detached(found[0].records)[0] as Entity] : []) : null;
   if (change.kind === 'erase') {
     if (found.length > 0) command = await releaseInCommand(stylesHost(view), request.owner, eraseCommand(request.name, found.map((f) => f.records)));
+  } else if (change.kind === 'stripRemove') {
+    // 3D views PRD D45: the points and the picture of a strip, in every cell. What the user drew stays, on their layers too.
+    const strip = stripOfDrawing(view.builder.entities([]).document);
+    const cells = view.saves.cellsOf(request.owner).map(({ cell }) => cell);
+    const collected = strip === null ? [] : await collectEntities(view, cells, [request.owner], (entity) => isCollected(entity, strip.layers), new Set());
+    if (collected.length === 0) said.push('stripNone');
+    else command = eraseCommand(request.name, collected.map(({ records }) => records));
   } else if (change.kind === 'kernel' && plan === null) {
     command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
     // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
@@ -2548,13 +2567,40 @@ function commandFailed(error: unknown): void {
 async function copyShapes(view: Opened, request: Extract<ViewRequest, { type: 'copyShapes' }>): Promise<void> {
   const started = performance.now();
   const cut = request.cut === true;
-  const { payload, skipped, kept } = await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
+  const { payload, skipped, kept } = request.space === true ? await spacePayload(view, request.entities, request.id) : await copiedPayload(view, request.entities, cut, request.base ?? null, request.id);
   if (payload.count > 0) await writeClipboard(payload);
   if (cut && kept.length > 0) {
     const command = recorded(view, eraseCommand(request.name, kept.map((f) => f.records)));
     await applyEdit(view, command.operations, ownersOf(command), started);
   }
-  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut });
+  post({ type: 'shapesCopied', seq: request.seq, id: payload.id, count: payload.count, skipped, extents: payload.extents, crs: view.crs, cut, space: request.space === true });
+}
+
+/** What is drawn on a section as 3D polylines at their place in the project (3D views PRD D46), in its coordinate system. Nothing in a drawing that is no section. */
+async function spacePayload(view: Opened, entities: readonly SelectedEntity[], id: string): ReturnType<typeof copiedPayload> {
+  const { document } = view.builder.entities([]);
+  const plane = stripOfDrawing(document)?.plane;
+  const skipped = new Map<string, number>();
+  const shapes: ClipboardShape[] = [];
+  const kept: { entity: Entity; records: [string, RecordObject][] }[] = [];
+  for (const { records } of plane === undefined ? [] : await readShapes(view, entities, false)) {
+    const entity = view.builder.detached(records)[0] as Entity;
+    const placed = shapeInSpace(plane!, entity);
+    if (placed === null) {
+      const type = records[0][1].$t;
+      skipped.set(type, (skipped.get(type) ?? 0) + 1);
+      continue;
+    }
+    // Only its records are wanted: they never go in this drawing.
+    const { operations } = addEntitiesCommand('stripCopy', [placed], document.modelSpace()!, entity.layer, view.seed);
+    const own = operations.flatMap((operation): [string, RecordObject][] => (operation.op === 'put' ? [[operation.handle, operation.record]] : []));
+    shapes.push(own);
+    kept.push({ entity: placed, records: own });
+  }
+  const payload = buildClipboardPayload(id, { drawingKey: view.key, crs: plane?.crs ?? '' }, null, shapes, headRecordsOf(view));
+  const measurer = measurerOf(document);
+  const extents = extentsOf(kept.map(({ entity }) => measurer.measure(entity).box));
+  return { payload: { ...payload, extents, base: null }, skipped: [...skipped].map(([typeName, n]) => ({ typeName, n })), kept };
 }
 
 /** The page's paste, from IndexedDB. */
@@ -3075,7 +3121,8 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
 async function takeSave(view: Opened): Promise<void> {
   const { batch, parts, gone } = nextSave(view);
-  view.tightened = batch === null ? [] : await tightenCells(view, batch);
+  // Asked for while a save is on its way, there is no batch, and that save's boxes still wait for its answer.
+  if (batch !== null) view.tightened = [...(await tightenCells(view, batch)), ...batch.cells.filter(({ entities }) => entities === 0).map(({ cell }) => ({ cell, box: null }))];
   // PCB PRD §5.8 J2, multi-board PRD D27: what the drawing holds goes with each save, so the server knows it without reading the content (D32).
   if (batch !== null) view.statement.changed([...batch.cells.map(({ cell }) => cell), ...batch.ops.flatMap((op) => (op.op === 'head' || op.cell === null ? [] : [op.cell]))]);
   const stated = batch === null ? null : await view.statement.with(stylesHost(view));
@@ -3450,18 +3497,8 @@ async function loadSnaps(view: Opened, cells: number[]): Promise<void> {
   for (let i = 0; i < cells.length; i += SNAP_CELLS_AT_ONCE) {
     const batch = cells.slice(i, i + SNAP_CELLS_AT_ONCE);
     const started = performance.now();
-    const bodies = await Promise.all(
-      batch.map((index) => {
-        const cell = view.cells[index];
-        return fetchBytes(
-          view.cache,
-          cacheName(view.key, view.generation, cell.name, cell.version),
-          `/api/mercator/drawings/${encodeURIComponent(view.key)}/cells/${view.generation}/${encodeURIComponent(cell.name)}`,
-          'application/gzip',
-        );
-      }),
-    );
-    const records = await Promise.all(bodies.map((body) => readCellRecords(body.bytes)));
+    const bodies = await Promise.all(batch.map((index) => openedCell(view, view.cells[index])));
+    const records = await Promise.all(bodies.map((body) => (body === null ? [] : readCellRecords(body.bytes))));
     const { document, entities } = view.builder.entities(records.map((cellRecords, j) => ({ key: view.cells[batch[j]].name, records: cellRecords })));
     const geometry = geometryOf(document);
     const packed = entities.map((list, j) => ({ cell: batch[j], snaps: packSnaps(geometry, list) }));

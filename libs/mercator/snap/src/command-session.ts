@@ -388,6 +388,10 @@ export interface QuickSelectRequest {
  */
 export type Modification =
   | { readonly kind: 'erase' }
+  /** What came with a strip of a point cloud goes: its points and its picture (docs/mercator_3d_views_PRD.md D45). */
+  | { readonly kind: 'stripRemove' }
+  /** The shapes go on the clipboard as 3D polylines, at their place in the project (D46). The drawing doesn't change. */
+  | { readonly kind: 'stripCopy' }
   // `affine`: the matrix is no similarity (a fit onto points, surveying PRD D21); arcs stay arcs, fitted at their centres.
   | { readonly kind: 'transform'; readonly matrix: Similarity; readonly copy: boolean; readonly affine?: true }
   | { readonly kind: 'kernel'; readonly op: KernelOp }

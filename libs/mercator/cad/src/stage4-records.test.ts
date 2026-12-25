@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  Circle, DimAssoc, DimensionLinear, Line, OsnapPointRef, PaperMargin, PdfUnderlay, PdfUnderlayDefinition, PlotRotation, Viewport, XY,
-  XYZ, addPaperLayout, addPdfUnderlay, addViewport, associateDimension, dimensionAssociationOf, ensurePlotStyle, entityPlotStyleName,
+  Circle, DimAssoc, DimensionLinear, ImageDefinitionReactor, Line, OsnapPointRef, PaperMargin, PdfUnderlay, PdfUnderlayDefinition, PlotRotation, Viewport, XY,
+  XYZ, addImage, addPaperLayout, addPdfUnderlay, addViewport, associateDimension, dimensionAssociationOf, ensurePlotStyle, entityPlotStyleName,
+  entityRecordHandles,
   layoutByName, numberedObject, readDxf, setAssociationPoint, setEntityPlotStyle,
 } from './index';
 import { CadRecords, RecordObject, fromRecords, toRecords } from './records';
@@ -87,6 +88,34 @@ describe('the record form of the Stage 4 objects', () => {
     expect(u.clipBoundaryVertices.length).toBe(3);
     expect(handles[0]).toBe(u.handle);
     expect(definition.reactors).toContain(u);
+  });
+
+  // F46 in docs/mercator_3d_views_PRD.md: such a drawing could not be exported.
+  it('reads a drawing whose picture and PDF page were erased, though their definitions still name them', () => {
+    const document = template();
+    const model = document.modelSpace()!;
+    const image = addImage(document, model, 'plan', 'plan.png', 100, 50, new XYZ(0, 0, 0), 0.01)!;
+    const underlay = addPdfUnderlay(document, model, 'invented.pdf', '3', new XYZ(1, 2, 0), 2)!;
+    // As a DXF import leaves them: the image's definition names the object that watches it for the picture.
+    const reactor = new ImageDefinitionReactor();
+    image.definitionReactor = reactor;
+    image.definition!.addReactor(reactor);
+    for (const object of [image, reactor, underlay]) numberedObject(document, object);
+    const without = (gone: readonly string[]) => {
+      const records = throughJson(toRecords(document));
+      for (const handle of gone) expect(records.records.delete(handle)).toBe(true);
+      return fromRecords(records);
+    };
+    const erased = [image, underlay].flatMap(entityRecordHandles);
+    const back = without(erased);
+    expect(back.modelSpace()!.entities).toHaveLength(0);
+    // What was read can be stored and read again.
+    const again = throughJson(toRecords(back));
+    for (const handle of erased) expect(again.records.has(handle)).toBe(false);
+    expect(fromRecords(again).modelSpace()!.entities).toHaveLength(0);
+    // The picture itself needs the object: with only that one gone the drawing is still refused.
+    const key = reactor.handle.toString(16).toUpperCase();
+    expect(() => without([key])).toThrow(`Record ${key} is referred to, but missing.`);
   });
 
   it('keeps layouts with their viewports', () => {
