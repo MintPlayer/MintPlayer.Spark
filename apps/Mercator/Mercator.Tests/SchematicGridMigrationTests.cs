@@ -54,7 +54,8 @@ public sealed class SchematicGridMigrationTests : MercatorTest
         foreach (var (name, records) in new[] { ("1B:40:0:0", sheet), ("9E:40:0:0", Lines(Pins)) })
         {
             var id = $"DrawingCells/{key}/g/{name}";
-            await using var gzip = Gzip(records);
+            // Left open: the session reads it when it saves.
+            var gzip = Gzip(records);
             await session.StoreAsync(new DrawingCell { DrawingId = $"Drawings/{key}", Generation = "g", Cell = name, Version = 5, Bytes = Encoding.UTF8.GetByteCount(records), GzipBytes = gzip.Length, Box = [0, 0, 277, 190] }, id);
             await EntityFiles.StoreAsync(session, id, DrawingCell.RecordsAttachment, gzip, "application/gzip", CancellationToken.None);
         }
