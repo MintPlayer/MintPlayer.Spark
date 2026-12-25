@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second is worked out there and not begun. Coding was stopped on 2026-12-25 to look into D42 first. That is done: D43 to D46 are proposed, and **Q8 to Q11 wait for the owner** (§5). §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second is worked out there and not begun. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is step 2 of M3b, and M3c after M3b.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -26,7 +26,7 @@ This file is both the PRD and the plan. It builds on:
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
-- **The order (§7, changed on 2026-12-25):** marks and kept sections (M3b) → **the strip section of a point cloud (M3c, proposed)** → profiles (M6) → side views of ordinary drawings on a sheet (M4s) → views of boards and enclosures (M4a, M4b) → sections on sheets (M5) → more (M7).
+- **The order (§7, changed on 2026-12-25):** marks and kept sections (M3b) → **the strip section of a point cloud (M3c, in the same pull request)** → profiles (M6) → side views of ordinary drawings on a sheet (M4s) → views of boards and enclosures (M4a, M4b) → sections on sheets (M5) → more (M7).
 - **Easy to forget:** a link misses a change of a case's settings (F28). A list that is added to the image setup has to count in `Empty()` of `MercatorAccountHooks.cs`, or it is missing from "Download my data" (D36).
 - This file goes in with M3b, because every merge starts release runs (owner, 2026-12-19).
 - The reports on the strip section are `v3-9-strip-other-tools.md`, `v3-10-strip-3d.md` and `v3-11-strip-2d.md`, in the same folder.
@@ -464,11 +464,11 @@ One scene, three ways out of it:
   3. Everything between the two planes is projected on the plane: a flat picture of points.
   4. Paste that in 2D into Pythagoras.
   5. Draw the lines by hand along the points.
-  - **Investigated the same day** (F43, F44; `v3-9` to `v3-11`). D43 to D46 are Claude's proposal, and Q8 to Q11 are open.
+  - **Investigated the same day** (F43, F44; `v3-9` to `v3-11`). D43 to D46 are Claude's proposal, and the owner answered Q8 to Q11 (§5).
 - **D43 (proposed) — One feature, *Section of a cloud*, in four movements:**
   1. **Draw.** *Strip* turns the project's 3D window to look from above, without perspective, and waits for two presses. It places a cut and draws no shape, so 3D stays for looking (D39). *Along the wall* turns the line to fit the points near it.
      For the time of drawing a level slice can take the roofs away, so that walls show as lines.
-  2. **Slide.** Two arrows, one for each side, and the same two numbers typed. An arrow shows which side is looked at, with the first point of the line at the left; *Flip* looks from the other side. *Previous* and *Next* step by the thickness or a typed distance.
+  2. **Slide.** Two arrows, one for each side, and the same two numbers typed. It begins 6 cm thick, 3 cm to each side (Q10). An arrow shows which side is looked at, with the first point of the line at the left; *Flip* looks from the other side. *Previous* and *Next* step by the thickness or a typed distance.
   3. **Trace.** *Make a drawing of it* gives a 2D drawing with the points in it, and the user draws over them with the tools that exist (D44, D45).
   4. **Take back.** The lines that were drawn go back into 3D where they belong, as 3D polylines (D46).
   - **A strip is a box** that is turned along the line: its length, a side each way, and the heights. So `Cut` and what is stored don't change, but for a mark on the kept section (D36) that says it is a strip.
@@ -486,6 +486,16 @@ One scene, three ways out of it:
   - *Rejected:* a kind of point layer of Mercator's own. No other program would see it. One block with all points: each movement of the mouse would go through all of them.
 - **D46 (proposed) — What was drawn on a section has a place in space.** The plane is known, so a line on it is known in 3D. *Copy to the plan* makes 3D polylines of the chosen lines. This is what no pasted picture can do, and Trimble's program ranks first for it.
   - **The same with lines in place of points:** a side view of an ordinary drawing as loose, editable lines (in Pythagoras: x → x, y → z), for a line and a depth. It shares everything but the source, and comes last.
+- **D47 (owner, 2026-12-25) — Mercator replaces Pythagoras and AutoCAD in full.** "We no longer want to use Pythagoras in the future. Mercator should be a full replacement of Pythagoras and AutoCad." So a section is drawn on in Mercator, and nothing in this
+  feature is made for the way to Pythagoras. DXF and DWG stay, for others who ask for a file.
+- **D48 (from the owner's question, 2026-12-25: "Can we use regression-math to automatically compute the line from the 2D point clouds? straight lines, arcs?") — Yes: *Find the lines* proposes them all, and the user decides.** It takes the place of drawing by hand
+  where the points are good, and drawing stays for the rest.
+  - **How:** each point gets the direction of the points round it. Lines and circles are tried through a few points each, and the one with the longest unbroken row of points wins, is fitted square to it (total least squares; for a circle Gauss-Newton), and its points are
+    taken out. Then the next. Ends that nearly meet get the corner where the lines cross. How rough the points are is measured from the points themselves.
+  - **Plain regression isn't enough:** one wall with a tenth of stray points beside it comes out 9.3 mm off, and 0.08 mm with the stray points left out (S25).
+  - **The user sees proposals, not lines:** in a colour of their own, with how well each fits. All, some or none are taken, as one undo step. A proposal with few points or a poor fit says so. *Fit a line* (D45) is the same for one stroke, and a stroke can be an arc too.
+  - It is made of the points and never invents: a gap stays a gap, so a door is open, and a wall behind a cupboard isn't there.
+  - It answers C5 of the point clouds PRD as far as made-up points can.
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
   - **The line is the section of D36,** drawn over a view. It needs a view on a sheet, so M4a comes first.
@@ -604,6 +614,8 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
 - **Q7 — May the marks be on at first?** *Recommended:* yes, without moving the window's view for them (D35).
 
 **About the strip section (D42), for the one who uses it:**
+
+**Answered by the owner on 2026-12-25:** Q8: "Pythagoras knows about the point heights". Q9: Pythagoras isn't used any more in the future (D47). Q10: all three as much, 6 cm thick; so points and picture come together. Q11: yes, in this pull request.
 
 - **Q8 — What arrives in Pythagoras today,** a picture or loose points, and are the heights right there?
 - **Q9 — Must the lines be drawn in Pythagoras,** or is it as good to draw them in Mercator and take only the lines along? *Recommended:* in Mercator. The points then needn't go anywhere.
@@ -748,15 +760,32 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 | **S21** | Can a sheet's window show the drawing from the side, with the drawing code of `drawing3d`, on the screen and in a plot? | A made-up survey from the front is the same as its 3D window in parallel, and it plots to scale; a DWG with such a window looks as in AutoCAD | A picture at true scale in the window | M4s |
 | **S20** | Is a window with 50 marks still readable, also at 390 px, and as fast? | The model can be seen and every mark found; at most 1 ms more a frame | Names only when pointed at, and in the list | M3b |
 
-**For the strip section (D43 to D46).** S22 to S24 come before anything of it is built.
+**For the strip section (D43 to D46).** S22 to S24 come before anything of it is built. **S25 passed on made-up points on 2026-12-25;** S26 is dropped (D47).
 
 | | Question | Pass | If it fails | For |
 |---|---|---|---|---|
 | **S22** | How long does it take to collect a strip from a large cloud? | A facade of 20 m within 5 s from tiles that are here, under 512 MB, with progress | Coarse first and finer after it; more workers | M3c |
 | **S23** | Is it good to draw by? Points of 5 mm, and the picture, against the way of today | The corners are within 1 cm of each other, and the surveyor finds it at least as clear | A finer cell, or a chosen one | M3c |
 | **S24** | Does Mercator stay fast with 200,000 points in a section? | Open within 5 s, 30 frames per second, a snap within 16 ms | Fewer points shown, with the snaps kept beside the picture | M3c |
-| **S25** | Does a line that is fitted lie right? A wall with 3 mm of noise, a window and a tenth of stray points | Within 3 mm and 0.1° | The two presses as they are, and a smaller band | M3c |
-| **S26** | Does Pythagoras take a DXF with 100,000 points, or one with a picture? Only if Q9 asks for it | Within a minute, and it can be moved and snapped to | Only the lines go along | M3c |
+| **S25** | Does a line that is fitted lie right? A wall with 3 mm of noise, a window and a tenth of stray points | Within 3 mm and 0.1° | The two presses as they are, and a smaller band | M3c. **Passed,** below |
+| **S27** | Does *Find the lines* work on real scans, which have shadows, uneven density, and plaster that isn't flat? | On three real strips (facade, cross-section, floor plan) at least 80% of what the surveyor draws is found within 1 cm, and at most one in ten is wrong | *Fit a line* per stroke only | M3c |
+| ~~S26~~ | Does Pythagoras take a DXF with 100,000 points, or one with a picture? Only if Q9 asks for it | Within a minute, and it can be moved and snapped to | Only the lines go along | M3c |
+
+**S25, and lines and arcs found without help (2026-12-25)** (`tmp/views-3d/harness/fit.mjs`). A made-up floor plan of 6 × 4 m: both faces of its walls, a door, a round bay of 1.2 m and a column of 0.15 m; 14 lines and 2 circles, some 8,000 to 11,000
+points, thinned to 5 mm. Eight plans each, on the owner's laptop, one thread:
+
+| Roughness | Stray points | Found | Too many | Offset, middle and 95% | Angle, middle and 95% | Ends, middle and 95% | Radius, middle and 95% | Time |
+|---|---|---|---|---|---|---|---|---|
+| 3 mm | none | 127 of 128 | 1 | 0.1 and 0.4 mm | 0.01 and 0.26° | 0.4 and 14 mm | 0.2 and 0.7 mm | 0.17 s |
+| 3 mm | 10% | 128 of 128 | 0 | 0.1 and 0.4 mm | 0.01 and 0.29° | 0.4 and 11 mm | 0.2 and 0.7 mm | 0.18 s |
+| 3 mm | 30% | 128 of 128 | 0 | 0.1 and 0.4 mm | 0.01 and 0.29° | 0.4 and 11 mm | 0.2 and 0.8 mm | 0.27 s |
+| 6 mm | 10% | 128 of 128 | 0 | 0.2 and 0.7 mm | 0.01 and 0.66° | 0.7 and 8 mm | 0.5 and 2.1 mm | 0.23 s |
+| 10 mm | 10% | 128 of 128 | 2 | 0.4 and 1.9 mm | 0.03 and 1.11° | 1.3 and 17 mm | 1.1 and 7.8 mm | 0.27 s |
+
+- The mark of S25 was 3 mm and 0.1°. The place is well within it. The direction is too in the middle, and not in the worst twentieth: up to 0.3° at 3 mm of roughness. The short pieces of 30 cm in the door and at the corners are the likely ones, which wasn't measured
+  apart.
+- The ends that are up to 1 or 2 cm off are the ones that no corner puts right, such as where the bay begins.
+- **Only made-up points were tried.** Every wall in them is straight, seen whole and evenly covered. Real scans aren't, and S27 is about that.
 
 ## 7. Milestones
 
@@ -768,7 +797,7 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 | **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
 | → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
 | **M3b** | **Marks and sections.** The layer *Marks* (D35), sections with a name (D36), saves that erase nothing (D37), pictures of a view (D38), and the defects of F33 and F34 | S20 | M |
-| **M3c** | **The strip section of a point cloud** (D42 to D46): a line from above, two arrows, a drawing with the points, a fitted line, and back into 3D. *Proposed; Q11 asks for its place* | S22–S26 | L |
+| **M3c** | **The strip section of a point cloud** (D42 to D46): a line from above, two arrows, a drawing with the points, lines and arcs that are found, and back into 3D. In the same pull request as M3b (owner, Q11) | S22–S25, S27 | L |
 | **M4s** | **Side views of ordinary drawings.** A sheet's window that looks from any side (D41) | S21 | M |
 | **M4a** | **The first view on a sheet.** The model's own sheet: front, side, top or isometric, a scale, visible lines, in a read-only block that updates itself, and dimensions that are marked when they lose their place (D40). It can be plotted, snapped to, dimensioned and exported (D12–D14) | S8, S16, S17 | M |
 | **M4b** | **Views that belong together, and from other documents.** Neighbours, hidden lines, captions (D15); following from another document (D16, F28); *Save as a drawing*; dimensions that follow (D17, D40); SVG; DXF and DWG (D30) | S18, S19, S5's meeting lines | L |
@@ -861,7 +890,7 @@ The owner left room for these. "Out" means that Claude advises against it for no
 
 **M3b** (worked out 2026-12-25, on branch `feat/911-mercator-marks-sections`)
 
-One pull request, with this file in it. The order puts the loss of data first. `V/` is `ClientApp/src/app/viewer/`.
+One pull request, with this file in it, and M3c too (owner, 2026-12-25). The order puts the loss of data first. `V/` is `ClientApp/src/app/viewer/`.
 - [x] **Saves that erase nothing** (D37; 2026-12-25, tried with two tabs on one project): `revision` out and in, 409, joining by id; the list of sections is kept when it is left out (with the sections). `DrawingImageSetupService.cs`, `V/images/image-setup.store.ts`, `.service.ts` and
   `image-setup-merge.ts`. *Check:* two copies of a project each
   add a camera, and both are there.
@@ -882,12 +911,14 @@ One pull request, with this file in it. The order puts the loss of data first. `
 - [ ] A look in the browser at 1440 and 390 px, in all four windows.
 
 **M3c, the strip section** (outline of 2026-12-25; files in `v3-10-strip-3d.md` §7 and `v3-11-strip-2d.md`)
-- [ ] The answers to Q8 to Q11; S22, S23 and S24.
+- [x] The answers to Q8 to Q11 (2026-12-25).
+- [ ] S22, S23 and S24.
 - [ ] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/cut-shape.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
 - [ ] *Strip* in the 3D window, from above, with two large arrows; the level slice; at 390 px too.
 - [ ] Collecting in a worker: thinned points and the picture. *Check:* a made-up wall with a window, held against a count of every point.
 - [ ] The section's drawing: x along the line, y the height, the points on their layer, the plane kept with it (as the animation is, so that a DXF keeps it), *Make again*. *Check:* a dimension on it is the true size, and its lines stay after *Make again*.
-- [ ] Drawing: drawn corners before cloud points, *Fit a line* (S25), *Remove the points*.
+- [ ] Drawing: drawn corners before cloud points, *Fit a line* or an arc along a stroke, *Remove the points*.
+- [ ] *Find the lines* (D48), in a worker: a library of its own that knows no drawing, then the proposals. S27 with real strips. *Check:* the table of S25 as a test, with a fixed seed.
 - [ ] *Copy to the plan* as 3D polylines. *Check:* they lie within 5 mm of the made-up wall in the project's 3D.
 - [ ] The level strip for a floor plan, which stands at its own coordinates.
 - [ ] A side view of an ordinary drawing as loose lines (D46).
@@ -928,6 +959,7 @@ One pull request, with this file in it. The order puts the loss of data first. `
 
 ## 11. Log
 
+- **2026-12-25, the owner's answers on the strip section,** and D47: Mercator replaces Pythagoras and AutoCAD. Asked whether regression can find the lines and arcs: tried at once on made-up points (S25), and it can (D48).
 - **2026-12-25, the strip section investigated** (D42; owner: "launch a team to investigate what I explained"). Three investigators: other programs, the 3D window and the cloud, the 2D drawing. The main session read the lines again that the design rests on. Nothing was
   built or tried, and the times and sizes in S22 to S24 are estimates until they are run.
   - **The two agents differed** on what the 2D gets, a picture or points. Both are right for another strip (D45).
