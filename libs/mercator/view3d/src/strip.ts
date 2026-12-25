@@ -25,7 +25,7 @@ export function stripBox({ from, to, front, back, low, high }: StripLine): BoxCu
   // The middle lies beside the line when the two sides differ.
   const beside = (back - front) / 2;
   const center: Vec3 = [(from[0] + to[0]) / 2 - Math.sin(turn) * beside, (from[1] + to[1]) / 2 + Math.cos(turn) * beside, (low + high) / 2];
-  return { kind: 'box', center, size: [long, front + back, high - low], turn };
+  return { kind: 'box', center, size: [long, front + back, high - low], turn, level: false };
 }
 
 /** The same box, looked at from the other side. */
@@ -40,8 +40,12 @@ export const turnedAlong = (box: BoxCut, turn: number, beside = 0): BoxCut => ({
 /** The next strip, so far beyond this one, or above a level one; before it when `by` is below 0. */
 export const movedOn = (box: BoxCut, by: number, level = false): BoxCut => ({ ...box, center: vec3Add(box.center, vec3Scale(level ? [0, 0, 1] : stripFrame(box).forward, by)) });
 
-/** Any box as a strip: it is looked at through its thinnest side. A box that is thin along its first side is the same one, a quarter turned. */
+/**
+ * Any box as a strip. One that was drawn as a strip knows how it is looked at: made thicker than it is high, an upright one is no floor plan. Any
+ * other is looked at through its thinnest side. A box that is thin along its first side is the same one, a quarter turned.
+ */
 export function stripOf(box: BoxCut): { readonly box: BoxCut; readonly level: boolean } {
+  if (box.level !== undefined) return { box, level: box.level };
   const [x, y, z] = box.size;
   if (z < Math.min(x, y)) return { box, level: true };
   return { box: x < y ? { ...box, size: [y, x, z], turn: box.turn + Math.PI / 2 } : box, level: false };

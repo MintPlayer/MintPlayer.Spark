@@ -75,4 +75,11 @@ describe('stripFrame', () => {
     near([...min, ...max], [0.97, -3, 1, 1.03, 7, 5]);
     expect([stripOf({ ...box, size: [5, 10, 0.06] }).level, stripOf({ ...box, size: [10, 0.06, 4] }).box.turn]).toEqual([true, 0]);
   });
+
+  it('stays the kind that it was drawn as, however thick it is made', () => {
+    const upright: BoxCut = { ...stripBox(EAST), size: [10, 12, 3] };
+    expect(stripOf(upright)).toEqual({ box: upright, level: false });
+    const level: BoxCut = { ...upright, size: [10, 8, 30], level: true };
+    expect(stripOf(level)).toEqual({ box: level, level: true });
+  });
 });

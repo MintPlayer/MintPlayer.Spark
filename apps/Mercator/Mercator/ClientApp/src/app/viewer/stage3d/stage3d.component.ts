@@ -489,7 +489,7 @@ export class Stage3dComponent {
     const [low, high] = [bounds.min[2], bounds.max[2]];
     const at = high - low > 2 * PLAN_HEIGHT * this.stretch() ? low + PLAN_HEIGHT * this.stretch() : z;
     const room = 2 + 0.02 * Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
-    this.cuts.add(this.inScene({ kind: 'box', center: [x, y, at], size: [bounds.max[0] - bounds.min[0] + room, bounds.max[1] - bounds.min[1] + room, STRIP * this.stretch()], turn: 0 }));
+    this.cuts.add(this.inScene({ kind: 'box', center: [x, y, at], size: [bounds.max[0] - bounds.min[0] + room, bounds.max[1] - bounds.min[1] + room, STRIP * this.stretch()], turn: 0, level: true }));
   }
 
   private readonly followSection = effect((onCleanup) => {

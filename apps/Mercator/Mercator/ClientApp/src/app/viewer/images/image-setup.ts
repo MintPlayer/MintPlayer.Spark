@@ -70,6 +70,8 @@ export interface SceneCut {
   readonly size?: ScenePoint | null;
   /** How far a box is turned round the way up, in radians. */
   readonly turn?: number | null;
+  /** Of a box that was drawn as a strip: whether that is a level one (a floor plan), or an upright one. */
+  readonly level?: boolean | null;
 }
 
 /** A cut with a name, kept beside the cameras (D36). A camera has copies of its own, so moving one of these changes no picture. */

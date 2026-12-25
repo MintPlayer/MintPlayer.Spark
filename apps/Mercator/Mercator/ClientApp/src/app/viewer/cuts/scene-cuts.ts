@@ -16,12 +16,12 @@ export function keptCut(cut: Cut): SceneCut {
     case 'slice':
       return { kind: 'slice', at: pointOf(cut.at), normal: pointOf(cut.normal), thickness: cut.thickness };
     case 'box':
-      return { kind: 'box', at: pointOf(cut.center), size: pointOf(cut.size), turn: cut.turn };
+      return { kind: 'box', at: pointOf(cut.center), size: pointOf(cut.size), turn: cut.turn, ...(cut.level === undefined ? {} : { level: cut.level }) };
   }
 }
 
-export function cutOf({ kind, at, normal, thickness, size, turn }: SceneCut): Cut {
-  if (kind === 'box') return { kind, center: vectorOf(at), size: vectorOf(size!), turn: turn ?? 0 };
+export function cutOf({ kind, at, normal, thickness, size, turn, level }: SceneCut): Cut {
+  if (kind === 'box') return { kind, center: vectorOf(at), size: vectorOf(size!), turn: turn ?? 0, ...(level == null ? {} : { level }) };
   const plane = { at: vectorOf(at), normal: vectorOf(normal!) };
   return kind === 'slice' ? { kind, ...plane, thickness: thickness! } : { kind, ...plane };
 }

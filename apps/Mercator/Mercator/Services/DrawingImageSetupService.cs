@@ -24,7 +24,8 @@ public sealed record SceneCutRequest(
     ScenePointRequest? Normal = null,
     double? Thickness = null,
     ScenePointRequest? Size = null,
-    double? Turn = null);
+    double? Turn = null,
+    bool? Level = null);
 
 public sealed record SceneSectionRequest(string? Id, string? Name, SceneCutRequest? Cut, int? Board = null, bool? Drawing = null, SectionDrawingRequest? Made = null);
 
@@ -274,7 +275,7 @@ public sealed partial class DrawingImageSetupService
 
     /// <summary>What a kind of cut has no use for isn't kept.</summary>
     private static SceneCut CutOf(SceneCutRequest cut) => cut.Kind == "box"
-        ? new() { Kind = "box", At = PointOf(cut.At!), Size = PointOf(cut.Size!), Turn = cut.Turn ?? 0 }
+        ? new() { Kind = "box", At = PointOf(cut.At!), Size = PointOf(cut.Size!), Turn = cut.Turn ?? 0, Level = cut.Level }
         : new() { Kind = cut.Kind!, At = PointOf(cut.At!), Normal = PointOf(cut.Normal!), Thickness = cut.Kind == "slice" ? cut.Thickness : null };
 
     private static object Shape(SceneCut cut) => new
@@ -285,6 +286,7 @@ public sealed partial class DrawingImageSetupService
         thickness = cut.Thickness,
         size = cut.Size is null ? null : Shape(cut.Size),
         turn = cut.Turn,
+        level = cut.Level,
     };
 
     private static object Shape(CameraScene scene) => new

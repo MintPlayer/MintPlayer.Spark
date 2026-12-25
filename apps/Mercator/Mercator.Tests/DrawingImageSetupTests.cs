@@ -428,15 +428,16 @@ public sealed class DrawingImageSetupTests : MercatorTest
         var sp = Container("users/1");
         var key = await DrawingFileFlowTests.CreateAsync(sp);
         // Six planes of a box, two of a slice and four of their own: as many as a picture takes. What a kind has no use for isn't kept.
-        var plane = new SceneCutRequest("plane", new ScenePointRequest(152_345_678.5, 171_234_567.25, 40_000), Up, Thickness: 3, Turn: 1);
-        Status(await Put(sp, key, WithCuts(plane, new SceneCutRequest("slice", Middle, new ScenePointRequest(0.6, 0.8, 0), 2.5), Block, plane, plane, plane))).Should().Be(200);
+        var plane = new SceneCutRequest("plane", new ScenePointRequest(152_345_678.5, 171_234_567.25, 40_000), Up, Thickness: 3, Turn: 1, Level: true);
+        Status(await Put(sp, key, WithCuts(plane, new SceneCutRequest("slice", Middle, new ScenePointRequest(0.6, 0.8, 0), 2.5), Block with { Level = false }, plane, plane, plane))).Should().Be(200);
 
         var cuts = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("cameras")[0].GetProperty("scene").GetProperty("cuts");
         cuts.GetArrayLength().Should().Be(6);
         (cuts[0].GetProperty("kind").GetString(), cuts[0].GetProperty("at").GetProperty("x").GetDouble(), cuts[0].GetProperty("normal").GetProperty("z").GetDouble()).Should().Be(("plane", 152_345_678.5, 1d));
-        new[] { "thickness", "size", "turn" }.Select(name => cuts[0].GetProperty(name).ValueKind).Should().OnlyContain(kind => kind == JsonValueKind.Null);
+        new[] { "thickness", "size", "turn", "level" }.Select(name => cuts[0].GetProperty(name).ValueKind).Should().OnlyContain(kind => kind == JsonValueKind.Null);
         (cuts[1].GetProperty("thickness").GetDouble(), cuts[1].GetProperty("normal").GetProperty("y").GetDouble()).Should().Be((2.5, 0.8));
         (cuts[2].GetProperty("size").GetProperty("x").GetDouble(), cuts[2].GetProperty("turn").GetDouble(), cuts[2].GetProperty("normal").ValueKind).Should().Be((50d, 0.5, JsonValueKind.Null));
+        cuts[2].GetProperty("level").GetBoolean().Should().BeFalse();
 
         // One without any, as from before there were cuts.
         Status(await Put(sp, key, With(Camera()))).Should().Be(200);

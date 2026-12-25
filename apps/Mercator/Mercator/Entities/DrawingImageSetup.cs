@@ -158,6 +158,9 @@ public class SceneCut
 
     /// <summary>How far a box is turned round the way up, in radians.</summary>
     public double? Turn { get; set; }
+
+    /// <summary>Of a box that was drawn as a strip (3D views PRD D43): whether that is a level one (a floor plan), or an upright one.</summary>
+    public bool? Level { get; set; }
 }
 
 /// <summary>A view that pictures are made of, without perspective (3D views PRD D38).</summary>
