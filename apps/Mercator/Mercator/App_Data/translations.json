@@ -6240,6 +6240,16 @@
       "fr": "Garder l'autre côté",
       "nl": "De andere kant laten staan"
     },
+    "cutKeep": {
+      "en": "Keep as section",
+      "fr": "Garder comme coupe",
+      "nl": "Bewaren als doorsnede"
+    },
+    "cutKeepTitle": {
+      "en": "Keep this cut with a name, for everyone who may see this",
+      "fr": "Garder cette coupe avec un nom, pour tous ceux qui peuvent voir ceci",
+      "nl": "Deze snede met een naam bewaren, voor iedereen die dit mag zien"
+    },
     "cutKind_box": {
       "en": "Box",
       "fr": "Boîte",
@@ -6284,6 +6294,31 @@
       "en": "Remove this cut",
       "fr": "Supprimer cette coupe",
       "nl": "Deze snede verwijderen"
+    },
+    "cutSections": {
+      "en": "Sections",
+      "fr": "Coupes",
+      "nl": "Doorsneden"
+    },
+    "cutSectionsTitle": {
+      "en": "The sections that were kept with a name",
+      "fr": "Les coupes gardées avec un nom",
+      "nl": "De doorsneden die met een naam bewaard zijn"
+    },
+    "cutSectionUse": {
+      "en": "Cut this window by this section",
+      "fr": "Couper cette fenêtre par cette coupe",
+      "nl": "Dit venster met deze doorsnede doorsnijden"
+    },
+    "cutSectionLeave": {
+      "en": "No longer cut this window by this section. The section is kept.",
+      "fr": "Ne plus couper cette fenêtre par cette coupe. La coupe est gardée.",
+      "nl": "Dit venster niet meer met deze doorsnede doorsnijden. De doorsnede blijft bewaard."
+    },
+    "cutSectionRemove": {
+      "en": "Remove this section, for everyone",
+      "fr": "Supprimer cette coupe, pour tout le monde",
+      "nl": "Deze doorsnede verwijderen, voor iedereen"
     },
     "cutSection": {
       "en": "Section",

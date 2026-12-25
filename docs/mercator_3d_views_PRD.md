@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is *Sections in the window* in M3b, and M3c after M3b.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is S20 and the layer *Marks* in M3b, and M3c after M3b.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -932,7 +932,8 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   picture, as D7 says. *Check:* the first spec of `Stage3dComponent`, which has these cases by name.
 - [x] **Sections, stored** (D36; 2026-12-25, the server and its tests compile, CI runs them): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
   stranger's 404, deletion, and a download with nothing but sections. They run on PostgreSQL in CI too.
-- [ ] **Sections in the window.** Worked out on 2026-12-25:
+- [x] **Sections in the window** (2026-12-25; `V/cuts/scene-sections.ts`). Tried in the browser on a board alone: kept as A, moved and renamed as two steps, both undone, put off and on, there again after a reload, a loose copy in a camera, and removed. A project, an enclosure, an
+  ordinary drawing and dragging by the handles were not tried yet.
   - Each cut of a window knows which section it is, or none. The browser remembers that with the cuts. When the section is changed elsewhere or by an undo, the cut follows; when it is gone, the cut stays as a loose one, so nobody's picture changes by itself.
   - A window lists the sections in its own numbers: the same `board`, and those of a drawing only where drawings are shown. `SceneView.scene()` says both, so no window needs anything new.
   - While a camera is looked through, *A* gives it a loose copy. Who may not change the drawing can show sections; moving one there makes it loose.

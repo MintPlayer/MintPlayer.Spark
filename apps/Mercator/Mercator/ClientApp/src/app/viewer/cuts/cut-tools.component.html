@@ -10,7 +10,7 @@
   </button>
   @for (cut of c.all(); track $index) {
     <button type="button" [color]="c.chosen() === $index && !c.off() ? colors.primary : colors.secondary" [attr.aria-pressed]="c.chosen() === $index && !c.off()" [title]="'app.cutPick' | t" (click)="c.choose($index)" [attr.data-cut]="cut.kind">
-      {{ 'app.cutKind_' + cut.kind | t }} {{ $index + 1 }}
+      @if (kept()[$index]; as section) { {{ 'app.cutSection' | t }} {{ section.name }} } @else { {{ 'app.cutKind_' + cut.kind | t }} {{ $index + 1 }} }
     </button>
   }
   @if (c.all().length > 0) {
@@ -18,7 +18,29 @@
       <spark-icon [name]="c.off() ? 'eye-slash' : 'eye'" />
     </button>
   }
+  @if (listed().length > 0) {
+    <button type="button" [color]="open() ? colors.primary : colors.secondary" [attr.aria-pressed]="open()" [title]="'app.cutSectionsTitle' | t" (click)="open.set(!open())" data-section-list-toggle>
+      {{ 'app.cutSections' | t }} ({{ listed().length }})
+    </button>
+  }
 </div>
+
+@if (open() && listed().length > 0) {
+  <ul class="list" data-section-list>
+    @for (section of listed(); track section.id) {
+      @let on = c.sections().includes(section.id);
+      <li [attr.data-section]="section.name">
+        <button type="button" class="name" [color]="on ? colors.primary : colors.secondary" [disabled]="!on && !c.room(section.cut.kind)" [attr.aria-pressed]="on" [title]="(on ? 'app.cutSectionLeave' : 'app.cutSectionUse') | t" (click)="use.emit(section)" data-section-use>
+          <spark-icon [name]="on ? 'eye' : 'eye-slash'" />
+          {{ section.name }}
+        </button>
+        <button type="button" [color]="colors.secondary" [disabled]="sections()?.editable() !== true" [title]="'app.cutSectionRemove' | t" [attr.aria-label]="'app.cutSectionRemove' | t" (click)="discard.emit(section)" data-section-remove>
+          <spark-icon name="trash" />
+        </button>
+      </li>
+    }
+  </ul>
+}
 
 @if (c.waiting()) {
   <div class="bar" data-cut-waiting>
@@ -32,6 +54,12 @@
 @if (fields().length > 0) {
   <bs-form class="settings" data-cut-settings>
     <div class="fields">
+      @if (chosen(); as section) {
+        <label>
+          <span>{{ 'app.imgName' | t }}</span>
+          <input type="text" autocomplete="off" spellcheck="false" maxlength="80" [value]="section.name" [disabled]="sections()?.editable() !== true" (change)="rename(section, $event)" data-section-name />
+        </label>
+      }
       @for (one of fields(); track one.key) {
         <label>
           <span>{{ 'app.cutField_' + one.key | t }}@if (one.angle) { (°) } @else if (unit() !== '') { ({{ unit() }}) }</span>
@@ -50,12 +78,27 @@
             {{ 'app.cutFacing' | t }}
           </button>
         }
-        <button type="button" [color]="colors.secondary" [title]="'app.cutRemove' | t" [attr.aria-label]="'app.cutRemove' | t" (click)="c.remove()" data-cut-remove>
-          <spark-icon name="trash" />
-        </button>
+        @if (chosen(); as section) {
+          <button type="button" [color]="colors.secondary" [title]="'app.cutSectionLeave' | t" [attr.aria-label]="'app.cutSectionLeave' | t" (click)="use.emit(section)" data-section-leave>
+            <spark-icon name="eye-slash" />
+          </button>
+        } @else {
+          @if (sections()?.editable()) {
+            <button type="button" [color]="colors.secondary" [title]="'app.cutKeepTitle' | t" (click)="keep.emit()" data-cut-keep>
+              <spark-icon name="bookmark" />
+              {{ 'app.cutKeep' | t }}
+            </button>
+          }
+          <button type="button" [color]="colors.secondary" [title]="'app.cutRemove' | t" [attr.aria-label]="'app.cutRemove' | t" (click)="c.remove()" data-cut-remove>
+            <spark-icon name="trash" />
+          </button>
+        }
       </span>
     </div>
   </bs-form>
+}
+@if (sections()?.error(); as problem) {
+  <p class="problem" role="alert" data-section-problem>{{ problem }}</p>
 }
 @if (unfilled().length > 0) {
   <p class="hint" data-cut-unfilled>{{ 'app.cutUnfilled' | t }} {{ unfilled().join(', ') }}</p>

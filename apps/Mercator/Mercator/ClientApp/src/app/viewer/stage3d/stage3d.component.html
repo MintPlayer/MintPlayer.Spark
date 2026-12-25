@@ -46,7 +46,7 @@
   </div>
 
   @if (!blind()) {
-    <app-cut-tools [cuts]="cuts" [measure]="measure()" [ready]="ready()" [unfilled]="unfilled()" (middle)="cutMiddle($event)" (around)="cutAround()" (facing)="faceCut()" />
+    <app-cut-tools [cuts]="cuts" [measure]="measure()" [ready]="ready()" [unfilled]="unfilled()" [sections]="cameras()?.usable() && view() !== null ? cameras()!.sections : null" [listed]="sections()" (middle)="cutMiddle($event)" (around)="cutAround()" (facing)="faceCut()" (moved)="keepMoved()" (keep)="keepSection()" (use)="useSection($event)" (discard)="removeSection($event)" />
   }
 
   @if (cameras(); as own) {

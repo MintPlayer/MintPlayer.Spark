@@ -48,8 +48,9 @@ import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/
 import { cutMark, type CutMark } from '../cuts/cut-marks';
 import { CutToolsComponent, type MiddlePlane } from '../cuts/cut-tools.component';
 import { cutOf, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure, type WindowCuts } from '../cuts/scene-cuts';
+import { ownerOf, seesSection } from '../cuts/scene-sections';
 import { downloadFile } from '../images/image-export-delivery';
-import { CAMERA_FRAMES, type CameraScene, type ImageCamera } from '../images/image-setup';
+import { CAMERA_FRAMES, type CameraScene, type ImageCamera, type SceneSection } from '../images/image-setup';
 
 /** The views the stage offers, in its row of buttons, with their names. */
 export const STAGE3D_VIEWS: readonly { readonly view: ViewName; readonly key: string }[] = [
@@ -145,6 +146,11 @@ export class Stage3dComponent {
   private readonly handles = Object.assign(new SceneNode(), { uncut: true });
   private readonly marks = this.handles.add(new SceneNode());
   protected readonly cuts = new SceneCuts();
+  /** The sections whose numbers this window has. */
+  protected readonly sections = computed<readonly SceneSection[]>(() => {
+    const scene = this.view()?.scene();
+    return scene === undefined ? [] : (this.cameras()?.sections.all() ?? []).filter((section) => seesSection(section, scene));
+  });
   /** What is cut and can't be filled, because it isn't closed. */
   protected readonly unfilled = signal<readonly string[]>([]);
   private readonly cutMarks = this.handles.add(new SceneNode());
@@ -296,10 +302,54 @@ export class Stage3dComponent {
     const name = this.remembers();
     untracked(() => {
       const cuts = name === null ? NO_CUTS : rememberedCuts(name);
-      if (this.before === null) this.cuts.show(cuts.cuts, cuts.off);
+      if (this.before === null) {
+        this.cuts.show(cuts.cuts, cuts.off, cuts.sections);
+        this.settleSections();
+      }
       else this.before = { ...this.before, cuts };
     });
   });
+
+  /** A section was moved elsewhere, or by an undo, or is gone. */
+  private readonly followSections = effect(() => {
+    this.cameras()?.usable();
+    this.cameras()?.sections.all();
+    untracked(() => this.settleSections());
+  });
+
+  private settleSections(): void {
+    const cameras = this.cameras();
+    // Before they were read, none of them is gone. While one is dragged, the hand is right.
+    if (cameras?.usable() === true && !this.dragging) this.cuts.settle(cameras.sections.all());
+  }
+
+  /** The chosen cut was moved by hand: the section that it is goes along, for who may change it. */
+  protected keepMoved(): void {
+    const [sections, id, cut] = [this.cameras()?.sections, this.cuts.section(), this.cuts.cut()];
+    if (sections === undefined || id === null || cut === null) return;
+    if (sections.editable()) sections.move(id, cut);
+    else this.cuts.link(null);
+  }
+
+  /** The chosen cut gets a name. A camera has cuts of its own, so there it stays a loose one. */
+  protected keepSection(): void {
+    const [sections, scene, cut] = [this.cameras()?.sections, this.view()?.scene(), this.cuts.cut()];
+    if (sections === undefined || scene === undefined || cut === null) return;
+    const id = sections.add(cut, ownerOf(scene));
+    if (id !== null && this.through() === null) this.cuts.link(id);
+  }
+
+  /** The window is cut by a section, or no longer. A camera gets a copy. */
+  protected useSection(section: SceneSection): void {
+    if (this.cuts.sections().includes(section.id)) this.cuts.leave(section.id);
+    else this.cuts.add(cutOf(section.cut), this.through() === null ? section.id : null);
+  }
+
+  /** It is gone from this window too, where another window keeps it as a loose cut. */
+  protected removeSection(section: SceneSection): void {
+    this.cuts.leave(section.id);
+    this.cameras()?.sections.remove(section.id);
+  }
 
   private readonly followCuts = effect(() => {
     this.cuts.active();
@@ -348,7 +398,7 @@ export class Stage3dComponent {
   }
 
   private ownCuts(): WindowCuts {
-    return { cuts: this.cuts.all(), off: this.cuts.off() };
+    return { cuts: this.cuts.all(), off: this.cuts.off(), sections: this.cuts.sections() };
   }
 
   /** A cut that was made in the picture, where heights can be larger than they are. */
@@ -398,6 +448,8 @@ export class Stage3dComponent {
       },
       end: () => {
         this.dragging = false;
+        this.keepMoved();
+        this.settleSections();
         this.settleCuts();
       },
     };
@@ -432,7 +484,8 @@ export class Stage3dComponent {
         this.seen = null;
         this.frame.set(null);
         view?.show(scene);
-        this.cuts.show(cuts.cuts, cuts.off);
+        this.cuts.show(cuts.cuts, cuts.off, cuts.sections);
+        this.settleSections();
         this.viewer!.camera = window;
         this.orthographic.set(window.orthographic);
         this.moved = moved;

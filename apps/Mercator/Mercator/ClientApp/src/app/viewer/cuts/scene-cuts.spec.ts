@@ -62,6 +62,25 @@ describe('SceneCuts', () => {
     expect([cuts.off(), cuts.all()]).toEqual([true, [LEVEL]]);
   });
 
+  it('goes along with the section that a cut is, and is a loose cut when that is gone', () => {
+    const section = { id: 's1', name: 'A', board: null, drawing: false, cut: keptCut(LEVEL) };
+    cuts.add(SLICE);
+    cuts.add(LEVEL, 's1');
+    expect([cuts.section(), cuts.sections()]).toEqual(['s1', [null, 's1']]);
+    const all = cuts.all();
+    // As the server answers it: with every field.
+    cuts.settle([{ ...section, cut: { ...section.cut, thickness: null, size: null, turn: null } }]);
+    expect(cuts.all()).toBe(all);
+    cuts.settle([{ ...section, cut: { ...section.cut, at: { x: 0, y: 0, z: 77 } } }]);
+    expect([cuts.cut(), cuts.chosen()]).toEqual([{ ...LEVEL, at: [0, 0, 77] }, 1]);
+    cuts.settle([]);
+    expect([cuts.sections(), cuts.all().length]).toEqual([[null, null], 2]);
+    cuts.link('s2');
+    cuts.choose(0);
+    cuts.leave('s2');
+    expect([cuts.all(), cuts.chosen()]).toEqual([[SLICE], 0]);
+  });
+
   it('takes no more than a picture can be cut by', () => {
     cuts.add(BLOCK);
     cuts.add(BLOCK);
@@ -83,6 +102,8 @@ describe('a cut that is kept', () => {
     rememberCuts('board/a/1', first);
     rememberCuts('board/a/2', second);
     expect([rememberedCuts('board/a/1'), rememberedCuts('board/a/2'), rememberedCuts('board/a/3')]).toEqual([first, second, NO_CUTS]);
+    rememberCuts('board/a/3', { ...first, sections: [null, 's1'] });
+    expect(rememberedCuts('board/a/3')).toEqual({ ...first, sections: [null, 's1'] });
     rememberCuts('board/a/1', NO_CUTS);
     expect([rememberedCuts('board/a/1'), rememberedCuts('board/a/2')]).toEqual([NO_CUTS, second]);
   });

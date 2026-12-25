@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { flipped, numbersOf, THINNEST_CUT, withNumbers, withThickness, type Cut, type Vec3 } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import type { SceneSection } from '../images/image-setup';
 import { inMeasure, inScene, MILLIMETRES, unitName, type SceneCuts, type SceneMeasure } from './scene-cuts';
+import type { SceneSections } from './scene-sections';
 
 /** The planes through the middle of everything: one level, and two upright ones. */
 export type MiddlePlane = 'level' | 'front' | 'side';
@@ -42,7 +44,7 @@ function changed(cut: Cut, key: FieldKey, typed: number | null): Cut | null {
 
 /**
  * The cuts of a 3D window (docs/mercator_3d_views_PRD.md D34), under its picture: a plane on the face that is clicked next or through the middle, a box, the
- * list, and the numbers of the one that is chosen.
+ * list, and the numbers of the one that is chosen. With `sections`, a cut is kept with a name (D36), and those that were are listed.
  */
 @Component({
   selector: 'app-cut-tools',
@@ -59,6 +61,17 @@ export class CutToolsComponent {
   readonly ready = input(false);
   /** What is cut and can't be filled, because it isn't closed. */
   readonly unfilled = input<readonly string[]>([]);
+  /** Those that were kept with a name; null where nothing can be kept. */
+  readonly sections = input<SceneSections | null>(null);
+  /** The ones that this window can be cut by. */
+  readonly listed = input<readonly SceneSection[]>([]);
+  /** The chosen one has other numbers. */
+  readonly moved = output();
+  /** The chosen one is to be kept as a section. */
+  readonly keep = output();
+  /** The window is to be cut by this one, or no longer. */
+  readonly use = output<SceneSection>();
+  readonly discard = output<SceneSection>();
   /** A plane through the middle is wanted. */
   readonly middle = output<MiddlePlane>();
   /** A box round everything is wanted. */
@@ -69,6 +82,12 @@ export class CutToolsComponent {
   protected readonly colors = Color;
   protected readonly middles: readonly MiddlePlane[] = ['level', 'front', 'side'];
   protected readonly unit = computed(() => unitName(this.measure()));
+  /** The sections are listed. */
+  protected readonly open = signal(false);
+  private readonly named = computed(() => new Map(this.listed().map((section) => [section.id, section])));
+  /** The section that each cut is, and the one that is chosen. */
+  protected readonly kept = computed(() => this.cuts().sections().map((id) => (id === null ? null : (this.named().get(id) ?? null))));
+  protected readonly chosen = computed(() => this.kept()[this.cuts().chosen()] ?? null);
   protected readonly fields = computed<readonly Field[]>(() => {
     const cut = this.cuts().cut();
     return cut === null || this.cuts().off() ? [] : fieldsOf(inMeasure(cut, this.measure()));
@@ -79,13 +98,25 @@ export class CutToolsComponent {
     const [cuts, typed] = [this.cuts(), Number.parseFloat(input.value)];
     const cut = cuts.cut();
     const next = cut === null ? null : changed(inMeasure(cut, this.measure()), key, Number.isFinite(typed) ? typed : null);
-    if (next !== null) cuts.change(inScene(next, this.measure()));
+    if (next !== null) {
+      cuts.change(inScene(next, this.measure()));
+      this.moved.emit();
+    }
     // What was refused or rounded shows what it is now.
     input.value = `${this.fields().find((one) => one.key === key)?.value ?? ''}`;
   }
 
   protected flip(): void {
     const cut = this.cuts().cut();
-    if (cut !== null) this.cuts().change(flipped(cut));
+    if (cut === null) return;
+    this.cuts().change(flipped(cut));
+    this.moved.emit();
+  }
+
+  protected rename(section: SceneSection, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.sections()?.rename(section.id, input.value.trim());
+    // A name that was refused shows what it is now.
+    input.value = this.chosen()?.name ?? '';
   }
 }

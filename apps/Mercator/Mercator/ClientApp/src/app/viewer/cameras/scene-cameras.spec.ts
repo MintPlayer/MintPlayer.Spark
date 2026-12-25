@@ -45,6 +45,25 @@ describe('SceneCameras', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('has sections in the same history, which get the next letter and no step for nothing', () => {
+    const { sections } = cameras;
+    const plane = { kind: 'plane', at: [0, 0, 5], normal: [0, 0, 1] } as const;
+    const id = sections.add(plane, { board: null, drawing: true })!;
+    sections.add(plane, { board: 1, drawing: false });
+    expect(sections.all().map(({ name, board, drawing }) => [name, board, drawing])).toEqual([['A', null, true], ['B', 1, false]]);
+    expect(steps()).toBe(3);
+    sections.move(id, { ...plane });
+    sections.rename(id, 'A');
+    expect(steps()).toBe(3);
+    sections.move(id, { ...plane, at: [0, 0, 6] });
+    sections.rename(id, ' ');
+    expect([steps(), sections.error()]).toEqual([4, expect.any(String)]);
+    sections.remove(id);
+    expect(sections.all().map(({ name }) => name)).toEqual(['B']);
+    editable.set(false);
+    expect([sections.add(plane, { board: null, drawing: false }), sections.all().length]).toEqual([null, 1]);
+  });
+
   it('looks through the camera that was added', () => {
     expect(cameras.through()).toEqual({ ...FRONT, id: front().id });
     cameras.look(null);

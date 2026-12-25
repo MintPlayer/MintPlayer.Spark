@@ -2,6 +2,7 @@ import { computed, signal, type Signal } from '@angular/core';
 import type { PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
 import type { CameraScene, ImageCamera, ScenePoint } from '../images/image-setup';
 import type { ImageSetupStore } from '../images/image-setup.store';
+import { SceneSections } from '../cuts/scene-sections';
 
 // The cameras of a drawing or a project as its 3D windows use them (docs/mercator_3d_views_PRD.md D6, D7): which one is looked through, and
 // what the user changes by turning, zooming and switching things off meanwhile. They are kept in the image setup, beside the exports.
@@ -25,7 +26,7 @@ export interface CameraHistory {
 }
 
 export interface SceneCamerasOptions {
-  readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded'>;
+  readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded' | 'sections' | 'addSection' | 'changeSection' | 'removeSection'>;
   /** Whether the user may change them now. */
   readonly editable: () => boolean;
   /** Opens the exports, which make images of the cameras. */
@@ -102,9 +103,12 @@ export class SceneCameras {
 
   /** The buttons for it are among the cameras' tools. */
   readonly history: CameraHistory | null;
+  /** The sections beside them (D36): the same windows show both, and they have one history. */
+  readonly sections: SceneSections;
 
   constructor(private readonly options: SceneCamerasOptions) {
     this.history = options.history ?? null;
+    this.sections = new SceneSections({ store: options.store, editable: this.editable, commit: () => this.commit() });
   }
 
   /** A turn that isn't kept yet is the latest change, so it is kept first. */
