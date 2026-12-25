@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageZone } from './image-setup';
+import { EMPTY_IMAGE_SETUP, newImageSetupId, validateImageSetup, type ImageCamera, type ImageExport, type ImageSetup, type ImageZone, type SceneSection } from './image-setup';
 import { mergedSetup } from './image-setup-merge';
 import { ImageSetupConflict, ImageSetupService, type ImageSetupOwner, type StoredImageSetup } from './image-setup.service';
 
@@ -37,6 +37,7 @@ export class ImageSetupStore {
   readonly zones = computed(() => this.setup().zones);
   readonly cameras = computed(() => this.setup().cameras);
   readonly exports = computed(() => this.setup().exports);
+  readonly sections = computed(() => this.setup().sections);
   /** True once the setup has been read. */
   readonly loaded = signal(false);
   readonly status = signal<ImageSetupSaveStatus>('saved');
@@ -138,6 +139,20 @@ export class ImageSetupStore {
 
   removeExport(id: string): string | null {
     return this.change((setup) => ({ ...setup, exports: setup.exports.filter((exp) => exp.id !== id) }));
+  }
+
+  addSection(section: Omit<SceneSection, 'id'>): SceneSection | string {
+    const added: SceneSection = { ...section, id: newImageSetupId() };
+    return this.change((setup) => ({ ...setup, sections: [...setup.sections, added] })) ?? added;
+  }
+
+  changeSection(id: string, patch: Partial<Omit<SceneSection, 'id'>>): string | null {
+    return this.change((setup) => ({ ...setup, sections: setup.sections.map((section) => (section.id === id ? { ...section, ...patch } : section)) }));
+  }
+
+  /** Removes a section. The cameras that were cut by it keep their copy (D36). */
+  removeSection(id: string): string | null {
+    return this.change((setup) => ({ ...setup, sections: setup.sections.filter((section) => section.id !== id) }));
   }
 
   undo(): boolean {

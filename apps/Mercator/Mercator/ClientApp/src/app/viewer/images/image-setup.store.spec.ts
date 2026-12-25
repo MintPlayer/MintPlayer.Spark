@@ -7,6 +7,7 @@ import { ImageSetupStore } from './image-setup.store';
 const SETUP: ImageSetup = {
   zones: [{ id: 'z1', name: 'Logo', centre: { x: 1, y: 2 }, width: 10, height: 10, angle: 0 }],
   cameras: [],
+  sections: [],
   exports: [{ id: 'e1', name: 'app', format: 'ico', rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] }],
 };
 
@@ -183,13 +184,29 @@ describe('ImageSetupStore', () => {
     store.addCamera(CAMERA);
     await vi.advanceTimersByTimeAsync(1_000);
     const [a, b] = store.cameras();
-    server.elsewhere((setup) => ({ zones: [], cameras: setup.cameras.map((camera) => ({ ...camera, name: 'There', lens: 80 })), exports: setup.exports }));
+    server.elsewhere((setup) => ({ zones: [], sections: [], cameras: setup.cameras.map((camera) => ({ ...camera, name: 'There', lens: 80 })), exports: setup.exports }));
     store.changeCamera(a.id, { name: 'Here' });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(store.zones()).toEqual([]);
     expect(store.camera(a.id)).toMatchObject({ name: 'Here', lens: 50 });
     expect(store.camera(b.id)).toMatchObject({ name: 'There', lens: 80 });
     expect(server.stored).toEqual(store.setup());
+  });
+
+  it('keeps sections in the same history, and joins them with those of another tab', async () => {
+    const A = { name: 'A', board: null, drawing: true, cut: { kind: 'plane', at: { x: 0, y: 0, z: 1 }, normal: { x: 0, y: 0, z: 1 } } } as const;
+    server.elsewhere((setup) => ({ ...setup, sections: [{ ...A, id: 'theirs', name: 'T' }] }));
+    const added = store.addSection(A);
+    if (typeof added === 'string') throw new Error(added);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(server.stored.sections.map(({ name }) => name)).toEqual(['T', 'A']);
+    expect(store.changeSection(added.id, { name: '' })).toEqual(expect.any(String));
+    store.changeSection(added.id, { name: 'B' });
+    store.removeSection('theirs');
+    expect(store.sections().map(({ name }) => name)).toEqual(['B']);
+    store.undo();
+    store.undo();
+    expect(store.sections().map(({ name }) => name)).toEqual(['T', 'A']);
   });
 
   it('keeps a removal of its own, and a change of what another tab removed', async () => {

@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is *Sections, stored* in M3b, and M3c after M3b.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is *Sections in the window* in M3b, and M3c after M3b.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -930,9 +930,13 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
   - `exportPng` through a camera takes the camera's own cuts, not the window's active ones. `placeHere` from a camera takes the active ones.
   - In short: "off" becomes a part of the window's state that a rename and an undo leave alone, and that a reload remembers. Looking through a camera with the cuts off says so, and its PNG button gives the camera's
   picture, as D7 says. *Check:* the first spec of `Stage3dComponent`, which has these cases by name.
-- [ ] **Sections, stored** (D36): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
+- [x] **Sections, stored** (D36; 2026-12-25, the server and its tests compile, CI runs them): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
   stranger's 404, deletion, and a download with nothing but sections. They run on PostgreSQL in CI too.
-- [ ] **Sections in the window:** *Keep as section*, the list with a name, on and off, and *Remove*; moved by its handles as one undo step; *Use section* in a camera. `V/cuts/`, and `SceneView` says which sections a window sees.
+- [ ] **Sections in the window.** Worked out on 2026-12-25:
+  - Each cut of a window knows which section it is, or none. The browser remembers that with the cuts. When the section is changed elsewhere or by an undo, the cut follows; when it is gone, the cut stays as a loose one, so nobody's picture changes by itself.
+  - A window lists the sections in its own numbers: the same `board`, and those of a drawing only where drawings are shown. `SceneView.scene()` says both, so no window needs anything new.
+  - While a camera is looked through, *A* gives it a loose copy. Who may not change the drawing can show sections; moving one there makes it loose.
+  - *Built with:* *Keep as section*, the list with a name, on and off, and *Remove*; moved by its handles as one undo step; *Use section* in a camera. `V/cuts/`, and `SceneView` says which sections a window sees.
 - [ ] **S20, then the layer *Marks*** (D35): `V/stage3d`, `cut-marks.ts`, `camera-marks.ts`, `camera-names.ts`. *Check:* every active cut has a mark, also after a reload; a picture with marks on is the same as with marks off.
 - [ ] **Pictures of a view** (D38): the source `view` in the export's rows, on the page and on the server, *Keep view*, the preview. *Check:* a cube of 10 mm seen from the front at 10 pixels a millimetre is 100 × 100 pixels.
 - [ ] Commands, icons and search words; texts in three languages with their golden file; no route changes.

@@ -20,6 +20,9 @@ public abstract class ImageSetup
 
     public List<ImageExport> Exports { get; set; } = [];
 
+    /// <summary>The cuts that were kept with a name (3D views PRD D36). A camera has copies of its own, so none of these is in a picture.</summary>
+    public List<SceneSection> Sections { get; set; } = [];
+
     /// <summary>Goes up by one with every save, so that a page that saves an older copy is told (3D views PRD D37).</summary>
     public int Revision { get; set; }
 
@@ -152,6 +155,22 @@ public class SceneCut
 
     /// <summary>How far a box is turned round the way up, in radians.</summary>
     public double? Turn { get; set; }
+}
+
+/// <summary>A cut with a name, kept beside the cameras (3D views PRD D36).</summary>
+public class SceneSection
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The board whose own numbers the cut is in; null: those of everything that belongs together, or of the drawing.</summary>
+    public int? Board { get; set; }
+
+    /// <summary>It was made in the drawing's own 3D window, or among a project's drawings, and not among boards and cases.</summary>
+    public bool Drawing { get; set; }
+
+    public SceneCut Cut { get; set; } = new();
 }
 
 /// <summary>How a camera shows a drawing's heights (3D views PRD D24).</summary>

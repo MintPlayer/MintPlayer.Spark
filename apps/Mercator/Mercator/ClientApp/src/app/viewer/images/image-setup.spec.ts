@@ -4,15 +4,18 @@ import {
   defaultImageFormat,
   IMAGE_PRESETS,
   missingRows,
+  nextSectionName,
   rowsForPreset,
   validateCamera,
   validateExport,
   validateImageSetup,
+  validateSection,
   validateZone,
   type ImageCamera,
   type ImageExport,
   type ImageZone,
   type SceneCut,
+  type SceneSection,
 } from './image-setup';
 
 const ZONE: ImageZone = { id: 'z1', name: 'Logo', centre: { x: 0, y: 0 }, width: 10, height: 10, angle: 0 };
@@ -65,12 +68,12 @@ describe('defaultImageFormat', () => {
 
 describe('validation', () => {
   it('accepts a plain setup', () => {
-    expect(validateImageSetup({ zones: [ZONE], cameras: [], exports: [EXPORT] })).toBeNull();
+    expect(validateImageSetup({ zones: [ZONE], sections: [], cameras: [], exports: [EXPORT] })).toBeNull();
   });
 
   it('keeps a row whose zone is gone, and reports it', () => {
     const exp: ImageExport = { ...EXPORT, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'gone' } }] };
-    expect(validateImageSetup({ zones: [ZONE], cameras: [], exports: [exp] })).toBeNull();
+    expect(validateImageSetup({ zones: [ZONE], sections: [], cameras: [], exports: [exp] })).toBeNull();
     expect(missingRows(exp, { zones: [ZONE], cameras: [] })).toHaveLength(1);
     expect(missingRows(EXPORT, { zones: [ZONE], cameras: [] })).toHaveLength(0);
   });
@@ -95,7 +98,7 @@ describe('validation', () => {
     expect(validateCamera({ ...CAMERA, width: 8193 })).not.toBeNull();
     expect(validateCamera({ ...CAMERA, background: 'white' })).not.toBeNull();
     expect(validateCamera({ ...CAMERA, scene: { ...CAMERA.scene, apart: 2 } })).not.toBeNull();
-    expect(validateImageSetup({ zones: [], cameras: [CAMERA, CAMERA], exports: [] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [], sections: [], cameras: [CAMERA, CAMERA], exports: [] })).toMatch(/same id/);
   });
 
   it('accepts cuts of each kind in a camera, and refuses one without a place, a direction or a size', () => {
@@ -140,13 +143,28 @@ describe('validation', () => {
     expect(validateExport({ ...EXPORT, matte: 'red' })).not.toBeNull();
   });
 
+  it('accepts a section of each kind of model, and refuses one without a name, a direction or an owner', () => {
+    const section: SceneSection = { id: 's1', name: 'A', board: 0, drawing: false, cut: { kind: 'plane', at: { x: 0, y: 0, z: 1 }, normal: { x: 0, y: 0, z: 1 } } };
+    expect([section, { ...section, board: null }, { ...section, board: null, drawing: true }].map(validateSection)).toEqual([null, null, null]);
+    for (const bad of [{ id: 'S 1' }, { name: ' ' }, { board: -1 }, { board: 0.5 }, { drawing: true }, { cut: { ...section.cut, normal: null } }]) {
+      expect(validateSection({ ...section, ...bad }), JSON.stringify(bad)).toEqual(expect.any(String));
+    }
+    expect(validateImageSetup({ zones: [], cameras: [], exports: [], sections: [section, section] })).toMatch(/same id/);
+  });
+
+  it('names sections by the first letter that is free, without those that look like a number', () => {
+    const named = (...names: string[]) => nextSectionName(names.map((name) => ({ name })));
+    expect([named(), named('A', 'b'), named('A', 'C'), named(...'ABCDEFGH')]).toEqual(['A', 'C', 'B', 'J']);
+    expect(named(...'ABCDEFGHJKLMNPRSTUVWXYZ')).toBe('AA');
+  });
+
   it('refuses bad ids, names and zones', () => {
     expect(validateExport({ ...EXPORT, id: 'E 1' })).not.toBeNull();
     expect(validateExport({ ...EXPORT, name: '  ' })).not.toBeNull();
     expect(validateExport({ ...EXPORT, format: 'jpg' as never })).not.toBeNull();
     expect(validateZone({ ...ZONE, width: 0 })).not.toBeNull();
     expect(validateZone({ ...ZONE, centre: { x: NaN, y: 0 } })).not.toBeNull();
-    expect(validateImageSetup({ zones: [ZONE, ZONE], cameras: [], exports: [] })).toMatch(/same id/);
-    expect(validateImageSetup({ zones: [], cameras: [], exports: [EXPORT, EXPORT] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [ZONE, ZONE], sections: [], cameras: [], exports: [] })).toMatch(/same id/);
+    expect(validateImageSetup({ zones: [], sections: [], cameras: [], exports: [EXPORT, EXPORT] })).toMatch(/same id/);
   });
 });

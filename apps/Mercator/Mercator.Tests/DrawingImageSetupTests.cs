@@ -100,6 +100,7 @@ public sealed class DrawingImageSetupTests : MercatorTest
     private static ImageSetupRequest With(ImageCameraRequest camera) => new([], [camera], []);
 
     private static ImageSetupRequest WithCuts(params SceneCutRequest[] cuts) => With(Camera() with { Scene = new CameraSceneRequest(null, "clear", true, 0, Cuts: [.. cuts]) });
+    private static ImageSetupRequest WithSections(params SceneSectionRequest[] sections) => new([], [], [], Sections: [.. sections]);
     private static readonly ScenePointRequest Up = new(0, 0, 1);
     private static readonly ScenePointRequest Middle = new(25, 20, 0.8);
     private static readonly SceneCutRequest Block = new("box", Middle, Size: new ScenePointRequest(50, 40, 10), Turn: 0.5);
@@ -229,6 +230,14 @@ public sealed class DrawingImageSetupTests : MercatorTest
     [
         [new ImageSetupRequest(null, [], [])],
         [new ImageSetupRequest([], null, [])],
+        [WithSections(new SceneSectionRequest("S 1", "A", Block))],
+        [WithSections(new SceneSectionRequest("s1", "A", Block), new SceneSectionRequest("s1", "B", Block))],
+        [WithSections(new SceneSectionRequest("s1", " ", Block))],
+        [WithSections(new SceneSectionRequest("s1", "A", null))],
+        [WithSections(new SceneSectionRequest("s1", "A", new SceneCutRequest("plane", Middle)))],
+        [WithSections(new SceneSectionRequest("s1", "A", Block, Board: -1))],
+        [WithSections(new SceneSectionRequest("s1", "A", Block, Board: 0, Drawing: true))],
+        [WithSections([.. Enumerable.Range(0, 201).Select(i => new SceneSectionRequest($"s{i}", "A", Block))])],
         [Setup(Export("jpg", Row(16)))],
         [Setup(Export("png", Row(0)))],
         [Setup(Export("png", Row(8193)))],
@@ -353,6 +362,30 @@ public sealed class DrawingImageSetupTests : MercatorTest
     }
 
     [Fact]
+    public async Task Sections_are_saved_and_read_again_and_a_page_that_knows_none_leaves_them()
+    {
+        var sp = Container("users/1");
+        var key = await DrawingFileFlowTests.CreateAsync(sp);
+        var plane = new SceneCutRequest("plane", Middle, Up, Thickness: 3);
+        Status(await Put(sp, key, WithSections(new("s1", " A ", plane, Board: 2), new("s2", "B", Block, Drawing: true)))).Should().Be(200);
+
+        var sections = DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("sections");
+        sections.GetArrayLength().Should().Be(2);
+        (sections[0].GetProperty("name").GetString(), sections[0].GetProperty("board").GetInt32(), sections[0].GetProperty("drawing").GetBoolean()).Should().Be(("A", 2, false));
+        (sections[0].GetProperty("cut").GetProperty("kind").GetString(), sections[0].GetProperty("cut").GetProperty("thickness").ValueKind).Should().Be(("plane", JsonValueKind.Null));
+        (sections[1].GetProperty("board").ValueKind, sections[1].GetProperty("drawing").GetBoolean(), sections[1].GetProperty("cut").GetProperty("turn").GetDouble()).Should().Be((JsonValueKind.Null, true, 0.5));
+
+        // A tab from before there were sections sends no list of them.
+        Status(await Put(sp, key, With(Camera()))).Should().Be(200);
+        var after = DrawingFileFlowTests.Body(await Get(sp, key));
+        (after.GetProperty("sections").GetArrayLength(), after.GetProperty("cameras").GetArrayLength()).Should().Be((2, 1));
+
+        // An empty list removes them.
+        Status(await Put(sp, key, WithSections())).Should().Be(200);
+        DrawingFileFlowTests.Body(await Get(sp, key)).GetProperty("sections").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_camera_keeps_what_its_picture_is_cut_open_by()
     {
         var sp = Container("users/1");
@@ -403,6 +436,8 @@ public sealed class DrawingImageSetupTests : MercatorTest
         var sp = Container("users/1");
         var key = await DrawingFileFlowTests.CreateAsync(sp);
         var bare = await DrawingFileFlowTests.CreateAsync(sp);
+        var cut = await SeedProjectAsync("users/1");
+        Status(await PutOfProject(sp, cut, WithSections(new SceneSectionRequest("s1", "A", Block)))).Should().Be(200);
         var project = await SeedProjectAsync("users/1");
         Status(await Put(sp, key, Setup(Export("png", Row(16))))).Should().Be(200);
         Status(await PutOfProject(sp, project, With(Camera()))).Should().Be(200);
@@ -413,11 +448,13 @@ public sealed class DrawingImageSetupTests : MercatorTest
                 await ActivatorUtilities.CreateInstance<MercatorImageSetupPersonalData>(scope.ServiceProvider).GetPersonalDataAsync(new Account("users/1"), default),
                 JsonSerializerOptions.Web);
             var items = exported.EnumerateArray().ToList();
-            items.Should().HaveCount(2, "a drawing without a setup is not listed");
+            items.Should().HaveCount(3, "a drawing without a setup is not listed, and one with nothing but a section is");
             items[0].GetProperty("setup").GetProperty("exports").GetArrayLength().Should().Be(1);
             items[0].GetProperty("link").GetString().Should().Contain(key);
-            items[1].GetProperty("project").GetString().Should().Be("Amplifier");
-            items[1].GetProperty("setup").GetProperty("cameras").GetArrayLength().Should().Be(1);
+            var setups = items.Skip(1).Select(item => item.GetProperty("setup")).ToList();
+            items.Skip(1).Select(item => item.GetProperty("project").GetString()).Should().OnlyContain(name => name == "Amplifier");
+            setups.Sum(setup => setup.GetProperty("cameras").GetArrayLength()).Should().Be(1);
+            setups.Sum(setup => setup.GetProperty("sections").GetArrayLength()).Should().Be(1);
 
             await ActivatorUtilities.CreateInstance<MercatorAccountDeletionHandler>(scope.ServiceProvider).OnDeletingAccountAsync(new Account("users/1"), default);
         }

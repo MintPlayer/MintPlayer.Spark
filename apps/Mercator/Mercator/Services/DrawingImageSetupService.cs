@@ -26,6 +26,8 @@ public sealed record SceneCutRequest(
     ScenePointRequest? Size = null,
     double? Turn = null);
 
+public sealed record SceneSectionRequest(string? Id, string? Name, SceneCutRequest? Cut, int? Board = null, bool? Drawing = null);
+
 public sealed record CameraSceneRequest(
     int? Board,
     string? Cases,
@@ -65,9 +67,10 @@ public sealed record ImageExportRequest(
 
 /// <summary>
 /// The whole of a drawing's or a project's image zones, cameras and named exports, as the page saves them. <c>Revision</c> is the one that it
-/// started from; a page from before it was asked for sends none, and is let through.
+/// started from; a page from before it was asked for sends none, and is let through. Without <c>Sections</c> the stored ones stay, because
+/// such a page doesn't know of them.
 /// </summary>
-public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports, int? Revision = null);
+public sealed record ImageSetupRequest(List<ImageZoneRequest>? Zones, List<ImageCameraRequest>? Cameras, List<ImageExportRequest>? Exports, int? Revision = null, List<SceneSectionRequest>? Sections = null);
 
 /// <summary>
 /// A drawing's image zones, cameras and named exports (docs/mercator_image_icon_export_PRD.md D3, D4, D12, docs/mercator_3d_views_PRD.md D6–D9):
@@ -80,6 +83,7 @@ public sealed partial class DrawingImageSetupService
     public const int MaxZones = 200;
     public const int MaxCameras = 200;
     public const int MaxExports = 100;
+    public const int MaxSections = 200;
     public const int MaxRowsPerExport = 64;
     public const int MaxNameLength = 80;
     /// <summary>The most pixels a side: what a picture in tiles is made of without trouble (3D views PRD S1).</summary>
@@ -226,6 +230,12 @@ public sealed partial class DrawingImageSetupService
                 Hotspot = e.Hotspot is null ? null : new ImagePoint { X = e.Hotspot.X!.Value, Y = e.Hotspot.Y!.Value },
             })
             .ToList();
+        if (request.Sections is { } sections)
+        {
+            setup.Sections = sections
+                .Select(s => new SceneSection { Id = s.Id!, Name = s.Name!.Trim(), Board = s.Board, Drawing = s.Drawing ?? false, Cut = CutOf(s.Cut!) })
+                .ToList();
+        }
         setup.Revision++;
         setup.ModifiedAt = DateTimeOffset.UtcNow;
         try
@@ -251,6 +261,16 @@ public sealed partial class DrawingImageSetupService
     private static SceneCut CutOf(SceneCutRequest cut) => cut.Kind == "box"
         ? new() { Kind = "box", At = PointOf(cut.At!), Size = PointOf(cut.Size!), Turn = cut.Turn ?? 0 }
         : new() { Kind = cut.Kind!, At = PointOf(cut.At!), Normal = PointOf(cut.Normal!), Thickness = cut.Kind == "slice" ? cut.Thickness : null };
+
+    private static object Shape(SceneCut cut) => new
+    {
+        kind = cut.Kind,
+        at = Shape(cut.At),
+        normal = cut.Normal is null ? null : Shape(cut.Normal),
+        thickness = cut.Thickness,
+        size = cut.Size is null ? null : Shape(cut.Size),
+        turn = cut.Turn,
+    };
 
     internal static object Shape(ImageSetup? setup) => new
     {
@@ -284,17 +304,10 @@ public sealed partial class DrawingImageSetupService
                 hidden = c.Scene.Hidden.Select(h => new { kind = h.Kind, id = h.Id, layers = h.Layers }),
                 implementations = c.Scene.Implementations.Select(i => new { design = i.Design, implementation = i.Implementation }),
                 drawing = c.Scene.Drawing is { } drawing ? new { stretch = drawing.Stretch, byHeight = drawing.ByHeight, cloudColors = drawing.CloudColors } : null,
-                cuts = c.Scene.Cuts.Select(cut => new
-                {
-                    kind = cut.Kind,
-                    at = Shape(cut.At),
-                    normal = cut.Normal is null ? null : Shape(cut.Normal),
-                    thickness = cut.Thickness,
-                    size = cut.Size is null ? null : Shape(cut.Size),
-                    turn = cut.Turn,
-                }),
+                cuts = c.Scene.Cuts.Select(Shape),
             },
         }),
+        sections = (setup?.Sections ?? []).Select(s => new { id = s.Id, name = s.Name, board = s.Board, drawing = s.Drawing, cut = Shape(s.Cut) }),
         exports = (setup?.Exports ?? []).Select(e => new
         {
             id = e.Id,
@@ -327,6 +340,7 @@ public sealed partial class DrawingImageSetupService
         if (request.Zones.Count > MaxZones) return Refuse("zones.count", $"A drawing has at most {MaxZones} image zones.");
         if (request.Cameras.Count > MaxCameras) return Refuse("cameras.count", $"A drawing has at most {MaxCameras} cameras.");
         if (request.Exports.Count > MaxExports) return Refuse("exports.count", $"A drawing has at most {MaxExports} exports.");
+        if (request.Sections is { Count: > MaxSections }) return Refuse("sections.count", $"A drawing has at most {MaxSections} sections.");
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var z in request.Zones)
@@ -345,6 +359,18 @@ public sealed partial class DrawingImageSetupService
             if (c is null || c.Id is null || !ItemId().IsMatch(c.Id)) return Refuse("camera.id", "A camera's id is lower case letters, digits and hyphens, at most 64.");
             if (!ids.Add(c.Id)) return Refuse("camera.id", "Two cameras have the same id.");
             if (Validate(c) is { } refusal) return refusal;
+        }
+
+        ids.Clear();
+        foreach (var s in request.Sections ?? [])
+        {
+            if (s is null || s.Id is null || !ItemId().IsMatch(s.Id)) return Refuse("section.id", "A section's id is lower case letters, digits and hyphens, at most 64.");
+            if (!ids.Add(s.Id)) return Refuse("section.id", "Two sections have the same id.");
+            if (!GoodName(s.Name)) return Refuse("section.name", $"A section's name is 1 to {MaxNameLength} characters.");
+            if (s.Board is < 0) return Refuse("section.board", "A board has a number.");
+            if (s.Board is not null && s.Drawing == true) return Refuse("section.board", "A section is of a board or of a drawing, not of both.");
+            if (s.Cut is null) return Refuse("section.cut", "A section has a cut.");
+            if (Validate([s.Cut], "section.cut") is { } refusal) return refusal;
         }
 
         ids.Clear();
@@ -406,22 +432,22 @@ public sealed partial class DrawingImageSetupService
         return Validate(scene.Cuts ?? []);
     }
 
-    private static IResult? Validate(List<SceneCutRequest> cuts)
+    private static IResult? Validate(List<SceneCutRequest> cuts, string what = "camera.cut")
     {
         foreach (var cut in cuts)
         {
-            if (cut is not { Kind: "plane" or "slice" or "box" } || !Finite(cut.At)) return Refuse("camera.cut", "A cut is a plane, a slice or a box, at three finite numbers.");
+            if (cut is not { Kind: "plane" or "slice" or "box" } || !Finite(cut.At)) return Refuse(what, "A cut is a plane, a slice or a box, at three finite numbers.");
             if (cut.Kind == "box")
             {
                 if (!Finite(cut.Size) || Math.Min(cut.Size!.X!.Value, Math.Min(cut.Size.Y!.Value, cut.Size.Z!.Value)) < ThinnestCut || !Finite(cut.Turn ?? 0))
-                    return Refuse("camera.cut", $"A box is at least {ThinnestCut} mm large each way, and is turned by a number.");
+                    return Refuse(what, $"A box is at least {ThinnestCut} mm large each way, and is turned by a number.");
                 continue;
             }
-            if (!Finite(cut.Normal) || Apart(cut.Normal!, new ScenePointRequest(0, 0, 0)) < 1e-6) return Refuse("camera.cut", "A cutting plane faces somewhere.");
-            if (cut.Kind == "slice" && !(Finite(cut.Thickness) && cut.Thickness >= ThinnestCut)) return Refuse("camera.cut", $"A slice is at least {ThinnestCut} mm thick.");
+            if (!Finite(cut.Normal) || Apart(cut.Normal!, new ScenePointRequest(0, 0, 0)) < 1e-6) return Refuse(what, "A cutting plane faces somewhere.");
+            if (cut.Kind == "slice" && !(Finite(cut.Thickness) && cut.Thickness >= ThinnestCut)) return Refuse(what, $"A slice is at least {ThinnestCut} mm thick.");
         }
         return cuts.Sum(cut => cut.Kind switch { "box" => 6, "slice" => 2, _ => 1 }) > MaxCutPlanes
-            ? Refuse("camera.cut", $"A picture takes {MaxCutPlanes} cutting planes: a slice is two of them, and a box six.")
+            ? Refuse(what, $"A picture takes {MaxCutPlanes} cutting planes: a slice is two of them, and a box six.")
             : null;
     }
 

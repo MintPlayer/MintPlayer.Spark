@@ -30,5 +30,6 @@ export function mergedSetup(base: ImageSetup, mine: ImageSetup, theirs: ImageSet
     zones: mergedList(base.zones, mine.zones, theirs.zones),
     cameras: mergedList(base.cameras, mine.cameras, theirs.cameras),
     exports: mergedList(base.exports, mine.exports, theirs.exports),
+    sections: mergedList(base.sections, mine.sections, theirs.sections),
   };
 }

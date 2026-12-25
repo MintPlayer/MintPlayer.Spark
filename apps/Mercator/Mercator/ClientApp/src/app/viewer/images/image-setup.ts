@@ -72,6 +72,17 @@ export interface SceneCut {
   readonly turn?: number | null;
 }
 
+/** A cut with a name, kept beside the cameras (D36). A camera has copies of its own, so moving one of these changes no picture. */
+export interface SceneSection {
+  readonly id: string;
+  readonly name: string;
+  /** The board whose own numbers the cut is in; null: those of everything that belongs together, or of the drawing. */
+  readonly board: number | null;
+  /** Made in a drawing's own 3D window or among a project's drawings, and not among boards and cases. */
+  readonly drawing: boolean;
+  readonly cut: SceneCut;
+}
+
 /** How many planes each kind takes of a picture. */
 export const CUT_PLANES: Readonly<Record<Cut['kind'], number>> = { plane: 1, slice: 2, box: 6 };
 
@@ -144,15 +155,17 @@ export interface ImageSetup {
   readonly zones: readonly ImageZone[];
   readonly cameras: readonly ImageCamera[];
   readonly exports: readonly ImageExport[];
+  readonly sections: readonly SceneSection[];
 }
 
-export const EMPTY_IMAGE_SETUP: ImageSetup = { zones: [], cameras: [], exports: [] };
+export const EMPTY_IMAGE_SETUP: ImageSetup = { zones: [], cameras: [], exports: [], sections: [] };
 
 export const IMAGE_EXPORT_FORMATS: readonly ImageExportFormat[] = ['ico', 'cur', 'png', 'jpeg', 'bmp', 'webset', 'ani', 'gif', 'apng', 'svg', 'webp'];
 
 export const MAX_ZONES = 200;
 export const MAX_CAMERAS = 200;
 export const MAX_EXPORTS = 100;
+export const MAX_SECTIONS = 200;
 export const MAX_ROWS_PER_EXPORT = 64;
 export const MAX_NAME_LENGTH = 80;
 export const MAX_SIZE = MAX_FRAME;
@@ -342,11 +355,40 @@ export function validateExport(exp: ImageExport): string | null {
   return null;
 }
 
+export function validateSection({ id, name, board, drawing, cut }: SceneSection): string | null {
+  if (!ID.test(id)) return 'A section\'s id is lower case letters, digits and hyphens, at most 64.';
+  if (!goodName(name)) return `A section's name is 1 to ${MAX_NAME_LENGTH} characters.`;
+  if (board !== null && (!Number.isInteger(board) || board < 0)) return 'A board has a number.';
+  if (board !== null && drawing) return 'A section is of a board or of a drawing, not of both.';
+  return validateCuts([cut]);
+}
+
+/** The letters of sections, without those that are read as a number. */
+const SECTION_LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
+
+/** The first of A, B, C ... Z, AA, AB ... that no section has. */
+export function nextSectionName(sections: readonly Pick<SceneSection, 'name'>[]): string {
+  const taken = new Set(sections.map(({ name }) => name.toUpperCase()));
+  for (let i = 0; ; i++) {
+    const row = Math.floor(i / SECTION_LETTERS.length);
+    const name = (row === 0 ? '' : SECTION_LETTERS[row - 1]) + SECTION_LETTERS[i % SECTION_LETTERS.length];
+    if (!taken.has(name)) return name;
+  }
+}
+
 /** The first rule the whole setup breaks, or null. */
 export function validateImageSetup(setup: ImageSetup): string | null {
   if (setup.zones.length > MAX_ZONES) return `A drawing has at most ${MAX_ZONES} image zones.`;
   if (setup.cameras.length > MAX_CAMERAS) return `A drawing has at most ${MAX_CAMERAS} cameras.`;
   if (setup.exports.length > MAX_EXPORTS) return `A drawing has at most ${MAX_EXPORTS} exports.`;
+  if (setup.sections.length > MAX_SECTIONS) return `A drawing has at most ${MAX_SECTIONS} sections.`;
+  const sectionIds = new Set<string>();
+  for (const section of setup.sections) {
+    const refusal = validateSection(section);
+    if (refusal) return refusal;
+    if (sectionIds.has(section.id)) return 'Two sections have the same id.';
+    sectionIds.add(section.id);
+  }
   const zoneIds = new Set<string>();
   for (const zone of setup.zones) {
     const refusal = validateZone(zone);

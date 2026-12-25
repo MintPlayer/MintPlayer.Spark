@@ -80,19 +80,19 @@ describe('ImageExportPanelComponent', () => {
   });
 
   it('tells the user to place a zone first when the drawing has none', async () => {
-    await open({ zones: [], cameras: [], exports: [] });
+    await open({ zones: [], sections: [], cameras: [], exports: [] });
     expect(all('image-no-zones')).toHaveLength(1);
     expect(root().querySelector<HTMLButtonElement>('[data-image-new]')!.disabled).toBe(true);
   });
 
   it('asks the worker for the clips when it opens', async () => {
-    await open({ zones: [zone], cameras: [], exports: [] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [] });
     expect(posted[0]).toEqual({ type: 'imageClips' });
     expect(all('image-no-clips')).toHaveLength(1);
   });
 
   it('makes an export from the first zone with the New button', async () => {
-    await open({ zones: [zone], cameras: [], exports: [] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [] });
     root().querySelector<HTMLButtonElement>('[data-image-new]')!.click();
     await settle();
     expect(controller.exports()).toHaveLength(1);
@@ -101,7 +101,7 @@ describe('ImageExportPanelComponent', () => {
   });
 
   it('lists the rows of an export, and shows a row whose zone is gone as missing, with the export refusing to run (D3)', async () => {
-    await open({ zones: [zone], cameras: [], exports: [icon] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [icon] });
     expect(all('image-row').map((r) => r.dataset['imageRow'])).toEqual(['16', '256']);
     expect(all('image-row-missing')).toHaveLength(1);
     expect(all('image-problem').map((p) => p.dataset['imageProblem'])).toContain('missingZone');
@@ -109,7 +109,7 @@ describe('ImageExportPanelComponent', () => {
   });
 
   it('asks for the export when everything is in place, and shows its progress', async () => {
-    await open({ zones: [zone], cameras: [], exports: [{ ...icon, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] }] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [{ ...icon, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' }, imageFormat: 'bmp' }] }] });
     root().querySelector<HTMLButtonElement>('[data-image-start]')!.click();
     await settle();
     const request = posted.find((r) => r.type === 'imageExport')!;
@@ -120,7 +120,7 @@ describe('ImageExportPanelComponent', () => {
   });
 
   it('shows every row of the preview at 100 % on a light and on a dark ground', async () => {
-    await open({ zones: [zone], cameras: [], exports: [{ ...icon, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }, { width: 32, height: 32, source: { kind: 'zone', id: 'z1' } }] }] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [{ ...icon, rows: [{ width: 16, height: 16, source: { kind: 'zone', id: 'z1' } }, { width: 32, height: 32, source: { kind: 'zone', id: 'z1' } }] }] });
     controller.requestPreview();
     const asked = posted.filter((r) => r.type === 'imagePreview').at(-1) as { id: number };
     controller.handle({
@@ -140,7 +140,7 @@ describe('ImageExportPanelComponent', () => {
   });
 
   it('lists the files of a finished export, each to download on its own, with the snippet to paste for the web set', async () => {
-    await open({ zones: [zone], cameras: [], exports: [{ ...icon, format: 'webset', rows: [{ width: 512, height: 512, source: { kind: 'zone', id: 'z1' } }] }] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [{ ...icon, format: 'webset', rows: [{ width: 512, height: 512, source: { kind: 'zone', id: 'z1' } }] }] });
     controller.start();
     const request = posted.find((r) => r.type === 'imageExport') as { id: number };
     controller.handle({
@@ -163,7 +163,7 @@ describe('ImageExportPanelComponent', () => {
 
   it('keeps the frame rate typed for an animated export of a clip', async () => {
     const animated: ImageExport = { id: 'e2', name: 'spin', format: 'apng', rows: [{ width: 32, height: 32, source: { kind: 'zone', id: 'z1' } }], clip: 'Clip 1' };
-    await open({ zones: [zone], cameras: [], exports: [animated] });
+    await open({ zones: [zone], sections: [], cameras: [], exports: [animated] });
     controller.handle({ type: 'imageClipList', clips: [{ name: 'Clip 1', durationS: 1, loops: true }] });
     await settle();
     const fps = root().querySelector<HTMLInputElement>('[data-image-fps]')!;
