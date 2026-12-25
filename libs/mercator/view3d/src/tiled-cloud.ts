@@ -166,7 +166,8 @@ export class TiledCloud implements SceneSource {
       const one = await reading;
       const block = movedPoints(one.block, this.movesOf(one));
       const left = whole ? block : filtered(block, planesIn(planes, this.placeOf(block)));
-      progress?.(++done / wanted.length);
+      done++;
+      progress?.(done / wanted.length);
       if (left.positions.length > 0) yield left;
     }
   }
