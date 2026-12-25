@@ -1,7 +1,7 @@
 import { lookAt, mat4Identity, transformPoint, vec3Length, vec3Sub, type Cut, type SceneNode, type Vec3 } from '@mintplayer/mercator-view3d';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cutMark } from './cut-marks';
-import { cutOf, inMeasure, inScene, keptCut, MILLIMETRES, rememberCuts, rememberedCuts, SceneCuts, unitName } from './scene-cuts';
+import { cutOf, inMeasure, inScene, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, SceneCuts, unitName } from './scene-cuts';
 
 // The cuts of a 3D window (docs/mercator_3d_views_PRD.md D34): which there are, how they are kept, and how they read.
 
@@ -43,6 +43,25 @@ describe('SceneCuts', () => {
     expect(cuts.active()).toHaveLength(2);
   });
 
+  it('keeps the one in hand, and what is off, when the camera that is shown is changed', () => {
+    cuts.show([LEVEL, SLICE]);
+    cuts.choose(1);
+    const all = cuts.all();
+    // Another name: the camera comes back from the store with cuts that are equal.
+    cuts.follow([{ ...LEVEL }, { ...SLICE }]);
+    expect([cuts.all() === all, cuts.chosen()]).toEqual([true, 1]);
+    cuts.follow([LEVEL, { ...SLICE, thickness: 8 }]);
+    expect(cuts.cut()).toMatchObject({ thickness: 8 });
+    cuts.off.set(true);
+    cuts.follow([LEVEL]);
+    expect([cuts.off(), cuts.chosen(), cuts.active()]).toEqual([true, -1, []]);
+    // Another camera brings its own, and shows them.
+    cuts.show([SLICE]);
+    expect([cuts.off(), cuts.active()]).toEqual([false, [SLICE]]);
+    cuts.show([LEVEL], true);
+    expect([cuts.off(), cuts.all()]).toEqual([true, [LEVEL]]);
+  });
+
   it('takes no more than a picture can be cut by', () => {
     cuts.add(BLOCK);
     cuts.add(BLOCK);
@@ -60,23 +79,24 @@ describe('a cut that is kept', () => {
   });
 
   it('is remembered for its own window, and forgotten with the last one', () => {
-    rememberCuts('board/a/1', [LEVEL, SLICE]);
-    rememberCuts('board/a/2', [BLOCK]);
-    expect([rememberedCuts('board/a/1'), rememberedCuts('board/a/2'), rememberedCuts('board/a/3')]).toEqual([[LEVEL, SLICE], [BLOCK], []]);
-    rememberCuts('board/a/1', []);
-    expect([rememberedCuts('board/a/1'), rememberedCuts('board/a/2')]).toEqual([[], [BLOCK]]);
+    const [first, second] = [{ cuts: [LEVEL, SLICE], off: true }, { cuts: [BLOCK], off: false }];
+    rememberCuts('board/a/1', first);
+    rememberCuts('board/a/2', second);
+    expect([rememberedCuts('board/a/1'), rememberedCuts('board/a/2'), rememberedCuts('board/a/3')]).toEqual([first, second, NO_CUTS]);
+    rememberCuts('board/a/1', NO_CUTS);
+    expect([rememberedCuts('board/a/1'), rememberedCuts('board/a/2')]).toEqual([NO_CUTS, second]);
   });
 
   it('is remembered for the last windows only', () => {
-    for (let i = 0; i < 40; i++) rememberCuts(`drawing/${i}`, [LEVEL]);
-    expect([rememberedCuts('drawing/5'), rememberedCuts('drawing/39')]).toEqual([[], [LEVEL]]);
+    for (let i = 0; i < 40; i++) rememberCuts(`drawing/${i}`, { cuts: [LEVEL], off: false });
+    expect([rememberedCuts('drawing/5').cuts, rememberedCuts('drawing/39').cuts]).toEqual([[], [LEVEL]]);
   });
 
   it('leaves the scene whole when it can not be read', () => {
-    const [[key]] = Object.entries(localStorage).length === 0 ? (rememberCuts('a', [LEVEL]), Object.entries(localStorage)) : Object.entries(localStorage);
+    const [[key]] = Object.entries(localStorage).length === 0 ? (rememberCuts('a', { cuts: [LEVEL], off: false }), Object.entries(localStorage)) : Object.entries(localStorage);
     for (const kept of ['nonsense', '{}', '[["a", [{ "kind": "cone" }]]]', '[["a", [{ "kind": "plane", "at": { "x": 1, "y": 2, "z": null } }]]]', '[null]']) {
       localStorage.setItem(key, kept);
-      expect(rememberedCuts('a'), kept).toEqual([]);
+      expect(rememberedCuts('a'), kept).toEqual(NO_CUTS);
     }
   });
 });

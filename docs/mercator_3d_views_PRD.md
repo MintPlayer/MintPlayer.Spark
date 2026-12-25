@@ -14,7 +14,7 @@ This file is both the PRD and the plan. It builds on:
 ## 0. Resume here
 
 - **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
-- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second is worked out there and not begun. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is step 2 of M3b, and M3c after M3b.** §1.2 says what of the issue is done.
+- **NOW: M3b,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`. Its steps are in §8: the first (saves that erase nothing) is built and pushed, the second (F33, "off" and the chosen cut) too, but for F34, which has to be seen first. Coding was stopped on 2026-12-25 to look into D42 first. That is done (D43 to D48), and the owner wants it in this pull request (M3c). **So the next is *Sections, stored* in M3b, and M3c after M3b.** §1.2 says what of the issue is done.
   - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
@@ -33,6 +33,21 @@ This file is both the PRD and the plan. It builds on:
 - The three reports of 2026-12-25 are in `tmp/views-3d/` too: `v3-6-cameras-cuts.md`, `v3-7-views.md` and `v3-8-sections-profiles.md`, with the browser scripts `browser/marks-1.js` to `marks-3.js` and the probe
   `harness/loops.ts`.
 - The five investigators' reports, with a file and line or a URL per claim, are in the git-ignored `tmp/views-3d/` (`v3-1` to `v3-5`), with the probe of F13 in `tmp/views-3d/probe/`.
+
+### Where the source files are
+
+On the owner's computer only (owner, 2026-12-25: "which you can use however you want", and "keep all these different paths containing our source files in the PRD"). They are real surveys of real people: **nothing of them goes into the repository**, no file, no name of a job and no
+picture. Tests use made-up points.
+
+| Path | What is in it | How it is read |
+|---|---|---|
+| `artifacts/Projects` (git-ignored) | Everything from the field controller: jobs (`.job`), and the SX10's scans (`.rwcx`) in `<job> Files`. **The point clouds for S22 to S24 and S27 are here:** 238 scans, 19 GB, the largest job 31 scans and 185 million points | `libs/mercator/cloud/src/rwcx.ts` (a scan), `libs/mercator/formats/src/job-scans.ts` (where it stood) |
+| `tmp/sourcefiles` (git-ignored) | Surveys and drawings, thousands of them: `.pyt`, `.dxf`, `.dwg`, `.job`, `.fxl`, `.csv`, `.txt`. No file with the ending of a point cloud | `libs/mercator/formats`, `libs/mercator/cad` |
+| `D:\Papa\Opmetingen` | The office's surveys. No LAS, LAZ, E57, PTS, PTX, PLY or `.rwcx` was found in it | The same |
+| `tmp/field-data` (git-ignored) | Made-up lists, codes and a street, for trying out | The same |
+
+- **The controller's files are fully worked out, so don't do it again:** `docs/mercator_trimble_files.md` (each format), `libs/mercator/formats/README.md` (the inside of a `.job`), `docs/mercator_field_scans_PRD.md` (F10 to F20).
+- **Pythagoras can be started on this computer** to hold a result against (the owner, 2026-12-25: the key is in, by the windows-mcp). The screen locks after 3 minutes without the mouse. It is for comparing only (D47).
 
 ## 1. Goal
 
@@ -787,6 +802,19 @@ points, thinned to 5 mm. Eight plans each, on the owner's laptop, one thread:
 - The ends that are up to 1 or 2 cm off are the ones that no corner puts right, such as where the bay begins.
 - **Only made-up points were tried.** Every wall in them is straight, seen whole and evenly covered. Real scans aren't, and S27 is about that.
 
+**S27, a first look at real scans (2026-12-25): not passed yet** (`harness/real-strips.ts` and `fit-real.mjs`; the pictures stay in the git-ignored `tmp/views-3d/strips`). Seven scans of the SX10, chosen by size only, four strips of 6 cm in each: two level and two
+upright, at directions that have nothing to do with the walls. The finder is the one of S25, unchanged.
+
+- **The points are dense enough within 25 m:** after thinning to 5 mm a strip has 1,300 to 24,000 points, and the nearest other point is typically 3 to 5 mm away (9 mm in one strip). Reading a scan of 4 to 6 million points took 0.5 to 0.9 s, and finding the lines at most 0.9 s.
+- **Rooms come out well:** walls, floor and ceiling with their corners.
+- **Two halves of the same points** gave the same line or arc for 268 of 467 pieces, which are 82% of the length. Where they agree, lines differ by 0.5 mm in the middle and 5.1 mm at 95%. A half has fewer points for each piece, so this is a hard test, and it isn't a test against the truth: nobody has
+  drawn these.
+- **Four faults, seen in four of the 28 pictures,** to be put right before D48 is built:
+  1. *A wall far from the instrument is missed,* because its points lie further apart than the 6 cm that ends a piece. The gap has to follow from the spacing on the spot.
+  2. *A plant gives small lines.* A short piece needs more proof than a long one.
+  3. *A wall that crosses the strip at an angle becomes a band* of up to several centimetres, and the line lies somewhere in it. The depth in the strip is known for each point, so it can be brought to the middle of the strip. A strip square to the walls (*Along the wall*, D43) doesn't have it.
+  4. *A flat ceiling became an arc* where bands lie at its ends. An arc has to fit clearly better than a line.
+
 ## 7. Milestones
 
 | | What | Spikes | Size |
@@ -894,11 +922,12 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
 - [x] **Saves that erase nothing** (D37; 2026-12-25, tried with two tabs on one project): `revision` out and in, 409, joining by id; the list of sections is kept when it is left out (with the sections). `DrawingImageSetupService.cs`, `V/images/image-setup.store.ts`, `.service.ts` and
   `image-setup-merge.ts`. *Check:* two copies of a project each
   add a camera, and both are there.
-- [ ] **The defects of F33 and F34.** Worked out on 2026-12-25, not begun. The rules go in `SceneCuts` (`V/cuts/scene-cuts.ts`), which needs no WebGL to be tested:
+- [ ] **F34, still to be seen in the browser,** with a design that stands in an enclosure.
+- [x] **The defects of F33** (2026-12-25). Tried in the browser on a board: a rename keeps the chosen cut and "off"; a camera taken from a camera while the cuts are off has none; leaving brings the window's cuts back; "off" is there again after a reload.
+  Not tried by hand: the PNG through a camera with the cuts off. The specs are in `scene-cuts.spec.ts` and CI runs them; `Stage3dComponent` has no spec of its own yet. The rules go in `SceneCuts` (`V/cuts/scene-cuts.ts`), which needs no WebGL to be tested:
   - `follow(cuts)` beside `show(cuts, off)`: for a camera that is looked through already. Cuts that are the same leave the chosen one and "off" alone. `followCamera` in `stage3d.component.ts` uses `show` for another camera only.
   - `rememberCuts` and `rememberedCuts` keep "off" too, and so does `before`, the window as it was.
   - `exportPng` through a camera takes the camera's own cuts, not the window's active ones. `placeHere` from a camera takes the active ones.
-  - F34 has to be seen in the browser first, with a design that stands in an enclosure.
   - In short: "off" becomes a part of the window's state that a rename and an undo leave alone, and that a reload remembers. Looking through a camera with the cuts off says so, and its PNG button gives the camera's
   picture, as D7 says. *Check:* the first spec of `Stage3dComponent`, which has these cases by name.
 - [ ] **Sections, stored** (D36): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
@@ -959,6 +988,7 @@ One pull request, with this file in it, and M3c too (owner, 2026-12-25). The ord
 
 ## 11. Log
 
+- **2026-12-25, F33 put right, and real scans tried** (S27, first look). The owner left the work to Claude, with the source files (§0) and Pythagoras to compare with.
 - **2026-12-25, the owner's answers on the strip section,** and D47: Mercator replaces Pythagoras and AutoCAD. Asked whether regression can find the lines and arcs: tried at once on made-up points (S25), and it can (D48).
 - **2026-12-25, the strip section investigated** (D42; owner: "launch a team to investigate what I explained"). Three investigators: other programs, the 3D window and the cloud, the 2D drawing. The main session read the lines again that the design rests on. Nothing was
   built or tried, and the times and sizes in S22 to S24 are estimates until they are run.

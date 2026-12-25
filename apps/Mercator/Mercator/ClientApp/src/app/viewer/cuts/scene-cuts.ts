@@ -71,11 +71,16 @@ export class SceneCuts {
   }
 
   /** Those of a camera, or of the window as it was. */
-  show(cuts: readonly Cut[]): void {
+  show(cuts: readonly Cut[], off = false): void {
     this.cuts.set(cuts);
     this.picked.set(-1);
-    this.off.set(false);
+    this.off.set(off);
     this.waiting.set(false);
+  }
+
+  /** What is shown already was changed elsewhere, by an undo or in a form: the one in hand stays in hand, and what is off stays off. */
+  follow(cuts: readonly Cut[]): void {
+    if (JSON.stringify(cuts) !== JSON.stringify(this.cuts())) this.cuts.set(cuts);
   }
 }
 
@@ -117,27 +122,35 @@ const KEY = 'mercator.view3d.cuts';
 /** The windows that were cut last. */
 const MOST = 30;
 
-type Remembered = readonly (readonly [window: string, cuts: readonly SceneCut[]])[];
+type Remembered = readonly (readonly [window: string, cuts: readonly SceneCut[], off?: boolean])[];
+
+/** The cuts of a window, and whether they were off. */
+export interface WindowCuts {
+  readonly cuts: readonly Cut[];
+  readonly off: boolean;
+}
+
+export const NO_CUTS: WindowCuts = { cuts: [], off: false };
 
 function remembered(): Remembered {
   const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
   return Array.isArray(kept) ? (kept as Remembered) : [];
 }
 
-export function rememberedCuts(window: string): readonly Cut[] {
+export function rememberedCuts(window: string): WindowCuts {
   try {
-    const cuts = remembered().find(([name]) => name === window)?.[1] ?? [];
-    return validateCuts(cuts) === null ? cuts.map(cutOf) : [];
+    const [, cuts, off] = remembered().find(([name]) => name === window) ?? [window, []];
+    return validateCuts(cuts) === null ? { cuts: cuts.map(cutOf), off: off === true } : NO_CUTS;
   } catch {
     // Nothing kept, or something that can't be read: the scene is whole.
-    return [];
+    return NO_CUTS;
   }
 }
 
-export function rememberCuts(window: string, cuts: readonly Cut[]): void {
+export function rememberCuts(window: string, { cuts, off }: WindowCuts): void {
   try {
     const others = remembered().filter(([name]) => name !== window);
-    localStorage.setItem(KEY, JSON.stringify(cuts.length === 0 ? others : [[window, cuts.map(keptCut)], ...others].slice(0, MOST)));
+    localStorage.setItem(KEY, JSON.stringify(cuts.length === 0 ? others : [[window, cuts.map(keptCut), off], ...others].slice(0, MOST)));
   } catch {
     // A browser that keeps nothing: the next visit shows the scene whole.
   }

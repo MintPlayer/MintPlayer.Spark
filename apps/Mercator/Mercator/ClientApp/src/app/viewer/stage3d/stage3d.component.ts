@@ -47,7 +47,7 @@ import { CameraToolsComponent } from '../cameras/camera-tools.component';
 import { keptOf, placedOf, type SceneCameras, type SceneView } from '../cameras/scene-cameras';
 import { cutMark, type CutMark } from '../cuts/cut-marks';
 import { CutToolsComponent, type MiddlePlane } from '../cuts/cut-tools.component';
-import { cutOf, keptCut, MILLIMETRES, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure } from '../cuts/scene-cuts';
+import { cutOf, keptCut, MILLIMETRES, NO_CUTS, rememberCuts, rememberedCuts, SceneCuts, type SceneMeasure, type WindowCuts } from '../cuts/scene-cuts';
 import { downloadFile } from '../images/image-export-delivery';
 import { CAMERA_FRAMES, type CameraScene, type ImageCamera } from '../images/image-setup';
 
@@ -155,7 +155,9 @@ export class Stage3dComponent {
   /** Half a side of the blocks that a camera or a cut is moved by, in pixels: more for a finger. */
   private readonly handleSize = this.document.defaultView?.matchMedia?.('(pointer: coarse)').matches === true ? 14 : 7;
   /** How the window was before a camera was looked through. */
-  private before: { readonly window: OrbitCamera; readonly moved: boolean; readonly scene: CameraScene; readonly cuts: readonly Cut[] } | null = null;
+  private before: { readonly window: OrbitCamera; readonly moved: boolean; readonly scene: CameraScene; readonly cuts: WindowCuts } | null = null;
+  /** The camera whose cuts are shown: when it is changed, they follow, and another one brings its own. */
+  private seen: string | null = null;
   /** What the window shows of the camera's scene: another one is the user's change. */
   private shown = '';
   private readonly drawing = signal(false);
@@ -293,8 +295,8 @@ export class Stage3dComponent {
   private readonly recall = effect(() => {
     const name = this.remembers();
     untracked(() => {
-      const cuts = name === null ? [] : rememberedCuts(name);
-      if (this.before === null) this.cuts.show(cuts);
+      const cuts = name === null ? NO_CUTS : rememberedCuts(name);
+      if (this.before === null) this.cuts.show(cuts.cuts, cuts.off);
       else this.before = { ...this.before, cuts };
     });
   });
@@ -342,7 +344,11 @@ export class Stage3dComponent {
     this.showCuts();
     this.unfilled.set([this.scene(), ...this.framing()].flatMap((node) => openBodies(node, this.planes())));
     const name = this.remembers();
-    if (this.through() === null && name !== null) rememberCuts(name, this.cuts.all());
+    if (this.through() === null && name !== null) rememberCuts(name, this.ownCuts());
+  }
+
+  private ownCuts(): WindowCuts {
+    return { cuts: this.cuts.all(), off: this.cuts.off() };
   }
 
   /** A cut that was made in the picture, where heights can be larger than they are. */
@@ -411,18 +417,22 @@ export class Stage3dComponent {
     untracked(() => {
       if (camera !== null && view !== null) {
         // A window that wasn't looking through one shows it whoever changed it last: another window can have.
-        if (this.before === null) this.before = { window: this.viewer!.camera, moved: this.moved, scene: view.scene(), cuts: this.cuts.all() };
+        if (this.before === null) this.before = { window: this.viewer!.camera, moved: this.moved, scene: view.scene(), cuts: this.ownCuts() };
         else if (cameras?.isOwn(camera)) return;
         view.show(camera.scene);
-        this.cuts.show((camera.scene.cuts ?? []).map(cutOf));
+        const cuts = (camera.scene.cuts ?? []).map(cutOf);
+        if (this.seen === camera.id) this.cuts.follow(cuts);
+        else this.cuts.show(cuts);
+        this.seen = camera.id;
         this.shown = JSON.stringify(this.sceneNow(view));
         this.lookThrough();
       } else if (this.before !== null) {
         const { window, moved, scene, cuts } = this.before;
         this.before = null;
+        this.seen = null;
         this.frame.set(null);
         view?.show(scene);
-        this.cuts.show(cuts);
+        this.cuts.show(cuts.cuts, cuts.off);
         this.viewer!.camera = window;
         this.orthographic.set(window.orthographic);
         this.moved = moved;
@@ -500,7 +510,8 @@ export class Stage3dComponent {
     const from = this.through();
     if (from !== null) {
       const { id: _, ...rest } = from;
-      cameras.add({ ...rest, name: nameOf() });
+      // Cuts that are off for a moment are none, as below.
+      cameras.add({ ...rest, name: nameOf(), scene: { ...rest.scene, cuts: this.cuts.active().map(keptCut) } });
       return;
     }
     const [{ width, height }] = CAMERA_FRAMES;
@@ -591,7 +602,9 @@ export class Stage3dComponent {
     this.cameras()?.commit();
     const camera = this.through();
     if (camera !== null) {
-      const picture = await pictureOf(placedOf(camera), camera.background, { nodes: [this.scene(), ...this.framing()], sources: this.sources(), heights: this.heights(), cut: this.planes() }, camera);
+      // As an export of it has it: with its cuts, also while they are off here.
+      const cut = cutPlanes((camera.scene.cuts ?? []).map((one) => stretchedCut(cutOf(one), this.stretch())));
+      const picture = await pictureOf(placedOf(camera), camera.background, { nodes: [this.scene(), ...this.framing()], sources: this.sources(), heights: this.heights(), cut }, camera);
       return downloadFile(await pngOf(picture), `${this.fileName()} - ${camera.name}.png`);
     }
     this.handles.visible = false;
