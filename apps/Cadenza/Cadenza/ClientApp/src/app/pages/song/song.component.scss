@@ -108,6 +108,13 @@ aside {
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
+
+    button,
+    a {
+      flex: none;
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
   }
 
   .body {

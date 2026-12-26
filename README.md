@@ -269,6 +269,7 @@ MintPlayer.Spark/
 | [`@mintplayer/ng-spark`](libs/node_packages/ng-spark/README.md) | The Angular front end: `provideSpark()`, `sparkRoutes()` and every secondary entry point — panels, soft delete, history, moderation, renderers, client operations, `withSparkTimezone` |
 | [`@mintplayer/ng-spark/auth`](libs/node_packages/ng-spark/auth/README.md) | The Angular half of Authorization: `withAuth()`, `sparkAuthRoutes(...)` with `withLocalLogin` / `withRegistration` / `withExternalLogin` / `withPasskeys` / `withAccount()`, the guards and entry points |
 | [Designing a PCB in Mercator](docs/guide-mercator-pcb.md) | For users of [Mercator](https://mercator.mintplayer.com), the CAD app in this repository: one project from start to end with videos, from the schematic over three boards and a cable to two enclosures and the files for the maker |
+| [Writing music in Cadenza](docs/guide-cadenza.md) | For users of Cadenza, the music studio in this repository: writing notes with the keyboard, mouse or a piano, importing and exporting, writing with others, and sharing a song |
 
 ### Reference
 

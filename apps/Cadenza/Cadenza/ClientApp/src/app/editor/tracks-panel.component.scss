@@ -37,3 +37,10 @@
 .add {
   padding: 0.75rem;
 }
+
+@media (max-width: 767.98px) {
+  button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

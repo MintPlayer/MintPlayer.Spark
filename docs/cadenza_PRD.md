@@ -4,13 +4,13 @@ Issue: [#731](https://github.com/MintPlayer/MintPlayer.Spark/issues/731) ("Ship 
 
 **How sure a statement is.** *Owner* = decided by the owner, with the date. *Claude's* = chosen by Claude, to be changed when it doesn't please.
 *Read* = seen in the source, licence or page itself. *Reported* = from a search summary or a secondary source. *Assumed* = nobody checked it.
-Nothing in this document has been built or measured yet: every size, speed and limit is an estimate or a goal until its spike says otherwise.
+A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the log (§10) says that it was measured.
 
 ## 0. Resume here
 
-- **State (2026-12-26):** S1, S2, S3, S4, S6 and S8 are answered (§7.1); S5 and S7 need real phones. M1 and M3 are written, and so is the shared half of M7. M4 is being written.
-- **M2 and M8's library are written too (later that day).** M2 compiles and its server API was tried once with a script; its editor page is a placeholder.
-- **Next:** put the libraries and the app together, the editor (M5, M6), Cadenza's side of M7, the bank (M4). No test has run yet: that is for the pull request's CI.
+- **State (2026-12-26, evening):** stage 1 is written: M1 to M9. The app was checked by hand in Chromium (§8, M10). S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Next:** the pull request of stage 1 and its CI, which runs the tests for the first time. Then stage 2 (the gallery), from master.
+- **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); a WAV is quiet (the canon of the guide peaks at 0.21); an ABC file is written without the instrument.
 - **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
@@ -244,7 +244,7 @@ What a user does in the first release:
 | # | Question | Recommendation |
 |---|---|---|
 | O1 | One pull request per stage, or everything in one? | **Answered (owner, 2026-12-26):** one per stage. Each is queued on its own, and the next stage starts from master after the merge (Claude's choice of the two the owner named; the other was a stack that cannot be queued) |
-| O2 | Is the name free? "Cadenza" was not checked and is probably used by other music software | Check trademarks before the first deploy; the database and address are hard to rename after it |
+| O2 | Is the name free? | **Not clearly (searched 2026-12-26, *reported*):** other music products use it, among them "Cadenza Live Accompanist" (iOS), the Cadenza Practice App of Queen's University, and a US trademark application of Cadenza Studios LLC for sheet music (98262630, 2023). No proper trademark search was done. Decide before the first deploy; the database and address are hard to rename after it |
 | O3 | Who gives the legal check for the gallery (covers, Sabam, the DSA)? | Before stage 2 opens; it doesn't hold up stage 1 |
 | O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
@@ -359,13 +359,13 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
   - test groups in `test.yml`, joined to existing jobs (the run is at its limit of 20), and the coverage lists;
   - Dockerfile, compose, deploy workflow, the shared RavenDB and mail networks, E2E host, CLAUDE.md.
 - [x] **M3. The engine** (written 2026-12-26; not yet played in a browser): worklet, sequencer, loop, tempo, instruments, volume and pan.
-- [ ] **M4. The bank:** manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
-- [ ] **M5. The staff on the desktop** (2026-12-26: the notation library is written, the editor is not; a track has one clef for the whole song, so a change of clef on the way is still missing from D16): drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
-- [ ] **M6. The staff on phones** (D15).
-- [ ] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; all of it compiles; left: Cadenza's side): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
-- [ ] **M8. Import and export** (2026-12-26: the library is written, its screens are not. Freely played MIDI: start and length right for 97.4% of the notes, 65% in S6; staccato and long releases still come in badly. 4 of 200 ABC tunes with repeats differ from S6's reader, not looked into) (D25 to D27).
-- [ ] **M9. The link to play,** with its own page that needs no account.
-- [ ] **M10. Check in the browser** on desktop and both phones, guide in `docs/`, name check (O2), first deploy.
+- [x] **M4. The bank** (written 2026-12-26; the credits page too): manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
+- [x] **M5. The staff on the desktop** (written 2026-12-26; a track has one clef for the whole song, so a change of clef on the way is still missing from D16): drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
+- [x] **M6. The staff on phones** (D15) (written 2026-12-26; tried with touch in Chromium at 390 by 780, not on a phone).
+- [x] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; and so does Cadenza, a lease per track; tried with two accounts): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
+- [x] **M8. Import and export** (written 2026-12-26. Freely played MIDI: start and length right for 97.4% of the notes, 65% in S6; staccato and long releases still come in badly. 4 of 200 ABC tunes with repeats differ from S6's reader, not looked into) (D25 to D27).
+- [x] **M9. The link to play** (written 2026-12-26), with its own page that needs no account.
+- [ ] **M10. Check in the browser** (desktop done 2026-12-26) and on both phones, guide in `docs/` ([guide-cadenza.md](guide-cadenza.md)), name check (O2), first deploy.
 
 **Order:** M1 first. M3, M4, M5 and M8 then work in separate libraries and can go side by side; M2 beside them; M6 after M5; M7 after M2 and S3; M9 after M3 and M5.
 
@@ -388,3 +388,11 @@ notes, plays, and reads the played events from the engine instead of listening.
 
 - **2026-12-26.** Six investigations (platform, audio engine, notation, product, sounds, importing) and ten questions to the owner. The owner added importing from score sites during the grilling, and asked for credits.
   Mercator's lease and save code was read to check that it fits Q6. This file was written.
+- **2026-12-26, evening.** The app ran in a browser for the first time (Chromium, `dotnet run`), with the bank built locally. Tried: writing by mouse, keyboard, touch and the on-screen piano; saving, and
+  the song after a reload; playing, read from the engine's own report; two tabs and then two accounts in one song (invitation, asking for a track, handing it over); inserting a bar while somebody else holds a
+  track; import of ABC; all four exports; the play page without an account; Mercator's lease in two tabs, since its code moved. What that brought up, all fixed:
+  - The details page took the editor's address, so a reload opened the editor. Spark puts an object's own route in the address bar, also when that route is another page. Now a page made with
+    `sparkObjectRoute({ loadComponent })` is marked, and Spark's detail page then keeps `po/{type}/{id}`. Mercator had the same fault.
+  - The shell had no notification bell, so "Invitation sent" and every refusal of an action were not shown.
+  - An ABC file with several voices came in with the first voice's instrument on each, named by number. Found with Pachelbel's Canon, which the owner suggested as something to hear.
+  - A resize laid the score out inside the observer that reported it; the browser reported a loop. It happens in the next frame now.
