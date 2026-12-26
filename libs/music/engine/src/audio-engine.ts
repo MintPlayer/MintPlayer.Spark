@@ -352,9 +352,11 @@ async function recoverSound(context: AudioContext, interrupted: boolean): Promis
 /** The context time of the sound that leaves the device now. */
 function heardTime(context: AudioContext): number {
   const stamp = context.getOutputTimestamp?.();
+  // Before the first sound, and just after an interruption, Chrome gives a context time that has no time of the page beside it.
   const time =
-    stamp?.contextTime !== undefined && stamp.contextTime > 0 && stamp.performanceTime !== undefined
+    stamp?.contextTime !== undefined && stamp.contextTime > 0 && stamp.performanceTime !== undefined && stamp.performanceTime > 0
       ? stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000
       : context.currentTime - (context.outputLatency || context.baseLatency || 0);
-  return time - LIMITER_DELAY;
+  // Nothing is heard before it is made, however old the stamp is.
+  return Math.min(time, context.currentTime) - LIMITER_DELAY;
 }
