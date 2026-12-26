@@ -51,6 +51,8 @@ it reads `id` from the route and the type from `data.sparkType`. `sparkObjectRou
 For example, `{ [SPARK_SHELL_FILL]: true }` (from `@mintplayer/ng-spark/layout/shell`) is for a page that fills
 `<spark-shell>`'s main area, such as Mercator's drawing: `main` then has no padding and does not scroll, and the topbar
 and the menu stay. The page sizes itself with `flex: 1 1 auto; min-height: 0` on its host.
+Spark's own detail page of the same object stays at `po/{type}/{id}` and keeps that address, so an app can link to it from
+its page.
 
 **(c) A URL by natural key.** For a URL that names an object by something other than its id, e.g. CodeCoverage's
 `/github/r/{owner}/{repo}`, implement `ISparkEntityRedirect` and register it:

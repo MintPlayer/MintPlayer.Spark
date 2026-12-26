@@ -1,0 +1,398 @@
+# Cadenza: an online music studio on Spark — PRD and plan
+
+Issue: [#731](https://github.com/MintPlayer/MintPlayer.Spark/issues/731) ("Ship Spark-based equivalent to FL Studio"). Started 2026-12-26.
+
+**How sure a statement is.** *Owner* = decided by the owner, with the date. *Claude's* = chosen by Claude, to be changed when it doesn't please.
+*Read* = seen in the source, licence or page itself. *Reported* = from a search summary or a secondary source. *Assumed* = nobody checked it.
+A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the log (§10) says that it was measured.
+
+## 0. Resume here
+
+- **State (2026-12-26, evening):** stage 1 is written: M1 to M9. The app was checked by hand in Chromium (§8, M10). S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Next:** the pull request of stage 1 and its CI, which runs the tests for the first time. Then stage 2 (the gallery), from master.
+- **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); a WAV is quiet (the canon of the guide peaks at 0.21); an ABC file is written without the instrument.
+- **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
+- **Waiting for the owner:** §6.
+
+## 1. Goal
+
+A user places notes on a bar, picks an instrument for each track, and hears the song. Around that grows a studio: several people in one song, a
+public gallery, a piano roll, drums and patterns, own recordings, a mixer with effects.
+
+What a user does in the first release:
+
+1. Makes a song, adds a piano and a violin track, and picks each from a list of instruments.
+2. Picks a note length and clicks or taps on the staff. The note sounds at once. The rest of the bar fills with rests by itself.
+3. Presses play, on a computer or a phone, loops four bars, and changes the tempo while it plays.
+4. Pastes a folk tune in ABC notation, or opens a MIDI or MusicXML file.
+5. Invites a friend. They write the violin part while the user writes the piano part, and each sees the other's notes arrive.
+6. Sends a link with which anyone can play the song.
+
+## 2. What the owner decided
+
+| # | Question | Decision (owner, 2026-12-26) |
+|---|---|---|
+| Q1 | Score or pattern studio? | "Everything, but we can do it in several stages." So the stored format must serve both: D1. |
+| Q2 | First release | Staff and playback. |
+| Q3 | Which devices edit | Everything, phones included. |
+| Q4 | Sharing | A public gallery, early. |
+| Q5 | Own audio | Early, and publishable in the gallery. |
+| Q6 | Several people in one song | Live from the start, much as Mercator does it; several people each on their own track at the same time. Details left to Claude. |
+| Q7 | Built-in sounds | Clean sets and synths, plus a full General MIDI bank. "Give credits." |
+| Q8 | Name | Cadenza. |
+| Q9 | Order after the first release | Gallery, then sequencer, then own audio. The owner added "Gallery is stage 2 or 3", so those two may still swap. |
+| Q10 | Import from other sites | Files and paste first; search and import from sites that permit it later. **No pictures or PDF, ever** (owner, the same day). |
+
+## 3. Findings
+
+### 3.1 The platform
+
+- **The editor's place.** Mercator makes its editor the Drawing type's own page through `sparkObjectRoute`, inside the shell, with a guard that saves first
+  (`apps/Mercator/Mercator/ClientApp/src/app/app.routes.ts`). Cadenza can do the same.
+- **Working together.** Mercator has a lease per part of a drawing (two minutes, renewed every 30 s), saves that name the version they are based on, and the
+  handover of a part between tabs (`viewer/part-leases.ts`, `viewer/drawing-edit-session.ts`, `Services/DrawingLeases.cs`; read). Changes made elsewhere are
+  announced over `/spark/live` and fetched over HTTP (`docs/spark_live_channels_PRD.md`).
+- **What Mercator does not have:** a second person. A drawing is visible only to the account that made it (D26 there). Members of a song and their rights are new.
+- **Reusable as it is:** `@mintplayer/keymap`, the dock of ng-bootstrap, `MintPlayer.Spark.EditorHosting` (named snapshots with restore), live channels, share
+  links, Organizations, Moderation, Files.
+- **Tied to CAD today:** the command registry, the undo history, the edit session and the leases.
+- **No audio code** was found in the apps and libraries searched, so an AudioWorklet in our Angular build is unproven here (S1).
+- **Traps:**
+  - `docs/guide-pwa.md` forbids `COOP: same-origin` on the app's pages, because it breaks the external-login popup. So `SharedArrayBuffer` is not available.
+  - Mercator and MintPlayer send `microphone=()`. Copying that header would block recording.
+  - File attributes allow 10 MiB by default, require a malware scanner outside Development, and know no audio formats. Upload sessions suit recordings better.
+  - No generic storage quota per user was found; Mercator has its own (`MercatorQuotas`).
+  - `drawing-viewer.component.ts` is over 8,000 lines. Cadenza's editor is split from the start.
+
+### 3.2 Other products
+
+- No browser product was found that combines a real staff, patterns and a mixer. The products were not each inspected, so this is a lead, not a fact.
+- BandLab and Soundtrap are studios without notation (none found). Flat.io and Noteflight are score editors without a mixer (none listed). openDAW and GridSound
+  are AGPL: no code may be taken from them.
+- FL Studio's native VST plugins cannot run in a browser. Cadenza does not promise parity there.
+
+### 3.3 Drawing notes
+
+| Library | Licence | Verdict |
+|---|---|---|
+| [VexFlow 5](https://github.com/vexflow/vexflow) | MIT | **Chosen**: draws notes, beams, ties and tuplets. Line breaking, spanners across lines and editing are ours |
+| [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) | BSD-3 | A viewer, not an editor |
+| [Verovio](https://github.com/rism-digital/verovio) | LGPL-3 | The fallback, as a separate package, when S2 fails |
+| [alphaTab](https://github.com/CoderLine/alphaTab) | MPL-2.0 | Guitar tablature; not needed now |
+| [Smoosic](https://github.com/Smoosic/Smoosic) | MIT | A whole editor on a VexFlow fork; reference only |
+
+### 3.4 Playing
+
+- [`spessasynth_core`](https://github.com/spessasus/spessasynth_core) (Apache-2.0, active) plays SF2, SF3 and DLS, also offline. It does not read SFZ.
+- Tone.js and smplr are MIT, but schedule from the main thread, where a busy page or a hidden tab disturbs the timing. FluidSynth is LGPL. WebAudioFont is GPL: excluded.
+- The browser's own nodes cover volume, pan, EQ, compression, delay and reverb. Side-chain compression and a brickwall limiter need a worklet.
+- Export: WAV is ours to write; Opus goes through WebCodecs where the browser has it. Every MP3 encoder found contains LAME (LGPL).
+- Safari has no Web MIDI. WebKit has open reports of audio that stays silent after an interruption ([263627](https://bugs.webkit.org/show_bug.cgi?id=263627)).
+
+### 3.5 Sounds
+
+| Set | Licence | Use |
+|---|---|---|
+| [VCSL](https://github.com/sgossner/VCSL), [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE) | CC0 (read) | First choice |
+| [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) | CC-BY 3.0 (read) | The piano; credit is a duty |
+| CC0 drum kits ([Virtuosity Drums](https://versilian-studios.com/virtuosity-drums/) and others) | CC0 (reported, check each kit) | Drums |
+| [GeneralUser GS](https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/documentation/LICENSE.txt) | Its own permissive licence (read) | The rest of the 128 instruments. **Its author cannot be certain of every sample's origin** |
+| Arachno, SGM, TimGM6mb, Sonatina, Virtual Playing Orchestra | Forbidden, unknown, GPL-2 or restrictive | **Not used** |
+
+- The first three rows come as SFZ (the piano: FLAC and SFZ). They have to be converted to SF2/SF3, or a second engine is needed (S4).
+- Estimate for a song with ten instruments: about 7 MB to download as Opus and about 115 MB decoded in mono. This is arithmetic on assumed sample counts. SF3 uses
+  Vorbis, and an engine that loads whole banks changes it, so S4 and S5 measure it.
+
+### 3.6 Importing from other sites
+
+| Source | Format and licence | Verdict |
+|---|---|---|
+| [thesession.org](https://thesession.org/api) | ABC over a public read-only API that a browser may call (read). Its data dump forbids processing by language models | Search and import, stage 5 |
+| [OpenScore Lieder](https://github.com/OpenScore/Lieder), [String Quartets](https://github.com/OpenScore/StringQuartets) | CC0 (read), MuseScore files | Built-in catalogue, stage 5 |
+| [Mutopia](https://github.com/MutopiaProject/MutopiaProject) | Public domain or CC BY(-SA) per piece (reported); LilyPond and MIDI | Catalogue candidate, per piece |
+| Wikipedia's score snippets | LilyPond or ABC in the page's text (reported) | Candidate |
+| MuseScore.com, IMSLP, abcnotation.com, 8notes | abcnotation.com blocks copiers and 8notes limits redistribution (read); the terms of MuseScore.com and IMSLP could not be read | **Never fetched by Cadenza.** A user may open a file they downloaded there themselves |
+
+- **Pasting:** text works in every browser, so ABC and MusicXML text can be pasted. MuseScore Studio uses a private clipboard type, so its copy most likely
+  won't paste (S6 records what it does).
+- **ABC:** abcjs (MIT) has a parser that its types show apart from its drawing. Whether it runs in a worker is untested (S6).
+- **Pictures** were looked at and dropped by the owner (D30). The recognition software found was AGPL or slow, and no accuracy figure was verified.
+
+### 3.7 Law (not legal advice)
+
+- A melody is free when its composer died more than 70 years ago (assumed: the EU's general rule; words and arrangements have their own terms). A modern
+  arrangement or edition of an old melody can still be protected.
+- A public gallery makes MintPlayer a host of other people's content. The Digital Services Act then asks for a way to report content and for reasons when something
+  is removed (reported: articles 16 and 17).
+- A cover needs rights in the composition, also when every note is typed in by hand (assumed; Sabam/Unisono is the party to ask in Belgium).
+
+## 4. Decisions
+
+### 4.1 The song (Claude's, following Q1)
+
+- **D1. A song is tracks with clips.** Two investigators disagreed: one advised a single linear score, the other clips. Clips win, because the owner wants patterns
+  later and a linear score is the simple case, one clip per track. In stages 1 and 2 the user sees one continuous staff and never hears the word "clip".
+- **D2. Shape:**
+  - **Song:** a map each for tempo, time signature and key; repeats; tracks.
+  - **Track:** instrument, clef or grand staff, transposition, volume, pan, mute, solo; its clip placements.
+  - **Clip:** voices with notes and chords.
+  - **Note or chord:** a stable id, voice, position and written length as exact fractions, spelled pitches (F♯ is not G♭), velocity, and an optional played
+    offset and played length.
+  - **Tuplet and slur:** records of their own that name their span.
+  - A note is stored once at its full length, also when it crosses a bar line. How it is written, with dots and ties, is worked out from the time signature. So a change
+    of time signature or an inserted bar rewrites no notes.
+- **D3. Written and played timing are both kept.** The staff shows the written one. The piano roll and recordings may change the played one alone.
+- **D4. Derived, never stored:** rests, dots, ties, beams, bar lines inside a clip, ticks, swing, unrolled repeats, the transposed pitch on the page.
+- **D5. MusicXML, MIDI and ABC are import and export formats, never the store.** Import says what it could not keep.
+- **D6. Every edit is a small operation with its inverse.** Undo, autosave and working together all use it. Inserting a bar is one operation, not a change to every later
+  note: the undo steps of the others move along with it instead of being lost (S3).
+
+### 4.2 Working together (Claude's, on the owner's direction in Q6)
+
+- **D7. One editor per track, everyone at once on different tracks.** The parts to lease are each track and `song` (tempo, time signature, key, the track list).
+- **D8. A change that touches every track**, such as inserting a bar in the middle, borrows every track for that one command, as Mercator's commands do. If somebody is
+  typing in one, the command waits briefly and then says who has it.
+- **D9. No merging engine (CRDT or OT).** It would only be needed for two people in the same track. *The trap:* they take turns there.
+- **D10. Members of a song:** owner, editor, viewer. The server checks the role on every save, lease, load and live message.
+- **D11. Leases, live notices and the save loop all move from Mercator** into generic libraries without CAD types, and Mercator uses them in the same pull request
+  (owner, 2026-12-26: "Move everything now"; Claude had recommended leaving Mercator's save loop for a later pull request). *The trap:* it reworks how a
+  production app saves drawings. So tests that pin Mercator's messages come first, its existing tests pass unchanged, and its routes, codes and JSON stay as
+  they are, because open tabs meet the new server at a deploy.
+- **D12. Each person plays for themselves.** Shared playback is out of scope.
+- **D36. A lease belongs to a tab *and* a signed-in user** (S3). The tab's name is chosen by the browser and told to everyone, so on its own it proves nothing.
+- **D37. A track is taken when somebody edits it**, not when the song opens. Mercator's tabs take every free part, which would give the first person all tracks.
+- **D38. Handing a track over is asked for between people**, with a time limit, also when the holder's tab is hidden. The owner of the song may take it.
+- **D39. Removing a member works at once:** it ends their leases and their live connection, and the page says that access is gone.
+- **D40. Somebody with a link to play has no live connection** in stage 1; they see the song as it was when they opened it.
+
+### 4.3 The editor
+
+- **D13. Note entry: length first, then pitch.** The chosen length stays until changed. A ghost note shows where the note will land. Letters A to G, the number keys and a MIDI
+  keyboard (where the browser has it) work too. *Claude's.*
+- **D14. A bar is always full.** A new note replaces what is there; what is deleted becomes a rest; a note too long for its bar continues with a tie. Inserting is its own mode.
+- **D15. Phones have their own entry** (Q3): one or two bars zoomed in, a bar of note lengths under the thumb, and dragging up or down to correct a pitch before letting go. An
+  on-screen piano is the alternative to the staff. It is designed on a phone, not scaled down from the desktop.
+- **D16. First notation set:** treble, bass and percussion clef, grand staff, whole notes to 32nds, dots, triplets, ties, slurs, chords, two voices, key and time changes, simple
+  repeats. Later: grace notes, notes across staves, nested tuplets, lyrics, tablature.
+- **D17. VexFlow sits behind our own renderer interface**, so it can be replaced.
+- **D18. Keyboard and screen reader:** every note can be reached and changed from the keyboard and is announced in words.
+
+### 4.4 Sound
+
+- **D19. Our own sequencer runs in an AudioWorklet** and hosts `spessasynth_core` behind an instrument interface. Messages go through `postMessage`, so no cross-origin isolation is needed (§3.1).
+- **D20. The mixer uses the browser's nodes.** Stage 1 shows volume, pan, mute and solo; effects come in stage 5. A side-chain and a limiter come as our own worklets.
+- **D21. Exporting to audio runs the same engine offline**, so a file sounds like the song. MP3, if wanted, is a separate package that states its LGPL licence.
+- **D22. The instrument bank:** per General MIDI number the best clean recording, else a synth of ours, else GeneralUser GS. The bank is split per instrument and loaded when a song uses it.
+- **D41. Every instrument comes in two sizes** (S4): small for phones, medium for the rest. A song of ten medium instruments has to stay within 150 MB decoded. Full quality is not shipped.
+- **D42. An instrument's id** is `gm:0` to `gm:127` for the General MIDI programs and `drums:<number>` for the drum kits. Songs store it, so it never changes.
+- **D23. Samples are not in git.** A manifest in git records each file's source, author, licence and hash; a script fetches, checks and converts. They are served from our own server.
+- **D24. Credits (owner, Q7).**
+  - A public credits page names every sample set and library used, with author, licence, link and what we changed. It is generated from the manifest, so no set can be missing.
+  - Each song lists the sets it uses, and an exported file carries that credit where its format allows.
+  - The build fails on a sound without a source and a licence in the manifest.
+  - The page repeats GeneralUser GS's caveat about the origin of its samples.
+
+### 4.5 Importing
+
+- **D25. Stage 1:** open or drop MusicXML, MXL and MIDI; paste or open ABC. Parsing happens in a worker with limits on size and time.
+- **D26. Copy and paste inside Cadenza** keeps everything, between songs and tabs too. As text for other programs a selection copies as ABC where ABC can express it.
+- **D27. Every import records its origin** from stage 1, although only the gallery needs it: source and link, licence, composer, arranger, date, and the user's own statement.
+  Asking later, when the user has forgotten, is not possible.
+- **D28. Our server never fetches a link that a user types.** It would let strangers send requests from our server, and make us the one who breaks a site's terms.
+- **D29. Site search (stage 5) is a list of sources we checked**, with thesession.org and an OpenScore catalogue first.
+- **D30. No import from pictures or PDF** (owner, 2026-12-26: "I don't think we'll do pictures, ever").
+
+### 4.6 Sharing and the gallery
+
+- **D31. Songs are private.** The owner invites members, or makes a link with which others can play the song and which can be revoked (stage 1).
+- **D32. Publishing (stage 2)** is a deliberate step. It asks for a title, the origin (D27), a licence for others, and whether remixing is allowed. What is published is a fixed version; later edits
+  don't appear until it is published again.
+- **D33. Reporting, removal with a reason, and appeal** open together with the gallery, on `MintPlayer.Spark.Moderation`.
+- **D34. A remix is a copy that names the song it came from**, also when that song is later withdrawn.
+- **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
+
+### 4.7 Where the code lives (Claude's)
+
+- **App:** `apps/Cadenza` with `Cadenza`, `Cadenza.Library` and `Cadenza.Tests`; `https://cadenza.mintplayer.com`; local https port 5023 (not used on `master`, 2026-12-26). RavenDB database `Cadenza`,
+  store-neutral like every app.
+- **Framework-free TypeScript libraries, `libs/music/*`:**
+
+| Package | Holds |
+|---|---|
+| `@mintplayer/music-model` | The song, operations with inverses, bars and rests, musical time |
+| `@mintplayer/music-notation` | Layout, line breaking, hit-testing; VexFlow behind an interface |
+| `@mintplayer/music-engine` | The worklet, sequencer, instruments, offline rendering |
+| `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out |
+
+- **Storage:** the song's head as a Spark object; its content per track beside it, so a save touches only its own track. Loaded and saved by the app's own endpoints, as in Mercator.
+
+## 5. Stages
+
+| Stage | What a user gets | Done when |
+|---|---|---|
+| **1. Staff and playback** | §1's list: staves, entry on desktop and phone, playing, loop, tempo, volume and pan, undo, autosave, members working at once, link to play, MIDI/MusicXML/ABC import, MIDI and MusicXML export, the instrument bank, credits | §8's checks pass on the devices of S5 |
+| **2. Gallery** | Publish, browse, search, like, remix; report and removal; profile page; named versions | The legal check (§6) is done and a report can be handled from start to finish |
+| **3. Sequencer** | Piano roll on the same notes, step sequencer, drum kits, clips that repeat (linked, or made unique), arrangement view, WAV export | A song made in stage 1 opens unchanged |
+| **4. Own audio** | Microphone recording, own samples and SoundFonts, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
+| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
+| **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
+
+**Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
+
+## 6. Open for the owner
+
+| # | Question | Recommendation |
+|---|---|---|
+| O1 | One pull request per stage, or everything in one? | **Answered (owner, 2026-12-26):** one per stage. Each is queued on its own, and the next stage starts from master after the merge (Claude's choice of the two the owner named; the other was a stack that cannot be queued) |
+| O2 | Is the name free? | **Not clearly (searched 2026-12-26, *reported*):** other music products use it, among them "Cadenza Live Accompanist" (iOS), the Cadenza Practice App of Queen's University, and a US trademark application of Cadenza Studios LLC for sheet music (98262630, 2023). No proper trademark search was done. Decide before the first deploy; the database and address are hard to rename after it |
+| O3 | Who gives the legal check for the gallery (covers, Sabam, the DSA)? | Before stage 2 opens; it doesn't hold up stage 1 |
+| O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
+| O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
+
+### What the server needs before the first deploy
+
+The deploy does nothing until the repository variable `CADENZA_DEPLOY_ENABLED` is `true`. Before that:
+
+- the name check (O2), and pages for privacy, terms and about, because sign-up is open;
+- DNS for cadenza.mintplayer.com;
+- `/var/www/cadenza/.env` (it may be all comments) and `raven-certs/` with `cadenza.crt`, `cadenza.key` and `ca.crt`;
+- the `Cadenza` database, then a CodeCoverage deploy so that its certificate is registered;
+- the folder of the bank on the volume, and the GHCR package set to public after the first push.
+
+**Merging stage 1 redeploys CodeCoverage, the mail relay and Mercator, whatever that variable says:** RavenDB and the relay each join a new
+network, so both containers are recreated, and Mercator's code changed (M7).
+
+## 7. Spikes
+
+Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bounds are proposals. "Phones" are one named mid-range Android phone and one named iPhone, both real devices.
+
+### Gate stage 1
+
+| # | Question | Passes when | If it fails |
+|---|---|---|---|
+| **S1** | Does an AudioWorklet with `spessasynth_core` build and run through Angular, with a separate output per track? | It plays under `dotnet run` and in the production build with the service worker; 16 outputs, crosstalk under −90 dBFS | One worklet per track, or `spessasynth_lib` |
+| **S2** | Is VexFlow quick enough to edit with? 4 tracks of 100 bars | One edit redrawn in 50 ms (95th percentile) on a laptop, 100 ms on the phones; first drawing within 1.5 s; 18 of 20 hard bars without overlap | Draw only visible lines; then Verovio as a separate package |
+| **S3** | Can Mercator's leases and session be freed of CAD, and carry two different users? | Two accounts edit two tracks at once in 40 random runs without a lost note; a removed member is refused at once; Mercator's two-tab tests are unchanged. **Read 2026-12-26: yes, see §7.1.** The 40 runs are made with the code (M7) | Ask the owner (D11) |
+| **S4** | Can the clean SFZ sets become SF2/SF3 without audible harm? | Piano, violin and one drum kit: right pitch and velocity layers, no click at loops, start within 5 ms of the original | `sfizz` (BSD-2) as a second engine |
+| **S5** | Do phones hold up? The 10-instrument song, 64 voices, 10 minutes | No dropouts; at most 150 MB decoded; sound returns after at most one tap following a call, lock or headset change, 20 times; first load within 8 s at 10 Mbit/s | Fewer velocity layers and voices on phones |
+| **S6** | Do imports arrive whole? | 200 ABC tunes in a worker: 98% parse and 99% of notes correct; 30 MusicXML files keep all of D16's set; ABC paste works in Chrome, Firefox, Safari, iOS and Android; note what MuseScore's copy gives. Tunes from thesession are read by scripts, not by an AI model, because its data terms forbid that | Our own ABC parser for the common subset |
+| **S7** | Can a person enter notes on a phone? | 5 people, 40 notes each: 95% land on the intended pitch and beat, corrections included | The on-screen piano becomes the default |
+| **S8** | Does timing hold? | 10 minutes with the tab hidden: every note within 3 ms of its place; 1,000 edits, tempo changes and jumps without a hanging note, each heard within 50 ms | Measure where it is lost first |
+
+### Later
+
+| # | Stage | Question | Passes when |
+|---|---|---|---|
+| S9 | 3 | Linked clips on a staff | Editing a linked clip shows in every place; ties at a clip's edge draw and sound right in 10 test songs |
+| S10 | 3 | Rendering to a file | A 3-minute song with 16 tracks in under 60 s in Chrome, Firefox and Safari; notes within one sample of their place |
+| S11 | 4 | Recording | After calibration within 5 ms on 4 devices; storage per recorded minute measured |
+| S12 | 5 | PDF of a score | Vector output, right in 3 viewers, 4 pages within 5 s |
+
+### 7.1 Results
+
+**S3 (2026-12-26, by reading; nothing was run).** The seam holds.
+
+- **Moves:** the lease store, the followers, notices and kept saves on the server; `PartLeases`, `followChannel` and the save loop in the browser.
+- **Stays in Mercator:** handle ranges, boards, coordinate systems, rasters, `forgetOver`, and its endpoints.
+- **To add for people instead of tabs:** D36 to D39, and a free part that is kept a few seconds for the person it was released for.
+- **Two people saving at the same moment:** the second is answered 409, fetches the other's save and saves again. Accepted for stage 1: one extra round trip per collision.
+- **After a server restart** all leases and kept saves are gone; the stored version still protects the content. Cadenza then reloads the other tracks and keeps the one with unsaved edits.
+- **Gap in Mercator's tests:** its two-tab tests imitate the server in TypeScript, so they don't catch a mistake in the C#. Cadenza's test with two accounts runs against the real services.
+
+**S1 (2026-12-26): passed on this computer** (Windows, Chrome 159, Node 24.15). Code: `apps/Cadenza/spikes/s1`.
+
+- The worklet is bundled with esbuild first and then imported with `{ loader: 'file' }`. It works in the dev server, the production build and from the service worker.
+  A plain `addModule(new URL('./x.ts', import.meta.url))` does not: Angular leaves that address as it is.
+- 16 tracks on 16 outputs: what is not playing is exactly silent.
+- 64 voices take 5% and 128 voices 8% of the time there is. No phone was measured.
+- Instruments can be loaded one at a time: ten take 38 MB, the whole GeneralUser GS bank 61 MB. They sound identical. A single one is 0.2 MB in the median, 2.3 MB at most.
+- *Traps:* a program whose bank isn't loaded silently plays another one; reading a bank blocks the sound for a moment (2 MB: 3 ms, 30 MB: 47 ms); the engine's own effects don't
+  reach the separate outputs, which suits D20.
+
+**S8 (2026-12-26): passed where it was measured, still open for a hidden tab.**
+
+- 10 minutes with 148 tempo changes, rendered offline: every note within 0.031 ms. Live for 82 s with the window minimised: 0.010 ms, but the browser still counted the tab as visible.
+- 5 × 1,000 random edits, tempo changes, loops and jumps: no hanging note. Two renderings are identical bit for bit.
+- An edit takes 6 ms (added note) to 20 ms (removed note, worst). The speaker's own delay comes on top, 48 ms on this computer. So the 50 ms of the bound counts without that delay.
+- The 10 minutes in a tab that is really hidden go with S5, on real devices.
+
+**S2 (2026-12-26): passed on this computer, phones still open.** Code: `apps/Cadenza/spikes/s2`. 4 tracks of 100 bars:
+
+| | SVG, visible lines | Canvas, visible lines |
+|---|---|---|
+| First drawing on screen | 0.86 s (cold) | 0.34 s |
+| One edit until the next frame, 95th percentile | 48 ms | 33 ms |
+| Everything laid out again, median | 290 ms | 291 ms |
+
+- 18 of 20 hard bars without overlap, in Node and in Chrome. The first run in Chrome gave 11, because Chrome rounds the box of small text out to whole pixels; measured ten times as large it
+  agrees with Node. The one real collision: a second between two voices where the lower one is a chord. Stems, beams, slurs and ties are not in the check.
+- 4,214 of 4,214 note heads are found back from their place. In 100 edits each redrew one line of music.
+- SVG passes with little to spare on a fast computer, so a phone probably needs canvas (S5 decides).
+- VexFlow with one music font is 475 KiB gzipped. Version 5.12 has a page layout of its own, which was not tried.
+
+**S6 (2026-12-26): passed, except pasting in real browsers.** Code: `apps/Cadenza/spikes/s6`.
+
+- **ABC:** the parser of abcjs runs in a worker without a page. 200 of 200 tunes read; all 37,541 notes agree with our own second reader, 99.3% with abc2midi.
+- **MusicXML:** our own reader on fast-xml-parser: 30 of 30 OpenScore songs and 183 of 185 files of the test suite; 1,000 bars within 0.8 s. What we write is valid and reads back the same.
+- **MIDI:** midi-file; 31,744 notes there and back unchanged. A file with exact timing becomes the right notes in 99.6%; one that was played freely gets its starts right in 98.3%, but start and length
+  together only in 64.8%. The import screen says so.
+- **Limits are needed,** because the parsers have none: ABC 32 KB, XML 8 MB with 300,000 tags and depth 40 and no `<!ENTITY`, MIDI 1 MB.
+- **Lost:** lyrics, chord symbols, dynamics, articulations, grace notes, pedal, jumps such as D.C.
+
+**S4 (2026-12-26): passed, with one start just outside the bound.** Code: `apps/Cadenza/spikes/s4`. A script on `spessasynth_core` turns the SFZ sets into SF3; no second engine is needed.
+
+- Measured against the original recordings on a piano, a violin and a drum kit: pitch within 0.03 cents, the right velocity layer everywhere, no click at a loop. Notes start within 5 ms, except in
+  the trimmed drum kit: 5.3 to 6.1 ms.
+- **Full quality is too big.** Ten instruments: 36.8 MB to download and 780 MB decoded. Trimmed (fewer layers and keys, mono, 32 kHz, shorter tails): 3.6 MB and 44 MB. So D41.
+- GeneralUser GS can be split into one file per instrument: 154 presets, 32 MB together, 94 kB in the median. Its licence allows changed versions.
+- **Lost in the conversion:** pedal, release and hammer noises, extra round robins, the smooth choke of the hi-hat. SF3 holds Vorbis, not Opus.
+- **Nobody has listened yet.** The owner's ears decide on the loops, the drum kit and the trimmed piano.
+
+## 8. Plan for stage 1
+
+Code and tests are written per milestone. The tests run on CI, once the stage is finished.
+
+- [ ] **M0. Spikes S1 to S8.** S1, S2, S4 and S6 are independent of each other. S5 and S8 need S1; S7 needs S2.
+- [x] **M1. The model** (code and tests written 2026-12-26; the tests have not run yet, that is for CI): `music-model` with operations, inverses, bars, rests and ties. Property tests: an operation and its inverse give the same song; a bar is always full.
+- [x] **M2. The app** (2026-12-26; its tests, the image and the workflows run for the first time in the pull request): `apps/Cadenza`, sign-in, songs, members and roles, storage per track, and everything the repository needs for a new app:
+  - solution, `slnLaunch`, npm workspaces, `tsconfig.base.json`, route snapshot, translations (en, fr, nl), ngsw config;
+  - test groups in `test.yml`, joined to existing jobs (the run is at its limit of 20), and the coverage lists;
+  - Dockerfile, compose, deploy workflow, the shared RavenDB and mail networks, E2E host, CLAUDE.md.
+- [x] **M3. The engine** (written 2026-12-26; not yet played in a browser): worklet, sequencer, loop, tempo, instruments, volume and pan.
+- [x] **M4. The bank** (written 2026-12-26; the credits page too): manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
+- [x] **M5. The staff on the desktop** (written 2026-12-26; a track has one clef for the whole song, so a change of clef on the way is still missing from D16): drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
+- [x] **M6. The staff on phones** (D15) (written 2026-12-26; tried with touch in Chromium at 390 by 780, not on a phone).
+- [x] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; and so does Cadenza, a lease per track; tried with two accounts): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
+- [x] **M8. Import and export** (written 2026-12-26. Freely played MIDI: start and length right for 97.4% of the notes, 65% in S6; staccato and long releases still come in badly. 4 of 200 ABC tunes with repeats differ from S6's reader, not looked into) (D25 to D27).
+- [x] **M9. The link to play** (written 2026-12-26), with its own page that needs no account.
+- [ ] **M10. Check in the browser** (desktop done 2026-12-26) and on both phones, guide in `docs/` ([guide-cadenza.md](guide-cadenza.md)), name check (O2), first deploy.
+
+**Order:** M1 first. M3, M4, M5 and M8 then work in separate libraries and can go side by side; M2 beside them; M6 after M5; M7 after M2 and S3; M9 after M3 and M5.
+
+**Tests that must exist:** rights per role on every endpoint and live message; two people in one song in a random order of edits; import of broken and oversized files; the manifest check; an E2E test that enters
+notes, plays, and reads the played events from the engine instead of listening.
+
+## 9. Risks
+
+| Risk | What we do |
+|---|---|
+| Stage 1 is large: phones, live editing, import and a full bank together | The spikes come first; when one fails the owner chooses what moves to a later stage |
+| Audio on iPhones | S5 on a real device before M3 is finished |
+| Line breaking and layout around VexFlow grow without end | D16 limits the set; Verovio is the fallback |
+| `spessasynth_core` appears to depend on one maintainer (assumed) | The instrument interface (D19); Apache-2.0 lets us keep a copy |
+| A sample turns out not to be free | The manifest shows which songs use it; that instrument can be replaced alone |
+| Extracting code from Mercator breaks production | Its tests unchanged, and S3 first |
+| Protected music in the gallery | D27, D32, D33 and the legal check |
+
+## 10. Log
+
+- **2026-12-26.** Six investigations (platform, audio engine, notation, product, sounds, importing) and ten questions to the owner. The owner added importing from score sites during the grilling, and asked for credits.
+  Mercator's lease and save code was read to check that it fits Q6. This file was written.
+- **2026-12-26, evening.** The app ran in a browser for the first time (Chromium, `dotnet run`), with the bank built locally. Tried: writing by mouse, keyboard, touch and the on-screen piano; saving, and
+  the song after a reload; playing, read from the engine's own report; two tabs and then two accounts in one song (invitation, asking for a track, handing it over); inserting a bar while somebody else holds a
+  track; import of ABC; all four exports; the play page without an account; Mercator's lease in two tabs, since its code moved. What that brought up, all fixed:
+  - The details page took the editor's address, so a reload opened the editor. Spark puts an object's own route in the address bar, also when that route is another page. Now a page made with
+    `sparkObjectRoute({ loadComponent })` is marked, and Spark's detail page then keeps `po/{type}/{id}`. Mercator had the same fault.
+  - The shell had no notification bell, so "Invitation sent" and every refusal of an action were not shown.
+  - An ABC file with several voices came in with the first voice's instrument on each, named by number. Found with Pachelbel's Canon, which the owner suggested as something to hear.
+  - A resize laid the score out inside the observer that reported it; the browser reported a loop. It happens in the next frame now.

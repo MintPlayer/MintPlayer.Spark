@@ -1,0 +1,21 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{ inviter }} nodigt je uit voor het nummer "{{ song }}"</mj-title>
+    <mj-attributes>
+      <mj-all font-family="Segoe UI, Helvetica, Arial, sans-serif" />
+      <mj-text font-size="15px" line-height="22px" color="#111827" />
+      <mj-button background-color="#2563eb" color="#ffffff" border-radius="6px" font-size="15px" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#f3f4f6">
+    <mj-section background-color="#ffffff" padding="24px 0">
+      <mj-column>
+        <mj-text font-size="20px" font-weight="600">Je bent uitgenodigd voor het nummer "{{ song }}"</mj-text>
+        <mj-text>{{ inviter }} nodigt je uit om het nummer "{{ song }}" in Cadenza te {{ if can_edit }}bewerken{{ else }}lezen en afspelen{{ end }}.</mj-text>
+        <mj-button href="{{ link }}">Uitnodiging aanvaarden</mj-button>
+        <mj-text font-size="13px" color="#4b5563">Werkt de knop niet, open dan deze link: <a href="{{ link }}">{{ link }}</a></mj-text>
+        <mj-text font-size="13px" color="#4b5563">Meld je eerst aan: het account waarmee je aangemeld bent, doet mee. De uitnodiging werkt één keer en vervalt na {{ valid_for_days }} dagen. Verwachtte je ze niet, negeer dan deze mail.</mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

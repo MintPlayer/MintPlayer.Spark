@@ -1,0 +1,5240 @@
+{
+ "schema": 1,
+ "sets": [
+  {
+   "id": "generaluser",
+   "title": "GeneralUser GS 2.0.3",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "caveat": "Its author cannot be certain of the origin of every sample.",
+   "licenceFiles": [
+    "licences/generaluser-LICENSE.txt"
+   ]
+  },
+  {
+   "id": "salamander",
+   "title": "Salamander Grand Piano V3",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "licenceFiles": [
+    "licences/salamander-LICENSE.txt",
+    "licences/salamander-README.md.txt"
+   ]
+  },
+  {
+   "id": "virtuosity",
+   "title": "Virtuosity Drums",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "licenceFiles": [
+    "licences/virtuosity-LICENSE.txt"
+   ]
+  },
+  {
+   "id": "vsco2",
+   "title": "VS Chamber Orchestra 2: Community Edition",
+   "author": "Sam Gossner and Simon Dalzell, Versilian Studios (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "licenceFiles": [
+    "licences/vsco2-LICENSE.txt",
+    "licences/vsco2-README.md.txt"
+   ]
+  },
+  {
+   "id": "cadenza-synths",
+   "title": "Cadenza synths",
+   "author": "MintPlayer",
+   "licence": "Apache-2.0",
+   "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0",
+   "source": "https://github.com/MintPlayer/MintPlayer.Spark/tree/master/libs/music/engine/src/synths",
+   "licenceFiles": []
+  }
+ ],
+ "instruments": [
+  {
+   "id": "gm:0",
+   "nameKey": "instruments.gm0",
+   "program": 0,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 21,
+    "high": 108
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "salamander"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 3 velocity layer(s), 44.1 kHz; small: 2 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm000.medium.a6cb3fcc.sf3",
+     "bytes": 1719944,
+     "sha256": "a6cb3fcc1d08c7a588046325d35fc649c6528ffb09f0a0fd4c379f9b89f1c11c",
+     "decodedBytes": 37648800
+    },
+    "small": {
+     "file": "instruments/gm000.small.cec693a7.sf3",
+     "bytes": 326822,
+     "sha256": "cec693a74dfeefbfeee6d87709b01659914b94db56258ac2db31513230f154a9",
+     "decodedBytes": 7040000
+    }
+   }
+  },
+  {
+   "id": "gm:1",
+   "nameKey": "instruments.gm1",
+   "program": 1,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 21,
+    "high": 108
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm001.medium.8c5442b0.sf3",
+     "bytes": 350168,
+     "sha256": "8c5442b089a8ec3d6500cb415f015a468dd275372c5b3f3620ad91905eeddff7",
+     "decodedBytes": 4342776
+    },
+    "small": {
+     "file": "instruments/gm001.small.18796b2c.sf3",
+     "bytes": 266570,
+     "sha256": "18796b2c5747999fc56e8ab08ef0206c611df062a40c4764d71f6ca6c2b3b5a4",
+     "decodedBytes": 4342776
+    }
+   }
+  },
+  {
+   "id": "gm:2",
+   "nameKey": "instruments.gm2",
+   "program": 2,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 21,
+    "high": 108
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm002.medium.c8b012cb.sf3",
+     "bytes": 427028,
+     "sha256": "c8b012cbbec4e1a6bf9e3f5b91327e1eca400e9100afba0488af3c5488809152",
+     "decodedBytes": 4648324
+    },
+    "small": {
+     "file": "instruments/gm002.small.d199c745.sf3",
+     "bytes": 336838,
+     "sha256": "d199c745b73df531171dfe78408d19447e3de1a8f2b03d878b2003755ff5fba4",
+     "decodedBytes": 4648324
+    }
+   }
+  },
+  {
+   "id": "gm:3",
+   "nameKey": "instruments.gm3",
+   "program": 3,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 21,
+    "high": 108
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm003.medium.77557215.sf3",
+     "bytes": 431924,
+     "sha256": "77557215e8adfcc8b169c5c96acb07724e1c72147de6142a80d64418ad7dd813",
+     "decodedBytes": 4761464
+    },
+    "small": {
+     "file": "instruments/gm003.small.01152768.sf3",
+     "bytes": 337802,
+     "sha256": "01152768549760e79c18f1b5af659decf75aec50d3a2104bd11707f97f7e4095",
+     "decodedBytes": 4761464
+    }
+   }
+  },
+  {
+   "id": "gm:4",
+   "nameKey": "instruments.gm4",
+   "program": 4,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 28,
+    "high": 103
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm004.medium.a11a7f3c.sf3",
+     "bytes": 279956,
+     "sha256": "a11a7f3ca27be4c3260b8307048e13399e469cd97577d9d95f3beb4bdcfe5c7f",
+     "decodedBytes": 748892
+    },
+    "small": {
+     "file": "instruments/gm004.small.c4202695.sf3",
+     "bytes": 301402,
+     "sha256": "c4202695d824bcf8bde6781f349edd8a337d044edd97d8671dc216ce8c6c454d",
+     "decodedBytes": 748892
+    }
+   }
+  },
+  {
+   "id": "gm:5",
+   "nameKey": "instruments.gm5",
+   "program": 5,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 28,
+    "high": 103
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm005.medium.4d615e60.sf3",
+     "bytes": 60852,
+     "sha256": "4d615e601c7a57fe5d7ad94aee563af3a7ae1506759bbe83beaa98fe82ef8895",
+     "decodedBytes": 738764
+    },
+    "small": {
+     "file": "instruments/gm005.small.2928c839.sf3",
+     "bytes": 49086,
+     "sha256": "2928c839c2b0a68890a0b995477a266f33eb0b76666b6611cb7e52a578ff755a",
+     "decodedBytes": 738764
+    }
+   }
+  },
+  {
+   "id": "gm:6",
+   "nameKey": "instruments.gm6",
+   "program": 6,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 29,
+    "high": 89
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm006.medium.667d1eb3.sf3",
+     "bytes": 76586,
+     "sha256": "667d1eb3f70b55bc87df6ec83bece9c7abc08971e9164e9564598e83063f5bff",
+     "decodedBytes": 475724
+    },
+    "small": {
+     "file": "instruments/gm006.small.239af065.sf3",
+     "bytes": 62390,
+     "sha256": "239af0654dde8624cf8cfa99136421761ce221e222fc15f63da11bfaa44bfe84",
+     "decodedBytes": 475724
+    }
+   }
+  },
+  {
+   "id": "gm:7",
+   "nameKey": "instruments.gm7",
+   "program": 7,
+   "drums": false,
+   "group": "keys",
+   "range": {
+    "low": 29,
+    "high": 88
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm007.medium.5e4824e6.sf3",
+     "bytes": 77442,
+     "sha256": "5e4824e6b9df9fa74a1cf3947840c8f135ca8a1020724c2e5db66365dca8d225",
+     "decodedBytes": 554552
+    },
+    "small": {
+     "file": "instruments/gm007.small.906daf00.sf3",
+     "bytes": 60878,
+     "sha256": "906daf0039d6661051519b53dd1ee5432beaec9bc650b94eeb496ff00f5d304c",
+     "decodedBytes": 554552
+    }
+   }
+  },
+  {
+   "id": "gm:8",
+   "nameKey": "instruments.gm8",
+   "program": 8,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 60,
+    "high": 108
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm008.medium.3b7f89b8.sf3",
+     "bytes": 56848,
+     "sha256": "3b7f89b809fe33c347ea0de395e3fadac0b05171ddeb7d72ab34546273431326",
+     "decodedBytes": 169172
+    },
+    "small": {
+     "file": "instruments/gm008.small.ba860e28.sf3",
+     "bytes": 54444,
+     "sha256": "ba860e2817ebb70d5dd225650f81baad125721e5b66ed0a064177014a8c817b4",
+     "decodedBytes": 169172
+    }
+   }
+  },
+  {
+   "id": "gm:9",
+   "nameKey": "instruments.gm9",
+   "program": 9,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 79,
+    "high": 108
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 24,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 1 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm009.medium.db6492b6.sf3",
+     "bytes": 192162,
+     "sha256": "db6492b60c45e5dd54096324ff369fa1162a286c53ed92c6447477d40b659a28",
+     "decodedBytes": 3578544
+    },
+    "small": {
+     "file": "instruments/gm009.small.3e453775.sf3",
+     "bytes": 87510,
+     "sha256": "3e453775362434d42a59a2ddfc6660f229a17717a966951027aad412c3d92b37",
+     "decodedBytes": 1612800
+    }
+   }
+  },
+  {
+   "id": "gm:10",
+   "nameKey": "instruments.gm10",
+   "program": 10,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 60,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm010.medium.fdc2a164.sf3",
+     "bytes": 57162,
+     "sha256": "fdc2a1642b60e117e643f2a3911ba082ab185a97e76376c8212592ce4a60d3c5",
+     "decodedBytes": 169172
+    },
+    "small": {
+     "file": "instruments/gm010.small.11eb25ce.sf3",
+     "bytes": 54778,
+     "sha256": "11eb25ce611d0dc91fb95f8e8b2b9386276ee7dd1e1d25a4eb9373de8a8c78cb",
+     "decodedBytes": 169172
+    }
+   }
+  },
+  {
+   "id": "gm:11",
+   "nameKey": "instruments.gm11",
+   "program": 11,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 53,
+    "high": 89
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm011.medium.285aa1d8.sf3",
+     "bytes": 70224,
+     "sha256": "285aa1d822d6d405b998b1cd985c94e7ce75cdab78627b962ecf026a5f10e850",
+     "decodedBytes": 208172
+    },
+    "small": {
+     "file": "instruments/gm011.small.2d885482.sf3",
+     "bytes": 67132,
+     "sha256": "2d8854827ab961ce3cc30e80f4fea80637921ab048e0f0d903cf4421575ddef4",
+     "decodedBytes": 208172
+    }
+   }
+  },
+  {
+   "id": "gm:12",
+   "nameKey": "instruments.gm12",
+   "program": 12,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 45,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 1 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm012.medium.f5e6741d.sf3",
+     "bytes": 109996,
+     "sha256": "f5e6741d6a3cec3a63e1c24cbedb9c57b3f0dbdeb3e4cfbadcde893f0e76ba66",
+     "decodedBytes": 4209776
+    },
+    "small": {
+     "file": "instruments/gm012.small.273f8ca0.sf3",
+     "bytes": 61060,
+     "sha256": "273f8ca00b4ed9f27b642085727aa1dd09df6c978de0761c7e0c0e7cfab2d318",
+     "decodedBytes": 1536000
+    }
+   }
+  },
+  {
+   "id": "gm:13",
+   "nameKey": "instruments.gm13",
+   "program": 13,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 65,
+    "high": 108
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 12,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 1 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm013.medium.3e07e120.sf3",
+     "bytes": 85948,
+     "sha256": "3e07e1205d893e6244d7498df8006bb55668ad59fe477536d5460567a4e13b57",
+     "decodedBytes": 2259784
+    },
+    "small": {
+     "file": "instruments/gm013.small.6fc2e0c4.sf3",
+     "bytes": 56168,
+     "sha256": "6fc2e0c430e1159928859842da1e6988bc9e4b1cf8f851614bfc54e6f7195058",
+     "decodedBytes": 1105920
+    }
+   }
+  },
+  {
+   "id": "gm:14",
+   "nameKey": "instruments.gm14",
+   "program": 14,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 60,
+    "high": 77
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 1 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm014.medium.4713c6f6.sf3",
+     "bytes": 174006,
+     "sha256": "4713c6f623fc142cc84c29686d6eac8c874077afe803c3b51c386cbe09812907",
+     "decodedBytes": 3528000
+    },
+    "small": {
+     "file": "instruments/gm014.small.c2df980a.sf3",
+     "bytes": 78806,
+     "sha256": "c2df980ad5606986dc724bb9e4cdd6076d2b7b520bdf8efede34ac915d5d2035",
+     "decodedBytes": 1536000
+    }
+   }
+  },
+  {
+   "id": "gm:15",
+   "nameKey": "instruments.gm15",
+   "program": 15,
+   "drums": false,
+   "group": "mallets",
+   "range": {
+    "low": 48,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm015.medium.33ef8d20.sf3",
+     "bytes": 83490,
+     "sha256": "33ef8d202c9aa7929d5a8b56736123e7821aec45f703705c17a5cf35e99c5c28",
+     "decodedBytes": 934872
+    },
+    "small": {
+     "file": "instruments/gm015.small.e3211861.sf3",
+     "bytes": 63424,
+     "sha256": "e3211861e06ca76220edf5db64af22c89b51b4574490728c13353dc870fd7a50",
+     "decodedBytes": 934872
+    }
+   }
+  },
+  {
+   "id": "gm:16",
+   "nameKey": "instruments.gm16",
+   "program": 16,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm016.medium.cbf3c217.sf3",
+     "bytes": 40814,
+     "sha256": "cbf3c21719568ece655c1a56987acd11fad0efdac1968dcd4ad58e163120c5a0",
+     "decodedBytes": 76508
+    },
+    "small": {
+     "file": "instruments/gm016.small.cbf3c217.sf3",
+     "bytes": 40814,
+     "sha256": "cbf3c21719568ece655c1a56987acd11fad0efdac1968dcd4ad58e163120c5a0",
+     "decodedBytes": 76508
+    }
+   }
+  },
+  {
+   "id": "gm:17",
+   "nameKey": "instruments.gm17",
+   "program": 17,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm017.medium.c3528af9.sf3",
+     "bytes": 83566,
+     "sha256": "c3528af93309667e0b05404a83073b229f7725a5c9d9c1475ad577ea27ead507",
+     "decodedBytes": 384820
+    },
+    "small": {
+     "file": "instruments/gm017.small.38377e95.sf3",
+     "bytes": 75932,
+     "sha256": "38377e95409b39c5a152e0496a68c9bcc1b7d8fb6f9b27cbc6273f840c64a42a",
+     "decodedBytes": 384820
+    }
+   }
+  },
+  {
+   "id": "gm:18",
+   "nameKey": "instruments.gm18",
+   "program": 18,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm018.medium.e184c903.sf3",
+     "bytes": 114824,
+     "sha256": "e184c9037bc2bba5922952a179883109ae58e1839539825b4c63707963186036",
+     "decodedBytes": 445760
+    },
+    "small": {
+     "file": "instruments/gm018.small.06c7768c.sf3",
+     "bytes": 107158,
+     "sha256": "06c7768c9e4c3af389f13825a383ff0ee7c0a67495e31347f774bdc202cf51c0",
+     "decodedBytes": 445760
+    }
+   }
+  },
+  {
+   "id": "gm:19",
+   "nameKey": "instruments.gm19",
+   "program": 19,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm019.medium.8203faa1.sf3",
+     "bytes": 297846,
+     "sha256": "8203faa14586ee4e97b39afcb30e06077c3e873cef196c5cbb63c80a4d38773b",
+     "decodedBytes": 4561944
+    },
+    "small": {
+     "file": "instruments/gm019.small.09e6ae55.sf3",
+     "bytes": 130450,
+     "sha256": "09e6ae55902eab6f6e0d52a37d529b3aa74147e2200c46714e3ee9b926ae7cd1",
+     "decodedBytes": 2070328
+    }
+   }
+  },
+  {
+   "id": "gm:20",
+   "nameKey": "instruments.gm20",
+   "program": 20,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm020.medium.5702e64a.sf3",
+     "bytes": 121228,
+     "sha256": "5702e64aa95a8d8a95e83adad0e05fc5071a9f587b3981542d74ade839d681b8",
+     "decodedBytes": 426372
+    },
+    "small": {
+     "file": "instruments/gm020.small.b620aef8.sf3",
+     "bytes": 111266,
+     "sha256": "b620aef8ca9dc15d612d5a7584ce1deedf56a50e42150478bfd878a70726c0cb",
+     "decodedBytes": 426372
+    }
+   }
+  },
+  {
+   "id": "gm:21",
+   "nameKey": "instruments.gm21",
+   "program": 21,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 41,
+    "high": 93
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm021.medium.7f4723f1.sf3",
+     "bytes": 121460,
+     "sha256": "7f4723f1b88befdb4e190d4206d21296131901fac18c2ed71a25266ae95c26b0",
+     "decodedBytes": 426372
+    },
+    "small": {
+     "file": "instruments/gm021.small.67f49eb3.sf3",
+     "bytes": 111440,
+     "sha256": "67f49eb381333524a255b1c2fad90851889d1721b0b83b2d2802ccc91b5d616e",
+     "decodedBytes": 426372
+    }
+   }
+  },
+  {
+   "id": "gm:22",
+   "nameKey": "instruments.gm22",
+   "program": 22,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 60,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm022.medium.000a968e.sf3",
+     "bytes": 62942,
+     "sha256": "000a968e7b86c54dee40c23fd13d9a1126a5f14e7ed1e12c3c2ca23fb61fcf1c",
+     "decodedBytes": 122344
+    },
+    "small": {
+     "file": "instruments/gm022.small.000a968e.sf3",
+     "bytes": 62942,
+     "sha256": "000a968e7b86c54dee40c23fd13d9a1126a5f14e7ed1e12c3c2ca23fb61fcf1c",
+     "decodedBytes": 122344
+    }
+   }
+  },
+  {
+   "id": "gm:23",
+   "nameKey": "instruments.gm23",
+   "program": 23,
+   "drums": false,
+   "group": "organ",
+   "range": {
+    "low": 41,
+    "high": 93
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm023.medium.072ebc3c.sf3",
+     "bytes": 121090,
+     "sha256": "072ebc3cb14d5ce838f3ea43a6d1b898f27bf2033127285c4636527064ecc8fa",
+     "decodedBytes": 426372
+    },
+    "small": {
+     "file": "instruments/gm023.small.0233a33b.sf3",
+     "bytes": 111074,
+     "sha256": "0233a33b2c0cd57f503798d7f8c51d642229ffd85b0c963a6fb3eda4f8faa133",
+     "decodedBytes": 426372
+    }
+   }
+  },
+  {
+   "id": "gm:24",
+   "nameKey": "instruments.gm24",
+   "program": 24,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 83
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm024.medium.502980ee.sf3",
+     "bytes": 102738,
+     "sha256": "502980ee82eae0c19772028304890b88090d160eb52ba3ca5ebc17a96cb318ca",
+     "decodedBytes": 837172
+    },
+    "small": {
+     "file": "instruments/gm024.small.509fb97d.sf3",
+     "bytes": 82622,
+     "sha256": "509fb97dd9c51923b68f2be2d78c3d4c6894405aac35cb0e06555bed8906257b",
+     "decodedBytes": 837172
+    }
+   }
+  },
+  {
+   "id": "gm:25",
+   "nameKey": "instruments.gm25",
+   "program": 25,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm025.medium.3573f09c.sf3",
+     "bytes": 114072,
+     "sha256": "3573f09cbc4ff559c6c8c207527d56fac346f5b5b1deb86fb3e69e77bed1f558",
+     "decodedBytes": 811680
+    },
+    "small": {
+     "file": "instruments/gm025.small.fc3287a5.sf3",
+     "bytes": 91214,
+     "sha256": "fc3287a532855e44d1a074a4f331eb5ac7bd9d73cd42f7d701ace6d720044ac5",
+     "decodedBytes": 811680
+    }
+   }
+  },
+  {
+   "id": "gm:26",
+   "nameKey": "instruments.gm26",
+   "program": 26,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm026.medium.685ada00.sf3",
+     "bytes": 127012,
+     "sha256": "685ada003d03f1fca71acbaccd2d3a118a21b8b66a808565ab562d9704bb5511",
+     "decodedBytes": 570904
+    },
+    "small": {
+     "file": "instruments/gm026.small.6df7cf81.sf3",
+     "bytes": 117308,
+     "sha256": "6df7cf81d50f756becc7241c721e899aa1702d71df3164425e09e37c86fa9aa0",
+     "decodedBytes": 570904
+    }
+   }
+  },
+  {
+   "id": "gm:27",
+   "nameKey": "instruments.gm27",
+   "program": 27,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm027.medium.7da940d5.sf3",
+     "bytes": 109042,
+     "sha256": "7da940d52d0a09d7fb0d2c3f63b7f9dc11e5028f9012a65a24f488e2a2583260",
+     "decodedBytes": 1090552
+    },
+    "small": {
+     "file": "instruments/gm027.small.c2dfc8b5.sf3",
+     "bytes": 83638,
+     "sha256": "c2dfc8b527a4538b600088c747306a547f0bb51078439491d2efe5522bc99ee2",
+     "decodedBytes": 1090552
+    }
+   }
+  },
+  {
+   "id": "gm:28",
+   "nameKey": "instruments.gm28",
+   "program": 28,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm028.medium.d6e87994.sf3",
+     "bytes": 30938,
+     "sha256": "d6e8799484c14bc4389a64849caaf5aa7b1379729e5fb5c7e3f859a4b7e8c2c2",
+     "decodedBytes": 101672
+    },
+    "small": {
+     "file": "instruments/gm028.small.5f170711.sf3",
+     "bytes": 29552,
+     "sha256": "5f170711e051cf07a819d6a01e9c76e58fe4a82ff6b6662128fda8367be21bcf",
+     "decodedBytes": 101672
+    }
+   }
+  },
+  {
+   "id": "gm:29",
+   "nameKey": "instruments.gm29",
+   "program": 29,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm029.medium.088af1d5.sf3",
+     "bytes": 218034,
+     "sha256": "088af1d588ffcdd3bf57410293aebac5f97b3bada3aae0392d5acf7f6b198cb5",
+     "decodedBytes": 1775276
+    },
+    "small": {
+     "file": "instruments/gm029.small.37d442e6.sf3",
+     "bytes": 174986,
+     "sha256": "37d442e6aaf18898e78004103842f11bba9650a669289638eebf832753005803",
+     "decodedBytes": 1775276
+    }
+   }
+  },
+  {
+   "id": "gm:30",
+   "nameKey": "instruments.gm30",
+   "program": 30,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 40,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm030.medium.ed356ee0.sf3",
+     "bytes": 186690,
+     "sha256": "ed356ee001807e0204453015912218db439b664ba55a0a08e08d2054db7012fe",
+     "decodedBytes": 1667880
+    },
+    "small": {
+     "file": "instruments/gm030.small.7953ed9e.sf3",
+     "bytes": 144286,
+     "sha256": "7953ed9e7037549a2843b306472901ad7e34afcd2a19246d7b06f0c5f4b6f4de",
+     "decodedBytes": 1667880
+    }
+   }
+  },
+  {
+   "id": "gm:31",
+   "nameKey": "instruments.gm31",
+   "program": 31,
+   "drums": false,
+   "group": "guitar",
+   "range": {
+    "low": 52,
+    "high": 88
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm031.medium.1bb687e5.sf3",
+     "bytes": 34992,
+     "sha256": "1bb687e50d6f8a6ed7abb543b7afd236dc032cbc3a39c2e477e17a8472aedcfa",
+     "decodedBytes": 66052
+    },
+    "small": {
+     "file": "instruments/gm031.small.1bb687e5.sf3",
+     "bytes": 34992,
+     "sha256": "1bb687e50d6f8a6ed7abb543b7afd236dc032cbc3a39c2e477e17a8472aedcfa",
+     "decodedBytes": 66052
+    }
+   }
+  },
+  {
+   "id": "gm:32",
+   "nameKey": "instruments.gm32",
+   "program": 32,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm032.medium.4484f3df.sf3",
+     "bytes": 30646,
+     "sha256": "4484f3df8012878485fbf70f95d7937f84ea8cba3c188e32d27db055c18af62e",
+     "decodedBytes": 129432
+    },
+    "small": {
+     "file": "instruments/gm032.small.0df0a83a.sf3",
+     "bytes": 50460,
+     "sha256": "0df0a83ad324759b98ac87f1ae5b49343cf8e39f7988252460f142c535287631",
+     "decodedBytes": 129432
+    }
+   }
+  },
+  {
+   "id": "gm:33",
+   "nameKey": "instruments.gm33",
+   "program": 33,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm033.medium.ecdc45aa.sf3",
+     "bytes": 44270,
+     "sha256": "ecdc45aaeec402b23a192c06ccda51e005745dc4854f97d032a894531b6226e5",
+     "decodedBytes": 193852
+    },
+    "small": {
+     "file": "instruments/gm033.small.477a32bd.sf3",
+     "bytes": 39196,
+     "sha256": "477a32bda6c4e4013197ffd781b33a084ad8a97f7b83a75266894e33b7b1bc38",
+     "decodedBytes": 193852
+    }
+   }
+  },
+  {
+   "id": "gm:34",
+   "nameKey": "instruments.gm34",
+   "program": 34,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm034.medium.970baced.sf3",
+     "bytes": 40004,
+     "sha256": "970baced0db379214c21fce2bd2a198473818bd8c566e36f6f327a8600550219",
+     "decodedBytes": 300096
+    },
+    "small": {
+     "file": "instruments/gm034.small.1eefd1e8.sf3",
+     "bytes": 33210,
+     "sha256": "1eefd1e8d24b37fdecdaf40e6d326ec37c3788dc05f45869a387b153ad485898",
+     "decodedBytes": 300096
+    }
+   }
+  },
+  {
+   "id": "gm:35",
+   "nameKey": "instruments.gm35",
+   "program": 35,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm035.medium.df6d1f64.sf3",
+     "bytes": 48720,
+     "sha256": "df6d1f645da053d0389a4a05a97749b2603ede56257cc776c6e8889bee4d99a9",
+     "decodedBytes": 255032
+    },
+    "small": {
+     "file": "instruments/gm035.small.b100df51.sf3",
+     "bytes": 43170,
+     "sha256": "b100df516c634b70006b380e4813a1f986d829671e08f96c6d7e8d5b5ce9ba0e",
+     "decodedBytes": 255032
+    }
+   }
+  },
+  {
+   "id": "gm:36",
+   "nameKey": "instruments.gm36",
+   "program": 36,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm036.medium.41c359de.sf3",
+     "bytes": 77748,
+     "sha256": "41c359de91c764dd050dfa16914093e5dad589b4ccbd29174dab1f410c8b6f6b",
+     "decodedBytes": 171376
+    },
+    "small": {
+     "file": "instruments/gm036.small.23eac54c.sf3",
+     "bytes": 76132,
+     "sha256": "23eac54c887135ef93a483f3df7e160fafd907ddb800a4e3c1ef87c7c0cd923f",
+     "decodedBytes": 171376
+    }
+   }
+  },
+  {
+   "id": "gm:37",
+   "nameKey": "instruments.gm37",
+   "program": 37,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm037.medium.21ad56b7.sf3",
+     "bytes": 47788,
+     "sha256": "21ad56b78596f06034878af33be886806aa150e28a6809e31375119811dfb651",
+     "decodedBytes": 190940
+    },
+    "small": {
+     "file": "instruments/gm037.small.461276fd.sf3",
+     "bytes": 66848,
+     "sha256": "461276fd31f5ee354d328d88aa38a489a60d7ac7ac38b4bc65b2608f62512eda",
+     "decodedBytes": 190940
+    }
+   }
+  },
+  {
+   "id": "gm:38",
+   "nameKey": "instruments.gm38",
+   "program": 38,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 24,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "bass-analog",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:39",
+   "nameKey": "instruments.gm39",
+   "program": 39,
+   "drums": false,
+   "group": "bass",
+   "range": {
+    "low": 24,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "bass-fm",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:40",
+   "nameKey": "instruments.gm40",
+   "program": 40,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 55,
+    "high": 100
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm040.medium.8a7a37d4.sf3",
+     "bytes": 692662,
+     "sha256": "8a7a37d4ab31a81222461a819a06c37d110158e81fb02244f5e0e098505730bc",
+     "decodedBytes": 9277616
+    },
+    "small": {
+     "file": "instruments/gm040.small.f920fcbc.sf3",
+     "bytes": 141934,
+     "sha256": "f920fcbc897e12d7e282cdced937b2fc320870354306a8f083b4a47e94a6569c",
+     "decodedBytes": 2079936
+    }
+   }
+  },
+  {
+   "id": "gm:41",
+   "nameKey": "instruments.gm41",
+   "program": 41,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 48,
+    "high": 88
+   },
+   "clefs": [
+    "alto"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm041.medium.618f7cab.sf3",
+     "bytes": 180956,
+     "sha256": "618f7cabc6ebf52f23c9727f60cac2bdde3bb7a609eb7d241a2025270c553cb8",
+     "decodedBytes": 1544796
+    },
+    "small": {
+     "file": "instruments/gm041.small.73635eb3.sf3",
+     "bytes": 137596,
+     "sha256": "73635eb32c4bc520f6da1371e2ceb1a612c28044a9b3d5c75f8bdd09d18d78d6",
+     "decodedBytes": 1544796
+    }
+   }
+  },
+  {
+   "id": "gm:42",
+   "nameKey": "instruments.gm42",
+   "program": 42,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 36,
+    "high": 76
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm042.medium.9d97becb.sf3",
+     "bytes": 299982,
+     "sha256": "9d97becb9963b7072eb5f14a83d38f5761a90fa97985e87a6d28dec5c271655c",
+     "decodedBytes": 2007044
+    },
+    "small": {
+     "file": "instruments/gm042.small.f6257e0c.sf3",
+     "bytes": 256132,
+     "sha256": "f6257e0cb222beb00f4fbf55f5220f048dd86e1d64900648799b08fd40247f79",
+     "decodedBytes": 2007044
+    }
+   }
+  },
+  {
+   "id": "gm:43",
+   "nameKey": "instruments.gm43",
+   "program": 43,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 28,
+    "high": 67
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": -12,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm043.medium.416e5595.sf3",
+     "bytes": 664366,
+     "sha256": "416e5595ef8471444b1e44cc131310ca73817df1d2bfbc74bb90539fb5a35c05",
+     "decodedBytes": 6517008
+    },
+    "small": {
+     "file": "instruments/gm043.small.2a940629.sf3",
+     "bytes": 350740,
+     "sha256": "2a94062968aeb383724c74a4e82930571c7004b4ee5f3626e81cb7ad78d97d45",
+     "decodedBytes": 2027092
+    }
+   }
+  },
+  {
+   "id": "gm:44",
+   "nameKey": "instruments.gm44",
+   "program": 44,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 28,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm044.medium.c30f1a2e.sf3",
+     "bytes": 755682,
+     "sha256": "c30f1a2e529dd37a0c833ed5a6a805461ec59e30764d54e96f02fadd58456069",
+     "decodedBytes": 8724916
+    },
+    "small": {
+     "file": "instruments/gm044.small.36107005.sf3",
+     "bytes": 400068,
+     "sha256": "36107005ec5abe7d75feed9aa9a11076aa48544c3c7b83c4acdff4816276441f",
+     "decodedBytes": 2853588
+    }
+   }
+  },
+  {
+   "id": "gm:45",
+   "nameKey": "instruments.gm45",
+   "program": 45,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 28,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm045.medium.a4ca66a3.sf3",
+     "bytes": 522450,
+     "sha256": "a4ca66a31b06ed6c908c6a0768f51b7c80c6c5f3cacdc3970290ff8e38f90fee",
+     "decodedBytes": 6321096
+    },
+    "small": {
+     "file": "instruments/gm045.small.6994e233.sf3",
+     "bytes": 113898,
+     "sha256": "6994e233f88c0d421f7df0550bc47a7a57d8823f8b364bbbb6430933f74477c3",
+     "decodedBytes": 1669504
+    }
+   }
+  },
+  {
+   "id": "gm:46",
+   "nameKey": "instruments.gm46",
+   "program": 46,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 24,
+    "high": 103
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 1 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm046.medium.31ac5a59.sf3",
+     "bytes": 543158,
+     "sha256": "31ac5a594d031652acccdf5469c7357c9dcfc36e4b24735b5acc422aa0979c4d",
+     "decodedBytes": 9151920
+    },
+    "small": {
+     "file": "instruments/gm046.small.8eac0c57.sf3",
+     "bytes": 135746,
+     "sha256": "8eac0c57d05e14f1d89ad52475b379b93c3c0bcd01ec19aa8db1b9c6a0270c78",
+     "decodedBytes": 2118556
+    }
+   }
+  },
+  {
+   "id": "gm:47",
+   "nameKey": "instruments.gm47",
+   "program": 47,
+   "drums": false,
+   "group": "strings",
+   "range": {
+    "low": 38,
+    "high": 57
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 1 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Loudness of neighbouring pitches evened out",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm047.medium.76e593ee.sf3",
+     "bytes": 144442,
+     "sha256": "76e593ee49ccb88b20e398677bca0022a826d80e1a26ec7af1e29849e6ca8d30",
+     "decodedBytes": 2469600
+    },
+    "small": {
+     "file": "instruments/gm047.small.35704648.sf3",
+     "bytes": 72910,
+     "sha256": "3570464849d9e20f8bbe24535d8f9cd22e2311be487187ebfe6f7fcdfbeb04cf",
+     "decodedBytes": 1075200
+    }
+   }
+  },
+  {
+   "id": "gm:48",
+   "nameKey": "instruments.gm48",
+   "program": 48,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 28,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm048.medium.70bc98d9.sf3",
+     "bytes": 778540,
+     "sha256": "70bc98d91dc9d2135724bbe528a3da4516a264b94f72dae7d44db04444dd50e7",
+     "decodedBytes": 8813740
+    },
+    "small": {
+     "file": "instruments/gm048.small.07290583.sf3",
+     "bytes": 192912,
+     "sha256": "072905837f079a0916289bed2bcbcc1fd4eb6258b35e3bddee7f1d8c5625ac96",
+     "decodedBytes": 2752704
+    }
+   }
+  },
+  {
+   "id": "gm:49",
+   "nameKey": "instruments.gm49",
+   "program": 49,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 28,
+    "high": 96
+   },
+   "clefs": [
+    "treble",
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm049.medium.9190f71d.sf3",
+     "bytes": 463160,
+     "sha256": "9190f71dfbe3e1790d6d437f4653603f054ba4e049c27f69a1e54a9652453209",
+     "decodedBytes": 4900216
+    },
+    "small": {
+     "file": "instruments/gm049.small.c17605bf.sf3",
+     "bytes": 474200,
+     "sha256": "c17605bfdb41fca9a93d02f2ce4fdabbf0fda68497ce2729f07243af47045506",
+     "decodedBytes": 4900216
+    }
+   }
+  },
+  {
+   "id": "gm:50",
+   "nameKey": "instruments.gm50",
+   "program": 50,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "synth-strings",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:51",
+   "nameKey": "instruments.gm51",
+   "program": 51,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "synth-strings-slow",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:52",
+   "nameKey": "instruments.gm52",
+   "program": 52,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 40,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm052.medium.76b4d829.sf3",
+     "bytes": 167282,
+     "sha256": "76b4d82925c863165a5e0629ddcccb346a2569a077d3145b850dc5c83be8118a",
+     "decodedBytes": 1496996
+    },
+    "small": {
+     "file": "instruments/gm052.small.499084aa.sf3",
+     "bytes": 138746,
+     "sha256": "499084aa154dce372406832acddd242841b4b5ecd590f6e5defdf2359c8da54f",
+     "decodedBytes": 1496996
+    }
+   }
+  },
+  {
+   "id": "gm:53",
+   "nameKey": "instruments.gm53",
+   "program": 53,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 40,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm053.medium.9c7face7.sf3",
+     "bytes": 144980,
+     "sha256": "9c7face7fa47e7e6cee8b5d77725de0374dfaf371e77c7b3426c8bae68f16643",
+     "decodedBytes": 1117792
+    },
+    "small": {
+     "file": "instruments/gm053.small.3ded4e5a.sf3",
+     "bytes": 114100,
+     "sha256": "3ded4e5a18841ac6287bceb7241d84325219ec199f8b6662bf815f4b82e17011",
+     "decodedBytes": 1117792
+    }
+   }
+  },
+  {
+   "id": "gm:54",
+   "nameKey": "instruments.gm54",
+   "program": 54,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 40,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm054.medium.4c655e18.sf3",
+     "bytes": 91988,
+     "sha256": "4c655e18165015faccf2432b1a39c46e09f978fb199d34efd063e7cff0b1c3d3",
+     "decodedBytes": 790948
+    },
+    "small": {
+     "file": "instruments/gm054.small.8bee471b.sf3",
+     "bytes": 71632,
+     "sha256": "8bee471b38786e81329a7a765add8420eba75c284fa8e110676e8a3a811c8cb8",
+     "decodedBytes": 790948
+    }
+   }
+  },
+  {
+   "id": "gm:55",
+   "nameKey": "instruments.gm55",
+   "program": 55,
+   "drums": false,
+   "group": "ensemble",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm055.medium.0355d39f.sf3",
+     "bytes": 27892,
+     "sha256": "0355d39f412714796e5e5b008801c35846787713a7544fef6da06f8d15d3944c",
+     "decodedBytes": 152768
+    },
+    "small": {
+     "file": "instruments/gm055.small.317019a2.sf3",
+     "bytes": 24420,
+     "sha256": "317019a24cdd1e5aed48bcbb91e73bc9b5ea3b22f884669d5b5fb993e9fb1f7d",
+     "decodedBytes": 152768
+    }
+   }
+  },
+  {
+   "id": "gm:56",
+   "nameKey": "instruments.gm56",
+   "program": 56,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 54,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -2,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm056.medium.dadefe34.sf3",
+     "bytes": 605720,
+     "sha256": "dadefe341cbb8a164c5d89ff15b9615fac2f490833ea0362bde00206271edd12",
+     "decodedBytes": 9258400
+    },
+    "small": {
+     "file": "instruments/gm056.small.4650c106.sf3",
+     "bytes": 141086,
+     "sha256": "4650c106035091e34e3fac8f249d374179eb844caef33e589ebf0c683bab6b00",
+     "decodedBytes": 2089544
+    }
+   }
+  },
+  {
+   "id": "gm:57",
+   "nameKey": "instruments.gm57",
+   "program": 57,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 40,
+    "high": 72
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm057.medium.e37f7363.sf3",
+     "bytes": 535164,
+     "sha256": "e37f73638018063f66408c6f62e48e6e6c1e9a53b7c291ed53edb9526bd3c5e3",
+     "decodedBytes": 6483380
+    },
+    "small": {
+     "file": "instruments/gm057.small.0d1edcef.sf3",
+     "bytes": 135166,
+     "sha256": "0d1edcef22084b33dc9209b34e0c1092375045b27cc6c2dcd158dc7011bae03c",
+     "decodedBytes": 1998268
+    }
+   }
+  },
+  {
+   "id": "gm:58",
+   "nameKey": "instruments.gm58",
+   "program": 58,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 28,
+    "high": 58
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm058.medium.394d9072.sf3",
+     "bytes": 386602,
+     "sha256": "394d907225ae80580db77253c629bf5624f34ead6e556574da9564cc68418391",
+     "decodedBytes": 5004152
+    },
+    "small": {
+     "file": "instruments/gm058.small.456c7c32.sf3",
+     "bytes": 251282,
+     "sha256": "456c7c32386a5d73427d0f901af07dbabab9fa631092896b3105fcc3a173a8e3",
+     "decodedBytes": 2084740
+    }
+   }
+  },
+  {
+   "id": "gm:59",
+   "nameKey": "instruments.gm59",
+   "program": 59,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 54,
+    "high": 86
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -2,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm059.medium.dba9debd.sf3",
+     "bytes": 122946,
+     "sha256": "dba9debdd18614631419c6f361c39971d30370c0318dfdbdb1c8369d8c6d0744",
+     "decodedBytes": 594872
+    },
+    "small": {
+     "file": "instruments/gm059.small.044dc380.sf3",
+     "bytes": 101032,
+     "sha256": "044dc38071963b0cf37848e64d36b57e973b13408860698b34562cd5934582c7",
+     "decodedBytes": 594872
+    }
+   }
+  },
+  {
+   "id": "gm:60",
+   "nameKey": "instruments.gm60",
+   "program": 60,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 34,
+    "high": 77
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -7,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm060.medium.e101c90f.sf3",
+     "bytes": 394422,
+     "sha256": "e101c90fa2a510af533471aef3880af4906ce7afa50c2100a47cf6f76f7539dc",
+     "decodedBytes": 5764284
+    },
+    "small": {
+     "file": "instruments/gm060.small.931a5ab1.sf3",
+     "bytes": 110882,
+     "sha256": "931a5ab11f7088c5a47710e180c033ed95c6687d4e17d02135d8e9c04961c041",
+     "decodedBytes": 2036700
+    }
+   }
+  },
+  {
+   "id": "gm:61",
+   "nameKey": "instruments.gm61",
+   "program": 61,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm061.medium.113a3626.sf3",
+     "bytes": 160514,
+     "sha256": "113a362647d15850c68bb157a95a1a4d53480800d41d6c11efcb9c27207cb005",
+     "decodedBytes": 1835696
+    },
+    "small": {
+     "file": "instruments/gm061.small.51556532.sf3",
+     "bytes": 110802,
+     "sha256": "51556532dcc4e5b84de91491e0b9578c74dd06b0b3923fb6ef64a500f7bef065",
+     "decodedBytes": 1835696
+    }
+   }
+  },
+  {
+   "id": "gm:62",
+   "nameKey": "instruments.gm62",
+   "program": 62,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "synth-brass",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:63",
+   "nameKey": "instruments.gm63",
+   "program": 63,
+   "drums": false,
+   "group": "brass",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "synth-brass-soft",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:64",
+   "nameKey": "instruments.gm64",
+   "program": 64,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 56,
+    "high": 88
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -2,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm064.medium.65bb890b.sf3",
+     "bytes": 73016,
+     "sha256": "65bb890bf272f9b49632b431e25c3b25bfd8975d27f8d812ae8c8fade98ec053",
+     "decodedBytes": 553728
+    },
+    "small": {
+     "file": "instruments/gm064.small.e2cca9e9.sf3",
+     "bytes": 53974,
+     "sha256": "e2cca9e97ef1c485601fb675df5f812d539000aa2e1d3da5669875dcf329b12f",
+     "decodedBytes": 553728
+    }
+   }
+  },
+  {
+   "id": "gm:65",
+   "nameKey": "instruments.gm65",
+   "program": 65,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 49,
+    "high": 81
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -9,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm065.medium.99acbf76.sf3",
+     "bytes": 129246,
+     "sha256": "99acbf7662208f4ae48ded2bf89d4776c97e149479cd2f5dcc1754816be2188f",
+     "decodedBytes": 1000552
+    },
+    "small": {
+     "file": "instruments/gm065.small.075c2593.sf3",
+     "bytes": 96774,
+     "sha256": "075c2593ae071467b903cdc711b7a6a62196224dd2828db3ff626a91a1dd8d55",
+     "decodedBytes": 1000552
+    }
+   }
+  },
+  {
+   "id": "gm:66",
+   "nameKey": "instruments.gm66",
+   "program": 66,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 44,
+    "high": 76
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -14,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm066.medium.789e25f8.sf3",
+     "bytes": 151612,
+     "sha256": "789e25f830cf88b65cd5a710751216a3940b36286441ac1c30cf9021e4797440",
+     "decodedBytes": 782668
+    },
+    "small": {
+     "file": "instruments/gm066.small.34b29ec2.sf3",
+     "bytes": 126634,
+     "sha256": "34b29ec22cd717cf7c878c281daac77fcc184da8cf7f85dba96bb6054de6b0a1",
+     "decodedBytes": 782668
+    }
+   }
+  },
+  {
+   "id": "gm:67",
+   "nameKey": "instruments.gm67",
+   "program": 67,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 36,
+    "high": 69
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -21,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm067.medium.bd081d63.sf3",
+     "bytes": 75574,
+     "sha256": "bd081d63f28c088a4f447b99b5ad64726bbfb40640c189bf15f9f74d66288e85",
+     "decodedBytes": 387572
+    },
+    "small": {
+     "file": "instruments/gm067.small.2e83e4d9.sf3",
+     "bytes": 61252,
+     "sha256": "2e83e4d902a7da783a00a66dd069019c600e349e5ef27f2a1b136bf30ff10262",
+     "decodedBytes": 387572
+    }
+   }
+  },
+  {
+   "id": "gm:68",
+   "nameKey": "instruments.gm68",
+   "program": 68,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 58,
+    "high": 91
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm068.medium.bad33819.sf3",
+     "bytes": 562948,
+     "sha256": "bad338191233dbd670cbe6b67c5cd27578a4451737e9c1688cec0f8cbb7298f0",
+     "decodedBytes": 8150008
+    },
+    "small": {
+     "file": "instruments/gm068.small.cb609249.sf3",
+     "bytes": 135180,
+     "sha256": "cb609249967596b9132e94b691792a065c04c06edd15a79e88f8a8d94503b21d",
+     "decodedBytes": 2132780
+    }
+   }
+  },
+  {
+   "id": "gm:69",
+   "nameKey": "instruments.gm69",
+   "program": 69,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 52,
+    "high": 81
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -7,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm069.medium.d46929b9.sf3",
+     "bytes": 78372,
+     "sha256": "d46929b9194720d5d4b46319a07ff550da694c13619172646e95e2fde235d978",
+     "decodedBytes": 597824
+    },
+    "small": {
+     "file": "instruments/gm069.small.44b4204a.sf3",
+     "bytes": 61808,
+     "sha256": "44b4204ae339e5a8aa25e147ad2083ae0fbafe5fcf4376c3c1a6b1f973292ef4",
+     "decodedBytes": 597824
+    }
+   }
+  },
+  {
+   "id": "gm:70",
+   "nameKey": "instruments.gm70",
+   "program": 70,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 34,
+    "high": 75
+   },
+   "clefs": [
+    "bass"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 32 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm070.medium.88bfa2b4.sf3",
+     "bytes": 461920,
+     "sha256": "88bfa2b4f9022bf04f20d4769f60cba91d9272e9dba9db850064eb0965ddca40",
+     "decodedBytes": 6309336
+    },
+    "small": {
+     "file": "instruments/gm070.small.59c5b297.sf3",
+     "bytes": 132756,
+     "sha256": "59c5b297b450e4be1f4bb91d78fd4c2d2dbe6f1254cb6b0d3d37e01a3b550500",
+     "decodedBytes": 2132780
+    }
+   }
+  },
+  {
+   "id": "gm:71",
+   "nameKey": "instruments.gm71",
+   "program": 71,
+   "drums": false,
+   "group": "reed",
+   "range": {
+    "low": 50,
+    "high": 91
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -2,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm071.medium.00f6403d.sf3",
+     "bytes": 625586,
+     "sha256": "00f6403df161e469987d24778e481eb4e4375dbc25885addd477f331ff27b6ec",
+     "decodedBytes": 9368892
+    },
+    "small": {
+     "file": "instruments/gm071.small.ab6365ab.sf3",
+     "bytes": 133216,
+     "sha256": "ab6365ab2abf3e30a87c5a3c40544f1de343987126266430ff373eab823292de",
+     "decodedBytes": 2118368
+    }
+   }
+  },
+  {
+   "id": "gm:72",
+   "nameKey": "instruments.gm72",
+   "program": 72,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 74,
+    "high": 108
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 12,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm072.medium.0848ca68.sf3",
+     "bytes": 157116,
+     "sha256": "0848ca68d4c66f178d6934081e8594d002e3b34add04e7b01e4775d1effd0f3e",
+     "decodedBytes": 2338620
+    },
+    "small": {
+     "file": "instruments/gm072.small.49c35d22.sf3",
+     "bytes": 82920,
+     "sha256": "49c35d22f88937dec25d6a056f978dc6fd749ad29b08168e01c4ed3d54f4e662",
+     "decodedBytes": 1242312
+    }
+   }
+  },
+  {
+   "id": "gm:73",
+   "nameKey": "instruments.gm73",
+   "program": 73,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 59,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Loop points added with a crossfade; audio after the loop removed",
+    "Loudness of neighbouring pitches evened out",
+    "Tuning corrected where a recording was measurably off",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm073.medium.79e1e73d.sf3",
+     "bytes": 393752,
+     "sha256": "79e1e73d2e88b35c93d088276513bde7674a5de862c566bbf18900c4ca6987df",
+     "decodedBytes": 5873840
+    },
+    "small": {
+     "file": "instruments/gm073.small.0bd3b742.sf3",
+     "bytes": 138258,
+     "sha256": "0bd3b7421d4353a97adcd3c814c49dd9a816df542f3f34a58d8ff12a9551f166",
+     "decodedBytes": 2123172
+    }
+   }
+  },
+  {
+   "id": "gm:74",
+   "nameKey": "instruments.gm74",
+   "program": 74,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 60,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm074.medium.2ff41214.sf3",
+     "bytes": 66390,
+     "sha256": "2ff4121454acb8f55c95a0c7bf9b5f359d2450621b509efd303668893876b033",
+     "decodedBytes": 450272
+    },
+    "small": {
+     "file": "instruments/gm074.small.d8ca348e.sf3",
+     "bytes": 56330,
+     "sha256": "d8ca348ebfefba4f1cc93ee94df523db684fb906d5b93857b6f317c28daaa056",
+     "decodedBytes": 450272
+    }
+   }
+  },
+  {
+   "id": "gm:75",
+   "nameKey": "instruments.gm75",
+   "program": 75,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 60,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm075.medium.405ce856.sf3",
+     "bytes": 23622,
+     "sha256": "405ce856ff469d1462a648d3ca3e5d4d6f7502960672a89476b41045111bd16a",
+     "decodedBytes": 147072
+    },
+    "small": {
+     "file": "instruments/gm075.small.02b16755.sf3",
+     "bytes": 20604,
+     "sha256": "02b1675574101bffdd79bd753a5e27db3569df3e2bcad9c2001e9b849e3be458",
+     "decodedBytes": 147072
+    }
+   }
+  },
+  {
+   "id": "gm:76",
+   "nameKey": "instruments.gm76",
+   "program": 76,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 60,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm076.medium.5e6fabb3.sf3",
+     "bytes": 21484,
+     "sha256": "5e6fabb3723d9ad2af3366c71645034a9610172d6384211989fa093eb41c022d",
+     "decodedBytes": 161040
+    },
+    "small": {
+     "file": "instruments/gm076.small.7f629583.sf3",
+     "bytes": 17138,
+     "sha256": "7f629583a6badbfa982c8ab54160a1d35a613c19382f858364666f6ba0cbe67f",
+     "decodedBytes": 161040
+    }
+   }
+  },
+  {
+   "id": "gm:77",
+   "nameKey": "instruments.gm77",
+   "program": 77,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 55,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm077.medium.33e1b213.sf3",
+     "bytes": 28110,
+     "sha256": "33e1b213e216e2ec35e71c7f7383dabfe88052e4fed57a0aa42397f9a5203c74",
+     "decodedBytes": 297288
+    },
+    "small": {
+     "file": "instruments/gm077.small.f2890df5.sf3",
+     "bytes": 23226,
+     "sha256": "f2890df58022ccd04b725f38042f879eb519e17b6439708a485ffda111ce0a56",
+     "decodedBytes": 297288
+    }
+   }
+  },
+  {
+   "id": "gm:78",
+   "nameKey": "instruments.gm78",
+   "program": 78,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 60,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm078.medium.612a3c84.sf3",
+     "bytes": 36862,
+     "sha256": "612a3c844dcc289e1eed46228f0d0b9c486b9e923ae3c685559105c74343b941",
+     "decodedBytes": 478332
+    },
+    "small": {
+     "file": "instruments/gm078.small.68f22d74.sf3",
+     "bytes": 29898,
+     "sha256": "68f22d74e67cf25d7168890838d3583a021400ffca7bf3dffbb4f6c4680de3c1",
+     "decodedBytes": 478332
+    }
+   }
+  },
+  {
+   "id": "gm:79",
+   "nameKey": "instruments.gm79",
+   "program": 79,
+   "drums": false,
+   "group": "pipe",
+   "range": {
+    "low": 60,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm079.medium.b7aa49bc.sf3",
+     "bytes": 36568,
+     "sha256": "b7aa49bc5bac6b7911d9090141ef58ef4d3f6316c8fb739d6d4673df62f72312",
+     "decodedBytes": 491844
+    },
+    "small": {
+     "file": "instruments/gm079.small.9a248ccb.sf3",
+     "bytes": 26088,
+     "sha256": "9a248ccbddab5862f858488e8ac0dfee4e90b7d12d1555cf8ee6431cb43de774",
+     "decodedBytes": 491844
+    }
+   }
+  },
+  {
+   "id": "gm:80",
+   "nameKey": "instruments.gm80",
+   "program": 80,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "lead-square",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:81",
+   "nameKey": "instruments.gm81",
+   "program": 81,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "lead-saw",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:82",
+   "nameKey": "instruments.gm82",
+   "program": 82,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm082.medium.8a89c7e6.sf3",
+     "bytes": 41032,
+     "sha256": "8a89c7e6fee7a5dc0d14a87bc69cd954f40f9e0254c2fa16386d49b97d9d4ac3",
+     "decodedBytes": 222168
+    },
+    "small": {
+     "file": "instruments/gm082.small.2c272558.sf3",
+     "bytes": 36314,
+     "sha256": "2c2725583a67df144a09e7a47d8433526f3b2c346d3c86997fc3420df4e0c05b",
+     "decodedBytes": 222168
+    }
+   }
+  },
+  {
+   "id": "gm:83",
+   "nameKey": "instruments.gm83",
+   "program": 83,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm083.medium.6cd4ca79.sf3",
+     "bytes": 76150,
+     "sha256": "6cd4ca7998a53a6b1d9126fc1e83c528452a86b3dce6da6f65412eccb8e70a2e",
+     "decodedBytes": 573740
+    },
+    "small": {
+     "file": "instruments/gm083.small.70cc4df3.sf3",
+     "bytes": 60366,
+     "sha256": "70cc4df3f8f57256d7c8b224b5a3bda9b79c291f8a72295b5331415fb609f452",
+     "decodedBytes": 573740
+    }
+   }
+  },
+  {
+   "id": "gm:84",
+   "nameKey": "instruments.gm84",
+   "program": 84,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm084.medium.ed05e9a0.sf3",
+     "bytes": 195130,
+     "sha256": "ed05e9a0b705b485bdfb8a88671c7d15c74e6b565b06f64126a56259ef8e8fb2",
+     "decodedBytes": 1496144
+    },
+    "small": {
+     "file": "instruments/gm084.small.35217534.sf3",
+     "bytes": 152536,
+     "sha256": "35217534c49af785a8f058912e86c426b351bc8aa20b0ca7cf78f98deb617614",
+     "decodedBytes": 1496144
+    }
+   }
+  },
+  {
+   "id": "gm:85",
+   "nameKey": "instruments.gm85",
+   "program": 85,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm085.medium.0e4038c1.sf3",
+     "bytes": 62224,
+     "sha256": "0e4038c18b7d8f49f9aaaef7b5b3db4bb71d33ab2e5beca43e77e2fe7d9ab4ce",
+     "decodedBytes": 120016
+    },
+    "small": {
+     "file": "instruments/gm085.small.0e4038c1.sf3",
+     "bytes": 62224,
+     "sha256": "0e4038c18b7d8f49f9aaaef7b5b3db4bb71d33ab2e5beca43e77e2fe7d9ab4ce",
+     "decodedBytes": 120016
+    }
+   }
+  },
+  {
+   "id": "gm:86",
+   "nameKey": "instruments.gm86",
+   "program": 86,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "lead-fifths",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:87",
+   "nameKey": "instruments.gm87",
+   "program": 87,
+   "drums": false,
+   "group": "lead",
+   "range": {
+    "low": 28,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "lead-bass",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:88",
+   "nameKey": "instruments.gm88",
+   "program": 88,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "pad-newage",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:89",
+   "nameKey": "instruments.gm89",
+   "program": 89,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "pad-warm",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:90",
+   "nameKey": "instruments.gm90",
+   "program": 90,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "pad-poly",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:91",
+   "nameKey": "instruments.gm91",
+   "program": 91,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm091.medium.aa3a85a6.sf3",
+     "bytes": 78594,
+     "sha256": "aa3a85a6d8443b0054f9379e8565b799fcf9e78070127a74f5bb8e7da241be7d",
+     "decodedBytes": 349520
+    },
+    "small": {
+     "file": "instruments/gm091.small.98c85c53.sf3",
+     "bytes": 74714,
+     "sha256": "98c85c53c93fc792a55173d85b0e3bc2764483cabbc7eeb5c5c31e5238df7e0b",
+     "decodedBytes": 349520
+    }
+   }
+  },
+  {
+   "id": "gm:92",
+   "nameKey": "instruments.gm92",
+   "program": 92,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm092.medium.fb48fdf3.sf3",
+     "bytes": 93338,
+     "sha256": "fb48fdf3388a5577dc5245a92a9f8a22d1e7a1e9f743c52388ee63c157f9c4c9",
+     "decodedBytes": 757312
+    },
+    "small": {
+     "file": "instruments/gm092.small.8a82f744.sf3",
+     "bytes": 73656,
+     "sha256": "8a82f7442d3708be3a5d38adecade49dcb654540a5cf58a16f893e896bf7e53a",
+     "decodedBytes": 757312
+    }
+   }
+  },
+  {
+   "id": "gm:93",
+   "nameKey": "instruments.gm93",
+   "program": 93,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm093.medium.07cfe6b0.sf3",
+     "bytes": 155130,
+     "sha256": "07cfe6b074b1cdc65275c47f7e010fb9d24f942db39207c50a6d4acff9f35df9",
+     "decodedBytes": 1161752
+    },
+    "small": {
+     "file": "instruments/gm093.small.a1b36d02.sf3",
+     "bytes": 121718,
+     "sha256": "a1b36d026a5c3795caad6b58a89aefb6fe399cddb78408fb1e62104a1ad748ea",
+     "decodedBytes": 1161752
+    }
+   }
+  },
+  {
+   "id": "gm:94",
+   "nameKey": "instruments.gm94",
+   "program": 94,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm094.medium.e2140d2a.sf3",
+     "bytes": 159092,
+     "sha256": "e2140d2a13c0ed5cef6f6b1bac16534c5f4aebfc85124b8d04e3bd2c46d2b24e",
+     "decodedBytes": 1300112
+    },
+    "small": {
+     "file": "instruments/gm094.small.085d1e01.sf3",
+     "bytes": 124676,
+     "sha256": "085d1e0189fc7bc7dffa784a2024d2e3954bb8b54062c68b1aa1fd9f27fb9bcd",
+     "decodedBytes": 1300112
+    }
+   }
+  },
+  {
+   "id": "gm:95",
+   "nameKey": "instruments.gm95",
+   "program": 95,
+   "drums": false,
+   "group": "pad",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "synth",
+   "sets": [
+    "cadenza-synths"
+   ],
+   "patch": "pad-sweep",
+   "changes": [
+    "Made in code by us; no samples"
+   ]
+  },
+  {
+   "id": "gm:96",
+   "nameKey": "instruments.gm96",
+   "program": 96,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm096.medium.5ffb6e53.sf3",
+     "bytes": 73688,
+     "sha256": "5ffb6e53794c335bee0c908e778a68fc2f96d6dc5573c10d943801e997f30604",
+     "decodedBytes": 645116
+    },
+    "small": {
+     "file": "instruments/gm096.small.d061e788.sf3",
+     "bytes": 54382,
+     "sha256": "d061e7887cb1cbd2f6b0fe33a3b75c1dec2b72fa30ec2791b42f13c4e8c6d460",
+     "decodedBytes": 645116
+    }
+   }
+  },
+  {
+   "id": "gm:97",
+   "nameKey": "instruments.gm97",
+   "program": 97,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm097.medium.153b3a68.sf3",
+     "bytes": 103266,
+     "sha256": "153b3a680c80c6b7a88fb142d183f08bafe5ae8d4e56b594d05546b7aeb22a3c",
+     "decodedBytes": 855576
+    },
+    "small": {
+     "file": "instruments/gm097.small.56ff38d2.sf3",
+     "bytes": 77874,
+     "sha256": "56ff38d2b3a0b20ce8b5491ca4ed2014d1e254bc52ce4874e3d6e1ee0e162ce7",
+     "decodedBytes": 855576
+    }
+   }
+  },
+  {
+   "id": "gm:98",
+   "nameKey": "instruments.gm98",
+   "program": 98,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm098.medium.4c4e5c44.sf3",
+     "bytes": 35536,
+     "sha256": "4c4e5c4404390ad3bd68f4185f527cdc143579d580318fd21782a8d8e613f4e2",
+     "decodedBytes": 270928
+    },
+    "small": {
+     "file": "instruments/gm098.small.6445b740.sf3",
+     "bytes": 30110,
+     "sha256": "6445b74001dc7c5a2859b874ee98406de6aea4ddf8c788aad719bc899944c3f1",
+     "decodedBytes": 270928
+    }
+   }
+  },
+  {
+   "id": "gm:99",
+   "nameKey": "instruments.gm99",
+   "program": 99,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm099.medium.08648454.sf3",
+     "bytes": 143936,
+     "sha256": "08648454489844d3bde6fefc2a205fc13b60cb063bec84d7e48bb40912e3c3a6",
+     "decodedBytes": 1187244
+    },
+    "small": {
+     "file": "instruments/gm099.small.43e0cefb.sf3",
+     "bytes": 113320,
+     "sha256": "43e0cefb0b06e3a2bb9e2406a68de741489a27a39a07399aa88a9b8ec8fb5585",
+     "decodedBytes": 1187244
+    }
+   }
+  },
+  {
+   "id": "gm:100",
+   "nameKey": "instruments.gm100",
+   "program": 100,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm100.medium.41e8fb91.sf3",
+     "bytes": 110172,
+     "sha256": "41e8fb91a4c5c62dcb2380fc958a9820b931be7865d3b99a729e826d8bb2f5ee",
+     "decodedBytes": 649592
+    },
+    "small": {
+     "file": "instruments/gm100.small.3fc5af93.sf3",
+     "bytes": 92866,
+     "sha256": "3fc5af934dc5c14d0a9e4148a1c63c01e25d98fee3766c3abb8d6b97a7e9c018",
+     "decodedBytes": 649592
+    }
+   }
+  },
+  {
+   "id": "gm:101",
+   "nameKey": "instruments.gm101",
+   "program": 101,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm101.medium.bdc2512c.sf3",
+     "bytes": 52018,
+     "sha256": "bdc2512c7263da537412ac15bdb65b21c0ab0ae14dd78b930efc6d7082e51058",
+     "decodedBytes": 245876
+    },
+    "small": {
+     "file": "instruments/gm101.small.40d82e1a.sf3",
+     "bytes": 46298,
+     "sha256": "40d82e1a62b142ca1a9c0f6b07bb3ebc0887a469d84562d6496a1c9292786b77",
+     "decodedBytes": 245876
+    }
+   }
+  },
+  {
+   "id": "gm:102",
+   "nameKey": "instruments.gm102",
+   "program": 102,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm102.medium.501c1a46.sf3",
+     "bytes": 134400,
+     "sha256": "501c1a46a6ebaa1628bdafa6181f4206afe9464a5d1973c825c8ece5dc340b24",
+     "decodedBytes": 931376
+    },
+    "small": {
+     "file": "instruments/gm102.small.ff64bbc3.sf3",
+     "bytes": 110636,
+     "sha256": "ff64bbc355e71d935c5db3bbac88fa9abb884d4aebeadb8eba48a76c7280c194",
+     "decodedBytes": 931376
+    }
+   }
+  },
+  {
+   "id": "gm:103",
+   "nameKey": "instruments.gm103",
+   "program": 103,
+   "drums": false,
+   "group": "effects",
+   "range": {
+    "low": 36,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm103.medium.a0692495.sf3",
+     "bytes": 149432,
+     "sha256": "a0692495556e8d7a43c53a743d036a870acb28bc46f74c403a4cffbf8832da29",
+     "decodedBytes": 1440624
+    },
+    "small": {
+     "file": "instruments/gm103.small.f4f8c11f.sf3",
+     "bytes": 113672,
+     "sha256": "f4f8c11ff8ea22d2531c8a77fc4ab608645204a7bae8ff748f601a6bc6135d79",
+     "decodedBytes": 1440624
+    }
+   }
+  },
+  {
+   "id": "gm:104",
+   "nameKey": "instruments.gm104",
+   "program": 104,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 48,
+    "high": 79
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm104.medium.feb61c6f.sf3",
+     "bytes": 95682,
+     "sha256": "feb61c6f7bbc6613605b51b578630be27714d42ce367750df4a79c796df70b77",
+     "decodedBytes": 965640
+    },
+    "small": {
+     "file": "instruments/gm104.small.65302afa.sf3",
+     "bytes": 68770,
+     "sha256": "65302afad0c39f36e7b4eaf9402e8ffd7af11b5d3599940c61a62cfa652a08c5",
+     "decodedBytes": 965640
+    }
+   }
+  },
+  {
+   "id": "gm:105",
+   "nameKey": "instruments.gm105",
+   "program": 105,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 48,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": -12,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm105.medium.46d997cf.sf3",
+     "bytes": 78090,
+     "sha256": "46d997cf2e56565e3185e96d74c27f66be33ba976f759d4010da7e467fe896f6",
+     "decodedBytes": 428256
+    },
+    "small": {
+     "file": "instruments/gm105.small.4f8cf3b3.sf3",
+     "bytes": 66596,
+     "sha256": "4f8cf3b35ad0077b11fb6abaf9ebc2dd4a82c442d66bc244b4b6d72a14215085",
+     "decodedBytes": 428256
+    }
+   }
+  },
+  {
+   "id": "gm:106",
+   "nameKey": "instruments.gm106",
+   "program": 106,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 50,
+    "high": 79
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm106.medium.fcdfd052.sf3",
+     "bytes": 31124,
+     "sha256": "fcdfd0528fdd9d3e882d5820f10884752955f42b5649f7e4e8847f03e52d8389",
+     "decodedBytes": 53200
+    },
+    "small": {
+     "file": "instruments/gm106.small.fcdfd052.sf3",
+     "bytes": 31124,
+     "sha256": "fcdfd0528fdd9d3e882d5820f10884752955f42b5649f7e4e8847f03e52d8389",
+     "decodedBytes": 53200
+    }
+   }
+  },
+  {
+   "id": "gm:107",
+   "nameKey": "instruments.gm107",
+   "program": 107,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 55,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm107.medium.4d057dfe.sf3",
+     "bytes": 109128,
+     "sha256": "4d057dfe8a2cb2c4fc22280ae2472af88445ef5e6a7c1dc01057c95f91287c93",
+     "decodedBytes": 691052
+    },
+    "small": {
+     "file": "instruments/gm107.small.ae2171fe.sf3",
+     "bytes": 89918,
+     "sha256": "ae2171fe0f9763c2dad246008910d3c229de8719ac620875cb3216f919fb868a",
+     "decodedBytes": 691052
+    }
+   }
+  },
+  {
+   "id": "gm:108",
+   "nameKey": "instruments.gm108",
+   "program": 108,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 48,
+    "high": 79
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm108.medium.3e101018.sf3",
+     "bytes": 12638,
+     "sha256": "3e101018d97be8d3cf05fb403c35ccfc3f2632bad394d36b2df6535553355f75",
+     "decodedBytes": 48400
+    },
+    "small": {
+     "file": "instruments/gm108.small.97966a17.sf3",
+     "bytes": 11472,
+     "sha256": "97966a1798ed2b3f3bcc874443f447aca6423d40b17acaaa7925676c711b7145",
+     "decodedBytes": 48400
+    }
+   }
+  },
+  {
+   "id": "gm:109",
+   "nameKey": "instruments.gm109",
+   "program": 109,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 36,
+    "high": 77
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm109.medium.8b7e70d6.sf3",
+     "bytes": 26954,
+     "sha256": "8b7e70d6ed8c741677d406d456f65e920a868cb4ac839c487a07b7b005b70fae",
+     "decodedBytes": 138620
+    },
+    "small": {
+     "file": "instruments/gm109.small.35b4b1c0.sf3",
+     "bytes": 22722,
+     "sha256": "35b4b1c04e854d99acc5c548021b5065d14692a84dee4cfa409eb409ce1dfff5",
+     "decodedBytes": 138620
+    }
+   }
+  },
+  {
+   "id": "gm:110",
+   "nameKey": "instruments.gm110",
+   "program": 110,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 55,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm110.medium.1e4a8a10.sf3",
+     "bytes": 282670,
+     "sha256": "1e4a8a108f178175f5df464119a37e1b29646dadf352eada0a64c79e1c30ad62",
+     "decodedBytes": 1867448
+    },
+    "small": {
+     "file": "instruments/gm110.small.2d978b1a.sf3",
+     "bytes": 236444,
+     "sha256": "2d978b1aacd6ac3d16ba570ac362e18e392074046696791cdc0b9185014df76e",
+     "decodedBytes": 1867448
+    }
+   }
+  },
+  {
+   "id": "gm:111",
+   "nameKey": "instruments.gm111",
+   "program": 111,
+   "drums": false,
+   "group": "world",
+   "range": {
+    "low": 48,
+    "high": 77
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm111.medium.198da4ec.sf3",
+     "bytes": 10890,
+     "sha256": "198da4ec51c53fe96ad13c1be17b88174d7c1a78e619bdc68174032c99046853",
+     "decodedBytes": 18084
+    },
+    "small": {
+     "file": "instruments/gm111.small.198da4ec.sf3",
+     "bytes": 10890,
+     "sha256": "198da4ec51c53fe96ad13c1be17b88174d7c1a78e619bdc68174032c99046853",
+     "decodedBytes": 18084
+    }
+   }
+  },
+  {
+   "id": "gm:112",
+   "nameKey": "instruments.gm112",
+   "program": 112,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 72,
+    "high": 96
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm112.medium.2c9e0de5.sf3",
+     "bytes": 10182,
+     "sha256": "2c9e0de550218b9b1418bffc6e86a59ce104da87de2bf9e2ca4b46fdf0fb84c1",
+     "decodedBytes": 46836
+    },
+    "small": {
+     "file": "instruments/gm112.small.a6f25e23.sf3",
+     "bytes": 9030,
+     "sha256": "a6f25e23e4212776da1252aad203749d4c887fc20b2d7229c5d3c44d12d3308c",
+     "decodedBytes": 46836
+    }
+   }
+  },
+  {
+   "id": "gm:113",
+   "nameKey": "instruments.gm113",
+   "program": 113,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 60,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm113.medium.dfbcd3e9.sf3",
+     "bytes": 17036,
+     "sha256": "dfbcd3e9b8eb25d993c190e3e037fd198762a1188864b9f22a1efed74bdf2299",
+     "decodedBytes": 31704
+    },
+    "small": {
+     "file": "instruments/gm113.small.dfbcd3e9.sf3",
+     "bytes": 17036,
+     "sha256": "dfbcd3e9b8eb25d993c190e3e037fd198762a1188864b9f22a1efed74bdf2299",
+     "decodedBytes": 31704
+    }
+   }
+  },
+  {
+   "id": "gm:114",
+   "nameKey": "instruments.gm114",
+   "program": 114,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 52,
+    "high": 76
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm114.medium.2a0b46ea.sf3",
+     "bytes": 16956,
+     "sha256": "2a0b46eaf9d60aeee9771357edf93ad0aaf9c2e88ef24887be6e6bd1e8d4843a",
+     "decodedBytes": 111868
+    },
+    "small": {
+     "file": "instruments/gm114.small.b1728956.sf3",
+     "bytes": 14944,
+     "sha256": "b172895696d728ce9d3d28fe4194fa9e4c10415566224b35a7dfa12ef942a054",
+     "decodedBytes": 111868
+    }
+   }
+  },
+  {
+   "id": "gm:115",
+   "nameKey": "instruments.gm115",
+   "program": 115,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 48,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm115.medium.a9236af5.sf3",
+     "bytes": 15664,
+     "sha256": "a9236af5b087c6f40552408b61cf79b161105b6ee3dbb284023dcff3ead3ad47",
+     "decodedBytes": 28564
+    },
+    "small": {
+     "file": "instruments/gm115.small.a9236af5.sf3",
+     "bytes": 15664,
+     "sha256": "a9236af5b087c6f40552408b61cf79b161105b6ee3dbb284023dcff3ead3ad47",
+     "decodedBytes": 28564
+    }
+   }
+  },
+  {
+   "id": "gm:116",
+   "nameKey": "instruments.gm116",
+   "program": 116,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 36,
+    "high": 72
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm116.medium.0ebebf09.sf3",
+     "bytes": 8148,
+     "sha256": "0ebebf0973b50dc152f7db6e1b57e0420c26b1f60bf727112ed7865e4252ef22",
+     "decodedBytes": 47412
+    },
+    "small": {
+     "file": "instruments/gm116.small.55defcca.sf3",
+     "bytes": 6830,
+     "sha256": "55defccae5534522e54fb17a6beab38c3fc9d0d697a1a40ef0ac8df603e65f2b",
+     "decodedBytes": 47412
+    }
+   }
+  },
+  {
+   "id": "gm:117",
+   "nameKey": "instruments.gm117",
+   "program": 117,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 36,
+    "high": 72
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm117.medium.9d0607da.sf3",
+     "bytes": 93560,
+     "sha256": "9d0607daa255795564c502d5b3f5c6ee2f031dc1f788add7a01c5563dcceddb3",
+     "decodedBytes": 1070400
+    },
+    "small": {
+     "file": "instruments/gm117.small.f9e4ca6d.sf3",
+     "bytes": 229294,
+     "sha256": "f9e4ca6dca967c85a27676e240551187e995f311a6f02d577ce7dbfa7bb15d2c",
+     "decodedBytes": 1070400
+    }
+   }
+  },
+  {
+   "id": "gm:118",
+   "nameKey": "instruments.gm118",
+   "program": 118,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 36,
+    "high": 72
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm118.medium.26bef50e.sf3",
+     "bytes": 7832,
+     "sha256": "26bef50e704d562a1b3ade218151833616f4efff5109079e27ff9fab4d4fe4bf",
+     "decodedBytes": 59992
+    },
+    "small": {
+     "file": "instruments/gm118.small.1cc7d35a.sf3",
+     "bytes": 6724,
+     "sha256": "1cc7d35aeb8932411c94ceed71f0a79fc22ed71fec594c8316432d7c08a00990",
+     "decodedBytes": 59992
+    }
+   }
+  },
+  {
+   "id": "gm:119",
+   "nameKey": "instruments.gm119",
+   "program": 119,
+   "drums": false,
+   "group": "percussion",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm119.medium.055f5db3.sf3",
+     "bytes": 18094,
+     "sha256": "055f5db38dfb502993bfeb44d6f5bbeeac12763a7d9bc38f3e38f7886a4217b3",
+     "decodedBytes": 157364
+    },
+    "small": {
+     "file": "instruments/gm119.small.7db54be6.sf3",
+     "bytes": 13976,
+     "sha256": "7db54be696abf10d15febfa1a1aea1ce7ab04f511ade6a5b9ac002b625610a18",
+     "decodedBytes": 157364
+    }
+   }
+  },
+  {
+   "id": "gm:120",
+   "nameKey": "instruments.gm120",
+   "program": 120,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm120.medium.748fb8b3.sf3",
+     "bytes": 16556,
+     "sha256": "748fb8b3c2c652eadea20f030798c69fa0ae9f8cae35bc7660f8f5b172508ea4",
+     "decodedBytes": 31132
+    },
+    "small": {
+     "file": "instruments/gm120.small.748fb8b3.sf3",
+     "bytes": 16556,
+     "sha256": "748fb8b3c2c652eadea20f030798c69fa0ae9f8cae35bc7660f8f5b172508ea4",
+     "decodedBytes": 31132
+    }
+   }
+  },
+  {
+   "id": "gm:121",
+   "nameKey": "instruments.gm121",
+   "program": 121,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm121.medium.127afe3b.sf3",
+     "bytes": 20200,
+     "sha256": "127afe3b634f8a5eca8e20366e19e4580dabb37c7c86174875cea599e9e5f020",
+     "decodedBytes": 38148
+    },
+    "small": {
+     "file": "instruments/gm121.small.127afe3b.sf3",
+     "bytes": 20200,
+     "sha256": "127afe3b634f8a5eca8e20366e19e4580dabb37c7c86174875cea599e9e5f020",
+     "decodedBytes": 38148
+    }
+   }
+  },
+  {
+   "id": "gm:122",
+   "nameKey": "instruments.gm122",
+   "program": 122,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm122.medium.d3718fde.sf3",
+     "bytes": 9910,
+     "sha256": "d3718fded389191e2d56fd6e41322b9ca9c32ec1ebc3e39244bab17f2b25b1b0",
+     "decodedBytes": 83412
+    },
+    "small": {
+     "file": "instruments/gm122.small.fe0a5df8.sf3",
+     "bytes": 8166,
+     "sha256": "fe0a5df87577110c471f168d416f2c5128d8aa3c2f76b2215278efcdee8815f3",
+     "decodedBytes": 83412
+    }
+   }
+  },
+  {
+   "id": "gm:123",
+   "nameKey": "instruments.gm123",
+   "program": 123,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm123.medium.86810bbd.sf3",
+     "bytes": 38136,
+     "sha256": "86810bbda54a55caeeb0ae763830e472c6004bee03a5421e33b519e803eeed5b",
+     "decodedBytes": 431996
+    },
+    "small": {
+     "file": "instruments/gm123.small.aad51294.sf3",
+     "bytes": 29676,
+     "sha256": "aad512942f3f8a9b9e1d3887787659484a30eaf82ff6bc009769ec178aa13185",
+     "decodedBytes": 431996
+    }
+   }
+  },
+  {
+   "id": "gm:124",
+   "nameKey": "instruments.gm124",
+   "program": 124,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm124.medium.bc4f0092.sf3",
+     "bytes": 4474,
+     "sha256": "bc4f0092bb698ceeab519bda07f56841309572d41f001c760ceae04d345d67af",
+     "decodedBytes": 6612
+    },
+    "small": {
+     "file": "instruments/gm124.small.bc4f0092.sf3",
+     "bytes": 4474,
+     "sha256": "bc4f0092bb698ceeab519bda07f56841309572d41f001c760ceae04d345d67af",
+     "decodedBytes": 6612
+    }
+   }
+  },
+  {
+   "id": "gm:125",
+   "nameKey": "instruments.gm125",
+   "program": 125,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm125.medium.3acbc8a2.sf3",
+     "bytes": 8366,
+     "sha256": "3acbc8a23bca097a46ede62a4642c7cdf5ca2abe1cf2576d2df8c9f310629f1a",
+     "decodedBytes": 51640
+    },
+    "small": {
+     "file": "instruments/gm125.small.e9acd2b0.sf3",
+     "bytes": 7026,
+     "sha256": "e9acd2b070a0e5e0a32506f714d592ad3a1a14dd1198293dd7eeaccce6353667",
+     "decodedBytes": 51640
+    }
+   }
+  },
+  {
+   "id": "gm:126",
+   "nameKey": "instruments.gm126",
+   "program": 126,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm126.medium.32c1ddf7.sf3",
+     "bytes": 29854,
+     "sha256": "32c1ddf71def8983625628d3cc5d390fca99f43ffa3f47d467dc4ed228d9d680",
+     "decodedBytes": 357992
+    },
+    "small": {
+     "file": "instruments/gm126.small.6ebf4303.sf3",
+     "bytes": 22558,
+     "sha256": "6ebf4303ee5a77892ed0463ce2c234932b70c78ad64c716c5875201d48e5a6a7",
+     "decodedBytes": 357992
+    }
+   }
+  },
+  {
+   "id": "gm:127",
+   "nameKey": "instruments.gm127",
+   "program": 127,
+   "drums": false,
+   "group": "sfx",
+   "range": {
+    "low": 36,
+    "high": 84
+   },
+   "clefs": [
+    "treble"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/gm127.medium.28b7578a.sf3",
+     "bytes": 7506,
+     "sha256": "28b7578a3f55109298ebd1a6c1d381704ec44b59ad474b30f3b203d5f424b9c6",
+     "decodedBytes": 41680
+    },
+    "small": {
+     "file": "instruments/gm127.small.48feb4da.sf3",
+     "bytes": 6250,
+     "sha256": "48feb4da013d716fe4151861991db27e38790087cbe5d30999f1adafdae22baf",
+     "decodedBytes": 41680
+    }
+   }
+  },
+  {
+   "id": "drums:0",
+   "nameKey": "instruments.drums0",
+   "program": 0,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "recording",
+   "sets": [
+    "virtuosity",
+    "vsco2"
+   ],
+   "changes": [
+    "Converted from SFZ to a SoundFont with Ogg Vorbis samples",
+    "Fewer pitches and layers kept (medium: 2 velocity layer(s), 44.1 kHz; small: 1 velocity layer(s), 32 kHz); release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono, silence at the start cut, resampled",
+    "Cut to length with a fade-out",
+    "Overhead microphones only",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums000.medium.e431a346.sf3",
+     "bytes": 1581526,
+     "sha256": "e431a346a5872c24fa06363d2caf5d5363bb6f05d0d12ac1e12d269a86d894ff",
+     "decodedBytes": 25020480
+    },
+    "small": {
+     "file": "instruments/drums000.small.b0ef09b7.sf3",
+     "bytes": 484648,
+     "sha256": "b0ef09b736ee7e1e84bf758f3f6314cc5ea85a9abcb0664dada2c3189e5b57a9",
+     "decodedBytes": 6153312
+    }
+   }
+  },
+  {
+   "id": "drums:1",
+   "nameKey": "instruments.drums1",
+   "program": 1,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums001.medium.e351298a.sf3",
+     "bytes": 734688,
+     "sha256": "e351298a439dd97a59da1a3a2835d100855fcdac722f3d85382f613033a4cf40",
+     "decodedBytes": 5346936
+    },
+    "small": {
+     "file": "instruments/drums001.small.30deb78b.sf3",
+     "bytes": 629038,
+     "sha256": "30deb78b6c4a2d6e28ba1de1ab04ffd6605378890b7576b73aa67110bbb5c926",
+     "decodedBytes": 5346936
+    }
+   }
+  },
+  {
+   "id": "drums:2",
+   "nameKey": "instruments.drums2",
+   "program": 2,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums002.medium.f69c7e7a.sf3",
+     "bytes": 744026,
+     "sha256": "f69c7e7a23553523af624ca3f8cda7afec48fc02d17bcf3b1cd1eb6e772e98a1",
+     "decodedBytes": 5361232
+    },
+    "small": {
+     "file": "instruments/drums002.small.27356a09.sf3",
+     "bytes": 687946,
+     "sha256": "27356a0969aa7da55c26a28a2f23f68ce1a8f882b5d7d114fa7a5e542e174ec7",
+     "decodedBytes": 5361232
+    }
+   }
+  },
+  {
+   "id": "drums:8",
+   "nameKey": "instruments.drums8",
+   "program": 8,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums008.medium.08addecc.sf3",
+     "bytes": 766962,
+     "sha256": "08addecc93dda311142b16ce46df8ada300118c4d711f62a1da10159e56fb4d6",
+     "decodedBytes": 5647856
+    },
+    "small": {
+     "file": "instruments/drums008.small.88922277.sf3",
+     "bytes": 707872,
+     "sha256": "88922277eb66d6bc27d76ffc85595b9ac854bf8b32bb7ea32fb363549e841566",
+     "decodedBytes": 5647856
+    }
+   }
+  },
+  {
+   "id": "drums:16",
+   "nameKey": "instruments.drums16",
+   "program": 16,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums016.medium.22bf9786.sf3",
+     "bytes": 791806,
+     "sha256": "22bf97868ca3ccdae72a16c203ec767162caf977c181056c25f2700db912b322",
+     "decodedBytes": 6174348
+    },
+    "small": {
+     "file": "instruments/drums016.small.20134805.sf3",
+     "bytes": 722324,
+     "sha256": "201348050bfc0cf3d2d2c714d67c7365d1dde599925f69fe674e05bc524649ce",
+     "decodedBytes": 6174348
+    }
+   }
+  },
+  {
+   "id": "drums:24",
+   "nameKey": "instruments.drums24",
+   "program": 24,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums024.medium.28a14cfb.sf3",
+     "bytes": 727302,
+     "sha256": "28a14cfb9240578e450bc9a122f95822ee8cd5c49c879c378e0d2c440ad27eb1",
+     "decodedBytes": 4847944
+    },
+    "small": {
+     "file": "instruments/drums024.small.ada082c6.sf3",
+     "bytes": 628472,
+     "sha256": "ada082c6920866822831bc53ec22a94fc427e1c92edc66e44865afb1968ed3be",
+     "decodedBytes": 4847944
+    }
+   }
+  },
+  {
+   "id": "drums:25",
+   "nameKey": "instruments.drums25",
+   "program": 25,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums025.medium.7626419b.sf3",
+     "bytes": 568468,
+     "sha256": "7626419bac1583ab193da3ca8d7fd9b9a1e733781f3c7a10c340cee27b56d17c",
+     "decodedBytes": 3529920
+    },
+    "small": {
+     "file": "instruments/drums025.small.d41b6b5b.sf3",
+     "bytes": 498428,
+     "sha256": "d41b6b5b7fa3f698588d5e36058ad1de346a2f5dce68b7de1d4590355907dc0a",
+     "decodedBytes": 3529920
+    }
+   }
+  },
+  {
+   "id": "drums:26",
+   "nameKey": "instruments.drums26",
+   "program": 26,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums026.medium.cfab8574.sf3",
+     "bytes": 749506,
+     "sha256": "cfab85748c03d21ceadfab5792d653b268efb86db617f798563bf3140000a27e",
+     "decodedBytes": 4847620
+    },
+    "small": {
+     "file": "instruments/drums026.small.379e3e78.sf3",
+     "bytes": 651306,
+     "sha256": "379e3e780005651e085bfecf1e298132d9fc9ea8c0e2d0e8a6967c5f37dcd485",
+     "decodedBytes": 4847620
+    }
+   }
+  },
+  {
+   "id": "drums:32",
+   "nameKey": "instruments.drums32",
+   "program": 32,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums032.medium.1ae0d5ce.sf3",
+     "bytes": 799134,
+     "sha256": "1ae0d5ce725978f37b4ac10ecb235d434f4fb61d19ecfeacd420d943af2c6c40",
+     "decodedBytes": 5328228
+    },
+    "small": {
+     "file": "instruments/drums032.small.946d827a.sf3",
+     "bytes": 890600,
+     "sha256": "946d827a15e5fce3431a6e26eb30fe23ed15ad6b2d89f5f80c48fb7b024aadc8",
+     "decodedBytes": 5328228
+    }
+   }
+  },
+  {
+   "id": "drums:40",
+   "nameKey": "instruments.drums40",
+   "program": 40,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums040.medium.bfbe6821.sf3",
+     "bytes": 790484,
+     "sha256": "bfbe6821dea33de2489bb03d996e271d2f676ee065f294a81a2303359f7926ba",
+     "decodedBytes": 5356240
+    },
+    "small": {
+     "file": "instruments/drums040.small.516d2192.sf3",
+     "bytes": 880364,
+     "sha256": "516d2192a4d232d9bb3adb6267f828f4ef2b284f83365514b0b556f755366a3e",
+     "decodedBytes": 5356240
+    }
+   }
+  },
+  {
+   "id": "drums:48",
+   "nameKey": "instruments.drums48",
+   "program": 48,
+   "drums": true,
+   "group": "drums",
+   "range": {
+    "low": 35,
+    "high": 81
+   },
+   "clefs": [
+    "percussion"
+   ],
+   "transpose": 0,
+   "source": "generaluser",
+   "sets": [
+    "generaluser"
+   ],
+   "changes": [
+    "One preset cut out of the bank",
+    "Samples re-encoded as Ogg Vorbis",
+    "Loudness matched to the other instruments of the bank"
+   ],
+   "variants": {
+    "medium": {
+     "file": "instruments/drums048.medium.c77ce112.sf3",
+     "bytes": 641394,
+     "sha256": "c77ce1122f6c76aed71190eedc6cd612865357fbd84910458571a5a81e8c6915",
+     "decodedBytes": 4741140
+    },
+    "small": {
+     "file": "instruments/drums048.small.80e7c578.sf3",
+     "bytes": 545702,
+     "sha256": "80e7c578f087cc9c061ccbf479b2cd7637019f08d8e0fd071786c4687b1c5ae9",
+     "decodedBytes": 4741140
+    }
+   }
+  }
+ ]
+}

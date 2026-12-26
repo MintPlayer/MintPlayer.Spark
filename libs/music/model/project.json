@@ -1,0 +1,29 @@
+{
+  "name": "@mintplayer/music-model",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/music/model/src",
+  "projectType": "library",
+  "tags": ["scope:music"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "libs/music/model"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
+        "cwd": "libs/music/model"
+      },
+      "configurations": {
+        "local": {
+          "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts"
+        }
+      },
+      "outputs": ["{projectRoot}/coverage"]
+    }
+  }
+}

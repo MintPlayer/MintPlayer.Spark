@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../../schemas/programUnits.schema.json",
+  "programUnitGroups": [
+    {
+      "id": "ca0eb000-0000-4000-8000-000000000000",
+      "name": "programUnits.groups.music",
+      "icon": "bi-music-note-beamed",
+      "order": 1,
+      "programUnits": [
+        {
+          "id": "ca0eb000-0000-4000-8000-000000000001",
+          "name": "programUnits.songs",
+          "icon": "bi-music-note-list",
+          "type": "query",
+          "queryId": "a201e4ce-e075-4a45-997e-0da1361af172",
+          "alias": "songs",
+          "order": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.files.importTitle' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form>
+      @if (error(); as message) {
+        <bs-alert color="warning" role="alert" data-import-error>{{ message }}</bs-alert>
+      }
+
+      @switch (stage()) {
+        @case ('choose') {
+          <div class="drop" [class.over]="over()" (dragover)="drag($event)" (dragleave)="over.set(false)" (drop)="drop($event)">
+            <label for="import-file">{{ 'app.files.chooseFile' | t }}</label>
+            <input id="import-file" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi,.abc" (change)="pick($event)" data-import-file />
+          </div>
+          <label for="import-abc">{{ 'app.files.pasteAbc' | t }}</label>
+          <textarea id="import-abc" rows="6" spellcheck="false" autocapitalize="off" [value]="pasted()" (input)="pasted.set($any($event.target).value)" data-import-abc></textarea>
+          <div class="actions">
+            <button type="button" [color]="colors.secondary" [disabled]="pasted().trim() === ''" (click)="readPasted()" data-import-read>{{ 'app.files.readText' | t }}</button>
+          </div>
+        }
+        @case ('reading') {
+          <p role="status">{{ 'app.files.reading' | t }}</p>
+        }
+        @case ('adding') {
+          <p role="status">{{ 'app.files.adding' | t }}</p>
+        }
+        @case ('originFailed') {
+          <p>{{ 'app.files.notesAdded' | t }}</p>
+        }
+        @case ('review') {
+          @if (summary(); as found) {
+            <h2 class="heading">{{ found.title || ('app.files.whatIsInIt' | t) }}</h2>
+            <p>
+              {{ 'app.files.bars' | t }}: {{ found.bars }} · {{ 'app.files.notes' | t }}: {{ found.notes }} · {{ found.meter }} · ♩ = {{ found.bpm }}
+            </p>
+            <ul>
+              @for (track of found.tracks; track track.id) {
+                <li>{{ track.name ? track.name + ' (' + track.instrument + ')' : track.instrument }}</li>
+              }
+            </ul>
+            @if (result()?.format === 'midi') {
+              <bs-grid stopFullWidthAt="never">
+                <div bsRow class="row-field">
+                  <span [xxs]="12" [sm]="4" class="field-name">{{ 'app.files.grid' | t }}</span>
+                  <div [xxs]="12" [sm]="8">
+                    <bs-select [inputLabel]="'app.files.grid' | t" [value]="grid()" (valueChange)="regrid($event)" data-import-grid>
+                      <option value="8">{{ 'app.files.grid8' | t }}</option>
+                      <option value="16">{{ 'app.files.grid16' | t }}</option>
+                      <option value="32">{{ 'app.files.grid32' | t }}</option>
+                      <option value="64">{{ 'app.files.grid64' | t }}</option>
+                    </bs-select>
+                    <bs-checkbox [checked]="triplets()" (checkedChange)="regrid(null, $event === true)">{{ 'app.files.triplets' | t }}</bs-checkbox>
+                  </div>
+                </div>
+              </bs-grid>
+            }
+            @if (found.left.length > 0) {
+              <h3 class="heading">{{ 'app.files.leftOut' | t }}</h3>
+              <ul>
+                @for (item of found.left; track item.key) {
+                  <li>{{ item.key | t }} ({{ item.count }})</li>
+                }
+              </ul>
+            }
+            @if (found.changed.length > 0) {
+              <h3 class="heading">{{ 'app.files.changedTitle' | t }}</h3>
+              <ul>
+                @for (item of found.changed; track item.key) {
+                  <li>{{ item.key | t }} ({{ item.count }})</li>
+                }
+              </ul>
+            }
+            @if (adds()) {
+              <bs-alert color="info">{{ 'app.files.keepsOwn' | t }}</bs-alert>
+            }
+
+            <h3 class="heading">{{ 'app.files.originTitle' | t }}</h3>
+            <p class="note">{{ 'app.files.originNote' | t }}</p>
+            <bs-grid stopFullWidthAt="never">
+              @for (field of originFields; track field) {
+                <div bsRow class="row-field">
+                  <label [xxs]="12" [sm]="4" class="field-name" [attr.for]="'import-' + field">{{ 'app.files.origin.' + field | t }}</label>
+                  <div [xxs]="12" [sm]="8">
+                    <input
+                      [id]="'import-' + field"
+                      [type]="field === 'url' ? 'url' : field === 'date' ? 'date' : 'text'"
+                      maxlength="500"
+                      [value]="origin()[field]"
+                      (input)="set(field, $event)"
+                      [attr.data-import-origin]="field"
+                    />
+                  </div>
+                </div>
+              }
+              <div bsRow class="row-field">
+                <span [xxs]="12" [sm]="4" class="field-name">{{ 'app.files.origin.declaration' | t }}</span>
+                <div [xxs]="12" [sm]="8">
+                  <bs-select [inputLabel]="'app.files.origin.declaration' | t" [required]="true" [value]="declaration()" (valueChange)="declare($event)" data-import-declaration>
+                    <option value="">{{ 'app.files.declaration.choose' | t }}</option>
+                    @for (item of declarations; track item) {
+                      <option [value]="item">{{ 'app.files.declaration.' + item | t }}</option>
+                    }
+                  </bs-select>
+                </div>
+              </div>
+              <div bsRow class="row-field">
+                <label [xxs]="12" [sm]="4" class="field-name" for="import-more">{{ 'app.files.origin.more' | t }}</label>
+                <div [xxs]="12" [sm]="8">
+                  <input id="import-more" type="text" maxlength="500" [value]="origin().declaration" (input)="set('declaration', $event)" />
+                </div>
+              </div>
+            </bs-grid>
+          }
+        }
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'app.files.close' | t }}</button>
+    @if (stage() === 'review') {
+      <button type="button" [color]="colors.primary" [disabled]="declaration() === '' || !store.mayEdit()" (click)="add()" data-import-start>{{ 'app.files.add' | t }}</button>
+    } @else if (stage() === 'originFailed') {
+      <button type="button" [color]="colors.primary" (click)="saveOrigin()">{{ 'app.files.tryAgain' | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "files": ["src/engine/engine.worklet.ts", "src/engine/worklet-globals.d.ts"]
+}

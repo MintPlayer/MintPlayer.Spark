@@ -1,7 +1,7 @@
 {
   "name": "MintPlayer.Spark.E2E.Tests",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
-  "implicitDependencies": ["Fleet", "QnA", "HR", "SparkId", "MintPlayer", "SqlDemo", "Readings", "Mercator"],
+  "implicitDependencies": ["Fleet", "QnA", "HR", "SparkId", "MintPlayer", "SqlDemo", "Readings", "Mercator", "Cadenza"],
   "namedInputs": {
     "default": [
       "{projectRoot}/**/*",
@@ -25,6 +25,7 @@
             "@spark-demo/sql-demo",
             "@spark-demo/readings",
             "@spark-apps/mercator",
+            "@spark-apps/cadenza",
             "@mintplayer/mercator-cad",
             "@mintplayer/mercator-core",
             "@mintplayer/mercator-formats",
@@ -52,7 +53,7 @@
       ],
       "options": {
         "cwd": "tests/MintPlayer.Spark.E2E.Tests",
-        "command": "node ../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none",
+        "command": "node ../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage --logger \"console;verbosity=normal\" --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none",
         "args": []
       },
       "configurations": {

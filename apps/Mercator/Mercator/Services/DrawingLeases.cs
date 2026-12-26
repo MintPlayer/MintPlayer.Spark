@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.EditorHosting;
 
 namespace Mercator.Services;
 
@@ -26,7 +27,8 @@ public sealed record LeaseState(
 /// design has one for its schematic and one per board. The whole and any other part exclude each other. The holder is the tab's
 /// <c>origin</c> id, which its saves carry too; it renews its leases every <see cref="Renewal"/> and loses them
 /// <see cref="Duration"/> after the last renewal, or when it lets them go. In memory, beside the live channel
-/// (<see cref="DrawingChannels"/>): Mercator runs as one instance.
+/// (<see cref="DrawingChannels"/>): Mercator runs as one instance. The leases themselves are the shared <see cref="EditorLeases{TTab}"/>; what is
+/// Mercator's own is each tab's range of handles. A drawing has one user, so a tab's name is enough here.
 /// </summary>
 [Register(ServiceLifetime.Singleton)]
 public sealed partial class DrawingLeases
@@ -48,40 +50,25 @@ public sealed partial class DrawingLeases
     /// </summary>
     public const long Room = 1 << 22;
 
-    /// <summary>The most deleted parts that are remembered per drawing: without them a tab gets a lease that nobody needs.</summary>
-    private const int MaxGone = 4096;
-
     /// <summary>A part's name: the editor's own, short.</summary>
     [GeneratedRegex("^[a-z0-9]{0,16}$")]
     public static partial Regex PartName();
 
-    private sealed record Lease(string Holder, DateTimeOffset Expires);
-
     /// <summary>A tab that has the drawing open: its next handle when it last called, and where its range ends.</summary>
-    private sealed record Tab(long Next, long? End, DateTimeOffset Expires);
-
-    private sealed class Open
+    private sealed class HandleTab
     {
-        public Dictionary<string, Lease> Parts { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Tab> Tabs { get; } = new(StringComparer.Ordinal);
-        /// <summary>Parts that a save deleted: nobody gets them, until a save makes them again.</summary>
-        public HashSet<string> Gone { get; } = new(StringComparer.Ordinal);
-
-        public void Expire(DateTimeOffset now)
-        {
-            foreach (var (part, _) in Parts.Where(entry => entry.Value.Expires <= now).ToList()) Parts.Remove(part);
-            foreach (var (origin, _) in Tabs.Where(entry => entry.Value.Expires <= now).ToList()) Tabs.Remove(origin);
-        }
-
-        /// <summary>The live lease that keeps <paramref name="part"/> from <paramref name="holder"/>; null when nothing does.</summary>
-        public Lease? Against(string part, string? holder)
-            => Parts.Where(entry => (entry.Key == part || entry.Key == Whole || part == Whole) && entry.Value.Holder != holder).Select(entry => entry.Value).FirstOrDefault();
+        public long Next { get; init; }
+        public long? End { get; set; }
     }
 
-    // One lock for all: a tab calls every half minute, and a save asks once.
-    private readonly Lock gate = new();
-    private readonly Dictionary<string, Open> drawings = new(StringComparer.Ordinal);
-    private DateTimeOffset nextSweep;
+    private EditorLeases<HandleTab>? store;
+
+    // Made on first use: a field initializer runs before the injected clock is set.
+    private EditorLeases<HandleTab> Store => LazyInitializer.EnsureInitialized(
+        ref store,
+        () => new EditorLeases<HandleTab>(time) { Options = new() { Duration = Duration, Whole = Whole } });
+
+    private static EditorHolder Holder(string? origin) => new(origin, UserId: null);
 
     /// <summary>
     /// Takes or renews the leases of <paramref name="parts"/> for <paramref name="holder"/>: it gets each that is free, expired or
@@ -91,29 +78,14 @@ public sealed partial class DrawingLeases
     /// </summary>
     public LeaseState Take(string key, string holder, IReadOnlyCollection<string>? parts = null, long next = 0, long? end = null, long seed = 0)
     {
-        lock (gate)
+        HandleRange handles = null!;
+        var state = Store.Take(key, Holder(holder), parts, (known, others) =>
         {
-            var now = time.GetUtcNow();
-            Sweep(now);
-            if (!drawings.TryGetValue(key, out var open)) drawings[key] = open = new Open();
-            open.Expire(now);
-            var expires = now + Duration;
-            List<string> held = [], gained = [];
-            List<PartElsewhere> elsewhere = [];
-            foreach (var part in (parts ?? [Whole]).Distinct(StringComparer.Ordinal))
-            {
-                if (open.Gone.Contains(part)) continue;
-                if (open.Against(part, holder) is { } other)
-                {
-                    elsewhere.Add(new PartElsewhere(part, other.Expires));
-                    continue;
-                }
-                if (!open.Parts.ContainsKey(part)) gained.Add(part);
-                open.Parts[part] = new Lease(holder, expires);
-                held.Add(part);
-            }
-            return new LeaseState(held, elsewhere, expires, RangeOf(open, holder, next, end, seed, expires), gained);
-        }
+            var tab = RangeOf(known, others, next, end, seed);
+            handles = new HandleRange(tab.Next, tab.End);
+            return tab;
+        });
+        return new LeaseState(state.Held, [.. state.Elsewhere.Select(other => new PartElsewhere(other.Part, other.Expires))], state.Expires, handles, state.Gained);
     }
 
     /// <summary>
@@ -121,24 +93,21 @@ public sealed partial class DrawingLeases
     /// <see cref="Room"/> further, where the other's then end; so there is always one range without an end, the last one. A tab
     /// that has nearly used up its range gets another at the end.
     /// </summary>
-    private static HandleRange RangeOf(Open open, string holder, long next, long? end, long seed, DateTimeOffset expires)
+    private static HandleTab RangeOf(HandleTab? known, IReadOnlyList<HandleTab> others, long next, long? end, long seed)
     {
-        if (open.Tabs.TryGetValue(holder, out var known))
+        if (known is not null)
         {
             next = Math.Max(next, known.Next);
             end = known.End;
         }
-        var others = open.Tabs.Where(entry => entry.Key != holder).ToList();
         var isNew = known is null && end is null && others.Count > 0;
         if (isNew || end - next < Room / 4)
         {
-            foreach (var (origin, tab) in others.Where(entry => entry.Value.End is null))
-                open.Tabs[origin] = tab with { End = tab.Next + Room };
-            next = open.Tabs.Where(entry => entry.Key != holder).Select(entry => entry.Value.End!.Value).Append(end ?? next).Append(seed).Max();
+            foreach (var tab in others.Where(tab => tab.End is null)) tab.End = tab.Next + Room;
+            next = others.Select(tab => tab.End!.Value).Append(end ?? next).Append(seed).Max();
             end = null;
         }
-        open.Tabs[holder] = new Tab(next, end, expires);
-        return new HandleRange(next, end);
+        return new HandleTab { Next = next, End = end };
     }
 
     /// <summary>
@@ -146,31 +115,14 @@ public sealed partial class DrawingLeases
     /// among the tabs when there are none. Which ones it held.
     /// </summary>
     public IReadOnlyList<string> Release(string key, string holder, IReadOnlyCollection<string>? parts = null)
-    {
-        lock (gate)
-        {
-            if (!drawings.TryGetValue(key, out var open)) return [];
-            open.Expire(time.GetUtcNow());
-            var mine = open.Parts.Where(entry => entry.Value.Holder == holder && (parts is null || parts.Contains(entry.Key))).Select(entry => entry.Key).ToList();
-            foreach (var part in mine) open.Parts.Remove(part);
-            if (parts is null) open.Tabs.Remove(holder);
-            return mine;
-        }
-    }
+        => Store.Release(key, Holder(holder), parts);
 
     /// <summary>
     /// Whether a tab other than <paramref name="holder"/> holds one of these parts now, or any part at all when there are none; a
     /// tab without a name is never the holder.
     /// </summary>
     public bool HeldByAnother(string key, string? holder, IReadOnlyCollection<string>? parts = null)
-    {
-        lock (gate)
-        {
-            if (!drawings.TryGetValue(key, out var open)) return false;
-            open.Expire(time.GetUtcNow());
-            return (parts ?? [Whole]).Any(part => open.Against(part, holder) is not null);
-        }
-    }
+        => Store.HeldByAnother(key, Holder(holder), parts);
 
     /// <summary>
     /// A save is about to change <paramref name="parts"/>: null when another tab holds one of them. Those that are free are
@@ -178,58 +130,15 @@ public sealed partial class DrawingLeases
     /// of it. When the save does not go through they are released again.
     /// </summary>
     public IReadOnlyList<string>? ClaimForSave(string key, string? holder, IReadOnlyCollection<string>? parts = null)
-    {
-        lock (gate)
-        {
-            if (!drawings.TryGetValue(key, out var open)) return [];
-            var now = time.GetUtcNow();
-            open.Expire(now);
-            if ((parts ?? [Whole]).Any(part => open.Against(part, holder) is not null)) return null;
-            // A tab that let everything go is closing: nobody would let go what its last save got it.
-            if (parts is null || holder is null || !open.Tabs.ContainsKey(holder) || open.Parts.ContainsKey(Whole)) return [];
-            var gained = parts.Distinct(StringComparer.Ordinal).Where(part => !open.Parts.ContainsKey(part)).ToList();
-            foreach (var part in gained) open.Parts[part] = new Lease(holder, now + Duration);
-            return gained;
-        }
-    }
+        => Store.ClaimForSave(key, Holder(holder), parts);
 
     /// <summary>
     /// The save is through. The parts in <paramref name="gone"/> are no more, and neither are their leases: a tab that still sees one
     /// can't take it, so an undo of the deletion finds it free.
     /// </summary>
     public void Saved(string key, IReadOnlyCollection<string>? parts, IReadOnlyCollection<string>? gone)
-    {
-        lock (gate)
-        {
-            if (!drawings.TryGetValue(key, out var open)) return;
-            open.Gone.ExceptWith(parts ?? []);
-            if (open.Gone.Count > MaxGone) open.Gone.Clear();
-            foreach (var part in gone ?? [])
-            {
-                open.Parts.Remove(part);
-                open.Gone.Add(part);
-            }
-        }
-    }
+        => Store.Saved(key, parts, gone);
 
     /// <summary>The drawing got other content: a part that was deleted may be in it.</summary>
-    public void Replaced(string key)
-    {
-        lock (gate)
-        {
-            if (drawings.TryGetValue(key, out var open)) open.Gone.Clear();
-        }
-    }
-
-    /// <summary>Drops the drawings whose tabs all went away without letting go, at most once a lease's duration.</summary>
-    private void Sweep(DateTimeOffset now)
-    {
-        if (now < nextSweep) return;
-        nextSweep = now + Duration;
-        foreach (var (key, open) in drawings.ToList())
-        {
-            open.Expire(now);
-            if (open.Parts.Count + open.Tabs.Count == 0) drawings.Remove(key);
-        }
-    }
+    public void Replaced(string key) => Store.Replaced(key);
 }
