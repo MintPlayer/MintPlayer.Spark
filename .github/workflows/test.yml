@@ -3,7 +3,7 @@ name: test
 # Every test project, as parallel jobs. Called by pull-request.yml and dotnet-build-master.yml, so both
 # measure the same thing. One `nx run-many --target=test` used to run them all in one job, where the wall
 # time was MintPlayer.Spark.Tests alone (~8 min of a ~9 min step, behind ~3.5 min of setup and build).
-# Here that project runs in four shards (tools/test-shard.mjs) beside the other long suites.
+# Here the long suites run in shards (tools/test-shard.mjs) beside each other.
 #
 # run-many, NOT affected, in every job: `test` declares its coverage directories as cached outputs
 # (nx.json), so an unaffected project's report is RESTORED from the cache rather than regenerated, and
@@ -46,21 +46,27 @@ jobs:
           - { name: Spark.Tests 1/3, artifact: spark-1, projects: MintPlayer.Spark.Tests, shard: 1/3 }
           - { name: Spark.Tests 2/3, artifact: spark-2, projects: MintPlayer.Spark.Tests, shard: 2/3 }
           - { name: Spark.Tests 3/3, artifact: spark-3, projects: MintPlayer.Spark.Tests, shard: 3/3 }
-          # postgres: SqlDemo's host runs the app on PostgreSQL (#536 M9); the shard packing decides which shard holds it.
-          - { name: E2E 1/2, artifact: e2e-1, projects: MintPlayer.Spark.E2E.Tests, shard: 1/2, playwright: true, postgres: true }
-          # browserCoverage: this job reads the browser's coverage too, and only this one: it makes a Mercator test 14-16 % slower
-          # (docs/mercator_leftovers_PRD.md S3).
-          - { name: E2E 2/2, artifact: e2e-2, projects: MintPlayer.Spark.E2E.Tests, shard: 2/2, playwright: true, postgres: true, browserCoverage: true }
+          # E2E: Mercator's tests in jobs of their own (`namespace`, SPARK_TEST_NAMESPACE in tools/test-shard.mjs). They share one
+          # host, so they run one after another: 15.9 min of tests, 139 of them, against 18 three weeks earlier. In two mixed
+          # shards each job first built nearly every app, one at a time, and reached Mercator after 7 min (20.3 and 17.9 min, run
+          # 51997466437; the limit of 20 min in run 51994458032). A shard's times come from tools/test-shard-weights.json.
+          # postgres: SqlDemo's and Readings' hosts run on PostgreSQL (#536 M9).
+          - { name: E2E apps, artifact: e2e-apps, projects: MintPlayer.Spark.E2E.Tests, namespace: '!MintPlayer.Spark.E2E.Tests.Mercator', playwright: true, postgres: true }
+          # browserCoverage: these jobs read the browser's coverage too, which makes a Mercator test 14-16 % slower
+          # (docs/mercator_leftovers_PRD.md S3). Two of the three, so it sees no less of Mercator than the one of two did.
+          - { name: E2E Mercator 1/3, artifact: e2e-mercator-1, projects: MintPlayer.Spark.E2E.Tests, namespace: MintPlayer.Spark.E2E.Tests.Mercator, shard: 1/3, playwright: true, browserCoverage: true }
+          - { name: E2E Mercator 2/3, artifact: e2e-mercator-2, projects: MintPlayer.Spark.E2E.Tests, namespace: MintPlayer.Spark.E2E.Tests.Mercator, shard: 2/3, playwright: true, browserCoverage: true }
+          - { name: E2E Mercator 3/3, artifact: e2e-mercator-3, projects: MintPlayer.Spark.E2E.Tests, namespace: MintPlayer.Spark.E2E.Tests.Mercator, shard: 3/3, playwright: true }
           - { name: CodeCoverage.Tests, artifact: codecoverage, projects: CodeCoverage.Tests }
-          # One job, not two shards (#777 D11): the two took 4.2 and 5.9 min with ~1.5 min of setup each.
-          - { name: SeoTester.Tests, artifact: seotester, projects: SeoTester.Tests, playwright: true }
           # #536 M9: the provider-neutral classes (trait SparkDatabase=Any, SparkTestTraits) and the relational suite,
           # on a real server each. The "Databases" steps start it. The RavenDB jobs above run the same neutral classes on
           # RavenDB. #777 D11: once every neutral class ran here, one job per server took over 20 min (Spark.Tests alone
           # 14 m 51 s on PostgreSQL, run 47712974858), so the legs are sharded. `shardProjects` names the suites a job
           # shards (SPARK_TEST_SHARD_PROJECTS, tools/test-shard.mjs); the job's other suites run whole.
-          - { name: SQL Server 1/2, artifact: sqlserver-1, projects: MintPlayer.Spark.Tests, shard: 1/2, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
-          - { name: SQL Server 2/2, artifact: sqlserver-2, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', shard: 2/2, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
+          # SQL Server in three: two took 13-21 min each whenever they really ran.
+          - { name: SQL Server 1/3, artifact: sqlserver-1, projects: MintPlayer.Spark.Tests, shard: 1/3, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
+          - { name: SQL Server 2/3, artifact: sqlserver-2, projects: MintPlayer.Spark.Tests, shard: 2/3, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
+          - { name: SQL Server 3/3, artifact: sqlserver-3, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', shard: 3/3, shardProjects: MintPlayer.Spark.Tests, database: SqlServer }
           # #756 M9: the apps' neutral classes run here too, the proof that each app runs on a store besides RavenDB
           # (O3). Playwright: SeoTester's render pipeline class drives Chromium.
           - { name: PostgreSQL 1/4, artifact: postgresql-1, projects: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests', shard: 1/2, shardProjects: MintPlayer.Spark.Tests, database: PostgreSql }
@@ -73,19 +79,14 @@ jobs:
           # 5.2 and 5.9 min apart in run 47712974858, ~1.5 min of each being setup.
           - { name: 'Library, git and app suites', artifact: apps, projects: 'MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests,Cadenza.Tests' }
           # The Angular and action suites (vitest), among them the dependency-update action's `test` target
-          # (unit + committed-bundle smoke test).
-          - { name: Angular suites, artifact: angular, projects: '@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/constraint-solver,@mintplayer/image-formats,@mintplayer/word-search,@mintplayer/mercator-*,@mintplayer/music-*' }
+          # (unit + committed-bundle smoke test). Then, in a step of its own (`itGroup`), that action against real package
+          # managers and LOCAL registries (docs/code-coverage/dependency-updates-PRD.md §13.11.2): the target
+          # `test-integration`. One job: a public repository runs at most 20 jobs at once, and at 22 a Spark shard waited
+          # 2.3 min for a runner and set the run's pace (run 39827710856).
+          - { name: 'Angular suites, dependency-action IT', artifact: angular, projects: '@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/constraint-solver,@mintplayer/image-formats,@mintplayer/word-search,@mintplayer/mercator-*,@mintplayer/music-*', itGroup: 'node+dotnet,jvm,python+go+rust+php,docker+renovate' }
           # Everything not named above, so a new test project runs without being added here. Keep this list
-          # in step with the entries above.
-          - { name: Other suites, artifact: other, exclude: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests,MintPlayer.Spark.E2E.Tests,CodeCoverage.Tests,SeoTester.Tests,MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests,Cadenza.Tests,@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/constraint-solver,@mintplayer/image-formats,@mintplayer/word-search,@mintplayer/mercator-*,@mintplayer/music-*' }
-          # The dependency-update action against real package managers and LOCAL registries
-          # (docs/code-coverage/dependency-updates-PRD.md §13.11.2): its own `test-integration` target, so
-          # "Other suites" (target `test`) never runs it. Two ecosystem groups per slice, 15 minutes each;
-          # the Nx cache makes an unchanged action about a minute.
-          # One job, not four slices: a public repository runs at most 20 jobs at once, and at 22 a Spark shard
-          # waited 2.3 min for a runner and set the run's pace (run 39827710856). The four groups took
-          # 1.5-2 min each there; the two slices became one when the database legs were sharded (#777 D11).
-          - { name: 'dependency-action IT', artifact: dep-it, projects: '@mintplayer/dependency-update-action', target: test-integration, itGroup: 'node+dotnet,jvm,python+go+rust+php,docker+renovate', timeout: 20 }
+          # in step with the entries above. SeoTester.Tests is the largest suite in it (playwright is for its render tests).
+          - { name: SeoTester and other suites, artifact: other, playwright: true, exclude: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests,MintPlayer.Spark.E2E.Tests,CodeCoverage.Tests,MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests,Cadenza.Tests,@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/constraint-solver,@mintplayer/image-formats,@mintplayer/word-search,@mintplayer/mercator-*,@mintplayer/music-*' }
 
     steps:
     - name: Checkout
@@ -246,7 +247,7 @@ jobs:
       # Step-level, so a hung suite fails here and the artifact upload below still runs with what the
       # suite produced. The large .NET suites also carry --blame-hang (5-10 min per test) in their nx
       # command, which names the hung test instead of just timing out.
-      timeout-minutes: ${{ matrix.timeout || 20 }}
+      timeout-minutes: 20
       # --output-style=stream: nx buffers each task's output until the task finishes, so a hung task
       # prints NOTHING. Streaming trades tidy grouping for a visible last line.
       run: |
@@ -276,19 +277,17 @@ jobs:
           done
         fi
         if [ -n "${{ matrix.projects }}" ]; then
-          npx nx run-many --target=${{ matrix.target || 'test' }} --projects='${{ matrix.projects }}' --output-style=stream
+          npx nx run-many --target=test --projects='${{ matrix.projects }}' --output-style=stream
         else
           npx nx run-many --target=test --exclude='${{ matrix.exclude }}' --output-style=stream
         fi
       env:
-        # The integration tests' ecosystem slice; unset for every other suite.
-        DEP_ACTION_IT_GROUP: ${{ matrix.itGroup }}
-        # Only the integration slices see it, for Renovate's GitHub tag lookups (read-only).
-        GITHUB_TOKEN: ${{ matrix.itGroup && github.token || '' }}
-        RAVENDB_LICENSE: ${{ !matrix.itGroup && secrets.RAVENDB_LICENSE || '' }}
+        RAVENDB_LICENSE: ${{ secrets.RAVENDB_LICENSE }}
         # Read by tools/test-shard.mjs; an input of the MintPlayer.Spark.Tests task, so each shard is
         # cached on its own.
         SPARK_TEST_SHARD: ${{ matrix.shard }}
+        # The part of the E2E suite that the job runs, or shards.
+        SPARK_TEST_NAMESPACE: ${{ matrix.namespace }}
         # The coverage of the browser (V8, mapped to TypeScript by tools/browser-coverage.mjs; docs/mercator_leftovers_PRD.md
         # D26). An input of the E2E test task, so a run without it is not replayed.
         SPARK_E2E_BROWSER_COVERAGE: ${{ matrix.browserCoverage && 'true' || '' }}
@@ -300,6 +299,16 @@ jobs:
         # tools/test-shard.mjs, which MintPlayer.Spark.Tests and the apps' suites run through).
         SPARK_TEST_DATABASE: ${{ matrix.database || 'RavenDB' }}
         SPARK_TEST_FILTER: ${{ matrix.database && 'SparkDatabase=Any' || '' }}
+
+    # A step of its own, also after a red "Run tests": only these tests see the token (Renovate's GitHub tag lookups, read-only),
+    # and they don't get the RavenDB licence. The Nx cache makes an unchanged action about a minute.
+    - name: Integration tests
+      if: matrix.itGroup && !cancelled()
+      timeout-minutes: 15
+      run: npx nx run-many --target=test-integration --projects=@mintplayer/dependency-update-action --output-style=stream
+      env:
+        DEP_ACTION_IT_GROUP: ${{ matrix.itGroup }}
+        GITHUB_TOKEN: ${{ github.token }}
 
     # O8: PostgreSQL 17 is the floor, so the D31 behaviour tests, which pin what the provider relies on, run on it too.
     # Not through Nx: its cache key has no PostgreSQL version in it, and the class takes seconds. Only in the job that

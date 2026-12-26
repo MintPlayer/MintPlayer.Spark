@@ -49,7 +49,8 @@
         "{workspaceRoot}/tools/browser-coverage.mjs",
         "{workspaceRoot}/tools/test-shard.mjs",
         "{workspaceRoot}/tools/test-shard-weights.json",
-        { "env": "SPARK_TEST_SHARD" }
+        { "env": "SPARK_TEST_SHARD" },
+        { "env": "SPARK_TEST_NAMESPACE" }
       ],
       "options": {
         "cwd": "tests/MintPlayer.Spark.E2E.Tests",

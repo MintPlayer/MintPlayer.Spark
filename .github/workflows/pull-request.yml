@@ -147,6 +147,75 @@ jobs:
         done
         exit $failed
 
+    # The committed action bundles. In this job, not one of their own: together they take under a minute, and a public
+    # repository runs at most 20 jobs at once (at 22, a Spark shard waited 2.3 min for a runner, run 39827710856).
+    # Last, because each one's `npm ci` installs the workspace again; `!cancelled()`, so a red check above hides none of them.
+    #
+    # The upload action's source lives in this repository (docs/coverage_action_home_PRD.md).
+    # `dist/index.js` is committed and is what `runs.main` executes, so a PR that
+    # edits src/ without rebuilding would ship nothing -- this is what makes
+    # that impossible to merge. It also runs the action's own suites, which the
+    # action never had in CI while it lived in MintPlayer/github-actions.
+    #
+    # Two lines, and the whole TypeScript -> single index.js pipeline comes from
+    # one place shared with the five other actions in MintPlayer/github-actions.
+    # mode: verify rebuilds and fails on drift; the master workflow uses
+    # mode: push to commit the rebuilt bundle.
+    - name: Build and verify the upload action's bundle
+      if: ${{ !cancelled() }}
+      uses: MintPlayer/github-actions/compile-ts-action@main
+      with:
+        working-directory: apps/CodeCoverage/action
+        output-dir: dist
+        node-version: 24.x
+        install-command: npm ci
+        test-command: npm test
+        build-command: npm run build
+        mode: verify
+
+    # Drives the built dist/index.js as a child process against a real HTTP
+    # server speaking the documented contract. The unit tests import src/, so
+    # they all pass against a bundle built from the wrong entry point -- an
+    # action that exits 0 having uploaded nothing. Only this catches that.
+    - name: Smoke-test the upload action's bundle
+      if: ${{ !cancelled() }}
+      working-directory: apps/CodeCoverage/action
+      run: npm run test:bundle
+
+    # The dependency-update action (docs/code-coverage/dependency-updates-PRD.md §13.11.2), the same
+    # guarantee: its committed dist/index.js is what the template callers run, so a src/ change without a
+    # rebuild must not merge. Its unit and bundle tests also run in test.yml's "Angular suites".
+    - name: Build and verify the dependency-update action's bundle
+      if: ${{ !cancelled() }}
+      uses: MintPlayer/github-actions/compile-ts-action@main
+      with:
+        working-directory: apps/CodeCoverage/dependency-action
+        output-dir: dist
+        node-version: 24.x
+        install-command: npm ci
+        test-command: npm test
+        build-command: npm run build
+        mode: verify
+
+    - name: Smoke-test the dependency-update action's bundle
+      if: ${{ !cancelled() }}
+      working-directory: apps/CodeCoverage/dependency-action
+      run: npm run test:bundle
+
+    # The package-versioning action (docs/coverage_package_versioning_PRD.md D3), the same guarantee: Spark's own
+    # publish job runs its committed dist/index.js from this checkout (D2), so a stale bundle must not merge.
+    - name: Build and verify the versioning action's bundle
+      if: ${{ !cancelled() }}
+      uses: MintPlayer/github-actions/compile-ts-action@main
+      with:
+        working-directory: apps/CodeCoverage/versioning-action
+        output-dir: dist
+        node-version: 24.x
+        install-command: npm ci
+        test-command: npm test
+        build-command: npm run build
+        mode: verify
+
   # The affected Angular apps' production builds, so a broken import, type error or budget overrun blocks the
   # PR: the apps have no test target, so nothing else builds them before a deploy. A job of its own beside
   # `build`, because the two together set the pace of the whole run. The .NET apps no longer carry their
@@ -173,7 +242,7 @@ jobs:
     - name: Build the affected Angular apps (Nx)
       run: npx nx affected --target=build --exclude='*,!@spark-demo/*,!@spark-apps/*'
 
-  # Every test project as parallel jobs, MintPlayer.Spark.Tests in four shards (test.yml). Normal runs
+  # Every test project as parallel jobs, the long suites in shards (test.yml). Normal runs
   # finish well inside the job timeouts there; without ceilings a wedged run holds the default 6-hour
   # GitHub timeout (measured twice on PR #269, once on PR #277: the E2E suite hanging silently).
   tests:
@@ -244,7 +313,7 @@ jobs:
       if: always()
       # The working copy, not a published ref: the action's source lives in this
       # repository, so a PR that changes the upload API and the action together is
-      # tested with the action it just changed. `actions` below guarantees
+      # tested with the action it just changed. The `build` job guarantees
       # dist/index.js matches src/, so this runs the built bundle from this PR.
       uses: ./apps/CodeCoverage/action
       with:
@@ -277,85 +346,14 @@ jobs:
   # One check that is green only when every job is, under the name the single job used to carry.
   pull-request:
     name: pull-request
-    needs: [build, angular, tests, coverage, actions]
+    needs: [build, angular, tests, coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
     - name: Every job passed
       run: |
-        echo 'build=${{ needs.build.result }} angular=${{ needs.angular.result }} tests=${{ needs.tests.result }} coverage=${{ needs.coverage.result }} actions=${{ needs.actions.result }}'
+        echo 'build=${{ needs.build.result }} angular=${{ needs.angular.result }} tests=${{ needs.tests.result }} coverage=${{ needs.coverage.result }}'
         if ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}; then
           echo "::error::A job failed, was cancelled or was skipped."
           exit 1
         fi
-
-  # The two committed action bundles, one job: each took ~30 s, and a public repository runs at most 20
-  # jobs at once (at 22, a Spark shard waited 2.3 min for a runner, run 39827710856).
-  #
-  # The upload action's source lives in this repository (docs/coverage_action_home_PRD.md).
-  # `dist/index.js` is committed and is what `runs.main` executes, so a PR that
-  # edits src/ without rebuilding would ship nothing -- this job is what makes
-  # that impossible to merge. It also runs the action's own suites, which the
-  # action never had in CI while it lived in MintPlayer/github-actions.
-  actions:
-    name: action bundles
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-
-    # Two lines, and the whole TypeScript -> single index.js pipeline comes from
-    # one place shared with the five other actions in MintPlayer/github-actions.
-    # mode: verify rebuilds and fails on drift; the master workflow uses
-    # mode: push to commit the rebuilt bundle.
-    - name: Build and verify the upload action's bundle
-      uses: MintPlayer/github-actions/compile-ts-action@main
-      with:
-        working-directory: apps/CodeCoverage/action
-        output-dir: dist
-        node-version: 24.x
-        install-command: npm ci
-        test-command: npm test
-        build-command: npm run build
-        mode: verify
-
-    # Drives the built dist/index.js as a child process against a real HTTP
-    # server speaking the documented contract. The unit tests import src/, so
-    # they all pass against a bundle built from the wrong entry point -- an
-    # action that exits 0 having uploaded nothing. Only this catches that.
-    - name: Smoke-test the upload action's bundle
-      working-directory: apps/CodeCoverage/action
-      run: npm run test:bundle
-
-    # The dependency-update action (docs/code-coverage/dependency-updates-PRD.md §13.11.2), the same
-    # guarantee: its committed dist/index.js is what the template callers run, so a src/ change without a
-    # rebuild must not merge. Its unit and bundle tests also run in test.yml's "Angular suites".
-    - name: Build and verify the dependency-update action's bundle
-      uses: MintPlayer/github-actions/compile-ts-action@main
-      with:
-        working-directory: apps/CodeCoverage/dependency-action
-        output-dir: dist
-        node-version: 24.x
-        install-command: npm ci
-        test-command: npm test
-        build-command: npm run build
-        mode: verify
-
-    - name: Smoke-test the dependency-update action's bundle
-      working-directory: apps/CodeCoverage/dependency-action
-      run: npm run test:bundle
-
-    # The package-versioning action (docs/coverage_package_versioning_PRD.md D3), the same guarantee: Spark's own
-    # publish job runs its committed dist/index.js from this checkout (D2), so a stale bundle must not merge.
-    - name: Build and verify the versioning action's bundle
-      uses: MintPlayer/github-actions/compile-ts-action@main
-      with:
-        working-directory: apps/CodeCoverage/versioning-action
-        output-dir: dist
-        node-version: 24.x
-        install-command: npm ci
-        test-command: npm test
-        build-command: npm run build
-        mode: verify
