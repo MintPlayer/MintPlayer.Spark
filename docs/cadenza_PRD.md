@@ -8,7 +8,7 @@ Nothing in this document has been built or measured yet: every size, speed and l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** S1, S2, S3, S6 and S8 are answered (§7.1), S4 is running; S5 and S7 need real phones. M1 is written, and so is the shared half of M7. M2, M3, M5 and M8 are being written.
+- **State (2026-12-26):** S1, S2, S3, S4, S6 and S8 are answered (§7.1); S5 and S7 need real phones. M1 and M3 are written, and so is the shared half of M7. M2, M4, M5 and M8 are being written.
 - **Next:** put the libraries and the app together, the editor (M5, M6), Cadenza's side of M7, the bank (M4). No test has run yet: that is for the pull request's CI.
 - **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
@@ -182,6 +182,7 @@ What a user does in the first release:
 - **D20. The mixer uses the browser's nodes.** Stage 1 shows volume, pan, mute and solo; effects come in stage 5. A side-chain and a limiter come as our own worklets.
 - **D21. Exporting to audio runs the same engine offline**, so a file sounds like the song. MP3, if wanted, is a separate package that states its LGPL licence.
 - **D22. The instrument bank:** per General MIDI number the best clean recording, else a synth of ours, else GeneralUser GS. The bank is split per instrument and loaded when a song uses it.
+- **D41. Every instrument comes in two sizes** (S4): small for phones, medium for the rest. A song of ten medium instruments has to stay within 150 MB decoded. Full quality is not shipped.
 - **D23. Samples are not in git.** A manifest in git records each file's source, author, licence and hash; a script fetches, checks and converts. They are served from our own server.
 - **D24. Credits (owner, Q7).**
   - A public credits page names every sample set and library used, with author, licence, link and what we changed. It is generated from the manifest, so no set can be missing.
@@ -323,6 +324,15 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - **Limits are needed,** because the parsers have none: ABC 32 KB, XML 8 MB with 300,000 tags and depth 40 and no `<!ENTITY`, MIDI 1 MB.
 - **Lost:** lyrics, chord symbols, dynamics, articulations, grace notes, pedal, jumps such as D.C.
 
+**S4 (2026-12-26): passed, with one start just outside the bound.** Code: `apps/Cadenza/spikes/s4`. A script on `spessasynth_core` turns the SFZ sets into SF3; no second engine is needed.
+
+- Measured against the original recordings on a piano, a violin and a drum kit: pitch within 0.03 cents, the right velocity layer everywhere, no click at a loop. Notes start within 5 ms, except in
+  the trimmed drum kit: 5.3 to 6.1 ms.
+- **Full quality is too big.** Ten instruments: 36.8 MB to download and 780 MB decoded. Trimmed (fewer layers and keys, mono, 32 kHz, shorter tails): 3.6 MB and 44 MB. So D41.
+- GeneralUser GS can be split into one file per instrument: 154 presets, 32 MB together, 94 kB in the median. Its licence allows changed versions.
+- **Lost in the conversion:** pedal, release and hammer noises, extra round robins, the smooth choke of the hi-hat. SF3 holds Vorbis, not Opus.
+- **Nobody has listened yet.** The owner's ears decide on the loops, the drum kit and the trimmed piano.
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
@@ -333,7 +343,7 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
   - solution, `slnLaunch`, npm workspaces, `tsconfig.base.json`, route snapshot, translations (en, fr, nl), ngsw config;
   - test groups in `test.yml`, joined to existing jobs (the run is at its limit of 20), and the coverage lists;
   - Dockerfile, compose, deploy workflow, the shared RavenDB and mail networks, E2E host, CLAUDE.md.
-- [ ] **M3. The engine:** worklet, sequencer, loop, tempo, instruments, volume and pan.
+- [x] **M3. The engine** (written 2026-12-26; not yet played in a browser): worklet, sequencer, loop, tempo, instruments, volume and pan.
 - [ ] **M4. The bank:** manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
 - [ ] **M5. The staff on the desktop:** drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
 - [ ] **M6. The staff on phones** (D15).

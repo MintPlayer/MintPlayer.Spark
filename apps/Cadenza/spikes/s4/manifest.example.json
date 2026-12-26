@@ -1,0 +1,1631 @@
+{
+ "schema": 1,
+ "tools": {
+  "spessasynth_core": "4.4.16",
+  "ffmpeg": "8.0.1",
+  "node": "24.15.0"
+ },
+ "sets": [
+  {
+   "id": "salamander-grand",
+   "commit": "3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "sfz": "Salamander Grand Piano V3.sfz",
+   "licenceFiles": [
+    {
+     "path": "LICENSE",
+     "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76"
+    },
+    {
+     "path": "README.md",
+     "sha256": "be275b843d10a22e614e5f52bd414fe2cbdcbfd6165894b1dcca738e8cbf391a"
+    }
+   ],
+   "inputs": [
+    {
+     "path": "Samples/A0v12.flac",
+     "sha256": "25c3100c01a3ebfec668f020a8a2210f5eaf8e0a07ff7c06f5dda58931082274"
+    },
+    {
+     "path": "Samples/A0v16.flac",
+     "sha256": "aa6b97204fec347ba3776ae3659fc8ac5b02d20f11d0383c22158b3c9c6eabc5"
+    },
+    {
+     "path": "Samples/A0v4.flac",
+     "sha256": "b0b54771be38214c553edb113d4586a17f634513e2db06bd3997caed428b4f8f"
+    },
+    {
+     "path": "Samples/A0v8.flac",
+     "sha256": "f2745945c5a13a313f6d752f5391e203a4dfbddf4d973ddb009d69043452a1b4"
+    },
+    {
+     "path": "Samples/A1v12.flac",
+     "sha256": "eebd4b102ae1101870b50aec8fbef972f695c796e468398d958f82930a9fa539"
+    },
+    {
+     "path": "Samples/A1v16.flac",
+     "sha256": "f8d9cc466983e8ae112b03b4d90c3d3f33badf432d5d8b47489209f9c985a7db"
+    },
+    {
+     "path": "Samples/A1v4.flac",
+     "sha256": "a1f2cabbc5fbfce7825b465dc3230578d70a935b756254250473eb984cf9b2ae"
+    },
+    {
+     "path": "Samples/A1v8.flac",
+     "sha256": "357b13d2e918e6146c3ead9d016a867bb49133b370e58dcb0bc1f41a56023abf"
+    },
+    {
+     "path": "Samples/A2v12.flac",
+     "sha256": "f51451e0661c762b600b0f8f535f74dd8d73c41de1a228abbd037e5cc1783c0e"
+    },
+    {
+     "path": "Samples/A2v16.flac",
+     "sha256": "8378285981e3c1c2d194ad09fbec8ceea3c02f1ea80635d6d5c37fc90b969770"
+    },
+    {
+     "path": "Samples/A2v4.flac",
+     "sha256": "43563ad2ee61ba19560b969b79286b98edbd5ac6867b08bd956dac75bb376d27"
+    },
+    {
+     "path": "Samples/A2v8.flac",
+     "sha256": "31dcdb3c1dea91943c4cccbb9f804dde2953ae1f16cb3990fe7def7acf60f944"
+    },
+    {
+     "path": "Samples/A3v12.flac",
+     "sha256": "d1fbc87c103c7c04ed6620156f6716c3b3862af36e6368e02bbf8886576b739e"
+    },
+    {
+     "path": "Samples/A3v16.flac",
+     "sha256": "d584ac0c3fc47e6ac35773ea71fb73d8ebee373c06130a47357ef5a3e9b2ef53"
+    },
+    {
+     "path": "Samples/A3v4.flac",
+     "sha256": "7cfc9b2a18f8728431dfc236ca5c97793d3bdb413fd713eb13198c673982618f"
+    },
+    {
+     "path": "Samples/A3v8.flac",
+     "sha256": "b02ed7c37d6b902552274c92d66911751ee52aac20b28618387e1388b1653ed4"
+    },
+    {
+     "path": "Samples/A4v12.flac",
+     "sha256": "16f43b59ecb870359978c4523c97745a13c439d56e574ed5a96aec633aae5f4f"
+    },
+    {
+     "path": "Samples/A4v16.flac",
+     "sha256": "5bea0aeb7d5b8a3e332ea52c2c5cb195bfd2ebdf73689adddac13fbd24ff85b0"
+    },
+    {
+     "path": "Samples/A4v4.flac",
+     "sha256": "4c6cc00539fef67b2f9540d789f099fb3dd04d779f4d4d385224a4d815918583"
+    },
+    {
+     "path": "Samples/A4v8.flac",
+     "sha256": "59529694455698d7fd212cde8eec4029eaae8e5e6d454bb48bf36428eaa8009b"
+    },
+    {
+     "path": "Samples/A5v12.flac",
+     "sha256": "5cbe3f13c10a181fb6ab5637f083988eeaac4dfa900cef847693c2748c0b7bab"
+    },
+    {
+     "path": "Samples/A5v16.flac",
+     "sha256": "04e48cc80f16484d0d8fbe3d421534f2a6ae68119bf3369ae8bc8bb5ac8dda92"
+    },
+    {
+     "path": "Samples/A5v4.flac",
+     "sha256": "36bfb6bd47e8412e842334856c0c7f19005462f69f7cc9e1829bd7bfe0e3fe72"
+    },
+    {
+     "path": "Samples/A5v8.flac",
+     "sha256": "c71f80ecee2dfc37519769ab97e2e92732bfce9314f6562ba884a737cfa018a9"
+    },
+    {
+     "path": "Samples/A6v12.flac",
+     "sha256": "59b295d84254d1f3722a9140fc4472f592c651239ceffc30392295302141f8f3"
+    },
+    {
+     "path": "Samples/A6v16.flac",
+     "sha256": "258f9e90418c3efdf2dcb319990e82e5c5dbbb3567cb1586eb8d84746d1d33c4"
+    },
+    {
+     "path": "Samples/A6v4.flac",
+     "sha256": "7d27a6ae1f006a1feeeb230afaa269ff67932ac8fac06ecd91261064cca3ef2b"
+    },
+    {
+     "path": "Samples/A6v8.flac",
+     "sha256": "6c49808b96392ddec4fd237a89af11fb70ed31da11a6022905f6eb3ae897c989"
+    },
+    {
+     "path": "Samples/A7v12.flac",
+     "sha256": "df547445b234b911b9f31576749869d07a38de6f4b7dc400ab4a1e4ca34825e7"
+    },
+    {
+     "path": "Samples/A7v16.flac",
+     "sha256": "b87f7cf8844c9f6e96d594318df2b3a3af2c2468673dac9b1a54844a3c273098"
+    },
+    {
+     "path": "Samples/A7v4.flac",
+     "sha256": "c07538c0f0bec38b06ae01be359029b831c3ef0bd90256800bb9630c96dc791b"
+    },
+    {
+     "path": "Samples/A7v8.flac",
+     "sha256": "5da612cb53df006ec83101ecdf00f15b8c2a5f7d98a63eceb310ebfd2cb82ea8"
+    },
+    {
+     "path": "Samples/C1v12.flac",
+     "sha256": "a58eef21e035b58591e08d0f820e8fd861768f22a728f9a775cc0495caeb4208"
+    },
+    {
+     "path": "Samples/C1v16.flac",
+     "sha256": "e61f7b9c9994d350b5ad1654b9d49ed8a8b9ba9ba280c07a39e656cc85146847"
+    },
+    {
+     "path": "Samples/C1v4.flac",
+     "sha256": "bfd3b62c6944faec44f35b2a225d5cf0f0c668d5198812beb1d1cc73c5cd2c5e"
+    },
+    {
+     "path": "Samples/C1v8.flac",
+     "sha256": "67212ec084c1de5e51d2a9b0bc6204fab808ea0e034f71cfbed94a8a8de2fb5a"
+    },
+    {
+     "path": "Samples/C2v12.flac",
+     "sha256": "dcbafcb704b7e1555b50b587269e7436769ac8c8fbb9234b1e2c3e84512c5ff8"
+    },
+    {
+     "path": "Samples/C2v16.flac",
+     "sha256": "dc9ee5e32ae23753fd565af1f181e79edf043ebbb93d9f5c28637248c98f629b"
+    },
+    {
+     "path": "Samples/C2v4.flac",
+     "sha256": "25d2ac48536df4b2241c54d4c180432c8a838143e876182801f5a5f92b4f898f"
+    },
+    {
+     "path": "Samples/C2v8.flac",
+     "sha256": "2fae21e19a214aeecd527a2235b106f66030df6ff51cfa789a5b4c6feb3d7357"
+    },
+    {
+     "path": "Samples/C3v12.flac",
+     "sha256": "1250eceb6bc80b2a4559f5d15834a19b357f6f8695412445f0c292abcf9e3d78"
+    },
+    {
+     "path": "Samples/C3v16.flac",
+     "sha256": "d1ff6d03ff0bed873d3b5ab2ad9f7ff31117779cbf64671b267206e140116045"
+    },
+    {
+     "path": "Samples/C3v4.flac",
+     "sha256": "172b7e9fe81980ddb64334477459ea91e039b3c083f76a022682182be3482660"
+    },
+    {
+     "path": "Samples/C3v8.flac",
+     "sha256": "b9200830cdef54fe0eb92db928dea161cd26d1faf31c7a08a4f51c97549e05bf"
+    },
+    {
+     "path": "Samples/C4v12.flac",
+     "sha256": "21ebd25176ad28fabe364f22357cd8b7471b449c91b10ab4400c9c1408c74128"
+    },
+    {
+     "path": "Samples/C4v16.flac",
+     "sha256": "e2944a0d1b31ea0ff8eb82b20ae2108027f111d96fb680c6e36d01f40582c252"
+    },
+    {
+     "path": "Samples/C4v4.flac",
+     "sha256": "c68ab13a20f4e84361843417a17521d0cf7bd9587a43fbb36c04db56045990ed"
+    },
+    {
+     "path": "Samples/C4v8.flac",
+     "sha256": "36fb0535a1f21fe1dfc367c361dedda73710144e8c4940b40e97e6e5f8a3c694"
+    },
+    {
+     "path": "Samples/C5v12.flac",
+     "sha256": "bef7fa0e75075f0566400a5f5d7c313d6e295d287413c88e742e2dc2205d8915"
+    },
+    {
+     "path": "Samples/C5v16.flac",
+     "sha256": "6ae603ecdcf54ec2a55b5e727b7a67668475a4cfcb48a12a4677cb6402683073"
+    },
+    {
+     "path": "Samples/C5v4.flac",
+     "sha256": "0d7c117cdb01b261cb3a303c4a7c9f56ef42015078e3c69ab3aa19dd39287a6c"
+    },
+    {
+     "path": "Samples/C5v8.flac",
+     "sha256": "f663242a552aad54113f186a6dd90c907c81d1f6374887a23179814544f78d79"
+    },
+    {
+     "path": "Samples/C6v12.flac",
+     "sha256": "a3bd4d493607a6683ecd0c9d638febf643f94130042828e77253dda60d5d3761"
+    },
+    {
+     "path": "Samples/C6v16.flac",
+     "sha256": "e7cffec5a543fe98423606d82a13e3d79200b90fd0a30a27e9da67ccb091d166"
+    },
+    {
+     "path": "Samples/C6v4.flac",
+     "sha256": "1f3f32e401bbd2a87a9c5b094aa6f748213fe762f3026554eb60305c02399ef7"
+    },
+    {
+     "path": "Samples/C6v8.flac",
+     "sha256": "e5d5db275007d4b0e35ce94b00e0b53f6c659707517ee1326bd77eeba119693b"
+    },
+    {
+     "path": "Samples/C7v12.flac",
+     "sha256": "ca09022f1419de4e16cf310fc300b7b2f1f9f05f5b5d53f10f16506c6b937d40"
+    },
+    {
+     "path": "Samples/C7v16.flac",
+     "sha256": "50f029c5bb2fc7fce3fc778c87b7f044f9020e4d695d8b2fc5f8dd026c8d2fa4"
+    },
+    {
+     "path": "Samples/C7v4.flac",
+     "sha256": "02f3af88370ddd201d280da57680df0c6b372557340f7aabfe399ce7ca882353"
+    },
+    {
+     "path": "Samples/C7v8.flac",
+     "sha256": "fbe68e0670fd7edd46923e983da11a97ca7d2b8826585258b81918f97e268b68"
+    },
+    {
+     "path": "Samples/C8v12.flac",
+     "sha256": "b90b2f97d4a42885e2e8b21a75c7e0e0f6d77f9f045e66cc2bff587af5a6e222"
+    },
+    {
+     "path": "Samples/C8v16.flac",
+     "sha256": "c4d4e9937fc5b3ea71ad7ae6f01d8d543f527e113a5adbbfe5ff7e37397e1595"
+    },
+    {
+     "path": "Samples/C8v4.flac",
+     "sha256": "1f8ff28ffd159a073361814600b7b71d36aff470637390c0d1224ba135015e47"
+    },
+    {
+     "path": "Samples/C8v8.flac",
+     "sha256": "85e4b0349c420358a280aa38cee25948e950a5a13af31317018ae66f5b9ef73c"
+    },
+    {
+     "path": "Samples/D#1v12.flac",
+     "sha256": "e241dd62bea0ac9e1cf5eedb894b514ef07ff1f64d67e4a8b1771b11a99f55de"
+    },
+    {
+     "path": "Samples/D#1v16.flac",
+     "sha256": "8a4a159fbc61e4bbe2267b75a23b0f9ff43dfffbb1f3ef3c73b0a67779f2d3f6"
+    },
+    {
+     "path": "Samples/D#1v4.flac",
+     "sha256": "db590cef46d071ef8b0258d3f06b785260cb5b078f2ff7d8d7e8c8574851c152"
+    },
+    {
+     "path": "Samples/D#1v8.flac",
+     "sha256": "26bd314332181a0093c5a8a07b58f457c4215e19475f26b398e8e0300e60be7b"
+    },
+    {
+     "path": "Samples/D#2v12.flac",
+     "sha256": "5bef947e86d4577bf7d0c8ee88f8561d8da8450922daea9d1ccfc2e103a7c412"
+    },
+    {
+     "path": "Samples/D#2v16.flac",
+     "sha256": "9b644fa0b7cb6f4987c153d3139c7ccdcd77b8117cce4eb7f01920924e351adf"
+    },
+    {
+     "path": "Samples/D#2v4.flac",
+     "sha256": "1e05e5b875256fe71006b3c3e61440196f85a85c44aba9ecb7b1461ff3a10a02"
+    },
+    {
+     "path": "Samples/D#2v8.flac",
+     "sha256": "662b21ad6ee7634777fe8b5952c70db1795a23bfc8557ecb35844ce8d12eba70"
+    },
+    {
+     "path": "Samples/D#3v12.flac",
+     "sha256": "0681df11bb97982d3c29da9ad543f19ed412829677ea3e12a2152dcb4d921f9a"
+    },
+    {
+     "path": "Samples/D#3v16.flac",
+     "sha256": "7d3b691deb5ef72f3e5bcaa9f8e38e92226d25781c14b275407e606104262691"
+    },
+    {
+     "path": "Samples/D#3v4.flac",
+     "sha256": "cc750a11b5cd63da9367fbe152ae51f18a6cb248364a24e1e76ee6b17d3d4b96"
+    },
+    {
+     "path": "Samples/D#3v8.flac",
+     "sha256": "900ad0d774e6cefd44c1081b66d50556b3121bf1d3f255c5329a9117447b9cff"
+    },
+    {
+     "path": "Samples/D#4v12.flac",
+     "sha256": "78bc671f77911b0750e5cf2b5377bea3f1615b64f97d209c5694433c673b0b31"
+    },
+    {
+     "path": "Samples/D#4v16.flac",
+     "sha256": "e16a8fe9c9f78a6a269054957458566ceca8603845dd5bf62e2ecc9e5f1e849d"
+    },
+    {
+     "path": "Samples/D#4v4.flac",
+     "sha256": "dfd69f142177241a5219427e0c7012a19002b6bc98e11bafe287d7190f847b79"
+    },
+    {
+     "path": "Samples/D#4v8.flac",
+     "sha256": "295179461449c598c44ad712977d47b41c0c25d9c782d349094e748dc06c0dfa"
+    },
+    {
+     "path": "Samples/D#5v12.flac",
+     "sha256": "84561eff0510969f90068b03de4b70c2965082609f4daf73dc80a213c67b4721"
+    },
+    {
+     "path": "Samples/D#5v16.flac",
+     "sha256": "ad16c4ac6eb1f359ab615eaa646747d91f12b27580c85d6567d1ec669bc105f6"
+    },
+    {
+     "path": "Samples/D#5v4.flac",
+     "sha256": "c7f25db21896025a0b71832e3e6b859a5e88f270b8230555b9ac4772913bf821"
+    },
+    {
+     "path": "Samples/D#5v8.flac",
+     "sha256": "f841ad0506994313f4202fbe3f07d917e60eeb10fb3461df3eae4fb9cd58432a"
+    },
+    {
+     "path": "Samples/D#6v12.flac",
+     "sha256": "d4e2b79976564ea6de12fa0d67fdc2f3fd408c34eca0b7e5261fd03762218efc"
+    },
+    {
+     "path": "Samples/D#6v16.flac",
+     "sha256": "5548903a1b14cd41fcfd74bf0b245a7377140375906b38eb26a15b424f84c5a0"
+    },
+    {
+     "path": "Samples/D#6v4.flac",
+     "sha256": "bdc6b8a89901d8b5f753ba8fdbd18cc743bdeb15f47502f4b0fbe85e1335760f"
+    },
+    {
+     "path": "Samples/D#6v8.flac",
+     "sha256": "ef9d6d285795ea2ed51c0d0261d7d4997d1041dadc53939363a080edc5dcdc4e"
+    },
+    {
+     "path": "Samples/D#7v12.flac",
+     "sha256": "f7cfb333f584e1371a079c2e17fb831111ec8460a9ecae20ac9904a74fc52c12"
+    },
+    {
+     "path": "Samples/D#7v16.flac",
+     "sha256": "a35e589f4f4b6f17a7fe2afe970919a7f59aac6f5a39a847b918d9783d6ed00a"
+    },
+    {
+     "path": "Samples/D#7v4.flac",
+     "sha256": "a8f34f346e4510c3b6d979da6d9bf2d8fe13ec81e4b4225a525725e01df1ccdc"
+    },
+    {
+     "path": "Samples/D#7v8.flac",
+     "sha256": "848aea2c59fe175ff0d4772d6828a5f71e1869ac0aadb5c4dd1e065e2cd8cc53"
+    },
+    {
+     "path": "Samples/F#1v12.flac",
+     "sha256": "fe903a04b296bd7f38fafd39774aaa1698f6acfbeee627b5aa52baaad571bd54"
+    },
+    {
+     "path": "Samples/F#1v16.flac",
+     "sha256": "16b058e9a2419566ad8597127db568347d8c9dd7e262f277bfe1253c9c48cc3f"
+    },
+    {
+     "path": "Samples/F#1v4.flac",
+     "sha256": "86ed38cc5c5d6bf0e7878a852eecedd0a36d258b9fc25825261abede438a1e8d"
+    },
+    {
+     "path": "Samples/F#1v8.flac",
+     "sha256": "72c390d53bbec6eba14beecc422e2b081ab27b7a377604cd6f4cee5fdb3cf7ae"
+    },
+    {
+     "path": "Samples/F#2v12.flac",
+     "sha256": "075f000a9bc1813c089fda2741a324ec63dafa56b02fa965f0c4aa92f480db9c"
+    },
+    {
+     "path": "Samples/F#2v16.flac",
+     "sha256": "4a97516c9c86d640dd0c41f21080105bdd562ca27374a61829b9b7d5ef18df33"
+    },
+    {
+     "path": "Samples/F#2v4.flac",
+     "sha256": "bc9d3a3e4ff5b2219d220e984eea3ab8e84d7222f89b5cfc4069cedb8af718e5"
+    },
+    {
+     "path": "Samples/F#2v8.flac",
+     "sha256": "05c649a7114f0845ee09716831242af9726b2429dad92eb170fc84e92f92a8e1"
+    },
+    {
+     "path": "Samples/F#3v12.flac",
+     "sha256": "230d44d27106f66b09095d279ea7e2ad65be50c50bfed3a8449942306c1a8dc7"
+    },
+    {
+     "path": "Samples/F#3v16.flac",
+     "sha256": "fd43eb16b6cfbfe2ca8440c85109aba2a591572d5bcd5992719a87e99f6aa4df"
+    },
+    {
+     "path": "Samples/F#3v4.flac",
+     "sha256": "1d338855b9447cb85efd063d331b97471836967fefbb8eef2b964718b38f26cd"
+    },
+    {
+     "path": "Samples/F#3v8.flac",
+     "sha256": "116a760f8552491d361cae27ac06f4e46d226f9a50e5ea58f6c385fac7efca68"
+    },
+    {
+     "path": "Samples/F#4v12.flac",
+     "sha256": "dd0d513f3187457ef1f7c5c2dcb274d6132df10ade225dba06a0f212bd499572"
+    },
+    {
+     "path": "Samples/F#4v16.flac",
+     "sha256": "76a4f0d7faaf8577f13c405f38b04f37cbd318064bf1c029e86e87ae9f3910dd"
+    },
+    {
+     "path": "Samples/F#4v4.flac",
+     "sha256": "e024309f6f410365a9dea891a96d6df920e93d0c401a161f642c6e5e33de6ae3"
+    },
+    {
+     "path": "Samples/F#4v8.flac",
+     "sha256": "be2dc339e8cec5f2f1da4ff583672dbc518bf5319547a08901b094617ac6998e"
+    },
+    {
+     "path": "Samples/F#5v12.flac",
+     "sha256": "8c93b4180c17e7c6c998b66d505cdcaea2bc9037790ab5e51847bbc28a4cf27e"
+    },
+    {
+     "path": "Samples/F#5v16.flac",
+     "sha256": "79594c2edcd522a812c5728c111fc5a076e4885969d9fd3aec7f3fff8e3cf6dc"
+    },
+    {
+     "path": "Samples/F#5v4.flac",
+     "sha256": "2a7a898c7e1b1287cc6b79844b24bd7cd39f232573e380f2264e1694a38845c1"
+    },
+    {
+     "path": "Samples/F#5v8.flac",
+     "sha256": "7757ef988e874313432a3b4ed586f0407fd4a9933b7ccc613b8ff96a2f83bc87"
+    },
+    {
+     "path": "Samples/F#6v12.flac",
+     "sha256": "cde3a16c0edacc9e3fa7adcb0c47ab23b4053df316f8f0a9e952413c8807cba0"
+    },
+    {
+     "path": "Samples/F#6v16.flac",
+     "sha256": "5e0776b53ab7d286e1cc9cd4361dbd4d4e938cd0f6f397e162dc63ef2c78855a"
+    },
+    {
+     "path": "Samples/F#6v4.flac",
+     "sha256": "dc69c0e742459d41b91e1c2ccba30160fe27bc70bd41483454c23a41321db0a5"
+    },
+    {
+     "path": "Samples/F#6v8.flac",
+     "sha256": "8dd12f1be1cad3bb4be36c5609ff8426640d6d37b3ef0b9b3eed3b159ae51088"
+    },
+    {
+     "path": "Samples/F#7v12.flac",
+     "sha256": "e2807812cead4cda7f1aefb306bb96793f3560d17d85fcef92a3e413031f865e"
+    },
+    {
+     "path": "Samples/F#7v16.flac",
+     "sha256": "6712bba1bf4ede7684986170330d3121f0a081d49fc732b5f90696f0bc0a2912"
+    },
+    {
+     "path": "Samples/F#7v4.flac",
+     "sha256": "c42b84fca6700ab05a00b34c15bc120c5fdc2387abfa671c4ff8f5cc04dbffac"
+    },
+    {
+     "path": "Samples/F#7v8.flac",
+     "sha256": "4cc707928d34b8d56b23571d75eb8ce13c4161ae2f649a822b0fd407e0aa1131"
+    }
+   ]
+  },
+  {
+   "id": "vsco2-violins",
+   "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+   "sfz": "ViolinEnsSusVib.sfz",
+   "licenceFiles": [
+    {
+     "path": "LICENSE",
+     "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+    },
+    {
+     "path": "README.md",
+     "sha256": "7390b92b9d58c88e5a96f2be50c5551072c57a457275b5de2ef46a2a2fea71a0"
+    }
+   ],
+   "inputs": [
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_A2_v1.wav",
+     "sha256": "5b3ff9f991642a6dc2fdad56a7d94f581077d2c4082cc1ed89156737716ff22c"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_A2_v2.wav",
+     "sha256": "db6bad06c78577a105f6c2a5dc5c7ac0643c36e6904742411f0506dd9d6fa84b"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_A3_v1.wav",
+     "sha256": "72817a53dfd2eb61eca94658c14e1cab6017629ca2f27bab8e394c6675bfaad7"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav",
+     "sha256": "3fc4a9e22037643fce11e755da72c61c664893f83e637c24a7b5c2d3824ab986"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_B2_v1.wav",
+     "sha256": "1a873970a86da78ed8c9aa068303958496c34eee6fa94fcab39d499dbdfb7826"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_B2_v2.wav",
+     "sha256": "a822fd195e60881afac5e0801d8d494b782a8f6787a08f3c711f5e00290b3fb6"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_B4_v1.wav",
+     "sha256": "ec4cea41ac77f251bf5f4158fe9cbeeae13755e3785106e505808de18fdddc0d"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_B4_v2.wav",
+     "sha256": "bdb85532f47e4ebd681f9617a415116e7e5aeb786dce2eeab5ab9b93c1b31644"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_C4_v1.wav",
+     "sha256": "c07edd5b2119fa1da2207aba996961b50dd616f69bbcf2300ab271bc6c16239f"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav",
+     "sha256": "5857387b40c412f756ef281c1171247664432a4e5078c98142d595d15cd92ef9"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_D3_v1.wav",
+     "sha256": "583e660bc5daa4e094aef5fc014fbb92751040be8741ed7a16847306a1fe0a99"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav",
+     "sha256": "77893dbf1ea1be8c40ad756d16b916298e6b1b0742495e9853e020375592357c"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav",
+     "sha256": "f8d870457826c94270b9c3ead8e8ec02cb7e6c4a3481cded055641b7fab7df62"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav",
+     "sha256": "0c2ca9de723bed0a0968e32126b934f778cd678b367a29e7fde91004daf84daf"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_E4_v1.wav",
+     "sha256": "787fb4bcfb47d5c88ee1573c8db15f32d345386301be4a8eea6a825847413ae2"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav",
+     "sha256": "030c09a631ebbc7304fc0b47bb5c346cd646e7451d9fdc531870f2534c60d9e9"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_F#3_v1.wav",
+     "sha256": "8dc13d197373f0d1fe1b0744de57796800bde372906d3667398c55d473a383ea"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav",
+     "sha256": "d7bc6b4c259b9543de4fe66228ee107205b8f539c8d7c1de71f5781d45a14fc7"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_G2_v1.wav",
+     "sha256": "feb96c5064fbef43087c495d61a9cab9f70ff1be5b22905147c1f86d5f89547c"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav",
+     "sha256": "c0b06a23f0245c042f0609dc0db704adc14bfc9ea8a34cb5c97d80096715a0e6"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_G4_v1.wav",
+     "sha256": "ed2a89cf254432d2af073699fa43ebfa16cfbc5552c7fc964a184fc434eaaa39"
+    },
+    {
+     "path": "Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav",
+     "sha256": "a1d6d5a0397541692e2f88a0cd9820eabe90407784ee631aa3bfa74772637a65"
+    }
+   ]
+  },
+  {
+   "id": "virtuosity-kit",
+   "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "sfz": "Programs/01-basic-kit.sfz",
+   "licenceFiles": [
+    {
+     "path": "LICENSE",
+     "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    }
+   ],
+   "inputs": [
+    {
+     "path": "Samples/oh/crash/oh_crash_crash_vl1_rr1.flac",
+     "sha256": "3307ad060004db51990b81b80badc0d26c90dae87e7b0f9b9ebcf099224fd823"
+    },
+    {
+     "path": "Samples/oh/crash/oh_crash_crash_vl2_rr1.flac",
+     "sha256": "2eb8c5bddc510bb56a48f325d9cdcc54ea52d926645df9180b206a820638fce1"
+    },
+    {
+     "path": "Samples/oh/crash/oh_crash_crash_vl3_rr1.flac",
+     "sha256": "28ac4dc5c130175555ef54009f9186e418a664c544c1f996058b5acd3b85ccb9"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_closed_vl1_rr1.flac",
+     "sha256": "8e23666927c51d04c0e70085f746778fbac0f76638bde06ff54d88c70031c0dc"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_closed_vl2_rr1.flac",
+     "sha256": "466a0dac394ae52abea418ca62c27614986159cd6c7127cb25b4991a9cb614df"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_closed_vl3_rr1.flac",
+     "sha256": "328a4d33daf15c72362db234312eba56eda60c1668f5c39a5527d61279793fef"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_closed_vl4_rr1.flac",
+     "sha256": "163b306f52ebe55017e46a7b664b8438458bd7becc01553309a2f441c0bd452b"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_open_vl1_rr1.flac",
+     "sha256": "bce174c48b9ab905bb48e36ecd5023f6f507d5210d220c7f2a00c21dca670121"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_open_vl2_rr1.flac",
+     "sha256": "70974258a4b6b702b4d9ce3ef0f6668d0b0d211e0481253d4408d9acf848d012"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_open_vl3_rr1.flac",
+     "sha256": "046d72bfece4891ba114e090961cde55c7a42e9805a5a2a1b8f5f57e76a190fc"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_open_vl4_rr1.flac",
+     "sha256": "784687e70ed0adf17229a38f4347674ac4283a0dd85def26c556a5e9be3b1ffc"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_pedal_vl1_rr1.flac",
+     "sha256": "914fdab7847eacf82f016d48959ddd286c8dff9626ba9a4873a600b3d5d8f6d0"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_pedal_vl2_rr1.flac",
+     "sha256": "8e7cf653e07bb6773e835e3fa7502bc199c23ee6e94d44cf3b6fda783ac309b0"
+    },
+    {
+     "path": "Samples/oh/hh/oh_hh_pedal_vl3_rr1.flac",
+     "sha256": "5311c752a8852e48a05be2d5841bbccb5dedce5b606f49ad8168cc8c52b22235"
+    },
+    {
+     "path": "Samples/oh/htom/oh_htom_center_vl12.flac",
+     "sha256": "562abe7ce8bf85c7c43f308729c9e6f922d54e24b91704a29683151958e9a23a"
+    },
+    {
+     "path": "Samples/oh/htom/oh_htom_center_vl16.flac",
+     "sha256": "04367c509397f84691d389a4166720b1940c9b7d9ff7a87abd35364b3e9ba6bf"
+    },
+    {
+     "path": "Samples/oh/htom/oh_htom_center_vl4.flac",
+     "sha256": "b20aa5d77be540a65d1864c7e40b22792a1e26d0102cda9ad729c244a4269472"
+    },
+    {
+     "path": "Samples/oh/htom/oh_htom_center_vl8.flac",
+     "sha256": "c68daba8574ee466c0871f1da699fc9de5472f2ae9c1a2c8bb61df3763b6c76a"
+    },
+    {
+     "path": "Samples/oh/kick/oh_kick_snon_vl1_rr1.flac",
+     "sha256": "2233f42fd634fd99767eb61763e1ef24cd7d3d8dad362a7e7ef0a00bed085fa3"
+    },
+    {
+     "path": "Samples/oh/kick/oh_kick_snon_vl2_rr1.flac",
+     "sha256": "72d67008439ced422b6ef952efcc6ed66979f1319a56ef82ab0a531485741dee"
+    },
+    {
+     "path": "Samples/oh/kick/oh_kick_snon_vl3_rr1.flac",
+     "sha256": "eb415311ae9dd3068e1ee7b06600556fb1f0c6b7a2e795f2ecb57aadb22ef970"
+    },
+    {
+     "path": "Samples/oh/kick/oh_kick_snon_vl4_rr1.flac",
+     "sha256": "48254fc11d8daab4601283205f0c0b7dcb6374f120aff4bda2191462ce2dde2d"
+    },
+    {
+     "path": "Samples/oh/ltom/oh_ltom_center_vl12.flac",
+     "sha256": "6d9e23629216d84655c8d34226d2f42c9bc9ac9095464362ce35c3724c69cd56"
+    },
+    {
+     "path": "Samples/oh/ltom/oh_ltom_center_vl16.flac",
+     "sha256": "28cab9363a520570377df54026b2036f03e59da5f96c60993e1ddf5d7795026c"
+    },
+    {
+     "path": "Samples/oh/ltom/oh_ltom_center_vl4.flac",
+     "sha256": "7ecc42f162f825416489f080271ff83d32e5ab57d305447c8d25ae893db408ef"
+    },
+    {
+     "path": "Samples/oh/ltom/oh_ltom_center_vl8.flac",
+     "sha256": "57e2cbfb2a0e63451bf01bc469ba16c8ae99e38a6d53690ab2ff0e68a26a81c9"
+    },
+    {
+     "path": "Samples/oh/ride/oh_ride_bell_vl1_rr1.flac",
+     "sha256": "c1d4a6d958fe778cda3c534c3343e1072da5a69b2853a2ae0b1805e6643080e0"
+    },
+    {
+     "path": "Samples/oh/ride/oh_ride_bell_vl2_rr1.flac",
+     "sha256": "36930c1702ff868d84e1bf58fad899c9559b0312b6393bb1b7a4c5d5e91e28aa"
+    },
+    {
+     "path": "Samples/oh/ride/oh_ride_bell_vl3_rr1.flac",
+     "sha256": "e9d367cb70b15377fcec2299a15b6590a93e2b8b0d789511616bcb7b8345281d"
+    },
+    {
+     "path": "Samples/oh/ride/oh_ride_ride_vl1_rr1.flac",
+     "sha256": "df47cd9bee89a98afa6626e38a7363c36ac6091e9964f113693807d0675fd0ab"
+    },
+    {
+     "path": "Samples/oh/ride/oh_ride_ride_vl2_rr1.flac",
+     "sha256": "56481c1109ac7baba9ab4b049cacfbc5050cf29d59951c654e7316595385eeaa"
+    },
+    {
+     "path": "Samples/oh/ride/oh_ride_ride_vl3_rr1.flac",
+     "sha256": "855f22d2408439f7944c056dab306003b8fc172310c92b37b63a6aef21aa4f5c"
+    },
+    {
+     "path": "Samples/oh/snare/oh_snare_center_vl18.flac",
+     "sha256": "cf4246fc66188e635c046f1ff5fa2adebb1a5075945280790a3533455fcb64ae"
+    },
+    {
+     "path": "Samples/oh/snare/oh_snare_center_vl27.flac",
+     "sha256": "7c5204e8c29598554aaad842e260b7eee71b3f42f039b02c9ab0fdeccd68eea7"
+    },
+    {
+     "path": "Samples/oh/snare/oh_snare_center_vl36.flac",
+     "sha256": "7464b0a2e2ccfb4782831b04d3e63349974dbf563fd4bb37efce4d33a1f00d19"
+    },
+    {
+     "path": "Samples/oh/snare/oh_snare_center_vl9.flac",
+     "sha256": "aebf4c95584a300333a38c1322908b4637d33328ec82673a55649cead6f3ff68"
+    }
+   ]
+  }
+ ],
+ "files": [
+  {
+   "file": "salamander-grand.full.sf2",
+   "set": "salamander-grand",
+   "name": "Salamander Grand Piano",
+   "variant": "full",
+   "format": "sf2",
+   "program": 0,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 320841804,
+   "sha256": "eecdbc37560e52e6ce9c7e2c2b869572bca7747413a5813b2b0f101ee10a59b2",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 120 samples of 480 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "salamander-grand.full.q6.sf3",
+   "set": "salamander-grand",
+   "name": "Salamander Grand Piano",
+   "variant": "full",
+   "format": "sf3-q6",
+   "program": 0,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 27791814,
+   "sha256": "6e2dfc4c8e3b5cf581906131560f87228ef8d250cb88672698a68c422f66b6cf",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 120 samples of 480 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "salamander-grand.full.q2.sf3",
+   "set": "salamander-grand",
+   "name": "Salamander Grand Piano",
+   "variant": "full",
+   "format": "sf3-q2",
+   "program": 0,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 16026690,
+   "sha256": "06f3a66c16e4ebea38930d8589067764150f2493d55445d3954a78773ae3aa67",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 120 samples of 480 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "salamander-grand.trimmed.sf2",
+   "set": "salamander-grand",
+   "name": "Salamander Grand Piano",
+   "variant": "trimmed",
+   "format": "sf2",
+   "program": 0,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 11606254,
+   "sha256": "f9d487b6f4168fc701d2512101affb57899e9ca167e96939fb1de02b8279c812",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 32 samples of 480 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Cut to 6 s with a fade-out",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "salamander-grand.trimmed.q6.sf3",
+   "set": "salamander-grand",
+   "name": "Salamander Grand Piano",
+   "variant": "trimmed",
+   "format": "sf3-q6",
+   "program": 0,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 1432870,
+   "sha256": "33205938fe6e2f42a47eaa6573c0e34c7dd6b31b6816423bbedf2598477edda7",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 32 samples of 480 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Cut to 6 s with a fade-out",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "salamander-grand.trimmed.q2.sf3",
+   "set": "salamander-grand",
+   "name": "Salamander Grand Piano",
+   "variant": "trimmed",
+   "format": "sf3-q2",
+   "program": 0,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 830086,
+   "sha256": "ff046b03246a4d8cb31682d49881d3367778a08333dfa7aff27309f0d0f27b4b",
+   "source": "https://github.com/sfzinstruments/SalamanderGrandPiano/tree/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+   "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+   "licence": "CC-BY-3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 32 samples of 480 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Cut to 6 s with a fade-out",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "vsco2-violins.full.sf2",
+   "set": "vsco2-violins",
+   "name": "VSCO 2 CE Violin Section, sustain vibrato",
+   "variant": "full",
+   "format": "sf2",
+   "program": 48,
+   "drum": false,
+   "playerGainDb": 9.49,
+   "bytes": 31737628,
+   "sha256": "5e2582cecc44f6981307e43afec5befb6039d3bfad90b35ce182eeb319985d70",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 22 samples of 22 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Added loop points with a 0.35 s crossfade; audio after the loop removed",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "vsco2-violins.full.q6.sf3",
+   "set": "vsco2-violins",
+   "name": "VSCO 2 CE Violin Section, sustain vibrato",
+   "variant": "full",
+   "format": "sf3-q6",
+   "program": 48,
+   "drum": false,
+   "playerGainDb": 9.49,
+   "bytes": 4512890,
+   "sha256": "72827a5cccfe5410054fcfd1a21ada1bab26cb1c1e2e7b8934725df505cfb002",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 22 samples of 22 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Added loop points with a 0.35 s crossfade; audio after the loop removed",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "vsco2-violins.full.q2.sf3",
+   "set": "vsco2-violins",
+   "name": "VSCO 2 CE Violin Section, sustain vibrato",
+   "variant": "full",
+   "format": "sf3-q2",
+   "program": 48,
+   "drum": false,
+   "playerGainDb": 9.49,
+   "bytes": 2932986,
+   "sha256": "512c88875812285399e205a209b19a6798d87abef766898b0a7fed68513ac124",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 22 samples of 22 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Added loop points with a 0.35 s crossfade; audio after the loop removed",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "vsco2-violins.trimmed.sf2",
+   "set": "vsco2-violins",
+   "name": "VSCO 2 CE Violin Section, sustain vibrato",
+   "variant": "trimmed",
+   "format": "sf2",
+   "program": 48,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 3244916,
+   "sha256": "363525e85ccbb4218880d928ee97f79b09be43b745a80e9633c0926866eb8778",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 6 samples of 22 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Added loop points with a 0.35 s crossfade; audio after the loop removed",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "vsco2-violins.trimmed.q6.sf3",
+   "set": "vsco2-violins",
+   "name": "VSCO 2 CE Violin Section, sustain vibrato",
+   "variant": "trimmed",
+   "format": "sf3-q6",
+   "program": 48,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 596328,
+   "sha256": "f07a06920f3cb58cf1f81a40dbaa952015aea0d76760b58ff98fc9e5b2d4accd",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 6 samples of 22 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Added loop points with a 0.35 s crossfade; audio after the loop removed",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "vsco2-violins.trimmed.q2.sf3",
+   "set": "vsco2-violins",
+   "name": "VSCO 2 CE Violin Section, sustain vibrato",
+   "variant": "trimmed",
+   "format": "sf3-q2",
+   "program": 48,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 373332,
+   "sha256": "7de18905a86e1304065c67c6ebc557af19310ab5ec060954b531147cc1f93bff",
+   "source": "https://github.com/sgossner/VSCO-2-CE/tree/6dd651d55dde97fd4028699be9d4481f26917891",
+   "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 6 samples of 22 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Added loop points with a 0.35 s crossfade; audio after the loop removed",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "virtuosity-kit.full.sf2",
+   "set": "virtuosity-kit",
+   "name": "Virtuosity Drums, overhead microphones",
+   "variant": "full",
+   "format": "sf2",
+   "program": 0,
+   "drum": true,
+   "playerGainDb": 1,
+   "bytes": 32759614,
+   "sha256": "00aaa7831ff07a6c750c669bbf262a5930630bafb14a9f5953e611e0d78b7a06",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 36 samples of 273 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "virtuosity-kit.full.q6.sf3",
+   "set": "virtuosity-kit",
+   "name": "Virtuosity Drums, overhead microphones",
+   "variant": "full",
+   "format": "sf3-q6",
+   "program": 0,
+   "drum": true,
+   "playerGainDb": 1,
+   "bytes": 3219784,
+   "sha256": "8f4cb988bd6fd7255652e5b839bf1c0dc7890b72f95d58a0cb441e990601b6de",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 36 samples of 273 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "virtuosity-kit.full.q2.sf3",
+   "set": "virtuosity-kit",
+   "name": "Virtuosity Drums, overhead microphones",
+   "variant": "full",
+   "format": "sf3-q2",
+   "program": 0,
+   "drum": true,
+   "playerGainDb": 1,
+   "bytes": 1806200,
+   "sha256": "024d11f8e89eb4a61dcd89412bbe78522737978b63f6a16b86381926fe0e48e2",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 36 samples of 273 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "virtuosity-kit.trimmed.sf2",
+   "set": "virtuosity-kit",
+   "name": "Virtuosity Drums, overhead microphones",
+   "variant": "trimmed",
+   "format": "sf2",
+   "program": 0,
+   "drum": true,
+   "playerGainDb": 1.32,
+   "bytes": 2431120,
+   "sha256": "733dbe02dd9f802e93905a5c9dc6f2b65d88f25c0e64ebeae1949b1702bbe43f",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 18 samples of 273 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Cut to 2.5 s with a fade-out",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "virtuosity-kit.trimmed.q6.sf3",
+   "set": "virtuosity-kit",
+   "name": "Virtuosity Drums, overhead microphones",
+   "variant": "trimmed",
+   "format": "sf3-q6",
+   "program": 0,
+   "drum": true,
+   "playerGainDb": 1.32,
+   "bytes": 382384,
+   "sha256": "627651b14802345a828f969e6016f06e580bdf9a168fa6d07f0c26ba63ba6604",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 18 samples of 273 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Cut to 2.5 s with a fade-out",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "virtuosity-kit.trimmed.q2.sf3",
+   "set": "virtuosity-kit",
+   "name": "Virtuosity Drums, overhead microphones",
+   "variant": "trimmed",
+   "format": "sf3-q2",
+   "program": 0,
+   "drum": true,
+   "playerGainDb": 1.32,
+   "bytes": 237352,
+   "sha256": "91c64be611ae564316dfb4476701ff1eadb3e04c93041817eda50a85fae2f78d",
+   "source": "https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+   "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "changes": [
+    "Converted from SFZ to a SoundFont bank",
+    "Kept 18 samples of 273 playable regions; release, pedal and resonance samples and extra round robins dropped",
+    "Mixed down to mono",
+    "Resampled to 32000 Hz",
+    "Cut to 2.5 s with a fade-out",
+    "Trimmed the sample start where the SFZ asks for an offset; changed sample gain; 16-bit",
+    "Velocity response mapped to SoundFont velocity handling; velocity ranges and root keys redistributed"
+   ]
+  },
+  {
+   "file": "gu.p024.sf2",
+   "set": "generaluser-gs",
+   "name": "Nylon Guitar",
+   "variant": "split",
+   "format": "sf2",
+   "program": 24,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 421368,
+   "sha256": "1dee84d8adc432a5dc2d9a0b999534d9a16fc893fdd2d8bb7a0ba98c94e41638",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p024.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Nylon Guitar",
+   "variant": "split",
+   "format": "q6",
+   "program": 24,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 108596,
+   "sha256": "0634c80e145edab6a10c97b0d61819aaa4a6dcbcd244bab0f6a0b92dc730e843",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p024.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Nylon Guitar",
+   "variant": "split",
+   "format": "q2",
+   "program": 24,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 79922,
+   "sha256": "b6459a43d451e531e6b971ac6c7008113cf42f6b66995406b7a71eebe00f9a77",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p027.sf2",
+   "set": "generaluser-gs",
+   "name": "Clean Guitar",
+   "variant": "split",
+   "format": "sf2",
+   "program": 27,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 547626,
+   "sha256": "0e8cd9289b72feb1262b188dbdc50d09df0787f0cbf94748964ee5eb4c0cf607",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p027.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Clean Guitar",
+   "variant": "split",
+   "format": "q6",
+   "program": 27,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 118708,
+   "sha256": "d45bd17747aa6065518a807d6d603ca9ab044dd2fdc514303b9e6be71e4fe911",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p027.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Clean Guitar",
+   "variant": "split",
+   "format": "q2",
+   "program": 27,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 83476,
+   "sha256": "87bf463e10c7d69c7feeacc25ffb52dbb38e769f9ee857d5394f0e672b36f964",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p033.sf2",
+   "set": "generaluser-gs",
+   "name": "Finger Bass",
+   "variant": "split",
+   "format": "sf2",
+   "program": 33,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 101152,
+   "sha256": "16821ff927c2af9105cdb26169f565d9f8b1b120b8088692c62fcbabfef7b2dc",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p033.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Finger Bass",
+   "variant": "split",
+   "format": "q6",
+   "program": 33,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 99110,
+   "sha256": "f244d9cd09b74f7198dd9a079a87fe27f04d8f7dc351302a16bd71655551f23a",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p033.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Finger Bass",
+   "variant": "split",
+   "format": "q2",
+   "program": 33,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 77952,
+   "sha256": "eb359d92b8e30425fa51cb56b732a58976e0c52e18d972bb7ca9a4b5ba5f9333",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p056.sf2",
+   "set": "generaluser-gs",
+   "name": "Trumpet",
+   "variant": "split",
+   "format": "sf2",
+   "program": 56,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 146800,
+   "sha256": "145779a074a8b020a7b0258d97a862c17e65819b75000f2b8c0948eb1ee7f7b5",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p056.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Trumpet",
+   "variant": "split",
+   "format": "q6",
+   "program": 56,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 59140,
+   "sha256": "624bc6ca8325b934ff64190393746e6c77106d9b6e99bf6c8ebbcf81c2044e8e",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p056.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Trumpet",
+   "variant": "split",
+   "format": "q2",
+   "program": 56,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 42432,
+   "sha256": "44f54c658e27e45f56ad28d9954b32fce2d6f79157c25997482f6208e5ebec87",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p065.sf2",
+   "set": "generaluser-gs",
+   "name": "Alto Sax",
+   "variant": "split",
+   "format": "sf2",
+   "program": 65,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 503136,
+   "sha256": "94370acc2624969c28a577ae546ecc41b390754d2d8b023c7f68c489786b1a2a",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p065.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Alto Sax",
+   "variant": "split",
+   "format": "q6",
+   "program": 65,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 147628,
+   "sha256": "a43573e4bfe06e54f714355bb376acc214a2ab4f35b2a0b735a782f505fa0902",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p065.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Alto Sax",
+   "variant": "split",
+   "format": "q2",
+   "program": 65,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 96902,
+   "sha256": "eeefb181bcb3db0a580f867ec0593bdcd645c292f7c65d170a202594ab0890c8",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p073.sf2",
+   "set": "generaluser-gs",
+   "name": "Flute",
+   "variant": "split",
+   "format": "sf2",
+   "program": 73,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 811074,
+   "sha256": "a4d093b730f7e6dcd306d6560f9042fe97fb97ca2985e45d66c4591e78cbe571",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p073.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Flute",
+   "variant": "split",
+   "format": "q6",
+   "program": 73,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 188020,
+   "sha256": "0a49d7982436523f865804fa0cbb56479f3bbf76346b6e93476d7d816d5f1f7c",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p073.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Flute",
+   "variant": "split",
+   "format": "q2",
+   "program": 73,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 129200,
+   "sha256": "af47d108d77a2234abc5510aee5c4f8c6bc348cc290868e42affc6cd309f6ba0",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p089.sf2",
+   "set": "generaluser-gs",
+   "name": "Warm Pad",
+   "variant": "split",
+   "format": "sf2",
+   "program": 89,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 2454452,
+   "sha256": "c0b36452f73597a96a7fd4ee78c28109cb9f03901fe6f2984e25eecf15952aa7",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank"
+   ]
+  },
+  {
+   "file": "gu.p089.q6.sf3",
+   "set": "generaluser-gs",
+   "name": "Warm Pad",
+   "variant": "split",
+   "format": "q6",
+   "program": 89,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 507494,
+   "sha256": "7f49ae46937ba6c1f61ab970c725ec1ccf3e033a266340eff8fc79f7d75ce5d8",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  },
+  {
+   "file": "gu.p089.q2.sf3",
+   "set": "generaluser-gs",
+   "name": "Warm Pad",
+   "variant": "split",
+   "format": "q2",
+   "program": 89,
+   "drum": false,
+   "playerGainDb": 0,
+   "bytes": 341520,
+   "sha256": "d8ff9c909ba6562ae075c2ef19385358ca6c33b83b5b4019ef52b8c9033fb40f",
+   "source": "https://github.com/mrbumpy409/GeneralUser-GS/tree/684543d5e5efaef08d02be50dcda8d552478fa60",
+   "author": "S. Christian Collins",
+   "licence": "GeneralUser GS License v2.0",
+   "licenceUrl": "https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt",
+   "caveat": "The author cannot be certain of the origin of every sample.",
+   "changes": [
+    "One preset split out of the bank",
+    "Samples re-encoded as Ogg Vorbis"
+   ]
+  }
+ ]
+}
