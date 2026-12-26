@@ -3,7 +3,7 @@ import { add, compare, equals, fraction, subtract, ZERO } from './fraction';
 import type { Clip, ClipProps, NoteEvent, Placement, Slur, Song, SongProps, Track, TrackProps, Tuplet } from './song';
 
 // The edits of a song. Each one holds what was there and what comes, so its inverse needs nothing else (PRD D6). Inserting or removing bars is one
-// edit: the notes after them move along, and so do the undo steps that wait (rebase).
+// edit: the notes after them move along, and so do the undo steps that wait (transform).
 
 /** What each kind of record in a track is. */
 export interface RecordKinds {
@@ -124,6 +124,11 @@ function shiftProps(op: BarsOp, props: Partial<SongProps>): Partial<SongProps> |
     ...(props.keys === undefined ? {} : { keys: props.keys.map((k) => ({ ...k, bar: keep(shiftBar(op, k.bar), 0) })) }),
     ...(props.repeats === undefined ? {} : { repeats: props.repeats.map((r) => ({ ...span(r), endings: r.endings.map(span) })) }),
   };
+  // A change that comes to stand where another one is, at the start: they can't both be there.
+  const inOrder = <T>(list: readonly T[] | undefined, isAfter: (a: T, b: T) => boolean): boolean =>
+    list === undefined || list.every((mark, i) => i === 0 || isAfter(mark, list[i - 1]));
+  const byBar = (a: { readonly bar: number }, b: { readonly bar: number }): boolean => a.bar > b.bar;
+  if (!inOrder(next.tempos, (a, b) => compare(a.at, b.at) > 0) || !inOrder(next.meters, byBar) || !inOrder(next.keys, byBar)) return null;
   return lost ? null : next;
 }
 
@@ -208,7 +213,7 @@ export function apply(song: Song, ops: readonly Op[]): Song {
       else tracks()[op.track] = { ...(next.tracks[op.track] ?? { clips: {}, placements: {} }), ...op.after };
     } else if (op.type === 'bars') {
       const props = shiftProps(op, next);
-      if (props === null) throw new Error(`A tempo, meter or key starts in bars that are removed`);
+      if (props === null) throw new Error(`A tempo, meter or key starts in bars that are removed, or right after them where there is one`);
       next = { ...next, ...props, tracks: Object.fromEntries(Object.values(next.tracks).map((t) => [t.id, shiftTrack(op, t)])) };
     } else {
       const owner = track(op.track);
@@ -250,9 +255,10 @@ function shiftRecord(op: RecordOp, bars: BarsOp, song: Song): RecordOp | null {
       placementMoves(bars, p.at) ? { ...p, at: bars.count > 0 ? add(p.at, bars.length) : subtract(p.at, bars.length) } : p,
     );
   }
-  // A clip that is gone has no place of its own any more: its notes can't be put back in the right bars.
+  // A clip that is gone has no place of its own any more: its notes can't be put back in the right bars. One that comes back, or comes in, is as long
+  // as the song.
   const clip = track.clips[op.clip];
-  if (clip === undefined) return null;
+  if (clip === undefined) return op.kind === 'clip' && op.after?.length === null ? op : null;
   const start = clipStart(bars, track, clip);
   if (start === null) return op;
   if (op.kind === 'clip') return both((c: ClipProps) => ({ ...c, length: shiftLength(bars, c.length) }));
@@ -263,7 +269,8 @@ function shiftRecord(op: RecordOp, bars: BarsOp, song: Song): RecordOp | null {
   });
 }
 
-function rebaseOne(op: Op, over: Op, song: Song): Op | null {
+/** An edit after another one, both made to `song`. `isLater`: of two that put bars in the same place, this one's come after the other's. */
+function rebaseOne(op: Op, over: Op, song: Song, isLater: boolean): Op | null {
   if (over.type === 'song') {
     // Two changes to the same property: the other one is the later.
     return op.type === 'song' && Object.keys(op.after).some((name) => name in over.after) ? null : op;
@@ -285,30 +292,58 @@ function rebaseOne(op: Op, over: Op, song: Song): Op | null {
     return before === null || after === null ? null : { ...op, before, after };
   }
   // Bars against bars: two that overlap can't both be undone.
+  if (isLater && op.bar === over.bar && op.count > 0 && over.count > 0) return { ...op, bar: op.bar + over.count, at: add(op.at, over.length) };
   if (op.bar <= over.bar) return op.count < 0 && op.bar - op.count > over.bar ? null : op.bar === over.bar && over.count < 0 ? null : op;
   if (over.count > 0) return { ...op, bar: op.bar + over.count, at: add(op.at, over.length) };
   return op.bar >= over.bar - over.count ? { ...op, bar: op.bar + over.count, at: subtract(op.at, over.length) } : null;
 }
 
+/** Two lists of edits that were made to the same song, each as it is after the other. */
+export interface Transformed {
+  readonly ops: readonly Op[];
+  readonly over: readonly Op[];
+}
+
+/** Where the clips are is all that `transform` needs of a song. */
+export function outline(song: Song): Song {
+  const tracks = Object.values(song.tracks).map((track): [string, Track] => {
+    const clips = Object.values(track.clips).map((clip): [string, Clip] => [clip.id, { ...clip, events: {}, tuplets: {}, slurs: {} }]);
+    return [track.id, { ...track, clips: Object.fromEntries(clips) }];
+  });
+  return { ...song, tempos: [], meters: [], keys: [], repeats: [], tracks: Object.fromEntries(tracks) };
+}
+
+const isOutline = (op: Op): boolean => op.type === 'track' || op.type === 'bars' || (op.type === 'record' && (op.kind === 'clip' || op.kind === 'placement'));
+
+/** An outline after the edits. */
+export const applyOutline = (song: Song, ops: readonly Op[]): Song => apply(song, ops.filter(isOutline));
+
 /**
- * These edits as they are after somebody else's `over`, which was made to `song`. Null: they can't be made any more, because the other one changed or
- * removed the same thing.
+ * These edits and somebody else's `over`, both made to `song`, each as it is after the other. Null: they can't both be made, because one changed or
+ * removed what the other one is about.
  */
-export function rebase(ops: readonly Op[], over: readonly Op[], song: Song): readonly Op[] | null {
-  let current = ops;
-  let state = song;
-  for (const [i, other] of over.entries()) {
+export function transform(ops: readonly Op[], over: readonly Op[], song: Song): Transformed | null {
+  let mine = ops;
+  const theirs: Op[] = [];
+  /** Before `mine`, with the others that were handled. */
+  let base = outline(song);
+  for (const op of over) {
+    let other = op;
+    let state = base;
     const next: Op[] = [];
-    for (const op of current) {
-      const moved = rebaseOne(op, other, state);
-      if (moved === null) return null;
+    for (const own of mine) {
+      const moved = rebaseOne(own, other, state, false);
+      const otherMoved = rebaseOne(other, own, state, true);
+      if (moved === null || otherMoved === null) return null;
       next.push(moved);
+      other = otherMoved;
+      if (isOutline(own)) state = applyOutline(state, [own]);
     }
-    current = next;
-    // Only where clips are matters below, so the song is brought along only when something still needs it.
-    if (over.slice(i + 1).some((o) => o.type === 'bars')) state = apply(state, [other]);
+    mine = next;
+    theirs.push(other);
+    if (isOutline(op)) base = applyOutline(base, [op]);
   }
-  return current;
+  return { ops: mine, over: theirs };
 }
 
 /** Whether two times are the same, null included. */

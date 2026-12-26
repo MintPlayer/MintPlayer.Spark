@@ -188,6 +188,25 @@ describe('History', () => {
     }
   });
 
+  it('forgets bars that somebody else set a tempo in, and still undoes what came before them', () => {
+    const { song, voices } = songWithTracks(1);
+    const id = counter();
+    const history = new History();
+    const written = commands.enterNote(song, voices[0], { at: [2, 1], length: Q, pitches: [C4] }, id);
+    let state = apply(song, written);
+    history.add({ label: 'note', ops: written });
+    const bars = commands.insertBars(state, 1, 1);
+    state = apply(state, bars);
+    history.add({ label: 'bars', ops: bars });
+    const tempo = commands.setTempo(state, [1, 1], 72);
+    history.others(tempo, state);
+    state = apply(state, tempo);
+    expect(history.undoLabel).toBe('note');
+    state = apply(state, history.undo!);
+    expect(starts(state, voices[0])).toEqual([]);
+    expect(state.bars).toBe(5);
+  });
+
   it('forgets a step about a note that somebody else changed, and keeps the rest', () => {
     const { song, voices } = songWithTracks(1);
     const id = counter();

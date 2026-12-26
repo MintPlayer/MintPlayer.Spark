@@ -315,13 +315,14 @@ export function removeTrack(song: Song, id: string): readonly Op[] {
   const gone = (kind: RecordKind, clip: string, record: { readonly id: string }) =>
     ({ type: 'record', kind, track: id, clip, id: record.id, before: record, after: null }) as RecordOp;
   return [
-    ...Object.values(track.placements).map((p) => gone('placement', p.clip, p)),
     ...Object.values(track.clips).flatMap((clip) => [
       ...Object.values(clip.slurs).map((s) => gone('slur', clip.id, s)),
       ...Object.values(clip.tuplets).map((t) => gone('tuplet', clip.id, t)),
       ...Object.values(clip.events).map((e) => gone('event', clip.id, e)),
-      gone('clip', clip.id, { id: clip.id, length: clip.length } as Clip),
     ]),
+    // Taken back, the clips and their places come before the notes, which are moved along by where those are.
+    ...Object.values(track.placements).map((p) => gone('placement', p.clip, p)),
+    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, { id: clip.id, length: clip.length } as Clip)),
     { type: 'track', track: id, before: trackProps(track), after: null },
   ];
 }

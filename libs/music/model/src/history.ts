@@ -1,5 +1,5 @@
 import type { Op } from './ops';
-import { invert, rebase } from './ops';
+import { applyOutline, invert, outline, transform } from './ops';
 import type { Song } from './song';
 
 /** What one undo takes back. */
@@ -55,32 +55,37 @@ export class History {
     if (step !== undefined) this.done.push(step);
   }
 
-  /**
-   * Somebody else made these edits to `song`. A step that they end takes along the older ones that are about the same thing: those were made before it,
-   * so without it they don't fit any more.
-   */
+  /** The song was replaced by one of which it is not known what became of the bars: no step can be moved along. */
+  clear(): void {
+    this.done = [];
+    this.undone = [];
+  }
+
+  /** Somebody else made these edits to `song`, the song as it is with all of this user's steps. */
   others(ops: readonly Op[], song: Song): void {
-    // The last step is made on the song as it is. Older ones and undone ones are about earlier songs, but where the clips are is all that is read of it.
-    this.done = keepable(this.done.toReversed(), ops, song).toReversed();
-    this.undone = keepable(this.undone.toReversed(), ops, song).toReversed();
+    this.done = movedAlong(this.done, ops, song, invert);
+    this.undone = movedAlong(this.undone, ops, song, (own) => own);
   }
 }
 
-const touched = (step: Step): readonly string[] =>
-  step.ops.flatMap((op) => {
-    if (op.type === 'record') return [`${op.track}/${op.id}`];
-    if (op.type === 'track') return [`${op.track}/`];
-    return op.type === 'song' ? Object.keys(op.after) : [];
-  });
-
-function keepable(steps: readonly Step[], over: readonly Op[], song: Song): Step[] {
-  const lost = new Set<string>();
+/**
+ * The steps, the next one last, after somebody else's edits. `made` gives the edits that a step will make: only those tell whether it still can. One
+ * that takes bars away can't when somebody wrote in them.
+ */
+function movedAlong(steps: readonly Step[], others: readonly Op[], song: Song, made: (ops: readonly Op[]) => readonly Op[]): Step[] {
   const kept: Step[] = [];
-  for (const step of steps) {
-    const names = touched(step);
-    const ops = names.some((name) => lost.has(name)) ? null : rebase(step.ops, over, song);
-    if (ops === null) for (const name of names) lost.add(name);
-    else kept.push({ ...step, ops });
+  let over = others;
+  let state = outline(song);
+  for (const step of steps.toReversed()) {
+    const ops = made(step.ops);
+    const moved = transform(ops, over, state);
+    // A step that ends stays as it is in the song, so the steps behind it have that to pass too: those about the same thing end with it.
+    if (moved === null) over = [...invert(ops), ...over];
+    else {
+      kept.push({ ...step, ops: made(moved.ops) });
+      over = moved.over;
+    }
+    state = applyOutline(state, ops);
   }
-  return kept;
+  return kept.toReversed();
 }

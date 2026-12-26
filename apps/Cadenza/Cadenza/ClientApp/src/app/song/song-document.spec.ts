@@ -123,6 +123,21 @@ describe('SongDocument', () => {
     expect(isSame(ann.song, bob.song)).toBe(true);
   });
 
+  it('does not undo bars in which somebody else wrote', () => {
+    const { server, ann, bob, ids } = openSong(2);
+    ann.edit('bars', insertBars(ann.song, 1, 1));
+    saveAll(server, ann);
+    catchUp(server, bob);
+    bob.edit('note', note(bob.song, ids[1], 5, counter('b')));
+    saveAll(server, bob);
+    expect(ann.history.undoLabel).toBe('bars');
+
+    catchUp(server, ann);
+
+    expect(ann.history.undoLabel).toBe('addTrack');
+    expect(isSame(ann.song, bob.song)).toBe(true);
+  });
+
   it('undoes its own step after somebody inserted bars before it', () => {
     const { server, ann, bob, ids } = openSong(2);
     bob.edit('note', note(bob.song, ids[1], 4, counter('b')));
@@ -278,7 +293,9 @@ describe('SongDocument', () => {
 
   it.each(Array.from({ length: 40 }, (_, seed) => seed))('goes on with own tracks while the others save (seed %i)', (seed) => {
     const next = random(1000 + seed);
-    const { server, ann, bob, ids } = openSong(2);
+    const { server, bob, ids } = openSong(2);
+    // Not the one who made the tracks: undoing that takes the other's track, for which the server asks its lease.
+    const ann = new SongDocument(server.content());
     const people = [ann, bob].map((document, i) => ({ document, track: ids[i], newId: counter(`p${i}n`) }));
 
     for (let i = 0; i < 60; i++) {

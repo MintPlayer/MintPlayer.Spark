@@ -44,7 +44,13 @@ public sealed class DrawingWireTests
         channels.PublishLease("d", "released", "tab-a", ["s"], recipient: "tab-b");
         channels.PublishLease("d", "taken", new string('x', 65), ["s"]);
         channels.PublishRaster("d", "1F:12", 3, "image/png");
+        channels.SavesAfter("d", 1, 3)!.Select(save => Encoding.UTF8.GetString(save)).Should().Equal(
+            """{"version":2,"origin":"tab-a","ops":[{"op":"delete","handle":"1F"}],"cells":[{"cell":"pack:0"}],"entityCount":7}""",
+            """{"version":3,"origin":null,"ops":[],"cells":[],"entityCount":null}""");
+
+        // Other content is not a save: a tab that is behind it opens the drawing again.
         channels.PublishRestored("d", 4, "EPSG:3812");
+        (channels.SavesAfter("d", 1, 4) is null).Should().BeTrue();
 
         tab.Told.Should().Equal(
             """{"type":"state","version":1,"crs":"EPSG:31370"}""",
@@ -55,10 +61,6 @@ public sealed class DrawingWireTests
             """{"type":"lease","lease":"taken","origin":null,"parts":["s"],"for":null,"recipient":null}""",
             """{"type":"raster","name":"1F:12","version":3,"imageType":"image/png"}""",
             """{"type":"restored","version":4}""");
-
-        channels.SavesAfter("d", 1, 3)!.Select(save => Encoding.UTF8.GetString(save)).Should().Equal(
-            """{"version":2,"origin":"tab-a","ops":[{"op":"delete","handle":"1F"}],"cells":[{"cell":"pack:0"}],"entityCount":7}""",
-            """{"version":3,"origin":null,"ops":[],"cells":[],"entityCount":null}""");
 
         // A tab that comes later hears how the drawing stands, and what is still asked for.
         var late = new Lines();

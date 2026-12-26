@@ -1,5 +1,5 @@
 import type { Op, Song } from '@mintplayer/music-model';
-import { apply, History, partsOf, rebase, SONG_PART } from '@mintplayer/music-model';
+import { apply, History, partsOf, SONG_PART, transform } from '@mintplayer/music-model';
 import type { SongChanges, SongContent } from './song-content';
 import { changesBetween, isEmpty, isSame, opsOf, propsOf, songOf } from './song-content';
 
@@ -133,11 +133,12 @@ export class SongDocument {
     if (version !== this.storedVersion + 1) throw new Error(`Save ${version} is not the one after ${this.storedVersion}`);
     const ops = opsOf(this.base, changes, apply);
     const sending = this.sending ?? [];
-    const mine = rebase([...sending, ...this.pending], ops, this.base);
-    if (mine === null) return false;
+    const moved = transform([...sending, ...this.pending], ops, this.base);
+    if (moved === null) return false;
+    const mine = moved.ops;
     const base = apply(this.base, ops);
     const current = apply(base, mine);
-    this.history.others(ops, this.current);
+    this.history.others(moved.over, this.current);
     this.base = base;
     this.current = current;
     if (this.sending !== null) this.sending = mine.slice(0, sending.length);
@@ -158,6 +159,8 @@ export class SongDocument {
     const isUntouched = (part: string): boolean =>
       part === SONG_PART ? isSame(propsOf(this.base), propsOf(loaded)) : isSame(this.base.tracks[part], loaded.tracks[part]);
     if (!parts.every(isUntouched)) return false;
+    // What the others did is not known edit by edit, so the undo steps can't be moved along.
+    if (!isSame(this.base, loaded)) this.history.clear();
     this.base = loaded;
     this.current = apply(loaded, mine);
     this.sending = null;

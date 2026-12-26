@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schemas.spark.mintplayer.com/v21/translations.schema.json",
+  "$schema": "../../../../schemas/translations.schema.json",
   "actions": {
     "CopySong": {
       "description": {
@@ -841,6 +841,11 @@
           "nl": "Dit bestand is te groot (hoogstens 8 MB)."
         }
       },
+      "notInFile": {
+        "en": "Downloaded. Not in the file:",
+        "fr": "Téléchargé. Absent du fichier :",
+        "nl": "Gedownload. Niet in het bestand:"
+      },
       "notes": {
         "en": "Notes",
         "fr": "Notes",
@@ -850,11 +855,6 @@
         "en": "The music is in your song. Where it came from is not saved yet.",
         "fr": "La musique est dans votre morceau. Sa provenance n'est pas encore enregistrée.",
         "nl": "De muziek staat in je nummer. De herkomst is nog niet bewaard."
-      },
-      "notInFile": {
-        "en": "Downloaded. Not in the file:",
-        "fr": "Téléchargé. Absent du fichier :",
-        "nl": "Gedownload. Niet in het bestand:"
       },
       "origin": {
         "arranger": {
@@ -918,15 +918,15 @@
         "fr": "Ou collez de la notation ABC",
         "nl": "Of plak ABC-notatie"
       },
-      "reading": {
-        "en": "Reading…",
-        "fr": "Lecture…",
-        "nl": "Bezig met lezen…"
-      },
       "readText": {
         "en": "Read the text",
         "fr": "Lire le texte",
         "nl": "Tekst lezen"
+      },
+      "reading": {
+        "en": "Reading…",
+        "fr": "Lecture…",
+        "nl": "Bezig met lezen…"
       },
       "refusal": {
         "songTooLarge": {
@@ -1269,6 +1269,16 @@
         "nl": "Volume"
       }
     },
+    "playNotFound": {
+      "en": "This link does not work (any more).",
+      "fr": "Ce lien ne fonctionne pas (ou plus).",
+      "nl": "Deze link werkt niet (meer)."
+    },
+    "playTitle": {
+      "en": "Shared song",
+      "fr": "Morceau partagé",
+      "nl": "Gedeeld nummer"
+    },
     "player": {
       "broken": {
         "en": "This browser can't play the song.",
@@ -1350,16 +1360,6 @@
         "fr": "Au début",
         "nl": "Naar het begin"
       }
-    },
-    "playNotFound": {
-      "en": "This link does not work (any more).",
-      "fr": "Ce lien ne fonctionne pas (ou plus).",
-      "nl": "Deze link werkt niet (meer)."
-    },
-    "playTitle": {
-      "en": "Shared song",
-      "fr": "Morceau partagé",
-      "nl": "Gedeeld nummer"
     },
     "save": {
       "conflict": {
@@ -2029,6 +2029,13 @@
         "fr": "Confirmez votre adresse e-mail avant d'inviter quelqu'un.",
         "nl": "Bevestig je e-mailadres voor je iemand uitnodigt."
       },
+      "content": {
+        "version": {
+          "en": "Somebody saved first; your changes are applied on top.",
+          "fr": "Quelqu'un a enregistré avant vous ; vos modifications sont réappliquées.",
+          "nl": "Iemand sloeg eerst op; je wijzigingen worden erbovenop toegepast."
+        }
+      },
       "emptySave": {
         "en": "There is nothing to save.",
         "fr": "Il n'y a rien à enregistrer.",
@@ -2054,15 +2061,15 @@
         "fr": "Choisissez lecteur ou éditeur.",
         "nl": "Kies lezer of bewerker."
       },
-      "notAllowed": {
-        "en": "You are not allowed to do that.",
-        "fr": "Vous n'avez pas le droit de faire cela.",
-        "nl": "Dat mag je niet doen."
-      },
       "lease": {
         "en": "Somebody else is working on that part.",
         "fr": "Quelqu'un d'autre travaille sur cette partie.",
         "nl": "Iemand anders werkt aan dat deel."
+      },
+      "notAllowed": {
+        "en": "You are not allowed to do that.",
+        "fr": "Vous n'avez pas le droit de faire cela.",
+        "nl": "Dat mag je niet doen."
       },
       "recordTooLarge": {
         "en": "A note or setting is too large.",
@@ -2128,13 +2135,6 @@
         "en": "That track does not exist.",
         "fr": "Cette piste n'existe pas.",
         "nl": "Dat spoor bestaat niet."
-      },
-      "content": {
-        "version": {
-          "en": "Somebody saved first; your changes are applied on top.",
-          "fr": "Quelqu'un a enregistré avant vous ; vos modifications sont réappliquées.",
-          "nl": "Iemand sloeg eerst op; je wijzigingen worden erbovenop toegepast."
-        }
       }
     },
     "invitationSent": {

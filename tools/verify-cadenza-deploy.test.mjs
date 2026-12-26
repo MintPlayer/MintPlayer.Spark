@@ -60,7 +60,9 @@ test('the Dockerfile and both workflows name exactly the csproj graph', () => {
 test('the router serves one host, the one the app names itself by', () => {
   const app = YAML.parse(read(COMPOSE)).services['cadenza-app'];
   assert.ok(app.labels.includes('traefik.http.routers.cadenza.rule=Host(`cadenza.mintplayer.com`)'));
-  assert.equal(new URL(JSON.parse(read('apps/Cadenza/Cadenza/appsettings.Production.json')).Spark.Auth.PublicBaseUrl).host, 'cadenza.mintplayer.com');
+  // .NET reads comments in a settings file; JSON.parse doesn't.
+  const settings = read('apps/Cadenza/Cadenza/appsettings.Production.json').replace(/^\s*\/\/.*$/gm, '');
+  assert.equal(new URL(JSON.parse(settings).Spark.Auth.PublicBaseUrl).host, 'cadenza.mintplayer.com');
 });
 
 test('every variable of the compose file is documented in .env.example', () => {
