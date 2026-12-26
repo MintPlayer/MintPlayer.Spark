@@ -1,0 +1,35 @@
+@if (page.error()) {
+  <bs-alert color="warning" role="alert">{{ 'app.gallery.artistNotFound' | t }}</bs-alert>
+} @else if (artist(); as somebody) {
+  <section>
+    @if (editing()) {
+      <bs-form>
+        <label for="artist-name">{{ 'app.gallery.name' | t }}</label>
+        <input id="artist-name" type="text" maxlength="60" [value]="name()" (input)="name.set($any($event.target).value)" data-artist-name />
+        <label for="artist-about">{{ 'app.gallery.about' | t }}</label>
+        <textarea id="artist-about" rows="5" maxlength="2000" [value]="about()" (input)="about.set($any($event.target).value)" data-artist-about></textarea>
+        @if (error(); as message) {
+          <bs-alert color="warning" role="alert">{{ message }}</bs-alert>
+        }
+        <div class="actions">
+          <button type="button" [color]="colors.primary" [disabled]="busy()" (click)="save()" data-artist-save>{{ 'app.gallery.save' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="editing.set(false)">{{ 'app.gallery.cancel' | t }}</button>
+        </div>
+      </bs-form>
+    } @else {
+      <h1>{{ somebody.name }}</h1>
+      @if (somebody.about) {
+        <p class="text">{{ somebody.about }}</p>
+      }
+      @if (somebody.mayEdit) {
+        <p><button type="button" [color]="colors.secondary" (click)="edit(somebody)" data-artist-edit><spark-icon name="pencil" /> {{ 'app.gallery.editPage' | t }}</button></p>
+      }
+    }
+    @if (somebody.songs.length === 0) {
+      <p>{{ 'app.gallery.noSongs' | t }}</p>
+    }
+    <app-song-cards [songs]="somebody.songs" />
+  </section>
+} @else {
+  <p role="status">{{ 'app.song.loading' | t }}</p>
+}

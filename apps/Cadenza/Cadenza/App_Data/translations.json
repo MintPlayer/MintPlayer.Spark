@@ -24,6 +24,18 @@
         "fr": "Inviter…",
         "nl": "Uitnodigen…"
       }
+    },
+    "PublishSong": {
+      "description": {
+        "en": "Let everybody hear this song, as it is now",
+        "fr": "Faire entendre ce morceau à tout le monde, tel qu'il est",
+        "nl": "Laat iedereen dit nummer horen, zoals het nu is"
+      },
+      "label": {
+        "en": "Publish in the gallery",
+        "fr": "Publier dans la galerie",
+        "nl": "Publiceren in de galerij"
+      }
     }
   },
   "app": {
@@ -1001,6 +1013,212 @@
         "nl": "Bestand wordt gemaakt…"
       }
     },
+    "gallery": {
+      "about": {
+        "en": "About you",
+        "fr": "À propos de vous",
+        "nl": "Over jou"
+      },
+      "actionFailed": {
+        "en": "That didn't work. Try again.",
+        "fr": "Cela n'a pas fonctionné. Réessayez.",
+        "nl": "Dat lukte niet. Probeer het opnieuw."
+      },
+      "all": {
+        "en": "Everything",
+        "fr": "Tout",
+        "nl": "Alles"
+      },
+      "artistNotFound": {
+        "en": "There is nobody here by this name.",
+        "fr": "Il n'y a personne ici sous ce nom.",
+        "nl": "Hier is niemand met deze naam."
+      },
+      "by": {
+        "en": "by",
+        "fr": "par",
+        "nl": "door"
+      },
+      "cancel": {
+        "en": "Cancel",
+        "fr": "Annuler",
+        "nl": "Annuleren"
+      },
+      "editPage": {
+        "en": "Change this page",
+        "fr": "Modifier cette page",
+        "nl": "Deze pagina wijzigen"
+      },
+      "failed": {
+        "en": "The gallery could not be loaded.",
+        "fr": "La galerie n'a pas pu être chargée.",
+        "nl": "De galerij kon niet geladen worden."
+      },
+      "genre": {
+        "en": "Kind of music",
+        "fr": "Genre",
+        "nl": "Soort muziek"
+      },
+      "keep": {
+        "en": "Leave it",
+        "fr": "Le laisser",
+        "nl": "Laten staan"
+      },
+      "licence": {
+        "AllRightsReserved": {
+          "en": "All rights reserved",
+          "fr": "Tous droits réservés",
+          "nl": "Alle rechten voorbehouden"
+        }
+      },
+      "like": {
+        "en": "Like",
+        "fr": "J'aime",
+        "nl": "Leuk"
+      },
+      "liked": {
+        "en": "Most liked first",
+        "fr": "Les plus aimés d'abord",
+        "nl": "Populairste eerst"
+      },
+      "likes": {
+        "en": "likes",
+        "fr": "mentions J'aime",
+        "nl": "likes"
+      },
+      "more": {
+        "en": "Show more",
+        "fr": "Afficher plus",
+        "nl": "Meer tonen"
+      },
+      "name": {
+        "en": "Name",
+        "fr": "Nom",
+        "nl": "Naam"
+      },
+      "newest": {
+        "en": "Newest first",
+        "fr": "Les plus récents d'abord",
+        "nl": "Nieuwste eerst"
+      },
+      "noSongs": {
+        "en": "Nothing published.",
+        "fr": "Rien de publié.",
+        "nl": "Niets gepubliceerd."
+      },
+      "none": {
+        "en": "Nothing found.",
+        "fr": "Aucun résultat.",
+        "nl": "Niets gevonden."
+      },
+      "notFound": {
+        "en": "This song is not in the gallery.",
+        "fr": "Ce morceau n'est pas dans la galerie.",
+        "nl": "Dit nummer staat niet in de galerij."
+      },
+      "origin": {
+        "Own": {
+          "en": "Written by the author of this song",
+          "fr": "Écrit par l'auteur de ce morceau",
+          "nl": "Geschreven door de maker van dit nummer"
+        },
+        "Permission": {
+          "en": "With permission or under a licence",
+          "fr": "Avec autorisation ou sous licence",
+          "nl": "Met toestemming of onder een licentie"
+        },
+        "PublicDomain": {
+          "en": "Public domain",
+          "fr": "Domaine public",
+          "nl": "Publiek domein"
+        }
+      },
+      "publish": {
+        "en": "Publish",
+        "fr": "Publier",
+        "nl": "Publiceren"
+      },
+      "published": {
+        "en": "Published",
+        "fr": "Publié",
+        "nl": "Gepubliceerd"
+      },
+      "remix": {
+        "en": "Remix",
+        "fr": "Remixer",
+        "nl": "Remixen"
+      },
+      "remixOf": {
+        "en": "A remix of",
+        "fr": "Un remix de",
+        "nl": "Een remix van"
+      },
+      "remixText": {
+        "en": "Makes a copy of your own that names this song.",
+        "fr": "Crée votre propre copie, qui cite ce morceau.",
+        "nl": "Maakt een eigen kopie die dit nummer vermeldt."
+      },
+      "remixes": {
+        "en": "Remixes of this song",
+        "fr": "Remix de ce morceau",
+        "nl": "Remixen van dit nummer"
+      },
+      "removed": {
+        "en": "Removed",
+        "fr": "Retiré",
+        "nl": "Verwijderd"
+      },
+      "report": {
+        "en": "Report",
+        "fr": "Signaler",
+        "nl": "Melden"
+      },
+      "save": {
+        "en": "Save",
+        "fr": "Enregistrer",
+        "nl": "Opslaan"
+      },
+      "search": {
+        "en": "Search",
+        "fr": "Rechercher",
+        "nl": "Zoeken"
+      },
+      "searchFor": {
+        "en": "Title, composer or author",
+        "fr": "Titre, compositeur ou auteur",
+        "nl": "Titel, componist of maker"
+      },
+      "signIn": {
+        "en": "Sign in to like or remix this song.",
+        "fr": "Connectez-vous pour aimer ou remixer ce morceau.",
+        "nl": "Meld je aan om dit nummer leuk te vinden of te remixen."
+      },
+      "sort": {
+        "en": "Order",
+        "fr": "Ordre",
+        "nl": "Volgorde"
+      },
+      "text": {
+        "en": "Songs that people made here and chose to share.",
+        "fr": "Des morceaux créés ici et partagés par leurs auteurs.",
+        "nl": "Nummers die mensen hier maakten en wilden delen."
+      },
+      "title": {
+        "en": "Gallery",
+        "fr": "Galerie",
+        "nl": "Galerij"
+      },
+      "withdraw": {
+        "en": "Take out of the gallery",
+        "fr": "Retirer de la galerie",
+        "nl": "Uit de galerij halen"
+      },
+      "withdrawText": {
+        "en": "Nobody can open the song here any more. Your own song stays, and remixes keep the name of this one.",
+        "fr": "Plus personne ne pourra ouvrir le morceau ici. Votre propre morceau reste, et les remix gardent son nom.",
+        "nl": "Niemand kan het nummer hier nog openen. Je eigen nummer blijft, en remixen blijven dit nummer vermelden."
+      }
+    },
     "groups": {
       "bass": {
         "en": "Bass",
@@ -1635,6 +1853,78 @@
         "nl": "achtste noot"
       }
     },
+    "versions": {
+      "bars": {
+        "en": "bars",
+        "fr": "mesures",
+        "nl": "maten"
+      },
+      "busy": {
+        "en": "Somebody else is working on the song. Try again when they are done.",
+        "fr": "Quelqu'un d'autre travaille sur le morceau. Réessayez quand il aura terminé.",
+        "nl": "Iemand anders werkt aan het nummer. Probeer het opnieuw als die klaar is."
+      },
+      "button": {
+        "en": "Versions",
+        "fr": "Versions",
+        "nl": "Versies"
+      },
+      "delete": {
+        "en": "Delete",
+        "fr": "Supprimer",
+        "nl": "Verwijderen"
+      },
+      "deleteSure": {
+        "en": "Really delete?",
+        "fr": "Vraiment supprimer ?",
+        "nl": "Echt verwijderen?"
+      },
+      "failed": {
+        "en": "That didn't work. Try again.",
+        "fr": "Cela n'a pas fonctionné. Réessayez.",
+        "nl": "Dat lukte niet. Probeer het opnieuw."
+      },
+      "goBack": {
+        "en": "Go back to this",
+        "fr": "Y revenir",
+        "nl": "Hiernaar terug"
+      },
+      "keep": {
+        "en": "Keep",
+        "fr": "Garder",
+        "nl": "Bewaren"
+      },
+      "name": {
+        "en": "Name of this version",
+        "fr": "Nom de cette version",
+        "nl": "Naam van deze versie"
+      },
+      "none": {
+        "en": "No versions yet.",
+        "fr": "Pas encore de version.",
+        "nl": "Nog geen versies."
+      },
+      "same": {
+        "en": "The song is already like this version.",
+        "fr": "Le morceau est déjà comme cette version.",
+        "nl": "Het nummer is al zoals deze versie."
+      },
+      "text": {
+        "en": "Keep the song as it is now, and go back to it whenever you like.",
+        "fr": "Gardez le morceau tel qu'il est, et revenez-y quand vous voulez.",
+        "nl": "Bewaar het nummer zoals het nu is, en ga ernaar terug wanneer je wilt."
+      },
+      "title": {
+        "en": "Named versions",
+        "fr": "Versions nommées",
+        "nl": "Versies met een naam"
+      },
+      "undo": {
+        "en": "Go back to a version",
+        "fr": "Retour à une version",
+        "nl": "Terug naar een versie"
+      }
+    },
     "welcomeSubtitle": {
       "en": "Write music on a bar, choose an instrument for each track and hear it, alone or together.",
       "fr": "Écrivez de la musique sur une portée, choisissez un instrument par piste et écoutez, seul ou à plusieurs.",
@@ -1647,6 +1937,170 @@
     }
   },
   "model": {
+    "Publication": {
+      "attributes": {
+        "AllowRemix": {
+          "description": {
+            "en": "Whether others may make their own version of it in Cadenza (D34)."
+          },
+          "label": {
+            "en": "May be remixed",
+            "fr": "Remix autorisé",
+            "nl": "Remixen mag"
+          }
+        },
+        "Arranger": {
+          "label": {
+            "en": "Arranger",
+            "fr": "Arrangeur",
+            "nl": "Arrangeur"
+          }
+        },
+        "AuthorId": {
+          "label": {
+            "en": "Account",
+            "fr": "Compte",
+            "nl": "Account"
+          }
+        },
+        "AuthorName": {
+          "label": {
+            "en": "Author",
+            "fr": "Auteur",
+            "nl": "Maker"
+          }
+        },
+        "Bars": {
+          "label": {
+            "en": "Bars",
+            "fr": "Mesures",
+            "nl": "Maten"
+          }
+        },
+        "Composer": {
+          "label": {
+            "en": "Composer",
+            "fr": "Compositeur",
+            "nl": "Componist"
+          }
+        },
+        "Description": {
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "Genre": {
+          "label": {
+            "en": "Kind of music",
+            "fr": "Genre",
+            "nl": "Soort muziek"
+          }
+        },
+        "Licence": {
+          "label": {
+            "en": "Licence",
+            "fr": "Licence",
+            "nl": "Licentie"
+          }
+        },
+        "Likes": {
+          "label": {
+            "en": "Likes",
+            "fr": "J'aime",
+            "nl": "Likes"
+          }
+        },
+        "Origin": {
+          "label": {
+            "en": "Origin",
+            "fr": "Origine",
+            "nl": "Herkomst"
+          }
+        },
+        "OriginSource": {
+          "label": {
+            "en": "Source",
+            "fr": "Source",
+            "nl": "Bron"
+          }
+        },
+        "OriginUrl": {
+          "description": {
+            "en": "Never fetched by the server (D28)."
+          },
+          "label": {
+            "en": "Link",
+            "fr": "Lien",
+            "nl": "Link"
+          }
+        },
+        "PostedAt": {
+          "label": {
+            "en": "First published",
+            "fr": "Première publication",
+            "nl": "Eerst gepubliceerd"
+          }
+        },
+        "PublishedAt": {
+          "description": {
+            "en": "When the copy that is in the gallery now was made."
+          },
+          "label": {
+            "en": "Published",
+            "fr": "Publié",
+            "nl": "Gepubliceerd"
+          }
+        },
+        "RemixOfAuthor": {
+          "label": {
+            "en": "Original by",
+            "fr": "Original de",
+            "nl": "Origineel van"
+          }
+        },
+        "RemixOfTitle": {
+          "description": {
+            "en": "The song it is a remix of, by name: it stays when that song is withdrawn (D34)."
+          },
+          "label": {
+            "en": "Remix of",
+            "fr": "Remix de",
+            "nl": "Remix van"
+          }
+        },
+        "RemovedAt": {
+          "description": {
+            "en": "Null, except for the author and the moderators: the row rules hide a removed song from everybody else."
+          },
+          "label": {
+            "en": "Removed",
+            "fr": "Retiré",
+            "nl": "Verwijderd"
+          }
+        },
+        "Title": {
+          "label": {
+            "en": "Title",
+            "fr": "Titre",
+            "nl": "Titel"
+          }
+        },
+        "TrackCount": {
+          "label": {
+            "en": "Tracks",
+            "fr": "Pistes",
+            "nl": "Sporen"
+          }
+        }
+      },
+      "label": {
+        "en": "Published song",
+        "fr": "Morceau publié",
+        "nl": "Gepubliceerd nummer"
+      }
+    },
     "Song": {
       "attributes": {
         "Arranger": {
@@ -1802,6 +2256,32 @@
             "en": "Owner",
             "fr": "Propriétaire",
             "nl": "Eigenaar"
+          }
+        },
+        "PublishedAt": {
+          "description": {
+            "en": "Empty when the song is not in the gallery.",
+            "fr": "Vide quand le morceau n'est pas dans la galerie.",
+            "nl": "Leeg als het nummer niet in de galerij staat."
+          },
+          "label": {
+            "en": "In the gallery since",
+            "fr": "Dans la galerie depuis",
+            "nl": "In de galerij sinds"
+          }
+        },
+        "RemixOfAuthor": {
+          "label": {
+            "en": "Original by",
+            "fr": "Original de",
+            "nl": "Origineel van"
+          }
+        },
+        "RemixOfTitle": {
+          "label": {
+            "en": "Remix of",
+            "fr": "Remix de",
+            "nl": "Remix van"
           }
         },
         "Title": {
@@ -1964,9 +2444,117 @@
         "fr": "Membre",
         "nl": "Lid"
       }
+    },
+    "SongPublish": {
+      "attributes": {
+        "AllowRemix": {
+          "description": {
+            "en": "With a Creative Commons licence they always may.",
+            "fr": "Avec une licence Creative Commons, c'est toujours permis.",
+            "nl": "Met een Creative Commons-licentie mag het altijd."
+          },
+          "label": {
+            "en": "Others may make a remix in Cadenza",
+            "fr": "Les autres peuvent en faire un remix dans Cadenza",
+            "nl": "Anderen mogen er in Cadenza een remix van maken"
+          }
+        },
+        "Arranger": {
+          "label": {
+            "en": "Arranger",
+            "fr": "Arrangeur",
+            "nl": "Arrangeur"
+          }
+        },
+        "AuthorName": {
+          "description": {
+            "en": "Everybody sees it, with all your songs.",
+            "fr": "Tout le monde le voit, avec tous vos morceaux.",
+            "nl": "Iedereen ziet hem, bij al je nummers."
+          },
+          "label": {
+            "en": "Your name in the gallery",
+            "fr": "Votre nom dans la galerie",
+            "nl": "Jouw naam in de galerij"
+          }
+        },
+        "Composer": {
+          "label": {
+            "en": "Composer",
+            "fr": "Compositeur",
+            "nl": "Componist"
+          }
+        },
+        "Declaration": {
+          "label": {
+            "en": "I may publish this music, and what I say here is true",
+            "fr": "Je peux publier cette musique, et ce que j'indique ici est exact",
+            "nl": "Ik mag deze muziek publiceren, en wat ik hier zeg klopt"
+          }
+        },
+        "Description": {
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "Genre": {
+          "label": {
+            "en": "Kind of music",
+            "fr": "Genre",
+            "nl": "Soort muziek"
+          }
+        },
+        "Licence": {
+          "label": {
+            "en": "What may others do with it?",
+            "fr": "Que peuvent en faire les autres ?",
+            "nl": "Wat mogen anderen ermee?"
+          }
+        },
+        "Origin": {
+          "label": {
+            "en": "Who wrote the music?",
+            "fr": "Qui a écrit la musique ?",
+            "nl": "Wie schreef de muziek?"
+          }
+        },
+        "OriginSource": {
+          "label": {
+            "en": "Source, or who gave permission",
+            "fr": "Source, ou qui a donné l'autorisation",
+            "nl": "Bron, of wie toestemming gaf"
+          }
+        },
+        "OriginUrl": {
+          "label": {
+            "en": "Link",
+            "fr": "Lien",
+            "nl": "Link"
+          }
+        },
+        "Title": {
+          "label": {
+            "en": "Title",
+            "fr": "Titre",
+            "nl": "Titel"
+          }
+        }
+      },
+      "label": {
+        "en": "Publish in the gallery",
+        "fr": "Publier dans la galerie",
+        "nl": "Publiceren in de galerij"
+      }
     }
   },
   "programUnits": {
+    "gallery": {
+      "en": "Gallery",
+      "fr": "Galerie",
+      "nl": "Galerij"
+    },
     "groups": {
       "music": {
         "en": "Music",
@@ -1981,6 +2569,13 @@
     }
   },
   "queries": {
+    "GetPublications": {
+      "label": {
+        "en": "Gallery",
+        "fr": "Galerie",
+        "nl": "Galerij"
+      }
+    },
     "GetSongInvitations": {
       "label": {
         "en": "Invitations",
@@ -2024,10 +2619,20 @@
       "nl": "Het nummer is gekopieerd. Deze kopie is van jou."
     },
     "errors": {
+      "composerMissing": {
+        "en": "Name the composer, because you didn't write it yourself.",
+        "fr": "Indiquez le compositeur, puisque vous ne l'avez pas écrit vous-même.",
+        "nl": "Vermeld de componist, want je schreef het niet zelf."
+      },
       "confirmEmailToInvite": {
         "en": "Confirm your e-mail address before you invite anyone.",
         "fr": "Confirmez votre adresse e-mail avant d'inviter quelqu'un.",
         "nl": "Bevestig je e-mailadres voor je iemand uitnodigt."
+      },
+      "confirmEmailToPublish": {
+        "en": "Confirm your e-mail address before you publish.",
+        "fr": "Confirmez votre adresse e-mail avant de publier.",
+        "nl": "Bevestig je e-mailadres voor je publiceert."
       },
       "content": {
         "version": {
@@ -2036,10 +2641,25 @@
           "nl": "Iemand sloeg eerst op; je wijzigingen worden erbovenop toegepast."
         }
       },
+      "declarationMissing": {
+        "en": "Tick that you may publish this music.",
+        "fr": "Cochez que vous pouvez publier cette musique.",
+        "nl": "Vink aan dat je deze muziek mag publiceren."
+      },
       "emptySave": {
         "en": "There is nothing to save.",
         "fr": "Il n'y a rien à enregistrer.",
         "nl": "Er valt niets op te slaan."
+      },
+      "galleryClosed": {
+        "en": "The gallery is closed.",
+        "fr": "La galerie est fermée.",
+        "nl": "De galerij is gesloten."
+      },
+      "genreMissing": {
+        "en": "Choose what kind of music it is.",
+        "fr": "Choisissez le genre de musique.",
+        "nl": "Kies wat voor muziek het is."
       },
       "headTooLarge": {
         "en": "The song's shared settings are too large.",
@@ -2056,6 +2676,11 @@
         "fr": "Saisissez une adresse e-mail valide.",
         "nl": "Vul een geldig e-mailadres in."
       },
+      "invalidLink": {
+        "en": "The link must start with http:// or https://.",
+        "fr": "Le lien doit commencer par http:// ou https://.",
+        "nl": "De link moet met http:// of https:// beginnen."
+      },
       "invalidRole": {
         "en": "Choose viewer or editor.",
         "fr": "Choisissez lecteur ou éditeur.",
@@ -2066,15 +2691,55 @@
         "fr": "Quelqu'un d'autre travaille sur cette partie.",
         "nl": "Iemand anders werkt aan dat deel."
       },
+      "licenceFromOriginal": {
+        "en": "This is a remix. The licence of the original doesn't allow this one: choose the original's.",
+        "fr": "C'est un remix. La licence de l'original n'autorise pas celle-ci : choisissez celle de l'original.",
+        "nl": "Dit is een remix. De licentie van het origineel laat deze niet toe: kies die van het origineel."
+      },
+      "licenceMissing": {
+        "en": "Choose what others may do with it.",
+        "fr": "Choisissez ce que les autres peuvent en faire.",
+        "nl": "Kies wat anderen ermee mogen."
+      },
+      "nameIsAddress": {
+        "en": "Everybody sees this name, so it can't be an e-mail address.",
+        "fr": "Tout le monde voit ce nom : ce ne peut pas être une adresse e-mail.",
+        "nl": "Iedereen ziet deze naam, dus het kan geen e-mailadres zijn."
+      },
+      "nameMissing": {
+        "en": "Choose a name of 2 to 60 characters to publish under.",
+        "fr": "Choisissez un nom de 2 à 60 caractères sous lequel publier.",
+        "nl": "Kies een naam van 2 tot 60 tekens om onder te publiceren."
+      },
       "notAllowed": {
         "en": "You are not allowed to do that.",
         "fr": "Vous n'avez pas le droit de faire cela.",
         "nl": "Dat mag je niet doen."
       },
+      "nothingToPublish": {
+        "en": "There is no music in this song yet.",
+        "fr": "Il n'y a pas encore de musique dans ce morceau.",
+        "nl": "Er staat nog geen muziek in dit nummer."
+      },
+      "originMissing": {
+        "en": "Say who wrote the music.",
+        "fr": "Indiquez qui a écrit la musique.",
+        "nl": "Zeg wie de muziek schreef."
+      },
+      "permissionMissing": {
+        "en": "Say under Source who gave permission, or which licence it has.",
+        "fr": "Indiquez sous Source qui a donné l'autorisation, ou quelle licence s'applique.",
+        "nl": "Zeg bij Bron wie toestemming gaf, of welke licentie het heeft."
+      },
       "recordTooLarge": {
         "en": "A note or setting is too large.",
         "fr": "Une note ou un réglage est trop grand.",
         "nl": "Een noot of instelling is te groot."
+      },
+      "remixNotAllowed": {
+        "en": "The author doesn't allow remixes of this song.",
+        "fr": "L'auteur n'autorise pas les remix de ce morceau.",
+        "nl": "De maker staat geen remixen van dit nummer toe."
       },
       "savesGone": {
         "en": "This tab is too far behind; the song is loaded again.",
@@ -2095,6 +2760,16 @@
         "en": "Your storage is full. Delete a song to make room.",
         "fr": "Votre espace est plein. Supprimez un morceau pour libérer de la place.",
         "nl": "Je opslag is vol. Verwijder een nummer om plaats te maken."
+      },
+      "textTooLong": {
+        "en": "One of the texts is too long.",
+        "fr": "Un des textes est trop long.",
+        "nl": "Een van de teksten is te lang."
+      },
+      "titleMissing": {
+        "en": "Give the song a title of at most 200 characters.",
+        "fr": "Donnez au morceau un titre de 200 caractères au plus.",
+        "nl": "Geef het nummer een titel van hoogstens 200 tekens."
       },
       "tooManyBars": {
         "en": "The song has too many bars.",
@@ -2126,6 +2801,11 @@
         "fr": "Un morceau ne peut pas avoir plus de pistes.",
         "nl": "Een nummer kan niet meer sporen hebben."
       },
+      "tooManyVersions": {
+        "en": "This song has as many versions as it can have. Delete one first.",
+        "fr": "Ce morceau a atteint le nombre maximal de versions. Supprimez-en une d'abord.",
+        "nl": "Dit nummer heeft het maximale aantal versies. Verwijder er eerst een."
+      },
       "trackTooLarge": {
         "en": "The track's settings are too large.",
         "fr": "Les réglages de la piste sont trop grands.",
@@ -2135,6 +2815,11 @@
         "en": "That track does not exist.",
         "fr": "Cette piste n'existe pas.",
         "nl": "Dat spoor bestaat niet."
+      },
+      "versionName": {
+        "en": "Give the version a name of at most 100 characters.",
+        "fr": "Donnez à la version un nom de 100 caractères au plus.",
+        "nl": "Geef de versie een naam van hoogstens 100 tekens."
       }
     },
     "invitationSent": {
@@ -2151,6 +2836,103 @@
       "en": "Invite somebody to this song",
       "fr": "Inviter quelqu'un à ce morceau",
       "nl": "Iemand voor dit nummer uitnodigen"
+    },
+    "mail": {
+      "appeal": {
+        "en": "If you don't agree, you can object once, on the song's page. A person reads it. You can also go to an out-of-court dispute settlement body or to court.",
+        "fr": "Si vous n'êtes pas d'accord, vous pouvez contester une fois, sur la page du morceau. Une personne lit votre contestation. Vous pouvez aussi vous adresser à un organe de règlement extrajudiciaire des litiges ou à un tribunal.",
+        "nl": "Ben je het er niet mee eens, dan kun je één keer bezwaar maken, op de pagina van het nummer. Een mens leest het. Je kunt ook naar een orgaan voor buitengerechtelijke geschillenbeslechting of naar de rechter."
+      },
+      "declined": {
+        "en": "A moderator read your objection. Your song \"{0}\" stays removed.",
+        "fr": "Un modérateur a lu votre contestation. Votre morceau « {0} » reste retiré.",
+        "nl": "Een moderator heeft je bezwaar gelezen. Je nummer \"{0}\" blijft verwijderd."
+      },
+      "declinedSubject": {
+        "en": "Your objection about \"{0}\"",
+        "fr": "Votre contestation concernant « {0} »",
+        "nl": "Je bezwaar over \"{0}\""
+      },
+      "hello": {
+        "en": "Hello,",
+        "fr": "Bonjour,",
+        "nl": "Hallo,"
+      },
+      "notUpheld": {
+        "en": "We looked at your report about \"{0}\" and decided that the song may stay. If you don't agree, you can go to an out-of-court dispute settlement body or to court.",
+        "fr": "Nous avons examiné votre signalement concernant « {0} » et décidé que le morceau peut rester. Si vous n'êtes pas d'accord, vous pouvez vous adresser à un organe de règlement extrajudiciaire des litiges ou à un tribunal.",
+        "nl": "We hebben je melding over \"{0}\" bekeken en beslist dat het nummer mag blijven. Ben je het er niet mee eens, dan kun je naar een orgaan voor buitengerechtelijke geschillenbeslechting of naar de rechter."
+      },
+      "notice": {
+        "en": "Thank you for your report about \"{0}\". A moderator reads it, and we tell you what we decide.",
+        "fr": "Merci pour votre signalement concernant « {0} ». Un modérateur le lira et nous vous dirons ce que nous décidons.",
+        "nl": "Bedankt voor je melding over \"{0}\". Een moderator leest ze, en we laten je weten wat we beslissen."
+      },
+      "noticeSubject": {
+        "en": "We received your report",
+        "fr": "Nous avons reçu votre signalement",
+        "nl": "We hebben je melding ontvangen"
+      },
+      "open": {
+        "en": "Open the song's page",
+        "fr": "Ouvrir la page du morceau",
+        "nl": "De pagina van het nummer openen"
+      },
+      "outcomeSubject": {
+        "en": "What we decided about your report",
+        "fr": "Notre décision sur votre signalement",
+        "nl": "Wat we over je melding beslisten"
+      },
+      "reason": {
+        "en": "The reason: {0}",
+        "fr": "La raison : {0}",
+        "nl": "De reden: {0}"
+      },
+      "reinstated": {
+        "en": "The removal of your song \"{0}\" is undone. Everybody can hear it again.",
+        "fr": "Le retrait de votre morceau « {0} » est annulé. Tout le monde peut à nouveau l'entendre.",
+        "nl": "De verwijdering van je nummer \"{0}\" is teruggedraaid. Iedereen kan het weer horen."
+      },
+      "reinstatedSubject": {
+        "en": "Your song \"{0}\" is back in the gallery",
+        "fr": "Votre morceau « {0} » est de retour dans la galerie",
+        "nl": "Je nummer \"{0}\" staat weer in de galerij"
+      },
+      "removed": {
+        "en": "A moderator removed your song \"{0}\" from the gallery. Your own song in Cadenza is untouched.",
+        "fr": "Un modérateur a retiré votre morceau « {0} » de la galerie. Votre propre morceau dans Cadenza est intact.",
+        "nl": "Een moderator heeft je nummer \"{0}\" uit de galerij verwijderd. Je eigen nummer in Cadenza is er nog."
+      },
+      "removedSubject": {
+        "en": "Your song \"{0}\" was removed from the gallery",
+        "fr": "Votre morceau « {0} » a été retiré de la galerie",
+        "nl": "Je nummer \"{0}\" is uit de galerij verwijderd"
+      },
+      "upheld": {
+        "en": "We looked at your report about \"{0}\" and removed the song from the gallery.",
+        "fr": "Nous avons examiné votre signalement concernant « {0} » et retiré le morceau de la galerie.",
+        "nl": "We hebben je melding over \"{0}\" bekeken en het nummer uit de galerij verwijderd."
+      }
+    },
+    "publish": {
+      "en": "Publish",
+      "fr": "Publier",
+      "nl": "Publiceren"
+    },
+    "publishText": {
+      "en": "Everybody can hear the song as it is now. What you change later is not in the gallery until you publish again.",
+      "fr": "Tout le monde peut entendre le morceau tel qu'il est maintenant. Vos modifications ultérieures n'y seront qu'après une nouvelle publication.",
+      "nl": "Iedereen kan het nummer horen zoals het nu is. Wat je later wijzigt, staat pas in de galerij als je opnieuw publiceert."
+    },
+    "publishTitle": {
+      "en": "Publish in the gallery",
+      "fr": "Publier dans la galerie",
+      "nl": "Publiceren in de galerij"
+    },
+    "published": {
+      "en": "The song is in the gallery.",
+      "fr": "Le morceau est dans la galerie.",
+      "nl": "Het nummer staat in de galerij."
     }
   }
 }

@@ -41,6 +41,10 @@
         <button type="button" [color]="colors.secondary" [title]="'app.files.export' | t" [attr.aria-label]="'app.files.export' | t" (click)="exporting.set(true)" data-open-export>
           <spark-icon name="download" />
         </button>
+        <button type="button" [color]="colors.secondary" (click)="versions.set(true)" data-open-versions>{{ 'app.versions.button' | t }}</button>
+        @if (mayPublish()) {
+          <button type="button" [color]="colors.secondary" [disabled]="publishing()" (click)="publish()" data-publish>{{ 'app.gallery.publish' | t }}</button>
+        }
         <button type="button" [color]="colors.secondary" [title]="'app.editor.smaller' | t" [attr.aria-label]="'app.editor.smaller' | t" (click)="zoomBy(-1)" data-zoom-out>
           <spark-icon name="zoom-out" />
         </button>
@@ -52,6 +56,9 @@
     </header>
 
     <div class="notices" aria-live="polite">
+      @if (publishFailed()) {
+        <bs-alert color="danger">{{ 'app.gallery.actionFailed' | t }}</bs-alert>
+      }
       @if (handOver(); as text) {
         <bs-alert color="info" data-hand-over>
           {{ text }}
@@ -147,6 +154,7 @@
 
     <app-bar-dialog [(open)]="bars" />
     <app-import-dialog [(open)]="importing" [songId]="songId()" />
+    <app-versions-dialog [(open)]="versions" [songKey]="key()" />
     <app-export-dialog [(open)]="exporting" [songId]="songId()" />
     <bs-offcanvas [(open)]="tracksOpen" position="end" [closeButton]="true" [closeLabel]="'app.close' | t">
       <ng-container *bsOffcanvasHeader>{{ 'app.track.title' | t }}</ng-container>

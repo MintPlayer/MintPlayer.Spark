@@ -6,6 +6,11 @@
     "selectionRule": "=0",
     "variant": "primary"
   },
+  "PublishSong": {
+    "icon": "globe",
+    "showedOn": "detail",
+    "selectionRule": "=0"
+  },
   "CopySong": {
     "icon": "copy",
     "showedOn": "detail",

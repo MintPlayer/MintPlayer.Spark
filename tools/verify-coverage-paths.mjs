@@ -98,8 +98,8 @@ export const EXPECTED_REPORTS = [
     glob: 'tests/MintPlayer.Spark.E2E.Tests/coverage/**/coverage.cobertura.xml',
     exclude: E2E_NOT_IN_PROCESS,
   },
-  // The browser tests' own coverage: the TypeScript the pages and workers ran (SPARK_E2E_BROWSER_COVERAGE, set in one
-  // of CI's E2E jobs). Not required: the other job writes none. Its paths are checked like the others'.
+  // The browser tests' own coverage: the TypeScript the pages and workers ran (SPARK_E2E_BROWSER_COVERAGE, set in some
+  // of CI's E2E jobs). Not required: the others write none. Its paths are checked like the others'.
   {
     name: 'E2E browser coverage',
     glob: 'tests/MintPlayer.Spark.E2E.Tests/coverage/mercator-browser-*/coverage.cobertura.xml',

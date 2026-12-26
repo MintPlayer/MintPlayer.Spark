@@ -144,7 +144,14 @@ internal static class SparkModerationInitExtensions
             }
         }
 
-        foreach (var action in new[] { ModerationRights.Lock, ModerationRights.Review, ModerationRights.Suspend, ModerationRights.Audit, "Restore", "Purge", "ViewDeleted", "Revert" })
+        // Reporting without an account: signed-in users need the grant too, being no member of the anonymous group.
+        foreach (var resource in Resources(ModerationRights.Notice, targets))
+        {
+            Add($"anonymous-{resource}", resource, "@anonymous", "anybody may report");
+            Add($"authenticated-{resource}", resource, "@authenticated", "anybody may report");
+        }
+
+        foreach (var action in new[] { ModerationRights.Lock, ModerationRights.Remove, ModerationRights.Review,ModerationRights.Suspend, ModerationRights.Audit, "Restore", "Purge", "ViewDeleted", "Revert" })
         {
             foreach (var resource in Resources(action, targets))
                 Add($"moderators-{resource}", resource, ModeratorsSlot, "moderators (never earnable)");

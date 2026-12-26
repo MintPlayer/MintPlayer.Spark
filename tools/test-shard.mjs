@@ -6,7 +6,9 @@
 // Without SPARK_TEST_SHARD (and SPARK_TEST_FILTER, below) the command runs unchanged, so local runs and
 // `nx run-many` see no difference. SPARK_TEST_SHARD_PROJECTS names the projects a job shards (shardFor); the job's
 // other projects then run whole.
-// With it, `--filter` and a per-shard trx logger are appended:
+// SPARK_TEST_NAMESPACE=Ns.Of.Tests keeps a job to that namespace, and !Ns.Of.Tests to everything outside it; a shard is
+// then one of that part alone. CI's E2E jobs use it: Mercator's tests share one host and run one after another.
+// With SPARK_TEST_SHARD, `--filter` and a per-shard trx logger are appended:
 //
 // - The test classes are found in the project's sources (a file with a [Fact] or [Theory]) and packed into
 //   N groups of about equal weight, greedily, heaviest first. Weight is the file's test-attribute count
@@ -137,6 +139,22 @@ export function combineFilters(filters) {
 }
 
 /**
+ * SPARK_TEST_NAMESPACE: the test classes in a namespace, or with a leading `!` those outside it. `includes` tells which
+ * classes a shard packs, `filter` is the VSTest filter. The two values of one namespace together select every test, also
+ * one that the parser misses. Null when unset.
+ */
+export function namespaceFor(value) {
+  if (!value) return null;
+  const m = /^(!?)([A-Za-z_][\w.]*\w)$/.exec(value);
+  if (!m) throw new Error(`SPARK_TEST_NAMESPACE=${value}: expected a namespace, or ! and a namespace`);
+  const [, not, ns] = m;
+  return {
+    includes: (cls) => cls.includes(`${ns}.`) === (not === ''),
+    filter: `FullyQualifiedName${not}~${ns}.`,
+  };
+}
+
+/**
  * The shard `projectDir` runs, or null to run it whole. SPARK_TEST_SHARD_PROJECTS (project folder names, comma-separated)
  * limits SPARK_TEST_SHARD to the projects it names, so one job can shard a long suite and run the small ones beside it
  * whole: every suite in a job runs through this script, and a shard of a small suite would leave its other half unrun
@@ -196,8 +214,15 @@ function main(argv) {
   const [projectDir, command, ...args] = argv;
   const shard = shardFor(projectDir, process.env);
   const filters = [];
+  const namespace = namespaceFor(process.env.SPARK_TEST_NAMESPACE);
+  if (namespace) {
+    filters.push(namespace.filter);
+    console.log(`Namespace: ${process.env.SPARK_TEST_NAMESPACE}.`);
+  }
   if (shard) {
-    const groups = pack(applyWeights(discover(path.resolve(projectDir)), loadWeights()), shard.count);
+    const units = applyWeights(discover(path.resolve(projectDir)), loadWeights())
+      .filter((unit) => !namespace || unit.classes.some(namespace.includes));
+    const groups = pack(units, shard.count);
     filters.push(filterFor(groups, shard.index));
     args.push('--logger', `trx;LogFileName=shard-${shard.index}-of-${shard.count}.trx`);
     console.log(`Shard ${shard.index}/${shard.count}: ${shard.index < shard.count ? `${groups[shard.index - 1].classes.length} classes` : 'every class the other shards do not run'}.`);

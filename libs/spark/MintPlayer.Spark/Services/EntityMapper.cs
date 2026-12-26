@@ -606,6 +606,7 @@ internal partial class EntityMapper : IEntityMapper
             Query = def.DataType == "Reference" ? def.Query : null,
             // The model's flag; AttributeRightsEnforcement.PresentAsync narrows it to the caller.
             CanAddNewReference = def.DataType == "Reference" && def.CanAddNewReference == true,
+            LookupReferenceType = def.LookupReferenceType,
             Value = null,
         };
     }

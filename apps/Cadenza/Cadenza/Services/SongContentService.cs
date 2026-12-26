@@ -319,6 +319,11 @@ public sealed partial class SongContentService
             OriginLicence = source.OriginLicence,
             OriginDate = source.OriginDate,
             OriginDeclaration = source.OriginDeclaration,
+            // A copy of a remix is still one, with the terms that come with it.
+            RemixOfId = source.RemixOfId,
+            RemixOfTitle = source.RemixOfTitle,
+            RemixOfAuthor = source.RemixOfAuthor,
+            RemixOfLicence = source.RemixOfLicence,
             OwnerName = access.UserName,
             Bars = source.Bars,
             TrackCount = snapshot.Tracks.Count,
@@ -330,35 +335,7 @@ public sealed partial class SongContentService
         };
         await session.StoreAsync(copy, copy.Id, ct);
 
-        if (snapshot.Content is { } content)
-        {
-            var copyKey = SongKeys.KeyOf(copy.Id);
-            var head = new SongContent
-            {
-                Id = SongContent.IdOf(copyKey),
-                SongId = copy.Id,
-                Version = 1,
-                Head = content.Head,
-                TrackIds = [.. snapshot.Tracks.Select(t => t.TrackId)],
-                Bytes = bytes,
-            };
-            await session.StoreAsync(head, head.Id, ct);
-            foreach (var track in snapshot.Tracks)
-            {
-                var duplicate = new SongTrackContent
-                {
-                    Id = SongTrackContent.IdOf(copyKey, track.TrackId),
-                    SongId = copy.Id,
-                    TrackId = track.TrackId,
-                    Props = track.Props,
-                    Records = track.Records,
-                    RecordCount = track.RecordCount,
-                    Bytes = track.Bytes,
-                };
-                await session.StoreAsync(duplicate, duplicate.Id, ct);
-            }
-        }
-
+        await contents.StoreCopyAsync(snapshot, SongKeys.KeyOf(copy.Id), copy.Id, ct);
         await session.SaveChangesAsync(ct);
         return new(copy.Id, null, null);
     }

@@ -28,49 +28,38 @@ namespace MintPlayer.Spark.Moderation.Services;
 /// </remarks>
 internal sealed partial class ModerationInterceptor : IBeforeSave, IAfterSave, IBeforeDelete, IAfterDelete, IAfterLoad
 {
-    [Inject] private readonly ISparkStore store;
-    [Inject] private readonly ISparkSession session;
+    [Inject] private readonly ModerationContentRules rules;
     [Inject] private readonly ISparkCurrentPrincipal currentUser;
-    [Inject] private readonly IPermissionService permissions;
-    [Inject] private readonly IModelLoader modelLoader;
-    [Inject] private readonly ModerationUserState userState;
     [Inject] private readonly ModerationAudit audit;
     [Inject] private readonly IOptions<SparkModerationOptions> options;
-    [Inject] private readonly TimeProvider timeProvider;
 
     /// <summary>Every type: the suspension write block is not limited to moderatable content.</summary>
     public bool AppliesTo(Type entityType) => true;
-
-    private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
     public async ValueTask OnBeforeSaveAsync(SaveContext context)
     {
         if (context.Operation == PersistentObjectOperation.Sync || context.IsSystemContext)
             return;
 
-        await RefuseSuspendedAsync();
+        await rules.RefuseSuspendedAsync();
 
         if (context.Entity is not IModeratable entity)
             return;
 
         if (context.Operation == PersistentObjectOperation.New)
         {
-            entity.AuthorId = currentUser.IsAuthenticated ? currentUser.Id : null;
-            entity.PostedAt = timeProvider.GetUtcNow();
-            await ThrottleNewAccountAsync();
+            rules.Stamp(entity);
+            await rules.ThrottleNewAccountAsync();
             return;
         }
 
-        // Owned by the framework: whatever the client posted, the stored author stays (reputation
-        // theft otherwise), and a revert cannot hand a post to its earlier author either.
         if (context.Before is IModeratable stored)
-        {
-            entity.AuthorId = stored.AuthorId;
-            entity.PostedAt = stored.PostedAt;
-        }
+            ModerationContentRules.Restore(entity, stored);
 
         if (context.PersistentObject.Id is { Length: > 0 } id)
-            await RefuseLockedAsync(context.EntityType, id);
+            await rules.RefuseLockedAsync(context.EntityType, id);
+        // A removed row is not saved, reverted or restored by those who may not remove; deleting it stays possible.
+        await rules.RefuseRemovedAsync(context.EntityType, context.Before);
     }
 
     public async ValueTask OnBeforeDeleteAsync(DeleteContext context)
@@ -78,12 +67,12 @@ internal sealed partial class ModerationInterceptor : IBeforeSave, IAfterSave, I
         if (context.Operation == PersistentObjectOperation.Sync || context.IsSystemContext)
             return;
 
-        await RefuseSuspendedAsync();
+        await rules.RefuseSuspendedAsync();
 
         if (context.Entity is not IModeratable entity)
             return;
 
-        await RefuseLockedAsync(context.EntityType, context.Id);
+        await rules.RefuseLockedAsync(context.EntityType, context.Id);
 
         // "Content deleted by a moderator reverses its votes" (§3.12): decided here, where the author
         // and the actor are known, and done durably after the commit (ModerationVoteReversal).
@@ -125,7 +114,7 @@ internal sealed partial class ModerationInterceptor : IBeforeSave, IAfterSave, I
             return;
         if (!typeof(IModeratable).IsAssignableFrom(context.EntityType))
             return;
-        if (await IsLockedForCallerAsync(context.EntityType, id))
+        if (await rules.IsLockedForCallerAsync(context.EntityType, id))
             ((IDisablable)context.PersistentObject).DisableActions("Edit", "Delete");
     }
 
@@ -136,56 +125,9 @@ internal sealed partial class ModerationInterceptor : IBeforeSave, IAfterSave, I
     /// </summary>
     internal async Task EnsureMayWriteSatelliteAsync(SatelliteWriteContext context)
     {
-        await RefuseSuspendedAsync();
-        await RefuseLockedAsync(context.DocumentType, context.DocumentId);
+        await rules.RefuseSuspendedAsync();
+        await rules.RefuseLockedAsync(context.DocumentType, context.DocumentId);
     }
 
-    private async Task RefuseSuspendedAsync()
-    {
-        if (await userState.IsCurrentUserSuspendedAsync())
-            throw new SparkValidationException("Your account is suspended.");
-    }
-
-    private async Task RefuseLockedAsync(Type entityType, string id)
-    {
-        if (await IsLockedForCallerAsync(entityType, id))
-            throw new SparkValidationException("This post is locked.");
-    }
-
-    private async Task<bool> IsLockedForCallerAsync(Type entityType, string id)
-    {
-        if (!typeof(IModeratable).IsAssignableFrom(entityType))
-            return false;
-        // Its own session: this runs for every row of a selection (its after-load hint, then its delete), and on the
-        // relational and in-memory stores each ExistsAsync spends one of a session's 30 requests.
-        using var check = store.OpenSession();
-        if (!await check.ExistsAsync(ModerationIds.Lock(id)))
-            return false;
-        // Moderators of the type are exempt.
-        return !await permissions.IsAllowedAsync(ModerationRights.Lock, TypeName(entityType));
-    }
-
-    /// <summary>New-account throttle (§3.12): 429 once an account younger than AccountAgeDays created MaxPostsPerDay posts today.</summary>
-    private async Task ThrottleNewAccountAsync()
-    {
-        var snapshot = await userState.GetCurrentAsync();
-        if (snapshot is null)
-            return;
-        var limits = options.Value.NewAccounts;
-        if (snapshot.AgeDays >= limits.AccountAgeDays)
-            return;
-
-        var now = UtcNow;
-        var counterId = ModerationIds.PostCounter(snapshot.UserId, ModerationIds.Day(now));
-        // On the request session: committed in the same transaction as the post it counts.
-        var counter = await session.LoadAsync<ModerationCounter>(counterId.Value) ?? new ModerationCounter();
-        if (counter.Count >= limits.MaxPostsPerDay)
-            throw new SparkThrottledException($"New accounts may post {limits.MaxPostsPerDay} times a day.", now.Date.AddDays(1) - now);
-        counter.Count++;
-        await session.StoreAsync(counter, counterId.Value);
-        session.SetExpiry(counter, new DateTimeOffset(now.Date.AddDays(2), TimeSpan.Zero));
-    }
-
-    private string TypeName(Type entityType)
-        => modelLoader.GetEntityTypeByClrType(entityType.FullName!)?.Name ?? entityType.Name;
+    private string TypeName(Type entityType) => rules.TypeName(entityType);
 }

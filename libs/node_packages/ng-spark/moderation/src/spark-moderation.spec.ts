@@ -13,6 +13,8 @@ import { withModeration, sparkModerationRenderers, sparkModerationRoutes } from 
 import { SparkReviewQueueComponent } from './spark-review-queue.component';
 import { SparkReputationBadgeComponent } from './spark-reputation-badge.component';
 import { SparkReviewQueueLinkComponent } from './spark-review-queue-link.component';
+import { SparkReportDialogComponent } from './spark-report-dialog.component';
+import { SparkRemovalNoticeComponent } from './spark-removal-notice.component';
 
 function detailContext(overrides: Partial<SparkDetailContext> = {}): SparkDetailContext {
   return {
@@ -272,6 +274,127 @@ describe('moderation entry point (#460)', () => {
     const flags = fixture.nativeElement.querySelector('bs-badge.spark-case-flag-count.badge') as HTMLElement;
     expect(flags.textContent!.trim()).toBe('1');
     expect(flags.classList.contains('text-bg-warning')).toBe(true);
+  });
+
+  it('calls the removal endpoints, and asks the grounds once', async () => {
+    spark.postEnvelope.mockResolvedValue(['spam']);
+    const service = TestBed.inject(SparkModerationService);
+
+    await service.remove('song', 'songs/1', 'spam', 'An advertisement.', 'reviewcases/flag/songs/1');
+    await service.reinstate('song', 'songs/1');
+    await service.removal('song', 'songs/1');
+    await service.appeal('song', 'songs/1', 'It is mine.');
+    await service.decideAppeal('song', 'songs/1', false, 'It is a copy.');
+    await service.notice('song', 'songs/1', { ground: 'spam', explanation: 'Ads.', goodFaith: true });
+    await service.grounds();
+    await service.grounds();
+
+    expect(spark.postEnvelope.mock.calls).toEqual([
+      ['/moderation/remove', { objectTypeId: 'song', id: 'songs/1', ground: 'spam', reason: 'An advertisement.', caseId: 'reviewcases/flag/songs/1' }],
+      ['/moderation/reinstate', { objectTypeId: 'song', id: 'songs/1', reason: undefined }],
+      ['/moderation/removal', { objectTypeId: 'song', id: 'songs/1' }],
+      ['/moderation/appeal', { objectTypeId: 'song', id: 'songs/1', text: 'It is mine.' }],
+      ['/moderation/appeal/decide', { objectTypeId: 'song', id: 'songs/1', reinstate: false, reason: 'It is a copy.' }],
+      ['/moderation/notice', { objectTypeId: 'song', id: 'songs/1', ground: 'spam', explanation: 'Ads.', goodFaith: true }],
+      ['/moderation/grounds', {}],
+    ]);
+  });
+
+  async function openReport(signedIn: boolean) {
+    spark.postEnvelope.mockImplementation((path: string) => Promise.resolve(
+      path === '/moderation/grounds' ? ['copyright', 'spam'] : path === '/moderation/reputation' && signedIn ? { userId: 'u', total: 0, pending: 0, privileges: [], suspended: false } : null));
+    const fixture = TestBed.createComponent(SparkReportDialogComponent);
+    fixture.componentRef.setInput('objectTypeId', 'song');
+    fixture.componentRef.setInput('id', 'songs/1');
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('the report dialog needs an e-mail and good faith from someone without an account', async () => {
+    const fixture = await openReport(false);
+    const dialog = fixture.componentInstance;
+    dialog.explanation.set('That is my song.');
+    dialog.goodFaith.set(true);
+    expect(dialog.canSend()).toBe(false);
+    dialog.email.set('rita@example.org');
+    dialog.name.set('Rita');
+
+    await dialog.send();
+
+    expect(spark.postEnvelope).toHaveBeenLastCalledWith('/moderation/notice', {
+      objectTypeId: 'song', id: 'songs/1', ground: 'copyright', explanation: 'That is my song.', name: 'Rita', email: 'rita@example.org', goodFaith: true,
+    });
+  });
+
+  it('the report dialog sends no name or e-mail when signed in', async () => {
+    const fixture = await openReport(true);
+    const dialog = fixture.componentInstance;
+    dialog.explanation.set('Spam.');
+    dialog.goodFaith.set(true);
+
+    await dialog.send();
+
+    expect(spark.postEnvelope).toHaveBeenLastCalledWith('/moderation/notice', {
+      objectTypeId: 'song', id: 'songs/1', ground: 'copyright', explanation: 'Spam.', goodFaith: true,
+    });
+  });
+
+  async function removalNotice(signedIn: boolean, statement: object | null) {
+    spark.postEnvelope.mockImplementation((path: string) => Promise.resolve(
+      path === '/moderation/reputation' ? (signedIn ? { userId: 'u', total: 0, pending: 0, privileges: [], suspended: false } : null) : statement));
+    const fixture = TestBed.createComponent(SparkRemovalNoticeComponent);
+    fixture.componentRef.setInput('objectTypeId', 'song');
+    fixture.componentRef.setInput('id', 'songs/1');
+    fixture.detectChanges();
+    await flush();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('the removal notice shows the statement and offers the appeal', async () => {
+    const fixture = await removalNotice(true, {
+      targetId: 'songs/1', targetType: 'Song', ground: 'spam', reason: 'An advertisement.', removedAtUtc: '2026-12-01T10:00:00Z', status: 'removed', canAppeal: true,
+    });
+
+    expect(fixture.nativeElement.querySelector('.spark-removal-reason').textContent).toContain('An advertisement.');
+    fixture.componentInstance.text.set('It is mine.');
+    await fixture.componentInstance.appeal();
+    expect(spark.postEnvelope).toHaveBeenCalledWith('/moderation/appeal', { objectTypeId: 'song', id: 'songs/1', text: 'It is mine.' });
+  });
+
+  it('the removal notice is empty without a removal, and asks nothing signed out', async () => {
+    const none = await removalNotice(true, null);
+    expect(none.nativeElement.querySelector('.spark-removal-notice')).toBeNull();
+
+    spark.postEnvelope.mockClear();
+    const anonymous = await removalNotice(false, null);
+    expect(anonymous.nativeElement.querySelector('.spark-removal-notice')).toBeNull();
+    expect(spark.postEnvelope.mock.calls.map(c => c[0])).not.toContain('/moderation/removal');
+  });
+
+  it('the moderator panel offers Remove, or Reinstate for removed content', async () => {
+    const panel = async (removalStatus: string | null) => {
+      spark.postEnvelope.mockResolvedValueOnce({
+        id: 'questions/1', locked: false, canLock: false, canReview: false, canSuspend: false, openFlags: 0, openNotices: 0, canRemove: true, removalStatus,
+      });
+      const fixture = TestBed.createComponent(SparkModeratorPanelComponent);
+      fixture.componentRef.setInput('context', detailContext());
+      fixture.detectChanges();
+      await flush();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    };
+
+    const live = await panel(null);
+    expect(live.querySelector('.spark-remove')).not.toBeNull();
+    expect(live.querySelector('.spark-reinstate')).toBeNull();
+
+    const removed = await panel('removed');
+    expect(removed.querySelector('.spark-reinstate')).not.toBeNull();
+    expect(removed.querySelector('.spark-remove')).toBeNull();
   });
 
   it('describes a validation refusal, a quota and a plain error', () => {

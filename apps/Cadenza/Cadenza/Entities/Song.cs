@@ -1,3 +1,4 @@
+using Cadenza.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Sharing;
 using MintPlayer.Spark.History;
@@ -56,6 +57,23 @@ public partial class Song : IAuditable, ISparkShareable
 
     /// <summary>The user's own statement about the right to use it.</summary>
     public string? OriginDeclaration { get; set; }
+
+    // D34: a remix names the song it came from, also when that one is withdrawn. Set when it is made, never by a form.
+
+    public string? RemixOfTitle { get; set; }
+
+    public string? RemixOfAuthor { get; set; }
+
+    /// <summary>The publication it was made from.</summary>
+    [IgnoreProperty]
+    public string? RemixOfId { get; set; }
+
+    /// <summary>That song's licence then, which binds what this one may be published with.</summary>
+    [IgnoreProperty]
+    public EPublishLicence? RemixOfLicence { get; set; }
+
+    /// <summary>When it was last published in the gallery; empty when it is not in it.</summary>
+    public DateTimeOffset? PublishedAt { get; set; }
 
     public string? CreatedBy { get; set; }
     public DateTimeOffset? CreatedAt { get; set; }

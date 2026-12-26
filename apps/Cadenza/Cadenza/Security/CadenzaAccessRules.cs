@@ -4,6 +4,7 @@ using Cadenza.LookupReferences;
 using Cadenza.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Moderation;
 
 namespace Cadenza.Security;
 
@@ -15,11 +16,16 @@ namespace Cadenza.Security;
 public sealed partial class CadenzaAccessRules : SparkAccessRules
 {
     [Inject] private readonly SongAccess access;
+    // Not GalleryService: that one reads through these rules.
+    [Inject] private readonly IPermissionService permissions;
 
     /// <param name="UserId">The signed-in user, or null for a visitor.</param>
     /// <param name="MemberOf">The songs the user is a member of. Ignores case: a document id does.</param>
     /// <param name="Edits">Those of them the user may change.</param>
     public sealed record Viewer(string? UserId, IReadOnlyCollection<string> MemberOf, IReadOnlyCollection<string> Edits);
+
+    /// <param name="Moderates">Holds <c>Remove/Publication</c> (security.json): the moderators.</param>
+    public sealed record Listener(string? UserId, bool Moderates);
 
     protected override void Configure(AccessRulesBuilder rules)
     {
@@ -43,6 +49,7 @@ public sealed partial class CadenzaAccessRules : SparkAccessRules
             .Action("ShareLink", (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
             .Action("RevokeShareLink", (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
             .Action(InviteSongMemberAction.Name, (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
+            .Action(PublishSongAction.Name, (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
             .Action(CopySongAction.Name, (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!));
 
         rules.For<SongMember>().Using<Viewer>("Members of my songs")
@@ -54,5 +61,13 @@ public sealed partial class CadenzaAccessRules : SparkAccessRules
         rules.For<SongInvitation>().Using<Viewer>("Invitations to my songs")
             .Read((row, me) => me.UserId != null && row.OwnerId == me.UserId)
             .WriteAsRead();
+
+        // The right itself exists only while the gallery is open (GalleryMembership). A song that was removed stays visible to
+        // its author, who has to read why, and to the moderators. Nobody writes one through Spark: no right is granted.
+        rules.Scope<CadenzaAccessRules, Listener>(async (self, _) => new(self.access.UserId, await self.permissions.IsAllowedAsync(ModerationRights.Remove, nameof(Publication))));
+        rules.For<Publication>().Using<Listener>("The gallery")
+            .Read((row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId))
+            .WriteAsRead()
+            .Hide([nameof(Publication.AuthorId)], unless: (row, me) => me.Moderates, on: ["Read", "Query"]);
     }
 }

@@ -34,6 +34,9 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
             entity.Bars = stored.Bars;
             entity.TrackCount = stored.TrackCount;
             entity.ContentBytes = stored.ContentBytes;
+            entity.RemixOfTitle = stored.RemixOfTitle;
+            entity.RemixOfAuthor = stored.RemixOfAuthor;
+            entity.PublishedAt = stored.PublishedAt;
             return;
         }
 
@@ -41,6 +44,9 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
         entity.Bars = 0;
         entity.TrackCount = 0;
         entity.ContentBytes = 0;
+        entity.RemixOfTitle = null;
+        entity.RemixOfAuthor = null;
+        entity.PublishedAt = null;
 
         if (access.UserId is { } userId && await quotas.NewSongAsync(userId, 0, CancellationToken.None) is { } full)
             throw new SparkValidationException(Say(full));
@@ -60,7 +66,7 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
             target.AddNotification(Say(full), NotificationKind.Warning);
     }
 
-    /// <summary>The content, the kept saves, the members and the invitations go with the song.</summary>
+    /// <summary>The content, the kept saves, the named versions, the members, the invitations and what is published go with the song.</summary>
     public async ValueTask OnAfterDeleteAsync(Song entity, DeleteContext context)
     {
         await contents.DeleteAllOfAsync(context.Id, CancellationToken.None);

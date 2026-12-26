@@ -79,6 +79,9 @@ public static class MoSecurity
             ("Vote/MoPost", Moderators),
             ("Downvote/MoPost", Moderators),
             ("Flag/MoPost", Moderators),
+            ("Remove/MoPost", Moderators),
+            ("Notice/MoPost", SparkTestSecurity.AnonymousGroupId),
+            ("Notice/MoPost", SparkTestSecurity.AuthenticatedGroupId),
         };
         rights.AddRange(extra);
 
@@ -196,7 +199,8 @@ public sealed class MoHost : IAsyncDisposable
         ISparkTestDatabase database,
         Action<SparkModerationOptions>? configure = null,
         SparkTestSecurity? security = null,
-        MoClock? clock = null)
+        MoClock? clock = null,
+        Action<IServiceCollection>? extraServices = null)
     {
         clock ??= new MoClock();
         var factory = new SparkEndpointFactory<MoContext>(
@@ -213,6 +217,7 @@ public sealed class MoHost : IAsyncDisposable
                 services.AddScoped<ICustomActionResolver, MoActionResolver>();
                 // Moderation's vote reversal is a durable after-commit interceptor (#482, D17); DrainAsync delivers it.
                 services.AddTestAfterCommitOutbox();
+                extraServices?.Invoke(services);
             },
             configureSpark: spark =>
             {
@@ -463,12 +468,13 @@ public sealed class MoHost : IAsyncDisposable
     public async ValueTask DisposeAsync() => await Factory.DisposeAsync();
 }
 
-public class MoPost : IModeratable, ISoftDeletable
+public class MoPost : IModerationRemovable, ISoftDeletable
 {
     public string? Id { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? AuthorId { get; set; }
     public DateTimeOffset? PostedAt { get; set; }
+    public DateTimeOffset? RemovedAt { get; set; }
     public List<MoLine> Lines { get; set; } = [];
     public bool IsDeleted { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
