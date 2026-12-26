@@ -427,3 +427,5 @@ To open it on the server: give at least one account the role **Moderators**, set
   - A prompt drew a text box for every choice from a list, because the object it is drawn from did not say which list. The role in stage 1's invitation had the same fault. Spark's: the list's name now
     travels on the object, as the description does.
   - A form that was refused did not come back: Spark refuses to send a client's own object back, so the action makes a new one with the same values.
+  - The PostgreSQL tests found two references that RavenDB accepts and a relational store does not. The gallery's view reads the author's name through `Publication.Profile`, which has to have the type of
+    the profile's own key (a string). And `Publication.Tally` is a foreign key, so publishing now stores the song's like counter, where Moderation makes one only at the first like.

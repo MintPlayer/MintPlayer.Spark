@@ -137,7 +137,11 @@ public sealed partial class GalleryService
         publication.RemixOfTitle = song.RemixOfTitle;
         publication.RemixOfAuthor = song.RemixOfAuthor;
         publication.Profile = profileId;
-        publication.Tally = ModerationIds.Tally(id);
+        // The counter exists from now on, not from the first like: on a relational store the reference is a foreign key.
+        var tally = ModerationIds.Tally(id);
+        if (await session.LoadAsync<ModerationTally>(tally.Value, ct) is null)
+            await session.StoreAsync(new ModerationTally { Id = tally, TargetId = id }, tally.Value, ct);
+        publication.Tally = tally;
         publication.Bytes = bytes;
         publication.PublishedAt = now;
         publication.DeclaredAt = now;
