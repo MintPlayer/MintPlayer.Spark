@@ -40,7 +40,7 @@ What a user does in the first release:
 | Q7 | Built-in sounds | Clean sets and synths, plus a full General MIDI bank. "Give credits." |
 | Q8 | Name | Cadenza. |
 | Q9 | Order after the first release | Gallery, then sequencer, then own audio. The owner added "Gallery is stage 2 or 3", so those two may still swap. |
-| Q10 | Import from other sites | Files and paste first. Search and import from sites that permit it comes later, then pictures and PDF. |
+| Q10 | Import from other sites | Files and paste first; search and import from sites that permit it later. **No pictures or PDF, ever** (owner, the same day). |
 
 ## 3. Findings
 
@@ -115,7 +115,7 @@ What a user does in the first release:
 - **Pasting:** text works in every browser, so ABC and MusicXML text can be pasted. MuseScore Studio uses a private clipboard type, so its copy most likely
   won't paste (S6 records what it does).
 - **ABC:** abcjs (MIT) has a parser that its types show apart from its drawing. Whether it runs in a worker is untested (S6).
-- **Pictures:** Audiveris is AGPL. homr is AGPL with an exception, and its weights are CC BY-SA. oemer is MIT but slow. No accuracy figure was verified.
+- **Pictures** were looked at and dropped by the owner (D30). The recognition software found was AGPL or slow, and no accuracy figure was verified.
 
 ### 3.7 Law (not legal advice)
 
@@ -187,7 +187,7 @@ What a user does in the first release:
   Asking later, when the user has forgotten, is not possible.
 - **D28. Our server never fetches a link that a user types.** It would let strangers send requests from our server, and make us the one who breaks a site's terms.
 - **D29. Site search (stage 5) is a list of sources we checked**, with thesession.org and an OpenScore catalogue first.
-- **D30. Pictures and PDF (stage 6)** only when S13 reaches its bounds and the owner accepts the recognition software's licence.
+- **D30. No import from pictures or PDF** (owner, 2026-12-26: "I don't think we'll do pictures, ever").
 
 ### 4.6 Sharing and the gallery
 
@@ -222,9 +222,9 @@ What a user does in the first release:
 | **3. Sequencer** | Piano roll on the same notes, step sequencer, drum kits, clips that repeat (linked, or made unique), arrangement view, WAV export | A song made in stage 1 opens unchanged |
 | **4. Own audio** | Microphone recording, own samples and SoundFonts, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
 | **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
-| **6. Advanced** | Recording MIDI and notating it, pictures and PDF import, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
+| **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
 
-**Out of scope:** native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
+**Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
 
 ## 6. Open for the owner
 
@@ -261,7 +261,6 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 | S10 | 3 | Rendering to a file | A 3-minute song with 16 tracks in under 60 s in Chrome, Firefox and Safari; notes within one sample of their place |
 | S11 | 4 | Recording | After calibration within 5 ms on 4 devices; storage per recorded minute measured |
 | S12 | 5 | PDF of a score | Vector output, right in 3 viewers, 4 pages within 5 s |
-| S13 | 6 | Reading pictures | 15 clean pages at 5% symbol errors or less, 15 phone photos at 15% or less, within 60 s a page |
 
 ## 8. Plan for stage 1
 
