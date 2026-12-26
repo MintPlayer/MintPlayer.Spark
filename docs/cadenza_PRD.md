@@ -183,6 +183,7 @@ What a user does in the first release:
 - **D21. Exporting to audio runs the same engine offline**, so a file sounds like the song. MP3, if wanted, is a separate package that states its LGPL licence.
 - **D22. The instrument bank:** per General MIDI number the best clean recording, else a synth of ours, else GeneralUser GS. The bank is split per instrument and loaded when a song uses it.
 - **D41. Every instrument comes in two sizes** (S4): small for phones, medium for the rest. A song of ten medium instruments has to stay within 150 MB decoded. Full quality is not shipped.
+- **D42. An instrument's id** is `gm:0` to `gm:127` for the General MIDI programs and `drums:<number>` for the drum kits. Songs store it, so it never changes.
 - **D23. Samples are not in git.** A manifest in git records each file's source, author, licence and hash; a script fetches, checks and converts. They are served from our own server.
 - **D24. Credits (owner, Q7).**
   - A public credits page names every sample set and library used, with author, licence, link and what we changed. It is generated from the manifest, so no set can be missing.
@@ -348,7 +349,7 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
 - [ ] **M5. The staff on the desktop** (2026-12-26: the notation library is written, the editor is not; a track has one clef for the whole song, so a change of clef on the way is still missing from D16): drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
 - [ ] **M6. The staff on phones** (D15).
 - [ ] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; all of it compiles; left: Cadenza's side): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
-- [ ] **M8. Import and export** (D25 to D27).
+- [ ] **M8. Import and export** (2026-12-26: the library is written, its screens are not. Freely played MIDI: start and length right for 97.4% of the notes, 65% in S6; staccato and long releases still come in badly. 4 of 200 ABC tunes with repeats differ from S6's reader, not looked into) (D25 to D27).
 - [ ] **M9. The link to play,** with its own page that needs no account.
 - [ ] **M10. Check in the browser** on desktop and both phones, guide in `docs/`, name check (O2), first deploy.
 
