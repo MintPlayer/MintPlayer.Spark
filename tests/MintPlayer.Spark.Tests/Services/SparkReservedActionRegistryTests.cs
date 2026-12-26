@@ -29,7 +29,7 @@ public class SparkReservedActionRegistryTests
         Verbs(typeof(SoftDeleteRights)).Should().BeEquivalentTo(["Restore", "Purge", "ViewDeleted"]);
         Verbs(typeof(HistoryRights)).Should().BeEquivalentTo(["History", "Revert"]);
         // ModerationRights.Target names a pseudo-type, not a verb, and is marked [SparkNotAnAction].
-        Verbs(typeof(ModerationRights)).Should().BeEquivalentTo(["Vote", "Downvote", "Flag", "Lock", "Review", "Suspend", "Audit"]);
+        Verbs(typeof(ModerationRights)).Should().BeEquivalentTo(["Vote", "Downvote", "Flag", "Lock", "Remove", "Notice", "Review", "Suspend", "Audit"]);
     }
 
     [Fact]
@@ -125,6 +125,7 @@ public class SparkReservedActionRegistryTests
         report.Should().Contain("\"resource\": \"History/MoPost\"").And.Contain("\"resource\": \"QueryRead/MoPost\"");
         report.Should().Contain("\"resource\": \"Restore/MoPost\"").And.Contain("\"resource\": \"Revert/MoPost\"");
         report.Should().Contain("\"resource\": \"Audit/Moderation\"");
+        report.Should().Contain("\"resource\": \"Remove/MoPost\"").And.Contain("\"resource\": \"Notice/MoPost\"").And.Contain("@anonymous");
     }
 
     private static IEnumerable<string> Verbs(Type declaringType)

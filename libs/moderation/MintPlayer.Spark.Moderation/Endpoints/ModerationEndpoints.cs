@@ -226,6 +226,11 @@ internal sealed partial class StatusEndpoint : IPostEndpoint<ModerationTargetReq
                 : [(typeof(Documents.ModerationLock), lockId)]);
             var lockDoc = await session.LoadAsync<Documents.ModerationLock>(lockId);
             var flagCase = canReview ? await session.LoadAsync<Documents.ReviewCase>(caseId) : null;
+            var canRemove = target.Entity is IModerationRemovable
+                && await permissions.IsAllowedAsync(ModerationRights.Remove, target.TypeName);
+            var removal = canRemove
+                ? await session.LoadAsync<Documents.ModerationRemoval>(Documents.ModerationIds.Removal(target.Id).Value)
+                : null;
             return new
             {
                 id = target.Id,
@@ -237,8 +242,185 @@ internal sealed partial class StatusEndpoint : IPostEndpoint<ModerationTargetReq
                 canSuspend = await permissions.IsAllowedAsync(ModerationRights.Suspend, ModerationRights.Target),
                 openCaseId = flagCase?.Status == Documents.ModerationCaseStatus.Open ? flagCase.Id.Value : null,
                 openFlags = flagCase?.Status == Documents.ModerationCaseStatus.Open ? flagCase.FlagCount : 0,
+                openNotices = flagCase?.Status == Documents.ModerationCaseStatus.Open ? flagCase.NoticeCount : 0,
+                canRemove,
+                removalStatus = removal?.Status is Documents.ModerationRemovalStatus.Reinstated ? null : removal?.Status,
             };
         });
+}
+
+/// <summary>A typed request about a removal: <c>remove</c>, <c>reinstate</c>, <c>appeal</c> and its decision.</summary>
+internal sealed class ModerationRemovalRequest : ISparkTypedRequest
+{
+    public string? ObjectTypeId { get; set; }
+    public string? Id { get; set; }
+    public string? Ground { get; set; }
+    public string? Reason { get; set; }
+    public string? CaseId { get; set; }
+    public string? Text { get; set; }
+    public bool? Reinstate { get; set; }
+}
+
+/// <summary>A typed request reporting one target.</summary>
+internal sealed class ModerationNoticeRequest : ISparkTypedRequest
+{
+    public string? ObjectTypeId { get; set; }
+    public string? Id { get; set; }
+    public string? Ground { get; set; }
+    public string? Explanation { get; set; }
+    public string? Name { get; set; }
+    public string? Email { get; set; }
+    public bool GoodFaith { get; set; }
+}
+
+/// <summary><c>POST /spark/moderation/remove { objectTypeId, id, ground, reason, caseId? }</c>. Requires <c>Remove/T</c>.</summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class RemoveEndpoint : IPostEndpoint<ModerationRemovalRequest>
+{
+    public static string Path => "/remove";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly ISparkModeration moderation;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationRemovalRequest r, CancellationToken cancellationToken)
+        => ModerationEndpoint.TypedAsync(httpContextAccessor.HttpContext!, addOn, r, async type =>
+        {
+            await moderation.RemoveAsync(type, r.Id ?? string.Empty, r.Ground ?? string.Empty, r.Reason ?? string.Empty, r.CaseId, cancellationToken);
+            return null;
+        });
+}
+
+/// <summary><c>POST /spark/moderation/reinstate { objectTypeId, id, reason? }</c>. Requires <c>Remove/T</c>.</summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class ReinstateEndpoint : IPostEndpoint<ModerationRemovalRequest>
+{
+    public static string Path => "/reinstate";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly ISparkModeration moderation;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationRemovalRequest r, CancellationToken cancellationToken)
+        => ModerationEndpoint.TypedAsync(httpContextAccessor.HttpContext!, addOn, r, async type =>
+        {
+            await moderation.ReinstateAsync(type, r.Id ?? string.Empty, r.Reason, cancellationToken);
+            return null;
+        });
+}
+
+/// <summary>
+/// <c>POST /spark/moderation/removal { objectTypeId, id }</c> → the statement of reasons, or no result without a
+/// standing removal. For the content's author (who decided is left out) and holders of <c>Remove/T</c>.
+/// </summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class RemovalEndpoint : IPostEndpoint<ModerationRemovalRequest>
+{
+    public static string Path => "/removal";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly ModerationRemovals removals;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationRemovalRequest r, CancellationToken cancellationToken)
+        => ModerationEndpoint.TypedAsync(httpContextAccessor.HttpContext!, addOn, r,
+            async type => await removals.GetStatementAsync(type, r.Id ?? string.Empty, cancellationToken));
+}
+
+/// <summary><c>POST /spark/moderation/appeal { objectTypeId, id, text }</c>: the author, once per removal.</summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class AppealEndpoint : IPostEndpoint<ModerationRemovalRequest>
+{
+    public static string Path => "/appeal";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly ISparkModeration moderation;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationRemovalRequest r, CancellationToken cancellationToken)
+        => ModerationEndpoint.TypedAsync(httpContextAccessor.HttpContext!, addOn, r, async type =>
+        {
+            await moderation.AppealAsync(type, r.Id ?? string.Empty, r.Text ?? string.Empty, cancellationToken);
+            return null;
+        });
+}
+
+/// <summary><c>POST /spark/moderation/appeal/decide { objectTypeId, id, reinstate, reason }</c>. Requires <c>Remove/T</c>.</summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class DecideAppealEndpoint : IPostEndpoint<ModerationRemovalRequest>
+{
+    public static string Path => "/appeal/decide";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly ISparkModeration moderation;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationRemovalRequest r, CancellationToken cancellationToken)
+        => ModerationEndpoint.TypedAsync(httpContextAccessor.HttpContext!, addOn, r, async type =>
+        {
+            // A body that leaves the decision out must not decline by default.
+            var reinstate = r.Reinstate ?? throw new SparkValidationException("Say whether the content is reinstated.", "reinstate");
+            await moderation.DecideAppealAsync(type, r.Id ?? string.Empty, reinstate, r.Reason ?? string.Empty, cancellationToken);
+            return null;
+        });
+}
+
+/// <summary>
+/// <c>POST /spark/moderation/notice { objectTypeId, id, ground, explanation, name?, email?, goodFaith }</c>: a
+/// report, also without an account. Requires <c>Notice/T</c>.
+/// </summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class NoticeEndpoint : IPostEndpoint<ModerationNoticeRequest>
+{
+    public static string Path => "/notice";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly ISparkModeration moderation;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+    [Inject] private readonly IHttpContextAccessor httpContextAccessor;
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationNoticeRequest r, CancellationToken cancellationToken)
+        => ModerationEndpoint.TypedAsync(httpContextAccessor.HttpContext!, addOn, r, async type =>
+        {
+            await moderation.NoticeAsync(type, r.Id ?? string.Empty, new ModerationNoticeInput
+            {
+                Ground = r.Ground,
+                Explanation = r.Explanation,
+                Name = r.Name,
+                Email = r.Email,
+                GoodFaith = r.GoodFaith,
+            }, cancellationToken);
+            return null;
+        });
+}
+
+/// <summary><c>POST /spark/moderation/grounds</c> → the configured ground codes, to anybody.</summary>
+[MemberOf<ModerationGroup>]
+internal sealed partial class GroundsEndpoint : IPostEndpoint<ModerationRequest>
+{
+    public static string Path => "/grounds";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => ModerationEndpoint.Configure(builder);
+    [Inject] private readonly Microsoft.Extensions.Options.IOptions<SparkModerationOptions> options;
+    [Inject] private readonly ISparkAddOnEndpoints addOn;
+
+    protected override ValueTask<ModerationRequest?> BindRequestAsync(HttpContext context)
+        => ModerationEndpoint.BindAsync(context, base.BindRequestAsync);
+
+    protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure) => new(addOn.Refusal(context));
+
+    public override Task<IResult> HandleAsync(ModerationRequest r, CancellationToken cancellationToken)
+        => Task.FromResult(addOn.Envelope(options.Value.EffectiveGrounds, StatusCodes.Status200OK));
 }
 
 /// <summary>

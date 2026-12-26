@@ -123,6 +123,10 @@ internal static class ModerationStartupCheck
         if (fraud.ConcentrationPercent is <= 0 or > 100)
             problems.Add("Fraud: ConcentrationPercent must be between 1 and 100.");
 
+        var notices = options.Notices;
+        if (notices.RetentionDays <= 0 || notices.MaxPerDayPerTarget <= 0 || notices.MaxPerDayPerNetwork <= 0)
+            problems.Add("Notices: RetentionDays, MaxPerDayPerTarget and MaxPerDayPerNetwork must be positive.");
+
         return problems;
     }
 

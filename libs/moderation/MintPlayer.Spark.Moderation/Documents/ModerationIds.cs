@@ -28,6 +28,12 @@ public static class ModerationIds
     public static Id<ReviewCase> FlagCase(string targetId) => Id<ReviewCase>.FromTrusted($"{CasePrefix}flag/{targetId}");
     public static Id<ReviewCase> FraudCase(string ruleId, string a, string b) => Id<ReviewCase>.FromTrusted($"{CasePrefix}{ruleId}/{a}/{b}");
     public static Id<ModerationLock> Lock(string targetId) => Id<ModerationLock>.FromTrusted($"moderationlocks/{targetId}");
+    /// <summary>The statement of reasons for a removed target: one per target.</summary>
+    public static Id<ModerationRemoval> Removal(string targetId) => Id<ModerationRemoval>.FromTrusted($"moderationremovals/{targetId}");
+    public static Id<ModerationNotice> Notice(Guid notice) => Id<ModerationNotice>.FromTrusted($"moderationnotices/{notice:D}");
+    public static Id<ReviewCase> AppealCase(string targetId) => Id<ReviewCase>.FromTrusted($"{CasePrefix}appeal/{targetId}");
+    public static Id<ModerationCounter> NoticeTargetCounter(string targetId, string day) => Id<ModerationCounter>.FromTrusted($"moderationcounters/notices/target/{targetId}/{day}");
+    public static Id<ModerationCounter> NoticeNetworkCounter(string hash, string day) => Id<ModerationCounter>.FromTrusted($"moderationcounters/notices/network/{hash}/{day}");
     public static Id<ModerationSuspension> Suspension(string userId) => Id<ModerationSuspension>.FromTrusted($"moderationsuspensions/{userId}");
     public static Id<ModerationProfile> Profile(string userId) => Id<ModerationProfile>.FromTrusted($"moderationprofiles/{userId}");
     public static Id<ReputationSummary> Summary(string userId) => Id<ReputationSummary>.FromTrusted($"reputationsummaries/{userId}");
