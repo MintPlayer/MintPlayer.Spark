@@ -192,7 +192,8 @@ function entityTypeFromPo(po: PersistentObject): EntityType {
 
 function attrToDefinition(attr: PersistentObjectAttribute): EntityAttributeDefinition {
   return {
-    id: attr.id ?? '',
+    // An attribute of a prompt has no id of its own; the form's lists need a key for each.
+    id: attr.id || attr.name,
     name: attr.name,
     label: attr.label,
     description: attr.description,
@@ -204,6 +205,7 @@ function attrToDefinition(attr: PersistentObjectAttribute): EntityAttributeDefin
     query: attr.query,
     // The picker's Add new (reference add-new PRD R7): the target resolves through `query`.
     canAddNewReference: attr.canAddNewReference,
+    lookupReferenceType: attr.lookupReferenceType ?? undefined,
     asDetailType: attr.asDetailType,
     showedOn: attr.showedOn,
     rules: attr.rules ?? [],

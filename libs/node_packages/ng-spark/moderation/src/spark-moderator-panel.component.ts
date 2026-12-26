@@ -78,7 +78,8 @@ export class SparkModeratorPanelComponent {
   protected readonly reviewPath = inject(SPARK_MODERATION_REVIEW_PATH);
   protected readonly colors = Color;
 
-  context = input.required<SparkDetailContext>();
+  /** What it needs of the detail page, so that a page of the application can show it too. */
+  context = input.required<Pick<SparkDetailContext, 'type' | 'id' | 'deleted' | 'reload'>>();
 
   protected readonly status = signal<ModerationStatus | null>(null);
   protected readonly busy = signal(false);

@@ -50,6 +50,7 @@ public class EntityMapperFactoryTests
                     Id = Guid.NewGuid(),
                     Name = "Status",
                     DataType = "string",
+                    LookupReferenceType = "CarStatus",
                     Order = 2,
                 },
                 new EntityAttributeDefinition
@@ -101,6 +102,8 @@ public class EntityMapperFactoryTests
         plate.ShowedOn.Should().Be(EShowedOn.PersistentObject);
         plate.Value.Should().BeNull();
         plate.Parent.Should().BeSameAs(po);
+        plate.LookupReferenceType.Should().BeNull();
+        po["Status"].LookupReferenceType.Should().Be("CarStatus", "a retry prompt's form offers the choices from it");
     }
 
     [Fact]

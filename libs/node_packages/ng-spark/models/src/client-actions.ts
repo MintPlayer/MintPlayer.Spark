@@ -112,6 +112,7 @@ export function scaffoldPersistentObject(
       order: a.order,
       query: a.query,
       canAddNewReference: a.canAddNewReference,
+      lookupReferenceType: a.lookupReferenceType,
       showedOn: a.showedOn,
       rules: a.rules ?? [],
       group: a.group,

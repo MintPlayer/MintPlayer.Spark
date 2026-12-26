@@ -153,6 +153,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
                     case "RendererOptions": attr.RendererOptions = s.Read(ref reader, s.RendererOptionsInfo); break;
                     case "Options":         attr.Options        = s.Read(ref reader, s.OptionsInfo); break;
                     case "CanAddNewReference": attr.CanAddNewReference = reader.TokenType == JsonTokenType.True; break;
+                    case "LookupReferenceType": attr.LookupReferenceType = reader.GetString(); break;
                     // "Name" (bound above) and anything unknown.
                     default:                SkipValue(ref reader); break;
                 }
@@ -294,6 +295,10 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             {
                 writer.WritePropertyName(s.CanAddNewReference); writer.WriteBooleanValue(true);
             }
+            if (value.LookupReferenceType is not null)
+            {
+                writer.WritePropertyName(s.LookupReferenceType); writer.WriteStringValue(value.LookupReferenceType);
+            }
         }
 
         /// <summary>
@@ -333,6 +338,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
                 RendererOptions = Encode("RendererOptions");
                 Options = Encode("Options");
                 CanAddNewReference = Encode("CanAddNewReference");
+                LookupReferenceType = Encode("LookupReferenceType");
 
                 TranslatedStringField = new NestedField<TranslatedString?>(options);
                 ValueField = new NestedField<object?>(options);
@@ -366,6 +372,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             public JsonEncodedText RendererOptions { get; }
             public JsonEncodedText Options { get; }
             public JsonEncodedText CanAddNewReference { get; }
+            public JsonEncodedText LookupReferenceType { get; }
 
             public NestedField<TranslatedString?> TranslatedStringField { get; }
             public NestedField<object?> ValueField { get; }
@@ -406,6 +413,7 @@ public sealed class PersistentObjectAttributeJsonConverter : JsonConverterFactor
             "Id", "Name", "Label", "Description", "Value", "DataType", "IsArray", "IsRequired",
             "IsReadOnly", "IsValueChanged", "Order", "Query", "Breadcrumb", "Breadcrumbs", "ShowedOn",
             "Rules", "Group", "Renderer", "RendererOptions", "Options", "CanAddNewReference",
+            "LookupReferenceType",
         ];
 
         /// <summary>

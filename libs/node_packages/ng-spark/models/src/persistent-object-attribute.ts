@@ -50,6 +50,8 @@ export interface PersistentObjectAttribute {
   options?: RefreshedOption[] | null;
   rules: ValidationRule[];
   group?: string;
+  /** The LookupReference whose values this attribute takes; absent for any other attribute. A prompt's form is drawn from it. */
+  lookupReferenceType?: string | null;
   /** Renderer component name for custom display in detail/list views */
   renderer?: string;
   /** Options passed to the renderer component */
