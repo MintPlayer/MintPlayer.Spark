@@ -1,0 +1,621 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v21/translations.schema.json",
+  "actions": {
+    "CopySong": {
+      "description": {
+        "en": "Make a copy of this song that is yours",
+        "fr": "Faire une copie de ce morceau qui est la vôtre",
+        "nl": "Een eigen kopie van dit nummer maken"
+      },
+      "label": {
+        "en": "Copy song",
+        "fr": "Copier le morceau",
+        "nl": "Nummer kopiëren"
+      }
+    },
+    "InviteSongMember": {
+      "description": {
+        "en": "Invite somebody to this song by e-mail",
+        "fr": "Inviter quelqu'un à ce morceau par e-mail",
+        "nl": "Iemand per e-mail voor dit nummer uitnodigen"
+      },
+      "label": {
+        "en": "Invite…",
+        "fr": "Inviter…",
+        "nl": "Uitnodigen…"
+      }
+    }
+  },
+  "app": {
+    "arranger": {
+      "en": "Arranger",
+      "fr": "Arrangeur",
+      "nl": "Arrangeur"
+    },
+    "composer": {
+      "en": "Composer",
+      "fr": "Compositeur",
+      "nl": "Componist"
+    },
+    "editorSoon": {
+      "en": "The editor comes here.",
+      "fr": "L'éditeur arrive ici.",
+      "nl": "Hier komt de editor."
+    },
+    "editorTitle": {
+      "en": "Song editor",
+      "fr": "Éditeur de morceau",
+      "nl": "Nummereditor"
+    },
+    "invitationAccept": {
+      "en": "Accept",
+      "fr": "Accepter",
+      "nl": "Aanvaarden"
+    },
+    "invitationFailed": {
+      "en": "This invitation does not work (any more).",
+      "fr": "Cette invitation ne fonctionne pas (ou plus).",
+      "nl": "Deze uitnodiging werkt niet (meer)."
+    },
+    "invitationText": {
+      "en": "Join this song with the account you are signed in with?",
+      "fr": "Rejoindre ce morceau avec le compte connecté ?",
+      "nl": "Meedoen aan dit nummer met het aangemelde account?"
+    },
+    "invitationTitle": {
+      "en": "Invitation to a song",
+      "fr": "Invitation à un morceau",
+      "nl": "Uitnodiging voor een nummer"
+    },
+    "mySongs": {
+      "en": "My songs",
+      "fr": "Mes morceaux",
+      "nl": "Mijn nummers"
+    },
+    "playNotFound": {
+      "en": "This link does not work (any more).",
+      "fr": "Ce lien ne fonctionne pas (ou plus).",
+      "nl": "Deze link werkt niet (meer)."
+    },
+    "playSoon": {
+      "en": "Playing it comes here.",
+      "fr": "La lecture arrive ici.",
+      "nl": "Hier komt het afspelen."
+    },
+    "playTitle": {
+      "en": "Shared song",
+      "fr": "Morceau partagé",
+      "nl": "Gedeeld nummer"
+    },
+    "signInToStart": {
+      "en": "Sign in or create an account to start a song.",
+      "fr": "Connectez-vous ou créez un compte pour commencer un morceau.",
+      "nl": "Meld je aan of maak een account om een nummer te beginnen."
+    },
+    "songNotFound": {
+      "en": "This song does not exist, or it is not shared with you.",
+      "fr": "Ce morceau n'existe pas, ou il n'est pas partagé avec vous.",
+      "nl": "Dit nummer bestaat niet, of het is niet met je gedeeld."
+    },
+    "tracks": {
+      "en": "Tracks",
+      "fr": "Pistes",
+      "nl": "Sporen"
+    },
+    "welcomeSubtitle": {
+      "en": "Write music on a bar, choose an instrument for each track and hear it, alone or together.",
+      "fr": "Écrivez de la musique sur une portée, choisissez un instrument par piste et écoutez, seul ou à plusieurs.",
+      "nl": "Schrijf muziek op een notenbalk, kies per spoor een instrument en beluister het, alleen of samen."
+    },
+    "welcomeTitle": {
+      "en": "Welcome to Cadenza",
+      "fr": "Bienvenue dans Cadenza",
+      "nl": "Welkom bij Cadenza"
+    }
+  },
+  "model": {
+    "Song": {
+      "attributes": {
+        "Arranger": {
+          "description": {
+            "en": "Who made this arrangement of it.",
+            "fr": "Qui en a fait cet arrangement.",
+            "nl": "Wie dit arrangement maakte."
+          },
+          "label": {
+            "en": "Arranger",
+            "fr": "Arrangeur",
+            "nl": "Arrangeur"
+          }
+        },
+        "Bars": {
+          "description": {
+            "en": "The number of bars, updated at each save.",
+            "fr": "Le nombre de mesures, mis à jour à chaque enregistrement.",
+            "nl": "Het aantal maten, bijgewerkt bij elke bewaring."
+          },
+          "label": {
+            "en": "Bars",
+            "fr": "Mesures",
+            "nl": "Maten"
+          }
+        },
+        "Composer": {
+          "description": {
+            "en": "Who wrote the melody.",
+            "fr": "Qui a écrit la mélodie.",
+            "nl": "Wie de melodie schreef."
+          },
+          "label": {
+            "en": "Composer",
+            "fr": "Compositeur",
+            "nl": "Componist"
+          }
+        },
+        "ContentBytes": {
+          "description": {
+            "en": "What the music takes; it counts against the owner's storage.",
+            "fr": "La place prise par la musique ; elle compte dans l'espace du propriétaire.",
+            "nl": "De ruimte die de muziek inneemt; ze telt mee in de opslag van de eigenaar."
+          },
+          "label": {
+            "en": "Size (bytes)",
+            "fr": "Taille (octets)",
+            "nl": "Grootte (bytes)"
+          }
+        },
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Gemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Gemaakt door"
+          }
+        },
+        "Description": {
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Changed",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Changed by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "OriginDate": {
+          "description": {
+            "en": "The date of the original, or of the import.",
+            "fr": "La date de l'original, ou de l'importation.",
+            "nl": "De datum van het origineel, of van de import."
+          },
+          "label": {
+            "en": "Date of the source",
+            "fr": "Date de la source",
+            "nl": "Datum van de bron"
+          }
+        },
+        "OriginDeclaration": {
+          "description": {
+            "en": "Your own statement about your right to use it.",
+            "fr": "Votre propre déclaration sur votre droit de l'utiliser.",
+            "nl": "Je eigen verklaring over je recht om het te gebruiken."
+          },
+          "label": {
+            "en": "Your statement",
+            "fr": "Votre déclaration",
+            "nl": "Je verklaring"
+          }
+        },
+        "OriginLicence": {
+          "description": {
+            "en": "The licence it came under.",
+            "fr": "La licence sous laquelle il a été reçu.",
+            "nl": "De licentie waaronder het kwam."
+          },
+          "label": {
+            "en": "Licence",
+            "fr": "Licence",
+            "nl": "Licentie"
+          }
+        },
+        "OriginSource": {
+          "description": {
+            "en": "Where the music came from, such as a site or a collection.",
+            "fr": "D'où vient la musique, par exemple un site ou un recueil.",
+            "nl": "Waar de muziek vandaan komt, bijvoorbeeld een site of een bundel."
+          },
+          "label": {
+            "en": "Source",
+            "fr": "Source",
+            "nl": "Bron"
+          }
+        },
+        "OriginUrl": {
+          "description": {
+            "en": "The address it came from.",
+            "fr": "L'adresse d'où il vient.",
+            "nl": "Het adres waar het vandaan komt."
+          },
+          "label": {
+            "en": "Source address",
+            "fr": "Adresse de la source",
+            "nl": "Adres van de bron"
+          }
+        },
+        "OwnerName": {
+          "description": {
+            "en": "Whose song it is.",
+            "fr": "À qui est le morceau.",
+            "nl": "Van wie het nummer is."
+          },
+          "label": {
+            "en": "Owner",
+            "fr": "Propriétaire",
+            "nl": "Eigenaar"
+          }
+        },
+        "Title": {
+          "label": {
+            "en": "Title",
+            "fr": "Titre",
+            "nl": "Titel"
+          }
+        },
+        "TrackCount": {
+          "description": {
+            "en": "The number of tracks.",
+            "fr": "Le nombre de pistes.",
+            "nl": "Het aantal sporen."
+          },
+          "label": {
+            "en": "Tracks",
+            "fr": "Pistes",
+            "nl": "Sporen"
+          }
+        }
+      },
+      "label": {
+        "en": "Song",
+        "fr": "Morceau",
+        "nl": "Nummer"
+      }
+    },
+    "SongInvitation": {
+      "attributes": {
+        "Email": {
+          "label": {
+            "en": "E-mail address",
+            "fr": "Adresse e-mail",
+            "nl": "E-mailadres"
+          }
+        },
+        "ExpiresAtUtc": {
+          "label": {
+            "en": "Expires",
+            "fr": "Expire",
+            "nl": "Vervalt"
+          }
+        },
+        "InvitedAtUtc": {
+          "label": {
+            "en": "Invited",
+            "fr": "Invité",
+            "nl": "Uitgenodigd"
+          }
+        },
+        "OwnerId": {
+          "label": {
+            "en": "Owner",
+            "fr": "Propriétaire",
+            "nl": "Eigenaar"
+          }
+        },
+        "Role": {
+          "label": {
+            "en": "Role",
+            "fr": "Rôle",
+            "nl": "Rol"
+          }
+        },
+        "SongId": {
+          "label": {
+            "en": "Song",
+            "fr": "Morceau",
+            "nl": "Nummer"
+          }
+        }
+      },
+      "label": {
+        "en": "Invitation",
+        "fr": "Invitation",
+        "nl": "Uitnodiging"
+      }
+    },
+    "SongInvite": {
+      "attributes": {
+        "Email": {
+          "label": {
+            "en": "E-mail address",
+            "fr": "Adresse e-mail",
+            "nl": "E-mailadres"
+          }
+        },
+        "Role": {
+          "label": {
+            "en": "Role",
+            "fr": "Rôle",
+            "nl": "Rol"
+          }
+        }
+      },
+      "label": {
+        "en": "Invitation",
+        "fr": "Invitation",
+        "nl": "Uitnodiging"
+      }
+    },
+    "SongMember": {
+      "attributes": {
+        "AddedAtUtc": {
+          "label": {
+            "en": "Joined",
+            "fr": "Membre depuis",
+            "nl": "Lid sinds"
+          }
+        },
+        "OwnerId": {
+          "description": {
+            "en": "The song's owner.",
+            "fr": "Le propriétaire du morceau.",
+            "nl": "De eigenaar van het nummer."
+          },
+          "label": {
+            "en": "Owner",
+            "fr": "Propriétaire",
+            "nl": "Eigenaar"
+          }
+        },
+        "Role": {
+          "label": {
+            "en": "Role",
+            "fr": "Rôle",
+            "nl": "Rol"
+          }
+        },
+        "SongId": {
+          "label": {
+            "en": "Song",
+            "fr": "Morceau",
+            "nl": "Nummer"
+          }
+        },
+        "UserId": {
+          "label": {
+            "en": "Account",
+            "fr": "Compte",
+            "nl": "Account"
+          }
+        },
+        "UserName": {
+          "description": {
+            "en": "The member's user name when they joined.",
+            "fr": "Le nom d'utilisateur du membre à son arrivée.",
+            "nl": "De gebruikersnaam van het lid bij het toetreden."
+          },
+          "label": {
+            "en": "Member",
+            "fr": "Membre",
+            "nl": "Lid"
+          }
+        }
+      },
+      "label": {
+        "en": "Member",
+        "fr": "Membre",
+        "nl": "Lid"
+      }
+    }
+  },
+  "programUnits": {
+    "groups": {
+      "music": {
+        "en": "Music",
+        "fr": "Musique",
+        "nl": "Muziek"
+      }
+    },
+    "songs": {
+      "en": "Songs",
+      "fr": "Morceaux",
+      "nl": "Nummers"
+    }
+  },
+  "queries": {
+    "GetSongInvitations": {
+      "label": {
+        "en": "Invitations",
+        "fr": "Invitations",
+        "nl": "Uitnodigingen"
+      }
+    },
+    "GetSongMembers": {
+      "label": {
+        "en": "Members",
+        "fr": "Membres",
+        "nl": "Leden"
+      }
+    },
+    "GetSongs": {
+      "label": {
+        "en": "Songs",
+        "fr": "Morceaux",
+        "nl": "Nummers"
+      }
+    },
+    "SongInvitations": {
+      "label": {
+        "en": "Pending invitations",
+        "fr": "Invitations en attente",
+        "nl": "Openstaande uitnodigingen"
+      }
+    },
+    "SongMembers": {
+      "label": {
+        "en": "Members",
+        "fr": "Membres",
+        "nl": "Leden"
+      }
+    }
+  },
+  "songs": {
+    "copied": {
+      "en": "The song is copied. This copy is yours.",
+      "fr": "Le morceau est copié. Cette copie est la vôtre.",
+      "nl": "Het nummer is gekopieerd. Deze kopie is van jou."
+    },
+    "errors": {
+      "confirmEmailToInvite": {
+        "en": "Confirm your e-mail address before you invite anyone.",
+        "fr": "Confirmez votre adresse e-mail avant d'inviter quelqu'un.",
+        "nl": "Bevestig je e-mailadres voor je iemand uitnodigt."
+      },
+      "emptySave": {
+        "en": "There is nothing to save.",
+        "fr": "Il n'y a rien à enregistrer.",
+        "nl": "Er valt niets op te slaan."
+      },
+      "headTooLarge": {
+        "en": "The song's shared settings are too large.",
+        "fr": "Les réglages communs du morceau sont trop grands.",
+        "nl": "De gedeelde instellingen van het nummer zijn te groot."
+      },
+      "invalid": {
+        "en": "That request is not valid.",
+        "fr": "Cette demande n'est pas valide.",
+        "nl": "Dat verzoek is niet geldig."
+      },
+      "invalidEmail": {
+        "en": "Enter a valid e-mail address.",
+        "fr": "Saisissez une adresse e-mail valide.",
+        "nl": "Vul een geldig e-mailadres in."
+      },
+      "invalidRole": {
+        "en": "Choose viewer or editor.",
+        "fr": "Choisissez lecteur ou éditeur.",
+        "nl": "Kies lezer of bewerker."
+      },
+      "notAllowed": {
+        "en": "You are not allowed to do that.",
+        "fr": "Vous n'avez pas le droit de faire cela.",
+        "nl": "Dat mag je niet doen."
+      },
+      "partHeld": {
+        "en": "Somebody else is working on that part.",
+        "fr": "Quelqu'un d'autre travaille sur cette partie.",
+        "nl": "Iemand anders werkt aan dat deel."
+      },
+      "recordTooLarge": {
+        "en": "A note or setting is too large.",
+        "fr": "Une note ou un réglage est trop grand.",
+        "nl": "Een noot of instelling is te groot."
+      },
+      "savesGone": {
+        "en": "This tab is too far behind; the song is loaded again.",
+        "fr": "Cet onglet a trop de retard ; le morceau est rechargé.",
+        "nl": "Dit tabblad loopt te ver achter; het nummer wordt opnieuw geladen."
+      },
+      "sharingOff": {
+        "en": "Sharing by link is switched off.",
+        "fr": "Le partage par lien est désactivé.",
+        "nl": "Delen via een link staat uit."
+      },
+      "songTooLarge": {
+        "en": "This song is as large as a song can be.",
+        "fr": "Ce morceau a atteint la taille maximale.",
+        "nl": "Dit nummer is zo groot als een nummer mag zijn."
+      },
+      "storageFull": {
+        "en": "Your storage is full. Delete a song to make room.",
+        "fr": "Votre espace est plein. Supprimez un morceau pour libérer de la place.",
+        "nl": "Je opslag is vol. Verwijder een nummer om plaats te maken."
+      },
+      "tooManyBars": {
+        "en": "The song has too many bars.",
+        "fr": "Le morceau a trop de mesures.",
+        "nl": "Het nummer heeft te veel maten."
+      },
+      "tooManyChanges": {
+        "en": "Too many changes at once.",
+        "fr": "Trop de modifications à la fois.",
+        "nl": "Te veel wijzigingen tegelijk."
+      },
+      "tooManyMembers": {
+        "en": "This song has as many members as it can have.",
+        "fr": "Ce morceau a atteint le nombre maximal de membres.",
+        "nl": "Dit nummer heeft het maximale aantal leden."
+      },
+      "tooManyRecords": {
+        "en": "This track has too many notes.",
+        "fr": "Cette piste a trop de notes.",
+        "nl": "Dit spoor heeft te veel noten."
+      },
+      "tooManySongs": {
+        "en": "You have as many songs as an account can have.",
+        "fr": "Vous avez atteint le nombre maximal de morceaux.",
+        "nl": "Je hebt het maximale aantal nummers."
+      },
+      "tooManyTracks": {
+        "en": "A song can't have more tracks.",
+        "fr": "Un morceau ne peut pas avoir plus de pistes.",
+        "nl": "Een nummer kan niet meer sporen hebben."
+      },
+      "trackTooLarge": {
+        "en": "The track's settings are too large.",
+        "fr": "Les réglages de la piste sont trop grands.",
+        "nl": "De instellingen van het spoor zijn te groot."
+      },
+      "unknownTrack": {
+        "en": "That track does not exist.",
+        "fr": "Cette piste n'existe pas.",
+        "nl": "Dat spoor bestaat niet."
+      },
+      "versionConflict": {
+        "en": "Somebody saved first; your changes are applied on top.",
+        "fr": "Quelqu'un a enregistré avant vous ; vos modifications sont réappliquées.",
+        "nl": "Iemand sloeg eerst op; je wijzigingen worden erbovenop toegepast."
+      }
+    },
+    "invitationSent": {
+      "en": "Invitation sent.",
+      "fr": "Invitation envoyée.",
+      "nl": "Uitnodiging verstuurd."
+    },
+    "invite": {
+      "en": "Invite",
+      "fr": "Inviter",
+      "nl": "Uitnodigen"
+    },
+    "inviteTitle": {
+      "en": "Invite somebody to this song",
+      "fr": "Inviter quelqu'un à ce morceau",
+      "nl": "Iemand voor dit nummer uitnodigen"
+    }
+  }
+}

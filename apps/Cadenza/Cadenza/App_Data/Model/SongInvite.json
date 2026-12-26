@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v21/model.schema.json",
+  "_comment": [
+    "SongInvite, the InviteSongMember prompt (docs/cadenza_PRD.md D10): a retry-action form, never stored."
+  ],
+  "persistentObject": {
+    "id": "ca0e0c0d-0000-4000-8000-000000000010",
+    "name": "SongInvite",
+    "breadcrumb": "{Email}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "ca0e0c0d-0000-4000-8000-000000000011",
+        "name": "Email",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ca0e0c0d-0000-4000-8000-000000000012",
+        "name": "Role",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "lookupReferenceType": "SongRole",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

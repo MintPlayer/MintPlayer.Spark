@@ -180,7 +180,8 @@ MintPlayer.Spark/
 │   │   └── MintPlayer.Dotnet.SocketExtensions/   # WebSocket read/write helpers
 │   └── node_packages/                            # Angular libraries (@mintplayer/ng-spark, auth entries under ng-spark/auth)
 ├── tests/                                        # Test projects (unit, source-generator, client, E2E)
-├── apps/                                         # Applications: the demos, and CodeCoverage
+├── apps/                                         # Applications: the demos, and CodeCoverage, Cadenza and others
+│   ├── Cadenza/                                  # A music studio in the browser (docs/cadenza_PRD.md), not yet deployed
 │   ├── CodeCoverage/                             # The coverage server behind coverage.mintplayer.com (a product, not a demo)
 │   ├── DemoApp/                                  # The minimal Spark app: core only, no Authorization, no identity provider
 │   ├── Fleet/                                    # Fleet management demo (auth, messaging, replication)
@@ -346,6 +347,7 @@ The other demos run the same way, each from its own project directory:
 | HR | `apps/HR/HR` | `https://localhost:5005` | authentication, replication (with Fleet) |
 | QnA | `apps/QnA/QnA` | `https://localhost:5009` | the #460 packages: Moderation, SoftDelete, History, MailManager, the account pages — see [apps/QnA/README.md](apps/QnA/README.md) |
 | SparkId | `apps/SparkId/SparkId` | `https://localhost:5011` | the identity provider: HR, Fleet and QnA sign in here ("Spark Identity" on their sign-in pages) |
+| Cadenza | `apps/Cadenza/Cadenza` | `https://localhost:5023` | a music studio: songs shared by role, a link to play, an instrument bank folder ([docs/cadenza_PRD.md](docs/cadenza_PRD.md)) |
 
 **Docker image (DemoApp).** DemoApp is the only demo with a Dockerfile. Build it from the repository root, since it needs the whole workspace as context:
 

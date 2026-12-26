@@ -31,7 +31,7 @@ const withNx = dockerfiles(path.join(root, 'apps'))
 
 test('the app images that run Nx are found', () => {
   const names = withNx.map(({ file }) => file);
-  for (const app of ['CodeCoverage/CodeCoverage', 'SeoTester/SeoTester', 'MintPlayer/MintPlayer', 'DemoApp/DemoApp', 'Mercator/Mercator']) {
+  for (const app of ['CodeCoverage/CodeCoverage', 'SeoTester/SeoTester', 'MintPlayer/MintPlayer', 'DemoApp/DemoApp', 'Mercator/Mercator', 'Cadenza/Cadenza']) {
     assert.ok(names.includes(`apps/${app}/Dockerfile`), `apps/${app}/Dockerfile runs nx`);
   }
 });

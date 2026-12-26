@@ -8,7 +8,8 @@ Nothing in this document has been built or measured yet: every size, speed and l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** S1, S2, S3, S4, S6 and S8 are answered (§7.1); S5 and S7 need real phones. M1 and M3 are written, and so is the shared half of M7. M2, M4, M5 and M8 are being written.
+- **State (2026-12-26):** S1, S2, S3, S4, S6 and S8 are answered (§7.1); S5 and S7 need real phones. M1 and M3 are written, and so is the shared half of M7. M4 is being written.
+- **M2 and M8's library are written too (later that day).** M2 compiles and its server API was tried once with a script; its editor page is a placeholder.
 - **Next:** put the libraries and the app together, the editor (M5, M6), Cadenza's side of M7, the bank (M4). No test has run yet: that is for the pull request's CI.
 - **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
@@ -248,6 +249,19 @@ What a user does in the first release:
 | O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
 
+### What the server needs before the first deploy
+
+The deploy does nothing until the repository variable `CADENZA_DEPLOY_ENABLED` is `true`. Before that:
+
+- the name check (O2), and pages for privacy, terms and about, because sign-up is open;
+- DNS for cadenza.mintplayer.com;
+- `/var/www/cadenza/.env` (it may be all comments) and `raven-certs/` with `cadenza.crt`, `cadenza.key` and `ca.crt`;
+- the `Cadenza` database, then a CodeCoverage deploy so that its certificate is registered;
+- the folder of the bank on the volume, and the GHCR package set to public after the first push.
+
+**Merging stage 1 redeploys CodeCoverage, the mail relay and Mercator, whatever that variable says:** RavenDB and the relay each join a new
+network, so both containers are recreated, and Mercator's code changed (M7).
+
 ## 7. Spikes
 
 Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bounds are proposals. "Phones" are one named mid-range Android phone and one named iPhone, both real devices.
@@ -340,7 +354,7 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
 
 - [ ] **M0. Spikes S1 to S8.** S1, S2, S4 and S6 are independent of each other. S5 and S8 need S1; S7 needs S2.
 - [x] **M1. The model** (code and tests written 2026-12-26; the tests have not run yet, that is for CI): `music-model` with operations, inverses, bars, rests and ties. Property tests: an operation and its inverse give the same song; a bar is always full.
-- [ ] **M2. The app:** `apps/Cadenza`, sign-in, songs, members and roles, storage per track, and everything the repository needs for a new app:
+- [x] **M2. The app** (2026-12-26; its tests, the image and the workflows run for the first time in the pull request): `apps/Cadenza`, sign-in, songs, members and roles, storage per track, and everything the repository needs for a new app:
   - solution, `slnLaunch`, npm workspaces, `tsconfig.base.json`, route snapshot, translations (en, fr, nl), ngsw config;
   - test groups in `test.yml`, joined to existing jobs (the run is at its limit of 20), and the coverage lists;
   - Dockerfile, compose, deploy workflow, the shared RavenDB and mail networks, E2E host, CLAUDE.md.

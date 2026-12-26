@@ -1,0 +1,58 @@
+using Cadenza.CustomActions;
+using Cadenza.Entities;
+using Cadenza.LookupReferences;
+using Cadenza.Services;
+using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Authorization;
+
+namespace Cadenza.Security;
+
+/// <summary>
+/// Which rows a caller reaches through Spark's pages (docs/cadenza_PRD.md D10): the songs they own or are a member of, and
+/// their members and invitations. The editor's <c>/api/songs</c> asks <see cref="SongAccess"/>, which answers the same.
+/// Nobody else reaches a song, an administrator included: songs are private (D31).
+/// </summary>
+public sealed partial class CadenzaAccessRules : SparkAccessRules
+{
+    [Inject] private readonly SongAccess access;
+
+    /// <param name="UserId">The signed-in user, or null for a visitor.</param>
+    /// <param name="MemberOf">The songs the user is a member of. Ignores case: a document id does.</param>
+    /// <param name="Edits">Those of them the user may change.</param>
+    public sealed record Viewer(string? UserId, IReadOnlyCollection<string> MemberOf, IReadOnlyCollection<string> Edits);
+
+    protected override void Configure(AccessRulesBuilder rules)
+    {
+        rules.Scope<CadenzaAccessRules, Viewer>(async (self, ct) =>
+        {
+            if (self.access.UserId is not { } userId)
+                return new(null, [], []);
+            var roles = await self.access.MembershipsAsync(userId, ct);
+            return new(
+                userId,
+                new HashSet<string>(roles.Keys, StringComparer.OrdinalIgnoreCase),
+                new HashSet<string>(roles.Where(r => r.Value >= ESongRole.Editor).Select(r => r.Key), StringComparer.OrdinalIgnoreCase));
+        });
+
+        // A visitor's UserId is null, which no song's CreatedBy equals: CreatedBy is compared only when somebody is signed in.
+        rules.For<Song>().Using<Viewer>("Own songs and songs shared with me")
+            .Read((row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!))
+            .Write((row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.Edits.Contains(row.Id!))
+            .New((row, me) => me.UserId != null)
+            .Delete((row, me) => me.UserId != null && row.CreatedBy == me.UserId)
+            .Action("ShareLink", (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
+            .Action("RevokeShareLink", (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
+            .Action(InviteSongMemberAction.Name, (row, me) => me.UserId != null && row.CreatedBy == me.UserId)
+            .Action(CopySongAction.Name, (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!));
+
+        rules.For<SongMember>().Using<Viewer>("Members of my songs")
+            .Read((row, me) => (me.UserId != null && row.OwnerId == me.UserId) || me.MemberOf.Contains(row.SongId))
+            .Write((row, me) => me.UserId != null && row.OwnerId == me.UserId)
+            // The owner removes anybody; a member removes themself.
+            .Delete((row, me) => me.UserId != null && (row.OwnerId == me.UserId || row.UserId == me.UserId));
+
+        rules.For<SongInvitation>().Using<Viewer>("Invitations to my songs")
+            .Read((row, me) => me.UserId != null && row.OwnerId == me.UserId)
+            .WriteAsRead();
+    }
+}

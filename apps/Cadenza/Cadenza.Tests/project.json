@@ -1,0 +1,27 @@
+{
+  "name": "Cadenza.Tests",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/apps/Cadenza/Cadenza/App_Data/**/*",
+        "{workspaceRoot}/apps/Cadenza/Cadenza/appsettings*.json",
+        "{workspaceRoot}/tools/test-shard.mjs",
+        { "env": "SPARK_TEST_FILTER" },
+        { "env": "SPARK_TEST_DATABASE" }
+      ],
+      "options": {
+        "cwd": "apps/Cadenza/Cadenza.Tests",
+        "command": "node ../../../tools/test-shard.mjs . dotnet test --no-build --no-restore --settings ../../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "args": []
+      },
+      "configurations": {
+        "local": {
+          "command": "dotnet test --no-build --no-restore"
+        }
+      }
+    }
+  }
+}
