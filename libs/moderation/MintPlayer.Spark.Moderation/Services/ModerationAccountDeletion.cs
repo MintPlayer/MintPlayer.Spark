@@ -74,6 +74,57 @@ internal static class ModerationAccountEraser
             }
             await session.SaveChangesAsync(cancellationToken);
         }
+
+        await ErasePersonalDataOfReportsAsync(store, userId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The notices the account sent stay (their case's record) without its personal data; the removals about its
+    /// content stay (the application may refuse to bring the thing back) without naming it.
+    /// </summary>
+    private static async Task ErasePersonalDataOfReportsAsync(ISparkStore store, string userId, CancellationToken cancellationToken)
+    {
+        for (var page = 0; page < 1000; page++)
+        {
+            using var session = store.OpenSession();
+            var ids = await session.ToListAsync(session.Query<Moderation_Notices.Result, Moderation_Notices>(ReputationLedger.IndexWait)
+                .Where(n => n.ReporterId == userId)
+                .Select(n => n.Id)
+                .Take(512), cancellationToken);
+            if (ids.Count == 0)
+                break;
+            var notices = await session.LoadAsync<ModerationNotice>(ids.OfType<string>(), cancellationToken);
+            foreach (var notice in notices.Values.OfType<ModerationNotice>())
+            {
+                notice.ReporterId = ModerationIds.DeletedUser;
+                notice.ReporterName = null;
+                notice.ReporterEmail = null;
+            }
+            await session.SaveChangesAsync(cancellationToken);
+        }
+
+        for (var page = 0; page < 1000; page++)
+        {
+            using var session = store.OpenSession();
+            var ids = await session.ToListAsync(session.Query<Moderation_Removals.Result, Moderation_Removals>(ReputationLedger.IndexWait)
+                .Where(r => r.AuthorId == userId || r.RemovedBy == userId || r.AppealDecidedBy == userId)
+                .Select(r => r.Id)
+                .Take(512), cancellationToken);
+            if (ids.Count == 0)
+                break;
+            var removals = await session.LoadAsync<ModerationRemoval>(ids.OfType<string>(), cancellationToken);
+            foreach (var removal in removals.Values.OfType<ModerationRemoval>())
+            {
+                if (removal.AuthorId == userId)
+                {
+                    removal.AuthorId = null;
+                    removal.AppealText = null;
+                }
+                if (removal.RemovedBy == userId) removal.RemovedBy = ModerationIds.DeletedUser;
+                if (removal.AppealDecidedBy == userId) removal.AppealDecidedBy = ModerationIds.DeletedUser;
+            }
+            await session.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private static async Task DeleteAllAsync<T>(ISparkStore store, Func<ISparkSession, IQueryable<string?>> ids, CancellationToken cancellationToken) where T : class
@@ -113,8 +164,23 @@ internal sealed partial class ModerationPersonalDataContributor : ISparkPersonal
         var flags = await session.LoadAsync<ModerationFlag>(flagIds.OfType<string>(), cancellationToken);
         var summary = await session.LoadAsync<ReputationSummary>(ModerationIds.Summary(userId).Value, cancellationToken);
         var suspension = await session.LoadAsync<ModerationSuspension>(ModerationIds.Suspension(userId).Value, cancellationToken);
+        var removalIds = await session.ToListAsync(session.Query<Moderation_Removals.Result, Moderation_Removals>()
+            .Where(r => r.AuthorId == userId).Select(r => r.Id).Take(10_000), cancellationToken);
+        var noticeIds = await session.ToListAsync(session.Query<Moderation_Notices.Result, Moderation_Notices>()
+            .Where(n => n.ReporterId == userId).Select(n => n.Id).Take(10_000), cancellationToken);
+        var removals = await session.LoadAsync<ModerationRemoval>(removalIds.OfType<string>(), cancellationToken);
+        var notices = await session.LoadAsync<ModerationNotice>(noticeIds.OfType<string>(), cancellationToken);
         return new
         {
+            removals = removals.Values.OfType<ModerationRemoval>().Select(r => new
+            {
+                r.TargetId, r.TargetType, r.Ground, r.Reason, r.RemovedAtUtc, r.Status,
+                r.AppealText, r.AppealedAtUtc, r.AppealDecisionReason, r.AppealDecidedAtUtc,
+            }),
+            notices = notices.Values.OfType<ModerationNotice>().Select(n => new
+            {
+                n.TargetId, n.TargetType, n.Ground, n.Explanation, name = n.ReporterName, email = n.ReporterEmail, n.RaisedAtUtc, n.Status,
+            }),
             reputation = summary?.Total ?? 0,
             votes = votes.Values.OfType<ModerationVote>().Where(v => v.Direction != 0).Select(v => new { v.TargetId, v.TargetType, v.Direction, v.CastAtUtc }),
             flags = flags.Values.OfType<ModerationFlag>().Select(f => new { f.TargetId, f.TargetType, f.Reason, f.RaisedAtUtc, f.Status }),

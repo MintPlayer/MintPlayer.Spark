@@ -149,12 +149,69 @@ public static class ModerationCaseStatus
     public const string Suspended = "suspended";
 }
 
-/// <summary>A case in the review queue: a flagged target, or accounts a fraud rule wants a human to look at.</summary>
+public static class ModerationRemovalStatus
+{
+    public const string Removed = "removed";
+    public const string Appealed = "appealed";
+    public const string AppealDeclined = "appeal-declined";
+    public const string Reinstated = "reinstated";
+}
+
+/// <summary>
+/// The statement of reasons for one removal, and its appeal. Id: <see cref="ModerationIds.Removal"/>. It stays after
+/// the target is deleted, so an application can refuse to bring the same thing back.
+/// </summary>
+[IdKind(SparkIdKind.Natural)]
+public sealed partial class ModerationRemoval
+{
+    public Id<ModerationRemoval> Id { get; set; }
+    public string TargetId { get; set; } = string.Empty;
+    public string TargetType { get; set; } = string.Empty;
+    public string? AuthorId { get; set; }
+    /// <summary>A code of <c>Spark:Moderation:Grounds</c>.</summary>
+    public string Ground { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public string? RemovedBy { get; set; }
+    public DateTime RemovedAtUtc { get; set; }
+    public string? CaseId { get; set; }
+    /// <summary><see cref="ModerationRemovalStatus"/>.</summary>
+    public string Status { get; set; } = ModerationRemovalStatus.Removed;
+    public string? AppealText { get; set; }
+    public DateTime? AppealedAtUtc { get; set; }
+    public string? AppealDecisionReason { get; set; }
+    public string? AppealDecidedBy { get; set; }
+    public DateTime? AppealDecidedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A report by somebody with or without an account. Id: <see cref="ModerationIds.Notice"/>. The name and e-mail are
+/// personal data: reviewers see them, the content's author never does. The notice expires once its case is decided
+/// (<c>Spark:Moderation:Notices:RetentionDays</c>).
+/// </summary>
+[IdKind(SparkIdKind.Natural)]
+public sealed partial class ModerationNotice
+{
+    public Id<ModerationNotice> Id { get; set; }
+    public string TargetId { get; set; } = string.Empty;
+    public string TargetType { get; set; } = string.Empty;
+    public string CaseId { get; set; } = string.Empty;
+    public string Ground { get; set; } = string.Empty;
+    public string Explanation { get; set; } = string.Empty;
+    public string? ReporterName { get; set; }
+    public string? ReporterEmail { get; set; }
+    /// <summary>The reporter's account, when signed in.</summary>
+    public string? ReporterId { get; set; }
+    public DateTime RaisedAtUtc { get; set; }
+    /// <summary><c>open</c>, <c>upheld</c>, <c>declined</c>.</summary>
+    public string Status { get; set; } = ModerationCaseStatus.Open;
+}
+
+/// <summary>A case in the review queue: a flagged or reported target, an appeal, or accounts a fraud rule wants a human to look at.</summary>
 [IdKind(SparkIdKind.Natural)]
 public sealed partial class ReviewCase
 {
     public Id<ReviewCase> Id { get; set; }
-    /// <summary><c>flag</c>, or the fraud rule id (<c>reciprocal</c>, <c>fast-voting</c>, <c>registration-cluster</c>).</summary>
+    /// <summary><c>flag</c> (flags and notices), <c>appeal</c>, or the fraud rule id (<c>reciprocal</c>, <c>fast-voting</c>, <c>registration-cluster</c>).</summary>
     public string Kind { get; set; } = string.Empty;
     public string Status { get; set; } = ModerationCaseStatus.Open;
     public string? TargetId { get; set; }
@@ -163,6 +220,7 @@ public sealed partial class ReviewCase
     public List<string> AccountIds { get; set; } = [];
     public List<string> VoteIds { get; set; } = [];
     public int FlagCount { get; set; }
+    public int NoticeCount { get; set; }
     public string? Summary { get; set; }
     public DateTime OpenedAtUtc { get; set; }
     public DateTime? DecidedAtUtc { get; set; }

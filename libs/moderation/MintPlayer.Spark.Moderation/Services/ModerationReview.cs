@@ -18,6 +18,7 @@ public sealed class ModerationCaseSummary
     public string? TargetType { get; init; }
     public IReadOnlyList<string> AccountIds { get; init; } = [];
     public int FlagCount { get; init; }
+    public int NoticeCount { get; init; }
     public int VoteCount { get; init; }
     public string? Summary { get; init; }
     public DateTime OpenedAtUtc { get; init; }
@@ -37,7 +38,15 @@ public sealed class ModerationCaseDetail
     public IReadOnlyList<ModerationTimelineEntry> Timeline { get; init; } = [];
     public IReadOnlyList<ModerationCaseAccount> Accounts { get; init; } = [];
     public IReadOnlyList<ModerationFlagView> Flags { get; init; } = [];
+    public IReadOnlyList<ModerationNoticeView> Notices { get; init; } = [];
+    /// <summary>The target's statement of reasons, when it has one (also a reinstated one).</summary>
+    public ModerationRemoval? Removal { get; init; }
+    /// <summary>Whether the caller holds <c>Remove/T</c> on the case's target type.</summary>
+    public bool CanRemove { get; init; }
 }
+
+/// <summary>A notice as a reviewer sees it. The reporter is left out for the content's own author.</summary>
+public sealed record ModerationNoticeView(string Ground, string Explanation, string? ReporterName, string? ReporterEmail, string? ReporterId, DateTime RaisedAtUtc, string Status);
 
 public sealed record ModerationPairCell(string VoterId, string AuthorId, int Votes);
 
@@ -134,6 +143,25 @@ internal sealed partial class ModerationReview
                 .Select(f => new ModerationFlagView(f.FlaggerId, f.Reason, f.RaisedAtUtc, f.Status)).ToList()
             : [];
 
+        // A reviewer who wrote the content must not learn who reported it, or who removed it.
+        var isAuthor = reviewCase.TargetId is not null && currentUser.Id is { Length: > 0 } me && reviewCase.AccountIds.Contains(me);
+        var notices = reviewCase.Kind == "flag"
+            ? (await LoadInOrderAsync<ModerationNotice>(session, await session.ToListAsync(session.Query<Moderation_Notices.Result, Moderation_Notices>(ReputationLedger.IndexWait)
+                    .Where(n => n.CaseId == caseId).OrderByDescending(n => n.RaisedAtUtc).Select(n => n.Id).Take(200), cancellationToken), cancellationToken))
+                .Select(n => new ModerationNoticeView(n.Ground, n.Explanation,
+                    isAuthor ? null : n.ReporterName, isAuthor ? null : n.ReporterEmail, isAuthor ? null : n.ReporterId, n.RaisedAtUtc, n.Status)).ToList()
+            : [];
+
+        var removal = reviewCase.TargetId is null
+            ? null
+            : await session.LoadAsync<ModerationRemoval>(ModerationIds.Removal(reviewCase.TargetId).Value, cancellationToken);
+        if (removal is not null && isAuthor)
+        {
+            // Changed on the loaded instance only: this session never saves.
+            removal.RemovedBy = null;
+            removal.AppealDecidedBy = null;
+        }
+
         return new ModerationCaseDetail
         {
             Case = Summarize(reviewCase),
@@ -141,6 +169,10 @@ internal sealed partial class ModerationReview
             Timeline = timeline,
             Accounts = caseAccounts,
             Flags = flags,
+            Notices = notices,
+            Removal = removal,
+            CanRemove = reviewCase.TargetType is not null
+                        && await permissions.IsAllowedAsync(ModerationRights.Remove, reviewCase.TargetType, cancellationToken),
         };
     }
 
@@ -220,6 +252,7 @@ internal sealed partial class ModerationReview
         TargetType = c.TargetType,
         AccountIds = c.AccountIds,
         FlagCount = c.FlagCount,
+        NoticeCount = c.NoticeCount,
         VoteCount = c.VoteIds.Count,
         Summary = c.Summary,
         OpenedAtUtc = c.OpenedAtUtc,

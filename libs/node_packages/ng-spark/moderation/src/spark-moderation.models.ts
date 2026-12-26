@@ -48,17 +48,66 @@ export interface ModerationStatus {
   canSuspend: boolean;
   openCaseId?: string | null;
   openFlags: number;
+  /** Reports waiting in the open case. */
+  openNotices: number;
+  /** `Remove/T` on a type that can be removed. */
+  canRemove: boolean;
+  /** For holders of `Remove/T`: the standing removal's status, else null. */
+  removalStatus?: ModerationRemovalStatus | null;
+}
+
+export type ModerationRemovalStatus = 'removed' | 'appealed' | 'appeal-declined' | 'reinstated';
+
+/** `/spark/moderation/removal`: a statement of reasons. The author is not told who decided. */
+export interface ModerationRemovalStatement {
+  targetId: string;
+  targetType: string;
+  ground: string;
+  reason: string;
+  removedAtUtc: string;
+  status: ModerationRemovalStatus;
+  appealText?: string | null;
+  appealedAtUtc?: string | null;
+  appealDecisionReason?: string | null;
+  appealDecidedAtUtc?: string | null;
+  /** For holders of `Remove/T` only, like `appealDecidedBy` and `caseId`. */
+  removedBy?: string | null;
+  appealDecidedBy?: string | null;
+  caseId?: string | null;
+  /** The caller is the author and has not appealed yet. */
+  canAppeal?: boolean;
+}
+
+/** `/spark/moderation/notice`: a report, also without an account (then `email` is required). */
+export interface ModerationNoticeInput {
+  ground: string;
+  explanation: string;
+  name?: string;
+  email?: string;
+  goodFaith: boolean;
+}
+
+/** A report as a reviewer sees it. The reporter is left out for the content's own author. */
+export interface ModerationNoticeView {
+  ground: string;
+  explanation: string;
+  reporterName?: string | null;
+  reporterEmail?: string | null;
+  reporterId?: string | null;
+  raisedAtUtc: string;
+  status: string;
 }
 
 export interface ModerationCaseSummary {
   id: string;
-  /** `flag`, or the fraud rule (`serial`, `concentration`, `reciprocal`, `fast-voting`, `registration-cluster`). */
+  /** `flag` (flags and reports), `appeal`, or the fraud rule (`serial`, `concentration`, `reciprocal`, `fast-voting`, `registration-cluster`). */
   kind: string;
   status: string;
   targetId?: string | null;
   targetType?: string | null;
   accountIds: string[];
   flagCount: number;
+  noticeCount?: number;
   voteCount: number;
   summary?: string | null;
   openedAtUtc: string;
@@ -89,6 +138,9 @@ export interface ModerationCaseDetail {
     reputationAfter: number;
   }[];
   flags: { flaggerId: string; reason: string; raisedAtUtc: string; status: string }[];
+  notices?: ModerationNoticeView[];
+  removal?: ModerationRemovalStatement | null;
+  canRemove?: boolean;
 }
 
 export interface ModerationAuditEntry {

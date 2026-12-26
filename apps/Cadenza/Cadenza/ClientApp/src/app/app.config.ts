@@ -6,6 +6,7 @@ import { provideSpark } from '@mintplayer/ng-spark';
 import { withServiceWorker } from '@mintplayer/ng-spark/pwa';
 import { withLanguageUrls, withSparkLanguage, withSparkTimezone } from '@mintplayer/ng-spark/services';
 import { withAuth, withSparkAuth } from '@mintplayer/ng-spark/auth';
+import { withModeration } from '@mintplayer/ng-spark/moderation';
 import { withClientOperations } from '@mintplayer/ng-spark/client-operations';
 
 import { routes } from './app.routes';
@@ -25,6 +26,7 @@ export const appConfig: ApplicationConfig = {
       withAuth(),
       // The share link's dialog, and the actions' messages and navigation.
       withClientOperations(),
+      withModeration(),
     ),
     provideAppIcons(),
   ],

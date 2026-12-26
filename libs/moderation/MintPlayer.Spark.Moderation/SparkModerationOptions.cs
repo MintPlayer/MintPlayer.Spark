@@ -46,6 +46,21 @@ public sealed class SparkModerationOptions
     /// <summary>The background jobs' schedules (NCrontab, UTC).</summary>
     public ModerationJobOptions Jobs { get; set; } = new();
 
+    /// <summary>
+    /// The ground codes a notice or a removal may name. Empty: <see cref="DefaultGrounds"/>. Each code's text is the
+    /// translation <c>moderation.ground.&lt;code&gt;</c>.
+    /// </summary>
+    public List<string> Grounds { get; set; } = [];
+
+    /// <summary>The grounds of an application that configures none.</summary>
+    public static IReadOnlyList<string> DefaultGrounds { get; } = ["copyright", "illegal", "harassment", "spam", "other"];
+
+    /// <summary><see cref="Grounds"/>, or the defaults. Not a property initializer: the binder appends to a filled list.</summary>
+    internal IReadOnlyList<string> EffectiveGrounds => Grounds.Count == 0 ? DefaultGrounds : Grounds;
+
+    /// <summary>Reports by people with or without an account.</summary>
+    public ModerationNoticeOptions Notices { get; set; } = new();
+
     /// <summary>The points for <paramref name="kind"/>, falling back to the documented default.</summary>
     public int PointsFor(string kind) => Reputation.TryGetValue(kind, out var points) ? points : DefaultPoints(kind);
 
@@ -58,6 +73,19 @@ public sealed class SparkModerationOptions
         ReputationEventKinds.FlagDeclined => 0,
         _ => 0,
     };
+}
+
+/// <summary>Limits on notices (<c>Spark:Moderation:Notices</c>).</summary>
+public sealed class ModerationNoticeOptions
+{
+    /// <summary>A decided notice, with its personal data, expires this many days after the decision.</summary>
+    public int RetentionDays { get; set; } = 180;
+
+    /// <summary>Notices accepted about one target per UTC day; more are a 429.</summary>
+    public int MaxPerDayPerTarget { get; set; } = 20;
+
+    /// <summary>Notices accepted from one network (the HMAC of the truncated address) per UTC day; more are a 429.</summary>
+    public int MaxPerDayPerNetwork { get; set; } = 10;
 }
 
 /// <summary>One earnable privilege (fraud measure 1: every privilege has a reputation, age and activity gate).</summary>

@@ -115,7 +115,7 @@ public class EndpointConventionsTests
         new("SparkAuthenticationExtensions", "registration extensions plus ExternalLoginOutcome, the shared popup/redirect exit of the external-login callbacks"),
         new("PasskeyEndpoints", "the passkey sign-in failure shape (SignInFailed), shared by the passkey endpoints"),
         // moderation
-        new("ModerationEndpoint", "the shared refusal mapping of the 15 moderation endpoints; services arrive as explicit arguments from each endpoint's [Inject] fields"),
+        new("ModerationEndpoint", "the shared refusal mapping of the 22 moderation endpoints; services arrive as explicit arguments from each endpoint's [Inject] fields"),
         // replication
         new("ModuleIdentity", "authentication helper that sets the module principal on HttpContext; no route"),
         new("SparkAccount", "the account endpoints' shared bare-status refusals (BindFailed) and validation-problem shape"),

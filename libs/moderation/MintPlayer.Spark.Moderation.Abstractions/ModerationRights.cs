@@ -27,6 +27,18 @@ public static class ModerationRights
     /// <summary><c>Lock/T</c>: lock and unlock a <c>T</c>; holders are exempt from locks on <c>T</c>.</summary>
     public const string Lock = "Lock";
 
+    /// <summary>
+    /// <c>Remove/T</c>: remove and reinstate a <c>T</c> and decide appeals; holders may still write a removed one.
+    /// Never earnable.
+    /// </summary>
+    public const string Remove = "Remove";
+
+    /// <summary>
+    /// <c>Notice/T</c>: report a <c>T</c> without the need of an account. An application grants it to its
+    /// anonymous group.
+    /// </summary>
+    public const string Notice = "Notice";
+
     /// <summary><c>Review/Moderation</c>: read the review queue and decide cases.</summary>
     public const string Review = "Review";
 
@@ -47,7 +59,7 @@ public static class ModerationRights
     /// </remarks>
     public static readonly IReadOnlySet<string> NeverEarnable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        Lock, Suspend, "Purge", "Restore", "Revert", "ViewDeleted", Audit,
+        Lock, Remove, Suspend, "Purge", "Restore", "Revert", "ViewDeleted", Audit,
     };
 
     /// <summary>

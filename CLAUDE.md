@@ -100,9 +100,10 @@ the owner works on.
 - A plan's "gate: run `test:affected`" step is obsolete: the gate is push, pull request, and its checks.
 
 **CI layout:** `.github/workflows/test.yml` (reusable, called by both `pull-request.yml` and the master
-`publish-release`) runs every suite as a parallel job: `MintPlayer.Spark.Tests` in three shards, E2E in two,
-CodeCoverage.Tests, SeoTester.Tests, the database legs (SQL Server in two jobs, PostgreSQL in four), the named groups of
-smaller suites (library + git + app, Angular) and a catch-all "Other suites". Each job uploads its coverage reports as an artifact, and one coverage job uploads them
+`publish-release`) runs every suite as a parallel job: `MintPlayer.Spark.Tests` in three shards, E2E in four jobs (Mercator
+in three shards, every other app in "E2E apps"), CodeCoverage.Tests, the database legs (SQL Server in three jobs,
+PostgreSQL in four), the named groups of smaller suites (library + git + app, Angular + the dependency action's integration
+tests) and a catch-all "SeoTester and other suites". Each job uploads its coverage reports as an artifact, and one coverage job uploads them
 together. On master, the Release build + version + pack (`release`) runs after the tests, because its versioning step
 pushes the tags (#544 D3), and `publish` follows it.
 - "build + verify" leaves the Angular apps to a parallel `Angular apps` job
@@ -114,9 +115,9 @@ pushes the tags (#544 D3), and `publish` follows it.
 
 - **Keep the run at 20 concurrent jobs or fewer.** A public repository gets at most 20 runners at once,
   and GitHub has no job priority: at 22, Spark shard 2/4 waited 2.3 min for a runner and finished last
-  (run 39827710856). The two action-bundle jobs are therefore one (`actions`), and the dependency-action
-  integration tests run as one job of four groups (`DEP_ACTION_IT_GROUP` takes a comma-separated
-  list). A new matrix entry should join an existing job unless it is long enough to set the pace.
+  (run 39827710856). The action bundles are therefore verified at the end of "build + verify", and the
+  dependency-action integration tests are a step of the Angular job, in four groups (`DEP_ACTION_IT_GROUP` takes a
+  comma-separated list). A new matrix entry should join an existing job unless it is long enough to set the pace.
 
 - **Shards:** `tools/test-shard.mjs` packs the test classes into N groups by
   `tools/test-shard-weights.json` (seconds per class, for every sharded project). Shards 1..N-1 run their classes and shard N runs
@@ -125,8 +126,11 @@ pushes the tags (#544 D3), and `publish` follows it.
   run's trx files: `gh run download <run> --pattern 'coverage-spark-*'` (or `coverage-e2e-*`,
   `coverage-seotester-*`), then `node tools/test-shard.mjs --timings <project dir> <trx files>`, which
   merges into the file.
-- **A new test project** lands in the catch-all "Other suites" automatically. Give a long one its own
-  matrix entry, or add it to a group, and add it to "Other suites"' `exclude` too.
+- **One app's E2E tests run one after another** (one xunit collection, one host), and a job builds each app it hosts one at a
+  time. So an app with many browser tests gets jobs of its own: `namespace` in the matrix (`SPARK_TEST_NAMESPACE`), and its
+  `!` in "E2E apps". `tools/test-shard.test.mjs` fails when the E2E jobs leave a test out or run it twice.
+- **A new test project** lands in the catch-all "SeoTester and other suites" automatically. Give a long one its own
+  matrix entry, or add it to a group, and add it to that job's `exclude` too.
 - **The merge queue's rulesets require the summary job, not each job** (#714, Dec3 in
   `docs/merge_queue_required_check_renames_PRD.md`). Rulesets 2 and 3 require `pull-request`, which is green only when
   every other job is, plus the CodeCoverage App's own checks.

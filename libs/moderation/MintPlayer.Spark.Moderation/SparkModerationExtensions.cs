@@ -76,6 +76,8 @@ public static class SparkModerationExtensions
         builder.AddInterceptor<ModerationInterceptor>();
         // Durable (#482, D17): needs spark.AddMessaging(), refused at startup without it.
         builder.AddInterceptor<ModerationVoteReversal>();
+        // Delivers removals, appeals and notices to IModerationDecisionHandler, durably.
+        builder.AddInterceptor<ModerationDecisionDelivery>();
         builder.AddIndexesFrom(typeof(SparkModerationExtensions).Assembly);
 
         // Schedules are read at registration (the Cron registry needs them now): code, then configuration.
@@ -113,5 +115,7 @@ public static class SparkModerationExtensions
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationAuditEntry>(services);
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationIpObservation>(services);
         global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationIpKey>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationRemoval>(services);
+        global::MintPlayer.Spark.Abstractions.Storage.SparkStoredTypeServiceCollectionExtensions.AddSparkStoredType<Documents.ModerationNotice>(services);
     }
 }

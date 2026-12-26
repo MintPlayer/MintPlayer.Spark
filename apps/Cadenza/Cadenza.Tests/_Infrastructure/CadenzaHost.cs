@@ -31,6 +31,7 @@ public sealed class CadenzaWebAppFactory(ISparkTestDatabase database, CapturingM
     public const int MaxRecordsPerTrack = 10;
     public const int MaxBars = 100;
     public const int MaxMembers = 2;
+    public const int MaxVersions = 2;
 
     public void Boot()
     {
@@ -62,6 +63,8 @@ public sealed class CadenzaWebAppFactory(ISparkTestDatabase database, CapturingM
         builder.UseSetting("Cadenza:Quotas:MaxRecordsPerTrack", $"{MaxRecordsPerTrack}");
         builder.UseSetting("Cadenza:Quotas:MaxBars", $"{MaxBars}");
         builder.UseSetting("Cadenza:Quotas:MaxMembers", $"{MaxMembers}");
+        builder.UseSetting("Cadenza:Quotas:MaxVersions", $"{MaxVersions}");
+        builder.UseSetting("Cadenza:Gallery:Enabled", "true");
 
         builder.ConfigureTestServices(services =>
         {
@@ -97,7 +100,7 @@ public sealed class CapturingMailer : ISparkMailer
     public Task SendCampaignAsync(SparkMailCampaign campaign, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
-/// <summary>A signed-in principal from <c>X-Test-User</c> (the user id, then the name after a bar).</summary>
+/// <summary>A signed-in principal from <c>X-Test-User</c> (the user id, the name and a group, with bars between them).</summary>
 internal sealed class PrincipalStartupFilter : IStartupFilter
 {
     public const string Header = "X-Test-User";
@@ -106,9 +109,10 @@ internal sealed class PrincipalStartupFilter : IStartupFilter
     {
         app.Use(async (context, nextMiddleware) =>
         {
-            if (context.Request.Headers[Header].ToString().Split('|') is [{ Length: > 0 } id, var name])
+            if (context.Request.Headers[Header].ToString().Split('|') is [{ Length: > 0 } id, var name, var group])
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(
-                    [new Claim(ClaimTypes.NameIdentifier, id), new Claim(ClaimTypes.Name, name)], "CadenzaTest"));
+                    [new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Name, name), .. group.Length > 0 ? [new Claim("group", group)] : Array.Empty<Claim>()],
+                    "CadenzaTest"));
             await nextMiddleware();
         });
         next(app);
@@ -119,7 +123,10 @@ public sealed record TestUser(string Id, string Name)
 {
     public string Email => Name + "@example.test";
 
-    public string HeaderValue => Id + "|" + Name;
+    /// <summary>A group of security.json, as a claim.</summary>
+    public string? Group { get; init; }
+
+    public string HeaderValue => Id + "|" + Name + "|" + Group;
 }
 
 public sealed record TestSong(string Id, string Key)

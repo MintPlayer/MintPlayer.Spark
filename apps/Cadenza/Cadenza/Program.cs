@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Cadenza;
 using Cadenza.Endpoints;
 using Cadenza.Entities;
+using Cadenza.Security;
 using Cadenza.Services;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,6 +16,7 @@ using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.History;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
+using MintPlayer.Spark.Moderation;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -50,6 +52,11 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddMigrations();
     // The news of an open song (Services/SongLeaseService.cs, SongChannel).
     spark.AddLiveChannels();
+
+    // The gallery: likes are Moderation's votes, and reports, removal with a reason and appeal are its too (D33). Its door is
+    // GalleryMembership: closed unless Cadenza:Gallery:Enabled is true (D43).
+    spark.AddModeration<SparkUser>();
+    spark.AddGroupMembershipProvider<GalleryMembership>();
 
     // D31: a link with which others play a song. The attributes are all a link shows through Spark's own share endpoint;
     // the content comes from /api/play. The link opens the app's play page instead of the generic one.

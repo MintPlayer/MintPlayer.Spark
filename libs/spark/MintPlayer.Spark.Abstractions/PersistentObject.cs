@@ -313,6 +313,14 @@ public class PersistentObjectAttribute
     /// </summary>
     public bool CanAddNewReference { get; set; }
 
+    /// <summary>
+    /// The LookupReference whose values this attribute takes (the model's <c>lookupReferenceType</c>). It travels on
+    /// the object for the same reason as <see cref="Description"/>: without it a retry prompt drew a text box where
+    /// the choices belong. Written only when set.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LookupReferenceType { get; set; }
+
     public ValidationRule[] Rules { get; set; } = [];
     public Guid? Group { get; set; }
     public string? Renderer { get; set; }

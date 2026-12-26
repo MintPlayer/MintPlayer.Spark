@@ -1,0 +1,35 @@
+<section class="gallery">
+  <h1>{{ 'app.gallery.title' | t }}</h1>
+  <p>{{ 'app.gallery.text' | t }}</p>
+
+  <bs-form>
+    <div class="ask" role="search">
+      <div class="search">
+        <input #field type="search" [value]="search()" maxlength="200" [placeholder]="'app.gallery.searchFor' | t" [attr.aria-label]="'app.gallery.searchFor' | t" (keydown.enter)="ask({ q: field.value })" data-gallery-search />
+        <button type="button" [color]="colors.primary" (click)="ask({ q: field.value })"><spark-icon name="search" /> {{ 'app.gallery.search' | t }}</button>
+      </div>
+      <bs-select [inputLabel]="'app.gallery.genre' | t" [value]="genre()" (valueChange)="ask({ genre: $event ?? '' })" data-gallery-genre>
+        <option value="">{{ 'app.gallery.all' | t }}</option>
+        @for (item of genres.hasValue() ? genres.value() : []; track item.key) {
+          <option [value]="item.key">{{ item.name }}</option>
+        }
+      </bs-select>
+      <bs-select [inputLabel]="'app.gallery.sort' | t" [value]="sort()" (valueChange)="ask({ sort: $event ?? '' })" data-gallery-sort>
+        <option value="newest">{{ 'app.gallery.newest' | t }}</option>
+        <option value="liked">{{ 'app.gallery.liked' | t }}</option>
+      </bs-select>
+    </div>
+  </bs-form>
+
+  @if (failed()) {
+    <bs-alert color="danger" role="alert">{{ 'app.gallery.failed' | t }}</bs-alert>
+  } @else if (!loading() && cards().length === 0) {
+    <p role="status" data-gallery-none>{{ 'app.gallery.none' | t }}</p>
+  }
+  <app-song-cards [songs]="cards()" />
+  @if (loading()) {
+    <p class="more"><bs-spinner type="border" color="primary" [label]="'app.song.loading' | t" /></p>
+  } @else if (cards().length < total()) {
+    <p class="more"><button type="button" [color]="colors.secondary" (click)="load(cards().length)" data-gallery-more>{{ 'app.gallery.more' | t }}</button></p>
+  }
+</section>

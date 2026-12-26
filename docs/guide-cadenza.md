@@ -73,6 +73,21 @@ D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,,
 
 **Share link**, also on Details, makes a link with which anybody can play the song, without an account. The link is shown once. **Stop sharing** ends it.
 
+## Versions
+
+**Versions…** in the editor keeps the song as it is now, under a name. You can go back to a version later; **Undo** takes that back. Only people who may write in the song can keep, use or delete versions.
+
+## The gallery
+
+The gallery is there when whoever runs Cadenza has opened it.
+
+- **Publish…** in the editor, for the song's owner, asks for a title, the name you want to be known by, where the music comes from and what others may do with it. What is published is the song as it is then. When
+  you change the song later, publish it again.
+- Anybody can search the gallery and play a song. With an account you can like it, or choose **Remix** for a copy of your own that names the original.
+- **Withdraw** takes your song out of the gallery. You keep the song, and remixes that exist stay.
+- **Report** is for a song that should not be there, for example because it is somebody else's music. You don't need an account. A moderator looks at it.
+- When a moderator removes your song, its page tells you why, and you can object there.
+
 ## The sounds
 
 The instruments are recorded by many people, who are named on the **Credits** page and, for the instruments in a song, below the song on its play page and in the export.
