@@ -1,5 +1,5 @@
 import { SoundBankLoader, SpessaSynthProcessor } from 'spessasynth_core';
-import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
+import type { IInstrumentSource, InstrumentData, SoundFontData, StereoOutput } from './instrument';
 
 // spessasynth_core as an instrument source: one synth with one channel per output, so each track comes out dry on its own.
 
@@ -42,7 +42,7 @@ export class SoundFontSource implements IInstrumentSource {
     return this.synth.voiceCount;
   }
 
-  accepts(data: InstrumentData): boolean {
+  accepts(data: InstrumentData): data is SoundFontData {
     return data.kind === 'soundfont';
   }
 
@@ -51,7 +51,7 @@ export class SoundFontSource implements IInstrumentSource {
   }
 
   load(id: string, data: InstrumentData): void {
-    if (this.loaded.has(id)) return;
+    if (!this.accepts(data) || this.loaded.has(id)) return;
     const bank = SoundBankLoader.fromArrayBuffer(data.bank);
     const drums = data.drums === true;
     const preset = bank.presets.find((p) => p.program === data.program && p.isDrum === drums && (drums || p.bankMSB === (data.bankNumber ?? 0)));

@@ -33,6 +33,7 @@
     "libs/music/notation",
     "libs/music/engine",
     "libs/music/formats",
+    "libs/music/bank",
     "libs/mercator/core",
     "libs/mercator/render",
     "libs/mercator/snap",

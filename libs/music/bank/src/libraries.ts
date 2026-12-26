@@ -1,0 +1,19 @@
+// The libraries Cadenza's sound and staff are made with, for the credits page (PRD D24). Licences as their packages state them.
+
+export interface Library {
+  readonly name: string;
+  readonly author: string;
+  readonly licence: string;
+  readonly url: string;
+}
+
+export const LIBRARIES: readonly Library[] = [
+  { name: 'spessasynth_core', author: 'spessasus', licence: 'Apache-2.0', url: 'https://github.com/spessasus/spessasynth_core' },
+  { name: 'stb-vorbis', author: 'spessasus (from stb_vorbis by Sean Barrett)', licence: 'Apache-2.0', url: 'https://www.npmjs.com/package/stb-vorbis' },
+  { name: 'fflate', author: 'Arjun Barrett', licence: 'MIT', url: 'https://github.com/101arrowz/fflate' },
+  { name: 'VexFlow', author: 'VexFlow Authors', licence: 'MIT', url: 'https://github.com/vexflow/vexflow' },
+  { name: 'Bravura', author: 'Steinberg Media Technologies', licence: 'OFL-1.1', url: 'https://github.com/steinbergmedia/bravura' },
+  { name: 'abcjs', author: 'Paul Rosen', licence: 'MIT', url: 'https://github.com/paulrosen/abcjs' },
+  { name: 'midi-file', author: 'Carter Thaxton', licence: 'MIT', url: 'https://github.com/carter-thaxton/midi-file' },
+  { name: 'fast-xml-parser', author: 'Amit Gupta', licence: 'MIT', url: 'https://github.com/NaturalIntelligence/fast-xml-parser' },
+];

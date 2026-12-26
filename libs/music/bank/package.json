@@ -1,0 +1,37 @@
+{
+  "name": "@mintplayer/music-bank",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "The instrument bank: every instrument a song can name, its file in two sizes, how to load it, and the credits.",
+  "keywords": [
+    "music",
+    "instruments",
+    "soundfont",
+    "general-midi",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/music/bank"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./translations.json": "./src/translations.json",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@mintplayer/music-engine": "0.0.0-PLACEHOLDER"
+  },
+  "devDependencies": {
+    "spessasynth_core": "4.4.16"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

@@ -4,5 +4,6 @@ export type { IInstrumentSource, InstrumentData, SoundFontData, StereoOutput } f
 export type { InstrumentEvent, LoadInstrument } from './instrument-loader';
 export type { StripMix } from './mixer';
 export * from './offline';
+export * from './synths';
 export type { Loop, PlayedNote, TransportState } from './protocol';
 export * from './wav';

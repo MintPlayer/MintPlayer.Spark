@@ -5,6 +5,7 @@ import { clickOutput, previewOutput } from './protocol';
 import type { SequencerSink, SoundingNote } from './sequencer';
 import { Sequencer } from './sequencer';
 import { BLOCK, SoundFontSource } from './soundfont-source';
+import { SynthSource } from './synths';
 
 // The sequencer, the instruments, the note being entered and the metronome, without Web Audio. The worklet and the tests run exactly this.
 
@@ -19,7 +20,7 @@ export class EngineCore implements SequencerSink {
   constructor(
     readonly sampleRate: number,
     private readonly settings: EngineSettings,
-    private readonly sources: readonly IInstrumentSource[] = [new SoundFontSource(sampleRate, settings.voiceCap)],
+    private readonly sources: readonly IInstrumentSource[] = [new SoundFontSource(sampleRate, settings.voiceCap), new SynthSource(sampleRate)],
   ) {
     this.sequencer = new Sequencer(sampleRate, this);
     this.ticker = new Click(sampleRate);

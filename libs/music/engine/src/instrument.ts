@@ -1,4 +1,6 @@
-// Instruments live in the worklet behind this interface (PRD D19): SoundFonts first, synths of our own later (D22).
+import type { SynthData } from './synths';
+
+// Instruments live in the worklet behind this interface (PRD D19): SoundFonts, and synths of our own (D22).
 
 /** One instrument out of an SF2, SF3 or DLS file. */
 export interface SoundFontData {
@@ -11,8 +13,8 @@ export interface SoundFontData {
   readonly drums?: boolean;
 }
 
-/** What it takes to make an instrument. A synth of our own adds its own kind here. */
-export type InstrumentData = SoundFontData;
+/** What it takes to make an instrument. */
+export type InstrumentData = SoundFontData | SynthData;
 
 /** A stereo pair of one block. */
 export type StereoOutput = Float32Array[];

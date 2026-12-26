@@ -73,8 +73,10 @@ export class InstrumentLoader {
       this.waiting.set(id, (error) => (error === undefined ? resolve() : reject(new Error(error))));
     });
     // A copy goes over, so that the caller's buffer stays usable.
-    const bank = data.bank.slice(0);
-    this.post({ type: 'load', id, data: { ...data, bank } }, [bank]);
+    if (data.kind === 'soundfont') {
+      const bank = data.bank.slice(0);
+      this.post({ type: 'load', id, data: { ...data, bank } }, [bank]);
+    } else this.post({ type: 'load', id, data });
     return within(answered, id).finally(() => this.waiting.delete(id));
   }
 }
