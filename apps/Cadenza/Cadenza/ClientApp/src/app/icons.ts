@@ -11,6 +11,13 @@ import copy from 'bootstrap-icons/icons/copy.svg';
 import cursor from 'bootstrap-icons/icons/cursor.svg';
 import download from 'bootstrap-icons/icons/download.svg';
 import eraser from 'bootstrap-icons/icons/eraser.svg';
+import flag from 'bootstrap-icons/icons/flag.svg';
+import globe from 'bootstrap-icons/icons/globe.svg';
+import heart from 'bootstrap-icons/icons/heart.svg';
+import heartFill from 'bootstrap-icons/icons/heart-fill.svg';
+import journalBookmark from 'bootstrap-icons/icons/journal-bookmark.svg';
+import search from 'bootstrap-icons/icons/search.svg';
+import shuffle from 'bootstrap-icons/icons/shuffle.svg';
 import musicNoteBeamed from 'bootstrap-icons/icons/music-note-beamed.svg';
 import musicNoteList from 'bootstrap-icons/icons/music-note-list.svg';
 import pauseFill from 'bootstrap-icons/icons/pause-fill.svg';
@@ -43,6 +50,13 @@ export const APP_ICONS: Record<string, string> = {
   cursor,
   download,
   eraser,
+  flag,
+  globe,
+  heart,
+  'heart-fill': heartFill,
+  'journal-bookmark': journalBookmark,
+  search,
+  shuffle,
   'music-note-beamed': musicNoteBeamed,
   'music-note-list': musicNoteList,
   'pause-fill': pauseFill,

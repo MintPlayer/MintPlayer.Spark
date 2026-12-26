@@ -8,10 +8,10 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 ## 0. Resume here
 
-- **State (2026-12-26, evening):** stage 1 is written: M1 to M9. The app was checked by hand in Chromium (§8, M10). S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Next:** the pull request of stage 1 and its CI, which runs the tests for the first time. Then stage 2 (the gallery), from master.
+- **State (2026-12-26):** stage 1 is on master (#951). Stage 2, the gallery, is written on `feat/cadenza-gallery` (§8.1). S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Next:** stage 3 (the sequencer; spikes S9 and S10 first), from master.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); a WAV is quiet (the canon of the guide peaks at 0.21); an ABC file is written without the instrument.
-- **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
+- **Branch:** one for each stage. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
 ## 1. Goal
@@ -209,6 +209,15 @@ What a user does in the first release:
   don't appear until it is published again.
 - **D33. Reporting, removal with a reason, and appeal** open together with the gallery, on `MintPlayer.Spark.Moderation`.
 - **D34. A remix is a copy that names the song it came from**, also when that song is later withdrawn.
+- **D43. The gallery has a door, and it is shut** (Claude's): `Cadenza:Gallery:Enabled`, false unless the server's settings say otherwise (`GALLERY_ENABLED` in `.env`), true in Development. The legal check
+  (O3) can so be done after the code is merged. The rights on `Publication` belong to two groups that `GalleryMembership` hands out only while the door is open, so a shut gallery has no list, no page and
+  no publish button, on the server and not only in the menu.
+- **D44. Licences, and who may do what** (Claude's). A song is published with all rights reserved, CC BY, CC BY-SA, CC BY-NC or CC0. A Creative Commons licence always allows a remix; with all rights
+  reserved the author chooses. A remix keeps the terms of its original (`GalleryRules.MayPublishRemixAs`). Everybody with an account may like and report; nothing is earned first, and there is no vote
+  against a song. Reports go to the role **Moderators**. A visitor reports without an account, because the DSA asks for that.
+- **D45. Named versions** (Claude's): a fixed copy of the song under a name, at most 50 for a song, counted in its owner's storage. Going back to one is an edit like any other: it needs the tracks to be free,
+  the others see it at once, and Undo takes it back.
+- **D46. People publish under a name they choose** (Claude's), never their user name and never an e-mail address. Their page shows that name, a text about them and their songs. Account ids go to moderators only.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
 
 ### 4.7 Where the code lives (Claude's)
@@ -372,6 +381,22 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
 **Tests that must exist:** rights per role on every endpoint and live message; two people in one song in a random order of edits; import of broken and oversized files; the manifest check; an E2E test that enters
 notes, plays, and reads the played events from the engine instead of listening.
 
+### 8.1 Stage 2: the gallery
+
+One pull request.
+
+1. **Library** (`MintPlayer.Spark.Moderation`, `ng-spark/moderation`): removal with a ground and a reason, the author's objection and its decision, a notice from somebody without an account, and a hook for
+   what the app does with each decision. Spark's, because every app with public content needs it.
+2. **Publishing**: the action `PublishSong` with the form `SongPublish`; `Publication`, one for a song, under an id made of the song's. That way a removed song does not come back by withdrawing it and
+   publishing it again: the record of the removal is found under the same id. The music is a copy under a key that no song has. Deleting the song or the account withdraws it.
+3. **The pages**: `/gallery` (search, kind of music, newest or most liked), `/gallery/{song}` (play, like, remix, report, withdraw), `/gallery/artists/{author}`.
+4. **Named versions** in the editor.
+5. **Mail** to the author about a removal and an objection, and to whoever reported.
+
+Done when a report can be handled from start to finish. The legal check is the owner's (O3); until then the gallery stays shut.
+
+To open it on the server: give at least one account the role **Moderators**, set `GALLERY_ENABLED=true` in `/var/www/cadenza/.env`, and start the container again.
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -396,3 +421,9 @@ notes, plays, and reads the played events from the engine instead of listening.
   - The shell had no notification bell, so "Invitation sent" and every refusal of an action were not shown.
   - An ABC file with several voices came in with the first voice's instrument on each, named by number. Found with Pachelbel's Canon, which the owner suggested as something to hear.
   - A resize laid the score out inside the observer that reported it; the browser reported a loop. It happens in the next frame now.
+- **2026-12-26, night.** Stage 2 written, and tried in a browser (Chromium, `dotnet run`) with three people: an author, a visitor on a phone-sized screen and a moderator. Tried: publishing, also with an
+  incomplete form; search, kind of music and order; a like; a report without an account; the review queue; removal; the author's objection and its decision; the four mails; a named version, going back to it
+  and Undo; the author's page; a remix; withdrawing. What that brought up, all fixed:
+  - A prompt drew a text box for every choice from a list, because the object it is drawn from did not say which list. The role in stage 1's invitation had the same fault. Spark's: the list's name now
+    travels on the object, as the description does.
+  - A form that was refused did not come back: Spark refuses to send a client's own object back, so the action makes a new one with the same values.

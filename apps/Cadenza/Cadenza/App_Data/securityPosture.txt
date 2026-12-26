@@ -4,6 +4,7 @@
 
 ## Layers: libraries that ship rights (alias | assembly | hash)
 authorization | MintPlayer.Spark.Authorization | c6fc3af07823
+moderation | MintPlayer.Spark.Moderation | e3fcf87e79d3
 
 ## Reachable without signing in (expanded)
 (nothing)
@@ -12,6 +13,18 @@ authorization | MintPlayer.Spark.Authorization | c6fc3af07823
 (nothing)
 
 ## Rights
+Gallery members | grant | Flag/Publication | ca0effff-0000-4000-8000-000000000034 | app
+Gallery members | grant | PublishSong/Song | ca0effff-0000-4000-8000-000000000035 | app
+Gallery members | grant | Vote/Publication | ca0effff-0000-4000-8000-000000000033 | app
+Gallery visitors | grant | Notice/Publication | ca0effff-0000-4000-8000-000000000032 | app
+Gallery visitors | grant | QueryRead/Publication | ca0effff-0000-4000-8000-000000000031 | app
+Moderators | grant | Lock/Publication | ca0effff-0000-4000-8000-000000000036 | app
+Moderators | grant | QueryRead/Publication | ca0effff-0000-4000-8000-000000000037 | app
+Moderators | grant | Remove/Publication | ca0effff-0000-4000-8000-000000000038 | app
+Moderators (moderation:moderators) | grant | Audit/Moderation | moderation:moderators-audit | moderation
+Moderators (moderation:moderators) | grant | Review/Moderation | moderation:moderators-review | moderation
+Moderators (moderation:moderators) | grant | Suspend/Moderation | moderation:moderators-suspend | moderation
+Moderators (moderation:reviewers) | grant | Review/Moderation | moderation:reviewers-review | moderation
 Signed-in users | grant | CopySong/Song | ca0effff-0000-4000-8000-000000000005 | app
 Signed-in users | grant | Delete/SongInvitation | ca0effff-0000-4000-8000-000000000022 | app
 Signed-in users | grant | Delete/SongMember | ca0effff-0000-4000-8000-000000000012 | app
@@ -30,10 +43,14 @@ Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorizat
 ## Row rules (type | action | rule | name | class)
 IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
 IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+Publication | Hide AuthorId on Read, Query | unless (row, me) => me.Moderates | The gallery | CadenzaAccessRules
+Publication | Read | (row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId) | The gallery | CadenzaAccessRules
+Publication | Write | as Read | The gallery | CadenzaAccessRules
 Song | CopySong | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
 Song | Delete | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
 Song | InviteSongMember | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
 Song | New | (row, me) => me.UserId != null | Own songs and songs shared with me | CadenzaAccessRules
+Song | PublishSong | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
 Song | Read | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
 Song | RevokeShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
 Song | ShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules

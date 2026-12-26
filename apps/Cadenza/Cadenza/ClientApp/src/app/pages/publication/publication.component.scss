@@ -1,0 +1,32 @@
+article {
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.quiet {
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+/* The lines as the author wrote them. */
+.text {
+  max-width: 50rem;
+  white-space: pre-line;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+dd {
+  margin: 0;
+}

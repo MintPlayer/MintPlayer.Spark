@@ -16,8 +16,13 @@ public partial class CadenzaContext : SparkContext
 
     public IQueryable<SongInvitation> SongInvitations => Session.Query<SongInvitation>();
 
+    /// <summary>The gallery (D32).</summary>
+    public IQueryable<Publication> Publications => Session.Query<Publication>();
+
     // The documents outside the model: [IgnoreProperty] keeps each out of it, and a store with a schema creates its table.
     [IgnoreProperty] public IQueryable<SongContent> SongContents => Session.Query<SongContent>();
     [IgnoreProperty] public IQueryable<SongTrackContent> SongTrackContents => Session.Query<SongTrackContent>();
     [IgnoreProperty] public IQueryable<SongSave> SongSaves => Session.Query<SongSave>();
+    [IgnoreProperty] public IQueryable<SongVersion> SongVersions => Session.Query<SongVersion>();
+    [IgnoreProperty] public IQueryable<GalleryProfile> GalleryProfiles => Session.Query<GalleryProfile>();
 }

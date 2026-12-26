@@ -6,7 +6,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 namespace Cadenza.Services;
 
 /// <summary>
-/// Deleting an account deletes its songs with their content, members and invitations, and takes it out of other people's
+/// Deleting an account deletes its songs with their content, members and invitations, what it published and its page, and takes it out of other people's
 /// songs. Spark runs this before it deletes the account; a throw stops the deletion, and a retry runs it again.
 /// </summary>
 [Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped)]
@@ -15,6 +15,7 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly SongContentStore contents;
     [Inject] private readonly SongEditing editing;
+    [Inject] private readonly GalleryService gallery;
 
     public async Task OnDeletingAccountAsync(ISparkAccount account, CancellationToken cancellationToken)
     {
@@ -28,6 +29,18 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
             delete.Delete(typeof(Song), song.Id!);
             await delete.SaveChangesAsync(cancellationToken);
             editing.SongDeleted(song.Id!);
+        }
+
+        // What a song's deletion did not take along, because the song itself was gone already.
+        foreach (var publication in await gallery.PublishedByAsync(userId, cancellationToken))
+            await contents.DeletePublicationAsync(Publication.KeyOf(publication.Id!), cancellationToken);
+        using (var profile = store.OpenSession())
+        {
+            if (await profile.LoadAsync<GalleryProfile>(GalleryProfile.IdOf(userId), cancellationToken) is { } page)
+            {
+                profile.Delete(page);
+                await profile.SaveChangesAsync(cancellationToken);
+            }
         }
 
         foreach (var member in await CadenzaAccountData.MembershipsAsync(store, userId, cancellationToken))
@@ -69,6 +82,45 @@ public sealed partial class CadenzaSongsPersonalData : ISparkPersonalDataContrib
                 link = "/songs/" + SongKeys.KeyOf(s.Id!),
             })
             .ToList();
+}
+
+/// <summary>The account's page in the gallery and what it published.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class CadenzaGalleryPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+    [Inject] private readonly GalleryService gallery;
+
+    public string Name => "gallery";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        var profile = await session.LoadAsync<GalleryProfile>(GalleryProfile.IdOf(account.Id), cancellationToken);
+        return new
+        {
+            name = profile?.Name,
+            about = profile?.About,
+            songs = (await gallery.PublishedByAsync(account.Id, cancellationToken)).Select(p => new
+            {
+                title = p.Title,
+                composer = p.Composer,
+                arranger = p.Arranger,
+                description = p.Description,
+                genre = p.Genre.ToString(),
+                licence = p.Licence.ToString(),
+                allowRemix = p.AllowRemix,
+                origin = p.Origin.ToString(),
+                originSource = p.OriginSource,
+                originUrl = p.OriginUrl,
+                firstPublishedAt = p.PostedAt,
+                publishedAt = p.PublishedAt,
+                declaredAt = p.DeclaredAt,
+                removedAt = p.RemovedAt,
+                link = "/gallery/" + Publication.KeyOf(p.Id!),
+            }).ToList(),
+        };
+    }
 }
 
 /// <summary>The songs of others the account is a member of.</summary>

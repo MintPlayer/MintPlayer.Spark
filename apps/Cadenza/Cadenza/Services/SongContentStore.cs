@@ -83,16 +83,87 @@ public sealed partial class SongContentStore
         return snapshot;
     }
 
-    /// <summary>Removes the content, the kept saves, the members and the invitations of a song that is gone.</summary>
+    // ---------------------------------------------------------------- fixed copies
+
+    /// <summary>
+    /// The key of a fixed copy (a named version, a published song). It is content under a key that no song has, so nothing
+    /// but the document that holds the key leads to it.
+    /// </summary>
+    public static string NewCopyKey() => Guid.NewGuid().ToString("D");
+
+    /// <summary>
+    /// Writes <paramref name="snapshot"/> as the content under <paramref name="toKey"/>, in the request's session: it is
+    /// stored with the caller's save.
+    /// </summary>
+    public async Task StoreCopyAsync(SongSnapshot snapshot, string toKey, string songId, CancellationToken ct)
+    {
+        if (snapshot.Content is not { } content)
+            return;
+        var head = new SongContent
+        {
+            Id = SongContent.IdOf(toKey),
+            SongId = songId,
+            Version = 1,
+            Head = content.Head,
+            TrackIds = [.. snapshot.Tracks.Select(t => t.TrackId)],
+            Bytes = content.Bytes,
+        };
+        await session.StoreAsync(head, head.Id, ct);
+        foreach (var track in snapshot.Tracks)
+        {
+            var duplicate = new SongTrackContent
+            {
+                Id = SongTrackContent.IdOf(toKey, track.TrackId),
+                SongId = songId,
+                TrackId = track.TrackId,
+                Props = track.Props,
+                Records = track.Records,
+                RecordCount = track.RecordCount,
+                Bytes = track.Bytes,
+            };
+            await session.StoreAsync(duplicate, duplicate.Id, ct);
+        }
+    }
+
+    /// <summary>Removes the content under a key: a song's, or a fixed copy's.</summary>
+    public async Task DeleteCopyAsync(string key, CancellationToken ct)
+    {
+        await DeleteByPrefixAsync<SongTrackContent>(SongTrackContent.PrefixOf(key), ct);
+        using var delete = store.OpenSession();
+        if (await delete.LoadAsync<SongContent>(SongContent.IdOf(key), ct) is not { } content)
+            return;
+        delete.Delete(content);
+        await delete.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Takes a song out of the gallery with its copy. A removal's record stays (Moderation's), so it can't come back.</summary>
+    public async Task DeletePublicationAsync(string songKey, CancellationToken ct)
+    {
+        using var delete = store.OpenSession();
+        if (await delete.LoadAsync<Publication>(Publication.IdOf(songKey), ct) is not { } publication)
+            return;
+        // The copy first: a retry still finds the publication whose copy is left.
+        await DeleteCopyAsync(publication.ContentKey, ct);
+        delete.Delete(publication);
+        await delete.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Removes the content, the kept saves, the named versions, the publication, the members and the invitations of a song
+    /// that is gone.
+    /// </summary>
     public async Task DeleteAllOfAsync(string songId, CancellationToken ct)
     {
         var key = SongKeys.KeyOf(songId);
 
-        await DeleteByPrefixAsync<SongTrackContent>(SongTrackContent.PrefixOf(key), ct);
+        await DeletePublicationAsync(key, ct);
+        foreach (var version in await session.LoadStartingWithAsync<SongVersion>(SongVersion.PrefixOf(key), 0, 1024, cancellationToken: ct))
+        {
+            await DeleteCopyAsync(version.ContentKey, ct);
+            session.Delete(version);
+        }
+        await DeleteCopyAsync(key, ct);
         await DeleteByPrefixAsync<SongSave>(SongSave.PrefixOf(key), ct);
-
-        if (await session.LoadAsync<SongContent>(SongContent.IdOf(key), ct) is { } content)
-            session.Delete(content);
 
         var wait = TimeSpan.FromSeconds(10);
         foreach (var member in await session.ToListAsync(session.Query<SongMember>(wait).Where(m => m.SongId == songId), ct))

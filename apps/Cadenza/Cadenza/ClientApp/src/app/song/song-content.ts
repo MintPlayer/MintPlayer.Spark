@@ -138,6 +138,10 @@ export function opsOf(song: Song, changes: SongChanges, apply: (song: Song, ops:
   return [...structural, ...checked(recordOps(base, changes))];
 }
 
+/** The edits that make `after` of `before`, whatever lies between them: going back to a named version (D45). */
+export const opsTo = (before: Song, after: Song, apply: (song: Song, ops: readonly Op[]) => Song): readonly Op[] =>
+  opsOf(before, changesBetween(before, after), apply);
+
 function checked(ops: readonly Op[]): readonly Op[] {
   const result = validateOps(ops);
   if (!result.ok) throw new Error(`A save can't be read: ${result.error.path} ${result.error.reason}`);

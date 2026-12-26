@@ -1,25 +1,28 @@
 {
   "version": 2,
-  "modelHash": "5ebee7b0cf84d8747c8165693513921f13125474a1f48981c051837f228ed08c",
-  "contextRoots": "f1390da51beda57f6df23bcacf30c952de3dc9b371b924aab62e1a8a9241adf6",
-  "modelFiles": "ff97067426f60a611498a163b6309657522a6e6e3c19ca38bafeafa9d4fb8304",
+  "modelHash": "ea35922f7696f76dac563e00929dfbf5236d43a8284e9d15870eb43b12364fcf",
+  "contextRoots": "1260ebb9947760db2d8c276a29dd717620156e9aefc2ef1b106fcce56e973f11",
+  "modelFiles": "65627b62a25d6116589a4443edf689eeddc7ffa7a5e880378d0b8d1c8122674b",
   "files": {
     "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
     "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
     "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
-    "Song.json": "ef45e20948c87962f780dc5e0b546548850fad6f24461c67cd2f32aabf6f9aa8",
+    "Publication.json": "e08c92c4cb2ceaa7f2d150ffb8238101030dd9f9deb838b412ffeb692f0256d6",
+    "Song.json": "5d91ba97b4ef233ad0a323e9c32f7ec8daa69fb2bafac85f9e0b1c5ac80c7de2",
     "SongInvitation.json": "d07ce65d9cbc0da10ff36e9589e1c7b4feea61074069a512af16acb962f63a33",
     "SongInvite.json": "79221884c474d79ff16ea1a76bf76366c10a8cbc1aba6687b4b8557bf00387cd",
     "SongMember.json": "3e8988e2afe57ed7ab6743595a6a054d9cfcfbe82f6cca660ba9a33855aa6d6b",
+    "SongPublish.json": "4aa299d1013e2355fb2c56860b70508d30a5210df2d46ea72a5f4e4694997170",
     "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
   },
   "entities": {
-    "Song": "c3a5c89f91471dd5504140bae7ea235fc5fb6176b73053dddf1ea98dc474d66a",
+    "Publication": "f7d500151bab676b792b7e05cd7c3c6050557ac9767ce9ea8b13e88f215f2756",
+    "Song": "be33f01e6f4da3252ba10c518b22189e46a1e8da7ce51129b0c7674e6cf3079d",
     "SongInvitation": "7ef95ecb58104fa69668b75e58b2853e624b24c2d85211a7cfce013361535f8a",
     "SongMember": "6ff592d32b9406487179339116ad9cec3c4aa1d56dcce2a95b8c6722aea10d9a"
   },
   "configFiles": {
-    "actions.json": "ab4a980d96a48633917161520c6508c1a0677fa2e4e31bf68c799db6d90d3a0d"
+    "actions.json": "4dbfd1ce214af073a88931ed33b1d98a288026ce23e1f8fddb39b78c2ae607e4"
   },
   "libraries": {
     "authorization": "MintPlayer.Spark.Authorization",
@@ -39,7 +42,7 @@
       "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
     },
     "actions.json": {
-      "app": "90f3cb5f7e89f98612dd27091917221d9a54faaf6d727ad29c957e080a0e08ca",
+      "app": "6ac86dd0b989a807ebf2fc759680b666073d6e09b83641e83fb9db86daedf61d",
       "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     }

@@ -6,7 +6,7 @@ public sealed class CadenzaQuotas
     /// <summary>Songs one account may own.</summary>
     public int MaxSongs { get; set; } = 200;
 
-    /// <summary>The content of all songs an account owns, in bytes.</summary>
+    /// <summary>The content of all songs an account owns, with their named versions and what is published, in bytes.</summary>
     public long MaxStorageBytes { get; set; } = 100L * 1024 * 1024;
 
     /// <summary>One song's content. Kept below <see cref="CadenzaLimits.MaxRequestBytes"/>, so a save that rewrites the whole song fits.</summary>
@@ -20,6 +20,9 @@ public sealed class CadenzaQuotas
 
     /// <summary>Members and pending invitations of one song.</summary>
     public int MaxMembers { get; set; } = 50;
+
+    /// <summary>Named versions of one song.</summary>
+    public int MaxVersions { get; set; } = 50;
 }
 
 /// <summary>Bounds of one request, and of what is kept of a save. Not configurable: the client is written against them.</summary>
