@@ -1,0 +1,158 @@
+@switch (store.status()) {
+  @case ('loading') {
+    <div class="message"><bs-spinner type="border" color="primary" [label]="'app.song.loading' | t" /></div>
+  }
+  @case ('missing') {
+    <bs-alert class="message" color="warning">{{ 'app.song.missing' | t }}</bs-alert>
+  }
+  @case ('failed') {
+    <bs-alert class="message" color="danger">
+      {{ 'app.song.failed' | t }}
+      <button type="button" [color]="colors.secondary" (click)="open(key())">{{ 'app.again' | t }}</button>
+    </bs-alert>
+  }
+  @default {
+    <header>
+      <h1>{{ store.title() }}</h1>
+      @if (store.mayEdit()) {
+        <span class="save" role="status" [attr.data-save]="store.save()">{{ saveText() | t }}</span>
+      } @else {
+        <bs-badge color="secondary">{{ 'app.song.viewer' | t }}</bs-badge>
+      }
+      <app-transport />
+      <div class="more">
+        @if (isNarrow()) {
+          <button type="button" [color]="colors.secondary" [title]="'app.track.title' | t" [attr.aria-label]="'app.track.title' | t" (click)="tracksOpen.set(true)" data-open-tracks>
+            <spark-icon name="sliders" />
+          </button>
+        }
+        @if (store.mayEdit()) {
+          <button type="button" [color]="colors.secondary" (click)="bars.set(true)" data-open-bars>{{ 'app.bars.button' | t }}</button>
+          <button type="button" [color]="piano() ? colors.primary : colors.secondary" [attr.aria-pressed]="piano()" (click)="piano.set(!piano())" data-open-piano>
+            {{ 'app.editor.piano' | t }}
+          </button>
+          @if (midi.isPossible && !isNarrow()) {
+            <button type="button" [color]="midi.on() ? colors.primary : colors.secondary" [attr.aria-pressed]="midi.on()" [title]="'app.editor.midiTitle' | t" (click)="midi.toggle()" data-midi>MIDI</button>
+          }
+          <button type="button" [color]="colors.secondary" [title]="'app.files.import' | t" [attr.aria-label]="'app.files.import' | t" (click)="importing.set(true)" data-open-import>
+            <spark-icon name="upload" />
+          </button>
+        }
+        <button type="button" [color]="colors.secondary" [title]="'app.files.export' | t" [attr.aria-label]="'app.files.export' | t" (click)="exporting.set(true)" data-open-export>
+          <spark-icon name="download" />
+        </button>
+        <button type="button" [color]="colors.secondary" [title]="'app.editor.smaller' | t" [attr.aria-label]="'app.editor.smaller' | t" (click)="zoomBy(-1)" data-zoom-out>
+          <spark-icon name="zoom-out" />
+        </button>
+        <button type="button" [color]="colors.secondary" [title]="'app.editor.larger' | t" [attr.aria-label]="'app.editor.larger' | t" (click)="zoomBy(1)" data-zoom-in>
+          <spark-icon name="zoom-in" />
+        </button>
+        <a [color]="colors.secondary" [routerLink]="['/po', 'song', songId()]" queryParamsHandling="preserve" data-song-details>{{ 'app.song.details' | t }}</a>
+      </div>
+    </header>
+
+    <div class="notices" aria-live="polite">
+      @if (handOver(); as text) {
+        <bs-alert color="info" data-hand-over>
+          {{ text }}
+          <button type="button" [color]="colors.primary" (click)="store.handOver()" data-give>{{ 'app.together.give' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="store.keepEditing()" data-keep>{{ 'app.together.keep' | t }}</button>
+        </bs-alert>
+      }
+      @if (store.lease() === 'asking') {
+        <bs-alert color="info">{{ 'app.together.asked' | t }}</bs-alert>
+      } @else if (refused(); as text) {
+        <bs-alert color="warning" data-refused>
+          {{ text }}
+          @if (mayAsk()) {
+            <button type="button" [color]="colors.primary" (click)="store.ask()" data-ask>{{ 'app.together.ask' | t }}</button>
+            @if (store.isOwner()) {
+              <button type="button" [color]="colors.danger" (click)="store.ask(true)" data-take>{{ 'app.together.take' | t }}</button>
+            }
+          }
+        </bs-alert>
+      }
+      @if (store.save() === 'conflict') {
+        <bs-alert color="danger" data-conflict>
+          {{ 'app.save.conflictText' | t }}
+          <button type="button" [color]="colors.danger" (click)="open(key())">{{ 'app.save.reload' | t }}</button>
+        </bs-alert>
+      }
+      @if (!store.hears()) {
+        <bs-alert color="warning">{{ 'app.together.deaf' | t }}</bs-alert>
+      }
+      @if (player.interrupted()) {
+        <bs-alert color="info">
+          {{ 'app.player.interrupted' | t }}
+          <button type="button" [color]="colors.primary" (click)="player.resume()">{{ 'app.player.resume' | t }}</button>
+        </bs-alert>
+      }
+      @if (player.broken()) {
+        <bs-alert color="danger">{{ 'app.player.broken' | t }}</bs-alert>
+      }
+      @if (player.failed().size > 0) {
+        <bs-alert color="warning" data-instrument-failed>
+          {{ 'app.player.failed' | t }}
+          <button type="button" [color]="colors.secondary" (click)="player.retryInstruments()">{{ 'app.again' | t }}</button>
+        </bs-alert>
+      }
+      @if (midi.refused()) {
+        <bs-alert color="warning">{{ 'app.editor.midiRefused' | t }}</bs-alert>
+      }
+    </div>
+
+    @if (store.mayEdit()) {
+      <app-toolbar />
+    }
+    <div class="body">
+      @if (!isNarrow()) {
+        <aside [attr.aria-label]="'app.track.title' | t"><app-tracks-panel /></aside>
+      }
+      <div class="staff" tabindex="0" role="application" [attr.aria-label]="('app.editor.staff' | t) + ' ' + activeName()" aria-describedby="staff-keys">
+        <app-score
+          [song]="store.song()"
+          [playhead]="player.playhead()"
+          [sounding]="player.sounding()"
+          [selection]="editor.selected()"
+          [ghost]="editor.ghost()"
+          [cursors]="cursors()"
+          [dimmed]="dimmed()"
+          [zoom]="zoom()"
+          [barsPerLine]="barsPerLine()"
+          [gridOf]="editor.gridNow"
+          [gestureOf]="gesture()"
+          [frames]="true"
+          (hovered)="aimAt($event, false)"
+          (pressing)="aimAt($event, true)"
+          (pressed)="put($event)"
+          (tapped)="tapped($event)"
+          (framed)="framed($event)"
+        />
+        @if (aim(); as text) {
+          <div class="aim" aria-hidden="true">{{ text }}</div>
+        }
+      </div>
+    </div>
+    @if (isNarrow() && editor.selection() !== null) {
+      <div class="selection">
+        <button type="button" [color]="colors.secondary" (click)="copySelection()" data-copy>{{ 'app.editor.copy' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="editor.copied() === null" (click)="editor.paste()" data-paste>{{ 'app.editor.paste' | t }}</button>
+      </div>
+    }
+    @if (piano() && store.mayEdit()) {
+      <app-piano />
+    }
+    <p id="staff-keys" class="hidden">{{ 'app.editor.keys' | t }}</p>
+    <p class="hidden" aria-live="polite" data-spoken>{{ spoken() }}</p>
+
+    <app-bar-dialog [(open)]="bars" />
+    <app-import-dialog [(open)]="importing" [songId]="songId()" />
+    <app-export-dialog [(open)]="exporting" [songId]="songId()" />
+    <bs-offcanvas [(open)]="tracksOpen" position="end" [closeButton]="true" [closeLabel]="'app.close' | t">
+      <ng-container *bsOffcanvasHeader>{{ 'app.track.title' | t }}</ng-container>
+      @if (tracksOpen()) {
+        <app-tracks-panel />
+      }
+    </bs-offcanvas>
+  }
+}

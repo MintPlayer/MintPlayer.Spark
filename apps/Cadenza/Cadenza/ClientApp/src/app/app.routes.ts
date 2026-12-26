@@ -5,6 +5,7 @@ import {
 } from '@mintplayer/ng-spark/auth/routes';
 import { sparkAuthGuard } from '@mintplayer/ng-spark/auth/guards';
 import { sparkObjectRoute, sparkRoutes } from '@mintplayer/ng-spark/routes';
+import { SPARK_SHELL_FILL } from '@mintplayer/ng-spark/layout/shell';
 import { ShellComponent } from './shell/shell.component';
 
 export const routes: Routes = [
@@ -26,6 +27,8 @@ export const routes: Routes = [
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
       // The link to play a song (D31): no sign-in, the token is the credential. {LinkPath}/{type}/{token}?id=…
       { path: 'play/:type/:token', loadComponent: () => import('./pages/play/play.component') },
+      // Every sample set and library, for everybody (D24).
+      { path: 'credits', loadComponent: () => import('./pages/credits/credits.component') },
       // The link of an invitation mail: joining needs an account.
       { path: 'invitations/:token', canActivate: [sparkAuthGuard], loadComponent: () => import('./pages/invitation/invitation.component') },
       // The editor's place: the Song type's own page, the model's route `songs/{id}`, so a row of Songs opens it.
@@ -34,6 +37,7 @@ export const routes: Routes = [
         type: 'Song',
         path: 'songs/:id',
         loadComponent: () => import('./pages/song/song.component'),
+        data: { [SPARK_SHELL_FILL]: true },
       }),
       // Last: sparkRoutes() has parameterised first segments that would shadow anything after them.
       ...sparkRoutes(),

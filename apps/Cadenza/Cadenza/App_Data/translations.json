@@ -27,25 +27,1066 @@
     }
   },
   "app": {
+    "again": {
+      "en": "Try again",
+      "fr": "Réessayer",
+      "nl": "Opnieuw proberen"
+    },
+    "alter": {
+      "doubleFlat": {
+        "en": "double flat",
+        "fr": "double bémol",
+        "nl": "dubbelmol"
+      },
+      "doubleSharp": {
+        "en": "double sharp",
+        "fr": "double dièse",
+        "nl": "dubbelkruis"
+      },
+      "flat": {
+        "en": "flat",
+        "fr": "bémol",
+        "nl": "mol"
+      },
+      "natural": {
+        "en": "natural",
+        "fr": "bécarre",
+        "nl": "herstellingsteken"
+      },
+      "sharp": {
+        "en": "sharp",
+        "fr": "dièse",
+        "nl": "kruis"
+      }
+    },
     "arranger": {
       "en": "Arranger",
       "fr": "Arrangeur",
       "nl": "Arrangeur"
+    },
+    "bars": {
+      "button": {
+        "en": "Bars…",
+        "fr": "Mesures…",
+        "nl": "Maten…"
+      },
+      "count": {
+        "en": "Number of bars",
+        "fr": "Nombre de mesures",
+        "nl": "Aantal maten"
+      },
+      "delete": {
+        "en": "Delete bars",
+        "fr": "Supprimer des mesures",
+        "nl": "Maten verwijderen"
+      },
+      "from": {
+        "en": "Tempo, time signature and key hold from this bar on, until the next change.",
+        "fr": "Le tempo, la mesure et la tonalité valent à partir de cette mesure, jusqu'au prochain changement.",
+        "nl": "Tempo, maatsoort en toonsoort gelden vanaf deze maat, tot de volgende wijziging."
+      },
+      "insertAfter": {
+        "en": "Insert after",
+        "fr": "Insérer après",
+        "nl": "Erna invoegen"
+      },
+      "insertBefore": {
+        "en": "Insert before",
+        "fr": "Insérer avant",
+        "nl": "Ervoor invoegen"
+      },
+      "key": {
+        "en": "Key",
+        "fr": "Tonalité",
+        "nl": "Toonsoort"
+      },
+      "meter": {
+        "en": "Time signature",
+        "fr": "Mesure",
+        "nl": "Maatsoort"
+      },
+      "noRepeat": {
+        "en": "Remove the repeat",
+        "fr": "Supprimer la reprise",
+        "nl": "Herhaling weghalen"
+      },
+      "repeat": {
+        "en": "Repeat these bars",
+        "fr": "Répéter ces mesures",
+        "nl": "Deze maten herhalen"
+      },
+      "tempo": {
+        "en": "Tempo (quarter notes per minute)",
+        "fr": "Tempo (noires par minute)",
+        "nl": "Tempo (kwartnoten per minuut)"
+      },
+      "times": {
+        "en": "How many times",
+        "fr": "Nombre de fois",
+        "nl": "Hoeveel keer"
+      },
+      "title": {
+        "en": "Bar",
+        "fr": "Mesure",
+        "nl": "Maat"
+      }
+    },
+    "cancel": {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "nl": "Annuleren"
+    },
+    "close": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
     },
     "composer": {
       "en": "Composer",
       "fr": "Compositeur",
       "nl": "Componist"
     },
-    "editorSoon": {
-      "en": "The editor comes here.",
-      "fr": "L'éditeur arrive ici.",
-      "nl": "Hier komt de editor."
+    "credits": {
+      "author": {
+        "en": "By",
+        "fr": "Par",
+        "nl": "Door"
+      },
+      "caveat": {
+        "en": "Please note",
+        "fr": "À noter",
+        "nl": "Let op"
+      },
+      "changes": {
+        "en": "What we changed",
+        "fr": "Nos modifications",
+        "nl": "Wat we aanpasten"
+      },
+      "intro": {
+        "en": "Cadenza's sounds and software are made by these people. Thank you.",
+        "fr": "Les sons et les logiciels de Cadenza sont l'œuvre de ces personnes. Merci.",
+        "nl": "De klanken en software van Cadenza zijn gemaakt door deze mensen. Bedankt."
+      },
+      "libraries": {
+        "en": "Software",
+        "fr": "Logiciels",
+        "nl": "Software"
+      },
+      "licence": {
+        "en": "Licence",
+        "fr": "Licence",
+        "nl": "Licentie"
+      },
+      "sounds": {
+        "en": "Sounds",
+        "fr": "Sons",
+        "nl": "Klanken"
+      },
+      "source": {
+        "en": "Source",
+        "fr": "Source",
+        "nl": "Bron"
+      },
+      "title": {
+        "en": "Credits",
+        "fr": "Mentions",
+        "nl": "Vermeldingen"
+      },
+      "usedBy": {
+        "en": "Used by",
+        "fr": "Utilisé par",
+        "nl": "Gebruikt door"
+      }
     },
-    "editorTitle": {
-      "en": "Song editor",
-      "fr": "Éditeur de morceau",
-      "nl": "Nummereditor"
+    "editor": {
+      "accidental": {
+        "en": "Accidental",
+        "fr": "Altération",
+        "nl": "Voorteken"
+      },
+      "chord": {
+        "en": "Chord",
+        "fr": "Accord",
+        "nl": "Akkoord"
+      },
+      "chordTitle": {
+        "en": "Add notes to the one that is there (Shift + letter)",
+        "fr": "Ajouter des notes à celle qui est là (Maj + lettre)",
+        "nl": "Noten toevoegen aan die er staat (Shift + letter)"
+      },
+      "copied": {
+        "en": "{count} notes copied",
+        "fr": "{count} notes copiées",
+        "nl": "{count} noten gekopieerd"
+      },
+      "copy": {
+        "en": "Copy",
+        "fr": "Copier",
+        "nl": "Kopiëren"
+      },
+      "dotted": {
+        "en": "Dotted",
+        "fr": "Pointée",
+        "nl": "Gepunteerd"
+      },
+      "down": {
+        "en": "Lower",
+        "fr": "Plus bas",
+        "nl": "Lager"
+      },
+      "edit": {
+        "en": "Change",
+        "fr": "Modifier",
+        "nl": "Wijzigen"
+      },
+      "keys": {
+        "en": "Letters A to G write notes, 2 to 7 choose the length, 0 writes a rest. The arrow keys go through the notes and move them up and down. Space plays.",
+        "fr": "Les lettres A à G écrivent les notes (A = la), 2 à 7 choisissent la durée, 0 écrit un silence. Les flèches parcourent les notes et les montent ou descendent. Espace lance la lecture.",
+        "nl": "De letters A tot G schrijven noten, 2 tot 7 kiezen de lengte, 0 schrijft een rust. De pijltjes lopen door de noten en schuiven ze omhoog en omlaag. Spatie speelt af."
+      },
+      "larger": {
+        "en": "Larger",
+        "fr": "Agrandir",
+        "nl": "Groter"
+      },
+      "length": {
+        "en": "Note length",
+        "fr": "Durée de la note",
+        "nl": "Nootlengte"
+      },
+      "midiRefused": {
+        "en": "The browser does not let Cadenza use the MIDI keyboard.",
+        "fr": "Le navigateur n'autorise pas Cadenza à utiliser le clavier MIDI.",
+        "nl": "De browser laat Cadenza het MIDI-klavier niet gebruiken."
+      },
+      "midiTitle": {
+        "en": "Write with a MIDI keyboard",
+        "fr": "Écrire avec un clavier MIDI",
+        "nl": "Schrijven met een MIDI-klavier"
+      },
+      "more": {
+        "en": "More",
+        "fr": "Plus",
+        "nl": "Meer"
+      },
+      "notMusic": {
+        "en": "What you pasted can't be read as music.",
+        "fr": "Ce que vous avez collé ne peut pas être lu comme de la musique.",
+        "nl": "Wat je plakte kan niet als muziek gelezen worden."
+      },
+      "octaveDown": {
+        "en": "An octave lower",
+        "fr": "Une octave plus bas",
+        "nl": "Een octaaf lager"
+      },
+      "octaveUp": {
+        "en": "An octave higher",
+        "fr": "Une octave plus haut",
+        "nl": "Een octaaf hoger"
+      },
+      "paste": {
+        "en": "Paste",
+        "fr": "Coller",
+        "nl": "Plakken"
+      },
+      "pasted": {
+        "en": "{count} notes pasted",
+        "fr": "{count} notes collées",
+        "nl": "{count} noten geplakt"
+      },
+      "piano": {
+        "en": "Piano",
+        "fr": "Piano",
+        "nl": "Piano"
+      },
+      "redo": {
+        "en": "Redo",
+        "fr": "Rétablir",
+        "nl": "Opnieuw"
+      },
+      "remove": {
+        "en": "Remove",
+        "fr": "Supprimer",
+        "nl": "Verwijderen"
+      },
+      "removed": {
+        "en": "{count} notes removed",
+        "fr": "{count} notes supprimées",
+        "nl": "{count} noten verwijderd"
+      },
+      "rest": {
+        "en": "Rest",
+        "fr": "Silence",
+        "nl": "Rust"
+      },
+      "select": {
+        "en": "Select",
+        "fr": "Sélectionner",
+        "nl": "Selecteren"
+      },
+      "selected": {
+        "en": "{count} notes selected",
+        "fr": "{count} notes sélectionnées",
+        "nl": "{count} noten geselecteerd"
+      },
+      "slur": {
+        "en": "Slur",
+        "fr": "Liaison",
+        "nl": "Legatoboog"
+      },
+      "smaller": {
+        "en": "Smaller",
+        "fr": "Réduire",
+        "nl": "Kleiner"
+      },
+      "staff": {
+        "en": "Staff",
+        "fr": "Portée",
+        "nl": "Notenbalk"
+      },
+      "tool": {
+        "en": "Tool",
+        "fr": "Outil",
+        "nl": "Gereedschap"
+      },
+      "toolbar": {
+        "en": "Notes",
+        "fr": "Notes",
+        "nl": "Noten"
+      },
+      "triplet": {
+        "en": "Triplet",
+        "fr": "Triolet",
+        "nl": "Triool"
+      },
+      "undo": {
+        "en": "Undo",
+        "fr": "Annuler",
+        "nl": "Ongedaan maken"
+      },
+      "up": {
+        "en": "Higher",
+        "fr": "Plus haut",
+        "nl": "Hoger"
+      },
+      "voice": {
+        "en": "Voice",
+        "fr": "Voix",
+        "nl": "Stem"
+      },
+      "write": {
+        "en": "Write",
+        "fr": "Écrire",
+        "nl": "Schrijven"
+      }
+    },
+    "files": {
+      "abcImpossible": {
+        "en": "ABC can't write this track (it may be empty or have rhythms ABC can't express). Choose another format.",
+        "fr": "ABC ne peut pas noter cette piste (elle est peut-être vide ou contient des rythmes impossibles en ABC). Choisissez un autre format.",
+        "nl": "ABC kan dit spoor niet noteren (het is misschien leeg of heeft ritmes die ABC niet kent). Kies een ander formaat."
+      },
+      "abcOnly_keys": {
+        "en": "ABC export is not possible for a song whose key changes.",
+        "fr": "L'export ABC est impossible pour un morceau dont la tonalité change.",
+        "nl": "ABC-export kan niet bij een nummer waarvan de toonsoort verandert."
+      },
+      "abcOnly_meters": {
+        "en": "ABC export is not possible for a song whose time signature changes.",
+        "fr": "L'export ABC est impossible pour un morceau dont la mesure change.",
+        "nl": "ABC-export kan niet bij een nummer waarvan de maatsoort verandert."
+      },
+      "add": {
+        "en": "Add to the song",
+        "fr": "Ajouter au morceau",
+        "nl": "Aan het nummer toevoegen"
+      },
+      "adding": {
+        "en": "Adding to the song…",
+        "fr": "Ajout au morceau…",
+        "nl": "Aan het nummer toevoegen…"
+      },
+      "allCredits": {
+        "en": "All credits",
+        "fr": "Toutes les mentions",
+        "nl": "Alle vermeldingen"
+      },
+      "bars": {
+        "en": "Bars",
+        "fr": "Mesures",
+        "nl": "Maten"
+      },
+      "busy": {
+        "en": "The song can't be changed right now: somebody else is writing in it. Try again in a moment.",
+        "fr": "Le morceau ne peut pas être modifié pour l'instant : quelqu'un d'autre y écrit. Réessayez dans un moment.",
+        "nl": "Het nummer kan nu niet gewijzigd worden: iemand anders schrijft erin. Probeer het zo meteen opnieuw."
+      },
+      "changed": {
+        "channelsShared": {
+          "en": "Tracks that share a MIDI channel",
+          "fr": "Pistes partageant un canal MIDI",
+          "nl": "Sporen die een MIDI-kanaal delen"
+        },
+        "clefSubstituted": {
+          "en": "Clefs replaced by a similar one",
+          "fr": "Clés remplacées par une clé proche",
+          "nl": "Sleutels vervangen door een verwante"
+        },
+        "irregularBars": {
+          "en": "Bars of an unusual length",
+          "fr": "Mesures de longueur irrégulière",
+          "nl": "Maten met een afwijkende lengte"
+        },
+        "keyMoved": {
+          "en": "Key changes moved to the start of a bar",
+          "fr": "Changements de tonalité placés en début de mesure",
+          "nl": "Toonsoortwissels naar het begin van een maat verplaatst"
+        },
+        "meterMoved": {
+          "en": "Time signature changes moved to the start of a bar",
+          "fr": "Changements de mesure placés en début de mesure",
+          "nl": "Maatsoortwissels naar het begin van een maat verplaatst"
+        },
+        "modeSimplified": {
+          "en": "Modes written as major or minor",
+          "fr": "Modes écrits en majeur ou mineur",
+          "nl": "Toonladders als majeur of mineur genoteerd"
+        },
+        "partSplit": {
+          "en": "Parts split into several tracks",
+          "fr": "Parties réparties sur plusieurs pistes",
+          "nl": "Partijen over meerdere sporen verdeeld"
+        },
+        "quantised": {
+          "en": "Notes moved to the nearest written value",
+          "fr": "Notes ajustées à la valeur écrite la plus proche",
+          "nl": "Noten naar de dichtstbijzijnde notenwaarde verschoven"
+        },
+        "shortened": {
+          "en": "Notes shortened",
+          "fr": "Notes raccourcies",
+          "nl": "Noten ingekort"
+        },
+        "staffKeyIgnored": {
+          "en": "Separate keys per staff ignored",
+          "fr": "Tonalités différentes par portée ignorées",
+          "nl": "Aparte toonsoorten per notenbalk genegeerd"
+        },
+        "unisonCut": {
+          "en": "Overlapping equal notes cut short",
+          "fr": "Notes identiques superposées raccourcies",
+          "nl": "Overlappende gelijke noten ingekort"
+        },
+        "voicesMerged": {
+          "en": "Voices put together",
+          "fr": "Voix réunies",
+          "nl": "Stemmen samengevoegd"
+        }
+      },
+      "changedTitle": {
+        "en": "Changed",
+        "fr": "Modifié",
+        "nl": "Aangepast"
+      },
+      "chooseFile": {
+        "en": "Choose a file, or drop it here (MusicXML, MXL, MIDI or ABC)",
+        "fr": "Choisissez un fichier ou déposez-le ici (MusicXML, MXL, MIDI ou ABC)",
+        "nl": "Kies een bestand of sleep het hierheen (MusicXML, MXL, MIDI of ABC)"
+      },
+      "close": {
+        "en": "Close",
+        "fr": "Fermer",
+        "nl": "Sluiten"
+      },
+      "declaration": {
+        "choose": {
+          "en": "Choose…",
+          "fr": "Choisissez…",
+          "nl": "Kies…"
+        },
+        "licensed": {
+          "en": "Its licence allows this.",
+          "fr": "Sa licence le permet.",
+          "nl": "De licentie laat dit toe."
+        },
+        "own": {
+          "en": "I wrote it myself.",
+          "fr": "Je l'ai écrite moi-même.",
+          "nl": "Ik heb het zelf geschreven."
+        },
+        "permission": {
+          "en": "I have permission from the rights holder.",
+          "fr": "J'ai l'autorisation de l'ayant droit.",
+          "nl": "Ik heb toestemming van de rechthebbende."
+        },
+        "private": {
+          "en": "I only use it for my own practice.",
+          "fr": "Je l'utilise seulement pour m'exercer.",
+          "nl": "Ik gebruik het alleen om zelf te oefenen."
+        },
+        "publicDomain": {
+          "en": "It is in the public domain.",
+          "fr": "Elle est dans le domaine public.",
+          "nl": "Het is publiek domein."
+        }
+      },
+      "download": {
+        "en": "Download",
+        "fr": "Télécharger",
+        "nl": "Downloaden"
+      },
+      "error": {
+        "empty": {
+          "en": "There is no music in this file.",
+          "fr": "Ce fichier ne contient pas de musique.",
+          "nl": "Er staat geen muziek in dit bestand."
+        },
+        "entityDeclaration": {
+          "en": "This file contains things that are not allowed in a score.",
+          "fr": "Ce fichier contient des éléments interdits dans une partition.",
+          "nl": "Dit bestand bevat zaken die niet in een partituur mogen."
+        },
+        "invalid": {
+          "en": "This file could not be read. It may be damaged.",
+          "fr": "Ce fichier n'a pas pu être lu. Il est peut-être endommagé.",
+          "nl": "Dit bestand kon niet worden gelezen. Mogelijk is het beschadigd."
+        },
+        "timeout": {
+          "en": "Reading the file took too long.",
+          "fr": "La lecture du fichier a pris trop de temps.",
+          "nl": "Het lezen van het bestand duurde te lang."
+        },
+        "truncated": {
+          "en": "This file is incomplete.",
+          "fr": "Ce fichier est incomplet.",
+          "nl": "Dit bestand is onvolledig."
+        },
+        "unknownFormat": {
+          "en": "This is not a MusicXML, MIDI or ABC file.",
+          "fr": "Ce n'est pas un fichier MusicXML, MIDI ou ABC.",
+          "nl": "Dit is geen MusicXML-, MIDI- of ABC-bestand."
+        },
+        "unsupportedSmpte": {
+          "en": "This MIDI file counts in video time instead of beats, which can't be opened.",
+          "fr": "Ce fichier MIDI compte en temps vidéo et non en temps musicaux ; il ne peut pas être ouvert.",
+          "nl": "Dit MIDI-bestand telt in videotijd in plaats van in tellen en kan niet worden geopend."
+        },
+        "unsupportedTimewise": {
+          "en": "This kind of MusicXML (timewise) can't be opened. Save it as partwise.",
+          "fr": "Ce type de MusicXML (timewise) ne peut pas être ouvert. Enregistrez-le en « partwise ».",
+          "nl": "Dit soort MusicXML (timewise) kan niet worden geopend. Bewaar het als partwise."
+        }
+      },
+      "export": {
+        "en": "Export",
+        "fr": "Exporter",
+        "nl": "Exporteren"
+      },
+      "exportFailed": {
+        "en": "The file could not be made.",
+        "fr": "Le fichier n'a pas pu être créé.",
+        "nl": "Het bestand kon niet worden gemaakt."
+      },
+      "exportTitle": {
+        "en": "Export the song",
+        "fr": "Exporter le morceau",
+        "nl": "Nummer exporteren"
+      },
+      "format": {
+        "en": "Format",
+        "fr": "Format",
+        "nl": "Formaat"
+      },
+      "format_abc": {
+        "en": "ABC",
+        "fr": "ABC",
+        "nl": "ABC"
+      },
+      "format_midi": {
+        "en": "MIDI",
+        "fr": "MIDI",
+        "nl": "MIDI"
+      },
+      "format_musicxml": {
+        "en": "Score (MusicXML)",
+        "fr": "Partition (MusicXML)",
+        "nl": "Partituur (MusicXML)"
+      },
+      "format_wav": {
+        "en": "Audio (WAV)",
+        "fr": "Audio (WAV)",
+        "nl": "Audio (WAV)"
+      },
+      "grid": {
+        "en": "Shortest note",
+        "fr": "Note la plus courte",
+        "nl": "Kortste noot"
+      },
+      "grid16": {
+        "en": "Sixteenth",
+        "fr": "Double croche",
+        "nl": "Zestiende"
+      },
+      "grid32": {
+        "en": "Thirty-second",
+        "fr": "Triple croche",
+        "nl": "Tweeëndertigste"
+      },
+      "grid64": {
+        "en": "Sixty-fourth",
+        "fr": "Quadruple croche",
+        "nl": "Vierenzestigste"
+      },
+      "grid8": {
+        "en": "Eighth",
+        "fr": "Croche",
+        "nl": "Achtste"
+      },
+      "holds_abc": {
+        "en": "A short text for one track. Repeats, instrument and volume are not written.",
+        "fr": "Un texte court pour une seule piste. Les reprises, l'instrument et le volume ne sont pas notés.",
+        "nl": "Een korte tekst voor één spoor. Herhalingen, instrument en volume worden niet genoteerd."
+      },
+      "holds_midi": {
+        "en": "For music software and keyboards. It holds notes and timing, not how the score looks: slurs, mute and solo are not kept.",
+        "fr": "Pour les logiciels de musique et les claviers. Contient les notes et le rythme, pas la mise en page : liaisons, pistes coupées et solo sont perdus.",
+        "nl": "Voor muzieksoftware en keyboards. Bevat noten en timing, niet het notenbeeld: bogen, dempen en solo gaan niet mee."
+      },
+      "holds_musicxml": {
+        "en": "For other notation programs. Mute, solo and timing as played are not kept.",
+        "fr": "Pour d'autres logiciels de notation. Les pistes coupées, solo et le rythme joué ne sont pas conservés.",
+        "nl": "Voor andere notatieprogramma's. Dempen, solo en timing zoals gespeeld gaan niet mee."
+      },
+      "holds_wav": {
+        "en": "The sound of the whole song, as it plays here. Making it can take a while.",
+        "fr": "Le son de tout le morceau, tel qu'il est joué ici. La création peut prendre un moment.",
+        "nl": "De klank van het hele nummer, zoals het hier speelt. Het maken kan even duren."
+      },
+      "import": {
+        "en": "Import",
+        "fr": "Importer",
+        "nl": "Importeren"
+      },
+      "importTitle": {
+        "en": "Import music",
+        "fr": "Importer de la musique",
+        "nl": "Muziek importeren"
+      },
+      "keepsOwn": {
+        "en": "The new tracks are added. Your song keeps its own tempo, key and time signature.",
+        "fr": "Les nouvelles pistes sont ajoutées. Votre morceau garde son tempo, sa tonalité et sa mesure.",
+        "nl": "De nieuwe sporen komen erbij. Je nummer houdt zijn eigen tempo, toonsoort en maatsoort."
+      },
+      "left": {
+        "articulations": {
+          "en": "Articulations",
+          "fr": "Articulations",
+          "nl": "Articulaties"
+        },
+        "chordSymbols": {
+          "en": "Chord symbols",
+          "fr": "Accords chiffrés",
+          "nl": "Akkoordsymbolen"
+        },
+        "clefChanges": {
+          "en": "Clef changes",
+          "fr": "Changements de clé",
+          "nl": "Sleutelwissels"
+        },
+        "controllers": {
+          "en": "MIDI controllers",
+          "fr": "Contrôleurs MIDI",
+          "nl": "MIDI-controllers"
+        },
+        "credits": {
+          "en": "Credits",
+          "fr": "Mentions",
+          "nl": "Vermeldingen"
+        },
+        "cueNotes": {
+          "en": "Cue notes",
+          "fr": "Notes de repère",
+          "nl": "Stichnoten"
+        },
+        "dynamics": {
+          "en": "Dynamics",
+          "fr": "Nuances",
+          "nl": "Dynamiek"
+        },
+        "endings": {
+          "en": "Repeat endings",
+          "fr": "Fins de reprise",
+          "nl": "Herhalingseindes"
+        },
+        "graceNotes": {
+          "en": "Grace notes",
+          "fr": "Petites notes",
+          "nl": "Voorslagen"
+        },
+        "jumps": {
+          "en": "Jumps (D.C., segno, coda)",
+          "fr": "Renvois (D.C., segno, coda)",
+          "nl": "Sprongen (D.C., segno, coda)"
+        },
+        "lyrics": {
+          "en": "Lyrics",
+          "fr": "Paroles",
+          "nl": "Liedteksten"
+        },
+        "mute": {
+          "en": "Muted tracks",
+          "fr": "Pistes coupées",
+          "nl": "Gedempte sporen"
+        },
+        "ornaments": {
+          "en": "Ornaments",
+          "fr": "Ornements",
+          "nl": "Versieringen"
+        },
+        "otherTunes": {
+          "en": "Other tunes (only the first is read)",
+          "fr": "Autres airs (seul le premier est lu)",
+          "nl": "Andere deuntjes (alleen het eerste wordt gelezen)"
+        },
+        "parserWarnings": {
+          "en": "Parts of the text that were not understood",
+          "fr": "Passages du texte non compris",
+          "nl": "Stukken tekst die niet begrepen zijn"
+        },
+        "pedal": {
+          "en": "Pedal marks",
+          "fr": "Pédale",
+          "nl": "Pedaaltekens"
+        },
+        "pitchBends": {
+          "en": "Pitch bends",
+          "fr": "Variations de hauteur",
+          "nl": "Pitchbends"
+        },
+        "playedTiming": {
+          "en": "Timing as played",
+          "fr": "Rythme tel que joué",
+          "nl": "Timing zoals gespeeld"
+        },
+        "programChanges": {
+          "en": "Instrument changes on the way",
+          "fr": "Changements d'instrument en cours de route",
+          "nl": "Instrumentwissels onderweg"
+        },
+        "slurs": {
+          "en": "Slurs",
+          "fr": "Liaisons",
+          "nl": "Bogen"
+        },
+        "solo": {
+          "en": "Solo settings",
+          "fr": "Réglages solo",
+          "nl": "Solo-instellingen"
+        },
+        "systemExclusive": {
+          "en": "Device-specific MIDI data",
+          "fr": "Données MIDI propres à un appareil",
+          "nl": "Toestelspecifieke MIDI-gegevens"
+        },
+        "texts": {
+          "en": "Texts",
+          "fr": "Textes",
+          "nl": "Teksten"
+        },
+        "thirdVoiceNotes": {
+          "en": "Notes of a third voice",
+          "fr": "Notes d'une troisième voix",
+          "nl": "Noten van een derde stem"
+        }
+      },
+      "leftOut": {
+        "en": "Left out",
+        "fr": "Non repris",
+        "nl": "Weggelaten"
+      },
+      "limit": {
+        "abcBytes": {
+          "en": "This ABC text is too long (at most 32 kB).",
+          "fr": "Ce texte ABC est trop long (au plus 32 ko).",
+          "nl": "Deze ABC-tekst is te lang (hoogstens 32 kB)."
+        },
+        "bars": {
+          "en": "The music has too many bars.",
+          "fr": "La musique contient trop de mesures.",
+          "nl": "De muziek heeft te veel maten."
+        },
+        "midiBytes": {
+          "en": "This MIDI file is too large (at most 1 MB).",
+          "fr": "Ce fichier MIDI est trop volumineux (au plus 1 Mo).",
+          "nl": "Dit MIDI-bestand is te groot (hoogstens 1 MB)."
+        },
+        "notes": {
+          "en": "The music has too many notes.",
+          "fr": "La musique contient trop de notes.",
+          "nl": "De muziek heeft te veel noten."
+        },
+        "other": {
+          "en": "This file is too large or too complicated to open.",
+          "fr": "Ce fichier est trop volumineux ou trop complexe.",
+          "nl": "Dit bestand is te groot of te ingewikkeld om te openen."
+        },
+        "tracks": {
+          "en": "The music has too many tracks.",
+          "fr": "La musique contient trop de pistes.",
+          "nl": "De muziek heeft te veel sporen."
+        },
+        "xmlBytes": {
+          "en": "This file is too large (at most 8 MB).",
+          "fr": "Ce fichier est trop volumineux (au plus 8 Mo).",
+          "nl": "Dit bestand is te groot (hoogstens 8 MB)."
+        }
+      },
+      "notes": {
+        "en": "Notes",
+        "fr": "Notes",
+        "nl": "Noten"
+      },
+      "notesAdded": {
+        "en": "The music is in your song. Where it came from is not saved yet.",
+        "fr": "La musique est dans votre morceau. Sa provenance n'est pas encore enregistrée.",
+        "nl": "De muziek staat in je nummer. De herkomst is nog niet bewaard."
+      },
+      "notInFile": {
+        "en": "Downloaded. Not in the file:",
+        "fr": "Téléchargé. Absent du fichier :",
+        "nl": "Gedownload. Niet in het bestand:"
+      },
+      "origin": {
+        "arranger": {
+          "en": "Arranger",
+          "fr": "Arrangeur",
+          "nl": "Arrangeur"
+        },
+        "composer": {
+          "en": "Composer",
+          "fr": "Compositeur",
+          "nl": "Componist"
+        },
+        "date": {
+          "en": "Date",
+          "fr": "Date",
+          "nl": "Datum"
+        },
+        "declaration": {
+          "en": "May you use it?",
+          "fr": "Pouvez-vous l'utiliser ?",
+          "nl": "Mag je het gebruiken?"
+        },
+        "licence": {
+          "en": "Licence",
+          "fr": "Licence",
+          "nl": "Licentie"
+        },
+        "more": {
+          "en": "Anything to add",
+          "fr": "Précisions",
+          "nl": "Toelichting"
+        },
+        "source": {
+          "en": "Source (site, book, collection)",
+          "fr": "Source (site, livre, recueil)",
+          "nl": "Bron (site, boek, verzameling)"
+        },
+        "url": {
+          "en": "Web address",
+          "fr": "Adresse web",
+          "nl": "Webadres"
+        }
+      },
+      "originFailed": {
+        "en": "Where the music came from could not be saved.",
+        "fr": "La provenance n'a pas pu être enregistrée.",
+        "nl": "De herkomst kon niet worden bewaard."
+      },
+      "originNote": {
+        "en": "This is kept with the song. It is much harder to find out later.",
+        "fr": "Ces informations restent avec le morceau. Les retrouver plus tard est bien plus difficile.",
+        "nl": "Dit blijft bij het nummer. Later is het veel moeilijker terug te vinden."
+      },
+      "originTitle": {
+        "en": "Where does it come from?",
+        "fr": "D'où vient cette musique ?",
+        "nl": "Waar komt het vandaan?"
+      },
+      "pasteAbc": {
+        "en": "Or paste ABC notation",
+        "fr": "Ou collez de la notation ABC",
+        "nl": "Of plak ABC-notatie"
+      },
+      "reading": {
+        "en": "Reading…",
+        "fr": "Lecture…",
+        "nl": "Bezig met lezen…"
+      },
+      "readText": {
+        "en": "Read the text",
+        "fr": "Lire le texte",
+        "nl": "Tekst lezen"
+      },
+      "refusal": {
+        "songTooLarge": {
+          "en": "The song would become too large (at most {0} MB).",
+          "fr": "Le morceau deviendrait trop volumineux (au plus {0} Mo).",
+          "nl": "Het nummer zou te groot worden (hoogstens {0} MB)."
+        },
+        "tooManyBars": {
+          "en": "The music is too long. A song holds at most {0} bars.",
+          "fr": "La musique est trop longue. Un morceau contient au plus {0} mesures.",
+          "nl": "De muziek is te lang. Een nummer bevat hoogstens {0} maten."
+        },
+        "tooManyChanges": {
+          "en": "This is too much to add at once.",
+          "fr": "C'est trop à ajouter en une fois.",
+          "nl": "Dit is te veel om in één keer toe te voegen."
+        },
+        "tooManyRecords": {
+          "en": "One track has too many notes (at most {0} items).",
+          "fr": "Une piste contient trop de notes (au plus {0} éléments).",
+          "nl": "Eén spoor heeft te veel noten (hoogstens {0} onderdelen)."
+        },
+        "tooManyTracks": {
+          "en": "That makes too many tracks. A song holds at most {0}.",
+          "fr": "Cela fait trop de pistes. Un morceau en contient au plus {0}.",
+          "nl": "Dat zijn te veel sporen. Een nummer bevat er hoogstens {0}."
+        }
+      },
+      "sounds": {
+        "en": "Sounds in this song",
+        "fr": "Sons de ce morceau",
+        "nl": "Klanken in dit nummer"
+      },
+      "track": {
+        "en": "Track",
+        "fr": "Piste",
+        "nl": "Spoor"
+      },
+      "triplets": {
+        "en": "Recognise triplets",
+        "fr": "Reconnaître les triolets",
+        "nl": "Triolen herkennen"
+      },
+      "tryAgain": {
+        "en": "Try again",
+        "fr": "Réessayer",
+        "nl": "Opnieuw proberen"
+      },
+      "undoImport": {
+        "en": "Import",
+        "fr": "Importation",
+        "nl": "Importeren"
+      },
+      "wavCredits": {
+        "en": "An audio file can't carry these credits. If you share it, name them alongside.",
+        "fr": "Un fichier audio ne peut pas contenir ces mentions. Si vous le partagez, indiquez-les à côté.",
+        "nl": "Een audiobestand kan deze vermeldingen niet bevatten. Deel je het, vermeld ze er dan bij."
+      },
+      "wavFailed": {
+        "en": "The audio could not be made. An instrument may not have loaded. Try again.",
+        "fr": "L'audio n'a pas pu être créé. Un instrument n'a peut-être pas été chargé. Réessayez.",
+        "nl": "De audio kon niet worden gemaakt. Mogelijk is een instrument niet geladen. Probeer opnieuw."
+      },
+      "whatIsInIt": {
+        "en": "What is in the file",
+        "fr": "Contenu du fichier",
+        "nl": "Wat er in het bestand zit"
+      },
+      "writing": {
+        "en": "Making the file…",
+        "fr": "Création du fichier…",
+        "nl": "Bestand wordt gemaakt…"
+      }
+    },
+    "groups": {
+      "bass": {
+        "en": "Bass",
+        "fr": "Basse",
+        "nl": "Bas"
+      },
+      "brass": {
+        "en": "Brass",
+        "fr": "Cuivres",
+        "nl": "Koper"
+      },
+      "drums": {
+        "en": "Drum kits",
+        "fr": "Batteries",
+        "nl": "Drumstellen"
+      },
+      "effects": {
+        "en": "Synth effects",
+        "fr": "Effets de synthé",
+        "nl": "Syntheffecten"
+      },
+      "ensemble": {
+        "en": "Ensembles",
+        "fr": "Ensembles",
+        "nl": "Ensembles"
+      },
+      "guitar": {
+        "en": "Guitars",
+        "fr": "Guitares",
+        "nl": "Gitaren"
+      },
+      "keys": {
+        "en": "Pianos and keyboards",
+        "fr": "Pianos et claviers",
+        "nl": "Piano's en klavieren"
+      },
+      "lead": {
+        "en": "Synth leads",
+        "fr": "Synthés solo",
+        "nl": "Synthleads"
+      },
+      "mallets": {
+        "en": "Mallets and bells",
+        "fr": "Claviers à percussion",
+        "nl": "Mallets en klokken"
+      },
+      "organ": {
+        "en": "Organs and accordions",
+        "fr": "Orgues et accordéons",
+        "nl": "Orgels en accordeons"
+      },
+      "pad": {
+        "en": "Synth pads",
+        "fr": "Nappes de synthé",
+        "nl": "Synthpads"
+      },
+      "percussion": {
+        "en": "Percussion",
+        "fr": "Percussions",
+        "nl": "Slagwerk"
+      },
+      "pipe": {
+        "en": "Flutes and pipes",
+        "fr": "Flûtes",
+        "nl": "Fluiten"
+      },
+      "reed": {
+        "en": "Reeds",
+        "fr": "Anches",
+        "nl": "Rietblazers"
+      },
+      "sfx": {
+        "en": "Sound effects",
+        "fr": "Effets sonores",
+        "nl": "Geluidseffecten"
+      },
+      "strings": {
+        "en": "Strings",
+        "fr": "Cordes",
+        "nl": "Strijkers"
+      },
+      "world": {
+        "en": "World",
+        "fr": "Instruments du monde",
+        "nl": "Wereld"
+      }
     },
     "invitationAccept": {
       "en": "Accept",
@@ -67,40 +1108,532 @@
       "fr": "Invitation à un morceau",
       "nl": "Uitnodiging voor een nummer"
     },
+    "key": {
+      "major": {
+        "en": "Major",
+        "fr": "Majeur",
+        "nl": "Majeur"
+      },
+      "minor": {
+        "en": "Minor",
+        "fr": "Mineur",
+        "nl": "Mineur"
+      }
+    },
     "mySongs": {
       "en": "My songs",
       "fr": "Mes morceaux",
       "nl": "Mijn nummers"
+    },
+    "ok": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "pitch": {
+      "0": {
+        "en": "C",
+        "fr": "Do",
+        "nl": "C"
+      },
+      "1": {
+        "en": "D",
+        "fr": "Ré",
+        "nl": "D"
+      },
+      "2": {
+        "en": "E",
+        "fr": "Mi",
+        "nl": "E"
+      },
+      "3": {
+        "en": "F",
+        "fr": "Fa",
+        "nl": "F"
+      },
+      "4": {
+        "en": "G",
+        "fr": "Sol",
+        "nl": "G"
+      },
+      "5": {
+        "en": "A",
+        "fr": "La",
+        "nl": "A"
+      },
+      "6": {
+        "en": "B",
+        "fr": "Si",
+        "nl": "B"
+      }
+    },
+    "play": {
+      "allCredits": {
+        "en": "All credits",
+        "fr": "Toutes les mentions",
+        "nl": "Alle vermeldingen"
+      },
+      "bar": {
+        "en": "Bar",
+        "fr": "Mesure",
+        "nl": "Maat"
+      },
+      "broken": {
+        "en": "This browser can't play the song.",
+        "fr": "Ce navigateur ne peut pas jouer le morceau.",
+        "nl": "Deze browser kan het nummer niet afspelen."
+      },
+      "controls": {
+        "en": "Playback",
+        "fr": "Lecture",
+        "nl": "Afspelen"
+      },
+      "failed": {
+        "en": "Could not load:",
+        "fr": "Chargement impossible :",
+        "nl": "Niet geladen:"
+      },
+      "from": {
+        "en": "From",
+        "fr": "Source",
+        "nl": "Uit"
+      },
+      "licence": {
+        "en": "Licence",
+        "fr": "Licence",
+        "nl": "Licentie"
+      },
+      "loading": {
+        "en": "Loading instruments…",
+        "fr": "Chargement des instruments…",
+        "nl": "Instrumenten laden…"
+      },
+      "mute": {
+        "en": "Mute",
+        "fr": "Couper",
+        "nl": "Dempen"
+      },
+      "opening": {
+        "en": "Opening the song…",
+        "fr": "Ouverture du morceau…",
+        "nl": "Nummer wordt geopend…"
+      },
+      "pause": {
+        "en": "Pause",
+        "fr": "Pause",
+        "nl": "Pauze"
+      },
+      "play": {
+        "en": "Play",
+        "fr": "Jouer",
+        "nl": "Afspelen"
+      },
+      "retry": {
+        "en": "Try again",
+        "fr": "Réessayer",
+        "nl": "Opnieuw proberen"
+      },
+      "solo": {
+        "en": "Solo",
+        "fr": "Solo",
+        "nl": "Solo"
+      },
+      "sounds": {
+        "en": "Sounds in this song",
+        "fr": "Sons de ce morceau",
+        "nl": "Klanken in dit nummer"
+      },
+      "stop": {
+        "en": "Stop",
+        "fr": "Arrêter",
+        "nl": "Stoppen"
+      },
+      "tapToHear": {
+        "en": "Tap to hear",
+        "fr": "Touchez pour écouter",
+        "nl": "Tik om te horen"
+      },
+      "tracks": {
+        "en": "Tracks (only for you)",
+        "fr": "Pistes (pour vous seulement)",
+        "nl": "Sporen (alleen voor jou)"
+      },
+      "unreadable": {
+        "en": "This song can't be shown.",
+        "fr": "Ce morceau ne peut pas être affiché.",
+        "nl": "Dit nummer kan niet worden getoond."
+      },
+      "volume": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
+      }
+    },
+    "player": {
+      "broken": {
+        "en": "This browser can't play the song.",
+        "fr": "Ce navigateur ne peut pas jouer le morceau.",
+        "nl": "Deze browser kan het nummer niet afspelen."
+      },
+      "countIn": {
+        "en": "Count in",
+        "fr": "Décompte",
+        "nl": "Aftellen"
+      },
+      "countInTitle": {
+        "en": "One bar of clicks before the song starts",
+        "fr": "Une mesure de clics avant le début",
+        "nl": "Eén maat tikken voor het nummer begint"
+      },
+      "failed": {
+        "en": "Not every instrument could be loaded.",
+        "fr": "Certains instruments n'ont pas pu être chargés.",
+        "nl": "Niet elk instrument kon geladen worden."
+      },
+      "interrupted": {
+        "en": "The browser stopped the sound.",
+        "fr": "Le navigateur a coupé le son.",
+        "nl": "De browser heeft het geluid gestopt."
+      },
+      "loading": {
+        "en": "Loading instruments",
+        "fr": "Chargement des instruments",
+        "nl": "Instrumenten laden"
+      },
+      "loop": {
+        "en": "Loop",
+        "fr": "Boucle",
+        "nl": "Lus"
+      },
+      "loopTitle": {
+        "en": "Play the selected bars over and over",
+        "fr": "Jouer les mesures sélectionnées en boucle",
+        "nl": "De geselecteerde maten blijven herhalen"
+      },
+      "metronome": {
+        "en": "Metronome",
+        "fr": "Métronome",
+        "nl": "Metronoom"
+      },
+      "options": {
+        "en": "While playing",
+        "fr": "Pendant la lecture",
+        "nl": "Bij het afspelen"
+      },
+      "pause": {
+        "en": "Pause",
+        "fr": "Pause",
+        "nl": "Pauze"
+      },
+      "play": {
+        "en": "Play",
+        "fr": "Lire",
+        "nl": "Afspelen"
+      },
+      "resume": {
+        "en": "Turn the sound on",
+        "fr": "Rétablir le son",
+        "nl": "Geluid aanzetten"
+      },
+      "stop": {
+        "en": "Stop",
+        "fr": "Arrêter",
+        "nl": "Stoppen"
+      },
+      "title": {
+        "en": "Playback",
+        "fr": "Lecture",
+        "nl": "Afspelen"
+      },
+      "toStart": {
+        "en": "To the start",
+        "fr": "Au début",
+        "nl": "Naar het begin"
+      }
     },
     "playNotFound": {
       "en": "This link does not work (any more).",
       "fr": "Ce lien ne fonctionne pas (ou plus).",
       "nl": "Deze link werkt niet (meer)."
     },
-    "playSoon": {
-      "en": "Playing it comes here.",
-      "fr": "La lecture arrive ici.",
-      "nl": "Hier komt het afspelen."
-    },
     "playTitle": {
       "en": "Shared song",
       "fr": "Morceau partagé",
       "nl": "Gedeeld nummer"
+    },
+    "save": {
+      "conflict": {
+        "en": "Not saved",
+        "fr": "Non enregistré",
+        "nl": "Niet opgeslagen"
+      },
+      "conflictText": {
+        "en": "Somebody else changed the same thing, so your last changes can't be saved.",
+        "fr": "Quelqu'un d'autre a modifié la même chose : vos dernières modifications ne peuvent pas être enregistrées.",
+        "nl": "Iemand anders wijzigde hetzelfde, dus je laatste wijzigingen kunnen niet opgeslagen worden."
+      },
+      "failed": {
+        "en": "Not saved, trying again",
+        "fr": "Non enregistré, nouvel essai",
+        "nl": "Niet opgeslagen, nieuwe poging"
+      },
+      "reload": {
+        "en": "Load the song again without them",
+        "fr": "Recharger le morceau sans elles",
+        "nl": "Het nummer opnieuw laden zonder die wijzigingen"
+      },
+      "saved": {
+        "en": "Saved",
+        "fr": "Enregistré",
+        "nl": "Opgeslagen"
+      },
+      "saving": {
+        "en": "Saving…",
+        "fr": "Enregistrement…",
+        "nl": "Opslaan…"
+      },
+      "unsaved": {
+        "en": "Not saved yet",
+        "fr": "Pas encore enregistré",
+        "nl": "Nog niet opgeslagen"
+      }
+    },
+    "say": {
+      "bar": {
+        "en": "bar {bar}",
+        "fr": "mesure {bar}",
+        "nl": "maat {bar}"
+      },
+      "dotted": {
+        "en": "dotted",
+        "fr": "pointée",
+        "nl": "gepunteerd"
+      },
+      "place": {
+        "en": "bar {bar}, beat {beat}",
+        "fr": "mesure {bar}, temps {beat}",
+        "nl": "maat {bar}, tel {beat}"
+      },
+      "rest": {
+        "en": "rest",
+        "fr": "silence",
+        "nl": "rust"
+      },
+      "staff": {
+        "en": "staff {staff}",
+        "fr": "portée {staff}",
+        "nl": "balk {staff}"
+      },
+      "tied": {
+        "en": "tied on",
+        "fr": "liée à la suivante",
+        "nl": "overgebonden"
+      },
+      "wholeBar": {
+        "en": "whole bar",
+        "fr": "mesure entière",
+        "nl": "hele maat"
+      }
+    },
+    "score": {
+      "noFont": {
+        "en": "The music font could not be loaded. Reload the page to try again.",
+        "fr": "La police musicale n'a pas pu être chargée. Rechargez la page pour réessayer.",
+        "nl": "Het muzieklettertype kon niet geladen worden. Laad de pagina opnieuw om het nog eens te proberen."
+      }
     },
     "signInToStart": {
       "en": "Sign in or create an account to start a song.",
       "fr": "Connectez-vous ou créez un compte pour commencer un morceau.",
       "nl": "Meld je aan of maak een account om een nummer te beginnen."
     },
+    "song": {
+      "details": {
+        "en": "Details",
+        "fr": "Détails",
+        "nl": "Details"
+      },
+      "failed": {
+        "en": "The song could not be opened.",
+        "fr": "Le morceau n'a pas pu être ouvert.",
+        "nl": "Het nummer kon niet geopend worden."
+      },
+      "loading": {
+        "en": "Opening the song",
+        "fr": "Ouverture du morceau",
+        "nl": "Het nummer openen"
+      },
+      "missing": {
+        "en": "This song does not exist, or you have no access to it.",
+        "fr": "Ce morceau n'existe pas, ou vous n'y avez pas accès.",
+        "nl": "Dit nummer bestaat niet, of je hebt er geen toegang toe."
+      },
+      "viewer": {
+        "en": "You can look and listen",
+        "fr": "Vous pouvez regarder et écouter",
+        "nl": "Je kunt kijken en luisteren"
+      }
+    },
     "songNotFound": {
       "en": "This song does not exist, or it is not shared with you.",
       "fr": "Ce morceau n'existe pas, ou il n'est pas partagé avec vous.",
       "nl": "Dit nummer bestaat niet, of het is niet met je gedeeld."
     },
-    "tracks": {
-      "en": "Tracks",
-      "fr": "Pistes",
-      "nl": "Sporen"
+    "together": {
+      "ask": {
+        "en": "Ask for it",
+        "fr": "Demander",
+        "nl": "Erom vragen"
+      },
+      "asked": {
+        "en": "Asked. The track is yours as soon as it is handed over.",
+        "fr": "Demande envoyée. La piste est à vous dès qu'elle est cédée.",
+        "nl": "Gevraagd. Het spoor is van jou zodra het overgedragen is."
+      },
+      "asks": {
+        "en": "{name} would like to edit {track}. Without an answer it goes to them in {seconds} s.",
+        "fr": "{name} souhaite modifier {track}. Sans réponse, la piste lui est cédée dans {seconds} s.",
+        "nl": "{name} wil {track} bewerken. Zonder antwoord gaat het spoor over {seconds} s naar die persoon."
+      },
+      "busy": {
+        "en": "The others are at work in the song. Try again in a moment.",
+        "fr": "Les autres travaillent dans le morceau. Réessayez dans un instant.",
+        "nl": "De anderen zijn in het nummer bezig. Probeer het zo dadelijk opnieuw."
+      },
+      "deaf": {
+        "en": "You don't see what the others change now. The song is still saved.",
+        "fr": "Vous ne voyez pas les modifications des autres pour le moment. Le morceau est toujours enregistré.",
+        "nl": "Je ziet nu niet wat de anderen wijzigen. Het nummer wordt nog wel opgeslagen."
+      },
+      "give": {
+        "en": "Hand it over",
+        "fr": "Céder",
+        "nl": "Overdragen"
+      },
+      "holds": {
+        "en": "{name} is editing {track}.",
+        "fr": "{name} modifie {track}.",
+        "nl": "{name} is {track} aan het bewerken."
+      },
+      "keep": {
+        "en": "Keep editing",
+        "fr": "Continuer à modifier",
+        "nl": "Blijven bewerken"
+      },
+      "take": {
+        "en": "Take it",
+        "fr": "Prendre la piste",
+        "nl": "Overnemen"
+      }
+    },
+    "track": {
+      "add": {
+        "en": "Add a track",
+        "fr": "Ajouter une piste",
+        "nl": "Spoor toevoegen"
+      },
+      "hear": {
+        "en": "What you hear",
+        "fr": "Ce que vous entendez",
+        "nl": "Wat je hoort"
+      },
+      "instrument": {
+        "en": "Instrument",
+        "fr": "Instrument",
+        "nl": "Instrument"
+      },
+      "instrumentTitle": {
+        "en": "Choose another instrument",
+        "fr": "Choisir un autre instrument",
+        "nl": "Een ander instrument kiezen"
+      },
+      "mute": {
+        "en": "Mute",
+        "fr": "Muet",
+        "nl": "Dempen"
+      },
+      "name": {
+        "en": "Name of the track",
+        "fr": "Nom de la piste",
+        "nl": "Naam van het spoor"
+      },
+      "pan": {
+        "en": "Left and right",
+        "fr": "Gauche et droite",
+        "nl": "Links en rechts"
+      },
+      "remove": {
+        "en": "Remove the track",
+        "fr": "Supprimer la piste",
+        "nl": "Spoor verwijderen"
+      },
+      "removeText": {
+        "en": "This removes the track with all its notes:",
+        "fr": "Ceci supprime la piste et toutes ses notes :",
+        "nl": "Dit verwijdert het spoor met al zijn noten:"
+      },
+      "retry": {
+        "en": "Load again",
+        "fr": "Recharger",
+        "nl": "Opnieuw laden"
+      },
+      "retryTitle": {
+        "en": "The instrument could not be loaded",
+        "fr": "L'instrument n'a pas pu être chargé",
+        "nl": "Het instrument kon niet geladen worden"
+      },
+      "solo": {
+        "en": "Solo",
+        "fr": "Solo",
+        "nl": "Solo"
+      },
+      "somebody": {
+        "en": "Somebody",
+        "fr": "Quelqu'un",
+        "nl": "Iemand"
+      },
+      "title": {
+        "en": "Tracks",
+        "fr": "Pistes",
+        "nl": "Sporen"
+      },
+      "volume": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
+      }
+    },
+    "value": {
+      "1": {
+        "en": "whole note",
+        "fr": "ronde",
+        "nl": "hele noot"
+      },
+      "16": {
+        "en": "sixteenth note",
+        "fr": "double croche",
+        "nl": "zestiende noot"
+      },
+      "2": {
+        "en": "half note",
+        "fr": "blanche",
+        "nl": "halve noot"
+      },
+      "32": {
+        "en": "thirty-second note",
+        "fr": "triple croche",
+        "nl": "tweeëndertigste noot"
+      },
+      "4": {
+        "en": "quarter note",
+        "fr": "noire",
+        "nl": "kwartnoot"
+      },
+      "8": {
+        "en": "eighth note",
+        "fr": "croche",
+        "nl": "achtste noot"
+      }
     },
     "welcomeSubtitle": {
       "en": "Write music on a bar, choose an instrument for each track and hear it, alone or together.",

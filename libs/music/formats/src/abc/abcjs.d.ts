@@ -63,9 +63,14 @@ declare module 'abcjs/src/parse/abc_parse_book' {
     lyric?: unknown[];
     startSlur?: unknown;
     endSlur?: unknown;
+    /** Of a `%%MIDI` line (`el_type` is `midi`): `program`, and what follows it. */
+    cmd?: string;
+    params?: unknown[];
   }
 
   export interface AbcStaff {
+    /** The names of its voices, on the first line. */
+    title?: unknown[];
     clef?: AbcClef;
     key?: AbcKey;
     meter?: AbcMeter;

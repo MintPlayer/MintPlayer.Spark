@@ -36,6 +36,20 @@ describe('reading ABC', () => {
     expect(toMidi(event.pitches[0])).toBe(48);
   });
 
+  it('gives each voice its own name and instrument', () => {
+    const voices = 'V:1 name="Violin"\n%%MIDI program 40\nC8|\nV:2 name="Cello"\n%%MIDI program 2 42\nC,8|\nV:3\nE8|';
+    expect(tracksOf(read(tune(voices)).song).map((t) => [t.name, t.instrument])).toEqual([
+      ['Violin', 'gm:40'],
+      ['Cello', 'gm:42'],
+      ['Made up 3', 'gm:0'],
+    ]);
+  });
+
+  it('takes the instrument of the header for every voice', () => {
+    const { song } = read('X:1\nT:Made up\n%%MIDI program 73\nL:1/8\nK:C\nV:1\nC8|\nV:2\nE8|\n');
+    expect(tracksOf(song).map((t) => t.instrument)).toEqual(['gm:73', 'gm:73']);
+  });
+
   it('reads the first tune of a book, and says how many more there are', () => {
     const book = `${tune('C8')}\n${tune('D8')}\n${tune('E8')}`;
     const { report } = read(book);

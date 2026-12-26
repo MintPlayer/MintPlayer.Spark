@@ -26,7 +26,7 @@ export const LIGHT: Colors = {
   sounding: '#d84315',
   ghost: '#1565c088',
   playhead: '#d84315',
-  dimmed: '#ffffffa6',
+  dimmed: '#ffffff80',
 };
 
 export const DARK: Colors = {
@@ -36,7 +36,7 @@ export const DARK: Colors = {
   sounding: '#ffab91',
   ghost: '#64b5f688',
   playhead: '#ffab91',
-  dimmed: '#121212a6',
+  dimmed: '#12121280',
 };
 
 /** Where a new note would land. */
@@ -56,6 +56,8 @@ export interface Cursor {
   readonly name: string;
   readonly color: string;
   readonly track: string;
+  /** On one staff of the track; on all of them when left out. */
+  readonly staff?: number;
   /** In whole notes from the start of the song. */
   readonly time: number;
   /** Their selected notes. */
@@ -145,14 +147,15 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
   const people = (state.cursors ?? []).map((cursor) => ({ cursor, place: placeOfTime(lines, cursor.time, visible) }));
   for (const { cursor, place } of people) {
     if (place === null) continue;
-    const rows = score.staves.flatMap((s, k) => (s.track === cursor.track ? [k] : []));
+    const rows = score.staves.flatMap((s, k) => (s.track === cursor.track && (cursor.staff ?? s.staff) === s.staff ? [k] : []));
     if (rows.length === 0) continue;
     const tops = systems[place.system].staffTops;
     const top = tops[rows[0]] - SPACE;
     const height = tops[rows[rows.length - 1]] + STAFF_HEIGHT + SPACE - top;
+    put(place.system, rect(place.x - 1, top, 2, height, cursor.color));
+    if (cursor.name === '') continue;
     put(
       place.system,
-      rect(place.x - 1, top, 2, height, cursor.color),
       rect(place.x - 1, top - 1.4 * SPACE, cursor.name.length * 6 + 8, 1.4 * SPACE, cursor.color),
       text(place.x + 3, top - 0.35 * SPACE, cursor.name, '#ffffff', 'label'),
     );

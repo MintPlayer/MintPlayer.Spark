@@ -1,0 +1,13 @@
+/* The Web Workers (reading a music file); the app's own files are in tsconfig.app.json. The build only bundles them: the target
+   `test-worker-types`, which the app's tests depend on, type-checks them. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/worker",
+    "lib": ["es2023", "webworker"],
+    "types": []
+  },
+  "include": [
+    "src/**/*.worker.ts"
+  ]
+}

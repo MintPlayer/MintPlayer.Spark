@@ -1,0 +1,18 @@
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.place {
+  min-width: 4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+  button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

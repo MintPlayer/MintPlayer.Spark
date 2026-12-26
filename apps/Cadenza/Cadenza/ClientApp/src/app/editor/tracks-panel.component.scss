@@ -1,0 +1,39 @@
+.track {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-left: 0.5rem;
+  border-left: 3px solid transparent;
+
+  &.current {
+    border-left-color: var(--bs-primary);
+  }
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.instrument {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slider {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.last {
+  margin-left: auto;
+}
+
+.add {
+  padding: 0.75rem;
+}

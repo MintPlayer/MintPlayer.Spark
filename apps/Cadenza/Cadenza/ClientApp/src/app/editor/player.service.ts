@@ -96,6 +96,12 @@ export class PlayerService {
       this.failed.update((set) => change(set, status === 'failed'));
       if (error !== undefined) console.error(`The instrument ${instrument} can't be played: ${error}`);
     });
+    // A test that puts a list there gets every note that is played, as it can't listen.
+    const { cadenzaPlayed } = globalThis as { cadenzaPlayed?: unknown[] };
+    if (cadenzaPlayed !== undefined) {
+      engine.on('played', (notes) => cadenzaPlayed.push(...notes));
+      engine.setReporting(true);
+    }
     this.engine = engine;
     if (this.song !== null) void engine.setSong(this.song);
     return engine;
@@ -175,7 +181,8 @@ export class PlayerService {
       const { engine, performance } = this;
       if (engine === null || performance === null) return;
       const { quarters, score, state } = engine.position();
-      this.playhead.set(state === 'stopped' ? null : score / 4);
+      // What is heard is a little behind what was asked, so the transport says whether it stands still.
+      this.playhead.set(this.state() === 'stopped' ? null : score / 4);
       this.sounding.set(state === 'playing' ? soundingAt(performance.notes, quarters, this.longest) : new Set());
       if (this.isPlaying()) this.frame = requestAnimationFrame(look);
     };

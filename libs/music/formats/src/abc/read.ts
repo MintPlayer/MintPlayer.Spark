@@ -258,11 +258,26 @@ function grouping(tune: AbcTune): readonly (readonly number[])[] {
   return groups;
 }
 
-function readPart(tune: AbcTune, indices: readonly number[], source: string, program: number, name: string, tally: Tally): ScorePart {
+/** The last number of `program 41` or `program 2 41` (with a channel), when it is an instrument of General MIDI. */
+function programOf(params: readonly unknown[]): number | null {
+  const program = Number(params[params.length - 1]);
+  return Number.isInteger(program) && program >= 0 && program < 128 ? program : null;
+}
+
+/** The name of the first voice that has one: `V:1 name="Violin"`. */
+function nameOf(tune: AbcTune, indices: readonly number[]): string | undefined {
+  for (const line of tune.lines)
+    for (const index of indices)
+      for (const title of line.staff?.[index]?.title ?? []) if (typeof title === 'string' && title.trim() !== '') return title.trim();
+  return undefined;
+}
+
+function readPart(tune: AbcTune, indices: readonly number[], source: string, tuneProgram: number, name: string, tally: Tally): ScorePart {
   const measures: ScoreMeasure[] = [];
   const staffs: Staff[] = indices.map(() => ({ clef: 'treble', octaves: 0, voices: [] }));
   let started = false;
   let drums = false;
+  let program: number | null = null;
 
   for (const line of tune.lines) {
     indices.forEach((index, staffIndex) => {
@@ -315,6 +330,8 @@ function readPart(tune: AbcTune, indices: readonly number[], source: string, pro
             else measureAt(measures, voice.measure).unmeasured = true;
           } else if (element.el_type === 'tempo' && element.bpm !== undefined) {
             measureAt(measures, voice.measure).tempos.push({ at: voice.at, bpm: element.bpm });
+          } else if (element.el_type === 'midi' && element.cmd === 'program') {
+            program ??= programOf(element.params ?? []);
           } else if (element.el_type === 'clef') {
             tally.left('clefChanges');
           }
@@ -327,7 +344,7 @@ function readPart(tune: AbcTune, indices: readonly number[], source: string, pro
   for (const measure of measures) measure.implicit = true;
   return {
     name,
-    instrument: drums ? DRUM_KIT : gmInstrument(program),
+    instrument: drums ? DRUM_KIT : gmInstrument(program ?? tuneProgram),
     drums,
     transpose: drums ? 0 : 12 * staffs[0].octaves,
     volume: 0.8,
@@ -365,13 +382,15 @@ export function readAbc(text: string, tally: Tally): Draft {
   if (about.partOrder !== undefined) tally.left('jumps');
   if (about.unalignedWords !== undefined) tally.left('lyrics');
 
-  const program = Number(/^%%MIDI\s+program\s+(?:\d+\s+)?(\d+)\s*$/m.exec(source)?.[1] ?? 0);
+  // In the header it holds for all voices; after it, for the voice it stands in.
+  const header = source.split(/^K:/m, 1)[0];
+  const program = programOf([/^%%MIDI\s+program\s+(?:\d+\s+)?(\d+)\s*$/m.exec(header)?.[1]]) ?? 0;
   const groups = grouping(tune);
   if (groups.length === 0) throw new FormatError('empty');
   within('tracks', groups.length);
   const title = textOf(about.title) ?? '';
   const parts = groups.map((indices, i) =>
-    readPart(tune, indices, source, program < 128 ? program : 0, groups.length > 1 ? `${title} ${i + 1}`.trim() : title, tally),
+    readPart(tune, indices, source, program, nameOf(tune, indices) ?? (groups.length > 1 ? `${title} ${i + 1}`.trim() : title), tally),
   );
 
   const tempo = about.tempo;

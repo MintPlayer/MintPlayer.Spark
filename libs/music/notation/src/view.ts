@@ -42,6 +42,7 @@ export class ScoreView {
   private song: Song | null = null;
   private state: OverlayState = {};
   private readonly resize: ResizeObserver | null = null;
+  private pending: number | null = null;
   private seenWidth = 0;
   private readonly onScroll = () => this.refresh();
 
@@ -53,12 +54,18 @@ export class ScoreView {
     this.options = { backend: 'canvas', zoom: 1, barsPerLine: null, colors: LIGHT, engraver: vexFlowEngraver, pixelRatio: null, ...options };
     this.surface = host.ownerDocument.createElement('div');
     this.surface.style.position = 'relative';
+    // A canvas is a whole number of device pixels, so up to one wider than its line: that is no reason to scroll.
+    this.surface.style.overflow = 'hidden';
     host.replaceChildren(this.surface);
     this.layout = new ScoreLayout(this.options.engraver, (system) => this.draw(system));
     host.addEventListener('scroll', this.onScroll, { passive: true });
     if (typeof ResizeObserver !== 'undefined') {
       this.resize = new ResizeObserver(() => {
-        if (this.host.clientWidth !== this.seenWidth && this.song !== null) this.update(this.song);
+        // In the next frame: a new layout can bring the scroll bar or take it away, which is again a resize.
+        this.pending ??= requestAnimationFrame(() => {
+          this.pending = null;
+          if (this.host.clientWidth !== this.seenWidth && this.song !== null) this.update(this.song);
+        });
       });
       this.resize.observe(host);
     }
@@ -240,6 +247,7 @@ export class ScoreView {
   destroy(): void {
     this.host.removeEventListener('scroll', this.onScroll);
     this.resize?.disconnect();
+    if (this.pending !== null) cancelAnimationFrame(this.pending);
     this.surface.remove();
     this.lines.clear();
   }

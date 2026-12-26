@@ -1,0 +1,38 @@
+<div class="transport" role="group" [attr.aria-label]="'app.player.title' | t">
+  <bs-button-group [label]="'app.player.title' | t">
+    <button type="button" [color]="colors.secondary" [title]="'app.player.toStart' | t" [attr.aria-label]="'app.player.toStart' | t" (click)="editor.toStart(); player.stop()">
+      <spark-icon name="skip-start-fill" />
+    </button>
+    <button
+      type="button"
+      [color]="colors.primary"
+      [title]="(player.isPlaying() ? 'app.player.pause' : 'app.player.play') | t"
+      [attr.aria-label]="(player.isPlaying() ? 'app.player.pause' : 'app.player.play') | t"
+      (click)="play()"
+      data-play
+      [attr.data-state]="player.state()"
+    >
+      <spark-icon [name]="player.isPlaying() ? 'pause-fill' : 'play-fill'" />
+    </button>
+    <button type="button" [color]="colors.secondary" [title]="'app.player.stop' | t" [attr.aria-label]="'app.player.stop' | t" (click)="player.stop()" data-stop>
+      <spark-icon name="stop-fill" />
+    </button>
+  </bs-button-group>
+
+  <span class="place" data-place>{{ place().bar }} : {{ place().beat }}</span>
+  @if (player.loading().size > 0) {
+    <bs-spinner type="border" color="secondary" [small]="true" [label]="'app.player.loading' | t" />
+  }
+
+  <bs-button-group [label]="'app.player.options' | t">
+    <button type="button" [color]="on(player.loop() !== null)" [attr.aria-pressed]="player.loop() !== null" [title]="'app.player.loopTitle' | t" [attr.aria-label]="'app.player.loop' | t" (click)="loop()" data-loop>
+      <spark-icon name="repeat" />
+    </button>
+    <button type="button" [color]="on(player.metronome())" [attr.aria-pressed]="player.metronome()" [title]="'app.player.metronome' | t" [attr.aria-label]="'app.player.metronome' | t" (click)="player.setMetronome(!player.metronome())" data-metronome>
+      <spark-icon name="stopwatch" />
+    </button>
+    <button type="button" [color]="on(countIn())" [attr.aria-pressed]="countIn()" [title]="'app.player.countInTitle' | t" (click)="countIn.set(!countIn())" data-count-in>
+      {{ 'app.player.countIn' | t }}
+    </button>
+  </bs-button-group>
+</div>

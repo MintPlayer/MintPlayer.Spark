@@ -48,6 +48,8 @@ export class SongStore {
   readonly undoLabel = signal<string | null>(null);
   readonly redoLabel = signal<string | null>(null);
   readonly refusal = signal<Refusal | null>(null);
+  /** Nobody saved anything in it yet. */
+  readonly isNew = signal(false);
   private readonly session = signal<SongSession | null>(null);
 
   readonly mayEdit = computed(() => this.status() === 'ready' && this.role() !== 'Viewer');
@@ -106,6 +108,7 @@ export class SongStore {
       const document = new SongDocument(content);
       this.document = document;
       this.title.set(content.title);
+      this.isNew.set(content.version === 0);
       this.role.set(content.role);
       const session = this.makeSession(key, content.role !== 'Viewer');
       this.refusal.set(null);

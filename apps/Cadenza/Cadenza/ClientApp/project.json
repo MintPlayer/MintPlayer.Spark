@@ -15,6 +15,7 @@
         "outputPath": "apps/Cadenza/Cadenza/ClientApp/dist/ClientApp",
         "browser": "apps/Cadenza/Cadenza/ClientApp/src/main.ts",
         "tsConfig": "apps/Cadenza/Cadenza/ClientApp/tsconfig.app.json",
+        "webWorkerTsConfig": "apps/Cadenza/Cadenza/ClientApp/tsconfig.worker.json",
         "inlineStyleLanguage": "scss",
         "assets": [
           {
@@ -82,9 +83,22 @@
       },
       "defaultConfiguration": "development"
     },
+    "test-worker-types": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^production"],
+      "dependsOn": ["^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.worker.json --noEmit --rootDir ../../../..",
+        "cwd": "apps/Cadenza/Cadenza/ClientApp"
+      },
+      "configurations": {
+        "local": {}
+      }
+    },
     "test": {
       "executor": "@nx/angular:unit-test",
-      "dependsOn": ["^generate"],
+      "dependsOn": ["^generate", "test-worker-types"],
       "inputs": ["default", "^production"],
       "options": {
         "tsConfig": "apps/Cadenza/Cadenza/ClientApp/tsconfig.spec.json",
