@@ -273,7 +273,7 @@ jobs:
         if-no-files-found: error
         retention-days: 7
 
-  # Every test project as parallel jobs, MintPlayer.Spark.Tests in four shards (test.yml). The same
+  # Every test project as parallel jobs, the long suites in shards (test.yml). The same
   # jobs as on a pull request, so master populates the remote cache that PRs read from.
   tests:
     uses: ./.github/workflows/test.yml

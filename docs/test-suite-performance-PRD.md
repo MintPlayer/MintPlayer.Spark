@@ -233,3 +233,25 @@ be recreated, but its parent *directory* can still be renamed, sidestepping the 
   and may leave them unusable.
 - A process with no readable path/owner and access-denied on kill is running in **another security
   context** — not necessarily an orphan of yours.
+
+## 8. The job layout of 2026-12-26: Mercator's browser tests get jobs of their own
+
+Pull request runs went from about 11 min to 20-25 min in December. Measured over 60 successful runs since 3 December, and
+per class in run 51997466437:
+
+- **E2E set the pace:** 7-12 min per shard early in the month, 13-20 later; 20.3 and 17.9 in that run, where no other test job
+  took over 6 (most replayed the Nx cache). Run 51994458032 hit the 20 min limit of the test step. Its log named no test, so
+  slowness is the likely cause, not a proven one. The suite now logs each test as it ends.
+- **Mercator had grown from 18 to 139 browser tests** in three weeks (the other apps: 201 to 209). Its 34 classes are one xunit
+  collection with one host, so they run one after another: 15.9 min.
+- **Both shards built nearly every app first**, one at a time (`BuildGate`), so Mercator's first test ran after 7 min.
+- The packing had no measured E2E class: `tools/test-shard-weights.json` held none.
+- **SQL Server was next:** 3 min from the cache, 13-21 min per shard when it really ran.
+- Waiting for a runner was not the cause: 1-3 min, as before.
+
+Decided (owner, 2026-12-26): Mercator in three shards and the other apps in one job (`SPARK_TEST_NAMESPACE`), SQL Server in
+three shards. The limit of 20 jobs stands, so three jobs joined another: SeoTester.Tests the catch-all, the dependency action's
+integration tests the Angular suites, the action bundles "build + verify". The browser's coverage is read in two of the three
+Mercator shards: in one, it would see a third of the tests where it saw half.
+
+Expected: about 12 min for the longest job. If Mercator keeps growing, a fourth shard needs another pair of jobs to join.

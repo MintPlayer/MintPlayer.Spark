@@ -4,10 +4,12 @@
 //
 // Run: npm run test:tools (node --test over tools/*.test.mjs).
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyWeights, combineFilters, discover, filterFor, pack, parseShard, parseTestFile, shardFor, timingsFromTrx } from './test-shard.mjs';
+import YAML from 'yaml';
+import { applyWeights, combineFilters, discover, filterFor, namespaceFor, pack, parseShard, parseTestFile, shardFor, timingsFromTrx } from './test-shard.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.join(ROOT, 'tests', 'MintPlayer.Spark.Tests');
@@ -112,6 +114,35 @@ test('SPARK_TEST_SHARD_PROJECTS shards only the projects it names', () => {
   assert.deepEqual(shardFor(spark, only), { index: 1, count: 2 });
   assert.equal(shardFor(mercator, only), null);
   assert.equal(shardFor(spark, { SPARK_TEST_SHARD_PROJECTS: 'MintPlayer.Spark.Tests' }), null);
+});
+
+test('SPARK_TEST_NAMESPACE splits a suite in two parts that leave nothing out', () => {
+  const [inside, outside] = [namespaceFor('Ns.Tests.Mercator'), namespaceFor('!Ns.Tests.Mercator')];
+  for (const fqn of ['Ns.Tests.Mercator.ViewerTests.Opens', 'Ns.Tests.MercatorTests.Opens', 'Ns.Tests.SmokeTests.Starts', 'Elsewhere.Odd`1.Works']) {
+    const hits = [inside, outside].filter((part) => selects(part.filter, fqn));
+    assert.equal(hits.length, 1, `${fqn} runs in one part`);
+    assert.equal(inside.includes(fqn), hits[0] === inside);
+  }
+  assert.equal(namespaceFor(''), null);
+  assert.throws(() => namespaceFor('Ns|FullyQualifiedName~Other'));
+});
+
+test("CI's E2E jobs run every E2E test", () => {
+  const E2E = 'MintPlayer.Spark.E2E.Tests';
+  const jobs = YAML.parse(readFileSync(path.join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8')).jobs.test.strategy.matrix.include.filter((job) => job.projects === E2E);
+  const units = applyWeights(discover(path.join(ROOT, 'tests', E2E)), null);
+  const filters = jobs.flatMap((job) => {
+    const namespace = namespaceFor(job.namespace);
+    const shard = parseShard(job.shard);
+    const parts = namespace ? [namespace.filter] : [];
+    if (shard) parts.push(filterFor(pack(units.filter((unit) => !namespace || unit.classes.some(namespace.includes)), shard.count), shard.index));
+    return [parts];
+  });
+  const classes = units.flatMap((unit) => unit.classes);
+  assert.ok(classes.length > 50, `only ${classes.length} test classes found: the parser broke`);
+  // The last ones: classes that the parser does not see, inside and outside the namespace.
+  for (const cls of [...classes, `${E2E}.Mercator.Odd\`1`, `${E2E}.Odd\`1`])
+    assert.equal(filters.filter((parts) => parts.every((part) => selects(part, `${cls}.SomeTest`))).length, 1, `${cls} runs in one job`);
 });
 
 test('SPARK_TEST_SHARD is i/n', () => {
