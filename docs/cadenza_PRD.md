@@ -283,6 +283,46 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - **After a server restart** all leases and kept saves are gone; the stored version still protects the content. Cadenza then reloads the other tracks and keeps the one with unsaved edits.
 - **Gap in Mercator's tests:** its two-tab tests imitate the server in TypeScript, so they don't catch a mistake in the C#. Cadenza's test with two accounts runs against the real services.
 
+**S1 (2026-12-26): passed on this computer** (Windows, Chrome 159, Node 24.15). Code: `apps/Cadenza/spikes/s1`.
+
+- The worklet is bundled with esbuild first and then imported with `{ loader: 'file' }`. It works in the dev server, the production build and from the service worker.
+  A plain `addModule(new URL('./x.ts', import.meta.url))` does not: Angular leaves that address as it is.
+- 16 tracks on 16 outputs: what is not playing is exactly silent.
+- 64 voices take 5% and 128 voices 8% of the time there is. No phone was measured.
+- Instruments can be loaded one at a time: ten take 38 MB, the whole GeneralUser GS bank 61 MB. They sound identical. A single one is 0.2 MB in the median, 2.3 MB at most.
+- *Traps:* a program whose bank isn't loaded silently plays another one; reading a bank blocks the sound for a moment (2 MB: 3 ms, 30 MB: 47 ms); the engine's own effects don't
+  reach the separate outputs, which suits D20.
+
+**S8 (2026-12-26): passed where it was measured, still open for a hidden tab.**
+
+- 10 minutes with 148 tempo changes, rendered offline: every note within 0.031 ms. Live for 82 s with the window minimised: 0.010 ms, but the browser still counted the tab as visible.
+- 5 × 1,000 random edits, tempo changes, loops and jumps: no hanging note. Two renderings are identical bit for bit.
+- An edit takes 6 ms (added note) to 20 ms (removed note, worst). The speaker's own delay comes on top, 48 ms on this computer. So the 50 ms of the bound counts without that delay.
+- The 10 minutes in a tab that is really hidden go with S5, on real devices.
+
+**S2 (2026-12-26): passed on this computer, phones still open.** Code: `apps/Cadenza/spikes/s2`. 4 tracks of 100 bars:
+
+| | SVG, visible lines | Canvas, visible lines |
+|---|---|---|
+| First drawing on screen | 0.86 s (cold) | 0.34 s |
+| One edit until the next frame, 95th percentile | 48 ms | 33 ms |
+| Everything laid out again, median | 290 ms | 291 ms |
+
+- 18 of 20 hard bars without overlap, in Node and in Chrome. The first run in Chrome gave 11, because Chrome rounds the box of small text out to whole pixels; measured ten times as large it
+  agrees with Node. The one real collision: a second between two voices where the lower one is a chord. Stems, beams, slurs and ties are not in the check.
+- 4,214 of 4,214 note heads are found back from their place. In 100 edits each redrew one line of music.
+- SVG passes with little to spare on a fast computer, so a phone probably needs canvas (S5 decides).
+- VexFlow with one music font is 475 KiB gzipped. Version 5.12 has a page layout of its own, which was not tried.
+
+**S6 (2026-12-26): passed, except pasting in real browsers.** Code: `apps/Cadenza/spikes/s6`.
+
+- **ABC:** the parser of abcjs runs in a worker without a page. 200 of 200 tunes read; all 37,541 notes agree with our own second reader, 99.3% with abc2midi.
+- **MusicXML:** our own reader on fast-xml-parser: 30 of 30 OpenScore songs and 183 of 185 files of the test suite; 1,000 bars within 0.8 s. What we write is valid and reads back the same.
+- **MIDI:** midi-file; 31,744 notes there and back unchanged. A file with exact timing becomes the right notes in 99.6%; one that was played freely gets its starts right in 98.3%, but start and length
+  together only in 64.8%. The import screen says so.
+- **Limits are needed,** because the parsers have none: ABC 32 KB, XML 8 MB with 300,000 tags and depth 40 and no `<!ENTITY`, MIDI 1 MB.
+- **Lost:** lyrics, chord symbols, dynamics, articulations, grace notes, pedal, jumps such as D.C.
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
