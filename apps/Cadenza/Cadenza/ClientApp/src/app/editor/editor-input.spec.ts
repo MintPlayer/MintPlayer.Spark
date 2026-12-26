@@ -5,7 +5,7 @@ import type { EditorService } from './editor.service';
 import { keyOf } from './midi-keyboard';
 import type { PlayerService } from './player.service';
 import { soundingAt } from './player.service';
-import { isElsewhere, press } from './shortcuts';
+import { isElsewhere, press, pressAnywhere } from './shortcuts';
 import { fill, inWords } from './words';
 
 const key = (name: string, more: KeyboardEventInit = {}): KeyboardEvent => new KeyboardEvent('keydown', { key: name, bubbles: true, ...more });
@@ -30,6 +30,15 @@ describe('the keyboard', () => {
     expect(press(key('z', { ctrlKey: true }), editor as unknown as EditorService, {} as PlayerService)).toBe(true);
     expect(editor.letter).not.toHaveBeenCalled();
     expect(editor.undo).toHaveBeenCalledOnce();
+  });
+
+  it('writes no letters outside the staff, but plays and undoes there', () => {
+    const editor = { letter: vi.fn(), undo: vi.fn(), playFromCaret: vi.fn() };
+    const player = { isPlaying: () => false, state: () => 'stopped' };
+    const does = (event: KeyboardEvent) => pressAnywhere(event, editor as unknown as EditorService, player as unknown as PlayerService);
+    expect([does(key('c')), does(key('z', { ctrlKey: true })), does(key(' '))]).toEqual([false, true, true]);
+    expect(editor.letter).not.toHaveBeenCalled();
+    expect(editor.playFromCaret).toHaveBeenCalledOnce();
   });
 
   it('stays out of fields, and lets Space press the button that has the focus', () => {

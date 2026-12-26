@@ -1,0 +1,77 @@
+@if (store.mayEdit()) {
+  <bs-form>
+    <div class="tools" role="toolbar" [attr.aria-label]="'app.editor.toolbar' | t">
+      <button type="button" [color]="colors.secondary" [title]="'app.arrange.newTitle' | t" (click)="add()" data-clip-new><spark-icon name="plus-lg" /> {{ 'app.arrange.new' | t }}</button>
+      <bs-button-group [label]="'app.arrange.cut' | t">
+        <button type="button" [color]="colors.secondary" [disabled]="!maySplit()" [title]="'app.arrange.splitTitle' | t" (click)="split()" data-clip-split><spark-icon name="scissors" /> {{ 'app.arrange.split' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="!mayJoin()" [title]="'app.arrange.joinTitle' | t" (click)="join()" data-clip-join>{{ 'app.arrange.join' | t }}</button>
+      </bs-button-group>
+      <div class="item">
+        <bs-select [options]="timesChoices" [value]="times()" (valueChange)="times.set($event ?? times())" [inputLabel]="'app.steps.times' | t" data-clip-times />
+        <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.repeatTitle' | t" (click)="repeat()" data-clip-repeat><spark-icon name="repeat" /> {{ 'app.arrange.repeat' | t }}</button>
+      </div>
+      <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.copyTitle' | t" (click)="copyHere()" data-clip-copy><spark-icon name="copy" /> {{ 'app.arrange.copy' | t }}</button>
+      <button type="button" [color]="colors.secondary" [disabled]="(chosen()?.uses ?? 0) < 2" [title]="'app.arrange.uniqueTitle' | t" (click)="unique()" data-clip-unique>{{ 'app.arrange.unique' | t }}</button>
+      <button type="button" [color]="colors.danger" [disabled]="chosen() === null" [title]="'app.arrange.remove' | t" [attr.aria-label]="'app.arrange.remove' | t" (click)="remove()" data-clip-remove><spark-icon name="trash" /></button>
+      <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" (click)="show('roll')" data-clip-roll>{{ 'app.view.roll' | t }}</button>
+      <app-undo-buttons />
+    </div>
+  </bs-form>
+}
+<div class="scroller" role="group" [attr.aria-label]="'app.view.arrange' | t" aria-describedby="arrange-keys" data-arrange>
+  <div class="names">
+    <div class="ruler"></div>
+    @for (row of tracks(); track row.track.id) {
+      <div class="track-name" [class.current]="row.track.id === store.active()" [style.height.px]="rowHeight">{{ row.track.name }}</div>
+    }
+  </div>
+  <div class="content" #content [style.width.px]="width()">
+    <div class="ruler" (click)="toBar($event, null)" data-arrange-ruler>
+      @for (bar of bars(); track bar.bar) {
+        <span [style.left.px]="bar.x" [style.width.px]="bar.w">{{ bar.label }}</span>
+      }
+    </div>
+    @for (row of tracks(); track row.track.id) {
+      <div class="row" [class.current]="row.track.id === store.active()" [style.height.px]="rowHeight" (click)="toBar($event, row.track.id)" [attr.data-row]="row.track.id">
+        @for (block of row.blocks; track block.id) {
+          <button
+            type="button"
+            class="block"
+            [class.chosen]="isChosen(row.track.id, block.id)"
+            [class.linked]="block.placed.uses > 1"
+            [class.dragged]="shift(block.id, 'move') !== 0"
+            [style.left.px]="block.x + shift(block.id, 'move')"
+            [style.width.px]="block.w + shift(block.id, 'size')"
+            [attr.aria-label]="block.label"
+            [attr.aria-pressed]="isChosen(row.track.id, block.id)"
+            (pointerdown)="down($event, row.track.id, block.id)"
+            (pointermove)="move($event)"
+            (pointerup)="up($event)"
+            (pointercancel)="drag.set(null)"
+            (click)="choose(row.track.id, block.id); $event.stopPropagation()"
+            (dblclick)="show('roll')"
+            (keydown)="keydown($event)"
+            [attr.data-clip]="block.placed.clip.id"
+            [attr.data-uses]="block.placed.uses"
+          >
+            @if (block.placed.uses > 1) {
+              <span class="uses"><spark-icon name="link-45deg" />{{ block.placed.uses }}</span>
+            }
+            @if (block.picture !== '') {
+              <svg width="100%" height="100%" aria-hidden="true"><path [attr.d]="block.picture" /></svg>
+            }
+            @if (store.mayEdit()) {
+              <span class="end" data-clip-end></span>
+            }
+          </button>
+        }
+      </div>
+    }
+    <div class="caret" [style.left.px]="caretX()"></div>
+    @if (playheadX(); as x) {
+      <div class="playhead" [style.left.px]="x"></div>
+    }
+  </div>
+</div>
+<p id="arrange-keys" class="hidden">{{ 'app.arrange.keys' | t }}</p>
+<p class="hidden" aria-live="polite">{{ spoken() }}</p>

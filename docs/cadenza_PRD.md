@@ -8,9 +8,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** stages 1 and 2 are on master (#951, #953). Stage 3, the sequencer, is being written on `feat/cadenza-sequencer` (§8.2); its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **State (2026-12-26):** stages 1 and 2 are on master (#951, #953). Stage 3, the sequencer, is written on `feat/cadenza-sequencer` (§8.2); its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Next:** stage 4 (own audio; spike S11 and question O4 first), from master.
-- **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; an ABC file is written without the instrument.
+- **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
@@ -192,7 +192,7 @@ What a user does in the first release:
   - The build fails on a sound without a source and a licence in the manifest.
   - The page repeats GeneralUser GS's caveat about the origin of its samples.
 
-### 4.4b Clips, the piano roll and the steps (stage 3, Claude's)
+### 4.4.1 Clips, the piano roll and the steps (stage 3, Claude's)
 
 - **D47. A note ends where its clip ends**, on the page and in the sound. A tie or a slur never goes from one place of a clip to the next. A slur is found by its place, not by its name alone: a clip that is
   played twice has two notes of the same name.
@@ -470,3 +470,8 @@ Done when a song of stage 1 opens unchanged, and the same song can be edited in 
   - A form that was refused did not come back: Spark refuses to send a client's own object back, so the action makes a new one with the same values.
   - The PostgreSQL tests found two references that RavenDB accepts and a relational store does not. The gallery's view reads the author's name through `Publication.Profile`, so
     the profile's own key is a typed id too (`Id<GalleryProfile>`): a view joins only on two keys of one type and one collation. And `Publication.Tally` is a foreign key, so publishing now stores the song's like counter, where Moderation makes one only at the first like.
+- **2026-12-26, late.** Stage 3 written, and tried in a browser (Chromium, `dotnet run`), also at phone size with touch. Tried: writing, moving, stretching and framing notes in the roll; the gridless mode and back; velocities;
+  a drum pattern that repeats; moving, copying and deleting clips; taking a track over from another tab; the canon of stage 1, which opened in every view without an edit; its WAV, which peaks at 0.891 (−1 dB)
+  and starts within 1 ms. What that brought up, all fixed:
+  - A finger could not drag a note: Chrome does not apply `touch-action` to a group inside an SVG. The roll now holds the page still itself when a touch begins on a note.
+  - The roll opened at the caret, so the first notes of a short song were out of view.

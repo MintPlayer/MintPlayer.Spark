@@ -4,40 +4,39 @@ import type { Fraction } from './fraction';
 import { add, compare, earliest, equals, fraction, isMultiple, multiply, subtract, timesIn } from './fraction';
 import type { Op } from './ops';
 import { fromMidi, toMidi } from './pitch';
-import type { Clip, NoteEvent, Song } from './song';
+import type { PitchRef } from './roll';
+import { rollNotes } from './roll';
+import type { NoteEvent, Song, Track } from './song';
 
 // A clip as a grid of steps, for drums (docs/cadenza_PRD.md D51). The notes are those of the staff: a step is a note that begins there.
 
-export interface Strike {
-  readonly event: string;
+/** A drum that is struck on a step. */
+export interface Strike extends PitchRef {
   readonly velocity: number;
 }
 
 export interface StepGrid {
-  /** Which steps each key is struck on. */
+  /** For each key, what is struck on which step. */
   readonly rows: ReadonlyMap<number, ReadonlyMap<number, Strike>>;
   /** How many notes begin between two steps, and so are not in it. */
   readonly between: number;
 }
 
-/** A stretch of a clip as steps, from `from` on, `count` of them. */
-export function stepsOf(clip: Clip, from: Fraction, step: Fraction, count: number): StepGrid {
+/** A stretch of a track as steps, from a time of the song on, `count` of them. */
+export function stepsOf(song: Song, track: Track, from: Fraction, step: Fraction, count: number): StepGrid {
   const rows = new Map<number, Map<number, Strike>>();
   const end = add(from, multiply(step, fraction(count)));
   let between = 0;
-  for (const event of Object.values(clip.events)) {
-    if (compare(event.at, from) < 0 || compare(event.at, end) >= 0) continue;
-    const at = subtract(event.at, from);
-    if (at[0] !== 0 && !isMultiple(at, step)) {
-      between += event.pitches.length;
+  for (const { clip, event, midi, velocity, written } of rollNotes(song, track)) {
+    if (compare(written, from) < 0 || compare(written, end) >= 0) continue;
+    const at = subtract(written, from);
+    if (!isMultiple(at, step)) {
+      between++;
       continue;
     }
-    for (const pitch of event.pitches) {
-      const key = toMidi(pitch);
-      const row = rows.get(key) ?? new Map<number, Strike>();
-      rows.set(key, row);
-      row.set(timesIn(at, step), { event: event.id, velocity: event.velocity });
-    }
+    const row = rows.get(midi) ?? new Map<number, Strike>();
+    rows.set(midi, row);
+    row.set(timesIn(at, step), { clip, event, midi, velocity });
   }
   return { rows, between };
 }
@@ -70,11 +69,4 @@ export function toggleStep(song: Song, track: string, clip: string, at: Fraction
     edits.clear({ track, clip, staff: 0, voice: 0 }, at, stop);
     edits.record('event', track, clip, null, { id: newId(), staff: 0, voice: 0, at, length: subtract(stop, at), pitches: [pitch], velocity });
   });
-}
-
-/** Another loudness for what is struck on a step. */
-export function strikeStep(song: Song, track: string, clip: string, event: string, velocity: number): readonly Op[] {
-  const before = song.tracks[track]?.clips[clip]?.events[event];
-  if (before === undefined || before.velocity === velocity) return [];
-  return [{ type: 'record', kind: 'event', track, clip, id: event, before, after: { ...before, velocity } }];
 }

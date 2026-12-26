@@ -1,7 +1,7 @@
 import type { Clip, Fraction, NewId, Op, Pitch, Song, Track, Tuplet, VoiceRef } from '@mintplayer/music-model';
 import {
-  add, apply, barAt, barLength, barStart, beatLength, compare, enterNote, equals, fraction, fromMidi, keyAlter, keyAt, makeTuplet, meterAt, multiply,
-  subtract, toDiatonic, ZERO,
+  add, apply, barAt, barLength, barStart, beatLength, clipToWrite, compare, earliest, enterNote, equals, fraction, fromMidi, keyAlter, keyAt, makeTuplet,
+  meterAt, multiply, placedAt, placedIn, subtract, toDiatonic, ZERO,
 } from '@mintplayer/music-model';
 import { diatonicAt, drumAtStep, toSounding, toWritten, writtenFifths } from '@mintplayer/music-notation';
 
@@ -51,14 +51,10 @@ export function gridOf(pen: Pen, song: Song, bar: number): Fraction {
   return compare(length, beat) < 0 ? length : beat;
 }
 
-/** The clip that is played at a time, and where in the song it begins. */
-export function clipAt(track: Track, time: Fraction): { readonly clip: Clip; readonly start: Fraction } | null {
-  for (const placement of Object.values(track.placements)) {
-    const clip = track.clips[placement.clip];
-    if (clip === undefined || compare(time, placement.at) < 0) continue;
-    if (clip.length === null || compare(time, add(placement.at, clip.length)) < 0) return { clip, start: placement.at };
-  }
-  return null;
+/** Where in the song a clip begins: the place of it that is played at `near`, or else its first one. */
+export function startOf(song: Song, track: Track, clip: string, near: Fraction | null): Fraction {
+  const there = near === null ? null : placedAt(song, track, near);
+  return (there?.clip.id === clip ? there : placedIn(song, track).find((p) => p.clip.id === clip))?.start ?? ZERO;
 }
 
 const covers = (span: { readonly at: Fraction; readonly length: Fraction }, time: Fraction): boolean =>
@@ -69,19 +65,22 @@ export const tupletAt = (clip: Clip, staff: number, voice: number, time: Fractio
 
 /** Writes pitches (as they sound) at a place; without pitches a rest, which clears what is there. Null when nothing can be written there. */
 export function write(song: Song, { track, staff, time }: Caret, pen: Pen, pitches: readonly Pitch[], newId: NewId): Written | null {
-  const owner = song.tracks[track] as Track | undefined;
-  const place = owner === undefined ? null : clipAt(owner, time);
+  const place = clipToWrite(song, track, time, newId);
   if (place === null) return null;
-  const { clip, start } = place;
+  // Where no clip is there is nothing to clear.
+  if (pitches.length === 0 && place.ops.length > 0) return { ops: [], next: add(time, penLength(pen)) };
+  const { start } = place;
+  const there = apply(song, place.ops);
+  const clip = there.tracks[track].clips[place.clip];
   const ref: VoiceRef = { track, clip: clip.id, staff, voice: pen.voice };
   const at = subtract(time, start);
   const full = penLength(pen);
 
-  let ops: readonly Op[] = [];
+  let ops: readonly Op[] = place.ops;
   let tuplet = tupletAt(clip, staff, pen.voice, at);
   if (tuplet === null && pen.triplet) {
     const whole = multiply(full, fraction(2));
-    ops = makeTuplet(song, ref, at, whole, 3, 2, newId);
+    ops = [...ops, ...makeTuplet(there, ref, at, whole, 3, 2, newId)];
     tuplet = { id: '', staff, voice: pen.voice, at, length: whole, actual: 3, normal: 2 };
   }
   let length = full;
@@ -96,9 +95,10 @@ export function write(song: Song, { track, staff, time }: Caret, pen: Pen, pitch
   const begun = apply(song, ops);
   if (pitches.length === 0) return { ops: [...ops, ...clear(begun, ref, at, length)], next };
   const note = enterNote(begun, ref, { at, length, pitches }, newId, pen.chord);
-  // In a chord the note that was there keeps its length, and writing goes on after it.
-  const there = pen.chord ? Object.values(clip.events).find((e) => e.staff === staff && e.voice === pen.voice && equals(e.at, at)) : undefined;
-  return { ops: [...ops, ...note], next: there === undefined ? next : add(time, there.length) };
+  // In a chord the note that was there keeps its length, and one that reaches the end of its clip is cut there. Writing goes on after it.
+  const events = Object.values(apply(begun, note).tracks[track].clips[clip.id].events);
+  const written = events.find((e) => e.staff === staff && e.voice === pen.voice && equals(e.at, at));
+  return { ops: [...ops, ...note], next: written === undefined ? next : add(time, written.length) };
 }
 
 /** A rest: a note that is written and taken away again leaves the room it made. */
@@ -132,7 +132,6 @@ export function altered(song: Song, track: string, bar: number, written: Pitch, 
 /** The place one step further or back: the next note or rest boundary of the voice, or else the next beat. */
 export function stepCaret(song: Song, caret: Caret, voice: number, direction: 1 | -1): Fraction {
   const owner = song.tracks[caret.track];
-  const place = clipAt(owner, caret.time) ?? { clip: null, start: ZERO };
   const end = barStart(song, song.bars);
   const times: Fraction[] = [ZERO, end];
   const bar = barAt(song, caret.time);
@@ -143,12 +142,15 @@ export function stepCaret(song: Song, caret: Caret, voice: number, direction: 1 
     for (let t = from; compare(t, add(from, barLength(meterAt(song, b)))) < 0; t = add(t, beat)) times.push(t);
   }
   const inside: { readonly from: Fraction; readonly to: Fraction }[] = [];
-  for (const event of Object.values(place.clip?.events ?? {})) {
-    if (event.staff !== caret.staff || event.voice !== voice) continue;
-    const from = add(place.start, event.at);
-    const to = add(from, event.length);
-    times.push(from, to);
-    inside.push({ from, to });
+  for (const { clip, start, end: stop } of placedIn(song, owner)) {
+    for (const event of Object.values(clip.events)) {
+      if (event.staff !== caret.staff || event.voice !== voice) continue;
+      const from = add(start, event.at);
+      const to = earliest(add(from, event.length), stop);
+      if (compare(from, to) >= 0) continue;
+      times.push(from, to);
+      inside.push({ from, to });
+    }
   }
   // Within a long note there is nowhere to stop.
   const open = times.filter((t) => !inside.some(({ from, to }) => compare(t, from) > 0 && compare(t, to) < 0));
@@ -159,7 +161,7 @@ export function stepCaret(song: Song, caret: Caret, voice: number, direction: 1 
 /** The note that starts or sounds at a place. */
 export function eventAt(song: Song, { track, staff, time }: Caret, voice: number): { readonly clip: string; readonly event: string } | null {
   const owner = song.tracks[track] as Track | undefined;
-  const place = owner === undefined ? null : clipAt(owner, time);
+  const place = owner === undefined ? null : placedAt(song, owner, time);
   if (place === null) return null;
   const at = subtract(time, place.start);
   const event = Object.values(place.clip.events).find((e) => e.staff === staff && e.voice === voice && covers(e, at));

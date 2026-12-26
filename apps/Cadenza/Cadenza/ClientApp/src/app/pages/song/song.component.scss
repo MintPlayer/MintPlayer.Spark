@@ -39,6 +39,19 @@ header {
   margin-left: auto;
 }
 
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0 0.5rem;
+}
+
+.linked {
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
 .body {
   display: flex;
   flex: 1 1 auto;
@@ -115,6 +128,10 @@ aside {
       min-height: 2.75rem;
       min-width: 2.75rem;
     }
+  }
+
+  .views {
+    padding: 0.25rem 0.5rem;
   }
 
   .body {

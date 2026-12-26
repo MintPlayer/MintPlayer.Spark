@@ -257,8 +257,8 @@ describe('SongDocument', () => {
         const selection = { ...ref, events: new Set(events) };
         return next() < 0.5 ? removeNotes(song, selection) : moveSteps(song, selection, 1);
       },
-      (song) => insertBars(song, Math.floor(next() * song.bars), 1, newId),
-      (song) => (song.bars > 3 ? deleteBars(song, Math.floor(next() * (song.bars - 1)), 1, newId) : []),
+      (song, newId) => insertBars(song, Math.floor(next() * song.bars), 1, newId),
+      (song, newId) => (song.bars > 3 ? deleteBars(song, Math.floor(next() * (song.bars - 1)), 1, newId) : []),
       (song) => setTempo(song, barStart(song, Math.floor(next() * song.bars)), 60 + Math.floor(next() * 100)),
       (song) => setKey(song, { bar: Math.floor(next() * song.bars), fifths: Math.floor(next() * 5) - 2, mode: 'major' }),
       (song, newId) => (tracksOf(song).length < 6 ? addTrack(song, PIANO, newId) : []),

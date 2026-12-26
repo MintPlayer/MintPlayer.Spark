@@ -1,8 +1,9 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import type { Fraction, Fragment, Meter, NoteEvent, Op, Pitch, Selection, Song, Track, TrackProps } from '@mintplayer/music-model';
 import {
-  add, addTrack, barAt, barStart, changeTrack, compare, contentEnd, copyNotes, deleteBars, fromMidi, insertBars, keyAt, moveSemitones, moveSteps, pasteNotes,
-  removeNotes, removeTrack, setKey, setLength, setMeter, setSlur, setTempo, subtract, toMidi, toNumber, tracksOf, ZERO,
+  add, addTrack, apply, barAt, barStart, changeTrack, clipToWrite, compare, contentEnd, copyNotes, deleteBars, earliest, fromMidi, insertBars, keyAt, makeUnique,
+  moveSemitones, moveSteps, pasteNotes, placedAt, placedIn, removeNotes, removeTrack, setKey, setLength, setMeter, setSlur, setTempo, subtract, toMidi,
+  toNumber, tracksOf, ZERO,
 } from '@mintplayer/music-model';
 import type { BankInstrument } from '@mintplayer/music-bank';
 import { findInstrument } from '@mintplayer/music-bank';
@@ -10,13 +11,16 @@ import type { Ghost, Hit } from '@mintplayer/music-notation';
 import { toSounding, toWritten } from '@mintplayer/music-notation';
 import { SongStore } from '../song/song-store';
 import type { Caret, Pen } from './note-entry';
-import { altered, clipAt, eventAt, gridOf, NEW_PEN, penLength, pitchOfLetter, stepCaret, write } from './note-entry';
+import { altered, eventAt, gridOf, NEW_PEN, penLength, pitchOfLetter, startOf, stepCaret, write } from './note-entry';
 import { PlayerService } from './player.service';
 
 // What the user does in the editor (docs/cadenza_PRD.md D13-D16, D18): the pen, the caret, what is selected, and the commands on them. The toolbar,
 // the staff, the piano and the keyboard all come here, so that they do the same.
 
 export type Tool = 'write' | 'select';
+
+/** The ways to look at the same notes (docs/cadenza_PRD.md §8.2). */
+export type View = 'staff' | 'roll' | 'steps' | 'arrange';
 
 /** What happened, for a screen reader: said by the page in the user's language. */
 export type Said = { readonly key: string; readonly count?: number } | { readonly place: Caret; readonly voice: number };
@@ -28,6 +32,7 @@ export class EditorService {
   private readonly store = inject(SongStore);
   private readonly player = inject(PlayerService);
 
+  readonly view = signal<View>('staff');
   readonly tool = signal<Tool>('write');
   readonly pen = signal<Pen>(NEW_PEN);
   readonly caret = signal<Caret | null>(null);
@@ -39,6 +44,14 @@ export class EditorService {
   readonly copied = signal<Fragment | null>(null);
   readonly song = this.store.song;
   readonly mayWrite = computed(() => this.store.mayEdit() && this.store.active() !== null);
+
+  /** The clip under the caret when it is played in more places: what changes in it changes there too. */
+  readonly linked = computed(() => {
+    const caret = this.caret();
+    const track = caret === null ? undefined : (this.song().tracks[caret.track] as Track | undefined);
+    const placed = caret === null || track === undefined ? null : placedAt(this.song(), track, caret.time);
+    return placed === null || placed.uses < 2 ? null : { track: placed.track.id, placement: placed.placement.id, uses: placed.uses };
+  });
 
   /** The pitch that the next letter comes near to. */
   private last: Pitch | null = null;
@@ -74,6 +87,17 @@ export class EditorService {
     return active === null ? null : (this.song().tracks[active] ?? null);
   }
 
+  makeUnique(): void {
+    const linked = this.linked();
+    if (linked !== null) void this.store.run('makeUnique', (song, newId) => makeUnique(song, linked, newId));
+  }
+
+  /** Puts the caret at a time of the track the user works in. */
+  goTo(time: Fraction): void {
+    const caret = this.caret();
+    if (caret !== null) this.caret.set({ ...caret, time });
+  }
+
   setPen(change: Partial<Pen>): void {
     this.pen.update((pen) => ({ ...pen, ...change }));
   }
@@ -106,7 +130,7 @@ export class EditorService {
       this.setPen({ alter: this.pen().alter === alter ? null : alter });
       return;
     }
-    void this.store.run('alter', (song) => respell(song, selection, alter));
+    void this.store.run('alter', (song) => respell(song, selection, alter, this.caret()?.time ?? null));
   }
 
   /** The grid and the voice that a press falls on. */
@@ -218,7 +242,7 @@ export class EditorService {
   private placeOf(track: string, clip: string, id: string): Said {
     const song = this.song();
     const event = song.tracks[track].clips[clip].events[id];
-    const start = Object.values(song.tracks[track].placements).find((p) => p.clip === clip)?.at ?? ZERO;
+    const start = startOf(song, song.tracks[track], clip, this.caret()?.time ?? null);
     return { place: { track, staff: event.staff, time: add(start, event.at) }, voice: event.voice };
   }
 
@@ -228,8 +252,11 @@ export class EditorService {
 
   selectAll(): void {
     const track = this.track;
-    const clip = track === null ? undefined : Object.values(track.clips)[0];
-    if (track !== null && clip !== undefined) this.selectEvents(track.id, Object.keys(clip.events), false);
+    if (track === null) return;
+    // The clip that the caret is in; elsewhere the first one.
+    const caret = this.caret();
+    const clip = (caret === null ? null : placedAt(this.song(), track, caret.time) ?? null)?.clip ?? placedIn(this.song(), track).at(0)?.clip;
+    if (clip !== undefined) this.selectEvents(track.id, Object.keys(clip.events), false);
   }
 
   /** Left and right: to the next place, and with `extend` along with the notes on the way. */
@@ -352,10 +379,10 @@ export class EditorService {
       'paste',
       (song, newId) => {
         const caret = this.caret();
-        const place = caret === null ? null : clipAt(song.tracks[caret.track], caret.time);
+        const place = caret === null ? null : clipToWrite(song, caret.track, caret.time, newId);
         if (caret === null || place === null) return [];
         next = { ...caret, time: add(caret.time, fragment.length) };
-        return pasteNotes(song, caret.track, place.clip.id, subtract(caret.time, place.start), fragment, newId);
+        return [...place.ops, ...pasteNotes(apply(song, place.ops), caret.track, place.clip, subtract(caret.time, place.start), fragment, newId)];
       },
       () => {
         if (next !== null) this.caret.set(next);
@@ -463,7 +490,7 @@ export class EditorService {
     let [firstBar, endBar] = [this.bar(), this.bar() + 1];
     if (selection !== null) {
       const track = song.tracks[selection.track];
-      const start = Object.values(track.placements).find((p) => p.clip === selection.clip)?.at ?? ZERO;
+      const start = startOf(song, track, selection.clip, this.caret()?.time ?? null);
       const bars = [...selection.events].map((id) => Math.min(song.bars - 1, barAt(song, add(start, track.clips[selection.clip].events[id].at))));
       [firstBar, endBar] = [Math.min(...bars), Math.max(...bars) + 1];
     }
@@ -492,26 +519,29 @@ export const newTrack = (instrument: BankInstrument, name: string): Omit<TrackPr
 
 /** Where the note begins that ends at the caret or sounds into it. */
 function eventBefore(song: Song, caret: Caret, voice: number): Fraction | null {
-  const place = clipAt(song.tracks[caret.track], caret.time) ?? null;
-  if (place === null) return null;
-  const at = subtract(caret.time, place.start);
-  const before = Object.values(place.clip.events)
-    .filter((e) => e.staff === caret.staff && e.voice === voice && compare(e.at, at) < 0)
+  // The caret may stand behind the end of the clip that the note is in.
+  const placed = placedIn(song, song.tracks[caret.track]).findLast((p) => compare(p.start, caret.time) < 0);
+  if (placed === undefined) return null;
+  const here = subtract(caret.time, placed.start);
+  const limit = placed.clip.length === null ? here : earliest(here, placed.clip.length);
+  const before = Object.values(placed.clip.events)
+    .filter((e) => e.staff === caret.staff && e.voice === voice && compare(e.at, limit) < 0)
     .sort((a, b) => compare(a.at, b.at))
     .at(-1);
-  return before === undefined ? null : add(place.start, before.at);
+  return before === undefined ? null : add(placed.start, before.at);
 }
 
 /** Gives the notes this accidental, at the same place on the staff. */
-function respell(song: Song, selection: Selection, alter: number): readonly Op[] {
+function respell(song: Song, selection: Selection, alter: number, near: Fraction | null): readonly Op[] {
   const track = song.tracks[selection.track] as Track | undefined;
   const clip = track?.clips[selection.clip];
   if (track === undefined || clip === undefined || track.clefs.includes('percussion')) return [];
+  const start = startOf(song, track, clip.id, near);
   return [...selection.events].flatMap((id): readonly Op[] => {
     const before = clip.events[id];
     if (before === undefined) return [];
     // What is on the page gets the accidental, which for a transposing instrument is not what sounds.
-    const { fifths } = keyAt(song, Math.min(song.bars - 1, barAt(song, before.at)));
+    const { fifths } = keyAt(song, Math.min(song.bars - 1, barAt(song, add(start, before.at))));
     const pitches = before.pitches.map((p) => toSounding({ ...toWritten(p, track.transpose, fifths), alter }, track.transpose, fifths));
     return [{ type: 'record', kind: 'event', track: track.id, clip: clip.id, id, before, after: { ...before, pitches } }];
   });

@@ -30,6 +30,25 @@ Everything is saved by itself. Beside the title it says **Saved**, or that it is
 
 A screen reader says the note you are on. **Piano** shows keys to tap, for phones, and **MIDI** takes notes from a MIDI keyboard, in browsers that have it.
 
+## The four views
+
+Above the staff you choose how you look at the song. The notes are the same in every view.
+
+**Piano roll** shows the track you work in as bars of sound: higher is higher in pitch, longer is longer.
+
+- With the pencil, click to write a note, or drag to give it a length. Drag a note to move it, or its right end to make it longer. With the arrow tool, drag a frame around notes to choose them. A finger on an empty place scrolls.
+- **Grid** says where notes go. Without a grid you change how a note is *played*, a little early or late, and the staff stays as it is. **Play as written** takes that back.
+- The strip at the bottom says how hard each note is struck. Drag up or down there.
+- On the keyboard, the arrows move the place and `Enter` writes a note. With notes chosen, the arrows move them, `Shift` + left or right changes their length, `Alt` + up or down how hard they are struck, and `Escape` lets them go.
+
+**Steps** is for a track with a drum kit. Each row is a drum, each column a step of the bar. **Accent** strikes harder. **Repeat this bar** plays it in the next bars too.
+
+**Arrangement** shows all tracks over the bars, with their notes in clips.
+
+- Drag a clip to another bar, or with `Ctrl` to play it there too. Drag its right end to change its length. **Split** cuts it at the cursor, **Join** joins it with the next one.
+- **Repeat** plays it again right after. What was in those bars makes place for it.
+- Clips with a dashed edge and a number are linked: they are the same notes in that many places, so what you change in one changes in all. **Make unique** gives a place notes of its own.
+
 ## Bars, tempo, key
 
 Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold from that bar on. Bars are inserted, deleted and repeated there too.
@@ -63,7 +82,7 @@ V:3
 D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, |
 ```
 
-**Export** writes MusicXML, MIDI, ABC (one track) or a WAV file.
+**Export** writes MusicXML, MIDI, ABC (one track) or a WAV file. The WAV file is as loud as it can be without being cut off.
 
 ## Working together
 

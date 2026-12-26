@@ -4,14 +4,14 @@ import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { SongStore } from '../song/song-store';
 import { EditorService } from './editor.service';
 import type { Pen } from './note-entry';
+import { UndoButtonsComponent } from './undo-buttons.component';
 
 /** The pen: which note comes next, and the commands on what is selected. On a phone it lies under the thumb (docs/cadenza_PRD.md D13, D15). */
 @Component({
   selector: 'app-toolbar',
-  imports: [BsButtonGroupComponent, BsButtonTypeDirective, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsButtonGroupComponent, BsButtonTypeDirective, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
   templateUrl: './toolbar.component.html',
   styleUrl: './toolbar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -19,7 +19,6 @@ import type { Pen } from './note-entry';
 export class ToolbarComponent {
   protected readonly colors = Color;
   protected readonly editor = inject(EditorService);
-  protected readonly store = inject(SongStore);
 
   /** Glyphs of the music font: the note values, longest first, with the key that chooses each. */
   protected readonly values = [

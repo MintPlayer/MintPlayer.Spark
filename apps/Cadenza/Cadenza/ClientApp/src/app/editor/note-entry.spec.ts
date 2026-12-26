@@ -1,5 +1,5 @@
 import type { Fraction, Pitch, Song } from '@mintplayer/music-model';
-import { apply, compare, setMeter, toMidi } from '@mintplayer/music-model';
+import { apply, compare, placedIn, setClipLength, setMeter, toMidi } from '@mintplayer/music-model';
 import { C4, clipOf, counter, songWithTracks } from '@mintplayer/music-model/src/testing';
 import { describe, expect, it } from 'vitest';
 import type { Caret, Pen } from './note-entry';
@@ -52,6 +52,21 @@ describe('writing notes', () => {
       ['1/4', '1/8', [67]],
     ]);
     expect(w.caret().time).toEqual([3, 8]);
+  });
+
+  it('goes on behind the end of the clip, and cuts no note there', () => {
+    const w = writer();
+    w.put([C4]);
+    const [first] = placedIn(w.song, w.song.tracks[w.ref.track]);
+    const short = apply(w.song, setClipLength(w.song, { track: w.ref.track, placement: first.placement.id }, [1, 1], counter('x')));
+    const caret: Caret = { track: w.ref.track, staff: 0, time: [1, 1] };
+    const written = write(short, caret, NEW_PEN, [G4], counter('y'))!;
+    expect(written.next).toEqual([5, 4]);
+    const longer = apply(short, written.ops);
+    expect(placedIn(longer, longer.tracks[w.ref.track]).map((p) => p.end)).toEqual([[2, 1]]);
+    expect(eventAt(longer, caret, 0)).not.toBeNull();
+    // A rest behind the end changes nothing.
+    expect(write(short, caret, NEW_PEN, [], counter('z'))).toEqual({ ops: [], next: [5, 4] });
   });
 
   it('writes over what is there, and a rest clears it', () => {

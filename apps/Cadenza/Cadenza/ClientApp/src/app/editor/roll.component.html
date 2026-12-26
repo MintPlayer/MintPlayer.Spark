@@ -1,0 +1,96 @@
+@if (store.mayEdit()) {
+  <bs-form>
+    <div class="tools" role="toolbar" [attr.aria-label]="'app.editor.toolbar' | t">
+      <bs-button-group [label]="'app.editor.tool' | t">
+        <button type="button" [color]="on(editor.tool() === 'write')" [attr.aria-pressed]="editor.tool() === 'write'" [title]="'app.editor.write' | t" [attr.aria-label]="'app.editor.write' | t" (click)="editor.tool.set('write')" data-tool="write">
+          <spark-icon name="pencil" />
+        </button>
+        <button type="button" [color]="on(editor.tool() === 'select')" [attr.aria-pressed]="editor.tool() === 'select'" [title]="'app.editor.select' | t" [attr.aria-label]="'app.editor.select' | t" (click)="editor.tool.set('select')" data-tool="select">
+          <spark-icon name="cursor" />
+        </button>
+      </bs-button-group>
+      <div class="grid" [title]="'app.roll.gridTitle' | t">
+        <span>{{ 'app.roll.grid' | t }}</span>
+        <bs-select [options]="grids()" [value]="grid()" (valueChange)="grid.set($event ?? grid())" [inputLabel]="'app.roll.grid' | t" data-grid />
+      </div>
+      <button type="button" [color]="colors.secondary" [disabled]="!isPlayed()" [title]="'app.roll.straightenTitle' | t" (click)="straighten()" data-straighten>{{ 'app.roll.straighten' | t }}</button>
+      <button type="button" [color]="colors.secondary" [disabled]="!hasChosen()" [title]="'app.editor.remove' | t" [attr.aria-label]="'app.editor.remove' | t" (click)="remove()" data-remove>
+        <spark-icon name="eraser" />
+      </button>
+      <app-undo-buttons />
+    </div>
+  </bs-form>
+}
+<div class="scroller" #scroller tabindex="0" role="application" [attr.aria-label]="'app.view.roll' | t" aria-describedby="roll-keys" (scroll)="look()" (keydown)="keydown($event)" data-roll>
+  <div class="content" [style.width.px]="side + width()">
+    <div class="ruler">
+      <div class="corner" [style.width.px]="side"></div>
+      <svg [attr.width]="width()" height="24" (click)="toBar($event)" data-ruler>
+        @for (bar of bars(); track bar.bar) {
+          <line [attr.x1]="bar.x + 0.5" [attr.x2]="bar.x + 0.5" y1="0" y2="24" class="line bar" />
+          <text [attr.x]="bar.x + 4" y="16">{{ bar.bar + 1 }}</text>
+        }
+      </svg>
+    </div>
+    <div class="notes">
+      <svg class="keys" [attr.width]="side" [attr.height]="height()" aria-hidden="true">
+        @for (key of rows(); track key.midi) {
+          <g (pointerdown)="this.key(key.midi)">
+            <rect x="0" [attr.y]="key.y" [attr.width]="side" [attr.height]="row()" class="key" [class.black]="key.isBlack" />
+            @if (key.label !== '') {
+              <text x="3" [attr.y]="key.y + row() / 2 + 3.5" [class.on-black]="key.isBlack">{{ key.label }}</text>
+            }
+          </g>
+        }
+      </svg>
+      <svg
+        #sheet
+        class="sheet"
+        [class.writes]="store.mayEdit() && editor.tool() === 'write'"
+        [attr.width]="width()"
+        [attr.height]="height()"
+        (touchstart)="hold($event)"
+        (pointerdown)="down($event)"
+        (pointermove)="dragged($event)"
+        (pointerup)="up($event)"
+        (pointercancel)="cancel()"
+        data-sheet
+      >
+        @for (key of rows(); track key.midi) {
+          <rect x="0" [attr.y]="key.y" [attr.width]="width()" [attr.height]="row()" class="row" [class.black]="key.isBlack" [class.c]="key.isC" />
+        }
+        @for (line of lines(); track $index) {
+          <line [attr.x1]="line.x + 0.5" [attr.x2]="line.x + 0.5" y1="0" [attr.y2]="height()" [class]="'line ' + line.kind" />
+        }
+        <line [attr.x1]="caretX()" [attr.x2]="caretX()" y1="0" [attr.y2]="height()" class="caret" />
+        @if (!hasChosen()) {
+          <rect class="cell" [attr.x]="(cell().at[0] / cell().at[1]) * scale()" [attr.y]="(127 - cell().midi) * row()" [attr.width]="12" [attr.height]="row()" />
+        }
+        @for (note of drawn(); track note.placement + note.key) {
+          <g [attr.data-note]="note.key" [attr.data-midi]="note.midi" class="note" [class.chosen]="note.isChosen" [class.sounds]="note.isSounding">
+            <rect [attr.x]="note.x" [attr.y]="note.y + 1" [attr.width]="note.w" [attr.height]="row() - 2" rx="2" [attr.fill-opacity]="0.45 + (0.55 * note.velocity) / 127" class="body" />
+            @if (store.mayEdit()) {
+              <rect [attr.x]="note.x + note.w - (note.w < 16 ? 3 : 7)" [attr.y]="note.y + 1" [attr.width]="note.isChosen ? 14 : 8" [attr.height]="row() - 2" class="size" data-size />
+            }
+          </g>
+        }
+        @if (box(); as box) {
+          <rect [attr.x]="box.x" [attr.y]="box.y" [attr.width]="box.w" [attr.height]="box.h" [class]="'box ' + box.kind" />
+        }
+        @if (playhead(); as at) {
+          <line [attr.x1]="at * scale()" [attr.x2]="at * scale()" y1="0" [attr.y2]="height()" class="playhead" />
+        }
+      </svg>
+    </div>
+    <div class="lane" [title]="'app.roll.velocity' | t">
+      <div class="corner" [style.width.px]="side">{{ 'app.roll.velocityShort' | t }}</div>
+      <svg [attr.width]="width()" [attr.height]="lane" (pointerdown)="press($event, true)" (pointermove)="press($event, false)" (pointerup)="release()" (pointercancel)="cancel()" data-velocities>
+        @for (strike of strikes(); track strike.key) {
+          <rect [attr.x]="strike.note.x" [attr.y]="lane - strike.h" width="6" [attr.height]="strike.h" class="strike" [class.chosen]="strike.isChosen" />
+        }
+      </svg>
+    </div>
+  </div>
+</div>
+<p id="roll-keys" class="hidden">{{ 'app.roll.keys' | t }}</p>
+<p class="hidden" aria-live="polite" data-roll-spoken>{{ spoken() }}</p>

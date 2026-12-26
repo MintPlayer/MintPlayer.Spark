@@ -140,27 +140,6 @@
     >
       <spark-icon name="eraser" />
     </button>
-    <button
-      type="button"
-      [color]="colors.secondary"
-      [disabled]="store.undoLabel() === null"
-      [title]="('app.editor.undo' | t) + ' (Ctrl+Z)'"
-      [attr.aria-label]="'app.editor.undo' | t"
-      (click)="editor.undo()"
-      data-undo
-    >
-      <spark-icon name="arrow-counterclockwise" />
-    </button>
-    <button
-      type="button"
-      [color]="colors.secondary"
-      [disabled]="store.redoLabel() === null"
-      [title]="('app.editor.redo' | t) + ' (Ctrl+Y)'"
-      [attr.aria-label]="'app.editor.redo' | t"
-      (click)="editor.redo()"
-      data-redo
-    >
-      <spark-icon name="arrow-clockwise" />
-    </button>
   </bs-button-group>
+  <app-undo-buttons />
 </div>

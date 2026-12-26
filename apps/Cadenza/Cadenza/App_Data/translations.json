@@ -71,6 +71,108 @@
         "nl": "kruis"
       }
     },
+    "arrange": {
+      "clip": {
+        "en": "{track}, bar {from} to {to}",
+        "fr": "{track}, mesure {from} à {to}",
+        "nl": "{track}, maat {from} tot {to}"
+      },
+      "clipOfBar": {
+        "en": "{track}, bar {from}",
+        "fr": "{track}, mesure {from}",
+        "nl": "{track}, maat {from}"
+      },
+      "linked": {
+        "en": "played in {count} places",
+        "fr": "joué à {count} endroits",
+        "nl": "op {count} plaatsen gespeeld"
+      },
+      "linkedTitle": {
+        "en": "What you change here changes in all those places",
+        "fr": "Ce que vous changez ici change à tous ces endroits",
+        "nl": "Wat je hier verandert, verandert op al die plaatsen"
+      },
+      "unique": {
+        "en": "Make unique",
+        "fr": "Rendre unique",
+        "nl": "Losmaken"
+      },
+      "uniqueTitle": {
+        "en": "Give this place notes of its own",
+        "fr": "Donner ses propres notes à cet endroit",
+        "nl": "Deze plaats eigen noten geven"
+      },
+      "new": {
+        "en": "New clip",
+        "fr": "Nouveau clip",
+        "nl": "Nieuwe clip"
+      },
+      "newTitle": {
+        "en": "An empty clip in the bar of the cursor",
+        "fr": "Un clip vide dans la mesure du curseur",
+        "nl": "Een lege clip in de maat van de cursor"
+      },
+      "cut": {
+        "en": "Cut",
+        "fr": "Couper",
+        "nl": "Knippen"
+      },
+      "split": {
+        "en": "Split",
+        "fr": "Scinder",
+        "nl": "Splitsen"
+      },
+      "splitTitle": {
+        "en": "Split the clip at the cursor",
+        "fr": "Scinder le clip au curseur",
+        "nl": "De clip splitsen bij de cursor"
+      },
+      "join": {
+        "en": "Join",
+        "fr": "Joindre",
+        "nl": "Samenvoegen"
+      },
+      "joinTitle": {
+        "en": "Join the clip with the next one",
+        "fr": "Joindre le clip au suivant",
+        "nl": "De clip samenvoegen met de volgende"
+      },
+      "repeat": {
+        "en": "Repeat",
+        "fr": "Répéter",
+        "nl": "Herhalen"
+      },
+      "repeatTitle": {
+        "en": "Play the clip again right after it, in place of what is there",
+        "fr": "Rejouer le clip juste après, à la place de ce qui s'y trouve",
+        "nl": "De clip er meteen na nog eens spelen, in de plaats van wat er staat"
+      },
+      "copy": {
+        "en": "Copy to cursor",
+        "fr": "Copier au curseur",
+        "nl": "Kopiëren naar cursor"
+      },
+      "copyTitle": {
+        "en": "Play the clip in the bar of the cursor too",
+        "fr": "Jouer le clip aussi dans la mesure du curseur",
+        "nl": "De clip ook in de maat van de cursor spelen"
+      },
+      "remove": {
+        "en": "Remove the clip",
+        "fr": "Supprimer le clip",
+        "nl": "De clip verwijderen"
+      },
+      "removed": {
+        "en": "Clip removed",
+        "fr": "Clip supprimé",
+        "nl": "Clip verwijderd"
+      },
+      "keys": {
+        "en": "On a clip, left and right move it by a bar, with Shift they change its length, and Delete removes it.",
+        "fr": "Sur un clip, gauche et droite le déplacent d'une mesure, avec Maj elles changent sa longueur, et Suppr le supprime.",
+        "nl": "Op een clip verplaatsen links en rechts die een maat, met Shift veranderen ze de lengte, en Delete verwijdert ze."
+      }
+    },
     "arranger": {
       "en": "Arranger",
       "fr": "Arrangeur",
@@ -208,6 +310,133 @@
         "en": "Used by",
         "fr": "Utilisé par",
         "nl": "Gebruikt door"
+      }
+    },
+    "drum": {
+      "other": {
+        "en": "Drum",
+        "fr": "Percussion",
+        "nl": "Drum"
+      },
+      "35": {
+        "en": "Bass drum 2",
+        "fr": "Grosse caisse 2",
+        "nl": "Basdrum 2"
+      },
+      "36": {
+        "en": "Bass drum",
+        "fr": "Grosse caisse",
+        "nl": "Basdrum"
+      },
+      "37": {
+        "en": "Side stick",
+        "fr": "Cercle de caisse claire",
+        "nl": "Side stick"
+      },
+      "38": {
+        "en": "Snare drum",
+        "fr": "Caisse claire",
+        "nl": "Snaredrum"
+      },
+      "39": {
+        "en": "Hand clap",
+        "fr": "Claquement de mains",
+        "nl": "Handgeklap"
+      },
+      "40": {
+        "en": "Snare drum 2",
+        "fr": "Caisse claire 2",
+        "nl": "Snaredrum 2"
+      },
+      "41": {
+        "en": "Low floor tom",
+        "fr": "Tom basse grave",
+        "nl": "Lage floortom"
+      },
+      "42": {
+        "en": "Closed hi-hat",
+        "fr": "Charleston fermé",
+        "nl": "Hihat dicht"
+      },
+      "43": {
+        "en": "High floor tom",
+        "fr": "Tom basse aigu",
+        "nl": "Hoge floortom"
+      },
+      "44": {
+        "en": "Pedal hi-hat",
+        "fr": "Charleston au pied",
+        "nl": "Hihat met pedaal"
+      },
+      "45": {
+        "en": "Low tom",
+        "fr": "Tom grave",
+        "nl": "Lage tom"
+      },
+      "46": {
+        "en": "Open hi-hat",
+        "fr": "Charleston ouvert",
+        "nl": "Hihat open"
+      },
+      "47": {
+        "en": "Low mid tom",
+        "fr": "Tom médium grave",
+        "nl": "Lage middentom"
+      },
+      "48": {
+        "en": "High mid tom",
+        "fr": "Tom médium aigu",
+        "nl": "Hoge middentom"
+      },
+      "49": {
+        "en": "Crash cymbal",
+        "fr": "Cymbale crash",
+        "nl": "Crashbekken"
+      },
+      "50": {
+        "en": "High tom",
+        "fr": "Tom aigu",
+        "nl": "Hoge tom"
+      },
+      "51": {
+        "en": "Ride cymbal",
+        "fr": "Cymbale ride",
+        "nl": "Ridebekken"
+      },
+      "52": {
+        "en": "China cymbal",
+        "fr": "Cymbale chinoise",
+        "nl": "Chinabekken"
+      },
+      "53": {
+        "en": "Ride bell",
+        "fr": "Cloche de ride",
+        "nl": "Bel van het ridebekken"
+      },
+      "54": {
+        "en": "Tambourine",
+        "fr": "Tambourin",
+        "nl": "Tamboerijn"
+      },
+      "55": {
+        "en": "Splash cymbal",
+        "fr": "Cymbale splash",
+        "nl": "Splashbekken"
+      },
+      "56": {
+        "en": "Cowbell",
+        "fr": "Cloche à vache",
+        "nl": "Koebel"
+      },
+      "57": {
+        "en": "Crash cymbal 2",
+        "fr": "Cymbale crash 2",
+        "nl": "Crashbekken 2"
+      },
+      "59": {
+        "en": "Ride cymbal 2",
+        "fr": "Cymbale ride 2",
+        "nl": "Ridebekken 2"
       }
     },
     "editor": {
@@ -1579,6 +1808,48 @@
         "nl": "Naar het begin"
       }
     },
+    "roll": {
+      "grid": {
+        "en": "Grid",
+        "fr": "Grille",
+        "nl": "Raster"
+      },
+      "gridTitle": {
+        "en": "Notes go to these places. Without a grid you change how a note is played, not how it is written.",
+        "fr": "Les notes vont à ces endroits. Sans grille, vous changez la façon de jouer une note, pas sa notation.",
+        "nl": "Noten gaan naar deze plaatsen. Zonder raster verander je hoe een noot gespeeld wordt, niet hoe ze geschreven staat."
+      },
+      "noGrid": {
+        "en": "None",
+        "fr": "Aucune",
+        "nl": "Geen"
+      },
+      "straighten": {
+        "en": "Play as written",
+        "fr": "Jouer comme écrit",
+        "nl": "Spelen zoals geschreven"
+      },
+      "straightenTitle": {
+        "en": "Take away that the chosen notes are played earlier, later, longer or shorter",
+        "fr": "Annuler le jeu en avance, en retard, plus long ou plus court des notes choisies",
+        "nl": "Ongedaan maken dat de gekozen noten vroeger, later, langer of korter gespeeld worden"
+      },
+      "velocity": {
+        "en": "How hard each note is struck: drag up or down",
+        "fr": "La force de chaque note : glissez vers le haut ou le bas",
+        "nl": "Hoe hard elke noot aangeslagen wordt: sleep omhoog of omlaag"
+      },
+      "velocityShort": {
+        "en": "Velocity",
+        "fr": "Vélocité",
+        "nl": "Aanslag"
+      },
+      "keys": {
+        "en": "Arrow keys move the place, Enter writes a note there or chooses the one that is there. With notes chosen, arrow keys move them, Shift with left or right changes their length, Alt with up or down how hard they are struck, Delete removes them and Escape lets them go. Ctrl with left or right goes to the next note.",
+        "fr": "Les flèches déplacent l'endroit, Entrée y écrit une note ou choisit celle qui s'y trouve. Quand des notes sont choisies, les flèches les déplacent, Maj avec gauche ou droite change leur durée, Alt avec haut ou bas leur force, Suppr les efface et Échap les libère. Ctrl avec gauche ou droite va à la note suivante.",
+        "nl": "Pijltjestoetsen verplaatsen de plek, Enter schrijft daar een noot of kiest die er staat. Met gekozen noten verplaatsen de pijltjes die, Shift met links of rechts verandert hun lengte, Alt met omhoog of omlaag hoe hard ze klinken, Delete verwijdert ze en Escape laat ze los. Ctrl met links of rechts gaat naar de volgende noot."
+      }
+    },
     "save": {
       "conflict": {
         "en": "Not saved",
@@ -1696,6 +1967,73 @@
       "en": "This song does not exist, or it is not shared with you.",
       "fr": "Ce morceau n'existe pas, ou il n'est pas partagé avec vous.",
       "nl": "Dit nummer bestaat niet, of het is niet met je gedeeld."
+    },
+    "steps": {
+      "noDrums": {
+        "en": "Steps are for drums. Choose a track with a drum kit, or add one.",
+        "fr": "Les pas sont pour la batterie. Choisissez une piste avec une batterie, ou ajoutez-en une.",
+        "nl": "Stappen zijn voor drums. Kies een spoor met een drumstel, of voeg er een toe."
+      },
+      "bar": {
+        "en": "Bar",
+        "fr": "Mesure",
+        "nl": "Maat"
+      },
+      "previous": {
+        "en": "Previous bar",
+        "fr": "Mesure précédente",
+        "nl": "Vorige maat"
+      },
+      "next": {
+        "en": "Next bar",
+        "fr": "Mesure suivante",
+        "nl": "Volgende maat"
+      },
+      "step": {
+        "en": "step",
+        "fr": "pas",
+        "nl": "stap"
+      },
+      "size": {
+        "en": "Step",
+        "fr": "Pas",
+        "nl": "Stap"
+      },
+      "accent": {
+        "en": "Accent",
+        "fr": "Accent",
+        "nl": "Accent"
+      },
+      "accentTitle": {
+        "en": "Strike steps harder",
+        "fr": "Frapper les pas plus fort",
+        "nl": "Stappen harder aanslaan"
+      },
+      "times": {
+        "en": "How many times more",
+        "fr": "Combien de fois en plus",
+        "nl": "Hoeveel keer meer"
+      },
+      "repeat": {
+        "en": "Repeat this bar",
+        "fr": "Répéter cette mesure",
+        "nl": "Deze maat herhalen"
+      },
+      "repeatTitle": {
+        "en": "Play this bar in the next bars too, in place of what is there",
+        "fr": "Jouer cette mesure aussi dans les suivantes, à la place de ce qui s'y trouve",
+        "nl": "Deze maat ook in de volgende maten spelen, in de plaats van wat er staat"
+      },
+      "more": {
+        "en": "Another drum…",
+        "fr": "Un autre instrument…",
+        "nl": "Een andere drum…"
+      },
+      "between": {
+        "en": "Notes between the steps, which are not shown here: {count}. Choose a smaller step to see them.",
+        "fr": "Notes entre les pas, non affichées ici : {count}. Choisissez un pas plus petit pour les voir.",
+        "nl": "Noten tussen de stappen, die hier niet te zien zijn: {count}. Kies een kleinere stap om ze te zien."
+      }
     },
     "together": {
       "ask": {
@@ -1923,6 +2261,33 @@
         "en": "Go back to a version",
         "fr": "Retour à une version",
         "nl": "Terug naar een versie"
+      }
+    },
+    "view": {
+      "title": {
+        "en": "View",
+        "fr": "Vue",
+        "nl": "Weergave"
+      },
+      "staff": {
+        "en": "Staff",
+        "fr": "Portée",
+        "nl": "Notenbalk"
+      },
+      "roll": {
+        "en": "Piano roll",
+        "fr": "Piano roll",
+        "nl": "Pianorol"
+      },
+      "steps": {
+        "en": "Steps",
+        "fr": "Pas",
+        "nl": "Stappen"
+      },
+      "arrange": {
+        "en": "Arrangement",
+        "fr": "Arrangement",
+        "nl": "Arrangement"
       }
     },
     "welcomeSubtitle": {
