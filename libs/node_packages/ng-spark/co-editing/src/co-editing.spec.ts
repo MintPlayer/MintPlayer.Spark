@@ -142,7 +142,7 @@ class Session extends CoEditSession<Save, Save, CoEditNews> {
     this.begin({ version: 1, parts: [ONE], inView: ONE }, host);
   }
 
-  news(message: CoEditNews): void {
+  say(message: CoEditNews): void {
     this.channel.next({ type: 'message', message });
   }
 
@@ -189,7 +189,7 @@ describe('CoEditSession', () => {
     session.open(host({ accessLost }));
     await settle();
 
-    session.news({ type: 'access-lost' });
+    session.say({ type: 'access-lost' });
 
     expect(session.accessLost()).toBe(true);
     expect(session.editing).toBe(false);
@@ -208,7 +208,7 @@ describe('CoEditSession', () => {
     await settle();
     session.edited(true);
 
-    session.news({ type: 'state', version: 9 });
+    session.say({ type: 'state', version: 9 });
     await settle();
 
     expect(rebase).toHaveBeenCalledOnce();
@@ -221,7 +221,7 @@ describe('CoEditSession', () => {
     await settle();
     session.edited(true);
 
-    session.news({ type: 'state', version: 9 });
+    session.say({ type: 'state', version: 9 });
     await settle();
 
     expect(session.save()).toBe('conflict');
