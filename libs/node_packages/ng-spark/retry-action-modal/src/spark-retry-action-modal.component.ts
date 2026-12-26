@@ -205,7 +205,7 @@ function attrToDefinition(attr: PersistentObjectAttribute): EntityAttributeDefin
     query: attr.query,
     // The picker's Add new (reference add-new PRD R7): the target resolves through `query`.
     canAddNewReference: attr.canAddNewReference,
-    lookupReferenceType: attr.lookupReferenceType ?? undefined,
+    lookupReferenceType: attr.lookupReferenceType,
     asDetailType: attr.asDetailType,
     showedOn: attr.showedOn,
     rules: attr.rules ?? [],
