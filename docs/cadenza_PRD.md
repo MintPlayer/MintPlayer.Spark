@@ -345,7 +345,7 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
   - Dockerfile, compose, deploy workflow, the shared RavenDB and mail networks, E2E host, CLAUDE.md.
 - [x] **M3. The engine** (written 2026-12-26; not yet played in a browser): worklet, sequencer, loop, tempo, instruments, volume and pan.
 - [ ] **M4. The bank:** manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
-- [ ] **M5. The staff on the desktop:** drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
+- [ ] **M5. The staff on the desktop** (2026-12-26: the notation library is written, the editor is not; a track has one clef for the whole song, so a change of clef on the way is still missing from D16): drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
 - [ ] **M6. The staff on phones** (D15).
 - [ ] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; all of it compiles; left: Cadenza's side): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
 - [ ] **M8. Import and export** (D25 to D27).
