@@ -124,8 +124,12 @@ public class MercatorPcbLibraryTests : MercatorBrowserTest
         await Pw.Expect(complete).ToBeVisibleAsync();
         var save = page.Locator("[data-pcb-pins-save]");
         await save.ClickAsync();
+        // Save is disabled while it saves as well as after it, and a reload in between cuts the save off (#948's CI). "Map by number" is
+        // disabled only while it saves, so it is enabled again when the save is over.
         await Pw.Expect(save).ToBeDisabledAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-pins-map]")).ToBeEnabledAsync(new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-pins-save-failed]")).ToHaveCountAsync(0);
+        await Pw.Expect(save).ToBeDisabledAsync(new() { Timeout = Timeout });
         await page.ReloadAsync();
         await Pw.Expect(PadOf(page, "1")).ToHaveValueAsync("2", new() { Timeout = Timeout });
         await Pw.Expect(PadOf(page, "2")).ToHaveValueAsync("1");

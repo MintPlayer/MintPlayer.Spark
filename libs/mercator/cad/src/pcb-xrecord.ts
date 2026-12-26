@@ -65,7 +65,7 @@ import {
   PcbVia,
 } from './generated/pcb/pcbentities';
 import { designWithBoards } from './pcb-records';
-import { markTextEntity, schematicMark, type SchematicMark } from './pcb-schematic-marks';
+import { markTextEntity, pinMark, schematicMark, type SchematicMark } from './pcb-schematic-marks';
 import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn, textRecord } from './xrecord-json';
 
 // The PCB data in a DXF or DWG (docs/mercator_pcb_PRD.md D3, spike S1), on the animation's pattern (animation-xrecord.ts): the model
@@ -277,8 +277,9 @@ function lowerGeometry(entity: Entity): { carrier: Entity; extras: Entity[] } {
   const pin = entity as PcbPin;
   const carrier = new Line();
   carrier.startPoint = pin.location;
-  carrier.endPoint = new XYZ(pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation), pin.location.z);
-  return { carrier, extras: [] };
+  const { lines: [[, , endX, endY]], texts } = pinMark(pin);
+  carrier.endPoint = new XYZ(endX, endY, pin.location.z);
+  return { carrier, extras: texts.map(markTextEntity) };
 }
 
 /**

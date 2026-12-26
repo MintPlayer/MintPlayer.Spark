@@ -47,12 +47,8 @@ import {
   nearestOnTrack,
   onPad,
   type PcbOp,
-  raisedSizes,
   sizesOf,
-  takeMaker,
-  type PcbMakerCopy,
   type PcbRulesSettings,
-  type PcbSizes,
   type RouteMoved,
   type RouteTrack,
   type RouteViaPlace,
@@ -340,37 +336,18 @@ export function holeCommand(host: StylesHost, document: CadDocument, board: PcbB
 }
 
 /**
- * Another maker for the board (docs/mercator_pcb_quality_PRD.md Q-D21d): its numbers, the sizes to draw with from now on, and the names of the files. A
- * net class that is too fine for it gets what it can make, and none gets finer (Q-D1). Nothing that is drawn changes. Gives how many classes were raised.
- */
-export function applyMaker(design: PcbDesign, board: PcbBoard, maker: PcbMakerCopy, sizes: PcbSizes): number {
-  if (board.rules.maker !== maker.id) Object.assign(board, { fab: '', bottomParts: '' });
-  takeMaker(board.rules, maker, sizes);
-  let raised = 0;
-  for (const netClass of design.netClasses) {
-    const wanted = raisedSizes(sizesOf(netClass), maker);
-    if (netClass.id === 0 || JSON.stringify(wanted) === JSON.stringify(sizesOf(netClass))) continue;
-    Object.assign(netClass, wanted);
-    raised++;
-  }
-  return raised;
-}
-
-/**
- * The board's parts with leads, put as they are, when its maker `plated` holes before and does not now, or the other way round: the copper of a lead is on
+ * The parts with leads of a board whose maker plates holes now and did not before, or the other way round, put as they are: the copper of a lead is on
  * other layers then (docs/mercator_pcb_quality_PRD.md Q-D14), and only what a command puts is drawn again.
  */
-export async function leadsDrawnAgain(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, plated: boolean): Promise<Command> {
-  if (board.rules.platesHoles === plated) return emptyCommand(name);
+export async function leadsDrawnAgain(host: StylesHost, document: CadDocument, board: PcbBoard, name: string): Promise<Command> {
   const { pads, cellOf } = await readBoard(host, document, board);
   const leaded = new Set(pads.filter(({ kind }) => kind === PcbPadKind.ThroughHole).map(({ handle }) => handle));
   return replaceCommand(name, await copiesOf(host, [...leaded].map((handle) => ({ handle, cell: cellOf.get(handle) ?? null }))));
 }
 
-/** RULES (B7, D13): the board's maker with the minimums as the form has them, its sizes, the design's net classes, and each net's class. */
+/** The window of the net classes (B7, D13): the board's sizes, the design's net classes, and each net's class. The limits are the maker's. */
 export function applyRules(design: PcbDesign, board: PcbBoard, settings: PcbRulesSettings): void {
-  if (board.rules.maker !== settings.maker.id) Object.assign(board, { fab: '', bottomParts: '' });
-  takeMaker(board.rules, settings.maker, settings.sizes);
+  Object.assign(board.rules, sizesOf(settings.sizes));
   // A class keeps what the form does not show: its impedance, and its pairs' gap.
   const before = new Map(design.netClasses.map((netClass) => [netClass.id, netClass]));
   design.netClasses = settings.classes.filter(({ id }) => id !== 0).map((netClass) => Object.assign(before.get(netClass.id) ?? new PcbNetClass(), netClass));

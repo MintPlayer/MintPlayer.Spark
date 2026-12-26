@@ -64,7 +64,7 @@ export const tieCommand: CommandRun = async (io) => {
   const [shape] = await io.select({ prompt: 'linkTieShape', single: true, fresh: true });
   if (shape === undefined) return;
   const marks = anchors.map((anchor) => ({ kind: 'point' as const, at: anchor.at }));
-  const at = await io.point({ prompt: 'linkTieAnchor', preview: () => marks });
+  const at = await io.point({ prompt: 'linkTieAnchor', indicates: true, preview: () => marks });
   if (!isPoint(at)) return;
   const anchor = nearestAnchor(anchors, at);
   if (anchor === null) return;

@@ -113,6 +113,15 @@ describe('raycast', () => {
     expect(hit.distance).toBeCloseTo(20, 9);
   });
 
+  it('goes through what is only a sign, to what is behind it', () => {
+    const root = new SceneNode();
+    const sign = root.add(boxNode([0, -10, 0], [10, -9, 10]));
+    const b = root.add(boxNode([0, 0, 0], [10, 10, 10]));
+    expect(raycast(root, [5, -20, 5], [0, 1, 0])!.node).toBe(sign);
+    sign.pressedThrough = true;
+    expect(raycast(root, [5, -20, 5], [0, 1, 0])!.node).toBe(b);
+  });
+
   it('misses a box beside the ray, behind it, and a hidden one', () => {
     const root = new SceneNode();
     const b = root.add(boxNode([0, 0, 0], [10, 10, 10]));

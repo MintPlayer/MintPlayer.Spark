@@ -14,7 +14,7 @@
 # being avoided.
 #
 # ⚠️ It is NOT a mail server in the inbound sense. No ports are published, and the only containers that reach it are the
-# apps, each on an internal network of its own with the relay (coverage-mail, seo-mail, mintplayer-mail, mercator-mail) — which is also
+# apps, each on an internal network of its own with the relay (coverage-mail, seo-mail, mintplayer-mail, mercator-mail, cadenza-mail) — which is also
 # what makes running it without authentication safe. It never shares a network with RavenDB
 # (tools/verify-backend-networks.test.mjs).
 #
@@ -72,6 +72,7 @@ services:
       - seo-mail
       - mintplayer-mail
       - mercator-mail
+      - cadenza-mail
       # The relay's own way out (it delivers to recipients' MX on port 25). Nothing else joins it.
       - mail-relay-egress
     # bash, not sh: /dev/tcp is a bash feature, and this image's sh is dash, so the sh form failed on every probe and
@@ -100,5 +101,8 @@ networks:
   mercator-mail:
     external: true
     name: mercator-mail
+  cadenza-mail:
+    external: true
+    name: cadenza-mail
   mail-relay-egress:
     driver: bridge

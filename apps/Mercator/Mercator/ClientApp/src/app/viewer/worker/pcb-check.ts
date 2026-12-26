@@ -1,13 +1,13 @@
 import type { CadDocument, PcbDesign } from '@mintplayer/mercator-cad';
 import { erc, ErcGate, ErcPart, ErcSeverity, netlist, Schematic, type Circuit } from '@mintplayer/mercator-pcb';
-import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
+import { isPcbDesign, offGridJoints, sheetsOf } from '@mintplayer/mercator-snap';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import { boardRef, inImplementation } from '../pcb/board-refs';
 import type { StylesHost } from '../styles/styles-host';
 import { circuitOf, designPlan, designSchematic, type DesignPlan, type DesignSheets } from './pcb-board';
 import { openSymbols } from './pcb-board-symbols';
 import { connectionMarkers } from './pcb-connection-state';
-import { addSheet, newSheetIndex, sheetItems } from './pcb-sheet';
+import { addSheet, connectionPoints, newSheetIndex, sheetItems } from './pcb-sheet';
 
 // The electrical rules check of a design (docs/mercator_pcb_PRD.md §5.5 C7, D13): every sheet read as the netlist reads it, the
 // netlist, and the rules (`erc`), each marker with its sheet, the shapes it is about and whether the user excluded it.
@@ -23,16 +23,21 @@ export const markerKey = (code: string, sheet: string, x: number, y: number, arg
 
 /**
  * C9's red ends (C5): the wire ends on one sheet that touch nothing, for the overlay, which draws them red until they join something.
- * The sheet's own netlist says which; none when the drawing is no design or `owner` is no sheet of it.
+ * The sheet's own netlist says which; none when the drawing is no design or `owner` is no sheet of it. With them the connection points
+ * that are off the grid, which WIRE and the labels join where they are (followups PRD D32).
  */
-export async function pcbDangling(host: StylesHost, owner: string): Promise<[number, number][]> {
+export async function pcbDangling(host: StylesHost, owner: string): Promise<{ ends: [number, number][]; offGrid: [number, number][] }> {
   const document: CadDocument = host.view.builder.entities([]).document;
-  if (!isPcbDesign(document)) return [];
-  if (!sheetsOf(document).some((layout) => layout.associatedBlock !== null && hex(layout.associatedBlock.handle) === owner)) return [];
+  const none = { ends: [], offGrid: [] };
+  if (!isPcbDesign(document)) return none;
+  if (!sheetsOf(document).some((layout) => layout.associatedBlock !== null && hex(layout.associatedBlock.handle) === owner)) return none;
   const schematic = new Schematic();
   const items = await sheetItems(host, owner);
   addSheet(schematic, 1, [...items].map(([handle, { entity }]) => [handle, entity] as const), newSheetIndex());
-  return netlist(schematic).dangling.map((end): [number, number] => [end.x, end.y]);
+  return {
+    ends: netlist(schematic).dangling.map((end): [number, number] => [end.x, end.y]),
+    offGrid: offGridJoints([...items.values()].flatMap(({ entity }) => connectionPoints(entity))).map(([x, y]): [number, number] => [x, y]),
+  };
 }
 
 /** The design's markers, errors first; none when the drawing is no design. */

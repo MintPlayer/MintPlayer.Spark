@@ -449,6 +449,8 @@ export class EditSaves {
         // taken off; below 0 the server refuses the save, and it would be tried again for ever (annotation PRD D41).
         n.primitives = Math.max(0, n.primitives - place.primitives);
         if (place.entity) loosens(place.cell!, [place.box]);
+        // Nothing is left in it, also when nothing that was in it came near its box's sides (docs/mercator_3d_views_PRD.md F47).
+        if (place.entity && n.entities === 0) n.box = null;
       }
       if (place.entity) entities--;
     }

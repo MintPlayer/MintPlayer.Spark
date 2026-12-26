@@ -30,6 +30,7 @@ import {
 import {
   addComponentCopy,
   annotate,
+  applyMakers,
   buildInsert,
   changeConnection,
   componentOf,
@@ -43,6 +44,7 @@ import {
   newPart,
   nextDesignator,
   partFieldValues,
+  pinBoards,
   refreshComponent,
   sheetsOf,
   sizesOf,
@@ -62,9 +64,8 @@ import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, newFootprint, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
 import { joinOnSheets } from './pcb-sheet-join';
-import { otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
+import { addViaCommand, otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
-  applyMaker,
   applyRules,
   flipCommand as flipEdit,
   movePartsCommand as movePartsEdit,
@@ -441,18 +442,18 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'rules') {
-    // §5.6 B7 (D13): the rules and the net classes, in the design's data.
-    const plated = board.rules.platesHoles;
+    // §5.6 B7 (D13): the sizes and the net classes, in the design's data.
     applyRules(design, board, op.rules);
-    return finish(host, request, joined(designCommand(name, header, design), await leadsDrawnAgain(host, documentOf(view), board, name, plated)), started, said);
+    return finish(host, request, designCommand(name, header, design), started, said);
   }
 
   if (op.op === 'maker') {
-    // docs/mercator_pcb_quality_PRD.md Q-D21d: who makes the board.
-    const plated = board.rules.platesHoles;
-    const raised = applyMaker(design, board, op.maker, op.sizes);
-    if (raised > 0) said.push(`pcbClassesRaised:${raised}`);
-    return finish(host, request, joined(designCommand(name, header, design), await leadsDrawnAgain(host, documentOf(view), board, name, plated)), started, said);
+    // docs/mercator_pcb_capabilities_PRD.md C-D2: who makes the boards, all that follow in one step.
+    if (op.choice === undefined && op.boards.length === 0) return nothing();
+    const replated = applyMakers(design, op.choice ?? null, op.boards);
+    let command = designCommand(name, header, design);
+    for (const each of replated) command = joined(command, await leadsDrawnAgain(host, documentOf(view), each, name));
+    return finish(host, request, command, started, said);
   }
 
   if (op.op === 'sizes') {
@@ -468,9 +469,13 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       const sized = await viaSizesCommand(host, documentOf(view), design, board, name);
       return sized === null ? nothing() : finish(host, request, sized.command, started, [...said, `pcbViasSized:${sized.count}`]);
     }
-    const repaired =
-      op.repair === 'otherSide' ? await otherSideCommand(host, documentOf(view), design, board, name, op.handles) : await plateHolesCommand(host, documentOf(view), board, name, op.handles);
-    return repaired === null ? nothing(op.repair === 'otherSide' ? 'pcbOtherSideBlocked' : undefined) : finish(host, request, repaired, started, said);
+    const [repaired, blocked] =
+      op.repair === 'otherSide'
+        ? [await otherSideCommand(host, documentOf(view), design, board, name, op.handles), 'pcbOtherSideBlocked']
+        : op.repair === 'addVia'
+          ? [await addViaCommand(host, documentOf(view), design, board, name, op.handles), 'pcbAddViaBlocked']
+          : [await plateHolesCommand(host, documentOf(view), board, name, op.repair === 'plateAll' ? null : op.handles), undefined];
+    return repaired === null ? nothing(blocked) : finish(host, request, repaired, started, said);
   }
 
   if (op.op === 'units') {
@@ -541,7 +546,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       made.every((each) => each.fab === op.fab && each.bottomParts === turned(each)) &&
       design.rotationOffsets.length === offsets.length &&
       design.rotationOffsets.every((offset, at) => offset.fab === offsets[at].fab && offset.footprint === offsets[at].footprint && offset.degrees === offsets[at].degrees);
-    if (same) return nothing();
+    // C-D3: from here on these boards are what was ordered, whatever is chosen above them.
+    const pinned = pinBoards(made, new Date().toISOString().slice(0, 10));
+    if (same && !pinned) return nothing();
     for (const each of made) Object.assign(each, { fab: op.fab, bottomParts: turned(each) });
     design.rotationOffsets = offsets;
     return finish(host, request, designCommand(name, header, design), started, said);

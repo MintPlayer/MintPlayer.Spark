@@ -153,7 +153,7 @@ async function viewToFollow(io: CommandIo): Promise<SheetViewFacts | null | unde
   if (follow !== 'yes') return null;
   let chosen: SheetViewFacts | null = views.length === 1 ? views[0] : null;
   while (chosen === null) {
-    const at = await io.point({ prompt: 'followViewPoint' });
+    const at = await io.point({ prompt: 'followViewPoint', indicates: true });
     if (!isPoint(at)) return undefined;
     chosen = viewAt(views, [at[0], at[1]]);
     if (chosen === null) io.say('followViewNone');

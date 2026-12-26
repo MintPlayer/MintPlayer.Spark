@@ -119,7 +119,7 @@ export class ImageExportPanelComponent {
   }
 
   protected isMissing(row: ImageExportRow): boolean {
-    return missingRows({ rows: [row] }, { zones: this.controller().zones(), cameras: this.controller().cameras() }).length > 0;
+    return missingRows({ rows: [row] }, { zones: this.controller().zones(), cameras: this.controller().cameras(), views: this.controller().views() }).length > 0;
   }
 
   protected canCreate(format: ImageExportFormat): boolean {
@@ -184,7 +184,7 @@ export class ImageExportPanelComponent {
 
   protected setRowSource(index: number, value: unknown): void {
     const c = this.controller();
-    const sources = [...c.zones().map(({ id }): ImageSource => ({ kind: 'zone', id })), ...c.cameras().map(({ id }): ImageSource => ({ kind: 'camera', id }))];
+    const sources = [...c.zones().map(({ id }): ImageSource => ({ kind: 'zone', id })), ...c.cameras().map(({ id }): ImageSource => ({ kind: 'camera', id })), ...c.views().map(({ id }): ImageSource => ({ kind: 'view', id }))];
     const source = sources.find((one) => sourceValue(one) === value);
     if (source !== undefined) c.setRowSource(index, source);
   }

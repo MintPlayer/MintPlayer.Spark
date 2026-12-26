@@ -1,6 +1,6 @@
 import { boundsCenter, boundsRadius, onScreen, unionBounds, vec3Length, vec3Sub, type Bounds3, type Look, type Vec3 } from '@mintplayer/mercator-view3d';
 
-// Cameras seen from outside (docs/mercator_3d_views_PRD.md D7): their names beside them, and how far the window steps back for them.
+// Cameras and sections seen from outside (docs/mercator_3d_views_PRD.md D7, D35): their names beside them, and how far the window steps back for them.
 
 /** A name in the picture, in pixels from its left top: beside the camera, or under a name that is there already. */
 export interface CameraName {
@@ -30,6 +30,17 @@ export function cameraNames(cameras: readonly { readonly id: string; readonly na
     placed.push({ id, name, x, y });
   }
   return placed;
+}
+
+/** So many names at once can still be read (D35). */
+export const MOST_NAMES = 20;
+
+/** The nearest of them, in the order that they had. Those that are `kept` are there whatever their distance. */
+export function nearestNamed<T extends { readonly points: readonly Vec3[]; readonly kept?: boolean }>(all: readonly T[], look: Look): readonly T[] {
+  if (all.length <= MOST_NAMES) return all;
+  const far = (one: T): number => (one.kept === true ? -1 : vec3Length(vec3Sub(one.points[0], look.eye)));
+  const near = new Set([...all].sort((a, b) => far(a) - far(b)).slice(0, MOST_NAMES));
+  return all.filter((one) => near.has(one));
 }
 
 /**

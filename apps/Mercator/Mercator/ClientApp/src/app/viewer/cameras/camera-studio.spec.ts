@@ -5,7 +5,7 @@ import type { Board3DFacts } from '../annotate/annotation.protocol';
 import type { AssemblyModel, AssemblyReader, AssemblyWish } from '../assembly/assembly-model';
 import type { AssembledBoard, AssembledCase, Assembly } from '../assembly/assembly.protocol';
 import type { CameraPictureAsk } from '../images/image-export-types';
-import type { CameraScene, ImageCamera } from '../images/image-setup';
+import type { CameraScene, ImageCamera, ImageView } from '../images/image-setup';
 import { inMillimetres } from '../space/drawing-in-space';
 import { FakeWorker, layer } from '../space/space-test-kit';
 import { colorOf, type PictureContent, type PictureSize } from './camera-pictures';
@@ -111,6 +111,24 @@ describe('CameraStudio', () => {
     await expect(studio(null).made.pictures([ask('c1')], [cameraOf('c1', { board: 1 })], signal)).rejects.toThrow(/board/);
     await expect(studio('amp', 'offline').made.pictures([ask('c1')], [cameraOf('c1')], signal)).rejects.toThrow('offline');
     await expect(made.pictures([ask('c1')], [cameraOf('c1')], AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('draws a view as it draws a camera, and tells the two apart when they have one id', async () => {
+    const show = vi.fn(async () => undefined);
+    const model = { show, stop: () => undefined, whole: async () => undefined, assembly: () => ASSEMBLY, lookOf: () => FACTS, modelsOf: () => new Map() } as unknown as AssemblyModel;
+    const blank = ({ width, height }: PictureSize) => ({ width, height, data: new Uint8ClampedArray(width * height * 4), trimmed: false });
+    const camera = vi.fn(async (_camera: PlacedCamera, _background: string | null, _content: PictureContent, size: PictureSize) => blank(size));
+    const drawnViews: [string, string[], number][] = [];
+    const made = new CameraStudio({} as AssemblyReader, { wish: () => WISH, drawingKey: () => 'amp' }, () => model, camera, async (view, { nodes }, size) => {
+      drawnViews.push([(view as ImageView).name, seen(nodes), size.width]);
+      return blank(size);
+    });
+    const view: ImageView = { id: 'c1', name: 'Front', direction: { x: 0, y: 1, z: 0 }, up: { x: 0, y: 0, z: 1 }, scale: 10, background: null, scene: { ...SCENE, board: 2 } };
+    const pictures = await made.pictures([{ ...ask('c1'), view: true }], [cameraOf('c1')], signal, [view]);
+    expect(pictures.map(({ camera: id, view: isView }) => [id, isView])).toEqual([['c1', true]]);
+    expect(camera).not.toHaveBeenCalled();
+    expect(drawnViews.map(([name, , width]) => [name, width])).toEqual([['Front', 20]]);
+    expect(drawnViews[0][1]).toContain('board');
   });
 
   it('lets what was read go when it closes', async () => {

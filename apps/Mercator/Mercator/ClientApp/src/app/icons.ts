@@ -9,6 +9,7 @@ import arrowUp from 'bootstrap-icons/icons/arrow-up.svg';
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import borderWidth from 'bootstrap-icons/icons/border-width.svg';
 import box from 'bootstrap-icons/icons/box.svg';
 import camera from 'bootstrap-icons/icons/camera.svg';
 import chatLeftText from 'bootstrap-icons/icons/chat-left-text.svg';
@@ -18,6 +19,7 @@ import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import cloud from 'bootstrap-icons/icons/cloud.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
+import distributeVertical from 'bootstrap-icons/icons/distribute-vertical.svg';
 import cpu from 'bootstrap-icons/icons/cpu.svg';
 import cursor from 'bootstrap-icons/icons/cursor.svg';
 import diagram2 from 'bootstrap-icons/icons/diagram-2.svg';
@@ -92,6 +94,8 @@ export const APP_ICONS: Record<string, string> = {
   // Measuring (§5.24): the Measure menu, and the object snaps' toggle.
   'magnet': magnet,
   'rulers': rulers,
+  'border-width': borderWidth,
+  'distribute-vertical': distributeVertical,
   // The drawing's own unit in the coordinate strip on a phone (line tools PRD D23).
   'file-earmark': fileEarmark,
   // Drafting (§5.34): the Draw menu, Undo and Redo.

@@ -1,21 +1,21 @@
 # Mercator: cameras, views and sections in 3D, for the whole project (#911) — PRD and plan
 
-**Status (2026-12-21):** investigated and grilled; the spikes that decide the foundation (M0) passed, and M1 (cameras) and M2 (ordinary drawings and the whole project in 3D) are built. D1, D6, D11, D12's three places, D16, D31, D32, D33 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and
-open to override.
+**Status (2026-12-25):** M0 to M3 are merged: the spikes, cameras, ordinary drawings and the whole project in 3D, and cutting in 3D. Point clouds, which came next, are merged too. Investigated again on 2026-12-25 for what is left.
+**Next is M3b** (§8): cameras and sections shown in 3D as a layer that can be hidden, sections with a name that are kept, and pictures of a front, side or isometric view. D1, D6, D11, D12's three places, D16, D31, D32, D33,
+D35's layer, D39, D40 and the order in §7 are the owner's. Every other decision is Claude's, left to Claude by the owner and open to override.
 
 This file is both the PRD and the plan. It builds on:
 - `docs/mercator_pcb_PRD.md` ("PCB" below): the shared 3D library (PCB D20), links between documents (PCB D22);
 - `docs/mercator_multi_board_PRD.md` ("MB" below): the enclosure and the project in 3D (MB D20–D25, D36);
 - `docs/mercator_image_icon_export_PRD.md` ("IMG" below): image zones and named exports (IMG D2–D5);
 - `docs/mercator_annotation_plotting_PRD.md`: sheets, viewports, dimensions, plotting;
-- `docs/mercator_PRD.md` §6: Stage 6 (terrain) and Stage 7 (point clouds), neither of them built. §4.5 says what this work takes over from Stage 6.
+- `docs/mercator_PRD.md` §6: Stage 6 (terrain), not built, and Stage 7 (point clouds), whose first part is built (`docs/mercator_point_clouds_PRD.md`). §4.5 says what this work takes over from Stage 6.
 
 ## 0. Resume here
 
-- **M3 is merged (#927, 2026-12-21),** cutting in 3D: D20, D21 and D34, "As built". M0 and M1 (#925) and M2 (#926) were merged on 2026-12-21. The spikes S1, S2, S3, S4, S6, S7, S9 and S10
-  all passed that day, without a fallback.
-- **NOW:** the point clouds and the meshes made from them, with a PRD of their own (§7). It starts from the renderer, the project's real coordinates and the cuts that are there now.
-  - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4: lines (`lines.ts`), arcs and shapes
+- **Merged:** M0 and M1 (#925), M2 (#926), M3 (#927), and the first point clouds (#929), all on 2026-12-21. S1, S2, S3, S4, S6, S7, S9 and S10 passed without a fallback, and the first half of S5 on 2026-12-25.
+- **NOW (2026-12-25): M3b and M3c are built,** on branch `feat/911-mercator-marks-sections`, from master `982d617e3`, and go in as one pull request. What wasn't seen or tried is under each step of §8; the one unticked line is S23, which needs a surveyor. **The next are planes in a point cloud with a slider** (`mercator_point_clouds_PRD.md` §5, item 3; owner, 2026-12-25), and then M6 (profiles), M4s, M4a, M4b and M5. §1.2 says what of the issue is done.
+  - **What stands:** the renderer in `view3d` (`renderer.ts`, `still.ts`, `look.ts`, `cut.ts`, `source.ts`, `tiled-cloud.ts`), and `libs/mercator/project3d`, which waits for M4a: lines (`lines.ts`), arcs and shapes
     (`features.ts`, `drawing.ts`), names for dimensions (`names.ts`). Nothing in the app uses `project3d` yet.
   - **Ordinary drawings:** `libs/mercator/drawing3d` has what an entity is in space (`walk.ts`, `piece.ts`) and the source of cells (`drawing-source.ts`). The app's part is in `ClientApp/src/app/viewer/space/`: the window, the
     height tools, the worker's cells (`WorkerSpace`) and the drawings of a project (`stored-drawings.ts`). Where they stand in a project is in `projects/project-drawings.ts` and `project-coordinates.ts`.
@@ -26,11 +26,28 @@ This file is both the PRD and the plan. It builds on:
   - The harnesses are in the git-ignored `tmp/views-3d/harness/`: `harness.ts` for the browser; `measure.ts` (lines), `round.ts` and `step.ts` (circles) and `dxf.ts` for Node.
 - The grill of 2026-12-21 is finished (§5): the owner chose the road to the point clouds first, with the two spikes for views (S3, S6) early, and left every other choice to Claude: "You can do whatever you wish. No
   backward compat. If we first want to tackle the point-clouds feature, go for it."
-- **The order (§7):** renderer and cameras (M1) → ordinary drawings and the whole project in 3D (M2) → cutting in 3D (M3) → **point clouds and meshes, with a PRD of their own** → views and sections on sheets (M4, M5) →
-  profiles (M6) → more (M7).
-- **Easy to forget:** what is stored changes in M1 and M2, before the first cloud (D33). A link misses a change of a case's settings (F28).
-- Branch `feat/911-mercator-3d-views`, from master `f28551baf`, for M0 and M1. This file goes in with them, because every merge starts release runs (owner, 2026-12-19).
+- **The order (§7, changed on 2026-12-25):** marks and kept sections (M3b) → **the strip section of a point cloud (M3c, in the same pull request)** → profiles (M6) → side views of ordinary drawings on a sheet (M4s) → views of boards and enclosures (M4a, M4b) → sections on sheets (M5) → more (M7).
+- **Easy to forget:** a link misses a change of a case's settings (F28). A list that is added to the image setup has to count in `Empty()` of `MercatorAccountHooks.cs`, or it is missing from "Download my data" (D36).
+- This file goes in with M3b, because every merge starts release runs (owner, 2026-12-19).
+- The reports on the strip section are `v3-9-strip-other-tools.md`, `v3-10-strip-3d.md` and `v3-11-strip-2d.md`, in the same folder.
+- The three reports of 2026-12-25 are in `tmp/views-3d/` too: `v3-6-cameras-cuts.md`, `v3-7-views.md` and `v3-8-sections-profiles.md`, with the browser scripts `browser/marks-1.js` to `marks-3.js` and the probe
+  `harness/loops.ts`.
 - The five investigators' reports, with a file and line or a URL per claim, are in the git-ignored `tmp/views-3d/` (`v3-1` to `v3-5`), with the probe of F13 in `tmp/views-3d/probe/`.
+
+### Where the source files are
+
+On the owner's computer only (owner, 2026-12-25: "which you can use however you want", and "keep all these different paths containing our source files in the PRD"). They are real surveys of real people: **nothing of them goes into the repository**, no file, no name of a job and no
+picture. Tests use made-up points.
+
+| Path | What is in it | How it is read |
+|---|---|---|
+| `artifacts/Projects` (git-ignored) | Everything from the field controller: jobs (`.job`), and the SX10's scans (`.rwcx`) in `<job> Files`. **The point clouds for S22 to S24 and S27 are here:** 238 scans, 19 GB, the largest job 31 scans and 185 million points | `libs/mercator/cloud/src/rwcx.ts` (a scan), `libs/mercator/formats/src/job-scans.ts` (where it stood) |
+| `tmp/sourcefiles` (git-ignored) | Surveys and drawings, thousands of them: `.pyt`, `.dxf`, `.dwg`, `.job`, `.fxl`, `.csv`, `.txt`. No file with the ending of a point cloud | `libs/mercator/formats`, `libs/mercator/cad` |
+| `D:\Papa\Opmetingen` | The office's surveys. No LAS, LAZ, E57, PTS, PTX, PLY or `.rwcx` was found in it | The same |
+| `tmp/field-data` (git-ignored) | Made-up lists, codes and a street, for trying out | The same |
+
+- **The controller's files are fully worked out, so don't do it again:** `docs/mercator_trimble_files.md` (each format), `libs/mercator/formats/README.md` (the inside of a `.job`), `docs/mercator_field_scans_PRD.md` (F10 to F20).
+- **Pythagoras can be started on this computer** to hold a result against (the owner, 2026-12-25: the key is in, by the windows-mcp). The screen locks after 3 minutes without the mouse. It is for comparing only (D47).
 
 ## 1. Goal
 
@@ -62,6 +79,18 @@ So there are three things to place, and one scene to place them in:
 - **A section.** Draw the line A–A over the front view, move to the side, click. The case, the board and the parts are cut, each with its own hatch.
 - **A look inside.** In 3D, drag a cutting plane through the closed enclosure and see whether the parts fit under the lid.
 - **A surveyor's drawing in 3D.** Open an ordinary drawing with heights and turn it. Draw a line across it and get the long profile (lengteprofiel), or a cross profile (dwarsprofiel) every 20 m.
+
+### 1.2 Where the issue stands (2026-12-25)
+
+| What the issue or the owner asks | State | Where it goes |
+|---|---|---|
+| Does 3D exist for ordinary drawings too? | **Done:** a 3D window for every drawing, and drawings in a project's 3D | M2 |
+| Position a camera, export the picture | **Done:** PNG, BMP, JPEG, WebP, ICO, CUR and the web set, in a chosen size | M1 |
+| Position a view, export it as an image | **Missing.** The standard views and *Orthographic* are there, but the window's PNG is a screenshot in the window's size | M3b (D38) |
+| Position a view, as a sub-drawing | **Missing.** The calculation of the lines is there and isn't used by the app | M4a, M4b |
+| Position a "doorsnede" | **In 3D: done,** as a plane, slice or box, but without a name and kept only in one browser or in a camera. **On a sheet: missing** | M3b (D36), M5 |
+| Cameras shown in 3D, as a layer that can be hidden | **Half:** *Show cameras* is there, off at first and forgotten after a reload | M3b (D35) |
+| Cut-throughs shown in 3D, as a layer that can be hidden | **Missing:** only the chosen one is drawn, and none after a reload | M3b (D35, D36) |
 
 ## 2. Findings
 
@@ -151,6 +180,61 @@ Checked in the code by an investigator unless marked otherwise. "Checked twice" 
 - **F27 — The word "view" is taken.** In Dutch, *weergave* is a sheet's window on the drawing (`cmdViewAdd`, "Nieuwe weergave") and *Aanzichten* is already the 3D window's list of directions (`namedViews`).
   In French both are *vue*. *Ontbinden* is EXPLODE, so an exploded view needs another word.
 
+### 2.6 Looked at again (2026-12-25)
+
+Three investigators read the code of the merged milestones and what M4 to M6 will start from. The main session looked in the browser, on a PCB design, and read the lines again that the decisions rest on. **[seen]** is seen in
+the browser, **[read]** is read in the code.
+
+- **F29 — Active cuts aren't marked.** With two planes in the picture there is one outline. When neither is chosen there is none, and after a reload none is chosen: a model that is cut twice then looks like a model that is broken
+  [seen]. The outline has no name either, so it doesn't say whether it is *Plane 1* or *Plane 2*. The cause is `showCuts` in `stage3d.component.ts`, which draws only the chosen one.
+- **F30 — *Show cameras* is off at first, and forgotten after a reload** [seen]. It is a checkbox among the camera's tools, which is there only when the window has a camera. Two cameras at one place look like one with two names.
+- **F31 — A cut has no identity.** It is numbers in a camera (`CameraScene.Cuts`) or in one browser's `localStorage`. No other device or person sees it, and a sheet can't point at it.
+- **F32 — An older copy of the image setup erases cameras.** The setup is saved whole and nothing compares versions: a save without the cameras, sent as a page would that was opened before them, was answered with 200, and both
+  were gone [seen]. A project's page has no lock on editing, so two tabs should be enough [read]. **This is a loss of data in production, also without M3b.**
+- **F33 — Four defects of "cuts off" with a camera:**
+  - Switching the cuts off while looking through a camera isn't kept with it: the camera still had 2 cuts while the picture had none [seen]. So the window's PNG is whole and the named export is cut [read]. D7 says they are the same.
+  - Renaming a camera, or an undo, switches the cuts on again and lets go of the chosen one [seen for the rename].
+  - *Camera here* while looking through a camera copies its cuts, also when they are off [read], although D21 says it gets none.
+  - Off isn't remembered: after a reload the cuts are on [read].
+- **F34 — Leaving a camera of the board alone, chosen from the picture of everything,** didn't bring back the window as it was. *Fixed on 2026-12-25.* The two pictures take each other's place, and what the window was went with the first. Now the two share that memory.
+- **F45 — A camera placed from the window's own place stood in the way of the handles** [seen, 2026-12-25]. After *Camera here* the camera's body is at the window's eye, before everything. A press on the handle of a section then hit the body, and turned the view instead.
+  *Fixed:* a press goes through a mark that can't be moved, and one at the window's own eye has no size.
+- **F46 — A drawing with an erased picture could not be read whole any more** [seen, 2026-12-25; it was there before this work]. The definition of an image lists the object that watches it for the picture. An erase takes the picture and that object, and the definition keeps the name. Everything that reads the whole drawing then stopped on "Record … is referred to, but missing": making a section again (seen), and by the same check a DWG export. An erased PDF page has the same trouble, as its definition lists the page itself.
+  *Fixed:* where a whole drawing is read, a watcher that is gone leaves the list (`PartialDocument.missing`). Anything else that is missing is still an error. So drawings that were saved this way can be read again too.
+- **F49 — A section became a floor plan when it was made deeper than it is high** [seen, 2026-12-25; from this work, fixed]. Whether a box is an upright strip or a level one was guessed from its thinnest side. A facade of 6.5 m high that was made 9 m deep was so seen from above, and *Make again* put its points at the project's coordinates, 170 km from the lines that were drawn on it. A box that is drawn as a strip now keeps its kind (`BoxCut.level`, `SceneCut.Level`); only one without is guessed.
+- **F48 — After a large erase the rest of the drawing was not drawn until it was opened again** [seen, 2026-12-25; it was there before this work]. Nothing was lost. The save removes the cells it leaves empty, but the page still asked for them, and one answer of 404 stopped the drawing of all the others. There were three causes, all fixed:
+  - a cell whose last entity lay well inside its box kept that box;
+  - a save that was asked for while another was on its way threw away the boxes that the other had measured;
+  - the loading of cells, and of their snap points, did not know that a cell may be gone.
+- **F46 — A picture could stay away when its drawing opened** [seen and fixed, 2026-12-25]. Older than this work, and it held for every picture. The first tiles are asked for before the file is there. When it came, those were forgotten first and then answered with
+  nothing, which was kept as a failure: 6 of 7 tiles never came until the user zoomed. A tile that is forgotten while it is on its way isn't a failure any more (`TileRequests`).
+- **F47 — The screen drew all points over all lines,** whatever their order in the drawing [read, seen]. A few survey points don't show it; 200,000 cloud points hide every line that is drawn over them. See D45, *as built*.
+- **F35 — `renderStill` draws parallel pictures already** (`look.ts`: a lens is `perspective` or `parallel`) [read]. Only the export's row has no source for one: it knows `zone` and `camera` (`image-setup.ts`).
+- **F36 — What `project3d` doesn't do yet** [read]: it takes triangles only, no lines, so an ordinary drawing has no view; it can't clip a body or close it with a cut face; it draws no line where two bodies pass through each other.
+- **F37 — Names for dimensions stop in the worker, and are few** [read]. A case's surfaces have names, but the page gets only the meshes. An opening is named after its connector's designator, which numbering again gives to another
+  part, against D17's own duty. A board's items know only a part's designator; its holes know nothing (`Item3D` in `pcb/src/board-3d.ts`).
+- **F38 — A stepped cut (A–A with a corner) can't be said** [read]. What stays is where all planes agree (`cut.ts`), and a stepped cut is several such parts together.
+- **F39 — `heights.ts` gives no height for a 3D face** [read], so F19 and D26 said too much. A profile has to cross a line with a face itself.
+- **F40 — Clouds are on the server** since field-notes M9 (`docs/mercator_field_notes_PRD.md` D55) [read], which took back point clouds D2. So a view or section of a cloud can be made again on another computer. *Corrected on 2026-12-25:* this said the opposite.
+  Only a cloud from before M9, or one whose upload wasn't finished, is still in one browser alone.
+- **F41 — The two halves of "a view follows" that exist** [read]: the links say when a source changed, but one link has one source, and an enclosure's view has several. And a link's description is lost in a DXF or DWG; the
+  animation's, in an XRecord, isn't (`cad/src/animation-xrecord.ts`).
+- **F42 — Not there:** a way to change a drawing outside its undo steps, clipping of a block, a dash-dot line type, a rule for the next letter. **There:** a dimension's own overrides of its style (`annotate/src/dim-style.ts`), so one
+  on a 1:2 view can read true; hatches with 13 patterns; `clipper2-ts` for joining and subtracting shapes.
+- **F43 — How others make a strip section** (sources in `v3-9-strip-other-tools.md`):
+  - CloudCompare's *Cross Section* is a box of which each side has its own arrow. Its *Extract Sections* starts from a drawn line, and has one thickness, half to each side. What a user does with both together is D42.
+  - In 2D arrive either points as a DXF, or a picture with a scale. Users complain of points that become heavy ordinary shapes, of an upright section that shows as a line because it isn't laid flat, of a lost scale or place, and of
+    snapping to a wrong point.
+  - Trimble Business Center has the drawing on the section itself, and pastes it flat in the plan. So one program for both isn't new. CloudCompare and CloudWorx step to the next section by one thickness.
+- **F44 — What Mercator has for it** [read]:
+  - A *box* cut has a grip on each side that moves that side only (`cut-shape.ts`). So two arrows are there. A *slice* has one thickness for both sides.
+  - `TiledCloud.pointsAfter` gives the exact points, but one tile at a time and without brightness and class. The window's budget counts the points that are cut away too, so a thin strip can look sparse.
+  - A cloud is seen in a project's 3D window only, not in the 2D plan.
+  - In 2D: a layer that is shown and can be snapped to but not selected (the mode *snap*), snapping to points, ortho, and pictures at true scale. **Not there:** a line that is fitted to points, and a rule that a drawn corner goes before a
+    cloud point (`snap-index.ts` takes the nearest).
+  - Nothing goes to Pythagoras through the clipboard. DXF and DWG do. An export is one file; the pictures that belong beside it weren't found in it, which has to be looked into apart from this.
+- **Tests:** `Stage3dComponent`, where all of this comes together, has no spec. Cameras and cuts in an enclosure and in a project have no E2E.
+
 ## 3. The shape of it
 
 One scene, three ways out of it:
@@ -198,6 +282,10 @@ One scene, three ways out of it:
 
 - **D1 (owner, 2026-12-21) — One 3D renderer for the entire project.** Drawings, boards, enclosures, terrain and later point clouds stand in one scene. Point clouds themselves stay in Stage 7. What must not
   happen is that something built here has to be redone for them; S10 checks that before M1 is finished.
+- **D39 (owner, 2026-12-25) — 3D is for looking; drawing is done in 2D.** "We should probably mostly focus on AutoCAD/Pythagoras functionality, and keep the 3D viewer a view-only renderer."
+  - In 3D the user looks, cuts, places cameras and sections, and exports. None of that changes the model. *Extrude* and *3D face* are commands of the plan, so they stay.
+  - **The one exception that exists stays:** where a board, an enclosure or a drawing stands in a project's 3D (D27).
+  - Solid Edge goes from a 3D model to a drawing. Mercator goes from a drawing to 3D, and a view on a sheet goes back from there (D31).
 - **D2 — Our own viewer grows; no switch to three.js.** What this work and the clouds both need (pictures of an exact size, one cut for everything, an origin per thing, loading by detail) has to be written either
   way, and the board's and the enclosure's windows are built on our viewer's way of picking and dragging.
   - *Rejected:* three.js with `potree-core`, both MIT. It brings good examples, but also a second scene model, and a rewrite of three windows that work. `potree-core` stays a reference for Stage 7, and that
@@ -256,10 +344,23 @@ One scene, three ways out of it:
   - *Rejected:* in the drawing's header, as the animation clips are. An export would then point from the database into the drawing.
 - **D10 — A turning picture.** A camera that goes round its aim once, in a given time, as GIF, WebP or APNG, through the encoders that exist (IMG D18). A path along several cameras uses the same.
 
+- **D37 — A save never erases what it didn't know** (F32). The setup's answer has a `revision` that goes up with every save, and a save sends the one it started from. When another one is stored, the server answers 409 with what it has. The page then puts
+  its own additions, changes and removals, by id, on top of that and saves again.
+  - What both changed in one camera: the later save wins, for that camera alone.
+  - The steps of the page's undo get the other tab's changes too. Otherwise a Ctrl+Z after it would take them away again.
+  - *Not the time of the save:* PostgreSQL keeps fewer digits of it than .NET, so it would differ from itself.
+  - A list that a save leaves out is kept as it was. A page from before M3b, still open in a tab, knows no sections and would remove them otherwise.
+  - *Rejected:* a lock on a project's page. Two people may well place cameras at the same time; only their lists got in each other's way.
+
 ### 4.3 Views
 
 - **D11 (owner, 2026-12-21) — A view is a parallel projection, always:** front, back, left, right, top, bottom, isometric. *Claude's addition:* also "as I look now" for any other direction. It has a scale, a choice of
   hidden lines (dashed or none), and what it shows.
+- **D38 — A view as a picture doesn't wait for sheets** (F35). A row of the named exports gets a third kind of source, `view`: a direction (the six sides, isometric, or as the window looks now), what is shown and cut, a background, and a
+  scale or "fit". It is drawn as a camera's picture is, in the exact size of the row, but parallel.
+  - It is kept beside the cameras, with a name and an id. In the 3D window it is made by *Keep view*, beside the standard views. It has no mark in 3D: a view has a direction and no place.
+  - The same thing is what M4a puts on a sheet: *Place on a sheet* starts from it, and so does the SVG, which needs the lines.
+  - The issue asks this first under 2 ("export iso view as image").
 - **D12 — A view is made of real shapes, in a block on a sheet.** The block holds the lines at true size, and its insert has the view's scale. The view's description (source, direction, scale, what is shown) is
   kept with the block in the drawing. So a view can be moved, copied, undone, plotted, exported, snapped to and dimensioned with what exists.
   - Its lines are on layers of their own (visible, hidden, cut, hatch), so their pens can be chosen.
@@ -286,6 +387,24 @@ One scene, three ways out of it:
   - **It follows everything it shows, not only the document it was made from** (F28): a view of an enclosure in a third drawing depends on the enclosure and on each design whose board stands in it. It keeps the
     time of each, and a change of the case's settings counts as a change.
   - *Make plain* turns it into ordinary shapes for good, as Solid Edge's *Convert to 2D View* does.
+  - **Settled on 2026-12-25 (F28, F36, F41, F42):**
+    - The times are compared with a new time of the model, which moves with the shapes **and** with the settings that a body is made from, and never with the bookkeeping of links or views. So two documents that show each other settle.
+    - The view's description has its own list of sources with their times, and states one link for each. It is written as the animation's is, so that a DXF or DWG keeps it (D30).
+    - In a document's own view the source isn't a link: the document is its own source.
+    - **Who makes it again:** the tab that holds the part with the view's sheet (MB §8.2), and nobody else. That answers S8's question; S8 still has to prove it.
+    - **A view is derived, so making it again shouldn't be an undo step of its own.** Undo takes back the change, and the view is then made again from what stands. S16 decides whether that can be done.
+    - **With a point cloud:** it is made again as any other. Where the points can't be had (F40), it keeps its last picture and says so.
+- **D40 (owner, 2026-12-25) — A view on a sheet is read-only and updates itself; what is drawn over it doesn't follow.** The owner: "kinda like "read-only" - an auto-updating rectangle when the model changes [...] the user may still want to
+  draw a line that snaps to specific points in the projection, but these external lines that snapped to points from a projection don't need to update further".
+  - A view, a section and a detail are one thing to the user: moved, given another scale or direction, or deleted as a whole. Their lines can't be edited. *Make plain* (D16) is the way out.
+  - Its lines can be snapped to. A line drawn that way is an ordinary one and stays where it was drawn when the view changes.
+  - **A dimension is the exception (owner, 2026-12-25):** "Dimensions should probably follow the model changes, or at least cause a drawing conflict and be marked, so that the user notices the dimension isn't connected". So D17 holds, in
+    two steps:
+    - **From the first view on (M4a): marked.** When the place that a dimension was snapped to is gone or has moved after an update, it keeps its value, turns red as *not connected*, and is in a list of conflicts that leads to it. The
+      user connects it again or removes it. A plot or export with such dimensions asks first.
+    - **Then (M4b): it follows** where its edge is found again by name (D17, S18), and is marked where it isn't. It never goes to another edge in silence.
+- **D41 — Ordinary drawings get side views the way AutoCAD has them:** a sheet's window that looks from the front, the side or at a slope, with the drawing's own lines in it. Mercator reads and keeps such windows, and shows them empty (F6).
+  `project3d` takes no lines (F36), so a view in a block isn't the way for a survey. The rejection in D12 was about solids, which a DWG of ours doesn't have; lines with heights are in the file, so AutoCAD shows them too. S21 comes first.
 - **D17 — A dimension on a view never lies.** After an update it measures the same thing again. When that is gone, it keeps its last value, turns red and is listed, as in Solid Edge (F23). It never jumps to
   something else in silence.
   - **How (settled by S6, 2026-12-21):** it holds on to surfaces by name, never to a place or to a number in the mesh. What builds a body names its surfaces ("the opening of J1, its left side"). Two planes meet in one
@@ -293,13 +412,15 @@ One scene, three ways out of it:
   - A side that the view sees edge-on is held by itself, and the outline of something round by its limb. At the end of a case with rounded corners there is no edge.
   - The sides of an outline are recognised by the order of their directions, wherever the outline starts.
   - **What has no name can't be dimensioned**, and the pointer shows that. A body from a file (STEP, GLB) has no names, so its lines have no dimensions that follow; an ordinary dimension beside it stays possible.
+  - **Still to do (F37):** the names have to come out of the worker, openings need a name from the connector's handle, and a board's holes, parts and sides need names at all (S18). What was measured has to give the two points
+    of the dimension too, not only its length.
   - **The builder's duty:** a name never goes to another thing. A designator does when parts are numbered again, and so does a place in a list. So names come from handles (M4).
 - **D18 — Detail views:** a circle or a rectangle on a view, a letter and a larger scale. The picture is the same lines, cut at the edge.
 
 ### 4.4 Sections
 
 - **D19 — One kind of cut for everything:** a box with a place, a direction and a size. A plane is a box without an end on one side. A slice, for a cloud, is a thin box. Stepped cuts (A–A with a corner) are a line
-  with several planes. What a cut does depends on what it meets:
+  with several planes, for which the code has no kind yet (F38, S14). What a cut does depends on what it meets:
 
   | What is cut | In 3D | In a drawing |
   |---|---|---|
@@ -319,6 +440,7 @@ One scene, three ways out of it:
     - *Rejected:* triangles for each face (too slow while dragging, and wrong for overlapping bodies in one mesh); a rough fill while dragging (not needed).
   - A body that isn't closed is shown open and is named, never filled wrongly.
 - **D21 — A cut is kept with what uses it:** a camera (for a cutaway picture) or a section view. The 3D window remembers its last one as a setting of the window, not of the drawing.
+  - **Changed on 2026-12-25 by D36:** a cut can also be kept by itself, as a section with a name. A camera still has its own copy, and what a window cuts for a moment still stays in the browser.
   - **As built (2026-12-21):** a camera has them in `CameraScene.cuts`, at most 12 planes together (a box is six). A cut that is made or moved while a camera is looked through is the camera's, and the window has its own back when the
     camera is left. A camera that is placed while the cuts are off gets none.
   - The browser keeps the cuts of the last 30 windows that had some (`localStorage`). *Rejected:* on the server, where a look inside would be a change of a shared document.
@@ -338,11 +460,85 @@ One scene, three ways out of it:
     - The window's *PNG* and a camera's pictures are cut, and never show the handles. The `.glb` isn't cut: it is the model.
     - `SECTIONPLANE` (`SECTION3D`) opens the 3D window and waits for the click. Escape stops waiting.
     - The middle is the middle of everything in the window. A point that was left at 0,0 puts it somewhere between, as it does with the window's first look (§11, M2).
+- **D35 (owner, 2026-12-25: "The cameras and cut-throughs should be shown on the 3D renderer, probably as its own layer that can be hidden") — Marks: a layer of the 3D window with cameras and sections.**
+  - **One switch, *Marks*, with two under it:** *Cameras* and *Sections*. A survey can have forty cameras and one section, and then only one of the two is in the way. It takes the place of *Show cameras*.
+  - It is in the shared stage, so every 3D window has it: a board, an enclosure, a project, an ordinary drawing. It is there also when there is nothing to mark yet.
+  - **On at first,** and the browser remembers it, one setting for all windows.
+  - **It is no part of the model.** The other lists of a window say what a camera sees (`CameraScene.Hidden`), and this one doesn't: switching it never changes a camera, and marks are never in a picture or a `.glb`.
+  - **Opening a window doesn't step back for the marks,** and neither does switching them on. *Fit* takes them in. Until now *Show cameras* framed anew, which a layer that is on at first can't do.
+  - **A section's mark** is its outline, a small arrow for the side that is looked at, and its name. There are three looks: bright with handles when it is chosen, bright when it cuts, dim when it is off. So a mark also shows
+    where a section *would* cut. The cuts that aren't kept are marked as well, as *Plane 1* and so on, so an open model always shows why it is open (F29).
+  - **A camera's own cuts have no marks** until it is looked through. With ten cameras they would hide the model. **Q6** asks the owner.
+  - **The name is a button:** on a camera it looks through it, on a section it switches the cut on and chooses it, and a second press undoes that. Lines are too thin to press, above all with a finger. Handles are there only for what
+    is chosen or while the list is open, so turning the view never moves anything (D7).
+  - While a camera is looked through, no mark is in its frame but the chosen cut.
+  - **Many marks:** names stack as they do now. Above 20, only the nearest have their names, and the others get theirs when they are pointed at. S20 looks at this with 50.
+  - *Rejected:* two loose layers (two switches to find, for one question: "get this out of my way"). The marks in the plan's layers: they aren't shapes of the drawing.
+- **D36 — A section is a thing of its own, with a name, kept beside the cameras.** *Keep as section* does it for a cut that is there.
+  - **It has** an id, a name, one cut (plane, slice or box), and whose numbers these are: one board's, a drawing's, or everything's. That is what a camera has too, and without it a board's section stands in the wrong place in the
+    enclosure. The first names are the letters A, B, C, without I, O and Q.
+  - **Where:** `ImageSetup.Sections`, for a drawing and for a project. Undo, saving, rights, deletion and "Download my data" are then those of the cameras (D9). Nothing stored has to be converted.
+  - **Which sections cut in a window** is that window's own and stays in the browser. Moving a section is a change for everyone who may see the drawing, as moving a camera is.
+  - **A camera keeps a copy** of its cuts, no reference. A picture that is exported again next month mustn't change because somebody moved a section, and deleting one can't break an export. *Use section A* in a camera copies it.
+  - **A section on a sheet points at this one** (D22): the line A–A over a view and the plane A in 3D are one thing. Moving either moves both, and *Place on a sheet* starts from the 3D window.
+    - The sheet's block keeps the section's id **and** the numbers it was last made with. So a DXF is complete by itself, and a section that was deleted leaves its view as it is, marked as no longer following.
+  - *Rejected:*
+    - *In the drawing's own document* (as v3-8 advises): a project has no document of its own, a DXF import would bring sections in twice, and cameras and sections would have two kinds of undo in one list.
+    - *Only marks, with nothing kept:* it hides the clutter, but a "doorsnede" would still be nameless and on one computer (F31), and M5 would have to make this after all.
+- **D42 (from the owner, 2026-12-25) — The strip section: a surveyor's way from a point cloud to a drawing.** How it is done today, with CloudCompare or Blender and then Pythagoras:
+  1. Look from the top and draw a line over the cloud. In 3D it is an upright plane.
+  2. Slide two arrows, square to the line, one to each side. They say how thick the section is.
+  3. Everything between the two planes is projected on the plane: a flat picture of points.
+  4. Paste that in 2D into Pythagoras.
+  5. Draw the lines by hand along the points.
+  - **Investigated the same day** (F43, F44; `v3-9` to `v3-11`). D43 to D46 are Claude's proposal, and the owner answered Q8 to Q11 (§5).
+- **D43 (proposed) — One feature, *Section of a cloud*, in four movements:**
+  1. **Draw.** *Strip* turns the project's 3D window to look from above, without perspective, and waits for two presses. It places a cut and draws no shape, so 3D stays for looking (D39). *Along the wall* turns the line to fit the points near it.
+     For the time of drawing a level slice can take the roofs away, so that walls show as lines.
+  2. **Slide.** Two arrows, one for each side, and the same two numbers typed. It begins 6 cm thick, 3 cm to each side (Q10). An arrow shows which side is looked at, with the first point of the line at the left; *Flip* looks from the other side. *Previous* and *Next* step by the thickness or a typed distance.
+  3. **Trace.** *Make a drawing of it* gives a 2D drawing with the points in it, and the user draws over them with the tools that exist (D44, D45).
+  4. **Take back.** The lines that were drawn go back into 3D where they belong, as 3D polylines (D46).
+  - **A strip is a box** that is turned along the line: its length, a side each way, and the heights. So `Cut` and what is stored don't change, but for a mark on the kept section (D36) that says it is a strip.
+  - **A floor plan is the same,** with the box lying flat: a thin level strip, for example 1 m above the floor.
+  - It takes over "a slice as DXF" of the point clouds PRD (§5, step 2).
+- **D44 (proposed) — The section is a drawing of its own in the project,** with the distance along the line as x and the **true height as y**, in metres. So heights and dimensions are right in Mercator, in Pythagoras and in AutoCAD alike.
+  - *Rejected:* beside the plan. The height would then need a coordinate system of the user's own, and Pythagoras doesn't take that over from a file. It would also put 100,000 points in the plan. Copying the lines there by hand stays possible.
+  - The drawing keeps the section it was made from, where its plane stands, and from which cloud. When the strip or the cloud changes, it says that it is out of date. **It isn't made again by itself, because somebody has drawn over it;** *Make again* changes the
+    points and leaves the lines. It is the owner's rule of D40.
+- **D45 (proposed) — Points for a thin strip, a picture as well for a wall.** The two reports differed (picture, or points), and the strip decides:
+  - **Points:** one real point for each cell of 5 mm, at most 200,000, as ordinary points on a layer that can be snapped to and not selected. In a floor plan or a cross-section the points lie on lines, and this is enough. They go along in a DXF or DWG.
+  - **A picture too, for a facade.** 200,000 points over 20 × 10 m is one in 3 cm, which is too coarse to draw by. The picture has a pixel for 5 mm (4,000 × 2,000), in the cloud's colours or its brightness, at true scale. It is made in a worker from
+    the tiles, not by the 3D window, which leaves points out.
+  - **To draw well:** a drawn corner goes before a cloud point when snapping. *Fit a line* takes the points along a stroke and lays a line through them, and says how well it fits. *Remove the points* takes them away in one step.
+  - **As built (2026-12-25):**
+    - **The order is points, picture, and then what is drawn.** The points can still be snapped to under the picture. A layer state has a mark for it (`LayerState.under`), which the drawing gets from the strip's record, so other drawings keep their order (F47).
+      In a DXF the order is that of the handles: the lowest are kept for the points and the picture, so it also holds after *Make again*.
+    - **The picture closes its holes.** A scan has a point in only a few of a hundred cells of 5 mm (S22: 107,000 on 20 m of facade), so a picture of single pixels showed nothing. Holes as wide as the cloud's own spacing, at most 6 cm to each side, take the
+      colour of the nearest point. A window stays open and as large as it was.
+    - A picture is made from a strip of 15 cm or thicker; a thinner one has points only.
+  - *Rejected:* a kind of point layer of Mercator's own. No other program would see it. One block with all points: each movement of the mouse would go through all of them.
+- **D46 (proposed) — What was drawn on a section has a place in space.** The plane is known, so a line on it is known in 3D. *Copy to the plan* makes 3D polylines of the chosen lines. This is what no pasted picture can do, and Trimble's program ranks first for it.
+  - **The same with lines in place of points:** a side view of an ordinary drawing as loose, editable lines (in Pythagoras: x → x, y → z), for a line and a depth. It shares everything but the source, and comes last.
+- **D47 (owner, 2026-12-25) — Mercator replaces Pythagoras and AutoCAD in full.** "We no longer want to use Pythagoras in the future. Mercator should be a full replacement of Pythagoras and AutoCad." So a section is drawn on in Mercator, and nothing in this
+  feature is made for the way to Pythagoras. DXF and DWG stay, for others who ask for a file.
+- **D48 (from the owner's question, 2026-12-25: "Can we use regression-math to automatically compute the line from the 2D point clouds? straight lines, arcs?") — Yes: *Find the lines* proposes them all, and the user decides.** It takes the place of drawing by hand
+  where the points are good, and drawing stays for the rest.
+  - **How:** each point gets the direction of the points round it. Lines and circles are tried through a few points each, and the one with the longest unbroken row of points wins, is fitted square to it (total least squares; for a circle Gauss-Newton), and its points are
+    taken out. Then the next. Ends that nearly meet get the corner where the lines cross. How rough the points are is measured from the points themselves.
+  - **Plain regression isn't enough:** one wall with a tenth of stray points beside it comes out 9.3 mm off, and 0.08 mm with the stray points left out (S25).
+  - **The user sees proposals, not lines:** in a colour of their own, with how well each fits. All, some or none are taken, as one undo step. A proposal with few points or a poor fit says so. *Fit a line* (D45) is the same for one stroke, and a stroke can be an arc too.
+  - It is made of the points and never invents: a gap stays a gap, so a door is open, and a wall behind a cupboard isn't there.
+  - It answers C5 of the point clouds PRD as far as made-up points can.
 - **D22 — On a sheet** the user draws the cutting line over a view, with corners if wanted, and places the section beside it. Mercator adds the line with its arrows and letters, and the caption: "Snede A-A",
   "Coupe A-A" or "Section A-A", with the scale. What lies behind the cut is drawn as in any view; "only the cut" leaves it out.
+  - **The line is the section of D36,** drawn over a view. It needs a view on a sheet, so M4a comes first.
+  - What lies behind needs bodies that are clipped and closed again at the plane, which `project3d` can't do yet (F36, S12). If S12 fails, "only the cut" is the first version.
+  - One plain rule for the words: the letter and the language are kept, and the caption is written again from them.
 - **D23 — Hatching:** each part has its own hatch at 45°, turned or spaced differently from its neighbour, the same in every section. Screws and pins aren't cut, by drawing convention, with a switch per part. Mercator
   makes the pattern itself, because no licence for AutoCAD's pattern file was found (`docs/mercator_styles_symbols_PRD.md:266`).
   - The exact numbers of ISO 128 (arrows, line widths, spacing) weren't confirmed: the standard has to be bought. They are settings with ordinary defaults, not a claim to follow the norm.
+  - **What it needs first (2026-12-25):** a board's scene that still knows its parts (F11), because everything of one layer and colour is one mesh now; and one shape for each part. Two outlines over each other in one hatch leave a hole,
+    so a part's own are joined first, and a pin is taken out of the board it stands in (S13). Nothing says yet that a body is a screw.
 
 ### 4.5 Ordinary drawings, and what comes over from Stage 6
 
@@ -373,6 +569,9 @@ One scene, three ways out of it:
 - **D26 — Profiles without a terrain model.** A line over the drawing gives a long profile, and a distance ("every 20 m", so far left and right) gives cross profiles along it. The heights come from the lines and
   faces that the line crosses, and from points within a chosen distance, marked as projected. The drawing gets the ground line, a reference height, rows with distances and heights, and its own scale for heights.
   - It is a section view (D22) with another way of drawing, so it follows its source and is placed on a sheet like one.
+  - **Changed on 2026-12-25: the first version stands by itself.** It is drawn in the plan as an ordinary block, from the lines and 3D polylines that are crossed (exact) and the points within a distance (marked), and has *Make
+    again*. It needs neither M4 nor M5, so M6 can go before them. Following by itself, faces (F39) and clouds come after it.
+  - The user chooses which layers give heights, because a pipe under a road crosses the same line. Where nothing is crossed the ground is a straight line, and the drawing says so.
   - **What stays in Stage 6:** the terrain model itself, contours, volumes. It becomes one more source for the same profile. "A 3D view" and "profiles and cross sections" move from Stage 6 to here.
 - **D27 — Drawings together in a project's 3D.** Drawings with the same coordinate system stand at their own coordinates. One without a coordinate system gets a place, a height and a turn by hand, as an enclosure has
   now (`Project.Places`, MB D36). One with another system isn't moved silently: it says so, and offers what CONVERT does. A board in millimetres and a survey in metres each keep their unit.
@@ -415,6 +614,7 @@ One scene, three ways out of it:
 
 - **D29 — One way to say what is shown,** for a camera, a view and a section, in a drawing and in a project: a list of things, each with a kind (drawing, design with its board, enclosure; later terrain and cloud), its id,
   and optionally layers. A cloud is then a new kind and not a new format. A thing that was deleted, or that the user may not read, is left out, and the list says that something is missing without its name.
+  - **As built:** the list says what is *left out* (`CameraScene.Hidden`), with the kinds board, drawing and cloud. Cases and lids are settings beside it. A view and a section use the same.
 - **D30 — In a DXF or DWG** a view and a section are an ordinary block with lines, hatches and texts, so they open anywhere. Mercator's description travels in a record of its own, as the animation's does, so that a
   view still follows its model after a round trip. AutoCAD's own objects for this (VIEWBASE, SECTIONPLANE) aren't written: they are closed formats, kept as they are when read.
 
@@ -440,6 +640,20 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
   - A: as the window does now, with clean edges round the parts as a choice, and soft shadows in M7. **Recommended.**
   - B: as real as possible, with materials and reflections, as KiCad's ray tracer. That is a large piece of work on its own.
 - **Q5 — One pull request for all of it, or one per milestone?** **Left to Claude: one per milestone,** as the owner chose for the several boards (MB §7). Each is usable by itself. M0 and M1 go together, with this file.
+
+**New on 2026-12-25. M3b can be built with the answers under "Recommended"; both are easy to change later.**
+
+- **Q6 — Should the cuts of a camera be marked too, while you don't look through it?** *Recommended:* no, only sections and what the window cuts now (D35).
+- **Q7 — May the marks be on at first?** *Recommended:* yes, without moving the window's view for them (D35).
+
+**About the strip section (D42), for the one who uses it:**
+
+**Answered by the owner on 2026-12-25:** Q8: "Pythagoras knows about the point heights". Q9: Pythagoras isn't used any more in the future (D47). Q10: all three as much, 6 cm thick; so points and picture come together. Q11: yes, in this pull request.
+
+- **Q8 — What arrives in Pythagoras today,** a picture or loose points, and are the heights right there?
+- **Q9 — Must the lines be drawn in Pythagoras,** or is it as good to draw them in Mercator and take only the lines along? *Recommended:* in Mercator. The points then needn't go anywhere.
+- **Q10 — Which sections are made most,** facades, cross-sections or floor plans, and how long and how thick are they? It says whether points or the picture comes first (D45).
+- **Q11 — Should the strip section come right after M3b,** before the profiles? *Recommended:* yes. It is work that is done today, by hand, in three programs.
 
 ## 6. Spikes
 
@@ -489,6 +703,9 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
     - Silk has to be drawn from the drawing's own strokes: as a body it is a union of short strokes.
 - **S5 — Where bodies meet** (D13). A lead through a hole, a screw in a post, a part sunk into the case. **Pass:** the line where they meet is there, and it costs at most 30 % more time.
   - **And models from files:** 100 STEP models from the KiCad pack are cut. At least 90 give closed outlines; the others are named, not filled wrongly, and nothing hangs.
+  - **The first half passed (2026-12-25),** `tmp/views-3d/harness/loops.ts`: do the pieces of a closed body join end to start, by their exact bits? Two real boards in their case: 3,096 cuts, all joined. A scene of 1,120 bodies: 6,068 cuts,
+    all joined. Nearly half of the cuts lay exactly in a face or through a corner. So an outline needs no tolerance, for our own bodies.
+  - **Left:** the STEP models (there are none in the repository), and the line where bodies meet with its cost.
 - **S6 — Dimensions that survive** (D17). Twenty dimensions on a front view and a section. Then twenty changes: a connector moves, a hole gets larger, a wall thicker, a part goes, a part comes.
   - **Pass:** after each change every dimension measures the same thing as before, or is marked as lost. **Not one measures something else.**
   - **Fail:** only things with a name can be dimensioned (D17).
@@ -561,6 +778,76 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 - **S11 — A profile without a terrain model** (D26). Five real drawings with heights. **Pass:** at every line that is crossed the height is right within 1 mm, and the owner finds the profile usable beside one from
   Pythagoras.
 
+**New on 2026-12-25.** The numbers go on from S11 and are this file's own. Each comes just before the milestone that it can change.
+
+| | Question | Pass | If it fails | For |
+|---|---|---|---|---|
+| **S12** | Can a body be clipped at a plane and closed again, so that the lines behind the cut are right? | A case with a board, against the judge of S3: no wrong and no missing line, in at most twice the time of a view | The first section view has only the cut | M5 |
+| **S13** | Do hatches per part come out right for a pin in a pad, a screw in a post and a part in the case? | No hatch over another, no hole that isn't there | The largest first, each on a white ground | M5 |
+| **S14** | Can the screen show a stepped cut? | 30 frames per second with 144,000 triangles, filled exactly | Stepped only on a sheet; in 3D a mark, with one leg cut | M5 |
+| **S15** | Can the worker give all heights near a line of a large stored drawing without reading all of it? | At most 2 s on S9's largest made-up drawing | It reads the whole, and shows how far it is | M6 |
+| **S16** | Can a view be made again without an undo step of its own, and is it right after undo, redo and a reload? | One Ctrl+Z takes back the change, and the view fits it; the server has the same as the tab | Two steps, said so | M4a |
+| **S17** | How long and how large is a view of a real enclosure with two boards, models of parts included? | At most 2 s, at most 20,000 shapes in the block, and saving and panning as fast as before | Parts as boxes, chosen per view | M4a |
+| **S18** | Can every hole, part and side of a board get a name from its handle? | S6 again with dimensions on boards: none measures something else | Only the case has dimensions that follow, and the others are marked (D40) | M4b |
+| **S19** | Does a view's description survive DXF and DWG, and does another program open the file? | Written and read back by Mercator, and ezdxf finds no error | The description is lost on export, and Mercator says so before it | M4b |
+| **S21** | Can a sheet's window show the drawing from the side, with the drawing code of `drawing3d`, on the screen and in a plot? | A made-up survey from the front is the same as its 3D window in parallel, and it plots to scale; a DWG with such a window looks as in AutoCAD | A picture at true scale in the window | M4s |
+| **S20** | Is a window with 50 marks still readable, also at 390 px, and as fast? | The model can be seen and every mark found; at most 1 ms more a frame | Names only when pointed at, and in the list | M3b |
+
+**For the strip section (D43 to D46).** S22 to S24 come before anything of it is built. **S25 passed on made-up points on 2026-12-25;** S26 is dropped (D47).
+
+| | Question | Pass | If it fails | For |
+|---|---|---|---|---|
+| **S22** | How long does it take to collect a strip from a large cloud? | A facade of 20 m within 5 s from tiles that are here, under 512 MB, with progress | Coarse first and finer after it; more workers | M3c |
+| **S23** | Is it good to draw by? Points of 5 mm, and the picture, against the way of today | The corners are within 1 cm of each other, and the surveyor finds it at least as clear | A finer cell, or a chosen one | M3c |
+| **S24** | Does Mercator stay fast with 200,000 points in a section? | Open within 5 s, 30 frames per second, a snap within 16 ms | Fewer points shown, with the snaps kept beside the picture | M3c |
+| **S25** | Does a line that is fitted lie right? A wall with 3 mm of noise, a window and a tenth of stray points | Within 3 mm and 0.1° | The two presses as they are, and a smaller band | M3c. **Passed,** below |
+| **S27** | Does *Find the lines* work on real scans, which have shadows, uneven density, and plaster that isn't flat? | On three real strips (facade, cross-section, floor plan) at least 80% of what the surveyor draws is found within 1 cm, and at most one in ten is wrong | *Fit a line* per stroke only | M3c |
+| ~~S26~~ | Does Pythagoras take a DXF with 100,000 points, or one with a picture? Only if Q9 asks for it | Within a minute, and it can be moved and snapped to | Only the lines go along | M3c |
+
+**S25, and lines and arcs found without help (2026-12-25)** (`tmp/views-3d/harness/fit.mjs`). A made-up floor plan of 6 × 4 m: both faces of its walls, a door, a round bay of 1.2 m and a column of 0.15 m; 14 lines and 2 circles, some 8,000 to 11,000
+points, thinned to 5 mm. Eight plans each, on the owner's laptop, one thread:
+
+| Roughness | Stray points | Found | Too many | Offset, middle and 95% | Angle, middle and 95% | Ends, middle and 95% | Radius, middle and 95% | Time |
+|---|---|---|---|---|---|---|---|---|
+| 3 mm | none | 127 of 128 | 1 | 0.1 and 0.4 mm | 0.01 and 0.26° | 0.4 and 14 mm | 0.2 and 0.7 mm | 0.17 s |
+| 3 mm | 10% | 128 of 128 | 0 | 0.1 and 0.4 mm | 0.01 and 0.29° | 0.4 and 11 mm | 0.2 and 0.7 mm | 0.18 s |
+| 3 mm | 30% | 128 of 128 | 0 | 0.1 and 0.4 mm | 0.01 and 0.29° | 0.4 and 11 mm | 0.2 and 0.8 mm | 0.27 s |
+| 6 mm | 10% | 128 of 128 | 0 | 0.2 and 0.7 mm | 0.01 and 0.66° | 0.7 and 8 mm | 0.5 and 2.1 mm | 0.23 s |
+| 10 mm | 10% | 128 of 128 | 2 | 0.4 and 1.9 mm | 0.03 and 1.11° | 1.3 and 17 mm | 1.1 and 7.8 mm | 0.27 s |
+
+- The mark of S25 was 3 mm and 0.1°. The place is well within it. The direction is too in the middle, and not in the worst twentieth: up to 0.3° at 3 mm of roughness. The short pieces of 30 cm in the door and at the corners are the likely ones, which wasn't measured
+  apart.
+- The ends that are up to 1 or 2 cm off are the ones that no corner puts right, such as where the bay begins.
+- **Only made-up points were tried.** Every wall in them is straight, seen whole and evenly covered. Real scans aren't, and S27 is about that.
+
+**S27, a first look at real scans (2026-12-25): not passed yet** (`harness/real-strips.ts` and `fit-real.mjs`; the pictures stay in the git-ignored `tmp/views-3d/strips`). Seven scans of the SX10, chosen by size only, four strips of 6 cm in each: two level and two
+upright, at directions that have nothing to do with the walls. The finder is the one of S25, unchanged.
+
+- **The points are dense enough within 25 m:** after thinning to 5 mm a strip has 1,300 to 24,000 points, and the nearest other point is typically 3 to 5 mm away (9 mm in one strip). Reading a scan of 4 to 6 million points took 0.5 to 0.9 s, and finding the lines at most 0.9 s.
+- **Rooms come out well:** walls, floor and ceiling with their corners.
+- **Two halves of the same points** gave the same line or arc for 268 of 467 pieces, which are 82% of the length. Where they agree, lines differ by 0.5 mm in the middle and 5.1 mm at 95%. A half has fewer points for each piece, so this is a hard test, and it isn't a test against the truth: nobody has
+  drawn these.
+- **Four faults, seen in four of the 28 pictures,** to be put right before D48 is built:
+  1. *A wall far from the instrument is missed,* because its points lie further apart than the 6 cm that ends a piece. The gap has to follow from the spacing on the spot.
+  2. *A plant gives small lines.* A short piece needs more proof than a long one.
+  3. *A wall that crosses the strip at an angle becomes a band* of up to several centimetres, and the line lies somewhere in it. The depth in the strip is known for each point, so it can be brought to the middle of the strip. A strip square to the walls (*Along the wall*, D43) doesn't have it.
+  4. *A flat ceiling became an arc* where bands lie at its ends. An arc has to fit clearly better than a line.
+
+**S27, the four faults put right (2026-12-25)** (`libs/mercator/fit`, `harness/fit2.ts` and `faults.ts`), on the same 28 strips and the plan of S25:
+
+- **The plan** is as good as with the finder of the spike: 128 of 128 at 3 and 6 mm of roughness, 126 of 128 at 10 mm, and at most 2 pieces too many in eight plans. The offset is 0.1 to 0.3 mm in the middle.
+- **Two halves of the same points** agree on 91% of the length (it was 82%).
+- *Far walls:* the gap and the size of the neighbourhood follow the spacing on the spot. 6 m with a point each 3 cm is one line, and a gap of 20 cm in a wall near by is still a gap.
+- *Plants:* a piece has to have clearly more points than the strips beside it. What still comes out of leaves is short and touches nothing longer, and is called doubtful.
+- *Askew walls:* with the depth of each point, a wall at 10 to 40° comes out within 0.1 mm of the middle of the strip, with 1.2 mm of roughness instead of 14.6 mm. **The drawing of a strip has no depths,** and there the line lies in the middle of the band too, but is called rough.
+- *A flat ceiling* stays a line; an arch of 2.4 m that rises 5 cm is found as an arc.
+- **Still open:** the mark was 80% of what a surveyor draws, and nobody has drawn these strips. At most 4 s for a strip, so it runs in a worker.
+
+**S24, the drawing (2026-12-25): passed.** The made-up house in one section of 9 m deep, so with as many points as a drawing takes (200,000) and the picture under them. It is ready ("Saved") 2.6 s after its address is opened, and all of it was seen at 7.6 s at the latest, when the picture was taken. Moving and zooming it, from the whole house to a few metres: 220 to 240 frames a second for the page, 19 of 20 within 4 ms. The first movement after opening has one frame of 0.2 s. Measured on the development machine, not on a phone or a slow laptop.
+
+**S24, the snapping (2026-12-25): passed** (`harness/s24.ts`). 200,000 points and 200 lines over them: at most 0.9 ms for a snap, against the mark of 16 ms; 26 MB. The same run showed that drawn corners had to go first: in the overview the end of a line, 3 pixels
+from the cursor, was never found (0 of 200), because 256 points were nearer. Now 101 of 200, and the others have a crossing of two lines nearer. Opening and moving with 200,000 points weren't measured apart; a drawing with 85,000 opened in 2.7 s in the browser.
+
 ## 7. Milestones
 
 | | What | Spikes | Size |
@@ -570,11 +857,16 @@ Each ends in a yes or a no. S1 to S6 and S10 come before the milestone that buil
 | **M2** | **Ordinary drawings and the whole project in 3D.** What is stored changes here (D33): the project's point at 0, and places with a height and a turn. Heights in the cells turned out not to be needed (S9). The window, heights exaggerated and in colour, Extrude and 3D face; cameras there too (D24, D25, D27) | S9 | L |
 | **M3** | **Cutting in 3D.** Plane, box and slice, with filled faces, in all 3D windows and in a camera's picture (D19–D21) | S7 | M |
 | → | **Point clouds and meshes made from them: the next phase, with a PRD of its own** (Mercator Stage 7 and its spike S10; for meshes also Stage 6's S12). It can start here, before or beside M4 to M7 | | |
-| **M4** | **Views.** `project3d` in full; first view, its neighbours, isometric; scale, hidden lines, captions; in the same drawing, in another one, and *Save as a drawing*; following the model (F28); dimensions; SVG and pictures of a view (D11–D17) | S5, S8 | L |
-| **M5** | **Sections and details on a sheet.** Cutting line with letters, stepped cuts, hatches per part, detail views, the first-angle symbol (D18, D22, D23) | | L |
-| **M6** | **Profiles.** Long and cross profiles from lines, faces and points (D26) | S11 | M |
+| **M3b** | **Marks and sections.** The layer *Marks* (D35), sections with a name (D36), saves that erase nothing (D37), pictures of a view (D38), and the defects of F33 and F34 | S20 | M |
+| **M3c** | **The strip section of a point cloud** (D42 to D46): a line from above, two arrows, a drawing with the points, lines and arcs that are found, and back into 3D. In the same pull request as M3b (owner, Q11) | S22–S25, S27 | L |
+| **M4s** | **Side views of ordinary drawings.** A sheet's window that looks from any side (D41) | S21 | M |
+| **M4a** | **The first view on a sheet.** The model's own sheet: front, side, top or isometric, a scale, visible lines, in a read-only block that updates itself, and dimensions that are marked when they lose their place (D40). It can be plotted, snapped to, dimensioned and exported (D12–D14) | S8, S16, S17 | M |
+| **M4b** | **Views that belong together, and from other documents.** Neighbours, hidden lines, captions (D15); following from another document (D16, F28); *Save as a drawing*; dimensions that follow (D17, D40); SVG; DXF and DWG (D30) | S18, S19, S5's meeting lines | L |
+| **M5** | **Sections and details on a sheet.** Cutting line with letters, stepped cuts, hatches per part, detail views, the first-angle symbol (D18, D22, D23). Stepped cuts may move to M7 | S12, S13, S14, S5's STEP models | L |
+| **M6** | **Profiles.** Long and cross profiles from lines, points and then faces (D26). The first version needs neither M4 nor M5 | S11, S15 | M |
 | **M7** | **More.** The table below | | M |
 
+- **The order from here is the owner's (2026-12-25): M3b, M6, M4s, M4a, M4b, M5, M7.** What AutoCAD and Pythagoras do comes before what Solid Edge does (D39). The table keeps its numbers. Stepped cuts and exploded views come last.
 - **The order is the owner's (2026-12-21): the road to the clouds first.** A cloud needs the renderer, a scene with real coordinates and a way to cut; it needs no sheets and no hidden lines. And what is stored has to be
   right before compatibility counts (D33). *Rejected:* views before drawings, as this file first had it; and straight from M1 to the clouds, which would have no scene to stand in.
 - **The price of that order:** what the issue asks under 2 (views on a sheet) comes later, and its hardest question with it. That is why S3 and S6 are in M0.
@@ -648,8 +940,6 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] *Extrude* and *3D face* (D25; 2026-12-21).
 - [x] Texts in three languages, commands, E2E, browser check (2026-12-21).
 
-**M4 to M7** are worked out when their turn comes, after reading the code they start from, as was done for the several boards.
-
 **M3** (worked out 2026-12-21, on branch `feat/911-mercator-cuts-3d`)
 - [x] S7: cut faces in `view3d`, exact while dragging (2026-12-21, D20 "As built").
 - [x] `view3d`: a ray that sees the cut (what is gone is not hit, a cut face is, with its direction); a drag along a line; what is never cut; a cut under exaggerated heights; a look straight at a plane.
@@ -658,6 +948,107 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - [x] Bodies that aren't closed are named (D20).
 - [x] Command, icons, search words, texts in three languages.
 - [x] E2E: a board cut, dragged, a camera's picture with the cut, the same after a reload (`MercatorPcb3dTests`). Looked at in the browser too, at 1440 and 390 px (§11).
+
+**M3b** (worked out 2026-12-25, on branch `feat/911-mercator-marks-sections`)
+
+One pull request, with this file in it, and M3c too (owner, 2026-12-25). The order puts the loss of data first. `V/` is `ClientApp/src/app/viewer/`.
+- [x] **Saves that erase nothing** (D37; 2026-12-25, tried with two tabs on one project): `revision` out and in, 409, joining by id; the list of sections is kept when it is left out (with the sections). `DrawingImageSetupService.cs`, `V/images/image-setup.store.ts`, `.service.ts` and
+  `image-setup-merge.ts`. *Check:* two copies of a project each
+  add a camera, and both are there.
+- [x] **F34** (2026-12-25): seen and fixed, with a design of two boards. From the picture of everything, turned, with its parts apart and cut, through a camera of the board alone and back: angle, distance, gap and cut were the same. The other way round too.
+  A design in an enclosure uses the same picture, and was not tried.
+- [x] **The defects of F33** (2026-12-25). Tried in the browser on a board: a rename keeps the chosen cut and "off"; a camera taken from a camera while the cuts are off has none; leaving brings the window's cuts back; "off" is there again after a reload.
+  Not tried by hand: the PNG through a camera with the cuts off. The specs are in `scene-cuts.spec.ts` and CI runs them; `Stage3dComponent` has no spec of its own yet. The rules go in `SceneCuts` (`V/cuts/scene-cuts.ts`), which needs no WebGL to be tested:
+  - `follow(cuts)` beside `show(cuts, off)`: for a camera that is looked through already. Cuts that are the same leave the chosen one and "off" alone. `followCamera` in `stage3d.component.ts` uses `show` for another camera only.
+  - `rememberCuts` and `rememberedCuts` keep "off" too, and so does `before`, the window as it was.
+  - `exportPng` through a camera takes the camera's own cuts, not the window's active ones. `placeHere` from a camera takes the active ones.
+  - In short: "off" becomes a part of the window's state that a rename and an undo leave alone, and that a reload remembers. Looking through a camera with the cuts off says so, and its PNG button gives the camera's
+  picture, as D7 says. *Check:* the first spec of `Stage3dComponent`, which has these cases by name.
+- [x] **Sections, stored** (D36; 2026-12-25, the server and its tests compile, CI runs them): `SceneSection` and `ImageSetup.Sections` in `Entities/DrawingImageSetup.cs`, the rules on the server and in `V/images/image-setup.ts`, `Empty()` in `MercatorAccountHooks.cs`. *Check:* .NET tests for saving, refusals, a
+  stranger's 404, deletion, and a download with nothing but sections. They run on PostgreSQL in CI too.
+- [x] **Sections in the window** (2026-12-25; `V/cuts/scene-sections.ts`). Tried in the browser on a board alone: kept as A, moved and renamed as two steps, both undone, put off and on, there again after a reload, a loose copy in a camera, and removed. A project, an enclosure, an
+  ordinary drawing and dragging by the handles were not tried yet.
+  - Each cut of a window knows which section it is, or none. The browser remembers that with the cuts. When the section is changed elsewhere or by an undo, the cut follows; when it is gone, the cut stays as a loose one, so nobody's picture changes by itself.
+  - A window lists the sections in its own numbers: the same `board`, and those of a drawing only where drawings are shown. `SceneView.scene()` says both, so no window needs anything new.
+  - While a camera is looked through, *A* gives it a loose copy. Who may not change the drawing can show sections; moving one there makes it loose.
+  - *Built with:* *Keep as section*, the list with a name, on and off, and *Remove*; moved by its handles as one undo step; *Use section* in a camera. `V/cuts/`, and `SceneView` says which sections a window sees.
+- [x] **S20, then the layer *Marks*** (2026-12-25). Tried in the browser on a board: every cut has its mark and its name, a press on a name puts a section off and on and looks through a camera, nothing is marked while a camera is looked through, *Fit* takes the marks in, and the PNG is the
+  same byte for byte. With marks off the chosen cut keeps its handles.
+  - **As built, other than D35 says:** a name beyond the nearest 20 doesn't come back when it is pointed at. It is in the list.
+  - **S20, with 40 cameras in a ring and 10 sections round one small board:** at first it failed. The lines round what the cameras see hid the board, and it took 2 ms more a frame. Now, above 20 cameras and with their list closed, each has short lines, and only the nearest 20
+    have a body. That took 1.0 ms more in the middle (0.6 to 1.6 ms), so just at the limit, and 1.6 ms more at 95%. Measured on the owner's laptop, one run.
+  - **Not seen yet:** 390 px (another window lay over it), and the other three windows. They are in the last step of M3b.
+  - As planned (D35): `V/stage3d`, `cut-marks.ts`, `camera-marks.ts`, `camera-names.ts`. *Check:* every active cut has a mark, also after a reload; a picture with marks on is the same as with marks off.
+- [x] **Pictures of a view** (D38, 2026-12-25): the source `view` in the export's rows, on the page and on the server, *Keep view*, the preview. Views are a list of their own in the setup, beside the cameras and the sections, with a name and a scale in pixels a millimetre (empty: as large as it fits).
+  A save that leaves the list out keeps it, as for sections. The look is `lookOfView` in `libs/mercator/view3d/src/view-look.ts`. A cut takes something away from the picture, and doesn't move the rest.
+  - **Checked in the browser** on a board alone, seen from above at 10 pixels a millimetre, as a PNG of 1920 × 1080 made with the dialog. What is 68.8 × 244.2 pixels large by its measures was 70 × 244 in the file, in the middle to the pixel. The views were there after a reload.
+  - **Two defects found by that, both fixed:** the preview, which is smaller than the picture, drew at the scale of the picture, so the view was far too large in it. And with views alone the dialog said that there was nothing to make images from.
+  - **Not tried by hand:** a view of a drawing with heights, of a point cloud, of a project, and the background colour, which has no field yet. The cube of the plan's check is in `view-look.test.ts`, which CI runs.
+- [x] Commands, icons and search words (2026-12-25): `KEEPVIEW`, tried as it is typed, and words for sections with a name. Texts in three languages (Mercator has no golden file of them); no route changes.
+- [x] E2E, written on 2026-12-25 and **not run yet** (CI does): a section kept with a name, hidden with *Marks*, there again after a reload; a view from above of a board of 40 by 30 mm that gives 400 by 300 pixels, and its scale after a reload.
+  - *Not in it:* an enclosure and a project. They were tried by hand (the next line).
+- [x] A look in the browser at 1440 and 390 px (2026-12-25): a section kept, marked and dragged by its handle, and a view kept, in the picture of everything and on a project's page. F45 was found by it.
+  - **Not seen:** an ordinary drawing's window (the account for these checks has none), and at 390 px the picture of the design, whose 3D window lies behind another tab there. They use the same component.
+
+**M3c, the strip section** (outline of 2026-12-25; files in `v3-10-strip-3d.md` §7 and `v3-11-strip-2d.md`)
+- [x] The answers to Q8 to Q11 (2026-12-25).
+- [x] S22 (2026-12-25), on 61.7 million real points of ten SX10 scans, in 2,983 tiles on the disk, in Node and one thread (`tmp/views-3d/harness/s22.ts`). **Passed:** far under the 5 s and the 512 MB. The ten scans lay over each other, each in its own
+  system, which gives more points in a strip, not fewer. The largest job (185 million) and a browser weren't measured.
+
+  | Strip | Points in it | Tiles read | Time | Cells of 5 mm | Memory of the whole program |
+  |---|---|---|---|---|---|
+  | Upright, 20 m, 6 cm thick | 444,757 | 162 | 1.3 s | 94,554 | 171 MB |
+  | Upright, 20 m, 40 cm thick | 164,751 | 36 | 0.2 s | 106,935 | 160 MB |
+  | Upright, 100 m, 1 m thick | 290,302 | 37 | 0.2 s | 133,410 | 151 MB |
+  | Level, 40 × 40 m, 6 cm thick | 906,660 | 407 | 2.4 s | 81,176 | 230 MB |
+- [ ] S23, which needs a surveyor.
+- [x] S24: the snapping, the opening and the frames a second passed.
+- [x] The strip: a box from two points and two sides, and back; *Flip*, *Previous*, *Next*. `view3d/src/strip.ts`, `V/cuts`. *Check:* 0.1 m before and 0.3 m behind the line keeps exactly those points, and moving one side leaves the other.
+- [x] *Strip* and *Floor plan* in the 3D window, wherever a point cloud is shown (2026-12-25). Tried in the browser on a made-up house at 1400 and 390 px: two presses at one height give a turn of 0, the front side stays at −911.37 mm while the back is dragged.
+  - **As built, and other than D43 said:** no mark on the kept section. Any box is a strip through its thinnest side (`stripOf`), so *Flip*, *Previous*, *Next* and *Look straight at it* work on every box in a window with a cloud. Since F49 a box that is drawn as a strip keeps its kind (`level`); only another box is guessed.
+  - Both ends of the line are taken at one height. "From above" is a hair off vertical, so a roof and a floor under two presses turned the line by 0.13°.
+  - *Along the wall* (2026-12-25): a button on an upright strip. It takes the places with points above each other within 0.3 m of the strip (so no floor or ceiling), tries every small turn, and counts how much of the line has a wall; then it lays a line through that wall. The nearer face of a wall wins. A strip thinner than 15 cm also moves onto the wall; a thicker one keeps its distance. Where walls are only crossed it says that there is none.
+    Seen in the browser: the facade's strip, turned 2° by hand, stands at 0° again after 0.5 s. A fit alone was not enough: with the line 3° off it laid its line from one face of the wall to the other.
+  - To take a roof away while drawing, a level plane from *Section* does it; the strip's points don't mind that plane.
+- [x] Collecting: thinned points and the picture (`cloud/src/strip.ts`). **On the page, not in a worker:** S22 shows some 6 ms a tile, and between two tiles the page goes on. A worker would need the cloud's place, bend and moves a second time. *Check:* a made-up wall with a window, held against a count of every point.
+- [x] The section's drawing (2026-12-25): x along the line, y the height, the points on their layer, the plane kept with it, *Make again*. `cad/src/strip-section.ts`, `projects/project-strips.ts`, `V/cuts/strip-tools.component.ts`. Tried in the browser on the made-up house:
+  a cross-section, and the front with its picture; a drawn line stays after *Make again* and lies over the points and the picture.
+  - **As built:** the page makes it, not the server. The drawing has the plane in a record (`MERCATOR_STRIP`), which a DXF keeps. The kept section says which drawing is made of it and how the strip stood then (`made`), so the 3D window says that it is out of date;
+    the drawing itself doesn't say so yet. *Make again* takes the drawing for editing first, and leaves a snapshot.
+  - **Times** in the development build, beside a 3D window: a cross-section 1.8 s, the front (1.2 million points, 85,000 kept, a picture of 2,129 × 1,292) 4.5 to 18 s. The browser's own PNG encoder waited 7 s for the page to be idle, so `PngEncoder` does it.
+    **Still open:** reading and writing the drawing holds the page for 2 to 5 s with that many points. A worker would take that away.
+  - Not seen yet: a changed cloud (only a changed strip is noticed), a phone.
+- [x] Drawn corners before cloud points (`snap/src/cell-snaps.ts`, `LayerFilter.behind`): what is drawn has its own turn first. A point of the cloud goes before a mere place along a line. What is hidden takes no place among the nearest any more either.
+- [x] *Fit a line* (`FITLINE`) along a stroke, or an arc through a third place (`fit/src/stroke.ts`, `snap/src/strip-commands.ts`). It is as long as the stroke, and the command line says through how many points it goes and how far they lie beside it.
+- [x] *Remove the points* (`STRIPREMOVE`, 2026-12-25). One step to undo; the drawn lines stay, and *Make again* brings the points back. Seen in the browser: 85,000 points and the picture of a facade are gone and saved in 3.6 s. It brought F46 and F48 to light.
+- [x] The library of *Find the lines* (D48), `libs/mercator/fit`, which knows no drawing. S25's plan and S27's faults are its tests, with a fixed seed.
+- [x] *Find the lines* (`FINDLINES`) in the drawing (2026-12-25), in a worker, with *Stop*. The proposals are blue; the doubtful ones are amber and dashed, and are left out until they are clicked. A click also says how well a line fits. *Keep* draws them as one undo step.
+  - **Seen in the browser** on a cross-section of the made-up house: all walls, the floor and the roof in 0.4 s, each one line, 8 of 8 sure. Kept, taken back and drawn again. At 390 px too.
+  - **Each point keeps its depth in the strip,** as its `thickness` (DXF code 39), which nothing in Mercator draws. The roof of the house slopes through the strip; without the depths it came apart into 17 pieces, 12 of them doubtful.
+  - *A facade* has no lines to find: its points fill it. That takes some 6 s for 86,000 points and then says so. There the picture is what is drawn over. Finding the edges of windows in it is another problem.
+  - **A new section starts at 1:50** (it was the 1:500 of a site plan). There a pen of 0.25 mm covers 12 cm of wall, so the lines hid the points they were laid through.
+  - A section from before this day has no depths, or isn't known as a strip at all: *Make again* puts that right for the first kind.
+- [x] *Copy to the plan* as 3D polylines (`STRIPCOPY`, 2026-12-25). The lines go on the clipboard at their place in the project, and *Paste at original coordinates* puts them in any drawing. Arcs and circles become chords within 1 mm. *Check:* the copied wall of the made-up house lies 0.2 mm from the real one (mark: 5 mm). Pasted in another drawing: 8 of 8, and in the project's 3D window they stand upright at the place of the section.
+- [x] The level strip for a floor plan, which stands at its own coordinates (2026-12-25). Seen in the browser on the made-up house: *Floor plan*, *Make a drawing* (2.2 s), *Find the lines*: 14 of 14 walls, with the gaps of the windows. The corners are at 150,000.000 and 170,008.000, within 0.5 mm of the made-up ones. *Copy to the plan* gives them the height of the section.
+  - The drawing itself is flat, so in the 3D window it lies at height 0, as every plan does. Its copied lines are at the right height.
+  - One proposal left out by a click and taken again; the click says how well it fits. A drawn corner snaps before the cloud under it.
+  - **Fixed on the way:** a dimension on a new section was ten times too large. The section was given its 1:50, but its dimension styles were still those of 1:500 (`setDrawingScale`).
+- [x] A side view of an ordinary drawing as loose lines (D46; `SIDEVIEW`, 2026-12-25). Choose shapes, a line on the plan and a depth. It looks across the line to its left, so the line's start is on the left. The shapes go on the clipboard with the distance along the line as x and the height as y, and *Paste at point* puts them down in any drawing. What lies before the line, beyond the depth or past the ends is cut off.
+  - Lines, polylines, arcs, circles, 3D polylines and points. Anything else (texts, dimensions, blocks, hatches) is counted as left out. Curves become chords within 1 mm.
+  - *Check:* the upright lines of section F, pasted in the floor plan before, seen from the side: 8 of 8, the walls at 0, 0.3, 4.9, 5.1, 9.7 and 10 m and the ground floor at height 20.000. Pasted beside the plan and undone.
+  - *All* takes only what is drawn as lines at that moment (`mercator_shortcuts_PRD.md` D34), so in a large drawing that is zoomed out it misses shapes. This holds for every command.
+  - **Fixed on the way:** a paste at a point said "pasted at the same coordinates" when there was no coordinate system.
+
+**M4a** (outline; the steps and files are in `v3-7-views.md` §6, 4.1 to 4.4)
+- [ ] S16 and S17, and S8 for two tabs.
+- [ ] From a scene to bodies. The page can make a scene without a window (`CameraStudio`), so a view starts there. Double lines go, and pieces in line become one.
+- [ ] The lines in a worker, which can be stopped.
+- [ ] The block, its insert and its description, on layers of their own. One Ctrl+Z removes it.
+- [ ] *Model view*: the direction and the scale; from *Keep view* of M3b too; the same on a phone. Read-only, and made again after a change (D40).
+- [ ] Dimensions that lost their place: red, listed, and asked about before a plot (D40).
+- [ ] E2E: the front of an enclosure on a sheet, plotted at 1:2 and measured. Then its wall gets thicker: the view changes, a line over it stays, and the dimension is marked.
+
+**M6, M4s, M4b, M5 and M7** are worked out when their turn comes, after their spikes. The first outlines are in `v3-7-views.md` §6 and `v3-8-sections-profiles.md` §5.
 
 ## 9. Out of scope
 
@@ -679,7 +1070,27 @@ The owner left room for these. "Out" means that Claude advises against it for no
 - **M2, M4 and M5 are large.** M1 and M3 are useful without M4 and M5.
 - **Views come late.** S3 and S6 are done early for that reason; if S6 fails, D17's smaller plan is known before anything is built on it.
 
+- **Marks that hide the model.** They are on at first, in every window. S20 looks at it with 50, and one switch hides them all.
+- **The setup's rules change under open tabs.** A page from before M3b sends no `revision` and no sections. It is let through as before, so it can still erase cameras until it is reloaded, but not sections (D37).
+
 ## 11. Log
+
+- **2026-12-25, F33 put right, and real scans tried** (S27, first look). The owner left the work to Claude, with the source files (§0) and Pythagoras to compare with.
+- **2026-12-25, the owner's answers on the strip section,** and D47: Mercator replaces Pythagoras and AutoCAD. Asked whether regression can find the lines and arcs: tried at once on made-up points (S25), and it can (D48).
+- **2026-12-25, the strip section investigated** (D42; owner: "launch a team to investigate what I explained"). Three investigators: other programs, the 3D window and the cloud, the 2D drawing. The main session read the lines again that the design rests on. Nothing was
+  built or tried, and the times and sizes in S22 to S24 are estimates until they are run.
+  - **The two agents differed** on what the 2D gets, a picture or points. Both are right for another strip (D45).
+  - **Corrected:** F40, which said that clouds are in one browser only.
+  - **To look into apart from this:** a DXF or DWG export with a picture in it seems to leave the picture's file out (annotation PRD D25 and F44).
+- **2026-12-25, coding stopped after the first step of M3b,** at commit `9b5c8684d`, to look into the strip section (D42), which the owner told of. Two tabs on one project were tried in the browser: both cameras stay, and an undo in one tab
+  takes back only its own.
+- **2026-12-25, the owner on the direction:** 3D is for looking (D39), and a view on a sheet is read-only, updates itself, and leaves alone what is drawn over it, but a dimension follows or is marked as not connected (D40). The order in §7 changed with it: profiles go before views.
+- **2026-12-25, investigated again** (owner: "Figure out what's already implemented, what's still missing, what needs to be corrected"). Three investigators read the code, the main session looked in the browser. What came out is in
+  §1.2 and §2.6. New: D35 to D38, S12 to S20, M3b, and M4 in two parts.
+  - **The reports disagreed on where a section is kept:** beside the cameras (v3-6) or in the drawing's document (v3-8). Settled for beside the cameras, with the reasons in D36.
+  - **One report was corrected:** a shaded picture of a view needs no new way of drawing, because `renderStill` takes a parallel look (F35). That is why pictures of views come in M3b and not with the sheets.
+  - **Corrected in this file:** the status and §0 (point clouds are merged), D16, D17, D19, D21, D22, D23, D26 and D29. The Mercator PRD and plan no longer list profiles and the 3D view under Stage 6.
+  - **Not run:** the second half of S5 and S12 to S20. **Not seen in the browser:** F34, and the marks in an enclosure, a project and an ordinary drawing, which share the same code.
 
 - **2026-12-21, the cameras shown in every 3D window** (owner's question; D7, "Shown"), in the same pull request as M3. Looked at in a project with four cameras: two of a case and two of a survey of 200 m. The window steps back
   for the first two only, and a drag that starts on a camera turns the view and moves nothing.

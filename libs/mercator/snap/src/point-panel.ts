@@ -10,8 +10,10 @@ import type { Vec2 } from '@mintplayer/mercator-core';
  * Extend's panel (docs/mercator_line_tools_PRD.md D19) has two boxes of its own: the signed change of the held end (`delta`, Δ, positive
  * runs longer) and the new total length (`total`, L). They follow each other: typing one moves the end and the other shows it.
  * `near` and `far` of the panel itself are then the original end and the fixed end.
+ * A point held on a free spot (docs/mercator_point_confirmation_PRD.md D1) has its coordinates in the active system, `x` and `y`, and
+ * `length` where the request has a last point (D12).
  */
-export type PanelField = 'near' | 'far' | 'perpendicular' | 'length' | 'delta' | 'total';
+export type PanelField = 'near' | 'far' | 'perpendicular' | 'length' | 'delta' | 'total' | 'x' | 'y';
 
 /** A box's state. */
 export interface PanelFieldState {
@@ -47,4 +49,10 @@ export interface PointPanel {
   readonly legs: readonly [readonly Vec2[], readonly Vec2[]];
   /** The prompt takes a split at the point (POINT, D15): Ctrl+Enter, or the panel's Split button on touch. */
   readonly splits: boolean;
+  /** The point is held on a free spot (point confirmation PRD D1): its boxes are its coordinates, and `near` and `far` say nothing. */
+  readonly free?: true;
+  /** Where the page pins the panel, when that is not `point`: the click, which a typed coordinate moves the point away from (D9). */
+  readonly anchor?: Vec2;
+  /** Another number for each click that holds a free spot: a click where the point already is asks again, and takes the focus. */
+  readonly turn?: number;
 }

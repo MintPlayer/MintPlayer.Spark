@@ -4,7 +4,7 @@ import { copperSpan, insideWindow, makerOf, netSizes, sizesOf, trackOfRun, type 
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designPlan, designSchematic, planOf } from './pcb-board';
-import { boardParts, readBoard, type BoardModel } from './pcb-board-items';
+import { boardParts, readBoard, viaBarredAreas, type BoardModel } from './pcb-board-items';
 import { boardWithFills, connectivityOf } from './pcb-board-view';
 import { netAbout } from './pcb-connection-state';
 import { freeNetNames } from './pcb-sheet-join';
@@ -185,6 +185,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     edgeClearance: rules.copperToEdge,
     holeClearance: rules.copperToHole,
     holeToHole: rules.minHoleToHole,
+    viaBarred: viaBarredAreas(model),
     parts: boardParts(document, model),
     grid: design.grid,
     poured: [...new Set(model.zones.map(({ net }) => net))],
@@ -373,14 +374,15 @@ export function ratsnestConnections(
   return { connections, left };
 }
 
-/** What RULES and ZONE show: the board's rules as they are, the nets, and its copper layers. */
+/** What the window of the net classes and ZONE show: the sizes and the classes as they are, who makes the boards, the nets, and the copper layers. */
 export function pcbRulesFacts(document: CadDocument, design: PcbDesign, board: PcbBoard, current?: string): PcbRulesFacts {
   const settings = {
-    maker: makerOf(board.rules),
     sizes: sizesOf(board.rules),
     classes: design.netClasses.filter(({ id }) => id !== 0).map((netClass) => ({ id: netClass.id, name: netClass.name, ...sizesOf(netClass) })),
     netClass: Object.fromEntries(design.nets.map((net) => [net.id, net.netClass])),
   };
   const layers = boardCopperLayers(document, board);
-  return { settings, nets: design.nets.map(({ id, name }) => ({ id, name })), copper: layers.map(({ name }, copper) => ({ copper, name })), layer: currentCopper(document, layers, current) };
+  // Each maker once: their limits are held over what the user wants (docs/mercator_pcb_capabilities_PRD.md C-D12).
+  const makers = [...new Map(design.boards.filter(({ rules }) => rules.maker !== '').map(({ rules }) => [rules.maker, makerOf(rules)])).values()];
+  return { settings, makers, nets: design.nets.map(({ id, name }) => ({ id, name })), copper: layers.map(({ name }, copper) => ({ copper, name })), layer: currentCopper(document, layers, current) };
 }

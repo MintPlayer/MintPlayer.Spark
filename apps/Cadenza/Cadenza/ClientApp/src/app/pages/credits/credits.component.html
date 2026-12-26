@@ -1,0 +1,49 @@
+<section class="page">
+  <h1>{{ 'app.credits.title' | t }}</h1>
+  <p>{{ 'app.credits.intro' | t }}</p>
+
+  <h2>{{ 'app.credits.sounds' | t }}</h2>
+  @for (set of sets(); track set.id) {
+    <bs-card class="set">
+      <bs-card-header>{{ set.title }}</bs-card-header>
+      <div class="body">
+        <dl>
+          <dt>{{ 'app.credits.author' | t }}</dt>
+          <dd>{{ set.author }}</dd>
+          <dt>{{ 'app.credits.licence' | t }}</dt>
+          <dd><a [href]="set.licenceUrl" target="_blank" rel="noopener noreferrer">{{ set.licence }}</a></dd>
+          <dt>{{ 'app.credits.source' | t }}</dt>
+          <dd><a [href]="set.source" target="_blank" rel="noopener noreferrer">{{ set.source }}</a></dd>
+          @if (set.caveat) {
+            <dt>{{ 'app.credits.caveat' | t }}</dt>
+            <dd>{{ set.caveat }}</dd>
+          }
+          @if (set.changes.length > 0) {
+            <dt>{{ 'app.credits.changes' | t }}</dt>
+            <dd>
+              <ul>
+                @for (change of set.changes; track change) {
+                  <li>{{ change }}</li>
+                }
+              </ul>
+            </dd>
+          }
+          @if (set.instruments.length > 0) {
+            <dt>{{ 'app.credits.usedBy' | t }}</dt>
+            <dd>{{ set.instruments.join(', ') }}</dd>
+          }
+        </dl>
+      </div>
+    </bs-card>
+  }
+
+  <h2>{{ 'app.credits.libraries' | t }}</h2>
+  <ul>
+    @for (library of libraries; track library.name) {
+      <li>
+        <a [href]="library.url" target="_blank" rel="noopener noreferrer">{{ library.name }}</a>
+        — {{ library.author }}, {{ library.licence }}
+      </li>
+    }
+  </ul>
+</section>

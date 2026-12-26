@@ -148,6 +148,29 @@ describe('TileRequests', () => {
     expect(requests.pending).toBe(0);
   });
 
+  it('asks a tile again that was forgotten while it was on its way and then had no bitmap', async () => {
+    const requests = new TileRequests();
+    const ran: string[] = [];
+    // As a picture does whose file just opened: it says that its tiles are to be asked again, and has none for this request.
+    const load = async (): Promise<ImageBitmap | null> => {
+      ran.push('asked');
+      await tick();
+      requests.forget(() => true);
+      return null;
+    };
+    requests.request('a', load, () => undefined);
+    requests.request('b', load, () => undefined);
+    await tick();
+    await tick();
+    requests.request('a', async () => bitmap(), () => ran.push('a'));
+    requests.request('b', async () => null, () => undefined);
+    await tick();
+    // The second time it is a failure.
+    requests.request('b', async () => bitmap(), () => ran.push('b'));
+    await tick();
+    expect(ran).toEqual(['asked', 'asked', 'a']);
+  });
+
   it('drops what a new frame does not ask for again, and remembers a failure until forgotten', async () => {
     const requests = new TileRequests(1);
     const ran: string[] = [];

@@ -1,8 +1,8 @@
 import type { PcbNetClass, PcbRules } from '@mintplayer/mercator-cad';
 
 // Who makes a board, and what they can make (docs/mercator_pcb_quality_PRD.md Q-D21d to Q-D21h). The makers are documents on the server,
-// chosen from a list. A board keeps a copy of the numbers it was made for, beside the maker's id: a later change of the maker never
-// changes a finished board, and `makerDiffers` says that there are other numbers to take over.
+// chosen from a list. A board keeps a copy of the numbers it is checked with, beside the maker's id; whose choice the maker is, and when the
+// copy follows, is in pcb-maker-levels.ts. What the user wants of a net stays as typed: each board holds it to its maker (`netSizes`).
 
 /** The board's minimums, as `PcbRules` names them. */
 export type PcbRuleName =
@@ -51,6 +51,8 @@ export interface PcbMakerCopy {
   readonly minimums: Readonly<Record<PcbRuleName, number>>;
   /** Whether a component's hole can be plated (Q-D21b). */
   readonly platesHoles: boolean;
+  /** Whether a via can be under a part (docs/mercator_pcb_capabilities_PRD.md C-D10). */
+  readonly viasUnderParts: boolean;
   /** The only holes there are for a via, such as the sizes of rivets (Q-D21c); empty for any. */
   readonly viaDrills: readonly number[];
   /** The thickest board and the most layers of copper; 0 for any. */
@@ -73,9 +75,12 @@ export interface PcbMakerFacts extends PcbMakerCopy {
 /** The sizes alone, of a board's rules or of a net class. */
 export const sizesOf = ({ clearance, trackWidth, viaDiameter, viaDrill }: PcbSizes): PcbSizes => ({ clearance, trackWidth, viaDiameter, viaDrill });
 
-/** The sizes a net is drawn with: its class's when it has one, else the board's. Class 0 is the board itself. */
+/**
+ * The sizes a net is drawn with on a board: its class's when it has one, else the board's, as far as the board's maker can make them (C-D12). The class
+ * keeps what was typed. Class 0 is the board itself.
+ */
 export function netSizes(rules: PcbRules, netClasses: readonly PcbNetClass[], netClass: number): PcbSizes {
-  return (netClass === 0 ? undefined : netClasses.find(({ id }) => id === netClass)) ?? rules;
+  return raisedSizes((netClass === 0 ? undefined : netClasses.find(({ id }) => id === netClass)) ?? rules, makerOf(rules));
 }
 
 /** The maker a board was made for, with the numbers as the board has them. */
@@ -85,6 +90,7 @@ export const makerOf = (rules: PcbRules): PcbMakerCopy => ({
   checked: rules.makerChecked,
   minimums: Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, rules[name]])) as Record<PcbRuleName, number>,
   platesHoles: rules.platesHoles,
+  viasUnderParts: rules.viasUnderParts,
   viaDrills: [...rules.viaDrills],
   maxThickness: rules.maxThickness,
   maxCopper: rules.maxCopper,
@@ -99,6 +105,7 @@ export function takeMaker(rules: PcbRules, maker: PcbMakerCopy, sizes: PcbSizes 
   rules.makerChecked = maker.checked;
   for (const name of PCB_RULE_NAMES) rules[name] = maker.minimums[name];
   rules.platesHoles = maker.platesHoles;
+  rules.viasUnderParts = maker.viasUnderParts;
   rules.viaDrills = [...maker.viaDrills];
   rules.maxThickness = maker.maxThickness;
   rules.maxCopper = maker.maxCopper;
@@ -115,6 +122,7 @@ export function makerDiffers(mine: PcbMakerCopy, maker: PcbMakerCopy): boolean {
   return (
     PCB_RULE_NAMES.some((name) => !near(mine.minimums[name], maker.minimums[name])) ||
     mine.platesHoles !== maker.platesHoles ||
+    mine.viasUnderParts !== maker.viasUnderParts ||
     mine.viaDrills.length !== maker.viaDrills.length ||
     mine.viaDrills.some((drill, index) => !near(drill, maker.viaDrills[index])) ||
     !near(mine.maxThickness, maker.maxThickness) ||
@@ -162,8 +170,8 @@ export function startSizes(maker: PcbMakerFacts, last: PcbSizes | null): PcbSize
   };
 }
 
-/** A net class's sizes, raised to what the maker can make. None gets smaller: a class is wide for a reason of its own. */
-export function raisedSizes(sizes: PcbSizes, maker: PcbMakerCopy): PcbSizes {
+/** Sizes raised to what the maker can make. None gets smaller: a class is wide for a reason of its own. */
+export function raisedSizes(sizes: PcbSizes, maker: PcbMakerLimits): PcbSizes {
   const { minimums } = maker;
   const via = viaCanBeMade(maker, sizes.viaDiameter, sizes.viaDrill) ? { diameter: sizes.viaDiameter, drill: sizes.viaDrill } : nearestVia(maker, sizes.viaDiameter, sizes.viaDrill);
   return {

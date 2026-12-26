@@ -4,11 +4,11 @@ import { AssemblyScene, caseRound } from '../assembly/assembly-scene';
 import type { Assembly } from '../assembly/assembly.protocol';
 import { cutOf } from '../cuts/scene-cuts';
 import type { CameraPicture, CameraPictureAsk } from '../images/image-export-types';
-import type { CameraScene, ImageCamera } from '../images/image-setup';
+import type { CameraScene, ImageCamera, ImageView } from '../images/image-setup';
 import { boardScene } from '../pcb/board3d-scene';
 import { DrawingInSpace, heightsOf, together, type DrawingLook } from '../space/drawing-in-space';
 import type { WorkerSpace } from '../space/worker-space';
-import { pictureOf, type PictureContent } from './camera-pictures';
+import { pictureOf, viewPictureOf, type PictureContent } from './camera-pictures';
 import { placedOf } from './scene-cameras';
 
 /** A drawing in a camera's picture, and how the camera sees it. */
@@ -56,19 +56,23 @@ export class CameraStudio {
     private readonly source: StudioSource,
     private readonly makeModel = (from: AssemblyReader): AssemblyModel => new AssemblyModel(from),
     private readonly draw = pictureOf,
+    private readonly drawView = viewPictureOf,
   ) {}
 
-  async pictures(asks: readonly CameraPictureAsk[], cameras: readonly ImageCamera[], signal: AbortSignal): Promise<CameraPicture[]> {
+  async pictures(asks: readonly CameraPictureAsk[], cameras: readonly ImageCamera[], signal: AbortSignal, views: readonly ImageView[] = []): Promise<CameraPicture[]> {
     const made: CameraPicture[] = [];
     // The cameras of the same implementations follow each other, so that the model is put together once for them.
-    const wanted = cameras.filter(({ id }) => asks.some(({ camera }) => camera === id));
+    const wanted = [
+      ...cameras.map((camera) => ({ id: camera.id, view: false, scene: camera.scene, picture: (content: PictureContent, ask: CameraPictureAsk) => this.draw(placedOf(camera), camera.background, content, ask, signal) })),
+      ...views.map((view) => ({ id: view.id, view: true, scene: view.scene, picture: (content: PictureContent, ask: CameraPictureAsk) => this.drawView(view, content, ask, signal) })),
+    ].flatMap((one) => {
+      const own = asks.filter((ask) => ask.camera === one.id && (ask.view === true) === one.view);
+      return own.length === 0 ? [] : [{ ...one, own }];
+    });
     wanted.sort((a, b) => JSON.stringify(a.scene.implementations).localeCompare(JSON.stringify(b.scene.implementations)));
-    for (const camera of wanted) {
-      const content = await this.contentFor(camera.scene, signal);
-      for (const ask of asks.filter((one) => one.camera === camera.id)) {
-        const { data } = await this.draw(placedOf(camera), camera.background, content, ask, signal);
-        made.push({ ...ask, data });
-      }
+    for (const { scene, own, picture } of wanted) {
+      const content = await this.contentFor(scene, signal);
+      for (const ask of own) made.push({ ...ask, data: (await picture(content, ask)).data });
     }
     return made;
   }

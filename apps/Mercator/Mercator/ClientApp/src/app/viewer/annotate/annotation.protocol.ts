@@ -30,6 +30,7 @@ import type {
   StackupLayerSettings,
   VariantSettings,
   Body3DSettings,
+  StripPoints,
 } from '@mintplayer/mercator-snap';
 
 /** A model file a part of the board names (§5.10 T7): the footprint drawing's key, the file's id and its format; `key` joins them. */
@@ -294,6 +295,8 @@ export type AnnotationQuery =
   | { readonly kind: 'templateTexts'; readonly owner: string }
   /** The page setup of every sheet, by name: the setup form starts from the paper the chosen sheet has (annotation PRD D10). */
   | { readonly kind: 'pageSetups' }
+  /** The points of the strip of a point cloud that the drawing is of (docs/mercator_3d_views_PRD.md D45). */
+  | { readonly kind: 'stripPoints' }
   /** A symbol's pins and which of them have their free end off the 50 mil grid (PCB PRD §5.4 L6): the owner's model space. */
   | { readonly kind: 'pcbPins'; readonly owner: string }
   /**
@@ -303,7 +306,7 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbErc'; readonly boards?: readonly number[] }
   /** C9: the design's components, and its blocks' names. */
   | { readonly kind: 'pcbComponents' }
-  /** C9: a sheet's wire ends that touch nothing, drawn red. */
+  /** C9: a sheet's wire ends that touch nothing, drawn red, and its connection points off the grid, where a wire may join (followups PRD D32). */
   | { readonly kind: 'pcbDangling'; readonly owner: string }
   /** C9, "Save to library": a component's blocks as part drawings. */
   | { readonly kind: 'pcbExport'; readonly libraryId: string }
@@ -558,6 +561,11 @@ export interface PcbBoardRow {
   readonly count: number;
   /** Who makes it (docs/mercator_pcb_quality_PRD.md Q-D21d), with the numbers the board keeps; its id is empty for nobody yet. */
   readonly maker: PcbMakerCopy;
+  /** Whose choice that is (`PcbBoard.makerFrom`, docs/mercator_pcb_capabilities_PRD.md C-D4), and the day its files were made, since when it stays. */
+  readonly makerFrom: string;
+  readonly pinned: string;
+  /** How many holes of components its footprints leave without plating, though its maker could; 0 when they can't. */
+  readonly unplated: number;
   /** What its copper is drawn with, for a net whose class has no sizes. */
   readonly sizes: PcbSizes;
   readonly frozen: boolean;
@@ -576,6 +584,9 @@ export interface PcbImplementationRow {
   readonly sheets: readonly { readonly sheet: string; readonly board: number }[];
   /** Its boards that are ordered as one (D34); null for none. */
   readonly panel: Panel | null;
+  /** Who makes its boards (docs/mercator_pcb_capabilities_PRD.md C-D1), by id and name; empty when it follows the account. */
+  readonly maker: string;
+  readonly makerName: string;
 }
 
 /** A gate on a sheet with the board its part is on in the implementation in view (multi-board PRD D7). */
@@ -744,6 +755,8 @@ export interface PcbNetAbout {
 /** What RULES and ZONE show (§5.6 B6, B7): the rules as they are, the nets and the copper layers from the top. */
 export interface PcbRulesFacts {
   readonly settings: PcbRulesSettings;
+  /** The makers of the design's boards, each once: what they can't make of a size counts over it. */
+  readonly makers: readonly PcbMakerCopy[];
   readonly nets: readonly { readonly id: number; readonly name: string }[];
   readonly copper: readonly { readonly copper: number; readonly name: string }[];
   /** The current copper layer (the layer list's current one), which a new zone takes; the top when another layer is current. */
@@ -800,11 +813,12 @@ export type AnnotationAnswer =
   | { readonly kind: 'sheetTexts'; readonly candidates: readonly TitleBlockCandidate[] }
   | { readonly kind: 'templateTexts'; readonly sheet: string | null; readonly texts: readonly TemplateText[] }
   | { readonly kind: 'pageSetups'; readonly setups: Readonly<Record<string, PageSetup>> }
+  | { readonly kind: 'stripPoints'; readonly points: StripPoints | null }
   | { readonly kind: 'pcbPins'; readonly total: number; readonly off: readonly PinOffGrid[] }
   /** The design's own markers (ERC, symbols, boards, connections), and each board's DRC apart, every board of the design in its order. */
   | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[]; readonly drc: readonly PcbBoardChecked[] }
   | { readonly kind: 'pcbComponents'; readonly components: readonly PcbComponentFacts[]; readonly blocks: readonly string[] }
-  | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[] }
+  | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[]; readonly offGrid: readonly (readonly [number, number])[] }
   | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[] }
   | { readonly kind: 'pcbBoard'; readonly state: PcbBoardState }
   | { readonly kind: 'pcbTray'; readonly choice: TrayChoice | null }

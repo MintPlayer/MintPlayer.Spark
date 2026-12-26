@@ -1,0 +1,22 @@
+{
+  "name": "@mintplayer/mercator-fit",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/mercator/fit/src",
+  "projectType": "library",
+  "tags": ["scope:mercator"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
+        "cwd": "libs/mercator/fit"
+      },
+      "configurations": {
+        "local": {
+          "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts"
+        }
+      },
+      "outputs": ["{projectRoot}/coverage"]
+    }
+  }
+}

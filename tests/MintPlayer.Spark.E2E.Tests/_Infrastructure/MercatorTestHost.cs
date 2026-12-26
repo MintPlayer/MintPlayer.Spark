@@ -49,6 +49,26 @@ public sealed class MercatorTestHost : SparkAppTestHost
     }
 
     /// <summary>
+    /// The user said "I don't know yet" to "Who makes your boards?" (<c>docs/mercator_pcb_capabilities_PRD.md</c> C-D25), so that no window opens over
+    /// their first design. The E2E project does not reference Mercator's library, so the document is written by its id and its field's name.
+    /// </summary>
+    public async Task SeedNoPcbMakerAsync(string userId)
+    {
+        using var store = OpenAppStore();
+        using var session = store.OpenAsyncSession();
+        var settings = new SeededPcbMaker();
+        await session.StoreAsync(settings, $"MercatorUserSettings/{userId}");
+        session.Advanced.GetMetadataFor(settings)["@collection"] = "MercatorUserSettings";
+        session.Advanced.GetMetadataFor(settings).Remove("Raven-Clr-Type");
+        await session.SaveChangesAsync();
+    }
+
+    private sealed class SeededPcbMaker
+    {
+        public string PcbMaker { get; set; } = string.Empty;
+    }
+
+    /// <summary>
     /// A drawing of one line, from (152000, 168000) to (152010, 168005) on a green layer: the S4 corpus's
     /// <c>line.dxf</c> (<c>libs/mercator/cad/conformance/s4-samples.zip</c>, synthetic). Its header gives no extents,
     /// so zooming to the extents fits the line itself, and its midpoint is at the canvas's centre.

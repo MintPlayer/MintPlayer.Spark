@@ -38,5 +38,15 @@
         "DebugTarget": "https"
       }
     ]
+  },
+  {
+    "Name": "Cadenza",
+    "Projects": [
+      {
+        "Path": "apps\\Cadenza\\Cadenza\\Cadenza.csproj",
+        "Action": "Start",
+        "DebugTarget": "https"
+      }
+    ]
   }
 ]

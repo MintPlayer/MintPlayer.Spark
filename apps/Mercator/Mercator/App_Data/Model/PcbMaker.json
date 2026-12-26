@@ -386,6 +386,18 @@
         "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
       },
       {
+        "id": "b0ffd0fa-ef2e-4721-bf9d-eb5baf05346b",
+        "name": "ViasUnderParts",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 17,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": [],
+        "group": "3e0d0de0-4a5e-4d1b-9b7e-3e00000000a2"
+      },
+      {
         "id": "73633042-d5bb-49df-a757-e8aed863ce7f",
         "name": "Website",
         "dataType": "string",

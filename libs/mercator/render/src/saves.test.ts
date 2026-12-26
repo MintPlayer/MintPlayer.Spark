@@ -379,6 +379,16 @@ describe('a save of loaded records (§5.37)', () => {
     expect(s.take(head)!.cells).toEqual([{ cell, entities: 1, primitives: 6, box: [0, 0, 6, 6] }]);
   });
 
+  it('leaves a cell without a box when a save takes the last entity out of it, also one well inside the box (3D views PRD F47)', () => {
+    const s = saves();
+    const cell = '1F:40:0:0';
+    s.loaded('2A', { cell, entity: true, primitives: 4, box: [4, 4, 5, 5] });
+    s.loaded('2B', { cell, entity: true, primitives: 1, box: [5, 5, 6, 6] });
+    s.note([remove('2A'), remove('2B')], 100);
+    expect(s.take(head)!.cells).toEqual([{ cell, entities: 0, primitives: 5, box: null }]);
+    expect(s.loose).toEqual([]);
+  });
+
   it('measures a cell again when a save moves an entity away from near a side of its box, and again after a failed save', () => {
     const s = saves();
     const cell = '1F:40:0:0';

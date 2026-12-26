@@ -1,0 +1,60 @@
+.piano {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.5rem;
+}
+
+.keys {
+  display: flex;
+  flex: 1;
+  max-width: 52rem;
+  height: 7rem;
+  // Quick taps are notes, not a zoom.
+  touch-action: manipulation;
+}
+
+.slot {
+  position: relative;
+  flex: 1;
+}
+
+.white,
+.black {
+  padding: 0;
+  border: 1px solid #555;
+  border-radius: 0 0 4px 4px;
+
+  &:focus-visible {
+    outline: 3px solid var(--bs-primary);
+    z-index: 2;
+  }
+}
+
+.white {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: #fdfdfd;
+  color: #333;
+  font-size: 0.75rem;
+
+  &:active {
+    background: #cfe2ff;
+  }
+}
+
+.black {
+  position: absolute;
+  top: 0;
+  left: 68%;
+  z-index: 1;
+  width: 64%;
+  height: 60%;
+  background: #222;
+
+  &:active {
+    background: #4d6fa8;
+  }
+}

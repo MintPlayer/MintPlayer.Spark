@@ -1,0 +1,82 @@
+<bs-form>
+  <bs-list-group [flush]="true">
+    @for (track of tracks(); track track.id) {
+      <bs-list-group-item [attr.data-track]="track.id" [attr.aria-current]="track.id === store.active() ? 'true' : null">
+        <div class="track" [class.current]="track.id === store.active()" (focusin)="store.activate(track.id)" (click)="store.activate(track.id)">
+          <div class="line">
+            <input
+              type="text"
+              [value]="track.name"
+              [readOnly]="!store.mayEdit()"
+              [maxLength]="maxName"
+              [attr.aria-label]="'app.track.name' | t"
+              (change)="rename(track, $any($event.target).value)"
+              data-track-name
+            />
+            @if (store.elsewhere().has(track.id)) {
+              <bs-badge color="warning" data-track-holder>{{ store.elsewhere().get(track.id) || ('app.track.somebody' | t) }}</bs-badge>
+            }
+          </div>
+          <div class="line">
+            <button type="button" class="instrument" [color]="colors.secondary" [disabled]="!store.mayEdit()" [title]="'app.track.instrumentTitle' | t" (click)="choosing.set({ track: track, instrument: track.instrument })" data-track-instrument>
+              {{ names.ofId(track.instrument) }}
+            </button>
+            @if (player.failed().has(track.instrument)) {
+              <button type="button" [color]="colors.warning" [title]="'app.track.retryTitle' | t" (click)="player.retryInstruments()">{{ 'app.track.retry' | t }}</button>
+            }
+          </div>
+          <div class="line">
+            <label class="slider">
+              <span>{{ 'app.track.volume' | t }}</span>
+              <bs-range [min]="0" [max]="100" [value]="percent(track.volume)" [disabled]="!store.mayEdit()" (input)="mix(track, 'volume', $event, false)" (change)="mix(track, 'volume', $event, true)" data-track-volume />
+            </label>
+            <label class="slider">
+              <span>{{ 'app.track.pan' | t }}</span>
+              <bs-range [min]="-100" [max]="100" [value]="percent(track.pan)" [disabled]="!store.mayEdit()" (input)="mix(track, 'pan', $event, false)" (change)="mix(track, 'pan', $event, true)" data-track-pan />
+            </label>
+          </div>
+          @if (store.mayEdit()) {
+            <div class="line">
+              <bs-button-group [label]="'app.track.hear' | t">
+                <button type="button" [color]="on(track.mute)" [attr.aria-pressed]="track.mute" (click)="editor.changeTrack(track.id, { mute: !track.mute })" data-track-mute>{{ 'app.track.mute' | t }}</button>
+                <button type="button" [color]="on(track.solo)" [attr.aria-pressed]="track.solo" (click)="editor.changeTrack(track.id, { solo: !track.solo })" data-track-solo>{{ 'app.track.solo' | t }}</button>
+              </bs-button-group>
+              <button type="button" class="last" [color]="colors.danger" [title]="'app.track.remove' | t" [attr.aria-label]="'app.track.remove' | t" (click)="removing.set(track)" data-track-remove>
+                <spark-icon name="trash" />
+              </button>
+            </div>
+          }
+        </div>
+      </bs-list-group-item>
+    }
+  </bs-list-group>
+</bs-form>
+@if (store.mayEdit()) {
+  <div class="add">
+    <button type="button" [color]="colors.primary" (click)="choosing.set({ track: null, instrument: 'gm:0' })" data-track-add>
+      <spark-icon name="plus-lg" /> {{ 'app.track.add' | t }}
+    </button>
+  </div>
+}
+
+<bs-modal [open]="choosing() !== null" (openChange)="$event || choosing.set(null)">
+  <ng-container *bsModalHeader>{{ (choosing()?.track === null ? 'app.track.add' : 'app.track.instrument') | t }}</ng-container>
+  @if (choosing(); as choice) {
+    <bs-form>
+      <bs-select [options]="choices()" [value]="choice.instrument" (valueChange)="choose($event)" [inputLabel]="'app.track.instrument' | t" data-instrument-choice />
+    </bs-form>
+  }
+  <div *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="choosing.set(null)">{{ 'app.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" (click)="chosen()" data-instrument-ok>{{ 'app.ok' | t }}</button>
+  </div>
+</bs-modal>
+
+<bs-modal [open]="removing() !== null" (openChange)="$event || removing.set(null)">
+  <ng-container *bsModalHeader>{{ 'app.track.remove' | t }}</ng-container>
+  <p>{{ 'app.track.removeText' | t }} {{ removing()?.name }}</p>
+  <div *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="removing.set(null)">{{ 'app.cancel' | t }}</button>
+    <button type="button" [color]="colors.danger" (click)="remove()" data-remove-ok>{{ 'app.track.remove' | t }}</button>
+  </div>
+</bs-modal>

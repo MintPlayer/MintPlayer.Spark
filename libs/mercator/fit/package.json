@@ -1,0 +1,27 @@
+{
+  "name": "@mintplayer/mercator-fit",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Straight lines and arcs through points by regression, and all of them in the points of a thin strip (docs/mercator_3d_views_PRD.md D48). It knows no drawing and has no DOM, so it runs in a worker.",
+  "keywords": [
+    "regression",
+    "line-fitting",
+    "circle-fitting",
+    "point-cloud",
+    "mercator",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/fit"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

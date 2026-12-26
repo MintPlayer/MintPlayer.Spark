@@ -78,6 +78,12 @@ describe('what stops the pictures of cameras (3D views PRD D8)', () => {
     expect(cameraPicturesOf(mixed, true)).toEqual([{ camera: 'c1', width: 512, height: 256, maskable: false }]);
   });
 
+  it('asks for a view as for a camera, and says how much smaller its preview is', () => {
+    const large = exp({ format: 'png', rows: [{ width: 1920, height: 1080, source: { kind: 'view', id: 'v1' } }] });
+    expect(cameraPicturesOf(large)).toEqual([{ camera: 'v1', view: true, width: 1920, height: 1080, maskable: false }]);
+    expect(cameraPicturesOf(large, true)).toEqual([{ camera: 'v1', view: true, shrunk: 512 / 1920, width: 512, height: 288, maskable: false }]);
+  });
+
   it('asks for the web set\'s sizes, and once more with the room that a launcher cuts off', () => {
     const asks = cameraPicturesOf(exp({ format: 'webset', rows: [ofCamera(512)] }));
     expect(asks.map(({ width, maskable }) => [width, maskable])).toEqual([[16, false], [32, false], [48, false], [180, false], [192, false], [512, false], [512, true]]);

@@ -43,7 +43,8 @@ async function padsOf(open: OpenDesign): Promise<Shown[]> {
 async function placed(degrees: number, bottom = false): Promise<{ open: OpenDesign; handle: string }> {
   const open = new OpenDesign(withFourPads(CHAIN));
   const [part] = await open.ids('R1');
-  await open.change({ op: 'maker', maker: { ...makerOf(new PcbRules()), id: 'pcbmakers/plates', name: 'Plates', platesHoles: true }, sizes: sizesOf(open.board('').rules) });
+  const maker = { ...makerOf(new PcbRules()), id: 'pcbmakers/plates', name: 'Plates', platesHoles: true };
+  await open.change({ op: 'maker', boards: [{ board: open.board('').id, maker }] });
   await open.change({ op: 'placeBoard', part, at: [30, 20], rotation: (degrees * Math.PI) / 180, bottom });
   return { open, handle: (await open.read('')).footprints[0].handle };
 }

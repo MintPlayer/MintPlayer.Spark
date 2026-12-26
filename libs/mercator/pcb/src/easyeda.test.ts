@@ -50,7 +50,8 @@ describe('readEasyedaPart: a symbol', () => {
     expect([one.number, one.name, one.pinType, one.showName, one.showNumber]).toEqual(['1', 'A', PackPinType.Unspecified, true, true]);
     near(one.x, -2.54);
     near(one.y, 0);
-    near(one.rotation, Math.PI);
+    // Exactly: a rounded angle puts a long pin's end off the grid (#942).
+    expect(one.rotation).toBe(Math.PI);
     near(one.length, 5.08);
     expect([two.number, two.name, two.pinType, two.showName]).toEqual(['2', 'B', PackPinType.Bidirectional, false]);
     near(two.x, 2.54);

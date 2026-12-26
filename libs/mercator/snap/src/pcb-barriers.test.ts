@@ -121,10 +121,10 @@ describe('a route', () => {
     expect(router.propose(100, TOP, 9, 0.25, 10, 0.42, 20, 0.42, RouteMode.Highlight, 0).ok).toBe(false);
   });
 
-  it('ends at a pad that is not plated on its soldering side, and says why not on the other', async () => {
-    const top = board({ tracks: [track(3, 7, [20, 5, 25, 5])] });
+  it('ends at a pad that is not plated on its soldering side, and says why not on the other when no via fits', async () => {
+    const top = board({ tracks: [track(3, 7, [20, 5, 25, 5])], keepOuts: [{ points: [0, 0, 40, 0, 40, 30, 0, 30], layers: BOTH, noTracks: false, noVias: true }] });
     const refused = await drive(routeCommand, [read(top), typed('20,5'), typed('10,10'), typed(''), read(top), typed('')]);
-    expect(refused.said).toContain('pcbBarredBodySide');
+    expect(refused.said).toContain('pcbBarredBodySideVia');
     expect(refused.modified).toHaveLength(0);
     const bottom = board({ layer: 1, tracks: [track(3, 7, [20, 5, 25, 5], 1)] });
     const { modified } = await drive(routeCommand, [read(bottom), typed('20,5'), typed('10,10'), read(bottom), typed('')]);

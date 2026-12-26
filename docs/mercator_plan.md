@@ -2215,8 +2215,8 @@ that file says what is done in which order, and which parts the owner is asked a
 
 - [ ] **S12** constrained Delaunay with breaklines.
 - [ ] TIN, contours, spot heights.
-- [ ] Profiles and cross sections.
-- [ ] Volumes, slope analysis, 3D view.
+- [ ] Profiles and cross sections: moved to `docs/mercator_3d_views_PRD.md` (D26, M6).
+- [ ] Volumes, slope analysis. (The 3D view is built: `docs/mercator_3d_views_PRD.md`, M2.)
 - [ ] LandXML surface and DXF 3DFACE export.
 
 ## Stage 7: point clouds (PR 8)

@@ -8,8 +8,8 @@ export type Cut =
   | { readonly kind: 'plane'; readonly at: Vec3; readonly normal: Vec3 }
   /** Keeps what lies within half the thickness on either side. */
   | { readonly kind: 'slice'; readonly at: Vec3; readonly normal: Vec3; readonly thickness: number }
-  /** Keeps what lies in it; `turn` is in radians round z. */
-  | { readonly kind: 'box'; readonly center: Vec3; readonly size: Vec3; readonly turn: number };
+  /** Keeps what lies in it; `turn` is in radians round z. `level`: it was drawn as a strip, an upright (false) or a level one, and stays that whatever its size. */
+  | { readonly kind: 'box'; readonly center: Vec3; readonly size: Vec3; readonly turn: number; readonly level?: boolean };
 
 export interface CutPlane {
   readonly at: Vec3;

@@ -134,6 +134,11 @@ export const LARGE_TEXT_PIXELS = 120;
 /** The stencil bit a viewport's clip polygon is written on (the vectors' squares use bit 1, a picture's own clip bit 3). */
 const CLIP_BIT = 0x2;
 
+/** All of it, the points that lie under everything else (`LayerState.under`), or what is over them. */
+type DrawnPart = 'all' | 'under' | 'over';
+/** As the shaders have them in `u_part`. */
+const PART_CODES: Record<DrawnPart, number> = { all: 0, under: 1, over: 2 };
+
 const IMPOSTOR_PIXEL = 1;
 /**
  * The rasters rendered in one frame, in instances drawn: the GPU does that work after the calls return, so a CPU clock
@@ -360,6 +365,8 @@ export class Renderer {
    */
   applyLayers = true;
   private layerTexture: WebGLTexture | null = null;
+  /** A layer's points lie under everything else (`LayerState.under`). */
+  private under = false;
   private size: readonly [number, number] | null = null;
 
   constructor(
@@ -417,6 +424,7 @@ export class Renderer {
   setLayers(states: readonly LayerState[]): void {
     const gl = this.gl;
     const pixels = layerStatePixels(states);
+    this.under = states.some((state) => state.under === true);
     this.layerTexture ??= gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LAYER_TEXTURE_WIDTH, pixels.length / 4 / LAYER_TEXTURE_WIDTH, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
@@ -576,6 +584,23 @@ export class Renderer {
     const clipped = pass?.clip !== undefined && pass.clip.length >= 6;
     if (clipped) this.stencilPolygon(pass!.clip!, width, height);
     const background = BACKGROUND[frame.background ?? this.options.background ?? 'dark'];
+    const { squares, sets } = frame.vectors;
+    // The points of a strip go first, under the pictures (3D views PRD D45). A square's own stencil isn't needed: a raster has the same points.
+    if (this.under) {
+      if (clipped) {
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilMask(0);
+        gl.stencilFunc(gl.EQUAL, CLIP_BIT, CLIP_BIT);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      }
+      const first = squares.length > 0 ? this.visibleTiles(sets, view, width, height) : [];
+      if (first.length > 0) this.drawTiles(first, view, width, height, stats, 'under');
+      this.drawRasters(frame, view, width, height, stats, false, 'under');
+      if (clipped) {
+        gl.stencilMask(0xff);
+        gl.disable(gl.STENCIL_TEST);
+      }
+    }
     // The pictures go under everything else in the pass, in the order of their entities (D17, D26).
     if (frame.images !== undefined && frame.images.length > 0 && this.images !== undefined) {
       this.images.draw(view, width, height, background, frame.images, clipped ? CLIP_BIT : 0);
@@ -605,7 +630,6 @@ export class Renderer {
       gl.bindVertexArray(this.emptyVao);
     };
 
-    const { squares, sets } = frame.vectors;
     if (squares.length > 0 && sets.length > 0) {
       gl.enable(gl.STENCIL_TEST);
       if (clipped) {
@@ -626,54 +650,11 @@ export class Renderer {
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       const visible = this.visibleTiles(sets, view, width, height);
       stats.tiles += visible.length;
-      if (visible.length > 0) this.drawTiles(visible, view, width, height, stats);
+      if (visible.length > 0) this.drawTiles(visible, view, width, height, stats, this.under ? 'over' : 'all');
       gl.disable(gl.STENCIL_TEST);
     }
 
-    if (frame.rasters.length > 0) {
-      // The stored rasters' own pass: the impostor's quad, and a fragment shader that applies the layer state (§5.21).
-      const r = this.rasterPass;
-      const layered = this.applyLayers && this.layerTexture !== null;
-      if (clipped) {
-        gl.enable(gl.STENCIL_TEST);
-        gl.stencilMask(0);
-        gl.stencilFunc(gl.EQUAL, CLIP_BIT, CLIP_BIT);
-        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      }
-      gl.useProgram(r.program);
-      gl.uniformMatrix2fv(r.uniform('u_view'), false, viewMatrix(view, width, height));
-      gl.uniform1i(r.uniform('u_image'), 1);
-      gl.uniform1i(r.uniform('u_rasterLayer'), 2);
-      gl.uniform1i(r.uniform('u_layers'), LAYER_STATE_UNIT);
-      if (layered) {
-        gl.activeTexture(gl.TEXTURE0 + LAYER_STATE_UNIT);
-        gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
-      }
-      gl.bindVertexArray(this.emptyVao);
-      for (const raster of frame.rasters) {
-        const texture = this.rasters.get(raster.key);
-        if (texture === undefined) continue;
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, texture.texture);
-        gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, texture.layer);
-        gl.uniform1i(r.uniform('u_layerState'), layered && texture.layer !== null ? 1 : 0);
-        gl.uniform1i(r.uniform('u_light'), frame.background === 'light' ? 1 : 0);
-        // The image's rows run from the top, so v runs down: y up becomes 1 - v.
-        const c = raster.crop ?? [0, 0, 1, 1];
-        gl.uniform2f(r.uniform('u_origin'), raster.square[0] - x, raster.square[1] - y);
-        gl.uniform2f(r.uniform('u_size'), raster.square[2] - raster.square[0], raster.square[3] - raster.square[1]);
-        gl.uniform4f(r.uniform('u_crop'), c[0], 1 - c[1], c[2], 1 - c[3]);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        stats.drawCalls++;
-        stats.impostorsDrawn++;
-      }
-      gl.activeTexture(gl.TEXTURE0);
-      if (clipped) {
-        gl.stencilMask(0xff);
-        gl.disable(gl.STENCIL_TEST);
-      }
-    }
+    this.drawRasters(frame, view, width, height, stats, clipped, this.under ? 'over' : 'all');
 
     // The edit layer over everything, with no stencil: a raster drawn before the edit does not hold it (§5.33).
     if (frame.overlay !== undefined && frame.overlay.length > 0) {
@@ -842,6 +823,9 @@ export class Renderer {
     const margin = (this.widestLine(pixel) + this.pointSize) * pixel;
     const visible = this.tiles.filter((t) => boxTouchesView(this.view, width, height, t.tile.bounds, margin));
     stats.tiles = visible.length;
+    const overview = this.impostorsEnabled && pixel >= IMPOSTOR_PIXEL;
+    const first = this.under && !overview && visible.length > 0 && this.scene !== undefined;
+    if (first) this.drawTiles(visible, this.view, width, height, stats, 'under');
     // The pictures under the scene (D17, D26), for the whole canvas, then the vectors over them.
     if (this.images !== undefined) {
       this.images.draw(this.view, width, height, background);
@@ -850,11 +834,11 @@ export class Renderer {
     }
     if (visible.length && this.scene) {
       this.frame++;
-      if (this.impostorsEnabled && pixel >= IMPOSTOR_PIXEL) {
+      if (overview) {
         const vector = this.drawImpostors(visible, stats);
         if (vector.length) this.drawTiles(vector, this.view, width, height, stats);
       } else {
-        this.drawTiles(visible, this.view, width, height, stats);
+        this.drawTiles(visible, this.view, width, height, stats, first ? 'over' : 'all');
       }
     }
     if (!this.layerPass) this.drawSymbols(width, height, stats);
@@ -1031,8 +1015,66 @@ export class Renderer {
     return out;
   }
 
-  /** Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, as `seen` shows them (styles PRD D9). */
-  private drawTiles(visible: GpuTile[], seen: View, width: number, height: number, stats: FrameStats): void {
+  /** Draws the stored rasters of a tiled view's frame; `clipped` holds them to the clip that the stencil has. */
+  private drawRasters(frame: TiledFrame, view: View, width: number, height: number, stats: FrameStats, clipped: boolean, part: DrawnPart): void {
+    if (frame.rasters.length === 0) return;
+    const gl = this.gl;
+    const { x, y } = view;
+    // The stored rasters' own pass: the impostor's quad, and a fragment shader that applies the layer state (§5.21).
+    const r = this.rasterPass;
+    const layered = this.applyLayers && this.layerTexture !== null;
+    if (clipped) {
+      gl.enable(gl.STENCIL_TEST);
+      gl.stencilMask(0);
+      gl.stencilFunc(gl.EQUAL, CLIP_BIT, CLIP_BIT);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    }
+    gl.useProgram(r.program);
+    gl.uniformMatrix2fv(r.uniform('u_view'), false, viewMatrix(view, width, height));
+    gl.uniform1i(r.uniform('u_image'), 1);
+    gl.uniform1i(r.uniform('u_part'), PART_CODES[part]);
+    gl.uniform1i(r.uniform('u_rasterLayer'), 2);
+    gl.uniform1i(r.uniform('u_layers'), LAYER_STATE_UNIT);
+    if (layered) {
+      gl.activeTexture(gl.TEXTURE0 + LAYER_STATE_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
+    }
+    gl.bindVertexArray(this.emptyVao);
+    for (const raster of frame.rasters) {
+      const texture = this.rasters.get(raster.key);
+      if (texture === undefined) continue;
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, texture.layer);
+      gl.uniform1i(r.uniform('u_layerState'), layered && texture.layer !== null ? 1 : 0);
+      gl.uniform1i(r.uniform('u_light'), frame.background === 'light' ? 1 : 0);
+      // The image's rows run from the top, so v runs down: y up becomes 1 - v.
+      const c = raster.crop ?? [0, 0, 1, 1];
+      gl.uniform2f(r.uniform('u_origin'), raster.square[0] - x, raster.square[1] - y);
+      gl.uniform2f(r.uniform('u_size'), raster.square[2] - raster.square[0], raster.square[3] - raster.square[1]);
+      gl.uniform4f(r.uniform('u_crop'), c[0], 1 - c[1], c[2], 1 - c[3]);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      stats.drawCalls++;
+      stats.impostorsDrawn++;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    if (clipped) {
+      gl.stencilMask(0xff);
+      gl.disable(gl.STENCIL_TEST);
+    }
+  }
+
+  /**
+   * Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, as `seen` shows them (styles PRD D9). `part` is for a caller that
+   * draws something between the points that lie under everything else and the rest.
+   */
+  private drawTiles(visible: GpuTile[], seen: View, width: number, height: number, stats: FrameStats, part: DrawnPart = 'all'): void {
+    if (part === 'all' && this.under) {
+      this.drawTiles(visible, seen, width, height, stats, 'under');
+      part = 'over';
+    }
+    const passes = part === 'under' ? { hatch: false, segment: false, arc: false, point: this.passes.point, glyph: false } : this.passes;
     const { x, y, pixel } = seen;
     visible = this.withTextTwins(visible, pixel);
     const gl = this.gl;
@@ -1041,7 +1083,7 @@ export class Renderer {
     const matrix = viewMatrix(seen, width, height);
     // The layer state (§5.21), on its own texture unit: applied unless this is a raster's pass, or there is none.
     const layered = this.applyLayers && !this.layerPass && this.layerTexture !== null;
-    if (layered) {
+    if (layered || part !== 'all') {
       gl.activeTexture(gl.TEXTURE0 + LAYER_STATE_UNIT);
       gl.bindTexture(gl.TEXTURE_2D, this.layerTexture);
       gl.activeTexture(gl.TEXTURE0);
@@ -1074,7 +1116,7 @@ export class Renderer {
 
     view(this.hatchPass);
     sizing(this.hatchPass);
-    for (const t of this.passes.hatch ? visible : []) {
+    for (const t of passes.hatch ? visible : []) {
       if (!t.hatch) continue;
       origin(this.hatchPass, t);
       gl.bindVertexArray(t.hatch.vao);
@@ -1085,7 +1127,7 @@ export class Renderer {
 
     view(this.segmentPass);
     dashes(this.segmentPass);
-    for (const t of this.passes.segment ? visible : []) {
+    for (const t of passes.segment ? visible : []) {
       if (!t.segments) continue;
       origin(this.segmentPass, t);
       gl.bindVertexArray(t.segments.vao);
@@ -1096,7 +1138,7 @@ export class Renderer {
 
     view(this.arcPass);
     dashes(this.arcPass);
-    for (const t of this.passes.arc ? visible : []) {
+    for (const t of passes.arc ? visible : []) {
       if (!t.arcs.length) continue;
       origin(this.arcPass, t);
       for (const batch of t.arcs) {
@@ -1113,9 +1155,10 @@ export class Renderer {
     const symbol = this.pointSymbol;
     gl.uniform1f(this.pointPass.uniform('u_pointSize'), this.pointSize);
     gl.uniform1i(this.pointPass.uniform('u_pointFigure'), symbol.figure);
+    gl.uniform1i(this.pointPass.uniform('u_part'), PART_CODES[part]);
     gl.uniform2f(this.pointPass.uniform('u_pointFrame'), symbol.circle ? 1 : 0, symbol.square ? 1 : 0);
     // `$PDMODE` 1 draws nothing.
-    const drawsPoints = this.passes.point && (symbol.figure !== 1 || symbol.circle || symbol.square);
+    const drawsPoints = passes.point && (symbol.figure !== 1 || symbol.circle || symbol.square);
     for (const t of drawsPoints ? visible : []) {
       if (!t.points) continue;
       origin(this.pointPass, t);
@@ -1126,7 +1169,7 @@ export class Renderer {
     }
 
     // Text below a pixel high is not drawn at all: a tile whose tallest text is that small skips the pass (S7).
-    const texts = this.passes.glyph ? visible.filter((t) => t.glyphs && t.tile.maxTextHeight >= pixel) : [];
+    const texts = passes.glyph ? visible.filter((t) => t.glyphs && t.tile.maxTextHeight >= pixel) : [];
     if (texts.length) {
       view(this.glyphPass);
       this.bindAtlas();

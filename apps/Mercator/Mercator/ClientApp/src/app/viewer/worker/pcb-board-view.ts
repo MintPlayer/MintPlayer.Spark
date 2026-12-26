@@ -27,7 +27,7 @@ import {
   type PourZoneInput,
 } from '@mintplayer/mercator-pcb';
 import { buildScene, DrawContext, entityBounds, type Tile } from '@mintplayer/mercator-render';
-import { bareLayers, connectPad, connectTrack, connectVia, fillEntity, netSizes, type PcbSizes } from '@mintplayer/mercator-snap';
+import { bareLayers, connectPad, connectTrack, connectVia, fillEntity, netSizes, panelMakers, type PcbSizes } from '@mintplayer/mercator-snap';
 import { outlineBeside } from './pcb-probe';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
@@ -351,6 +351,7 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
   for (const outline of model.outlines) board.outlines.push(Object.assign(new BoardOutline(), { id: outline.id, points: [...outline.points] }));
   for (const silk of model.silk) board.silk.push(Object.assign(new BoardSilk(), silk));
   for (const courtyard of model.courtyards) board.courtyards.push(Object.assign(new BoardCourtyard(), { ...courtyard, points: [...courtyard.points] }));
+  for (const area of model.partAreas) board.partAreas.push(Object.assign(new BoardCourtyard(), { ...area, points: [...area.points] }));
   return board;
 }
 
@@ -371,6 +372,7 @@ export function drcRules(design: PcbDesign, { rules }: PcbBoard): DrcRules {
     viaDrills: [...rules.viaDrills],
     maxThickness: rules.maxThickness,
     maxCopper: rules.maxCopper,
+    viasUnderParts: rules.viasUnderParts,
     // §5.9 A6: blind, buried and micro vias as the rules allow them. A micro via's pad is its drill and a 0.05 mm ring each side, as
     // the laser-drilled vias of the fabs' HDI services.
     allowBlindBuried: rules.allowBlindBuried,
@@ -417,6 +419,8 @@ export async function pcbDrc(host: StylesHost, document: CadDocument, design: Pc
     ...model.openEnds.map(([x, y]) => found('outlineOpen', model.outlines.length === 0 ? 'error' : 'warning', x, y, [], [])),
     // Multi-board PRD F1: an outline beside the edge is no cut-out, and what stands in it is made with no board.
     ...[outlineBeside(model)].flatMap((outline) => (outline === null ? [] : [found('outlineBeside', 'error', outline[0], outline[1], [], [])])),
+    // docs/mercator_pcb_capabilities_PRD.md C-D6: a panel is ordered as one, so one maker makes all that is on it.
+    ...[panelMakers(design, board)].flatMap((names) => (names.length === 0 ? [] : [found('panelMakers', 'warning', model.outlines[0]?.points[0] ?? 0, model.outlines[0]?.points[1] ?? 0, [names.join(', ')], [])])),
     ...drc(drcBoard(model, fills, design), drcRules(design, board)).map((marker) =>
       found(marker.code, marker.severity === DrcSeverity.Error ? 'error' : 'warning', marker.x, marker.y, [...marker.args], marker.items),
     ),

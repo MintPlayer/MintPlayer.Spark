@@ -43,6 +43,7 @@ import {
   pinsOffGrid,
   makeBlockPlan,
   rescalePaperText,
+  setOwnValue,
   shiftShapes,
   pageSetupOf,
   sheetScaleOf,
@@ -58,6 +59,7 @@ import {
   titleBlockCandidates,
   titleBlockShapes,
   unitsPerMetreOf,
+  VALUE_TAG,
   isPcbDesign,
   body3dSettings,
   type AnnotationChange,
@@ -91,6 +93,7 @@ import { pcbFootprintCheck } from './pcb-footprint-check';
 import { arrangeFacts } from './pcb-arrange';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 import { pcbAdvancedAnswer } from './pcb-advanced-query';
+import { stripPoints } from './strip-points';
 
 // The worker's handling of the blocks, attributes and text styles (annotation PRD D17, M2, M6). The planners are in the snap library
 // (`block-plans.ts`, `attributes.ts`, `text-styles.ts`, `title-block.ts`); this file reads the records they need, over all the cells
@@ -185,7 +188,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       return { kind: 'pcbErc', markers, drc };
     }
     if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
-    if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };
+    if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ...(await pcbDangling(host, query.owner)) };
     if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
     if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host, boardOf(host.view.builder.entities([]).document)) };
     if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, boardOf(host.view.builder.entities([]).document), query.part, query.placed) };
@@ -228,6 +231,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       return { kind: 'wholeDrawing', records: toRecords(document) };
     }
     if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
+    if (query.kind === 'stripPoints') return { kind: 'stripPoints', points: await stripPoints(host) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
       return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };
@@ -657,7 +661,13 @@ async function attributeModify(context: Context, op: Extract<AnnotationChange, {
     const insert = copy.entity as Insert;
     if (insert.block === null) continue;
     if (op.op === 'sync') syncInsert(insert, styles);
-    else if (op.op === 'fill') fillValues(insert, op.values);
+    else if (op.op === 'fill') {
+      const { changed } = fillValues(insert, op.values);
+      // A placed part's value is the part's own, not only its text (#944).
+      const part = insert.pcb?.part ?? null;
+      const value = insert.attributes.find(({ tagName }) => tagName.toUpperCase() === VALUE_TAG);
+      if (part !== null && value !== undefined && changed.includes(value.tagName)) setOwnValue(part, value.value);
+    }
     else {
       const fields = attributeDefinitionsOf(insert.block).map((definition) => ({ tag: definition.tagName, field: fieldOf(definition) }));
       const scale = sheetScales.get(hex((insert.owner?.handle ?? 0) as number)) ?? null;

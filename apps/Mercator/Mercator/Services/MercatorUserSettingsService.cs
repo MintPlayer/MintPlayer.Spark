@@ -97,7 +97,7 @@ public sealed partial class MercatorUserSettingsService
     {
         if (access.UserId is not { } userId) return TypedResults.Unauthorized();
         var settings = await session.LoadAsync<MercatorUserSettings>(MercatorUserSettings.IdOf(userId), ct);
-        return TypedResults.Ok(Shape(settings));
+        return TypedResults.Ok(Shape(settings, userId));
     }
 
     public async Task<IResult> SetAsync(UserSettingsRequest request, CancellationToken ct)
@@ -162,11 +162,14 @@ public sealed partial class MercatorUserSettingsService
                 .ToList();
         }
         await session.SaveChangesAsync(ct);
-        return TypedResults.Ok(Shape(settings));
+        return TypedResults.Ok(Shape(settings, userId));
     }
 
-    /// <summary>The wire shape of the settings, with the defaults of an absent document.</summary>
-    internal static object Shape(MercatorUserSettings? settings) => new
+    /// <summary>
+    /// The wire shape of the settings, with the defaults of an absent document. For <paramref name="userId"/> it names the maker that they are
+    /// themselves (docs/mercator_pcb_capabilities_PRD.md C-D7), who is there once they said what they can do.
+    /// </summary>
+    internal static object Shape(MercatorUserSettings? settings, string? userId = null) => new
     {
         linkedByDefault = settings?.LinkedByDefault ?? true,
         shortcutPreset = settings?.ShortcutPreset ?? DefaultPreset,
@@ -189,6 +192,7 @@ public sealed partial class MercatorUserSettingsService
             })
             .ToList(),
         pcbMaker = settings?.PcbMaker,
+        pcbMyself = userId is null ? null : PcbMakerService.MyselfId(userId),
         pcbSizes = (settings?.PcbSizes ?? [])
             .Select(s => new { maker = s.Maker, clearance = s.Clearance, trackWidth = s.TrackWidth, viaDiameter = s.ViaDiameter, viaDrill = s.ViaDrill })
             .ToList(),

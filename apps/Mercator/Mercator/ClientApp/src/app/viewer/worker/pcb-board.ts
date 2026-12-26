@@ -360,6 +360,13 @@ export function goesBelow(document: CadDocument, board: PcbBoard, block: BlockRe
 /** The plan of a board's implementation. */
 export const planOf = (all: DesignPlan, board: PcbBoard): ImplementationPlan | undefined => all.implementations.find(({ implementation }) => implementation.boards.includes(board.id));
 
+/** How many holes of components some footprints have that are not plated, though the board's maker could (docs/mercator_pcb_capabilities_PRD.md C-D15). */
+const unplatedHoles = (footprints: readonly Entity[]): number =>
+  footprints.reduce(
+    (count, insert) => count + (insert instanceof Insert ? (insert.block?.entities ?? []).filter((pad) => pad instanceof PcbPad && pad.kind === PcbPadKind.ThroughHole && pad.drill > 0 && !pad.plated).length : 0),
+    0,
+  );
+
 /** The state of no board. */
 const NO_BOARD: PcbBoardState = { board: null, boards: [], implementations: [], frozen: false, pending: 0, unplaced: [], places: [], wiring: { connections: [], stacks: [], waiting: [], apart: [], nets: [] }, grid: BOARD_GRID.mm, gridUnit: BOARD_GRID.unit, displayUnit: 'mm' };
 
@@ -398,6 +405,9 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
         copperBottom: each.copperBottom,
         count: each.count,
         maker: makerOf(each.rules),
+        makerFrom: each.makerFrom,
+        pinned: each.pinned,
+        unplated: each.rules.platesHoles ? unplatedHoles([...(own?.footprints.values() ?? [])].filter((footprint) => footprint.board === each).map(({ copy }) => copy.entity)) : 0,
         sizes: sizesOf(each.rules),
         frozen: each.frozen,
         pending: pendingOf(each),
@@ -411,6 +421,8 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
       boards: [...one.boards],
       sheets: one.sheets.map(({ sheet, board: of }) => ({ sheet, board: of })),
       panel: panelOf(one),
+      maker: one.maker,
+      makerName: one.makerName,
     })),
     frozen: board?.frozen ?? false,
     pending: board === null ? 0 : pendingOf(board),

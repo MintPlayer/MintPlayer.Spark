@@ -241,6 +241,8 @@ export class TileRequests {
   private readonly queued = new Map<string, () => Promise<void>>();
   private readonly running = new Set<string>();
   private readonly failed = new Set<string>();
+  /** Forgotten while on their way: having no bitmap says nothing then, because the source changed since they were asked. */
+  private readonly outdated = new Set<string>();
   private active = 0;
 
   constructor(
@@ -259,10 +261,10 @@ export class TileRequests {
     this.queued.set(key, async () => {
       try {
         const bitmap = await load();
-        if (bitmap === null) this.failed.add(key);
+        if (bitmap === null) this.fail(key);
         else done(bitmap);
       } catch {
-        this.failed.add(key);
+        this.fail(key);
       }
     });
     this.pump();
@@ -270,6 +272,11 @@ export class TileRequests {
 
   forget(match: (key: string) => boolean): void {
     for (const key of [...this.failed]) if (match(key)) this.failed.delete(key);
+    for (const key of this.running) if (match(key)) this.outdated.add(key);
+  }
+
+  private fail(key: string): void {
+    if (!this.outdated.has(key)) this.failed.add(key);
   }
 
   get pending(): number {
@@ -286,6 +293,7 @@ export class TileRequests {
       this.active++;
       void job().finally(() => {
         this.running.delete(key);
+        this.outdated.delete(key);
         this.active--;
         this.pump();
       });

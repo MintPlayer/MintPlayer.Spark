@@ -1,0 +1,24 @@
+<bs-modal [open]="page().asks()" (openChange)="$event || page().later()">
+  <ng-container *bsModalHeader>{{ 'app.pcbMakerQuestion' | t }}</ng-container>
+  @if (page().asks()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form class="question" data-pcb-maker-question>
+      <p>{{ 'app.pcbMakerQuestionNote' | t }}</p>
+      <bs-select [title]="'app.pcbMakerTitle' | t" [ngModel]="chosen()" (ngModelChange)="chosen.set($event)" data-pcb-maker-question-choice>
+        <option [ngValue]="''">{{ 'app.pcbMakerChoose' | t }}</option>
+        @for (one of choices(); track one.id) {
+          <option [ngValue]="one.id">{{ one.id === myself ? ('app.pcbMakerMyself' | t) : one.name }}</option>
+        }
+      </bs-select>
+    </bs-form>
+    @if (chosen() === myself) {
+      <app-pcb-myself-form [disabled]="working()" (submitted)="asMyself($event)" />
+    }
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbMakerUnknownTitle' | t" (click)="page().unknown()" data-pcb-maker-question-unknown>{{ 'app.pcbMakerUnknown' | t }}</button>
+    @if (chosen() !== myself) {
+      <button type="button" [color]="colors.primary" [disabled]="chosen() === ''" [title]="'app.pcbMakerAnswerTitle' | t" (click)="choose()" data-pcb-maker-question-ok>{{ 'app.pcbMakerAnswer' | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

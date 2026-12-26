@@ -34,7 +34,7 @@ describe('the cameras of a project', () => {
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => EMPTY_IMAGE_SETUP, put: async (_owner: unknown, setup: unknown) => setup } }],
+      providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => ({ setup: EMPTY_IMAGE_SETUP, revision: 0 }), put: async (_owner: unknown, setup: unknown) => ({ setup, revision: 0 }) } }],
     });
     const store = TestBed.inject(ImageSetupStore);
     await store.open({ kind: 'project', key: 'p' });

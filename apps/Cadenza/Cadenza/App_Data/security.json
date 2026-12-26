@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../schemas/security.schema.json",
+  "_comment": [
+    "A song is private (docs/cadenza_PRD.md D31): its owner and its members reach it, and nobody else, an administrator",
+    "included. CadenzaAccessRules narrows every right below to the caller's own songs and memberships (D10).",
+    "Members are never made by a form (New/SongMember is not granted): they join by accepting an invitation.",
+    "Invitations are made by the InviteSongMember action, and only listed and revoked here.",
+    "A visitor holds no right: the link to play a song is its own anonymous endpoint (/api/play), and the token is the",
+    "credential."
+  ],
+  "wellKnown": {
+    "anonymous": "00000000-0000-0000-0000-000000000000",
+    "authenticated": "ca0e0000-0000-4000-8000-00000000000f"
+  },
+  "groups": {
+    "00000000-0000-0000-0000-000000000000": "Anonymous visitors",
+    "ca0e0000-0000-4000-8000-00000000000f": "Signed-in users"
+  },
+  "rights": [
+    { "key": "ca0effff-0000-4000-8000-000000000005", "resource": "CopySong/Song",                 "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000004", "resource": "InviteSongMember/Song",         "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000001", "resource": "QueryReadEditNewDelete/Song",   "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000003", "resource": "RevokeShareLink/Song",          "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000002", "resource": "ShareLink/Song",                "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000022", "resource": "Delete/SongInvitation",         "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000021", "resource": "QueryRead/SongInvitation",      "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000012", "resource": "Delete/SongMember",             "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000011", "resource": "QueryReadEdit/SongMember",      "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false }
+  ]
+}

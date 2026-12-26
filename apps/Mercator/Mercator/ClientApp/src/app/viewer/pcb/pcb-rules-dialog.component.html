@@ -4,61 +4,9 @@
     <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
     <bs-form data-pcb-rules>
       @if (facts(); as f) {
-        <bs-grid stopFullWidthAt="never">
-          <div bsRow class="field">
-            <label [xxs]="12" [sm]="5" for="pcb-rules-maker">{{ 'app.pcbMaker' | t }}</label>
-            <div [xxs]="12" [sm]="7">
-              <bs-select id="pcb-rules-maker" [title]="'app.pcbRulesMakerTitle' | t" [disabled]="reading()" [ngModel]="maker()?.id ?? ''" (ngModelChange)="choose($event)" data-pcb-rules-maker>
-                <option [ngValue]="''">{{ 'app.pcbRulesNoMaker' | t }}</option>
-                @for (one of makers(); track one.id) {
-                  <option [ngValue]="one.id">{{ one.name }}</option>
-                }
-              </bs-select>
-            </div>
-          </div>
-          @if (gone()) {
-            <p class="note" data-pcb-rules-gone>{{ 'app.messagePcbMakerGone' | t }}</p>
-          }
-          @if (maker()?.checked; as checked) {
-            <p class="note" [class.stale]="stale()" data-pcb-rules-checked [attr.data-stale]="stale() ? '' : null">
-              {{ 'app.pcbRulesChecked' | t }} {{ checked }}
-              @if (stale()) {
-                <strong>{{ 'app.pcbRulesStale' | t }}</strong>
-              }
-            </p>
-          }
-          <div bsRow class="field">
-            <div [xxs]="12">
-              <bs-checkbox [checked]="platesHoles()" (checkedChange)="platesHoles.set($event === true)" [title]="'app.pcbRulesPlatesHolesTitle' | t" data-pcb-rules-plates>{{ 'app.pcbRulesPlatesHoles' | t }}</bs-checkbox>
-            </div>
-          </div>
-          <div bsRow class="field">
-            <label [xxs]="12" [sm]="5" for="pcb-rules-via-drills">{{ 'app.pcbRulesViaDrills' | t }}</label>
-            <div [xxs]="12" [sm]="7">
-              <input id="pcb-rules-via-drills" type="text" autocomplete="off" [title]="'app.pcbRulesViaDrillsTitle' | t" [placeholder]="'app.pcbRulesViaDrillsAny' | t" [value]="viaDrills()" (input)="viaDrills.set($any($event.target).value)" data-pcb-rules-via-drills />
-            </div>
-          </div>
-          @for (name of ruleNames; track name) {
-            <div bsRow class="field">
-              <label [xxs]="12" [sm]="5" [attr.for]="'pcb-rule-' + name">{{ ruleKey(name) | t }}</label>
-              <div [xxs]="12" [sm]="7">
-                <input
-                  [id]="'pcb-rule-' + name"
-                  type="text"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  [title]="'app.pcbRulesMm' | t"
-                  [value]="minimums()?.[name] ?? ''"
-                  (input)="setMinimum(name, $any($event.target).value)"
-                  [attr.data-pcb-rule]="name"
-                />
-              </div>
-            </div>
-          }
-        </bs-grid>
         <h6>{{ 'app.pcbRulesSizes' | t }}</h6>
         <p class="note">{{ 'app.pcbRulesSizesNote' | t }}</p>
-        @let texts = { atLeast: 'app.pcbRulesAtLeast' | t, oneOf: 'app.pcbRulesOneOf' | t, was: 'app.pcbRulesWas' | t };
+        @let counts = 'app.pcbRulesCounts' | t;
         <bs-table class="classes" [responsive]="true" data-pcb-rules-classes>
           <thead>
             <tr>
@@ -83,8 +31,8 @@
                 @for (size of sizeNames; track size) {
                   <td>
                     <input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="sizeTexts[size] | t" [value]="row.sizes[size]" (input)="setSize(row.id, size, $any($event.target).value)" [attr.data-pcb-class-size]="size" />
-                    @if (note(row, size, texts); as note) {
-                      <span class="size-note" [class.problem]="note.problem" [attr.data-pcb-size-note]="note.problem ? 'problem' : 'was'">{{ note.text }}</span>
+                    @for (note of notes(row, size, counts); track note) {
+                      <span class="size-note" data-pcb-size-note>{{ note }}</span>
                     }
                   </td>
                 }

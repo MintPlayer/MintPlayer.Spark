@@ -80,7 +80,8 @@ export function sparkObjectRoute(config: SparkObjectRouteConfig): Routes {
     .replace(/\/:slug$/, '');
   if (!path.includes(':id'))
     throw new Error(`sparkObjectRoute(${config.type}): the path '${config.path}' has no :id segment.`);
-  const data = { ...config.data, sparkType: config.type };
+  // `sparkOwnPage` is SPARK_OWN_PAGE of the services, spelled out so that the routes don't load them.
+  const data = { ...config.data, sparkType: config.type, ...(config.loadComponent ? { sparkOwnPage: true } : {}) };
   return [
     { path, loadComponent, data },
     // Never the slug `edit`: listed before sparkRoutes(), `po/<alias>/:id/:slug` would otherwise take

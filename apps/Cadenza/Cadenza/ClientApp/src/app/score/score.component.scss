@@ -1,0 +1,26 @@
+:host {
+  display: block;
+  position: relative;
+  min-height: 12rem;
+}
+
+.paper {
+  height: 100%;
+  overflow: auto;
+  touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--bs-body-bg);
+
+  // The component tells a drag that scrolls from one that writes, so the browser does neither.
+  &.writes {
+    touch-action: none;
+  }
+}
+
+.frame {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid var(--bs-primary);
+  background: rgba(var(--bs-primary-rgb), 0.12);
+}

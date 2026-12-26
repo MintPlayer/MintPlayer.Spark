@@ -7,10 +7,10 @@ using Pw = Microsoft.Playwright.Assertions;
 namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
-/// Who makes the board, and what that makes of it (<c>docs/mercator_pcb_quality_PRD.md</c> §8.2): the first board asks how its user makes
-/// boards; a maker without a tool for the board's via is an error of the check, and the first maker chosen again takes it away; and a header
-/// whose holes are not plated is soldered on the side opposite it, where ROUTE takes its track, and where "Other side" brings the track after
-/// the header was turned over.
+/// Who makes the board, and what that makes of it (<c>docs/mercator_pcb_quality_PRD.md</c> §8.2, <c>docs/mercator_pcb_capabilities_PRD.md</c>): the
+/// first design asks who makes its user's boards, and the answer is for all of them; a maker without a tool for the board's via is an error of the
+/// check, and the first maker chosen again takes it away; and a header whose holes are not plated is soldered on the side opposite it, where ROUTE
+/// takes its track, with a via when that comes from the other side, and where "Other side" brings the track after the header was turned over.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
 public class MercatorPcbMakerTests : MercatorBrowserTest
@@ -35,14 +35,17 @@ public class MercatorPcbMakerTests : MercatorBrowserTest
         await SavedAsync(page);
     }
 
-    /// <summary>The design's board, opened from the import, with the Board window's question about its maker.</summary>
-    private async Task<IPage> OpenBoardAsync(string user, string schematic)
+    /// <summary>The design's board, opened from the import, after the question who makes the user's boards was answered.</summary>
+    private async Task<IPage> OpenBoardAsync(string user, string schematic, string maker)
     {
-        var page = (await SignInNewUserAsync(Devices["desktop"], user)).Page;
+        var page = (await SignInNewUserAsync(Devices["desktop"], user, asksPcbMaker: true)).Page;
         await ImportDesignAsync(page, "Maker.sch", schematic);
+        await page.Locator("[data-pcb-maker-question-choice] select").SelectOptionAsync(new SelectOptionValue { Label = maker });
+        await page.Locator("[data-pcb-maker-question-ok]").ClickAsync();
+        await Pw.Expect(page.Locator("[data-pcb-maker-question]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await SavedAsync(page);
         await page.Locator("[data-viewer-layouts] [data-layout]").Filter(new() { HasTextRegex = new Regex("^\\s*PCB layout\\s*$") }).ClickAsync();
         await WaitForViewerAsync(page);
-        await Pw.Expect(page.Locator("[data-pcb-maker-asks]")).ToBeVisibleAsync(new() { Timeout = Timeout });
         return page;
     }
 
@@ -54,13 +57,13 @@ public class MercatorPcbMakerTests : MercatorBrowserTest
     }
 
     [Fact]
-    public async Task The_first_board_asks_who_makes_it_and_another_maker_gives_errors_that_go_with_the_first()
+    public async Task The_first_design_asks_who_makes_the_boards_and_another_maker_gives_errors_that_go_with_the_first()
     {
-        var page = await OpenBoardAsync("pcb-maker", MercatorPcbWorkflowTests.Schematic);
+        var page = await OpenBoardAsync("pcb-maker", MercatorPcbWorkflowTests.Schematic, Fab);
 
         // The fab drills any size, so its via is right.
-        await ChooseMakerAsync(page, Fab, "Plates the holes");
-        await Pw.Expect(page.Locator("[data-pcb-maker-asks]")).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-pcb-maker-plates]")).ToContainTextAsync("Plates the holes", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-maker-source='account']")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await DoneAsync(page, "VIA", "10,10", "");
         await CommandAsync(page, "DRC");
         // A via that joins nothing is a warning under every maker: it says that the check is done.
@@ -74,29 +77,32 @@ public class MercatorPcbMakerTests : MercatorBrowserTest
         await ChooseMakerAsync(page, Fab, "Plates the holes");
         await Pw.Expect(Marker(page, "viaSize")).ToHaveCountAsync(0, new() { Timeout = Timeout });
 
-        // The first maker is the account's from then on: the next board has it without asking.
+        // The answer is the account's, whatever was chosen for that design: the next one has it without asking.
         await ImportDesignAsync(page, "Second.sch", MercatorPcbWorkflowTests.Schematic);
         await page.Locator("[data-viewer-layouts] [data-layout]").Filter(new() { HasTextRegex = new Regex("^\\s*PCB layout\\s*$") }).ClickAsync();
         await WaitForViewerAsync(page);
         await Pw.Expect(page.Locator("[data-pcb-maker-plates]")).ToContainTextAsync("Plates the holes", new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-pcb-maker-asks]")).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-pcb-maker-question]")).ToHaveCountAsync(0);
     }
 
     [Fact]
     public async Task A_header_without_plated_holes_is_routed_on_its_soldering_side_and_turned_over_it_is_repaired()
     {
-        var page = await OpenBoardAsync("pcb-plating", Headers);
-        await ChooseMakerAsync(page, Rivets, "Does not plate");
+        var page = await OpenBoardAsync("pcb-plating", Headers, Rivets);
+        await Pw.Expect(page.Locator("[data-pcb-maker-plates]")).ToContainTextAsync("Does not plate", new() { Timeout = Timeout });
         await DoneAsync(page, "PLACEBOARD", "10,10", "10,30");
 
-        // On the top, where the headers stand, a track cannot come to a pad of theirs.
+        // On the top, where the headers stand, a track comes to a pad of theirs with a via before it, and its last bit on the bottom.
         var top = page.Locator("[data-layer='F.Cu'] [data-layer-choose]");
         await top.ClickAsync();
         await Pw.Expect(top).ToHaveAttributeAsync("aria-pressed", "true", new() { Timeout = Timeout });
-        await RunAsync(page, "ROUTE", "20,20", "10,10");
-        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("soldered on the other side", new() { Timeout = Timeout });
-        await page.Keyboard.PressAsync("Escape");
-        await IdleAsync(page);
+        await DoneAsync(page, "ROUTE", "20,20", "10,10", "");
+        await CommandAsync(page, "DRC");
+        await Pw.Expect(page.Locator("[data-pcb-todo='check']")).ToContainTextAsync(new Regex("^\\s*Checked"), new() { Timeout = Timeout });
+        await Pw.Expect(Marker(page, "padBodySide")).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).Not.ToContainTextAsync("soldered on the other side");
+        await CommandAsync(page, "UNDO");
+        await SavedAsync(page);
 
         // From the pad it starts on the bottom by itself, and the pad it ends at finishes it.
         await DoneAsync(page, "ROUTE", "10,10", "10,30", "");

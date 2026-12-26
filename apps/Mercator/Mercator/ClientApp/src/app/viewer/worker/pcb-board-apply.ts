@@ -1,5 +1,5 @@
 import { eraseCommand, headerCommand, Insert, recordValueOf, replaceCommand, type CadDocument, type Command, type PcbDesign, type RecordObject } from '@mintplayer/mercator-cad';
-import { DESIGNATOR_TAG, footprintPadNets } from '@mintplayer/mercator-snap';
+import { DESIGNATOR_TAG, footprintPadNets, ownValue, partValue, setOwnValue, showValue } from '@mintplayer/mercator-snap';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
@@ -54,6 +54,18 @@ export async function applyDesignPlan(
       const copy = following(handle);
       if (copy === undefined || changed.has(handle)) continue;
       copy.entity.pcb!.part!.padNets = padNetsOf(padNets);
+      changed.set(handle, copy);
+    }
+    // The value a sheet gives a part (#944).
+    for (const handle of footprints.keys()) {
+      const copy = changed.get(handle) ?? following(handle);
+      if (copy === undefined || !(copy.entity instanceof Insert) || plan.remove.includes(handle)) continue;
+      const part = copy.entity.pcb!.part!;
+      const gate = all.parts.get(part.id);
+      const value = gate === undefined ? null : ownValue(gate);
+      if (value === null || value === '' || value === ownValue(part)) continue;
+      setOwnValue(part, value);
+      showValue(copy.entity, partValue(part.parameters, design.components.find(({ id }) => id === part.component)));
       changed.set(handle, copy);
     }
   }

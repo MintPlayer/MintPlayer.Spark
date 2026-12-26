@@ -1,10 +1,24 @@
 import { computed, signal, type Signal } from '@angular/core';
-import type { PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
-import type { CameraScene, ImageCamera, ScenePoint } from '../images/image-setup';
+import type { OrbitCamera, PlacedCamera, Vec3 } from '@mintplayer/mercator-view3d';
+import type { CameraScene, ImageCamera, ImageView, ScenePoint } from '../images/image-setup';
 import type { ImageSetupStore } from '../images/image-setup.store';
+import type { WindowCuts } from '../cuts/scene-cuts';
+import { SceneSections } from '../cuts/scene-sections';
 
 // The cameras of a drawing or a project as its 3D windows use them (docs/mercator_3d_views_PRD.md D6, D7): which one is looked through, and
 // what the user changes by turning, zooming and switching things off meanwhile. They are kept in the image setup, beside the exports.
+
+/** How a window was before a camera was looked through. */
+export interface WindowBefore {
+  readonly window: OrbitCamera;
+  readonly moved: boolean;
+  readonly scene: CameraScene;
+  readonly cuts: WindowCuts;
+}
+
+export interface WindowMemory {
+  before: WindowBefore | null;
+}
 
 /** A 3D window, as the cameras see it. */
 export interface SceneView {
@@ -14,6 +28,8 @@ export interface SceneView {
   show(scene: CameraScene): void;
   /** Whether this window can show that. */
   sees(scene: CameraScene): boolean;
+  /** Of a window with two pictures, a board alone and everything, that take each other's place: what it was is kept for both (F34). */
+  memory?(): WindowMemory | undefined;
 }
 
 /** The steps back and forward, where no other history has them. */
@@ -25,7 +41,7 @@ export interface CameraHistory {
 }
 
 export interface SceneCamerasOptions {
-  readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded'>;
+  readonly store: Pick<ImageSetupStore, 'cameras' | 'camera' | 'addCamera' | 'changeCamera' | 'removeCamera' | 'loaded' | 'sections' | 'addSection' | 'changeSection' | 'removeSection' | 'views' | 'addView' | 'changeView' | 'removeView'>;
   /** Whether the user may change them now. */
   readonly editable: () => boolean;
   /** Opens the exports, which make images of the cameras. */
@@ -86,6 +102,8 @@ export class SceneCameras {
 
   /** The command: a camera from what the 3D window shows. */
   readonly here = new WindowWish();
+  /** The command: the view of the 3D window is kept. */
+  readonly view = new WindowWish();
   /** The command: a cut in the 3D window. */
   readonly section = new WindowWish();
 
@@ -102,9 +120,14 @@ export class SceneCameras {
 
   /** The buttons for it are among the cameras' tools. */
   readonly history: CameraHistory | null;
+  /** The sections beside them (D36): the same windows show both, and they have one history. */
+  readonly sections: SceneSections;
+  /** The views that pictures are made of (D38). */
+  readonly views = computed(() => this.options.store.views());
 
   constructor(private readonly options: SceneCamerasOptions) {
     this.history = options.history ?? null;
+    this.sections = new SceneSections({ store: options.store, editable: this.editable, commit: () => this.commit() });
   }
 
   /** A turn that isn't kept yet is the latest change, so it is kept first. */
@@ -147,6 +170,25 @@ export class SceneCameras {
     if (!this.editable()) return;
     if (this.chosen() === id) this.look(null);
     this.error.set(this.options.store.removeCamera(id));
+  }
+
+  addView(view: Omit<ImageView, 'id'>): void {
+    if (!this.editable()) return;
+    this.commit();
+    const added = this.options.store.addView(view);
+    this.error.set(typeof added === 'string' ? added : null);
+  }
+
+  changeView(id: string, patch: Partial<Omit<ImageView, 'id'>>): void {
+    if (!this.editable()) return;
+    this.commit();
+    this.error.set(this.options.store.changeView(id, patch));
+  }
+
+  removeView(id: string): void {
+    if (!this.editable()) return;
+    this.commit();
+    this.error.set(this.options.store.removeView(id));
   }
 
   openExports(): void {

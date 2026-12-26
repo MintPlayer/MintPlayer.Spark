@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { Cut } from '@mintplayer/mercator-view3d';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_IMAGE_SETUP, type ImageCamera } from '../images/image-setup';
 import { ImageSetupService } from '../images/image-setup.service';
@@ -36,7 +37,7 @@ describe('SceneCameras', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     editable.set(true);
-    TestBed.configureTestingModule({ providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => EMPTY_IMAGE_SETUP, put: async (_owner: unknown, setup: unknown) => setup } }] });
+    TestBed.configureTestingModule({ providers: [ImageSetupStore, { provide: ImageSetupService, useValue: { get: async () => ({ setup: EMPTY_IMAGE_SETUP, revision: 0 }), put: async (_owner: unknown, setup: unknown) => ({ setup, revision: 0 }) } }] });
     store = TestBed.inject(ImageSetupStore);
     cameras = new SceneCameras({ store, editable, openExports: () => undefined, history: store });
     expect(cameras.editable()).toBe(false);
@@ -44,6 +45,25 @@ describe('SceneCameras', () => {
     cameras.add(FRONT);
   });
   afterEach(() => vi.useRealTimers());
+
+  it('has sections in the same history, which get the next letter and no step for nothing', () => {
+    const { sections } = cameras;
+    const plane: Extract<Cut, { kind: 'plane' }> = { kind: 'plane', at: [0, 0, 5], normal: [0, 0, 1] };
+    const id = sections.add(plane, { board: null, drawing: true })!;
+    sections.add(plane, { board: 1, drawing: false });
+    expect(sections.all().map(({ name, board, drawing }) => [name, board, drawing])).toEqual([['A', null, true], ['B', 1, false]]);
+    expect(steps()).toBe(3);
+    sections.move(id, { ...plane });
+    sections.rename(id, 'A');
+    expect(steps()).toBe(3);
+    sections.move(id, { ...plane, at: [0, 0, 6] });
+    sections.rename(id, ' ');
+    expect([steps(), sections.error()]).toEqual([4, expect.any(String)]);
+    sections.remove(id);
+    expect(sections.all().map(({ name }) => name)).toEqual(['B']);
+    editable.set(false);
+    expect([sections.add(plane, { board: null, drawing: false }), sections.all().length]).toEqual([null, 1]);
+  });
 
   it('looks through the camera that was added', () => {
     expect(cameras.through()).toEqual({ ...FRONT, id: front().id });

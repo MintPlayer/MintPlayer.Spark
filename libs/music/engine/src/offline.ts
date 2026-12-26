@@ -1,0 +1,61 @@
+import type { Song } from '@mintplayer/music-model';
+import { perform, tracksOf } from '@mintplayer/music-model';
+import type { LoadInstrument } from './instrument-loader';
+import type { StripMix } from './mixer';
+import { Mixer } from './mixer';
+import { createEngineNode } from './node';
+import type { EngineSettings, WorkletMessage } from './protocol';
+import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
+import { assignOutputs, changes, scoreOf } from './score';
+import { TempoMap } from './tempo-map';
+
+// The song into an AudioBuffer, through the same worklet and mixer as when it is played (PRD D21).
+
+export interface RenderOptions extends Partial<EngineSettings> {
+  readonly workletUrl: string;
+  readonly loadInstrument: LoadInstrument;
+  readonly sampleRate?: number;
+  /** Seconds after the last note, for it to die away. */
+  readonly tail?: number;
+}
+
+const READY_TIMEOUT = 30_000;
+
+/** Rejects when an instrument cannot be loaded: a file never has a part silently missing. */
+export async function renderSong(song: Song, options: RenderOptions): Promise<AudioBuffer> {
+  const performance = perform(song);
+  const settings: EngineSettings = {
+    maxTracks: Math.max(options.maxTracks ?? DEFAULT_SETTINGS.maxTracks, tracksOf(song).length),
+    // Nothing has to be on time here, so no note is cut short for want of a voice.
+    voiceCap: options.voiceCap ?? 512,
+  };
+  const outputs = assignOutputs(song, settings.maxTracks);
+  const score = scoreOf(song, outputs, performance);
+  const ids = [...new Set(score.tracks.map((t) => t.instrument))];
+  const instruments = await Promise.all(ids.map(async (id) => ({ id, data: await options.loadInstrument(id) })));
+
+  const end = performance.notes.reduce((last, n) => Math.max(last, n.at + n.length), 0);
+  const sampleRate = options.sampleRate ?? 48_000;
+  const seconds = new TempoMap(score.timeline.tempos).seconds(end) + (options.tail ?? 3);
+  const context = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+  // The sequencer stops at the song's end; the voices go on dying away into the tail.
+  const node = await createEngineNode(context, options.workletUrl, { ...settings, offline: { instruments, update: changes(undefined, score) } });
+  const mixes = new Map<string, StripMix>(tracksOf(song).map((t) => [t.id, { volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo }]));
+  new Mixer(context, node, previewOutput(settings), clickOutput(settings), false).setTracks(mixes, outputs);
+  await ready(node);
+  return context.startRendering();
+}
+
+/** The worklet has everything once it says so; rendering before that could start without the decoder of compressed samples. */
+function ready(node: AudioWorkletNode): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The audio engine did not start.')), READY_TIMEOUT);
+    const fail = (message: string) => (clearTimeout(timer), reject(new Error(message)));
+    node.onprocessorerror = () => fail('The audio engine failed to load the song.');
+    node.port.onmessage = (event) => {
+      if ((event.data as WorkletMessage).type !== 'ready') return;
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+}

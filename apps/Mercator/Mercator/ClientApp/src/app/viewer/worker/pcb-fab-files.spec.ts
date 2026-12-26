@@ -1,3 +1,5 @@
+import { PcbRules } from '@mintplayer/mercator-cad';
+import { makerOf } from '@mintplayer/mercator-snap';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EAGLE_HEAD, EAGLE_TAIL, LADDER, OpenDesign } from './pcb-design-test-kit';
 import { pcbFab, pcbFabFacts } from './pcb-fab';
@@ -53,6 +55,20 @@ describe('the files a fab gets', () => {
     expect(kept()).toEqual([['eurocircuits', 'R0603', 270], ['jlcpcb', 'R0603', 180]]);
     await open.undo();
     expect(kept()).toEqual([['jlcpcb', 'R0603', 0], ['eurocircuits', 'R0603', 270]]);
+  });
+
+  it('hold the board to the maker they were made for, whoever is chosen above it (docs/mercator_pcb_capabilities_PRD.md C-D3)', async () => {
+    const open = new OpenDesign(BOUGHT, BOARD);
+    const { id } = open.board('');
+    const maker = (name: string) => ({ ...makerOf(new PcbRules()), id: `pcbmakers/${name}`, name });
+    const chosen = (name: string) => ({ level: 'implementation', implementation: open.design.implementations[0].id, maker: maker(name) }) as const;
+    await open.change({ op: 'maker', choice: chosen('one'), boards: [{ board: id, maker: maker('one') }] });
+    await open.change({ op: 'fab', fab: 'jlcpcb', boards: [id], rotationOffsets: [], bottomParts: '' });
+    expect(open.board('').pinned).toMatch(/^\d{4}-\d\d-\d\d$/);
+    await open.change({ op: 'maker', choice: chosen('two'), boards: [{ board: id, maker: maker('two') }] });
+    expect([open.design.implementations[0].makerName, open.board('').rules.makerName]).toEqual(['two', 'one']);
+    await open.change({ op: 'maker', choice: { level: 'board', board: id, own: false }, boards: [{ board: id, maker: maker('two') }] });
+    expect([open.board('').pinned, open.board('').rules.makerName]).toEqual(['', 'two']);
   });
 });
 

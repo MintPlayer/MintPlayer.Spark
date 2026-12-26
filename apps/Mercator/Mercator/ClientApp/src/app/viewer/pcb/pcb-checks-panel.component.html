@@ -59,6 +59,9 @@
                   @if (marker.excluded !== null) {
                     <span class="reason" data-pcb-marker-reason>{{ 'app.pcbChecksExcludedBecause' | t }} {{ marker.excluded }}</span>
                   }
+                  @if (wantsMaker(marker)) {
+                    <button type="button" class="repair" [color]="colors.primary" [title]="'app.pcbChecksChooseMakerTitle' | t" (click)="chooseMaker.emit()" data-pcb-marker-choose-maker>{{ 'app.pcbChecksChooseMaker' | t }}</button>
+                  }
                   @for (one of repairs(marker); track one) {
                     <button type="button" class="repair" [color]="colors.secondary" [title]="repairTexts[one] + 'Title' | t" (click)="repair.emit({ marker, repair: one })" [attr.data-pcb-marker-repair]="one">{{ repairTexts[one] | t }}</button>
                   }

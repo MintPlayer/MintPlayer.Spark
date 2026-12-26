@@ -27,11 +27,26 @@ export function markerText(marker: PcbMarker, t: (key: string) => string): strin
   return args.reduce<string>((text, value, i) => text.replaceAll(`{${i}}`, value), t(markerKey(marker.code)));
 }
 
-/** What the window offers to do about a check (docs/mercator_pcb_quality_PRD.md Q-D18, Q-D21d). `plates`: the board's maker can plate a component's hole. */
-export function repairsOf({ code }: Pick<PcbMarker, 'code'>, plates: boolean): readonly PcbRepair[] {
-  if (code === 'padBodySide') return plates ? ['otherSide', 'plateHoles'] : ['otherSide'];
+/** What a marker's board can have, as far as the repairs go by it. */
+export interface RepairFacts {
+  /** The board's maker can plate a component's hole. */
+  readonly plates: boolean;
+  /** Nobody said who makes the board. */
+  readonly unknown: boolean;
+}
+
+/**
+ * What the window offers to do about a check (docs/mercator_pcb_quality_PRD.md Q-D18, Q-D21d). A via comes first where a hole can't be plated
+ * (docs/mercator_pcb_capabilities_PRD.md C-D18).
+ */
+export function repairsOf({ code }: Pick<PcbMarker, 'code'>, { plates }: Pick<RepairFacts, 'plates'>): readonly PcbRepair[] {
+  if (code === 'padBodySide') return plates ? ['plateHoles', 'addVia', 'otherSide'] : ['addVia', 'otherSide'];
+  if (code === 'thermalHoles') return plates ? ['plateHoles'] : [];
   return code === 'viaSize' ? ['viaSizes'] : [];
 }
+
+/** Whether a check comes from nobody having said who makes the board, whose holes then count as not plated (C-D26). */
+export const wantsMaker = ({ code }: Pick<PcbMarker, 'code'>, { unknown }: Pick<RepairFacts, 'unknown'>): boolean => unknown && (code === 'padBodySide' || code === 'thermalHoles');
 
 /** How many errors and warnings there are, and how many are excluded. */
 export function markerCounts(markers: readonly PcbMarker[]): { errors: number; warnings: number; excluded: number } {

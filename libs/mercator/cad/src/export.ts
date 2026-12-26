@@ -232,7 +232,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
         cellDone();
       }
     }
-    const missing = partial.stubbed();
+    const missing = partial.missing();
     if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
     check();
     // The other blocks' entities were given theirs above; the layouts' came with their cells.

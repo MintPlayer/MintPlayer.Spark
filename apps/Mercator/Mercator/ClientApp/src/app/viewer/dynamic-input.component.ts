@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { formatDrawingLength, METRIC_SCALE, type LengthScale } from '@mintplayer/mercator-core';
 import type { HeightBox, PanelField, PointPanel, PanelFieldState } from '@mintplayer/mercator-snap';
@@ -17,7 +18,7 @@ export interface PanelSession {
 }
 
 /** The letter each box carries on the panel (D10: D and L share one place, the letter says which it is). */
-const LETTERS: Readonly<Record<PanelField, string>> = { near: 'A', far: 'B', perpendicular: 'D', length: 'L', delta: 'Δ', total: 'L' };
+const LETTERS: Readonly<Record<PanelField, string>> = { near: 'A', far: 'B', perpendicular: 'D', length: 'L', delta: 'Δ', total: 'L', x: 'X', y: 'Y' };
 const TITLES: Readonly<Record<PanelField, string>> = {
   near: 'app.panelNearTitle',
   far: 'app.panelFarTitle',
@@ -26,6 +27,9 @@ const TITLES: Readonly<Record<PanelField, string>> = {
   // Extend (line tools PRD D19): the signed change and the new total, each following the other.
   delta: 'app.panelDeltaTitle',
   total: 'app.panelTotalTitle',
+  // Point confirmation (docs/mercator_point_confirmation_PRD.md D1): the coordinates of a point held on a free spot.
+  x: 'app.panelXTitle',
+  y: 'app.panelYTitle',
 };
 
 /**
@@ -38,7 +42,7 @@ const TITLES: Readonly<Record<PanelField, string>> = {
  */
 @Component({
   selector: 'app-dynamic-input',
-  imports: [BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, NgTemplateOutlet, TranslateKeyPipe],
   templateUrl: './dynamic-input.component.html',
   styleUrl: './dynamic-input.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -90,6 +94,7 @@ export class DynamicInputComponent {
   private readonly injector = inject(Injector);
   private wasHeld = false;
   private heldAt: readonly [number, number] | null = null;
+  private turn: number | undefined;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -109,7 +114,10 @@ export class DynamicInputComponent {
           this.texts.set({});
           this.invalid.set(new Set());
         }
-        if (held && (!this.wasHeld || (moved && !retyped))) {
+        // A second click on the same free spot moves nothing, but the canvas took the focus with it.
+        const asked = panel?.turn !== this.turn;
+        this.turn = panel?.turn;
+        if (held && (!this.wasHeld || asked || (moved && !retyped))) {
           this.texts.set({});
           this.invalid.set(new Set());
           afterNextRender(() => this.focusBox(panel!.first), { injector: this.injector });
@@ -122,7 +130,10 @@ export class DynamicInputComponent {
       // Typing outside a field goes into the box, as the command line takes it otherwise.
       const steer = (e: KeyboardEvent): void => {
         if (e.defaultPrevented || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey || typesItself(e.target, e.key)) return;
-        this.first()?.nativeElement.focus();
+        // Outside a box, a digit is still for the point that is asked for: on the command line a lone number is a distance.
+        const panel = this.panel();
+        if (panel?.free === true) this.focusBox(panel.first);
+        else this.first()?.nativeElement.focus();
       };
       document.addEventListener('keydown', steer);
       destroyRef.onDestroy(() => document.removeEventListener('keydown', steer));
@@ -145,7 +156,9 @@ export class DynamicInputComponent {
     this.texts.update((t) => ({ ...t, [field]: text }));
     const ok = this.session()?.typePanel(field, text) ?? false;
     this.invalid.update((set) => {
-      const next = new Set(set);
+      // X and Y are two halves of one point; a length replaces both, and either of them replaces a length.
+      const kept = this.panel()?.free === true && ok ? [...set].filter((one) => (one === 'length') === (field === 'length')) : set;
+      const next = new Set(kept);
       if (ok) next.delete(field);
       else next.add(field);
       return next;
@@ -159,7 +172,9 @@ export class DynamicInputComponent {
     if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      this.place(e.ctrlKey && panel.splits);
+      // Point confirmation D3: Enter goes from a typed X to Y; anywhere else it places, so Enter alone accepts the click.
+      if (panel.free === true && field === 'x' && !this.isInvalid('x') && panel.fields.some((f) => f.field === 'x' && f.typed)) this.focusBox('y');
+      else this.place(e.ctrlKey && panel.splits);
     } else if (e.key === 'Escape') {
       // The panel takes the key, so the page's Escape does not also end the command (D17).
       if (this.session()?.releaseHeld() === true) {
@@ -180,6 +195,10 @@ export class DynamicInputComponent {
     const next = boxes[(at + (e.shiftKey ? -1 : 1) + boxes.length) % boxes.length];
     next?.focus();
     next?.select();
+  }
+
+  protected hasLength(panel: PointPanel): boolean {
+    return panel.fields.some((f) => f.field === 'length');
   }
 
   /** The Z box's text: what was typed for this point, or the height it gets as it is. */
@@ -222,6 +241,8 @@ export class DynamicInputComponent {
   }
 
   protected place(split: boolean): void {
+    // A coordinate that is no number is not placed as something else (point confirmation D3).
+    if (this.panel()?.free === true && (this.invalid().size > 0 || this.heightInvalid())) return;
     if (this.session()?.placeHeld(split ? { split: true } : {}) === true) this.changed.emit();
   }
 

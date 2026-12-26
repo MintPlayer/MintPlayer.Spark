@@ -63,7 +63,14 @@ const ELLIPSE = 7;
 const POINT_KINDS = ['node', 'insertion', 'endpoint'] as const;
 
 /** Whether a primitive on these layers is hidden: by the layers' index in the drawing. */
-export type LayerFilter = (layer: number, top: number) => boolean;
+export interface LayerFilter {
+  (layer: number, top: number): boolean;
+  /**
+   * The layers that a snap takes only where nothing else is: the points of a point cloud, which lie so close together that one is always
+   * nearer than the corner drawn between them (docs/mercator_3d_views_PRD.md D45). None when absent.
+   */
+  readonly behind?: (layer: number) => boolean;
+}
 
 /**
  * What a layer's state is asked for (styles PRD D43): `draw` is everything but Hidden layers (what the GPU shows); `snap`
@@ -85,7 +92,8 @@ const ALLOWED: Readonly<Record<LayerPurpose, readonly LayerStateMode[]>> = {
 export function layerFilter(states: readonly LayerState[], purpose: LayerPurpose): LayerFilter {
   const allowed = ALLOWED[purpose];
   const barred = (state: LayerState | undefined): boolean => state !== undefined && !allowed.includes(state.mode);
-  return (layer, top) => barred(states[layer]) || barred(states[top]);
+  const filter = (layer: number, top: number): boolean => barred(states[layer]) || barred(states[top]);
+  return states.some((state) => state.under === true) ? Object.assign(filter, { behind: (layer: number) => states[layer]?.under === true }) : filter;
 }
 
 /** Packs the snaps of a cell's entities, drawn by `geometry` (whose `layers` should be `'all'`). */
@@ -187,7 +195,9 @@ export class CellSnaps {
     if (this.tree === null) return [];
     const { ids, itemEntity, boxes, starts, data, frames } = this.packed;
     const found: (SnapCandidate & PickCandidate & { box: number })[] = [];
-    for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_CANDIDATES, radius)) {
+    // What is hidden takes no place among the nearest.
+    const shown = hidden === undefined ? undefined : (i: number): boolean => anyShown(data, starts[i], starts[i + 1], hidden);
+    for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_CANDIDATES, radius, shown)) {
       const primitives = decode(data, starts[i], starts[i + 1], hidden);
       if (primitives.length === 0) continue;
       const box = Math.hypot(
@@ -491,7 +501,7 @@ export class SnapCellSet {
    * the view shows rasters, only the edit layer snaps (D18).
    */
   snap(cursor: Vec2, radius: number, options: SnapOptions, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SnapResult | null {
-    return snapAmong(cursor, radius, options, nearIn(this.among(drawn, edits), cursor, radius, hidden));
+    return snapCells(this.among(drawn, edits), cursor, radius, options, hidden);
   }
 
   /**
@@ -669,9 +679,17 @@ function distinctHeights(found: { group: number; place: PlaceHeight }[], toleran
   return kept;
 }
 
-/** The best snap among the cells near the cursor: their items pooled, nearest box first, into the one ranking. */
+/**
+ * The best snap among the cells near the cursor: their items pooled, nearest box first, into the one ranking. What lies behind
+ * (`LayerFilter.behind`) has its turn when nothing else has a point here; it goes before a mere place along a line, as any point does.
+ */
 export function snapCells(cells: Iterable<CellSnaps>, cursor: Vec2, radius: number, options: SnapOptions = {}, hidden?: LayerFilter): SnapResult | null {
-  return snapAmong(cursor, radius, options, nearIn(cells, cursor, radius, hidden));
+  const among = (filter?: LayerFilter): SnapResult | null => snapAmong(cursor, radius, options, nearIn(cells, cursor, radius, filter));
+  const behind = hidden?.behind;
+  if (hidden === undefined || behind === undefined) return among(hidden);
+  const front = among((layer, top) => hidden(layer, top) || behind(layer));
+  if (front !== null && front.kind !== 'nearest') return front;
+  return among((layer, top) => hidden(layer, top) || !behind(layer)) ?? front;
 }
 
 /** The cells' items near the cursor, pooled, nearest box first, at most `MAX_CANDIDATES`. */

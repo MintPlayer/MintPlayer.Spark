@@ -41,9 +41,10 @@ function layoutNameFor(document: CadDocument, name: string): string {
   for (let n = 2; ; n++) if (!taken(document, `${base} (${n})`)) return `${base} (${n})`;
 }
 
-/** Copies a board's settings: what is ordered with it, not what stands on it. */
+/** Copies a board's settings: what is ordered with it, not what stands on it. Nothing is made of the copy yet, so its maker is not pinned (C-D3). */
 function takeSettings(board: PcbBoard, from: PcbBoard): void {
   Object.assign(board.rules, from.rules, { viaDrills: [...from.rules.viaDrills] });
+  board.makerFrom = from.makerFrom;
   board.fab = from.fab;
   if (from.stackup !== null && from.copperLayers === board.copperLayers) board.stackup = from.stackup;
 }

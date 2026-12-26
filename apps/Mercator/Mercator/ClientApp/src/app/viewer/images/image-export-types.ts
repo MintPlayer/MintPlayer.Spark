@@ -7,7 +7,12 @@ import type { ImageExport, ImageExportRow, ImageZone } from './image-setup';
 
 /** A camera's picture that an export needs. */
 export interface CameraPictureAsk {
+  /** The id of the camera, or of the view. */
   readonly camera: string;
+  /** It is a view's (3D views PRD D38). */
+  readonly view?: true;
+  /** The picture is this much smaller than what it stands for, as in a preview: so is a view's scale. */
+  readonly shrunk?: number;
   readonly width: number;
   readonly height: number;
   /** With the room round it that a launcher cuts off (D11). */
@@ -33,7 +38,9 @@ export interface ImageExportJob {
   readonly zones: readonly ImageZone[];
   /** The cameras there are, by their names. */
   readonly cameras: readonly { readonly id: string; readonly name: string }[];
-  /** The pictures of the rows that are made by a camera: `cameraPicturesOf` says which. */
+  /** The views there are, by their names. */
+  readonly views?: readonly { readonly id: string; readonly name: string }[];
+  /** The pictures of the rows that are made by a camera or of a view: `cameraPicturesOf` says which. */
   readonly pictures: readonly CameraPicture[];
   /** The base of the file names. */
   readonly stem: string;
@@ -48,7 +55,7 @@ export interface ImageExportFile {
 }
 
 /** Why an export cannot be made, so that the page words it. */
-export type ImageExportFailure = 'missingZone' | 'missingCamera' | 'cameraStill' | 'noRows' | 'noClip' | 'tooLarge' | 'webp' | 'other';
+export type ImageExportFailure = 'missingZone' | 'missingCamera' | 'missingView' | 'cameraStill' | 'noRows' | 'noClip' | 'tooLarge' | 'webp' | 'other';
 
 /** One row of a preview: the picture at its own size (`previewSizeOf`), and for a clip the frames in order. */
 export interface ImagePreviewRow extends Pick<ImageExportRow, 'width' | 'height' | 'source'> {

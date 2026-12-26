@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../schemas/actions.schema.json",
+  "InviteSongMember": {
+    "icon": "person-plus",
+    "showedOn": "detail",
+    "selectionRule": "=0",
+    "variant": "primary"
+  },
+  "CopySong": {
+    "icon": "copy",
+    "showedOn": "detail",
+    "selectionRule": "=0"
+  }
+}

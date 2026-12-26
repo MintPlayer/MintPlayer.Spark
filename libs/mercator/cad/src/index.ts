@@ -140,6 +140,8 @@ export * from './point-index';
 export * from './point-import';
 export * from './coded-lines';
 export * from './drawing-codes';
+export { sideViewOf, type SideView } from './side-view';
+export * from './strip-section';
 export * from './survey-jobs';
 export * from './line-plan';
 export * from './transform';

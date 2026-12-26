@@ -73,7 +73,7 @@ export class Assembly3dComponent {
   readonly implementations = input<Readonly<Record<string, number>>>({});
   readonly choose = input<((implementations: Readonly<Record<string, number>>) => void) | null>(null);
   /** The window that shows one board alone, for the cameras that do. */
-  readonly alone = input<Pick<SceneView, 'sees' | 'show'> | null>(null);
+  readonly alone = input<Pick<SceneView, 'sees' | 'show' | 'memory'> | null>(null);
   /** What the browser keeps this window's cuts by; null: it doesn't. */
   readonly remembers = input<string | null>(null);
   /** A unit was let go, this far from where it stood. */
@@ -172,6 +172,7 @@ export class Assembly3dComponent {
   }
 
   protected readonly view: SceneView = {
+    memory: () => this.alone()?.memory?.(),
     scene: () => ({
       board: null,
       cases: this.enclosure() ? this.caseLook() : 'off',

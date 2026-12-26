@@ -1,6 +1,6 @@
-import { CadDocument, Color, Layer, LayerFlags, LAYER_APP, PcbLayer, PcbLayerRole, readKeyValues } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Color, Layer, LayerFlags, LAYER_APP, PcbLayer, PcbLayerRole, fillStrip, readKeyValues } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
-import { LAYER_HIDDEN, LAYER_SHOWN, LAYER_TEXTURE_WIDTH, applyLayerMode, layerAcceptsShapes, layerModeOf, layerStatePixels, layerStatesOf } from './layers';
+import { LAYER_HIDDEN, LAYER_SHOWN, LAYER_TEXTURE_WIDTH, LAYER_UNDER, applyLayerMode, layerAcceptsShapes, layerModeOf, layerStatePixels, layerStatesOf } from './layers';
 
 function layered(): CadDocument {
   const document = new CadDocument();
@@ -57,6 +57,19 @@ describe('the layer state (§5.21, styles PRD D43)', () => {
     expect([...pixels.subarray(12, 16)]).toEqual([10, 20, 30, LAYER_SHOWN]);
     expect(pixels[19]).toBe(LAYER_SHOWN);
     expect(layerStatePixels(Array.from({ length: 257 }, () => ({ name: '', rgb: [0, 0, 0], mode: 'edit' as const })))).toHaveLength(2 * LAYER_TEXTURE_WIDTH * 4);
+  });
+
+  it('marks the layer with the points of a strip, which lie under everything else (3D views PRD D45)', () => {
+    const document = layered();
+    document.rootDictionary = new CadDictionary();
+    document.blockRecords.add(new BlockRecord(blockModelSpaceName));
+    const plane = { origin: [0, 0, 0], right: [1, 0, 0], up: [0, 0, 1], width: 1, height: 1, depth: 0.06, level: false, crs: null } as const;
+    fillStrip(document, plane, { points: 'Points', picture: 'Picture' }, { x: [0.5], y: [0.5] });
+    const states = layerStatesOf(new DrawContext(document));
+    expect(states.filter((state) => state.under === true).map((state) => state.name)).toEqual(['Points']);
+    const at = 4 * states.findIndex((state) => state.name === 'Points') + 3;
+    expect(layerStatePixels(states)[at]).toBe(LAYER_UNDER);
+    expect(layerStatePixels(states.map((state) => ({ ...state, mode: 'hidden' as const })))[at]).toBe(LAYER_HIDDEN);
   });
 
   it('writes a mode as the drawing stores it: Snap is Locked, Frozen is Locked with noSnap, Hidden is Frozen', () => {

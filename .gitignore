@@ -446,3 +446,6 @@ mail-pickup/
 /libs/mercator/pcb/Mercator.Pcb.Packs/.cache/
 /apps/Mercator/Mercator/packs/
 /apps/Mercator/Mercator/packs.building/
+
+# The instrument bank, built from recordings that are not in git (docs/cadenza_PRD.md D23)
+apps/Cadenza/.bank/

@@ -42,7 +42,7 @@ import {
 } from './pcb-place';
 import type { CommandIo } from './command-session';
 import { onSheet, PCB_DESIGN_COMMANDS, PCB_DESIGN_TOOLS, wireSegments } from './pcb-schematic-commands';
-import { isPartDesignator, PCB_PART_ROWS } from './properties-pcb';
+import { isPartText, PCB_PART_ROWS } from './properties-pcb';
 import { firstSchematicSheet, isPcbDesign, newSchematicSheetPlan, schematicSetup } from './schematic-sheets';
 import { sheetsOf } from './sheet-plans';
 
@@ -327,11 +327,28 @@ describe('the rows of a placed gate (§5.5 C6, D19)', () => {
     expect(insert.pcb?.part?.footprint).toBe('fp-dip');
   });
 
-  it('keeps the designator attribute out of the attribute rows', () => {
+  it('shows and sets the value, the VALUE attribute\'s text, leaving the designator (#942)', () => {
     const insert = placed();
-    expect(isPartDesignator(insert, 'designator')).toBe(true);
-    expect(isPartDesignator(insert, 'VALUE')).toBe(false);
-    expect(isPartDesignator(new Insert(), 'DESIGNATOR')).toBe(false);
+    expect(row('partValue').applies?.(insert)).toBe(true);
+    expect(row('partValue').get(insert)).toBe('x');
+    expect(row('partValue').set?.(insert, '5k1', tables as never)).toBe(true);
+    expect(insert.attributes.map((attribute) => attribute.value)).toEqual(['U?A', '5k1']);
+    // The part keeps it, once: the parts list and the fab files read the part and not the text (#944).
+    expect(row('partValue').set?.(insert, ' 10k ', tables as never)).toBe(true);
+    expect(insert.pcb!.part!.parameters.map(({ name, value }) => [name, value])).toEqual([['Value', '10k']]);
+    expect(row('partValue').set?.(insert, '', tables as never)).toBe(true);
+    expect(insert.pcb!.part!.parameters).toEqual([]);
+    insert.attributes.pop();
+    expect(row('partValue').applies?.(insert)).toBe(false);
+    expect(row('partValue').applies?.(new Insert())).toBe(false);
+  });
+
+  it('keeps the designator and the value out of the attribute rows', () => {
+    const insert = placed();
+    expect(isPartText(insert, 'designator')).toBe(true);
+    expect(isPartText(insert, 'VALUE')).toBe(true);
+    expect(isPartText(insert, 'TOLERANCE')).toBe(false);
+    expect(isPartText(new Insert(), 'DESIGNATOR')).toBe(false);
   });
 });
 

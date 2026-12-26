@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 
 namespace Mercator.Pcb.Packs;
@@ -41,13 +42,14 @@ internal sealed record PackSourceCount(string Source, int Libraries, int Symbols
 /// <summary>
 /// The packs on disk (S12): <c>&lt;source&gt;/&lt;library&gt;.json.gz</c> per library, <c>index.json.gz</c> with every part and file,
 /// <c>basics.json.gz</c> with the parts panel's Basics (<see cref="PackBasics"/>), and <c>report.json</c>. JSON is the pack format's members as they are (camelCase fields, enums as numbers), every number
-/// rounded to six decimals. The folder is built beside the target and swapped in whole, so a failed build leaves the old packs.
+/// rounded to six decimals but a pin's angle, which keeps twelve. The folder is built beside the target and swapped in whole, so a failed build leaves the old packs.
 /// </summary>
 internal static class PackOutput
 {
     internal static readonly JsonSerializerOptions PackJson = new()
     {
         IncludeFields = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { KeepPinAngles } },
         Converters = { new RoundedDouble() },
     };
 
@@ -180,14 +182,29 @@ internal static class PackOutput
         Directory.Move(building, target);
     }
 
+    /// <summary>The decimals a pin's angle keeps.</summary>
+    internal const int AngleDecimals = 12;
+
+    /// <summary>
+    /// A pin's free end is its length along its angle, and a wire joins it within a nanometre. At six decimals the end of a 3.81 mm pin that
+    /// points left was 1.3 nm off, so wires did not join a shipped header (#942). Only pins: nothing else is joined along an angle, and a part
+    /// whose numbers move becomes a new version.
+    /// </summary>
+    private static void KeepPinAngles(JsonTypeInfo type)
+    {
+        if (type.Type != typeof(PackPin)) return;
+        foreach (var property in type.Properties)
+            if (property.Name == nameof(PackPin.rotation)) property.CustomConverter = new RoundedDouble(AngleDecimals);
+    }
+
     /// <summary>Six decimals: a nanometre in mm, a microradian. A converter's float noise (0.30000000000000004) costs bytes and means nothing.</summary>
-    private sealed class RoundedDouble : JsonConverter<double>
+    private sealed class RoundedDouble(int decimals = 6) : JsonConverter<double>
     {
         public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetDouble();
 
         public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options)
         {
-            var rounded = Math.Round(value, 6);
+            var rounded = Math.Round(value, decimals);
             writer.WriteNumberValue(rounded == 0 ? 0 : rounded);
         }
     }

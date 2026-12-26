@@ -1,0 +1,18 @@
+<div class="piano" role="group" [attr.aria-label]="'app.editor.piano' | t">
+  <button type="button" [color]="colors.secondary" [title]="'app.editor.octaveDown' | t" [attr.aria-label]="'app.editor.octaveDown' | t" (click)="shift(-1)" data-octave-down>
+    <spark-icon name="chevron-left" />
+  </button>
+  <div class="keys">
+    @for (key of keys(); track key.midi) {
+      <div class="slot">
+        <button type="button" class="white" [attr.aria-label]="key.name" (click)="press(key.midi)" [attr.data-piano]="key.midi">{{ key.label }}</button>
+        @if (key.black; as black) {
+          <button type="button" class="black" [attr.aria-label]="black.name" (click)="press(black.midi)" [attr.data-piano]="black.midi"></button>
+        }
+      </div>
+    }
+  </div>
+  <button type="button" [color]="colors.secondary" [title]="'app.editor.octaveUp' | t" [attr.aria-label]="'app.editor.octaveUp' | t" (click)="shift(1)" data-octave-up>
+    <spark-icon name="chevron-right" />
+  </button>
+</div>

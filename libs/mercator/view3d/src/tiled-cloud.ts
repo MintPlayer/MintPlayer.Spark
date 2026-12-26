@@ -94,6 +94,11 @@ export class TiledCloud implements SceneSource {
     this.tell();
   }
 
+  /** Where `put` placed it. */
+  get placed(): Mat4 {
+    return this.place;
+  }
+
   bounds(): Bounds3 | null {
     return this.store.root.count === 0 && this.store.root.children.length === 0 ? null : this.boxOf(this.store.root);
   }
@@ -133,18 +138,36 @@ export class TiledCloud implements SceneSource {
    * Exactly the points that stay after a cut, at full detail, tile by tile and in the numbers before `put`'s place: the cloud's own, converted
    * where it is bent. For a section, a profile or an export. A moved part's points are where its move puts them.
    */
-  async *pointsAfter(planes: readonly CutPlane[], signal?: AbortSignal): AsyncGenerator<PointBlock> {
+  async *pointsAfter(planes: readonly CutPlane[], signal?: AbortSignal, progress?: (part: number) => void): AsyncGenerator<PointBlock> {
+    const wanted: { readonly tile: CloudTile; readonly whole: boolean }[] = [];
     const open: CloudTile[] = [this.store.root];
     for (let tile = open.pop(); tile !== undefined; tile = open.pop()) {
-      signal?.throwIfAborted();
       const after = boxAfterCut(planes, this.boxOf(tile));
       if (after === 'goes') continue;
       open.push(...tile.children);
-      if (tile.count === 0) continue;
+      if (tile.count > 0) wanted.push({ tile, whole: after === 'stays' });
+    }
+    const read = async (tile: CloudTile): Promise<Converted> => {
       const kept = this.blocks.get(tile.id);
-      const read = kept?.round === this.round ? kept : this.converted(await this.store.read(tile, signal));
-      const block = movedPoints(read.block, this.movesOf(read));
-      const left = after === 'stays' ? block : filtered(block, planesIn(planes, this.placeOf(block)));
+      return kept?.round === this.round ? kept : this.converted(await this.store.read(tile, signal));
+    };
+    // A few are read ahead, so that the reading and the work go on together.
+    const ahead: { readonly whole: boolean; readonly read: Promise<Converted> }[] = [];
+    for (let next = 0, done = 0; done < wanted.length; ) {
+      signal?.throwIfAborted();
+      while (next < wanted.length && ahead.length < READS) {
+        const { tile, whole } = wanted[next++];
+        const reading = read(tile);
+        // Whoever stops halfway leaves reads that nobody waits for any more.
+        reading.catch(() => undefined);
+        ahead.push({ whole, read: reading });
+      }
+      const { whole, read: reading } = ahead.shift()!;
+      const one = await reading;
+      const block = movedPoints(one.block, this.movesOf(one));
+      const left = whole ? block : filtered(block, planesIn(planes, this.placeOf(block)));
+      done++;
+      progress?.(done / wanted.length);
       if (left.positions.length > 0) yield left;
     }
   }
@@ -288,21 +311,23 @@ function localMoves(moves: readonly (Mat4 | null)[], [x, y, z]: Vec3): PointMove
 
 function filtered(block: PointBlock, local: ArrayLike<number>): PointBlock {
   const { positions, colors } = block;
-  const keep: number[] = [];
+  const keep = new Uint32Array(positions.length / 3);
+  let count = 0;
   for (let i = 0; i < positions.length; i += 3) {
     let stays = true;
     for (let p = 0; stays && p < local.length; p += 4) {
       stays = local[p] * positions[i] + local[p + 1] * positions[i + 1] + local[p + 2] * positions[i + 2] + local[p + 3] <= 0;
     }
-    if (stays) keep.push(i);
+    if (stays) keep[count++] = i;
   }
-  const left = new Float32Array(keep.length * 3);
-  const leftColors = colors && new Uint8Array(keep.length * 3);
-  keep.forEach((from, to) => {
+  const left = new Float32Array(count * 3);
+  const leftColors = colors && new Uint8Array(count * 3);
+  for (let to = 0; to < count; to++) {
+    const from = keep[to];
     for (let a = 0; a < 3; a++) {
       left[to * 3 + a] = positions[from + a];
       if (leftColors && colors) leftColors[to * 3 + a] = colors[from + a];
     }
-  });
+  }
   return { origin: block.origin, positions: left, ...(leftColors ? { colors: leftColors } : {}) };
 }

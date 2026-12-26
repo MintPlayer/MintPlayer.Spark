@@ -63,8 +63,8 @@ export class PcbPadDialogComponent {
   protected readonly maskExpansion = signal('0');
   protected readonly inheritPaste = signal(true);
   protected readonly pasteExpansion = signal('0');
-  /** Off at first (docs/mercator_pcb_quality_PRD.md Q-D14): most people can't plate the hole of a component. */
-  protected readonly plated = signal(false);
+  /** On at first (docs/mercator_pcb_capabilities_PRD.md C-D13): it is what the footprint wants, and the board's maker has the last word. */
+  protected readonly plated = signal(true);
   protected readonly castellated = signal(false);
   protected readonly pinInPaste = signal(false);
   /** The stack (D2): a different shape and size on the bottom copper layer; off, one shape on every layer. */

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { drive, typed } from './command-drive.testing';
 import { CommandRegistry } from '@mintplayer/mercator-core';
 import { DRAFTING_COMMANDS } from './drafting-commands';
-import { isOnGrid, nextNumber, onGrid, PCB_COMMANDS, PCB_PAD_DIALOG, PCB_PIN_DIALOG, pinsOffGrid } from './pcb-commands';
+import { isOnGrid, nextNumber, onGrid, PCB_COMMANDS, PCB_PAD_DIALOG, PCB_PIN_DIALOG, pinEnd, pinsOffGrid } from './pcb-commands';
 import { selectionProperties, applyProperties } from './properties';
 
 const run = (id: string) => PCB_COMMANDS.find((command) => command.id === id)!.run;
@@ -66,6 +66,21 @@ describe('the PCB part tools (PRD §5.4 L6)', () => {
     expect(text.drawn[0][0]).toMatchObject({ pcb: { kind: 'text', value: '{Value}' } });
     const marker = await drive(run('pcbPin1'), [typed('0,0')]);
     expect(draftEntity(marker.drawn[0][0]).objectName()).toBe('CIRCLE');
+  });
+});
+
+describe('a pin\'s free end (#942)', () => {
+  it('is exact at a quarter turn, also when the angle was stored with six decimals', () => {
+    expect(pinEnd([151.13, 88.9], 3.141593, 3.81)[1]).toBe(88.9);
+    expect(pinEnd([10, 20], 1.570796, 3.81)[0]).toBe(10);
+    expect(pinEnd([10, 20], 4.712389, 3.81)[0]).toBe(10);
+    expect(pinEnd([10, 20], -1.570796, 3.81)).toEqual([10, 20 - 3.81]);
+  });
+
+  it('follows any other angle', () => {
+    const [x, y] = pinEnd([0, 0], Math.PI / 4, 2);
+    expect(x).toBeCloseTo(Math.SQRT2, 12);
+    expect(y).toBeCloseTo(Math.SQRT2, 12);
   });
 });
 

@@ -1,22 +1,14 @@
-/* RULES' form (PCB PRD §5.6 B7): the maker's date, and the sizes, the classes and the nets as compact tables. */
+/* The window "Net classes" (PCB PRD §5.6 B7): the sizes, the classes and the nets as compact tables. */
 .note {
   font-size: 0.875rem;
   margin-bottom: 0.75rem;
 }
 
-.stale strong {
-  color: var(--bs-warning-text-emphasis, #997404);
-}
-
-// Under a size: what the maker wants of it, or what it was before they raised it.
+// Under a size: what counts instead on the boards of a maker who can't make it.
 .size-note {
   display: block;
   font-size: 0.75rem;
   color: var(--bs-secondary-color);
-
-  &.problem {
-    color: var(--bs-danger-text-emphasis);
-  }
 }
 
 h6 {

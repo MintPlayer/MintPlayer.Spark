@@ -160,7 +160,7 @@ internal static class PcbMakerStarters
             StartViaDrill = 0.9,
             Notes = "The hole of a via is the drill for a rivet: 0.1 mm wider than its outside (rivets of 0.6, 0.8, 1.0, 1.4, 1.6 and 1.9 mm). The press is made for boards up to 1.5 mm.",
         }),
-        // A bit of wire through the hole, soldered on both sides.
+        // A bit of wire through the hole, soldered on both sides: no part lies flat on the solder. A rivet is pressed flat.
         Starter(WiresId, new PcbMaker
         {
             Name = "Hand-made, wires",
@@ -176,6 +176,7 @@ internal static class PcbMakerStarters
             CopperToHole = 0.4,
             SilkToPad = 0.2,
             MinSilkWidth = 0.2,
+            ViasUnderParts = false,
             MaxCopperLayers = 2,
             StartClearance = 0.4,
             StartTrackWidth = 0.6,

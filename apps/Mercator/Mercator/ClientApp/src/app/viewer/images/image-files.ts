@@ -50,8 +50,8 @@ export interface StillImages {
 export function cameraPictures({ pictures }: Pick<ImageExportJob, 'pictures'>): StillImages {
   return {
     of: ({ kind, id }, { width, height }, maskable = false) => {
-      const picture = kind === 'camera' ? pictures.find((one) => one.camera === id && one.width === width && one.height === height && one.maskable === maskable) : undefined;
-      return picture === undefined ? Promise.reject(new ImageJobError(kind === 'camera' ? 'missingCamera' : 'missingZone', `There is no picture of ${kind} ${id} at ${width} by ${height}.`)) : Promise.resolve(picture);
+      const picture = kind !== 'zone' ? pictures.find((one) => one.camera === id && (one.view === true) === (kind === 'view') && one.width === width && one.height === height && one.maskable === maskable) : undefined;
+      return picture === undefined ? Promise.reject(new ImageJobError(kind === 'camera' ? 'missingCamera' : kind === 'view' ? 'missingView' : 'missingZone', `There is no picture of ${kind} ${id} at ${width} by ${height}.`)) : Promise.resolve(picture);
     },
     svg: () => Promise.reject(new ImageJobError('cameraStill', 'A camera has no line drawing.')),
   };
@@ -61,6 +61,7 @@ const SAID: Readonly<Record<Exclude<ImageExportFailure, 'tooLarge' | 'webp' | 'o
   noRows: 'The export has no rows.',
   missingZone: 'A row points at a zone that is gone.',
   missingCamera: 'A row points at a camera that is gone.',
+  missingView: 'A row points at a view that is gone.',
   cameraStill: 'This export is made from image zones alone.',
   noClip: 'The export names no clip, or one the drawing lacks.',
 };
@@ -73,7 +74,7 @@ export function checkImageJob(job: ImageExportJob, clips: readonly ClipInfo[]): 
   }
 }
 
-export const namesOf = (job: ImageExportJob): string[] => exportFileNames(job.export, safeStem(job.stem), new Map([...job.zones, ...job.cameras].map(({ id, name }) => [id, name])));
+export const namesOf = (job: ImageExportJob): string[] => exportFileNames(job.export, safeStem(job.stem), new Map([...job.zones, ...job.cameras, ...(job.views ?? [])].map(({ id, name }) => [id, name])));
 
 export const bytesBlob = (bytes: Uint8Array, type: string): Blob => new Blob([bytes as BlobPart], { type });
 export const textBlob = (text: string, type: string): Blob => new Blob([text], { type });

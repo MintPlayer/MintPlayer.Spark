@@ -1,13 +1,26 @@
 <!-- The picture first and the tools under it: a short window (a phone's docked pane) shows the picture, and scrolls to the tools. -->
-<div #whole class="stage3d" (keydown.escape)="cuts.waiting.set(false)" [attr.data-stage3d-drawn]="ready() && !blind() ? '' : null">
+<div #whole class="stage3d" (keydown.escape)="cuts.cancel()" [attr.data-stage3d-drawn]="ready() && !blind() ? '' : null">
   <div class="picture">
-    <canvas #canvas [class.aiming]="cuts.waiting()" [attr.aria-label]="label()" (pointerdown)="press(true)" (pointerup)="press(false)" (pointercancel)="press(false)" (wheel)="userMoved()" data-stage3d-canvas></canvas>
+    <canvas #canvas [class.aiming]="cuts.waiting() || cuts.strip() !== null" [attr.aria-label]="label()" (pointerdown)="press(true)" (pointerup)="press(false)" (pointercancel)="press(false)" (pointermove)="drawTo($event)" (wheel)="userMoved()" data-stage3d-canvas></canvas>
     @if (frame(); as part) {
       <!-- 3D views PRD D7: what is outside the camera's picture is darkened. -->
       <div class="frame" [style.left.px]="part.left" [style.top.px]="part.top" [style.width.px]="part.width" [style.height.px]="part.height" data-stage3d-frame></div>
     }
     @for (one of names(); track one.id) {
-      <span class="camera-name" [style.left.px]="one.x" [style.top.px]="one.y" [attr.data-camera-named]="one.name">{{ one.name }}</span>
+      <button
+        type="button"
+        class="mark-name"
+        [class.cut]="one.kind !== 'camera'"
+        [class.dim]="!one.bright"
+        [style.left.px]="one.x"
+        [style.top.px]="one.y"
+        [title]="(one.kind === 'camera' ? 'app.camLook' : one.kind === 'section' ? 'app.cutSectionUse' : 'app.cutPick') | t"
+        (click)="pressName(one)"
+        [attr.data-camera-named]="one.kind === 'camera' ? one.name : null"
+        [attr.data-cut-named]="one.kind === 'camera' ? null : one.name"
+      >
+        {{ one.name }}
+      </button>
     }
     @if (blind()) {
       <p class="note" data-stage3d-unsupported>{{ 'app.pcbBoard3dNoWebgl' | t }}</p>
@@ -43,15 +56,26 @@
     <bs-checkbox [checked]="orthographic()" [disabled]="through() !== null" (checkedChange)="setOrthographic($event === true)" [title]="'app.pcbBoard3dOrthographicTitle' | t" data-stage3d-orthographic>
       {{ 'app.pcbBoard3dOrthographic' | t }}
     </bs-checkbox>
+    @if (!blind()) {
+      @let marks = marksShown.switches();
+      <bs-checkbox [checked]="marks.on" (checkedChange)="showMarks('on', $event === true)" [title]="'app.marksTitle' | t" data-marks>{{ 'app.marks' | t }}</bs-checkbox>
+      @if (marks.on) {
+        <bs-checkbox [checked]="marks.cameras" (checkedChange)="showMarks('cameras', $event === true)" data-marks-cameras>{{ 'app.camCameras' | t }}</bs-checkbox>
+        <bs-checkbox [checked]="marks.sections" (checkedChange)="showMarks('sections', $event === true)" data-marks-sections>{{ 'app.cutSections' | t }}</bs-checkbox>
+      }
+    }
   </div>
 
   @if (!blind()) {
-    <app-cut-tools [cuts]="cuts" [measure]="measure()" [ready]="ready()" [unfilled]="unfilled()" (middle)="cutMiddle($event)" (around)="cutAround()" (facing)="faceCut()" />
+    <app-cut-tools [cuts]="cuts" [strips]="strips()" (stripDrawn)="drawStrip()" (levelStrip)="cutLevelStrip()" [measure]="measure()" [ready]="ready()" [unfilled]="unfilled()" [sections]="cameras()?.usable() && view() !== null ? cameras()!.sections : null" [listed]="sections()" (middle)="cutMiddle($event)" (around)="cutAround()" (facing)="faceCut()" (moved)="keepMoved()" (keep)="keepSection()" (use)="useSection($event)" (discard)="removeSection($event)" />
   }
 
   @if (cameras(); as own) {
     @if (own.usable() && view() !== null && !blind()) {
-      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" [shown]="camerasShown()" (show)="showCameras($event)" (here)="placeHere()" (exports)="openExports()" />
+      <app-camera-tools [cameras]="own" [listed]="listed()" [ready]="ready()" [(open)]="camerasOpen" (here)="placeHere()" (exports)="openExports()" />
+      @if (through() === null) {
+        <app-view-tools [cameras]="own" [listed]="keptViews()" [ready]="ready()" [withExports]="listed().length === 0" (keep)="keepView()" (look)="lookAsView($event)" (exports)="openExports()" />
+      }
     }
   }
 

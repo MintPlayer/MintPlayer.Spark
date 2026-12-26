@@ -1,0 +1,35 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+button {
+  min-width: 2.5rem;
+}
+
+.glyph {
+  font-family: Bravura;
+  font-size: 1.25rem;
+  line-height: 1;
+  // The glyphs stand on the line, with their stems above it.
+  padding-top: 0.9rem;
+  padding-bottom: 0;
+}
+
+// On a phone it is one row under the thumb, which is pushed sideways.
+@media (max-width: 767.98px) {
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  button {
+    min-width: 3rem;
+    min-height: 3rem;
+  }
+}

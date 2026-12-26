@@ -1,0 +1,51 @@
+# Spark security posture: every effective right and the layer it comes from.
+# --spark-synchronize-security writes this file; --spark-verify-security fails when it drifts.
+# Rows: group | effect | resource | key | layer
+
+## Layers: libraries that ship rights (alias | assembly | hash)
+authorization | MintPlayer.Spark.Authorization | c6fc3af07823
+
+## Reachable without signing in (expanded)
+(nothing)
+
+## Granted to @anonymous
+(nothing)
+
+## Rights
+Signed-in users | grant | CopySong/Song | ca0effff-0000-4000-8000-000000000005 | app
+Signed-in users | grant | Delete/SongInvitation | ca0effff-0000-4000-8000-000000000022 | app
+Signed-in users | grant | Delete/SongMember | ca0effff-0000-4000-8000-000000000012 | app
+Signed-in users | grant | InviteSongMember/Song | ca0effff-0000-4000-8000-000000000004 | app
+Signed-in users | grant | QueryRead/SongInvitation | ca0effff-0000-4000-8000-000000000021 | app
+Signed-in users | grant | QueryReadEdit/SongMember | ca0effff-0000-4000-8000-000000000011 | app
+Signed-in users | grant | QueryReadEditNewDelete/Song | ca0effff-0000-4000-8000-000000000001 | app
+Signed-in users | grant | RevokeShareLink/Song | ca0effff-0000-4000-8000-000000000003 | app
+Signed-in users | grant | ShareLink/Song | ca0effff-0000-4000-8000-000000000002 | app
+Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
+Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization
+Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization
+Signed-in users (@authenticated) | grant | RemovePasskey/PasskeyRow | authorization:passkey-rows-remove | authorization
+Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorization:passkey-rows-rename | authorization
+
+## Row rules (type | action | rule | name | class)
+IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
+IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+Song | CopySong | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
+Song | Delete | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
+Song | InviteSongMember | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
+Song | New | (row, me) => me.UserId != null | Own songs and songs shared with me | CadenzaAccessRules
+Song | Read | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
+Song | RevokeShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
+Song | ShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
+Song | Write | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.Edits.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
+SongInvitation | Read | (row, me) => me.UserId != null && row.OwnerId == me.UserId | Invitations to my songs | CadenzaAccessRules
+SongInvitation | Write | as Read | Invitations to my songs | CadenzaAccessRules
+SongMember | Delete | (row, me) => me.UserId != null && (row.OwnerId == me.UserId || row.UserId == me.UserId) | Members of my songs | CadenzaAccessRules
+SongMember | Read | (row, me) => (me.UserId != null && row.OwnerId == me.UserId) || me.MemberOf.Contains(row.SongId) | Members of my songs | CadenzaAccessRules
+SongMember | Write | (row, me) => me.UserId != null && row.OwnerId == me.UserId | Members of my songs | CadenzaAccessRules
+SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
+SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
+SparkUser | Write | as Read | Own account | AccountAccessRules
+
+## Inert: libraries switched off in "libraries"
+(nothing)

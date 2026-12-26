@@ -6,7 +6,7 @@ namespace Mercator.Pcb.Packs;
 /// <summary>
 /// A part's version (#903, D28): the hash of the part as the pack build converted it, so a fix of a reader makes a newer
 /// version, and a copy that records it can tell the user the pack has moved on. The bytes hashed are the pack file's own
-/// JSON for that part (members in declaration order, enums as numbers, every number rounded to six decimals, strings escaped
+/// JSON for that part (members in declaration order, enums as numbers, every number rounded as the pack rounds it, strings escaped
 /// the same on every platform), which makes the hash the same on Windows and Linux. A component's hash covers its own data:
 /// the symbols and footprints it names are referenced by name and hashed on their own.
 /// </summary>

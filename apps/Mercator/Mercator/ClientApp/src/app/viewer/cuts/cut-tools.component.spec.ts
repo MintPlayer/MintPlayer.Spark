@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SceneSection } from '../images/image-setup';
 import { CutToolsComponent } from './cut-tools.component';
 import { SceneCuts } from './scene-cuts';
 
@@ -105,6 +106,45 @@ describe('CutToolsComponent', () => {
     await click('cut="box"');
     await click('cut-remove');
     expect(cuts.all().map(({ kind }) => kind)).toEqual(['plane']);
+  });
+
+  it('keeps a cut as a section, and lists those that were kept', async () => {
+    const section: SceneSection = { id: 's1', name: 'A', board: 0, drawing: false, cut: { kind: 'plane', at: { x: 0, y: 0, z: 10 }, normal: { x: 0, y: 0, z: 1 } } };
+    const sections = { editable: signal(true), error: signal<string | null>(null), rename: vi.fn() };
+    const [keep, use, discard, moved] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    const { instance } = { instance: fixture.componentInstance };
+    instance.keep.subscribe(keep);
+    instance.use.subscribe(use);
+    instance.discard.subscribe(discard);
+    instance.moved.subscribe(moved);
+    cuts.add({ kind: 'plane', at: [0, 0, 10], normal: [0, 0, 1] });
+    await settle();
+    // A window without a place to keep them has no button for it.
+    expect([find('cut-keep'), find('section-list-toggle')]).toEqual([null, null]);
+    fixture.componentRef.setInput('sections', sections);
+    await settle();
+    await click('cut-keep');
+    expect(keep).toHaveBeenCalledOnce();
+
+    cuts.link('s1');
+    fixture.componentRef.setInput('listed', [section]);
+    await settle();
+    expect([find('cut="plane"')!.textContent, find('cut-keep'), find('cut-remove')]).toEqual([expect.stringContaining('A'), null, null]);
+    await type('position', '12');
+    expect(moved).toHaveBeenCalledOnce();
+    const name = find<HTMLInputElement>('section-name')!;
+    name.value = ' North ';
+    name.dispatchEvent(new Event('change'));
+    expect([sections.rename.mock.calls, name.value]).toEqual([[['s1', 'North']], 'A']);
+    await click('section-list-toggle');
+    expect(find('section-use')!.getAttribute('aria-pressed')).toBe('true');
+    await click('section-use');
+    await click('section-remove');
+    expect([use.mock.calls, discard.mock.calls]).toEqual([[[section]], [[section]]]);
+
+    sections.editable.set(false);
+    await settle();
+    expect([find<HTMLButtonElement>('section-remove')!.disabled, find<HTMLButtonElement>('section-use')!.disabled]).toEqual([true, false]);
   });
 
   it('says what could not be filled', async () => {

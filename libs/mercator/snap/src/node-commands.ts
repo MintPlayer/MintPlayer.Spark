@@ -16,7 +16,7 @@ const detach: ModifyCommand['run'] = async (io) => {
   if (entities.length === 0) return;
   const points: Vec2[] = [];
   for (;;) {
-    const answer = await io.point({ prompt: 'detachVertex', options: [ALL], enter: true });
+    const answer = await io.point({ prompt: 'detachVertex', indicates: true, options: [ALL], enter: true });
     if (isPoint(answer)) {
       points.push(answer);
       continue;

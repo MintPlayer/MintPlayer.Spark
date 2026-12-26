@@ -416,6 +416,8 @@ describe('through-hole families', () => {
     for (const p of fp.pads) {
       expect(p.kind).toBe(PackPadKind.ThroughHole);
       near(p.drill, 0.8);
+      // What the footprint wants; the board's maker has the last word (docs/mercator_pcb_capabilities_PRD.md C-D13).
+      expect(p.plated).toBe(true);
     }
     expect(pad(fp, '1').shape).toBe(PackPadShape.Rect);
     near(pad(fp, '1').sizeX, 1.4);

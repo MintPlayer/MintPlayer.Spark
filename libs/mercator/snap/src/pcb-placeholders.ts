@@ -1,6 +1,8 @@
 // Placeholders in a part's texts and value (docs/mercator_pcb_followups_PRD.md D13, #887): `{MPN}` or `{MPN or DEVICE}`.
 // A field without a value prints nothing; a list of names takes the first one with a value.
 
+import { PcbParameter, type Insert, type PcbPart } from '@mintplayer/mercator-cad';
+
 export interface FieldLike {
   readonly name: string;
   readonly value: string;
@@ -51,4 +53,28 @@ export function partValue(own: readonly FieldLike[], component: { readonly name:
   const filled = fillPlaceholders(fields('Value'), lookup).trim();
   if (filled !== '') return filled;
   return fields('MPN') || (component?.name ?? '');
+}
+
+const isValue = (name: string): boolean => name.toLowerCase() === 'value';
+
+/** A part's own value, the one it has instead of its component's; null when it has none. */
+export const ownValue = (part: PcbPart): string | null => part.parameters.find(({ name }) => isValue(name))?.value ?? null;
+
+/** Gives a part a value of its own, which the parts list and the fab files read (#944); an empty one leaves it its component's. */
+export function setOwnValue(part: PcbPart, value: string): void {
+  const own = value.trim();
+  const at = part.parameters.findIndex(({ name }) => isValue(name));
+  if (own === '') {
+    if (at >= 0) part.parameters.splice(at, 1);
+  } else if (at >= 0) part.parameters[at].value = own;
+  else part.parameters.push(Object.assign(new PcbParameter(), { name: 'Value', value: own }));
+}
+
+/** Makes the VALUE text of a placed gate or footprint say `text`. */
+export function showValue(insert: Insert, text: string): void {
+  for (const attribute of insert.attributes) {
+    if (attribute.tagName.toUpperCase() !== 'VALUE') continue;
+    attribute.value = text;
+    if (attribute.mText !== null) attribute.mText.value = text;
+  }
 }

@@ -172,6 +172,13 @@ describe('ShapeClipboard', () => {
       expect(board.nextOffset('D2', 0.05)).toEqual([0, 0]);
     });
 
+    it('is whole steps of the grid on a schematic sheet, each paste one further', () => {
+      const board = clipboard();
+      board.announce(info);
+      expect(board.nextOffset('D1', 0.05, true)).toEqual([1.27, 1.27]);
+      expect(board.nextOffset('D1', 0.05, true)).toEqual([2.54, 2.54]);
+    });
+
     it('steps on with each paste, and starts over with the next copy', () => {
       const board = clipboard();
       board.announce(info);

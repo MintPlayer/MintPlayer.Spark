@@ -342,7 +342,7 @@ export function encodeRecords(document: CadDocument, shapes?: RecordShapes): Enc
 /** The document the records hold. Records of an older schema are upgraded first, in place. */
 export function fromRecords(records: CadRecords): CadDocument {
   const partial = PartialDocument.open(records);
-  const missing = partial.stubbed();
+  const missing = partial.missing();
   if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
   return partial.document;
 }
@@ -601,9 +601,26 @@ export class PartialDocument {
     return this.objects.get(handle);
   }
 
-  /** A handle that is referred to but hasn't loaded, if there is one. */
-  stubbed(): string | undefined {
-    return this.stubs.values().next().value;
+  /**
+   * With every record loaded: a handle that is referred to but has no record, if there is one. An object that only watched another one
+   * (a reactor) may be gone: an erased picture's is still in the list of its image's definition, which the head keeps
+   * (docs/mercator_3d_views_PRD.md F46). Such a watcher leaves the lists here.
+   */
+  missing(): string | undefined {
+    const gone = new Set<CadObject>();
+    for (const key of this.stubs) {
+      if (this.decoding.needed.has(key)) return key;
+      gone.add(this.objects.get(key)!);
+    }
+    if (gone.size === 0) return undefined;
+    for (const object of this.objects.values()) {
+      if (object.reactors === null || !object.reactors.some((reactor) => gone.has(reactor))) continue;
+      const left = object.reactors.filter((reactor) => !gone.has(reactor));
+      object.reactors = left.length === 0 ? null : left;
+    }
+    for (const { handle } of gone) this.objects.delete(handleKey(handle));
+    this.stubs.clear();
+    return undefined;
   }
 
   /**
@@ -1133,6 +1150,10 @@ class Decoding {
   // stubs: the handles in objects whose records haven't loaded, each held by a typed reference (D33).
   constructor(private readonly objects: Map<string, CadObject>, private readonly stubs: Set<string>) {}
 
+  /** The stubs that something refers to other than as its reactor. */
+  readonly needed = new Set<string>();
+  private inReactors = false;
+
   decode(value: RecordValue): unknown {
     if (value === null || typeof value !== 'object') return value;
     if (Array.isArray(value)) return value.map((item) => this.decode(item));
@@ -1151,6 +1172,7 @@ class Decoding {
         this.stubs.add(key);
       }
       if (object === undefined) throw new Error(`Record ${key} is referred to, but missing.`);
+      if (!this.inReactors && this.stubs.has(key)) this.needed.add(key);
       return object;
     }
     if ('$t' in value) {
@@ -1182,8 +1204,10 @@ class Decoding {
       if (!stored.members!.has(member) || (isRecord && member === 'handle')) {
         throw new Error(`A stored ${stored.name} has a member the library does not: ${member}. A migration is missing.`);
       }
+      this.inReactors = isRecord && member === 'reactors';
       members[member] = this.decode(record[member]);
     }
+    this.inReactors = false;
   }
 }
 

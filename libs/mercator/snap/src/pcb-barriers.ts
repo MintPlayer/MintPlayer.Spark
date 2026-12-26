@@ -8,8 +8,9 @@ import type { RouteBoard } from './pcb-route';
 
 type BoardPad = Pick<RouteBoard['pads'][number], 'id' | 'x' | 'y' | 'layers' | 'drill' | 'plated'>;
 
-/** Why copper cannot be at a place. `componentHole`: a lead goes through it; `bodySide`: the pad there is soldered on the other side. */
-export type BarredBy = 'outside' | 'edge' | 'keepOut' | 'hole' | 'componentHole' | 'bodySide';
+/** Why copper cannot be at a place. `componentHole`: a lead goes through it; `bodySide`: the pad there is soldered on the other side; `underPart`: the board's
+ *  maker can't have a via under a part (docs/mercator_pcb_capabilities_PRD.md C-D21). */
+export type BarredBy = 'outside' | 'edge' | 'keepOut' | 'hole' | 'componentHole' | 'bodySide' | 'underPart';
 
 /** The message of each reason. */
 export const BARRED_MESSAGES: Readonly<Record<BarredBy, string>> = {
@@ -19,7 +20,15 @@ export const BARRED_MESSAGES: Readonly<Record<BarredBy, string>> = {
   hole: 'pcbBarredHole',
   componentHole: 'pcbBarredComponentHole',
   bodySide: 'pcbBarredBodySide',
+  underPart: 'pcbBarredUnderPart',
 };
+
+/** What is said of a place where copper cannot be; at a pad of the other side, what helps on this board (C-D17). */
+export function barredMessage(board: RouteBoard, barred: BarredBy): string {
+  if (barred !== 'bodySide') return BARRED_MESSAGES[barred];
+  if (board.copperCount < 2) return 'pcbBarredBodySideOneLayer';
+  return board.maker?.platesHoles === true ? 'pcbBarredBodySide' : 'pcbBarredBodySideVia';
+}
 
 /** How far copper keeps from the edge and from a hole that is not plated, when the board does not say. */
 const EDGE_CLEARANCE = 0.3;
@@ -125,6 +134,12 @@ export function barredAt(board: RouteBoard, [x, y]: Vec2, radius: number, layers
   for (const keepOut of board.keepOuts ?? []) {
     if (!(what === 'track' ? keepOut.noTracks : keepOut.noVias) || (keepOut.layers & layers) === 0 || keepOut.points.length < 6) continue;
     if (inFlatRing(keepOut.points, x, y) || toRing(keepOut.points, x, y) < radius - ROUNDING) return 'keepOut';
+  }
+  if (what !== 'track') {
+    // The via's whole copper, on a side of the board that it reaches.
+    for (const area of board.viaBarred ?? []) {
+      if ((area.layers & layers) !== 0 && (inFlatRing(area.points, x, y) || toRing(area.points, x, y) < radius - ROUNDING)) return 'underPart';
+    }
   }
   return rings.some((ring) => toRing(ring, x, y) < edgeClearanceOf(board) + radius - ROUNDING) ? 'edge' : null;
 }

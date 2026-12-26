@@ -11,6 +11,35 @@
   gap: 0.25rem 0.5rem;
 }
 
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-inline-end: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.problem {
+  margin: 0;
+  color: var(--bs-danger-text-emphasis);
+}
+
 .settings {
   display: block;
 }

@@ -2,7 +2,6 @@ import { PcbLabelKind, PcbPowerStyle, type Draft, type PcbDraft } from '@mintpla
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { DraftingCommand } from './drafting-commands';
-import { onGrid, PIN_GRID } from './pcb-commands';
 import {
   addUnitCommand,
   diffPairCommand,
@@ -30,14 +29,16 @@ import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { trackSizeCommand, viaSizeCommand } from './pcb-size-tools';
 import { placeBoardCommand, placeCommand } from './pcb-place';
 import { PCB_BELOW, PCB_BOARD3D } from './pcb-body3d';
+import { nearestJoint } from './schematic-grid';
 
 // The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
-// no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10). After every command on a sheet the worker
+// no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10), or on a pin that is off it (followups PRD D32). After every command on a sheet the worker
 // keeps the junctions (C4) and lets the wire ends on a moved part follow it.
 
 const option = (key: string, alias: string): CommandOption => ({ key, alias });
-const grid = (point: Vec2): Vec2 => onGrid(point, PIN_GRID);
-const at = (point: Vec2, pcb: PcbDraft): Draft => ({ kind: 'point', at: grid(point), pcb });
+/** Where a point of these commands goes: the grid, or a pin off it that is nearer. */
+const joining = (io: Parameters<CommandRun>[0]) => (point: Vec2): Vec2 => nearestJoint(point, io.offGridJoints?.() ?? []);
+const at = (point: Vec2, pcb: PcbDraft): Draft => ({ kind: 'point', at: [point[0], point[1]], pcb });
 
 /** How WIRE goes from one point to the next: across then up or down, up or down then across, or straight. */
 export type WireRoute = 'horizontalFirst' | 'verticalFirst' | 'straight';
@@ -66,6 +67,7 @@ const wire: CommandRun = (io) => drawWires(io, 'wire', 'pcbWire');
 const bus: CommandRun = (io) => drawWires(io, 'bus', 'pcbBus');
 
 async function drawWires(io: Parameters<CommandRun>[0], kind: 'wire' | 'bus', name: string): Promise<void> {
+  const grid = joining(io);
   const first = await io.point({ prompt: 'pcbWireFrom', constrain: grid });
   if (!isPoint(first)) return;
   let from = grid(first);
@@ -101,6 +103,7 @@ const ROTATE = option('rotate', 'R');
 
 /** Places one kind of point entity click by click, with R to turn it a quarter (labels and power ports). Enter ends. */
 async function placePoints(io: Parameters<CommandRun>[0], name: string, prompt: string, draft: (rotation: number) => PcbDraft, turns: boolean): Promise<void> {
+  const grid = joining(io);
   let rotation = 0;
   for (;;) {
     const answer = await io.point({ prompt, enter: true, constrain: grid, options: turns ? [ROTATE] : [] });
@@ -109,7 +112,7 @@ async function placePoints(io: Parameters<CommandRun>[0], name: string, prompt: 
       continue;
     }
     if (!isPoint(answer)) return;
-    io.draw(name, [at(answer, draft(rotation))]);
+    io.draw(name, [at(grid(answer), draft(rotation))]);
   }
 }
 

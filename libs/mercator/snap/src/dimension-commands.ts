@@ -115,6 +115,7 @@ async function lineWhere(
   for (;;) {
     const answer = await pickPoint(io, {
       prompt: kind === 'linear' ? 'dimLinePosition' : 'dimAlignedPosition',
+      indicates: true,
       from: second,
       options,
       preview: (cursor) => previewDimension(s.host, linearDraft(kind, first, second, cursor, rotation ?? linearRotationFor(first, second, cursor)), s.style),
@@ -241,6 +242,7 @@ function radial(kind: 'radius' | 'diameter') {
     for (;;) {
       const answer = await pickPoint(io, {
         prompt: kind === 'radius' ? 'dimRadiusPlace' : 'dimDiameterPlace',
+        indicates: true,
         from: round.center,
         options: [TEXT, ANGLE],
         preview: (cursor) => previewDimension(s.host, radialDraft(kind, round.center, round.radius, pick.point, cursor), s.style),
@@ -270,7 +272,7 @@ async function angular(io: CommandIo): Promise<void> {
     if (second === null || !('curve' in second)) return;
     const b = lineEnds(second);
     if (b === null) return io.say('dimNeedsLine');
-    const arc = await pickPoint(io, { prompt: 'dimAngleArc', from: first.point, preview: (cursor) => previewDimension(s.host, angular2Draft(a, b, cursor), s.style) });
+    const arc = await pickPoint(io, { prompt: 'dimAngleArc', indicates: true, from: first.point, preview: (cursor) => previewDimension(s.host, angular2Draft(a, b, cursor), s.style) });
     if (!isPicked(arc)) return;
     create(io, 'dimAngular', s, [{ draft: angular2Draft(a, b, arc.point), points: [] }], '');
     return;
@@ -283,6 +285,7 @@ async function angular(io: CommandIo): Promise<void> {
   if (!isPicked(p2)) return;
   const arc = await pickPoint(io, {
     prompt: 'dimAngleArc',
+    indicates: true,
     from: vertex.point,
     preview: (cursor) => previewDimension(s.host, angular3Draft(vertex.point, p1.point, p2.point, cursor), s.style),
   });
@@ -301,6 +304,7 @@ async function ordinate(io: CommandIo): Promise<void> {
   for (;;) {
     const answer = await pickPoint(io, {
       prompt: 'dimOrdinateEnd',
+      indicates: true,
       from: feature.point,
       options: [X_DATUM, Y_DATUM, TEXT],
       preview: (cursor) => previewDimension(s.host, ordinateDraft(feature.point, cursor, forced ?? Math.abs(cursor[1] - feature.point[1]) >= Math.abs(cursor[0] - feature.point[0])), s.style),
@@ -310,7 +314,7 @@ async function ordinate(io: CommandIo): Promise<void> {
     else if (isOption(answer, 'ydatum')) forced = false;
     else if (isOption(answer, 'text')) {
       const text = await io.text({ prompt: 'dimText', default: '' });
-      const end = await pickPoint(io, { prompt: 'dimOrdinateEnd', from: feature.point });
+      const end = await pickPoint(io, { prompt: 'dimOrdinateEnd', indicates: true, from: feature.point });
       if (!isPicked(end)) return;
       create(io, 'dimOrdinate', s, [{ draft: ordinateDraft(feature.point, end.point, forced ?? Math.abs(end.point[1] - feature.point[1]) >= Math.abs(end.point[0] - feature.point[0])), points: [feature.picked] }], text);
       return;
@@ -334,7 +338,7 @@ async function arcLength(io: CommandIo): Promise<void> {
   const at = (angle: number): Vec2 => [centre[0] + d.radius * Math.cos(angle), centre[1] + d.radius * Math.sin(angle)];
   const first = at(d.start);
   const second = at(d.end);
-  const where = await pickPoint(io, { prompt: 'dimArcPlace', from: centre, preview: (cursor) => previewDimension(s.host, arcLengthDraft(centre, first, second, cursor), s.style) });
+  const where = await pickPoint(io, { prompt: 'dimArcPlace', indicates: true, from: centre, preview: (cursor) => previewDimension(s.host, arcLengthDraft(centre, first, second, cursor), s.style) });
   if (!isPicked(where)) return;
   const snap = (point: Vec2): PickedPoint => ({ point, snap: { kind: 'endpoint', point, id: pick.id, cell: pick.cell, curve: pick.curve } });
   create(io, 'dimArc', s, [{ draft: arcLengthDraft(centre, first, second, where.point), points: [snap(first), snap(second)] }], '');
@@ -422,7 +426,7 @@ const typedText = (io: CommandIo) =>
 async function moveText(io: CommandIo): Promise<void> {
   const [picked] = await io.select({ prompt: 'selectDimension', single: true });
   if (picked === undefined) return;
-  const answer = await io.point({ prompt: 'dimTextPlace', options: [option('home', 'H'), ANGLE] });
+  const answer = await io.point({ prompt: 'dimTextPlace', indicates: true, options: [option('home', 'H'), ANGLE] });
   if (isOption(answer, 'home')) return run(io, 'dimTextEdit', { op: 'change', change: { kind: 'resetText' } }, [picked]);
   if (isPoint(answer)) run(io, 'dimTextEdit', { op: 'change', change: { kind: 'moveText', at: answer } }, [picked]);
 }

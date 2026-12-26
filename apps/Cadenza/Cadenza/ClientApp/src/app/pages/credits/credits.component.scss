@@ -1,0 +1,18 @@
+.page {
+  max-width: 50rem;
+  padding: 1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.set {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.body {
+  padding: 0.75rem 1rem;
+
+  dd {
+    margin-bottom: 0.5rem;
+  }
+}
