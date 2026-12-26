@@ -1,0 +1,47 @@
+{
+  "version": 2,
+  "modelHash": "5ebee7b0cf84d8747c8165693513921f13125474a1f48981c051837f228ed08c",
+  "contextRoots": "f1390da51beda57f6df23bcacf30c952de3dc9b371b924aab62e1a8a9241adf6",
+  "modelFiles": "ff97067426f60a611498a163b6309657522a6e6e3c19ca38bafeafa9d4fb8304",
+  "files": {
+    "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
+    "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
+    "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
+    "Song.json": "ef45e20948c87962f780dc5e0b546548850fad6f24461c67cd2f32aabf6f9aa8",
+    "SongInvitation.json": "d07ce65d9cbc0da10ff36e9589e1c7b4feea61074069a512af16acb962f63a33",
+    "SongInvite.json": "79221884c474d79ff16ea1a76bf76366c10a8cbc1aba6687b4b8557bf00387cd",
+    "SongMember.json": "3e8988e2afe57ed7ab6743595a6a054d9cfcfbe82f6cca660ba9a33855aa6d6b",
+    "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
+  },
+  "entities": {
+    "Song": "c3a5c89f91471dd5504140bae7ea235fc5fb6176b73053dddf1ea98dc474d66a",
+    "SongInvitation": "7ef95ecb58104fa69668b75e58b2853e624b24c2d85211a7cfce013361535f8a",
+    "SongMember": "6ff592d32b9406487179339116ad9cec3c4aa1d56dcce2a95b8c6722aea10d9a"
+  },
+  "configFiles": {
+    "actions.json": "ab4a980d96a48633917161520c6508c1a0677fa2e4e31bf68c799db6d90d3a0d"
+  },
+  "libraries": {
+    "authorization": "MintPlayer.Spark.Authorization",
+    "spark": "MintPlayer.Spark"
+  },
+  "layers": {
+    "Model/PasskeyRename.json": {
+      "authorization": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e"
+    },
+    "Model/PasskeyRow.json": {
+      "authorization": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33"
+    },
+    "Model/Passkeys.json": {
+      "authorization": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce"
+    },
+    "Model/SparkUser.json": {
+      "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
+    },
+    "actions.json": {
+      "app": "90f3cb5f7e89f98612dd27091917221d9a54faaf6d727ad29c957e080a0e08ca",
+      "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
+      "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
+    }
+  }
+}

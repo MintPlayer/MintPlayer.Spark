@@ -1,0 +1,153 @@
+import { Click } from './click';
+import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
+import type { EngineCommand, EngineSettings, EngineStatus, PlayedNote, ScoreUpdate } from './protocol';
+import { clickOutput, previewOutput } from './protocol';
+import type { SequencerSink, SoundingNote } from './sequencer';
+import { Sequencer } from './sequencer';
+import { BLOCK, SoundFontSource } from './soundfont-source';
+import { SynthSource } from './synths';
+
+// The sequencer, the instruments, the note being entered and the metronome, without Web Audio. The worklet and the tests run exactly this.
+
+export class EngineCore implements SequencerSink {
+  readonly sequencer: Sequencer;
+  /** What was played since the list was last emptied, when `reporting`. */
+  readonly played: PlayedNote[] = [];
+  reporting = false;
+  private readonly ticker: Click;
+  private preview: { key: number; frames: number } | null = null;
+
+  constructor(
+    readonly sampleRate: number,
+    private readonly settings: EngineSettings,
+    private readonly sources: readonly IInstrumentSource[] = [new SoundFontSource(sampleRate, settings.voiceCap), new SynthSource(sampleRate)],
+  ) {
+    this.sequencer = new Sequencer(sampleRate, this);
+    this.ticker = new Click(sampleRate);
+  }
+
+  /** Resolves when instruments may be loaded. */
+  get ready(): Promise<void> {
+    return Promise.all(this.sources.map((s) => s.ready)).then(() => undefined);
+  }
+
+  get voiceCount(): number {
+    let count = 0;
+    for (const source of this.sources) count += source.voiceCount;
+    return count;
+  }
+
+  load(id: string, data: InstrumentData): void {
+    const source = this.sources.find((s) => s.accepts(data));
+    if (source === undefined) throw new Error(`No instrument of the kind "${data.kind}".`);
+    source.load(id, data);
+  }
+
+  apply(command: EngineCommand): void {
+    switch (command.type) {
+      case 'update':
+        this.update(command.update);
+        break;
+      case 'play':
+        this.sequencer.play(command.countIn);
+        break;
+      case 'pause':
+        this.sequencer.pause();
+        break;
+      case 'stop':
+        this.sequencer.stop();
+        break;
+      case 'seek':
+        this.sequencer.seek(command.quarter);
+        break;
+      case 'loop':
+        this.sequencer.setLoop(command.loop);
+        break;
+      case 'metronome':
+        this.sequencer.metronome = command.on;
+        break;
+      case 'preview':
+        this.startPreview(command.instrument, command.key, command.velocity, command.seconds);
+        break;
+      case 'unload':
+        for (const source of this.sources) source.unload(command.id);
+        break;
+      case 'report':
+        this.reporting = command.on;
+        this.played.length = 0;
+        break;
+    }
+  }
+
+  /** Renders one block into `outputs`, which the caller has zeroed. `frame` is that of the audio context at the start of it. */
+  render(outputs: StereoOutput[], frames: number, frame: number): void {
+    this.sequencer.frame = frame;
+    let offset = 0;
+    while (offset < frames) {
+      let count = Math.min(BLOCK, frames - offset);
+      if (this.preview !== null) count = Math.min(count, this.preview.frames);
+      count = this.sequencer.step(count);
+      for (const source of this.sources) source.render(outputs, offset, count);
+      this.ticker.render(outputs[clickOutput(this.settings)], offset, count);
+      this.sequencer.commit(count);
+      if (this.preview !== null && (this.preview.frames -= count) <= 0) this.endPreview();
+      offset += count;
+    }
+  }
+
+  /** Writes into `status`, so that reporting the position makes nothing new on the audio thread. */
+  writeStatus(status: { -readonly [K in keyof EngineStatus]: EngineStatus[K] }): void {
+    status.frame = this.sequencer.frame;
+    status.quarter = this.sequencer.quarter;
+    status.state = this.sequencer.state;
+    status.voices = this.voiceCount;
+  }
+
+  noteOn(note: SoundingNote): void {
+    let sounds = false;
+    for (const source of this.sources) {
+      if (!source.has(note.track.instrument)) continue;
+      source.noteOn(note.track.output, note.track.instrument, note.key, note.velocity);
+      sounds = true;
+    }
+    if (this.reporting) this.report(true, note, sounds);
+  }
+
+  noteOff(note: SoundingNote, lastOfKey: boolean): void {
+    if (lastOfKey) for (const source of this.sources) source.noteOff(note.track.output, note.key);
+    if (this.reporting) this.report(false, note, this.sources.some((s) => s.has(note.track.instrument)));
+  }
+
+  retrigger(note: SoundingNote): void {
+    for (const source of this.sources) source.noteOff(note.track.output, note.key);
+  }
+
+  click(accent: boolean): void {
+    this.ticker.start(accent);
+  }
+
+  private report(on: boolean, note: SoundingNote, sounds: boolean): void {
+    const { event, key, velocity, track } = note;
+    this.played.push({ on, frame: this.sequencer.frame, quarter: this.sequencer.quarter, track: track.id, event, key, velocity, sounds });
+  }
+
+  private update(update: ScoreUpdate): void {
+    if (update.tracks !== undefined) this.sequencer.setTracks(update.tracks);
+    if (update.timeline !== undefined) this.sequencer.setTimeline(update.timeline);
+    for (const { track, notes } of update.notes ?? []) this.sequencer.setNotes(track, notes);
+  }
+
+  private startPreview(instrument: string, key: number, velocity: number, seconds: number): void {
+    this.endPreview();
+    const source = this.sources.find((s) => s.has(instrument));
+    if (source === undefined) return;
+    source.noteOn(previewOutput(this.settings), instrument, key, velocity);
+    this.preview = { key, frames: Math.max(1, Math.round(seconds * this.sampleRate)) };
+  }
+
+  private endPreview(): void {
+    if (this.preview === null) return;
+    for (const source of this.sources) source.noteOff(previewOutput(this.settings), this.preview.key);
+    this.preview = null;
+  }
+}

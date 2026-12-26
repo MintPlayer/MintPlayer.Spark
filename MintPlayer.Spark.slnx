@@ -5,6 +5,11 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/apps/" />
+  <Folder Name="/apps/Cadenza/">
+    <Project Path="apps/Cadenza/Cadenza.Library/Cadenza.Library.csproj" />
+    <Project Path="apps/Cadenza/Cadenza.Tests/Cadenza.Tests.csproj" />
+    <Project Path="apps/Cadenza/Cadenza/Cadenza.csproj" />
+  </Folder>
   <Folder Name="/apps/CodeCoverage/">
     <Project Path="apps/CodeCoverage/CodeCoverage.BitbucketIntegration/CodeCoverage.BitbucketIntegration.csproj" />
     <Project Path="apps/CodeCoverage/CodeCoverage.Git.Tests/CodeCoverage.Git.Tests.csproj" />

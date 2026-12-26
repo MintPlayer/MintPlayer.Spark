@@ -1,0 +1,33 @@
+{
+  "name": "@mintplayer/music-formats",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Reads and writes songs as MIDI, MusicXML and ABC.",
+  "keywords": [
+    "music",
+    "notation",
+    "score",
+    "sequencer",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/music/formats"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": ["./src/worker.ts"],
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@mintplayer/music-model": "0.0.0-PLACEHOLDER",
+    "abcjs": "6.7.3",
+    "fast-xml-parser": "5.12.2",
+    "midi-file": "1.2.4",
+    "fflate": "^0.8.4"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

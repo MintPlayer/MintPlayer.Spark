@@ -1,0 +1,12 @@
+export * from './breaking';
+export * from './describe';
+export * from './drums';
+export * from './geometry';
+export * from './hit';
+export * from './layout';
+export { DARK, LIGHT, overlayShapes, type Colors, type Cursor, type Ghost, type OverlayState, type Shape } from './overlay';
+export * from './pitches';
+export * from './score';
+export * from './vexflow/engraver';
+export { loadMusicFont } from './vexflow/fonts';
+export * from './view';

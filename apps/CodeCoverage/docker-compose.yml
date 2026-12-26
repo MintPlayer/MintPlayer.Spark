@@ -47,6 +47,8 @@ services:
       - mintplayer-raven
       # Likewise shared with Mercator's app only (apps/Mercator/docker-compose.yml).
       - mercator-raven
+      # Likewise shared with Cadenza's app only (apps/Cadenza/docker-compose.yml).
+      - cadenza-raven
     # No curl/wget assumptions: bash's /dev/tcp is enough for "is it listening".
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
@@ -422,6 +424,7 @@ networks:
   #   seo-raven  (external) coverage-raven + SeoTester's app
   #   mintplayer-raven  (external) coverage-raven + mintplayer.com's app
   #   mercator-raven  (external) coverage-raven + Mercator's app
+  #   cadenza-raven   (external) coverage-raven + Cadenza's app
   coverage-db:
     driver: bridge
     internal: true
@@ -471,3 +474,7 @@ networks:
   mercator-raven:
     external: true
     name: mercator-raven
+  # And with Cadenza (apps/Cadenza/docker-compose.yml; both deploys create it).
+  cadenza-raven:
+    external: true
+    name: cadenza-raven

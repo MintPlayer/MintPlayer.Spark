@@ -1,0 +1,786 @@
+{
+ "instruments": {
+  "gm0": {
+   "en": "Grand piano",
+   "fr": "Piano à queue",
+   "nl": "Vleugel"
+  },
+  "gm1": {
+   "en": "Bright grand piano",
+   "fr": "Piano à queue brillant",
+   "nl": "Heldere vleugel"
+  },
+  "gm2": {
+   "en": "Electric grand piano",
+   "fr": "Piano à queue électrique",
+   "nl": "Elektrische vleugel"
+  },
+  "gm3": {
+   "en": "Honky-tonk piano",
+   "fr": "Piano bastringue",
+   "nl": "Honkytonkpiano"
+  },
+  "gm4": {
+   "en": "Electric piano 1",
+   "fr": "Piano électrique 1",
+   "nl": "Elektrische piano 1"
+  },
+  "gm5": {
+   "en": "Electric piano 2",
+   "fr": "Piano électrique 2",
+   "nl": "Elektrische piano 2"
+  },
+  "gm6": {
+   "en": "Harpsichord",
+   "fr": "Clavecin",
+   "nl": "Klavecimbel"
+  },
+  "gm7": {
+   "en": "Clavinet",
+   "fr": "Clavinet",
+   "nl": "Clavinet"
+  },
+  "gm8": {
+   "en": "Celesta",
+   "fr": "Célesta",
+   "nl": "Celesta"
+  },
+  "gm9": {
+   "en": "Glockenspiel",
+   "fr": "Glockenspiel",
+   "nl": "Klokkenspel"
+  },
+  "gm10": {
+   "en": "Music box",
+   "fr": "Boîte à musique",
+   "nl": "Speeldoos"
+  },
+  "gm11": {
+   "en": "Vibraphone",
+   "fr": "Vibraphone",
+   "nl": "Vibrafoon"
+  },
+  "gm12": {
+   "en": "Marimba",
+   "fr": "Marimba",
+   "nl": "Marimba"
+  },
+  "gm13": {
+   "en": "Xylophone",
+   "fr": "Xylophone",
+   "nl": "Xylofoon"
+  },
+  "gm14": {
+   "en": "Tubular bells",
+   "fr": "Cloches tubulaires",
+   "nl": "Buisklokken"
+  },
+  "gm15": {
+   "en": "Dulcimer",
+   "fr": "Tympanon",
+   "nl": "Hakkebord"
+  },
+  "gm16": {
+   "en": "Drawbar organ",
+   "fr": "Orgue à tirettes",
+   "nl": "Trekstangorgel"
+  },
+  "gm17": {
+   "en": "Percussive organ",
+   "fr": "Orgue percussif",
+   "nl": "Percussief orgel"
+  },
+  "gm18": {
+   "en": "Rock organ",
+   "fr": "Orgue rock",
+   "nl": "Rockorgel"
+  },
+  "gm19": {
+   "en": "Church organ",
+   "fr": "Orgue d’église",
+   "nl": "Kerkorgel"
+  },
+  "gm20": {
+   "en": "Reed organ",
+   "fr": "Harmonium",
+   "nl": "Harmonium"
+  },
+  "gm21": {
+   "en": "Accordion",
+   "fr": "Accordéon",
+   "nl": "Accordeon"
+  },
+  "gm22": {
+   "en": "Harmonica",
+   "fr": "Harmonica",
+   "nl": "Mondharmonica"
+  },
+  "gm23": {
+   "en": "Bandoneon",
+   "fr": "Bandonéon",
+   "nl": "Bandoneon"
+  },
+  "gm24": {
+   "en": "Nylon-string guitar",
+   "fr": "Guitare classique",
+   "nl": "Klassieke gitaar"
+  },
+  "gm25": {
+   "en": "Steel-string guitar",
+   "fr": "Guitare folk",
+   "nl": "Westerngitaar"
+  },
+  "gm26": {
+   "en": "Jazz guitar",
+   "fr": "Guitare jazz",
+   "nl": "Jazzgitaar"
+  },
+  "gm27": {
+   "en": "Clean electric guitar",
+   "fr": "Guitare électrique claire",
+   "nl": "Elektrische gitaar, clean"
+  },
+  "gm28": {
+   "en": "Muted electric guitar",
+   "fr": "Guitare électrique étouffée",
+   "nl": "Elektrische gitaar, gedempt"
+  },
+  "gm29": {
+   "en": "Overdriven guitar",
+   "fr": "Guitare saturée",
+   "nl": "Overdrivegitaar"
+  },
+  "gm30": {
+   "en": "Distortion guitar",
+   "fr": "Guitare distorsion",
+   "nl": "Distortiongitaar"
+  },
+  "gm31": {
+   "en": "Guitar harmonics",
+   "fr": "Harmoniques de guitare",
+   "nl": "Gitaarflageoletten"
+  },
+  "gm32": {
+   "en": "Acoustic bass",
+   "fr": "Basse acoustique",
+   "nl": "Akoestische bas"
+  },
+  "gm33": {
+   "en": "Electric bass (finger)",
+   "fr": "Basse électrique (doigts)",
+   "nl": "Elektrische bas (vingers)"
+  },
+  "gm34": {
+   "en": "Electric bass (pick)",
+   "fr": "Basse électrique (médiator)",
+   "nl": "Elektrische bas (plectrum)"
+  },
+  "gm35": {
+   "en": "Fretless bass",
+   "fr": "Basse fretless",
+   "nl": "Fretloze bas"
+  },
+  "gm36": {
+   "en": "Slap bass 1",
+   "fr": "Basse slap 1",
+   "nl": "Slapbas 1"
+  },
+  "gm37": {
+   "en": "Slap bass 2",
+   "fr": "Basse slap 2",
+   "nl": "Slapbas 2"
+  },
+  "gm38": {
+   "en": "Synth bass 1",
+   "fr": "Basse synthé 1",
+   "nl": "Synthbas 1"
+  },
+  "gm39": {
+   "en": "Synth bass 2",
+   "fr": "Basse synthé 2",
+   "nl": "Synthbas 2"
+  },
+  "gm40": {
+   "en": "Violin",
+   "fr": "Violon",
+   "nl": "Viool"
+  },
+  "gm41": {
+   "en": "Viola",
+   "fr": "Alto",
+   "nl": "Altviool"
+  },
+  "gm42": {
+   "en": "Cello",
+   "fr": "Violoncelle",
+   "nl": "Cello"
+  },
+  "gm43": {
+   "en": "Double bass",
+   "fr": "Contrebasse",
+   "nl": "Contrabas"
+  },
+  "gm44": {
+   "en": "Tremolo strings",
+   "fr": "Cordes en trémolo",
+   "nl": "Tremolostrijkers"
+  },
+  "gm45": {
+   "en": "Pizzicato strings",
+   "fr": "Cordes pizzicato",
+   "nl": "Pizzicatostrijkers"
+  },
+  "gm46": {
+   "en": "Harp",
+   "fr": "Harpe",
+   "nl": "Harp"
+  },
+  "gm47": {
+   "en": "Timpani",
+   "fr": "Timbales",
+   "nl": "Pauken"
+  },
+  "gm48": {
+   "en": "String ensemble 1",
+   "fr": "Ensemble à cordes 1",
+   "nl": "Strijkorkest 1"
+  },
+  "gm49": {
+   "en": "String ensemble 2",
+   "fr": "Ensemble à cordes 2",
+   "nl": "Strijkorkest 2"
+  },
+  "gm50": {
+   "en": "Synth strings 1",
+   "fr": "Cordes synthé 1",
+   "nl": "Synthstrijkers 1"
+  },
+  "gm51": {
+   "en": "Synth strings 2",
+   "fr": "Cordes synthé 2",
+   "nl": "Synthstrijkers 2"
+  },
+  "gm52": {
+   "en": "Choir aahs",
+   "fr": "Chœur « ah »",
+   "nl": "Koor “aah”"
+  },
+  "gm53": {
+   "en": "Voice oohs",
+   "fr": "Voix « ouh »",
+   "nl": "Stemmen “oeh”"
+  },
+  "gm54": {
+   "en": "Synth voice",
+   "fr": "Voix synthé",
+   "nl": "Synthstem"
+  },
+  "gm55": {
+   "en": "Orchestra hit",
+   "fr": "Coup d’orchestre",
+   "nl": "Orkestklap"
+  },
+  "gm56": {
+   "en": "Trumpet",
+   "fr": "Trompette",
+   "nl": "Trompet"
+  },
+  "gm57": {
+   "en": "Trombone",
+   "fr": "Trombone",
+   "nl": "Trombone"
+  },
+  "gm58": {
+   "en": "Tuba",
+   "fr": "Tuba",
+   "nl": "Tuba"
+  },
+  "gm59": {
+   "en": "Muted trumpet",
+   "fr": "Trompette bouchée",
+   "nl": "Gedempte trompet"
+  },
+  "gm60": {
+   "en": "French horn",
+   "fr": "Cor",
+   "nl": "Hoorn"
+  },
+  "gm61": {
+   "en": "Brass section",
+   "fr": "Section de cuivres",
+   "nl": "Kopersectie"
+  },
+  "gm62": {
+   "en": "Synth brass 1",
+   "fr": "Cuivres synthé 1",
+   "nl": "Synthkoper 1"
+  },
+  "gm63": {
+   "en": "Synth brass 2",
+   "fr": "Cuivres synthé 2",
+   "nl": "Synthkoper 2"
+  },
+  "gm64": {
+   "en": "Soprano saxophone",
+   "fr": "Saxophone soprano",
+   "nl": "Sopraansaxofoon"
+  },
+  "gm65": {
+   "en": "Alto saxophone",
+   "fr": "Saxophone alto",
+   "nl": "Altsaxofoon"
+  },
+  "gm66": {
+   "en": "Tenor saxophone",
+   "fr": "Saxophone ténor",
+   "nl": "Tenorsaxofoon"
+  },
+  "gm67": {
+   "en": "Baritone saxophone",
+   "fr": "Saxophone baryton",
+   "nl": "Baritonsaxofoon"
+  },
+  "gm68": {
+   "en": "Oboe",
+   "fr": "Hautbois",
+   "nl": "Hobo"
+  },
+  "gm69": {
+   "en": "English horn",
+   "fr": "Cor anglais",
+   "nl": "Althobo"
+  },
+  "gm70": {
+   "en": "Bassoon",
+   "fr": "Basson",
+   "nl": "Fagot"
+  },
+  "gm71": {
+   "en": "Clarinet",
+   "fr": "Clarinette",
+   "nl": "Klarinet"
+  },
+  "gm72": {
+   "en": "Piccolo",
+   "fr": "Piccolo",
+   "nl": "Piccolo"
+  },
+  "gm73": {
+   "en": "Flute",
+   "fr": "Flûte traversière",
+   "nl": "Dwarsfluit"
+  },
+  "gm74": {
+   "en": "Recorder",
+   "fr": "Flûte à bec",
+   "nl": "Blokfluit"
+  },
+  "gm75": {
+   "en": "Pan flute",
+   "fr": "Flûte de Pan",
+   "nl": "Panfluit"
+  },
+  "gm76": {
+   "en": "Blown bottle",
+   "fr": "Bouteille soufflée",
+   "nl": "Aangeblazen fles"
+  },
+  "gm77": {
+   "en": "Shakuhachi",
+   "fr": "Shakuhachi",
+   "nl": "Shakuhachi"
+  },
+  "gm78": {
+   "en": "Whistle",
+   "fr": "Sifflet",
+   "nl": "Fluiten met de mond"
+  },
+  "gm79": {
+   "en": "Ocarina",
+   "fr": "Ocarina",
+   "nl": "Ocarina"
+  },
+  "gm80": {
+   "en": "Square lead",
+   "fr": "Synthé carré",
+   "nl": "Blokgolflead"
+  },
+  "gm81": {
+   "en": "Saw lead",
+   "fr": "Synthé dent de scie",
+   "nl": "Zaagtandlead"
+  },
+  "gm82": {
+   "en": "Calliope lead",
+   "fr": "Synthé calliope",
+   "nl": "Calliopelead"
+  },
+  "gm83": {
+   "en": "Chiff lead",
+   "fr": "Synthé souffle",
+   "nl": "Chifflead"
+  },
+  "gm84": {
+   "en": "Charang lead",
+   "fr": "Synthé charang",
+   "nl": "Charanglead"
+  },
+  "gm85": {
+   "en": "Voice lead",
+   "fr": "Synthé voix",
+   "nl": "Stemlead"
+  },
+  "gm86": {
+   "en": "Fifths lead",
+   "fr": "Synthé en quintes",
+   "nl": "Kwintenlead"
+  },
+  "gm87": {
+   "en": "Bass and lead",
+   "fr": "Synthé basse et solo",
+   "nl": "Bas en lead"
+  },
+  "gm88": {
+   "en": "New age pad",
+   "fr": "Nappe new age",
+   "nl": "New-agepad"
+  },
+  "gm89": {
+   "en": "Warm pad",
+   "fr": "Nappe chaude",
+   "nl": "Warme pad"
+  },
+  "gm90": {
+   "en": "Polysynth pad",
+   "fr": "Nappe polysynthé",
+   "nl": "Polysynthpad"
+  },
+  "gm91": {
+   "en": "Choir pad",
+   "fr": "Nappe chœur",
+   "nl": "Koorpad"
+  },
+  "gm92": {
+   "en": "Bowed pad",
+   "fr": "Nappe frottée",
+   "nl": "Gestreken pad"
+  },
+  "gm93": {
+   "en": "Metallic pad",
+   "fr": "Nappe métallique",
+   "nl": "Metaalpad"
+  },
+  "gm94": {
+   "en": "Halo pad",
+   "fr": "Nappe halo",
+   "nl": "Halopad"
+  },
+  "gm95": {
+   "en": "Sweep pad",
+   "fr": "Nappe balayée",
+   "nl": "Sweeppad"
+  },
+  "gm96": {
+   "en": "Rain",
+   "fr": "Pluie",
+   "nl": "Regen"
+  },
+  "gm97": {
+   "en": "Soundtrack",
+   "fr": "Bande originale",
+   "nl": "Filmmuziek"
+  },
+  "gm98": {
+   "en": "Crystal",
+   "fr": "Cristal",
+   "nl": "Kristal"
+  },
+  "gm99": {
+   "en": "Atmosphere",
+   "fr": "Atmosphère",
+   "nl": "Atmosfeer"
+  },
+  "gm100": {
+   "en": "Brightness",
+   "fr": "Brillance",
+   "nl": "Helderheid"
+  },
+  "gm101": {
+   "en": "Goblins",
+   "fr": "Lutins",
+   "nl": "Kobolden"
+  },
+  "gm102": {
+   "en": "Echoes",
+   "fr": "Échos",
+   "nl": "Echo’s"
+  },
+  "gm103": {
+   "en": "Sci-fi",
+   "fr": "Science-fiction",
+   "nl": "Sciencefiction"
+  },
+  "gm104": {
+   "en": "Sitar",
+   "fr": "Sitar",
+   "nl": "Sitar"
+  },
+  "gm105": {
+   "en": "Banjo",
+   "fr": "Banjo",
+   "nl": "Banjo"
+  },
+  "gm106": {
+   "en": "Shamisen",
+   "fr": "Shamisen",
+   "nl": "Shamisen"
+  },
+  "gm107": {
+   "en": "Koto",
+   "fr": "Koto",
+   "nl": "Koto"
+  },
+  "gm108": {
+   "en": "Kalimba",
+   "fr": "Kalimba",
+   "nl": "Kalimba"
+  },
+  "gm109": {
+   "en": "Bagpipe",
+   "fr": "Cornemuse",
+   "nl": "Doedelzak"
+  },
+  "gm110": {
+   "en": "Fiddle",
+   "fr": "Violon traditionnel",
+   "nl": "Fiddle"
+  },
+  "gm111": {
+   "en": "Shanai",
+   "fr": "Shehnaï",
+   "nl": "Shehnai"
+  },
+  "gm112": {
+   "en": "Tinkle bell",
+   "fr": "Clochette",
+   "nl": "Rinkelbel"
+  },
+  "gm113": {
+   "en": "Agogo",
+   "fr": "Agogo",
+   "nl": "Agogo"
+  },
+  "gm114": {
+   "en": "Steel drums",
+   "fr": "Steel-drum",
+   "nl": "Steeldrum"
+  },
+  "gm115": {
+   "en": "Woodblock",
+   "fr": "Bloc de bois",
+   "nl": "Houtblok"
+  },
+  "gm116": {
+   "en": "Taiko drum",
+   "fr": "Tambour taiko",
+   "nl": "Taikotrom"
+  },
+  "gm117": {
+   "en": "Melodic tom",
+   "fr": "Tom mélodique",
+   "nl": "Melodische tom"
+  },
+  "gm118": {
+   "en": "Synth drum",
+   "fr": "Tambour synthé",
+   "nl": "Synthdrum"
+  },
+  "gm119": {
+   "en": "Reverse cymbal",
+   "fr": "Cymbale inversée",
+   "nl": "Omgekeerd bekken"
+  },
+  "gm120": {
+   "en": "Guitar fret noise",
+   "fr": "Bruit de frettes",
+   "nl": "Fretgeluid"
+  },
+  "gm121": {
+   "en": "Breath noise",
+   "fr": "Bruit de souffle",
+   "nl": "Ademgeluid"
+  },
+  "gm122": {
+   "en": "Seashore",
+   "fr": "Bord de mer",
+   "nl": "Zeebranding"
+  },
+  "gm123": {
+   "en": "Bird tweet",
+   "fr": "Chant d’oiseau",
+   "nl": "Vogelgefluit"
+  },
+  "gm124": {
+   "en": "Telephone ring",
+   "fr": "Sonnerie de téléphone",
+   "nl": "Telefoongerinkel"
+  },
+  "gm125": {
+   "en": "Helicopter",
+   "fr": "Hélicoptère",
+   "nl": "Helikopter"
+  },
+  "gm126": {
+   "en": "Applause",
+   "fr": "Applaudissements",
+   "nl": "Applaus"
+  },
+  "gm127": {
+   "en": "Gunshot",
+   "fr": "Coup de feu",
+   "nl": "Geweerschot"
+  },
+  "drums0": {
+   "en": "Standard kit",
+   "fr": "Batterie standard",
+   "nl": "Standaarddrumstel"
+  },
+  "drums1": {
+   "en": "Standard kit 2",
+   "fr": "Batterie standard 2",
+   "nl": "Standaarddrumstel 2"
+  },
+  "drums2": {
+   "en": "Standard kit 3",
+   "fr": "Batterie standard 3",
+   "nl": "Standaarddrumstel 3"
+  },
+  "drums8": {
+   "en": "Room kit",
+   "fr": "Batterie « room »",
+   "nl": "Roomdrumstel"
+  },
+  "drums16": {
+   "en": "Power kit",
+   "fr": "Batterie « power »",
+   "nl": "Powerdrumstel"
+  },
+  "drums24": {
+   "en": "Electronic kit",
+   "fr": "Batterie électronique",
+   "nl": "Elektronisch drumstel"
+  },
+  "drums25": {
+   "en": "Analog drum machine",
+   "fr": "Boîte à rythmes analogique",
+   "nl": "Analoge drumcomputer"
+  },
+  "drums26": {
+   "en": "Dance kit",
+   "fr": "Batterie dance",
+   "nl": "Dancedrumstel"
+  },
+  "drums32": {
+   "en": "Jazz kit",
+   "fr": "Batterie jazz",
+   "nl": "Jazzdrumstel"
+  },
+  "drums40": {
+   "en": "Brush kit",
+   "fr": "Batterie aux balais",
+   "nl": "Brushes-drumstel"
+  },
+  "drums48": {
+   "en": "Orchestral percussion",
+   "fr": "Percussions d’orchestre",
+   "nl": "Orkestslagwerk"
+  }
+ },
+ "instrumentGroups": {
+  "keys": {
+   "en": "Keyboards",
+   "fr": "Claviers",
+   "nl": "Toetsinstrumenten"
+  },
+  "mallets": {
+   "en": "Mallets and bells",
+   "fr": "Percussions à clavier",
+   "nl": "Mallets en klokken"
+  },
+  "organ": {
+   "en": "Organs and accordions",
+   "fr": "Orgues et accordéons",
+   "nl": "Orgels en accordeons"
+  },
+  "guitar": {
+   "en": "Guitars",
+   "fr": "Guitares",
+   "nl": "Gitaren"
+  },
+  "bass": {
+   "en": "Basses",
+   "fr": "Basses",
+   "nl": "Bassen"
+  },
+  "strings": {
+   "en": "Strings",
+   "fr": "Cordes",
+   "nl": "Strijkers"
+  },
+  "ensemble": {
+   "en": "Ensembles and choir",
+   "fr": "Ensembles et chœur",
+   "nl": "Ensembles en koor"
+  },
+  "brass": {
+   "en": "Brass",
+   "fr": "Cuivres",
+   "nl": "Koper"
+  },
+  "reed": {
+   "en": "Reeds",
+   "fr": "Anches",
+   "nl": "Rietblazers"
+  },
+  "pipe": {
+   "en": "Flutes and pipes",
+   "fr": "Flûtes",
+   "nl": "Fluiten"
+  },
+  "lead": {
+   "en": "Synth leads",
+   "fr": "Synthé solo",
+   "nl": "Synthleads"
+  },
+  "pad": {
+   "en": "Synth pads",
+   "fr": "Nappes de synthé",
+   "nl": "Synthpads"
+  },
+  "effects": {
+   "en": "Synth effects",
+   "fr": "Effets de synthé",
+   "nl": "Synth-effecten"
+  },
+  "world": {
+   "en": "World instruments",
+   "fr": "Instruments du monde",
+   "nl": "Wereldinstrumenten"
+  },
+  "percussion": {
+   "en": "Percussion",
+   "fr": "Percussions",
+   "nl": "Slagwerk"
+  },
+  "sfx": {
+   "en": "Sound effects",
+   "fr": "Bruitages",
+   "nl": "Geluidseffecten"
+  },
+  "drums": {
+   "en": "Drum kits",
+   "fr": "Batteries",
+   "nl": "Drumstellen"
+  }
+ }
+}

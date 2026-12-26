@@ -1,0 +1,78 @@
+# Writing music in Cadenza
+
+Cadenza is the music studio in `apps/Cadenza`: you write notes on a staff, give each track an instrument, and the browser plays it. This guide is for its
+users. How it is built, and why, is in [cadenza_PRD.md](cadenza_PRD.md).
+
+## A first song
+
+1. **Music > Songs > New**, give it a title and save. The editor opens with one piano track.
+2. Choose a length in the toolbar and click on the staff, or type letters. The length stays until you choose another one.
+3. Press **Play**, or the space bar.
+
+Everything is saved by itself. Beside the title it says **Saved**, or that it is still busy.
+
+## Writing with the keyboard
+
+| Key | Does |
+|---|---|
+| `C` `D` `E` `F` `G` `A` `B` | writes the note nearest to the one before it |
+| `Shift` + letter | adds it to the chord |
+| `7` `6` `5` `4` `3` `2` | whole, half, quarter, eighth, sixteenth, thirty-second note |
+| `.` / `T` | dotted / triplet |
+| `+` `-` `=` | sharp, flat, natural |
+| `0` or `R` | a rest |
+| arrows left and right | the note before or after; with `Shift` they select, with `Ctrl` they go a bar at a time |
+| arrows up and down | move the note a step; with `Shift` a semitone, with `Ctrl` an octave |
+| `S` | a slur over the selection |
+| `V` | the other voice on the staff |
+| `N` | write or select |
+| `Ctrl` + `Z`, `Y`, `C`, `X`, `V` | undo, redo, copy, cut, paste |
+
+A screen reader says the note you are on. **Piano** shows keys to tap, for phones, and **MIDI** takes notes from a MIDI keyboard, in browsers that have it.
+
+## Bars, tempo, key
+
+Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold from that bar on. Bars are inserted, deleted and repeated there too.
+
+## Bringing in music
+
+**Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Cadenza asks where the music comes from and whether you may use it, and keeps
+the answer with the song. It never fetches a web address by itself.
+
+To try it, paste the opening of Pachelbel's Canon, which is in the public domain:
+
+```
+X:1
+T:Canon in D
+C:Johann Pachelbel
+M:4/4
+L:1/4
+Q:1/4=56
+V:1 clef=treble name="Violin 1"
+V:2 clef=treble name="Violin 2"
+V:3 clef=bass name="Cello"
+K:D
+V:1
+%%MIDI program 40
+z4 | z4 | f e d c | B A B c | d c B A | G F G E |
+V:2
+%%MIDI program 40
+z4 | z4 | z4 | z4 | f e d c | B A B c |
+V:3
+%%MIDI program 42
+D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, |
+```
+
+**Export** writes MusicXML, MIDI, ABC (one track) or a WAV file.
+
+## Working together
+
+- On **Details**, the owner chooses **Invite…** and gives an e-mail address and a role: an editor writes, a viewer looks and listens. The owner's own address must be confirmed.
+- Two people can write at once, each in a track of their own. A track belongs to whoever starts to write in it, until they stop for a while. Its name stands on the track.
+- To write in a track that somebody else has, choose **Ask for it**. They can hand it over or keep it; without an answer it is yours after half a minute.
+
+**Share link**, also on Details, makes a link with which anybody can play the song, without an account. The link is shown once. **Stop sharing** ends it.
+
+## The sounds
+
+The instruments are recorded by many people, who are named on the **Credits** page and, for the instruments in a song, below the song on its play page and in the export.

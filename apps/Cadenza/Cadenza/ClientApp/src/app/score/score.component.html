@@ -1,0 +1,17 @@
+@if (fontFailed()) {
+  <bs-alert color="danger">{{ 'app.score.noFont' | t }}</bs-alert>
+}
+<div
+  #host
+  class="paper"
+  [class.writes]="gestureOf() !== null"
+  data-score
+  (pointerdown)="down($event)"
+  (pointermove)="move($event)"
+  (pointerup)="up($event)"
+  (pointercancel)="cancel($event)"
+  (pointerleave)="left()"
+></div>
+@if (frame(); as box) {
+  <div class="frame" [style.left.px]="box.x" [style.top.px]="box.y" [style.width.px]="box.w" [style.height.px]="box.h"></div>
+}

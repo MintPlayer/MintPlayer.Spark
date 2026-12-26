@@ -1,0 +1,58 @@
+[
+  {
+    "id": "salamander-grand",
+    "name": "Salamander Grand Piano",
+    "program": 0,
+    "source": {
+      "repo": "sfzinstruments/SalamanderGrandPiano",
+      "commit": "3382bf9496bba2486f5ab0de55a264d1dfc38404",
+      "sfz": "Salamander Grand Piano V3.sfz",
+      "author": "Alexander Holm (SFZ mapping: kinwie; retune: Markus Fiedler)",
+      "licence": "CC-BY-3.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "licenceFiles": ["LICENSE", "README.md"]
+    },
+    "variants": {
+      "full": { "layers": 4, "channels": 2 },
+      "trimmed": { "layers": 2, "keyStep": 2, "channels": 1, "rate": 32000, "maxSeconds": 6 }
+    }
+  },
+  {
+    "id": "vsco2-violins",
+    "name": "VSCO 2 CE Violin Section, sustain vibrato",
+    "program": 48,
+    "source": {
+      "repo": "sgossner/VSCO-2-CE",
+      "commit": "6dd651d55dde97fd4028699be9d4481f26917891",
+      "sfz": "ViolinEnsSusVib.sfz",
+      "author": "Sam Gossner and Simon Dalzell (cutting: Elan Hickler)",
+      "licence": "CC0-1.0",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "licenceFiles": ["LICENSE", "README.md"]
+    },
+    "variants": {
+      "full": { "layers": 2, "channels": 2, "loop": true },
+      "trimmed": { "layers": 1, "keyStep": 2, "channels": 1, "rate": 32000, "loop": true }
+    }
+  },
+  {
+    "id": "virtuosity-kit",
+    "name": "Virtuosity Drums, overhead microphones",
+    "program": 0,
+    "drum": true,
+    "source": {
+      "repo": "sfzinstruments/virtuosity_drums",
+      "commit": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+      "sfz": "Programs/01-basic-kit.sfz",
+      "author": "Versilian Studios (drums: Austin McMahon; some percussion: Karoryfer)",
+      "licence": "CC0-1.0",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "licenceFiles": ["LICENSE"],
+      "onlySamples": "/oh/"
+    },
+    "variants": {
+      "full": { "layers": 4, "channels": 2, "keys": [36, 38, 41, 42, 44, 46, 48, 49, 51, 53] },
+      "trimmed": { "layers": 2, "channels": 1, "rate": 32000, "maxSeconds": 2.5, "keys": [36, 38, 41, 42, 44, 46, 48, 49, 51] }
+    }
+  }
+]

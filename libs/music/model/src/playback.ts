@@ -1,0 +1,156 @@
+import type { Fraction } from './fraction';
+import { compare, toNumber } from './fraction';
+import { toMidi } from './pitch';
+import type { Song } from './song';
+import { barStart, tracksOf } from './song';
+
+// What sounds, and when: repeats played out, tied notes as one, tempo marks along the way. Times are in quarter notes, as the engine counts them.
+
+export interface PlayNote {
+  readonly track: string;
+  /** The stored note, so that the staff can light up what sounds. */
+  readonly event: string;
+  readonly midi: number;
+  readonly at: number;
+  readonly length: number;
+  readonly velocity: number;
+}
+
+/** A stretch of the song that is played from start to end. */
+export interface PlaySection {
+  /** Where it is in the score. */
+  readonly from: number;
+  readonly to: number;
+  /** When it is played. */
+  readonly at: number;
+}
+
+export interface Performance {
+  readonly notes: readonly PlayNote[];
+  readonly tempos: readonly { readonly at: number; readonly bpm: number }[];
+  readonly sections: readonly PlaySection[];
+  readonly length: number;
+}
+
+const quarters = (time: Fraction): number => toNumber(time) * 4;
+
+/** The bars in the order in which they are played. */
+export function playedBars(song: Song): readonly number[] {
+  const order: number[] = [];
+  const repeats = [...song.repeats].sort((a, b) => a.from - b.from);
+  let bar = 0;
+  for (const repeat of repeats) {
+    if (repeat.from < bar) continue;
+    while (bar < repeat.from) order.push(bar++);
+    for (let pass = 1; pass <= repeat.times; pass++) {
+      for (bar = repeat.from; bar < Math.min(repeat.to, song.bars); bar++) {
+        const ending = repeat.endings.find((e) => bar >= e.from && bar < e.to);
+        if (ending === undefined || ending.passes.includes(pass)) order.push(bar);
+      }
+    }
+  }
+  while (bar < song.bars) order.push(bar++);
+  return order;
+}
+
+function sectionsOf(song: Song): readonly PlaySection[] {
+  const bars = playedBars(song);
+  const sections: PlaySection[] = [];
+  let at = 0;
+  for (let i = 0; i < bars.length; ) {
+    let next = i + 1;
+    while (next < bars.length && bars[next] === bars[next - 1] + 1) next++;
+    const from = quarters(barStart(song, bars[i]));
+    const to = quarters(barStart(song, bars[next - 1] + 1));
+    sections.push({ from, to, at });
+    at += to - from;
+    i = next;
+  }
+  return sections;
+}
+
+/** Everything that sounds. Muted tracks are in it: the mixer keeps them silent, so that muting works while it plays. */
+export function perform(song: Song): Performance {
+  const sections = sectionsOf(song);
+  const notes: PlayNote[] = [];
+  for (const track of tracksOf(song)) {
+    for (const placement of Object.values(track.placements)) {
+      const clip = track.clips[placement.clip];
+      if (clip === undefined) continue;
+      const start = quarters(placement.at);
+      const end = clip.length === null ? Infinity : start + quarters(clip.length);
+      for (const event of Object.values(clip.events)) {
+        const written = start + quarters(event.at);
+        if (written >= end) continue;
+        const length = Math.min(quarters(event.length), end - written);
+        for (const section of sections) {
+          if (written < section.from || written >= section.to) continue;
+          const at = Math.max(0, section.at + written - section.from + (event.played?.offset ?? 0) * 4);
+          // A jump cuts off what still sounds.
+          const room = section.at + section.to - section.from - at;
+          const sounds = Math.min(event.played === undefined ? length : event.played.length * 4, room);
+          if (sounds <= 0) continue;
+          for (const pitch of event.pitches) {
+            notes.push({ track: track.id, event: event.id, midi: toMidi(pitch), at, length: sounds, velocity: event.velocity });
+          }
+        }
+      }
+    }
+  }
+  notes.sort((a, b) => a.at - b.at || a.midi - b.midi);
+
+  const tempos: { at: number; bpm: number }[] = [];
+  for (const section of sections) {
+    const marks = song.tempos.map((t) => ({ at: quarters(t.at), bpm: t.bpm }));
+    const first = marks.findLast((m) => m.at <= section.from) ?? marks[0];
+    tempos.push({ at: section.at, bpm: first.bpm });
+    for (const mark of marks) if (mark.at > section.from && mark.at < section.to) tempos.push({ at: section.at + mark.at - section.from, bpm: mark.bpm });
+  }
+  const last = sections.at(-1);
+  return {
+    notes,
+    tempos: tempos.filter((t, i) => i === 0 || t.bpm !== tempos[i - 1].bpm),
+    sections,
+    length: last === undefined ? 0 : last.at + last.to - last.from,
+  };
+}
+
+/** Where in the score something is that is played at this time. */
+export function scoreTime(performance: Performance, played: number): number {
+  const section = performance.sections.findLast((s) => s.at <= played) ?? performance.sections[0];
+  return section === undefined ? 0 : Math.min(section.to, section.from + played - section.at);
+}
+
+/** When a place in the score is played: the first time, or the first time from `after` on. */
+export function playedTime(performance: Performance, score: number, after = 0): number {
+  const times = performance.sections.filter((s) => score >= s.from && score < s.to).map((s) => s.at + score - s.from);
+  return times.find((t) => t >= after) ?? times[0] ?? performance.length;
+}
+
+/** The seconds from the start to a time in quarter notes. */
+export function secondsAt(performance: Performance, time: number): number {
+  let seconds = 0;
+  for (const [i, tempo] of performance.tempos.entries()) {
+    if (tempo.at >= time) break;
+    const until = Math.min(time, performance.tempos[i + 1]?.at ?? time);
+    seconds += ((until - tempo.at) * 60) / tempo.bpm;
+  }
+  return seconds;
+}
+
+/** The end of the last note, in whole notes of the score: what an export plays up to. */
+export function contentEnd(song: Song): number {
+  let end: Fraction = [0, 1];
+  for (const track of tracksOf(song)) {
+    for (const placement of Object.values(track.placements)) {
+      for (const event of Object.values(track.clips[placement.clip]?.events ?? {})) {
+        const stop: Fraction = [
+          (placement.at[0] * event.at[1] + event.at[0] * placement.at[1]) * event.length[1] + event.length[0] * placement.at[1] * event.at[1],
+          placement.at[1] * event.at[1] * event.length[1],
+        ];
+        if (compare(stop, end) > 0) end = stop;
+      }
+    }
+  }
+  return toNumber(end);
+}

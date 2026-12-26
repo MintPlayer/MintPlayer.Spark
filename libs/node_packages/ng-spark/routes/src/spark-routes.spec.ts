@@ -143,6 +143,7 @@ describe('sparkRoutes', () => {
       const routes = sparkObjectRoute({ type: 'artist', path: 'artists/{id}/{slug}', loadComponent: () => DetailStub });
       expect(routes.map(r => r.path)).toEqual(['artists/:id', 'artists/:id/:slug']);
       expect(routes.every(r => r.data?.['sparkType'] === 'artist')).toBe(true);
+      expect(routes.every(r => r.data?.['sparkOwnPage'] === true)).toBe(true);
     });
 
     it('carries the caller\'s route data on both routes, beside the type it names', () => {

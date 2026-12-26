@@ -1,6 +1,7 @@
 # MintPlayer.Spark.EditorHosting
 
-Server blocks that document editors built on Spark share. Today: **named snapshots with restore**.
+Server blocks that document editors built on Spark share: **named snapshots with restore**, **editing leases** and
+**live news with kept saves**.
 
 The library knows nothing of drawings or icons. The application plugs in three interfaces:
 
@@ -32,3 +33,15 @@ bind is a 400. Every state-changing call requires the antiforgery header; `Confi
 
 A restore first takes an automatic snapshot of the current state (`Before restore`, with the date), so it can be undone.
 A document keeps at most `MaxSnapshotsPerDocument` snapshots; a take or a restore beyond it answers 409.
+
+## Editing together
+
+`EditorLeases<TTab>` keeps who holds which part of a document: one tab of one user per part (`EditorHolder`, so a tab
+name on its own gets nobody anything). `EditorNews<TState>` tells the followers of a Spark live channel of saves and
+leases, and keeps the last saves for the tabs that fetch them. Both are in memory, for an application that runs as one
+instance, and neither checks rights: the application does, then calls them. An application wraps them in its own
+singletons. The browser side is `@mintplayer/ng-spark/co-editing`.
+
+Options whose default is off: a part released for somebody is kept for them (`EditorLeaseOptions.Reservation`), a
+holder's display name goes along (`name`), a part can be taken by force (`Take(..., force: true)`), and a removed user
+loses leases and followers at once (`DropUser`, then `EditorNews.End(key, userId)`).

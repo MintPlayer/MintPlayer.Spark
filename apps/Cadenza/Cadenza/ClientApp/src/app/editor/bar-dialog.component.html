@@ -1,0 +1,40 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.bars.title' | t }} {{ bar() + 1 }}</ng-container>
+  @if (open()) {
+    <p>{{ 'app.bars.from' | t }}</p>
+    <bs-form (submitted)="setTempo()">
+      <div class="field">
+        <label for="bar-tempo">{{ 'app.bars.tempo' | t }}</label>
+        <input id="bar-tempo" type="number" min="10" max="400" [value]="tempo()" (change)="tempo.set(number($event, 10, 400)); setTempo()" data-tempo />
+      </div>
+      <div class="field">
+        <span>{{ 'app.bars.meter' | t }}</span>
+        <bs-select [options]="meters()" [value]="meter()" (valueChange)="setMeter($event)" [inputLabel]="'app.bars.meter' | t" data-meter />
+      </div>
+      <div class="field">
+        <span>{{ 'app.bars.key' | t }}</span>
+        <bs-select [options]="keys()" [value]="key()" (valueChange)="setKey($event)" [inputLabel]="'app.bars.key' | t" data-key />
+      </div>
+      <div class="field">
+        <label for="bar-count">{{ 'app.bars.count' | t }}</label>
+        <input id="bar-count" type="number" min="1" max="200" [value]="count()" (change)="count.set(number($event, 1, 200))" data-bar-count />
+      </div>
+      <div class="buttons">
+        <button type="button" [color]="colors.secondary" (click)="insert(false)" data-insert-before>{{ 'app.bars.insertBefore' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="insert(true)" data-insert-after>{{ 'app.bars.insertAfter' | t }}</button>
+        <button type="button" [color]="colors.danger" [disabled]="store.song().bars <= count()" (click)="remove()" data-delete-bars>{{ 'app.bars.delete' | t }}</button>
+      </div>
+      <div class="field">
+        <label for="bar-times">{{ 'app.bars.times' | t }}</label>
+        <input id="bar-times" type="number" min="2" max="8" [value]="times()" (change)="times.set(number($event, 2, 8))" data-times />
+      </div>
+      <div class="buttons">
+        <button type="button" [color]="colors.secondary" (click)="repeat(times())" data-repeat>{{ 'app.bars.repeat' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="!repeats()" (click)="repeat(1)" data-no-repeat>{{ 'app.bars.noRepeat' | t }}</button>
+      </div>
+    </bs-form>
+  }
+  <div *bsModalFooter>
+    <button type="button" [color]="colors.primary" (click)="open.set(false)">{{ 'app.close' | t }}</button>
+  </div>
+</bs-modal>
