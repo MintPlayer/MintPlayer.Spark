@@ -1,6 +1,7 @@
 {
   "MintPlayer.Spark.E2E.Tests.BoardsTests": 2.11,
   "MintPlayer.Spark.E2E.Tests.Cadenza.CadenzaEditorTests": 13.23,
+  "MintPlayer.Spark.E2E.Tests.Cadenza.CadenzaSequencerTests": 13,
   "MintPlayer.Spark.E2E.Tests.Cadenza.CadenzaSmokeTests": 1.29,
   "MintPlayer.Spark.E2E.Tests.Concurrency.ConcurrentEditConflictTests": 8.74,
   "MintPlayer.Spark.E2E.Tests.DarkModeTests": 2.61,

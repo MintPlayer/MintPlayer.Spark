@@ -1,5 +1,5 @@
 import type { Fraction, Fragment, NewId, NoteEvent, Op, Slur, Song, SongProps, Track, Tuplet } from '@mintplayer/music-model';
-import { add, barAt, barStart, compare, removeTrack, trackProps, tracksOf, ZERO } from '@mintplayer/music-model';
+import { add, barAt, barStart, compare, earliest, equals, removeTrack, subtract, trackProps, tracksOf, ZERO } from '@mintplayer/music-model';
 
 // What import and export work out without a page or a server: the edits that put an imported song into the open one, the limits the server has,
 // and the names and texts of exported files (docs/cadenza_PRD.md D25-D27).
@@ -158,14 +158,20 @@ export function trackFragment(track: Track): Fragment | null {
     const clip = track.clips[placement.clip];
     if (clip === undefined) continue;
     const own = (id: string): string => `${placement.id}/${id}`;
+    // What lies behind the end of a clip is not in the song (D47).
+    const isIn = (time: Fraction): boolean => clip.length === null || compare(time, clip.length) < 0;
+    const cut = (end: Fraction): Fraction => (clip.length === null ? end : earliest(end, clip.length));
     for (const event of Object.values(clip.events)) {
+      if (!isIn(event.at)) continue;
       const at = add(placement.at, event.at);
-      events.push({ ...event, id: own(event.id), at });
-      const stop = add(at, event.length);
+      const stop = add(placement.at, cut(add(event.at, event.length)));
+      events.push({ ...event, id: own(event.id), at, length: subtract(stop, at) });
       if (compare(stop, length) > 0) length = stop;
     }
-    for (const tuplet of Object.values(clip.tuplets)) tuplets.push({ ...tuplet, id: own(tuplet.id), at: add(placement.at, tuplet.at) });
-    for (const slur of Object.values(clip.slurs)) slurs.push({ id: own(slur.id), from: own(slur.from), to: own(slur.to) });
+    for (const tuplet of Object.values(clip.tuplets)) {
+      if (equals(cut(add(tuplet.at, tuplet.length)), add(tuplet.at, tuplet.length))) tuplets.push({ ...tuplet, id: own(tuplet.id), at: add(placement.at, tuplet.at) });
+    }
+    for (const slur of Object.values(clip.slurs)) if (isIn(clip.events[slur.to].at)) slurs.push({ id: own(slur.id), from: own(slur.from), to: own(slur.to) });
   }
   if (events.length === 0) return null;
   events.sort((a, b) => compare(a.at, b.at));

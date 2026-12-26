@@ -8,9 +8,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** stage 1 is on master (#951). Stage 2, the gallery, is written on `feat/cadenza-gallery` (§8.1). S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Next:** stage 3 (the sequencer; spikes S9 and S10 first), from master.
-- **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); a WAV is quiet (the canon of the guide peaks at 0.21); an ABC file is written without the instrument.
+- **State (2026-12-26):** stages 1 and 2 are on master (#951, #953). Stage 3, the sequencer, is written on `feat/cadenza-sequencer` (§8.2); its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Next:** stage 4 (own audio; spike S11 and question O4 first), from master.
+- **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
@@ -192,6 +192,21 @@ What a user does in the first release:
   - The build fails on a sound without a source and a licence in the manifest.
   - The page repeats GeneralUser GS's caveat about the origin of its samples.
 
+### 4.4.1 Clips, the piano roll and the steps (stage 3, Claude's)
+
+- **D47. A note ends where its clip ends**, on the page and in the sound. A tie or a slur never goes from one place of a clip to the next. A slur is found by its place, not by its name alone: a clip that is
+  played twice has two notes of the same name.
+- **D48. Bars that come in or go change only the place they are in.** A linked clip that has them inside becomes one of its own there first. A clip with a length of its own moves as a whole, also from the
+  very start of the song; before, only the clip that is as long as the song could start there.
+- **D49. Clips of one track never overlap.** What is put, moved or repeated somewhere takes the place of what was there, as a new note does (D14). A track of stage 1 stays one clip as long as the song,
+  until its owner cuts, moves or repeats it; then it gets a length. Writing where no clip is makes the clip in front longer, or a new one for the bar.
+  *The trap:* repeating over written bars takes them away; Undo brings them back.
+- **D50. The piano roll shows the notes of the staff, and may hold more than a staff can.** A voice of the staff has no two notes at once. What overlaps in the roll goes to the other voice, or is written
+  shorter and *played* at its full length (D3), so nothing that sounds is lost. Without a grid the roll changes only how a note is played, never how it is written.
+- **D51. The step grid is for drums** and works on one clip. A step is a note that begins there. What is struck together is one chord and has one loudness.
+- **D52. An exported WAV is as loud as it can be:** its loudest sample is brought to 1 dB below the maximum, the whole song alike, by at most 24 dB. S10 found a loud song at 1.08 in Chrome, which was cut off,
+  and the guide's canon peaked at 0.21. The file also no longer begins with the 6 ms that the limiter needs.
+
 ### 4.5 Importing
 
 - **D25. Stage 1:** open or drop MusicXML, MXL and MIDI; paste or open ABC. Parsing happens in a worker with limits on size and time.
@@ -357,6 +372,20 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - **Lost in the conversion:** pedal, release and hammer noises, extra round robins, the smooth choke of the hi-hat. SF3 holds Vorbis, not Opus.
 - **Nobody has listened yet.** The owner's ears decide on the loops, the drum kit and the trimmed piano.
 
+**S9 (2026-12-26): passed.** Code: `apps/Cadenza/spikes/s9`. Ten songs with a linked clip are compared with the same music written out in full by code of its own: notes past the end, ties over a bar line, slurs,
+triplets, two voices, a grand staff with a key change, clips of half a bar, drums off the bar line. As they are and after three edits they look and sound the same. So do 2,338 random commands on clips, and undo
+brings back exactly what was. The check itself was tried with two faults put in: it reported 567 and 385 differences. *Fixed on the way:* slurs were found by the name of the note.
+
+**S10 (2026-12-26): passed in Chrome and Firefox; Safari was not tried.** Code: `apps/Cadenza/spikes/s10`. 3 minutes, 16 tracks, 16,380 notes, medium instruments, on the owner's computer:
+
+| | Chrome | Firefox |
+|---|---|---|
+| Rendering | 34.0 s | 29.5 s |
+| Writing the WAV (35 MB) | 0.4 s | 0.4 s |
+| 300 notes over 20 changes of tempo: first sample against its place | +288.5 to +289.5 | the same |
+
+All notes lie within one sample of each other. The 288 are the limiter's 6 ms, which are now left out of the file (D52).
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
@@ -397,6 +426,18 @@ Done when a report can be handled from start to finish. The legal check is the o
 
 To open it on the server: give at least one account the role **Moderators**, set `GALLERY_ENABLED=true` in `/var/www/cadenza/.env`, and start the container again.
 
+### 8.2 Stage 3: the sequencer
+
+One pull request.
+
+1. **Model** (`music-model`): `clips.ts` (split, join, repeat, move, copy, make unique, length, remove), `roll.ts`, `steps.ts`; bars and writing with more than one clip.
+2. **Arrangement**: the tracks over the bars, with their clips.
+3. **Piano roll**: the same notes as bars, with velocities.
+4. **Steps**: the drum grid.
+5. **Export**: loudness and the first sample (D52).
+
+Done when a song of stage 1 opens unchanged, and the same song can be edited in all four views.
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -429,3 +470,8 @@ To open it on the server: give at least one account the role **Moderators**, set
   - A form that was refused did not come back: Spark refuses to send a client's own object back, so the action makes a new one with the same values.
   - The PostgreSQL tests found two references that RavenDB accepts and a relational store does not. The gallery's view reads the author's name through `Publication.Profile`, so
     the profile's own key is a typed id too (`Id<GalleryProfile>`): a view joins only on two keys of one type and one collation. And `Publication.Tally` is a foreign key, so publishing now stores the song's like counter, where Moderation makes one only at the first like.
+- **2026-12-26, late.** Stage 3 written, and tried in a browser (Chromium, `dotnet run`), also at phone size with touch. Tried: writing, moving, stretching and framing notes in the roll; the gridless mode and back; velocities;
+  a drum pattern that repeats; moving, copying and deleting clips; taking a track over from another tab; the canon of stage 1, which opened in every view without an edit; its WAV, which peaks at 0.891 (−1 dB)
+  and starts within 1 ms. What that brought up, all fixed:
+  - A finger could not drag a note: Chrome does not apply `touch-action` to a group inside an SVG. The roll now holds the page still itself when a touch begins on a note.
+  - The roll opened at the caret, so the first notes of a short song were out of view.

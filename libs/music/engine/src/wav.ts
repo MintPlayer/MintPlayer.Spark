@@ -5,7 +5,7 @@ export type WavBits = 16 | 24;
 const HEADER = 44;
 
 /** One array per channel, all of the same length, with samples from -1 to 1; what is louder is cut off. */
-export function encodeWav(channels: readonly Float32Array[], sampleRate: number, bits: WavBits = 16): Uint8Array<ArrayBuffer> {
+export function encodeWav(channels: readonly Float32Array[], sampleRate: number, bits: WavBits = 16, gain = 1): Uint8Array<ArrayBuffer> {
   const bytes = bits / 8;
   const frames = channels[0]?.length ?? 0;
   const block = channels.length * bytes;
@@ -35,7 +35,7 @@ export function encodeWav(channels: readonly Float32Array[], sampleRate: number,
   let at = HEADER;
   for (let frame = 0; frame < frames; frame++) {
     for (const channel of channels) {
-      const value = Math.max(-scale, Math.min(scale - 1, Math.round(channel[frame] * scale)));
+      const value = Math.max(-scale, Math.min(scale - 1, Math.round(channel[frame] * gain * scale)));
       if (bits === 16) view.setInt16(at, value, true);
       else {
         view.setUint16(at, value & 0xffff, true);
@@ -47,7 +47,19 @@ export function encodeWav(channels: readonly Float32Array[], sampleRate: number,
   return out;
 }
 
+/** The loudest sample of a file: 1 dB below the most that fits, for players that work out what lies between two samples. */
+export const FILE_PEAK = 10 ** (-1 / 20);
+/** What is nearly silent stays soft: it is not raised by more than 24 dB. */
+const MOST_GAIN = 10 ** (24 / 20);
+
+/** What brings the loudest sample to `FILE_PEAK`: a quiet song up, and one that would be cut off down. The whole of it alike, so it sounds the same. */
+export function gainFor(channels: readonly Float32Array[]): number {
+  let peak = 0;
+  for (const channel of channels) for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
+  return peak === 0 ? 1 : Math.min(MOST_GAIN, FILE_PEAK / peak);
+}
+
 export function wavOf(buffer: AudioBuffer, bits: WavBits = 16): Uint8Array<ArrayBuffer> {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-  return encodeWav(channels, buffer.sampleRate, bits);
+  return encodeWav(channels, buffer.sampleRate, bits, gainFor(channels));
 }

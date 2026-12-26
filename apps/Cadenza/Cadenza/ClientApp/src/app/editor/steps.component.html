@@ -1,0 +1,61 @@
+@if (!isDrums()) {
+  <bs-alert color="info" data-no-drums>{{ 'app.steps.noDrums' | t }}</bs-alert>
+} @else {
+  <bs-form>
+    <div class="tools" role="toolbar" [attr.aria-label]="'app.editor.toolbar' | t">
+      <div class="item">
+        <button type="button" [color]="colors.secondary" [disabled]="bar() === 0" [title]="'app.steps.previous' | t" [attr.aria-label]="'app.steps.previous' | t" (click)="goBar(-1)" data-bar-back>
+          <spark-icon name="chevron-left" />
+        </button>
+        <span data-bar>{{ 'app.steps.bar' | t }} {{ bar() + 1 }}</span>
+        <button type="button" [color]="colors.secondary" [disabled]="bar() + 1 >= bars()" [title]="'app.steps.next' | t" [attr.aria-label]="'app.steps.next' | t" (click)="goBar(1)" data-bar-on>
+          <spark-icon name="chevron-right" />
+        </button>
+      </div>
+      <div class="item">
+        <span>{{ 'app.steps.size' | t }}</span>
+        <bs-select [options]="sizes" [value]="size()" (valueChange)="size.set($event ?? size())" [inputLabel]="'app.steps.size' | t" data-step-size />
+      </div>
+      @if (store.mayEdit()) {
+        <button type="button" [color]="accent() ? colors.primary : colors.secondary" [attr.aria-pressed]="accent()" [title]="'app.steps.accentTitle' | t" (click)="accent.set(!accent())" data-accent>{{ 'app.steps.accent' | t }}</button>
+        <div class="item">
+          <bs-select [options]="timesChoices" [value]="times()" (valueChange)="times.set($event ?? times())" [inputLabel]="'app.steps.times' | t" data-repeat-times />
+          <button type="button" [color]="colors.secondary" [title]="'app.steps.repeatTitle' | t" (click)="repeat()" data-repeat-bar>
+            <spark-icon name="repeat" /> {{ 'app.steps.repeat' | t }}
+          </button>
+        </div>
+        <app-undo-buttons />
+      }
+    </div>
+  </bs-form>
+  @if (between(); as text) {
+    <bs-alert color="warning">{{ text }}</bs-alert>
+  }
+  <div class="scroller">
+    <div class="grid" role="group" [attr.aria-label]="'app.view.steps' | t" [style.--steps]="count()">
+      @for (row of rows(); track row.key) {
+        <button type="button" class="name" (click)="hear(row.key)" [title]="row.name">{{ row.name }}</button>
+        @for (cell of row.cells; track cell.step) {
+          <button
+            type="button"
+            class="cell"
+            [class.beat]="cell.isBeat"
+            [class.struck]="cell.strike !== null"
+            [class.now]="cell.step === now()"
+            [style.--loud]="loudness(cell.strike)"
+            [disabled]="!store.mayEdit()"
+            [attr.aria-pressed]="cell.strike !== null"
+            [attr.aria-label]="cell.label"
+            (click)="toggle(row.key, cell)"
+            [attr.data-cell]="row.key + ':' + cell.step"
+          ></button>
+        }
+      }
+    </div>
+    @if (store.mayEdit() && others().length > 1) {
+      <bs-form>
+        <div class="more"><bs-select [options]="others()" [value]="''" (valueChange)="addDrum($event ?? '')" [inputLabel]="'app.steps.more' | t" data-more-drums /></div>
+      </bs-form>
+    }
+  </div>
+}

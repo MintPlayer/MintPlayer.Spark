@@ -13,7 +13,7 @@ describe('validating what comes from the server', () => {
     expect(result).toEqual({ ok: true, value: song });
     const added = addTrack(song, { name: 'a', instrument: 'gm:0', clefs: ['treble'], transpose: 0, volume: 1, pan: 0, mute: false, solo: false }, counter());
     const after = apply(song, added);
-    const ops = [...added, ...insertBars(after, 1, 2), ...removeTrack(after, Object.keys(song.tracks)[0])];
+    const ops = [...added, ...insertBars(after, 1, 2, () => 'unused'), ...removeTrack(after, Object.keys(song.tracks)[0])];
     expect(validateOps(copy(ops))).toEqual({ ok: true, value: ops });
   });
 

@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
+import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
@@ -15,13 +16,17 @@ import { readingOrder } from '@mintplayer/music-notation';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { ArrangeComponent } from '../../editor/arrange.component';
 import { BarDialogComponent } from '../../editor/bar-dialog.component';
+import type { View } from '../../editor/editor.service';
 import { EditorService } from '../../editor/editor.service';
 import { InstrumentNames } from '../../editor/instrument-names';
 import { MidiKeyboard } from '../../editor/midi-keyboard';
 import { PianoComponent } from '../../editor/piano.component';
 import { isPhone, PlayerService } from '../../editor/player.service';
-import { isElsewhere, press } from '../../editor/shortcuts';
+import { RollComponent } from '../../editor/roll.component';
+import { isElsewhere, press, pressAnywhere } from '../../editor/shortcuts';
+import { StepsComponent } from '../../editor/steps.component';
 import { ToolbarComponent } from '../../editor/toolbar.component';
 import { TracksPanelComponent } from '../../editor/tracks-panel.component';
 import { TransportComponent } from '../../editor/transport.component';
@@ -47,9 +52,9 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
 @Component({
   selector: 'app-song',
   imports: [
-    BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonTypeDirective, BsOffcanvasComponent, BsOffcanvasHeaderDirective, BsSpinnerComponent,
-    ExportDialogComponent, ImportDialogComponent, PianoComponent, RouterLink, ScoreComponent, SparkIconComponent, ToolbarComponent, TracksPanelComponent,
-    TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
+    ArrangeComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
+    BsOffcanvasHeaderDirective, BsSpinnerComponent, ExportDialogComponent, ImportDialogComponent, PianoComponent, RollComponent, RouterLink, ScoreComponent,
+    SparkIconComponent, StepsComponent, ToolbarComponent, TracksPanelComponent, TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
   ],
   providers: [SongStore, PlayerService, EditorService, MidiKeyboard],
   templateUrl: './song.component.html',
@@ -75,6 +80,12 @@ export default class SongComponent {
   private readonly gallery = inject(GalleryApi);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
   private readonly score = viewChild(ScoreComponent);
+
+  protected readonly views: readonly View[] = ['staff', 'roll', 'steps', 'arrange'];
+  protected readonly linked = computed(() => {
+    const linked = this.editor.linked();
+    return linked === null ? null : fill(this.language.t('app.arrange.linked'), { count: linked.uses });
+  });
 
   protected readonly key = computed(() => (this.params().get('id') ?? '').replace(/^songs\//i, ''));
   protected readonly songId = computed(() => `songs/${this.key()}`);
@@ -220,7 +231,8 @@ export default class SongComponent {
 
   protected keydown(event: KeyboardEvent): void {
     if (this.store.status() !== 'ready' || event.defaultPrevented || isElsewhere(event)) return;
-    if (press(event, this.editor, this.player)) event.preventDefault();
+    const does = this.editor.view() === 'staff' ? press : pressAnywhere;
+    if (does(event, this.editor, this.player)) event.preventDefault();
   }
 
   private isOurs(event: ClipboardEvent): boolean {

@@ -108,39 +108,69 @@
       }
     </div>
 
-    @if (store.mayEdit()) {
+    <div class="views">
+      <bs-button-group [label]="'app.view.title' | t">
+        @for (view of views; track view) {
+          <button type="button" [color]="editor.view() === view ? colors.primary : colors.secondary" [attr.aria-pressed]="editor.view() === view" (click)="editor.view.set(view)" [attr.data-view]="view">
+            {{ 'app.view.' + view | t }}
+          </button>
+        }
+      </bs-button-group>
+      @if (editor.view() !== 'arrange' && linked(); as text) {
+        <span class="linked" [title]="'app.arrange.linkedTitle' | t" data-linked>
+          <spark-icon name="link-45deg" /> {{ text }}
+          @if (store.mayEdit()) {
+            <button type="button" [color]="colors.secondary" [title]="'app.arrange.uniqueTitle' | t" (click)="editor.makeUnique()" data-make-unique>{{ 'app.arrange.unique' | t }}</button>
+          }
+        </span>
+      }
+    </div>
+    @if (store.mayEdit() && editor.view() === 'staff') {
       <app-toolbar />
     }
     <div class="body">
       @if (!isNarrow()) {
         <aside [attr.aria-label]="'app.track.title' | t"><app-tracks-panel /></aside>
       }
-      <div class="staff" tabindex="0" role="application" [attr.aria-label]="('app.editor.staff' | t) + ' ' + activeName()" aria-describedby="staff-keys">
-        <app-score
-          [song]="store.song()"
-          [playhead]="player.playhead()"
-          [sounding]="player.sounding()"
-          [selection]="editor.selected()"
-          [ghost]="editor.ghost()"
-          [cursors]="cursors()"
-          [dimmed]="dimmed()"
-          [zoom]="zoom()"
-          [barsPerLine]="barsPerLine()"
-          [gridOf]="editor.gridNow"
-          [gestureOf]="gesture()"
-          [frames]="true"
-          (hovered)="aimAt($event, false)"
-          (pressing)="aimAt($event, true)"
-          (pressed)="put($event)"
-          (tapped)="tapped($event)"
-          (framed)="framed($event)"
-        />
-        @if (aim(); as text) {
-          <div class="aim" aria-hidden="true">{{ text }}</div>
+      @switch (editor.view()) {
+        @case ('roll') {
+          <app-roll [zoom]="zoom()" [isNarrow]="isNarrow()" />
         }
-      </div>
+        @case ('steps') {
+          <app-steps />
+        }
+        @case ('arrange') {
+          <app-arrange [zoom]="zoom()" />
+        }
+        @default {
+          <div class="staff" tabindex="0" role="application" [attr.aria-label]="('app.editor.staff' | t) + ' ' + activeName()" aria-describedby="staff-keys">
+            <app-score
+              [song]="store.song()"
+              [playhead]="player.playhead()"
+              [sounding]="player.sounding()"
+              [selection]="editor.selected()"
+              [ghost]="editor.ghost()"
+              [cursors]="cursors()"
+              [dimmed]="dimmed()"
+              [zoom]="zoom()"
+              [barsPerLine]="barsPerLine()"
+              [gridOf]="editor.gridNow"
+              [gestureOf]="gesture()"
+              [frames]="true"
+              (hovered)="aimAt($event, false)"
+              (pressing)="aimAt($event, true)"
+              (pressed)="put($event)"
+              (tapped)="tapped($event)"
+              (framed)="framed($event)"
+            />
+            @if (aim(); as text) {
+              <div class="aim" aria-hidden="true">{{ text }}</div>
+            }
+          </div>
+        }
+      }
     </div>
-    @if (isNarrow() && editor.selection() !== null) {
+    @if (isNarrow() && (editor.view() === 'staff' || editor.view() === 'roll') && editor.selection() !== null) {
       <div class="selection">
         <button type="button" [color]="colors.secondary" (click)="copySelection()" data-copy>{{ 'app.editor.copy' | t }}</button>
         <button type="button" [color]="colors.secondary" [disabled]="editor.copied() === null" (click)="editor.paste()" data-paste>{{ 'app.editor.paste' | t }}</button>

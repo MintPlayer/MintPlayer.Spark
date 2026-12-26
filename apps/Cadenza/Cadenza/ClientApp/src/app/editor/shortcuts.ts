@@ -14,13 +14,24 @@ export function isElsewhere(event: KeyboardEvent): boolean {
   return (event.key === ' ' || event.key === 'Enter') && target.closest('button, a, summary') !== null;
 }
 
+/** The keys that do the same in every view: playing, undo and redo. */
+export function pressAnywhere(event: KeyboardEvent, editor: EditorService, player: PlayerService): boolean {
+  if (event.altKey) return false;
+  const key = event.key.toLowerCase();
+  if (event.ctrlKey || event.metaKey) {
+    if (key === 'z') return done(() => (event.shiftKey ? editor.redo() : editor.undo()));
+    return key === 'y' && done(() => editor.redo());
+  }
+  if (key === ' ') return done(() => (player.isPlaying() ? player.pause() : player.state() === 'paused' ? void player.play() : editor.playFromCaret()));
+  return key === 'home' && done(() => editor.toStart());
+}
+
 /** Does what the key says. False: it says nothing here, and the browser goes on with it. Copying and pasting go by the browser's own events. */
 export function press(event: KeyboardEvent, editor: EditorService, player: PlayerService): boolean {
+  if (pressAnywhere(event, editor, player)) return true;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.ctrlKey || event.metaKey) {
     if (event.altKey) return false;
-    if (key === 'z') return done(() => (event.shiftKey ? editor.redo() : editor.undo()));
-    if (key === 'y') return done(() => editor.redo());
     if (key === 'a') return done(() => editor.selectAll());
     if (key === 'ArrowUp') return done(() => editor.raise(12, 'semitone'));
     if (key === 'ArrowDown') return done(() => editor.raise(-12, 'semitone'));
@@ -38,8 +49,6 @@ export function press(event: KeyboardEvent, editor: EditorService, player: Playe
   if (key.length === 1 && letter >= 0) return done(() => editor.letter(letter, event.shiftKey));
   if (Object.hasOwn(LENGTHS, key)) return done(() => editor.chooseLength(LENGTHS[key]));
   switch (key) {
-    case ' ':
-      return done(() => (player.isPlaying() ? player.pause() : player.state() === 'paused' ? void player.play() : editor.playFromCaret()));
     case 'ArrowLeft':
       return done(() => editor.walk(-1, event.shiftKey));
     case 'ArrowRight':
@@ -48,8 +57,6 @@ export function press(event: KeyboardEvent, editor: EditorService, player: Playe
       return done(() => editor.raise(1, event.shiftKey ? 'semitone' : 'step'));
     case 'ArrowDown':
       return done(() => editor.raise(-1, event.shiftKey ? 'semitone' : 'step'));
-    case 'Home':
-      return done(() => editor.toStart());
     case 'Delete':
       return done(() => editor.remove());
     case 'Backspace':
