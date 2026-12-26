@@ -115,7 +115,7 @@ public sealed partial class GalleryService
         var profileId = GalleryProfile.IdOf(userId);
         var profile = await session.LoadAsync<GalleryProfile>(profileId, ct);
         if (profile is null)
-            await session.StoreAsync(profile = new GalleryProfile { Id = profileId, UserId = userId }, profileId, ct);
+            await session.StoreAsync(profile = new GalleryProfile { Id = Id<GalleryProfile>.FromTrusted(profileId), UserId = userId }, profileId, ct);
         profile.Name = request.AuthorName!.Trim();
 
         var now = time.GetUtcNow();
@@ -136,7 +136,7 @@ public sealed partial class GalleryService
         publication.RemixOfId = song.RemixOfId;
         publication.RemixOfTitle = song.RemixOfTitle;
         publication.RemixOfAuthor = song.RemixOfAuthor;
-        publication.Profile = profileId;
+        publication.Profile = Id<GalleryProfile>.FromTrusted(profileId);
         // The counter exists from now on, not from the first like: on a relational store the reference is a foreign key.
         var tally = ModerationIds.Tally(id);
         if (await session.LoadAsync<ModerationTally>(tally.Value, ct) is null)
@@ -203,7 +203,7 @@ public sealed partial class GalleryService
             return TypedResults.NotFound();
 
         var snapshot = await contents.ReadAsync(publication.ContentKey, ct);
-        var profile = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId, ct) : null;
+        var profile = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId.Value, ct) : null;
         var original = publication.RemixOfId is { } originalId ? await FindAsync(Publication.KeyOf(originalId), ct) : null;
         var publicationId = publication.Id!;
         var remixes = await session.ToListAsync(
@@ -272,7 +272,7 @@ public sealed partial class GalleryService
 
     // ---------------------------------------------------------------- the author's page
 
-    private static string KeyOf(GalleryProfile profile) => profile.Id![(profile.Id!.IndexOf('/') + 1)..];
+    private static string KeyOf(GalleryProfile profile) => profile.Id.Value[(profile.Id.Value.IndexOf('/') + 1)..];
 
     /// <summary>Somebody's page: what they say about themselves and what they published.</summary>
     public async Task<IResult> GetProfileAsync(string key, HttpContext http, CancellationToken ct)
@@ -338,7 +338,7 @@ public sealed partial class GalleryService
         if (await quotas.NewSongAsync(userId, bytes, ct) is { } full)
             return full.ToResult();
 
-        var author = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId, ct) : null;
+        var author = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId.Value, ct) : null;
         var now = time.GetUtcNow();
         var song = new Song
         {

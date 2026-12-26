@@ -1,3 +1,5 @@
+using MintPlayer.Spark.Abstractions;
+
 namespace Cadenza.Entities;
 
 /// <summary>
@@ -39,9 +41,10 @@ public class SongVersion
 /// Somebody's page in the gallery, <c>galleryprofiles/{key}</c>: the name they publish under, which they choose themselves
 /// and which is not their user name (D46).
 /// </summary>
-public class GalleryProfile
+[IdKind(SparkIdKind.Natural)]
+public sealed partial class GalleryProfile
 {
-    public string? Id { get; set; }
+    public Id<GalleryProfile> Id { get; set; }
 
     public string UserId { get; set; } = string.Empty;
 
