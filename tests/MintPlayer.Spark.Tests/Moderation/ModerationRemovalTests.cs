@@ -90,7 +90,7 @@ public class ModerationRemovalTests : SparkTestDriver
         forAuthor.GetRawText().Should().NotContain(Moderator);
         forModerator.GetProperty("result").GetProperty("removedBy").GetString().Should().Be(Moderator);
         (await host.SendAsync("/spark/moderation/removal", Post(post, new { }), Bob)).Status.Should().Be(HttpStatusCode.NotFound);
-        (await host.SendAsync("/spark/moderation/removal", Post(post, new { }), null)).Status.Should().Be(HttpStatusCode.Unauthorized);
+        (await host.SendAsync("/spark/moderation/removal", Post(post, new { }), null)).Status.Should().Be(HttpStatusCode.NotFound, "this host has no sign-in, so nobody is told to use it (SparkDenial)");
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class ModerationRemovalTests : SparkTestDriver
 
         notice.Status.Should().Be(flag.Status);
         notice.Body.GetRawText().Should().Be(flag.Body.GetRawText());
-        (await host.SendAsync("/spark/moderation/notice", Notice(hidden), null)).Status.Should().Be(HttpStatusCode.Unauthorized);
+        (await host.SendAsync("/spark/moderation/notice", Notice(hidden), null)).Status.Should().Be(HttpStatusCode.NotFound, "this host has no sign-in, so nobody is told to use it (SparkDenial)");
     }
 
     [Fact]
@@ -269,6 +269,7 @@ public class ModerationRemovalTests : SparkTestDriver
         });
         await RemoveAsync(host, existing);
         await AsAsync(host, Alice, async (moderation, _) => await ShouldBeRefusedAsync(moderation, existing));
+        using (SparkRawWrites.Allow())
         using (var session = host.Store.OpenSession())
         {
             session.Delete(typeof(MoPost), existing);
