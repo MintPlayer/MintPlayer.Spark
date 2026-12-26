@@ -132,21 +132,21 @@ function shiftProps(op: BarsOp, props: Partial<SongProps>): Partial<SongProps> |
   return lost ? null : next;
 }
 
-/** A placement moves as a whole when it starts after the bars; the one from the song's start always has them inside. */
-const placementMoves = (op: BarsOp, at: Fraction): boolean =>
-  at[0] > 0 && compare(at, op.count > 0 ? op.at : add(op.at, op.length)) >= 0;
+/** A placement moves as a whole when it starts after the bars; a clip that is as long as the song always has them inside. */
+const placementMoves = (op: BarsOp, at: Fraction, clip: ClipProps | undefined): boolean =>
+  (at[0] > 0 || (clip?.length ?? null) !== null) && compare(at, op.count > 0 ? op.at : add(op.at, op.length)) >= 0;
 
 /** Where the bars are inside a clip: the place it starts from, or null when they are outside it. */
 function clipStart(op: BarsOp, track: Track, clip: ClipProps): Fraction | null {
   const inside = Object.values(track.placements).filter(
     (p) =>
       p.clip === clip.id &&
-      !placementMoves(op, p.at) &&
+      !placementMoves(op, p.at, clip) &&
       compare(p.at, op.at) <= 0 &&
       (clip.length === null || compare(add(p.at, clip.length), op.at) > 0),
   );
   if (inside.length === 0) return null;
-  // Stage 3 makes them unique first (PRD S9).
+  // The commands make them unique first (PRD D48).
   if (inside.length > 1) throw new Error(`The clip ${clip.id} is used more than once around bar ${op.bar}`);
   return inside[0].at;
 }
@@ -177,7 +177,7 @@ function shiftTrack(op: BarsOp, track: Track): Track {
   }
   const placements = Object.fromEntries(
     Object.values(track.placements).map((p) => {
-      if (!placementMoves(op, p.at)) return [p.id, p];
+      if (!placementMoves(op, p.at, track.clips[p.clip])) return [p.id, p];
       return [p.id, { ...p, at: op.count > 0 ? add(p.at, op.length) : subtract(p.at, op.length) }];
     }),
   );
@@ -252,7 +252,7 @@ function shiftRecord(op: RecordOp, bars: BarsOp, song: Song): RecordOp | null {
   };
   if (op.kind === 'placement') {
     return both((p: Placement) =>
-      placementMoves(bars, p.at) ? { ...p, at: bars.count > 0 ? add(p.at, bars.length) : subtract(p.at, bars.length) } : p,
+      placementMoves(bars, p.at, track.clips[p.clip]) ? { ...p, at: bars.count > 0 ? add(p.at, bars.length) : subtract(p.at, bars.length) } : p,
     );
   }
   // A clip that is gone has no place of its own any more: its notes can't be put back in the right bars. One that comes back, or comes in, is as long

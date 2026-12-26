@@ -109,7 +109,7 @@ describe('SongDocument', () => {
   it('inserting bars is a save of its own, and moves what somebody else has not saved yet', () => {
     const { server, ann, bob, ids } = openSong(2);
     ann.edit('note', note(ann.song, ids[0], 0, counter()));
-    ann.edit('bars', insertBars(ann.song, 1, 1));
+    ann.edit('bars', insertBars(ann.song, 1, 1, counter('b')));
     bob.edit('note', note(bob.song, ids[1], 4, counter('b')));
     saveAll(server, ann);
 
@@ -125,7 +125,7 @@ describe('SongDocument', () => {
 
   it('does not undo bars in which somebody else wrote', () => {
     const { server, ann, bob, ids } = openSong(2);
-    ann.edit('bars', insertBars(ann.song, 1, 1));
+    ann.edit('bars', insertBars(ann.song, 1, 1, counter('b')));
     saveAll(server, ann);
     catchUp(server, bob);
     bob.edit('note', note(bob.song, ids[1], 5, counter('b')));
@@ -143,7 +143,7 @@ describe('SongDocument', () => {
     bob.edit('note', note(bob.song, ids[1], 4, counter('b')));
     saveAll(server, bob);
     catchUp(server, ann);
-    ann.edit('bars', insertBars(ann.song, 0, 2));
+    ann.edit('bars', insertBars(ann.song, 0, 2, counter('b')));
     saveAll(server, ann);
     catchUp(server, bob);
     bob.undo();
@@ -257,8 +257,8 @@ describe('SongDocument', () => {
         const selection = { ...ref, events: new Set(events) };
         return next() < 0.5 ? removeNotes(song, selection) : moveSteps(song, selection, 1);
       },
-      (song) => insertBars(song, Math.floor(next() * song.bars), 1),
-      (song) => (song.bars > 3 ? deleteBars(song, Math.floor(next() * (song.bars - 1)), 1) : []),
+      (song) => insertBars(song, Math.floor(next() * song.bars), 1, newId),
+      (song) => (song.bars > 3 ? deleteBars(song, Math.floor(next() * (song.bars - 1)), 1, newId) : []),
       (song) => setTempo(song, barStart(song, Math.floor(next() * song.bars)), 60 + Math.floor(next() * 100)),
       (song) => setKey(song, { bar: Math.floor(next() * song.bars), fifths: Math.floor(next() * 5) - 2, mode: 'major' }),
       (song, newId) => (tracksOf(song).length < 6 ? addTrack(song, PIANO, newId) : []),

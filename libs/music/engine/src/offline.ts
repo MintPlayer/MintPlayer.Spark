@@ -2,7 +2,7 @@ import type { Song } from '@mintplayer/music-model';
 import { perform, tracksOf } from '@mintplayer/music-model';
 import type { LoadInstrument } from './instrument-loader';
 import type { StripMix } from './mixer';
-import { Mixer } from './mixer';
+import { LIMITER_DELAY, Mixer } from './mixer';
 import { createEngineNode } from './node';
 import type { EngineSettings, WorkletMessage } from './protocol';
 import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
@@ -37,13 +37,22 @@ export async function renderSong(song: Song, options: RenderOptions): Promise<Au
   const end = performance.notes.reduce((last, n) => Math.max(last, n.at + n.length), 0);
   const sampleRate = options.sampleRate ?? 48_000;
   const seconds = new TempoMap(score.timeline.tempos).seconds(end) + (options.tail ?? 3);
-  const context = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+  // The limiter gives everything back a little later. Those first samples are not in the file, so that it begins with the song (PRD S10).
+  const late = Math.round(LIMITER_DELAY * sampleRate);
+  const context = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate) + late, sampleRate);
   // The sequencer stops at the song's end; the voices go on dying away into the tail.
   const node = await createEngineNode(context, options.workletUrl, { ...settings, offline: { instruments, update: changes(undefined, score) } });
   const mixes = new Map<string, StripMix>(tracksOf(song).map((t) => [t.id, { volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo }]));
   new Mixer(context, node, previewOutput(settings), clickOutput(settings), false).setTracks(mixes, outputs);
   await ready(node);
-  return context.startRendering();
+  return without(await context.startRendering(), late);
+}
+
+function without(sound: AudioBuffer, first: number): AudioBuffer {
+  const { numberOfChannels, length, sampleRate } = sound;
+  const result = new AudioBuffer({ numberOfChannels, length: length - first, sampleRate });
+  for (let channel = 0; channel < numberOfChannels; channel++) result.copyToChannel(sound.getChannelData(channel).subarray(first), channel);
+  return result;
 }
 
 /** The worklet has everything once it says so; rendering before that could start without the decoder of compressed samples. */

@@ -381,11 +381,11 @@ export class EditorService {
   });
 
   insertBars(count: number, bar = this.bar()): void {
-    void this.store.run('insertBars', (song) => insertBars(song, Math.min(bar, song.bars), count));
+    void this.store.run('insertBars', (song, newId) => insertBars(song, Math.min(bar, song.bars), count, newId));
   }
 
   deleteBars(count: number, bar = this.bar()): void {
-    void this.store.run('deleteBars', (song) => deleteBars(song, bar, count));
+    void this.store.run('deleteBars', (song, newId) => deleteBars(song, bar, count, newId));
   }
 
   setTempo(bpm: number, bar: number): void {
