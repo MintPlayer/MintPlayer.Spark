@@ -136,7 +136,7 @@ public sealed partial class GalleryService
         publication.RemixOfId = song.RemixOfId;
         publication.RemixOfTitle = song.RemixOfTitle;
         publication.RemixOfAuthor = song.RemixOfAuthor;
-        publication.Profile = Id<GalleryProfile>.FromTrusted(profileId);
+        publication.Profile = profileId;
         publication.Tally = ModerationIds.Tally(id);
         publication.Bytes = bytes;
         publication.PublishedAt = now;
@@ -199,7 +199,7 @@ public sealed partial class GalleryService
             return TypedResults.NotFound();
 
         var snapshot = await contents.ReadAsync(publication.ContentKey, ct);
-        var profile = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId.Value, ct) : null;
+        var profile = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId, ct) : null;
         var original = publication.RemixOfId is { } originalId ? await FindAsync(Publication.KeyOf(originalId), ct) : null;
         var publicationId = publication.Id!;
         var remixes = await session.ToListAsync(
@@ -334,7 +334,7 @@ public sealed partial class GalleryService
         if (await quotas.NewSongAsync(userId, bytes, ct) is { } full)
             return full.ToResult();
 
-        var author = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId.Value, ct) : null;
+        var author = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId, ct) : null;
         var now = time.GetUtcNow();
         var song = new Song
         {

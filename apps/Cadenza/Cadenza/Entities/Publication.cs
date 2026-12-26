@@ -69,7 +69,7 @@ public partial class Publication : IModerationRemovable
 
     /// <summary>The author's page. An id, so that a new name shows everywhere.</summary>
     [IgnoreProperty]
-    public Id<GalleryProfile>? Profile { get; set; }
+    public string? Profile { get; set; }
 
     /// <summary>The likes, which Moderation counts in a document of its own.</summary>
     [IgnoreProperty]
