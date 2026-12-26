@@ -8,8 +8,8 @@ Nothing in this document has been built or measured yet: every size, speed and l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** investigation and grilling are done. No code exists.
-- **Next:** the spikes of §7 that gate stage 1, beginning with S1 and S2.
+- **State (2026-12-26):** investigation and grilling are done. Spikes S1, S2, S3, S4, S6 and S8 are being run.
+- **Next:** write the spikes' results in §7, then M1.
 - **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
@@ -135,12 +135,16 @@ What a user does in the first release:
   - **Song:** a map each for tempo, time signature and key; repeats; tracks.
   - **Track:** instrument, clef or grand staff, transposition, volume, pan, mute, solo; its clip placements.
   - **Clip:** voices with notes and chords.
-  - **Note:** a stable id, position and written length as exact fractions, spelled pitch (F♯ is not G♭), dots, tuplet, tie, velocity, and an optional played
+  - **Note or chord:** a stable id, voice, position and written length as exact fractions, spelled pitches (F♯ is not G♭), velocity, and an optional played
     offset and played length.
+  - **Tuplet and slur:** records of their own that name their span.
+  - A note is stored once at its full length, also when it crosses a bar line. How it is written, with dots and ties, is worked out from the time signature. So a change
+    of time signature or an inserted bar rewrites no notes.
 - **D3. Written and played timing are both kept.** The staff shows the written one. The piano roll and recordings may change the played one alone.
-- **D4. Derived, never stored:** rests, beams, bar lines inside a clip, ticks, swing, unrolled repeats, the transposed pitch on the page.
+- **D4. Derived, never stored:** rests, dots, ties, beams, bar lines inside a clip, ticks, swing, unrolled repeats, the transposed pitch on the page.
 - **D5. MusicXML, MIDI and ABC are import and export formats, never the store.** Import says what it could not keep.
-- **D6. Every edit is a small operation with its inverse.** Undo, autosave and working together all use it.
+- **D6. Every edit is a small operation with its inverse.** Undo, autosave and working together all use it. Inserting a bar is one operation, not a change to every later
+  note: the undo steps of the others move along with it instead of being lost (S3).
 
 ### 4.2 Working together (Claude's, on the owner's direction in Q6)
 
@@ -149,10 +153,16 @@ What a user does in the first release:
   typing in one, the command waits briefly and then says who has it.
 - **D9. No merging engine (CRDT or OT).** It would only be needed for two people in the same track. *The trap:* they take turns there.
 - **D10. Members of a song:** owner, editor, viewer. The server checks the role on every save, lease, load and live message.
-- **D11. Leases and live notices are extracted from Mercator** into a generic library without CAD types, and Mercator moves onto it in the same pull request (the owner's
-  rule: generic code in its own library from day one). Mercator is production, so its existing two-tab tests must pass unchanged. If S3 shows the seam is wrong,
-  Claude asks before writing a second copy.
+- **D11. Leases, live notices and the save loop all move from Mercator** into generic libraries without CAD types, and Mercator uses them in the same pull request
+  (owner, 2026-12-26: "Move everything now"; Claude had recommended leaving Mercator's save loop for a later pull request). *The trap:* it reworks how a
+  production app saves drawings. So tests that pin Mercator's messages come first, its existing tests pass unchanged, and its routes, codes and JSON stay as
+  they are, because open tabs meet the new server at a deploy.
 - **D12. Each person plays for themselves.** Shared playback is out of scope.
+- **D36. A lease belongs to a tab *and* a signed-in user** (S3). The tab's name is chosen by the browser and told to everyone, so on its own it proves nothing.
+- **D37. A track is taken when somebody edits it**, not when the song opens. Mercator's tabs take every free part, which would give the first person all tracks.
+- **D38. Handing a track over is asked for between people**, with a time limit, also when the holder's tab is hidden. The owner of the song may take it.
+- **D39. Removing a member works at once:** it ends their leases and their live connection, and the page says that access is gone.
+- **D40. Somebody with a link to play has no live connection** in stage 1; they see the song as it was when they opened it.
 
 ### 4.3 The editor
 
@@ -230,11 +240,11 @@ What a user does in the first release:
 
 | # | Question | Recommendation |
 |---|---|---|
-| O1 | One pull request per stage, or everything in one? The rule is one per task, and splitting needs your word | One per stage, as with Mercator |
+| O1 | One pull request per stage, or everything in one? | **Answered (owner, 2026-12-26):** one per stage. Each is queued on its own, and the next stage starts from master after the merge (Claude's choice of the two the owner named; the other was a stack that cannot be queued) |
 | O2 | Is the name free? "Cadenza" was not checked and is probably used by other music software | Check trademarks before the first deploy; the database and address are hard to rename after it |
 | O3 | Who gives the legal check for the gallery (covers, Sabam, the DSA)? | Before stage 2 opens; it doesn't hold up stage 1 |
 | O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
-| O5 | Is stage 2 the gallery or the sequencer? You left "2 or 3" open | Gallery first, so moderation works before own audio arrives |
+| O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
 
 ## 7. Spikes
 
@@ -246,7 +256,7 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 |---|---|---|---|
 | **S1** | Does an AudioWorklet with `spessasynth_core` build and run through Angular, with a separate output per track? | It plays under `dotnet run` and in the production build with the service worker; 16 outputs, crosstalk under −90 dBFS | One worklet per track, or `spessasynth_lib` |
 | **S2** | Is VexFlow quick enough to edit with? 4 tracks of 100 bars | One edit redrawn in 50 ms (95th percentile) on a laptop, 100 ms on the phones; first drawing within 1.5 s; 18 of 20 hard bars without overlap | Draw only visible lines; then Verovio as a separate package |
-| **S3** | Can Mercator's leases and session be freed of CAD, and carry two different users? | Two accounts edit two tracks at once in 40 random runs without a lost note; a removed member is refused at once; Mercator's two-tab tests are unchanged | Ask the owner (D11) |
+| **S3** | Can Mercator's leases and session be freed of CAD, and carry two different users? | Two accounts edit two tracks at once in 40 random runs without a lost note; a removed member is refused at once; Mercator's two-tab tests are unchanged. **Read 2026-12-26: yes, see §7.1.** The 40 runs are made with the code (M7) | Ask the owner (D11) |
 | **S4** | Can the clean SFZ sets become SF2/SF3 without audible harm? | Piano, violin and one drum kit: right pitch and velocity layers, no click at loops, start within 5 ms of the original | `sfizz` (BSD-2) as a second engine |
 | **S5** | Do phones hold up? The 10-instrument song, 64 voices, 10 minutes | No dropouts; at most 150 MB decoded; sound returns after at most one tap following a call, lock or headset change, 20 times; first load within 8 s at 10 Mbit/s | Fewer velocity layers and voices on phones |
 | **S6** | Do imports arrive whole? | 200 ABC tunes in a worker: 98% parse and 99% of notes correct; 30 MusicXML files keep all of D16's set; ABC paste works in Chrome, Firefox, Safari, iOS and Android; note what MuseScore's copy gives. Tunes from thesession are read by scripts, not by an AI model, because its data terms forbid that | Our own ABC parser for the common subset |
@@ -262,12 +272,23 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 | S11 | 4 | Recording | After calibration within 5 ms on 4 devices; storage per recorded minute measured |
 | S12 | 5 | PDF of a score | Vector output, right in 3 viewers, 4 pages within 5 s |
 
+### 7.1 Results
+
+**S3 (2026-12-26, by reading; nothing was run).** The seam holds.
+
+- **Moves:** the lease store, the followers, notices and kept saves on the server; `PartLeases`, `followChannel` and the save loop in the browser.
+- **Stays in Mercator:** handle ranges, boards, coordinate systems, rasters, `forgetOver`, and its endpoints.
+- **To add for people instead of tabs:** D36 to D39, and a free part that is kept a few seconds for the person it was released for.
+- **Two people saving at the same moment:** the second is answered 409, fetches the other's save and saves again. Accepted for stage 1: one extra round trip per collision.
+- **After a server restart** all leases and kept saves are gone; the stored version still protects the content. Cadenza then reloads the other tracks and keeps the one with unsaved edits.
+- **Gap in Mercator's tests:** its two-tab tests imitate the server in TypeScript, so they don't catch a mistake in the C#. Cadenza's test with two accounts runs against the real services.
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
 
 - [ ] **M0. Spikes S1 to S8.** S1, S2, S4 and S6 are independent of each other. S5 and S8 need S1; S7 needs S2.
-- [ ] **M1. The model:** `music-model` with operations, inverses, bars, rests and ties. Property tests: an operation and its inverse give the same song; a bar is always full.
+- [x] **M1. The model** (code and tests written 2026-12-26; the tests have not run yet, that is for CI): `music-model` with operations, inverses, bars, rests and ties. Property tests: an operation and its inverse give the same song; a bar is always full.
 - [ ] **M2. The app:** `apps/Cadenza`, sign-in, songs, members and roles, storage per track, and everything the repository needs for a new app:
   - solution, `slnLaunch`, npm workspaces, `tsconfig.base.json`, route snapshot, translations (en, fr, nl), ngsw config;
   - test groups in `test.yml`, joined to existing jobs (the run is at its limit of 20), and the coverage lists;
