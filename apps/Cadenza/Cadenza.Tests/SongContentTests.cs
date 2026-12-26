@@ -41,7 +41,7 @@ public class SongContentTests(CadenzaHostFixture host)
         var first = await host.SaveAsync(song, owner, new
         {
             baseVersion = 0,
-            tab = "tab1",
+            origin = "tab1",
             saveId = "s1",
             head = new { bars = 8 },
             tracks = new[] { Track("piano") },
@@ -50,7 +50,7 @@ public class SongContentTests(CadenzaHostFixture host)
         var second = await host.SaveAsync(song, owner, new
         {
             baseVersion = 1,
-            tab = "tab1",
+            origin = "tab1",
             saveId = "s2",
             records = new object[] { new { kind = "event", track = "piano", clip = "c1", id = "n1", value = (object?)null } },
         });
@@ -70,9 +70,9 @@ public class SongContentTests(CadenzaHostFixture host)
     public async Task A_removed_track_goes_with_its_records()
     {
         var (owner, song) = await SongAsync();
-        await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", tracks = new[] { Track("piano") }, records = new[] { Clip("piano", "c1") } });
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", tracks = new[] { Track("piano") }, records = new[] { Clip("piano", "c1") } });
 
-        var removed = await host.SaveAsync(song, owner, new { baseVersion = 1, tab = "t", tracks = new[] { new { id = "piano", value = (object?)null } } });
+        var removed = await host.SaveAsync(song, owner, new { baseVersion = 1, origin = "t", tracks = new[] { new { id = "piano", value = (object?)null } } });
 
         removed.Status.Should().Be(HttpStatusCode.OK, removed.Raw);
         (await host.GetAsync(song.Content, owner)).Body.GetProperty("tracks").GetArrayLength().Should().Be(0);
@@ -82,12 +82,12 @@ public class SongContentTests(CadenzaHostFixture host)
     public async Task A_save_on_an_old_version_is_refused_with_the_current_one()
     {
         var (owner, song) = await SongAsync();
-        await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", head = new { bars = 4 } });
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { bars = 4 } });
 
-        var late = await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "other", head = new { bars = 5 } });
+        var late = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "other", head = new { bars = 5 } });
 
         late.Status.Should().Be(HttpStatusCode.Conflict, late.Raw);
-        late.Error.Should().Be("versionConflict");
+        late.Error.Should().Be("content.version");
         late.Body.GetProperty("version").GetInt64().Should().Be(1);
     }
 
@@ -95,8 +95,8 @@ public class SongContentTests(CadenzaHostFixture host)
     public async Task The_saves_since_a_version_carry_what_each_changed()
     {
         var (owner, song) = await SongAsync();
-        await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t1", saveId = "a", tracks = new[] { Track("piano") } });
-        await host.SaveAsync(song, owner, new { baseVersion = 1, tab = "t2", saveId = "b", head = new { bars = 9 }, bars = new { bar = 1, count = 1, at = new[] { 1, 1 }, length = new[] { 1, 1 } } });
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t1", saveId = "a", tracks = new[] { Track("piano") } });
+        await host.SaveAsync(song, owner, new { baseVersion = 1, origin = "t2", saveId = "b", head = new { bars = 9 }, bars = new { bar = 1, count = 1, at = new[] { 1, 1 }, length = new[] { 1, 1 } } });
 
         var saves = await host.GetAsync($"{song.Content}/saves?since=1", owner);
 
@@ -104,7 +104,7 @@ public class SongContentTests(CadenzaHostFixture host)
         saves.Body.GetProperty("version").GetInt64().Should().Be(2);
         var save = saves.Body.GetProperty("saves")[0];
         saves.Body.GetProperty("saves").GetArrayLength().Should().Be(1);
-        save.GetProperty("tab").GetString().Should().Be("t2");
+        save.GetProperty("origin").GetString().Should().Be("t2");
         save.GetProperty("saveId").GetString().Should().Be("b");
         save.GetProperty("userName").GetString().Should().Be(owner.Name);
         save.GetProperty("changes").GetProperty("bars").GetProperty("count").GetInt32().Should().Be(1);
@@ -125,19 +125,19 @@ public class SongContentTests(CadenzaHostFixture host)
     }
 
     [Theory]
-    [InlineData("""{"baseVersion":0,"tab":"t"}""", "emptySave")]
+    [InlineData("""{"baseVersion":0,"origin":"t"}""", "emptySave")]
     [InlineData("""{"baseVersion":0,"head":{}}""", "invalid")]
-    [InlineData("""{"baseVersion":-1,"tab":"t","head":{}}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","head":[1]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","head":{"bars":"many"}}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","tracks":[{"id":"Upper","value":{}}]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","tracks":[{"id":"song","value":{}}]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","tracks":[{"id":"a/b","value":{}}]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","tracks":[{"id":"a","value":7}]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","records":[{"kind":"other","track":"a","id":"1","value":{}}]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","records":[{"kind":"event","track":"a","id":"1","value":{}}]}""", "invalid")]
-    [InlineData("""{"baseVersion":0,"tab":"t","records":[{"kind":"clip","track":"a","id":"1","value":{}}]}""", "unknownTrack")]
-    [InlineData("""{"baseVersion":0,"tab":"t","bars":{"bar":0,"count":0,"at":[0,1],"length":[1,1]}}""", "invalid")]
+    [InlineData("""{"baseVersion":-1,"origin":"t","head":{}}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","head":[1]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","head":{"bars":"many"}}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","tracks":[{"id":"Upper","value":{}}]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","tracks":[{"id":"song","value":{}}]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","tracks":[{"id":"a/b","value":{}}]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","tracks":[{"id":"a","value":7}]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","records":[{"kind":"other","track":"a","id":"1","value":{}}]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","records":[{"kind":"event","track":"a","id":"1","value":{}}]}""", "invalid")]
+    [InlineData("""{"baseVersion":0,"origin":"t","records":[{"kind":"clip","track":"a","id":"1","value":{}}]}""", "unknownTrack")]
+    [InlineData("""{"baseVersion":0,"origin":"t","bars":{"bar":0,"count":0,"at":[0,1],"length":[1,1]}}""", "invalid")]
     public async Task Malformed_content_is_refused_and_nothing_is_stored(string json, string error)
     {
         var (owner, song) = await SongAsync();
@@ -154,16 +154,16 @@ public class SongContentTests(CadenzaHostFixture host)
     {
         var (owner, song) = await SongAsync();
 
-        var tracks = await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", tracks = new[] { Track("a"), Track("b"), Track("c"), Track("d") } });
+        var tracks = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", tracks = new[] { Track("a"), Track("b"), Track("c"), Track("d") } });
         var records = await host.SaveAsync(song, owner, new
         {
             baseVersion = 0,
-            tab = "t",
+            origin = "t",
             tracks = new[] { Track("a") },
             records = Enumerable.Range(0, CadenzaWebAppFactory.MaxRecordsPerTrack + 1).Select(i => Clip("a", $"c{i}")).ToArray(),
         });
-        var bars = await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", head = new { bars = CadenzaWebAppFactory.MaxBars + 1 } });
-        var large = await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", head = new { text = new string('x', CadenzaWebAppFactory.MaxSongBytes) } });
+        var bars = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { bars = CadenzaWebAppFactory.MaxBars + 1 } });
+        var large = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { text = new string('x', CadenzaWebAppFactory.MaxSongBytes) } });
 
         tracks.Error.Should().Be("tooManyTracks", tracks.Raw);
         records.Error.Should().Be("tooManyRecords", records.Raw);
@@ -179,11 +179,11 @@ public class SongContentTests(CadenzaHostFixture host)
         var first = await host.CreateSongAsync(owner);
         var second = await host.CreateSongAsync(owner);
         var text = new string('x', 3500);
-        var saved = await host.SaveAsync(first, owner, new { baseVersion = 0, tab = "t", head = new { text } });
+        var saved = await host.SaveAsync(first, owner, new { baseVersion = 0, origin = "t", head = new { text } });
         saved.Status.Should().Be(HttpStatusCode.OK, saved.Raw);
         await host.WaitForIndexesAsync();
 
-        var full = await host.SaveAsync(second, owner, new { baseVersion = 0, tab = "t", head = new { text } });
+        var full = await host.SaveAsync(second, owner, new { baseVersion = 0, origin = "t", head = new { text } });
 
         full.Error.Should().Be("storageFull", full.Raw);
     }
@@ -207,7 +207,7 @@ public class SongContentTests(CadenzaHostFixture host)
         var (owner, song) = await SongAsync();
         var viewer = await host.UserAsync("vic");
         await host.JoinAsync(song, owner, viewer, global::Cadenza.LookupReferences.ESongRole.Viewer);
-        await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", tracks = new[] { Track("piano") }, records = new[] { Clip("piano", "c1") } });
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", tracks = new[] { Track("piano") }, records = new[] { Clip("piano", "c1") } });
 
         var copied = await host.PostAsync($"/api/songs/{song.Key}/copy", viewer, new { title = "Mine" });
 

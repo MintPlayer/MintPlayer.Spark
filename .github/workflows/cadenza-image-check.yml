@@ -18,6 +18,7 @@ on:
       - 'libs/attributes/MintPlayer.Spark.Attributes/**'
       - 'libs/authorization/MintPlayer.Spark.Authorization.Abstractions/**'
       - 'libs/authorization/MintPlayer.Spark.Authorization/**'
+      - 'libs/editor_hosting/MintPlayer.Spark.EditorHosting/**'
       - 'libs/history/MintPlayer.Spark.History.Abstractions/**'
       - 'libs/history/MintPlayer.Spark.History/**'
       - 'libs/mail/MintPlayer.Spark.MailManager.Abstractions/**'

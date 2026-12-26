@@ -28,8 +28,11 @@ public class SongAccessTests(CadenzaHostFixture host)
     private static IEnumerable<(HttpMethod Method, string Url, object? Payload)> Endpoints(TestSong song) =>
     [
         (HttpMethod.Get, song.Content, null),
-        (HttpMethod.Patch, song.Content, new { baseVersion = 0, tab = "t", head = new { bars = 1 } }),
+        (HttpMethod.Patch, song.Content, new { baseVersion = 0, origin = "t", head = new { bars = 1 } }),
         (HttpMethod.Get, song.Content + "/saves?since=0", null),
+        (HttpMethod.Post, $"/api/songs/{song.Key}/lease", new { origin = "t", parts = new[] { "song" } }),
+        (HttpMethod.Post, $"/api/songs/{song.Key}/lease/request", new { origin = "t", parts = new[] { "song" } }),
+        (HttpMethod.Post, $"/api/songs/{song.Key}/lease/release", new { origin = "t" }),
         (HttpMethod.Post, $"/api/songs/{song.Key}/copy", new { }),
         (HttpMethod.Get, $"/api/songs/{song.Key}/share-link", null),
         (HttpMethod.Post, $"/api/songs/{song.Key}/share-link", new { }),
@@ -72,13 +75,15 @@ public class SongAccessTests(CadenzaHostFixture host)
         var band = await BandAsync();
 
         var loaded = await host.GetAsync(band.Song.Content, band.Viewer);
-        var saved = await host.SaveAsync(band.Song, band.Viewer, new { baseVersion = 0, tab = "t", head = new { bars = 1 } });
+        var saved = await host.SaveAsync(band.Song, band.Viewer, new { baseVersion = 0, origin = "t", head = new { bars = 1 } });
+        var held = await host.PostAsync($"/api/songs/{band.Song.Key}/lease", band.Viewer, new { origin = "t", parts = new[] { "song" } });
         var shared = await host.PostAsync($"/api/songs/{band.Song.Key}/share-link", band.Viewer);
         var invited = await host.PostAsync($"/api/songs/{band.Song.Key}/invitations", band.Viewer, new { email = "x@example.test", role = "Editor" });
 
         loaded.Status.Should().Be(HttpStatusCode.OK, loaded.Raw);
         loaded.Body.GetProperty("role").GetString().Should().Be("Viewer");
         saved.Status.Should().Be(HttpStatusCode.Forbidden, saved.Raw);
+        held.Status.Should().Be(HttpStatusCode.Forbidden, held.Raw);
         shared.Status.Should().Be(HttpStatusCode.Forbidden, shared.Raw);
         invited.Status.Should().Be(HttpStatusCode.Forbidden, invited.Raw);
     }
@@ -88,7 +93,7 @@ public class SongAccessTests(CadenzaHostFixture host)
     {
         var band = await BandAsync();
 
-        var saved = await host.SaveAsync(band.Song, band.Editor, new { baseVersion = 0, tab = "t", head = new { bars = 1 } });
+        var saved = await host.SaveAsync(band.Song, band.Editor, new { baseVersion = 0, origin = "t", head = new { bars = 1 } });
         var shared = await host.PostAsync($"/api/songs/{band.Song.Key}/share-link", band.Editor);
         var invited = await host.PostAsync($"/api/songs/{band.Song.Key}/invitations", band.Editor, new { email = "x@example.test", role = "Editor" });
         var page = await host.PostAsync("/spark/po/load", band.Editor, new { objectTypeId = "Song", id = band.Song.Id });
@@ -134,7 +139,7 @@ public class SongAccessTests(CadenzaHostFixture host)
     public async Task A_deleted_song_takes_its_content_and_members_along()
     {
         var band = await BandAsync();
-        await host.SaveAsync(band.Song, band.Owner, new { baseVersion = 0, tab = "t", head = new { bars = 1 } });
+        await host.SaveAsync(band.Song, band.Owner, new { baseVersion = 0, origin = "t", head = new { bars = 1 } });
         await host.WaitForIndexesAsync();
         var page = await host.PostAsync("/spark/po/load", band.Owner, new { objectTypeId = "Song", id = band.Song.Id });
 

@@ -27,8 +27,8 @@ public static partial class SongContentValidator
     {
         if (request.BaseVersion < 0)
             return SongRefusal.Invalid("invalid", "baseVersion");
-        if (request.Tab is not { } tab || !IdPattern().IsMatch(tab))
-            return SongRefusal.Invalid("invalid", "tab");
+        if (request.Origin is not { } origin || !SongEditing.TabName().IsMatch(origin))
+            return SongRefusal.Invalid("invalid", "origin");
         if (request.SaveId is { } saveId && !IdPattern().IsMatch(saveId))
             return SongRefusal.Invalid("invalid", "saveId");
 

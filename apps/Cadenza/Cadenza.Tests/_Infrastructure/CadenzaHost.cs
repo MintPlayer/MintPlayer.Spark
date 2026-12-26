@@ -129,7 +129,7 @@ public sealed record TestSong(string Id, string Key)
 
 public sealed record Answer(HttpStatusCode Status, JsonElement Body, string Raw)
 {
-    public string? Error => Body.ValueKind == JsonValueKind.Object && Body.TryGetProperty("error", out var error) ? error.GetString() : null;
+    public string? Error => Body.ValueKind == JsonValueKind.Object && Body.TryGetProperty("code", out var code) ? code.GetString() : null;
 }
 
 /// <summary>The one Cadenza host the tests share.</summary>

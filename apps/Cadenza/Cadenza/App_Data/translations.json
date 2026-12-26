@@ -526,7 +526,7 @@
         "fr": "Vous n'avez pas le droit de faire cela.",
         "nl": "Dat mag je niet doen."
       },
-      "partHeld": {
+      "lease": {
         "en": "Somebody else is working on that part.",
         "fr": "Quelqu'un d'autre travaille sur cette partie.",
         "nl": "Iemand anders werkt aan dat deel."
@@ -596,10 +596,12 @@
         "fr": "Cette piste n'existe pas.",
         "nl": "Dat spoor bestaat niet."
       },
-      "versionConflict": {
-        "en": "Somebody saved first; your changes are applied on top.",
-        "fr": "Quelqu'un a enregistré avant vous ; vos modifications sont réappliquées.",
-        "nl": "Iemand sloeg eerst op; je wijzigingen worden erbovenop toegepast."
+      "content": {
+        "version": {
+          "en": "Somebody saved first; your changes are applied on top.",
+          "fr": "Quelqu'un a enregistré avant vous ; vos modifications sont réappliquées.",
+          "nl": "Iemand sloeg eerst op; je wijzigingen worden erbovenop toegepast."
+        }
       }
     },
     "invitationSent": {

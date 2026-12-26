@@ -13,7 +13,7 @@ public sealed class SaveContentRequest
     public long BaseVersion { get; set; }
 
     /// <summary>The browser tab's own name, with the user what a lease belongs to (D36).</summary>
-    public string? Tab { get; set; }
+    public string? Origin { get; set; }
 
     /// <summary>The client's own id of this save, so it recognises it when the answer got lost.</summary>
     public string? SaveId { get; set; }

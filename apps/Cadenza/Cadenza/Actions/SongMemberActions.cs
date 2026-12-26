@@ -11,10 +11,10 @@ using MintPlayer.Spark.Queries;
 namespace Cadenza.Actions;
 
 /// <summary>A song's members: the list on its page, a change of role, and removal (D39).</summary>
-public partial class SongMemberActions : DefaultPersistentObjectActions<SongMember>, IBeforeSave<SongMember>, IAfterDelete<SongMember>
+public partial class SongMemberActions : DefaultPersistentObjectActions<SongMember>, IBeforeSave<SongMember>, IAfterSave<SongMember>, IAfterDelete<SongMember>
 {
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly ISongEditing editing;
+    [Inject] private readonly SongEditing editing;
 
     /// <summary>The parent song's members (<c>Custom.SongMembers</c>). The rows are the access rules'.</summary>
     public IQueryable<SongMember> SongMembers(CustomQueryArgs args)
@@ -23,7 +23,7 @@ public partial class SongMemberActions : DefaultPersistentObjectActions<SongMemb
             : Enumerable.Empty<SongMember>().AsQueryable();
 
     /// <summary>Only the role changes, and nobody is made an owner.</summary>
-    public async ValueTask OnBeforeSaveAsync(SongMember entity, SaveContext context)
+    public ValueTask OnBeforeSaveAsync(SongMember entity, SaveContext context)
     {
         // Memberships are made by accepting an invitation, never by a form (New is not granted).
         if (context.Before is not SongMember stored)
@@ -36,14 +36,22 @@ public partial class SongMemberActions : DefaultPersistentObjectActions<SongMemb
         entity.UserId = stored.UserId;
         entity.UserName = stored.UserName;
         entity.AddedAtUtc = stored.AddedAtUtc;
-
-        // A member who may no longer edit loses the parts they hold.
-        if (stored.Role >= ESongRole.Editor && entity.Role < ESongRole.Editor)
-            await editing.MemberRemovedAsync(stored.SongId, stored.UserId, CancellationToken.None);
+        return ValueTask.CompletedTask;
     }
 
-    public async ValueTask OnAfterDeleteAsync(SongMember entity, DeleteContext context)
-        => await editing.MemberRemovedAsync(entity.SongId, entity.UserId, CancellationToken.None);
+    /// <summary>A member who may no longer edit loses the parts they hold; their page opens the song again, to look at.</summary>
+    public ValueTask OnAfterSaveAsync(SongMember entity, SaveContext context)
+    {
+        if (context.Before is SongMember { Role: >= ESongRole.Editor } && entity.Role < ESongRole.Editor)
+            editing.DropUser(entity.SongId, entity.UserId);
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask OnAfterDeleteAsync(SongMember entity, DeleteContext context)
+    {
+        editing.DropUser(entity.SongId, entity.UserId);
+        return ValueTask.CompletedTask;
+    }
 
     internal static string? ParentSongId(CustomQueryArgs args)
         => args.Parent?.Id is { Length: > 0 } id && string.Equals(args.ParentType, nameof(Song), StringComparison.OrdinalIgnoreCase) ? id : null;

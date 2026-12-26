@@ -67,7 +67,8 @@ public class SongSave
 
     public string? UserName { get; set; }
 
-    public string Tab { get; set; } = string.Empty;
+    /// <summary>The name of the tab that made it.</summary>
+    public string Origin { get; set; } = string.Empty;
 
     public string? SaveId { get; set; }
 

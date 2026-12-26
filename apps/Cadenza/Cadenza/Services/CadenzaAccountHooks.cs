@@ -14,7 +14,7 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
 {
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly SongContentStore contents;
-    [Inject] private readonly ISongEditing editing;
+    [Inject] private readonly SongEditing editing;
 
     public async Task OnDeletingAccountAsync(ISparkAccount account, CancellationToken cancellationToken)
     {
@@ -27,7 +27,7 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
             using var delete = store.OpenSession();
             delete.Delete(typeof(Song), song.Id!);
             await delete.SaveChangesAsync(cancellationToken);
-            await editing.SongDeletedAsync(song.Id!, cancellationToken);
+            editing.SongDeleted(song.Id!);
         }
 
         foreach (var member in await CadenzaAccountData.MembershipsAsync(store, userId, cancellationToken))
@@ -35,7 +35,7 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
             using var delete = store.OpenSession();
             delete.Delete(typeof(SongMember), member.Id!);
             await delete.SaveChangesAsync(cancellationToken);
-            await editing.MemberRemovedAsync(member.SongId, userId, cancellationToken);
+            editing.DropUser(member.SongId, userId);
         }
     }
 }

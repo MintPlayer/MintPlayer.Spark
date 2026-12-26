@@ -5,6 +5,7 @@ using Cadenza.Entities;
 using Cadenza.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
+using MintPlayer.Spark.EditorHosting;
 
 namespace Cadenza.Services;
 
@@ -22,7 +23,7 @@ public sealed partial class SongContentService
     [Inject] private readonly SongAccess access;
     [Inject] private readonly SongContentStore contents;
     [Inject] private readonly SongOwnerQuotas quotas;
-    [Inject] private readonly ISongEditing editing;
+    [Inject] private readonly SongEditing editing;
     [Inject] private readonly TimeProvider time;
 
     // ---------------------------------------------------------------- load
@@ -93,10 +94,42 @@ public sealed partial class SongContentService
         }
 
         var userId = access.UserId!;
-        var edit = new SongEdit(song.Id!, userId, access.UserName, request.Tab!, parts);
-        if (await editing.CheckAsync(edit, ct) is { Count: > 0 } holders)
-            return SongRefusal.Held(holders).ToResult();
+        var edit = new SongEdit(key, new EditorHolder(request.Origin, userId), access.UserName, parts);
+        // While somebody holds a part, only they change it. One that is free is this save's from here on.
+        if (editing.Claim(edit) is not { } gained)
+            return SongRefusal.Held([.. editing.Elsewhere(key, edit.Holder).Where(other => parts.Contains(other.Part))]).ToResult();
+        var isSaved = false;
+        try
+        {
+            var (refusal, saved) = await StoreAsync(content, isNew, song, request, edit, added, removed, ct);
+            if (saved is not { } made)
+                return refusal!.ToResult();
+            isSaved = true;
+            editing.Saved(edit, made, removed, gained);
+            return TypedResults.Json(new { version = made, gained });
+        }
+        finally
+        {
+            if (!isSaved)
+                editing.NotSaved(edit, gained);
+        }
+    }
 
+    /// <summary>Applies the save to the documents and stores them. The version it made, or why not.</summary>
+    private async Task<(SongRefusal? Refusal, long? Version)> StoreAsync(
+        SongContent content,
+        bool isNew,
+        Song song,
+        SaveContentRequest request,
+        SongEdit edit,
+        List<string> added,
+        HashSet<string> removed,
+        CancellationToken ct)
+    {
+        var key = edit.Key;
+        var version = content.Version;
+        var trackChanges = request.Tracks ?? [];
+        var recordChanges = request.Records ?? [];
         var touched = trackChanges.Select(t => t.Id!).Concat(recordChanges.Select(r => r.Track!)).Distinct(StringComparer.Ordinal).ToList();
         var stored = await session.LoadAsync<SongTrackContent>(touched.Select(id => SongTrackContent.IdOf(key, id)), ct);
         var recordsByTrack = recordChanges.ToLookup(r => r.Track!, StringComparer.Ordinal);
@@ -130,7 +163,7 @@ public sealed partial class SongContentService
                     else records[SongContentValidator.KeyOf(change)] = change.Value.GetRawText();
                 }
                 if (records.Count > quotas.Limits.MaxRecordsPerTrack)
-                    return SongRefusal.Quota("tooManyRecords", quotas.Limits.MaxRecordsPerTrack).ToResult();
+                    return (SongRefusal.Quota("tooManyRecords", quotas.Limits.MaxRecordsPerTrack), null);
                 track.Records = Serialize(records);
                 track.RecordCount = records.Count;
             }
@@ -154,7 +187,7 @@ public sealed partial class SongContentService
         }
 
         if (await quotas.GrowthAsync(song, bytes, ct) is { } full)
-            return full.ToResult();
+            return (full, null);
 
         var now = time.GetUtcNow();
         content.Version = version + 1;
@@ -162,7 +195,7 @@ public sealed partial class SongContentService
         song.ContentBytes = bytes;
         song.TrackCount = content.TrackIds.Count;
         song.ModifiedAt = now;
-        song.ModifiedBy = userId;
+        song.ModifiedBy = edit.Holder.UserId;
         if (isNew)
             await session.StoreAsync(content, string.Empty, content.Id!, ct);
 
@@ -172,9 +205,9 @@ public sealed partial class SongContentService
             Id = SongSave.IdOf(key, content.Version),
             SongId = song.Id!,
             Version = content.Version,
-            UserId = userId,
+            UserId = edit.Holder.UserId!,
             UserName = edit.UserName,
-            Tab = request.Tab!,
+            Origin = edit.Holder.Tab!,
             SaveId = request.SaveId,
             Changes = SongContentStore.SizeOf(changes) <= CadenzaLimits.MaxKeptSaveBytes ? changes : string.Empty,
             AtUtc = now.UtcDateTime,
@@ -186,17 +219,18 @@ public sealed partial class SongContentService
 
         try
         {
-            await session.SaveChangesAsync(ct);
+            // Once the store is asked, this has to know whether it did: the others need a stored save, also when the caller is gone.
+            ct.ThrowIfCancellationRequested();
+            await session.SaveChangesAsync(CancellationToken.None);
         }
         catch (SparkStoreConcurrencyException)
         {
             session.Clear();
             var current = await session.LoadAsync<SongContent>(SongContent.IdOf(key), ct);
-            return SongRefusal.Conflict(current?.Version ?? 0).ToResult();
+            return (SongRefusal.Conflict(current?.Version ?? 0), null);
         }
 
-        await editing.SavedAsync(edit, content.Version, ct);
-        return TypedResults.Json(new { version = content.Version });
+        return (null, content.Version);
     }
 
     // ---------------------------------------------------------------- saves since
@@ -240,7 +274,7 @@ public sealed partial class SongContentService
                 writer.WriteNumber("version", save.Version);
                 writer.WriteString("userId", save.UserId);
                 writer.WriteString("userName", save.UserName);
-                writer.WriteString("tab", save.Tab);
+                writer.WriteString("origin", save.Origin);
                 writer.WriteString("saveId", save.SaveId);
                 writer.WriteString("atUtc", DateTime.SpecifyKind(save.AtUtc, DateTimeKind.Utc));
                 writer.WritePropertyName("changes");

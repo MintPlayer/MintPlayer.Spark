@@ -19,7 +19,7 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
     [Inject] private readonly SongAccess access;
     [Inject] private readonly SongOwnerQuotas quotas;
     [Inject] private readonly SongContentStore contents;
-    [Inject] private readonly ISongEditing editing;
+    [Inject] private readonly SongEditing editing;
     [Inject] private readonly ITranslationsLoader? translations;
 
     /// <summary>
@@ -64,9 +64,9 @@ public partial class SongActions : DefaultPersistentObjectActions<Song>, IBefore
     public async ValueTask OnAfterDeleteAsync(Song entity, DeleteContext context)
     {
         await contents.DeleteAllOfAsync(context.Id, CancellationToken.None);
-        await editing.SongDeletedAsync(context.Id, CancellationToken.None);
+        editing.SongDeleted(context.Id);
     }
 
     private TranslatedString Say(SongRefusal refusal)
-        => translations?.Resolve(refusal.TranslationKey) ?? TranslatedString.Create(refusal.Body.Error, refusal.Body.Error, refusal.Body.Error);
+        => translations?.Resolve(refusal.TranslationKey) ?? TranslatedString.Create(refusal.Body.Code, refusal.Body.Code, refusal.Body.Code);
 }

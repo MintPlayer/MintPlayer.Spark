@@ -5,6 +5,9 @@ PATCH /api/songs/{key}/content | antiforgery=required | rate-limit=policy:cadenz
 GET /api/songs/{key}/content/saves
 POST /api/songs/{key}/copy | antiforgery=required | rate-limit=policy:cadenza-save | request-size-limit=8388608
 POST /api/songs/{key}/invitations | antiforgery=required | request-size-limit=16384
+POST /api/songs/{key}/lease | antiforgery=required | request-size-limit=16384
+POST /api/songs/{key}/lease/release | antiforgery=required | request-size-limit=16384
+POST /api/songs/{key}/lease/request | antiforgery=required | request-size-limit=16384
 DELETE /api/songs/{key}/share-link | antiforgery=required | request-size-limit=16384
 GET /api/songs/{key}/share-link
 POST /api/songs/{key}/share-link | antiforgery=required | request-size-limit=16384

@@ -79,6 +79,42 @@ internal sealed partial class GetSongSavesEndpoint : IGetEndpoint
             : Task.FromResult(SongRefusal.Invalid("invalid", "since").ToResult());
 }
 
+/// <summary><c>POST /api/songs/{key}/lease</c>: takes or renews the parts a tab edits (D7, D36).</summary>
+[MemberOf<CadenzaSongsGroup>]
+internal sealed partial class TakeSongLeaseEndpoint : IPostEndpoint<LeaseRequest>
+{
+    public static string Path => "/{key}/lease";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly SongLeaseService leases;
+
+    public override Task<IResult> HandleAsync(LeaseRequest request, CancellationToken cancellationToken) => leases.TakeAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>POST /api/songs/{key}/lease/request</c>: takes parts, or asks whoever holds them (D38).</summary>
+[MemberOf<CadenzaSongsGroup>]
+internal sealed partial class RequestSongLeaseEndpoint : IPostEndpoint<LeaseRequest>
+{
+    public static string Path => "/{key}/lease/request";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly SongLeaseService leases;
+
+    public override Task<IResult> HandleAsync(LeaseRequest request, CancellationToken cancellationToken) => leases.AskAsync(Key, request, cancellationToken);
+}
+
+/// <summary><c>POST /api/songs/{key}/lease/release</c>: lets a tab's parts go.</summary>
+[MemberOf<CadenzaSongsGroup>]
+internal sealed partial class ReleaseSongLeaseEndpoint : IPostEndpoint<LeaseRequest>
+{
+    public static string Path => "/{key}/lease/release";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly SongLeaseService leases;
+
+    public override Task<IResult> HandleAsync(LeaseRequest request, CancellationToken cancellationToken) => leases.ReleaseAsync(Key, request, cancellationToken);
+}
+
 /// <summary><c>POST /api/songs/{key}/copy</c>: a copy of the song, the caller's own.</summary>
 [MemberOf<CadenzaSongsGroup>]
 internal sealed partial class CopySongEndpoint : IPostEndpoint<CopySongRequest>

@@ -4,6 +4,7 @@ using Cadenza.Endpoints;
 using Cadenza.Entities;
 using Cadenza.Services;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Authorization.Configuration;
@@ -47,6 +48,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddHistory();
     // The classes in Migrations/, once each, at startup.
     spark.AddMigrations();
+    // The news of an open song (Services/SongLeaseService.cs, SongChannel).
+    spark.AddLiveChannels();
 
     // D31: a link with which others play a song. The attributes are all a link shows through Spark's own share endpoint;
     // the content comes from /api/play. The link opens the app's play page instead of the generic one.
@@ -59,6 +62,8 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
 // Cadenza's services, each with its lifetime in [Register] above the class (Services/).
 builder.Services.AddCadenza();
+// The clock of the leases and the news.
+builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.Configure<CadenzaQuotas>(builder.Configuration.GetSection("Cadenza:Quotas"));
 builder.Services.AddCadenzaRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();

@@ -28,7 +28,7 @@ public class SongSharingTests(CadenzaHostFixture host)
         var (owner, song) = await SongAsync();
         var editor = await host.UserAsync("ed");
         await host.JoinAsync(song, owner, editor, ESongRole.Editor);
-        await host.SaveAsync(song, owner, new { baseVersion = 0, tab = "t", head = new { bars = 2 } });
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { bars = 2 } });
         var token = await ShareAsync(owner, song);
 
         var played = await host.GetAsync($"/api/play/{song.Key}/{token}", null);
