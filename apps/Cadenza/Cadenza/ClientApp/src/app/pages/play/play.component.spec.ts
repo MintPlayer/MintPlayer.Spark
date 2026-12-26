@@ -7,7 +7,8 @@ import type { Song } from '@mintplayer/music-model';
 import { emptySong } from '@mintplayer/music-model';
 import { BehaviorSubject } from 'rxjs';
 import { ScoreComponent } from '../../score/score.component';
-import PlayComponent, { barOf, songKey, withListening } from './play.component';
+import { barOf, SongPlayerComponent, withListening } from '../../player/song-player.component';
+import PlayComponent, { songKey } from './play.component';
 
 /** The staff draws with a music font and a canvas, which this environment has not. */
 @Component({ selector: 'app-score', template: '' })
@@ -73,7 +74,7 @@ describe('PlayComponent', () => {
         },
       ],
     });
-    TestBed.overrideComponent(PlayComponent, { remove: { imports: [ScoreComponent] }, add: { imports: [ScoreStub] } });
+    TestBed.overrideComponent(SongPlayerComponent, { remove: { imports: [ScoreComponent] }, add: { imports: [ScoreStub] } });
     const fixture = TestBed.createComponent(PlayComponent);
     const http = TestBed.inject(HttpTestingController);
     TestBed.tick();

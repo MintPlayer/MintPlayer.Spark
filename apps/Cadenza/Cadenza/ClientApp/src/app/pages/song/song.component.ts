@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, resource, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -14,7 +14,7 @@ import { compare, keyAt, meterAt, toMidi, tracksOf } from '@mintplayer/music-mod
 import { readingOrder } from '@mintplayer/music-notation';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { BarDialogComponent } from '../../editor/bar-dialog.component';
 import { EditorService } from '../../editor/editor.service';
 import { InstrumentNames } from '../../editor/instrument-names';
@@ -30,8 +30,10 @@ import { ExportDialogComponent } from '../../files/export-dialog.component';
 import { ImportDialogComponent } from '../../files/import-dialog.component';
 import { SongFilesService } from '../../files/song-files.service';
 import { trackFragment } from '../../files/song-files';
+import { GalleryApi } from '../../gallery/gallery';
 import { type Frame, type Gesture, ScoreComponent, type ScoreTap } from '../../score/score.component';
 import { SongStore } from '../../song/song-store';
+import { VersionsDialogComponent } from '../../song/versions-dialog.component';
 
 /** What a copy carries for Cadenza itself, beside the text for other programs. */
 const FRAGMENT_TYPE = 'application/x-cadenza+json';
@@ -47,7 +49,7 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
   imports: [
     BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonTypeDirective, BsOffcanvasComponent, BsOffcanvasHeaderDirective, BsSpinnerComponent,
     ExportDialogComponent, ImportDialogComponent, PianoComponent, RouterLink, ScoreComponent, SparkIconComponent, ToolbarComponent, TracksPanelComponent,
-    TransportComponent, TranslateKeyPipe,
+    TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
   ],
   providers: [SongStore, PlayerService, EditorService, MidiKeyboard],
   templateUrl: './song.component.html',
@@ -69,6 +71,8 @@ export default class SongComponent {
   private readonly names = inject(InstrumentNames);
   private readonly files = inject(SongFilesService);
   private readonly language = inject(SparkLanguageService);
+  private readonly spark = inject(SparkService);
+  private readonly gallery = inject(GalleryApi);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
   private readonly score = viewChild(ScoreComponent);
 
@@ -85,6 +89,12 @@ export default class SongComponent {
   protected readonly piano = signal(false);
   protected readonly importing = signal(false);
   protected readonly exporting = signal(false);
+  protected readonly versions = signal(false);
+  protected readonly publishing = signal(false);
+  protected readonly publishFailed = signal(false);
+  /** The server offers the action only while the gallery is open (D43). */
+  private readonly actions = resource({ loader: () => this.spark.getCustomActions('Song') });
+  protected readonly mayPublish = computed(() => this.store.isOwner() && this.actions.hasValue() && this.actions.value().some((a) => a.name === 'PublishSong'));
   /** The pitch under the finger, which hides it. */
   protected readonly aim = signal<string | null>(null);
   protected readonly spoken = signal('');
@@ -146,6 +156,21 @@ export default class SongComponent {
     // A new song starts with a piano, so that one can write at once.
     const piano = findInstrument('gm:0');
     if (this.store.isNew() && this.store.isOwner() && piano !== undefined) this.editor.addFirstTrack(piano, this.names.of(piano));
+  }
+
+  /** What is published is what the server has, so what is written goes there first. */
+  protected async publish(): Promise<void> {
+    this.publishing.set(true);
+    this.publishFailed.set(false);
+    try {
+      if (await this.store.whenSaved()) await this.gallery.publish(this.songId());
+      else this.publishFailed.set(true);
+    } catch (error) {
+      console.error('The song could not be published:', error);
+      this.publishFailed.set(true);
+    } finally {
+      this.publishing.set(false);
+    }
   }
 
   private trackName(track: string | null): string {

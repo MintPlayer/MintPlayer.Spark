@@ -31,6 +31,8 @@ services:
       - Spark__DataProtection__KeysPath=/var/lib/cadenza/dataprotection-keys
       # The instrument bank (D23), served under /bank from the folder mounted below.
       - Cadenza__Bank__Root=/var/lib/cadenza/bank
+      # The public gallery (D43), closed until the legal check is done: GALLERY_ENABLED=true in .env opens it.
+      - Cadenza__Gallery__Enabled=${GALLERY_ENABLED:-false}
       # Sign-in providers. A provider without a ClientId is not offered.
       - Spark__Auth__Providers__GitHub__ClientId=${GITHUB_CLIENT_ID:-}
       - Spark__Auth__Providers__GitHub__ClientSecret=${GITHUB_CLIENT_SECRET:-}

@@ -226,6 +226,37 @@ public sealed class Moderation_Audit : SparkView<Moderation_Audit.Result>
         s.Set<ModerationAuditEntry>().Select(e => new Result { Id = s.IdOf(e), AtUtc = e.AtUtc });
 }
 
+/// <summary>Every notice by case, status and reporter: deciding a case, account deletion and the personal-data export.</summary>
+public sealed class Moderation_Notices : SparkView<Moderation_Notices.Result>
+{
+    public sealed class Result
+    {
+        public string? Id { get; set; }
+        public string CaseId { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string? ReporterId { get; set; }
+        public DateTime RaisedAtUtc { get; set; }
+    }
+
+    public override Expression<Func<ISparkViewSource, IQueryable<Result>>> Map => s =>
+        s.Set<ModerationNotice>().Select(n => new Result { Id = s.IdOf(n), CaseId = n.CaseId, Status = n.Status, ReporterId = n.ReporterId, RaisedAtUtc = n.RaisedAtUtc });
+}
+
+/// <summary>Every removal by the accounts it names: account deletion and the personal-data export.</summary>
+public sealed class Moderation_Removals : SparkView<Moderation_Removals.Result>
+{
+    public sealed class Result
+    {
+        public string? Id { get; set; }
+        public string? AuthorId { get; set; }
+        public string? RemovedBy { get; set; }
+        public string? AppealDecidedBy { get; set; }
+    }
+
+    public override Expression<Func<ISparkViewSource, IQueryable<Result>>> Map => s =>
+        s.Set<ModerationRemoval>().Select(r => new Result { Id = s.IdOf(r), AuthorId = r.AuthorId, RemovedBy = r.RemovedBy, AppealDecidedBy = r.AppealDecidedBy });
+}
+
 /// <summary>The view (index) names Moderation deploys — the deployment assertion checks every one.</summary>
 public static class ModerationIndexNames
 {
@@ -240,5 +271,7 @@ public static class ModerationIndexNames
         nameof(Moderation_IpObservations),
         nameof(Moderation_Cases),
         nameof(Moderation_Audit),
+        nameof(Moderation_Notices),
+        nameof(Moderation_Removals),
     ];
 }

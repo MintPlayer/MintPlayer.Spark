@@ -24,3 +24,17 @@ public interface IModeratable
     /// <summary>When the entity was created. Stamped by the framework; the fast-voting rule measures votes against it.</summary>
     DateTimeOffset? PostedAt { get; set; }
 }
+
+/// <summary>
+/// Opts content into removal by a moderator. The framework owns the member: stamped by a removal,
+/// cleared by a reinstatement, and restored to the stored value on every other write.
+/// </summary>
+/// <remarks>
+/// A removal hides nothing by itself: the application hides removed rows with its row rules on
+/// <see cref="RemovedAt"/> (the author and moderators keep seeing them).
+/// </remarks>
+public interface IModerationRemovable : IModeratable
+{
+    /// <summary>When a moderator removed the content; null while it stands. Framework-owned.</summary>
+    DateTimeOffset? RemovedAt { get; set; }
+}

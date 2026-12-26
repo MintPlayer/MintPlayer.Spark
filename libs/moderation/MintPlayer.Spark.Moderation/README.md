@@ -2,14 +2,15 @@
 
 Community moderation for MintPlayer.Spark (#460, item 12): votes and a reputation ledger on your own
 entities, privileges earned as `security.json` groups, ten vote-fraud defences, flags and a review
-queue, locks, suspensions and an audit log.
+queue, locks, suspensions, removal with a statement of reasons and one appeal, reports without an
+account, and an audit log.
 
-- `MintPlayer.Spark.Moderation.Abstractions` — `IModeratable`, `ModerationRights`, `ReputationEventKinds`.
+- `MintPlayer.Spark.Moderation.Abstractions` — `IModeratable`, `IModerationRemovable`, `ModerationRights`, `ReputationEventKinds`.
   Reference it from Domain/Library projects.
 - `MintPlayer.Spark.Moderation` — the host package. References `MintPlayer.Spark`,
   `MintPlayer.Spark.Authorization` (accounts, lockout, the GDPR hooks) and `MintPlayer.Spark.Cron`.
 - UI: `@mintplayer/ng-spark/moderation` (vote widget, flag button, review queue, reputation badge,
-  moderator panel).
+  moderator panel, report dialog, removal notice).
 
 Moderation's data are plain documents behind `/spark/moderation/*` (T6), not persistent
 objects: an application does not own or sync a model for them. It runs on any Spark store (RavenDB,
@@ -84,7 +85,7 @@ earnable, or has no grant at all.
 
 **Earned privileges are bounded (D12).** A reputation-earned group may hold `Query`, `Read`, `New`,
 `Edit` (reversible through History), `Vote`, `Downvote`, `Flag`, `Review`, plus what `Earnable`
-adds. `Lock`, `Suspend`, `Audit`, `Purge`, `Restore`, `Revert` and `ViewDeleted` are **never**
+adds. `Lock`, `Remove`, `Suspend`, `Audit`, `Purge`, `Restore`, `Revert` and `ViewDeleted` are **never**
 earnable, not even through `Earnable`.
 
 `dotnet run -- --spark-init-moderation` prints the `security.json` rights to add for each privilege
@@ -104,6 +105,8 @@ if (await app.RunSparkCommandIfRequestedAsync(args)) return;   // dotnet run -- 
 |---|---|---|
 | `Vote` / `Downvote` / `Flag` | each moderatable type | up-vote / down-vote / flag |
 | `Lock` | each moderatable type | lock and unlock; holders are exempt from locks |
+| `Remove` | each removable type | remove, reinstate, decide appeals; holders may write a removed row |
+| `Notice` | each moderatable type | report it, also anonymously (grant to `@anonymous` and `@authenticated`) |
 | `Review` | `Moderation` | review queue, case detail, decisions |
 | `Suspend` | `Moderation` | suspend, unsuspend, merge sock puppets; merge/suspend decisions |
 | `Audit` | `Moderation` | the audit log |
@@ -186,11 +189,85 @@ configuration. What bounds the damage is that only reversible privileges are ear
 - Every lock, unlock, suspension, merge, decision, automatic reversal, and moderator
   delete / purge / restore / revert of moderatable content is written to `ModerationAuditEntries`.
 
+## Removal, appeal and notices
+
+For content other people host: a way for anybody to report it, a statement of reasons to its author
+when it is removed, one appeal per removal, and telling the reporter the outcome (what the EU Digital
+Services Act asks of a hosting service; whether your service complies is yours to judge).
+
+Opt a type in with `IModerationRemovable` (Abstractions):
+
+```csharp
+public class Song : IModerationRemovable
+{
+    public string? Id { get; set; }
+    public string? AuthorId { get; set; }
+    public DateTimeOffset? PostedAt { get; set; }
+    public DateTimeOffset? RemovedAt { get; set; }  // stamped by a removal, cleared by a reinstatement
+}
+```
+
+⚠️ **A removal hides nothing by itself.** Hide removed rows with your row rules on `RemovedAt`,
+keeping them visible to the author and to moderators:
+
+```csharp
+rules.For<Song>().Using("Removed")
+    .Read((row, me) => row.RemovedAt == null || row.AuthorId == me.UserId || me.IsModerator);
+```
+
+- **Remove** (`Remove/T`, never earnable): `/remove { objectTypeId, id, ground, reason, caseId? }`. The
+  ground is a configured code, the reason is required (the author reads it). The statement is
+  `moderationremovals/{targetId}` (`ModerationRemoval`); it stays after the target is deleted, so you
+  can refuse to bring the same thing back (`ISparkModeration.GetRemovalAsync`, which checks **no
+  authorization**: application code only). An open flag/notice case of the target is upheld with it.
+  `/reinstate { objectTypeId, id, reason? }` undoes it.
+- While removed, a save, revert or restore is **400 "This was removed by a moderator."** for everyone
+  without `Remove/T`. The author may still delete it.
+- **Statement** (`/removal`): to the author (without who decided) and to holders of `Remove/T`; anybody
+  else gets the standard refusal. No result without a standing removal.
+- **Appeal** (`/appeal { text }`): the author only, once per removal; it opens a case of kind `appeal`.
+  `/appeal/decide { reinstate, reason }` (`Remove/T`) records who decided; it may be the one who removed.
+  A target that is soft-deleted and hidden from the moderator has to be restored before it is decided.
+- **Notice** (`Notice/T`, grant it to `@anonymous` and `@authenticated`): `/notice { ground, explanation,
+  name?, email?, goodFaith }`. Explanation and good faith are required, and an e-mail address unless
+  signed in. A notice is `moderationnotices/{guid}` and joins the target's flag case (`NoticeCount`), so
+  uphold, decline or removal settles it. Name and e-mail are personal data: reviewers see them, the
+  content's author never does, and a decided notice expires after `Notices:RetentionDays` (180).
+  Limits per UTC day: `Notices:MaxPerDayPerTarget` (20) and `MaxPerDayPerNetwork` (10, the HMAC of the
+  truncated address, measure 9), answered 429. Texts are at most 5000 characters. Behind a proxy,
+  configure forwarded headers, or every reporter shares one network.
+- **Grounds**: `Spark:Moderation:Grounds` (default `copyright`, `illegal`, `harassment`, `spam`,
+  `other`); `/grounds` lists them. The text of a code is the translation `moderation.ground.<code>`, so
+  add one for a code of your own.
+
+### Telling people: `IModerationDecisionHandler`
+
+`services.AddScoped<IModerationDecisionHandler, MyMailer>()`, any number. `RemovedAsync`,
+`ReinstatedAsync` (also an accepted appeal), `AppealDeclinedAsync`, `NoticeReceivedAsync` and
+`NoticeDecidedAsync(notice, upheld)`, each optional. The message is stored in the decision's own
+commit and delivered by Messaging, per handler, at least once: a handler that throws is logged and
+retried, and never undoes the decision. It runs outside the request (no current user), and reads the
+document when it is delivered.
+
+### Writing content on your own session
+
+A raw session write is **not intercepted**: it is not refused for a suspension, a lock or a removal,
+and `AuthorId`, `PostedAt` and `RemovedAt` are whatever you write. Before storing an `IModeratable`
+yourself, call `ISparkModeration.EnsureMayPostAsync(entity, id)`. It needs a signed-in caller and
+**checks no right**.
+
+- Nothing stored under `id`: refuses a suspended caller and an id with a standing removal (400),
+  applies the new-account throttle (429; counted on the request session, so it commits with your
+  `SaveChangesAsync`) and stamps `AuthorId` and `PostedAt`.
+- Something stored: refuses a suspended caller, a lock and a removal as a save does, and restores
+  `AuthorId`, `PostedAt` and `RemovedAt` from the stored document.
+
 ## Endpoints (`POST`, antiforgery, ids in the body)
 
 `/spark/moderation/vote`, `/votes`, `/flag`, `/lock`, `/unlock`, `/status`, `/reputation`,
 `/reputation/history`, `/cases`, `/case`, `/case/decide`, `/suspend`, `/unsuspend`, `/merge`,
-`/audit`. Service API: `ISparkModeration`.
+`/audit`, `/remove`, `/reinstate`, `/removal`, `/appeal`, `/appeal/decide`, `/notice` (anonymous),
+`/grounds` (anonymous). Service API: `ISparkModeration`.
 
 `ISparkModerationJobs` runs the Cron jobs' work on demand — `RunCreditingAsync` (crediting +
 summary recompute), `RunFraudDetectorAsync`, `RecomputeReputationAsync(userIds)` — for an operator
@@ -202,9 +279,10 @@ to its E2E host.
 
 - `ISparkAccountDeletionHandler`: reverses every vote the account cast, deletes its votes,
   flags, network observations, profile, summary and suspension, and anonymises the ledger (entries
-  stay — other users' reputation is made of them — but name `deleted-user`). Idempotent.
+  stay — other users' reputation is made of them — but name `deleted-user`). Notices the account sent
+  lose their name and e-mail; removals about its content keep no user id. Idempotent.
 - `ISparkPersonalDataContributor` (`moderation` section): votes cast, flags raised,
-  reputation, suspension.
+  reputation, suspension, the removals about the account's content and the notices it sent.
 - RavenDB revisions of moderation documents are not rewritten (see the authorization guide).
 
 ### Network observations: legitimate-interest assessment (template)

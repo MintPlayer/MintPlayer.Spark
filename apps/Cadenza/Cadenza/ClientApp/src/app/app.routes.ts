@@ -4,6 +4,7 @@ import {
   withRegistration,
 } from '@mintplayer/ng-spark/auth/routes';
 import { sparkAuthGuard } from '@mintplayer/ng-spark/auth/guards';
+import { sparkModerationRoutes } from '@mintplayer/ng-spark/moderation';
 import { sparkObjectRoute, sparkRoutes } from '@mintplayer/ng-spark/routes';
 import { SPARK_SHELL_FILL } from '@mintplayer/ng-spark/layout/shell';
 import { ShellComponent } from './shell/shell.component';
@@ -29,6 +30,14 @@ export const routes: Routes = [
       { path: 'play/:type/:token', loadComponent: () => import('./pages/play/play.component') },
       // Every sample set and library, for everybody (D24).
       { path: 'credits', loadComponent: () => import('./pages/credits/credits.component') },
+      // The gallery (D32): for everybody, while the server's settings open it.
+      // The menu's entry is Spark's query, which only shows to who may use it; the page is ours.
+      { path: 'query/gallery', redirectTo: 'gallery' },
+      { path: 'gallery', loadComponent: () => import('./pages/gallery/gallery.component') },
+      { path: 'gallery/artists/:key', loadComponent: () => import('./pages/artist/artist.component') },
+      ...sparkObjectRoute({ type: 'Publication', path: 'gallery/:id', loadComponent: () => import('./pages/publication/publication.component') }),
+      // Reports and objections, for the moderators (D33).
+      ...sparkModerationRoutes(),
       // The link of an invitation mail: joining needs an account.
       { path: 'invitations/:token', canActivate: [sparkAuthGuard], loadComponent: () => import('./pages/invitation/invitation.component') },
       // The editor's place: the Song type's own page, the model's route `songs/{id}`, so a row of Songs opens it.

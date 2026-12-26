@@ -106,6 +106,22 @@ Give the entity a display attribute with `"renderer": "spark-vote"` (in a query 
 `"rendererOptions": { "type": "Answer" }`). Flag and the moderator panel appear on every detail
 page; `<spark-reputation-badge [userId]="…" />` shows a user's reputation.
 
+## Removing, appealing and reporting
+
+Implement `IModerationRemovable` instead of `IModeratable`, hide removed rows with your row rules on
+`RemovedAt` (a removal hides nothing by itself), grant `Remove/T` to your moderators and `Notice/T`
+to `@anonymous` and `@authenticated`, and register an `IModerationDecisionHandler` to send the
+statement of reasons and the outcome of a report. On the client:
+
+```html
+<spark-report-dialog [objectTypeId]="'song'" [id]="song.id" [(open)]="reporting" />
+<spark-removal-notice [objectTypeId]="'song'" [id]="song.id" />
+```
+
+The review queue shows reports and appeals, and the moderator panel gets Remove and Reinstate. The
+rules, limits and retention are in the package README, "Removal, appeal and notices". Code that
+stores content on its own session calls `ISparkModeration.EnsureMayPostAsync` first.
+
 ## 5. What it will not stop
 
 A patient attacker who ages accounts and votes slowly across many authors still farms slowly: the

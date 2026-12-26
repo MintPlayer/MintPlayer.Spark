@@ -1,0 +1,39 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.versions.title' | t }}</ng-container>
+  @if (open()) {
+    <p>{{ 'app.versions.text' | t }}</p>
+    @if (message(); as text) {
+      <bs-alert color="warning" role="alert" data-versions-message>{{ text }}</bs-alert>
+    }
+    @if (store.mayEdit()) {
+      <bs-form>
+        <label for="version-name">{{ 'app.versions.name' | t }}</label>
+        <div class="keep">
+          <input id="version-name" type="text" maxlength="100" [value]="name()" (input)="name.set($any($event.target).value)" data-version-name />
+          <button type="button" [color]="colors.primary" [disabled]="busy() || name().trim() === ''" (click)="keep()" data-version-keep>{{ 'app.versions.keep' | t }}</button>
+        </div>
+      </bs-form>
+    }
+    @if (versions(); as all) {
+      <ul>
+        @for (version of all; track version.key) {
+          <li data-version>
+            <span class="what">
+              <strong>{{ version.name }}</strong>
+              <small>{{ when(version) }}{{ version.by ? ', ' + version.by : '' }} · {{ version.bars }} {{ 'app.versions.bars' | t }}</small>
+            </span>
+            @if (store.mayEdit()) {
+              <button type="button" [color]="colors.secondary" [disabled]="busy()" [attr.aria-label]="('app.versions.goBack' | t) + ': ' + version.name" (click)="goBack(version)" data-version-back>{{ 'app.versions.goBack' | t }}</button>
+              <button type="button" [color]="colors.danger" [disabled]="busy()" [attr.aria-label]="((sure() === version.key ? 'app.versions.deleteSure' : 'app.versions.delete') | t) + ': ' + version.name" (click)="remove(version)" data-version-delete>{{ (sure() === version.key ? 'app.versions.deleteSure' : 'app.versions.delete') | t }}</button>
+            }
+          </li>
+        } @empty {
+          <li>{{ 'app.versions.none' | t }}</li>
+        }
+      </ul>
+    }
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'app.close' | t }}</button>
+  </ng-container>
+</bs-modal>

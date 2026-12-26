@@ -160,6 +160,21 @@ public class PersistentObjectAttributeJsonConverterTests
         JsonSerializer.Serialize(attribute, OptionsNamed(options)).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("camel", "lookupReferenceType")]
+    [InlineData("none", "LookupReferenceType")]
+    public void A_lookup_travels_only_when_there_is_one(string options, string field)
+    {
+        var attribute = Sample();
+        JsonSerializer.Serialize(attribute, OptionsNamed(options)).Should().NotContain(field);
+
+        attribute.LookupReferenceType = "CarStatus";
+        var json = JsonSerializer.Serialize(attribute, OptionsNamed(options));
+
+        json.Should().Contain($"\"{field}\":\"CarStatus\"");
+        JsonSerializer.Deserialize<PersistentObjectAttribute>(json, OptionsNamed(options))!.LookupReferenceType.Should().Be("CarStatus");
+    }
+
     [Fact]
     public void Reading_with_the_camelCase_policy_allocates_no_more_than_reading_without_one()
     {

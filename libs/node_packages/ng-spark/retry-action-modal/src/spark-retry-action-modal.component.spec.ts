@@ -210,6 +210,28 @@ describe('SparkRetryActionModalComponent with PersistentObject', () => {
     await promise;
   });
 
+  it('keeps each attribute lookup and gives one without an id a key, so the form offers the choices', async () => {
+    const { component, service, fixture } = setupWithTypes([]);
+    void service.show({
+      ...samplePayload,
+      persistentObject: {
+        id: '',
+        name: 'SongInvite',
+        objectTypeId: 't/invite',
+        attributes: [
+          { name: 'Role', dataType: 'string', lookupReferenceType: 'SongRole', value: null, isRequired: true, isReadOnly: false, order: 1, rules: [] } as any,
+          { name: 'Email', dataType: 'string', value: null, isRequired: true, isReadOnly: false, order: 2, rules: [] } as any,
+        ],
+      },
+    });
+    fixture.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const attributes = component.entityType()!.attributes;
+    expect(attributes.map(a => a.lookupReferenceType)).toEqual(['SongRole', undefined]);
+    expect(new Set(attributes.map(a => a.id)).size).toBe(2);
+  });
+
   it('populates the submitted PO with formData values on option click', async () => {
     const { component, service, fixture } = setupWithTypes([confirmDeleteCarType]);
     const promise = service.show({

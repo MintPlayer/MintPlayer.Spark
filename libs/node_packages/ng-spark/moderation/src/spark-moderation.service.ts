@@ -7,6 +7,8 @@ import {
   ModerationAuditEntry,
   ModerationCaseDetail,
   ModerationCaseSummary,
+  ModerationNoticeInput,
+  ModerationRemovalStatement,
   ModerationReputation,
   ModerationReputationLine,
   ModerationStatus,
@@ -106,6 +108,44 @@ export class SparkModerationService {
   /** What the moderator panel shows about a target, including which tools the caller holds. */
   status(type: string, id: string): Promise<ModerationStatus> {
     return this.spark.postEnvelope<ModerationStatus>('/moderation/status', { objectTypeId: type, id });
+  }
+
+  /** Removes a target with a statement of reasons (`Remove/T`); `caseId` names the case this decides. */
+  remove(type: string, id: string, ground: string, reason: string, caseId?: string): Promise<void> {
+    return this.spark.postEnvelope<void>('/moderation/remove', { objectTypeId: type, id, ground, reason, caseId });
+  }
+
+  reinstate(type: string, id: string, reason?: string): Promise<void> {
+    return this.spark.postEnvelope<void>('/moderation/reinstate', { objectTypeId: type, id, reason });
+  }
+
+  /** The statement of reasons, for the author and `Remove/T`; `null` without a standing removal. */
+  removal(type: string, id: string): Promise<ModerationRemovalStatement | null> {
+    return this.spark.postEnvelope<ModerationRemovalStatement | null>('/moderation/removal', { objectTypeId: type, id });
+  }
+
+  /** The author's one appeal against a removal. */
+  appeal(type: string, id: string, text: string): Promise<void> {
+    return this.spark.postEnvelope<void>('/moderation/appeal', { objectTypeId: type, id, text });
+  }
+
+  decideAppeal(type: string, id: string, reinstate: boolean, reason: string): Promise<void> {
+    return this.spark.postEnvelope<void>('/moderation/appeal/decide', { objectTypeId: type, id, reinstate, reason });
+  }
+
+  /** Reports a target; works signed out. */
+  notice(type: string, id: string, input: ModerationNoticeInput): Promise<void> {
+    return this.spark.postEnvelope<void>('/moderation/notice', { objectTypeId: type, id, ...input });
+  }
+
+  #grounds: Promise<string[]> | null = null;
+
+  /** The configured ground codes; their texts are the translations `moderation.ground.<code>`. Asked once. */
+  grounds(): Promise<string[]> {
+    return this.#grounds ??= this.spark.postEnvelope<string[]>('/moderation/grounds', {}).catch(e => {
+      this.#grounds = null;
+      throw e;
+    });
   }
 
   /**

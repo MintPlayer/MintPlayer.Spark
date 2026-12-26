@@ -28,7 +28,11 @@ public sealed class CadenzaTestHost : SparkAppTestHost
     protected override Task ConfigureAppSettings(JsonObject settings, SparkAppHostContext context)
     {
         settings["Spark"]!["Auth"] = new JsonObject { ["PublicBaseUrl"] = context.HttpsUrl };
-        settings["Cadenza"] = new JsonObject { ["PasskeyServerDomain"] = "localhost" };
+        settings["Cadenza"] = new JsonObject
+        {
+            ["PasskeyServerDomain"] = "localhost",
+            ["Gallery"] = new JsonObject { ["Enabled"] = true },
+        };
         return Task.CompletedTask;
     }
 }

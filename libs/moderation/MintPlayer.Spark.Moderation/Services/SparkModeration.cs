@@ -32,6 +32,10 @@ internal sealed partial class SparkModeration : ISparkModeration
     [Inject] private readonly IOptions<SparkModerationOptions> options;
     [Inject] private readonly TimeProvider timeProvider;
     [Inject] private readonly ILogger<SparkModeration> logger;
+    [Inject] private readonly ModerationRemovals removals;
+    [Inject] private readonly ModerationCases cases;
+    [Inject] private readonly ModerationWrites writes;
+    [Inject] private readonly ModerationContentRules rules;
 
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -314,27 +318,10 @@ internal sealed partial class SparkModeration : ISparkModeration
                 var flagId = ModerationIds.Flag(flaggerId, target.Id);
                 var caseId = ModerationIds.FlagCase(target.Id);
                 var flag = await session.LoadAsync<ModerationFlag>(flagId.Value, cancellationToken);
-                var reviewCase = await session.LoadAsync<ReviewCase>(caseId.Value, cancellationToken);
                 if (flag is not null && flag.Status == ModerationCaseStatus.Open)
                     return; // One open flag per user and target; answered like a success (no oracle).
 
-                if (reviewCase is null)
-                {
-                    reviewCase = new ReviewCase { Kind = "flag", TargetId = target.Id, TargetType = target.TypeName, OpenedAtUtc = now };
-                    if (target.AuthorId is { } author)
-                        reviewCase.AccountIds.Add(author);
-                    await session.StoreAsync(reviewCase, string.Empty, caseId.Value, cancellationToken);
-                }
-                else if (reviewCase.Status != ModerationCaseStatus.Open)
-                {
-                    // A new flag after a decision reopens the case.
-                    reviewCase.Status = ModerationCaseStatus.Open;
-                    reviewCase.Decision = null;
-                    reviewCase.DecidedAtUtc = null;
-                    reviewCase.DecidedBy = null;
-                    reviewCase.FlagCount = 0;
-                    reviewCase.OpenedAtUtc = now;
-                }
+                var reviewCase = await ModerationCases.OpenTargetCaseAsync(session, target, now, cancellationToken);
                 reviewCase.FlagCount++;
                 reviewCase.Summary = reason.Length > 500 ? reason[..500] : reason;
 
@@ -501,6 +488,12 @@ internal sealed partial class SparkModeration : ISparkModeration
         decision = decision?.Trim().ToLowerInvariant() ?? string.Empty;
         var now = UtcNow;
         string status;
+        IReadOnlySet<string> settled = new HashSet<string>();
+        await using var write = writes.Begin();
+        // Loaded again in the decision's session, which the flags and notices are settled in.
+        var stored = (await write.Session.LoadAsync<ReviewCase>(caseId, cancellationToken))!;
+        if (reviewCase.Kind == "appeal")
+            throw new SparkValidationException("An appeal is decided with the appeal decision.", "decision");
         if (reviewCase.Kind == "flag")
         {
             status = decision switch
@@ -509,7 +502,7 @@ internal sealed partial class SparkModeration : ISparkModeration
                 "decline" => ModerationCaseStatus.Declined,
                 _ => throw new SparkValidationException("A flag case is upheld or declined.", "decision"),
             };
-            await SettleFlagsAsync(reviewCase, caseId, status, now, cancellationToken);
+            settled = await cases.SettleReportsAsync(write, stored, status, now, cancellationToken);
         }
         else
         {
@@ -540,58 +533,34 @@ internal sealed partial class SparkModeration : ISparkModeration
             }
         }
 
-        using (var write = store.OpenSession())
-        {
-            write.OptimisticConcurrency = true;
-            var stored = await write.LoadAsync<ReviewCase>(caseId, cancellationToken);
-            stored!.Status = status;
-            stored.Decision = decision;
-            stored.DecidedAtUtc = now;
-            stored.DecidedBy = actor;
-            await write.SaveChangesAsync(cancellationToken);
-        }
+        ModerationCases.Close(stored, status, decision, actor, now);
+        await write.SaveAsync(cancellationToken);
+        await ledger.RecomputeAsync(settled, cancellationToken);
         await audit.WriteAsync("decide:" + decision, reviewCase.TargetId, reviewCase.TargetType, accountId, caseId, reason, reviewCase.Kind, cancellationToken);
     }
 
-    private async Task SettleFlagsAsync(ReviewCase reviewCase, string caseId, string status, DateTime now, CancellationToken cancellationToken)
-    {
-        using var session = OpenSession();
-        var flagIds = await session.ToListAsync(session.Query<Moderation_Flags.Result, Moderation_Flags>(ReputationLedger.IndexWait)
-            .Where(f => f.CaseId == caseId && f.Status == ModerationCaseStatus.Open)
-            .Select(f => f.Id)
-            .Take(1024), cancellationToken);
-        var flags = await session.LoadAsync<ModerationFlag>(flagIds.OfType<string>(), cancellationToken);
-        var kind = status == ModerationCaseStatus.Upheld ? ReputationEventKinds.FlagUpheld : ReputationEventKinds.FlagDeclined;
-        var points = options.Value.PointsFor(kind);
-        var users = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var flag in flags.Values)
-        {
-            // Settled or withdrawn since the view was read.
-            if (flag is null || flag.Status != ModerationCaseStatus.Open)
-                continue;
-            flag.Status = status;
-            if (points == 0)
-                continue;
-            var eventId = ModerationIds.FlagEvent(flag.Id.Value, $"{status}-{now:yyyyMMddHHmmss}");
-            // Flag outcomes are decided by a moderator, not farmed: credited at once.
-            await session.StoreAsync(new ReputationEvent
-            {
-                UserId = flag.FlaggerId,
-                Kind = kind,
-                Points = points,
-                TargetId = reviewCase.TargetId,
-                TargetType = reviewCase.TargetType,
-                CreatedAtUtc = now,
-                Day = ModerationIds.Day(now),
-                CreditableAfterUtc = now,
-                Credited = true,
-                CaseId = caseId,
-            }, string.Empty, eventId.Value, cancellationToken);
-            users.Add(flag.FlaggerId);
-        }
-        await session.SaveChangesAsync(cancellationToken);
-        await ledger.RecomputeAsync(users, cancellationToken);
-    }
+    // ---- removal, appeal, notices --------------------------------------------------------------
+
+    public Task RemoveAsync(Guid objectTypeId, string id, string ground, string reason, string? caseId = null, CancellationToken cancellationToken = default)
+        => removals.RemoveAsync(objectTypeId, id, ground, reason, caseId, cancellationToken);
+
+    public Task ReinstateAsync(Guid objectTypeId, string id, string? reason, CancellationToken cancellationToken = default)
+        => removals.ReinstateAsync(objectTypeId, id, reason, cancellationToken);
+
+    public Task<ModerationRemoval?> GetRemovalAsync(string targetId, CancellationToken cancellationToken = default)
+        => removals.GetRemovalAsync(targetId, cancellationToken);
+
+    public Task AppealAsync(Guid objectTypeId, string id, string text, CancellationToken cancellationToken = default)
+        => removals.AppealAsync(objectTypeId, id, text, cancellationToken);
+
+    public Task DecideAppealAsync(Guid objectTypeId, string id, bool reinstate, string reason, CancellationToken cancellationToken = default)
+        => removals.DecideAppealAsync(objectTypeId, id, reinstate, reason, cancellationToken);
+
+    public Task NoticeAsync(Guid objectTypeId, string id, ModerationNoticeInput notice, CancellationToken cancellationToken = default)
+        => removals.NoticeAsync(objectTypeId, id, notice, cancellationToken);
+
+    public Task EnsureMayPostAsync<T>(T entity, string id, CancellationToken cancellationToken = default) where T : class, IModeratable
+        => rules.EnsureMayPostAsync(entity, id, cancellationToken);
 
     // ---- helpers -------------------------------------------------------------------------------
 
