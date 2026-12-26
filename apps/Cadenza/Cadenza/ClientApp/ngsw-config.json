@@ -15,6 +15,7 @@
           "/manifest.webmanifest",
           "/*.css",
           "/*.js",
+          "/media/*.js",
           "/bs-theme-preboot.js",
           "!/safety-worker.js",
           "!/worker-basic.min.js"

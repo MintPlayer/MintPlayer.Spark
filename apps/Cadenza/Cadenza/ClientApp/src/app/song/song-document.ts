@@ -45,9 +45,9 @@ export class SongDocument {
     return this.storedVersion;
   }
 
-  /** Whether edits wait to be sent. */
+  /** Whether there are edits that the server does not have, or did not answer for yet. */
   get isUnsaved(): boolean {
-    return this.pending.length > 0;
+    return this.pending.length > 0 || this.sending !== null;
   }
 
   /** The parts that the song has. */
