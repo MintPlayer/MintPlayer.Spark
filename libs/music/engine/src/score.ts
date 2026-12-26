@@ -1,0 +1,107 @@
+import type { Meter, Performance, Song } from '@mintplayer/music-model';
+import { beatLength, meterAt, perform, playedBars, toNumber, tracksOf } from '@mintplayer/music-model';
+import type { CountIn, EngineClick, EngineNote, EngineTimeline, EngineTrack, ScoreUpdate, TrackNotes } from './protocol';
+
+// From the song to what the engine plays, and from two versions of it to the smallest change.
+
+export interface Score {
+  readonly tracks: readonly EngineTrack[];
+  readonly timeline: EngineTimeline;
+  readonly notes: ReadonlyMap<string, readonly EngineNote[]>;
+}
+
+/** Each track keeps its output for as long as it is in the song. A track beyond the last output has none and is not heard. */
+export function assignOutputs(song: Song, maxTracks: number, before: ReadonlyMap<string, number> = new Map()): Map<string, number> {
+  const tracks = tracksOf(song);
+  const outputs = new Map<string, number>();
+  for (const track of tracks) {
+    const output = before.get(track.id);
+    if (output !== undefined) outputs.set(track.id, output);
+  }
+  const taken = new Set(outputs.values());
+  let free = 0;
+  for (const track of tracks) {
+    if (outputs.has(track.id)) continue;
+    while (taken.has(free)) free++;
+    if (free >= maxTracks) break;
+    outputs.set(track.id, free);
+    taken.add(free);
+  }
+  return outputs;
+}
+
+export function scoreOf(song: Song, outputs: ReadonlyMap<string, number>, performance: Performance = perform(song)): Score {
+  const tracks: EngineTrack[] = [];
+  const notes = new Map<string, EngineNote[]>();
+  for (const track of tracksOf(song)) {
+    const output = outputs.get(track.id);
+    if (output === undefined) continue;
+    tracks.push({ id: track.id, output, instrument: track.instrument });
+    notes.set(track.id, []);
+  }
+  for (const note of performance.notes) {
+    notes.get(note.track)?.push({ event: note.event, key: note.midi, at: note.at, length: note.length, velocity: note.velocity });
+  }
+  const { tempos, sections, length } = performance;
+  return { tracks, timeline: { tempos, sections, length, clicks: clicksOf(song) }, notes };
+}
+
+/** What has to be sent to get from one score to the next; everything when there is none yet. */
+export function changes(before: Score | undefined, after: Score): ScoreUpdate {
+  const tracks = before !== undefined && sameList(before.tracks, after.tracks, sameTrack) ? undefined : after.tracks;
+  const timeline = before !== undefined && sameTimeline(before.timeline, after.timeline) ? undefined : after.timeline;
+  const notes: TrackNotes[] = [];
+  for (const [track, list] of after.notes) {
+    const old = before?.notes.get(track);
+    if (old === undefined || !sameList(old, list, sameNote)) notes.push({ track, notes: list });
+  }
+  return { ...(tracks && { tracks }), ...(timeline && { timeline }), ...(notes.length > 0 && { notes }) };
+}
+
+/** A click on every beat, stronger on the first of a bar, in played time. */
+export function clicksOf(song: Song): readonly EngineClick[] {
+  const clicks: EngineClick[] = [];
+  let at = 0;
+  for (const bar of playedBars(song)) {
+    const meter = meterAt(song, bar);
+    const beat = toNumber(beatLength(meter)) * 4;
+    const beats = beatsPerBar(meter);
+    for (let i = 0; i < beats; i++) clicks.push({ at: at + i * beat, accent: i === 0 });
+    at += beats * beat;
+  }
+  return clicks;
+}
+
+/** So many bars of clicks in the meter of the bar at a played time. */
+export function countInAt(song: Song, quarter: number, bars: number): CountIn {
+  const order = playedBars(song);
+  let at = 0;
+  let meter = song.meters[0];
+  for (const bar of order) {
+    meter = meterAt(song, bar);
+    at += (meter.beats * 4) / meter.unit;
+    if (at > quarter) break;
+  }
+  const perBar = beatsPerBar(meter);
+  return { beats: bars * perBar, beatsPerBar: perBar, beatQuarters: toNumber(beatLength(meter)) * 4 };
+}
+
+const beatsPerBar = (meter: Meter): number => {
+  const beat = beatLength(meter);
+  return Math.round((meter.beats * beat[1]) / (meter.unit * beat[0]));
+};
+
+function sameList<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): boolean {
+  return a.length === b.length && a.every((x, i) => same(x, b[i]));
+}
+
+const sameTrack = (a: EngineTrack, b: EngineTrack): boolean => a.id === b.id && a.output === b.output && a.instrument === b.instrument;
+
+const sameNote = (a: EngineNote, b: EngineNote): boolean =>
+  a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity;
+
+const sameTimeline = (a: EngineTimeline, b: EngineTimeline): boolean =>
+  a.length === b.length &&
+  sameList(a.tempos, b.tempos, (x, y) => x.at === y.at && x.bpm === y.bpm) &&
+  sameList(a.sections, b.sections, (x, y) => x.from === y.from && x.to === y.to && x.at === y.at) &&
+  sameList(a.clicks, b.clicks, (x, y) => x.at === y.at && x.accent === y.accent);

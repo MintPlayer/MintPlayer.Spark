@@ -5,6 +5,21 @@
   "projectType": "library",
   "tags": ["scope:music"],
   "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "inputs": ["production", "^production"],
+      "outputs": ["{projectRoot}/generated"],
+      "cache": true,
+      "options": {
+        "command": "node tools/build-worklet.mjs",
+        "cwd": "libs/music/engine"
+      },
+      "configurations": {
+        "watch": {
+          "command": "node tools/build-worklet.mjs --watch"
+        }
+      }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
