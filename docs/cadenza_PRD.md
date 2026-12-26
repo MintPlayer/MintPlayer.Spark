@@ -8,8 +8,8 @@ Nothing in this document has been built or measured yet: every size, speed and l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** investigation and grilling are done. Spikes S1, S2, S3, S4, S6 and S8 are being run.
-- **Next:** write the spikes' results in §7, then M1.
+- **State (2026-12-26):** S1, S2, S3, S6 and S8 are answered (§7.1), S4 is running; S5 and S7 need real phones. M1 is written, and so is the shared half of M7. M2, M3, M5 and M8 are being written.
+- **Next:** put the libraries and the app together, the editor (M5, M6), Cadenza's side of M7, the bank (M4). No test has run yet: that is for the pull request's CI.
 - **Branch:** `feat/cadenza`. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
@@ -337,7 +337,7 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
 - [ ] **M4. The bank:** manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
 - [ ] **M5. The staff on the desktop:** drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
 - [ ] **M6. The staff on phones** (D15).
-- [ ] **M7. Working together:** the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
+- [ ] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; all of it compiles; left: Cadenza's side): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
 - [ ] **M8. Import and export** (D25 to D27).
 - [ ] **M9. The link to play,** with its own page that needs no account.
 - [ ] **M10. Check in the browser** on desktop and both phones, guide in `docs/`, name check (O2), first deploy.
