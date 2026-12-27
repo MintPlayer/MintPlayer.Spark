@@ -203,6 +203,10 @@ What a user does in the first release:
 - **D65. One reverb and one delay for the song**, to which each track sends as much as it wants, after its volume and pan. The reverb is a `ConvolverNode` with a room that we compute: noise that dies away, the same every time, so there is no recording to license. The delay is in note values of the song's first tempo.
   They are made only when a track uses them. An exported file is longer by what they need to die away, 30 s at most.
 
+- **D66. MP3 export, with an encoder of our own** (owner, 2026-12-27: "Yes, perhaps we can write an MP3 encoder ourselves, in this .NET solution?"). So D21's package with LAME is not needed. Claude's proposal for how:
+  a library of its own, written from the format's description and never from LAME's or Shine's code (both LGPL), at a constant bit rate of 192 or 256 kbit/s, where the finesse of LAME matters least.
+  Written in Polyglot, it gives a .NET library and the TypeScript that the browser runs, so that the song is made into a file on the user's computer, as with WAV, and the server neither receives nor computes anything. S13 comes first.
+
 ### 4.4.1 Clips, the piano roll and the steps (stage 3, Claude's)
 
 - **D47. A note ends where its clip ends**, on the page and in the sound. A tie or a slur never goes from one place of a clip to the next. A slur is found by its place, not by its name alone: a clip that is
@@ -304,7 +308,7 @@ What a user does in the first release:
 | **2. Gallery** | Publish, browse, search, like, remix; report and removal; profile page; named versions | The legal check (§6) is done and a report can be handled from start to finish |
 | **3. Sequencer** | Piano roll on the same notes, step sequencer, drum kits, clips that repeat (linked, or made unique), arrangement view, WAV export | A song made in stage 1 opens unchanged |
 | **4. Own audio** | Microphone recording, own samples as instruments, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
-| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
+| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
 | **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
 
 **Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
@@ -384,6 +388,7 @@ Spikes live in `apps/Mintbeats/spikes` and end with a result written here. The b
 | S10 | 3 | Rendering to a file | A 3-minute song with 16 tracks in under 60 s in Chrome, Firefox and Safari; notes within one sample of their place |
 | S11 | 4 | Recording | After calibration within 5 ms on 4 devices; storage per recorded minute measured |
 | S12 | 5 | PDF of a score | Vector output, right in 3 viewers, 4 pages within 5 s |
+| S13 | 5 | An MP3 encoder of our own | Three independent decoders read its files without a complaint; a 3-minute song within 30 s in the browser; at 192 kbit/s the owner hears no difference with the WAV in 5 songs |
 
 ### 7.1 Results
 
@@ -557,7 +562,7 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
 | 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go have to move the points along | not started |
 | 3 | **Synth editor**: the sound of a track's synth, stored with the track | not started |
-| 4 | **Opus export**, with the encoder of stage 4. MP3 is a question for the owner: every encoder found contains LAME (LGPL) | not started |
+| 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | not started |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
 | 6 | **PDF of the score** (S12) | not started |
 | 7 | **Asking for an instrument** (D62) | not started |
