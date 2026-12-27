@@ -662,7 +662,10 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 - *There is:* VexFlow draws tab staves, bends, slides and hammer-ons, but string and fret have to be given. Our layout assumes staves of five lines in six files. MusicXML has string, fret, tuning and capo; for ABC nothing was found (its last part unread).
 - *Proposed:* a track may have a tuning and a capo; a pitch may have a string, only when the user chose it; the fret is computed and never stored. A function of our own chooses strings by the shortest path over hand positions, because no
   permissively licensed library was found. Staff, tab or both; the same in the PDF. A note is moved to another string, or a fret is typed on one.
-- *Later:* hammer-ons, slides, bends. *Left out:* chord diagrams, strumming. 
+- **Techniques (owner, 2026-12-27): "Implement them now, fully, in this pull-request".** Hammer-ons, pull-offs, slides, bends, vibrato and palm mutes are stored, drawn in the tab and in the PDF, added by hand, read from Guitar Pro files, **and played**: a bend really bends and a
+  slide really slides, live and in every export. Recommended was: store and draw them, and play plain notes for now.
+  - So the engine learns to change the pitch of a note that sounds, the same way live and offline.
+- *Left out:* chord diagrams, strumming.
 - *Guitar Pro* (owner: "Yes, but build it ourself"): files are opened by a reader of our own in `music-formats`, not by alphaTab. As with the MP3 encoder (D66), it is written from descriptions of the format and from files, never from the code of
   alphaTab (MPL-2.0) or TuxGuitar (LGPL). Which versions of the format, and what is written about them, is S19's to find out.
 
