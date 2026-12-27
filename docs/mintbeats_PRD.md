@@ -12,7 +12,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
 - **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
-- **Now:** stage 7, notes from a recording, on `feat/mintbeats-notes-from-audio`. The trial S21 is in §8.6: it works well enough to go on. Next: a recording of a whole song from a phone (the owner), then the design of the screens.
+- **Now:** stage 7, notes from a recording, on `feat/mintbeats-notes-from-audio`: written and tried in a browser (§8.6, D75).
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -876,7 +876,27 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
   Against the same song from a clean file (the owner's; it lines up at one place, 1.25 s after the recording begins), the network hears 690 notes in this part of the file and 196 through the microphone; 85 are the same, and 39 would be by chance.
   So the microphone loses about seven of eight notes. How many of the 690 are right is not known: there is no correct score of this song here.
   The recording has a singer over the music, nothing below 130 Hz, and the accompaniment fades away within seconds while it goes on, as noise suppression does. The last is a reading of its spectrum, not a proof.
-- **Not measured yet:** humming, a real piano in a room, how the notes come out on the beat, a phone's processor.
+- **Not measured yet:** humming, a real piano in a room, a phone's processor.
+
+**D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
+- **Where:** a button **Make notes** beside each sound file in **Own audio**. What the microphone recorded doesn't have it, so a stored recording now says where it came from (`SongAudio.IsFromFile`, `source=file|microphone` when it is added). The server doesn't enforce more than that: the hearing is done in the browser.
+- **What it does:** it hears the notes in the browser, and puts them on a new piano track. The recording stays, so that the two can be compared. One step to undo.
+- **More notes or fewer mistakes:** a slider with five settings (`STRICTNESS`). Over the recordings of S21, found / right in percent:
+
+| Setting (onset, frame, frames) | Guitar, a melody | Guitar, chords | Singing | Piano (our engine) |
+|---|---|---|---|---|
+| 0.4, 0.3, 5: more notes | 95 / 61 | 86 / 56 | 83 / 41 | 97 / 75 |
+| 0.5, 0.4, 5 | 93 / 77 | 80 / 70 | 80 / 59 | 91 / 88 |
+| 0.6, 0.4, 5: where it begins | 93 / 81 | 76 / 76 | 78 / 67 | 91 / 89 |
+| 0.6, 0.45, 7 | 90 / 87 | 71 / 81 | 73 / 73 | 78 / 95 |
+| 0.7, 0.5, 8: fewer mistakes | 87 / 92 | 63 / 89 | 64 / 79 | 75 / 99 |
+
+- **Tempo:** it is guessed (`beatOf`), and shown to be corrected, with the second at which a bar begins. The guess was right for 11 of the 12 guitar recordings; the beat began at the right place in 10. It takes a steady tempo for granted.
+- **The song's tempo:** with a tick, the song takes the tempo of the recording from that bar on, and the recording is put so that its beats are the song's. The tick is on when the song has no notes yet. Without it the notes come on the beat of the song, and the recording is left alone.
+- **Not left out: faint notes an octave (12, 19 or 24 semitones) above a surer one that begins with them.** Many are overtones, and without them a guitar's melody went from F 86 to 89. But a piano plays real octaves: of its notes, 80 % were found then and not 91 %.
+- **Speed:** at most four workers, and never more than half of the cores. In Chromium on the owner's computer, a song of 4.5 minutes took 37 s and the guitar of 25 s 4.4 s; the page stood still for half a second at most.
+- **How it is built:** a library of its own, `libs/music/transcribe`: the network, the notes, the beat and the workers. It is TypeScript and not Polyglot, because only the browser runs it. The weights (143 kB) are loaded when somebody presses the button.
+- **Later, not planned:** the microphone, and taking a song apart into voice, drums and bass first. That takes a much larger network, of which size and licence are to be looked into.
 
 ## 9. Risks
 
@@ -952,3 +972,4 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
   It showed an older fault, also in the synth's sliders: two changes right after each other, while the server still confirmed the first one, lost the first, because each wrote the whole object as it was drawn. Now a slider or a choice turns the newest song
   (`Edit` in `knob.ts`, `editTrack`). Not tried: by ear, on a phone, Firefox, Safari.
 - **2026-12-27, stage 7 begun.** S21: Basic Pitch runs in our own code, and finds most notes of a guitar and a voice (§8.6).
+- **2026-12-27, stage 7 written (D75).** Tried in Chromium (`dotnet run`): a guitar of 25 s (tempo 114, which is right), the slider, a whole song of the owner's (about 1,600 notes, tempo 125), the notes in the arrangement, playing, undo, and the dialog at phone size. Not tried: a real phone, Firefox, Safari.

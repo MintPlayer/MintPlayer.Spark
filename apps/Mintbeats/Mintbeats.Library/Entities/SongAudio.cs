@@ -41,6 +41,9 @@ public class SongAudio
 
     public EAudioRights Rights { get; set; }
 
+    /// <summary>It was a sound file. False for what the microphone recorded: notes are made from files only (D75).</summary>
+    public bool IsFromFile { get; set; }
+
     /// <summary>Who added it, and with that declared the rights.</summary>
     public string DeclaredBy { get; set; } = string.Empty;
 

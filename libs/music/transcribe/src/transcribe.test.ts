@@ -1,0 +1,165 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { beatOf } from './beat';
+import type { HearRequest, HearResponse, HearWorker } from './hear';
+import { hear } from './hear';
+import { Hearing, timeOf, windowAt, windowsIn } from './listen';
+import { HOP, KEYS, PitchNet, RATE, WINDOW } from './net';
+import type { HeardNote } from './notes';
+import { notesOf, STRICTNESS } from './notes';
+
+const file = readFileSync(new URL('../assets/basic-pitch.bin', import.meta.url));
+const weights = new Float32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+
+/** Notes with a few harmonics that die away, as of a plucked string: [key, from, to] in seconds. */
+function plucked(seconds: number, notes: readonly (readonly [number, number, number])[]): Float32Array {
+  const sound = new Float32Array(Math.round(seconds * RATE));
+  for (const [key, from, to] of notes) {
+    const hz = 440 * 2 ** ((key - 69) / 12);
+    const end = Math.min(sound.length, Math.round(to * RATE));
+    for (let i = Math.round(from * RATE); i < end; i++) {
+      const t = i / RATE - from;
+      const edge = Math.min(1, t / 0.005, (to - from - t) / 0.02);
+      for (let h = 1; h <= 5; h++) sound[i] += (0.2 / h) * edge * Math.exp(-1.5 * h * t) * Math.sin(2 * Math.PI * hz * h * t);
+    }
+  }
+  return sound;
+}
+
+/** A worker that does its work at once, in the page. */
+class Here implements HearWorker {
+  static made = 0;
+  static ended = 0;
+  onmessage: ((event: MessageEvent<HearResponse>) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  private net: PitchNet | null = null;
+
+  constructor(private readonly breaks = false) {
+    Here.made++;
+  }
+
+  postMessage(message: HearRequest): void {
+    if ('weights' in message) this.net = new PitchNet(message.weights);
+    else {
+      queueMicrotask(() => {
+        if (this.breaks) this.onerror?.({ message: 'broken' } as ErrorEvent);
+        else if (this.net !== null) this.onmessage?.({ data: { index: message.index, ...this.net.run(message.sound) } } as MessageEvent<HearResponse>);
+      });
+    }
+  }
+
+  terminate(): void {
+    Here.ended++;
+  }
+}
+
+const note = (key: number, from: number, to: number, level = 0.8): HeardNote => ({ key, from, to, level });
+
+describe('the network', () => {
+  it('refuses other weights', () => {
+    expect(() => new PitchNet(new Float32Array(100))).toThrow();
+    expect(() => new PitchNet(new Float32Array(weights.length + 1))).toThrow();
+  });
+
+  it('hears nothing in silence', () => {
+    const { notes, onsets } = new PitchNet(weights).run(new Float32Array(WINDOW));
+    expect(Math.max(...notes)).toBeLessThan(0.3);
+    expect(Math.max(...onsets)).toBeLessThan(0.4);
+  });
+});
+
+describe('hearing a sound', () => {
+  it('finds a melody and a chord, over the edge of a window too', async () => {
+    const played = [[60, 0.2, 0.7], [64, 0.7, 1.2], [67, 1.2, 2.1], [57, 2.3, 3.1], [60, 2.3, 3.1], [64, 2.3, 3.1]] as const;
+    const sound = plucked(3.4, played);
+    const parts: number[] = [];
+    [Here.made, Here.ended] = [0, 0];
+    const hearing = await hear(sound, { weights, createWorker: () => new Here(), workers: 2, progress: (part) => parts.push(part) });
+    const heard = notesOf(hearing, STRICTNESS[2]);
+
+    for (const [key, from] of played) {
+      const found = heard.find((n) => n.key === key && Math.abs(n.from - from) < 0.06);
+      expect(found, `key ${key} at ${from}`).toBeDefined();
+    }
+    expect(windowsIn(sound.length)).toBe(3);
+    expect(parts).toEqual([1 / 3, 2 / 3, 1]);
+    expect([Here.made, Here.ended]).toEqual([2, 2]);
+  });
+
+  it('hears nothing in no sound at all', async () => {
+    const hearing = await hear(new Float32Array(0), { weights, createWorker: () => new Here(), workers: 2 });
+    expect(notesOf(hearing, STRICTNESS[0])).toEqual([]);
+  });
+
+  it('stops when it is told to, and when a worker breaks', async () => {
+    [Here.made, Here.ended] = [0, 0];
+    const stop = new AbortController();
+    const stopped = hear(new Float32Array(10 * RATE), { weights, createWorker: () => new Here(), workers: 2, signal: stop.signal });
+    stop.abort();
+    await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(hear(new Float32Array(RATE), { weights, createWorker: () => new Here(true), workers: 2 })).rejects.toThrow('broken');
+    expect(Here.ended).toBe(Here.made);
+  });
+});
+
+describe('the windows', () => {
+  it('overlap, and begin before the sound', () => {
+    const sound = Float32Array.from({ length: 3 * RATE }, (_, i) => i + 1);
+    const [first, second] = [windowAt(sound, 0), windowAt(sound, 1)];
+    expect(first[15 * HOP - 1]).toBe(0);
+    expect(first[15 * HOP]).toBe(1);
+    // The first frame that is kept of the second window is where the frames of the first one end.
+    expect(second[15 * HOP]).toBe(Math.round(timeOf(142) * RATE) + 1);
+    expect(second[WINDOW - 1]).toBe(0);
+  });
+});
+
+describe('the notes', () => {
+  /** A hearing in which these keys sound: [key, first frame, frames, how sure, whether it begins]. */
+  function heard(keys: readonly (readonly [number, number, number, number, boolean])[]): Hearing {
+    const hearing = new Hearing(4 * RATE);
+    for (const [key, from, frames, level, begins] of keys) {
+      for (let f = from; f < from + frames; f++) hearing.notes[f * KEYS + key - 21] = level;
+      if (begins) hearing.onsets[from * KEYS + key - 21] = 0.9;
+    }
+    return hearing;
+  }
+
+  it('end where the same key begins again', () => {
+    const hearing = heard([[60, 10, 60, 0.8, true]]);
+    hearing.onsets[40 * KEYS + 39] = 0.9;
+    const notes = notesOf(hearing, STRICTNESS[2]);
+    expect(notes.map((n) => [n.key, n.from])).toEqual([[60, timeOf(10)], [60, timeOf(40)]]);
+    expect(notes[0].to).toBeCloseTo(timeOf(40), 5);
+    expect(notes[0].level).toBeCloseTo(0.8, 5);
+  });
+
+  it('are fewer when it must be surer', () => {
+    const hearing = heard([[60, 10, 40, 0.8, true], [64, 80, 40, 0.42, false], [67, 140, 6, 0.8, true], [72, 200, 40, 0.8, true]]);
+    const counts = STRICTNESS.map((options) => notesOf(hearing, options).length);
+    expect(counts[0]).toBeGreaterThan(counts[4]);
+    expect([...counts].sort((a, b) => b - a)).toEqual(counts);
+  });
+});
+
+describe('the beat', () => {
+  const [bpm, first] = [96, 0.4];
+  const beat = 60 / bpm;
+
+  it('is found in notes of different lengths that are not quite in time', () => {
+    const notes = Array.from({ length: 64 }, (_, i) => {
+      const isOn = i % 2 === 0;
+      const from = first + (i * beat) / 2 + Math.sin(i * 7) * 0.012;
+      return note(isOn ? 48 : 64, from, from + beat * (isOn ? 0.9 : 0.4));
+    });
+    const found = beatOf(notes);
+    expect(found?.bpm).toBe(bpm);
+    expect(found?.first).toBeCloseTo(first, 1);
+  });
+
+  it('is not guessed from a few notes', () => {
+    expect(beatOf([])).toBeNull();
+    expect(beatOf(Array.from({ length: 7 }, (_, i) => note(60, i, i + 1)))).toBeNull();
+    expect(beatOf(Array.from({ length: 20 }, (_, i) => note(60, i / 20, i / 20 + 0.05)))).toBeNull();
+  });
+});

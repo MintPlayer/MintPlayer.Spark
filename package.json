@@ -38,6 +38,7 @@
     "libs/music/guitarpro",
     "libs/music/print",
     "libs/music/sources",
+    "libs/music/transcribe",
     "libs/mercator/core",
     "libs/mercator/render",
     "libs/mercator/snap",

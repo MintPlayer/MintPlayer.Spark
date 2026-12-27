@@ -19,5 +19,6 @@ export const LIBRARIES: readonly Library[] = [
   { name: 'Airwindows', author: 'Chris Johnson', licence: 'MIT', url: 'https://github.com/airwindows/airwindows' },
   { name: 'Signalsmith Basics', author: 'Signalsmith Audio, Geraint Luff', licence: 'MIT', url: 'https://github.com/Signalsmith-Audio/basics' },
   { name: 'Stone Phaser', author: 'Jean Pierre Cimalando', licence: 'CC0-1.0', url: 'https://github.com/jpcima/stone-phaser' },
+  { name: 'Basic Pitch', author: 'Spotify AB', licence: 'Apache-2.0', url: 'https://github.com/spotify/basic-pitch' },
   { name: 'Plaits', author: 'Emilie Gillet', licence: 'MIT', url: 'https://github.com/pichenettes/eurorack' },
 ];

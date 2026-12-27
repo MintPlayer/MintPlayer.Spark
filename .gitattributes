@@ -124,6 +124,8 @@ apps/Mercator/Mercator.Tests/Acad/*.golden.txt text eol=lf
 libs/mercator/cad/conformance/*.golden.txt text eol=lf
 libs/mercator/core/src/fixtures/*.json text eol=lf
 libs/mercator/cad/conformance/*.zip binary
+# The weights of the network that hears notes.
+libs/music/transcribe/assets/*.bin binary
 
 # #700 file fixtures: exact bytes, never normalised (a sniffer test reads them as uploaded).
 tests/MintPlayer.Spark.Tests/Files/Fixtures/** binary

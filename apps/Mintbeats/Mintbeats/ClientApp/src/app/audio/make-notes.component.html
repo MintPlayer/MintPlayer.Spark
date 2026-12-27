@@ -1,0 +1,26 @@
+<p class="note">{{ 'app.audio.notes.about' | t }}</p>
+@if (problem(); as problem) {
+  <bs-alert color="warning" role="alert" [attr.data-notes-problem]="problem">{{ 'app.audio.notes.' + problem | t }}</bs-alert>
+}
+@if (refusal(); as text) {
+  <bs-alert color="warning" role="alert" data-notes-refusal>{{ text }}</bs-alert>
+}
+@if (isHeard()) {
+  <p role="status" data-notes-found>{{ found() }}</p>
+  <div class="amount">
+    <span>{{ 'app.audio.notes.more' | t }}</span>
+    <bs-range [min]="0" [max]="last" [step]="1" [value]="strictness()" [label]="'app.audio.notes.amount' | t" (change)="setStrictness($event)" data-notes-amount />
+    <span>{{ 'app.audio.notes.fewer' | t }}</span>
+  </div>
+  <div class="fields">
+    <label for="notes-bpm">{{ 'app.audio.notes.tempo' | t }}</label>
+    <input id="notes-bpm" type="number" min="20" max="400" step="any" [value]="bpm()" (change)="set('bpm', $event)" data-notes-bpm />
+    <label for="notes-first">{{ 'app.audio.notes.first' | t }}</label>
+    <input id="notes-first" type="number" min="-10" max="600" step="any" [value]="first()" (change)="set('first', $event)" data-notes-first />
+  </div>
+  <p class="note">{{ 'app.audio.notes.tempoText' | t }}</p>
+  <bs-checkbox [checked]="together()" (checkedChange)="together.set($event === true)" data-notes-together>{{ 'app.audio.notes.together' | t }}</bs-checkbox>
+  <button type="button" [color]="colors.primary" [disabled]="!mayAdd()" (click)="add()" data-notes-add>{{ 'app.audio.notes.add' | t }}</button>
+} @else if (problem() === null) {
+  <p role="status" data-notes-listening>{{ 'app.audio.notes.listening' | t }} {{ percent() }}%</p>
+}

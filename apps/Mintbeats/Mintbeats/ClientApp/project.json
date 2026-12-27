@@ -41,6 +41,11 @@
             "glob": "*.json",
             "input": "libs/music/sources/assets",
             "output": "/sources"
+          },
+          {
+            "glob": "*.bin",
+            "input": "libs/music/transcribe/assets",
+            "output": "/models"
           }
         ],
         "allowedCommonJsDependencies": ["abcjs", "midi-file"],

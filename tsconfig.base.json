@@ -18,6 +18,7 @@
       "@mintplayer/music-guitarpro": ["./libs/music/guitarpro/src/index.ts"],
       "@mintplayer/music-print": ["./libs/music/print/src/index.ts"],
       "@mintplayer/music-sources": ["./libs/music/sources/src/index.ts"],
+      "@mintplayer/music-transcribe": ["./libs/music/transcribe/src/index.ts"],
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
       "@mintplayer/mercator-core/bd72-grid": ["./libs/mercator/core/src/bd72-grid.ts"],
       "@mintplayer/mercator-core/hbg18-grid": ["./libs/mercator/core/src/hbg18-grid.ts"],
