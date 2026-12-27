@@ -1,7 +1,7 @@
 import type { NewId, NoteEvent, Song, Track } from '@mintplayer/music-model';
 import { apply, emptySong, fraction, invert, NO_AUTOMATION, NO_EFFECTS, ZERO } from '@mintplayer/music-model';
 import { describe, expect, it } from 'vitest';
-import { abcFile, abcObstacle, fileName, type ImportPlan, noteCount, partOf, planImport, SERVER_LIMITS, trackFragment, webLink } from './song-files';
+import { abcFile, abcObstacle, fileName, type ImportPlan, noteCount, partOf, planImport, SERVER_LIMITS, trackFragment, webLink, withNames } from './song-files';
 
 const counter = (prefix: string): NewId => {
   let n = 0;
@@ -34,6 +34,13 @@ const opsOf = (plan: ImportPlan) => {
   if (!('ops' in plan)) throw new Error(`refused: ${plan.refusal.code}`);
   return plan.ops;
 };
+
+describe('withNames', () => {
+  it('calls a track without a name after its instrument, and leaves the others', () => {
+    const song: Song = { ...emptySong(), tracks: { a: { ...track('a', 0, []), name: ' ' }, b: track('b', 1, []) } };
+    expect(Object.values(withNames(song, (id) => `the ${id}`).tracks).map((t) => t.name)).toEqual(['the gm:73', 'b']);
+  });
+});
 
 describe('planImport', () => {
   const imported: Song = { ...songWith(2, track('in', 0, [note('a', 0), note('b', 1, 2)])), meters: [{ bar: 0, beats: 3, unit: 4 }] };

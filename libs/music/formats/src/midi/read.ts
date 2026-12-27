@@ -328,7 +328,9 @@ export function readMidi(bytes: Uint8Array, tally: Tally, grid: Grid = DEFAULT_G
     };
   });
 
-  const tempos: readonly DraftTempo[] = times.tempos.map((t) => {
+  // A file that says no tempo is played at 120: that is the standard's.
+  const said = times.tempos.length > 0 ? times.tempos : [{ tick: 0, bpm: 120 }];
+  const tempos: readonly DraftTempo[] = said.map((t) => {
     // On a 64th, so that the fraction stays readable.
     const step = WHOLE / 64;
     return { at: Math.round((t.tick * scale) / step) * step, bpm: t.bpm };

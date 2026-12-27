@@ -13,7 +13,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SongStore } from '../song/song-store';
 import { instrumentNames } from './instrument-names';
-import { DECLARATIONS, noteCount, webLink, type Declaration, type Origin } from './song-files';
+import { DECLARATIONS, noteCount, webLink, withNames, type Declaration, type Origin } from './song-files';
 import { SongFilesService } from './song-files.service';
 import { SourceSearchComponent, type Found } from './source-search.component';
 
@@ -193,7 +193,9 @@ export class ImportDialogComponent {
     if (result === null || this.declaration() === '' || this.stage() !== 'review') return;
     this.stage.set('adding');
     this.error.set(null);
-    const outcome = await this.files.importInto(this.store, result.song, this.language.t('app.files.undoImport'));
+    const language = this.language.language();
+    const song = withNames(result.song, (instrument) => this.names()(instrument, language));
+    const outcome = await this.files.importInto(this.store, song, this.language.t('app.files.undoImport'));
     if (outcome.state !== 'done') {
       this.stage.set('review');
       this.error.set(
