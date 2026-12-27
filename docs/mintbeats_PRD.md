@@ -10,10 +10,10 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Next:** stage 4, own audio, on `feat/mintbeats-own-audio`. Its draft plan, with the state of each step, is §8.3. First S11, then question O4 to the owner.
+- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. S11 passed as far as it can without a device. Open: the owner's run of it, and question O4.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
-- **Branch:** one for each stage. This file is merged together with the first implementation, not in a pull request of its own.
+- **Branch:** one for each stage; stage 4 shares its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
 ## 1. Goal
@@ -403,6 +403,23 @@ brings back exactly what was. The check itself was tried with two faults put in:
 
 All notes lie within one sample of each other. The 288 are the limiter's 6 ms, which are now left out of the file (D52).
 
+**S11 (2026-12-27): the method, the file and the storage passed in Chrome 159 and Firefox 150. The run on a real device is open.** Code: `apps/Mintbeats/spikes/s11`, on the owner's computer.
+- **Finding the delay:** eight short rising tones are played and looked for in the recording. Through a known delay and noise, they were found in the same frame in all 24 cases per browser. So what is left to measure is the device itself.
+- **Chrome's own delay:** 864 frames (18 ms) through a `MediaStream`, the same in three runs; Firefox: 0. A recording therefore always needs calibrating, and the calibration belongs to one browser with one device.
+- **Storage of one minute, mono, 48 kHz, with the hiss of a room:**
+
+| | Chrome | Firefox |
+|---|---|---|
+| WAV, 16 bits | 5.49 MB | 5.49 MB |
+| FLAC (ffmpeg) | 2.97 (piano), 3.31 (violin) MB | the same files |
+| Opus 64 kbit/s | 0.47 MB | 0.55-0.59 MB |
+| Opus 96 kbit/s | 0.70 MB | 0.77-0.82 MB |
+| Opus 128 kbit/s | 0.93 MB | 0.99-1.04 MB |
+
+- **Opus keeps the time:** the browser's `AudioEncoder` in an Ogg file we write ourselves (`ogg.ts`) gives back every tone in its own frame, and exactly as many frames as went in. A minute takes under a second to encode.
+- **`MediaRecorder` is not used:** Chrome and Firefox share only WebM, and it does not say at which frame it began. A worklet records the frames with their number.
+- **Not measured:** Safari, phones, stereo, and how Opus sounds. Phones need https for the microphone, so they are measured with the calibration in the app itself.
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
@@ -461,8 +478,8 @@ A draft: nothing of it is built or measured. Starting points are Q5, D35 and S11
 
 | # | Step | State |
 |---|---|---|
-| 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | not started |
-| 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | not started |
+| 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | **method, file and storage measured** (§7.1); the run with a microphone and speakers is the owner's |
+| 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | asked 2026-12-27 |
 | 3 | **Legal texts** (D54): version 2 names the recordings and files a user adds, with a notice in the bell for the accounts that accepted version 1 | not started |
 | 4 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | not started |
 | 5 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts`. Open: whether it is a new kind of clip or a new kind of track | not started |
