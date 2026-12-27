@@ -24,16 +24,20 @@ export function chirp(sampleRate: number): Float32Array {
 
 /** Where `shape` begins in `sound`, between two frames, and how much it is that shape: 1 is exactly. */
 export function findShape(sound: Float32Array, shape: Float32Array, from: number, to: number): { readonly at: number; readonly match: number } {
+  const first = Math.max(0, from);
+  const last = Math.min(to, sound.length - shape.length + 1);
   const own = Math.sqrt(shape.reduce((sum, v) => sum + v * v, 0));
   let best = { at: -1, match: 0 };
-  for (let at = Math.max(0, from); at < to && at + shape.length <= sound.length; at++) {
-    let [sum, power] = [0, 0];
-    for (let i = 0; i < shape.length; i++) {
-      const v = sound[at + i];
-      sum += v * shape[i];
-      power += v * v;
-    }
-    const match = power === 0 ? 0 : Math.abs(sum) / Math.sqrt(power) / own;
+  if (first >= last) return best;
+  // The power up to each frame, so that the power under the shape is one subtraction.
+  const power = new Float64Array(last - first + shape.length);
+  for (let i = 1; i < power.length; i++) power[i] = power[i - 1] + sound[first + i - 1] ** 2;
+  for (let at = first; at < last; at++) {
+    const under = power[at - first + shape.length] - power[at - first];
+    if (under <= 1e-9) continue;
+    let sum = 0;
+    for (let i = 0; i < shape.length; i++) sum += sound[at + i] * shape[i];
+    const match = Math.abs(sum) / Math.sqrt(under) / own;
     if (match > best.match) best = { at, match };
   }
   return best;
@@ -42,17 +46,23 @@ export function findShape(sound: Float32Array, shape: Float32Array, from: number
 /** The delay in frames, out of what was recorded from the first click on; null when the clicks can't be made out. */
 export function delayIn(sound: Float32Array, sampleRate: number): number | null {
   const shape = chirp(sampleRate);
-  const found = Array.from({ length: CLICKS }, (_, k) => {
-    const at = Math.round(k * GAP * sampleRate);
-    const hit = findShape(sound, shape, at, at + Math.round(SEARCH * sampleRate));
-    return { late: hit.at - at, match: hit.match };
-  })
-    .filter((f) => f.match >= HEARD)
-    .sort((a, b) => a.late - b.late);
-  if (found.length <= CLICKS / 2) return null;
-  const middle = found[Math.floor(found.length / 2)].late;
-  // A noise is found anywhere, a click always at the same place.
-  return found.filter((f) => Math.abs(f.late - middle) <= SPREAD * sampleRate).length > CLICKS / 2 ? middle : null;
+  const spread = Math.round(SPREAD * sampleRate);
+  const late = (k: number, from: number, to: number): number | null => {
+    const click = Math.round(k * GAP * sampleRate);
+    const hit = findShape(sound, shape, click + from, click + to);
+    return hit.match >= HEARD ? hit.at - click : null;
+  };
+  // More than half of the clicks have to agree, so one of the first half is among them: only those are looked for everywhere,
+  // which is the slow part. A noise is found anywhere, a click always at the same place.
+  for (let k = 0; k < CLICKS / 2; k++) {
+    const place = late(k, 0, Math.round(SEARCH * sampleRate));
+    if (place === null) continue;
+    const found = Array.from({ length: CLICKS }, (_, other) => late(other, place - spread, place + spread + 1))
+      .filter((f) => f !== null)
+      .sort((a, b) => a - b);
+    if (found.length > CLICKS / 2) return found[Math.floor(found.length / 2)];
+  }
+  return null;
 }
 
 /** Plays the clicks and listens to them, about five seconds. In seconds; null when they were not heard. */
