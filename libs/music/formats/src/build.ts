@@ -1,5 +1,5 @@
-import type { Clip, NewId, NoteEvent, Pitch, Slur, Song, Syllable, TempoMark, Track, Tuplet } from '@mintplayer/music-model';
-import { MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, ZERO } from '@mintplayer/music-model';
+import type { BendPoint, Clip, NewId, NoteEvent, Pitch, Slur, Song, Syllable, Technique, TempoMark, Track, Tuplet } from '@mintplayer/music-model';
+import { MAX_BEND_POINTS, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, withTab, ZERO } from '@mintplayer/music-model';
 import type { Draft, DraftNote, DraftStaff, DraftTrack, DraftTuplet } from './draft';
 import { within } from './errors';
 import { LIMITS } from './limits';
@@ -42,6 +42,29 @@ function addWords(chord: Chord, lyrics: readonly Syllable[], tally: Tally): void
 
 const pitchName = (pitch: Pitch): string => `${pitch.step}/${pitch.alter}/${pitch.octave}`;
 
+/** The techniques of two pieces of one note, which are `a` and `b` long: it starts as the first and ends as the second. */
+function joinTechniques(first: Technique | undefined, second: Technique | undefined, a: number, b: number): Technique | null {
+  if (first === undefined && second === undefined) return null;
+  const share = a / (a + b);
+  let bend: readonly BendPoint[] | undefined;
+  if (first?.bend !== undefined || second?.bend !== undefined) {
+    const before = (first?.bend ?? [{ at: 0, semitones: 0 }]).map((p) => ({ at: p.at * share, semitones: p.semitones }));
+    const held = before[before.length - 1].semitones;
+    const after = (second?.bend ?? []).map((p) => ({ at: share + p.at * (1 - share), semitones: p.semitones }));
+    bend = [...before, ...(after.length > 0 && before[before.length - 1].at < share ? [{ at: share, semitones: held }] : []), ...after].slice(0, MAX_BEND_POINTS);
+  }
+  const vibrato = first?.vibrato ?? second?.vibrato;
+  const mute = first?.mute ?? second?.mute;
+  return {
+    ...(second?.link !== undefined && { link: second.link }),
+    ...(second?.slideOut !== undefined && { slideOut: second.slideOut }),
+    ...(first?.slideIn !== undefined && { slideIn: first.slideIn }),
+    ...(bend !== undefined && { bend }),
+    ...(vibrato !== undefined && { vibrato }),
+    ...(mute !== undefined && { mute }),
+  };
+}
+
 /** A note that is tied to the next one of its pitch is stored once, at its full length. */
 function joinTies(notes: readonly DraftNote[], tally: Tally): readonly DraftNote[] {
   const joined: DraftNote[] = [];
@@ -54,6 +77,8 @@ function joinTies(notes: readonly DraftNote[], tally: Tally): readonly DraftNote
       whole = { ...note, slurStarts: [...note.slurStarts], slurStops: [...note.slurStops] };
       joined.push(whole);
     } else {
+      const technique = joinTechniques(whole.pitch.technique, note.pitch.technique, whole.length, note.length);
+      if (technique !== null) whole.pitch = withTab(whole.pitch, { technique });
       whole.length += note.length;
       whole.tie = note.tie;
       // Words that stand under a later piece of a tied note are sung on the note.

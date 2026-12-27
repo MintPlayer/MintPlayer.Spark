@@ -796,7 +796,12 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
   - `Slide` with `Flags`, a sum: 1 to the next note, struck again; 2 to the next note, not struck (not seen in our files yet); 4 out, down; 8 out, up; 16 in, from below; 32 in, from above.
   - `Bended`, with an origin, a middle (two offsets, one value) and a destination. A value of 100 is a whole tone, an offset of 100 is the end of the note.
   - `PalmMuted`; `Harmonic` with its type. A drum has its General MIDI key as `Midi`. String 0 is the lowest one.
-  - A vibrato and a glissando in MusicXML are not taken over by Guitar Pro. How it stores vibrato, let ring, dead notes and tapping is still to be seen in a file.
+  - A vibrato and a glissando in MusicXML are not taken over by Guitar Pro. Two more files, marked by hand in Guitar Pro, showed the rest: `Vibrato` with `Slight`, `LetRing`, `Accent`, `AntiAccent` (a ghost note),
+    and the properties `Muted` (a dead note) and `Tapped`. `Slide` 2 is indeed the slide that is not struck; 64 and 128 are pick scrapes.
+- **The reader for `.gp` is written** (`formats/src/guitarpro/gpif.ts`, 2026-12-27). Of the 17 exercises, all notes, strings, words, voices, meters, tempos, repeats, tunings and capos equal the originals, drums and a second track included; the same after writing them as MusicXML
+  and reading that. A dead note becomes a muted one; let ring, harmonics, tapping, swing, ghost notes and accents are counted in the report. Volume and panning are not read yet.
+  - *From memory and not seen in a file:* bars that repeat the one before (`SimileMark`), swing, jumps, trills, tremolo picking, the whammy bar, a wide vibrato, words that are not spread over the notes, a piano with two staves.
+- **MusicXML** has strings, frets, tuning, capo and techniques, both ways; a staff with a tab is written as two staves. **MIDI** bends with the pitch wheel (24 semitones) where a note sounds alone, else it writes plain notes and counts the bend as left out.
 
 **Steps**
 
@@ -806,7 +811,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
-| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). Still to do: MusicXML and MIDI, the Guitar Pro readers, the editor's controls, tests |
+| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the reader for `.gp` are written. Still to do: `.gp3` to `.gp5` (in Polyglot or not: asked), the editor's controls, tests |
 | 6 | Plugins we ship (D73) | not started |
 | 7 | Guide, browser check, pull request | not started |
 

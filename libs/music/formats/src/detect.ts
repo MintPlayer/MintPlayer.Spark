@@ -1,6 +1,6 @@
-export type Format = 'musicxml' | 'mxl' | 'midi' | 'abc';
+export type Format = 'musicxml' | 'mxl' | 'midi' | 'abc' | 'gp';
 
-const EXTENSIONS: Readonly<Record<string, Format>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'mxl', mid: 'midi', midi: 'midi', abc: 'abc' };
+const EXTENSIONS: Readonly<Record<string, Format>> = { musicxml: 'musicxml', xml: 'musicxml', mxl: 'mxl', mid: 'midi', midi: 'midi', abc: 'abc', gp: 'gp' };
 
 /** Enough of a file to know it by. */
 const HEAD = 8 * 1024;
@@ -12,8 +12,8 @@ export function detect(input: Uint8Array | string, name?: string): Format | 'unk
   if (typeof input === 'string') text = input.slice(0, HEAD);
   else {
     if (input[0] === 0x4d && input[1] === 0x54 && input[2] === 0x68 && input[3] === 0x64) return 'midi';
-    // A zip archive: of the formats here only MXL is one.
-    if (input[0] === 0x50 && input[1] === 0x4b) return 'mxl';
+    // A zip archive: MXL, or a Guitar Pro file, whose list of names is at its end.
+    if (input[0] === 0x50 && input[1] === 0x4b) return new TextDecoder('latin1').decode(input.subarray(-64 * 1024)).includes('Content/score.gpif') ? 'gp' : 'mxl';
     const encoding = input[0] === 0xff && input[1] === 0xfe ? 'utf-16le' : input[0] === 0xfe && input[1] === 0xff ? 'utf-16be' : 'utf-8';
     text = new TextDecoder(encoding).decode(input.subarray(0, HEAD));
   }

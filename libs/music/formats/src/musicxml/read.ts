@@ -1,5 +1,5 @@
 import type { Clef, Pitch, Syllable } from '@mintplayer/music-model';
-import { fromMidi } from '@mintplayer/music-model';
+import { fromMidi, withTab } from '@mintplayer/music-model';
 import type { ScoreMeasure, ScorePart } from '../assemble';
 import { assemble, newMeasure } from '../assemble';
 import type { Draft } from '../draft';
@@ -8,8 +8,9 @@ import { DRUM_KIT, gmInstrument } from '../instruments';
 import { shift, shiftFifths, stepsOf } from '../intervals';
 import { LIMITS } from '../limits';
 import type { LeftCode, Tally } from '../report';
-import { QUARTER, WHOLE } from '../ticks';
+import { isPlain, QUARTER, WHOLE } from '../ticks';
 import { drumAt } from './drums';
+import { stringsOf, stringsOfNote, withoutTab } from './strings';
 import type { XmlElement } from './xml';
 import { child, children, numberOf, parseXml, textOf } from './xml';
 
@@ -108,15 +109,6 @@ interface OpenTuplet {
   readonly marked: boolean;
 }
 
-/** A length that one note has: its tuplet is full. */
-function plain(ticks: number): boolean {
-  let rest = WHOLE / 128;
-  if (ticks % rest !== 0) return false;
-  rest = ticks / rest;
-  while (rest % 2 === 0) rest /= 2;
-  return rest === 1 || rest === 3;
-}
-
 interface SlurMark {
   readonly voice: string;
   readonly number: string;
@@ -203,6 +195,9 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
     }
   }
   staves = Math.min(8, Math.max(1, Math.round(staves)));
+  const strings = drums ? null : stringsOf(measureElements, info.program, staves);
+  /** A tab under the staff that it says again. */
+  const again = strings !== null && staves === 2 ? strings.tabStaff : null;
   const ranks = Array.from({ length: staves }, (_, staff) => {
     const names = [...(voiceNumbers[staff] ?? [])].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
     return new Map(names.map((name, rank) => [name, rank]));
@@ -275,7 +270,7 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
         for (const clef of children(item, 'clef')) {
           const staff = Number(clef.attributes['number'] ?? 1) - 1;
           if (staff < 0 || staff >= staves) continue;
-          const value = clefOf(clef, tally);
+          const value = textOf(clef, 'sign') === 'TAB' ? 'treble' : clefOf(clef, tally);
           if (clefs[staff] === undefined) {
             clefs[staff] = value;
             if (staff === 0) clefOctave = Math.max(-2, Math.min(2, Math.round(numberOf(clef, 'clef-octave-change') ?? 0)));
@@ -309,9 +304,10 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
         const voice = ranks[staff].get(voiceName) ?? 0;
         const name = `${staff}:${voiceName}`;
         const notations = children(item, 'notations').flatMap((n) => n.children);
+        const played = strings === null ? null : stringsOfNote(item, notations);
         for (const notation of notations) {
           const code = UNKEPT[notation.name];
-          if (code !== undefined) tally.left(code);
+          if (code !== undefined && staff !== again && played?.kept.has(notation) !== true) tally.left(code);
         }
 
         const modification = child(item, 'time-modification');
@@ -327,7 +323,7 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
           if (actual >= 2 && actual <= 64 && normal >= 1 && normal <= 64) {
             if (current === undefined) tuplets.set(name, (current = { at: onset, actual, normal, length: 0, marked: marks.includes('start') }));
             current.length += length;
-            if (marks.includes('stop') || (!current.marked && plain(current.length))) closeTuplet(name, staff, voice);
+            if (marks.includes('stop') || (!current.marked && isPlain(current.length))) closeTuplet(name, staff, voice);
           }
         }
 
@@ -348,6 +344,7 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
           const type = slur.attributes['type'];
           if (type !== 'start' && type !== 'stop') continue;
           const number = slur.attributes['number'] ?? '1';
+          if (staff === again) continue;
           const start = type === 'start';
           slurMarks.push({ voice: name, number, start, measure: index, at: onset, into: start ? slurStarts : slurStops });
         }
@@ -357,7 +354,7 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
           voice,
           at: onset,
           length,
-          pitch,
+          pitch: played === null ? pitch : withTab(pitch, played),
           velocity: dynamics > 0 ? Math.round(dynamics * 0.9) : 80,
           tie: tied.includes('start'),
           slurStarts,
@@ -396,16 +393,20 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
   });
 
   pairSlurs(slurMarks, partIndex);
+  const transpose = drums ? 0 : (firstTranspose ?? semitones) + 12 * clefOctave;
+  const isLow = strings !== null && strings.tab.view === 'tab' && strings.tab.tuning[0] < 48;
 
   return {
     name: info.name,
     instrument: drums ? DRUM_KIT : gmInstrument(info.program),
     drums,
-    transpose: drums ? 0 : (firstTranspose ?? semitones) + 12 * clefOctave,
+    // A tab says nothing about the octave that a guitar is written in.
+    transpose: transpose === 0 && isLow ? -12 : transpose,
     volume: info.volume,
     pan: info.pan,
-    clefs: clefs.map((clef) => clef ?? (drums ? 'percussion' : 'treble')),
-    measures,
+    clefs: clefs.slice(0, again === null ? undefined : 1).map((clef) => clef ?? (drums ? 'percussion' : 'treble')),
+    measures: again === null ? measures : measures.map((m) => withoutTab(m, again)),
+    ...(strings !== null && { tab: strings.tab }),
   };
 }
 

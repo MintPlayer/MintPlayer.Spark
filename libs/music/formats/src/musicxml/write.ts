@@ -8,6 +8,8 @@ import type { Metadata, Report } from '../report';
 import { Tally } from '../report';
 import { fromTicks, meterOfLength, meterTicks, ticksOf, WHOLE } from '../ticks';
 import { placeOfDrum } from './drums';
+import type { StringsXml } from './strings';
+import { stringsXmlOf, tuningXml } from './strings';
 
 // MusicXML 4.0 of a whole song, as the staff shows it: the values, ties and rests that writeBar works out, and repeats written as repeats.
 
@@ -73,6 +75,15 @@ interface Part {
   readonly channel: number;
   /** The drum keys that the track uses. */
   readonly keys: readonly number[];
+  /** The staves of the part. A tab under a staff has the notes of that staff again. */
+  readonly rows: readonly { readonly staff: number; readonly isTab: boolean }[];
+  readonly strings: StringsXml;
+}
+
+function rowsOf({ tab, clefs }: Track): Part['rows'] {
+  const isFretted = tab !== null && clefs.length === 1 && clefs[0] !== 'percussion';
+  if (isFretted && tab.view !== 'staff') return [...(tab.view === 'both' ? [{ staff: 0, isTab: false }] : []), { staff: 0, isTab: true }];
+  return clefs.map((_, staff) => ({ staff, isTab: false }));
 }
 
 function partList(parts: readonly Part[]): string {
@@ -191,7 +202,7 @@ function notesXml(piece: Written, mark: string, context: NoteContext): string {
     piece.tuplet === null
       ? ''
       : `<time-modification>${tag('actual-notes', piece.tuplet.actual)}${tag('normal-notes', piece.tuplet.normal)}</time-modification>`;
-  const on = tag('staff', part.track.clefs.length > 1 ? staff + 1 : undefined);
+  const on = tag('staff', part.rows.length > 1 ? staff + 1 : undefined);
   const { event } = piece;
   if (event === null) {
     const rest = piece.wholeBar ? '<rest measure="yes"/>' : '<rest/>';
@@ -221,9 +232,11 @@ function notesXml(piece: Written, mark: string, context: NoteContext): string {
         if (!piece.tieFrom) notations += (slurs.starts.get(event.id) ?? []).map((n) => `<slur type="start" number="${n}"/>`).join('');
         notations += mark;
       }
+      const played = part.strings(event.id, i, piece);
+      notations += played.notations;
       return (
         `<note${dynamics}>${i > 0 ? '<chord/>' : ''}${pitch}${duration}${ties}${instrument}${head}${time}${on}` +
-        `${notations ? `<notations>${notations}</notations>` : ''}${i === 0 && !piece.tieFrom ? (words.get(event.id) ?? '') : ''}</note>`
+        `${notations ? `<notations>${notations}</notations>` : ''}${i === 0 && !piece.tieFrom ? (words.get(event.id) ?? '') : ''}${played.play}</note>`
       );
     })
     .join('');
@@ -235,9 +248,9 @@ interface Measured {
 }
 
 function measure(part: Part, bars: readonly Bar[]): Measured {
-  const rows = part.track.clefs.flatMap((_, staff) =>
+  const rows = part.rows.flatMap((row, staff) =>
     [0, 1].map((voice) => {
-      const mine = (r: { readonly staff: number; readonly voice: number }) => r.staff === staff && r.voice === voice;
+      const mine = (r: { readonly staff: number; readonly voice: number }) => r.staff === row.staff && r.voice === voice;
       return {
         staff,
         voice,
@@ -263,14 +276,18 @@ const timeXml = (meter: Meter): string => `<time>${tag('beats', meter.beats)}${t
 
 function firstAttributes(part: Part, key: Key, withKey: boolean, meter: Meter, per: number): string {
   const interval = transposition(part);
-  const staves = part.track.clefs.length;
-  const clefs = part.track.clefs
-    .map((clef, staff) => {
-      const [sign, line] = CLEFS[clef];
+  const staves = part.rows.length;
+  const { tab } = part.track;
+  const clefs = part.rows
+    .map((row, staff) => {
+      const [sign, line] = row.isTab ? ['TAB', 5] : CLEFS[part.track.clefs[row.staff]];
       const octave = staff === 0 ? tag('clef-octave-change', interval.clefOctave || undefined) : '';
       return `<clef${staves > 1 ? ` number="${staff + 1}"` : ''}>${tag('sign', sign)}${tag('line', line)}${octave}</clef>`;
     })
     .join('');
+  const last = part.rows[staves - 1];
+  const isFretted = tab !== null && part.track.clefs.length === 1 && !part.drums;
+  const details = isFretted ? tuningXml(tab, staves > 1 ? staves : null, last.isTab ? tab.tuning.length : 5) : '';
   let transpose = '';
   if (interval.semitones !== 0) {
     const octaves = Math.trunc(interval.semitones / 12);
@@ -279,7 +296,7 @@ function firstAttributes(part: Part, key: Key, withKey: boolean, meter: Meter, p
       `<transpose>${tag('diatonic', String(interval.steps - 7 * octaves))}${tag('chromatic', String(chromatic))}` +
       `${tag('octave-change', octaves || undefined)}</transpose>`;
   }
-  return `${tag('divisions', per)}${withKey ? keyXml(key, interval) : ''}${timeXml(meter)}${tag('staves', staves > 1 ? staves : undefined)}${clefs}${transpose}`;
+  return `${tag('divisions', per)}${withKey ? keyXml(key, interval) : ''}${timeXml(meter)}${tag('staves', staves > 1 ? staves : undefined)}${clefs}${details}${transpose}`;
 }
 
 export interface XmlResult {
@@ -303,7 +320,7 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
     tally.left('solo', track.solo ? 1 : 0);
     tally.left('playedTiming', flats[i].events.filter((e) => e.played !== undefined).length);
     const keys = drums ? [...new Set(flats[i].events.flatMap((e) => e.pitches.map(toMidi)))].sort((a, b) => a - b) : [];
-    return { id: `P${i + 1}`, track, flat: flats[i], drums, channel: channels[i], keys };
+    return { id: `P${i + 1}`, track, flat: flats[i], drums, channel: channels[i], keys, rows: rowsOf(track), strings: stringsXmlOf(track, flats[i]) };
   });
   // A score has at least one part.
   if (parts.length === 0) {
@@ -325,7 +342,7 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
       clips: {},
       placements: {},
     };
-    parts.push({ id: 'P1', track, flat: flatten(track), drums: false, channel: 0, keys: [] });
+    parts.push({ id: 'P1', track, flat: flatten(track), drums: false, channel: 0, keys: [], rows: rowsOf(track), strings: () => ({ notations: '', play: '' }) });
   }
 
   const measured = parts.map((part) => measure(part, bars));
@@ -368,7 +385,9 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
       }
       measured[p].voices[i].forEach(({ staff, voice, written }, row) => {
         if (row > 0) lines.push(`<backup>${tag('duration', divisions.units(bar.length))}</backup>`);
-        const context: NoteContext = { part, divisions, slurs, words, staff, voice, interval };
+        // A tab doesn't say the slurs and the words again.
+        const isAgain = staff > 0 && part.rows[staff].isTab;
+        const context: NoteContext = { part, divisions, slurs: isAgain ? { starts: new Map(), stops: new Map() } : slurs, words: isAgain ? new Map() : words, staff, voice, interval };
         written.forEach((piece, n) => lines.push(notesXml(piece, tupletMark(written, n), context)));
       });
       lines.push(lineBars.right);

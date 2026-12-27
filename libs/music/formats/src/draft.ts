@@ -6,7 +6,7 @@ import type { Clef, Key, Meter, Pitch, Repeat, Syllable, TrackTab } from '@mintp
 export interface DraftNote {
   readonly at: number;
   length: number;
-  readonly pitch: Pitch;
+  pitch: Pitch;
   readonly velocity: number;
   /** The voice of its staff in the file, counted from 0 from the top. */
   readonly voice: number;
