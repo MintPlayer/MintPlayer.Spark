@@ -1,8 +1,5 @@
 {
   "MintPlayer.Spark.E2E.Tests.BoardsTests": 2.11,
-  "MintPlayer.Spark.E2E.Tests.Mintbeats.MintbeatsEditorTests": 13.23,
-  "MintPlayer.Spark.E2E.Tests.Mintbeats.MintbeatsSequencerTests": 13,
-  "MintPlayer.Spark.E2E.Tests.Mintbeats.MintbeatsSmokeTests": 1.29,
   "MintPlayer.Spark.E2E.Tests.Concurrency.ConcurrentEditConflictTests": 8.74,
   "MintPlayer.Spark.E2E.Tests.DarkModeTests": 2.61,
   "MintPlayer.Spark.E2E.Tests.Files.FileAttributeBrowserTests": 4.18,
@@ -47,6 +44,9 @@
   "MintPlayer.Spark.E2E.Tests.Mercator.MercatorUcsTextImportTests": 19.15,
   "MintPlayer.Spark.E2E.Tests.Mercator.MercatorUnitsTests": 29.58,
   "MintPlayer.Spark.E2E.Tests.Mercator.MercatorViewerTests": 12.52,
+  "MintPlayer.Spark.E2E.Tests.Mintbeats.MintbeatsEditorTests": 13.23,
+  "MintPlayer.Spark.E2E.Tests.Mintbeats.MintbeatsSequencerTests": 13,
+  "MintPlayer.Spark.E2E.Tests.Mintbeats.MintbeatsSmokeTests": 1.29,
   "MintPlayer.Spark.E2E.Tests.Navbar.FleetNavbarTests": 6.02,
   "MintPlayer.Spark.E2E.Tests.PasskeyCeremonyTests": 7.52,
   "MintPlayer.Spark.E2E.Tests.QnA.ExternalLoginHandoffBrowserTests": 2.73,

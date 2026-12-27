@@ -122,7 +122,7 @@ test('each backend network holds exactly the services that need each other', () 
     'seo-egress': ['seo-fetcher'],
   };
   for (const [name, want] of Object.entries(expected)) assert.deepEqual(members(name), want.sort(), `${name} members`);
-  assert.deepEqual(members('web'), ['mintbeats-app', 'coverage-app', 'mercator-app', 'mintplayer-app', 'seotester-app'], 'only the five apps are on Traefik\'s web');
+  assert.deepEqual(members('web'), ['coverage-app', 'mercator-app', 'mintbeats-app', 'mintplayer-app', 'seotester-app'], 'only the five apps are on Traefik\'s web');
   assert.ok(!nets.has('coverage-internal') && !nets.has('mintplayer-backend'), 'the old shared networks are gone (D48 superseded)');
 });
 
@@ -138,7 +138,7 @@ test('RavenDB and the mail relay share no network, and neither has a way out exc
   assert.deepEqual(members('coverage-clamav-egress'), ['coverage-clamav'], 'the scanner\'s egress network carries clamd alone');
   assert.deepEqual(networksOf(stacks[CC].services['coverage-clamav']).sort(), ['coverage-clamav', 'coverage-clamav-egress'], 'clamd is on its two networks only (never coverage-db or web)');
   assert.deepEqual(members('mail-relay-egress'), ['mail-relay'], 'the relay\'s egress network carries the relay alone');
-  assert.deepEqual(networksOf(stacks[MR].services['mail-relay']).sort(), ['mintbeats-mail', 'coverage-mail', 'mail-relay-egress', 'mercator-mail', 'mintplayer-mail', 'seo-mail'], 'the relay is on its mail networks and its way out, nothing else');
+  assert.deepEqual(networksOf(stacks[MR].services['mail-relay']).sort(), ['coverage-mail', 'mail-relay-egress', 'mercator-mail', 'mintbeats-mail', 'mintplayer-mail', 'seo-mail'], 'the relay is on its mail networks and its way out, nothing else');
   assert.deepEqual(members('coverage-git-writer-egress'), ['coverage-git-writer'], 'the git writer\'s egress network carries the writer alone');
   assert.deepEqual(members('seo-egress'), ['seo-fetcher'], 'the fetcher\'s egress network carries the fetcher alone (no database, no relay)');
   assert.deepEqual(members('coverage-git-egress'), ['coverage-git'], 'the git sidecar\'s egress network carries the sidecar alone (D18)');
@@ -151,7 +151,7 @@ test('RavenDB and the mail relay share no network, and neither has a way out exc
     assert.ok(nets.get(name).decls.every((d) => d.internal === true), `${name} is internal: true`);
   }
   const ravenNets = [...nets].filter(([, n]) => n.members.has('coverage-raven')).map(([name]) => name).sort();
-  assert.deepEqual(ravenNets, ['mintbeats-raven', 'coverage-db', 'mercator-raven', 'mintplayer-raven', 'seo-raven'], 'RavenDB is only on internal networks (no egress, PRD D55)');
+  assert.deepEqual(ravenNets, ['coverage-db', 'mercator-raven', 'mintbeats-raven', 'mintplayer-raven', 'seo-raven'], 'RavenDB is only on internal networks (no egress, PRD D55)');
 });
 
 test('RavenDB and the commit-graph sidecar share no network, and the sidecar is only where D24 puts it', () => {
@@ -325,7 +325,7 @@ test('RavenDB accepts TLS only, and every app that reaches it presents a certifi
   }
   // Every service that joins a network with coverage-raven is RavenDB itself, an app above or the licence one-shot.
   const ravenPeers = new Set([...nets].filter(([, n]) => n.members.has('coverage-raven')).flatMap(([, n]) => [...n.members]));
-  assert.deepEqual([...ravenPeers].sort(), ['mintbeats-app', 'coverage-app', 'coverage-raven', 'coverage-raven-license', 'mercator-app', 'mintplayer-app', 'seotester-app']);
+  assert.deepEqual([...ravenPeers].sort(), ['coverage-app', 'coverage-raven', 'coverage-raven-license', 'mercator-app', 'mintbeats-app', 'mintplayer-app', 'seotester-app']);
   const license = stacks[CC].services['coverage-raven-license'].command;
   assert.ok(license.includes('--cert') && license.includes('--key') && license.includes('--cacert'), 'the licence one-shot authenticates and checks the server');
   assert.match(license.at(-1), /^https:\/\/coverage-raven:8080\/admin\/license\/activate$/);
@@ -346,7 +346,7 @@ test('no key or certificate is mounted into a container that does not need it', 
     'mercator.key': ['mercator-app'],
     'mintbeats.crt': ['mintbeats-app'],
     'mintbeats.key': ['mintbeats-app'],
-    'ca.crt': ['mintbeats-app', 'coverage-app', 'coverage-raven-license', 'mercator-app', 'mintplayer-app', 'seotester-app'],
+    'ca.crt': ['coverage-app', 'coverage-raven-license', 'mercator-app', 'mintbeats-app', 'mintplayer-app', 'seotester-app'],
   };
   const seen = {};
   for (const compose of Object.values(stacks)) {
