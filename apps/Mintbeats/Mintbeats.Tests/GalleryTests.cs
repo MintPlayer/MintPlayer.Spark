@@ -251,6 +251,8 @@ public class GalleryTests(MintbeatsHostFixture host)
         removed.Status.Should().Be(HttpStatusCode.OK, removed.Raw);
 
         (await host.GetAsync(url, null)).Status.Should().Be(HttpStatusCode.NotFound);
+        // The files follow a decision by message, just after it.
+        await BlockedAsync(file!, true);
         var stranger = await host.UserAsync("sam");
         var other = await host.CreateSongAsync(stranger);
         (await Add(other, stranger)).Error.Should().Be("audioBlocked");
@@ -258,8 +260,24 @@ public class GalleryTests(MintbeatsHostFixture host)
         await host.PostAsync("/spark/moderation/appeal", owner, new { target.objectTypeId, target.id, text = "I sang it." });
         var decided = await host.PostAsync("/spark/moderation/appeal/decide", moderator, new { target.objectTypeId, target.id, reinstate = true, reason = "You did." });
         decided.Status.Should().Be(HttpStatusCode.OK, decided.Raw);
+        await BlockedAsync(file!, false);
         (await Add(other, stranger)).Status.Should().Be(HttpStatusCode.OK);
         (await host.GetAsync(url, null)).Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    private async Task BlockedAsync(string file, bool expected)
+    {
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            using (var scope = host.Factory.Services.CreateScope())
+            {
+                if (await scope.ServiceProvider.GetRequiredService<Services.SongAudioStore>().IsBlockedAsync(file, CancellationToken.None) == expected)
+                    return;
+            }
+            DateTime.UtcNow.Should().BeBefore(until, $"the file should {(expected ? "be" : "no longer be")} blocked");
+            await Task.Delay(100);
+        }
     }
 
     [Fact]

@@ -250,7 +250,7 @@ What a user does in the first release:
   - 200 MB is about 4 hours of mono at 96 kbit/s (S11).
   - The volume is 9.8 GB with 8.3 GB free (looked up on 2026-12-27; the main disk has 69 GB free), so about 40 users who fill their quota would fill it. Therefore there is also **a limit for all users together**: 5 GB, a setting.
     An upload over it is refused, and the app logs a warning from 80%.
-  - The folder is not in the database's backup. It needs one of its own.
+  - The folder is not in the database's backup. It needs no backup of its own yet (owner, 2026-12-27).
 - **D56. An audio clip is a clip** (Claude's, 2026-12-27) whose properties name a recording: the file, the second at which it starts and its volume. So places, linked copies, moving, cutting and the arrangement work as they are.
   - It holds no notes, and it always has a length. Cutting one gives the second half a later start in the same file; nothing is copied.
   - A recording keeps its own speed: another tempo does not stretch it (time-stretching is not in stage 4).
@@ -263,7 +263,7 @@ What a user does in the first release:
   - Files that no document names are removed by a daily sweep, once they are a day old: an undo can still need them.
 - **D58. The browser makes the file** (Claude's, 2026-12-27): mono or stereo Opus in Ogg at 96 kbit/s (S11), from the microphone or from a file the user chooses. The server accepts nothing else: it checks the container, the number of channels and the length (10 minutes).
   A browser without an Opus encoder can play recordings but not make them, and says so.
-- **D59. Rights** (Claude's, 2026-12-27, D35): an upload names one of "I recorded this myself", "I have permission" or "free licence", with the date. When a moderator removes a song from the gallery, the hashes of its files are refused in a next upload and in a next publication, until an appeal is granted.
+- **D59. Rights** (Claude's, 2026-12-27, D35): an upload names one of "I recorded this myself", "I have permission" or "free licence", with the date. When a moderator removes a song from the gallery, the hashes of its files are refused in a next upload and in a next publication, until an appeal is granted. The decision arrives by message, just after the moderator's request, and can arrive late or twice; so the app follows the song's present state, not the message.
 - **D60. A recording as an instrument** (Claude's, 2026-12-27): a track's instrument can be `sample:{hash}:{key}`; each key plays the recording from its start, faster or slower. The user says which note it sounds like. It counts as used, and
   goes along with copies, like a clip. **SoundFonts per user: not planned** (owner, 2026-12-27; D62 comes in their place). §5 named them for stage 4. What was found against them: one can be larger than a user's 200 MB, its licence is mostly unknown, and D58's check (Opus only) would have to make way for a format that is hard to check.
 - **D62. SoundFonts are shipped once, for everybody** (owner, 2026-12-27): the owner puts them on the server, a single time, and users can ask the owner to add one. No user has fonts of their own. The instrument bank (D22, D42) already works like this:
@@ -313,7 +313,6 @@ What a user does in the first release:
 ### Before stage 4 is deployed
 
 - **The folder for the recordings** has to exist before the deploy (made on 2026-12-27, with the owner's approval): `/mnt/HC_Volume_105198417/mintbeats-audio`, owned by user 1654, as whom the app runs. Docker would make it for root, and then every upload fails.
-- **A backup of that folder.** The database's backup does not hold the recordings.
 - **The operator's details** (`LEGAL_*`) in Mintbeats's `.env`, or the legal pages say "to be completed" (copied from Mercator's on 2026-12-27, with the owner's approval). There is no address or enterprise number to name (owner, 2026-12-27).
 
 ### The server

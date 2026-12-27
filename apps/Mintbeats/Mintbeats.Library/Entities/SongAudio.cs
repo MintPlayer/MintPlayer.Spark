@@ -59,6 +59,9 @@ public class BlockedAudio
 {
     public string? Id { get; set; }
 
+    /// <summary>The key of the song that was removed.</summary>
+    public string PublicationKey { get; set; } = string.Empty;
+
     public DateTime AtUtc { get; set; }
 
     public static string PrefixOf(string hash) => $"blockedaudios/{hash}/";

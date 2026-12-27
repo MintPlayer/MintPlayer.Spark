@@ -302,9 +302,9 @@ public sealed partial class RemovedAudio : IModerationDecisionHandler
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly TimeProvider time;
 
-    public Task RemovedAsync(ModerationRemoval removal, CancellationToken cancellationToken) => ChangeAsync(removal.TargetId, isBlocked: true, cancellationToken);
+    public Task RemovedAsync(ModerationRemoval removal, CancellationToken cancellationToken) => FollowAsync(removal.TargetId, cancellationToken);
 
-    public Task ReinstatedAsync(ModerationRemoval removal, CancellationToken cancellationToken) => ChangeAsync(removal.TargetId, isBlocked: false, cancellationToken);
+    public Task ReinstatedAsync(ModerationRemoval removal, CancellationToken cancellationToken) => FollowAsync(removal.TargetId, cancellationToken);
 
     public Task AppealDeclinedAsync(ModerationRemoval removal, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -312,22 +312,32 @@ public sealed partial class RemovedAudio : IModerationDecisionHandler
 
     public Task NoticeDecidedAsync(ModerationNotice notice, bool upheld, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private async Task ChangeAsync(string targetId, bool isBlocked, CancellationToken ct)
+    /// <summary>
+    /// The decisions come by message, after they were made, and one can come twice. So the song's present state counts, not
+    /// which message this is.
+    /// </summary>
+    private async Task FollowAsync(string targetId, CancellationToken ct)
     {
-        // A session of its own: the removal is saved by whoever calls this.
         using var session = store.OpenSession();
-        if (!targetId.StartsWith(Publication.Prefix, StringComparison.OrdinalIgnoreCase)
-            || await session.LoadAsync<Publication>(targetId, ct) is not { } publication)
+        if (!targetId.StartsWith(Publication.Prefix, StringComparison.OrdinalIgnoreCase))
             return;
-        var key = Publication.KeyOf(targetId);
-        foreach (var file in await session.LoadStartingWithAsync<SongAudio>(SongAudio.PrefixOf(publication.ContentKey), 0, 1024, cancellationToken: ct))
+        var publication = await session.LoadAsync<Publication>(targetId, ct);
+        if (publication?.RemovedAt is not null)
         {
-            var id = BlockedAudio.IdOf(file.Hash, key);
-            var stored = await session.LoadAsync<BlockedAudio>(id, ct);
-            if (isBlocked && stored is null)
-                await session.StoreAsync(new BlockedAudio { Id = id, AtUtc = time.GetUtcNow().UtcDateTime }, id, ct);
-            else if (!isBlocked && stored is not null)
-                session.Delete(stored);
+            var key = Publication.KeyOf(targetId);
+            foreach (var file in await session.LoadStartingWithAsync<SongAudio>(SongAudio.PrefixOf(publication.ContentKey), 0, 1024, cancellationToken: ct))
+            {
+                var id = BlockedAudio.IdOf(file.Hash, key);
+                if (await session.LoadAsync<BlockedAudio>(id, ct) is null)
+                    await session.StoreAsync(new BlockedAudio { Id = id, PublicationKey = key, AtUtc = time.GetUtcNow().UtcDateTime }, id, ct);
+            }
+        }
+        else if (publication is not null)
+        {
+            // Not by the files that the song has now: its author may have published it again without one of them meanwhile.
+            var key = Publication.KeyOf(targetId);
+            foreach (var blocked in await session.ToListAsync(session.Query<BlockedAudio>(TimeSpan.FromSeconds(10)).Where(b => b.PublicationKey == key), ct))
+                session.Delete(blocked);
         }
         await session.SaveChangesAsync(ct);
     }
