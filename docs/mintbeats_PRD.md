@@ -741,6 +741,7 @@ way, after a later change, asks the user to reload. The server still does not in
 - *How Claude applies that:* no GPL or LGPL code. A licence that is named only in `package.json` is enough, so Burns' 25 count as MIT, but not the recordings of their reverb. Code with no licence at all is not copied: without one its author has given no permission, and at least ten of
   those 33 plugins hold GPL or LGPL code without saying so. An effect like theirs can be written by ourselves.
 - **Which ones (owner, 2026-12-27):** all of the list, in this pull request: distortion, chorus, phaser, tape delay, a bigger reverb, a second compressor, a new limiter, and the synth Plaits. Recommended was: only the first four.
+- **Songs that exist (owner, 2026-12-27, as Claude recommended):** the bigger reverb and the second compressor come beside today's, with a choice of the kind. A song without that choice keeps today's, so no song sounds different.
 
 **Questions for the owner**
 
