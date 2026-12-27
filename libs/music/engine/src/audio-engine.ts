@@ -8,7 +8,7 @@ import { LIMITER_DELAY, Mixer, mixesOf } from './mixer';
 import { createEngineNode } from './node';
 import { PositionClock } from './position';
 import type { EngineSettings, Loop, PlayedNote, TransportState, WorkletMessage, WorkletRequest } from './protocol';
-import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
+import { DEFAULT_SETTINGS } from './protocol';
 import type { Score } from './score';
 import { assignOutputs, changes, countInAt, loadsOf, scoreOf } from './score';
 
@@ -277,7 +277,7 @@ export class AudioEngine {
     this.clock = new PositionClock(context.sampleRate);
     this.node = createEngineNode(context, this.options.workletUrl, this.settings).then((node) => {
       node.port.onmessage = (event) => this.receive(event.data as WorkletMessage);
-      this.mixer = new Mixer(context, node, previewOutput(this.settings), clickOutput(this.settings), true);
+      this.mixer = new Mixer(context, node, this.settings, true);
       this.mixer.setMasterVolume(this.masterVolume);
       this.mixer.setClickVolume(this.clickVolume);
       this.mix();

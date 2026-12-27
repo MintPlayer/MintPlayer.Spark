@@ -1,4 +1,5 @@
-import { addTrack, apply, emptySong, insertBars, NO_EFFECTS, removeTrack, SONG_MIX } from '@mintplayer/music-model';
+import type { AutomationPoint } from '@mintplayer/music-model';
+import { addTrack, apply, emptySong, insertBars, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, removeTrack, setPoint, SONG_MIX } from '@mintplayer/music-model';
 import { counter } from '@mintplayer/music-model/src/testing';
 import { readFragment, writeFragment } from '../fragment';
 import { randomSong } from '../testing';
@@ -17,12 +18,27 @@ describe('validating what comes from the server', () => {
     expect(validateOps(copy(ops))).toEqual({ ok: true, value: ops });
   });
 
-  it('opens a song from before there were effects', () => {
+  it('opens a song from before there were effects and lines', () => {
     const { mix: _, tracks, ...old } = copy(randomSong(3));
-    const before = Object.fromEntries(Object.values(tracks).map(({ effects: _effects, ...track }) => [track.id, track]));
+    const before = Object.fromEntries(Object.values(tracks).map(({ effects: _effects, automation: _automation, ...track }) => [track.id, track]));
     const result = validateSong({ ...old, tracks: before });
     expect(result.ok && result.value.mix).toEqual(SONG_MIX);
-    expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS)).toBe(true);
+    expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS && t.automation === NO_AUTOMATION)).toBe(true);
+  });
+
+  it('takes a line only when its points are in order, in range and not too many', () => {
+    const song = randomSong(3);
+    const [id] = Object.keys(song.tracks);
+    const drawn = apply(song, setPoint(song, id, 'pan', { at: [1, 1], value: -1 }));
+    expect(validateSong(copy(drawn))).toEqual({ ok: true, value: drawn });
+    const withVolume = (volume: readonly AutomationPoint[]): boolean => {
+      const track = { ...song.tracks[id], automation: { ...NO_AUTOMATION, volume } };
+      return validateSong(copy({ ...song, tracks: { ...song.tracks, [id]: track } })).ok;
+    };
+    expect(withVolume([{ at: [0, 1], value: 0 }, { at: [1, 2], value: 1 }])).toBe(true);
+    expect(withVolume([{ at: [1, 2], value: 0 }, { at: [1, 2], value: 1 }])).toBe(false);
+    expect(withVolume([{ at: [0, 1], value: -0.1 }])).toBe(false);
+    expect(withVolume(Array.from({ length: MAX_POINTS + 1 }, (_, i): AutomationPoint => ({ at: [i, 1], value: 0 })))).toBe(false);
   });
 
   it('drops fields it does not know', () => {

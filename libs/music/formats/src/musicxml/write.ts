@@ -1,5 +1,5 @@
 import type { Clef, Key, Meter, Pitch, Repeat, Song, Track, Written } from '@mintplayer/music-model';
-import { keyAt, NO_EFFECTS, toMidi, tracksOf, writeBar } from '@mintplayer/music-model';
+import { keyAt, NO_AUTOMATION, NO_EFFECTS, toMidi, tracksOf, writeBar } from '@mintplayer/music-model';
 import type { Bar, FlatTrack } from '../flatten';
 import { barsOf, eventsPerBar, flatten } from '../flatten';
 import { channelsOf, soundOf } from '../instruments';
@@ -299,6 +299,7 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
       mute: false,
       solo: false,
       effects: NO_EFFECTS,
+      automation: NO_AUTOMATION,
       clips: {},
       placements: {},
     };

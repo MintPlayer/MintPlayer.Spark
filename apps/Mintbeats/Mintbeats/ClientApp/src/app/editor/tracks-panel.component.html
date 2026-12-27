@@ -29,13 +29,13 @@
             }
           </div>
           <div class="line">
-            <label class="slider">
+            <label class="slider" [title]="track.automation.volume.length > 0 ? ('app.line.follows' | t) : ''">
               <span>{{ 'app.track.volume' | t }}</span>
-              <bs-range [min]="0" [max]="100" [value]="percent(track.volume)" [disabled]="!store.mayEdit()" (input)="mix(track, 'volume', $event, false)" (change)="mix(track, 'volume', $event, true)" data-track-volume />
+              <bs-range [min]="0" [max]="100" [value]="percent(track.volume)" [disabled]="!store.mayEdit() || track.automation.volume.length > 0" (input)="mix(track, 'volume', $event, false)" (change)="mix(track, 'volume', $event, true)" data-track-volume />
             </label>
-            <label class="slider">
+            <label class="slider" [title]="track.automation.pan.length > 0 ? ('app.line.follows' | t) : ''">
               <span>{{ 'app.track.pan' | t }}</span>
-              <bs-range [min]="-100" [max]="100" [value]="percent(track.pan)" [disabled]="!store.mayEdit()" (input)="mix(track, 'pan', $event, false)" (change)="mix(track, 'pan', $event, true)" data-track-pan />
+              <bs-range [min]="-100" [max]="100" [value]="percent(track.pan)" [disabled]="!store.mayEdit() || track.automation.pan.length > 0" (input)="mix(track, 'pan', $event, false)" (change)="mix(track, 'pan', $event, true)" data-track-pan />
             </label>
           </div>
           @if (store.mayEdit()) {

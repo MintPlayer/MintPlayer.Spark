@@ -1,3 +1,5 @@
+import type { Automation } from './automation';
+import { mapLines, NO_AUTOMATION } from './automation';
 import type { Fraction } from './fraction';
 import { add, compare, equals, fraction, subtract, ZERO } from './fraction';
 import type { Clip, ClipProps, NoteEvent, Placement, Slur, Song, SongProps, Track, TrackProps, Tuplet } from './song';
@@ -165,7 +167,18 @@ function shiftAll<T extends { readonly at: Fraction }>(records: Readonly<Record<
   return next;
 }
 
+/** The points of the lines move along; null when one is in bars that go. */
+function shiftLines(op: BarsOp, automation: Automation): Automation | null {
+  const shift = shiftTime(op, ZERO);
+  return mapLines(automation, (points) => {
+    const next = points.map((p) => ({ ...p, at: shift(p.at) }));
+    return next.some((p) => p.at === null) ? null : (next as typeof points);
+  });
+}
+
 function shiftTrack(op: BarsOp, track: Track): Track {
+  const automation = shiftLines(op, track.automation);
+  if (automation === null) throw new Error(`A line of ${track.id} has a point in bars that are removed`);
   const clips: Record<string, Clip> = {};
   for (const clip of Object.values(track.clips)) {
     const start = clipStart(op, track, clip);
@@ -182,7 +195,7 @@ function shiftTrack(op: BarsOp, track: Track): Track {
       return [p.id, { ...p, at: op.count > 0 ? add(p.at, op.length) : subtract(p.at, op.length) }];
     }),
   );
-  return { ...track, clips, placements };
+  return { ...track, automation, clips, placements };
 }
 
 const LISTS = { event: 'events', tuplet: 'tuplets', slur: 'slurs' } as const;
@@ -286,7 +299,15 @@ function rebaseOne(op: Op, over: Op, song: Song, isLater: boolean): Op | null {
     return over.kind === 'clip' && over.after === null && op.track === over.track && op.clip === over.id ? null : op;
   }
   if (op.type === 'record') return shiftRecord(op, over, song);
-  if (op.type === 'track') return op;
+  if (op.type === 'track') {
+    const moved = (props: TrackProps | null): TrackProps | null | undefined => {
+      if (props === null) return null;
+      const automation = shiftLines(over, props.automation);
+      return automation === null ? undefined : { ...props, automation };
+    };
+    const [before, after] = [moved(op.before), moved(op.after)];
+    return before === undefined || after === undefined ? null : { ...op, before, after };
+  }
   if (op.type === 'song') {
     const before = shiftProps(over, op.before);
     const after = shiftProps(over, op.after);
@@ -309,7 +330,7 @@ export interface Transformed {
 export function outline(song: Song): Song {
   const tracks = Object.values(song.tracks).map((track): [string, Track] => {
     const clips = Object.values(track.clips).map((clip): [string, Clip] => [clip.id, { ...clip, events: {}, tuplets: {}, slurs: {} }]);
-    return [track.id, { ...track, clips: Object.fromEntries(clips) }];
+    return [track.id, { ...track, automation: NO_AUTOMATION, clips: Object.fromEntries(clips) }];
   });
   return { ...song, tempos: [], meters: [], keys: [], repeats: [], tracks: Object.fromEntries(tracks) };
 }

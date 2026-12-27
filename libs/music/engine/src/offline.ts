@@ -5,7 +5,7 @@ import { loadAny } from './load-any';
 import { LIMITER_DELAY, Mixer, mixesOf } from './mixer';
 import { createEngineNode } from './node';
 import type { EngineSettings, WorkletMessage } from './protocol';
-import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
+import { DEFAULT_SETTINGS } from './protocol';
 import { assignOutputs, changes, loadsOf, scoreOf } from './score';
 import { effectTail } from './shared-effects';
 import { TempoMap } from './tempo-map';
@@ -37,15 +37,16 @@ export async function renderSong(song: Song, options: RenderOptions): Promise<Au
   const instruments = await Promise.all([...loadsOf(score)].map(async (id) => ({ id, data: await loadAny(id, options, sampleRate) })));
 
   const end = [...performance.notes, ...performance.sounds].reduce((last, n) => Math.max(last, n.at + n.length), 0);
-  const effects = tracksOf(song).map((t) => t.effects);
-  const uses = { reverb: effects.some((e) => e.reverb > 0), delay: effects.some((e) => e.delay > 0) };
+  const sends = (what: 'reverb' | 'delay'): boolean =>
+    tracksOf(song).some(({ effects, automation }) => (automation[what].length > 0 ? automation[what].some((p) => p.value > 0) : effects[what] > 0));
+  const uses = { reverb: sends('reverb'), delay: sends('delay') };
   const seconds = new TempoMap(score.timeline.tempos).seconds(end) + (options.tail ?? 3) + effectTail(song.mix, song.tempos[0].bpm, uses);
   // The limiter gives everything back a little later. Those first samples are not in the file, so that it begins with the song (PRD S10).
   const late = Math.round(LIMITER_DELAY * sampleRate);
   const context = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate) + late, sampleRate);
   // The sequencer stops at the song's end; the voices go on dying away into the tail.
   const node = await createEngineNode(context, options.workletUrl, { ...settings, offline: { instruments, update: changes(undefined, score) } });
-  const mixer = new Mixer(context, node, previewOutput(settings), clickOutput(settings), false);
+  const mixer = new Mixer(context, node, settings, false);
   mixer.setSong(song.mix, song.tempos[0].bpm);
   mixer.setTracks(mixesOf(song), outputs);
   await ready(node);

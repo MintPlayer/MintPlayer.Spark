@@ -1,3 +1,4 @@
+import type { Automation } from './automation';
 import type { SongMix, TrackEffects } from './effects';
 import { SONG_MIX } from './effects';
 import type { Fraction } from './fraction';
@@ -73,6 +74,7 @@ export interface TrackProps {
   readonly mute: boolean;
   readonly solo: boolean;
   readonly effects: TrackEffects;
+  readonly automation: Automation;
 }
 
 /** A note, or a chord when it has more pitches. It is stored once at its full length, also across a bar line. */

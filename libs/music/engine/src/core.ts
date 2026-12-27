@@ -1,5 +1,6 @@
 import { Click } from './click';
 import { Compressors } from './compressors';
+import { CurveSource } from './curves';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
 import type { EngineCommand, EngineSettings, EngineStatus, PlayedNote, ScoreUpdate } from './protocol';
 import { clickOutput, previewOutput } from './protocol';
@@ -21,6 +22,7 @@ export class EngineCore implements SequencerSink {
   private readonly ticker: Click;
   private readonly recordings: Recordings;
   private readonly compressors: Compressors;
+  private readonly curves: CurveSource;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
   private preview: { key: number; frames: number } | null = null;
@@ -34,6 +36,7 @@ export class EngineCore implements SequencerSink {
     this.ticker = new Click(sampleRate);
     this.recordings = new Recordings(sampleRate);
     this.compressors = new Compressors(sampleRate);
+    this.curves = new CurveSource(sampleRate, settings);
   }
 
   /** Resolves when instruments may be loaded. */
@@ -104,6 +107,7 @@ export class EngineCore implements SequencerSink {
       this.sequencer.eachSound(this.want);
       this.recordings.render(outputs, offset, count);
       this.compressors.process(outputs, offset, count);
+      this.curves.render(outputs, offset, count, this.sequencer.quarter, this.sequencer.quarterAfter(count));
       this.ticker.render(outputs[clickOutput(this.settings)], offset, count);
       this.sequencer.commit(count);
       if (this.preview !== null && (this.preview.frames -= count) <= 0) this.endPreview();
@@ -151,10 +155,12 @@ export class EngineCore implements SequencerSink {
     if (update.tracks !== undefined) {
       this.sequencer.setTracks(update.tracks);
       this.compressors.setTracks(update.tracks);
+      this.curves.setTracks(update.tracks);
     }
     if (update.timeline !== undefined) this.sequencer.setTimeline(update.timeline);
     for (const { track, notes } of update.notes ?? []) this.sequencer.setNotes(track, notes);
     for (const { track, sounds } of update.sounds ?? []) this.sequencer.setSounds(track, sounds);
+    for (const { track, curves } of update.curves ?? []) this.curves.setCurves(track, curves);
   }
 
   private startPreview(instrument: string, key: number, velocity: number, seconds: number): void {

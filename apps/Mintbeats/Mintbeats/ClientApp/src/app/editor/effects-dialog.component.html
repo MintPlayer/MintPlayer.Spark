@@ -1,5 +1,5 @@
 <bs-modal [open]="shown() !== null" (openChange)="$event || track.set(null)">
-  <ng-container *bsModalHeader>{{ 'app.effects.title' | t }}: {{ shown().name }}</ng-container>
+  <ng-container *bsModalHeader>{{ 'app.effects.title' | t }}: {{ shown()?.name }}</ng-container>
   @if (shown(); as own) {
     <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
     <bs-form>
@@ -33,7 +33,7 @@
     <label class="slider">
       <span>{{ 'app.effects.' + row.knob.key | t }}</span>
       <span class="value">{{ row.text }}</span>
-      <bs-range [min]="row.knob.min" [max]="row.knob.max" [step]="row.knob.step" [value]="row.value" [disabled]="!store.mayEdit()" (input)="move(row, $event, false)" (change)="move(row, $event, true)" [attr.data-effect]="row.knob.key" />
+      <bs-range [min]="row.knob.min" [max]="row.knob.max" [step]="row.knob.step" [value]="row.value" [disabled]="!store.mayEdit() || row.isLine" [title]="row.isLine ? ('app.line.follows' | t) : ''" (input)="move(row, $event, false)" (change)="move(row, $event, true)" [attr.data-effect]="row.knob.key" />
     </label>
   }
 </ng-template>

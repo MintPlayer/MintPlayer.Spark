@@ -1,3 +1,4 @@
+export * from './automation';
 export * from './clips';
 export * from './commands';
 export type { NewId, VoiceRef } from './edits';

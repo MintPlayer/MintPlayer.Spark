@@ -49,6 +49,13 @@ Above the staff you choose how you look at the song. The notes are the same in e
 - **Repeat** plays it again right after. What was in those bars makes place for it.
 - Clips with a dashed edge and a number are linked: they are the same notes in that many places, so what you change in one changes in all. **Make unique** gives a place notes of its own.
 
+**Lines in the arrangement** let the volume, the left and right, the reverb or the delay of a track change along the song, for example to fade out.
+
+- Choose one in the list that says **Clips**. Each track shows its line; a dashed one is only the track's slider.
+- Click to put a point, and drag it. Double-click a point to remove it. **Point at the cursor** and **Remove the line** are for the track you work in.
+- On the keyboard, go to a point with `Tab`: up and down change it (with `Shift` in small steps), left and right move it, `Delete` removes it.
+- While a track has a line, its slider is locked. Choose **Clips** to move clips again.
+
 ## Bars, tempo, key
 
 Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold from that bar on. Bars are inserted, deleted and repeated there too.

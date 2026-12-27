@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, model } from '@angular/core';
-import type { SongMix, TrackEffects } from '@mintplayer/music-model';
-import { COMPRESSOR, FLAT, setMix, tracksOf } from '@mintplayer/music-model';
+import type { SongMix, Track, TrackEffects } from '@mintplayer/music-model';
+import { automatedOf, COMPRESSOR, FLAT, setMix, tracksOf } from '@mintplayer/music-model';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -23,6 +23,8 @@ interface Row {
   readonly knob: Knob<never>;
   readonly value: number;
   readonly text: string;
+  /** A line in the arrangement sets it (D67). */
+  readonly isLine: boolean;
   readonly turn: (value: number, isDone: boolean) => void;
 }
 
@@ -48,7 +50,7 @@ export class EffectsDialogComponent {
   protected readonly colors = Color;
 
   /** Null as well when somebody else removed the track meanwhile. */
-  protected readonly shown = computed(() => this.store.song().tracks[this.track() ?? ''] ?? null);
+  protected readonly shown = computed((): Track | null => this.store.song().tracks[this.track() ?? ''] ?? null);
   protected readonly mix = computed(() => this.store.song().mix);
 
   protected readonly equalizer = computed(() => {
@@ -60,8 +62,13 @@ export class EffectsDialogComponent {
     return own === null ? [] : this.rows(COMPRESSOR_KNOBS, own, (compressor, isDone) => this.change({ compressor }, isDone));
   });
   protected readonly sends = computed(() => {
-    const own = this.shown()?.effects;
-    return own === undefined ? [] : this.rows(SEND_KNOBS, own, ({ reverb, delay }, isDone) => this.change({ reverb, delay }, isDone));
+    const track = this.shown();
+    if (track === null) return [];
+    const lines = automatedOf(track.automation);
+    return this.rows(SEND_KNOBS, track.effects, ({ reverb, delay }, isDone) => this.change({ reverb, delay }, isDone)).map((row) => ({
+      ...row,
+      isLine: lines.some((what) => what === row.knob.key),
+    }));
   });
   protected readonly shared = computed(() => this.rows(SONG_KNOBS, this.mix(), (mix, isDone) => isDone && this.changeSong(mix)));
 
@@ -101,7 +108,7 @@ export class EffectsDialogComponent {
   private rows<T>(knobs: readonly Knob<T>[], from: T, change: (next: T, isDone: boolean) => void): readonly Row[] {
     return knobs.map((knob) => {
       const value = knob.read(from);
-      return { knob: knob as unknown as Knob<never>, value, text: knob.text(value), turn: (to, isDone) => change(knob.turn(from, to), isDone) };
+      return { knob: knob as unknown as Knob<never>, value, text: knob.text(value), isLine: false, turn: (to, isDone) => change(knob.turn(from, to), isDone) };
     });
   }
 

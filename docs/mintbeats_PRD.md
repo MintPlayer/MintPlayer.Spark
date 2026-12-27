@@ -203,6 +203,13 @@ What a user does in the first release:
 - **D65. One reverb and one delay for the song**, to which each track sends as much as it wants, after its volume and pan. The reverb is a `ConvolverNode` with a room that we compute: noise that dies away, the same every time, so there is no recording to license. The delay is in note values of the song's first tempo.
   They are made only when a track uses them. An exported file is longer by what they need to die away, 30 s at most.
 
+- **D67. A line for the volume, the pan and each send of a track** (`TrackProps.automation`), through at most 200 points and straight between them. Without points the slider counts; a line replaces the slider, which is then locked.
+  - *In the score, not in the played time.* A repeat plays the line again, as it does the notes. Bars that come in move the points along; bars that go take theirs with them, and what follows keeps its height.
+  - *The worklet computes the values*, on the clock of the notes, and gives them out as signals that drive the mixer (four more kinds of outputs, a channel for each track). So playing and an exported file are the same through repeats, loops and changes of tempo.
+    Scheduling them on the page (`setValueCurveAtTime`) would need planning again at each jump, loop or change of tempo.
+  - *One edit for each point that is let go*, with undo. A track's properties may be 48 kB instead of 8, for four full lines.
+  - *Drawn in the arrangement*, over the clips: while a line is chosen, the clips can't be moved, so that a press means one thing.
+
 - **D66. MP3 export, with an encoder of our own** (owner, 2026-12-27: "Yes, perhaps we can write an MP3 encoder ourselves, in this .NET solution?"). So D21's package with LAME is not needed. Claude's proposal for how:
   a library of its own, written from the format's description and never from LAME's or Shine's code (both LGPL), at a constant bit rate of 192 or 256 kbit/s, where the finesse of LAME matters least.
   Written in Polyglot, it gives a .NET library and the TypeScript that the browser runs, so that the song is made into a file on the user's computer, as with WAV, and the server neither receives nor computes anything. S13 comes first.
@@ -560,13 +567,13 @@ One pull request. The state of a step is changed here as soon as it changes.
 | # | Step | State |
 |---|---|---|
 | 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
-| 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go have to move the points along | not started |
+| 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go move the points along (D67) | built, tried in a browser (§10) |
 | 3 | **Synth editor**: the sound of a track's synth, stored with the track | not started |
 | 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | not started |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
 | 6 | **PDF of the score** (S12) | not started |
 | 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
-| 8 | Guide, browser check, pull request | the guide has the effects |
+| 8 | Guide, browser check, pull request | the guide has the effects, the lines and the request list |
 
 Done when an exported file matches what is heard (§5).
 
@@ -617,3 +624,6 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, night.** The request list for instruments (D62). Any signed-in user sees and makes requests, also while the gallery is closed; one vote each, never for one's own; no votes against. Only moderators set the status and the answer, and only they see who asked.
   An author changes or deletes a request until it is decided. A deleted account takes its requests along. The privacy policy names requests and votes, so the legal pages are version 2, dated 2027-01-05: **set that date to the real one when the stage is merged**.
   Tried in a browser (Chromium, `dotnet run`): asking, its page and the list, as an ordinary user. A second user's vote and a moderator's decision are in `InstrumentRequestTests`, not yet tried by hand.
+- **2026-12-27, later that night.** The lines of the arrangement (D67). Tried in a browser (Chromium, `dotnet run`): drawing, dragging, the keys, removing, undo, a bar put in front and taken back, a reload, and the page at 400 px wide.
+  Measured in exported WAVs: a level line at the slider's 80% gave exactly the slider's file (gain 1.0000), and a line from 0 to 100% gave a gain whose square root rises straight, as the slider's own curve does.
+  Two faults came up, both fixed: a point was not kept (the wrong element captured the pointer), and a double-click did not remove one (the capture sent it to the area). Not tried: a finger on a real phone, and two people in one song.

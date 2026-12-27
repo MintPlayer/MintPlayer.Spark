@@ -1,4 +1,4 @@
-import type { Compressor, PlaySection } from '@mintplayer/music-model';
+import type { Automated, Compressor, LinePoint, PlaySection } from '@mintplayer/music-model';
 import type { InstrumentData } from './instrument';
 import type { RecordingData } from './recordings';
 
@@ -64,6 +64,14 @@ export interface TrackSounds {
   readonly sounds: readonly EngineSound[];
 }
 
+/** The lines of a track, in played time. */
+export type Curves = { readonly [K in Automated]?: readonly LinePoint[] };
+
+export interface TrackCurves {
+  readonly track: string;
+  readonly curves: Curves;
+}
+
 /** A change of the song. Everything in it takes effect between the same two blocks of sound, so an edit is never heard half done. */
 export interface ScoreUpdate {
   /** All tracks of the song; a track that is left out is removed. */
@@ -73,6 +81,8 @@ export interface ScoreUpdate {
   readonly notes?: readonly TrackNotes[];
   /** Only the tracks whose recordings changed. */
   readonly sounds?: readonly TrackSounds[];
+  /** Only the tracks whose lines changed. */
+  readonly curves?: readonly TrackCurves[];
 }
 
 export interface Loop {
@@ -159,4 +169,16 @@ export const RECORDER_NAME = 'mintplayer-music-recorder';
 export const previewOutput = (settings: EngineSettings): number => settings.maxTracks;
 /** The output of the metronome. */
 export const clickOutput = (settings: EngineSettings): number => settings.maxTracks + 1;
-export const outputCount = (settings: EngineSettings): number => settings.maxTracks + 2;
+
+/** An output has no more channels than this in any browser. */
+export const BANK = 32;
+const LINES = 4;
+const banksOf = (settings: EngineSettings): number => Math.ceil(settings.maxTracks / BANK);
+/** The output that carries the lines of one kind (its place in `AUTOMATED`), a channel per track, for the track on this output. */
+export const curveOutput = (settings: EngineSettings, kind: number, output: number): number =>
+  settings.maxTracks + 2 + kind * banksOf(settings) + Math.floor(output / BANK);
+/** How many channels each output has. */
+export const channelCounts = (settings: EngineSettings): readonly number[] => [
+  ...new Array<number>(settings.maxTracks + 2).fill(2),
+  ...new Array<number>(LINES * banksOf(settings)).fill(Math.min(BANK, settings.maxTracks)),
+];

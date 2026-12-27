@@ -1,5 +1,5 @@
 import type { Clip, NewId, NoteEvent, Pitch, Slur, Song, TempoMark, Track, Tuplet } from '@mintplayer/music-model';
-import { NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, ZERO } from '@mintplayer/music-model';
+import { NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, ZERO } from '@mintplayer/music-model';
 import type { Draft, DraftNote, DraftStaff, DraftTrack, DraftTuplet } from './draft';
 import { within } from './errors';
 import { LIMITS } from './limits';
@@ -241,6 +241,7 @@ function buildTrack(draft: DraftTrack, order: number, newId: NewId, tally: Tally
     mute: false,
     solo: false,
     effects: NO_EFFECTS,
+    automation: NO_AUTOMATION,
     clips: { [clip.id]: clip },
     placements: { [placement.id]: placement },
   };

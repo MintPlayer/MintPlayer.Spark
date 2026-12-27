@@ -1,4 +1,7 @@
 import type {
+  Automated,
+  Automation,
+  AutomationPoint,
   ClipAudio,
   ClipProps,
   Compressor,
@@ -17,7 +20,7 @@ import type {
   TrackProps,
   Tuplet,
 } from '@mintplayer/music-model';
-import { NO_EFFECTS, SONG_MIX } from '@mintplayer/music-model';
+import { compare, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
 import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
@@ -88,6 +91,17 @@ const compressor = shape<Compressor>({
 
 const effects = shape<TrackEffects>({ equalizer: nullable(equalizer), compressor: nullable(compressor), reverb: number(0, 1), delay: number(0, 1) });
 
+const line = (what: Automated): Check<readonly AutomationPoint[]> => {
+  const [low, high] = rangeOf(what);
+  const points = list(shape<AutomationPoint>({ at: time, value: number(low, high) }), MAX_POINTS);
+  return (value, path) => {
+    const result = points(value, path);
+    return result.every((p, i) => i === 0 || compare(p.at, result[i - 1].at) > 0) ? result : fail(path, 'not in order');
+  };
+};
+
+const automation = shape<Automation>({ volume: line('volume'), pan: line('pan'), reverb: line('reverb'), delay: line('delay') });
+
 export const trackProps = shape<TrackProps>({
   id,
   order: number(-1e9, 1e9),
@@ -101,6 +115,7 @@ export const trackProps = shape<TrackProps>({
   mute: boolean,
   solo: boolean,
   effects: absent(effects, NO_EFFECTS),
+  automation: absent(automation, NO_AUTOMATION),
 });
 
 export const noteEvent = shape<NoteEvent>({

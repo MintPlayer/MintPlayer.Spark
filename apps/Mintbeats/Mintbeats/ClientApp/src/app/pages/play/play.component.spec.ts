@@ -4,7 +4,7 @@ import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import type { Song } from '@mintplayer/music-model';
-import { emptySong, NO_EFFECTS } from '@mintplayer/music-model';
+import { emptySong, NO_AUTOMATION, NO_EFFECTS } from '@mintplayer/music-model';
 import { BehaviorSubject } from 'rxjs';
 import { ScoreComponent } from '../../score/score.component';
 import { barOf, SongPlayerComponent, withListening } from '../../player/song-player.component';
@@ -22,7 +22,7 @@ class ScoreStub {
 }
 
 const track = {
-  id: 't1', order: 0, name: 'Tune', instrument: 'gm:73', clefs: ['treble'], transpose: 0, volume: 0.8, pan: 0, effects: NO_EFFECTS, mute: false, solo: false,
+  id: 't1', order: 0, name: 'Tune', instrument: 'gm:73', clefs: ['treble'], transpose: 0, volume: 0.8, pan: 0, effects: NO_EFFECTS, automation: NO_AUTOMATION, mute: false, solo: false,
 } as const;
 
 describe('songKey', () => {

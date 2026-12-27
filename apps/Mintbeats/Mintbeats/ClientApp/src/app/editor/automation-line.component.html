@@ -1,0 +1,23 @@
+<div class="area" (pointerdown)="down($event, null)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="cancel()" (dblclick)="doubleClick()" [attr.data-line]="what()">
+  <svg width="100%" height="100%" aria-hidden="true"><path [attr.d]="path()" [class.level]="isLevel()" /></svg>
+  @for (dot of dots(); track $index) {
+    <button
+      type="button"
+      class="point"
+      role="slider"
+      aria-orientation="vertical"
+      [style.left.px]="dot.x"
+      [style.top.px]="dot.y"
+      [title]="dot.text"
+      [attr.aria-label]="dot.label"
+      [attr.aria-valuemin]="dot.low"
+      [attr.aria-valuemax]="dot.high"
+      [attr.aria-valuenow]="dot.now"
+      [attr.aria-valuetext]="dot.text"
+      [attr.aria-readonly]="!store.mayEdit()"
+      (pointerdown)="down($event, dot.point)"
+      (keydown)="keydown($event, dot.point)"
+      data-line-point
+    ></button>
+  }
+</div>

@@ -77,6 +77,11 @@ export class Sequencer {
     return this.map.quarter(this.position / this.sampleRate);
   }
 
+  /** Where the song is after so many frames more. */
+  quarterAfter(frames: number): number {
+    return this.state === 'playing' ? this.map.quarter((this.position + frames) / this.sampleRate) : this.quarter;
+  }
+
   /** How many notes are held now. */
   get held(): number {
     return this.sounding.length;

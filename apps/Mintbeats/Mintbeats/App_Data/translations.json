@@ -1965,6 +1965,73 @@
         "nl": "Mineur"
       }
     },
+    "line": {
+      "label": {
+        "en": "Line",
+        "fr": "Ligne",
+        "nl": "Lijn"
+      },
+      "none": {
+        "en": "Clips",
+        "fr": "Clips",
+        "nl": "Clips"
+      },
+      "volume": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
+      },
+      "pan": {
+        "en": "Left and right",
+        "fr": "Gauche et droite",
+        "nl": "Links en rechts"
+      },
+      "reverb": {
+        "en": "Reverb",
+        "fr": "Réverbération",
+        "nl": "Galm"
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Écho",
+        "nl": "Echo"
+      },
+      "add": {
+        "en": "Point at the cursor",
+        "fr": "Point au curseur",
+        "nl": "Punt bij de cursor"
+      },
+      "addTitle": {
+        "en": "Put a point on the line of this track, at the cursor",
+        "fr": "Mettre un point sur la ligne de cette piste, au curseur",
+        "nl": "Een punt op de lijn van dit spoor zetten, bij de cursor"
+      },
+      "remove": {
+        "en": "Remove the line",
+        "fr": "Supprimer la ligne",
+        "nl": "De lijn verwijderen"
+      },
+      "removeTitle": {
+        "en": "Remove all points: the slider of the track counts again",
+        "fr": "Supprimer tous les points : le curseur de la piste compte à nouveau",
+        "nl": "Alle punten verwijderen: de schuifregelaar van het spoor telt weer"
+      },
+      "follows": {
+        "en": "Follows the line in the arrangement",
+        "fr": "Suit la ligne dans l'arrangement",
+        "nl": "Volgt de lijn in het arrangement"
+      },
+      "point": {
+        "en": "{track}, {what}, bar {bar}, beat {beat}",
+        "fr": "{track}, {what}, mesure {bar}, temps {beat}",
+        "nl": "{track}, {what}, maat {bar}, tel {beat}"
+      },
+      "keys": {
+        "en": "Click in a track to put a point on its line, and drag it. On a point, up and down change the value, with Shift in small steps, left and right move it, and Delete removes it.",
+        "fr": "Cliquez dans une piste pour mettre un point sur sa ligne, et faites-le glisser. Sur un point, haut et bas changent la valeur, avec Maj par petits pas, gauche et droite le déplacent, et Suppr le supprime.",
+        "nl": "Klik in een spoor om een punt op de lijn te zetten, en versleep het. Op een punt veranderen omhoog en omlaag de waarde, met Shift in kleine stappen, links en rechts verplaatsen het, en Delete verwijdert het."
+      }
+    },
     "mySongs": {
       "en": "My songs",
       "fr": "Mes morceaux",
