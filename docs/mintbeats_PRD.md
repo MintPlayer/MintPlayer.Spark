@@ -10,7 +10,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. S11 passed as far as it can without a device. Open: the owner's run of it, and question O4.
+- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. S11 passed, also on the owner's microphone, and O4 is answered (D55). Next: steps 4 to 9.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage; stage 4 shares its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
@@ -246,6 +246,11 @@ What a user does in the first release:
   - The gallery's paragraphs show only while the gallery is open (D43). They are a draft too, and part of the legal check (O3).
   - The sign-in providers are named only when the server offers them.
   - There is no notice in the bell for a new version, as Mercator has. Version 2 needs one: own audio (stage 4) changes the texts.
+- **D55. Storage of own audio** (owner, 2026-12-27, answers O4): **200 MB per user**, apart from the 100 MB for songs, in **a folder on the server's extra volume**, next to the instrument bank.
+  - 200 MB is about 4 hours of mono at 96 kbit/s (S11).
+  - The volume is 9.8 GB with 8.3 GB free (looked up on 2026-12-27; the main disk has 69 GB free), so about 40 users who fill their quota would fill it. Therefore there is also **a limit for all users together**: 5 GB, a setting.
+    An upload over it is refused, and the app logs a warning from 80%.
+  - The folder is not in the database's backup. It needs one of its own.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
 
 ### 4.7 Where the code lives (Claude's)
@@ -283,7 +288,7 @@ What a user does in the first release:
 | O1 | One pull request per stage, or everything in one? | **Answered (owner, 2026-12-26):** one per stage. Each is queued on its own, and the next stage starts from master after the merge (Claude's choice of the two the owner named; the other was a stack that cannot be queued) |
 | O2 | Is the name free? | **Answered (owner, 2026-12-27): the app is called Mintbeats** (D53). The first name, Cadenza, was not clearly free: other music products use it, among them "Cadenza Live Accompanist" (iOS), the Cadenza Practice App of Queen's University, and a US trademark application of Cadenza Studios LLC for sheet music (98262630, 2023, *reported*) |
 | O3 | Who gives the legal check for the gallery (covers, Sabam, the DSA)? | Before stage 2 opens; it doesn't hold up stage 1 |
-| O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
+| O4 | How much storage per user, and is there room on the VPS? | **Answered (owner, 2026-12-27): 200 MB per user, in a folder on the extra volume** (D55) |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
 
 ### The server
@@ -403,7 +408,7 @@ brings back exactly what was. The check itself was tried with two faults put in:
 
 All notes lie within one sample of each other. The 288 are the limiter's 6 ms, which are now left out of the file (D52).
 
-**S11 (2026-12-27): the method, the file and the storage passed in Chrome 159 and Firefox 150. The run on a real device is open.** Code: `apps/Mintbeats/spikes/s11`, on the owner's computer.
+**S11 (2026-12-27): the method, the file and the storage passed in Chrome 159 and Firefox 150. On the owner's computer with microphone and speakers it passed too.** Code: `apps/Mintbeats/spikes/s11`, on the owner's computer.
 - **Finding the delay:** eight short rising tones are played and looked for in the recording. Through a known delay and noise, they were found in the same frame in all 24 cases per browser. So what is left to measure is the device itself.
 - **Chrome's own delay:** 864 frames (18 ms) through a `MediaStream`, the same in three runs; Firefox: 0. A recording therefore always needs calibrating, and the calibration belongs to one browser with one device.
 - **Storage of one minute, mono, 48 kHz, with the hiss of a room:**
@@ -417,6 +422,8 @@ All notes lie within one sample of each other. The 288 are the limiter's 6 ms, w
 | Opus 128 kbit/s | 0.93 MB | 0.99-1.04 MB |
 
 - **Opus keeps the time:** the browser's `AudioEncoder` in an Ogg file we write ourselves (`ogg.ts`) gives back every tone in its own frame, and exactly as many frames as went in. A minute takes under a second to encode.
+- **On a device** (the owner's computer, Chrome, speakers into the microphone): 146.1 ms late, and 0.04 ms off in each of three later runs with the microphone opened again; the bound is 5 ms. No difference between the clicks of one run.
+  The browser's own figures (base 10, output 42, input 10 ms) add up to 62 ms, so they can't replace the calibration.
 - **`MediaRecorder` is not used:** Chrome and Firefox share only WebM, and it does not say at which frame it began. A worklet records the frames with their number.
 - **Not measured:** Safari, phones, stereo, and how Opus sounds. Phones need https for the microphone, so they are measured with the calibration in the app itself.
 
@@ -478,8 +485,8 @@ A draft: nothing of it is built or measured. Starting points are Q5, D35 and S11
 
 | # | Step | State |
 |---|---|---|
-| 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | **method, file and storage measured** (§7.1); the run with a microphone and speakers is the owner's |
-| 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | asked 2026-12-27 |
+| 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | **passed** on 1 device (§7.1); phones and Safari follow with the calibration in the app |
+| 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | **answered 2026-12-27** (D55) |
 | 3 | **Legal texts** (D54): version 2 names the recordings and files a user adds, with a notice in the bell for the accounts that accepted version 1 | not started |
 | 4 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | not started |
 | 5 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts`. Open: whether it is a new kind of clip or a new kind of track | not started |
