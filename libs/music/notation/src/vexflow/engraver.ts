@@ -9,9 +9,12 @@ import { isSlurEnd } from '../score';
 import { drawSlur, routeSlur, type SlurNote } from '../slur';
 import { addBarlines, addSigns, buildBar, formatterFor, separateVoices, type BuiltGlyph } from './bar';
 import { useMusicFont } from './fonts';
+import { drawWords } from './words-drawing';
 
 /** VexFlow's smallest width puts notes against each other; this is the air around them. */
 const AIR = 1.15;
+/** Words have their distance from each other already. */
+const AIR_WITH_WORDS = 1.02;
 const TWO_VOICES = 1.4;
 const PER_MOMENT = 2.4 * SPACE;
 
@@ -31,7 +34,7 @@ function measure(score: Score, index: number): Measurement {
   useMusicFont();
   const bar = score.bars[index];
   // A song without tracks has bars with nothing in them.
-  if (score.staves.length === 0) return { width: 4 * PER_MOMENT, startExtra: 0, above: [], below: [] };
+  if (score.staves.length === 0) return { width: 4 * PER_MOMENT, startExtra: 0, above: [], below: [], words: [] };
   const column = (lineStart: boolean) =>
     score.staves.map((info, k) => {
       const stave = newStave(0, 0, 600, lineStart);
@@ -45,10 +48,11 @@ function measure(score: Score, index: number): Measurement {
   const built = buildBar(bar, score.staves, middle);
   let notes = built.voices.length === 0 ? 0 : formatterFor(built).preCalculateMinTotalWidth(built.voices);
   if (bar.staves.some((s) => s.voices.length > 1)) notes *= TWO_VOICES;
+  const hasWords = built.glyphs.some((g) => g.glyph.syllables.length > 0);
   const moments = new Set(built.glyphs.map((g) => g.glyph.at.join('/'))).size;
   const slurred = new Set(score.slurs.filter((s) => s.fromBar <= index && s.toBar >= index).map((s) => s.staff));
   return {
-    width: Math.ceil(Math.max(notes * AIR, moments * PER_MOMENT) + middleWidth + Stave.defaultPadding),
+    width: Math.ceil(Math.max(notes * (hasWords ? AIR_WITH_WORDS : AIR), moments * PER_MOMENT) + middleWidth + Stave.defaultPadding),
     startExtra: Math.ceil(startWidth - middleWidth),
     ...roomOf(score.staves, bar, slurred),
   };
@@ -237,7 +241,7 @@ function engrave(score: Score, system: SystemLayout, target: CanvasRenderingCont
   const items: Item[] = [];
   const placed: Placed[] = [];
   let x = system.x;
-  if (score.staves.length === 0) return { bars, items };
+  if (score.staves.length === 0) return { bars, items, words: [] };
   for (let index = system.first; index < system.end; index++) {
     const bar = score.bars[index];
     const lineStart = index === system.first;
@@ -276,7 +280,7 @@ function engrave(score: Score, system: SystemLayout, target: CanvasRenderingCont
   ties(context, placed);
   slurs(raw, score, system, placed, bars);
   marks(raw, score, system, bars);
-  return { bars, items };
+  return { bars, items, words: drawWords(raw, score, system, placed, bars) };
 }
 
 export const vexFlowEngraver: Engraver = { measure, engrave };

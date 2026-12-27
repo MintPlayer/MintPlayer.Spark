@@ -5,6 +5,10 @@ import type { Score } from './score';
 export const SPACE = 10;
 /** The height of a five-line staff. */
 export const STAFF_HEIGHT = 4 * SPACE;
+/** The height of one line of words. */
+export const WORD_LINE = 2 * SPACE;
+export const WORD_SIZE = 1.5 * SPACE;
+export const WORD_FAMILY = 'Georgia, serif';
 
 export interface Box {
   readonly x: number;
@@ -22,6 +26,8 @@ export interface Measurement {
   /** Room above the top line and below the bottom line, per staff. */
   readonly above: readonly number[];
   readonly below: readonly number[];
+  /** The height of the words under each staff, below what `below` keeps free. */
+  readonly words: readonly number[];
 }
 
 /** One line of music. */
@@ -32,6 +38,8 @@ export interface SystemLayout {
   readonly widths: readonly number[];
   /** Top line of every staff, from the system's own top. */
   readonly staffTops: readonly number[];
+  /** Where the words under every staff begin. */
+  readonly wordTops: readonly number[];
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -71,9 +79,21 @@ export interface BarGeometry {
   readonly anchors: readonly Anchor[];
 }
 
+/** A syllable that was drawn. `y` counts from the system's top. */
+export interface WordBox extends Box {
+  readonly event: string;
+  readonly bar: number;
+  readonly staff: number;
+  readonly line: number;
+  /** Null when only one verse is written here. */
+  readonly verse: number | null;
+  readonly text: string;
+}
+
 export interface SystemGeometry {
   readonly bars: readonly BarGeometry[];
   readonly items: readonly Item[];
+  readonly words: readonly WordBox[];
 }
 
 /** The colours of the drawing itself. */

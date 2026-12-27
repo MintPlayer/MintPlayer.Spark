@@ -12,6 +12,7 @@ import { findInstrument } from '@mintplayer/music-bank';
 import { readFragment, writeAbc, writeFragment } from '@mintplayer/music-formats';
 import type { Fragment } from '@mintplayer/music-model';
 import { compare, keyAt, meterAt, toMidi, tracksOf } from '@mintplayer/music-model';
+import type { WordBox } from '@mintplayer/music-notation';
 import { readingOrder } from '@mintplayer/music-notation';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -34,6 +35,7 @@ import { ToolbarComponent } from '../../editor/toolbar.component';
 import { TracksPanelComponent } from '../../editor/tracks-panel.component';
 import { TransportComponent } from '../../editor/transport.component';
 import { fill, inWords, pitchInWords } from '../../editor/words';
+import { WordsBarComponent } from '../../editor/words-bar.component';
 import { ExportDialogComponent } from '../../files/export-dialog.component';
 import { ImportDialogComponent } from '../../files/import-dialog.component';
 import { SongFilesService } from '../../files/song-files.service';
@@ -59,6 +61,7 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
     ArrangeComponent, AudioDialogComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
     BsOffcanvasHeaderDirective, BsSpinnerComponent, ExportDialogComponent, ImportDialogComponent, PianoComponent, RollComponent, RouterLink, ScoreComponent,
     SparkIconComponent, StepsComponent, ToolbarComponent, TracksPanelComponent, TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
+    WordsBarComponent,
   ],
   providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiKeyboard, RecorderService],
   templateUrl: './song.component.html',
@@ -108,6 +111,8 @@ export default class SongComponent {
   protected readonly bars = signal(false);
   protected readonly tracksOpen = signal(false);
   protected readonly piano = signal(false);
+  /** The words under the notes are being written. */
+  protected readonly words = signal(false);
   protected readonly importing = signal(false);
   protected readonly exporting = signal(false);
   protected readonly audio = signal(false);
@@ -169,7 +174,8 @@ export default class SongComponent {
     effect(() => {
       const caret = this.editor.caret();
       const bar = this.editor.bar();
-      if (caret !== null && !this.player.isPlaying()) setTimeout(() => this.score()?.reveal(bar));
+      const score = this.score();
+      if (caret !== null && !this.player.isPlaying()) setTimeout(() => score?.reveal(bar, caret));
     });
     const resized = (): void => this.width.set(innerWidth);
     addEventListener('resize', resized);
@@ -202,13 +208,25 @@ export default class SongComponent {
     return track === null ? '' : (this.store.song().tracks[track]?.name ?? '');
   }
 
+  /** Under the staff: only there a note is seen with its words. */
+  protected toggleWords(): void {
+    const isOpen = this.words() && this.editor.view() === 'staff';
+    this.editor.view.set('staff');
+    this.words.set(!isOpen);
+  }
+
+  /** The song was saved by a newer page than this one, which only a page that is loaded anew can follow. */
+  protected reloadPage(): void {
+    location.reload();
+  }
+
   private readonly gestureOf = ({ hit, event }: ScoreTap): Gesture =>
-    hit.track === this.store.active() && hit.step >= -REACH && hit.step <= 8 + REACH ? 'press' : event.pointerType === 'mouse' ? 'frame' : 'pan';
+    hit.word === null && hit.track === this.store.active() && hit.step >= -REACH && hit.step <= 8 + REACH ? 'press' : event.pointerType === 'mouse' ? 'frame' : 'pan';
 
   /** The pointer is down, or a mouse moves over the staff. */
   protected aimAt(tap: ScoreTap | null, isDown: boolean): void {
     const before = this.editor.ghost();
-    this.editor.aim(tap?.hit ?? null);
+    this.editor.aim(tap === null || tap.hit.word !== null ? null : tap.hit);
     const ghost = this.editor.ghost();
     if (!isDown || ghost === null) {
       this.aim.set(null);
@@ -226,7 +244,16 @@ export default class SongComponent {
 
   protected tapped({ hit, event }: ScoreTap): void {
     if (this.player.isPlaying()) return this.player.seek(hit.time[0] / hit.time[1]);
+    if (hit.word !== null) return this.toWord(hit.track, hit.word);
     this.editor.pick(hit, event.shiftKey || event.ctrlKey || event.metaKey);
+  }
+
+  /** A syllable was pointed at: its note, with the words open to change it. */
+  private toWord(track: string, { event, verse }: WordBox): void {
+    if (track !== this.store.active()) this.store.activate(track);
+    if (verse !== null) this.editor.verse.set(verse);
+    this.editor.selectEvents(track, [event], false);
+    if (this.store.mayEdit()) this.words.set(true);
   }
 
   protected framed({ notes, adds }: Frame): void {

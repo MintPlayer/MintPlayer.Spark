@@ -1,0 +1,35 @@
+<bs-form>
+  <div class="words" role="group" [attr.aria-label]="'app.words.title' | t">
+    <bs-select [options]="verses()" [value]="verseChosen()" (valueChange)="chooseVerse($event)" [inputLabel]="'app.words.which' | t" data-verse />
+    <button type="button" [color]="colors.secondary" [title]="'app.words.back' | t" [attr.aria-label]="'app.words.back' | t" [disabled]="!hasPlace()" (click)="keep(); go(-1)" data-words-back>
+      <spark-icon name="chevron-left" />
+    </button>
+    <input
+      #field
+      type="text"
+      maxlength="20000"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      [disabled]="!hasPlace()"
+      [attr.aria-label]="'app.words.field' | t"
+      aria-describedby="words-help"
+      (input)="typed($event)"
+      (keydown)="pressed($event)"
+      (change)="keep()"
+      (compositionend)="typed($event)"
+      data-words
+    />
+    <button type="button" [color]="colors.secondary" [title]="'app.words.on' | t" [attr.aria-label]="'app.words.on' | t" [disabled]="!hasPlace()" (click)="keep(); go(1)" data-words-on>
+      <spark-icon name="chevron-right" />
+    </button>
+    @if (here(); as verse) {
+      <span>{{ 'app.words.hereLabel' | t }}</span>
+      <bs-select [options]="choices()" [value]="verse" (valueChange)="chooseHere($event)" [inputLabel]="'app.words.here' | t" [title]="'app.words.here' | t" data-verse-here />
+    }
+    <p id="words-help" class="help">{{ (hasPlace() ? 'app.words.help' : 'app.words.none') | t }}</p>
+    @if (left() > 0) {
+      <p class="help" role="status" data-words-left>{{ 'app.words.left' | t }} {{ left() }}</p>
+    }
+  </div>
+</bs-form>

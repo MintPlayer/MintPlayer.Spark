@@ -19,13 +19,14 @@ import type {
   Slur,
   SongMix,
   SongProps,
+  Syllable,
   TempoMark,
   SynthPatch,
   TrackEffects,
   TrackProps,
   Tuplet,
 } from '@mintplayer/music-model';
-import { compare, MAX_OSCILLATORS, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
+import { compare, MAX_OSCILLATORS, MAX_POINTS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
 import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
@@ -143,6 +144,18 @@ export const trackProps = shape<TrackProps>({
   synth: absent(nullable(synth), null),
 });
 
+const syllable = shape<Syllable>({
+  verse: integer(1, MAX_VERSES),
+  text: text(MAX_SYLLABLE * 2),
+  hyphen: optional(boolean),
+  extend: optional(boolean),
+});
+
+const lyrics: Check<readonly Syllable[]> = (value, path) => {
+  const result = list(syllable, MAX_VERSES, 1)(value, path);
+  return result.every((s, i) => i === 0 || s.verse > result[i - 1].verse) ? result : fail(path, 'not one syllable for each verse');
+};
+
 export const noteEvent = shape<NoteEvent>({
   id,
   staff: integer(0, 1),
@@ -152,6 +165,7 @@ export const noteEvent = shape<NoteEvent>({
   pitches,
   velocity: integer(1, 127),
   played: optional(shape<NonNullable<NoteEvent['played']>>({ offset: number(-4, 4), length: number(0, 1000) })),
+  lyrics: optional(lyrics),
 });
 
 export const tuplet = shape<Tuplet>({
@@ -181,4 +195,4 @@ export const clipProps: Check<ClipProps> = (value, path) => {
   return props.audio !== undefined && props.length === null ? fail(path, 'a recording without a length') : props;
 };
 
-export const placement = shape<Placement>({ id, clip: id, at: time });
+export const placement = shape<Placement>({ id, clip: id, at: time, verse: optional(integer(1, MAX_VERSES)) });

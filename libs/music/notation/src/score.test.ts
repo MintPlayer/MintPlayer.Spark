@@ -90,7 +90,7 @@ it('describes what is there as data', () => {
   expect(rest.description).toMatchObject({ kind: 'rest', beat: 3, value: 2 });
   const empty = describeHit(score, {
     track: 't0', staff: 0, row: 0, voice: 0, bar: 0, barTime: fraction(3, 4), time: fraction(3, 4),
-    step: 2, pitch: pitch('G4'), written: pitch('G4'), tuplet: null, item: null,
+    step: 2, pitch: pitch('G4'), written: pitch('G4'), tuplet: null, item: null, word: null,
   });
   expect(empty).toMatchObject({ kind: 'empty', beat: 4 });
 });

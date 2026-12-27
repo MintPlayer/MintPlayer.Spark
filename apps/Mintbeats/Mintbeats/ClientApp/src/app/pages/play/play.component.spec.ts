@@ -16,6 +16,7 @@ class ScoreStub {
   readonly song = input.required<Song>();
   readonly playhead = input<number | null>(null);
   readonly sounding = input<ReadonlySet<string>>(new Set());
+  readonly sung = input<ReadonlySet<string>>(new Set());
   readonly zoom = input(1);
   readonly barsPerLine = input<number | null>(null);
   readonly tapped = output<unknown>();

@@ -62,6 +62,8 @@ public sealed partial class SongContentService
         session.OptimisticConcurrency = true;
         var content = await session.LoadAsync<SongContent>(SongContent.IdOf(key), ct);
         var version = content?.Version ?? 0;
+        if (request.Format < (content?.Format ?? 0))
+            return SongRefusal.Outdated().ToResult();
         if (request.BaseVersion != version)
             return SongRefusal.Conflict(version).ToResult();
 
@@ -192,6 +194,7 @@ public sealed partial class SongContentService
 
         var now = time.GetUtcNow();
         content.Version = version + 1;
+        content.Format = request.Format;
         content.Bytes = bytes;
         song.ContentBytes = bytes;
         song.TrackCount = content.TrackIds.Count;

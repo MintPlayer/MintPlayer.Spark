@@ -1,4 +1,4 @@
-import type { Clef, Pitch } from '@mintplayer/music-model';
+import type { Clef, Pitch, Syllable } from '@mintplayer/music-model';
 import { fromMidi } from '@mintplayer/music-model';
 import type { ScoreMeasure, ScorePart } from '../assemble';
 import { assemble, newMeasure } from '../assemble';
@@ -156,6 +156,31 @@ function pairSlurs(marks: readonly SlurMark[], partIndex: number): void {
   pair(left.sort(inTime), (m) => m.number);
 }
 
+/** The verses of a part by their names, for the files that don't number them. */
+class Verses {
+  private readonly names = new Map<string, number>();
+
+  of(name: string): number {
+    const number = Number(name);
+    if (Number.isInteger(number) && number >= 1) return number;
+    const known = this.names.get(name) ?? this.names.size + 1;
+    this.names.set(name, known);
+    return known;
+  }
+}
+
+function lyricsOf(note: XmlElement, verses: Verses): readonly Syllable[] {
+  return children(note, 'lyric').flatMap((lyric): Syllable[] => {
+    // Two syllables on one note are joined by an elision.
+    const text = children(lyric, 'text').map((t) => t.text.trim()).filter((t) => t !== '').join(' ');
+    if (text === '') return [];
+    const syllabic = children(lyric, 'syllabic').at(-1)?.text.trim();
+    const extend = child(lyric, 'extend');
+    const isHeld = extend !== undefined && extend.attributes['type'] !== 'stop';
+    return [{ verse: verses.of(lyric.attributes['number'] ?? '1'), text, ...(syllabic === 'begin' || syllabic === 'middle' ? { hyphen: true } : isHeld ? { extend: true } : {}) }];
+  });
+}
+
 function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Tally, budget: { notes: number }): ScorePart {
   const measureElements = children(part, 'measure');
   within('bars', measureElements.length);
@@ -190,6 +215,7 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
   let steps = 0;
   let firstTranspose: number | undefined;
   const slurMarks: SlurMark[] = [];
+  const verses = new Verses();
   const tuplets = new Map<string, OpenTuplet>();
 
   const measures = measureElements.map((element, index): ScoreMeasure => {
@@ -287,7 +313,6 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
           const code = UNKEPT[notation.name];
           if (code !== undefined) tally.left(code);
         }
-        tally.left('lyrics', children(item, 'lyric').length);
 
         const modification = child(item, 'time-modification');
         const marks = notations.filter((n) => n.name === 'tuplet').map((n) => n.attributes['type']);
@@ -306,9 +331,12 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
           }
         }
 
-        if (child(item, 'rest') !== undefined || length === 0) continue;
-        const written = pitchOf(item, info, drums);
-        if (written === null) continue;
+        const words = lyricsOf(item, verses);
+        const written = child(item, 'rest') !== undefined || length === 0 ? null : pitchOf(item, info, drums);
+        if (written === null) {
+          tally.left('lyrics', words.length);
+          continue;
+        }
         const pitch = drums ? written : shift(written, semitones, steps);
         firstTranspose ??= semitones;
 
@@ -334,6 +362,7 @@ function readPart(part: XmlElement, info: PartInfo, partIndex: number, tally: Ta
           tie: tied.includes('start'),
           slurStarts,
           slurStops,
+          ...(words.length === 0 ? {} : { lyrics: words }),
         });
       } else if (item.name === 'direction' || item.name === 'sound') {
         const bpm = tempoOf(item, tally);

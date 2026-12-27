@@ -4,6 +4,7 @@ import { AudioEngine, type LoadInstrument, type LoadRecording, type Loop, type S
 import workletUrl from '@mintplayer/music-engine/worklet' with { loader: 'file' };
 import type { Performance, PlayNote, Song, SynthPatch } from '@mintplayer/music-model';
 import { perform, playedTime, sampleOf } from '@mintplayer/music-model';
+import { wordKey } from '@mintplayer/music-notation';
 import { RecordingFiles } from '../audio/recording-files';
 
 // The engine for a page: its state as signals, and what sounds now for the staff to light up. The editor and the play page provide one each.
@@ -40,7 +41,9 @@ export function instrumentLoader(variant: 'small' | 'medium', loadRecording: Loa
 }
 
 /** The notes that sound at a time, out of a list in the order in which they start. */
-export function soundingAt(notes: readonly PlayNote[], time: number, longest: number): ReadonlySet<string> {
+export const soundingAt = (notes: readonly PlayNote[], time: number, longest: number): ReadonlySet<string> => namesAt(notes, time, longest, (note) => note.event);
+
+function namesAt<T extends { readonly at: number; readonly length: number }>(notes: readonly T[], time: number, longest: number, nameOf: (item: T) => string): ReadonlySet<string> {
   let [low, high] = [0, notes.length];
   while (low < high) {
     const middle = (low + high) >> 1;
@@ -48,7 +51,7 @@ export function soundingAt(notes: readonly PlayNote[], time: number, longest: nu
     else high = middle;
   }
   const sounding = new Set<string>();
-  for (let i = low; i < notes.length && notes[i].at <= time; i++) if (notes[i].at + notes[i].length > time) sounding.add(notes[i].event);
+  for (let i = low; i < notes.length && notes[i].at <= time; i++) if (notes[i].at + notes[i].length > time) sounding.add(nameOf(notes[i]));
   return sounding;
 }
 
@@ -61,6 +64,7 @@ export class PlayerService {
   private song: Song | null = null;
   private performance: Performance | null = null;
   private longest = 0;
+  private longestWord = 0;
   private frame = 0;
 
   readonly state = signal<TransportState>('stopped');
@@ -73,6 +77,8 @@ export class PlayerService {
   /** The place in the score, in whole notes; null while it stands at the start. */
   readonly playhead = signal<number | null>(null);
   readonly sounding = signal<ReadonlySet<string>>(new Set(), { equal: sameSet });
+  /** The syllables that are sung, by note and verse. */
+  readonly sung = signal<ReadonlySet<string>>(new Set(), { equal: sameSet });
   readonly metronome = signal(false);
   readonly loop = signal<Loop | null>(null);
   /** The engine could not start: this browser can't play. */
@@ -92,6 +98,7 @@ export class PlayerService {
     this.song = song;
     this.performance = perform(song);
     this.longest = this.performance.notes.reduce((longest, note) => Math.max(longest, note.length), 0);
+    this.longestWord = this.performance.words.reduce((longest, word) => Math.max(longest, word.length), 0);
     // Without a sound yet there is no engine: a page that only shows a song loads no instruments.
     if (this.engine !== null) void this.engine.updateSong(song);
   }
@@ -156,6 +163,7 @@ export class PlayerService {
     this.engine?.stop();
     this.playhead.set(null);
     this.sounding.set(new Set());
+    this.sung.set(new Set());
   }
 
   toggle(): void {
@@ -221,6 +229,7 @@ export class PlayerService {
       // What is heard is a little behind what was asked, so the transport says whether it stands still.
       this.playhead.set(this.state() === 'stopped' ? null : score / 4);
       this.sounding.set(state === 'playing' ? soundingAt(performance.notes, quarters, this.longest) : new Set());
+      this.sung.set(state === 'playing' ? namesAt(performance.words, quarters, this.longestWord, (w) => wordKey(w.event, w.syllable.verse)) : new Set());
       if (this.isPlaying()) this.frame = requestAnimationFrame(look);
     };
     look();

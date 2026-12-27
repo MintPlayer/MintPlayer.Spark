@@ -1,5 +1,5 @@
 import type { Song } from '@mintplayer/music-model';
-import { STAFF_HEIGHT, SPACE, type Box, type Engraver, type SystemGeometry } from './geometry';
+import { STAFF_HEIGHT, SPACE, type Box, type Engraver, type SystemGeometry, WORD_FAMILY, WORD_LINE, WORD_SIZE } from './geometry';
 import { boxesOfEvent, boxOfBar, boxOfSystem, hitTest, selectRectangle, type Hit, type HitOptions, type Selected } from './hit';
 import { ScoreLayout } from './layout';
 import { LIGHT, overlayShapes, type Colors, type OverlayState, type Shape } from './overlay';
@@ -20,6 +20,8 @@ export interface ViewOptions {
   /** For canvas; the screen's own by default. */
   readonly pixelRatio: number | null;
 }
+
+const FAMILIES = { music: 'Bravura', label: 'system-ui, sans-serif', word: WORD_FAMILY } as const;
 
 interface Line {
   readonly element: HTMLDivElement;
@@ -194,8 +196,8 @@ export class ScoreView {
       if (shape.opacity !== undefined) element.setAttribute('fill-opacity', `${shape.opacity}`);
     } else {
       // VexFlow's 30 point, which is a staff of 40.
-      element.setAttribute('font-family', shape.font === 'music' ? 'Bravura' : 'system-ui, sans-serif');
-      element.setAttribute('font-size', shape.font === 'music' ? `${STAFF_HEIGHT}px` : `${SPACE}px`);
+      element.setAttribute('font-family', FAMILIES[shape.font]);
+      element.setAttribute('font-size', shape.font === 'music' ? `${STAFF_HEIGHT}px` : shape.font === 'word' ? `${WORD_SIZE}px` : `${SPACE}px`);
       element.textContent = shape.text;
     }
     return element;
@@ -232,6 +234,17 @@ export class ScoreView {
   boxOfBar(bar: number): Box | null {
     const box = boxOfBar(this.layout.systems, bar);
     return box === null ? null : this.scaled(box);
+  }
+
+  /** One staff in a bar, with the words under it and some room for what stands above. */
+  boxOfStaff(bar: number, track: string, staff: number): Box | null {
+    const box = boxOfBar(this.layout.systems, bar);
+    const row = this.score.staves.findIndex((s) => s.track === track && s.staff === staff);
+    const system = this.layout.systems.find((s) => bar >= s.first && bar < s.end);
+    if (box === null || system === undefined || row < 0) return null;
+    const top = Math.max(0, system.staffTops[row] - STAFF_HEIGHT);
+    const bottom = Math.min(system.height, Math.max(system.wordTops[row] + 2 * WORD_LINE, system.staffTops[row] + 2 * STAFF_HEIGHT));
+    return this.scaled({ ...box, y: box.y + top, h: bottom - top });
   }
 
   boxOfSystem(system: number): Box | null {

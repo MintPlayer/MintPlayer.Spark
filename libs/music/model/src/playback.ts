@@ -3,8 +3,8 @@ import { AUTOMATED, lineAt } from './automation';
 import type { Fraction } from './fraction';
 import { add, compare, earliest, latest, toNumber } from './fraction';
 import { toMidi } from './pitch';
-import type { Song, SongProps } from './song';
-import { barStart, tracksOf } from './song';
+import type { Clip, Song, SongProps, Syllable, Track } from './song';
+import { barAt, barLength, barStart, meterAt, tracksOf } from './song';
 
 // What sounds, and when: repeats played out, tied notes as one, tempo marks along the way. Times are in quarter notes, as the engine counts them.
 
@@ -16,6 +16,16 @@ export interface PlayNote {
   readonly at: number;
   readonly length: number;
   readonly velocity: number;
+}
+
+/** A syllable that is sung. */
+export interface PlayWord {
+  readonly track: string;
+  readonly event: string;
+  readonly at: number;
+  /** Up to the next one, when it is held or its word goes on. */
+  readonly length: number;
+  readonly syllable: Syllable;
 }
 
 /** A recording, or as much of it as is played without a jump. */
@@ -49,31 +59,43 @@ export interface PlaySection {
 export interface Performance {
   readonly notes: readonly PlayNote[];
   /** Sorted by `at`. */
+  readonly words: readonly PlayWord[];
+  /** Sorted by `at`. */
   readonly sounds: readonly PlaySound[];
   readonly curves: readonly PlayCurve[];
   readonly tempos: readonly { readonly at: number; readonly bpm: number }[];
   readonly sections: readonly PlaySection[];
+  /** From when on the bars are played for the how manieth time: the verse that is sung. In order, and the first one is at 0. */
+  readonly passes: readonly { readonly at: number; readonly pass: number }[];
   readonly length: number;
 }
 
 const quarters = (time: Fraction): number => toNumber(time) * 4;
 
+interface PlayedBar {
+  readonly bar: number;
+  /** From 1, inside a repeat; 1 outside of one. */
+  readonly pass: number;
+}
+
 /** The bars in the order in which they are played. */
-export function playedBars(song: Song): readonly number[] {
-  const order: number[] = [];
+export const playedBars = (song: Song): readonly number[] => barsAndPasses(song).map((b) => b.bar);
+
+function barsAndPasses(song: Song): readonly PlayedBar[] {
+  const order: PlayedBar[] = [];
   const repeats = [...song.repeats].sort((a, b) => a.from - b.from);
   let bar = 0;
   for (const repeat of repeats) {
     if (repeat.from < bar) continue;
-    while (bar < repeat.from) order.push(bar++);
+    while (bar < repeat.from) order.push({ bar: bar++, pass: 1 });
     for (let pass = 1; pass <= repeat.times; pass++) {
       for (bar = repeat.from; bar < Math.min(repeat.to, song.bars); bar++) {
         const ending = repeat.endings.find((e) => bar >= e.from && bar < e.to);
-        if (ending === undefined || ending.passes.includes(pass)) order.push(bar);
+        if (ending === undefined || ending.passes.includes(pass)) order.push({ bar, pass });
       }
     }
   }
-  while (bar < song.bars) order.push(bar++);
+  while (bar < song.bars) order.push({ bar: bar++, pass: 1 });
   return order;
 }
 
@@ -93,6 +115,16 @@ function sectionsOf(song: Song): readonly PlaySection[] {
   return sections;
 }
 
+function passesOf(song: Song): Performance['passes'] {
+  const passes: { at: number; pass: number }[] = [];
+  let at = 0;
+  for (const { bar, pass } of barsAndPasses(song)) {
+    if (passes.at(-1)?.pass !== pass) passes.push({ at, pass });
+    at += quarters(barLength(meterAt(song, bar)));
+  }
+  return passes;
+}
+
 /** Each section begins and ends at the height that the line has there, so a jump in the score is one in the line. */
 function curveOf(points: readonly AutomationPoint[], sections: readonly PlaySection[]): readonly LinePoint[] {
   const line = points.map((p) => ({ at: quarters(p.at), value: p.value }));
@@ -103,13 +135,66 @@ function curveOf(points: readonly AutomationPoint[], sections: readonly PlaySect
   ]);
 }
 
+/** The verses that have words in each bar of a track. In a refrain that is written once, every pass sings the same words. */
+function versesPerBar(song: Song, track: Track): ReadonlyMap<number, ReadonlySet<number>> {
+  const verses = new Map<number, Set<number>>();
+  for (const placement of Object.values(track.placements)) {
+    if (placement.verse !== undefined) continue;
+    for (const event of Object.values(track.clips[placement.clip]?.events ?? {})) {
+      if (event.lyrics === undefined) continue;
+      const bar = barAt(song, add(placement.at, event.at));
+      const there = verses.get(bar) ?? new Set();
+      verses.set(bar, there);
+      for (const { verse } of event.lyrics) there.add(verse);
+    }
+  }
+  return verses;
+}
+
+/** The syllables of a track in the order in which they are sung. */
+function wordsOf(song: Song, track: Track, sections: readonly PlaySection[], passes: Performance['passes']): readonly PlayWord[] {
+  const words: (PlayWord & { readonly voice: string })[] = [];
+  const verses = versesPerBar(song, track);
+  for (const placement of Object.values(track.placements)) {
+    const clip = track.clips[placement.clip] as Clip | undefined;
+    if (clip === undefined) continue;
+    const start = quarters(placement.at);
+    const end = clip.length === null ? Infinity : start + quarters(clip.length);
+    for (const event of Object.values(clip.events)) {
+      const written = start + quarters(event.at);
+      if (event.lyrics === undefined || written >= end) continue;
+      const here = verses.get(barAt(song, add(placement.at, event.at)));
+      for (const section of sections) {
+        if (written < section.from || written >= section.to) continue;
+        const at = section.at + written - section.from;
+        const pass = passes.findLast((p) => p.at <= at)?.pass ?? 1;
+        const verse = placement.verse ?? (here?.has(pass) === true ? pass : Math.min(...(here ?? [1])));
+        const syllable = event.lyrics.find((s) => s.verse === verse);
+        if (syllable !== undefined) words.push({ track: track.id, event: event.id, at, length: quarters(event.length), syllable, voice: `${event.staff}:${event.voice}` });
+      }
+    }
+  }
+  words.sort((a, b) => a.at - b.at);
+  const next = new Map<string, number>();
+  return words.reduceRight<PlayWord[]>((list, { voice, ...word }) => {
+    const until = next.get(voice);
+    next.set(voice, word.at);
+    const goesOn = word.syllable.extend === true || word.syllable.hyphen === true;
+    list.push(until === undefined ? word : { ...word, length: goesOn ? until - word.at : Math.min(word.length, until - word.at) });
+    return list;
+  }, []).reverse();
+}
+
 /** Everything that sounds. Muted tracks are in it: the mixer keeps them silent, so that muting works while it plays. */
 export function perform(song: Song): Performance {
   const sections = sectionsOf(song);
+  const passes = passesOf(song);
   const notes: PlayNote[] = [];
+  const words: PlayWord[] = [];
   const sounds: PlaySound[] = [];
   const curves: PlayCurve[] = [];
   for (const track of tracksOf(song)) {
+    words.push(...wordsOf(song, track, sections, passes));
     for (const what of AUTOMATED) {
       const points = track.automation[what];
       if (points.length > 0) curves.push({ track: track.id, what, points: curveOf(points, sections) });
@@ -148,6 +233,7 @@ export function perform(song: Song): Performance {
   }
   notes.sort((a, b) => a.at - b.at || a.midi - b.midi);
   sounds.sort((a, b) => a.at - b.at);
+  words.sort((a, b) => a.at - b.at);
 
   const tempos: { at: number; bpm: number }[] = [];
   for (const section of sections) {
@@ -159,10 +245,12 @@ export function perform(song: Song): Performance {
   const last = sections.at(-1);
   return {
     notes,
+    words,
     sounds,
     curves,
     tempos: tempos.filter((t, i) => i === 0 || t.bpm !== tempos[i - 1].bpm),
     sections,
+    passes,
     length: last === undefined ? 0 : last.at + last.to - last.from,
   };
 }

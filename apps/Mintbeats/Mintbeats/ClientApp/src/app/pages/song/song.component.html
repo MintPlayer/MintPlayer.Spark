@@ -31,6 +31,9 @@
           <button type="button" [color]="piano() ? colors.primary : colors.secondary" [attr.aria-pressed]="piano()" (click)="piano.set(!piano())" data-open-piano>
             {{ 'app.editor.piano' | t }}
           </button>
+          <button type="button" [color]="words() ? colors.primary : colors.secondary" [attr.aria-pressed]="words()" (click)="toggleWords()" data-open-words>
+            {{ 'app.words.title' | t }}
+          </button>
           @if (midi.isPossible && !isNarrow()) {
             <button type="button" [color]="midi.on() ? colors.primary : colors.secondary" [attr.aria-pressed]="midi.on()" [title]="'app.editor.midiTitle' | t" (click)="midi.toggle()" data-midi>MIDI</button>
           }
@@ -90,6 +93,12 @@
               <button type="button" [color]="colors.danger" (click)="store.ask(true)" data-take>{{ 'app.together.take' | t }}</button>
             }
           }
+        </bs-alert>
+      }
+      @if (store.isOutdated()) {
+        <bs-alert color="danger" data-outdated>
+          {{ 'app.save.outdated' | t }}
+          <button type="button" [color]="colors.danger" (click)="reloadPage()">{{ 'app.save.reloadPage' | t }}</button>
         </bs-alert>
       }
       @if (store.save() === 'conflict') {
@@ -161,6 +170,7 @@
               [song]="store.song()"
               [playhead]="player.playhead()"
               [sounding]="player.sounding()"
+              [sung]="player.sung()"
               [selection]="editor.selected()"
               [ghost]="editor.ghost()"
               [cursors]="cursors()"
@@ -188,6 +198,9 @@
         <button type="button" [color]="colors.secondary" (click)="copySelection()" data-copy>{{ 'app.editor.copy' | t }}</button>
         <button type="button" [color]="colors.secondary" [disabled]="editor.copied() === null" (click)="editor.paste()" data-paste>{{ 'app.editor.paste' | t }}</button>
       </div>
+    }
+    @if (words() && editor.view() === 'staff' && store.mayEdit()) {
+      <app-words-bar />
     }
     @if (piano() && store.mayEdit()) {
       <app-piano />

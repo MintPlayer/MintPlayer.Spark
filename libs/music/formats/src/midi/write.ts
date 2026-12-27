@@ -1,4 +1,4 @@
-import type { PlayNote, Song, Track } from '@mintplayer/music-model';
+import type { PlayNote, PlayWord, Song, Track } from '@mintplayer/music-model';
 import { keyAt, perform, tracksOf } from '@mintplayer/music-model';
 import type { MidiData, MidiEvent } from 'midi-file';
 import { writeMidi as serialise } from 'midi-file';
@@ -91,7 +91,7 @@ function withoutUnisons(notes: readonly Sounding[], tally: Tally): readonly Soun
   return notes.filter((n) => n.length > 0);
 }
 
-function instrumentTracks(track: Track, channel: number, notes: readonly PlayNote[], tally: Tally): MidiEvent[][] {
+function instrumentTracks(track: Track, channel: number, notes: readonly PlayNote[], words: readonly PlayWord[], tally: Tally): MidiEvent[][] {
   const staffOf = new Map(Object.values(track.clips).flatMap((clip) => Object.values(clip.events).map((e) => [e.id, e.staff] as const)));
   const sounding = withoutUnisons(
     notes.map((n) => ({
@@ -113,6 +113,12 @@ function instrumentTracks(track: Track, channel: number, notes: readonly PlayNot
       { tick: 0, event: { deltaTime: 0, type: 'controller', channel, controllerType: 7, value: Math.round(track.volume * 127) } },
       { tick: 0, event: { deltaTime: 0, type: 'controller', channel, controllerType: 10, value: Math.round(track.pan * 63) + 64 } },
     ];
+    for (const { event, at, syllable } of words) {
+      if ((staffOf.get(event) ?? 0) !== staff) continue;
+      // As in the recommended practice for lyric events: a hyphen inside a word, a space after it.
+      const text = `${syllable.text}${syllable.hyphen === true ? '-' : ' '}`;
+      events.push({ tick: Math.round(at * PER_QUARTER), event: { deltaTime: 0, meta: true, type: 'lyrics', text: bytesOf(text) } });
+    }
     for (const note of sounding) {
       if (note.staff !== staff) continue;
       events.push({ tick: note.at, event: { deltaTime: 0, type: 'noteOn', channel, noteNumber: note.key, velocity: note.velocity } });
@@ -140,7 +146,7 @@ export function writeMidi(song: Song, metadata: Metadata = {}): MidiResult {
     tally.left('mute', track.mute ? 1 : 0);
     tally.left('solo', track.solo ? 1 : 0);
     tally.left('slurs', flatten(track).slurs.length);
-    return instrumentTracks(track, channels[i], notes.get(track.id) ?? [], tally);
+    return instrumentTracks(track, channels[i], notes.get(track.id) ?? [], performance.words.filter((w) => w.track === track.id), tally);
   });
   const all = [conductor(song, metadata, performance), ...parts];
   const data: MidiData = { header: { format: 1, numTracks: all.length, ticksPerBeat: PER_QUARTER }, tracks: all };

@@ -11,7 +11,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
-- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Nothing of it is built.
+- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built so far: lyrics (D72) and the song's format number (D74). Next: recording MIDI.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
@@ -681,6 +681,50 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
   dependencies and its sounds, and a review of the code that we ship.
 - *S20 comes first.* When fewer than five plugins pass on licence, or plugins don't render offline, the owner decides again; effects of our own are the way out.
 
+**D74. A song has a format number** (Claude's, from S17)
+
+- Each save says the newest format that its page knows, and the song keeps the highest one. A page that knows less is refused with `outdated`, so it can't drop fields that it doesn't know. The page then asks the user to load it again.
+- `SONG_FORMAT` in `@mintplayer/music-formats` and `MintbeatsLimits.SongFormat` on the server go up together, with every new field: 1 is everything before the number was there, 2 has words.
+
+**What the spikes found**
+
+*S18, passed (2026-12-27).* One part is left for the owner: typing on a real Belgian keyboard.
+
+- *On the staff:* 40 bars with 3 verses, 615 syllables: none overlaps, and laying them out takes 148 ms against 145 ms without words. In the PDF, seen by eye in a part with two verses: the same.
+- *OpenScore:* 12 songs, spread over the 1,462 of the collection. Of the 3,829 syllables in the files, 3,826 are on a note of the right pitch (99.9%). All 3,827 that we read are the same after writing the song as MusicXML and reading that. Two syllables were left out
+  because the note could not carry them; the import says so.
+- *Typing:* 100 syllables, with accents, sent by the browser's test tool at about 40 ms a key: none lost, and a hundred times undo took them all away.
+
+*S17, decided 2026-12-27 (Claude's).* The song keeps the number of the newest format in which a page saved it, and each save says which format its page knows. The server refuses a save from a page that knows less. A page of before that change sends no
+number, and is refused only in a song that a newer page has saved. Read in the shared save loop: on such a refusal the old page keeps its edits, shows that the save failed, and tries again; it destroys nothing. A newer page that is refused in the same
+way, after a later change, asks the user to reload. The server still does not interpret the music.
+
+*S19, Guitar Pro (2026-12-27): not passed yet.* Read by an agent; no repository code was changed.
+
+| Version | Container | A description that we may use |
+|---|---|---|
+| `.gtp` | binary | none found |
+| `.gp3`, `.gp4` | binary | [dguitar's page](https://dguitar.sourceforge.net/GP4format.html), without a licence |
+| `.gp5` | binary | [notes of Editor on Fire](https://github.com/raynebc/editor-on-fire/blob/master/Guitar%20Pro%205.10%20format.txt), BSD-3: tuning, capo, meter, repeats, tempo, two voices, tuplets, ties, string and fret, lyrics |
+| `.gpx` | BCFZ or BCFS with XML | none found |
+| `.gp` (7 and 8) | zip with `Content/score.gpif`, XML | hardly any, but the XML explains itself |
+
+- A trial reader took names, tunings, meters, tempo, voices, lengths, triplets, ties, strings, frets, repeats and words from 10 `.gp` files. For 280 notes the pitch was the tuning of the string plus the fret, without an exception.
+- *Not proved:* a capo other than 0, the count of a repeat, words of a whole track, grace notes, drums. The comparison with MusicXML exports was not made: it needs Guitar Pro itself.
+- *Order (Claude's):* `.gp`, then `.gp5`, then `.gp3` and `.gp4`. Not `.gpx` and `.gtp`.
+- *Test files:* the 10 trial files are MPL-2.0 and stay out of the repository. Ours are written by hand in the tests.
+- *Many readers with an MIT licence* were ported from copyleft code, so they are no source for us. PyGuitarPro's written format page belongs to an LGPL project: not used unless the owner says so.
+- *The program's own terms* forbid decompiling and name the structure of its files as protected; they bind who runs the program. Not legal advice.
+
+*S20, plugins (2026-12-27): the licences pass only for code that we take into our own effects.* Read by an agent; nothing was run.
+
+- **WAM plugins as they are: fewer than five pass.** Of the 58 in the catalogue, Burns' 25 name MIT only in `package.json`, and their reverb's recordings have no stated origin. Wimmics' 33 have no licence file, and at least ten hold GPL or LGPL code.
+- **Effects with a permissive licence in writing, to be written into our own worklet, are enough:** from Airwindows (MIT) Galactic3, TapeDelay2, Pressure4, Chorus and Density; Signalsmith's limiter, reverb and crunch (MIT); Stone Phaser (Boost licence, its Faust
+  source CC0); a Dattorro plate reverb (public domain, in its own words). As an instrument Mutable Instruments' Plaits (MIT), without its speech words, which come from ROMs of Texas Instruments.
+- They need fixed seeds for their noise, so that the export is the same each time. Only the limiter (20 ms) and crunch (32 samples) have a delay.
+- *Faust:* GRAME's own library functions are LGPL with an exception for the compiled result; others in the same libraries are GPL-3.0-only, so each function has to be looked at. The `faustwasm` runtime is LGPL without an exception that was seen.
+- *Claude's advice:* our own worklet and our own controls. No foreign page code, no alpha API, the export works as it does now, and only sound code has to be reviewed. **By D73 the owner decides again**, because fewer than five plugins pass as they are.
+
 **Questions for the owner**
 
 | # | Question | Answer (owner, 2026-12-27) |
@@ -709,9 +753,9 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 
 | # | Step | State |
 |---|---|---|
-| 1 | The owner's answers, then the spikes S14 to S20 | answered; no spike run yet |
+| 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 and S20 researched (above). S14 to S16 come with their parts |
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
-| 3 | Lyrics (D72) | not started |
+| 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | not started |
 | 5 | Tablature, then Guitar Pro files (D71) | not started |
 | 6 | Plugins we ship (D73) | not started |
@@ -777,3 +821,6 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 - **2026-12-27, evening.** Stage 5 merged (#958) and live. Stage 6 begun with an investigation of its four parts (§8.5). The owner recorded with a real microphone on Mintbeats: the recording works, but "Own audio" says that it can't be read.
 - **2026-12-27, the microphone fault.** It was not the microphone. The Opus encoder gets 100 ms of silence after the sound. When that silence alone filled the last page of the Ogg file, that page ended before the one that goes before it, and the server
   refused the file, as RFC 7845 has it. That holds for about 1 length in 8, for example 3.95 s; the earlier recordings had other lengths. Now the packets after the sound are left out. A file that a user chooses, and the export as Opus, went the same way.
+- **2026-12-27, lyrics (D72).** Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: typing with hyphens and `_`, a pasted text, a second verse, a click on a syllable to change it, a verse for one place of a linked clip, undo, the PDF, and the syllables that light up while the song plays.
+  Faults that came up, all fixed: a space after `_` or a hyphen passed over a note when typed but not when pasted; and in a song whose lines are higher than the window, the staff that is worked on went out of view, also while playing. That second one was there before the lyrics.
+  Not tried: Firefox, Safari, a phone's own keyboard, and the `outdated` notice in a browser (its server side is in `SongContentTests`).

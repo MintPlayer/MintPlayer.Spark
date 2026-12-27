@@ -1,7 +1,7 @@
 import type { Fraction, Pitch, Tuplet } from '@mintplayer/music-model';
 import { add, compare, divide, fraction, fromDiatonic, fromMidi, isMultiple, keyAlter, multiply, toDiatonic, toNumber } from '@mintplayer/music-model';
 import { drumAtStep } from './drums';
-import type { BarGeometry, Box, Item, SystemGeometry, SystemLayout } from './geometry';
+import type { BarGeometry, Box, Item, SystemGeometry, SystemLayout, WordBox } from './geometry';
 import { SPACE, STAFF_HEIGHT } from './geometry';
 import { diatonicAt, toSounding } from './pitches';
 import type { Bar, Score } from './score';
@@ -44,6 +44,8 @@ export interface Hit {
   readonly tuplet: Tuplet | null;
   /** What is under the pointer. */
   readonly item: Item | null;
+  /** The syllable under the pointer. */
+  readonly word: WordBox | null;
 }
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
@@ -126,6 +128,11 @@ export function hitTest(lines: Lines, x: number, y: number, options: HitOptions)
   const geometry = lines.geometry(index);
   const local = y - system.y;
   const item = itemAt(geometry, x, local, options.tolerance ?? 3);
+  const tolerance = options.tolerance ?? 3;
+  const word =
+    item !== null
+      ? null
+      : (geometry.words.find((w) => x >= w.x - tolerance && x <= w.x + w.w + tolerance && local >= w.y - 2 && local <= w.y + w.h + 4) ?? null);
   const bar = item === null ? barOf(geometry, x) : (geometry.bars.find((b) => b.bar === item.bar) ?? barOf(geometry, x));
   const content = score.bars[bar.bar];
 
@@ -137,6 +144,7 @@ export function hitTest(lines: Lines, x: number, y: number, options: HitOptions)
       if (Math.abs(local - middle(k)) < Math.abs(local - middle(row))) row = k;
     });
   }
+  if (word !== null) row = word.staff;
   const info = score.staves[row];
   const note = item?.kind === 'head' || item?.kind === 'rest' ? item : null;
   const voice = note?.voice ?? options.voice ?? 0;
@@ -169,6 +177,7 @@ export function hitTest(lines: Lines, x: number, y: number, options: HitOptions)
     written,
     tuplet: snapped.tuplet,
     item,
+    word,
   };
 }
 

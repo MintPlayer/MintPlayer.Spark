@@ -20,6 +20,8 @@ import {
 import type { NoteHeadShape } from './drums';
 import { drumOfKey } from './drums';
 import { diatonicAt, staffStep, toWritten, writtenFifths } from './pitches';
+import type { BarWords, PlacedSyllable, SungSyllable } from './words';
+import { placedSyllables, withWords } from './words';
 
 // The song as it is written on the page, bar by bar: what every staff shows, with no size or place yet.
 
@@ -59,6 +61,7 @@ export interface Glyph {
   readonly tuplet: Tuplet | null;
   /** From low to high on the page. Empty for a rest. */
   readonly heads: readonly Head[];
+  readonly syllables: readonly SungSyllable[];
 }
 
 export interface BarStaff {
@@ -67,6 +70,7 @@ export interface BarStaff {
   readonly previousFifths: number;
   /** One or two. */
   readonly voices: readonly (readonly Glyph[])[];
+  readonly words: BarWords;
 }
 
 export type VoltaKind = 'begin' | 'middle' | 'end' | 'beginEnd';
@@ -119,8 +123,13 @@ export interface Score {
   readonly slurs: readonly ScoreSlur[];
 }
 
+/** A note in song time, with the words that are written at this place of its clip. */
+interface LaneNote extends NoteEvent {
+  readonly sung: readonly PlacedSyllable[];
+}
+
 interface Lane {
-  readonly events: NoteEvent[][];
+  readonly events: LaneNote[][];
   readonly tuplets: Tuplet[][];
 }
 
@@ -140,7 +149,7 @@ function barIndex(starts: readonly Fraction[], time: Fraction, strictly = false)
 /** The notes and tuplets of one staff voice of a track, in song time and sorted into the bars they sound in. */
 function laneOf(track: Track, staff: number, voice: number, starts: readonly Fraction[], end: Fraction): Lane {
   const bars = starts.length;
-  const events: NoteEvent[][] = Array.from({ length: bars }, () => []);
+  const events: LaneNote[][] = Array.from({ length: bars }, () => []);
   const tuplets: Tuplet[][] = Array.from({ length: bars }, () => []);
   for (const placement of Object.values(track.placements)) {
     const clip = track.clips[placement.clip];
@@ -152,7 +161,7 @@ function laneOf(track: Track, staff: number, voice: number, starts: readonly Fra
       if (compare(at, limit) >= 0 || compare(at, end) >= 0) continue;
       const full = add(at, event.length);
       const stop = compare(full, limit) > 0 ? limit : full;
-      const shifted = { ...event, at, length: subtract(stop, at) };
+      const shifted = { ...event, at, length: subtract(stop, at), sung: placedSyllables(event, placement.verse) };
       for (let bar = barIndex(starts, at); bar <= barIndex(starts, stop, true); bar++) events[bar].push(shifted);
     }
     for (const tuplet of Object.values(clip.tuplets)) {
@@ -259,6 +268,7 @@ const contentOf = (bar: Omit<Bar, 'content' | 'index' | 'start'>): string =>
     bar.staves.map((staff) => [
       staff.fifths,
       staff.previousFifths,
+      staff.words,
       staff.voices.map((glyphs) =>
         glyphs.map((g) => [
           g.event,
@@ -270,6 +280,7 @@ const contentOf = (bar: Omit<Bar, 'content' | 'index' | 'start'>): string =>
           g.tieTo,
           g.tuplet === null ? 0 : [g.tuplet.id, g.tuplet.actual, g.tuplet.normal],
           g.heads.map((h) => [h.written.octave * 7 + h.written.step, h.accidental, h.shape]),
+          g.syllables,
         ]),
       ),
     ]),
@@ -291,6 +302,48 @@ export function buildScore(song: Song): Score {
   const end = barStart(song, song.bars);
   const lanes = staves.map((info) => [0, 1].map((voice) => laneOf(song.tracks[info.track], info.staff, voice, starts, end)));
 
+  /** One staff in one bar, without its words. */
+  const staffIn = (index: number, k: number): Omit<BarStaff, 'words'> => {
+    const info = staves[k];
+    const start = starts[index];
+    const meter = meterAt(song, index);
+    const concertFifths = keyAt(song, index).fifths;
+    const previous = index === 0 ? concertFifths : keyAt(song, index - 1).fifths;
+    const percussion = info.clef === 'percussion';
+    const fifths = percussion ? 0 : writtenFifths(concertFifths, info.transpose);
+    const voices = lanes[k].map((lane, voice) =>
+      writeBar(lane.events[index], lane.tuplets[index], start, meter, voice).map(
+        (written): Glyph => ({
+          event: written.event?.id ?? null,
+          at: written.at,
+          length: written.length,
+          value: written.value,
+          dots: written.dots,
+          wholeBar: written.wholeBar,
+          tieFrom: written.tieFrom,
+          tieTo: written.tieTo,
+          tuplet: written.tuplet === null ? null : { ...written.tuplet, at: subtract(written.tuplet.at, start) },
+          heads: headsOf(written, info, concertFifths),
+          syllables: [],
+        }),
+      ),
+    );
+    return {
+      fifths,
+      previousFifths: percussion ? 0 : writtenFifths(previous, info.transpose),
+      voices: withAccidentals(voices[1].length === 0 ? [voices[0]] : voices, fifths),
+    };
+  };
+
+  const rows = staves.map((_, k) => {
+    const row = starts.map((_start, index) => staffIn(index, k));
+    const carried = withWords(row.map((bar) => bar.voices), (glyph, bar) => {
+      const at = add(starts[bar], glyph.at);
+      return lanes[k].flatMap((lane) => lane.events[bar]).find((e) => e.id === glyph.event && equals(e.at, at))?.sung ?? [];
+    });
+    return row.map((bar, index): BarStaff => ({ ...bar, ...carried[index] }));
+  });
+
   const bars: Bar[] = starts.map((start, index) => {
     const meter = meterAt(song, index);
     const before = index === 0 ? null : meterAt(song, index - 1);
@@ -298,31 +351,6 @@ export function buildScore(song: Song): Score {
     const previous = index === 0 ? concertFifths : keyAt(song, index - 1).fifths;
     const length = barLength(meter);
     const stop = add(start, length);
-    const barStaves = staves.map((info, k): BarStaff => {
-      const percussion = info.clef === 'percussion';
-      const fifths = percussion ? 0 : writtenFifths(concertFifths, info.transpose);
-      const voices = lanes[k].map((lane, voice) =>
-        writeBar(lane.events[index], lane.tuplets[index], start, meter, voice).map(
-          (written): Glyph => ({
-            event: written.event?.id ?? null,
-            at: written.at,
-            length: written.length,
-            value: written.value,
-            dots: written.dots,
-            wholeBar: written.wholeBar,
-            tieFrom: written.tieFrom,
-            tieTo: written.tieTo,
-            tuplet: written.tuplet === null ? null : { ...written.tuplet, at: subtract(written.tuplet.at, start) },
-            heads: headsOf(written, info, concertFifths),
-          }),
-        ),
-      );
-      return {
-        fifths,
-        previousFifths: percussion ? 0 : writtenFifths(previous, info.transpose),
-        voices: withAccidentals(voices[1].length === 0 ? [voices[0]] : voices, fifths),
-      };
-    });
     const bar = {
       meter,
       meterChanged: before === null || before.beats !== meter.beats || before.unit !== meter.unit,
@@ -336,7 +364,7 @@ export function buildScore(song: Song): Score {
       tempos: song.tempos
         .filter((t) => compare(t.at, start) >= 0 && compare(t.at, stop) < 0)
         .map((t) => ({ at: compare(t.at, start) === 0 ? ZERO : subtract(t.at, start), bpm: t.bpm })),
-      staves: barStaves,
+      staves: rows.map((row) => row[index]),
     };
     return { ...bar, index, start, content: contentOf(bar) };
   });

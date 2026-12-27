@@ -2,7 +2,7 @@ import type { Fraction, Pitch } from '@mintplayer/music-model';
 import { keyAlter, toMidi, toNumber } from '@mintplayer/music-model';
 import type { NoteHeadShape } from './drums';
 import { drumOfKey } from './drums';
-import type { Ink } from './geometry';
+import type { Ink, WordBox } from './geometry';
 import { SPACE, STAFF_HEIGHT } from './geometry';
 import type { Lines } from './hit';
 import { boxesOfEvent, placeOfTime, xInBar } from './hit';
@@ -67,6 +67,8 @@ export interface Cursor {
 export interface OverlayState {
   readonly selection?: ReadonlySet<string>;
   readonly sounding?: ReadonlySet<string>;
+  /** The syllables that are sung, as `wordKey` names them. */
+  readonly sung?: ReadonlySet<string>;
   readonly ghost?: Ghost | null;
   /** In whole notes from the start of the song. */
   readonly playhead?: number | null;
@@ -83,8 +85,11 @@ export type Shape =
       readonly y: number;
       readonly text: string;
       readonly fill: string;
-      readonly font: 'music' | 'label';
+      readonly font: 'music' | 'label' | 'word';
     };
+
+/** A syllable by its note and its verse. */
+export const wordKey = (event: string, verse: number): string => `${event}/${verse}`;
 
 const HEADS: Readonly<Record<NoteHeadShape, string>> = { normal: '\uE0A4', x: '\uE0A9', circleX: '\uE0B3', diamond: '\uE0DB' };
 const ACCIDENTALS: Readonly<Record<number, string>> = { [-2]: '\uE264', [-1]: '\uE260', 0: '\uE261', 1: '\uE262', 2: '\uE263' };
@@ -93,7 +98,7 @@ const HEAD_WIDTH = 11.8;
 const headGlyph = (value: number, shape: NoteHeadShape): string =>
   shape !== 'normal' ? HEADS[shape] : value === 1 ? '\uE0A2' : value === 2 ? '\uE0A3' : HEADS.normal;
 
-const text = (x: number, y: number, content: string, fill: string, font: 'music' | 'label' = 'music'): Shape => ({
+const text = (x: number, y: number, content: string, fill: string, font: 'music' | 'label' | 'word' = 'music'): Shape => ({
   kind: 'text', x, y, text: content, fill, font,
 });
 
@@ -139,6 +144,23 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
   }
   recolor(state.selection, colors.selection, true);
   recolor(state.sounding, colors.sounding, false);
+  if (state.sung !== undefined && state.sung.size > 0 && playing !== null) {
+    const names = [...state.sung];
+    // Of a clip that is played in more places, the last place that has been reached.
+    const last = new Map<string, { readonly system: number; readonly word: WordBox }>();
+    for (const system of visible) {
+      if (systems[system].first > playing) continue;
+      for (const word of lines.geometry(system).words) {
+        if (word.bar > playing) continue;
+        const name = names.find((n) => (word.verse === null ? n.startsWith(`${word.event}/`) : n === wordKey(word.event, word.verse)));
+        const before = name === undefined ? undefined : last.get(name);
+        if (name !== undefined && (before === undefined || before.word.bar <= word.bar)) last.set(name, { system, word });
+      }
+    }
+    for (const { system, word } of last.values()) {
+      put(system, rect(word.x - 3, word.y - 1, word.w + 6, word.h + 5, colors.sounding, 0.18), text(word.x, word.y + 0.8 * word.h, word.text, colors.sounding, 'word'));
+    }
+  }
 
   const ghost = state.ghost;
   if (ghost) {

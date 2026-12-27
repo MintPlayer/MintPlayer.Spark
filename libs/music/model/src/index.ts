@@ -5,6 +5,7 @@ export type { NewId, VoiceRef } from './edits';
 export * from './effects';
 export * from './fraction';
 export * from './history';
+export * from './lyrics';
 export * from './ops';
 export * from './pitch';
 export * from './playback';

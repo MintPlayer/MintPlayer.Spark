@@ -145,10 +145,30 @@ function slurNumbers(flat: FlatTrack, bars: readonly Bar[]): Slurred {
   return { starts, stops };
 }
 
+/** The words of each note. A syllable says where in its word it stands, so it has to know the one that goes before it. */
+function wordsXml(flat: FlatTrack): ReadonlyMap<string, string> {
+  const result = new Map<string, string>();
+  const open = new Set<string>();
+  for (const event of flat.events) {
+    if (event.lyrics === undefined) continue;
+    const xml = event.lyrics.map(({ verse, text, hyphen, extend }) => {
+      const line = `${event.staff}:${event.voice}:${verse}`;
+      const inside = open.has(line);
+      if (hyphen === true) open.add(line);
+      else open.delete(line);
+      const syllabic = hyphen === true ? (inside ? 'middle' : 'begin') : inside ? 'end' : 'single';
+      return `<lyric number="${verse}">${tag('syllabic', syllabic)}${tag('text', text)}${extend === true ? '<extend/>' : ''}</lyric>`;
+    });
+    result.set(event.id, xml.join(''));
+  }
+  return result;
+}
+
 interface NoteContext {
   readonly part: Part;
   readonly divisions: Divisions;
   readonly slurs: Slurred;
+  readonly words: ReadonlyMap<string, string>;
   readonly staff: number;
   readonly voice: number;
   readonly interval: ReturnType<typeof transposition>;
@@ -164,7 +184,7 @@ function tupletMark(written: readonly Written[], index: number): string {
 }
 
 function notesXml(piece: Written, mark: string, context: NoteContext): string {
-  const { part, divisions, slurs, staff, voice, interval } = context;
+  const { part, divisions, slurs, words, staff, voice, interval } = context;
   const duration = tag('duration', divisions.units(ticksOf(piece.length)));
   const head = tag('voice', staff * 4 + voice + 1) + tag('type', TYPES[piece.value]) + '<dot/>'.repeat(piece.dots);
   const time =
@@ -203,7 +223,7 @@ function notesXml(piece: Written, mark: string, context: NoteContext): string {
       }
       return (
         `<note${dynamics}>${i > 0 ? '<chord/>' : ''}${pitch}${duration}${ties}${instrument}${head}${time}${on}` +
-        `${notations ? `<notations>${notations}</notations>` : ''}</note>`
+        `${notations ? `<notations>${notations}</notations>` : ''}${i === 0 && !piece.tieFrom ? (words.get(event.id) ?? '') : ''}</note>`
       );
     })
     .join('');
@@ -318,6 +338,7 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
 
   const body = parts.map((part, p) => {
     const slurs = slurNumbers(part.flat, bars);
+    const words = wordsXml(part.flat);
     const interval = transposition(part);
     // Drums have no key, unless there is no other part to say it.
     const withKey = !part.drums || parts.every((other) => other.drums);
@@ -346,7 +367,7 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
       }
       measured[p].voices[i].forEach(({ staff, voice, written }, row) => {
         if (row > 0) lines.push(`<backup>${tag('duration', divisions.units(bar.length))}</backup>`);
-        const context: NoteContext = { part, divisions, slurs, staff, voice, interval };
+        const context: NoteContext = { part, divisions, slurs, words, staff, voice, interval };
         written.forEach((piece, n) => lines.push(notesXml(piece, tupletMark(written, n), context)));
       });
       lines.push(lineBars.right);

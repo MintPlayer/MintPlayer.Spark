@@ -1,8 +1,8 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import type { Fraction, Fragment, Meter, NewTrack, NoteEvent, Op, Pitch, Selection, Song, Track, TrackProps } from '@mintplayer/music-model';
+import type { Fraction, Fragment, Meter, NewTrack, NoteEvent, Op, Pitch, Selection, Song, Sung, Track, TrackProps } from '@mintplayer/music-model';
 import {
   add, addTrack, apply, barAt, barStart, changeTrack, clipToWrite, compare, contentEnd, copyNotes, deleteBars, earliest, fromMidi, insertBars, keyAt, makeUnique,
-  moveSemitones, moveSteps, pasteNotes, placedAt, placedIn, removeNotes, removeTrack, setKey, setLength, setMeter, setSlur, setTempo, subtract, toMidi,
+  moveSemitones, moveSteps, pasteNotes, placedAt, placedIn, removeNotes, removeTrack, setKey, setLength, setMeter, setSlur, setTempo, subtract, sungNotes, toMidi,
   toNumber, tracksOf, ZERO,
 } from '@mintplayer/music-model';
 import type { BankInstrument } from '@mintplayer/music-bank';
@@ -42,6 +42,8 @@ export class EditorService {
   readonly said = signal<Said | null>(null);
   /** The last thing that was copied here; the system's clipboard may not let a page read it. */
   readonly copied = signal<Fragment | null>(null);
+  /** The verse whose words are written. */
+  readonly verse = signal(1);
   readonly song = this.store.song;
   readonly mayWrite = computed(() => this.store.mayEdit() && this.store.active() !== null);
 
@@ -257,6 +259,23 @@ export class EditorService {
     const caret = this.caret();
     const clip = (caret === null ? null : placedAt(this.song(), track, caret.time) ?? null)?.clip ?? placedIn(this.song(), track).at(0)?.clip;
     if (clip !== undefined) this.selectEvents(track.id, Object.keys(clip.events), false);
+  }
+
+  /** Selects a note with its place, to write the words under it. */
+  goToNote(track: string, { at, clip, event }: Sung): void {
+    this.caret.set({ track, staff: Math.min(event.staff, this.song().tracks[track].clefs.length - 1), time: at });
+    this.selection.set({ track, clip, events: new Set([event.id]) });
+    this.hear(event);
+  }
+
+  /** The note where writing words begins: at the caret or after it, and else the last one before it. */
+  toSungNote(): void {
+    this.setTool('select');
+    const caret = this.caret();
+    if (caret === null) return;
+    const notes = [this.pen().voice, 0, 1].map((voice) => sungNotes(this.song(), caret.track, caret.staff, voice)).find((list) => list.length > 0) ?? [];
+    const next = notes.find((n) => compare(n.at, caret.time) >= 0) ?? notes.at(-1);
+    if (next !== undefined) this.goToNote(caret.track, next);
   }
 
   /** Left and right: to the next place, and with `extend` along with the notes on the way. */

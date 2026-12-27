@@ -2386,10 +2386,20 @@
         "fr": "Non enregistré, nouvel essai",
         "nl": "Niet opgeslagen, nieuwe poging"
       },
+      "outdated": {
+        "en": "This song was changed with a newer version of Mintbeats. Load the page again to go on. Your last changes, since it said \"Not saved\", are lost then.",
+        "fr": "Ce morceau a été modifié avec une version plus récente de Mintbeats. Rechargez la page pour continuer. Vos dernières modifications, depuis « Non enregistré », seront alors perdues.",
+        "nl": "Dit nummer is gewijzigd met een nieuwere versie van Mintbeats. Laad de pagina opnieuw om verder te gaan. Je laatste wijzigingen, sinds er \"Niet opgeslagen\" stond, gaan dan verloren."
+      },
       "reload": {
         "en": "Load the song again without them",
         "fr": "Recharger le morceau sans elles",
         "nl": "Het nummer opnieuw laden zonder die wijzigingen"
+      },
+      "reloadPage": {
+        "en": "Load the page again",
+        "fr": "Recharger la page",
+        "nl": "De pagina opnieuw laden"
       },
       "saved": {
         "en": "Saved",
@@ -3135,6 +3145,68 @@
       "en": "Welcome to Mintbeats",
       "fr": "Bienvenue dans Mintbeats",
       "nl": "Welkom bij Mintbeats"
+    },
+    "words": {
+      "all": {
+        "en": "All verses",
+        "fr": "Tous les couplets",
+        "nl": "Alle strofen"
+      },
+      "back": {
+        "en": "Previous note",
+        "fr": "Note précédente",
+        "nl": "Vorige noot"
+      },
+      "field": {
+        "en": "The word or syllable under the selected note",
+        "fr": "Le mot ou la syllabe sous la note sélectionnée",
+        "nl": "Het woord of de lettergreep onder de gekozen noot"
+      },
+      "help": {
+        "en": "A space goes to the next word, a hyphen to the next syllable, and _ holds a syllable for one more note. You can paste a whole text.",
+        "fr": "Une espace passe au mot suivant, un trait d'union à la syllabe suivante, et _ tient la syllabe sur une note de plus. Vous pouvez coller tout un texte.",
+        "nl": "Een spatie gaat naar het volgende woord, een koppelteken naar de volgende lettergreep, en _ houdt een lettergreep één noot langer aan. Je kunt een hele tekst plakken."
+      },
+      "here": {
+        "en": "Which verse is sung in this place",
+        "fr": "Couplet chanté à cet endroit",
+        "nl": "Welke strofe hier gezongen wordt"
+      },
+      "hereLabel": {
+        "en": "Sung here:",
+        "fr": "Chanté ici :",
+        "nl": "Hier gezongen:"
+      },
+      "left": {
+        "en": "Syllables for which there was no note any more:",
+        "fr": "Syllabes pour lesquelles il n'y avait plus de note :",
+        "nl": "Lettergrepen waarvoor er geen noot meer was:"
+      },
+      "none": {
+        "en": "Select a note to write the words under it.",
+        "fr": "Sélectionnez une note pour écrire les paroles dessous.",
+        "nl": "Kies een noot om er tekst onder te schrijven."
+      },
+      "on": {
+        "en": "Next note",
+        "fr": "Note suivante",
+        "nl": "Volgende noot"
+      },
+      "title": {
+        "en": "Words",
+        "fr": "Paroles",
+        "nl": "Tekst"
+      },
+      "verse": {
+        "en": "Verse {verse}",
+        "fr": "Couplet {verse}",
+        "nl": "Strofe {verse}"
+      },
+      "which": {
+        "en": "Which verse to write",
+        "fr": "Couplet à écrire",
+        "nl": "Welke strofe je schrijft"
+      }
     }
   },
   "model": {

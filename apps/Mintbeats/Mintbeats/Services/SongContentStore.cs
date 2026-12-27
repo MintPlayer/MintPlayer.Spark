@@ -104,6 +104,7 @@ public sealed partial class SongContentStore
             Id = SongContent.IdOf(toKey),
             SongId = songId,
             Version = 1,
+            Format = content.Format,
             Head = content.Head,
             TrackIds = [.. snapshot.Tracks.Select(t => t.TrackId)],
             Bytes = content.Bytes,

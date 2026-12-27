@@ -46,6 +46,8 @@ export function enterNote(song: Song, ref: VoiceRef, note: NewNote, newId: NewId
       length: subtract(end, note.at),
       pitches: byPitch(note.pitches),
       velocity: note.velocity ?? 80,
+      // Another note in its place is sung to the same words.
+      ...(there?.lyrics === undefined ? {} : { lyrics: there.lyrics }),
     });
   });
 }

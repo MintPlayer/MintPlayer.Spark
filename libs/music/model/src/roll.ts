@@ -64,6 +64,7 @@ interface Loose {
   readonly pitches: readonly Pitch[];
   readonly velocity: number;
   readonly played?: NoteEvent['played'];
+  readonly lyrics?: NoteEvent['lyrics'];
 }
 
 const end = (r: { readonly at: Fraction; readonly length: Fraction }): Fraction => add(r.at, r.length);
@@ -87,9 +88,9 @@ function put(edits: Edits, track: string, clip: string, note: Loose): string | n
     return twin.id;
   }
 
-  const { id, staff, at, pitches, velocity, played } = note;
+  const { id, staff, at, pitches, velocity, played, lyrics } = note;
   const write = (voice: number, written: Fraction, sounds: NoteEvent['played']): string => {
-    edits.record('event', track, clip, null, { id, staff, voice, at, length: written, pitches, velocity, ...(sounds === undefined ? {} : { played: sounds }) });
+    edits.record('event', track, clip, null, { id, staff, voice, at, length: written, pitches, velocity, ...(sounds === undefined ? {} : { played: sounds }), ...(lyrics === undefined ? {} : { lyrics }) });
     return id;
   };
   const tuplets = Object.values(state().tuplets).filter((t) => t.staff === staff);
@@ -122,6 +123,13 @@ interface Taken {
   readonly pitches: readonly Pitch[];
   /** All its pitches: it keeps its name. */
   readonly isWhole: boolean;
+}
+
+/** The note as it goes elsewhere: when only a part of its chord does, its words stay with the rest. */
+function sungOnce({ event, isWhole }: Taken): NoteEvent {
+  if (isWhole || event.lyrics === undefined) return event;
+  const { lyrics: _lyrics, ...rest } = event;
+  return rest;
 }
 
 const byClip = (notes: readonly PitchRef[]): ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<number>>> => {
@@ -219,7 +227,8 @@ export function moveRollNotes(song: Song, track: string, refs: readonly PitchRef
       }
       const rejoin = takeOut(edits, track, clip, taken);
       for (const each of taken) {
-        const { event, isWhole } = each;
+        const { isWhole } = each;
+        const event = sungOnce(each);
         const pitches = raised(each);
         const id = put(edits, track, clip, {
           ...event, id: isWhole ? event.id : newId(), at: move[0] === 0 ? event.at : plain(add(event.at, move)), length: move[0] === 0 ? event.length : longEnough(event.length), pitches,
@@ -244,7 +253,9 @@ export function resizeRollNotes(song: Song, track: string, refs: readonly PitchR
       const taken = chosen(edits, track, clip, events);
       if (taken.length === 0) continue;
       const rejoin = takeOut(edits, track, clip, taken);
-      for (const { event, pitches, isWhole } of taken) {
+      for (const each of taken) {
+        const { pitches, isWhole } = each;
+        const event = sungOnce(each);
         // A note that is played longer than it is written has the length that is heard.
         const sounds = event.played === undefined ? event.length : nearest(event.played.length, fraction(1, 64));
         const wanted = plain(add(sounds, by));

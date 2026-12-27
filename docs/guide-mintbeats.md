@@ -30,6 +30,18 @@ Everything is saved by itself. Beside the title it says **Saved**, or that it is
 
 A screen reader says the note you are on. **Piano** shows keys to tap, for phones, and **MIDI** takes notes from a MIDI keyboard, in browsers that have it.
 
+## Words under the notes
+
+**Words** opens a field for the text of the selected note. Without a selected note it starts at the cursor.
+
+- A space goes to the next word, a hyphen to the next syllable of the same word, and `_` holds a syllable for one more note. `*` leaves a note without a syllable, and `~` keeps two words on one note.
+- You can paste a whole text. Hyphens in it divide the words; Mintbeats doesn't divide them by itself.
+- **Verse 2** and further write below the first one. When bars are repeated, the second time takes the second verse.
+- When a clip is played in more places, **Sung here** chooses the verse for the place that the cursor is in.
+- Click a syllable on the staff to change it. Arrows left and right go to the note before or after.
+
+While the song plays, the syllable that is sung lights up. Words are in the PDF, in MusicXML, MIDI and ABC files, and in a song that you publish.
+
 ## The four views
 
 Above the staff you choose how you look at the song. The notes are the same in every view.

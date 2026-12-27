@@ -1,6 +1,7 @@
-import { SPACE, STAFF_HEIGHT } from './geometry';
+import { SPACE, STAFF_HEIGHT, WORD_LINE } from './geometry';
 import { staffStep } from './pitches';
 import type { Bar, StaffInfo } from './score';
+import { linesOfWords } from './words';
 
 // How far the music of a bar reaches above and below each staff: ledger lines, stems, brackets and marks.
 
@@ -25,6 +26,7 @@ export function reachAbove(staves: readonly StaffInfo[], bar: Bar): number {
 export interface Room {
   readonly above: readonly number[];
   readonly below: readonly number[];
+  readonly words: readonly number[];
 }
 
 /** `slurred`: the staves that have a slur somewhere in the bar. */
@@ -57,5 +59,5 @@ export function roomOf(staves: readonly StaffInfo[], bar: Bar, slurred: Readonly
     above.push(Math.max(MARGIN, up));
     below.push(Math.max(MARGIN, -bottom + extra));
   });
-  return { above, below };
+  return { above, below, words: bar.staves.map((staff) => linesOfWords(staff.voices, staff.words) * WORD_LINE) };
 }

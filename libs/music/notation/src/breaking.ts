@@ -87,15 +87,18 @@ export function layoutSystems(
     const widths = own.map((m, i) => m.width + (i === 0 ? m.startExtra : 0) + (extra * m.width) / total);
 
     const staffTops: number[] = [];
+    const wordTops: number[] = [];
     let cursor = 0;
     staves.forEach((staff, k) => {
       if (k > 0) cursor += staff.staff === 0 ? TRACK_GAP : STAFF_GAP;
       cursor += Math.max(...own.map((m) => m.above[k]));
       staffTops.push(cursor);
       cursor += STAFF_HEIGHT + Math.max(...own.map((m) => m.below[k]));
+      wordTops.push(cursor);
+      cursor += Math.max(...own.map((m) => m.words[k]));
     });
     const width = left + widths.reduce((sum, w) => sum + w, 0) + RIGHT;
-    const system = { first, end, widths, staffTops, x: left, y, width, height: cursor + SPACE };
+    const system = { first, end, widths, staffTops, wordTops, x: left, y, width, height: cursor + SPACE };
     y += system.height;
     return system;
   });
