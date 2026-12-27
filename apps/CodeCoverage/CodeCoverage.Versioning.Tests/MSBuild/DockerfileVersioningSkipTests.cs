@@ -22,7 +22,7 @@ public class DockerfileVersioningSkipTests
             .ToList();
 
         offenders.Should().BeEmpty();
-        // The scan must actually have seen the .NET images (CodeCoverage x3, DemoApp, MintPlayer, SeoTester x2, Mercator, Cadenza),
+        // The scan must actually have seen the .NET images (CodeCoverage x3, DemoApp, MintPlayer, SeoTester x2, Mercator, Mintbeats),
         // or an empty offender list proves nothing.
         dockerfiles.Count(path => File.ReadAllText(path).Contains(Skip)).Should().Be(9);
     }

@@ -1,0 +1,19 @@
+{
+  "name": "mintbeats-spike-s2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p . && node check.mjs",
+    "serve": "node build.mjs --serve",
+    "sizes": "node build.mjs --sizes"
+  },
+  "dependencies": {
+    "vexflow": "5.12.0"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "esbuild": "0.28.2",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2"
+  }
+}

@@ -2,7 +2,8 @@ import type { Song } from '@mintplayer/music-model';
 import { EngineCore } from './core';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
 import type { EngineCommand, EngineSettings, PlayedNote } from './protocol';
-import { DEFAULT_SETTINGS, outputCount } from './protocol';
+import { channelCounts, DEFAULT_SETTINGS } from './protocol';
+import type { RecordingData } from './recordings';
 import { BLOCK } from './soundfont-source';
 import type { Score } from './score';
 import { assignOutputs, changes, scoreOf } from './score';
@@ -32,10 +33,10 @@ export class HeadlessEngine {
     this.settings = { maxTracks: options.maxTracks ?? DEFAULT_SETTINGS.maxTracks, voiceCap: options.voiceCap ?? DEFAULT_SETTINGS.voiceCap };
     this.core = new EngineCore(this.sampleRate, this.settings, options.sources);
     this.core.reporting = true;
-    this.blocks = Array.from({ length: outputCount(this.settings) }, () => [new Float32Array(BLOCK), new Float32Array(BLOCK)]);
+    this.blocks = channelCounts(this.settings).map((count) => Array.from({ length: count }, () => new Float32Array(BLOCK)) as unknown as StereoOutput);
   }
 
-  load(id: string, data: InstrumentData): void {
+  load(id: string, data: InstrumentData | RecordingData): void {
     this.core.load(id, data);
   }
 
@@ -57,10 +58,7 @@ export class HeadlessEngine {
   render(frames: number, listen?: (outputs: readonly StereoOutput[], count: number, frame: number) => void): void {
     for (let done = 0; done < frames; ) {
       const count = Math.min(BLOCK, frames - done);
-      for (const [left, right] of this.blocks) {
-        left.fill(0);
-        right.fill(0);
-      }
+      for (const channels of this.blocks) for (const channel of channels) channel.fill(0);
       this.core.render(this.blocks, count, this.frame);
       listen?.(this.blocks, count, this.frame);
       this.collect();

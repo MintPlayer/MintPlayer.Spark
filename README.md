@@ -180,8 +180,8 @@ MintPlayer.Spark/
 │   │   └── MintPlayer.Dotnet.SocketExtensions/   # WebSocket read/write helpers
 │   └── node_packages/                            # Angular libraries (@mintplayer/ng-spark, auth entries under ng-spark/auth)
 ├── tests/                                        # Test projects (unit, source-generator, client, E2E)
-├── apps/                                         # Applications: the demos, and CodeCoverage, Cadenza and others
-│   ├── Cadenza/                                  # A music studio in the browser (docs/cadenza_PRD.md), not yet deployed
+├── apps/                                         # Applications: the demos, and CodeCoverage, Mintbeats and others
+│   ├── Mintbeats/                                # A music studio in the browser (docs/mintbeats_PRD.md), at mintbeats.mintplayer.com
 │   ├── CodeCoverage/                             # The coverage server behind coverage.mintplayer.com (a product, not a demo)
 │   ├── DemoApp/                                  # The minimal Spark app: core only, no Authorization, no identity provider
 │   ├── Fleet/                                    # Fleet management demo (auth, messaging, replication)
@@ -269,7 +269,7 @@ MintPlayer.Spark/
 | [`@mintplayer/ng-spark`](libs/node_packages/ng-spark/README.md) | The Angular front end: `provideSpark()`, `sparkRoutes()` and every secondary entry point — panels, soft delete, history, moderation, renderers, client operations, `withSparkTimezone` |
 | [`@mintplayer/ng-spark/auth`](libs/node_packages/ng-spark/auth/README.md) | The Angular half of Authorization: `withAuth()`, `sparkAuthRoutes(...)` with `withLocalLogin` / `withRegistration` / `withExternalLogin` / `withPasskeys` / `withAccount()`, the guards and entry points |
 | [Designing a PCB in Mercator](docs/guide-mercator-pcb.md) | For users of [Mercator](https://mercator.mintplayer.com), the CAD app in this repository: one project from start to end with videos, from the schematic over three boards and a cable to two enclosures and the files for the maker |
-| [Writing music in Cadenza](docs/guide-cadenza.md) | For users of Cadenza, the music studio in this repository: writing notes with the keyboard, mouse or a piano, importing and exporting, writing with others, and sharing a song |
+| [Writing music in Mintbeats](docs/guide-mintbeats.md) | For users of Mintbeats, the music studio in this repository: writing notes with the keyboard, mouse or a piano, importing and exporting, writing with others, and sharing a song |
 
 ### Reference
 
@@ -348,7 +348,7 @@ The other demos run the same way, each from its own project directory:
 | HR | `apps/HR/HR` | `https://localhost:5005` | authentication, replication (with Fleet) |
 | QnA | `apps/QnA/QnA` | `https://localhost:5009` | the #460 packages: Moderation, SoftDelete, History, MailManager, the account pages — see [apps/QnA/README.md](apps/QnA/README.md) |
 | SparkId | `apps/SparkId/SparkId` | `https://localhost:5011` | the identity provider: HR, Fleet and QnA sign in here ("Spark Identity" on their sign-in pages) |
-| Cadenza | `apps/Cadenza/Cadenza` | `https://localhost:5023` | a music studio: songs shared by role, a link to play, an instrument bank folder ([docs/cadenza_PRD.md](docs/cadenza_PRD.md)) |
+| Mintbeats | `apps/Mintbeats/Mintbeats` | `https://localhost:5023` | a music studio: songs shared by role, a link to play, an instrument bank folder ([docs/mintbeats_PRD.md](docs/mintbeats_PRD.md)) |
 
 **Docker image (DemoApp).** DemoApp is the only demo with a Dockerfile. Build it from the repository root, since it needs the whole workspace as context:
 

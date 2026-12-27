@@ -5,10 +5,10 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/apps/" />
-  <Folder Name="/apps/Cadenza/">
-    <Project Path="apps/Cadenza/Cadenza.Library/Cadenza.Library.csproj" />
-    <Project Path="apps/Cadenza/Cadenza.Tests/Cadenza.Tests.csproj" />
-    <Project Path="apps/Cadenza/Cadenza/Cadenza.csproj" />
+  <Folder Name="/apps/Mintbeats/">
+    <Project Path="apps/Mintbeats/Mintbeats.Library/Mintbeats.Library.csproj" />
+    <Project Path="apps/Mintbeats/Mintbeats.Tests/Mintbeats.Tests.csproj" />
+    <Project Path="apps/Mintbeats/Mintbeats/Mintbeats.csproj" />
   </Folder>
   <Folder Name="/apps/CodeCoverage/">
     <Project Path="apps/CodeCoverage/CodeCoverage.BitbucketIntegration/CodeCoverage.BitbucketIntegration.csproj" />
@@ -171,6 +171,9 @@
     <Project Path="libs/moderation/MintPlayer.Spark.Moderation.Abstractions/MintPlayer.Spark.Moderation.Abstractions.csproj" />
     <Project Path="libs/moderation/MintPlayer.Spark.Moderation/MintPlayer.Spark.Moderation.csproj" />
   </Folder>
+  <Folder Name="/libs/music/">
+    <Project Path="libs/music/mp3/MintPlayer.MP3/MintPlayer.MP3.csproj" />
+  </Folder>
   <Folder Name="/libs/node_packages/">
     <Project Path="libs/node_packages/ng-spark/ng-spark.esproj">
       <Platform Project="AnyCPU" />
@@ -256,6 +259,7 @@
     <Project Path="tests/MintPlayer.Spark.Client.Tests/MintPlayer.Spark.Client.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.E2E.Tests/MintPlayer.Spark.E2E.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Gs1.Tests/MintPlayer.Spark.Gs1.Tests.csproj" />
+    <Project Path="tests/MintPlayer.MP3.Tests/MintPlayer.MP3.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Relational.Tests/MintPlayer.Spark.Relational.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Templates.Tests/MintPlayer.Spark.Templates.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Cli.Tests/MintPlayer.Spark.Cli.Tests.csproj" />

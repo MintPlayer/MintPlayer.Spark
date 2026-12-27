@@ -1,4 +1,5 @@
-import { addTrack, apply, emptySong, insertBars, removeTrack } from '@mintplayer/music-model';
+import type { AutomationPoint, SynthPatch } from '@mintplayer/music-model';
+import { addTrack, apply, changeTrack, emptySong, insertBars, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, removeTrack, setPoint, SONG_MIX } from '@mintplayer/music-model';
 import { counter } from '@mintplayer/music-model/src/testing';
 import { readFragment, writeFragment } from '../fragment';
 import { randomSong } from '../testing';
@@ -13,8 +14,53 @@ describe('validating what comes from the server', () => {
     expect(result).toEqual({ ok: true, value: song });
     const added = addTrack(song, { name: 'a', instrument: 'gm:0', clefs: ['treble'], transpose: 0, volume: 1, pan: 0, mute: false, solo: false }, counter());
     const after = apply(song, added);
-    const ops = [...added, ...insertBars(after, 1, 2), ...removeTrack(after, Object.keys(song.tracks)[0])];
+    const ops = [...added, ...insertBars(after, 1, 2, () => 'unused'), ...removeTrack(after, Object.keys(song.tracks)[0])];
     expect(validateOps(copy(ops))).toEqual({ ok: true, value: ops });
+  });
+
+  it('opens a song from before there were effects, lines and synths', () => {
+    const { mix: _, tracks, ...old } = copy(randomSong(3));
+    const before = Object.fromEntries(Object.values(tracks).map(({ effects: _effects, automation: _automation, synth: _synth, ...track }) => [track.id, track]));
+    const result = validateSong({ ...old, tracks: before });
+    expect(result.ok && result.value.mix).toEqual(SONG_MIX);
+    expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS && t.automation === NO_AUTOMATION && t.synth === null)).toBe(true);
+  });
+
+  it('takes a line only when its points are in order, in range and not too many', () => {
+    const song = randomSong(3);
+    const [id] = Object.keys(song.tracks);
+    const drawn = apply(song, setPoint(song, id, 'pan', { at: [1, 1], value: -1 }));
+    expect(validateSong(copy(drawn))).toEqual({ ok: true, value: drawn });
+    const withVolume = (volume: readonly AutomationPoint[]): boolean => {
+      const track = { ...song.tracks[id], automation: { ...NO_AUTOMATION, volume } };
+      return validateSong(copy({ ...song, tracks: { ...song.tracks, [id]: track } })).ok;
+    };
+    expect(withVolume([{ at: [0, 1], value: 0 }, { at: [1, 2], value: 1 }])).toBe(true);
+    expect(withVolume([{ at: [1, 2], value: 0 }, { at: [1, 2], value: 1 }])).toBe(false);
+    expect(withVolume([{ at: [0, 1], value: -0.1 }])).toBe(false);
+    expect(withVolume(Array.from({ length: MAX_POINTS + 1 }, (_, i): AutomationPoint => ({ at: [i, 1], value: 0 })))).toBe(false);
+  });
+
+  it('takes the sound of a synth only within what the engine plays', () => {
+    const song = randomSong(3);
+    const [id] = Object.keys(song.tracks);
+    const envelope = { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.1 };
+    const patch: SynthPatch = {
+      gain: 0.1,
+      oscillators: [{ wave: 'saw', level: 1, semitones: 0, detune: 5, pan: 0 }],
+      noise: 0,
+      fm: { ratio: 2, index: 1, decay: 0.5, sustainIndex: 0 },
+      amp: envelope,
+      filter: { cutoff: 1000, keyTrack: 0.5, envelope: 1, resonance: 1 },
+      filterEnvelope: envelope,
+    };
+    const own = apply(song, changeTrack(song, id, { synth: patch }));
+    expect(validateSong(copy(own))).toEqual({ ok: true, value: own });
+    const passes = (synth: object): boolean => validateSong(copy({ ...song, tracks: { ...song.tracks, [id]: { ...song.tracks[id], synth } } })).ok;
+    expect(passes({ ...patch, gain: 50 })).toBe(false);
+    expect(passes({ ...patch, oscillators: [] })).toBe(false);
+    expect(passes({ ...patch, oscillators: [{ ...patch.oscillators[0], wave: 'noise' }] })).toBe(false);
+    expect(passes({ ...patch, filter: { ...patch.filter, resonance: 0 } })).toBe(false);
   });
 
   it('drops fields it does not know', () => {
@@ -27,6 +73,7 @@ describe('validating what comes from the server', () => {
     ['no bars', { ...emptySong(), bars: 0 }],
     ['too many bars', { ...emptySong(), bars: 1e9 }],
     ['a tempo map that starts late', { ...emptySong(), tempos: [{ at: [1, 1], bpm: 100 }] }],
+    ['an echo that never ends', { ...emptySong(), mix: { ...SONG_MIX, delay: { ...SONG_MIX.delay, feedback: 1 } } }],
     ['endless repeats', { ...emptySong(), repeats: [{ from: 0, to: 1, times: 1e9, endings: [] }] }],
     ['a track under a name that every object has', JSON.parse('{"tracks": {"__proto__": {}}}')],
   ])('refuses %s with an error value', (_, value) => {
@@ -62,7 +109,7 @@ describe('validating what comes from the server', () => {
     };
     expect(readFragment(writeFragment(fragment))).toEqual(fragment);
     expect(readFragment('X:1')).toBeNull();
-    expect(readFragment('{"format":"cadenza-fragment","version":2}')).toBeNull();
+    expect(readFragment('{"format":"mintbeats-fragment","version":2}')).toBeNull();
     expect(readFragment(writeFragment({ ...fragment, events: [{ ...fragment.events[0], velocity: 1000 }] }))).toBeNull();
   });
 });

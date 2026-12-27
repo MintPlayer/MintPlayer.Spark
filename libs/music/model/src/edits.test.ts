@@ -1,4 +1,5 @@
 import * as commands from './commands';
+import type { NewId, VoiceRef } from './edits';
 import type { Fraction } from './fraction';
 import { add, compare, fraction, ZERO } from './fraction';
 import { History } from './history';
@@ -9,7 +10,7 @@ import type { Song } from './song';
 import { C4, clipOf, counter, random, songWithTracks, withNotes } from './testing';
 
 const Q: Fraction = [1, 4];
-const starts = (song: Song, ref: commands.VoiceRef) =>
+const starts = (song: Song, ref: VoiceRef) =>
   Object.values(clipOf(song, ref).events)
     .sort((a, b) => compare(a.at, b.at))
     .map((e) => `${e.at.join('/')}+${e.length.join('/')}`);
@@ -64,7 +65,7 @@ describe('bars', () => {
     const id = counter();
     let full = withNotes(song, voices[0], [[ZERO, Q], [[1, 1], Q]], id);
     full = withNotes(full, voices[1], [[[3, 4], [1, 2]], [[5, 4], Q]], id);
-    const after = apply(full, commands.insertBars(full, 1, 2));
+    const after = apply(full, commands.insertBars(full, 1, 2, id));
     expect(after.bars).toBe(6);
     expect(starts(after, voices[0])).toEqual(['0/1+1/4', '3/1+1/4']);
     expect(starts(after, voices[1])).toEqual(['3/4+1/2', '13/4+1/4']);
@@ -75,20 +76,20 @@ describe('bars', () => {
     const id = counter();
     let full = withNotes(song, voices[0], [[[3, 4], [3, 4]], [[3, 2], Q], [[2, 1], Q]], id);
     full = apply(full, commands.setMeter(full, { bar: 1, beats: 2, unit: 2 }));
-    const after = apply(full, commands.deleteBars(full, 1, 1));
+    const after = apply(full, commands.deleteBars(full, 1, 1, id));
     expect(starts(after, voices[0])).toEqual(['3/4+1/4', '1/1+1/4']);
     expect(after.meters).toEqual([{ bar: 0, beats: 4, unit: 4 }, { bar: 1, beats: 2, unit: 2 }]);
   });
 
   it('need every track, and a note only its own', () => {
     const { song, voices } = songWithTracks(2);
-    expect(partsOf(song, commands.insertBars(song, 1, 1))).toEqual(new Set([SONG_PART, voices[0].track, voices[1].track]));
+    expect(partsOf(song, commands.insertBars(song, 1, 1, counter()))).toEqual(new Set([SONG_PART, voices[0].track, voices[1].track]));
     expect(partsOf(song, commands.enterNote(song, voices[1], { at: ZERO, length: Q, pitches: [C4] }, counter()))).toEqual(new Set([voices[1].track]));
   });
 });
 
 /** Something a user might do, to one of these voices. */
-function anything(song: Song, ref: commands.VoiceRef, next: () => number, id: commands.NewId, structure: boolean): readonly Op[] {
+function anything(song: Song, ref: VoiceRef, next: () => number, id: NewId, structure: boolean): readonly Op[] {
   const whole = (max: number) => Math.floor(next() * max);
   const events = Object.keys(clipOf(song, ref).events);
   const selection = { track: ref.track, clip: ref.clip, events: new Set(events.filter(() => next() < 0.3)) };
@@ -109,9 +110,9 @@ function anything(song: Song, ref: commands.VoiceRef, next: () => number, id: co
     case 5:
       return commands.setSlur(song, selection, id);
     case 8:
-      return commands.insertBars(song, whole(song.bars + 1), 1 + whole(2));
+      return commands.insertBars(song, whole(song.bars + 1), 1 + whole(2), id);
     case 9:
-      return commands.deleteBars(song, whole(song.bars), 1 + whole(2));
+      return commands.deleteBars(song, whole(song.bars), 1 + whole(2), id);
     case 10:
       return commands.setMeter(song, { bar: whole(song.bars), beats: 2 + whole(5), unit: next() < 0.5 ? 4 : 8 });
     case 11:
@@ -168,7 +169,7 @@ describe('History', () => {
         } else {
           const ops =
             next() < 0.3
-              ? commands.insertBars(state, Math.floor(next() * state.bars), 1)
+              ? commands.insertBars(state, Math.floor(next() * state.bars), 1, id)
               : anything(state, voices[1], next, id, false).filter((op) => op.type !== 'song');
           history.others(ops, state);
           state = apply(state, ops);
@@ -195,7 +196,7 @@ describe('History', () => {
     const written = commands.enterNote(song, voices[0], { at: [2, 1], length: Q, pitches: [C4] }, id);
     let state = apply(song, written);
     history.add({ label: 'note', ops: written });
-    const bars = commands.insertBars(state, 1, 1);
+    const bars = commands.insertBars(state, 1, 1, id);
     state = apply(state, bars);
     history.add({ label: 'bars', ops: bars });
     const tempo = commands.setTempo(state, [1, 1], 72);

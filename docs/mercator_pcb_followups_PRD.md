@@ -716,7 +716,8 @@ Each spike answers one question, records the answer here with its evidence, and 
   visible instead of swallowed, which may surface failures that were silent before. The tests of P3 (#868) must stay
   green.
 - **The models are not in the image** (M4, D29): the server mirrors them on the volume. The one-time server step is **done
-  (2026-12-17)**: `/mnt/HC_Volume_105198417/mercator-models`, owned by the app's uid and gid (1654), mode 755. Without the
+  (2026-12-17)**: `/mnt/HC_Volume_105198417/mercator-models`, owned by the app's uid and gid (1654), mode 755. Since
+  2026-12-27 the volume is mounted `nosuid,nodev,noexec` (`docs/mintbeats_PRD.md` §6, "The server"): it holds data only. Without the
   folder the mirror answers 503, and a copy keeps its generated body and says so.
 - **The model endpoint was open to anyone** (found 2026-12-18; #902's description said it needed a sign-in). The files are
   public library data, but asking is what makes the server fetch a KiCad model, and a volume at its floor stops the mirror

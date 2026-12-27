@@ -50,7 +50,7 @@ export async function makeRecorded(instrument, dataDir, out) {
         program: instrument.program,
         drums: instrument.drums,
         licence: set.licence,
-        comment: `${instrument.names.en} from ${set.title} by ${set.author}. ${set.licence} ${set.licenceUrl}. https://github.com/${set.repo}@${set.commit}. Changed by Cadenza.`,
+        comment: `${instrument.names.en} from ${set.title} by ${set.author}. ${set.licence} ${set.licenceUrl}. https://github.com/${set.repo}@${set.commit}. Changed by Mintbeats.`,
     };
     const report = { id: instrument.id, variants: {}, sets: [...new Set(recipe.parts.map((p) => p.set))], changes: changesOfRecipe(recipe, recipe.variants) };
     for (const variant of VARIANTS) {
@@ -106,7 +106,7 @@ export async function makeGeneralUser(instrument, dataDir, out) {
     const preset = full.presets.find((p) => p.program === instrument.program && p.isDrum === instrument.drums && p.bankMSB === 0 && p.bankLSB === 0);
     if (preset === undefined) throw new Error(`GeneralUser GS has no ${instrument.id}`);
     const set = SETS.generaluser;
-    const comment = `One preset of ${set.title} by ${set.author}, split and changed by Cadenza. ${set.licence}. ${set.caveat}`;
+    const comment = `One preset of ${set.title} by ${set.author}, split and changed by Mintbeats. ${set.licence}. ${set.caveat}`;
     const single = () => presetBank(full, preset, comment);
     const target = instrument.drums ? DRUM_TARGET : TARGET;
     const before = await measure(dataOf(instrument, sf2Bytes(single())), instrument);

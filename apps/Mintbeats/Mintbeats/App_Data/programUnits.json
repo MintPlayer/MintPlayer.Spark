@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../../schemas/programUnits.schema.json",
+  "programUnitGroups": [
+    {
+      "id": "ca0eb000-0000-4000-8000-000000000000",
+      "name": "programUnits.groups.music",
+      "icon": "bi-music-note-beamed",
+      "order": 1,
+      "programUnits": [
+        {
+          "id": "ca0eb000-0000-4000-8000-000000000001",
+          "name": "programUnits.songs",
+          "icon": "bi-music-note-list",
+          "type": "query",
+          "queryId": "a201e4ce-e075-4a45-997e-0da1361af172",
+          "alias": "songs",
+          "order": 1
+        },
+        {
+          "id": "ca0eb000-0000-4000-8000-000000000002",
+          "name": "programUnits.gallery",
+          "icon": "bi-globe",
+          "type": "query",
+          "queryId": "6b048141-3243-435c-8d09-87e4ef8d3dce",
+          "alias": "gallery",
+          "order": 2
+        },
+        {
+          "id": "ca0eb000-0000-4000-8000-000000000003",
+          "name": "programUnits.instrumentRequests",
+          "icon": "bi-lightbulb",
+          "type": "query",
+          "queryId": "ca0e0c0d-0000-4000-8000-000000000062",
+          "alias": "instrument-requests",
+          "order": 3
+        }
+      ]
+    }
+  ]
+}

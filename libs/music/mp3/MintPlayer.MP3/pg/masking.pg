@@ -1,0 +1,177 @@
+// How much noise the ear does not hear beside a sound. The model is the classical one of Schroeder (1979) and Johnston (1988): the energy in each band
+// hides noise in its own and in the bands around it, more so when it is noise itself than when it is a tone.
+import "std.collections"
+import { Math } from "std.math"
+import { pi, zeros } from "./filterbank"
+
+fn bark(hertz: f64): f64 => 13.0 * Math.atan(0.00076 * hertz) + 3.5 * Math.atan(hertz * hertz / 56250000.0)
+
+// The softest tone that is heard, in dB (Terhardt), with a full-scale tone at 96 dB.
+fn quiet(hertz: f64): f64 {
+  let khz = Math.max(0.05, hertz / 1000.0)
+  let from = khz - 3.3
+  return 3.64 * Math.pow(khz, -0.8) - 6.5 * Math.exp(-0.6 * from * from) + 0.001 * khz * khz * khz * khz - 96.0
+}
+
+fn power(decibels: f64): f64 => Math.pow(10.0, decibels / 10.0)
+
+// For blocks of one length: `size` samples are looked at, and the bands begin at the given lines out of `lines`.
+class Masking {
+  private let size: i32
+  private let count: i32
+  private var bands: List<i32> = List<i32>()
+  private var lines: i32
+  private var hann: List<f64> = List<f64>()
+  private var cosines: List<f64> = List<f64>()
+  private var sines: List<f64> = List<f64>()
+  private var re: List<f64> = List<f64>()
+  private var im: List<f64> = List<f64>()
+  private var powers: List<f64> = List<f64>()
+  private var logs: List<f64> = List<f64>()
+  private var spread: List<f64> = List<f64>()
+  private var barks: List<f64> = List<f64>()
+  private var energies: List<f64> = List<f64>()
+  // The softest that is heard, as energy of a band's lines.
+  private var floor: List<f64> = List<f64>()
+
+  constructor(rate: i32, size: i32, lines: i32, starts: List<i32>, from: i32, count: i32) {
+    this.size = size
+    this.lines = lines
+    this.count = count
+    for i in 0..size {
+      this.hann.add((0.5 - 0.5 * Math.cos(2.0 * pi * ((f64)i + 0.5) / (f64)size)))
+      this.cosines.add(Math.cos(2.0 * pi * (f64)i / (f64)size))
+      this.sines.add(Math.sin(2.0 * pi * (f64)i / (f64)size))
+    }
+    this.re = zeros(size)
+    this.im = zeros(size)
+    this.powers = zeros(size / 2 + 1)
+    this.logs = zeros(size / 2 + 1)
+    this.energies = zeros(count)
+    let hertz = (f64)rate / 2.0 / (f64)lines
+    for b in 0..count + 1 {
+      this.bands.add(starts[from + b])
+    }
+    for b in 0..count {
+      let low = (f64)this.bands[b] * hertz
+      let high = (f64)this.bands[b + 1] * hertz
+      this.barks.add(bark((low + high) / 2.0))
+      var softest = 1000.0
+      for i in 0..9 {
+        softest = Math.min(softest, quiet(low + (high - low) * (f64)i / 8.0))
+      }
+      this.floor.add(power(softest))
+    }
+    for b in 0..count {
+      for other in 0..count {
+        // How far `b` lies above the other.
+        let above = this.barks[b] - this.barks[other]
+        this.spread.add(power(if above >= 0.0 { -12.0 * above } else { 27.0 * above }))
+      }
+    }
+  }
+
+  // The softest that is heard at all in a band.
+  fn softest(b: i32): f64 => this.floor[b]
+
+  // The energy of noise that is not heard in each band, beside this sound. `energy` gets that of the sound, on the same scale.
+  fn listen(sound: List<f64>, middle: i32, allowed: List<f64>, energy: List<f64>, at: i32) {
+    this.transform(sound, middle - this.size / 2)
+    let half = this.size / 2
+    let perLine = (f64)half / (f64)this.lines
+    for b in 0..this.count {
+      let low = (f64)this.bands[b] * perLine
+      let high = (f64)this.bands[b + 1] * perLine
+      var sum = 0.0
+      var i = (i32)low
+      while (f64)i < high {
+        // A bin counts for as much of it as lies in the band.
+        let part = Math.min(high, (f64)i + 1.0) - Math.max(low, (f64)i)
+        sum = sum + this.powers[i] * part
+        i = i + 1
+      }
+      this.energies[b] = sum
+      energy[at + b] = sum
+    }
+    for b in 0..this.count {
+      var heard = 0.0
+      for other in 0..this.count {
+        heard = heard + this.energies[other] * this.spread[b * this.count + other]
+      }
+      let tone = this.tonality(b)
+      let below = tone * (14.5 + this.barks[b]) + (1.0 - tone) * 6.0
+      allowed[at + b] = Math.max(this.floor[b], heard * power(0.0 - below))
+    }
+  }
+
+  // 0 for noise, 1 for a tone: how far the peaks of the spectrum around a band stand out.
+  private fn tonality(b: i32): f64 {
+    let half = this.size / 2
+    let perLine = (f64)half / (f64)this.lines
+    var low = (i32)((f64)this.bands[b] * perLine)
+    var high = (i32)((f64)this.bands[b + 1] * perLine)
+    while high - low < 12 {
+      low = Math.max(1, low - 1)
+      high = Math.min(half, high + 1)
+    }
+    var sum = 0.0
+    var logs = 0.0
+    for i in low..high {
+      sum = sum + this.powers[i]
+      logs = logs + this.logs[i]
+    }
+    let n = (f64)(high - low)
+    if sum <= 0.0 {
+      return 0.0
+    }
+    // In dB. Noise has 2.5 dB between its mean and its geometric mean.
+    let flatness = 10.0 / Math.log(10.0) * (Math.log(sum / n) - logs / n)
+    return Math.max(0.0, Math.min(1.0, (flatness - 3.0) / 20.0))
+  }
+
+  // The power in each bin, so that a full-scale tone has a power of 1 in all.
+  private fn transform(sound: List<f64>, at: i32) {
+    let size = this.size
+    let re = this.re
+    let im = this.im
+    var to = 0
+    for i in 0..size {
+      re[to] = this.hann[i] * sound[at + i]
+      im[to] = 0.0
+      // The next place in the order of reversed bits.
+      var bit = size >> 1
+      while bit > 0 && (to & bit) != 0 {
+        to = to ^ bit
+        bit = bit >> 1
+      }
+      to = to | bit
+    }
+    var span = 1
+    while span < size {
+      let turn = size / (2 * span)
+      for k in 0..span {
+        let c = this.cosines[k * turn]
+        let s = this.sines[k * turn]
+        var i = k
+        while i < size {
+          let j = i + span
+          let x = re[j] * c + im[j] * s
+          let y = im[j] * c - re[j] * s
+          re[j] = re[i] - x
+          im[j] = im[i] - y
+          re[i] = re[i] + x
+          im[i] = im[i] + y
+          i = i + 2 * span
+        }
+      }
+      span = span * 2
+    }
+    // Of a tone of amplitude 1, the bins hold (size / 4)^2 * 1.5 together.
+    let scale = 1.0 / (1.5 * (f64)(size / 4) * (f64)(size / 4))
+    for i in 0..size / 2 + 1 {
+      let value = (re[i] * re[i] + im[i] * im[i]) * scale
+      this.powers[i] = value
+      this.logs[i] = Math.log(value + 0.00000000000000000001)
+    }
+  }
+}

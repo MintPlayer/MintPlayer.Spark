@@ -1,0 +1,126 @@
+@if (notFound()) {
+  <bs-alert color="warning" role="alert" data-publication-missing>{{ 'app.gallery.notFound' | t }}</bs-alert>
+} @else if (unreadable()) {
+  <bs-alert color="danger" role="alert">{{ 'app.play.unreadable' | t }}</bs-alert>
+} @else if (info(); as published) {
+  <article>
+    <header>
+      <h1>{{ published.title }}</h1>
+      <p>
+        {{ 'app.gallery.by' | t }}
+        @if (published.author.key; as author) {
+          <a [routerLink]="['/gallery/artists', author]" queryParamsHandling="preserve" data-publication-author>{{ published.author.name }}</a>
+        }
+        @if (date(); as day) {
+          <span class="quiet">&ngsp;· {{ day }}</span>
+        }
+      </p>
+      @if (published.remixOf; as original) {
+        <p data-remix-of>
+          {{ 'app.gallery.remixOf' | t }}
+          @if (original.key) {
+            <a [routerLink]="['/gallery', original.key]" queryParamsHandling="preserve">{{ original.title }}</a>
+          } @else {
+            <em>{{ original.title }}</em>
+          }
+          @if (original.author) {
+            {{ 'app.gallery.by' | t }} {{ original.author }}
+          }
+        </p>
+      }
+      @if (published.description) {
+        <p class="text">{{ published.description }}</p>
+      }
+    </header>
+
+    @if (published.removed) {
+      <spark-removal-notice [objectTypeId]="type" [id]="published.id" />
+    }
+
+    <div class="actions">
+      @if (votes(); as state) {
+        <button
+          type="button"
+          [color]="state.myVote === 1 ? colors.primary : colors.secondary"
+          [disabled]="busy() || published.mine || (!state.canUpvote && state.myVote !== 1)"
+          [attr.aria-pressed]="state.myVote === 1"
+          [title]="'app.gallery.like' | t"
+          [attr.aria-label]="('app.gallery.like' | t) + ': ' + state.up"
+          (click)="like()"
+          data-like
+        >
+          <spark-icon [name]="state.myVote === 1 ? 'heart-fill' : 'heart'" /> {{ state.up }}
+        </button>
+      }
+      @if (auth.isAuthenticated() && (published.allowRemix || published.mine) && !published.removed) {
+        <button type="button" [color]="colors.secondary" [title]="'app.gallery.remixText' | t" [disabled]="busy()" (click)="remix()" data-remix>
+          <spark-icon name="shuffle" /> {{ 'app.gallery.remix' | t }}
+        </button>
+      }
+      @if (published.mine) {
+        <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="withdrawing.set(true)" data-withdraw>{{ 'app.gallery.withdraw' | t }}</button>
+      } @else if (!published.removed) {
+        <button type="button" [color]="colors.secondary" (click)="reporting.set(true)" data-report><spark-icon name="flag" /> {{ 'app.gallery.report' | t }}</button>
+      }
+    </div>
+    @if (!auth.isAuthenticated()) {
+      <p class="quiet">{{ 'app.gallery.signIn' | t }}</p>
+    }
+    @if (auth.isAuthenticated()) {
+      <spark-moderator-panel [context]="panel()" />
+    }
+    @if (error(); as message) {
+      <bs-alert color="warning" role="alert" data-publication-error>{{ message }}</bs-alert>
+    }
+
+    @if (song(); as music) {
+      <app-song-player [song]="music" [address]="address()" />
+    }
+
+    <dl>
+      @if (published.composer) {
+        <dt>{{ 'app.composer' | t }}</dt>
+        <dd>{{ published.composer }}</dd>
+      }
+      @if (published.arranger) {
+        <dt>{{ 'app.arranger' | t }}</dt>
+        <dd>{{ published.arranger }}</dd>
+      }
+      <dt>{{ 'app.play.from' | t }}</dt>
+      <dd>
+        {{ 'app.gallery.origin.' + published.origin | t }}
+        @if (published.originSource) {
+          · {{ published.originSource }}
+        }
+        @if (link(); as url) {
+          · <a [href]="url" target="_blank" rel="noopener noreferrer nofollow ugc">{{ url }}</a>
+        }
+      </dd>
+      <dt>{{ 'app.play.licence' | t }}</dt>
+      <dd data-publication-licence>
+        @if (licence().url; as url) {
+          <a [href]="url" target="_blank" rel="noopener noreferrer license">{{ licence().name }}</a>
+        } @else {
+          {{ 'app.gallery.licence.AllRightsReserved' | t }}
+        }
+      </dd>
+    </dl>
+
+    @if (published.remixes.length > 0) {
+      <h2>{{ 'app.gallery.remixes' | t }}</h2>
+      <app-song-cards [songs]="published.remixes" />
+    }
+  </article>
+
+  <spark-report-dialog [objectTypeId]="type" [id]="published.id" [(open)]="reporting" />
+  <bs-modal [open]="withdrawing()" (openChange)="withdrawing.set($event)">
+    <ng-container *bsModalHeader>{{ 'app.gallery.withdraw' | t }}</ng-container>
+    <p>{{ 'app.gallery.withdrawText' | t }}</p>
+    <ng-container *bsModalFooter>
+      <button type="button" [color]="colors.secondary" (click)="withdrawing.set(false)">{{ 'app.gallery.keep' | t }}</button>
+      <button type="button" [color]="colors.danger" [disabled]="busy()" (click)="withdraw()" data-withdraw-confirm>{{ 'app.gallery.withdraw' | t }}</button>
+    </ng-container>
+  </bs-modal>
+} @else {
+  <p role="status">{{ 'app.play.opening' | t }}</p>
+}

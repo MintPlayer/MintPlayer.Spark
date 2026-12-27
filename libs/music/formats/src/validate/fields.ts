@@ -50,6 +50,12 @@ export const optional =
   (value, path) =>
     value === undefined ? undefined : check(value, path);
 
+/** For what songs did not have before: a song without it is as if it says `instead`. */
+export const absent =
+  <T>(check: Check<T>, instead: T): Check<T> =>
+  (value, path) =>
+    value === undefined ? instead : check(value, path);
+
 export const nullable =
   <T>(check: Check<T>): Check<T | null> =>
   (value, path) =>

@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "Mintbeats's delta over Moderation's shipped defaults (docs/mintbeats_PRD.md D44). Liking and reporting are open to every",
+    "member of the gallery, and the review queue is the moderators': nothing is earned with likes, so the privileges go."
+  ],
+  "Privileges": {
+    "Upvote": null,
+    "Flag": null,
+    "Downvote": null,
+    "Review": null
+  }
+}

@@ -1,3 +1,5 @@
+import type { Automation } from './automation';
+import { mapLines, NO_AUTOMATION } from './automation';
 import type { Fraction } from './fraction';
 import { add, compare, equals, fraction, subtract, ZERO } from './fraction';
 import type { Clip, ClipProps, NoteEvent, Placement, Slur, Song, SongProps, Track, TrackProps, Tuplet } from './song';
@@ -123,6 +125,7 @@ function shiftProps(op: BarsOp, props: Partial<SongProps>): Partial<SongProps> |
     ...(props.meters === undefined ? {} : { meters: props.meters.map((m) => ({ ...m, bar: keep(shiftBar(op, m.bar), 0) })) }),
     ...(props.keys === undefined ? {} : { keys: props.keys.map((k) => ({ ...k, bar: keep(shiftBar(op, k.bar), 0) })) }),
     ...(props.repeats === undefined ? {} : { repeats: props.repeats.map((r) => ({ ...span(r), endings: r.endings.map(span) })) }),
+    ...(props.mix === undefined ? {} : { mix: props.mix }),
   };
   // A change that comes to stand where another one is, at the start: they can't both be there.
   const inOrder = <T>(list: readonly T[] | undefined, isAfter: (a: T, b: T) => boolean): boolean =>
@@ -132,21 +135,21 @@ function shiftProps(op: BarsOp, props: Partial<SongProps>): Partial<SongProps> |
   return lost ? null : next;
 }
 
-/** A placement moves as a whole when it starts after the bars; the one from the song's start always has them inside. */
-const placementMoves = (op: BarsOp, at: Fraction): boolean =>
-  at[0] > 0 && compare(at, op.count > 0 ? op.at : add(op.at, op.length)) >= 0;
+/** A placement moves as a whole when it starts after the bars; a clip that is as long as the song always has them inside. */
+const placementMoves = (op: BarsOp, at: Fraction, clip: ClipProps | undefined): boolean =>
+  (at[0] > 0 || (clip?.length ?? null) !== null) && compare(at, op.count > 0 ? op.at : add(op.at, op.length)) >= 0;
 
 /** Where the bars are inside a clip: the place it starts from, or null when they are outside it. */
 function clipStart(op: BarsOp, track: Track, clip: ClipProps): Fraction | null {
   const inside = Object.values(track.placements).filter(
     (p) =>
       p.clip === clip.id &&
-      !placementMoves(op, p.at) &&
+      !placementMoves(op, p.at, clip) &&
       compare(p.at, op.at) <= 0 &&
       (clip.length === null || compare(add(p.at, clip.length), op.at) > 0),
   );
   if (inside.length === 0) return null;
-  // Stage 3 makes them unique first (PRD S9).
+  // The commands make them unique first (PRD D48).
   if (inside.length > 1) throw new Error(`The clip ${clip.id} is used more than once around bar ${op.bar}`);
   return inside[0].at;
 }
@@ -164,7 +167,18 @@ function shiftAll<T extends { readonly at: Fraction }>(records: Readonly<Record<
   return next;
 }
 
+/** The points of the lines move along; null when one is in bars that go. */
+function shiftLines(op: BarsOp, automation: Automation): Automation | null {
+  const shift = shiftTime(op, ZERO);
+  return mapLines(automation, (points) => {
+    const next = points.map((p) => ({ ...p, at: shift(p.at) }));
+    return next.some((p) => p.at === null) ? null : (next as typeof points);
+  });
+}
+
 function shiftTrack(op: BarsOp, track: Track): Track {
+  const automation = shiftLines(op, track.automation);
+  if (automation === null) throw new Error(`A line of ${track.id} has a point in bars that are removed`);
   const clips: Record<string, Clip> = {};
   for (const clip of Object.values(track.clips)) {
     const start = clipStart(op, track, clip);
@@ -177,11 +191,11 @@ function shiftTrack(op: BarsOp, track: Track): Track {
   }
   const placements = Object.fromEntries(
     Object.values(track.placements).map((p) => {
-      if (!placementMoves(op, p.at)) return [p.id, p];
+      if (!placementMoves(op, p.at, track.clips[p.clip])) return [p.id, p];
       return [p.id, { ...p, at: op.count > 0 ? add(p.at, op.length) : subtract(p.at, op.length) }];
     }),
   );
-  return { ...track, clips, placements };
+  return { ...track, automation, clips, placements };
 }
 
 const LISTS = { event: 'events', tuplet: 'tuplets', slur: 'slurs' } as const;
@@ -252,7 +266,7 @@ function shiftRecord(op: RecordOp, bars: BarsOp, song: Song): RecordOp | null {
   };
   if (op.kind === 'placement') {
     return both((p: Placement) =>
-      placementMoves(bars, p.at) ? { ...p, at: bars.count > 0 ? add(p.at, bars.length) : subtract(p.at, bars.length) } : p,
+      placementMoves(bars, p.at, track.clips[p.clip]) ? { ...p, at: bars.count > 0 ? add(p.at, bars.length) : subtract(p.at, bars.length) } : p,
     );
   }
   // A clip that is gone has no place of its own any more: its notes can't be put back in the right bars. One that comes back, or comes in, is as long
@@ -285,7 +299,15 @@ function rebaseOne(op: Op, over: Op, song: Song, isLater: boolean): Op | null {
     return over.kind === 'clip' && over.after === null && op.track === over.track && op.clip === over.id ? null : op;
   }
   if (op.type === 'record') return shiftRecord(op, over, song);
-  if (op.type === 'track') return op;
+  if (op.type === 'track') {
+    const moved = (props: TrackProps | null): TrackProps | null | undefined => {
+      if (props === null) return null;
+      const automation = shiftLines(over, props.automation);
+      return automation === null ? undefined : { ...props, automation };
+    };
+    const [before, after] = [moved(op.before), moved(op.after)];
+    return before === undefined || after === undefined ? null : { ...op, before, after };
+  }
   if (op.type === 'song') {
     const before = shiftProps(over, op.before);
     const after = shiftProps(over, op.after);
@@ -308,7 +330,7 @@ export interface Transformed {
 export function outline(song: Song): Song {
   const tracks = Object.values(song.tracks).map((track): [string, Track] => {
     const clips = Object.values(track.clips).map((clip): [string, Clip] => [clip.id, { ...clip, events: {}, tuplets: {}, slurs: {} }]);
-    return [track.id, { ...track, clips: Object.fromEntries(clips) }];
+    return [track.id, { ...track, automation: NO_AUTOMATION, clips: Object.fromEntries(clips) }];
   });
   return { ...song, tempos: [], meters: [], keys: [], repeats: [], tracks: Object.fromEntries(tracks) };
 }

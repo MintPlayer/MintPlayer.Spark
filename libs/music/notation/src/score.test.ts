@@ -1,4 +1,5 @@
-import { fraction } from '@mintplayer/music-model';
+import { apply, fraction, placedIn, repeatClip, tracksOf } from '@mintplayer/music-model';
+import { counter } from '@mintplayer/music-model/src/testing';
 import { describeHit, readingOrder } from './describe';
 import { toSounding, toWritten, writtenFifths } from './pitches';
 import { buildScore } from './score';
@@ -65,6 +66,14 @@ it('writes drums at their places', () => {
     [0, 5, 'normal'],
     [4, 5, 'x'],
   ]);
+});
+
+it('draws the slur of a repeated clip in every place, and none from one place to the next', () => {
+  const song = songOf({ tracks: [{ staves: [{ clef: 'treble', voices: ['(C4:h E4:h)'] }] }] });
+  const [track] = tracksOf(song);
+  const [first] = placedIn(song, track);
+  const score = buildScore(apply(song, repeatClip(song, { track: track.id, placement: first.placement.id }, 2, counter('x'))));
+  expect(score.slurs.map((s) => [s.fromBar, s.toBar])).toEqual([[0, 0], [1, 1], [2, 2]]);
 });
 
 it('gives a slur one side for its whole length', () => {

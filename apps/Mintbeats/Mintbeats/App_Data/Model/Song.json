@@ -1,0 +1,254 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "a497f1c2-7219-4ced-908f-f3d82068e490",
+    "name": "Song",
+    "clrType": "Mintbeats.Entities.Song",
+    "route": "songs/{id}",
+    "breadcrumb": "{Title}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "c757d173-ec7b-48ea-be2c-ac2235234abd",
+        "name": "Arranger",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "283f757f-1de9-41fe-8d7e-eb5cb9b78b94",
+        "name": "Bars",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "5f74c825-25db-4ab1-afb1-0649880fc3f2",
+        "name": "Composer",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "326c8c6a-a58c-4c2a-87ba-e0be5a67408f",
+        "name": "ContentBytes",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "51465ff9-49b8-42f7-8338-c30d4bb40f45",
+        "name": "CreatedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 15,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "937369b4-fcd2-47ca-b7ac-1fb3886a39ac",
+        "name": "CreatedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 14,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "c7ed3787-2cd6-46de-af26-ea36732df398",
+        "name": "Description",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "1c8463cd-5e43-4560-9678-3df1dd5aa77a",
+        "name": "ModifiedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 17,
+        "isArray": false,
+        "showedOn": "Query",
+        "rules": []
+      },
+      {
+        "id": "9379227c-4139-427e-90c9-ea17345ba1ea",
+        "name": "ModifiedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 16,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "ea4e1e1d-a797-4d73-b1ae-fa6422ad729a",
+        "name": "OriginDate",
+        "dataType": "date",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 12,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "402ba918-de7a-4d92-be56-9a6ec383aa11",
+        "name": "OriginDeclaration",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 13,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "3c32784b-c497-4af3-a65c-00f56f6680d2",
+        "name": "OriginLicence",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 11,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "00a5dfb9-d1b8-4f9a-98ec-21cfa0403f02",
+        "name": "OriginSource",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 9,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "538c5fda-6fbc-480b-ab3b-bcc124c3764b",
+        "name": "OriginUrl",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 10,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "0aed2f99-44b7-4304-b688-680be7eab96c",
+        "name": "OwnerName",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "9d01e295-b628-43bd-abfc-12189c431a67",
+        "name": "PublishedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 20,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "92f22f17-6896-42a8-b8ed-c169948a073f",
+        "name": "RemixOfAuthor",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 19,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "975c9491-bb91-4573-813c-c7deaf1d1aae",
+        "name": "RemixOfTitle",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 18,
+        "isArray": false,
+        "showedOn": "PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "398dd02f-46ff-47c1-a14b-bfb26617ae67",
+        "name": "Title",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "4ed61d09-33cb-46c9-98e8-e14baec5e8d5",
+        "name": "TrackCount",
+        "dataType": "number",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": [
+      "song-members",
+      "song-invitations"
+    ]
+  },
+  "queries": [
+    {
+      "id": "a201e4ce-e075-4a45-997e-0da1361af172",
+      "name": "GetSongs",
+      "source": "Database.Songs",
+      "alias": "songs",
+      "sortColumns": [
+        {
+          "property": "Title",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Song"
+    }
+  ]
+}

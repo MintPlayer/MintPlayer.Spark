@@ -1,0 +1,82 @@
+name: mintbeats-image-check
+
+# Builds the Mintbeats production image on a pull request, without pushing it (as mintplayer-image-check.yml): a missing
+# COPY for a new ProjectReference, or a generate step the image cannot run, fails here instead of in the production
+# deploy. Never logs in to a registry, never pushes, never deploys.
+#
+# The paths MIRROR mintbeats-deploy.yml's push filter (plus both workflow files);
+# tools/verify-mintbeats-deploy.test.mjs keeps them equal.
+
+on:
+  pull_request:
+    paths:
+      - 'apps/Mintbeats/Mintbeats/**'
+      - 'apps/Mintbeats/Mintbeats.Library/**'
+      - 'apps/Mintbeats/docker-compose.yml'
+      # Mintbeats's transitive ProjectReference closure, the same list as the Dockerfile's COPY lines
+      # (tools/verify-mintbeats-deploy.test.mjs keeps both workflows and the Dockerfile equal to the csproj graph).
+      - 'libs/attributes/MintPlayer.Spark.Attributes/**'
+      - 'libs/authorization/MintPlayer.Spark.Authorization.Abstractions/**'
+      - 'libs/authorization/MintPlayer.Spark.Authorization/**'
+      - 'libs/cron/MintPlayer.Spark.Cron/**'
+      - 'libs/editor_hosting/MintPlayer.Spark.EditorHosting/**'
+      - 'libs/history/MintPlayer.Spark.History.Abstractions/**'
+      - 'libs/history/MintPlayer.Spark.History/**'
+      - 'libs/mail/MintPlayer.Spark.MailManager.Abstractions/**'
+      - 'libs/mail/MintPlayer.Spark.MailManager/**'
+      - 'libs/messaging/MintPlayer.Spark.Messaging.Abstractions/**'
+      - 'libs/messaging/MintPlayer.Spark.Messaging/**'
+      - 'libs/migrations/MintPlayer.Spark.Migrations/**'
+      - 'libs/model/MintPlayer.Spark.Model/**'
+      - 'libs/moderation/MintPlayer.Spark.Moderation.Abstractions/**'
+      - 'libs/moderation/MintPlayer.Spark.Moderation/**'
+      - 'libs/source_generators/MintPlayer.Spark.LibraryGenerators/**'
+      - 'libs/source_generators/MintPlayer.Spark.SourceGenerators/**'
+      - 'libs/spark/MintPlayer.Spark.Abstractions/**'
+      - 'libs/spark/MintPlayer.Spark.RavenDB/**'
+      - 'libs/spark/MintPlayer.Spark.SafeHttp/**'
+      - 'libs/spark/MintPlayer.Spark/**'
+      - 'libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/**'
+      # The TypeScript libraries baked into the image by Nx, ng-spark's generated GS1 twin among their sources.
+      - 'libs/node_packages/ng-spark/**'
+      - 'libs/gs1/MintPlayer.Spark.Gs1/**'
+      - 'libs/music/**'
+      # The PDF writer, which a printed score goes through.
+      - 'libs/mercator/pdf/**'
+      - 'tools/polyglot-generate.mjs'
+      # Workspace-level files that affect the build.
+      - 'package.json'
+      - 'package-lock.json'
+      - 'nx.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/mintbeats-image-check.yml'
+      - '.github/workflows/mintbeats-deploy.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    name: Build the Mintbeats image (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up Docker Buildx
+      uses: ./.github/actions/buildx
+
+    # cache-from only: a pull request may READ the layers the master deploy cached, never write them.
+    - name: Build the image
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: ./apps/Mintbeats/Mintbeats/Dockerfile
+        push: false
+        cache-from: type=gha,scope=mintbeats

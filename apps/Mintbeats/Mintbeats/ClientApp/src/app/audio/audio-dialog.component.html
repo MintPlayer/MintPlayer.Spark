@@ -1,0 +1,104 @@
+<bs-modal [open]="open()" (openChange)="open.set($event)">
+  <ng-container *bsModalHeader>{{ 'app.audio.title' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form>
+      @if (message(); as text) {
+        <bs-alert color="warning" role="alert" data-audio-message>{{ text }}</bs-alert>
+      }
+      @if (recorder.problem(); as problem) {
+        <bs-alert color="warning" role="alert" [attr.data-audio-problem]="problem">{{ 'app.audio.problem.' + problem | t }}</bs-alert>
+      }
+
+      @if (recorder.take()) {
+        <svg class="wave" viewBox="0 0 460 60" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="wave()" /></svg>
+        <audio controls [src]="preview()" [attr.aria-label]="'app.audio.listen' | t"></audio>
+        <p>{{ 'app.audio.length' | t }}: <span data-audio-length>{{ length() }}</span></p>
+        <label for="audio-name">{{ 'app.audio.name' | t }}</label>
+        <input id="audio-name" type="text" maxlength="100" [value]="name()" (input)="name.set($any($event.target).value)" data-audio-name />
+        <span class="label">{{ 'app.audio.rights.label' | t }}</span>
+        <bs-select [options]="rightsChoices()" [value]="rights()" (valueChange)="rights.set($event ?? '')" [inputLabel]="'app.audio.rights.label' | t" [required]="true" data-audio-rights />
+        <span class="label">{{ 'app.audio.track' | t }}</span>
+        <bs-select [options]="trackChoices()" [value]="track()" (valueChange)="track.set($event ?? '')" [inputLabel]="'app.audio.track' | t" data-audio-track />
+        @if (track() !== '') {
+          <p class="note">{{ 'app.audio.replaces' | t }}</p>
+        }
+      } @else if (stored()?.isOn === false) {
+        <p data-audio-off>{{ 'songs.errors.audioOff' | t }}</p>
+      } @else {
+        @if (store.mayEdit()) {
+          @if (canRecord() === false) {
+            <bs-alert color="info" data-audio-unsupported>{{ 'app.audio.unsupported' | t }}</bs-alert>
+          } @else {
+            <h2>{{ 'app.audio.record' | t }}</h2>
+            <p>{{ 'app.audio.recordText' | t }}</p>
+            <bs-checkbox [checked]="countIn()" (checkedChange)="countIn.set($event === true)">{{ 'app.player.countInTitle' | t }}</bs-checkbox>
+            <div class="line">
+              <button type="button" [color]="colors.danger" [disabled]="recorder.isBusy() || working()" (click)="record()" data-audio-record>
+                <spark-icon name="record-circle" /> {{ 'app.audio.recordFrom' | t }} {{ bar() }}
+              </button>
+            </div>
+            <h3>{{ 'app.audio.delay' | t }}</h3>
+            <p class="note">{{ (recorder.delay() === null ? 'app.audio.delayUnknown' : 'app.audio.delayText') | t }}</p>
+            <div class="line">
+              <input type="number" min="0" max="1000" step="0.1" [value]="recorder.delay() ?? ''" [attr.aria-label]="'app.audio.delay' | t" (change)="setDelay($event)" data-audio-delay />
+              <span>ms</span>
+              <button type="button" [color]="colors.secondary" [disabled]="recorder.isBusy()" (click)="recorder.measure()" data-audio-measure>
+                {{ (recorder.state() === 'measuring' ? 'app.audio.measuring' : 'app.audio.measure') | t }}
+              </button>
+            </div>
+
+            <h2>{{ 'app.audio.file' | t }}</h2>
+            <label for="audio-file">{{ 'app.audio.fileText' | t }}</label>
+            <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.ogg,.opus,.flac,.m4a" [disabled]="recorder.isBusy()" (change)="pick($event)" data-audio-file />
+            @if (recorder.state() === 'reading') {
+              <p role="status">{{ 'app.audio.reading' | t }}</p>
+            }
+          }
+        }
+
+        <h2>{{ 'app.audio.inSong' | t }}</h2>
+        @if (stored(); as all) {
+          <ul>
+            @for (file of all.files; track file.file) {
+              <li data-audio-stored>
+                <span class="what">
+                  <strong>{{ file.name }}</strong>
+                  <small>{{ time(file.seconds) }} · {{ megabytes(file.bytes) }} MB</small>
+                </span>
+                @if (store.mayEdit()) {
+                  <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.placeTitle' | t" [attr.aria-label]="('app.audio.place' | t) + ': ' + file.name" (click)="placeAgain(file)" data-audio-place>{{ 'app.audio.place' | t }}</button>
+                  <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.asInstrumentTitle' | t" [attr.aria-label]="('app.audio.asInstrument' | t) + ': ' + file.name" [attr.aria-expanded]="playing() === file.file" (click)="playing.set(playing() === file.file ? null : file.file)" data-audio-instrument>{{ 'app.audio.asInstrument' | t }}</button>
+                  @if (!file.isUsed && !inUse().has(file.file)) {
+                    <button type="button" [color]="colors.danger" [disabled]="working()" [attr.aria-label]="('app.audio.delete' | t) + ': ' + file.name" (click)="remove(file)" data-audio-delete>{{ 'app.audio.delete' | t }}</button>
+                  }
+                }
+                <a [color]="colors.secondary" [href]="address() + '/audio/' + file.file" [download]="file.name + '.ogg'" [title]="'app.audio.download' | t" [attr.aria-label]="('app.audio.download' | t) + ': ' + file.name" data-audio-download><spark-icon name="download" /></a>
+                @if (playing() === file.file && store.mayEdit()) {
+                  <div class="key">
+                    <span>{{ 'app.audio.key' | t }}</span>
+                    <bs-select [options]="keyChoices()" [value]="key()" (valueChange)="key.set($event ?? key())" [inputLabel]="'app.audio.key' | t" data-audio-key />
+                    <button type="button" [color]="colors.primary" [disabled]="working()" (click)="addInstrument(file)" data-audio-instrument-add>{{ 'app.track.add' | t }}</button>
+                  </div>
+                }
+              </li>
+            } @empty {
+              <li>{{ 'app.audio.none' | t }}</li>
+            }
+          </ul>
+          <p class="note" data-audio-room>{{ room() }}</p>
+        }
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    @if (recorder.take()) {
+      <button type="button" [color]="colors.secondary" [disabled]="working()" (click)="recorder.take.set(null)" data-audio-discard>{{ 'app.audio.discard' | t }}</button>
+      <button type="button" [color]="colors.primary" [disabled]="working() || name().trim() === '' || rights() === ''" (click)="keep()" data-audio-keep>
+        {{ (working() ? 'app.audio.keeping' : 'app.audio.keep') | t }}
+      </button>
+    } @else {
+      <button type="button" [color]="colors.secondary" (click)="open.set(false)">{{ 'app.close' | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

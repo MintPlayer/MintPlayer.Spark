@@ -1,0 +1,47 @@
+{
+  "name": "@mintplayer/music-mp3",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/music/mp3/src",
+  "projectType": "library",
+  "tags": ["scope:music"],
+  "implicitDependencies": ["MintPlayer.MP3"],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/music/mp3/MintPlayer.MP3"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/music/mp3/MintPlayer.MP3/pg/**/*",
+        "{workspaceRoot}/libs/music/mp3/MintPlayer.MP3/pgconfig.json",
+        "{workspaceRoot}/libs/music/mp3/MintPlayer.MP3/MintPlayer.MP3.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs"
+      ],
+      "outputs": ["{projectRoot}/src/generated"]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["generate", "^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "libs/music/mp3"
+      },
+      "outputs": []
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["generate", "^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
+        "cwd": "libs/music/mp3"
+      },
+      "configurations": {
+        "local": {
+          "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts"
+        }
+      },
+      "outputs": ["{projectRoot}/coverage"]
+    }
+  }
+}

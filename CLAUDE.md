@@ -33,10 +33,10 @@ server, and the users' drawings are their own (a drawing is visible only to the 
 changes to it as production changes. Its plan, decisions and log are in `docs/mercator_PRD.md` (deployment: §5.31) and
 `docs/mercator_plan.md`.
 
-**`apps/Cadenza`** is a product too, not yet deployed: the music studio for cadenza.mintplayer.com (#731, https 5023,
-database `Cadenza`). A song is visible to its owner and members only; its content is outside the Spark model, one JSON
-document per track, saved as deltas under one version. Its plan, decisions and log are in `docs/cadenza_PRD.md`.
-`cadenza-deploy.yml` does nothing until the repository variable `CADENZA_DEPLOY_ENABLED` is `true`.
+**`apps/Mintbeats`** is production too, since 2026-12-27: the music studio at mintbeats.mintplayer.com (#731, https 5023,
+database `Mintbeats`), with open sign-up, on the same VPS. Treat changes to it as production changes. A song is visible to its owner and members only; its content is outside the Spark model, one JSON
+document per track, saved as deltas under one version. Its plan, decisions and log are in `docs/mintbeats_PRD.md`.
+`mintbeats-deploy.yml` runs only while the repository variable `MINTBEATS_DEPLOY_ENABLED` is `true`, as it is now.
 
 - **`apps/SparkId`** is the demo identity provider (https 5011). HR, Fleet and QnA sign in against it,
   and Fleet validates the machine tokens it issues. Identity-provider work lands there, not in HR
@@ -154,7 +154,7 @@ CI and `npm run test:affected` set `RavenDB`. A local run without it takes `Rave
 variable still fails, so a leg never silently runs another store (owner, 2026-12-07, #776). CI's `SQL Server` and
 `PostgreSQL` jobs (#536 M9) run those classes again, selected by the trait `SparkDatabase=Any`, with
 `MintPlayer.Spark.Relational.Tests`, each on a real server the job starts. The `PostgreSQL` job also runs the apps'
-neutral classes (CodeCoverage, SeoTester, Mercator, Cadenza, MintPlayer, DemoApp, QnA, SparkId; #756 M9), through `tools/test-shard.mjs`, which applies
+neutral classes (CodeCoverage, SeoTester, Mercator, Mintbeats, MintPlayer, DemoApp, QnA, SparkId; #756 M9), through `tools/test-shard.mjs`, which applies
 the filter; a test target that runs this way lists `SPARK_TEST_FILTER` and `SPARK_TEST_DATABASE` in its inputs, or the
 leg replays the RavenDB run's result from the Nx cache. A neutral class that takes `SparkSharedDatabase`
 or a `SparkSharedHost<>` without a driver base declares the trait itself; `ProviderNeutralTraitTests` fails otherwise.

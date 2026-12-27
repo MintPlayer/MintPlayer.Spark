@@ -4,6 +4,8 @@ import {
   barLength,
   barStart,
   compare,
+  earliest,
+  equals,
   fromDiatonic,
   keyAlter,
   keyAt,
@@ -103,6 +105,9 @@ export interface ScoreSlur {
   readonly staff: number;
   readonly fromBar: number;
   readonly toBar: number;
+  /** Where in those bars its first and last note begin: a clip that is played twice has two notes of that name (PRD S9). */
+  readonly fromAt: Fraction;
+  readonly toAt: Fraction;
   readonly voice: number;
   /** -1 above the notes, 1 below: the same on every line that it crosses. */
   readonly side: number;
@@ -153,7 +158,7 @@ function laneOf(track: Track, staff: number, voice: number, starts: readonly Fra
     for (const tuplet of Object.values(clip.tuplets)) {
       if (tuplet.staff !== staff || tuplet.voice !== voice) continue;
       const at = add(placement.at, tuplet.at);
-      if (compare(at, end) < 0) tuplets[barIndex(starts, at)].push({ ...tuplet, at });
+      if (compare(at, limit) < 0 && compare(at, end) < 0) tuplets[barIndex(starts, at)].push({ ...tuplet, at });
     }
   }
   for (const list of events) list.sort((a, b) => compare(a.at, b.at));
@@ -336,47 +341,67 @@ export function buildScore(song: Song): Score {
     return { ...bar, index, start, content: contentOf(bar) };
   });
 
-  return { staves, bars, slurs: slursOf(tracks, staves, bars) };
+  return { staves, bars, slurs: slursOf(tracks, staves, bars, starts, end) };
 }
 
+interface SlurEnd {
+  readonly event: string;
+  readonly bar: number;
+  readonly at: Fraction;
+}
+
+/** Whether this is the first piece of the note at one end of a slur. */
+export const isSlurEnd = (glyph: Glyph, bar: number, end: SlurEnd): boolean => glyph.event === end.event && bar === end.bar && equals(glyph.at, end.at);
+
 /** With two voices a slur takes the outside; else it goes below only when every stem under it points up. */
-function sideOf(staves: readonly StaffInfo[], bars: readonly Bar[], staff: number, voice: number, ids: readonly string[]): number {
+function sideOf(staves: readonly StaffInfo[], bars: readonly Bar[], staff: number, voice: number, first: SlurEnd, last: SlurEnd): number {
   if (bars.some((b) => b.staves[staff].voices.length > 1)) return voice === 0 ? -1 : 1;
-  const glyphs = bars.flatMap((b) => b.staves[staff].voices[voice] ?? []);
-  const from = glyphs.findIndex((g) => g.event === ids[0]);
-  const to = glyphs.findIndex((g) => g.event === ids[1]);
-  const up = glyphs.slice(from, to + 1).every((g) => {
-    if (g.heads.length === 0) return true;
-    const steps = g.heads.map((h) => staffStep(h.written, staves[staff].clef));
+  const glyphs = bars.flatMap((b) => (b.staves[staff].voices[voice] ?? []).map((glyph) => ({ glyph, bar: b.index })));
+  const from = glyphs.findIndex((g) => isSlurEnd(g.glyph, g.bar, first));
+  const to = glyphs.findIndex((g) => isSlurEnd(g.glyph, g.bar, last));
+  const up = glyphs.slice(from, to + 1).every(({ glyph }) => {
+    if (glyph.heads.length === 0) return true;
+    const steps = glyph.heads.map((h) => staffStep(h.written, staves[staff].clef));
     // The middle line is step 4: a chord that lies lower has its stem up.
     return Math.min(...steps) + Math.max(...steps) < 8;
   });
   return up ? 1 : -1;
 }
 
-function slursOf(tracks: readonly Track[], staves: readonly StaffInfo[], bars: readonly Bar[]): ScoreSlur[] {
-  const where = new Map<string, { readonly staff: number; readonly voice: number; readonly first: number; last: number }>();
-  for (const bar of bars) {
-    bar.staves.forEach((staff, k) => {
-      staff.voices.forEach((glyphs, voice) => {
-        for (const glyph of glyphs) {
-          if (glyph.event === null) continue;
-          const found = where.get(glyph.event);
-          if (found === undefined) where.set(glyph.event, { staff: k, voice, first: bar.index, last: bar.index });
-          else found.last = bar.index;
-        }
+/** The slurs of every place where a clip is played. */
+function slursOf(tracks: readonly Track[], staves: readonly StaffInfo[], bars: readonly Bar[], starts: readonly Fraction[], end: Fraction): ScoreSlur[] {
+  return tracks.flatMap((track) => {
+    const placements = Object.values(track.placements);
+    return placements.flatMap((placement) => {
+      const clip = track.clips[placement.clip];
+      if (clip === undefined) return [];
+      const limit = clip.length === null ? end : earliest(end, add(placement.at, clip.length));
+      const place = (id: string): (SlurEnd & { readonly staff: number; readonly voice: number }) | null => {
+        const event = clip.events[id] as NoteEvent | undefined;
+        if (event === undefined) return null;
+        const at = add(placement.at, event.at);
+        if (compare(at, limit) >= 0) return null;
+        const bar = barIndex(starts, at);
+        const row = staves.findIndex((s) => s.track === track.id && s.staff === Math.min(event.staff, track.clefs.length - 1));
+        return { event: id, bar, at: subtract(at, starts[bar]), staff: row, voice: event.voice };
+      };
+      return Object.values(clip.slurs).flatMap((slur): ScoreSlur[] => {
+        const [from, to] = [place(slur.from), place(slur.to)];
+        if (from === null || to === null) return [];
+        return [{
+          // One name for each place, but the old one for a clip that is played once.
+          id: placements.filter((p) => p.clip === clip.id).length > 1 ? `${placement.id}/${slur.id}` : slur.id,
+          from: slur.from,
+          to: slur.to,
+          staff: from.staff,
+          fromBar: from.bar,
+          toBar: to.bar,
+          fromAt: from.at,
+          toAt: to.at,
+          voice: from.voice,
+          side: sideOf(staves, bars.slice(from.bar, to.bar + 1), from.staff, from.voice, from, to),
+        }];
       });
     });
-  }
-  return tracks.flatMap((track) =>
-    Object.values(track.clips).flatMap((clip) =>
-      Object.values(clip.slurs).flatMap((slur): ScoreSlur[] => {
-        const from = where.get(slur.from);
-        const to = where.get(slur.to);
-        if (from === undefined || to === undefined) return [];
-        const side = sideOf(staves, bars.slice(from.first, to.first + 1), from.staff, from.voice, [slur.from, slur.to]);
-        return [{ id: slur.id, from: slur.from, to: slur.to, staff: from.staff, fromBar: from.first, toBar: to.first, voice: from.voice, side }];
-      }),
-    ),
-  );
+  });
 }

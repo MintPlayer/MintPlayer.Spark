@@ -1,108 +1,19 @@
+import type { Automated, AutomationPoint } from './automation';
+import { clearLines, MAX_POINTS, NO_AUTOMATION, rangeOf, withoutPoint, withPoint } from './automation';
+import { NO_EFFECTS } from './effects';
 import type { Fraction } from './fraction';
-import { add, compare, fraction, subtract, ZERO } from './fraction';
+import { add, compare, earliest, fraction, latest, subtract, ZERO } from './fraction';
+import { cutBars, freeOfBars } from './clips';
+import type { NewId, VoiceRef } from './edits';
+import { collect, Edits } from './edits';
 import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
-import { apply, barsOp } from './ops';
+import { barsOp } from './ops';
 import type { Pitch } from './pitch';
 import { fromDiatonic, samePitch, toDiatonic, toMidi, transpose } from './pitch';
-import type { Clip, Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
-import { barAt, barLength, barStart, keyAt, meterAt } from './song';
+import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
+import { barAt, barLength, barStart, clipProps, keyAt, meterAt } from './song';
 
 // What a user does to a song, as edits. A command looks at the song and changes nothing itself.
-
-export type NewId = () => string;
-
-/** A voice of a staff in a clip. */
-export interface VoiceRef {
-  readonly track: string;
-  readonly clip: string;
-  readonly staff: number;
-  readonly voice: number;
-}
-
-/** Collects edits and keeps the song as they leave it, so that the next one sees them. */
-class Edits {
-  readonly ops: Op[] = [];
-  constructor(public song: Song) {}
-
-  push(op: Op): void {
-    this.ops.push(op);
-    this.song = apply(this.song, [op]);
-  }
-
-  clip(track: string, clip: string): Clip {
-    const found = this.song.tracks[track]?.clips[clip];
-    if (found === undefined) throw new Error(`There is no clip ${clip} in the track ${track}`);
-    return found;
-  }
-
-  record<K extends Exclude<RecordKind, 'clip' | 'placement'>>(
-    kind: K,
-    track: string,
-    clip: string,
-    before: RecordKinds[K] | null,
-    after: RecordKinds[K] | null,
-  ): void {
-    const id = (before ?? after)?.id;
-    if (id === undefined) return;
-    this.push({ type: 'record', kind, track, clip, id, before, after } as RecordOp);
-  }
-
-  props(after: Partial<SongProps>): void {
-    const before = Object.fromEntries(Object.keys(after).map((name) => [name, this.song[name as keyof SongProps]]));
-    this.push({ type: 'song', before, after });
-  }
-
-  /** Removes a note, and the slurs that hang on it. */
-  dropEvent(track: string, clip: string, event: NoteEvent): void {
-    for (const slur of Object.values(this.clip(track, clip).slurs)) {
-      if (slur.from === event.id || slur.to === event.id) this.record('slur', track, clip, slur, null);
-    }
-    this.record('event', track, clip, event, null);
-  }
-
-  /** Makes room in a voice. A note that sounds into the stretch ends where it begins; one that starts in it goes. */
-  clear(ref: VoiceRef, from: Fraction, to: Fraction): void {
-    const { track, clip } = ref;
-    const mine = (r: { readonly staff: number; readonly voice: number }) => r.staff === ref.staff && r.voice === ref.voice;
-    for (const tuplet of Object.values(this.clip(track, clip).tuplets).filter(mine)) {
-      const end = add(tuplet.at, tuplet.length);
-      const apart = compare(end, from) <= 0 || compare(tuplet.at, to) >= 0;
-      const within = compare(tuplet.at, from) <= 0 && compare(end, to) >= 0 && !(compare(tuplet.at, from) === 0 && compare(end, to) === 0);
-      // A tuplet that is cut can't be written any more. Its notes go with it.
-      if (apart || within) continue;
-      this.record('tuplet', track, clip, tuplet, null);
-      this.clearEvents(ref, tuplet.at, end);
-    }
-    this.clearEvents(ref, from, to);
-  }
-
-  private clearEvents(ref: VoiceRef, from: Fraction, to: Fraction): void {
-    for (const event of Object.values(this.clip(ref.track, ref.clip).events)) {
-      if (event.staff !== ref.staff || event.voice !== ref.voice) continue;
-      const end = add(event.at, event.length);
-      if (compare(end, from) <= 0 || compare(event.at, to) >= 0) continue;
-      if (compare(event.at, from) < 0) this.record('event', ref.track, ref.clip, event, { ...event, length: subtract(from, event.at) });
-      else this.dropEvent(ref.track, ref.clip, event);
-    }
-  }
-
-  /** Bars at the end, when a clip that is as long as the song would otherwise run past it. */
-  reach(track: string, clip: string, end: Fraction): void {
-    const owner = this.clip(track, clip);
-    if (owner.length !== null) return;
-    const placed = Object.values(this.song.tracks[track].placements).find((p) => p.clip === clip);
-    const time = add(placed?.at ?? ZERO, end);
-    if (compare(time, barStart(this.song, this.song.bars)) <= 0) return;
-    const last = barAt(this.song, time);
-    this.props({ bars: compare(barStart(this.song, last), time) === 0 ? last : last + 1 });
-  }
-}
-
-const collect = (song: Song, make: (edits: Edits) => void): readonly Op[] => {
-  const edits = new Edits(song);
-  make(edits);
-  return edits.ops;
-};
 
 const byPitch = (pitches: readonly Pitch[]): readonly Pitch[] => [...pitches].sort((a, b) => toDiatonic(a) - toDiatonic(b) || toMidi(a) - toMidi(b));
 
@@ -124,15 +35,15 @@ export function enterNote(song: Song, ref: VoiceRef, note: NewNote, newId: NewId
       if (added.length > 0) edits.record('event', ref.track, ref.clip, there, { ...there, pitches: byPitch([...there.pitches, ...added]) });
       return;
     }
-    const end = add(note.at, note.length);
-    edits.reach(ref.track, ref.clip, end);
+    const end = edits.reach(ref.track, ref.clip, add(note.at, note.length));
+    if (compare(end, note.at) <= 0) return;
     edits.clear(ref, note.at, end);
     edits.record('event', ref.track, ref.clip, null, {
       id: newId(),
       staff: ref.staff,
       voice: ref.voice,
       at: note.at,
-      length: note.length,
+      length: subtract(end, note.at),
       pitches: byPitch(note.pitches),
       velocity: note.velocity ?? 80,
     });
@@ -142,7 +53,8 @@ export function enterNote(song: Song, ref: VoiceRef, note: NewNote, newId: NewId
 /** Makes a tuplet of empty time, ready for notes. */
 export function makeTuplet(song: Song, ref: VoiceRef, at: Fraction, length: Fraction, actual: number, normal: number, newId: NewId): readonly Op[] {
   return collect(song, (edits) => {
-    edits.reach(ref.track, ref.clip, add(at, length));
+    // Half a tuplet can't be written.
+    if (compare(edits.reach(ref.track, ref.clip, add(at, length)), add(at, length)) < 0) return;
     edits.clear(ref, at, add(at, length));
     edits.record('tuplet', ref.track, ref.clip, null, { id: newId(), staff: ref.staff, voice: ref.voice, at, length, actual, normal });
   });
@@ -205,14 +117,15 @@ export function setLength(song: Song, selection: Selection, length: Fraction): r
       // An earlier one of them may have written over it.
       const event = edits.clip(track, clip).events[id];
       if (event === undefined) continue;
-      const end = add(event.at, length);
+      let end = add(event.at, length);
       const now = add(event.at, event.length);
       if (compare(end, now) > 0) {
-        edits.reach(track, clip, end);
+        end = edits.reach(track, clip, end);
+        if (compare(end, now) <= 0) continue;
         edits.clear({ track, clip, staff: event.staff, voice: event.voice }, now, end);
       }
       const { [id]: current } = edits.clip(track, clip).events;
-      if (current !== undefined) edits.record('event', track, clip, current, { ...current, length });
+      if (current !== undefined) edits.record('event', track, clip, current, { ...current, length: subtract(end, current.at) });
     }
   });
 }
@@ -266,8 +179,9 @@ export function copyNotes(song: Song, selection: Selection): Fragment | null {
 export function pasteNotes(song: Song, track: string, clip: string, at: Fraction, fragment: Fragment, newId: NewId): readonly Op[] {
   return collect(song, (edits) => {
     const staves = song.tracks[track].clefs.length;
-    const end = add(at, fragment.length);
-    edits.reach(track, clip, end);
+    const end = edits.reach(track, clip, add(at, fragment.length));
+    /** What comes behind the end of a clip that can't become longer is left out. */
+    const fits = (r: { readonly at: Fraction; readonly length: Fraction }) => compare(add(at, add(r.at, r.length)), end) <= 0;
     const staffOf = (r: { readonly staff: number }) => Math.min(r.staff, staves - 1);
     const voices = new Set(fragment.events.map((e) => `${staffOf(e)}:${e.voice}`));
     for (const voice of voices) {
@@ -275,13 +189,16 @@ export function pasteNotes(song: Song, track: string, clip: string, at: Fraction
       edits.clear({ track, clip, staff, voice: number }, at, end);
     }
     const ids = new Map<string, string>();
-    for (const tuplet of fragment.tuplets) {
+    for (const tuplet of fragment.tuplets.filter(fits)) {
       edits.record('tuplet', track, clip, null, { ...tuplet, id: newId(), staff: staffOf(tuplet), at: add(at, tuplet.at) });
     }
     for (const event of fragment.events) {
+      const start = add(at, event.at);
+      if (compare(start, end) >= 0) continue;
       const id = newId();
       ids.set(event.id, id);
-      edits.record('event', track, clip, null, { ...event, id, staff: staffOf(event), at: add(at, event.at) });
+      const length = earliest(event.length, subtract(end, start));
+      edits.record('event', track, clip, null, { ...event, id, staff: staffOf(event), at: start, length });
     }
     for (const slur of fragment.slurs) {
       const [from, to] = [ids.get(slur.from), ids.get(slur.to)];
@@ -290,14 +207,17 @@ export function pasteNotes(song: Song, track: string, clip: string, at: Fraction
   });
 }
 
+/** Without effects, lines and a sound of its own when they are not named. */
+export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects' | 'automation' | 'synth'> & Partial<Pick<TrackProps, 'effects' | 'automation' | 'synth'>>;
+
 /** Adds a track with one clip that is as long as the song. */
-export function addTrack(song: Song, props: Omit<TrackProps, 'id' | 'order'>, newId: NewId): readonly Op[] {
+export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op[] {
   const id = newId();
   const clip = newId();
   const placement = newId();
   const order = Math.max(-1, ...Object.values(song.tracks).map((t) => t.order)) + 1;
   return [
-    { type: 'track', track: id, before: null, after: { ...props, id, order } },
+    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, ...props, id, order } },
     { type: 'record', kind: 'clip', track: id, clip, id: clip, before: null, after: { id: clip, length: null } },
     { type: 'record', kind: 'placement', track: id, clip, id: placement, before: null, after: { id: placement, clip, at: ZERO } },
   ];
@@ -322,7 +242,7 @@ export function removeTrack(song: Song, id: string): readonly Op[] {
     ]),
     // Taken back, the clips and their places come before the notes, which are moved along by where those are.
     ...Object.values(track.placements).map((p) => gone('placement', p.clip, p)),
-    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, { id: clip.id, length: clip.length } as Clip)),
+    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, clipProps(clip))),
     { type: 'track', track: id, before: trackProps(track), after: null },
   ];
 }
@@ -334,22 +254,54 @@ export function changeTrack(song: Song, id: string, change: Partial<Omit<TrackPr
   return [{ type: 'track', track: id, before, after: { ...before, ...change } }];
 }
 
-export function insertBars(song: Song, bar: number, count: number): readonly Op[] {
-  return [barsOp(bar, count, barStart(song, bar), barLength(meterAt(song, Math.max(0, bar - 1))))];
+/** Puts a point on a line of a track, inside the song and the range of the line. `from`: the point that moves there. */
+export function setPoint(song: Song, id: string, what: Automated, point: AutomationPoint, from: Fraction | null = null): readonly Op[] {
+  const track = song.tracks[id];
+  if (track === undefined) return [];
+  const [low, high] = rangeOf(what);
+  const at = latest(ZERO, earliest(point.at, barStart(song, song.bars)));
+  const value = Math.min(high, Math.max(low, point.value));
+  const points = track.automation[what];
+  const there = points.find((p) => compare(p.at, at) === 0);
+  if (there?.value === value && (from === null || compare(from, at) === 0)) return [];
+  const next = withPoint(from === null ? points : withoutPoint(points, from), { at, value });
+  return next.length > MAX_POINTS ? [] : changeTrack(song, id, { automation: { ...track.automation, [what]: next } });
+}
+
+/** Takes a point off a line, or the whole line when none is named. */
+export function removePoint(song: Song, id: string, what: Automated, at: Fraction | null = null): readonly Op[] {
+  const track = song.tracks[id];
+  const points = track?.automation[what] ?? [];
+  const rest = at === null ? [] : withoutPoint(points, at);
+  return rest.length === points.length ? [] : changeTrack(song, id, { automation: { ...track.automation, [what]: rest } });
+}
+
+/** Empty bars before `bar`. A clip that is played in more places gets them only here, so there it becomes one of its own (D48). */
+export function insertBars(song: Song, bar: number, count: number, newId: NewId): readonly Op[] {
+  return collect(song, (edits) => {
+    const at = barStart(song, bar);
+    freeOfBars(edits, at, newId);
+    edits.push(barsOp(bar, count, at, barLength(meterAt(song, Math.max(0, bar - 1)))));
+  });
 }
 
 /** Removes bars with what starts in them. A note that sounds into them ends there. */
-export function deleteBars(song: Song, bar: number, count: number): readonly Op[] {
+export function deleteBars(song: Song, bar: number, count: number, newId: NewId): readonly Op[] {
   const last = Math.min(bar + count, song.bars);
   if (last <= bar || last - bar >= song.bars) return [];
   return collect(song, (edits) => {
     const from = barStart(song, bar);
     const to = barStart(song, last);
     const length = subtract(to, from);
-    for (const track of Object.values(song.tracks)) {
+    // What is left is a clip that goes on after the bars, or one that is not in them.
+    cutBars(edits, from, to, newId);
+    for (const track of Object.values(edits.song.tracks)) {
+      const automation = clearLines(track.automation, from, to);
+      if (automation !== track.automation) for (const op of changeTrack(edits.song, track.id, { automation })) edits.push(op);
       for (const placement of Object.values(track.placements)) {
         const clip = track.clips[placement.clip];
         const [start, end] = [subtract(from, placement.at), subtract(to, placement.at)];
+        if (compare(start, ZERO) < 0 || (clip.length !== null && compare(start, clip.length) >= 0)) continue;
         for (const tuplet of Object.values(clip.tuplets)) {
           if (compare(add(tuplet.at, tuplet.length), start) > 0 && compare(tuplet.at, end) < 0) edits.record('tuplet', track.id, clip.id, tuplet, null);
         }
@@ -415,6 +367,8 @@ export function setMeter(song: Song, meter: Meter): readonly Op[] {
 
 export const setKey = (song: Song, key: SongProps['keys'][number]): readonly Op[] =>
   collect(song, (edits) => edits.props({ keys: setMark(song.keys, key, (a, b) => a.fifths === b.fifths && a.mode === b.mode) }));
+
+export const setMix = (song: Song, mix: Partial<SongProps['mix']>): readonly Op[] => collect(song, (edits) => edits.props({ mix: { ...song.mix, ...mix } }));
 
 export function setTempo(song: Song, at: Fraction, bpm: number): readonly Op[] {
   const tempos = [...song.tempos.filter((t) => compare(t.at, at) !== 0), { at, bpm: Math.min(400, Math.max(10, bpm)) }];

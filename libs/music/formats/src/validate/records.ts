@@ -1,20 +1,34 @@
 import type {
+  Automated,
+  Automation,
+  AutomationPoint,
+  ClipAudio,
   ClipProps,
+  Compressor,
+  Envelope,
   Ending,
+  Equalizer,
+  Filter,
+  Fm,
   Key,
   Meter,
   NoteEvent,
+  Oscillator,
   Placement,
   Repeat,
   Slur,
+  SongMix,
   SongProps,
   TempoMark,
+  SynthPatch,
+  TrackEffects,
   TrackProps,
   Tuplet,
 } from '@mintplayer/music-model';
+import { compare, MAX_OSCILLATORS, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
-import { boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
+import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
 
 // The records of a song, one check for each.
 
@@ -52,27 +66,81 @@ function inOrder<T>(check: Check<T>, place: (item: T) => number): Check<readonly
   };
 }
 
+const songMix = shape<SongMix>({
+  reverb: shape<SongMix['reverb']>({ seconds: number(0.1, 10), volume: number(0, 1) }),
+  // An echo that is as loud as the one before never ends.
+  delay: shape<SongMix['delay']>({ quarters: number(0.05, 8), feedback: number(0, 0.9), volume: number(0, 1) }),
+});
+
 export const SONG_PROPS: { readonly [K in keyof SongProps]: Check<SongProps[K]> } = {
   bars: integer(1, LIMITS.bars),
   tempos: inOrder(tempo, (t) => t.at[0] / t.at[1]),
   meters: inOrder(meter, (m) => m.bar),
   keys: inOrder(key, (k) => k.bar),
   repeats: list(repeat, LIMITS.repeats),
+  mix: absent(songMix, SONG_MIX),
 };
 
 export const clef = oneOf('treble', 'bass', 'alto', 'tenor', 'percussion');
+
+const equalizer = shape<Equalizer>({ low: number(-24, 24), mid: number(-24, 24), midHz: number(100, 10_000), high: number(-24, 24) });
+
+const compressor = shape<Compressor>({
+  threshold: number(-60, 0),
+  ratio: number(1, 20),
+  attack: number(0.1, 200),
+  release: number(5, 2000),
+  gain: number(0, 24),
+  key: nullable(id),
+});
+
+const effects = shape<TrackEffects>({ equalizer: nullable(equalizer), compressor: nullable(compressor), reverb: number(0, 1), delay: number(0, 1) });
+
+const line = (what: Automated): Check<readonly AutomationPoint[]> => {
+  const [low, high] = rangeOf(what);
+  const points = list(shape<AutomationPoint>({ at: time, value: number(low, high) }), MAX_POINTS);
+  return (value, path) => {
+    const result = points(value, path);
+    return result.every((p, i) => i === 0 || compare(p.at, result[i - 1].at) > 0) ? result : fail(path, 'not in order');
+  };
+};
+
+const automation = shape<Automation>({ volume: line('volume'), pan: line('pan'), reverb: line('reverb'), delay: line('delay') });
+
+const envelope = shape<Envelope>({ attack: number(0, 20), decay: number(0, 20), sustain: number(0, 1), release: number(0, 20) });
+
+/** Wide enough for every sound the editor makes, and no wider than the engine plays without trouble. */
+const synth = shape<SynthPatch>({
+  gain: number(0, 1),
+  oscillators: list(
+    shape<Oscillator>({ wave: oneOf(...WAVES), level: number(0, 1), semitones: number(-48, 48), detune: number(-100, 100), pan: number(-1, 1) }),
+    MAX_OSCILLATORS,
+    1,
+  ),
+  noise: number(0, 1),
+  fm: optional(shape<Fm>({ ratio: number(0.1, 32), index: number(0, 32), decay: number(0, 20), sustainIndex: number(0, 32) })),
+  amp: envelope,
+  filter: shape<Filter>({ cutoff: number(20, 20_000), keyTrack: number(0, 1), envelope: number(-8, 8), resonance: number(0.5, 20) }),
+  filterEnvelope: envelope,
+  vibrato: optional(shape<NonNullable<SynthPatch['vibrato']>>({ rate: number(0, 20), cents: number(0, 200), delay: number(0, 10) })),
+  sweep: optional(shape<NonNullable<SynthPatch['sweep']>>({ rate: number(0, 20), octaves: number(0, 6) })),
+});
 
 export const trackProps = shape<TrackProps>({
   id,
   order: number(-1e9, 1e9),
   name: text(LIMITS.nameLength),
-  instrument: text(64),
+  // That of a recording has its hash in it (`sampleInstrument`).
+  instrument: text(100),
   clefs: list(clef, 2, 1),
   transpose: integer(-48, 48),
   volume: number(0, 1),
   pan: number(-1, 1),
   mute: boolean,
   solo: boolean,
+  effects: absent(effects, NO_EFFECTS),
+  automation: absent(automation, NO_AUTOMATION),
+  synth: absent(nullable(synth), null),
 });
 
 export const noteEvent = shape<NoteEvent>({
@@ -98,6 +166,19 @@ export const tuplet = shape<Tuplet>({
 
 export const slur = shape<Slur>({ id, from: id, to: id });
 
-export const clipProps = shape<ClipProps>({ id, length: nullable(length) });
+const audio = shape<ClipAudio>({
+  file: (value, path) => (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : fail(path, 'not a file')),
+  name: text(LIMITS.nameLength),
+  seconds: number(0, 3600),
+  start: number(0, 3600),
+  volume: number(0, 2),
+});
+
+const anyClip = shape<ClipProps>({ id, length: nullable(length), audio: optional(audio) });
+
+export const clipProps: Check<ClipProps> = (value, path) => {
+  const props = anyClip(value, path);
+  return props.audio !== undefined && props.length === null ? fail(path, 'a recording without a length') : props;
+};
 
 export const placement = shape<Placement>({ id, clip: id, at: time });

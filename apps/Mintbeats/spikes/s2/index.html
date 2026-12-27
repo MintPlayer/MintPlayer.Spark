@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mintbeats spike S2: VexFlow</title>
+  <style>
+    body { font: 14px sans-serif; margin: 10px; }
+    #info { font-family: monospace; }
+    #bench { position: absolute; top: 0; left: 0; }
+  </style>
+</head>
+<body>
+  <p>
+    <select id="song"><option value="random">4 tracks x 100 bars</option></select>
+    <select id="backend"><option>svg</option><option>canvas</option></select>
+    <label><input type="checkbox" id="visible" checked> only visible systems</label>
+    <button id="edit">random edit</button>
+    <span id="info">click the score to hit-test</span>
+  </p>
+  <div id="view"></div>
+  <div id="bench"></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@ import type { Anchor, BarGeometry, Engraver, Ink, Item, ItemKind, Measurement, S
 import { SPACE, STAFF_HEIGHT } from '../geometry';
 import { reachAbove, roomOf } from '../room';
 import type { Score, ScoreSlur } from '../score';
+import { isSlurEnd } from '../score';
 import { drawSlur, routeSlur, type SlurNote } from '../slur';
 import { addBarlines, addSigns, buildBar, formatterFor, separateVoices, type BuiltGlyph } from './bar';
 import { useMusicFont } from './fonts';
@@ -120,9 +121,9 @@ function slurs(
 ): void {
   const here = score.slurs.filter((s: ScoreSlur) => s.fromBar < system.end && s.toBar >= system.first);
   for (const slur of here) {
-    const fromIndex = placed.findIndex((p) => p.glyph.event === slur.from);
+    const fromIndex = placed.findIndex((p) => isSlurEnd(p.glyph, p.bar, { event: slur.from, bar: slur.fromBar, at: slur.fromAt }));
     // The slur ends on the first piece of its last note.
-    const toIndex = placed.findIndex((p) => p.glyph.event === slur.to);
+    const toIndex = placed.findIndex((p) => isSlurEnd(p.glyph, p.bar, { event: slur.to, bar: slur.toBar, at: slur.toAt }));
     const from = fromIndex < 0 ? null : placed[fromIndex];
     const to = toIndex < 0 ? null : placed[toIndex];
     const between = placed.filter(

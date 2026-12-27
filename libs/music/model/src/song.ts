@@ -1,8 +1,12 @@
+import type { SynthPatch } from './synth';
+import type { Automation } from './automation';
+import type { SongMix, TrackEffects } from './effects';
+import { SONG_MIX } from './effects';
 import type { Fraction } from './fraction';
 import { fraction, ZERO } from './fraction';
 import type { Pitch } from './pitch';
 
-// A song as it is stored (docs/cadenza_PRD.md §4.1). Rests, dots, ties, beams and ticks are not in it: write.ts and playback.ts work them out.
+// A song as it is stored (docs/mintbeats_PRD.md §4.1). Rests, dots, ties, beams and ticks are not in it: write.ts and playback.ts work them out.
 // Everything is immutable; ops.ts makes the next song.
 
 export interface TempoMark {
@@ -48,6 +52,7 @@ export interface SongProps {
   readonly meters: readonly Meter[];
   readonly keys: readonly Key[];
   readonly repeats: readonly Repeat[];
+  readonly mix: SongMix;
 }
 
 export type Clef = 'treble' | 'bass' | 'alto' | 'tenor' | 'percussion';
@@ -69,6 +74,10 @@ export interface TrackProps {
   readonly pan: number;
   readonly mute: boolean;
   readonly solo: boolean;
+  readonly effects: TrackEffects;
+  readonly automation: Automation;
+  /** A sound of its own, which is played instead of the instrument's; null for none (D68). */
+  readonly synth: SynthPatch | null;
 }
 
 /** A note, or a chord when it has more pitches. It is stored once at its full length, also across a bar line. */
@@ -105,10 +114,25 @@ export interface Slur {
   readonly to: string;
 }
 
+/** A recording in a clip (PRD D56). It is played at its own speed, whatever the tempo. */
+export interface ClipAudio {
+  /** The file's SHA-256, in hexadecimal: its name on the server (D57). */
+  readonly file: string;
+  readonly name: string;
+  /** How long the whole file is, in seconds. */
+  readonly seconds: number;
+  /** The second of the file at which the clip begins. */
+  readonly start: number;
+  /** 0 to 2; 1 is as it was recorded. */
+  readonly volume: number;
+}
+
 export interface ClipProps {
   readonly id: string;
   /** Null: as long as the song. */
   readonly length: Fraction | null;
+  /** The clip plays this recording and has no notes. Such a clip always has a length. */
+  readonly audio?: ClipAudio;
 }
 
 export interface Clip extends ClipProps {
@@ -123,6 +147,9 @@ export interface Placement {
   readonly clip: string;
   readonly at: Fraction;
 }
+
+/** The clip without what is in it. */
+export const clipProps = ({ id, length, audio }: ClipProps): ClipProps => ({ id, length, ...(audio === undefined ? {} : { audio }) });
 
 export interface Track extends TrackProps {
   readonly clips: Readonly<Record<string, Clip>>;
@@ -140,6 +167,7 @@ export function emptySong(bars = 16): Song {
     meters: [{ bar: 0, beats: 4, unit: 4 }],
     keys: [{ bar: 0, fifths: 0, mode: 'major' }],
     repeats: [],
+    mix: SONG_MIX,
     tracks: {},
   };
 }

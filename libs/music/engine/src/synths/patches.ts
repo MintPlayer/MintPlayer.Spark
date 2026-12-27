@@ -1,64 +1,6 @@
-// The synths of our own (PRD D22), as numbers only. A song stores the instrument's id, the bank says which patch that is.
+// The synths of our own (PRD D22), as numbers only. A song stores the instrument's id, and the bank says which of these that is; or it has a sound of its own (D68).
 
-export type Wave = 'sine' | 'saw' | 'square' | 'triangle';
-
-export interface Oscillator {
-  readonly wave: Wave;
-  readonly level: number;
-  /** Semitones from the played key. */
-  readonly semitones: number;
-  /** Cents on top of that; two oscillators that differ a little beat against each other. */
-  readonly detune: number;
-  /** -1 is left, 1 is right. */
-  readonly pan: number;
-}
-
-export interface Envelope {
-  /** Seconds. */
-  readonly attack: number;
-  /** Seconds to come most of the way down to `sustain`. */
-  readonly decay: number;
-  /** 0 to 1. */
-  readonly sustain: number;
-  /** Seconds. */
-  readonly release: number;
-}
-
-export interface Filter {
-  /** Hz at middle C. */
-  readonly cutoff: number;
-  /** 0 keeps the cutoff where it is, 1 moves it with the key. */
-  readonly keyTrack: number;
-  /** Octaves the filter envelope opens it. */
-  readonly envelope: number;
-  /** 0.5 is flat, higher rings. */
-  readonly resonance: number;
-}
-
-export interface Fm {
-  /** The modulator's frequency as a multiple of the note's. */
-  readonly ratio: number;
-  /** How far the modulator pushes, in radians, at the start. */
-  readonly index: number;
-  /** Seconds in which the index dies down to `sustainIndex`. */
-  readonly decay: number;
-  readonly sustainIndex: number;
-}
-
-export interface SynthPatch {
-  /** Sets the loudness next to the recorded instruments; measured, not chosen by ear. */
-  readonly gain: number;
-  readonly oscillators: readonly Oscillator[];
-  readonly noise: number;
-  readonly fm?: Fm;
-  readonly amp: Envelope;
-  readonly filter: Filter;
-  readonly filterEnvelope: Envelope;
-  /** Hz and cents. */
-  readonly vibrato?: { readonly rate: number; readonly cents: number; readonly delay: number };
-  /** A slow movement of the cutoff: Hz and octaves. */
-  readonly sweep?: { readonly rate: number; readonly octaves: number };
-}
+import type { Envelope, Filter, Oscillator, SynthPatch, Wave } from '@mintplayer/music-model';
 
 const osc = (wave: Wave, level: number, semitones = 0, detune = 0, pan = 0): Oscillator => ({ wave, level, semitones, detune, pan });
 const env = (attack: number, decay: number, sustain: number, release: number): Envelope => ({ attack, decay, sustain, release });

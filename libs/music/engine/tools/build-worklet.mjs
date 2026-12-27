@@ -1,4 +1,4 @@
-// Bundles the worklet into one ES module, which the app imports with `{ loader: 'file' }` (docs/cadenza_PRD.md §7.1 S1). `--watch` rebuilds on every change.
+// Bundles the worklet into one ES module, which the app imports with `{ loader: 'file' }` (docs/mintbeats_PRD.md §7.1 S1). `--watch` rebuilds on every change.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';

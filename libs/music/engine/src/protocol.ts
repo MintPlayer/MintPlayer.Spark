@@ -1,5 +1,6 @@
-import type { PlaySection } from '@mintplayer/music-model';
+import type { Automated, Compressor, LinePoint, PlaySection, SynthPatch } from '@mintplayer/music-model';
 import type { InstrumentData } from './instrument';
+import type { RecordingData } from './recordings';
 
 // What goes between the page and the worklet. Plain data only: it is copied by postMessage. Times are in quarter notes of the played song.
 
@@ -11,6 +12,23 @@ export interface EngineNote {
   readonly length: number;
   readonly velocity: number;
 }
+
+/** A stretch of a recording. */
+export interface EngineSound {
+  /** What it is loaded under: `recordingId` of its file. */
+  readonly recording: string;
+  readonly at: number;
+  readonly length: number;
+  /** The second of the file at which it begins. */
+  readonly from: number;
+  readonly volume: number;
+}
+
+/** Recordings are loaded beside the instruments, so their names can't be the same. */
+export const recordingId = (file: string): string => `recording:${file}`;
+
+/** What a sound that a track has of its own is played under. */
+export const synthId = (track: string): string => `synth:${track}`;
 
 export interface EngineClick {
   readonly at: number;
@@ -35,12 +53,28 @@ export interface EngineTrack {
   /** The stereo output of the worklet that carries this track, and nothing else. */
   readonly output: number;
   readonly instrument: string;
+  readonly compressor: Compressor | null;
+  /** The track's own sound: then `instrument` is `synthId` of the track, and nothing has to be loaded. */
+  readonly synth?: SynthPatch;
 }
 
 export interface TrackNotes {
   readonly track: string;
   /** Sorted by `at`. */
   readonly notes: readonly EngineNote[];
+}
+
+export interface TrackSounds {
+  readonly track: string;
+  readonly sounds: readonly EngineSound[];
+}
+
+/** The lines of a track, in played time. */
+export type Curves = { readonly [K in Automated]?: readonly LinePoint[] };
+
+export interface TrackCurves {
+  readonly track: string;
+  readonly curves: Curves;
 }
 
 /** A change of the song. Everything in it takes effect between the same two blocks of sound, so an edit is never heard half done. */
@@ -50,6 +84,10 @@ export interface ScoreUpdate {
   readonly timeline?: EngineTimeline;
   /** Only the tracks whose notes changed. */
   readonly notes?: readonly TrackNotes[];
+  /** Only the tracks whose recordings changed. */
+  readonly sounds?: readonly TrackSounds[];
+  /** Only the tracks whose lines changed. */
+  readonly curves?: readonly TrackCurves[];
 }
 
 export interface Loop {
@@ -76,11 +114,13 @@ export type EngineCommand =
   | { readonly type: 'metronome'; readonly on: boolean }
   /** A note that is heard while entering it. It is not part of the song and sounds on an output of its own. */
   | { readonly type: 'preview'; readonly instrument: string; readonly key: number; readonly velocity: number; readonly seconds: number }
+  /** For a slider while it is dragged. The track has a sound of its own already, or nothing happens. */
+  | { readonly type: 'synth'; readonly track: string; readonly patch: SynthPatch }
   | { readonly type: 'unload'; readonly id: string }
   /** Whether every note that is played is reported back, for tests. */
   | { readonly type: 'report'; readonly on: boolean };
 
-export type WorkletRequest = EngineCommand | { readonly type: 'load'; readonly id: string; readonly data: InstrumentData };
+export type WorkletRequest = EngineCommand | { readonly type: 'load'; readonly id: string; readonly data: InstrumentData | RecordingData };
 
 /** A note that the engine started or ended, on the exact frame it did so. */
 export interface PlayedNote {
@@ -121,7 +161,7 @@ export interface EngineSettings {
 export interface WorkletSetup extends EngineSettings {
   /** For rendering to a file: everything is there before the first block, because messages may arrive after it. */
   readonly offline?: {
-    readonly instruments: readonly { readonly id: string; readonly data: InstrumentData }[];
+    readonly instruments: readonly { readonly id: string; readonly data: InstrumentData | RecordingData }[];
     readonly update: ScoreUpdate;
   };
 }
@@ -129,9 +169,23 @@ export interface WorkletSetup extends EngineSettings {
 export const DEFAULT_SETTINGS: EngineSettings = { maxTracks: 32, voiceCap: 128 };
 
 export const PROCESSOR_NAME = 'mintplayer-music-engine';
+/** The processor that records, in the same worklet. */
+export const RECORDER_NAME = 'mintplayer-music-recorder';
 
 /** The output of the note that is being entered, after those of the tracks. */
 export const previewOutput = (settings: EngineSettings): number => settings.maxTracks;
 /** The output of the metronome. */
 export const clickOutput = (settings: EngineSettings): number => settings.maxTracks + 1;
-export const outputCount = (settings: EngineSettings): number => settings.maxTracks + 2;
+
+/** An output has no more channels than this in any browser. */
+export const BANK = 32;
+const LINES = 4;
+const banksOf = (settings: EngineSettings): number => Math.ceil(settings.maxTracks / BANK);
+/** The output that carries the lines of one kind (its place in `AUTOMATED`), a channel per track, for the track on this output. */
+export const curveOutput = (settings: EngineSettings, kind: number, output: number): number =>
+  settings.maxTracks + 2 + kind * banksOf(settings) + Math.floor(output / BANK);
+/** How many channels each output has. */
+export const channelCounts = (settings: EngineSettings): readonly number[] => [
+  ...new Array<number>(settings.maxTracks + 2).fill(2),
+  ...new Array<number>(LINES * banksOf(settings)).fill(Math.min(BANK, settings.maxTracks)),
+];

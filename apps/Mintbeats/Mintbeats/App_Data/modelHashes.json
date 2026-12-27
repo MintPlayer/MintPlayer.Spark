@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "modelHash": "7503586633ce566602e0811af3b55d9f60d744480f7210d542f76c1b9e269264",
+  "contextRoots": "32242db8e74a282fd13cdb0490c548182b26e84e130154765da9cbd2bf2560cb",
+  "modelFiles": "3ab6ed5ccde87222e9484112fe0dbc6b9f461bd8ffb26c6cd361241d43b957a5",
+  "files": {
+    "InstrumentRequest.json": "6a7e6a5f35aa837fc5fc4d8132394e42b440c6973cd8679d9c49d403acaa2fd3",
+    "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
+    "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
+    "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
+    "Publication.json": "28529fa9482bef8fe927c780c336a0e78c583e252f9ed73e7b62d73089dc6b84",
+    "Song.json": "9690d6d485c3e20f6fa436f6db6a857c055f8d5274307ef6f5f81169669cac37",
+    "SongInvitation.json": "d0c4dc5036343dc233f21d10ef5ff072a9b306834819fa4474c13a1be1ce7105",
+    "SongInvite.json": "79221884c474d79ff16ea1a76bf76366c10a8cbc1aba6687b4b8557bf00387cd",
+    "SongMember.json": "4b7f2cd7ed38269cce67ae66682c7031c57c157f49fe65b229476cb80cdef758",
+    "SongPublish.json": "4aa299d1013e2355fb2c56860b70508d30a5210df2d46ea72a5f4e4694997170",
+    "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
+  },
+  "entities": {
+    "InstrumentRequest": "b883b8d676259b3e338c1dd1287eec824f7b7bb89824926bf74c3e7b81ffa263",
+    "Publication": "c066bceae8f8d3c56d0102cedfa64da23551ee6287f8d0cdc4b749f2b8622b5a",
+    "Song": "efe27a01efe7b9efa8f90d25ad937baab25d56e00609699b52eb0fa9b853a7aa",
+    "SongInvitation": "30ad0bd301fc8a6c32aad29336f569c812b79409e75efc4c6ec2de0f0f1c7b7c",
+    "SongMember": "a2f690889c8a416f47cdeeccffd123e434052e45d96a303b995d2fbb4fc3f7c2"
+  },
+  "configFiles": {
+    "actions.json": "4dbfd1ce214af073a88931ed33b1d98a288026ce23e1f8fddb39b78c2ae607e4"
+  },
+  "libraries": {
+    "authorization": "MintPlayer.Spark.Authorization",
+    "spark": "MintPlayer.Spark"
+  },
+  "layers": {
+    "Model/PasskeyRename.json": {
+      "authorization": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e"
+    },
+    "Model/PasskeyRow.json": {
+      "authorization": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33"
+    },
+    "Model/Passkeys.json": {
+      "authorization": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce"
+    },
+    "Model/SparkUser.json": {
+      "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
+    },
+    "actions.json": {
+      "app": "6ac86dd0b989a807ebf2fc759680b666073d6e09b83641e83fb9db86daedf61d",
+      "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
+      "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
+    }
+  }
+}

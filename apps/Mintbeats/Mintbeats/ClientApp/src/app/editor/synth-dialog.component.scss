@@ -1,0 +1,23 @@
+h2 {
+  margin-top: 1rem;
+  font-size: 1.1rem;
+}
+
+h3 {
+  margin-top: 0.5rem;
+  font-size: 1rem;
+}
+
+.wave {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+
+  bs-select {
+    flex: 1;
+  }
+}
+
+.add {
+  margin-top: 0.5rem;
+}
