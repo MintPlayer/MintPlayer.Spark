@@ -12,7 +12,8 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
 - **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
-- **Now:** stage 7, notes from a recording, on `feat/mintbeats-notes-from-audio`: written and tried in a browser (§8.6, D75).
+- **Now:** stage 7, notes from a recording, in pull request #960 (`feat/mintbeats-notes-from-audio`): **Make notes** for sound files is written and tried in a browser (§8.6, D75).
+- **Next (approved by the owner, 2026-12-27, for the day after):** build the tone correction (D76, §8.6) into the same pull request, then queue it when the owner says so.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -902,7 +903,19 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
   - So one correction for the whole recording is enough, and a made-up bass makes it worse.
   - **It hardly changes good recordings:** F of four guitar recordings went from 78, 73, 94 and 79 to 77, 76, 92 and 79. Of the 461 notes of the piano, 408 were heard again, and 21 new ones.
   - **With some care:** it is one recording of one song, compared with what the network hears in the clean file and not with a score. The piano in the usual tone plays an arrangement of the same song, and one of the four guitars is in it too. More notes also means more wrong ones: 498 were heard, of which 192 are the clean file's.
-  - **Not built yet.** The owner decides whether it comes in, and whether the microphone gets the button with it (D75).
+
+**D76. The tone of a sound file is put right before the network hears it** (approved by the owner, 2026-12-27; not built yet). For files only: the microphone still has no **Make notes** (D75).
+- **How the trial did it,** at 22,050 Hz: a Fourier transform of 4,096 samples, 1,024 further each time, with a Hann window. The level of each half octave from 55 to 7,040 Hz is the mean power under a bell of 0.3 octave (standard deviation), over the louder half of the frames.
+  The gain of a half octave is the usual level minus this one, in dB; the median of all gains is taken off, and it is kept within 40 dB. Between the half octaves it runs in a straight line over the logarithm of the frequency. It is the same for the whole recording.
+- **The usual tone in the trial,** in dB from 55 Hz, a half octave at a time: -20, -8, -4, -1, -1, -4, -7, -13, -17, -19, -22, -25, -30, -35, -42.
+
+Steps:
+1. Take the usual tone from other music than the song it is tested with, and measure again: the owner's recording, the clean file, and all of the guitar, singing and piano of S21. Singing was not tried with the correction yet.
+2. If good recordings lose by it, correct only a tone that is far from the usual one.
+3. Build it in `libs/music/transcribe`, before `hear`. The network begins with a tone filter of its own, so the gain can perhaps be added to its levels, without making the sound again; try that first, because it costs nothing.
+4. Set the slider's five settings again, because more is heard with it (498 notes and not 122).
+5. Tests, the guide, a try in the browser, and the pull request's text.
+
 - **Not measured yet:** humming, a real piano in a room, a phone's processor.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
@@ -1000,3 +1013,4 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
   (`Edit` in `knob.ts`, `editTrack`). Not tried: by ear, on a phone, Firefox, Safari.
 - **2026-12-27, stage 7 begun.** S21: Basic Pitch runs in our own code, and finds most notes of a guitar and a voice (§8.6).
 - **2026-12-27, stage 7 written (D75).** Tried in Chromium (`dotnet run`): a guitar of 25 s (tempo 114, which is right), the slider, a whole song of the owner's (about 1,600 notes, tempo 125), the notes in the arrangement, playing, undo, and the dialog at phone size. Not tried: a real phone, Firefox, Safari.
+- **2026-12-27, night.** Why a loudspeaker and a microphone lose notes: mostly the tone. The owner's idea to put the sound right first brings three times as many back (§8.6); it is approved as D76, to be built next.
