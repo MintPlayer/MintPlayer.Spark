@@ -185,6 +185,16 @@ export class AudioEngine {
     );
   }
 
+  /** A key that is played along on a track, until it is let go. Unlike `preview` it waits for nothing: `unlock` and the song's instruments come first. */
+  playKey(track: string, key: number, velocity: number, isDown: boolean): void {
+    this.post({ type: 'key', track, key, velocity, isDown });
+  }
+
+  /** The time of the context that was heard at a time of the page, as an event's `timeStamp` says it. Compare it with `frameAt`. */
+  heardAt(timeStamp: number): number {
+    return outputTime(this.open(), timeStamp);
+  }
+
   /** For a slider while it is dragged; the next change of the song sets what the song says again. */
   setTrackMix(track: string, mix: Partial<StripMix>): void {
     this.mixer?.setTrack(track, mix);
@@ -369,14 +379,16 @@ async function recoverSound(context: AudioContext, interrupted: boolean): Promis
   await resume(context);
 }
 
-/** The context time of the sound that leaves the device now. */
-function heardTime(context: AudioContext): number {
+/** The place in the song that is heard now, in the time of the context. */
+const heardTime = (context: AudioContext): number => Math.min(outputTime(context, performance.now()), context.currentTime) - LIMITER_DELAY;
+
+/** The context time of the sound that leaves the device at a time of the page. */
+function outputTime(context: AudioContext, at: number): number {
   const stamp = context.getOutputTimestamp?.();
   // Before the first sound, and just after an interruption, Chrome gives a context time that has no time of the page beside it.
-  const time =
+  return (
     stamp?.contextTime !== undefined && stamp.contextTime > 0 && stamp.performanceTime !== undefined && stamp.performanceTime > 0
-      ? stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000
-      : context.currentTime - (context.outputLatency || context.baseLatency || 0);
-  // Nothing is heard before it is made, however old the stamp is.
-  return Math.min(time, context.currentTime) - LIMITER_DELAY;
+      ? stamp.contextTime + (at - stamp.performanceTime) / 1000
+      : context.currentTime - (context.outputLatency || context.baseLatency || 0) + (at - performance.now()) / 1000
+  );
 }

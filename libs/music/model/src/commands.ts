@@ -10,7 +10,7 @@ import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
 import { barsOp } from './ops';
 import type { Pitch } from './pitch';
 import { fromDiatonic, samePitch, toDiatonic, toMidi, transpose } from './pitch';
-import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
+import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps, Tuplet } from './song';
 import { barAt, barLength, barStart, clipProps, keyAt, meterAt } from './song';
 
 // What a user does to a song, as edits. A command looks at the song and changes nothing itself.
@@ -49,6 +49,21 @@ export function enterNote(song: Song, ref: VoiceRef, note: NewNote, newId: NewId
       // Another note in its place is sung to the same words.
       ...(there?.lyrics === undefined ? {} : { lyrics: there.lyrics }),
     });
+  });
+}
+
+/** Puts notes that were made elsewhere in an empty stretch of a clip. The song grows to `until`. */
+export function addNotes(
+  song: Song,
+  track: string,
+  clip: string,
+  notes: { readonly events: readonly NoteEvent[]; readonly tuplets: readonly Tuplet[] },
+  until: Fraction,
+): readonly Op[] {
+  return collect(song, (edits) => {
+    edits.grow(until);
+    for (const tuplet of notes.tuplets) edits.record('tuplet', track, clip, null, tuplet);
+    for (const event of notes.events) edits.record('event', track, clip, null, event);
   });
 }
 

@@ -16,6 +16,8 @@ export interface DraftNote {
   readonly slurStops: string[];
   /** Any order of verses. Of a chord, one of its notes has them. */
   lyrics?: readonly Syllable[];
+  /** How it was played, in ticks, when that is kept beside what is written. */
+  readonly played?: { readonly offset: number; readonly length: number };
 }
 
 export interface DraftTuplet {

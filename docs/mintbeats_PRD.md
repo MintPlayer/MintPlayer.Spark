@@ -11,7 +11,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
-- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built so far: lyrics (D72) and the song's format number (D74). Next: recording MIDI.
+- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built so far: lyrics (D72), the song's format number (D74) and recording notes (D70). Next: S14 through a virtual MIDI port, then tablature (D71).
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
@@ -651,7 +651,11 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 - *Browsers:* Chrome and Edge with a permission, Firefox on a computer through its add-on, no Safari and no iPhone or iPad.
 - *Proposed:* notes that sound for as long as a key is held, also while the song plays; record from a bar with count-in and click; turn each time stamp into score time on arrival; at stop, the importer's pipeline makes one clip, undone in one step,
   with the grid to be chosen before it is kept. The pedal lengthens the sound and not the written note. The computer's keyboard as a piano while recording is armed, which also serves Safari on a computer.
-- *Left out:* playing without a click, several takes, punch-in, pitch bend.
+- *Built (2026-12-27):* **Play along** in the editor. Keys of a MIDI keyboard or of the computer sound on the track that is worked on, for as long as they are held and also under the pedal. **Record notes** begins at the caret's bar after a bar of clicks. The grid is chosen
+  before the notes are put in the song, and one undo takes them away. Recording ends where a repeat jumps back, or where the song ends.
+- *Never over notes (Claude's):* when the track has notes in those bars, the recording goes to a new track with the same instrument. In empty bars it goes in the clip that is there, or in a new one.
+- *Places in the code:* `midi-take.ts` (app) turns the time of an event into the time of the sound; `formats/src/midi/take.ts` gathers chords and goes through the importer's quantizer; `playKey` in the engine.
+- *Left out:* playing without a click, several takes, punch-in, pitch bend. A correction for a keyboard that answers late: there is none to measure with.
 
 **D71. Tablature, and Guitar Pro files with a reader of our own**
 
@@ -694,6 +698,15 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 - *OpenScore:* 12 songs, spread over the 1,462 of the collection. Of the 3,829 syllables in the files, 3,826 are on a note of the right pitch (99.9%). All 3,827 that we read are the same after writing the song as MusicXML and reading that. Two syllables were left out
   because the note could not carry them; the import says so.
 - *Typing:* 100 syllables, with accents, sent by the browser's test tool at about 40 ms a key: none lost, and a hundred times undo took them all away.
+
+*S15, only calculated (2026-12-27).* 100 made-up passages of two bars for each row, of ordinary rhythms with chords and triplets, with random errors in time. Nobody has played them, so the spike itself is still open.
+
+| Error in time (standard deviation) | Quarters a minute | Starts right | Starts and lengths right |
+|---|---|---|---|
+| 10 ms | 90 | 99.7% | 98.9% |
+| 20 ms | 100 | 97.7% | 96.0% |
+| 25 ms | 110 | 92.8% | 90.7% |
+| 30 ms | 120 | 85.7% | 83.1% |
 
 *S17, decided 2026-12-27 (Claude's).* The song keeps the number of the newest format in which a page saved it, and each save says which format its page knows. The server refuses a save from a page that knows less. A page of before that change sends no
 number, and is refused only in a song that a newer page has saved. Read in the shared save loop: on such a refusal the old page keeps its edits, shows that the save failed, and tries again; it destroys nothing. A newer page that is refused in the same
@@ -756,7 +769,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 and S20 researched (above). S14 to S16 come with their parts |
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
-| 4 | Recording MIDI (D70) | not started |
+| 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
 | 5 | Tablature, then Guitar Pro files (D71) | not started |
 | 6 | Plugins we ship (D73) | not started |
 | 7 | Guide, browser check, pull request | not started |
@@ -824,3 +837,5 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 - **2026-12-27, lyrics (D72).** Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: typing with hyphens and `_`, a pasted text, a second verse, a click on a syllable to change it, a verse for one place of a linked clip, undo, the PDF, and the syllables that light up while the song plays.
   Faults that came up, all fixed: a space after `_` or a hyphen passed over a note when typed but not when pasted; and in a song whose lines are higher than the window, the staff that is worked on went out of view, also while playing. That second one was there before the lyrics.
   Not tried: Firefox, Safari, a phone's own keyboard, and the `outdated` notice in a browser (its server side is in `SongContentTests`).
+- **2026-12-27, recording notes (D70).** Tried in a browser (Chromium, `dotnet run`): four keys of the computer, held for almost a quarter each while the Canon played, became four quarters on their beats in the song, and undo took them away. They were kept as about 20 ms late, which is how long the
+  test script took to begin. Not tried: a MIDI keyboard, the pedal, the triplet grid by hand, Firefox and Safari.

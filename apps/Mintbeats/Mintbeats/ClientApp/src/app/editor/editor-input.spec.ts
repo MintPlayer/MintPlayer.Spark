@@ -55,8 +55,8 @@ describe('the keyboard', () => {
 
 describe('a MIDI keyboard', () => {
   it('says which key goes down or up, on any channel', () => {
-    expect(keyOf([0x93, 60, 100])).toEqual({ key: 60, isDown: true });
-    expect(keyOf([0x80, 60, 0])).toEqual({ key: 60, isDown: false });
+    expect(keyOf([0x93, 60, 100])).toEqual({ key: 60, isDown: true, velocity: 100 });
+    expect(keyOf([0x80, 60, 0])).toEqual({ key: 60, isDown: false, velocity: 0 });
   });
 
   it('may say that a key is let go as a note without velocity', () => {

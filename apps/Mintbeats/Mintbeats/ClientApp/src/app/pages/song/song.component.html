@@ -34,6 +34,11 @@
           <button type="button" [color]="words() ? colors.primary : colors.secondary" [attr.aria-pressed]="words()" (click)="toggleWords()" data-open-words>
             {{ 'app.words.title' | t }}
           </button>
+          @if (!isNarrow()) {
+            <button type="button" [color]="takes.isOpen() ? colors.primary : colors.secondary" [attr.aria-pressed]="takes.isOpen()" [title]="'app.take.title' | t" [disabled]="recorder.isBusy()" (click)="toggleTakes()" data-open-take>
+              {{ 'app.take.button' | t }}
+            </button>
+          }
           @if (midi.isPossible && !isNarrow()) {
             <button type="button" [color]="midi.on() ? colors.primary : colors.secondary" [attr.aria-pressed]="midi.on()" [title]="'app.editor.midiTitle' | t" (click)="midi.toggle()" data-midi>MIDI</button>
           }
@@ -44,7 +49,7 @@
         <button type="button" [color]="colors.secondary" [title]="'app.files.export' | t" [attr.aria-label]="'app.files.export' | t" (click)="exporting.set(true)" data-open-export>
           <spark-icon name="download" />
         </button>
-        <button type="button" [color]="colors.secondary" [title]="'app.audio.title' | t" [attr.aria-label]="'app.audio.title' | t" [disabled]="recorder.isBusy()" (click)="audio.set(true)" data-open-audio>
+        <button type="button" [color]="colors.secondary" [title]="'app.audio.title' | t" [attr.aria-label]="'app.audio.title' | t" [disabled]="recorder.isBusy() || takes.isBusy()" (click)="audio.set(true)" data-open-audio>
           <spark-icon name="mic" />
         </button>
         <button type="button" [color]="colors.secondary" (click)="versions.set(true)" data-open-versions>{{ 'app.versions.button' | t }}</button>
@@ -201,6 +206,9 @@
     }
     @if (words() && editor.view() === 'staff' && store.mayEdit()) {
       <app-words-bar />
+    }
+    @if (takes.isOpen() && store.mayEdit()) {
+      <app-take-bar />
     }
     @if (piano() && store.mayEdit()) {
       <app-piano />

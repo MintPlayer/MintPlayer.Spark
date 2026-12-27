@@ -26,6 +26,8 @@ import type { View } from '../../editor/editor.service';
 import { EditorService } from '../../editor/editor.service';
 import { InstrumentNames } from '../../editor/instrument-names';
 import { MidiKeyboard } from '../../editor/midi-keyboard';
+import { MidiTakeService } from '../../editor/midi-take';
+import { TakeBarComponent } from '../../editor/take-bar.component';
 import { PianoComponent } from '../../editor/piano.component';
 import { isPhone, PlayerService } from '../../editor/player.service';
 import { RollComponent } from '../../editor/roll.component';
@@ -61,14 +63,17 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
     ArrangeComponent, AudioDialogComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
     BsOffcanvasHeaderDirective, BsSpinnerComponent, ExportDialogComponent, ImportDialogComponent, PianoComponent, RollComponent, RouterLink, ScoreComponent,
     SparkIconComponent, StepsComponent, ToolbarComponent, TracksPanelComponent, TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
+    TakeBarComponent,
     WordsBarComponent,
   ],
-  providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiKeyboard, RecorderService],
+  providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiTakeService, MidiKeyboard, RecorderService],
   templateUrl: './song.component.html',
   styleUrl: './song.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown)': 'keydown($event)',
+    '(document:keyup)': 'takes.release($event)',
+    '(window:blur)': 'takes.letGo()',
     '(document:copy)': 'copy($event)',
     '(document:cut)': 'copy($event, true)',
     '(document:paste)': 'paste($event)',
@@ -80,6 +85,7 @@ export default class SongComponent {
   protected readonly editor = inject(EditorService);
   protected readonly player = inject(PlayerService);
   protected readonly midi = inject(MidiKeyboard);
+  protected readonly takes = inject(MidiTakeService);
   protected readonly recorder = inject(RecorderService);
   private readonly names = inject(InstrumentNames);
   private readonly files = inject(SongFilesService);
@@ -272,8 +278,14 @@ export default class SongComponent {
 
   protected keydown(event: KeyboardEvent): void {
     if (this.store.status() !== 'ready' || event.defaultPrevented || isElsewhere(event)) return;
+    if (this.takes.press(event)) return event.preventDefault();
     const does = this.editor.view() === 'staff' ? press : pressAnywhere;
     if (does(event, this.editor, this.player)) event.preventDefault();
+  }
+
+  protected toggleTakes(): void {
+    if (this.takes.isOpen()) this.takes.close();
+    else void this.takes.open();
   }
 
   private isOurs(event: ClipboardEvent): boolean {

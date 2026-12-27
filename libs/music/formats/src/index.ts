@@ -9,6 +9,8 @@ export * from './instruments';
 export * from './limits';
 export type { Grid } from './midi/quantise';
 export { DEFAULT_GRID } from './midi/quantise';
+export type { PlacedTake, PlayedKey } from './midi/take';
+export { placeTake, TAKE_GRID } from './midi/take';
 export type { MidiResult } from './midi/write';
 export { writeMidi } from './midi/write';
 export type { XmlResult } from './musicxml/write';

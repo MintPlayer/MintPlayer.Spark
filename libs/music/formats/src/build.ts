@@ -20,6 +20,14 @@ interface Chord {
   readonly slurStarts: string[];
   readonly slurStops: string[];
   readonly lyrics: Syllable[];
+  readonly played: NonNullable<DraftNote['played']>[];
+}
+
+/** One way of playing for a whole chord: the middle of its starts, and as long as its last key. */
+function playedOf({ played }: Chord): Pick<NoteEvent, 'played'> {
+  if (played.length === 0) return {};
+  const offset = played.reduce((sum, p) => sum + p.offset, 0) / played.length;
+  return { played: { offset: offset / WHOLE, length: Math.max(...played.map((p) => p.length)) / WHOLE } };
 }
 
 /** Adds words to a chord: the first ones that come for a verse count. */
@@ -85,7 +93,7 @@ function chordsOf(notes: readonly DraftNote[], tally: Tally): readonly Chord[] {
     const name = `${note.voice}:${note.at}:${note.length}`;
     let chord = chords.get(name);
     if (chord === undefined) {
-      chord = { at: note.at, length: note.length, source: note.voice, voice: 0, velocity: note.velocity, pitches: [], slurStarts: [], slurStops: [], lyrics: [] };
+      chord = { at: note.at, length: note.length, source: note.voice, voice: 0, velocity: note.velocity, pitches: [], slurStarts: [], slurStops: [], lyrics: [], played: [] };
       chords.set(name, chord);
     }
     if (!chord.pitches.some((p) => pitchName(p) === pitchName(note.pitch))) chord.pitches.push(note.pitch);
@@ -93,6 +101,7 @@ function chordsOf(notes: readonly DraftNote[], tally: Tally): readonly Chord[] {
     chord.slurStarts.push(...note.slurStarts);
     chord.slurStops.push(...note.slurStops);
     addWords(chord, note.lyrics ?? [], tally);
+    if (note.played !== undefined) chord.played.push(note.played);
   }
   const top = (chord: Chord) => Math.max(...chord.pitches.map(toMidi));
   return [...chords.values()].sort((a, b) => a.at - b.at || a.source - b.source || top(b) - top(a));
@@ -120,6 +129,7 @@ function intoVoices(chords: readonly Chord[], tally: Tally): readonly Chord[] {
       same.slurStarts.push(...chord.slurStarts);
       same.slurStops.push(...chord.slurStops);
       addWords(same, chord.lyrics, tally);
+      same.played.push(...chord.played);
       tally.changed('voicesMerged');
       continue;
     }
@@ -178,7 +188,7 @@ interface StaffRecords {
   readonly slurs: readonly Slur[];
 }
 
-function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally: Tally): StaffRecords {
+export function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally: Tally): StaffRecords {
   const chords = intoVoices(chordsOf(joinTies(staff.notes, tally), tally), tally);
 
   // A tuplet of the file goes to the voice that its notes went to.
@@ -211,6 +221,7 @@ function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally: Tally
       pitches: [...chord.pitches].sort((a, b) => toDiatonic(a) - toDiatonic(b) || toMidi(a) - toMidi(b)).slice(0, LIMITS.pitches),
       velocity: Math.min(127, Math.max(1, Math.round(chord.velocity))),
       ...(chord.lyrics.length === 0 ? {} : { lyrics: [...chord.lyrics].sort((a, b) => a.verse - b.verse) }),
+      ...playedOf(chord),
     };
   });
   const slurs: Slur[] = [];

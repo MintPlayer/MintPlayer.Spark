@@ -114,6 +114,8 @@ export type EngineCommand =
   | { readonly type: 'metronome'; readonly on: boolean }
   /** A note that is heard while entering it. It is not part of the song and sounds on an output of its own. */
   | { readonly type: 'preview'; readonly instrument: string; readonly key: number; readonly velocity: number; readonly seconds: number }
+  /** A key that is played along, on the track's own output: it sounds until it is let go. */
+  | { readonly type: 'key'; readonly track: string; readonly key: number; readonly velocity: number; readonly isDown: boolean }
   /** For a slider while it is dragged. The track has a sound of its own already, or nothing happens. */
   | { readonly type: 'synth'; readonly track: string; readonly patch: SynthPatch }
   | { readonly type: 'unload'; readonly id: string }

@@ -1,0 +1,32 @@
+<bs-form>
+  <div class="take" role="group" [attr.aria-label]="'app.take.title' | t">
+    @if (takes.isBusy()) {
+      <button type="button" [color]="colors.danger" (click)="takes.finish()" data-take-stop>
+        <spark-icon name="stop-fill" /> {{ 'app.take.stop' | t }}
+      </button>
+      <span data-take-state>{{ (player.state() === 'playing' ? 'app.take.now' : 'app.take.getReady') | t }}</span>
+    } @else {
+      <button type="button" [color]="takes.take() ? colors.secondary : colors.danger" (click)="record()" data-take-record>
+        <spark-icon name="record-circle" /> {{ (takes.take() ? 'app.take.again' : 'app.take.record') | t }}
+      </button>
+      @if (takes.take()) {
+        <span data-take-waiting>{{ waiting() }}</span>
+        <span>{{ 'app.take.grid' | t }}</span>
+        <bs-select [options]="grids()" [value]="grid()" (valueChange)="grid.set($event ?? grid())" [inputLabel]="'app.take.grid' | t" data-take-grid />
+        <button type="button" [color]="colors.primary" (click)="keep()" data-take-keep>{{ 'app.take.keep' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="takes.take.set(null)" data-take-discard>{{ 'app.take.discard' | t }}</button>
+      }
+    }
+    @if (midi.isPossible) {
+      <button type="button" [color]="midi.on() ? colors.primary : colors.secondary" [attr.aria-pressed]="midi.on()" (click)="midi.toggle()" data-take-midi>{{ 'app.take.midi' | t }}</button>
+    }
+    <p class="help">{{ 'app.take.help' | t }} {{ 'app.take.octave' | t }} {{ takes.octave() }}.</p>
+    <p class="help" role="status" data-take-said>
+      @if (takes.nothing()) {
+        {{ 'app.take.nothing' | t }}
+      } @else {
+        {{ said() }}
+      }
+    </p>
+  </div>
+</bs-form>

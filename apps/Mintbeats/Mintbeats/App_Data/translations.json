@@ -2876,6 +2876,103 @@
         "nl": "Golf"
       }
     },
+    "take": {
+      "again": {
+        "en": "Record again",
+        "fr": "Enregistrer à nouveau",
+        "nl": "Opnieuw opnemen"
+      },
+      "button": {
+        "en": "Play along",
+        "fr": "Jouer",
+        "nl": "Meespelen"
+      },
+      "discard": {
+        "en": "Discard",
+        "fr": "Abandonner",
+        "nl": "Weggooien"
+      },
+      "getReady": {
+        "en": "Get ready…",
+        "fr": "Préparez-vous…",
+        "nl": "Maak je klaar…"
+      },
+      "grid": {
+        "en": "Write them in",
+        "fr": "Les écrire en",
+        "nl": "Opschrijven in"
+      },
+      "gridPlain": {
+        "en": "1/{value} notes",
+        "fr": "valeurs de 1/{value}",
+        "nl": "noten van 1/{value}"
+      },
+      "gridTriplets": {
+        "en": "1/{value} notes and triplets",
+        "fr": "valeurs de 1/{value} et triolets",
+        "nl": "noten van 1/{value} en triolen"
+      },
+      "help": {
+        "en": "Play on a MIDI keyboard, or on your computer's: the middle row of letters has the white keys, the row above it the black ones. The first and second letter of the bottom row change the octave.",
+        "fr": "Jouez sur un clavier MIDI ou sur celui de votre ordinateur : la rangée du milieu a les touches blanches, celle du dessus les noires. Les deux premières lettres de la rangée du bas changent d'octave.",
+        "nl": "Speel op een MIDI-klavier of op dat van je computer: de middelste rij letters heeft de witte toetsen, de rij erboven de zwarte. De eerste twee letters van de onderste rij veranderen het octaaf."
+      },
+      "keep": {
+        "en": "Put them in the song",
+        "fr": "Les mettre dans le morceau",
+        "nl": "In het nummer zetten"
+      },
+      "kept": {
+        "en": "{count} notes are in the song.",
+        "fr": "{count} notes sont dans le morceau.",
+        "nl": "Er staan {count} noten in het nummer."
+      },
+      "keptBelow": {
+        "en": "{count} notes are in a new track, because this one already had notes there.",
+        "fr": "{count} notes sont dans une nouvelle piste, car celle-ci avait déjà des notes à cet endroit.",
+        "nl": "Er staan {count} noten in een nieuw spoor, omdat dit spoor daar al noten had."
+      },
+      "midi": {
+        "en": "MIDI keyboard",
+        "fr": "Clavier MIDI",
+        "nl": "MIDI-klavier"
+      },
+      "nothing": {
+        "en": "Nothing was played.",
+        "fr": "Rien n'a été joué.",
+        "nl": "Er is niets gespeeld."
+      },
+      "now": {
+        "en": "Recording: play now",
+        "fr": "Enregistrement : jouez",
+        "nl": "Opname loopt: speel nu"
+      },
+      "octave": {
+        "en": "Now octave",
+        "fr": "Octave actuelle :",
+        "nl": "Nu octaaf"
+      },
+      "record": {
+        "en": "Record notes",
+        "fr": "Enregistrer des notes",
+        "nl": "Noten opnemen"
+      },
+      "stop": {
+        "en": "Stop",
+        "fr": "Arrêter",
+        "nl": "Stoppen"
+      },
+      "title": {
+        "en": "Play along and record notes",
+        "fr": "Jouer et enregistrer des notes",
+        "nl": "Meespelen en noten opnemen"
+      },
+      "waiting": {
+        "en": "{count} notes were played.",
+        "fr": "{count} notes ont été jouées.",
+        "nl": "Er zijn {count} noten gespeeld."
+      }
+    },
     "terms": {
       "en": "Terms of use",
       "fr": "Conditions d'utilisation",

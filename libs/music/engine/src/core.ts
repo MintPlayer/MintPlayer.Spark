@@ -27,6 +27,9 @@ export class EngineCore implements SequencerSink {
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
   /** The tracks with a sound of their own. */
   private own: ReadonlySet<string> = new Set();
+  private tracks: readonly EngineTrack[] = [];
+  /** The keys that are played along, and on which output each began to sound. */
+  private readonly keys = new Map<string, { readonly key: number; readonly output: number }>();
   private preview: { key: number; frames: number } | null = null;
 
   constructor(
@@ -84,6 +87,9 @@ export class EngineCore implements SequencerSink {
         break;
       case 'preview':
         this.startPreview(command.instrument, command.key, command.velocity, command.seconds);
+        break;
+      case 'key':
+        this.playKey(command.track, command.key, command.velocity, command.isDown);
         break;
       case 'synth':
         if (this.own.has(command.track)) this.load(synthId(command.track), { kind: 'synth', patch: command.patch });
@@ -158,6 +164,7 @@ export class EngineCore implements SequencerSink {
 
   private update(update: ScoreUpdate): void {
     if (update.tracks !== undefined) {
+      this.tracks = update.tracks;
       this.setSynths(update.tracks);
       this.sequencer.setTracks(update.tracks);
       this.compressors.setTracks(update.tracks);
@@ -179,6 +186,18 @@ export class EngineCore implements SequencerSink {
     }
     for (const id of this.own) if (!own.has(id)) for (const source of this.sources) source.unload(synthId(id));
     this.own = own;
+  }
+
+  private playKey(id: string, key: number, velocity: number, isDown: boolean): void {
+    const name = `${id}/${key}`;
+    const held = this.keys.get(name);
+    if (held !== undefined) for (const source of this.sources) source.noteOff(held.output, key);
+    this.keys.delete(name);
+    const track = this.tracks.find((t) => t.id === id);
+    const source = track === undefined ? undefined : this.sources.find((s) => s.has(track.instrument));
+    if (!isDown || track === undefined || source === undefined) return;
+    source.noteOn(track.output, track.instrument, key, velocity);
+    this.keys.set(name, { key, output: track.output });
   }
 
   private startPreview(instrument: string, key: number, velocity: number, seconds: number): void {

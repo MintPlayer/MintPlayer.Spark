@@ -210,6 +210,28 @@ export class PlayerService {
     if (!this.isPlaying()) this.start().preview(track, midi, velocity, seconds);
   }
 
+  /** A key that is played along, until it is let go. Also while the song plays. */
+  playKey(track: string, midi: number, velocity: number, isDown: boolean): void {
+    this.engine?.playKey(track, midi, velocity, isDown);
+  }
+
+  /** The second of the sound's own clock that was heard at a time of the page. */
+  heardAt(timeStamp: number): number {
+    return this.engine?.heardAt(timeStamp) ?? 0;
+  }
+
+  /** The second of that clock at which a place in the score, in whole notes, is heard; null while the song does not play. */
+  startOf(score: number): number | null {
+    const frame = this.frameOf(score);
+    return frame === null || this.engine === null ? null : frame / this.engine.audioContext.sampleRate;
+  }
+
+  /** The quarter notes from a place in the score, in whole notes, up to where the song jumps back or ends. */
+  roomFrom(score: number): number {
+    const section = this.performance?.sections.find((s) => score * 4 >= s.from && score * 4 < s.to);
+    return section === undefined ? 0 : section.to - score * 4;
+  }
+
   /** After a call or a lock screen, from a tap. */
   resume(): void {
     void this.engine?.unlock();

@@ -30,6 +30,15 @@ Everything is saved by itself. Beside the title it says **Saved**, or that it is
 
 A screen reader says the note you are on. **Piano** shows keys to tap, for phones, and **MIDI** takes notes from a MIDI keyboard, in browsers that have it.
 
+## Playing along and recording notes
+
+**Play along** turns the keys into an instrument: they sound on the track you work in, and don't write.
+
+- Use a MIDI keyboard (press **MIDI keyboard** first), or your computer's. The middle row of letters has the white keys, the row above it the black ones. The first two letters of the bottom row change the octave.
+- **Record notes** starts at the bar of the cursor, after one bar of clicks. **Stop** or the space bar ends it.
+- Then choose how finely the notes are written, and **Put them in the song**. The song plays them as you did; the staff shows them on the beat. Undo takes them all away.
+- Notes that are already there stay: then the recording goes to a new track with the same instrument.
+
 ## Words under the notes
 
 **Words** opens a field for the text of the selected note. Without a selected note it starts at the cursor.
