@@ -128,6 +128,7 @@ export function songOf(spec: SongSpec): Song {
       solo: false,
       effects: NO_EFFECTS,
       automation: NO_AUTOMATION,
+      synth: null,
       clips: { [clip.id]: clip },
       placements: { p: { id: 'p', clip: clip.id, at: ZERO } },
     };

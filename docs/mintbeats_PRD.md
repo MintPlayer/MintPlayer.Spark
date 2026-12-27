@@ -210,6 +210,12 @@ What a user does in the first release:
   - *One edit for each point that is let go*, with undo. A track's properties may be 48 kB instead of 8, for four full lines.
   - *Drawn in the arrangement*, over the clips: while a line is chosen, the clips can't be moved, so that a press means one thing.
 
+- **D68. A track that a synth plays can have a sound of its own** (`TrackProps.synth`, the numbers of `SynthPatch`), which is played instead of the instrument's.
+  - It begins as the sound of the chosen instrument and is stored at the first change. Another instrument, or **Original sound**, takes it away. The track keeps the instrument, which still says the range, the clef and the program of a MIDI file.
+  - *It goes to the worklet with the track*, so there is nothing to load and a note that sounds follows the slider. Until the first change is let go, the track plays the instrument that others may share, so nothing is heard while that first slider is dragged.
+  - *The validator has the bounds* of what the engine plays without trouble; the sliders stay within them.
+  - Recorded instruments have no editor: there the effects do the work. A library of sounds to keep and share waits until somebody misses it.
+
 - **D66. MP3 export, with an encoder of our own** (owner, 2026-12-27: "Yes, perhaps we can write an MP3 encoder ourselves, in this .NET solution?"). So D21's package with LAME is not needed. Claude's proposal for how:
   a library of its own, written from the format's description and never from LAME's or Shine's code (both LGPL), at a constant bit rate of 192 or 256 kbit/s, where the finesse of LAME matters least.
   Written in Polyglot, it gives a .NET library and the TypeScript that the browser runs, so that the song is made into a file on the user's computer, as with WAV, and the server neither receives nor computes anything. S13 comes first.
@@ -568,12 +574,12 @@ One pull request. The state of a step is changed here as soon as it changes.
 |---|---|---|
 | 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
 | 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go move the points along (D67) | built, tried in a browser (§10) |
-| 3 | **Synth editor**: the sound of a track's synth, stored with the track | not started |
+| 3 | **Synth editor**: the sound of a track's synth, stored with the track (D68) | built, tried in a browser (§10) |
 | 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | not started |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
 | 6 | **PDF of the score** (S12) | not started |
 | 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
-| 8 | Guide, browser check, pull request | the guide has the effects, the lines and the request list |
+| 8 | Guide, browser check, pull request | the guide has the effects, the lines, the synth and the request list |
 
 Done when an exported file matches what is heard (§5).
 
@@ -627,3 +633,5 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, later that night.** The lines of the arrangement (D67). Tried in a browser (Chromium, `dotnet run`): drawing, dragging, the keys, removing, undo, a bar put in front and taken back, a reload, and the page at 400 px wide.
   Measured in exported WAVs: a level line at the slider's 80% gave exactly the slider's file (gain 1.0000), and a line from 0 to 100% gave a gain whose square root rises straight, as the slider's own curve does.
   Two faults came up, both fixed: a point was not kept (the wrong element captured the pointer), and a double-click did not remove one (the capture sent it to the area). Not tried: a finger on a real phone, and two people in one song.
+- **2026-12-27, still later.** The synth editor (D68). Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: changing sliders, a wave and the number of oscillators, a reload, and back to the original.
+  In the exported WAV, a filter closed to about 130 Hz with a third oscillator took the share of the sound above 1 kHz from 49% to 2%. Not judged by ear.

@@ -1,6 +1,6 @@
 import { COMPRESSOR, FLAT, NO_EFFECTS, SONG_MIX } from '@mintplayer/music-model';
-import type { Knob } from './effects';
 import { COMPRESSOR_KNOBS, EQUALIZER_KNOBS, fromHertz, hasEffects, SEND_KNOBS, SONG_KNOBS, toHertz } from './effects';
+import type { Knob } from './knob';
 
 /** Each slider reads back what it turned, and turns nothing else. */
 function check<T extends object>(knobs: readonly Knob<T>[], start: T): void {

@@ -242,6 +242,7 @@ function buildTrack(draft: DraftTrack, order: number, newId: NewId, tally: Tally
     solo: false,
     effects: NO_EFFECTS,
     automation: NO_AUTOMATION,
+    synth: null,
     clips: { [clip.id]: clip },
     placements: { [placement.id]: placement },
   };

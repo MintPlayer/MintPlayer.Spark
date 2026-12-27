@@ -5,22 +5,27 @@ import type {
   ClipAudio,
   ClipProps,
   Compressor,
+  Envelope,
   Ending,
   Equalizer,
+  Filter,
+  Fm,
   Key,
   Meter,
   NoteEvent,
+  Oscillator,
   Placement,
   Repeat,
   Slur,
   SongMix,
   SongProps,
   TempoMark,
+  SynthPatch,
   TrackEffects,
   TrackProps,
   Tuplet,
 } from '@mintplayer/music-model';
-import { compare, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX } from '@mintplayer/music-model';
+import { compare, MAX_OSCILLATORS, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
 import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
@@ -102,6 +107,25 @@ const line = (what: Automated): Check<readonly AutomationPoint[]> => {
 
 const automation = shape<Automation>({ volume: line('volume'), pan: line('pan'), reverb: line('reverb'), delay: line('delay') });
 
+const envelope = shape<Envelope>({ attack: number(0, 20), decay: number(0, 20), sustain: number(0, 1), release: number(0, 20) });
+
+/** Wide enough for every sound the editor makes, and no wider than the engine plays without trouble. */
+const synth = shape<SynthPatch>({
+  gain: number(0, 1),
+  oscillators: list(
+    shape<Oscillator>({ wave: oneOf(...WAVES), level: number(0, 1), semitones: number(-48, 48), detune: number(-100, 100), pan: number(-1, 1) }),
+    MAX_OSCILLATORS,
+    1,
+  ),
+  noise: number(0, 1),
+  fm: optional(shape<Fm>({ ratio: number(0.1, 32), index: number(0, 32), decay: number(0, 20), sustainIndex: number(0, 32) })),
+  amp: envelope,
+  filter: shape<Filter>({ cutoff: number(20, 20_000), keyTrack: number(0, 1), envelope: number(-8, 8), resonance: number(0.5, 20) }),
+  filterEnvelope: envelope,
+  vibrato: optional(shape<NonNullable<SynthPatch['vibrato']>>({ rate: number(0, 20), cents: number(0, 200), delay: number(0, 10) })),
+  sweep: optional(shape<NonNullable<SynthPatch['sweep']>>({ rate: number(0, 20), octaves: number(0, 6) })),
+});
+
 export const trackProps = shape<TrackProps>({
   id,
   order: number(-1e9, 1e9),
@@ -116,6 +140,7 @@ export const trackProps = shape<TrackProps>({
   solo: boolean,
   effects: absent(effects, NO_EFFECTS),
   automation: absent(automation, NO_AUTOMATION),
+  synth: absent(nullable(synth), null),
 });
 
 export const noteEvent = shape<NoteEvent>({

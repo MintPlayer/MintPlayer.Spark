@@ -3,21 +3,6 @@ h2 {
   font-size: 1.1rem;
 }
 
-.slider {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 0.5rem;
-  font-size: 0.875rem;
-
-  bs-range {
-    grid-column: 1 / -1;
-  }
-}
-
-.value {
-  font-variant-numeric: tabular-nums;
-}
-
 .label {
   display: block;
   font-size: 0.875rem;

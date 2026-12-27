@@ -1,4 +1,4 @@
-import type { Automated, Compressor, LinePoint, PlaySection } from '@mintplayer/music-model';
+import type { Automated, Compressor, LinePoint, PlaySection, SynthPatch } from '@mintplayer/music-model';
 import type { InstrumentData } from './instrument';
 import type { RecordingData } from './recordings';
 
@@ -27,6 +27,9 @@ export interface EngineSound {
 /** Recordings are loaded beside the instruments, so their names can't be the same. */
 export const recordingId = (file: string): string => `recording:${file}`;
 
+/** What a sound that a track has of its own is played under. */
+export const synthId = (track: string): string => `synth:${track}`;
+
 export interface EngineClick {
   readonly at: number;
   readonly accent: boolean;
@@ -51,6 +54,8 @@ export interface EngineTrack {
   readonly output: number;
   readonly instrument: string;
   readonly compressor: Compressor | null;
+  /** The track's own sound: then `instrument` is `synthId` of the track, and nothing has to be loaded. */
+  readonly synth?: SynthPatch;
 }
 
 export interface TrackNotes {
@@ -109,6 +114,8 @@ export type EngineCommand =
   | { readonly type: 'metronome'; readonly on: boolean }
   /** A note that is heard while entering it. It is not part of the song and sounds on an output of its own. */
   | { readonly type: 'preview'; readonly instrument: string; readonly key: number; readonly velocity: number; readonly seconds: number }
+  /** For a slider while it is dragged. The track has a sound of its own already, or nothing happens. */
+  | { readonly type: 'synth'; readonly track: string; readonly patch: SynthPatch }
   | { readonly type: 'unload'; readonly id: string }
   /** Whether every note that is played is reported back, for tests. */
   | { readonly type: 'report'; readonly on: boolean };

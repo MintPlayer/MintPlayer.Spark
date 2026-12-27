@@ -1,3 +1,4 @@
+import type { SynthPatch } from './synth';
 import type { Automation } from './automation';
 import type { SongMix, TrackEffects } from './effects';
 import { SONG_MIX } from './effects';
@@ -75,6 +76,8 @@ export interface TrackProps {
   readonly solo: boolean;
   readonly effects: TrackEffects;
   readonly automation: Automation;
+  /** A sound of its own, which is played instead of the instrument's; null for none (D68). */
+  readonly synth: SynthPatch | null;
 }
 
 /** A note, or a chord when it has more pitches. It is stored once at its full length, also across a bar line. */

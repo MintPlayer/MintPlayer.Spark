@@ -1,12 +1,13 @@
+import type { SynthPatch } from '@mintplayer/music-model';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from '../instrument';
-import { SYNTH_PATCHES, type SynthPatch, type SynthPatchName } from './patches';
+import { SYNTH_PATCHES, type SynthPatchName } from './patches';
 import { SynthVoice } from './voice';
 
-// The synths of our own as an instrument source. There is no file to fetch: the data is the name of a patch.
+// The synths of our own as an instrument source. There is no file to fetch: the data is a patch, or the name of one.
 
 export interface SynthData {
   readonly kind: 'synth';
-  readonly patch: SynthPatchName;
+  readonly patch: SynthPatchName | SynthPatch;
 }
 
 /** Voices that sound at once, over all synth tracks. A song has few of them; more would cost a phone its time. */
@@ -38,9 +39,10 @@ export class SynthSource implements IInstrumentSource {
   load(id: string, data: InstrumentData): void {
     if (!this.accepts(data)) return;
     const { patch } = data;
-    const found: SynthPatch | undefined = Object.hasOwn(SYNTH_PATCHES, patch) ? SYNTH_PATCHES[patch] : undefined;
+    const found: SynthPatch | undefined = typeof patch !== 'string' ? patch : Object.hasOwn(SYNTH_PATCHES, patch) ? SYNTH_PATCHES[patch] : undefined;
     if (found === undefined) throw new Error(`There is no synth patch "${patch}" for "${id}".`);
     this.loaded.set(id, found);
+    for (const voice of this.voices) if (voice.active && voice.id === id) voice.change(found, this.sampleRate);
   }
 
   unload(id: string): void {

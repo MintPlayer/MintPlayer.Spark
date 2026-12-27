@@ -1,22 +1,11 @@
 import type { Compressor, Equalizer, SongMix, TrackEffects } from '@mintplayer/music-model';
+import type { Knob } from './knob';
+import { percent, share } from './knob';
 
 // The sliders of the effects (docs/mintbeats_PRD.md D63 to D65): what each one turns, and how it shows it.
 
-/** A slider: its key is that of its label, `app.effects.<key>`. */
-export interface Knob<T> {
-  readonly key: string;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-  readonly read: (from: T) => number;
-  readonly turn: (from: T, value: number) => T;
-  readonly text: (value: number) => string;
-}
-
 const decibels = (value: number): string => `${value > 0 ? '+' : ''}${value} dB`;
-const percent = (value: number): string => `${value}%`;
 const milliseconds = (value: number): string => `${value} ms`;
-const share = (value: number): number => Math.round(value * 100);
 
 /** Pitch is heard in steps that multiply, so the slider goes from 100 Hz to 10 kHz in equal steps of that kind. */
 export const toHertz = (place: number): number => Number((100 * Math.pow(100, place / 100)).toPrecision(2));

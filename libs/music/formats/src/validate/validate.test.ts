@@ -1,5 +1,5 @@
-import type { AutomationPoint } from '@mintplayer/music-model';
-import { addTrack, apply, emptySong, insertBars, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, removeTrack, setPoint, SONG_MIX } from '@mintplayer/music-model';
+import type { AutomationPoint, SynthPatch } from '@mintplayer/music-model';
+import { addTrack, apply, changeTrack, emptySong, insertBars, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, removeTrack, setPoint, SONG_MIX } from '@mintplayer/music-model';
 import { counter } from '@mintplayer/music-model/src/testing';
 import { readFragment, writeFragment } from '../fragment';
 import { randomSong } from '../testing';
@@ -18,12 +18,12 @@ describe('validating what comes from the server', () => {
     expect(validateOps(copy(ops))).toEqual({ ok: true, value: ops });
   });
 
-  it('opens a song from before there were effects and lines', () => {
+  it('opens a song from before there were effects, lines and synths', () => {
     const { mix: _, tracks, ...old } = copy(randomSong(3));
-    const before = Object.fromEntries(Object.values(tracks).map(({ effects: _effects, automation: _automation, ...track }) => [track.id, track]));
+    const before = Object.fromEntries(Object.values(tracks).map(({ effects: _effects, automation: _automation, synth: _synth, ...track }) => [track.id, track]));
     const result = validateSong({ ...old, tracks: before });
     expect(result.ok && result.value.mix).toEqual(SONG_MIX);
-    expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS && t.automation === NO_AUTOMATION)).toBe(true);
+    expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS && t.automation === NO_AUTOMATION && t.synth === null)).toBe(true);
   });
 
   it('takes a line only when its points are in order, in range and not too many', () => {
@@ -39,6 +39,28 @@ describe('validating what comes from the server', () => {
     expect(withVolume([{ at: [1, 2], value: 0 }, { at: [1, 2], value: 1 }])).toBe(false);
     expect(withVolume([{ at: [0, 1], value: -0.1 }])).toBe(false);
     expect(withVolume(Array.from({ length: MAX_POINTS + 1 }, (_, i): AutomationPoint => ({ at: [i, 1], value: 0 })))).toBe(false);
+  });
+
+  it('takes the sound of a synth only within what the engine plays', () => {
+    const song = randomSong(3);
+    const [id] = Object.keys(song.tracks);
+    const envelope = { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.1 };
+    const patch: SynthPatch = {
+      gain: 0.1,
+      oscillators: [{ wave: 'saw', level: 1, semitones: 0, detune: 5, pan: 0 }],
+      noise: 0,
+      fm: { ratio: 2, index: 1, decay: 0.5, sustainIndex: 0 },
+      amp: envelope,
+      filter: { cutoff: 1000, keyTrack: 0.5, envelope: 1, resonance: 1 },
+      filterEnvelope: envelope,
+    };
+    const own = apply(song, changeTrack(song, id, { synth: patch }));
+    expect(validateSong(copy(own))).toEqual({ ok: true, value: own });
+    const passes = (synth: object): boolean => validateSong(copy({ ...song, tracks: { ...song.tracks, [id]: { ...song.tracks[id], synth } } })).ok;
+    expect(passes({ ...patch, gain: 50 })).toBe(false);
+    expect(passes({ ...patch, oscillators: [] })).toBe(false);
+    expect(passes({ ...patch, oscillators: [{ ...patch.oscillators[0], wave: 'noise' }] })).toBe(false);
+    expect(passes({ ...patch, filter: { ...patch.filter, resonance: 0 } })).toBe(false);
   });
 
   it('drops fields it does not know', () => {

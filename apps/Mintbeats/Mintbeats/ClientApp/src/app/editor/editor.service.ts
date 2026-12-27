@@ -475,6 +475,8 @@ export class EditorService {
       const fits = instrument.clefs.length >= staves;
       return changeTrack(song, track, {
         instrument: id,
+        // The sound of its own was made out of the one before.
+        synth: null,
         transpose: instrument.transpose,
         ...(fits ? { clefs: instrument.clefs } : {}),
         // A name that the user gave stays.

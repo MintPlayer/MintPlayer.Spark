@@ -109,6 +109,17 @@ The button with the sliders, beside a track's instrument, opens its effects. It 
 
 Everybody who opens the song hears them, and so does an exported WAV file.
 
+## The sound of a synth
+
+A track with a synth, such as **Saw lead** or a synth bass, has a button with a sound wave. It opens the sound itself, and is blue once you changed it.
+
+- **Oscillators** make the tone. Two that are a little out of tune with each other sound fuller.
+- **Volume over time** says how a note begins and dies away, and **Filter** how dull or bright it is. The filter can open and close during a note.
+- **Movement** adds vibrato, a filter that moves slowly, or frequency modulation.
+- **Listen** plays one note. While the song plays, you hear a change as you drag.
+
+**Original sound** brings the instrument's own sound back, and so does choosing another instrument.
+
 ## Your own recordings
 
 The microphone button in the editor opens **Own audio**.

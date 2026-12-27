@@ -2,8 +2,8 @@ import { Click } from './click';
 import { Compressors } from './compressors';
 import { CurveSource } from './curves';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
-import type { EngineCommand, EngineSettings, EngineStatus, PlayedNote, ScoreUpdate } from './protocol';
-import { clickOutput, previewOutput } from './protocol';
+import type { EngineCommand, EngineSettings, EngineStatus, EngineTrack, PlayedNote, ScoreUpdate } from './protocol';
+import { clickOutput, previewOutput, synthId } from './protocol';
 import type { RecordingData } from './recordings';
 import { Recordings } from './recordings';
 import type { SequencerSink, SoundingNote } from './sequencer';
@@ -25,6 +25,8 @@ export class EngineCore implements SequencerSink {
   private readonly curves: CurveSource;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
+  /** The tracks with a sound of their own. */
+  private own: ReadonlySet<string> = new Set();
   private preview: { key: number; frames: number } | null = null;
 
   constructor(
@@ -82,6 +84,9 @@ export class EngineCore implements SequencerSink {
         break;
       case 'preview':
         this.startPreview(command.instrument, command.key, command.velocity, command.seconds);
+        break;
+      case 'synth':
+        if (this.own.has(command.track)) this.load(synthId(command.track), { kind: 'synth', patch: command.patch });
         break;
       case 'unload':
         for (const source of this.sources) source.unload(command.id);
@@ -153,6 +158,7 @@ export class EngineCore implements SequencerSink {
 
   private update(update: ScoreUpdate): void {
     if (update.tracks !== undefined) {
+      this.setSynths(update.tracks);
       this.sequencer.setTracks(update.tracks);
       this.compressors.setTracks(update.tracks);
       this.curves.setTracks(update.tracks);
@@ -161,6 +167,18 @@ export class EngineCore implements SequencerSink {
     for (const { track, notes } of update.notes ?? []) this.sequencer.setNotes(track, notes);
     for (const { track, sounds } of update.sounds ?? []) this.sequencer.setSounds(track, sounds);
     for (const { track, curves } of update.curves ?? []) this.curves.setCurves(track, curves);
+  }
+
+  /** The sounds that tracks have of their own. A note that sounds takes the change along. */
+  private setSynths(tracks: readonly EngineTrack[]): void {
+    const own = new Set<string>();
+    for (const { id, synth } of tracks) {
+      if (synth === undefined) continue;
+      own.add(id);
+      this.load(synthId(id), { kind: 'synth', patch: synth });
+    }
+    for (const id of this.own) if (!own.has(id)) for (const source of this.sources) source.unload(synthId(id));
+    this.own = own;
   }
 
   private startPreview(instrument: string, key: number, velocity: number, seconds: number): void {

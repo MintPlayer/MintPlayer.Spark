@@ -2505,6 +2505,213 @@
         "nl": "Hoeveel keer meer"
       }
     },
+    "synth": {
+      "addOscillator": {
+        "en": "Add an oscillator",
+        "fr": "Ajouter un oscillateur",
+        "nl": "Een oscillator toevoegen"
+      },
+      "amp": {
+        "en": "Volume over time",
+        "fr": "Volume dans le temps",
+        "nl": "Volume in de tijd"
+      },
+      "attack": {
+        "en": "Attack",
+        "fr": "Attaque",
+        "nl": "Attack"
+      },
+      "cents": {
+        "en": "Depth, in cents",
+        "fr": "Profondeur, en cents",
+        "nl": "Diepte, in cent"
+      },
+      "cutoff": {
+        "en": "Lets through up to",
+        "fr": "Laisse passer jusqu'à",
+        "nl": "Laat door tot"
+      },
+      "decay": {
+        "en": "Decay",
+        "fr": "Déclin",
+        "nl": "Decay"
+      },
+      "delay": {
+        "en": "Starts after",
+        "fr": "Commence après",
+        "nl": "Begint na"
+      },
+      "detune": {
+        "en": "Out of tune, in cents",
+        "fr": "Désaccord, en cents",
+        "nl": "Ontstemd, in cent"
+      },
+      "envelope": {
+        "en": "Opens over time, in octaves",
+        "fr": "S'ouvre dans le temps, en octaves",
+        "nl": "Opent in de tijd, in octaven"
+      },
+      "filter": {
+        "en": "Filter",
+        "fr": "Filtre",
+        "nl": "Filter"
+      },
+      "filterEnvelope": {
+        "en": "Filter over time",
+        "fr": "Filtre dans le temps",
+        "nl": "Filter in de tijd"
+      },
+      "fm": {
+        "en": "Frequency modulation (sine waves only)",
+        "fr": "Modulation de fréquence (ondes sinus seulement)",
+        "nl": "Frequentiemodulatie (alleen sinusgolven)"
+      },
+      "fmDecay": {
+        "en": "Dies down in",
+        "fr": "Diminue en",
+        "nl": "Neemt af in"
+      },
+      "gain": {
+        "en": "Level",
+        "fr": "Niveau",
+        "nl": "Niveau"
+      },
+      "index": {
+        "en": "Depth at the start",
+        "fr": "Profondeur au début",
+        "nl": "Diepte aan het begin"
+      },
+      "keyTrack": {
+        "en": "Follows the key",
+        "fr": "Suit la note",
+        "nl": "Volgt de toets"
+      },
+      "level": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
+      },
+      "listen": {
+        "en": "Listen",
+        "fr": "Écouter",
+        "nl": "Luisteren"
+      },
+      "movement": {
+        "en": "Movement",
+        "fr": "Mouvement",
+        "nl": "Beweging"
+      },
+      "noise": {
+        "en": "Noise",
+        "fr": "Bruit",
+        "nl": "Ruis"
+      },
+      "octaves": {
+        "en": "Depth, in octaves",
+        "fr": "Profondeur, en octaves",
+        "nl": "Diepte, in octaven"
+      },
+      "original": {
+        "en": "Original sound",
+        "fr": "Son d'origine",
+        "nl": "Oorspronkelijke klank"
+      },
+      "originalTitle": {
+        "en": "Back to the instrument's own sound",
+        "fr": "Revenir au son de l'instrument",
+        "nl": "Terug naar de klank van het instrument"
+      },
+      "oscillator": {
+        "en": "Oscillator",
+        "fr": "Oscillateur",
+        "nl": "Oscillator"
+      },
+      "pan": {
+        "en": "Left and right",
+        "fr": "Gauche et droite",
+        "nl": "Links en rechts"
+      },
+      "rate": {
+        "en": "Speed",
+        "fr": "Vitesse",
+        "nl": "Snelheid"
+      },
+      "ratio": {
+        "en": "Frequency of the modulator",
+        "fr": "Fréquence du modulateur",
+        "nl": "Frequentie van de modulator"
+      },
+      "release": {
+        "en": "Release",
+        "fr": "Relâchement",
+        "nl": "Release"
+      },
+      "removeOscillator": {
+        "en": "Remove this oscillator",
+        "fr": "Supprimer cet oscillateur",
+        "nl": "Deze oscillator verwijderen"
+      },
+      "resonance": {
+        "en": "Resonance",
+        "fr": "Résonance",
+        "nl": "Resonantie"
+      },
+      "saw": {
+        "en": "Sawtooth",
+        "fr": "Dent de scie",
+        "nl": "Zaagtand"
+      },
+      "semitones": {
+        "en": "Semitones higher",
+        "fr": "Demi-tons plus haut",
+        "nl": "Halve tonen hoger"
+      },
+      "sine": {
+        "en": "Sine",
+        "fr": "Sinus",
+        "nl": "Sinus"
+      },
+      "square": {
+        "en": "Square",
+        "fr": "Carré",
+        "nl": "Blok"
+      },
+      "sustain": {
+        "en": "Sustain",
+        "fr": "Maintien",
+        "nl": "Sustain"
+      },
+      "sustainIndex": {
+        "en": "Depth that stays",
+        "fr": "Profondeur qui reste",
+        "nl": "Diepte die blijft"
+      },
+      "sweep": {
+        "en": "Filter that moves",
+        "fr": "Filtre qui bouge",
+        "nl": "Filter dat beweegt"
+      },
+      "title": {
+        "en": "Sound of the synth",
+        "fr": "Son du synthé",
+        "nl": "Klank van de synth"
+      },
+      "triangle": {
+        "en": "Triangle",
+        "fr": "Triangle",
+        "nl": "Driehoek"
+      },
+      "vibrato": {
+        "en": "Vibrato",
+        "fr": "Vibrato",
+        "nl": "Vibrato"
+      },
+      "wave": {
+        "en": "Wave",
+        "fr": "Onde",
+        "nl": "Golf"
+      }
+    },
     "terms": {
       "en": "Terms of use",
       "fr": "Conditions d'utilisation",

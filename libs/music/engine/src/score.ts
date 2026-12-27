@@ -1,7 +1,7 @@
-import type { Compressor, LinePoint, Meter, Performance, Song } from '@mintplayer/music-model';
+import type { Compressor, LinePoint, Meter, Performance, Song, SynthPatch } from '@mintplayer/music-model';
 import { AUTOMATED, beatLength, meterAt, perform, playedBars, toNumber, tracksOf } from '@mintplayer/music-model';
 import type { CountIn, Curves, EngineClick, EngineNote, EngineSound, EngineTimeline, EngineTrack, ScoreUpdate, TrackCurves, TrackNotes, TrackSounds } from './protocol';
-import { recordingId } from './protocol';
+import { recordingId, synthId } from './protocol';
 
 // From the song to what the engine plays, and from two versions of it to the smallest change.
 
@@ -40,7 +40,9 @@ export function scoreOf(song: Song, outputs: ReadonlyMap<string, number>, perfor
   for (const track of tracksOf(song)) {
     const output = outputs.get(track.id);
     if (output === undefined) continue;
-    tracks.push({ id: track.id, output, instrument: track.instrument, compressor: track.effects.compressor });
+    const compressor = track.effects.compressor;
+    if (track.synth === null) tracks.push({ id: track.id, output, instrument: track.instrument, compressor });
+    else tracks.push({ id: track.id, output, instrument: synthId(track.id), compressor, synth: track.synth });
     notes.set(track.id, []);
     sounds.set(track.id, []);
   }
@@ -78,9 +80,9 @@ export function changes(before: Score | undefined, after: Score): ScoreUpdate {
   };
 }
 
-/** What has to be loaded to hear a song: its instruments and its recordings. */
+/** What has to be loaded to hear a song: its instruments and its recordings. A track's own sound comes with the track. */
 export const loadsOf = (score: Score): ReadonlySet<string> =>
-  new Set([...score.tracks.map((t) => t.instrument), ...[...score.sounds.values()].flatMap((list) => list.map((s) => s.recording))]);
+  new Set([...score.tracks.filter((t) => t.synth === undefined).map((t) => t.instrument), ...[...score.sounds.values()].flatMap((list) => list.map((s) => s.recording))]);
 
 /** A click on every beat, stronger on the first of a bar, in played time. */
 export function clicksOf(song: Song): readonly EngineClick[] {
@@ -119,7 +121,11 @@ function sameList<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boo
   return a.length === b.length && a.every((x, i) => same(x, b[i]));
 }
 
-const sameTrack = (a: EngineTrack, b: EngineTrack): boolean => a.id === b.id && a.output === b.output && a.instrument === b.instrument && sameCompressor(a.compressor, b.compressor);
+const sameTrack = (a: EngineTrack, b: EngineTrack): boolean =>
+  a.id === b.id && a.output === b.output && a.instrument === b.instrument && sameCompressor(a.compressor, b.compressor) && sameSynth(a.synth, b.synth);
+
+/** A sound is replaced as a whole, so the same one is nearly always the same object. */
+const sameSynth = (a: SynthPatch | undefined, b: SynthPatch | undefined): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 function sameCompressor(a: Compressor | null, b: Compressor | null): boolean {
   if (a === null || b === null) return a === b;

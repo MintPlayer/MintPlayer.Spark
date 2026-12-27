@@ -1,0 +1,14 @@
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.5rem;
+  font-size: 0.875rem;
+
+  bs-range {
+    grid-column: 1 / -1;
+  }
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+}

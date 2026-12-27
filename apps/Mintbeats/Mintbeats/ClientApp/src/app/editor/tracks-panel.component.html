@@ -21,6 +21,11 @@
             <button type="button" class="instrument" [color]="colors.secondary" [disabled]="!store.mayEdit()" [title]="'app.track.instrumentTitle' | t" (click)="choosing.set({ track: track, instrument: track.instrument })" data-track-instrument>
               {{ names.ofId(track.instrument) }}
             </button>
+            @if (patchOf(track) !== null) {
+              <button type="button" [color]="on(track.synth !== null)" [title]="'app.synth.title' | t" [attr.aria-label]="'app.synth.title' | t" (click)="synth.set(track.id)" data-track-synth>
+                <spark-icon name="soundwave" />
+              </button>
+            }
             <button type="button" [color]="on(hasEffects(track.effects))" [title]="'app.effects.title' | t" [attr.aria-label]="'app.effects.title' | t" (click)="effects.set(track.id)" data-track-effects>
               <spark-icon name="sliders" />
             </button>
@@ -63,6 +68,7 @@
 }
 
 <app-effects-dialog [(track)]="effects" />
+<app-synth-dialog [(track)]="synth" />
 
 <bs-modal [open]="choosing() !== null" (openChange)="$event || choosing.set(null)">
   <ng-container *bsModalHeader>{{ (choosing()?.track === null ? 'app.track.add' : 'app.track.instrument') | t }}</ng-container>

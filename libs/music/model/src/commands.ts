@@ -207,8 +207,8 @@ export function pasteNotes(song: Song, track: string, clip: string, at: Fraction
   });
 }
 
-/** Without effects and lines when they are not named. */
-export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects' | 'automation'> & Partial<Pick<TrackProps, 'effects' | 'automation'>>;
+/** Without effects, lines and a sound of its own when they are not named. */
+export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects' | 'automation' | 'synth'> & Partial<Pick<TrackProps, 'effects' | 'automation' | 'synth'>>;
 
 /** Adds a track with one clip that is as long as the song. */
 export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op[] {
@@ -217,7 +217,7 @@ export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op
   const placement = newId();
   const order = Math.max(-1, ...Object.values(song.tracks).map((t) => t.order)) + 1;
   return [
-    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, automation: NO_AUTOMATION, ...props, id, order } },
+    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, ...props, id, order } },
     { type: 'record', kind: 'clip', track: id, clip, id: clip, before: null, after: { id: clip, length: null } },
     { type: 'record', kind: 'placement', track: id, clip, id: placement, before: null, after: { id: placement, clip, at: ZERO } },
   ];

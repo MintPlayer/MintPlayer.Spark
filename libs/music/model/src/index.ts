@@ -11,4 +11,5 @@ export * from './playback';
 export * from './roll';
 export * from './song';
 export * from './steps';
+export * from './synth';
 export * from './write';
