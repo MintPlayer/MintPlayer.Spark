@@ -53,7 +53,8 @@ describe('a tab', () => {
     const [system] = layout.systems;
     const bar = layout.geometry(0).bars[0];
     const at = (string: number, x: number) => hitTest(layout, x, system.y + system.staffTops[1] + (string - 1) * STRING_SPACE, { grid: [1, 4] });
-    const open = at(3, bar.noteEndX - 2);
+    // Between the last rest and the bar line, which is an item too.
+    const open = at(3, bar.noteEndX - 12);
     expect(open).toMatchObject({ string: 3, staff: 0, row: 1, item: null, pitch: { step: 4, octave: 3 } });
     const head = layout.geometry(0).items.find((i) => i.kind === 'head' && i.staff === 1);
     expect(at(1, (head?.x ?? 0) + (head?.w ?? 0) / 2)).toMatchObject({ string: 1, barTime: [0, 1], item: { kind: 'head' } });

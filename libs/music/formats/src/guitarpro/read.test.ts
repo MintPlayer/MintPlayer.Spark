@@ -41,9 +41,10 @@ describe('a Guitar Pro file', () => {
   });
 
   it('leaves drums without strings', () => {
-    const [track] = tracksOf(read(file('drums')).song);
-    expect(track.tab).toBeNull();
-    expect(track.clefs).toEqual(['percussion']);
+    const [guitar, drums] = tracksOf(read(file('drums')).song);
+    expect(guitar.tab).not.toBeNull();
+    expect(drums.tab).toBeNull();
+    expect(drums.clefs).toEqual(['percussion']);
   });
 
   it('keeps strings and techniques through MusicXML', () => {
@@ -61,7 +62,7 @@ describe('a Guitar Pro file', () => {
 
   it('says what a song has no place for', () => {
     const { report } = read(file('techniques'));
-    expect(report.changed.deadNotes).toBe(2);
+    expect(report.changed.deadNotes).toBe(3);
   });
 
   it('is refused with a reason', () => {

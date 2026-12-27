@@ -85,7 +85,7 @@ describe('a MIDI keyboard', () => {
   });
 
   it('may say that a key is let go as a note without velocity', () => {
-    expect(keyOf([0x90, 60, 0])).toEqual({ key: 60, isDown: false });
+    expect(keyOf([0x90, 60, 0])).toEqual({ key: 60, isDown: false, velocity: 0 });
   });
 
   it('is not listened to for anything else', () => {

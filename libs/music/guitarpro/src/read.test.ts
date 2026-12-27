@@ -7,7 +7,7 @@ import type { TestBar, Version } from './test-file';
 import { testFile } from './test-file';
 
 const own = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../test-files/${name}.gp5`, import.meta.url)));
-const beatsOf = (document: GpDocument, voice = 0): GpBeat[] => document.tracks[0].staves[0].bars.flatMap((b) => b.voices[voice]?.beats ?? []);
+const beatsOf = (document: GpDocument, voice = 0, track = 0): GpBeat[] => document.tracks[track].staves[0].bars.flatMap((b) => b.voices[voice]?.beats ?? []);
 const notesOf = (document: GpDocument): GpNote[] => beatsOf(document).flatMap((b) => b.notes);
 const note = (string: number, fret: number) => ({ string, fret });
 
@@ -106,15 +106,17 @@ describe('files that Guitar Pro 8 saved', () => {
 
   it('has the drums by their key', () => {
     const document = readGuitarPro(own('drums'));
-    expect(document.tracks[0].isDrums).toBe(true);
-    expect(document.tracks[0].staves[0].tuning).toEqual([]);
-    expect(notesOf(document).every((n) => n.string === 0 && n.midi >= 27 && n.midi <= 87)).toBe(true);
+    expect(document.tracks.map((t) => t.isDrums)).toEqual([false, true]);
+    expect(document.tracks[1].staves[0].tuning).toEqual([]);
+    const notes = beatsOf(document, 0, 1).flatMap((b) => b.notes);
+    expect(notes).toHaveLength(11);
+    expect(notes.every((n) => n.string === 0 && n.midi >= 27 && n.midi <= 87)).toBe(true);
   });
 
   it('has the marks on the notes', () => {
     const notes = notesOf(readGuitarPro(own('techniques')));
     expect(notes).toHaveLength(17);
-    expect(notes.filter((n) => n.isDead)).toHaveLength(2);
+    expect(notes.filter((n) => n.isDead)).toHaveLength(3);
     expect(notes.some((n) => n.slides === 128)).toBe(true);
   });
 });

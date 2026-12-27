@@ -6,6 +6,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Seconds of sound, sample by sample, takes about ten times as long on CI, where coverage counts every line.
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       // Repo-relative filenames, as the other workspace packages report them.

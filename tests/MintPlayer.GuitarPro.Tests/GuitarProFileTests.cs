@@ -12,8 +12,8 @@ public class GuitarProFileTests
 {
     private static byte[] FileOf(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "test-files", name + ".gp5"));
 
-    private static List<GuitarProNote> NotesOf(GuitarProDocument document)
-        => [.. document.Tracks[0].Staves[0].Bars.SelectMany(bar => bar.Voices).SelectMany(voice => voice.Beats).SelectMany(beat => beat.Notes)];
+    private static List<GuitarProNote> NotesOf(GuitarProDocument document, int track = 0)
+        => [.. document.Tracks[track].Staves[0].Bars.SelectMany(bar => bar.Voices).SelectMany(voice => voice.Beats).SelectMany(beat => beat.Notes)];
 
     /// <summary>The smallest file of version 8: one bar with a quarter on the fifth fret of the lowest string, in a compressed archive.</summary>
     private static byte[] Gp8(string score)
@@ -46,6 +46,7 @@ public class GuitarProFileTests
           <Notes><Note id="0"><Properties>
             <Property name="Fret"><Fret>5</Fret></Property>
             <Property name="String"><String>0</String></Property>
+            <Property name="PalmMuted"><Enable /></Property>
           </Properties></Note></Notes>
           <Rhythms><Rhythm id="0"><NoteValue>Quarter</NoteValue></Rhythm></Rhythms>
         </GPIF>
@@ -67,6 +68,7 @@ public class GuitarProFileTests
         note.String.Should().Be(6);
         note.Fret.Should().Be(5);
         note.Midi.Should().Be(47);
+        note.IsPalmMuted.Should().Be(true);
         staff.Bars[0].Voices[0].Beats[0].Velocity.Should().Be(112);
     }
 
@@ -76,9 +78,9 @@ public class GuitarProFileTests
         var notes = NotesOf(GuitarProFile.Read(FileOf("techniques")));
 
         notes.Count.Should().Be(17);
-        notes.Count(note => note.IsDead).Should().Be(2);
+        notes.Count(note => note.IsDead).Should().Be(3);
         notes.Any(note => note.Slides.HasFlag(GuitarProSlides.PickUp)).Should().Be(true);
-        notes.Any(note => note.IsPalmMuted).Should().Be(true);
+        notes.Any(note => note.IsPalmMuted).Should().Be(false);
     }
 
     [Fact]
@@ -103,8 +105,11 @@ public class GuitarProFileTests
     {
         var document = GuitarProFile.Read(FileOf("drums"));
 
-        document.Tracks[0].IsDrums.Should().Be(true);
-        NotesOf(document).All(note => note.String == 0 && note.Midi is >= 27 and <= 87).Should().Be(true);
+        document.Tracks[0].IsDrums.Should().Be(false);
+        document.Tracks[1].IsDrums.Should().Be(true);
+        var notes = NotesOf(document, track: 1);
+        notes.Count.Should().Be(11);
+        notes.All(note => note.String == 0 && note.Midi is >= 27 and <= 87).Should().Be(true);
     }
 
     [Fact]

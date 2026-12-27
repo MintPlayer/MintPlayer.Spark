@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Mintbeats.Services;
 using Mintbeats.Tests._Infrastructure;
 
 namespace Mintbeats.Tests;
@@ -125,7 +126,7 @@ public class SongContentTests(MintbeatsHostFixture host)
     {
         var (owner, song) = await SongAsync();
 
-        var save = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", format = 3, head = new { bars = 5 } });
+        var save = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", format = MintbeatsLimits.SongFormat + 1, head = new { bars = 5 } });
 
         save.Status.Should().Be(HttpStatusCode.BadRequest, save.Raw);
     }

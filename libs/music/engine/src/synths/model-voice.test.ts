@@ -98,8 +98,8 @@ describe('the models of the synth', () => {
     // Where something holds the level, only the colour can be compared: each band against the loudest.
     const loudest = ORIGINAL[model].indexOf(Math.max(...ORIGINAL[model]));
     const off = level === undefined ? heard[loudest] - ORIGINAL[model][loudest] : decibel(level * played ** 1.6);
-    // The original has another chance than ours: these can only be alike.
-    const [within, tolerance] = model === 'swarm' || model === 'noise' || model === 'particles' ? [10, 4] : [20, 2];
+    // The original has another chance than ours: these can only be alike. A string begins with one burst of noise.
+    const [within, tolerance] = model === 'swarm' || model === 'noise' || model === 'particles' ? [10, 4] : model === 'string' ? [20, 3] : [20, 2];
     ORIGINAL[model].forEach((expected, band) => {
       if (expected > ORIGINAL[model][loudest] - within) expect(Math.abs(heard[band] - off - expected), `band ${band}: ${heard[band] - off} and ${expected}`).toBeLessThan(tolerance);
     });

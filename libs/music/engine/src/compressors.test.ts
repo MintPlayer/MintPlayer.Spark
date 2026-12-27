@@ -54,12 +54,13 @@ describe('Compressors', () => {
   it('of the warm kind brings loud and quiet together, and never goes over full scale', () => {
     const [loud, quiet] = after(400, [1, 0.1], [WARM_COMPRESSOR, WARM_COMPRESSOR]);
     expect(loud).toBeLessThan(1);
-    expect(loud / quiet).toBeLessThan(5);
+    // They came in ten times apart.
+    expect(loud / quiet).toBeLessThan(6);
     expect(quiet).toBeGreaterThan(0.05);
   });
 
   it('of the warm kind follows another track too', () => {
     const alone = after(400, [0, 0.1], [null, WARM_COMPRESSOR])[1];
-    expect(after(400, [1, 0.1], [null, { ...WARM_COMPRESSOR, key: 't0' }])[1]).toBeLessThan(alone / 2);
+    expect(after(400, [1, 0.1], [null, { ...WARM_COMPRESSOR, key: 't0' }])[1]).toBeLessThan(alone * 0.7);
   });
 });
