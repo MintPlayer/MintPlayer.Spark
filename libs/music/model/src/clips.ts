@@ -3,8 +3,10 @@ import { collect } from './edits';
 import type { Fraction } from './fraction';
 import { add, compare, earliest, equals, fraction, latest, multiply, subtract, ZERO } from './fraction';
 import type { Op, RecordKind, RecordOp } from './ops';
-import type { Clip, NoteEvent, Placement, Song, Track } from './song';
-import { barAt, barStart } from './song';
+import { toNumber } from './fraction';
+import { scoreQuarters, scoreSeconds } from './playback';
+import type { Clip, ClipAudio, NoteEvent, Placement, Song, SongProps, Track } from './song';
+import { barAt, barStart, clipProps } from './song';
 
 // Clips in the arrangement (docs/mintbeats_PRD.md D1, D47-D49). A clip that is placed more than once is linked: what changes in it changes in every place.
 // Two clips of a track never overlap; what is put somewhere takes the place of what was there.
@@ -81,15 +83,22 @@ function copyInto(edits: Edits, track: string, from: Clip, start: Fraction, stop
   }
 }
 
-function addClip(edits: Edits, track: string, length: Fraction | null, newId: NewId): string {
+function addClip(edits: Edits, track: string, length: Fraction | null, newId: NewId, audio?: ClipAudio): string {
   const id = newId();
-  edits.push({ type: 'record', kind: 'clip', track, clip: id, id, before: null, after: { id, length } });
+  edits.push({ type: 'record', kind: 'clip', track, clip: id, id, before: null, after: clipProps({ id, length, ...(audio && { audio }) }) });
   return id;
 }
 
-/** A new clip with a stretch of another one, placed at `at`. The place comes before the notes: those are moved along by where it is. */
-function placeStretch(edits: Edits, track: string, clip: Clip, start: Fraction, stop: Fraction, at: Fraction, newId: NewId): string {
-  const id = addClip(edits, track, subtract(stop, start), newId);
+/** The recording from a time inside a clip that is played at `start`: further on in the same file. */
+const audioFrom = (song: SongProps, audio: ClipAudio, start: Fraction, offset: Fraction): ClipAudio => ({
+  ...audio,
+  start: audio.start + scoreSeconds(song, toNumber(start) * 4, toNumber(add(start, offset)) * 4),
+});
+
+/** A new clip with a stretch of the one in `placed`, placed at `at`. The place comes before the notes: those are moved along by where it is. */
+function placeStretch(edits: Edits, track: string, clip: Clip, origin: Fraction, start: Fraction, stop: Fraction, at: Fraction, newId: NewId): string {
+  const audio = clip.audio === undefined ? undefined : audioFrom(edits.song, clip.audio, origin, start);
+  const id = addClip(edits, track, subtract(stop, start), newId, audio);
   const placement = newId();
   edits.place(track, null, { id: placement, clip: id, at });
   copyInto(edits, track, clip, start, stop, id, ZERO, newId);
@@ -109,7 +118,7 @@ function takeOut(edits: Edits, track: string, placement: Placement): void {
     for (const event of Object.values(clip.events)) gone('event', event);
   }
   edits.place(track, placement, null);
-  if (isLast) edits.push({ type: 'record', kind: 'clip', track, clip: clip.id, id: clip.id, before: { id: clip.id, length: clip.length }, after: null });
+  if (isLast) edits.push({ type: 'record', kind: 'clip', track, clip: clip.id, id: clip.id, before: clipProps(clip), after: null });
 }
 
 /** Gives this place a clip of its own when it shares one. */
@@ -117,7 +126,7 @@ function alone(edits: Edits, ref: PlacementRef, newId: NewId): Placed {
   const placed = findPlaced(edits.song, ref);
   if (placed === null) throw new Error(`There is no place ${ref.placement} in the track ${ref.track}`);
   if (placed.uses === 1) return placed;
-  const clip = addClip(edits, ref.track, placed.clip.length, newId);
+  const clip = addClip(edits, ref.track, placed.clip.length, newId, placed.clip.audio);
   edits.place(ref.track, placed.placement, { ...placed.placement, clip });
   copyInto(edits, ref.track, placed.clip, ZERO, placed.clip.length, clip, ZERO, newId);
   return findPlaced(edits.song, ref) as Placed;
@@ -131,7 +140,7 @@ function shorten(edits: Edits, track: string, clip: string, length: Fraction): v
     if (compare(event.at, length) >= 0) edits.dropEvent(track, clip, event);
     else if (compare(add(event.at, event.length), length) > 0) edits.record('event', track, clip, event, cutEvent(event, subtract(length, event.at)));
   }
-  edits.push({ type: 'record', kind: 'clip', track, clip, id: clip, before: { id: clip, length: owner.length }, after: { id: clip, length } });
+  edits.push({ type: 'record', kind: 'clip', track, clip, id: clip, before: clipProps(owner), after: { ...clipProps(owner), length } });
 }
 
 /** A note that is written shorter also sounds shorter. */
@@ -147,7 +156,7 @@ function cut(edits: Edits, ref: PlacementRef, time: Fraction, newId: NewId): str
   // The rest of a track that is still one clip is only kept when something is in it: an empty one says nothing.
   const isWhole = clip.length === null;
   const rest = Object.values(clip.events).some((e) => compare(add(e.at, e.length), offset) > 0);
-  const second = isWhole && !rest ? null : placeStretch(edits, ref.track, clip, offset, subtract(end, start), time, newId);
+  const second = isWhole && !rest ? null : placeStretch(edits, ref.track, clip, start, offset, subtract(end, start), time, newId);
   shorten(edits, ref.track, clip.id, offset);
   return second;
 }
@@ -190,6 +199,8 @@ export function joinClips(song: Song, ref: PlacementRef, newId: NewId): readonly
   const placed = findPlaced(song, ref);
   const next = placed === null ? undefined : placedIn(song, placed.track).find((p) => equals(p.start, placed.end));
   if (placed === null || next === undefined || placed.clip.length === null) return [];
+  // Two recordings, or one and notes, don't fit in one clip.
+  if (placed.clip.audio !== undefined || next.clip.audio !== undefined) return [];
   return collect(song, (edits) => {
     const { clip } = alone(edits, ref, newId);
     const before = { id: clip.id, length: clip.length };
@@ -253,7 +264,7 @@ export function setClipLength(song: Song, ref: PlacementRef, length: Fraction, n
     const stop = add(start, length);
     if (compare(stop, end) <= 0) return shorten(edits, ref.track, clip.id, length);
     carve(edits, ref.track, end, stop, newId);
-    edits.push({ type: 'record', kind: 'clip', track: ref.track, clip: clip.id, id: clip.id, before: { id: clip.id, length: clip.length }, after: { id: clip.id, length } });
+    edits.push({ type: 'record', kind: 'clip', track: ref.track, clip: clip.id, id: clip.id, before: clipProps(clip), after: { ...clipProps(clip), length } });
     edits.grow(stop);
   });
 }
@@ -268,6 +279,36 @@ export function newClip(song: Song, track: string, at: Fraction, length: Fractio
     edits.place(track, null, { id: newId(), clip, at });
     edits.grow(end);
   });
+}
+
+/** Puts a recording in a track. What is there makes room, as when a clip is moved. */
+export function placeAudio(song: Song, track: string, at: Fraction, audio: ClipAudio, newId: NewId): readonly Op[] {
+  const left = audio.seconds - audio.start;
+  if (song.tracks[track] === undefined || left <= 0) return [];
+  // Up to a 64th more than it needs, so that its length is a time that can be written.
+  const length = fraction(Math.max(1, Math.ceil(scoreQuarters(song, toNumber(at) * 4, left) * 16 - 1e-6)), 64);
+  return collect(song, (edits) => {
+    const end = add(at, length);
+    carve(edits, track, at, end, newId);
+    const clip = addClip(edits, track, length, newId, audio);
+    edits.place(track, null, { id: newId(), clip, at });
+    edits.grow(end);
+  });
+}
+
+/** Another volume or name for the recording in this place; in a linked one, for all its places. */
+export function changeAudio(song: Song, ref: PlacementRef, change: Partial<Pick<ClipAudio, 'volume' | 'name'>>): readonly Op[] {
+  const clip = findPlaced(song, ref)?.clip;
+  if (clip?.audio === undefined) return [];
+  const before = clipProps(clip);
+  return [{ type: 'record', kind: 'clip', track: ref.track, clip: clip.id, id: clip.id, before, after: { ...before, audio: { ...clip.audio, ...change } } }];
+}
+
+/** The files a song plays. */
+export function audioFiles(song: Song): ReadonlySet<string> {
+  const files = new Set<string>();
+  for (const track of Object.values(song.tracks)) for (const { audio } of Object.values(track.clips)) if (audio !== undefined) files.add(audio.file);
+  return files;
 }
 
 /** Makes these bars of a track a clip of their own, to repeat them or to play a pattern in them. */
@@ -299,6 +340,8 @@ export function clipToWrite(
   const owner = song.tracks[track] as Track | undefined;
   if (owner === undefined) return null;
   const there = placedAt(song, owner, time);
+  // A recording holds no notes.
+  if (there?.clip.audio !== undefined) return null;
   if (there !== null) return { ops: [], clip: there.clip.id, start: there.start };
   const all = placedIn(song, owner);
   const before = all.findLast((p) => compare(p.end, time) <= 0);
@@ -308,7 +351,7 @@ export function clipToWrite(
   const stop = after === undefined ? to : earliest(to, after.start);
   let found = { clip: '', start: ZERO };
   const ops = collect(song, (edits) => {
-    if (before !== undefined && before.uses === 1 && compare(before.end, from) >= 0) {
+    if (before !== undefined && before.uses === 1 && before.clip.audio === undefined && compare(before.end, from) >= 0) {
       const props = { id: before.clip.id, length: before.clip.length };
       const longer = { id: before.clip.id, length: subtract(stop, before.start) };
       edits.push({ type: 'record', kind: 'clip', track, clip: before.clip.id, id: before.clip.id, before: props, after: longer });
@@ -344,8 +387,14 @@ export function cutBars(edits: Edits, from: Fraction, to: Fraction, newId: NewId
       if (!startsBefore && !endsAfter) takeOut(edits, track, placement);
       else {
         const own = alone(edits, ref, newId);
-        if (!startsBefore) {
-          placeStretch(edits, track, own.clip, subtract(to, start), subtract(end, start), to, newId);
+        if (startsBefore && endsAfter && own.clip.audio !== undefined) {
+          // What is recorded in these bars goes with them.
+          const audio = own.clip.audio;
+          const second = addClip(edits, track, subtract(end, to), newId, audioFrom(edits.song, audio, start, subtract(to, start)));
+          shorten(edits, track, own.clip.id, subtract(from, start));
+          edits.place(track, null, { id: newId(), clip: second, at: to });
+        } else if (!startsBefore) {
+          placeStretch(edits, track, own.clip, start, subtract(to, start), subtract(end, start), to, newId);
           takeOut(edits, track, own.placement);
         } else if (!endsAfter) shorten(edits, track, own.clip.id, subtract(from, start));
       }

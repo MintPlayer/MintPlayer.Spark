@@ -251,6 +251,19 @@ What a user does in the first release:
   - The volume is 9.8 GB with 8.3 GB free (looked up on 2026-12-27; the main disk has 69 GB free), so about 40 users who fill their quota would fill it. Therefore there is also **a limit for all users together**: 5 GB, a setting.
     An upload over it is refused, and the app logs a warning from 80%.
   - The folder is not in the database's backup. It needs one of its own.
+- **D56. An audio clip is a clip** (Claude's, 2026-12-27) whose properties name a recording: the file, the second at which it starts and its volume. So places, linked copies, moving, cutting and the arrangement work as they are.
+  - It holds no notes, and it always has a length. Cutting one gives the second half a later start in the same file; nothing is copied.
+  - A recording keeps its own speed: another tempo does not stretch it (time-stretching is not in stage 4).
+  - It may be on any track, and sounds through that track's volume and pan.
+  - The worklet plays it, as it plays the notes: so it is in time by construction, also after a jump, in a loop and in the WAV export. Rejected: `AudioBufferSourceNode`s beside the worklet, a second clock that has to follow every jump.
+- **D57. A file is named by its SHA-256** (Claude's, 2026-12-27) and is on disk once. Who may read it is not in the name: a document per content key (a song, a named version, a published copy) says that this content has this file, and only that opens it.
+  - A song can't reach a file by writing its hash in a clip: an unknown one answers 404, also when somebody else has it.
+  - A copy of the content copies those documents, not the files. So a remix keeps its sound when the original goes (D34), and it counts for whoever made the remix.
+  - An owner pays for a file once, in however many songs and versions it is. The owner of the song pays, not the member who recorded.
+  - Files that no document names are removed by a daily sweep, once they are a day old: an undo can still need them.
+- **D58. The browser makes the file** (Claude's, 2026-12-27): mono or stereo Opus in Ogg at 96 kbit/s (S11), from the microphone or from a file the user chooses. The server accepts nothing else: it checks the container, the number of channels and the length (10 minutes).
+  A browser without an Opus encoder can play recordings but not make them, and says so.
+- **D59. Rights** (Claude's, 2026-12-27, D35): an upload names one of "I recorded this myself", "I have permission" or "free licence", with the date. When a moderator removes a song from the gallery, the hashes of its files are refused in a next upload and in a next publication, until an appeal is granted.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
 
 ### 4.7 Where the code lives (Claude's)

@@ -1,5 +1,6 @@
 import type { PlaySection } from '@mintplayer/music-model';
 import type { InstrumentData } from './instrument';
+import type { RecordingData } from './recordings';
 
 // What goes between the page and the worklet. Plain data only: it is copied by postMessage. Times are in quarter notes of the played song.
 
@@ -11,6 +12,20 @@ export interface EngineNote {
   readonly length: number;
   readonly velocity: number;
 }
+
+/** A stretch of a recording. */
+export interface EngineSound {
+  /** What it is loaded under: `recordingId` of its file. */
+  readonly recording: string;
+  readonly at: number;
+  readonly length: number;
+  /** The second of the file at which it begins. */
+  readonly from: number;
+  readonly volume: number;
+}
+
+/** Recordings are loaded beside the instruments, so their names can't be the same. */
+export const recordingId = (file: string): string => `recording:${file}`;
 
 export interface EngineClick {
   readonly at: number;
@@ -43,6 +58,11 @@ export interface TrackNotes {
   readonly notes: readonly EngineNote[];
 }
 
+export interface TrackSounds {
+  readonly track: string;
+  readonly sounds: readonly EngineSound[];
+}
+
 /** A change of the song. Everything in it takes effect between the same two blocks of sound, so an edit is never heard half done. */
 export interface ScoreUpdate {
   /** All tracks of the song; a track that is left out is removed. */
@@ -50,6 +70,8 @@ export interface ScoreUpdate {
   readonly timeline?: EngineTimeline;
   /** Only the tracks whose notes changed. */
   readonly notes?: readonly TrackNotes[];
+  /** Only the tracks whose recordings changed. */
+  readonly sounds?: readonly TrackSounds[];
 }
 
 export interface Loop {
@@ -80,7 +102,7 @@ export type EngineCommand =
   /** Whether every note that is played is reported back, for tests. */
   | { readonly type: 'report'; readonly on: boolean };
 
-export type WorkletRequest = EngineCommand | { readonly type: 'load'; readonly id: string; readonly data: InstrumentData };
+export type WorkletRequest = EngineCommand | { readonly type: 'load'; readonly id: string; readonly data: InstrumentData | RecordingData };
 
 /** A note that the engine started or ended, on the exact frame it did so. */
 export interface PlayedNote {
@@ -121,7 +143,7 @@ export interface EngineSettings {
 export interface WorkletSetup extends EngineSettings {
   /** For rendering to a file: everything is there before the first block, because messages may arrive after it. */
   readonly offline?: {
-    readonly instruments: readonly { readonly id: string; readonly data: InstrumentData }[];
+    readonly instruments: readonly { readonly id: string; readonly data: InstrumentData | RecordingData }[];
     readonly update: ScoreUpdate;
   };
 }

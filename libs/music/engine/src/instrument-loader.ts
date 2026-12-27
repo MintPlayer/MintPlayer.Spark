@@ -1,12 +1,17 @@
 import type { InstrumentData } from './instrument';
 import type { WorkletRequest } from './protocol';
+import type { RecordingData } from './recordings';
 
-// Brings instruments into the worklet: the app fetches, the worklet reads. One at a time, so that sound is rendered between two banks.
+// Brings instruments and recordings into the worklet: the app fetches, the worklet reads. One at a time, so that sound is rendered between two banks.
 
 /** Asked once per instrument; rejects for one that does not exist. */
 export type LoadInstrument = (id: string) => Promise<InstrumentData>;
 
+/** The channels of a recording at a sample rate; rejects for a file that is not there or can't be read. */
+export type LoadRecording = (file: string, sampleRate: number) => Promise<readonly Float32Array[]>;
+
 export interface InstrumentEvent {
+  /** For a recording, `recordingId` of its file. */
   readonly instrument: string;
   readonly status: 'loading' | 'ready' | 'failed';
   readonly error?: string;
@@ -21,7 +26,7 @@ export class InstrumentLoader {
   private queue: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly fetch: LoadInstrument,
+    private readonly fetch: (id: string) => Promise<InstrumentData | RecordingData>,
     private readonly post: (request: WorkletRequest, transfer?: Transferable[]) => void,
     private readonly report: (event: InstrumentEvent) => void,
   ) {}
@@ -68,7 +73,7 @@ export class InstrumentLoader {
     }
   }
 
-  private hand(id: string, data: InstrumentData): Promise<void> {
+  private hand(id: string, data: InstrumentData | RecordingData): Promise<void> {
     const answered = new Promise<void>((resolve, reject) => {
       this.waiting.set(id, (error) => (error === undefined ? resolve() : reject(new Error(error))));
     });
@@ -76,6 +81,9 @@ export class InstrumentLoader {
     if (data.kind === 'soundfont') {
       const bank = data.bank.slice(0);
       this.post({ type: 'load', id, data: { ...data, bank } }, [bank]);
+    } else if (data.kind === 'recording') {
+      const channels = data.channels.map((c) => c.slice());
+      this.post({ type: 'load', id, data: { ...data, channels } }, channels.map((c) => c.buffer));
     } else this.post({ type: 'load', id, data });
     return within(answered, id).finally(() => this.waiting.delete(id));
   }

@@ -1,12 +1,13 @@
 import type { Song } from '@mintplayer/music-model';
 import { perform, tracksOf } from '@mintplayer/music-model';
-import type { LoadInstrument } from './instrument-loader';
+import type { LoadInstrument, LoadRecording } from './instrument-loader';
+import { loadAny } from './load-any';
 import type { StripMix } from './mixer';
 import { LIMITER_DELAY, Mixer } from './mixer';
 import { createEngineNode } from './node';
 import type { EngineSettings, WorkletMessage } from './protocol';
 import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
-import { assignOutputs, changes, scoreOf } from './score';
+import { assignOutputs, changes, loadsOf, scoreOf } from './score';
 import { TempoMap } from './tempo-map';
 
 // The song into an AudioBuffer, through the same worklet and mixer as when it is played (PRD D21).
@@ -14,6 +15,7 @@ import { TempoMap } from './tempo-map';
 export interface RenderOptions extends Partial<EngineSettings> {
   readonly workletUrl: string;
   readonly loadInstrument: LoadInstrument;
+  readonly loadRecording?: LoadRecording;
   readonly sampleRate?: number;
   /** Seconds after the last note, for it to die away. */
   readonly tail?: number;
@@ -31,11 +33,10 @@ export async function renderSong(song: Song, options: RenderOptions): Promise<Au
   };
   const outputs = assignOutputs(song, settings.maxTracks);
   const score = scoreOf(song, outputs, performance);
-  const ids = [...new Set(score.tracks.map((t) => t.instrument))];
-  const instruments = await Promise.all(ids.map(async (id) => ({ id, data: await options.loadInstrument(id) })));
-
-  const end = performance.notes.reduce((last, n) => Math.max(last, n.at + n.length), 0);
   const sampleRate = options.sampleRate ?? 48_000;
+  const instruments = await Promise.all([...loadsOf(score)].map(async (id) => ({ id, data: await loadAny(id, options, sampleRate) })));
+
+  const end = [...performance.notes, ...performance.sounds].reduce((last, n) => Math.max(last, n.at + n.length), 0);
   const seconds = new TempoMap(score.timeline.tempos).seconds(end) + (options.tail ?? 3);
   // The limiter gives everything back a little later. Those first samples are not in the file, so that it begins with the song (PRD S10).
   const late = Math.round(LIMITER_DELAY * sampleRate);

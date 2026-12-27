@@ -1,7 +1,8 @@
 import type { Performance, Song } from '@mintplayer/music-model';
 import { perform, scoreTime, tracksOf } from '@mintplayer/music-model';
-import type { InstrumentEvent, LoadInstrument } from './instrument-loader';
+import type { InstrumentEvent, LoadInstrument, LoadRecording } from './instrument-loader';
 import { InstrumentLoader } from './instrument-loader';
+import { loadAny } from './load-any';
 import type { StripMix } from './mixer';
 import { LIMITER_DELAY, Mixer } from './mixer';
 import { createEngineNode } from './node';
@@ -9,7 +10,7 @@ import { PositionClock } from './position';
 import type { EngineSettings, Loop, PlayedNote, TransportState, WorkletMessage, WorkletRequest } from './protocol';
 import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
 import type { Score } from './score';
-import { assignOutputs, changes, countInAt, scoreOf } from './score';
+import { assignOutputs, changes, countInAt, loadsOf, scoreOf } from './score';
 
 // The page's side of the engine: the audio context and its interruptions, the mixer, the instruments, and the song as it changes.
 
@@ -17,6 +18,8 @@ export interface AudioEngineOptions extends Partial<EngineSettings> {
   /** The address of the prebuilt worklet (see the README). */
   readonly workletUrl: string;
   readonly loadInstrument: LoadInstrument;
+  /** Left out: recordings stay silent, and are reported as failed. */
+  readonly loadRecording?: LoadRecording;
 }
 
 export interface AudioEngineEvents {
@@ -73,7 +76,7 @@ export class AudioEngine {
   constructor(private readonly options: AudioEngineOptions) {
     this.settings = { maxTracks: options.maxTracks ?? DEFAULT_SETTINGS.maxTracks, voiceCap: options.voiceCap ?? DEFAULT_SETTINGS.voiceCap };
     this.loader = new InstrumentLoader(
-      options.loadInstrument,
+      (id) => loadAny(id, options, this.open().sampleRate),
       (request, transfer) => this.post(request, transfer),
       (event) => this.emit('instrument', event),
     );
@@ -142,6 +145,17 @@ export class AudioEngine {
 
   seek(quarters: number): void {
     this.command({ type: 'seek', quarter: quarters });
+  }
+
+  /** The context of the sound, to record beside what is heard. Its clock is the one of `frameAt`. */
+  get audioContext(): AudioContext {
+    return this.open();
+  }
+
+  /** While the song plays: the frame at which this played time, in quarter notes, leaves the context. Null while it does not. */
+  frameAt(quarters: number): number | null {
+    const frame = this.clock?.frameAt(quarters) ?? null;
+    return frame === null ? null : frame + Math.round(LIMITER_DELAY * this.open().sampleRate);
   }
 
   /** In quarter notes of the played song; `playedTime` of the model gives it for a place in the score. */
@@ -241,12 +255,12 @@ export class AudioEngine {
     this.clock?.setTimeline(score.timeline);
     this.post({ type: 'update', update });
     this.mix();
-    this.loader.keep(new Set(score.tracks.map((t) => t.instrument)));
+    this.loader.keep(loadsOf(score));
     return this.instruments();
   }
 
   private async instruments(): Promise<void> {
-    await Promise.all((this.score?.tracks ?? []).map((t) => this.loader.load(t.instrument)));
+    if (this.score !== undefined) await Promise.all([...loadsOf(this.score)].map((id) => this.loader.load(id)));
   }
 
   private mix(): void {

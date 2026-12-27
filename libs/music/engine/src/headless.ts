@@ -3,6 +3,7 @@ import { EngineCore } from './core';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
 import type { EngineCommand, EngineSettings, PlayedNote } from './protocol';
 import { DEFAULT_SETTINGS, outputCount } from './protocol';
+import type { RecordingData } from './recordings';
 import { BLOCK } from './soundfont-source';
 import type { Score } from './score';
 import { assignOutputs, changes, scoreOf } from './score';
@@ -35,7 +36,7 @@ export class HeadlessEngine {
     this.blocks = Array.from({ length: outputCount(this.settings) }, () => [new Float32Array(BLOCK), new Float32Array(BLOCK)]);
   }
 
-  load(id: string, data: InstrumentData): void {
+  load(id: string, data: InstrumentData | RecordingData): void {
     this.core.load(id, data);
   }
 

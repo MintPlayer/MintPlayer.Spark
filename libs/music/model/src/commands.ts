@@ -7,8 +7,8 @@ import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
 import { barsOp } from './ops';
 import type { Pitch } from './pitch';
 import { fromDiatonic, samePitch, toDiatonic, toMidi, transpose } from './pitch';
-import type { Clip, Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
-import { barAt, barLength, barStart, keyAt, meterAt } from './song';
+import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
+import { barAt, barLength, barStart, clipProps, keyAt, meterAt } from './song';
 
 // What a user does to a song, as edits. A command looks at the song and changes nothing itself.
 
@@ -236,7 +236,7 @@ export function removeTrack(song: Song, id: string): readonly Op[] {
     ]),
     // Taken back, the clips and their places come before the notes, which are moved along by where those are.
     ...Object.values(track.placements).map((p) => gone('placement', p.clip, p)),
-    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, { id: clip.id, length: clip.length } as Clip)),
+    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, clipProps(clip))),
     { type: 'track', track: id, before: trackProps(track), after: null },
   ];
 }
