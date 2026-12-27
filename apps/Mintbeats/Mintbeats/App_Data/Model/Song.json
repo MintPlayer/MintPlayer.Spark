@@ -3,7 +3,7 @@
   "persistentObject": {
     "id": "a497f1c2-7219-4ced-908f-f3d82068e490",
     "name": "Song",
-    "clrType": "Cadenza.Entities.Song",
+    "clrType": "Mintbeats.Entities.Song",
     "route": "songs/{id}",
     "breadcrumb": "{Title}",
     "tabs": [],

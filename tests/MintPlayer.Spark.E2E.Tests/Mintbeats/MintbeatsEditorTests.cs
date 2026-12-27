@@ -3,19 +3,19 @@ using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
 using Pw = Microsoft.Playwright.Assertions;
 
-namespace MintPlayer.Spark.E2E.Tests.Cadenza;
+namespace MintPlayer.Spark.E2E.Tests.Mintbeats;
 
 /// <summary>
-/// Cadenza's editor in a browser (<c>docs/cadenza_PRD.md</c> §8, M9): notes are written, played and saved; a tune comes in as
+/// Mintbeats's editor in a browser (<c>docs/mintbeats_PRD.md</c> §8, M9): notes are written, played and saved; a tune comes in as
 /// ABC, and a visitor plays it from its link. The host has no instrument bank, so nothing is heard: the tests read which notes
-/// the engine plays (<c>cadenzaPlayed</c>, see <c>PlayerService</c>).
+/// the engine plays (<c>mintbeatsPlayed</c>, see <c>PlayerService</c>).
 /// </summary>
-[Collection(CadenzaE2ECollection.Name)]
-public sealed class CadenzaEditorTests(CadenzaE2ECollectionFixture fixture) : IAsyncLifetime
+[Collection(MintbeatsE2ECollection.Name)]
+public sealed class MintbeatsEditorTests(MintbeatsE2ECollectionFixture fixture) : IAsyncLifetime
 {
     private const int Timeout = 30_000;
 
-    private const string KeysPlayed = "() => globalThis.cadenzaPlayed.filter((n) => n.on).map((n) => n.key)";
+    private const string KeysPlayed = "() => globalThis.mintbeatsPlayed.filter((n) => n.on).map((n) => n.key)";
 
     private readonly List<IBrowserContext> _contexts = [];
 
@@ -92,7 +92,7 @@ public sealed class CadenzaEditorTests(CadenzaE2ECollectionFixture fixture) : IA
             ViewportSize = new() { Width = 1400, Height = 900 },
         });
         _contexts.Add(context);
-        await context.AddInitScriptAsync("globalThis.cadenzaPlayed = [];");
+        await context.AddInitScriptAsync("globalThis.mintbeatsPlayed = [];");
         return await context.NewPageAsync();
     }
 
@@ -122,7 +122,7 @@ public sealed class CadenzaEditorTests(CadenzaE2ECollectionFixture fixture) : IA
     /// <summary>The keys that were played, once there are as many as asked.</summary>
     private static async Task<int[]> PlayedAsync(IPage page, int count)
     {
-        await page.WaitForFunctionAsync("(count) => globalThis.cadenzaPlayed.filter((n) => n.on).length >= count", count, new() { Timeout = Timeout });
+        await page.WaitForFunctionAsync("(count) => globalThis.mintbeatsPlayed.filter((n) => n.on).length >= count", count, new() { Timeout = Timeout });
         return await page.EvaluateAsync<int[]>(KeysPlayed);
     }
 }

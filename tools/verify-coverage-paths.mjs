@@ -165,7 +165,7 @@ export const EXPECTED_REPORTS = [
   // The other production apps (mercator.mintplayer.com, mintplayer.com, seotester.mintplayer.com) and Mercator's
   // libraries and SPA (owner, 2026-12-04, #751): CI wrote these reports and threw them away.
   { name: 'Mercator.Tests', glob: 'apps/Mercator/Mercator.Tests/coverage/**/coverage.cobertura.xml' },
-  { name: 'Cadenza.Tests', glob: 'apps/Cadenza/Cadenza.Tests/coverage/**/coverage.cobertura.xml' },
+  { name: 'Mintbeats.Tests', glob: 'apps/Mintbeats/Mintbeats.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'MintPlayer.Tests', glob: 'apps/MintPlayer/MintPlayer.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'MintPlayer.Migration.Tests', glob: 'apps/MintPlayer/MintPlayer.Migration.Tests/coverage/**/coverage.cobertura.xml' },
   { name: 'SeoTester.Tests', glob: 'apps/SeoTester/SeoTester.Tests/coverage/**/coverage.cobertura.xml' },
@@ -186,7 +186,7 @@ export const EXPECTED_REPORTS = [
   { name: '@mintplayer/music-formats', glob: 'libs/music/formats/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-model', glob: 'libs/music/model/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-notation', glob: 'libs/music/notation/coverage/cobertura-coverage.xml' },
-  { name: '@spark-apps/cadenza (SPA)', glob: 'coverage/@spark-apps/cadenza/cobertura-coverage.xml' },
+  { name: '@spark-apps/mintbeats (SPA)', glob: 'coverage/@spark-apps/mintbeats/cobertura-coverage.xml' },
   { name: '@mintplayer/ng-spark', glob: 'libs/node_packages/ng-spark/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/preset-diff', glob: 'libs/node_packages/preset-diff/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/keymap', glob: 'libs/node_packages/keymap/coverage/cobertura-coverage.xml' },
@@ -197,14 +197,14 @@ export const EXPECTED_REPORTS = [
 
 /**
  * Mirrors the `files:` list of the workflows' "Upload coverage" step: what is verified
- * is what is uploaded. Apps are limited to the production ones (Cadenza, CodeCoverage, Mercator,
+ * is what is uploaded. Apps are limited to the production ones (Mintbeats, CodeCoverage, Mercator,
  * MintPlayer, SeoTester) — the demo apps are not measured (docs/coverage_increase_PRD.md).
  */
 export const UPLOAD_GLOBS = [
   'tests/*/coverage/**/coverage.cobertura.xml',
   'apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml',
   'apps/Mercator/*/coverage/**/coverage.cobertura.xml',
-  'apps/Cadenza/*/coverage/**/coverage.cobertura.xml',
+  'apps/Mintbeats/*/coverage/**/coverage.cobertura.xml',
   'apps/MintPlayer/*/coverage/**/coverage.cobertura.xml',
   'apps/SeoTester/*/coverage/**/coverage.cobertura.xml',
   'libs/node_packages/*/coverage/cobertura-coverage.xml',
@@ -213,7 +213,7 @@ export const UPLOAD_GLOBS = [
   'apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml',
   'coverage/@spark-apps/code-coverage/cobertura-coverage.xml',
   'coverage/@spark-apps/mercator/cobertura-coverage.xml',
-  'coverage/@spark-apps/cadenza/cobertura-coverage.xml',
+  'coverage/@spark-apps/mintbeats/cobertura-coverage.xml',
   'apps/CodeCoverage/action/coverage/cobertura-coverage.xml',
   'apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml',
 ];

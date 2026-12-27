@@ -1,12 +1,12 @@
 using System.Net;
-using Cadenza.Tests._Infrastructure;
+using Mintbeats.Tests._Infrastructure;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>The instrument folder under /bank (D23): content types and caching.</summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class BankTests(CadenzaHostFixture host)
+public class BankTests(MintbeatsHostFixture host)
 {
     [Fact]
     public async Task An_instrument_is_served_as_audio_and_kept_for_long()

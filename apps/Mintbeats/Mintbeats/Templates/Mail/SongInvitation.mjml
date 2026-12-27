@@ -11,7 +11,7 @@
     <mj-section background-color="#ffffff" padding="24px 0">
       <mj-column>
         <mj-text font-size="20px" font-weight="600">You are invited to the song "{{ song }}"</mj-text>
-        <mj-text>{{ inviter }} invited you to {{ if can_edit }}work on{{ else }}read and play{{ end }} the song "{{ song }}" in Cadenza.</mj-text>
+        <mj-text>{{ inviter }} invited you to {{ if can_edit }}work on{{ else }}read and play{{ end }} the song "{{ song }}" in Mintbeats.</mj-text>
         <mj-button href="{{ link }}">Accept the invitation</mj-button>
         <mj-text font-size="13px" color="#4b5563">If the button does not work, open this link: <a href="{{ link }}">{{ link }}</a></mj-text>
         <mj-text font-size="13px" color="#4b5563">Sign in first; the account you are signed in with joins. The invitation can be used once and expires after {{ valid_for_days }} days. If you did not expect it, ignore this mail.</mj-text>

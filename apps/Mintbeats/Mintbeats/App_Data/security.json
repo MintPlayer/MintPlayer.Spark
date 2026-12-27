@@ -1,14 +1,14 @@
 {
   "$schema": "../../../../schemas/security.schema.json",
   "_comment": [
-    "A song is private (docs/cadenza_PRD.md D31): its owner and its members reach it, and nobody else, an administrator",
-    "included. CadenzaAccessRules narrows every right below to the caller's own songs and memberships (D10).",
+    "A song is private (docs/mintbeats_PRD.md D31): its owner and its members reach it, and nobody else, an administrator",
+    "included. MintbeatsAccessRules narrows every right below to the caller's own songs and memberships (D10).",
     "Members are never made by a form (New/SongMember is not granted): they join by accepting an invitation.",
     "Invitations are made by the InviteSongMember action, and only listed and revoked here.",
     "A visitor holds no right: the link to play a song is its own anonymous endpoint (/api/play), and the token is the",
     "credential.",
     "The gallery (D43): every right on a published song belongs to 'Gallery visitors' or 'Gallery members', and a caller is in",
-    "those groups only while Cadenza:Gallery:Enabled is true (GalleryMembership), so a closed gallery shows nowhere. New and",
+    "those groups only while Mintbeats:Gallery:Enabled is true (GalleryMembership), so a closed gallery shows nowhere. New and",
     "Edit on Publication are granted to nobody: PublishSong writes it. 'Moderators' is a role."
   ],
   "wellKnown": {

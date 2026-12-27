@@ -1,11 +1,11 @@
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Live;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.EditorHosting;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>A call about the parts of a song a tab edits, as the shared client makes it (<c>LeaseCall</c>).</summary>
 public sealed class LeaseRequest

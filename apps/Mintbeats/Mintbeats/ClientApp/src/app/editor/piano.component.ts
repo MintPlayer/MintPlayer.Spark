@@ -19,7 +19,7 @@ interface WhiteKey {
   readonly black: { readonly midi: number; readonly name: string } | null;
 }
 
-/** A piano on the screen: each key writes a note at the caret. The other way to write on a phone (docs/cadenza_PRD.md D15). */
+/** A piano on the screen: each key writes a note at the caret. The other way to write on a phone (docs/mintbeats_PRD.md D15). */
 @Component({
   selector: 'app-piano',
   imports: [BsButtonTypeDirective, SparkIconComponent, TranslateKeyPipe],

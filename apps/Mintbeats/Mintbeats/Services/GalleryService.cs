@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Text.Json;
-using Cadenza.Entities;
-using Cadenza.Indexes;
-using Cadenza.LookupReferences;
-using Cadenza.Security;
+using Mintbeats.Entities;
+using Mintbeats.Indexes;
+using Mintbeats.LookupReferences;
+using Mintbeats.Security;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Authorization;
@@ -12,10 +12,10 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Moderation;
 using MintPlayer.Spark.Moderation.Documents;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
-/// The gallery (docs/cadenza_PRD.md §4.6 and §8.1): publish a song as a fixed copy, read one, withdraw it, make a remix of it.
+/// The gallery (docs/mintbeats_PRD.md §4.6 and §8.1): publish a song as a fixed copy, read one, withdraw it, make a remix of it.
 /// The list and its search are Spark's own query on <c>Publication</c>; reports and removal are Moderation's.
 /// </summary>
 [Register(ServiceLifetime.Scoped)]

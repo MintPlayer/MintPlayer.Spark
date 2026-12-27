@@ -1,17 +1,17 @@
 using System.Security.Claims;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>A song the caller reaches, with their role in it; or why not.</summary>
 public sealed record SongReach(Song? Song, ESongRole Role, IResult? Error);
 
 /// <summary>
-/// The one place that decides what a user may do with a song (D10): the row rules (<c>CadenzaAccessRules</c>) and every
+/// The one place that decides what a user may do with a song (D10): the row rules (<c>MintbeatsAccessRules</c>) and every
 /// endpoint ask here.
 /// </summary>
 /// <remarks>

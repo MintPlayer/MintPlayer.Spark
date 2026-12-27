@@ -120,8 +120,8 @@ function referee(tunes, ours) {
     fs.rmSync(path.join(workDir, 'midi', `${t.id}.mid`), { force: true });
   }
   fs.writeFileSync(path.join(workDir, 'midi', 'run.sh'),
-    'cd "$(dirname "$(readlink -f "$0")")"\ncp "$1" /tmp/cadenza-s6-abc2midi && chmod +x /tmp/cadenza-s6-abc2midi\n'
-    + 'for f in *.abc; do timeout 2 /tmp/cadenza-s6-abc2midi "$f" -o "${f%.abc}.mid" -silent -quiet >/dev/null 2>&1; done\n');
+    'cd "$(dirname "$(readlink -f "$0")")"\ncp "$1" /tmp/mintbeats-s6-abc2midi && chmod +x /tmp/mintbeats-s6-abc2midi\n'
+    + 'for f in *.abc; do timeout 2 /tmp/mintbeats-s6-abc2midi "$f" -o "${f%.abc}.mid" -silent -quiet >/dev/null 2>&1; done\n');
   execFileSync('wsl.exe', ['-d', 'Ubuntu', '--cd', path.join(workDir, 'midi'), '--', 'sh', './run.sh', abc2midi], { stdio: 'ignore', timeout: 60000 });
   const result = { tunes: 0, referenceNotes: 0, matched: 0, ourNotes: 0, missing: 0, exactTunes: 0, mismatchByKind: {}, mismatchByFeature: {} };
   for (const t of tunes) {

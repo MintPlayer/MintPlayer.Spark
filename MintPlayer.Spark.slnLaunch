@@ -40,10 +40,10 @@
     ]
   },
   {
-    "Name": "Cadenza",
+    "Name": "Mintbeats",
     "Projects": [
       {
-        "Path": "apps\\Cadenza\\Cadenza\\Cadenza.csproj",
+        "Path": "apps\\Mintbeats\\Mintbeats\\Mintbeats.csproj",
         "Action": "Start",
         "DebugTarget": "https"
       }

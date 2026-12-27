@@ -1,16 +1,16 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.EditorHosting;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
-/// The content of a song (docs/cadenza_PRD.md §4.7): load it, save changes to it on the version they are based on, fetch the
+/// The content of a song (docs/mintbeats_PRD.md §4.7): load it, save changes to it on the version they are based on, fetch the
 /// saves since a version, and copy a song. Every method asks <see cref="SongAccess"/> first.
 /// </summary>
 [Register(ServiceLifetime.Scoped)]
@@ -209,12 +209,12 @@ public sealed partial class SongContentService
             UserName = edit.UserName,
             Origin = edit.Holder.Tab!,
             SaveId = request.SaveId,
-            Changes = SongContentStore.SizeOf(changes) <= CadenzaLimits.MaxKeptSaveBytes ? changes : string.Empty,
+            Changes = SongContentStore.SizeOf(changes) <= MintbeatsLimits.MaxKeptSaveBytes ? changes : string.Empty,
             AtUtc = now.UtcDateTime,
         };
         await session.StoreAsync(save, string.Empty, save.Id, ct);
-        if (content.Version > CadenzaLimits.KeptSaves
-            && await session.LoadAsync<SongSave>(SongSave.IdOf(key, content.Version - CadenzaLimits.KeptSaves), ct) is { } oldest)
+        if (content.Version > MintbeatsLimits.KeptSaves
+            && await session.LoadAsync<SongSave>(SongSave.IdOf(key, content.Version - MintbeatsLimits.KeptSaves), ct) is { } oldest)
             session.Delete(oldest);
 
         try
@@ -245,7 +245,7 @@ public sealed partial class SongContentService
         var version = (await session.LoadAsync<SongContent>(SongContent.IdOf(key), ct))?.Version ?? 0;
         if (since < 0 || since > version)
             return SongRefusal.Invalid("invalid", "since").ToResult();
-        if (version - since > CadenzaLimits.KeptSaves)
+        if (version - since > MintbeatsLimits.KeptSaves)
             return SongRefusal.Gone(version).ToResult();
 
         var ids = Enumerable.Range(1, (int)(version - since)).Select(i => SongSave.IdOf(key, since + i)).ToList();

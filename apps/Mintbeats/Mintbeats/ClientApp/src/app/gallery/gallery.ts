@@ -5,7 +5,7 @@ import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/service
 import { firstValueFrom } from 'rxjs';
 import type { StoredSong } from '../song/song-content';
 
-// The gallery's server (docs/cadenza_PRD.md §8.1). The list is Spark's own query on Publication, so its search, rights and row rules are Spark's;
+// The gallery's server (docs/mintbeats_PRD.md §8.1). The list is Spark's own query on Publication, so its search, rights and row rules are Spark's;
 // one song with its music, somebody's page and a remix are /api/gallery.
 
 export const PUBLICATION = 'Publication';

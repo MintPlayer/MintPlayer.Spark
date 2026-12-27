@@ -8,7 +8,7 @@ import { EditorService } from './editor.service';
 import type { Pen } from './note-entry';
 import { UndoButtonsComponent } from './undo-buttons.component';
 
-/** The pen: which note comes next, and the commands on what is selected. On a phone it lies under the thumb (docs/cadenza_PRD.md D13, D15). */
+/** The pen: which note comes next, and the commands on what is selected. On a phone it lies under the thumb (docs/mintbeats_PRD.md D13, D15). */
 @Component({
   selector: 'app-toolbar',
   imports: [BsButtonGroupComponent, BsButtonTypeDirective, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],

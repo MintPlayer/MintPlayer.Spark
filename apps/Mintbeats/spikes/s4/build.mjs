@@ -108,7 +108,7 @@ function velocitySteps(zone, cc) {
 export function buildBank(instrument, p) {
     const bank = new BasicSoundBank("sf2");
     const source = instrument.source;
-    const credit = `${instrument.name} by ${source.author}. ${source.licence} ${source.licenceUrl}. https://github.com/${source.repo}@${source.commit}. Changed: converted from SFZ by Cadenza.`;
+    const credit = `${instrument.name} by ${source.author}. ${source.licence} ${source.licenceUrl}. https://github.com/${source.repo}@${source.commit}. Changed: converted from SFZ by Mintbeats.`;
     Object.assign(bank.soundBankInfo, { name: instrument.name, creationDate: new Date("2026-01-01T00:00:00Z"), copyright: source.licence, comment: credit });
     const samples = p.audio.map((a) => a.data.map((data, c) => {
         const s = new BasicSample(`s${a.index}${a.data.length > 1 ? "LR"[c] : ""}`, a.rate, 60, 0, SampleTypes.monoSample, a.loop?.start ?? 0, a.loop?.end ?? data.length - 1);
@@ -178,13 +178,13 @@ export async function writeBanks(makeBank, outDir, name) {
         files[format] = file;
         sizes[format] = buffer.byteLength;
     };
-    await save("sf2", makeBank().writeSF2({ software: "cadenza-s4" }));
+    await save("sf2", makeBank().writeSF2({ software: "mintbeats-s4" }));
     for (const [format, q] of Object.entries(QUALITIES)) {
         const bank = makeBank();
         const pcm = bank.samples.map((s) => ({ pcm: s.getAudioData(), rate: s.sampleRate }));
         const encoded = await encodeMany(pcm, ["-c:a", "libvorbis", "-q:a", String(q), "-f", "ogg"]);
         bank.samples.forEach((s, i) => s.setRawData(new Uint8Array(encoded[i]), pcm[i].pcm.length));
-        await save(format, bank.writeSF3({ software: "cadenza-s4" }));
+        await save(format, bank.writeSF3({ software: "mintbeats-s4" }));
     }
     return { files, sizes };
 }

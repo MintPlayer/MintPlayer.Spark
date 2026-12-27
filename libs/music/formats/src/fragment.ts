@@ -6,7 +6,7 @@ import { noteEvent, slur, tuplet } from './validate/records';
 
 // Our own form of a selection on the clipboard. It loses nothing, and what comes back from a clipboard may be anything at all.
 
-const FORMAT = 'cadenza-fragment';
+const FORMAT = 'mintbeats-fragment';
 const VERSION = 1;
 
 const fragment = shape<Fragment>({

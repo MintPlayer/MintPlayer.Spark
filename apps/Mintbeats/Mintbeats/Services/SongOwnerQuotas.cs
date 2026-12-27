@@ -1,19 +1,19 @@
-using Cadenza.Entities;
-using Cadenza.Indexes;
+using Mintbeats.Entities;
+using Mintbeats.Indexes;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>What an account may hold: its number of songs, and their content with the named versions and what is published.</summary>
 [Register(ServiceLifetime.Scoped)]
 public sealed partial class SongOwnerQuotas
 {
     [Inject] private readonly ISparkSession session;
-    [Inject] private readonly IOptions<CadenzaQuotas> quotas;
+    [Inject] private readonly IOptions<MintbeatsQuotas> quotas;
 
-    public CadenzaQuotas Limits => quotas.Value;
+    public MintbeatsQuotas Limits => quotas.Value;
 
     private async Task<List<Song>> OwnedAsync(string userId, CancellationToken ct)
         => await session.ToListAsync(session.Query<Song>(TimeSpan.FromSeconds(5)).Where(s => s.CreatedBy == userId), ct);

@@ -8,7 +8,7 @@ import { SongDocument } from './song-document';
 import { SongSession, type SongSave } from './song-session';
 
 // The open song for the page: it loads it, makes the user's edits once the parts they are in are this tab's, saves, and shows the others' edits
-// (docs/cadenza_PRD.md D6, D7, D36-D39).
+// (docs/mintbeats_PRD.md D6, D7, D36-D39).
 
 export type SongStatus = 'loading' | 'ready' | 'missing' | 'failed';
 

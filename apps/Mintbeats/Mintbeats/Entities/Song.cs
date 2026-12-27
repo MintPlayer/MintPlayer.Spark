@@ -1,17 +1,17 @@
-using Cadenza.LookupReferences;
+using Mintbeats.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Sharing;
 using MintPlayer.Spark.History;
 
-namespace Cadenza.Entities;
+namespace Mintbeats.Entities;
 
 /// <summary>
 /// A song: what the lists and its page show. Its content (tracks, notes, tempo) is not in the model
-/// (docs/cadenza_PRD.md §4.7): it is <see cref="SongContent"/> and <see cref="SongTrackContent"/>, which only the editor's
+/// (docs/mintbeats_PRD.md §4.7): it is <see cref="SongContent"/> and <see cref="SongTrackContent"/>, which only the editor's
 /// endpoints read and write.
 /// </summary>
 /// <remarks>
-/// It is in the app, not in Cadenza.Library: <see cref="ISparkShareable"/> and <c>IExpiring</c> need the framework.
+/// It is in the app, not in Mintbeats.Library: <see cref="ISparkShareable"/> and <c>IExpiring</c> need the framework.
 /// The owner is <see cref="IAuditCreated.CreatedBy"/>, which History stamps. The other members are <see cref="SongMember"/>
 /// documents. A song is visible to its owner and members only.
 /// </remarks>

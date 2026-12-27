@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>A song's document id is <c>songs/{key}</c>; the URLs of the editor's API carry the key.</summary>
 public static partial class SongKeys

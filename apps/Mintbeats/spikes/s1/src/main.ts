@@ -11,7 +11,7 @@ export const variants = { naive: naiveUrl, worker: workerTrickUrl, file: fileLoa
 
 @Component({
   selector: 'app-root',
-  template: `<h1>Cadenza spike S1/S8</h1><button (click)="play()">Play a note</button> <span>{{ status() }}</span>`,
+  template: `<h1>Mintbeats spike S1/S8</h1><button (click)="play()">Play a note</button> <span>{{ status() }}</span>`,
 })
 class App {
   readonly status = signal('ready');

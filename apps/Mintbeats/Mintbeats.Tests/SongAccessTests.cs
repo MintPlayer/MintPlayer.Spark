@@ -1,14 +1,14 @@
 using System.Net;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
-using Cadenza.Tests._Infrastructure;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
+using Mintbeats.Tests._Infrastructure;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>Who reaches a song (D10, D31): a visitor, a stranger, a viewer, an editor, a removed member and the owner.</summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class SongAccessTests(CadenzaHostFixture host)
+public class SongAccessTests(MintbeatsHostFixture host)
 {
     private sealed record Band(TestUser Owner, TestUser Editor, TestUser Viewer, TestUser Stranger, TestSong Song);
 

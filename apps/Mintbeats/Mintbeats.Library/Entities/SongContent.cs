@@ -1,6 +1,6 @@
-namespace Cadenza.Entities;
+namespace Mintbeats.Entities;
 
-// A song's content (docs/cadenza_PRD.md §4.7). None of it is in the Spark model: only the editor's endpoints read and write
+// A song's content (docs/mintbeats_PRD.md §4.7). None of it is in the Spark model: only the editor's endpoints read and write
 // it. The server keeps the music as JSON text it does not interpret: it checks ids, sizes and JSON kinds, no more.
 
 /// <summary>

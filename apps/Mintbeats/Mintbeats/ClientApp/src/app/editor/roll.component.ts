@@ -60,7 +60,7 @@ interface Drag {
 
 const keyOf = (ref: PitchRef): string => `${ref.clip}/${ref.event}/${ref.midi}`;
 
-/** The notes of a track as bars of sound (docs/cadenza_PRD.md D50): the same notes as on the staff, by key and time, with how hard they are struck. */
+/** The notes of a track as bars of sound (docs/mintbeats_PRD.md D50): the same notes as on the staff, by key and time, with how hard they are struck. */
 @Component({
   selector: 'app-roll',
   imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],

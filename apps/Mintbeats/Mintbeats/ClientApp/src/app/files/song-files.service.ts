@@ -13,7 +13,7 @@ import {
   abcFile, EXPORTS, fileName, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin,
 } from './song-files';
 
-// The files of the open song (docs/cadenza_PRD.md D5, D21, D25-D27): reading in a worker, adding what was read to the song, recording where it
+// The files of the open song (docs/mintbeats_PRD.md D5, D21, D25-D27): reading in a worker, adding what was read to the song, recording where it
 // came from, and writing the song out. Nothing here fetches an address that a user typed (D28).
 
 export type ImportOutcome =

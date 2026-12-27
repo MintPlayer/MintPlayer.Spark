@@ -1,20 +1,20 @@
 using System.Net;
 using System.Text.Json;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
-using Cadenza.Tests._Infrastructure;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
+using Mintbeats.Tests._Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>
-/// The gallery (docs/cadenza_PRD.md §8.1) through the real endpoints: publish by the action's form, a fixed copy, who sees it,
+/// The gallery (docs/mintbeats_PRD.md §8.1) through the real endpoints: publish by the action's form, a fixed copy, who sees it,
 /// remixes, withdrawing, removal by a moderator with the author's objection, a visitor's report, and what goes with an account.
 /// </summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class GalleryTests(CadenzaHostFixture host)
+public class GalleryTests(MintbeatsHostFixture host)
 {
     private const string Publications = "Publication";
 
@@ -280,7 +280,7 @@ public class GalleryTests(CadenzaHostFixture host)
     {
         var (owner, song) = await PublishedAsync();
         var configuration = host.Factory.Services.GetRequiredService<IConfiguration>();
-        configuration[global::Cadenza.Security.GalleryMembership.EnabledSetting] = "false";
+        configuration[global::Mintbeats.Security.GalleryMembership.EnabledSetting] = "false";
         try
         {
             (await host.GetAsync(Page(song), null)).Status.Should().NotBe(HttpStatusCode.OK);
@@ -291,7 +291,7 @@ public class GalleryTests(CadenzaHostFixture host)
         }
         finally
         {
-            configuration[global::Cadenza.Security.GalleryMembership.EnabledSetting] = "true";
+            configuration[global::Mintbeats.Security.GalleryMembership.EnabledSetting] = "true";
         }
 
         (await host.GetAsync(Page(song), null)).Status.Should().Be(HttpStatusCode.OK);
@@ -302,7 +302,7 @@ public class GalleryTests(CadenzaHostFixture host)
     {
         var (owner, song) = await PublishedAsync();
         using (var scope = host.Factory.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<global::Cadenza.Services.SongContentStore>().DeleteAllOfAsync(song.Id, CancellationToken.None);
+            await scope.ServiceProvider.GetRequiredService<global::Mintbeats.Services.SongContentStore>().DeleteAllOfAsync(song.Id, CancellationToken.None);
 
         (await host.GetAsync(Page(song), owner)).Status.Should().Be(HttpStatusCode.NotFound);
         using var session = host.Store.OpenSession();
@@ -311,9 +311,9 @@ public class GalleryTests(CadenzaHostFixture host)
 }
 
 /// <summary>A song's named versions (D45).</summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class SongVersionTests(CadenzaHostFixture host)
+public class SongVersionTests(MintbeatsHostFixture host)
 {
     private static object Save(int baseVersion, int bars) => new { baseVersion, origin = "tab", head = new { bars } };
 
@@ -351,7 +351,7 @@ public class SongVersionTests(CadenzaHostFixture host)
         var versions = $"/api/songs/{song.Key}/versions";
 
         (await host.PostAsync(versions, owner, new { name = "  " })).Error.Should().Be("versionName");
-        for (var i = 0; i < CadenzaWebAppFactory.MaxVersions; i++)
+        for (var i = 0; i < MintbeatsWebAppFactory.MaxVersions; i++)
             (await host.PostAsync(versions, owner, new { name = $"v{i}" })).Status.Should().Be(HttpStatusCode.OK);
         (await host.PostAsync(versions, owner, new { name = "one more" })).Error.Should().Be("tooManyVersions");
     }
@@ -366,7 +366,7 @@ public class SongVersionTests(CadenzaHostFixture host)
         var copy = kept.Body.GetProperty("key").GetString()!;
 
         using (var scope = host.Factory.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<global::Cadenza.Services.SongContentStore>().DeleteAllOfAsync(song.Id, CancellationToken.None);
+            await scope.ServiceProvider.GetRequiredService<global::Mintbeats.Services.SongContentStore>().DeleteAllOfAsync(song.Id, CancellationToken.None);
 
         using var session = host.Store.OpenSession();
         (await session.LoadAsync<SongContent>(SongContent.IdOf(copy))).Should().BeNull();

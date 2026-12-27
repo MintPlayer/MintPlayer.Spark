@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using Cadenza;
-using Cadenza.Endpoints;
-using Cadenza.Entities;
-using Cadenza.Security;
-using Cadenza.Services;
+using Mintbeats;
+using Mintbeats.Endpoints;
+using Mintbeats.Entities;
+using Mintbeats.Security;
+using Mintbeats.Services;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MintPlayer.AspNetCore.SpaServices.Extensions;
@@ -20,12 +20,12 @@ using MintPlayer.Spark.Moderation;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// cadenza.mintplayer.com (docs/cadenza_PRD.md). Production: Data Protection and forwarded headers come from
+// mintbeats.mintplayer.com (docs/mintbeats_PRD.md). Production: Data Protection and forwarded headers come from
 // Spark:DataProtection and Spark:ForwardedHeaders in the deployment's environment, never from appsettings.json.
 builder.Services.AddSpark(builder.Configuration, spark =>
 {
     spark.UseRavenDb();
-    spark.UseContext<CadenzaContext>();
+    spark.UseContext<MintbeatsContext>();
     spark.AddActions();
     spark.AddAccessRules();
 
@@ -34,14 +34,14 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     {
         auth.LocalCredentials = SparkLocalCredentials.Full;
         auth.Passkeys = SparkPasskeys.Enabled;
-        auth.PasskeyServerDomain = builder.Configuration["Cadenza:PasskeyServerDomain"];
-        auth.AuthenticatorIssuer = "Cadenza";
+        auth.PasskeyServerDomain = builder.Configuration["Mintbeats:PasskeyServerDomain"];
+        auth.AuthenticatorIssuer = "Mintbeats";
     });
     // Google, Microsoft, GitHub, … from Spark:Auth:Providers; the secrets are in user secrets or the .env.
     spark.AddExternalProviders(builder.Configuration);
 
     // Spark's per-IP budget, also over the editor's API and the anonymous play page.
-    spark.AddRateLimiter(CadenzaRateLimits.ConfigureSparkLimiter);
+    spark.AddRateLimiter(MintbeatsRateLimits.ConfigureSparkLimiter);
 
     // Invitations to a song go by mail.
     spark.AddMessaging();
@@ -54,7 +54,7 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     spark.AddLiveChannels();
 
     // The gallery: likes are Moderation's votes, and reports, removal with a reason and appeal are its too (D33). Its door is
-    // GalleryMembership: closed unless Cadenza:Gallery:Enabled is true (D43).
+    // GalleryMembership: closed unless Mintbeats:Gallery:Enabled is true (D43).
     spark.AddModeration<SparkUser>();
     spark.AddGroupMembershipProvider<GalleryMembership>();
 
@@ -67,18 +67,18 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     });
 });
 
-// Cadenza's services, each with its lifetime in [Register] above the class (Services/).
-builder.Services.AddCadenza();
+// Mintbeats's services, each with its lifetime in [Register] above the class (Services/).
+builder.Services.AddMintbeats();
 // The clock of the leases and the news.
 builder.Services.TryAddSingleton(TimeProvider.System);
-builder.Services.Configure<CadenzaQuotas>(builder.Configuration.GetSection("Cadenza:Quotas"));
-builder.Services.AddCadenzaRateLimits(builder.Configuration);
+builder.Services.Configure<MintbeatsQuotas>(builder.Configuration.GetSection("Mintbeats:Quotas"));
+builder.Services.AddMintbeatsRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();
 
-builder.Services.ConfigureApplicationCookie(options => options.Cookie.Name = ".SparkAuth.Cadenza");
+builder.Services.ConfigureApplicationCookie(options => options.Cookie.Name = ".SparkAuth.Mintbeats");
 
 builder.Services.AddSpaStaticFilesImproved(configuration => configuration.RootPath = "ClientApp/dist/ClientApp/browser");
-CadenzaStaticFiles.AddCompression(builder.Services);
+MintbeatsStaticFiles.AddCompression(builder.Services);
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 
 var app = builder.Build();
@@ -96,7 +96,7 @@ app.Use((context, next) =>
         var headers = context.Response.Headers;
         headers.XContentTypeOptions = "nosniff";
         // ⚠️ Deliberately no microphone=() here: recording (stage 4) needs the microphone. Do not copy Mercator's or
-        // MintPlayer's header (docs/cadenza_PRD.md §3.1).
+        // MintPlayer's header (docs/mintbeats_PRD.md §3.1).
         headers["Permissions-Policy"] = "camera=(), geolocation=(), payment=(), usb=()";
         return Task.CompletedTask;
     });
@@ -108,7 +108,7 @@ if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
     app.UseHttpsRedirection();
 
 // The instrument bank (D23): files a volume provides, outside the ClientApp and outside git.
-CadenzaStaticFiles.UseBank(app, builder.Configuration["Cadenza:Bank:Root"]);
+MintbeatsStaticFiles.UseBank(app, builder.Configuration["Mintbeats:Bank:Root"]);
 app.UseStaticFiles();
 app.UseSpaStaticFiles(new StaticFileOptions
 {
@@ -125,7 +125,7 @@ app.UseSpark();
 app.UseEndpoints(endpoints =>
 {
     endpoints.MapSpark();
-    endpoints.MapCadenzaEndpoints();
+    endpoints.MapMintbeatsEndpoints();
     endpoints.MapHealthChecks("/health").AllowAnonymous();
 });
 
@@ -133,7 +133,7 @@ app.UseWhen(
     context => !context.Request.Path.StartsWithSegments("/spark")
         && !context.Request.Path.StartsWithSegments("/api")
         // A missing instrument file is a 404, never the SPA's index.html.
-        && !context.Request.Path.StartsWithSegments(CadenzaStaticFiles.BankPath),
+        && !context.Request.Path.StartsWithSegments(MintbeatsStaticFiles.BankPath),
     appBuilder =>
     {
         appBuilder.UseSpaImproved(spa =>

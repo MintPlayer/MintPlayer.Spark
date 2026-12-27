@@ -1,6 +1,6 @@
-using Cadenza.LookupReferences;
+using Mintbeats.LookupReferences;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>What the author says when they publish. The names of the members are those of the form, <c>SongPublish</c>.</summary>
 public sealed record PublishRequest

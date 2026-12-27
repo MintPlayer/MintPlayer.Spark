@@ -1,20 +1,20 @@
-# cadenza.mintplayer.com (docs/cadenza_PRD.md §4.7). Runs on the VPS beside CodeCoverage, SeoTester, mintplayer.com and
-# Mercator, from /var/www/cadenza (compose project "cadenza"), and reuses CodeCoverage's RavenDB server and the shared
+# mintbeats.mintplayer.com (docs/mintbeats_PRD.md §4.7). Runs on the VPS beside CodeCoverage, SeoTester, mintplayer.com and
+# Mercator, from /var/www/mintbeats (compose project "mintbeats"), and reuses CodeCoverage's RavenDB server and the shared
 # mail relay, as Mercator does.
 #
 # Networks:
 #   web              Traefik's public network (external). The app's only route out (the sign-in providers).
-#   cadenza-raven    internal: true, external (created by either deploy): this app and coverage-raven ONLY.
-#   cadenza-mail     internal: true, external, likewise: this app and the shared mail relay ONLY.
+#   mintbeats-raven    internal: true, external (created by either deploy): this app and coverage-raven ONLY.
+#   mintbeats-mail     internal: true, external, likewise: this app and the shared mail relay ONLY.
 #
-# Nothing deploys this until the repository variable CADENZA_DEPLOY_ENABLED is "true"
-# (.github/workflows/cadenza-deploy.yml). tools/verify-cadenza-deploy.test.mjs and
+# Nothing deploys this until the repository variable MINTBEATS_DEPLOY_ENABLED is "true"
+# (.github/workflows/mintbeats-deploy.yml). tools/verify-mintbeats-deploy.test.mjs and
 # tools/verify-backend-networks.test.mjs keep the rules above.
 
 services:
 
-  cadenza-app:
-    image: ghcr.io/mintplayer/cadenza:master
+  mintbeats-app:
+    image: ghcr.io/mintplayer/mintbeats:master
     # Below Messaging's ClaimTtl (5 min): a message in flight finishes on SIGTERM.
     stop_grace_period: 60s
     environment:
@@ -22,17 +22,17 @@ services:
       # Workstation GC, as the other apps: a heap per core is wasted on this shared VPS.
       - DOTNET_gcServer=0
       - Spark__RavenDb__Urls__0=https://coverage-raven:8080
-      - Spark__RavenDb__Database=Cadenza
-      - Spark__RavenDb__CertificateFile=/run/secrets/raven/cadenza.crt
-      - Spark__RavenDb__CertificateKeyFile=/run/secrets/raven/cadenza.key
+      - Spark__RavenDb__Database=Mintbeats
+      - Spark__RavenDb__CertificateFile=/run/secrets/raven/mintbeats.crt
+      - Spark__RavenDb__CertificateKeyFile=/run/secrets/raven/mintbeats.key
       - Spark__RavenDb__ServerCertificateAuthorityFile=/run/secrets/raven/ca.crt
-      # Off: creating a database needs the operator; the Cadenza database is created once, by hand.
+      # Off: creating a database needs the operator; the Mintbeats database is created once, by hand.
       - Spark__RavenDb__EnsureDatabaseCreated=false
-      - Spark__DataProtection__KeysPath=/var/lib/cadenza/dataprotection-keys
+      - Spark__DataProtection__KeysPath=/var/lib/mintbeats/dataprotection-keys
       # The instrument bank (D23), served under /bank from the folder mounted below.
-      - Cadenza__Bank__Root=/var/lib/cadenza/bank
+      - Mintbeats__Bank__Root=/var/lib/mintbeats/bank
       # The public gallery (D43), closed until the legal check is done: GALLERY_ENABLED=true in .env opens it.
-      - Cadenza__Gallery__Enabled=${GALLERY_ENABLED:-false}
+      - Mintbeats__Gallery__Enabled=${GALLERY_ENABLED:-false}
       # Sign-in providers. A provider without a ClientId is not offered.
       - Spark__Auth__Providers__GitHub__ClientId=${GITHUB_CLIENT_ID:-}
       - Spark__Auth__Providers__GitHub__ClientSecret=${GITHUB_CLIENT_SECRET:-}
@@ -45,21 +45,21 @@ services:
       - Spark__Mail__Smtp__Port=${MAIL_PORT:-587}
       - Spark__Mail__Smtp__Security=None
       - Spark__Mail__From__Address=${MAIL_FROM_ADDRESS:-noreply@mintplayer.com}
-      - Spark__Mail__From__Name=${MAIL_FROM_NAME:-Cadenza}
+      - Spark__Mail__From__Name=${MAIL_FROM_NAME:-Mintbeats}
     volumes:
-      - dataprotection-keys:/var/lib/cadenza/dataprotection-keys
+      - dataprotection-keys:/var/lib/mintbeats/dataprotection-keys
       # The bank, a folder of the attached volume, filled by hand; absent or empty means no instruments, never a crash.
-      - /mnt/HC_Volume_105198417/cadenza-bank:/var/lib/cadenza/bank:ro
-      - ./raven-certs/cadenza.crt:/run/secrets/raven/cadenza.crt:ro
-      - ./raven-certs/cadenza.key:/run/secrets/raven/cadenza.key:ro
+      - /mnt/HC_Volume_105198417/mintbeats-bank:/var/lib/mintbeats/bank:ro
+      - ./raven-certs/mintbeats.crt:/run/secrets/raven/mintbeats.crt:ro
+      - ./raven-certs/mintbeats.key:/run/secrets/raven/mintbeats.key:ro
       - ./raven-certs/ca.crt:/run/secrets/raven/ca.crt:ro
     labels:
       - "traefik.enable=true"
       # Hard-coded, never interpolated (see apps/CodeCoverage/docker-compose.yml).
-      - "traefik.http.routers.cadenza.rule=Host(`cadenza.mintplayer.com`)"
-      - "traefik.http.routers.cadenza.entrypoints=websecure"
-      - "traefik.http.routers.cadenza.tls.certresolver=letsencrypt"
-      - "traefik.http.services.cadenza.loadbalancer.server.port=8080"
+      - "traefik.http.routers.mintbeats.rule=Host(`mintbeats.mintplayer.com`)"
+      - "traefik.http.routers.mintbeats.entrypoints=websecure"
+      - "traefik.http.routers.mintbeats.tls.certresolver=letsencrypt"
+      - "traefik.http.services.mintbeats.loadbalancer.server.port=8080"
       - "traefik.docker.network=web"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
@@ -70,8 +70,8 @@ services:
     mem_limit: 768m
     networks:
       - web
-      - cadenza-raven
-      - cadenza-mail
+      - mintbeats-raven
+      - mintbeats-mail
     restart: unless-stopped
 
 volumes:
@@ -80,9 +80,9 @@ volumes:
 networks:
   web:
     external: true
-  cadenza-raven:
+  mintbeats-raven:
     external: true
-    name: cadenza-raven
-  cadenza-mail:
+    name: mintbeats-raven
+  mintbeats-mail:
     external: true
-    name: cadenza-mail
+    name: mintbeats-mail

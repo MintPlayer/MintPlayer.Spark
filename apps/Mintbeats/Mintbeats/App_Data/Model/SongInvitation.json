@@ -3,7 +3,7 @@
   "persistentObject": {
     "id": "f0bfc56f-c3d8-45ca-b318-c8a9d5ad8af2",
     "name": "SongInvitation",
-    "clrType": "Cadenza.Entities.SongInvitation",
+    "clrType": "Mintbeats.Entities.SongInvitation",
     "breadcrumb": "{Email}",
     "tabs": [],
     "groups": [],

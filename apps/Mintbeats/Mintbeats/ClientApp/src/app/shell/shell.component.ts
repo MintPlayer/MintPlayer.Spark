@@ -12,7 +12,7 @@ import { SparkAuthBarComponent } from '@mintplayer/ng-spark/auth/auth-bar';
   imports: [RouterOutlet, SparkShellComponent, SparkLayoutEndDirective, SparkLanguageSelectorComponent, SparkReviewQueueLinkComponent, SparkNotificationBellComponent, SparkAuthBarComponent],
   // The menu is server-driven (App_Data/programUnits.json).
   template: `
-    <spark-shell title="Cadenza">
+    <spark-shell title="Mintbeats">
       <ng-container *sparkLayoutEnd>
         <spark-review-queue-link />
         <spark-language-selector />

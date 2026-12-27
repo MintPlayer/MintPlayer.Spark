@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 // The shapes of the editor's API. The music itself is JSON the server does not interpret.
 

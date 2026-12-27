@@ -1,13 +1,13 @@
 using System.Net;
 using System.Text.Json;
-using Cadenza.Tests._Infrastructure;
+using Mintbeats.Tests._Infrastructure;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>The content of a song: load, delta saves, versions, the saves since a version, copies, shapes and quotas.</summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class SongContentTests(CadenzaHostFixture host)
+public class SongContentTests(MintbeatsHostFixture host)
 {
     private static object Track(string id, string name = "Piano") => new { id, value = new { name } };
 
@@ -160,10 +160,10 @@ public class SongContentTests(CadenzaHostFixture host)
             baseVersion = 0,
             origin = "t",
             tracks = new[] { Track("a") },
-            records = Enumerable.Range(0, CadenzaWebAppFactory.MaxRecordsPerTrack + 1).Select(i => Clip("a", $"c{i}")).ToArray(),
+            records = Enumerable.Range(0, MintbeatsWebAppFactory.MaxRecordsPerTrack + 1).Select(i => Clip("a", $"c{i}")).ToArray(),
         });
-        var bars = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { bars = CadenzaWebAppFactory.MaxBars + 1 } });
-        var large = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { text = new string('x', CadenzaWebAppFactory.MaxSongBytes) } });
+        var bars = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { bars = MintbeatsWebAppFactory.MaxBars + 1 } });
+        var large = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", head = new { text = new string('x', MintbeatsWebAppFactory.MaxSongBytes) } });
 
         tracks.Error.Should().Be("tooManyTracks", tracks.Raw);
         records.Error.Should().Be("tooManyRecords", records.Raw);
@@ -192,7 +192,7 @@ public class SongContentTests(CadenzaHostFixture host)
     public async Task An_account_holds_a_limited_number_of_songs()
     {
         var owner = await host.UserAsync("ann");
-        for (var i = 0; i < CadenzaWebAppFactory.MaxSongs; i++)
+        for (var i = 0; i < MintbeatsWebAppFactory.MaxSongs; i++)
             await host.CreateSongAsync(owner);
 
         var refused = await host.CreateSongAnswerAsync(owner, "One too many");
@@ -206,7 +206,7 @@ public class SongContentTests(CadenzaHostFixture host)
     {
         var (owner, song) = await SongAsync();
         var viewer = await host.UserAsync("vic");
-        await host.JoinAsync(song, owner, viewer, global::Cadenza.LookupReferences.ESongRole.Viewer);
+        await host.JoinAsync(song, owner, viewer, global::Mintbeats.LookupReferences.ESongRole.Viewer);
         await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", tracks = new[] { Track("piano") }, records = new[] { Clip("piano", "c1") } });
 
         var copied = await host.PostAsync($"/api/songs/{song.Key}/copy", viewer, new { title = "Mine" });

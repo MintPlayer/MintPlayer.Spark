@@ -10,5 +10,5 @@ import { SparkRetryActionModalComponent } from '@mintplayer/ng-spark/retry-actio
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class App {
-  protected readonly title = signal('Cadenza');
+  protected readonly title = signal('Mintbeats');
 }

@@ -9,7 +9,7 @@ import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const site = join(tmpdir(), 'cadenza-s2', 'site');
+const site = join(tmpdir(), 'mintbeats-s2', 'site');
 const common = { bundle: true, format: 'esm', minify: true, target: 'es2022', logLevel: 'warning' };
 
 mkdirSync(site, { recursive: true });

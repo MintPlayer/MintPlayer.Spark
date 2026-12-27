@@ -1,9 +1,9 @@
 using MintPlayer.Spark.Abstractions;
 
-namespace Cadenza.Entities;
+namespace Mintbeats.Entities;
 
 /// <summary>
-/// A named version of a song (docs/cadenza_PRD.md D45), <c>songversions/{songKey}/{contentKey}</c>: a fixed copy of its
+/// A named version of a song (docs/mintbeats_PRD.md D45), <c>songversions/{songKey}/{contentKey}</c>: a fixed copy of its
 /// content as it was. The copy is ordinary <see cref="SongContent"/> under a key of its own, which no song has, so the
 /// editor's endpoints never reach it.
 /// </summary>

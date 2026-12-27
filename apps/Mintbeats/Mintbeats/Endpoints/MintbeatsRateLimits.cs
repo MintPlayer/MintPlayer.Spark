@@ -3,24 +3,24 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using MintPlayer.Spark.Extensions;
 
-namespace Cadenza.Endpoints;
+namespace Mintbeats.Endpoints;
 
 /// <summary>The editor's own limits, on top of Spark's per-IP limiter for the prefix: saves per user, play reads per address.</summary>
-public static class CadenzaRateLimits
+public static class MintbeatsRateLimits
 {
-    public const string SavePolicy = "cadenza-save";
+    public const string SavePolicy = "mintbeats-save";
 
-    public const string PlayPolicy = "cadenza-play";
+    public const string PlayPolicy = "mintbeats-play";
 
     /// <summary>Spark's limiter, over the editor's API too.</summary>
     public static void ConfigureSparkLimiter(SparkRateLimiterOptions limiter)
         // Assigning replaces Spark's defaults, so they are listed.
         => limiter.PathPrefixes = ["/spark", "/connect", "/api"];
 
-    public static IServiceCollection AddCadenzaRateLimits(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddMintbeatsRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
-        var savesPerMinute = configuration.GetValue("Cadenza:RateLimits:SavesPerMinute", 240);
-        var playsPerMinute = configuration.GetValue("Cadenza:RateLimits:PlaysPerMinute", 60);
+        var savesPerMinute = configuration.GetValue("Mintbeats:RateLimits:SavesPerMinute", 240);
+        var playsPerMinute = configuration.GetValue("Mintbeats:RateLimits:PlaysPerMinute", 60);
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

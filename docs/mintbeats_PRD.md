@@ -1,4 +1,4 @@
-# Cadenza: an online music studio on Spark — PRD and plan
+# Mintbeats: an online music studio on Spark — PRD and plan
 
 Issue: [#731](https://github.com/MintPlayer/MintPlayer.Spark/issues/731) ("Ship Spark-based equivalent to FL Studio"). Started 2026-12-26.
 
@@ -8,8 +8,10 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 ## 0. Resume here
 
-- **State (2026-12-26):** stages 1 and 2 are on master (#951, #953). Stage 3, the sequencer, is written on `feat/cadenza-sequencer` (§8.2); its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Next:** stage 4 (own audio; spike S11 and question O4 first), from master.
+- **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
+- **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). The change of name is on `feat/rename-mintbeats`. Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Next:** stage 4, own audio, on a new branch from master once stage 3 is on it. Its draft plan, with the state of each step, is §8.3. First S11, then question O4 to the owner.
+- **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
@@ -39,7 +41,7 @@ What a user does in the first release:
 | Q5 | Own audio | Early, and publishable in the gallery. |
 | Q6 | Several people in one song | Live from the start, much as Mercator does it; several people each on their own track at the same time. Details left to Claude. |
 | Q7 | Built-in sounds | Clean sets and synths, plus a full General MIDI bank. "Give credits." |
-| Q8 | Name | Cadenza. |
+| Q8 | Name | Cadenza. **Replaced on 2026-12-27 by Mintbeats** (D53). |
 | Q9 | Order after the first release | Gallery, then sequencer, then own audio. The owner added "Gallery is stage 2 or 3", so those two may still swap. |
 | Q10 | Import from other sites | Files and paste first; search and import from sites that permit it later. **No pictures or PDF, ever** (owner, the same day). |
 
@@ -48,7 +50,7 @@ What a user does in the first release:
 ### 3.1 The platform
 
 - **The editor's place.** Mercator makes its editor the Drawing type's own page through `sparkObjectRoute`, inside the shell, with a guard that saves first
-  (`apps/Mercator/Mercator/ClientApp/src/app/app.routes.ts`). Cadenza can do the same.
+  (`apps/Mercator/Mercator/ClientApp/src/app/app.routes.ts`). Mintbeats can do the same.
 - **Working together.** Mercator has a lease per part of a drawing (two minutes, renewed every 30 s), saves that name the version they are based on, and the
   handover of a part between tabs (`viewer/part-leases.ts`, `viewer/drawing-edit-session.ts`, `Services/DrawingLeases.cs`; read). Changes made elsewhere are
   announced over `/spark/live` and fetched over HTTP (`docs/spark_live_channels_PRD.md`).
@@ -62,14 +64,14 @@ What a user does in the first release:
   - Mercator and MintPlayer send `microphone=()`. Copying that header would block recording.
   - File attributes allow 10 MiB by default, require a malware scanner outside Development, and know no audio formats. Upload sessions suit recordings better.
   - No generic storage quota per user was found; Mercator has its own (`MercatorQuotas`).
-  - `drawing-viewer.component.ts` is over 8,000 lines. Cadenza's editor is split from the start.
+  - `drawing-viewer.component.ts` is over 8,000 lines. Mintbeats's editor is split from the start.
 
 ### 3.2 Other products
 
 - No browser product was found that combines a real staff, patterns and a mixer. The products were not each inspected, so this is a lead, not a fact.
 - BandLab and Soundtrap are studios without notation (none found). Flat.io and Noteflight are score editors without a mixer (none listed). openDAW and GridSound
   are AGPL: no code may be taken from them.
-- FL Studio's native VST plugins cannot run in a browser. Cadenza does not promise parity there.
+- FL Studio's native VST plugins cannot run in a browser. Mintbeats does not promise parity there.
 
 ### 3.3 Drawing notes
 
@@ -111,7 +113,7 @@ What a user does in the first release:
 | [OpenScore Lieder](https://github.com/OpenScore/Lieder), [String Quartets](https://github.com/OpenScore/StringQuartets) | CC0 (read), MuseScore files | Built-in catalogue, stage 5 |
 | [Mutopia](https://github.com/MutopiaProject/MutopiaProject) | Public domain or CC BY(-SA) per piece (reported); LilyPond and MIDI | Catalogue candidate, per piece |
 | Wikipedia's score snippets | LilyPond or ABC in the page's text (reported) | Candidate |
-| MuseScore.com, IMSLP, abcnotation.com, 8notes | abcnotation.com blocks copiers and 8notes limits redistribution (read); the terms of MuseScore.com and IMSLP could not be read | **Never fetched by Cadenza.** A user may open a file they downloaded there themselves |
+| MuseScore.com, IMSLP, abcnotation.com, 8notes | abcnotation.com blocks copiers and 8notes limits redistribution (read); the terms of MuseScore.com and IMSLP could not be read | **Never fetched by Mintbeats.** A user may open a file they downloaded there themselves |
 
 - **Pasting:** text works in every browser, so ABC and MusicXML text can be pasted. MuseScore Studio uses a private clipboard type, so its copy most likely
   won't paste (S6 records what it does).
@@ -210,7 +212,7 @@ What a user does in the first release:
 ### 4.5 Importing
 
 - **D25. Stage 1:** open or drop MusicXML, MXL and MIDI; paste or open ABC. Parsing happens in a worker with limits on size and time.
-- **D26. Copy and paste inside Cadenza** keeps everything, between songs and tabs too. As text for other programs a selection copies as ABC where ABC can express it.
+- **D26. Copy and paste inside Mintbeats** keeps everything, between songs and tabs too. As text for other programs a selection copies as ABC where ABC can express it.
 - **D27. Every import records its origin** from stage 1, although only the gallery needs it: source and link, licence, composer, arranger, date, and the user's own statement.
   Asking later, when the user has forgotten, is not possible.
 - **D28. Our server never fetches a link that a user types.** It would let strangers send requests from our server, and make us the one who breaks a site's terms.
@@ -224,7 +226,7 @@ What a user does in the first release:
   don't appear until it is published again.
 - **D33. Reporting, removal with a reason, and appeal** open together with the gallery, on `MintPlayer.Spark.Moderation`.
 - **D34. A remix is a copy that names the song it came from**, also when that song is later withdrawn.
-- **D43. The gallery has a door, and it is shut** (Claude's): `Cadenza:Gallery:Enabled`, false unless the server's settings say otherwise (`GALLERY_ENABLED` in `.env`), true in Development. The legal check
+- **D43. The gallery has a door, and it is shut** (Claude's): `Mintbeats:Gallery:Enabled`, false unless the server's settings say otherwise (`GALLERY_ENABLED` in `.env`), true in Development. The legal check
   (O3) can so be done after the code is merged. The rights on `Publication` belong to two groups that `GalleryMembership` hands out only while the door is open, so a shut gallery has no list, no page and
   no publish button, on the server and not only in the menu.
 - **D44. Licences, and who may do what** (Claude's). A song is published with all rights reserved, CC BY, CC BY-SA, CC BY-NC or CC0. A Creative Commons licence always allows a remix; with all rights
@@ -233,11 +235,16 @@ What a user does in the first release:
 - **D45. Named versions** (Claude's): a fixed copy of the song under a name, at most 50 for a song, counted in its owner's storage. Going back to one is an edit like any other: it needs the tracks to be free,
   the others see it at once, and Undo takes it back.
 - **D46. People publish under a name they choose** (Claude's), never their user name and never an e-mail address. Their page shows that name, a text about them and their songs. Account ids go to moderators only.
+- **D53. The name is Mintbeats** (owner, 2026-12-27, instead of Cadenza, Q8). It is only used as a subdomain of mintplayer.com; no trademark is applied for.
+  - Searched that day: TMview has nothing for "Mintbeats" or "Mintbeat", Apple's App Store has no such app, and a web search found no music product of that name. "Cadenza" is registered at the EUIPO in class 9 (017940268). A quick check, not legal advice.
+  - Changed everywhere at once, because nothing was deployed: folders, projects, namespaces, settings (`Mintbeats:…`), the database `Mintbeats`, the networks `mintbeats-raven` and `mintbeats-mail`, the workflows, the variable
+    `MINTBEATS_DEPLOY_ENABLED`, the format of a copied fragment, and the comment inside the bank's sound files. A local database `Cadenza` is not carried over.
+  - The deploys of #951 to #954 may have made the networks `cadenza-raven` and `cadenza-mail` on the server. Nothing uses them after this change is deployed, and they can be removed by hand.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
 
 ### 4.7 Where the code lives (Claude's)
 
-- **App:** `apps/Cadenza` with `Cadenza`, `Cadenza.Library` and `Cadenza.Tests`; `https://cadenza.mintplayer.com`; local https port 5023 (not used on `master`, 2026-12-26). RavenDB database `Cadenza`,
+- **App:** `apps/Mintbeats` with `Mintbeats`, `Mintbeats.Library` and `Mintbeats.Tests`; `https://mintbeats.mintplayer.com`; local https port 5023 (not used on `master`, 2026-12-26). RavenDB database `Mintbeats`,
   store-neutral like every app.
 - **Framework-free TypeScript libraries, `libs/music/*`:**
 
@@ -268,19 +275,19 @@ What a user does in the first release:
 | # | Question | Recommendation |
 |---|---|---|
 | O1 | One pull request per stage, or everything in one? | **Answered (owner, 2026-12-26):** one per stage. Each is queued on its own, and the next stage starts from master after the merge (Claude's choice of the two the owner named; the other was a stack that cannot be queued) |
-| O2 | Is the name free? | **Not clearly (searched 2026-12-26, *reported*):** other music products use it, among them "Cadenza Live Accompanist" (iOS), the Cadenza Practice App of Queen's University, and a US trademark application of Cadenza Studios LLC for sheet music (98262630, 2023). No proper trademark search was done. Decide before the first deploy; the database and address are hard to rename after it |
+| O2 | Is the name free? | **Answered (owner, 2026-12-27): the app is called Mintbeats** (D53). The first name, Cadenza, was not clearly free: other music products use it, among them "Cadenza Live Accompanist" (iOS), the Cadenza Practice App of Queen's University, and a US trademark application of Cadenza Studios LLC for sheet music (98262630, 2023, *reported*) |
 | O3 | Who gives the legal check for the gallery (covers, Sabam, the DSA)? | Before stage 2 opens; it doesn't hold up stage 1 |
 | O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
 
 ### What the server needs before the first deploy
 
-The deploy does nothing until the repository variable `CADENZA_DEPLOY_ENABLED` is `true`. Before that:
+The deploy does nothing until the repository variable `MINTBEATS_DEPLOY_ENABLED` is `true`. Before that:
 
-- the name check (O2), and pages for privacy, terms and about, because sign-up is open;
-- DNS for cadenza.mintplayer.com;
-- `/var/www/cadenza/.env` (it may be all comments) and `raven-certs/` with `cadenza.crt`, `cadenza.key` and `ca.crt`;
-- the `Cadenza` database, then a CodeCoverage deploy so that its certificate is registered;
+- pages for privacy, terms and about, because sign-up is open;
+- ~~DNS for mintbeats.mintplayer.com~~: done 2026-12-27, it points to the VPS (A and AAAA; the records of the first name are gone). Until the first deploy the address gives a certificate error, because the proxy has no site of that name;
+- `/var/www/mintbeats/.env` (it may be all comments) and `raven-certs/` with `mintbeats.crt`, `mintbeats.key` and `ca.crt`;
+- the `Mintbeats` database, then a CodeCoverage deploy so that its certificate is registered;
 - the folder of the bank on the volume, and the GHCR package set to public after the first push.
 
 **Merging stage 1 redeploys CodeCoverage, the mail relay and Mercator, whatever that variable says:** RavenDB and the relay each join a new
@@ -288,7 +295,7 @@ network, so both containers are recreated, and Mercator's code changed (M7).
 
 ## 7. Spikes
 
-Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bounds are proposals. "Phones" are one named mid-range Android phone and one named iPhone, both real devices.
+Spikes live in `apps/Mintbeats/spikes` and end with a result written here. The bounds are proposals. "Phones" are one named mid-range Android phone and one named iPhone, both real devices.
 
 ### Gate stage 1
 
@@ -320,10 +327,10 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - **Stays in Mercator:** handle ranges, boards, coordinate systems, rasters, `forgetOver`, and its endpoints.
 - **To add for people instead of tabs:** D36 to D39, and a free part that is kept a few seconds for the person it was released for.
 - **Two people saving at the same moment:** the second is answered 409, fetches the other's save and saves again. Accepted for stage 1: one extra round trip per collision.
-- **After a server restart** all leases and kept saves are gone; the stored version still protects the content. Cadenza then reloads the other tracks and keeps the one with unsaved edits.
-- **Gap in Mercator's tests:** its two-tab tests imitate the server in TypeScript, so they don't catch a mistake in the C#. Cadenza's test with two accounts runs against the real services.
+- **After a server restart** all leases and kept saves are gone; the stored version still protects the content. Mintbeats then reloads the other tracks and keeps the one with unsaved edits.
+- **Gap in Mercator's tests:** its two-tab tests imitate the server in TypeScript, so they don't catch a mistake in the C#. Mintbeats's test with two accounts runs against the real services.
 
-**S1 (2026-12-26): passed on this computer** (Windows, Chrome 159, Node 24.15). Code: `apps/Cadenza/spikes/s1`.
+**S1 (2026-12-26): passed on this computer** (Windows, Chrome 159, Node 24.15). Code: `apps/Mintbeats/spikes/s1`.
 
 - The worklet is bundled with esbuild first and then imported with `{ loader: 'file' }`. It works in the dev server, the production build and from the service worker.
   A plain `addModule(new URL('./x.ts', import.meta.url))` does not: Angular leaves that address as it is.
@@ -340,7 +347,7 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - An edit takes 6 ms (added note) to 20 ms (removed note, worst). The speaker's own delay comes on top, 48 ms on this computer. So the 50 ms of the bound counts without that delay.
 - The 10 minutes in a tab that is really hidden go with S5, on real devices.
 
-**S2 (2026-12-26): passed on this computer, phones still open.** Code: `apps/Cadenza/spikes/s2`. 4 tracks of 100 bars:
+**S2 (2026-12-26): passed on this computer, phones still open.** Code: `apps/Mintbeats/spikes/s2`. 4 tracks of 100 bars:
 
 | | SVG, visible lines | Canvas, visible lines |
 |---|---|---|
@@ -354,7 +361,7 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - SVG passes with little to spare on a fast computer, so a phone probably needs canvas (S5 decides).
 - VexFlow with one music font is 475 KiB gzipped. Version 5.12 has a page layout of its own, which was not tried.
 
-**S6 (2026-12-26): passed, except pasting in real browsers.** Code: `apps/Cadenza/spikes/s6`.
+**S6 (2026-12-26): passed, except pasting in real browsers.** Code: `apps/Mintbeats/spikes/s6`.
 
 - **ABC:** the parser of abcjs runs in a worker without a page. 200 of 200 tunes read; all 37,541 notes agree with our own second reader, 99.3% with abc2midi.
 - **MusicXML:** our own reader on fast-xml-parser: 30 of 30 OpenScore songs and 183 of 185 files of the test suite; 1,000 bars within 0.8 s. What we write is valid and reads back the same.
@@ -363,7 +370,7 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - **Limits are needed,** because the parsers have none: ABC 32 KB, XML 8 MB with 300,000 tags and depth 40 and no `<!ENTITY`, MIDI 1 MB.
 - **Lost:** lyrics, chord symbols, dynamics, articulations, grace notes, pedal, jumps such as D.C.
 
-**S4 (2026-12-26): passed, with one start just outside the bound.** Code: `apps/Cadenza/spikes/s4`. A script on `spessasynth_core` turns the SFZ sets into SF3; no second engine is needed.
+**S4 (2026-12-26): passed, with one start just outside the bound.** Code: `apps/Mintbeats/spikes/s4`. A script on `spessasynth_core` turns the SFZ sets into SF3; no second engine is needed.
 
 - Measured against the original recordings on a piano, a violin and a drum kit: pitch within 0.03 cents, the right velocity layer everywhere, no click at a loop. Notes start within 5 ms, except in
   the trimmed drum kit: 5.3 to 6.1 ms.
@@ -372,11 +379,11 @@ Spikes live in `apps/Cadenza/spikes` and end with a result written here. The bou
 - **Lost in the conversion:** pedal, release and hammer noises, extra round robins, the smooth choke of the hi-hat. SF3 holds Vorbis, not Opus.
 - **Nobody has listened yet.** The owner's ears decide on the loops, the drum kit and the trimmed piano.
 
-**S9 (2026-12-26): passed.** Code: `apps/Cadenza/spikes/s9`. Ten songs with a linked clip are compared with the same music written out in full by code of its own: notes past the end, ties over a bar line, slurs,
+**S9 (2026-12-26): passed.** Code: `apps/Mintbeats/spikes/s9`. Ten songs with a linked clip are compared with the same music written out in full by code of its own: notes past the end, ties over a bar line, slurs,
 triplets, two voices, a grand staff with a key change, clips of half a bar, drums off the bar line. As they are and after three edits they look and sound the same. So do 2,338 random commands on clips, and undo
 brings back exactly what was. The check itself was tried with two faults put in: it reported 567 and 385 differences. *Fixed on the way:* slurs were found by the name of the note.
 
-**S10 (2026-12-26): passed in Chrome and Firefox; Safari was not tried.** Code: `apps/Cadenza/spikes/s10`. 3 minutes, 16 tracks, 16,380 notes, medium instruments, on the owner's computer:
+**S10 (2026-12-26): passed in Chrome and Firefox; Safari was not tried.** Code: `apps/Mintbeats/spikes/s10`. 3 minutes, 16 tracks, 16,380 notes, medium instruments, on the owner's computer:
 
 | | Chrome | Firefox |
 |---|---|---|
@@ -392,7 +399,7 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
 
 - [ ] **M0. Spikes S1 to S8.** S1, S2, S4 and S6 are independent of each other. S5 and S8 need S1; S7 needs S2.
 - [x] **M1. The model** (code and tests written 2026-12-26; the tests have not run yet, that is for CI): `music-model` with operations, inverses, bars, rests and ties. Property tests: an operation and its inverse give the same song; a bar is always full.
-- [x] **M2. The app** (2026-12-26; its tests, the image and the workflows run for the first time in the pull request): `apps/Cadenza`, sign-in, songs, members and roles, storage per track, and everything the repository needs for a new app:
+- [x] **M2. The app** (2026-12-26; its tests, the image and the workflows run for the first time in the pull request): `apps/Mintbeats`, sign-in, songs, members and roles, storage per track, and everything the repository needs for a new app:
   - solution, `slnLaunch`, npm workspaces, `tsconfig.base.json`, route snapshot, translations (en, fr, nl), ngsw config;
   - test groups in `test.yml`, joined to existing jobs (the run is at its limit of 20), and the coverage lists;
   - Dockerfile, compose, deploy workflow, the shared RavenDB and mail networks, E2E host, CLAUDE.md.
@@ -400,10 +407,10 @@ Code and tests are written per milestone. The tests run on CI, once the stage is
 - [x] **M4. The bank** (written 2026-12-26; the credits page too): manifest, fetch and convert script, split per instrument, the synths, the credits page (D24).
 - [x] **M5. The staff on the desktop** (written 2026-12-26; a track has one clef for the whole song, so a change of clef on the way is still missing from D16): drawing, hit-testing, entry, selection, copy and paste, undo, keyboard and screen reader.
 - [x] **M6. The staff on phones** (D15) (written 2026-12-26; tried with touch in Chromium at 390 by 780, not on a phone).
-- [x] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; and so does Cadenza, a lease per track; tried with two accounts): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
+- [x] **M7. Working together** (2026-12-26: the libraries are taken out of Mercator and it uses them, `MintPlayer.Spark.EditorHosting` and `@mintplayer/ng-spark/co-editing`; and so does Mintbeats, a lease per track; tried with two accounts): the library extracted from Mercator, leases per track, live changes, handing a track over, who is where.
 - [x] **M8. Import and export** (written 2026-12-26. Freely played MIDI: start and length right for 97.4% of the notes, 65% in S6; staccato and long releases still come in badly. 4 of 200 ABC tunes with repeats differ from S6's reader, not looked into) (D25 to D27).
 - [x] **M9. The link to play** (written 2026-12-26), with its own page that needs no account.
-- [ ] **M10. Check in the browser** (desktop done 2026-12-26) and on both phones, guide in `docs/` ([guide-cadenza.md](guide-cadenza.md)), name check (O2), first deploy.
+- [ ] **M10. Check in the browser** (desktop done 2026-12-26) and on both phones, guide in `docs/` ([guide-mintbeats.md](guide-mintbeats.md)), first deploy.
 
 **Order:** M1 first. M3, M4, M5 and M8 then work in separate libraries and can go side by side; M2 beside them; M6 after M5; M7 after M2 and S3; M9 after M3 and M5.
 
@@ -424,7 +431,7 @@ One pull request.
 
 Done when a report can be handled from start to finish. The legal check is the owner's (O3); until then the gallery stays shut.
 
-To open it on the server: give at least one account the role **Moderators**, set `GALLERY_ENABLED=true` in `/var/www/cadenza/.env`, and start the container again.
+To open it on the server: give at least one account the role **Moderators**, set `GALLERY_ENABLED=true` in `/var/www/mintbeats/.env`, and start the container again.
 
 ### 8.2 Stage 3: the sequencer
 
@@ -437,6 +444,23 @@ One pull request.
 5. **Export**: loudness and the first sample (D52).
 
 Done when a song of stage 1 opens unchanged, and the same song can be edited in all four views.
+
+### 8.3 Stage 4: own audio (draft)
+
+A draft: nothing of it is built or measured. Starting points are Q5, D35 and S11. The state of a step is changed here as soon as it changes.
+
+| # | Step | State |
+|---|---|---|
+| 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | not started |
+| 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | not started |
+| 3 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | not started |
+| 4 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts`. Open: whether it is a new kind of clip or a new kind of track | not started |
+| 5 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples and SoundFonts as instruments | not started |
+| 6 | **App**: recording, choosing a file, the waveform in the arrangement | not started |
+| 7 | **Gallery**: publishing with own audio; removal by a moderator also takes the files away | not started |
+| 8 | Tests, guide, browser check, pull request | not started |
+
+Done when quotas, declaration and removal work and S11 passes (§5).
 
 ## 9. Risks
 
@@ -475,3 +499,4 @@ Done when a song of stage 1 opens unchanged, and the same song can be edited in 
   and starts within 1 ms. What that brought up, all fixed:
   - A finger could not drag a note: Chrome does not apply `touch-action` to a group inside an SVG. The roll now holds the page still itself when a touch begins on a note.
   - The roll opened at the caret, so the first notes of a short song were out of view.
+- **2026-12-27.** The name became Mintbeats (D53). The bank was built again (6 minutes with two workers): the same sizes, new hashes. Tried in a browser (Chromium, `dotnet run`) on an empty database: sign-up, a new song, saving, playing with the rebuilt piano.

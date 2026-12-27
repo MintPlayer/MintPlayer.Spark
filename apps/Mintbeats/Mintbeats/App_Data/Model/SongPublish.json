@@ -1,7 +1,7 @@
 {
   "$schema": "../../../../../schemas/model.schema.json",
   "_comment": [
-    "SongPublish, the PublishSong prompt (docs/cadenza_PRD.md D32): a retry-action form, never stored."
+    "SongPublish, the PublishSong prompt (docs/mintbeats_PRD.md D32): a retry-action form, never stored."
   ],
   "persistentObject": {
     "id": "ca0e0c0d-0000-4000-8000-000000000020",

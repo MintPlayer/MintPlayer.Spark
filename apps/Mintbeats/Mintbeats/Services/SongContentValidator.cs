@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
 /// The server never trusts a save's shape: ids, sizes, JSON kinds and counts are checked here, and nothing else of the music
@@ -23,7 +23,7 @@ public static partial class SongContentValidator
 
     public static int Size(JsonElement element) => Encoding.UTF8.GetByteCount(element.GetRawText());
 
-    public static SongRefusal? Check(SaveContentRequest request, CadenzaQuotas quotas)
+    public static SongRefusal? Check(SaveContentRequest request, MintbeatsQuotas quotas)
     {
         if (request.BaseVersion < 0)
             return SongRefusal.Invalid("invalid", "baseVersion");
@@ -40,8 +40,8 @@ public static partial class SongContentValidator
         var changes = (request.Tracks?.Count ?? 0) + (request.Records?.Count ?? 0);
         if (changes == 0 && request.Head.ValueKind == JsonValueKind.Undefined && request.Bars is null)
             return SongRefusal.Invalid("emptySave");
-        if (changes > CadenzaLimits.MaxChanges)
-            return SongRefusal.Quota("tooManyChanges", CadenzaLimits.MaxChanges);
+        if (changes > MintbeatsLimits.MaxChanges)
+            return SongRefusal.Quota("tooManyChanges", MintbeatsLimits.MaxChanges);
 
         var tracks = new HashSet<string>(StringComparer.Ordinal);
         foreach (var track in request.Tracks ?? [])
@@ -50,8 +50,8 @@ public static partial class SongContentValidator
                 return SongRefusal.Invalid("invalid", "tracks.id");
             if (track.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
                 return SongRefusal.Invalid("invalid", "tracks.value");
-            if (track.Value.ValueKind == JsonValueKind.Object && Size(track.Value) > CadenzaLimits.MaxTrackPropsBytes)
-                return SongRefusal.Quota("trackTooLarge", CadenzaLimits.MaxTrackPropsBytes);
+            if (track.Value.ValueKind == JsonValueKind.Object && Size(track.Value) > MintbeatsLimits.MaxTrackPropsBytes)
+                return SongRefusal.Quota("trackTooLarge", MintbeatsLimits.MaxTrackPropsBytes);
         }
 
         var records = new HashSet<(string, string)>();
@@ -67,8 +67,8 @@ public static partial class SongContentValidator
                 return SongRefusal.Invalid("invalid", "records.clip");
             if (record.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
                 return SongRefusal.Invalid("invalid", "records.value");
-            if (record.Value.ValueKind == JsonValueKind.Object && Size(record.Value) > CadenzaLimits.MaxRecordBytes)
-                return SongRefusal.Quota("recordTooLarge", CadenzaLimits.MaxRecordBytes);
+            if (record.Value.ValueKind == JsonValueKind.Object && Size(record.Value) > MintbeatsLimits.MaxRecordBytes)
+                return SongRefusal.Quota("recordTooLarge", MintbeatsLimits.MaxRecordBytes);
             if (!records.Add((track, KeyOf(record))))
                 return SongRefusal.Invalid("invalid", "records.duplicate");
         }
@@ -76,14 +76,14 @@ public static partial class SongContentValidator
         return null;
     }
 
-    private static SongRefusal? CheckHead(JsonElement head, CadenzaQuotas quotas)
+    private static SongRefusal? CheckHead(JsonElement head, MintbeatsQuotas quotas)
     {
         if (head.ValueKind == JsonValueKind.Undefined)
             return null;
         if (head.ValueKind != JsonValueKind.Object)
             return SongRefusal.Invalid("invalid", "head");
-        if (Size(head) > CadenzaLimits.MaxHeadBytes)
-            return SongRefusal.Quota("headTooLarge", CadenzaLimits.MaxHeadBytes);
+        if (Size(head) > MintbeatsLimits.MaxHeadBytes)
+            return SongRefusal.Quota("headTooLarge", MintbeatsLimits.MaxHeadBytes);
         // The one property the server reads: the bar count the song list shows.
         if (head.TryGetProperty("bars", out var bars) && (bars.ValueKind != JsonValueKind.Number || !bars.TryGetInt32(out var count) || count < 0))
             return SongRefusal.Invalid("invalid", "head.bars");
@@ -92,7 +92,7 @@ public static partial class SongContentValidator
         return null;
     }
 
-    private static SongRefusal? CheckBars(BarsChange bars, CadenzaQuotas quotas)
+    private static SongRefusal? CheckBars(BarsChange bars, MintbeatsQuotas quotas)
     {
         if (bars.Bar < 0 || bars.Bar > quotas.MaxBars || bars.Count == 0 || Math.Abs((long)bars.Count) > quotas.MaxBars)
             return SongRefusal.Invalid("invalid", "bars");

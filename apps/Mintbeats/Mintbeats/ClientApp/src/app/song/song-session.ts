@@ -10,7 +10,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import type { SongChanges, SongContent } from './song-content';
 import type { SongBatch } from './song-document';
 
-// The news and the saves of an open song, with the leases of its tracks (docs/cadenza_PRD.md D7, D36-D39). When to save and how to go on from
+// The news and the saves of an open song, with the leases of its tracks (docs/mintbeats_PRD.md D7, D36-D39). When to save and how to go on from
 // somebody else's save is the shared CoEditSession; here is where a song's server is.
 
 /** Somebody's save, as the server keeps it. */

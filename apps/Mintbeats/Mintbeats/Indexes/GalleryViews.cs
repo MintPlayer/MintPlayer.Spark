@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Linq.Expressions;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Views;
 using MintPlayer.Spark.Moderation.Documents;
 
-namespace Cadenza.Indexes;
+namespace Mintbeats.Indexes;
 
 /// <summary>A published song as the gallery lists it, with its author's name and its likes.</summary>
 public class VPublication

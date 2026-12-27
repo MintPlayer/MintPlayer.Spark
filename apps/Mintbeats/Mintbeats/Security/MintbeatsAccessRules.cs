@@ -1,19 +1,19 @@
-using Cadenza.CustomActions;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
-using Cadenza.Services;
+using Mintbeats.CustomActions;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
+using Mintbeats.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Moderation;
 
-namespace Cadenza.Security;
+namespace Mintbeats.Security;
 
 /// <summary>
-/// Which rows a caller reaches through Spark's pages (docs/cadenza_PRD.md D10): the songs they own or are a member of, and
+/// Which rows a caller reaches through Spark's pages (docs/mintbeats_PRD.md D10): the songs they own or are a member of, and
 /// their members and invitations. The editor's <c>/api/songs</c> asks <see cref="SongAccess"/>, which answers the same.
 /// Nobody else reaches a song, an administrator included: songs are private (D31).
 /// </summary>
-public sealed partial class CadenzaAccessRules : SparkAccessRules
+public sealed partial class MintbeatsAccessRules : SparkAccessRules
 {
     [Inject] private readonly SongAccess access;
     // Not GalleryService: that one reads through these rules.
@@ -29,7 +29,7 @@ public sealed partial class CadenzaAccessRules : SparkAccessRules
 
     protected override void Configure(AccessRulesBuilder rules)
     {
-        rules.Scope<CadenzaAccessRules, Viewer>(async (self, ct) =>
+        rules.Scope<MintbeatsAccessRules, Viewer>(async (self, ct) =>
         {
             if (self.access.UserId is not { } userId)
                 return new(null, [], []);
@@ -64,7 +64,7 @@ public sealed partial class CadenzaAccessRules : SparkAccessRules
 
         // The right itself exists only while the gallery is open (GalleryMembership). A song that was removed stays visible to
         // its author, who has to read why, and to the moderators. Nobody writes one through Spark: no right is granted.
-        rules.Scope<CadenzaAccessRules, Listener>(async (self, _) => new(self.access.UserId, await self.permissions.IsAllowedAsync(ModerationRights.Remove, nameof(Publication))));
+        rules.Scope<MintbeatsAccessRules, Listener>(async (self, _) => new(self.access.UserId, await self.permissions.IsAllowedAsync(ModerationRights.Remove, nameof(Publication))));
         rules.For<Publication>().Using<Listener>("The gallery")
             .Read((row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId))
             .WriteAsRead()

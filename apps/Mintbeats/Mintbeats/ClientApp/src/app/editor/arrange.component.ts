@@ -46,7 +46,7 @@ function picture(notes: readonly RollNote[], start: number, scale: number): stri
     .join('');
 }
 
-/** The tracks over the bars, with their clips as blocks (docs/cadenza_PRD.md D47-D49). */
+/** The tracks over the bars, with their clips as blocks (docs/mintbeats_PRD.md D47-D49). */
 @Component({
   selector: 'app-arrange',
   imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],

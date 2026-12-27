@@ -6,7 +6,7 @@ import type { Op, RecordKind, RecordOp } from './ops';
 import type { Clip, NoteEvent, Placement, Song, Track } from './song';
 import { barAt, barStart } from './song';
 
-// Clips in the arrangement (docs/cadenza_PRD.md D1, D47-D49). A clip that is placed more than once is linked: what changes in it changes in every place.
+// Clips in the arrangement (docs/mintbeats_PRD.md D1, D47-D49). A clip that is placed more than once is linked: what changes in it changes in every place.
 // Two clips of a track never overlap; what is put somewhere takes the place of what was there.
 
 /** One place where a clip is played. */

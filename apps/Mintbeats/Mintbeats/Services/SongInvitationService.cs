@@ -3,15 +3,15 @@ using System.Globalization;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.MailManager;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>A new membership: the song and the role it gives.</summary>
 public sealed record SongAcceptance(string SongId, string Key, ESongRole Role);

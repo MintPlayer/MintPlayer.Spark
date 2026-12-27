@@ -5,7 +5,7 @@ import {
 } from '@mintplayer/music-model';
 import { buildScore } from '@mintplayer/music-notation';
 
-// Spike S9 (docs/cadenza_PRD.md §7): linked clips on a staff. The same music is written out in full by code of its own, and has to look and sound the same.
+// Spike S9 (docs/mintbeats_PRD.md §7): linked clips on a staff. The same music is written out in full by code of its own, and has to look and sound the same.
 
 let made = 0;
 const newId = () => `x${++made}`;

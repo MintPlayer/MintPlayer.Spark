@@ -5,7 +5,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<IsPackable>false</IsPackable>
 		<!-- The external-login client secrets live here locally; in production in the deployment's .env. -->
-		<UserSecretsId>cadenza-app-9d2c4a71</UserSecretsId>
+		<UserSecretsId>mintbeats-app-9d2c4a71</UserSecretsId>
 		<SpaRoot>ClientApp\</SpaRoot>
 	</PropertyGroup>
 
@@ -24,7 +24,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\Cadenza.Library\Cadenza.Library.csproj" />
+		<ProjectReference Include="..\Mintbeats.Library\Mintbeats.Library.csproj" />
 		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark\MintPlayer.Spark.csproj" />
 		<ProjectReference Include="..\..\..\libs\spark\MintPlayer.Spark.RavenDB\MintPlayer.Spark.RavenDB.csproj" />
 		<ProjectReference Include="..\..\..\libs\moderation\MintPlayer.Spark.Moderation\MintPlayer.Spark.Moderation.csproj" />

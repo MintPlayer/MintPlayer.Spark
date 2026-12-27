@@ -1,7 +1,7 @@
-using Cadenza.LookupReferences;
-using Cadenza.Services;
+using Mintbeats.LookupReferences;
+using Mintbeats.Services;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>What may be published, and under which licence (D32, D44). No store.</summary>
 public class GalleryRulesTests

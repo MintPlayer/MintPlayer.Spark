@@ -51,4 +51,4 @@ class EngineProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('cadenza-engine', EngineProcessor);
+registerProcessor('mintbeats-engine', EngineProcessor);

@@ -1,12 +1,12 @@
-using Cadenza.LookupReferences;
-using Cadenza.Services;
+using Mintbeats.LookupReferences;
+using Mintbeats.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
 
-namespace Cadenza.CustomActions;
+namespace Mintbeats.CustomActions;
 
 /// <summary>
 /// Invites an address to the song whose page it is on. Its owner only (the row rules). The answer is "Invitation sent"

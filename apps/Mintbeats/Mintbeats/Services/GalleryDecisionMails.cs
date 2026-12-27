@@ -1,5 +1,5 @@
 using System.Globalization;
-using Cadenza.Entities;
+using Mintbeats.Entities;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -10,10 +10,10 @@ using MintPlayer.Spark.Moderation;
 using MintPlayer.Spark.Moderation.Documents;
 using MintPlayer.Spark.Services;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
-/// Tells people what a moderator decided (docs/cadenza_PRD.md D33): the author with the reason, and whoever reported a song.
+/// Tells people what a moderator decided (docs/mintbeats_PRD.md D33): the author with the reason, and whoever reported a song.
 /// One template, <c>GalleryDecision</c>; its sentences are <c>songs.mail.*</c>, in the author's own language when they chose
 /// one, and otherwise in the first language.
 /// </summary>

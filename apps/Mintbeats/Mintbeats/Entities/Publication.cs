@@ -1,12 +1,12 @@
-using Cadenza.LookupReferences;
+using Mintbeats.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Moderation;
 using MintPlayer.Spark.Moderation.Documents;
 
-namespace Cadenza.Entities;
+namespace Mintbeats.Entities;
 
 /// <summary>
-/// A song in the gallery (docs/cadenza_PRD.md D32), <c>publications/{songKey}</c>: one per song, so that a song that was
+/// A song in the gallery (docs/mintbeats_PRD.md D32), <c>publications/{songKey}</c>: one per song, so that a song that was
 /// removed cannot simply be published again. It holds a fixed copy of the song's content; what the author changes later is
 /// not here until they publish again.
 /// </summary>
@@ -32,7 +32,7 @@ public partial class Publication : IModerationRemovable
     [LookupReference(typeof(PublishLicence))]
     public EPublishLicence Licence { get; set; }
 
-    /// <summary>Whether others may make their own version of it in Cadenza (D34).</summary>
+    /// <summary>Whether others may make their own version of it in Mintbeats (D34).</summary>
     public bool AllowRemix { get; set; }
 
     [LookupReference(typeof(MusicOrigin))]

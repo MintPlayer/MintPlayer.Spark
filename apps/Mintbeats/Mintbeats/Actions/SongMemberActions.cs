@@ -1,6 +1,6 @@
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
-using Cadenza.Services;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
+using Mintbeats.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Interceptors;
@@ -8,7 +8,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
 
-namespace Cadenza.Actions;
+namespace Mintbeats.Actions;
 
 /// <summary>A song's members: the list on its page, a change of role, and removal (D39).</summary>
 public partial class SongMemberActions : DefaultPersistentObjectActions<SongMember>, IBeforeSave<SongMember>, IAfterSave<SongMember>, IAfterDelete<SongMember>

@@ -33,7 +33,7 @@ interface Cell {
   readonly isBeat: boolean;
 }
 
-/** A bar of a drum track as a grid: each row a drum, each column a step (docs/cadenza_PRD.md D51). */
+/** A bar of a drum track as a grid: each row a drum, each column a step (docs/mintbeats_PRD.md D51). */
 @Component({
   selector: 'app-steps',
   imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],

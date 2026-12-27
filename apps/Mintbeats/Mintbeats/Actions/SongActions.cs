@@ -1,5 +1,5 @@
-using Cadenza.Entities;
-using Cadenza.Services;
+using Mintbeats.Entities;
+using Mintbeats.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
@@ -8,10 +8,10 @@ using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Services;
 
-namespace Cadenza.Actions;
+namespace Mintbeats.Actions;
 
 /// <summary>
-/// A song's page and list. Who reaches which song is the row rules' (<c>CadenzaAccessRules</c>); here are what the server
+/// A song's page and list. Who reaches which song is the row rules' (<c>MintbeatsAccessRules</c>); here are what the server
 /// keeps for itself on a save, what goes with a deleted song, and the song quota.
 /// </summary>
 public partial class SongActions : DefaultPersistentObjectActions<Song>, IBeforeSave<Song>, IAfterDelete<Song>

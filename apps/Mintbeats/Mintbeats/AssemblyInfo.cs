@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using MintPlayer.AspNetCore.Endpoints;
 
-[assembly: InternalsVisibleTo("Cadenza.Tests")]
+[assembly: InternalsVisibleTo("Mintbeats.Tests")]
 
-// The application's own generator endpoints (Endpoints/CadenzaEndpoints.cs).
-[assembly: EndpointsMethodName("MapCadenzaEndpoints")]
+// The application's own generator endpoints (Endpoints/MintbeatsEndpoints.cs).
+[assembly: EndpointsMethodName("MapMintbeatsEndpoints")]

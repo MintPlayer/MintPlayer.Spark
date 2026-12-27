@@ -1,13 +1,13 @@
-// node apps/Cadenza/spikes/s10/serve.mjs, from the root of the repository; then http://localhost:5198/ and `await runS10('timing' | 'small' | 'medium')`.
-// It needs the worklet (`nx run @mintplayer/music-engine:generate`) and the bank in apps/Cadenza/.bank.
+// node apps/Mintbeats/spikes/s10/serve.mjs, from the root of the repository; then http://localhost:5198/ and `await runS10('timing' | 'small' | 'medium')`.
+// It needs the worklet (`nx run @mintplayer/music-engine:generate`) and the bank in apps/Mintbeats/.bank.
 import { createReadStream, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, normalize } from 'node:path';
 import * as esbuild from 'esbuild';
 
-const built = await esbuild.build({ entryPoints: ['apps/Cadenza/spikes/s10/bench.ts'], bundle: true, format: 'esm', write: false, loader: { '.json': 'json' }, logLevel: 'warning' });
+const built = await esbuild.build({ entryPoints: ['apps/Mintbeats/spikes/s10/bench.ts'], bundle: true, format: 'esm', write: false, loader: { '.json': 'json' }, logLevel: 'warning' });
 const script = built.outputFiles[0].contents;
-const bank = 'apps/Cadenza/.bank';
+const bank = 'apps/Mintbeats/.bank';
 
 createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);

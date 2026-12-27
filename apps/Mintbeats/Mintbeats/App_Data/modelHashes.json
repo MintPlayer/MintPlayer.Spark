@@ -1,25 +1,25 @@
 {
   "version": 2,
-  "modelHash": "ea35922f7696f76dac563e00929dfbf5236d43a8284e9d15870eb43b12364fcf",
+  "modelHash": "a3cf6038f265eaa64f0abd2e3d6b5057562e603deaa1b55fed73d008b491e149",
   "contextRoots": "1260ebb9947760db2d8c276a29dd717620156e9aefc2ef1b106fcce56e973f11",
-  "modelFiles": "65627b62a25d6116589a4443edf689eeddc7ffa7a5e880378d0b8d1c8122674b",
+  "modelFiles": "76dc0f5e609902ffa6840697d006e8634633bdb3b75b878045f11ba02cb137a1",
   "files": {
     "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
     "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
     "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
-    "Publication.json": "e08c92c4cb2ceaa7f2d150ffb8238101030dd9f9deb838b412ffeb692f0256d6",
-    "Song.json": "5d91ba97b4ef233ad0a323e9c32f7ec8daa69fb2bafac85f9e0b1c5ac80c7de2",
-    "SongInvitation.json": "d07ce65d9cbc0da10ff36e9589e1c7b4feea61074069a512af16acb962f63a33",
+    "Publication.json": "28529fa9482bef8fe927c780c336a0e78c583e252f9ed73e7b62d73089dc6b84",
+    "Song.json": "9690d6d485c3e20f6fa436f6db6a857c055f8d5274307ef6f5f81169669cac37",
+    "SongInvitation.json": "d0c4dc5036343dc233f21d10ef5ff072a9b306834819fa4474c13a1be1ce7105",
     "SongInvite.json": "79221884c474d79ff16ea1a76bf76366c10a8cbc1aba6687b4b8557bf00387cd",
-    "SongMember.json": "3e8988e2afe57ed7ab6743595a6a054d9cfcfbe82f6cca660ba9a33855aa6d6b",
+    "SongMember.json": "4b7f2cd7ed38269cce67ae66682c7031c57c157f49fe65b229476cb80cdef758",
     "SongPublish.json": "4aa299d1013e2355fb2c56860b70508d30a5210df2d46ea72a5f4e4694997170",
     "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
   },
   "entities": {
-    "Publication": "f7d500151bab676b792b7e05cd7c3c6050557ac9767ce9ea8b13e88f215f2756",
-    "Song": "be33f01e6f4da3252ba10c518b22189e46a1e8da7ce51129b0c7674e6cf3079d",
-    "SongInvitation": "7ef95ecb58104fa69668b75e58b2853e624b24c2d85211a7cfce013361535f8a",
-    "SongMember": "6ff592d32b9406487179339116ad9cec3c4aa1d56dcce2a95b8c6722aea10d9a"
+    "Publication": "c066bceae8f8d3c56d0102cedfa64da23551ee6287f8d0cdc4b749f2b8622b5a",
+    "Song": "efe27a01efe7b9efa8f90d25ad937baab25d56e00609699b52eb0fa9b853a7aa",
+    "SongInvitation": "30ad0bd301fc8a6c32aad29336f569c812b79409e75efc4c6ec2de0f0f1c7b7c",
+    "SongMember": "a2f690889c8a416f47cdeeccffd123e434052e45d96a303b995d2fbb4fc3f7c2"
   },
   "configFiles": {
     "actions.json": "4dbfd1ce214af073a88931ed33b1d98a288026ce23e1f8fddb39b78c2ae607e4"

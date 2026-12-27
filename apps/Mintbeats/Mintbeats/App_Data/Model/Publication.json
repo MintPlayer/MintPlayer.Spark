@@ -3,9 +3,9 @@
   "persistentObject": {
     "id": "ab94efa5-6579-4e66-8a99-3f0faccd1279",
     "name": "Publication",
-    "clrType": "Cadenza.Entities.Publication",
+    "clrType": "Mintbeats.Entities.Publication",
     "route": "gallery/{id}",
-    "queryType": "Cadenza.Indexes.VPublication",
+    "queryType": "Mintbeats.Indexes.VPublication",
     "indexName": "Publications_Gallery",
     "breadcrumb": "{Title}",
     "tabs": [],

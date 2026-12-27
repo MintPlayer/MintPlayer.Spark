@@ -97,9 +97,9 @@ export class PlayerService {
       if (error !== undefined) console.error(`The instrument ${instrument} can't be played: ${error}`);
     });
     // A test that puts a list there gets every note that is played, as it can't listen.
-    const { cadenzaPlayed } = globalThis as { cadenzaPlayed?: unknown[] };
-    if (cadenzaPlayed !== undefined) {
-      engine.on('played', (notes) => cadenzaPlayed.push(...notes));
+    const { mintbeatsPlayed } = globalThis as { mintbeatsPlayed?: unknown[] };
+    if (mintbeatsPlayed !== undefined) {
+      engine.on('played', (notes) => mintbeatsPlayed.push(...notes));
       engine.setReporting(true);
     }
     this.engine = engine;

@@ -1,11 +1,11 @@
 using System.Buffers;
 using System.Text.Json;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>POST a named version.</summary>
 public sealed class KeepVersionRequest
@@ -14,7 +14,7 @@ public sealed class KeepVersionRequest
 }
 
 /// <summary>
-/// A song's named versions (docs/cadenza_PRD.md D45): keep what it is now under a name, look at one, delete one. Going back to
+/// A song's named versions (docs/mintbeats_PRD.md D45): keep what it is now under a name, look at one, delete one. Going back to
 /// one is an edit in the browser, so it takes the tracks' leases, reaches the others at once, and can be undone.
 /// </summary>
 [Register(ServiceLifetime.Scoped)]

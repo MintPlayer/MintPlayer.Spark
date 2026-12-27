@@ -1,9 +1,9 @@
 using MintPlayer.Spark.Abstractions;
 
-namespace Cadenza.LookupReferences;
+namespace Mintbeats.LookupReferences;
 
 /// <summary>
-/// What somebody may do with a song (docs/cadenza_PRD.md D10). The owner is the song's creator and has no member document;
+/// What somebody may do with a song (docs/mintbeats_PRD.md D10). The owner is the song's creator and has no member document;
 /// a member is a viewer or an editor. The values are ordered, so "at least an editor" is <c>&gt;=</c>.
 /// </summary>
 public enum ESongRole

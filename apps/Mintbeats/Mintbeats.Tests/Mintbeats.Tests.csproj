@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The Cadenza application's own tests: the song API for every role (content, saves, sharing, invitations, quotas),
+  <!-- The Mintbeats application's own tests: the song API for every role (content, saves, sharing, invitations, quotas),
        the bank folder and the route table. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -36,14 +36,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Boots Cadenza's real Program for the route-table snapshot. -->
+    <!-- Boots Mintbeats's real Program for the route-table snapshot. -->
     <Compile Include="..\..\..\tests\Shared\SparkAppRouteHost.cs" Link="_Shared\SparkAppRouteHost.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
-    <ProjectReference Include="..\Cadenza\Cadenza.csproj" />
+    <ProjectReference Include="..\Mintbeats\Mintbeats.csproj" />
   </ItemGroup>
 
   <!--

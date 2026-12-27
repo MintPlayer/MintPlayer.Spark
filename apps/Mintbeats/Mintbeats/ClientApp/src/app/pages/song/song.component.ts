@@ -40,15 +40,15 @@ import { type Frame, type Gesture, ScoreComponent, type ScoreTap } from '../../s
 import { SongStore } from '../../song/song-store';
 import { VersionsDialogComponent } from '../../song/versions-dialog.component';
 
-/** What a copy carries for Cadenza itself, beside the text for other programs. */
-const FRAGMENT_TYPE = 'application/x-cadenza+json';
+/** What a copy carries for Mintbeats itself, beside the text for other programs. */
+const FRAGMENT_TYPE = 'application/x-mintbeats+json';
 const ZOOMS = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
 /** Steps above and below the staff that still are a note to write, and not the page to move. */
 const REACH = 10;
 /** The first lines of an ABC tune, so that a pasted one is told from other text. */
 const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
 
-/** The editor of a song (docs/cadenza_PRD.md §4.3): the staff with its tools, the tracks, and who is at work where. */
+/** The editor of a song (docs/mintbeats_PRD.md §4.3): the staff with its tools, the tracks, and who is at work where. */
 @Component({
   selector: 'app-song',
   imports: [

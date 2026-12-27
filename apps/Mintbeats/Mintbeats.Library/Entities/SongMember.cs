@@ -1,10 +1,10 @@
-using Cadenza.LookupReferences;
+using Mintbeats.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 
-namespace Cadenza.Entities;
+namespace Mintbeats.Entities;
 
 /// <summary>
-/// Somebody else's place in a song (docs/cadenza_PRD.md D10): a viewer or an editor. One document per user and song, with
+/// Somebody else's place in a song (docs/mintbeats_PRD.md D10): a viewer or an editor. One document per user and song, with
 /// the fixed id <see cref="IdOf"/>, so a user's memberships are read by id prefix, straight from storage: a member who was
 /// just removed is refused on the very next request (D39). Made only by accepting an invitation.
 /// </summary>

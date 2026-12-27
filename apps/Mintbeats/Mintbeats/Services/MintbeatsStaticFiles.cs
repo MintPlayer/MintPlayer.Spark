@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>Compression, and the instrument bank's folder. In one place so a test asks the same settings.</summary>
-public static class CadenzaStaticFiles
+public static class MintbeatsStaticFiles
 {
     public const string BankPath = "/bank";
 

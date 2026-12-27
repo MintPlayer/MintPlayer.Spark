@@ -2,16 +2,16 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
 
-namespace Cadenza.Security;
+namespace Mintbeats.Security;
 
 /// <summary>
-/// The gallery's door (docs/cadenza_PRD.md D43): <c>Cadenza:Gallery:Enabled</c>, off unless the server's settings open it.
+/// The gallery's door (docs/mintbeats_PRD.md D43): <c>Mintbeats:Gallery:Enabled</c>, off unless the server's settings open it.
 /// Every right on a published song belongs to one of these two groups, and a caller is in them only while it is open. So a
 /// closed gallery has no menu entry, no list and no page, whoever asks.
 /// </summary>
 public sealed partial class GalleryMembership : IGroupMembershipProvider, IGroupIdMembershipProvider
 {
-    public const string EnabledSetting = "Cadenza:Gallery:Enabled";
+    public const string EnabledSetting = "Mintbeats:Gallery:Enabled";
 
     /// <summary>Everybody, signed in or not.</summary>
     public static readonly Guid Visitors = new("ca0e0000-0000-4000-8000-000000000002");

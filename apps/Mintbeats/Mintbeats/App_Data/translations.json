@@ -82,50 +82,20 @@
         "fr": "{track}, mesure {from}",
         "nl": "{track}, maat {from}"
       },
-      "linked": {
-        "en": "played in {count} places",
-        "fr": "joué à {count} endroits",
-        "nl": "op {count} plaatsen gespeeld"
+      "copy": {
+        "en": "Copy to cursor",
+        "fr": "Copier au curseur",
+        "nl": "Kopiëren naar cursor"
       },
-      "linkedTitle": {
-        "en": "What you change here changes in all those places",
-        "fr": "Ce que vous changez ici change à tous ces endroits",
-        "nl": "Wat je hier verandert, verandert op al die plaatsen"
-      },
-      "unique": {
-        "en": "Make unique",
-        "fr": "Rendre unique",
-        "nl": "Losmaken"
-      },
-      "uniqueTitle": {
-        "en": "Give this place notes of its own",
-        "fr": "Donner ses propres notes à cet endroit",
-        "nl": "Deze plaats eigen noten geven"
-      },
-      "new": {
-        "en": "New clip",
-        "fr": "Nouveau clip",
-        "nl": "Nieuwe clip"
-      },
-      "newTitle": {
-        "en": "An empty clip in the bar of the cursor",
-        "fr": "Un clip vide dans la mesure du curseur",
-        "nl": "Een lege clip in de maat van de cursor"
+      "copyTitle": {
+        "en": "Play the clip in the bar of the cursor too",
+        "fr": "Jouer le clip aussi dans la mesure du curseur",
+        "nl": "De clip ook in de maat van de cursor spelen"
       },
       "cut": {
         "en": "Cut",
         "fr": "Couper",
         "nl": "Knippen"
-      },
-      "split": {
-        "en": "Split",
-        "fr": "Scinder",
-        "nl": "Splitsen"
-      },
-      "splitTitle": {
-        "en": "Split the clip at the cursor",
-        "fr": "Scinder le clip au curseur",
-        "nl": "De clip splitsen bij de cursor"
       },
       "join": {
         "en": "Join",
@@ -137,25 +107,30 @@
         "fr": "Joindre le clip au suivant",
         "nl": "De clip samenvoegen met de volgende"
       },
-      "repeat": {
-        "en": "Repeat",
-        "fr": "Répéter",
-        "nl": "Herhalen"
+      "keys": {
+        "en": "On a clip, left and right move it by a bar, with Shift they change its length, and Delete removes it.",
+        "fr": "Sur un clip, gauche et droite le déplacent d'une mesure, avec Maj elles changent sa longueur, et Suppr le supprime.",
+        "nl": "Op een clip verplaatsen links en rechts die een maat, met Shift veranderen ze de lengte, en Delete verwijdert ze."
       },
-      "repeatTitle": {
-        "en": "Play the clip again right after it, in place of what is there",
-        "fr": "Rejouer le clip juste après, à la place de ce qui s'y trouve",
-        "nl": "De clip er meteen na nog eens spelen, in de plaats van wat er staat"
+      "linked": {
+        "en": "played in {count} places",
+        "fr": "joué à {count} endroits",
+        "nl": "op {count} plaatsen gespeeld"
       },
-      "copy": {
-        "en": "Copy to cursor",
-        "fr": "Copier au curseur",
-        "nl": "Kopiëren naar cursor"
+      "linkedTitle": {
+        "en": "What you change here changes in all those places",
+        "fr": "Ce que vous changez ici change à tous ces endroits",
+        "nl": "Wat je hier verandert, verandert op al die plaatsen"
       },
-      "copyTitle": {
-        "en": "Play the clip in the bar of the cursor too",
-        "fr": "Jouer le clip aussi dans la mesure du curseur",
-        "nl": "De clip ook in de maat van de cursor spelen"
+      "new": {
+        "en": "New clip",
+        "fr": "Nouveau clip",
+        "nl": "Nieuwe clip"
+      },
+      "newTitle": {
+        "en": "An empty clip in the bar of the cursor",
+        "fr": "Un clip vide dans la mesure du curseur",
+        "nl": "Een lege clip in de maat van de cursor"
       },
       "remove": {
         "en": "Remove the clip",
@@ -167,10 +142,35 @@
         "fr": "Clip supprimé",
         "nl": "Clip verwijderd"
       },
-      "keys": {
-        "en": "On a clip, left and right move it by a bar, with Shift they change its length, and Delete removes it.",
-        "fr": "Sur un clip, gauche et droite le déplacent d'une mesure, avec Maj elles changent sa longueur, et Suppr le supprime.",
-        "nl": "Op een clip verplaatsen links en rechts die een maat, met Shift veranderen ze de lengte, en Delete verwijdert ze."
+      "repeat": {
+        "en": "Repeat",
+        "fr": "Répéter",
+        "nl": "Herhalen"
+      },
+      "repeatTitle": {
+        "en": "Play the clip again right after it, in place of what is there",
+        "fr": "Rejouer le clip juste après, à la place de ce qui s'y trouve",
+        "nl": "De clip er meteen na nog eens spelen, in de plaats van wat er staat"
+      },
+      "split": {
+        "en": "Split",
+        "fr": "Scinder",
+        "nl": "Splitsen"
+      },
+      "splitTitle": {
+        "en": "Split the clip at the cursor",
+        "fr": "Scinder le clip au curseur",
+        "nl": "De clip splitsen bij de cursor"
+      },
+      "unique": {
+        "en": "Make unique",
+        "fr": "Rendre unique",
+        "nl": "Losmaken"
+      },
+      "uniqueTitle": {
+        "en": "Give this place notes of its own",
+        "fr": "Donner ses propres notes à cet endroit",
+        "nl": "Deze plaats eigen noten geven"
       }
     },
     "arranger": {
@@ -277,9 +277,9 @@
         "nl": "Wat we aanpasten"
       },
       "intro": {
-        "en": "Cadenza's sounds and software are made by these people. Thank you.",
-        "fr": "Les sons et les logiciels de Cadenza sont l'œuvre de ces personnes. Merci.",
-        "nl": "De klanken en software van Cadenza zijn gemaakt door deze mensen. Bedankt."
+        "en": "Mintbeats's sounds and software are made by these people. Thank you.",
+        "fr": "Les sons et les logiciels de Mintbeats sont l'œuvre de ces personnes. Merci.",
+        "nl": "De klanken en software van Mintbeats zijn gemaakt door deze mensen. Bedankt."
       },
       "libraries": {
         "en": "Software",
@@ -313,11 +313,6 @@
       }
     },
     "drum": {
-      "other": {
-        "en": "Drum",
-        "fr": "Percussion",
-        "nl": "Drum"
-      },
       "35": {
         "en": "Bass drum 2",
         "fr": "Grosse caisse 2",
@@ -437,6 +432,11 @@
         "en": "Ride cymbal 2",
         "fr": "Cymbale ride 2",
         "nl": "Ridebekken 2"
+      },
+      "other": {
+        "en": "Drum",
+        "fr": "Percussion",
+        "nl": "Drum"
       }
     },
     "editor": {
@@ -496,9 +496,9 @@
         "nl": "Nootlengte"
       },
       "midiRefused": {
-        "en": "The browser does not let Cadenza use the MIDI keyboard.",
-        "fr": "Le navigateur n'autorise pas Cadenza à utiliser le clavier MIDI.",
-        "nl": "De browser laat Cadenza het MIDI-klavier niet gebruiken."
+        "en": "The browser does not let Mintbeats use the MIDI keyboard.",
+        "fr": "Le navigateur n'autorise pas Mintbeats à utiliser le clavier MIDI.",
+        "nl": "De browser laat Mintbeats het MIDI-klavier niet gebruiken."
       },
       "midiTitle": {
         "en": "Write with a MIDI keyboard",
@@ -1819,6 +1819,11 @@
         "fr": "Les notes vont à ces endroits. Sans grille, vous changez la façon de jouer une note, pas sa notation.",
         "nl": "Noten gaan naar deze plaatsen. Zonder raster verander je hoe een noot gespeeld wordt, niet hoe ze geschreven staat."
       },
+      "keys": {
+        "en": "Arrow keys move the place, Enter writes a note there or chooses the one that is there. With notes chosen, arrow keys move them, Shift with left or right changes their length, Alt with up or down how hard they are struck, Delete removes them and Escape lets them go. Ctrl with left or right goes to the next note.",
+        "fr": "Les flèches déplacent l'endroit, Entrée y écrit une note ou choisit celle qui s'y trouve. Quand des notes sont choisies, les flèches les déplacent, Maj avec gauche ou droite change leur durée, Alt avec haut ou bas leur force, Suppr les efface et Échap les libère. Ctrl avec gauche ou droite va à la note suivante.",
+        "nl": "Pijltjestoetsen verplaatsen de plek, Enter schrijft daar een noot of kiest die er staat. Met gekozen noten verplaatsen de pijltjes die, Shift met links of rechts verandert hun lengte, Alt met omhoog of omlaag hoe hard ze klinken, Delete verwijdert ze en Escape laat ze los. Ctrl met links of rechts gaat naar de volgende noot."
+      },
       "noGrid": {
         "en": "None",
         "fr": "Aucune",
@@ -1843,11 +1848,6 @@
         "en": "Velocity",
         "fr": "Vélocité",
         "nl": "Aanslag"
-      },
-      "keys": {
-        "en": "Arrow keys move the place, Enter writes a note there or chooses the one that is there. With notes chosen, arrow keys move them, Shift with left or right changes their length, Alt with up or down how hard they are struck, Delete removes them and Escape lets them go. Ctrl with left or right goes to the next note.",
-        "fr": "Les flèches déplacent l'endroit, Entrée y écrit une note ou choisit celle qui s'y trouve. Quand des notes sont choisies, les flèches les déplacent, Maj avec gauche ou droite change leur durée, Alt avec haut ou bas leur force, Suppr les efface et Échap les libère. Ctrl avec gauche ou droite va à la note suivante.",
-        "nl": "Pijltjestoetsen verplaatsen de plek, Enter schrijft daar een noot of kiest die er staat. Met gekozen noten verplaatsen de pijltjes die, Shift met links of rechts verandert hun lengte, Alt met omhoog of omlaag hoe hard ze klinken, Delete verwijdert ze en Escape laat ze los. Ctrl met links of rechts gaat naar de volgende noot."
       }
     },
     "save": {
@@ -1969,36 +1969,6 @@
       "nl": "Dit nummer bestaat niet, of het is niet met je gedeeld."
     },
     "steps": {
-      "noDrums": {
-        "en": "Steps are for drums. Choose a track with a drum kit, or add one.",
-        "fr": "Les pas sont pour la batterie. Choisissez une piste avec une batterie, ou ajoutez-en une.",
-        "nl": "Stappen zijn voor drums. Kies een spoor met een drumstel, of voeg er een toe."
-      },
-      "bar": {
-        "en": "Bar",
-        "fr": "Mesure",
-        "nl": "Maat"
-      },
-      "previous": {
-        "en": "Previous bar",
-        "fr": "Mesure précédente",
-        "nl": "Vorige maat"
-      },
-      "next": {
-        "en": "Next bar",
-        "fr": "Mesure suivante",
-        "nl": "Volgende maat"
-      },
-      "step": {
-        "en": "step",
-        "fr": "pas",
-        "nl": "stap"
-      },
-      "size": {
-        "en": "Step",
-        "fr": "Pas",
-        "nl": "Stap"
-      },
       "accent": {
         "en": "Accent",
         "fr": "Accent",
@@ -2009,10 +1979,35 @@
         "fr": "Frapper les pas plus fort",
         "nl": "Stappen harder aanslaan"
       },
-      "times": {
-        "en": "How many times more",
-        "fr": "Combien de fois en plus",
-        "nl": "Hoeveel keer meer"
+      "bar": {
+        "en": "Bar",
+        "fr": "Mesure",
+        "nl": "Maat"
+      },
+      "between": {
+        "en": "Notes between the steps, which are not shown here: {count}. Choose a smaller step to see them.",
+        "fr": "Notes entre les pas, non affichées ici : {count}. Choisissez un pas plus petit pour les voir.",
+        "nl": "Noten tussen de stappen, die hier niet te zien zijn: {count}. Kies een kleinere stap om ze te zien."
+      },
+      "more": {
+        "en": "Another drum…",
+        "fr": "Un autre instrument…",
+        "nl": "Een andere drum…"
+      },
+      "next": {
+        "en": "Next bar",
+        "fr": "Mesure suivante",
+        "nl": "Volgende maat"
+      },
+      "noDrums": {
+        "en": "Steps are for drums. Choose a track with a drum kit, or add one.",
+        "fr": "Les pas sont pour la batterie. Choisissez une piste avec une batterie, ou ajoutez-en une.",
+        "nl": "Stappen zijn voor drums. Kies een spoor met een drumstel, of voeg er een toe."
+      },
+      "previous": {
+        "en": "Previous bar",
+        "fr": "Mesure précédente",
+        "nl": "Vorige maat"
       },
       "repeat": {
         "en": "Repeat this bar",
@@ -2024,15 +2019,20 @@
         "fr": "Jouer cette mesure aussi dans les suivantes, à la place de ce qui s'y trouve",
         "nl": "Deze maat ook in de volgende maten spelen, in de plaats van wat er staat"
       },
-      "more": {
-        "en": "Another drum…",
-        "fr": "Un autre instrument…",
-        "nl": "Een andere drum…"
+      "size": {
+        "en": "Step",
+        "fr": "Pas",
+        "nl": "Stap"
       },
-      "between": {
-        "en": "Notes between the steps, which are not shown here: {count}. Choose a smaller step to see them.",
-        "fr": "Notes entre les pas, non affichées ici : {count}. Choisissez un pas plus petit pour les voir.",
-        "nl": "Noten tussen de stappen, die hier niet te zien zijn: {count}. Kies een kleinere stap om ze te zien."
+      "step": {
+        "en": "step",
+        "fr": "pas",
+        "nl": "stap"
+      },
+      "times": {
+        "en": "How many times more",
+        "fr": "Combien de fois en plus",
+        "nl": "Hoeveel keer meer"
       }
     },
     "together": {
@@ -2264,30 +2264,30 @@
       }
     },
     "view": {
-      "title": {
-        "en": "View",
-        "fr": "Vue",
-        "nl": "Weergave"
-      },
-      "staff": {
-        "en": "Staff",
-        "fr": "Portée",
-        "nl": "Notenbalk"
+      "arrange": {
+        "en": "Arrangement",
+        "fr": "Arrangement",
+        "nl": "Arrangement"
       },
       "roll": {
         "en": "Piano roll",
         "fr": "Piano roll",
         "nl": "Pianorol"
       },
+      "staff": {
+        "en": "Staff",
+        "fr": "Portée",
+        "nl": "Notenbalk"
+      },
       "steps": {
         "en": "Steps",
         "fr": "Pas",
         "nl": "Stappen"
       },
-      "arrange": {
-        "en": "Arrangement",
-        "fr": "Arrangement",
-        "nl": "Arrangement"
+      "title": {
+        "en": "View",
+        "fr": "Vue",
+        "nl": "Weergave"
       }
     },
     "welcomeSubtitle": {
@@ -2296,9 +2296,9 @@
       "nl": "Schrijf muziek op een notenbalk, kies per spoor een instrument en beluister het, alleen of samen."
     },
     "welcomeTitle": {
-      "en": "Welcome to Cadenza",
-      "fr": "Bienvenue dans Cadenza",
-      "nl": "Welkom bij Cadenza"
+      "en": "Welcome to Mintbeats",
+      "fr": "Bienvenue dans Mintbeats",
+      "nl": "Welkom bij Mintbeats"
     }
   },
   "model": {
@@ -2306,7 +2306,7 @@
       "attributes": {
         "AllowRemix": {
           "description": {
-            "en": "Whether others may make their own version of it in Cadenza (D34)."
+            "en": "Whether others may make their own version of it in Mintbeats (D34)."
           },
           "label": {
             "en": "May be remixed",
@@ -2819,9 +2819,9 @@
             "nl": "Met een Creative Commons-licentie mag het altijd."
           },
           "label": {
-            "en": "Others may make a remix in Cadenza",
-            "fr": "Les autres peuvent en faire un remix dans Cadenza",
-            "nl": "Anderen mogen er in Cadenza een remix van maken"
+            "en": "Others may make a remix in Mintbeats",
+            "fr": "Les autres peuvent en faire un remix dans Mintbeats",
+            "nl": "Anderen mogen er in Mintbeats een remix van maken"
           }
         },
         "Arranger": {
@@ -3264,9 +3264,9 @@
         "nl": "Je nummer \"{0}\" staat weer in de galerij"
       },
       "removed": {
-        "en": "A moderator removed your song \"{0}\" from the gallery. Your own song in Cadenza is untouched.",
-        "fr": "Un modérateur a retiré votre morceau « {0} » de la galerie. Votre propre morceau dans Cadenza est intact.",
-        "nl": "Een moderator heeft je nummer \"{0}\" uit de galerij verwijderd. Je eigen nummer in Cadenza is er nog."
+        "en": "A moderator removed your song \"{0}\" from the gallery. Your own song in Mintbeats is untouched.",
+        "fr": "Un modérateur a retiré votre morceau « {0} » de la galerie. Votre propre morceau dans Mintbeats est intact.",
+        "nl": "Een moderator heeft je nummer \"{0}\" uit de galerij verwijderd. Je eigen nummer in Mintbeats is er nog."
       },
       "removedSubject": {
         "en": "Your song \"{0}\" was removed from the gallery",

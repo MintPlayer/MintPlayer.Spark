@@ -99,7 +99,7 @@ export function presetBank(full, preset, comment) {
     return bank;
 }
 
-export const sf2Bytes = (bank) => new Uint8Array(bank.writeSF2({ software: 'cadenza-bank' }));
+export const sf2Bytes = (bank) => new Uint8Array(bank.writeSF2({ software: 'mintbeats-bank' }));
 
 /** A shorter sample is kept as PCM: it saves next to nothing, and Vorbis is at its worst there. */
 const SHORTEST_VORBIS = 8192;
@@ -125,7 +125,7 @@ export async function sf3Bytes(bank, quality) {
         // A loop that Vorbis would make click stays as it was.
         if (after > 1 && after > 2 * before) s.setAudioData(pcm[i].pcm, pcm[i].rate);
     });
-    return new Uint8Array(bank.writeSF3({ software: 'cadenza-bank' }));
+    return new Uint8Array(bank.writeSF3({ software: 'mintbeats-bank' }));
 }
 
 /** Bytes of memory the samples take once decoded to 32-bit floats. */

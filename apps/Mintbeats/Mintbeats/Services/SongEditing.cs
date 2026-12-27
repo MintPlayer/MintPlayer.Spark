@@ -4,7 +4,7 @@ using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Live;
 using MintPlayer.Spark.EditorHosting;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>A save that is about to be made. <paramref name="Parts"/>: <c>song</c> and/or track ids (D7), worked out by the server.</summary>
 public sealed record SongEdit(string Key, EditorHolder Holder, string? UserName, IReadOnlyCollection<string> Parts);
@@ -18,8 +18,8 @@ public sealed record SongLeaseAnswer(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? Version);
 
 /// <summary>
-/// Working together in a song (docs/cadenza_PRD.md D7, D11, D36 to D39): who holds which part, and the news of saves and leases. Both are the shared
-/// editor-hosting library's; here is what a song has of its own. A lease belongs to a tab and a user. In memory: Cadenza runs as one instance.
+/// Working together in a song (docs/mintbeats_PRD.md D7, D11, D36 to D39): who holds which part, and the news of saves and leases. Both are the shared
+/// editor-hosting library's; here is what a song has of its own. A lease belongs to a tab and a user. In memory: Mintbeats runs as one instance.
 /// Whoever calls this has checked the user's role (<see cref="SongAccess"/>).
 /// </summary>
 [Register(ServiceLifetime.Singleton)]

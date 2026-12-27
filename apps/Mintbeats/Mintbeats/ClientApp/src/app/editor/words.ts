@@ -1,7 +1,7 @@
 import type { Pitch } from '@mintplayer/music-model';
 import type { Description } from '@mintplayer/music-notation';
 
-// What is on the staff in words, for a screen reader (docs/cadenza_PRD.md D18). `t` gives the text of a key in the user's language.
+// What is on the staff in words, for a screen reader (docs/mintbeats_PRD.md D18). `t` gives the text of a key in the user's language.
 
 export type Translate = (key: string) => string;
 

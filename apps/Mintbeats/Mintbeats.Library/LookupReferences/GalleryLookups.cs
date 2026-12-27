@@ -1,6 +1,6 @@
 using MintPlayer.Spark.Abstractions;
 
-namespace Cadenza.LookupReferences;
+namespace Mintbeats.LookupReferences;
 
 /// <summary>What kind of music a published song is, to browse by.</summary>
 public enum ESongGenre
@@ -78,10 +78,10 @@ public sealed class SongGenre : TransientLookupReference<ESongGenre>
     ];
 }
 
-/// <summary>What others may do with a published song (docs/cadenza_PRD.md D32, D44).</summary>
+/// <summary>What others may do with a published song (docs/mintbeats_PRD.md D32, D44).</summary>
 public enum EPublishLicence
 {
-    /// <summary>Listening only, and remixing in Cadenza when the author allows it.</summary>
+    /// <summary>Listening only, and remixing in Mintbeats when the author allows it.</summary>
     AllRightsReserved = 0,
     CcBy = 1,
     CcBySa = 2,

@@ -1,7 +1,7 @@
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
-/// <summary>The limits per user and per song (<c>Cadenza:Quotas</c>).</summary>
-public sealed class CadenzaQuotas
+/// <summary>The limits per user and per song (<c>Mintbeats:Quotas</c>).</summary>
+public sealed class MintbeatsQuotas
 {
     /// <summary>Songs one account may own.</summary>
     public int MaxSongs { get; set; } = 200;
@@ -9,7 +9,7 @@ public sealed class CadenzaQuotas
     /// <summary>The content of all songs an account owns, with their named versions and what is published, in bytes.</summary>
     public long MaxStorageBytes { get; set; } = 100L * 1024 * 1024;
 
-    /// <summary>One song's content. Kept below <see cref="CadenzaLimits.MaxRequestBytes"/>, so a save that rewrites the whole song fits.</summary>
+    /// <summary>One song's content. Kept below <see cref="MintbeatsLimits.MaxRequestBytes"/>, so a save that rewrites the whole song fits.</summary>
     public long MaxSongBytes { get; set; } = 4L * 1024 * 1024;
 
     public int MaxTracks { get; set; } = 32;
@@ -26,7 +26,7 @@ public sealed class CadenzaQuotas
 }
 
 /// <summary>Bounds of one request, and of what is kept of a save. Not configurable: the client is written against them.</summary>
-public static class CadenzaLimits
+public static class MintbeatsLimits
 {
     public const long MaxRequestBytes = 8L * 1024 * 1024;
 

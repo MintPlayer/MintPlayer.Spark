@@ -1,7 +1,7 @@
 import type { EditorService } from './editor.service';
 import type { PlayerService } from './player.service';
 
-// The keyboard in the editor (docs/cadenza_PRD.md D13, D18). The number keys are those of the common notation programs: 5 is a quarter.
+// The keyboard in the editor (docs/mintbeats_PRD.md D13, D18). The number keys are those of the common notation programs: 5 is a quarter.
 
 const LENGTHS: Readonly<Record<string, number>> = { '7': 1, '6': 2, '5': 4, '4': 8, '3': 16, '2': 32 };
 const LETTERS = 'cdefgab';

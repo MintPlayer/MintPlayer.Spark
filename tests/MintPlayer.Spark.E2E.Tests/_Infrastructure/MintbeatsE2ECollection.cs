@@ -1,19 +1,19 @@
 namespace MintPlayer.Spark.E2E.Tests._Infrastructure;
 
 /// <summary>
-/// xUnit collection for the Cadenza tests: one <see cref="CadenzaTestHost"/> per test session, in parallel with the other
+/// xUnit collection for the Mintbeats tests: one <see cref="MintbeatsTestHost"/> per test session, in parallel with the other
 /// apps'.
 /// </summary>
 [CollectionDefinition(Name)]
-public class CadenzaE2ECollection : ICollectionFixture<CadenzaE2ECollectionFixture>
+public class MintbeatsE2ECollection : ICollectionFixture<MintbeatsE2ECollectionFixture>
 {
-    public const string Name = "CadenzaE2E";
+    public const string Name = "MintbeatsE2E";
 }
 
-/// <summary>Owns the Cadenza host and a headless Chromium.</summary>
-public sealed class CadenzaE2ECollectionFixture : IAsyncLifetime
+/// <summary>Owns the Mintbeats host and a headless Chromium.</summary>
+public sealed class MintbeatsE2ECollectionFixture : IAsyncLifetime
 {
-    public CadenzaTestHost Host { get; } = new();
+    public MintbeatsTestHost Host { get; } = new();
     public Microsoft.Playwright.IPlaywright Playwright { get; private set; } = null!;
     public Microsoft.Playwright.IBrowser Browser { get; private set; } = null!;
 

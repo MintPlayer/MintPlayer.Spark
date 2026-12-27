@@ -1,16 +1,16 @@
-using Cadenza.Entities;
+using Mintbeats.Entities;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Storage;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
 /// Deleting an account deletes its songs with their content, members and invitations, what it published and its page, and takes it out of other people's
 /// songs. Spark runs this before it deletes the account; a throw stops the deletion, and a retry runs it again.
 /// </summary>
 [Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped)]
-public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletionHandler
+public sealed partial class MintbeatsAccountDeletionHandler : ISparkAccountDeletionHandler
 {
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly SongContentStore contents;
@@ -21,7 +21,7 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
     {
         var userId = account.Id;
 
-        foreach (var song in await CadenzaAccountData.SongsAsync(store, userId, cancellationToken))
+        foreach (var song in await MintbeatsAccountData.SongsAsync(store, userId, cancellationToken))
         {
             // The content first: a retry still finds the song whose content is left.
             await contents.DeleteAllOfAsync(song.Id!, cancellationToken);
@@ -43,7 +43,7 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
             }
         }
 
-        foreach (var member in await CadenzaAccountData.MembershipsAsync(store, userId, cancellationToken))
+        foreach (var member in await MintbeatsAccountData.MembershipsAsync(store, userId, cancellationToken))
         {
             using var delete = store.OpenSession();
             delete.Delete(typeof(SongMember), member.Id!);
@@ -55,14 +55,14 @@ public sealed partial class CadenzaAccountDeletionHandler : ISparkAccountDeletio
 
 /// <summary>The account's songs in "Download my data": what each is, not its content.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
-public sealed partial class CadenzaSongsPersonalData : ISparkPersonalDataContributor
+public sealed partial class MintbeatsSongsPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;
 
     public string Name => "songs";
 
     public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
-        => (await CadenzaAccountData.SongsAsync(store, account.Id, cancellationToken))
+        => (await MintbeatsAccountData.SongsAsync(store, account.Id, cancellationToken))
             .Select(s => new
             {
                 title = s.Title,
@@ -86,7 +86,7 @@ public sealed partial class CadenzaSongsPersonalData : ISparkPersonalDataContrib
 
 /// <summary>The account's page in the gallery and what it published.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
-public sealed partial class CadenzaGalleryPersonalData : ISparkPersonalDataContributor
+public sealed partial class MintbeatsGalleryPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly GalleryService gallery;
@@ -125,14 +125,14 @@ public sealed partial class CadenzaGalleryPersonalData : ISparkPersonalDataContr
 
 /// <summary>The songs of others the account is a member of.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
-public sealed partial class CadenzaMembershipsPersonalData : ISparkPersonalDataContributor
+public sealed partial class MintbeatsMembershipsPersonalData : ISparkPersonalDataContributor
 {
     [Inject] private readonly ISparkStore store;
 
     public string Name => "songMemberships";
 
     public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
-        => (await CadenzaAccountData.MembershipsAsync(store, account.Id, cancellationToken))
+        => (await MintbeatsAccountData.MembershipsAsync(store, account.Id, cancellationToken))
             .Select(m => new
             {
                 role = m.Role.ToString(),
@@ -142,7 +142,7 @@ public sealed partial class CadenzaMembershipsPersonalData : ISparkPersonalDataC
             .ToList();
 }
 
-internal static class CadenzaAccountData
+internal static class MintbeatsAccountData
 {
     public static async Task<List<Song>> SongsAsync(ISparkStore store, string userId, CancellationToken ct)
     {

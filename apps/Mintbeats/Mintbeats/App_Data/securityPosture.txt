@@ -43,23 +43,23 @@ Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorizat
 ## Row rules (type | action | rule | name | class)
 IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
 IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
-Publication | Hide AuthorId on Read, Query | unless (row, me) => me.Moderates | The gallery | CadenzaAccessRules
-Publication | Read | (row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId) | The gallery | CadenzaAccessRules
-Publication | Write | as Read | The gallery | CadenzaAccessRules
-Song | CopySong | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
-Song | Delete | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
-Song | InviteSongMember | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
-Song | New | (row, me) => me.UserId != null | Own songs and songs shared with me | CadenzaAccessRules
-Song | PublishSong | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
-Song | Read | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
-Song | RevokeShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
-Song | ShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | CadenzaAccessRules
-Song | Write | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.Edits.Contains(row.Id!) | Own songs and songs shared with me | CadenzaAccessRules
-SongInvitation | Read | (row, me) => me.UserId != null && row.OwnerId == me.UserId | Invitations to my songs | CadenzaAccessRules
-SongInvitation | Write | as Read | Invitations to my songs | CadenzaAccessRules
-SongMember | Delete | (row, me) => me.UserId != null && (row.OwnerId == me.UserId || row.UserId == me.UserId) | Members of my songs | CadenzaAccessRules
-SongMember | Read | (row, me) => (me.UserId != null && row.OwnerId == me.UserId) || me.MemberOf.Contains(row.SongId) | Members of my songs | CadenzaAccessRules
-SongMember | Write | (row, me) => me.UserId != null && row.OwnerId == me.UserId | Members of my songs | CadenzaAccessRules
+Publication | Hide AuthorId on Read, Query | unless (row, me) => me.Moderates | The gallery | MintbeatsAccessRules
+Publication | Read | (row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId) | The gallery | MintbeatsAccessRules
+Publication | Write | as Read | The gallery | MintbeatsAccessRules
+Song | CopySong | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | MintbeatsAccessRules
+Song | Delete | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | MintbeatsAccessRules
+Song | InviteSongMember | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | MintbeatsAccessRules
+Song | New | (row, me) => me.UserId != null | Own songs and songs shared with me | MintbeatsAccessRules
+Song | PublishSong | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | MintbeatsAccessRules
+Song | Read | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.MemberOf.Contains(row.Id!) | Own songs and songs shared with me | MintbeatsAccessRules
+Song | RevokeShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | MintbeatsAccessRules
+Song | ShareLink | (row, me) => me.UserId != null && row.CreatedBy == me.UserId | Own songs and songs shared with me | MintbeatsAccessRules
+Song | Write | (row, me) => (me.UserId != null && row.CreatedBy == me.UserId) || me.Edits.Contains(row.Id!) | Own songs and songs shared with me | MintbeatsAccessRules
+SongInvitation | Read | (row, me) => me.UserId != null && row.OwnerId == me.UserId | Invitations to my songs | MintbeatsAccessRules
+SongInvitation | Write | as Read | Invitations to my songs | MintbeatsAccessRules
+SongMember | Delete | (row, me) => me.UserId != null && (row.OwnerId == me.UserId || row.UserId == me.UserId) | Members of my songs | MintbeatsAccessRules
+SongMember | Read | (row, me) => (me.UserId != null && row.OwnerId == me.UserId) || me.MemberOf.Contains(row.SongId) | Members of my songs | MintbeatsAccessRules
+SongMember | Write | (row, me) => me.UserId != null && row.OwnerId == me.UserId | Members of my songs | MintbeatsAccessRules
 SparkMailDelivery | No row rule | The mail log, addresses included: grant the right on it to administrators only.
 SparkUser | Read | (row, me) => row.Id == me.UserId | Own account | AccountAccessRules
 SparkUser | Write | as Read | Own account | AccountAccessRules

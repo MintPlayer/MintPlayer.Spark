@@ -1,6 +1,6 @@
 using MintPlayer.Spark.EditorHosting;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
 /// Why a request was refused. <see cref="Code"/> is a code; its text is <c>songs.errors.{Code}</c> in

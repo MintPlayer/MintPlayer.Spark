@@ -12,17 +12,17 @@ using MintPlayer.Spark.Abstractions.Builder;
 using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.MailManager;
 
-namespace Cadenza.Tests._Infrastructure;
+namespace Mintbeats.Tests._Infrastructure;
 
 /// <summary>
-/// Boots Cadenza's real <c>Program</c> in-process on the test's database, with the app's own App_Data as content root,
+/// Boots Mintbeats's real <c>Program</c> in-process on the test's database, with the app's own App_Data as content root,
 /// small quotas, a mailer that keeps what it is given, and a principal taken from a test header.
 /// </summary>
 /// <remarks>
 /// Not Development, where Program spawns <c>npm start</c>. One host per test collection: Spark's registries are
 /// process-wide. Each test makes its own users, so the tests share the host without sharing songs.
 /// </remarks>
-public sealed class CadenzaWebAppFactory(ISparkTestDatabase database, CapturingMailer mailer, string bankRoot) : WebApplicationFactory<global::Cadenza.CadenzaContext>
+public sealed class MintbeatsWebAppFactory(ISparkTestDatabase database, CapturingMailer mailer, string bankRoot) : WebApplicationFactory<global::Mintbeats.MintbeatsContext>
 {
     public const int MaxSongs = 3;
     public const int MaxSongBytes = 4096;
@@ -39,7 +39,7 @@ public sealed class CadenzaWebAppFactory(ISparkTestDatabase database, CapturingM
         {
             var stores = Services.GetServices<ISparkStore>().Count();
             if (stores != 1)
-                throw new InvalidOperationException($"Cadenza booted with {stores} stores, not the test database's alone.");
+                throw new InvalidOperationException($"Mintbeats booted with {stores} stores, not the test database's alone.");
         }
     }
 
@@ -51,20 +51,20 @@ public sealed class CadenzaWebAppFactory(ISparkTestDatabase database, CapturingM
         builder.UseSetting("Spark:DataProtection:Storage", "Store");
         builder.UseSetting("Spark:HttpsRedirection", "false");
         builder.UseSetting("Spark:Auth:PublicBaseUrl", "http://localhost");
-        builder.UseSetting("Spark:Mail:PickupFolder", Path.Combine(Path.GetTempPath(), $"cadenza-tests-mail-{Environment.ProcessId}"));
+        builder.UseSetting("Spark:Mail:PickupFolder", Path.Combine(Path.GetTempPath(), $"mintbeats-tests-mail-{Environment.ProcessId}"));
         builder.UseSetting("Spark:RateLimiter:PermitLimit", "100000");
-        builder.UseSetting("Cadenza:RateLimits:SavesPerMinute", "100000");
-        builder.UseSetting("Cadenza:RateLimits:PlaysPerMinute", "100000");
-        builder.UseSetting("Cadenza:Bank:Root", bankRoot);
-        builder.UseSetting("Cadenza:Quotas:MaxSongs", $"{MaxSongs}");
-        builder.UseSetting("Cadenza:Quotas:MaxSongBytes", $"{MaxSongBytes}");
-        builder.UseSetting("Cadenza:Quotas:MaxStorageBytes", $"{MaxStorageBytes}");
-        builder.UseSetting("Cadenza:Quotas:MaxTracks", $"{MaxTracks}");
-        builder.UseSetting("Cadenza:Quotas:MaxRecordsPerTrack", $"{MaxRecordsPerTrack}");
-        builder.UseSetting("Cadenza:Quotas:MaxBars", $"{MaxBars}");
-        builder.UseSetting("Cadenza:Quotas:MaxMembers", $"{MaxMembers}");
-        builder.UseSetting("Cadenza:Quotas:MaxVersions", $"{MaxVersions}");
-        builder.UseSetting("Cadenza:Gallery:Enabled", "true");
+        builder.UseSetting("Mintbeats:RateLimits:SavesPerMinute", "100000");
+        builder.UseSetting("Mintbeats:RateLimits:PlaysPerMinute", "100000");
+        builder.UseSetting("Mintbeats:Bank:Root", bankRoot);
+        builder.UseSetting("Mintbeats:Quotas:MaxSongs", $"{MaxSongs}");
+        builder.UseSetting("Mintbeats:Quotas:MaxSongBytes", $"{MaxSongBytes}");
+        builder.UseSetting("Mintbeats:Quotas:MaxStorageBytes", $"{MaxStorageBytes}");
+        builder.UseSetting("Mintbeats:Quotas:MaxTracks", $"{MaxTracks}");
+        builder.UseSetting("Mintbeats:Quotas:MaxRecordsPerTrack", $"{MaxRecordsPerTrack}");
+        builder.UseSetting("Mintbeats:Quotas:MaxBars", $"{MaxBars}");
+        builder.UseSetting("Mintbeats:Quotas:MaxMembers", $"{MaxMembers}");
+        builder.UseSetting("Mintbeats:Quotas:MaxVersions", $"{MaxVersions}");
+        builder.UseSetting("Mintbeats:Gallery:Enabled", "true");
 
         builder.ConfigureTestServices(services =>
         {
@@ -81,7 +81,7 @@ public sealed class CadenzaWebAppFactory(ISparkTestDatabase database, CapturingM
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "nx.json")))
                 dir = dir.Parent;
-            return Path.Combine(dir?.FullName ?? throw new InvalidOperationException("No repository root (nx.json) above the tests."), "apps", "Cadenza", "Cadenza");
+            return Path.Combine(dir?.FullName ?? throw new InvalidOperationException("No repository root (nx.json) above the tests."), "apps", "Mintbeats", "Mintbeats");
         }
     }
 }
@@ -112,7 +112,7 @@ internal sealed class PrincipalStartupFilter : IStartupFilter
             if (context.Request.Headers[Header].ToString().Split('|') is [{ Length: > 0 } id, var name, var group])
                 context.User = new ClaimsPrincipal(new ClaimsIdentity(
                     [new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Name, name), .. group.Length > 0 ? [new Claim("group", group)] : Array.Empty<Claim>()],
-                    "CadenzaTest"));
+                    "MintbeatsTest"));
             await nextMiddleware();
         });
         next(app);
@@ -139,14 +139,14 @@ public sealed record Answer(HttpStatusCode Status, JsonElement Body, string Raw)
     public string? Error => Body.ValueKind == JsonValueKind.Object && Body.TryGetProperty("code", out var code) ? code.GetString() : null;
 }
 
-/// <summary>The one Cadenza host the tests share.</summary>
-public sealed class CadenzaHostFixture : SparkSharedDatabase
+/// <summary>The one Mintbeats host the tests share.</summary>
+public sealed class MintbeatsHostFixture : SparkSharedDatabase
 {
-    private readonly string bankRoot = Path.Combine(Path.GetTempPath(), $"cadenza-tests-bank-{Environment.ProcessId}");
+    private readonly string bankRoot = Path.Combine(Path.GetTempPath(), $"mintbeats-tests-bank-{Environment.ProcessId}");
 
     public CapturingMailer Mailer { get; } = new();
 
-    public CadenzaWebAppFactory Factory { get; private set; } = null!;
+    public MintbeatsWebAppFactory Factory { get; private set; } = null!;
 
     /// <summary>The app's store: it hides the shared database's, because the app's container declares the stored types.</summary>
     public new ISparkStore Store => Factory.Services.GetRequiredService<ISparkStore>();
@@ -259,11 +259,11 @@ public sealed class CadenzaHostFixture : SparkSharedDatabase
     }
 
     /// <summary>A membership as accepting an invitation writes it.</summary>
-    public async Task JoinAsync(TestSong song, TestUser owner, TestUser member, global::Cadenza.LookupReferences.ESongRole role)
+    public async Task JoinAsync(TestSong song, TestUser owner, TestUser member, global::Mintbeats.LookupReferences.ESongRole role)
     {
         using var session = Store.OpenSession();
-        var id = global::Cadenza.Entities.SongMember.IdOf(member.Id, song.Id);
-        await session.StoreAsync(new global::Cadenza.Entities.SongMember
+        var id = global::Mintbeats.Entities.SongMember.IdOf(member.Id, song.Id);
+        await session.StoreAsync(new global::Mintbeats.Entities.SongMember
         {
             Id = id,
             SongId = song.Id,
@@ -277,7 +277,7 @@ public sealed class CadenzaHostFixture : SparkSharedDatabase
 }
 
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class CadenzaHostCollection : ICollectionFixture<CadenzaHostFixture>
+public sealed class MintbeatsHostCollection : ICollectionFixture<MintbeatsHostFixture>
 {
-    public const string Name = "Cadenza host";
+    public const string Name = "Mintbeats host";
 }

@@ -23,7 +23,7 @@ const dom = new JSDOM('<!doctype html><div id="host"></div>');
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 
-const out = join(tmpdir(), 'cadenza-s2');
+const out = join(tmpdir(), 'mintbeats-s2');
 mkdirSync(out, { recursive: true });
 await build({
   stdin: {

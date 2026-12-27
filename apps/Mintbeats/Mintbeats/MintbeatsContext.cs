@@ -1,14 +1,14 @@
-using Cadenza.Entities;
+using Mintbeats.Entities;
 using MintPlayer.Spark;
 using MintPlayer.Spark.Abstractions;
 
-namespace Cadenza;
+namespace Mintbeats;
 
 /// <summary>
 /// The songs, their members and invitations. A song's content stays outside the model: only the editor's API touches it
-/// (docs/cadenza_PRD.md §4.7).
+/// (docs/mintbeats_PRD.md §4.7).
 /// </summary>
-public partial class CadenzaContext : SparkContext
+public partial class MintbeatsContext : SparkContext
 {
     public IQueryable<Song> Songs => Session.Query<Song>();
 

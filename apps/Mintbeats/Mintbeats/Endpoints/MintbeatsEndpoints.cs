@@ -1,28 +1,28 @@
 using System.Globalization;
-using Cadenza.Services;
+using Mintbeats.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using MintPlayer.AspNetCore.Endpoints;
 using MintPlayer.SourceGenerators.Attributes;
 
-namespace Cadenza.Endpoints;
+namespace Mintbeats.Endpoints;
 
 // The editor's API under /api/songs and the anonymous play read under /api/play, as generator endpoint classes. Each
 // endpoint is a thin shell over a service, which asks SongAccess and owns the rules. Every state-changing call needs the
 // antiforgery header.
 
-internal sealed class CadenzaSongsGroup : IEndpointGroup
+internal sealed class MintbeatsSongsGroup : IEndpointGroup
 {
     public static string Prefix => "/api/songs";
 }
 
-internal sealed class CadenzaPlayGroup : IEndpointGroup
+internal sealed class MintbeatsPlayGroup : IEndpointGroup
 {
     public static string Prefix => "/api/play";
 }
 
 /// <summary>The metadata the endpoints share.</summary>
-internal static class CadenzaEndpoint
+internal static class MintbeatsEndpoint
 {
     private static readonly RequireAntiforgeryTokenAttribute Csrf = new(true);
 
@@ -32,8 +32,8 @@ internal static class CadenzaEndpoint
     /// <summary>A save: antiforgery, the per-user rate limit, and the size a whole song fits in.</summary>
     public static RouteHandlerBuilder Save(RouteHandlerBuilder builder) =>
         Mutation(builder)
-            .RequireRateLimiting(CadenzaRateLimits.SavePolicy)
-            .WithMetadata(new RequestSizeLimitAttribute(CadenzaLimits.MaxRequestBytes));
+            .RequireRateLimiting(MintbeatsRateLimits.SavePolicy)
+            .WithMetadata(new RequestSizeLimitAttribute(MintbeatsLimits.MaxRequestBytes));
 
     /// <summary>A small state-changing call.</summary>
     public static RouteHandlerBuilder Small(RouteHandlerBuilder builder) =>
@@ -41,7 +41,7 @@ internal static class CadenzaEndpoint
 }
 
 /// <summary><c>GET /api/songs/{key}/content</c>: the content at one version, with the caller's role.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class GetSongContentEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}/content";
@@ -52,11 +52,11 @@ internal sealed partial class GetSongContentEndpoint : IGetEndpoint
 }
 
 /// <summary><c>PATCH /api/songs/{key}/content</c>: a save on a version.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class SaveSongContentEndpoint : IPatchEndpoint<SaveContentRequest>
 {
     public static string Path => "/{key}/content";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Save(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Save(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongContentService content;
 
@@ -65,7 +65,7 @@ internal sealed partial class SaveSongContentEndpoint : IPatchEndpoint<SaveConte
 }
 
 /// <summary><c>GET /api/songs/{key}/content/saves?since={version}</c>: the saves made after a version.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class GetSongSavesEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}/content/saves";
@@ -80,11 +80,11 @@ internal sealed partial class GetSongSavesEndpoint : IGetEndpoint
 }
 
 /// <summary><c>POST /api/songs/{key}/lease</c>: takes or renews the parts a tab edits (D7, D36).</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class TakeSongLeaseEndpoint : IPostEndpoint<LeaseRequest>
 {
     public static string Path => "/{key}/lease";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongLeaseService leases;
 
@@ -92,11 +92,11 @@ internal sealed partial class TakeSongLeaseEndpoint : IPostEndpoint<LeaseRequest
 }
 
 /// <summary><c>POST /api/songs/{key}/lease/request</c>: takes parts, or asks whoever holds them (D38).</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class RequestSongLeaseEndpoint : IPostEndpoint<LeaseRequest>
 {
     public static string Path => "/{key}/lease/request";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongLeaseService leases;
 
@@ -104,11 +104,11 @@ internal sealed partial class RequestSongLeaseEndpoint : IPostEndpoint<LeaseRequ
 }
 
 /// <summary><c>POST /api/songs/{key}/lease/release</c>: lets a tab's parts go.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class ReleaseSongLeaseEndpoint : IPostEndpoint<LeaseRequest>
 {
     public static string Path => "/{key}/lease/release";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongLeaseService leases;
 
@@ -116,11 +116,11 @@ internal sealed partial class ReleaseSongLeaseEndpoint : IPostEndpoint<LeaseRequ
 }
 
 /// <summary><c>POST /api/songs/{key}/copy</c>: a copy of the song, the caller's own.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class CopySongEndpoint : IPostEndpoint<CopySongRequest>
 {
     public static string Path => "/{key}/copy";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Save(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Save(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongContentService content;
 
@@ -132,7 +132,7 @@ internal sealed partial class CopySongEndpoint : IPostEndpoint<CopySongRequest>
 }
 
 /// <summary><c>GET /api/songs/{key}/share-link</c>: whether the song has a link to play it (its owner).</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class GetShareLinkEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}/share-link";
@@ -143,11 +143,11 @@ internal sealed partial class GetShareLinkEndpoint : IGetEndpoint
 }
 
 /// <summary><c>POST /api/songs/{key}/share-link</c>: a new link, ending the old one.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class CreateShareLinkEndpoint : IPostEndpoint
 {
     public static string Path => "/{key}/share-link";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongShareService shares;
 
@@ -155,11 +155,11 @@ internal sealed partial class CreateShareLinkEndpoint : IPostEndpoint
 }
 
 /// <summary><c>DELETE /api/songs/{key}/share-link</c>: the link stops working at once.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class RevokeShareLinkEndpoint : IDeleteEndpoint
 {
     public static string Path => "/{key}/share-link";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongShareService shares;
 
@@ -167,11 +167,11 @@ internal sealed partial class RevokeShareLinkEndpoint : IDeleteEndpoint
 }
 
 /// <summary><c>POST /api/songs/{key}/invitations</c>: mails an invitation (the owner).</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class InviteSongMemberEndpoint : IPostEndpoint<InviteSongMemberRequest>
 {
     public static string Path => "/{key}/invitations";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [RouteParam] public string Key { get; set; } = "";
     [Inject] private readonly SongInvitationService invitations;
 
@@ -183,11 +183,11 @@ internal sealed partial class InviteSongMemberEndpoint : IPostEndpoint<InviteSon
 }
 
 /// <summary><c>POST /api/songs/invitations/accept</c>: joins the caller with the two values of a mailed link.</summary>
-[MemberOf<CadenzaSongsGroup>]
+[MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class AcceptSongInvitationEndpoint : IPostEndpoint<AcceptSongInvitationRequest>
 {
     public static string Path => "/invitations/accept";
-    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => CadenzaEndpoint.Small(builder);
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MintbeatsEndpoint.Small(builder);
     [Inject] private readonly SongInvitationService invitations;
     [Inject] private readonly SongAccess access;
 
@@ -202,12 +202,12 @@ internal sealed partial class AcceptSongInvitationEndpoint : IPostEndpoint<Accep
 }
 
 /// <summary><c>GET /api/play/{key}/{token}</c>: the song behind a link, for anybody.</summary>
-[MemberOf<CadenzaPlayGroup>]
+[MemberOf<MintbeatsPlayGroup>]
 internal sealed partial class PlaySongEndpoint : IGetEndpoint
 {
     public static string Path => "/{key}/{token}";
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services)
-        => builder.RequireRateLimiting(CadenzaRateLimits.PlayPolicy);
+        => builder.RequireRateLimiting(MintbeatsRateLimits.PlayPolicy);
     [RouteParam] public string Key { get; set; } = "";
     [RouteParam] public string Token { get; set; } = "";
     [Inject] private readonly SongShareService shares;

@@ -3,14 +3,14 @@ using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
 using Pw = Microsoft.Playwright.Assertions;
 
-namespace MintPlayer.Spark.E2E.Tests.Cadenza;
+namespace MintPlayer.Spark.E2E.Tests.Mintbeats;
 
 /// <summary>
-/// Cadenza's gallery in a browser (<c>docs/cadenza_PRD.md</c> §8.1): a song is published through its form, a visitor finds and
+/// Mintbeats's gallery in a browser (<c>docs/mintbeats_PRD.md</c> §8.1): a song is published through its form, a visitor finds and
 /// reports it, a moderator removes it, and its author reads why and objects.
 /// </summary>
-[Collection(CadenzaE2ECollection.Name)]
-public sealed class CadenzaGalleryTests(CadenzaE2ECollectionFixture fixture) : IAsyncLifetime
+[Collection(MintbeatsE2ECollection.Name)]
+public sealed class MintbeatsGalleryTests(MintbeatsE2ECollectionFixture fixture) : IAsyncLifetime
 {
     private const int Timeout = 30_000;
 

@@ -5,7 +5,7 @@ import type { NoteEvent, Song, TempoMark, Track } from '@mintplayer/music-model'
 import { emptySong, fraction, perform, secondsAt, ZERO } from '@mintplayer/music-model';
 import { testBank } from '../../../../libs/music/engine/src/testing';
 
-// Spike S10 (docs/cadenza_PRD.md §7): the time it takes to render a song to a file, and whether its notes are in their place. `await runS10()` on the page.
+// Spike S10 (docs/mintbeats_PRD.md §7): the time it takes to render a song to a file, and whether its notes are in their place. `await runS10()` on the page.
 
 const RATE = 48_000;
 const workletUrl = '/engine.worklet.js';

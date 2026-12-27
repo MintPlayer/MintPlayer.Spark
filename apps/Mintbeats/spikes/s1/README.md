@@ -1,4 +1,4 @@
-# Cadenza spikes S1 and S8: spessasynth_core and our own sequencer in an AudioWorklet
+# Mintbeats spikes S1 and S8: spessasynth_core and our own sequencer in an AudioWorklet
 
 Spike code, not the engine. Both questions are answered yes, with the limits below.
 

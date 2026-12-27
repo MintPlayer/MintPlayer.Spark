@@ -1,26 +1,26 @@
 {
-  "name": "@spark-apps/cadenza",
+  "name": "@spark-apps/mintbeats",
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "root": "apps/Cadenza/Cadenza/ClientApp",
-  "sourceRoot": "apps/Cadenza/Cadenza/ClientApp/src",
+  "root": "apps/Mintbeats/Mintbeats/ClientApp",
+  "sourceRoot": "apps/Mintbeats/Mintbeats/ClientApp/src",
   "prefix": "app",
-  "tags": ["scope:cadenza"],
+  "tags": ["scope:mintbeats"],
   "targets": {
     "build": {
       "executor": "@nx/angular:application",
       "dependsOn": ["^build", "^generate"],
-      "outputs": ["{workspaceRoot}/apps/Cadenza/Cadenza/ClientApp/dist/ClientApp"],
+      "outputs": ["{workspaceRoot}/apps/Mintbeats/Mintbeats/ClientApp/dist/ClientApp"],
       "options": {
-        "outputPath": "apps/Cadenza/Cadenza/ClientApp/dist/ClientApp",
-        "browser": "apps/Cadenza/Cadenza/ClientApp/src/main.ts",
-        "tsConfig": "apps/Cadenza/Cadenza/ClientApp/tsconfig.app.json",
-        "webWorkerTsConfig": "apps/Cadenza/Cadenza/ClientApp/tsconfig.worker.json",
+        "outputPath": "apps/Mintbeats/Mintbeats/ClientApp/dist/ClientApp",
+        "browser": "apps/Mintbeats/Mintbeats/ClientApp/src/main.ts",
+        "tsConfig": "apps/Mintbeats/Mintbeats/ClientApp/tsconfig.app.json",
+        "webWorkerTsConfig": "apps/Mintbeats/Mintbeats/ClientApp/tsconfig.worker.json",
         "inlineStyleLanguage": "scss",
         "assets": [
           {
             "glob": "**/*",
-            "input": "apps/Cadenza/Cadenza/ClientApp/public"
+            "input": "apps/Mintbeats/Mintbeats/ClientApp/public"
           },
           {
             "glob": "bs-theme-preboot.js",
@@ -36,7 +36,7 @@
         "allowedCommonJsDependencies": ["abcjs", "midi-file"],
         "styles": [
           "node_modules/@mintplayer/ng-bootstrap/_bootstrap.scss",
-          "apps/Cadenza/Cadenza/ClientApp/src/styles.scss"
+          "apps/Mintbeats/Mintbeats/ClientApp/src/styles.scss"
         ],
         "loader": {
           ".svg": "text"
@@ -57,7 +57,7 @@
             }
           ],
           "outputHashing": "all",
-          "serviceWorker": "apps/Cadenza/Cadenza/ClientApp/ngsw-config.json"
+          "serviceWorker": "apps/Mintbeats/Mintbeats/ClientApp/ngsw-config.json"
         },
         "development": {
           "optimization": false,
@@ -75,10 +75,10 @@
       },
       "configurations": {
         "production": {
-          "buildTarget": "@spark-apps/cadenza:build:production"
+          "buildTarget": "@spark-apps/mintbeats:build:production"
         },
         "development": {
-          "buildTarget": "@spark-apps/cadenza:build:development"
+          "buildTarget": "@spark-apps/mintbeats:build:development"
         }
       },
       "defaultConfiguration": "development"
@@ -90,7 +90,7 @@
       "dependsOn": ["^generate"],
       "options": {
         "command": "tsc -p tsconfig.worker.json --noEmit --rootDir ../../../..",
-        "cwd": "apps/Cadenza/Cadenza/ClientApp"
+        "cwd": "apps/Mintbeats/Mintbeats/ClientApp"
       },
       "configurations": {
         "local": {}
@@ -101,17 +101,17 @@
       "dependsOn": ["^generate", "test-worker-types"],
       "inputs": ["default", "^production"],
       "options": {
-        "tsConfig": "apps/Cadenza/Cadenza/ClientApp/tsconfig.spec.json",
+        "tsConfig": "apps/Mintbeats/Mintbeats/ClientApp/tsconfig.spec.json",
         "runner": "vitest",
         "coverage": true,
         "coverageReporters": ["cobertura", "text-summary"],
         "coverageExclude": [
-          "apps/Cadenza/Cadenza/ClientApp/src/**/*.spec.ts",
-          "apps/Cadenza/Cadenza/ClientApp/src/main.ts",
-          "apps/Cadenza/Cadenza/ClientApp/src/spark-auth.setup.ts",
-          "apps/Cadenza/Cadenza/ClientApp/src/app/app.config.ts"
+          "apps/Mintbeats/Mintbeats/ClientApp/src/**/*.spec.ts",
+          "apps/Mintbeats/Mintbeats/ClientApp/src/main.ts",
+          "apps/Mintbeats/Mintbeats/ClientApp/src/spark-auth.setup.ts",
+          "apps/Mintbeats/Mintbeats/ClientApp/src/app/app.config.ts"
         ],
-        "coverageInclude": ["apps/Cadenza/Cadenza/ClientApp/src/**/*.ts"]
+        "coverageInclude": ["apps/Mintbeats/Mintbeats/ClientApp/src/**/*.ts"]
       },
       "configurations": {
         "local": {

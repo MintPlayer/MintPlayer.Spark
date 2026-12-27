@@ -5,7 +5,7 @@ import {
 } from '@mintplayer/music-model';
 import { diatonicAt, drumAtStep, toSounding, toWritten, writtenFifths } from '@mintplayer/music-notation';
 
-// Writing notes (docs/cadenza_PRD.md D13, D14): the length is chosen first and stays, then come the pitches. No page here: what a click, a letter or a
+// Writing notes (docs/mintbeats_PRD.md D13, D14): the length is chosen first and stays, then come the pitches. No page here: what a click, a letter or a
 // key of the piano does to the song.
 
 /** What the next note is like. */

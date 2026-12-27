@@ -1,17 +1,17 @@
 using System.Net;
 using System.Text.Json;
-using Cadenza.LookupReferences;
-using Cadenza.Services;
-using Cadenza.Tests._Infrastructure;
+using Mintbeats.LookupReferences;
+using Mintbeats.Services;
+using Mintbeats.Tests._Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions.Live;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>Several people in one song (D7, D36 to D40): who holds a part, what the others hear, and what ends it.</summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class SongTogetherTests(CadenzaHostFixture host)
+public class SongTogetherTests(MintbeatsHostFixture host)
 {
     private sealed record Band(TestUser Owner, TestUser Editor, TestUser Viewer, TestSong Song);
 
@@ -200,7 +200,7 @@ public class SongTogetherTests(CadenzaHostFixture host)
         await LeaseAsync(band, band.Editor, "ed-tab", ["piano"]);
         var editors = Follow(band, band.Editor, version: 1);
         var viewers = Follow(band, band.Viewer, version: 1);
-        var member = global::Cadenza.Entities.SongMember.IdOf(band.Editor.Id, band.Song.Id);
+        var member = global::Mintbeats.Entities.SongMember.IdOf(band.Editor.Id, band.Song.Id);
         var page = await host.PostAsync("/spark/po/load", band.Owner, new { objectTypeId = "SongMember", id = member });
 
         var removed = await host.PostAsync("/spark/po/delete", band.Owner,

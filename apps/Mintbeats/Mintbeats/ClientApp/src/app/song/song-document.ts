@@ -3,7 +3,7 @@ import { apply, History, partsOf, SONG_PART, transform } from '@mintplayer/music
 import type { SongChanges, SongContent } from './song-content';
 import { changesBetween, isEmpty, isSame, opsOf, propsOf, songOf } from './song-content';
 
-// An open song: what the server has, the user's edits that it doesn't have yet, and the others' saves (docs/cadenza_PRD.md D6, D7). It knows no
+// An open song: what the server has, the user's edits that it doesn't have yet, and the others' saves (docs/mintbeats_PRD.md D6, D7). It knows no
 // server and no page: song-store.ts brings them together.
 
 /** A save to make. */

@@ -1,7 +1,7 @@
-# Writing music in Cadenza
+# Writing music in Mintbeats
 
-Cadenza is the music studio in `apps/Cadenza`: you write notes on a staff, give each track an instrument, and the browser plays it. This guide is for its
-users. How it is built, and why, is in [cadenza_PRD.md](cadenza_PRD.md).
+Mintbeats is the music studio in `apps/Mintbeats`: you write notes on a staff, give each track an instrument, and the browser plays it. This guide is for its
+users. How it is built, and why, is in [mintbeats_PRD.md](mintbeats_PRD.md).
 
 ## A first song
 
@@ -55,7 +55,7 @@ Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold 
 
 ## Bringing in music
 
-**Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Cadenza asks where the music comes from and whether you may use it, and keeps
+**Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
 the answer with the song. It never fetches a web address by itself.
 
 To try it, paste the opening of Pachelbel's Canon, which is in the public domain:
@@ -98,7 +98,7 @@ D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,,
 
 ## The gallery
 
-The gallery is there when whoever runs Cadenza has opened it.
+The gallery is there when whoever runs Mintbeats has opened it.
 
 - **Publish…** in the editor, for the song's owner, asks for a title, the name you want to be known by, where the music comes from and what others may do with it. What is published is the song as it is then. When
   you change the song later, publish it again.

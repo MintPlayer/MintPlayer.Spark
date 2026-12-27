@@ -14,12 +14,12 @@ import type { Caret, Pen } from './note-entry';
 import { altered, eventAt, gridOf, NEW_PEN, penLength, pitchOfLetter, startOf, stepCaret, write } from './note-entry';
 import { PlayerService } from './player.service';
 
-// What the user does in the editor (docs/cadenza_PRD.md D13-D16, D18): the pen, the caret, what is selected, and the commands on them. The toolbar,
+// What the user does in the editor (docs/mintbeats_PRD.md D13-D16, D18): the pen, the caret, what is selected, and the commands on them. The toolbar,
 // the staff, the piano and the keyboard all come here, so that they do the same.
 
 export type Tool = 'write' | 'select';
 
-/** The ways to look at the same notes (docs/cadenza_PRD.md §8.2). */
+/** The ways to look at the same notes (docs/mintbeats_PRD.md §8.2). */
 export type View = 'staff' | 'roll' | 'steps' | 'arrange';
 
 /** What happened, for a screen reader: said by the page in the user's language. */

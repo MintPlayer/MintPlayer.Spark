@@ -24,7 +24,7 @@ for (const [name, q] of Object.entries(Q)) {
 function single(preset) {
     const bank = new BasicSoundBank("sf2");
     Object.assign(bank.soundBankInfo, full.soundBankInfo, {
-        comment: "One preset of GeneralUser GS by S. Christian Collins, split by Cadenza. Changed version of the original bank. " +
+        comment: "One preset of GeneralUser GS by S. Christian Collins, split by Mintbeats. Changed version of the original bank. " +
             "Licence: GeneralUser GS License v2.0 (documentation/LICENSE.txt). The author cannot be certain of every sample's origin.",
     });
     bank.defaultModulators = full.defaultModulators.map((m) => Modulator.copyFrom(m));

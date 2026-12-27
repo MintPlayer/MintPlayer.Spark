@@ -3,17 +3,17 @@ using System.Text.Json.Nodes;
 namespace MintPlayer.Spark.E2E.Tests._Infrastructure;
 
 /// <summary>
-/// Runs Cadenza (<c>apps/Cadenza</c>) on <see cref="SparkAppTestHost"/>, serving its built bundle as production does
-/// (<c>docs/cadenza_PRD.md</c> §8, M2). No instrument bank: a test that plays needs one of its own.
+/// Runs Mintbeats (<c>apps/Mintbeats</c>) on <see cref="SparkAppTestHost"/>, serving its built bundle as production does
+/// (<c>docs/mintbeats_PRD.md</c> §8, M2). No instrument bank: a test that plays needs one of its own.
 /// </summary>
-public sealed class CadenzaTestHost : SparkAppTestHost
+public sealed class MintbeatsTestHost : SparkAppTestHost
 {
-    public static readonly SparkAppDescriptor Cadenza = new(
-        AppName: "Cadenza",
-        ProjectDirectory: Path.Combine("apps", "Cadenza", "Cadenza"),
-        ProjectFileName: "Cadenza.csproj",
-        DatabasePrefix: "SparkCadenzaE2E",
-        CoverageSlug: "cadenza")
+    public static readonly SparkAppDescriptor Mintbeats = new(
+        AppName: "Mintbeats",
+        ProjectDirectory: Path.Combine("apps", "Mintbeats", "Mintbeats"),
+        ProjectFileName: "Mintbeats.csproj",
+        DatabasePrefix: "SparkMintbeatsE2E",
+        CoverageSlug: "mintbeats")
     {
         UsesMailPickup = true,
         BundleSourceRoots =
@@ -23,12 +23,12 @@ public sealed class CadenzaTestHost : SparkAppTestHost
         ],
     };
 
-    public CadenzaTestHost() : base(Cadenza) { }
+    public MintbeatsTestHost() : base(Mintbeats) { }
 
     protected override Task ConfigureAppSettings(JsonObject settings, SparkAppHostContext context)
     {
         settings["Spark"]!["Auth"] = new JsonObject { ["PublicBaseUrl"] = context.HttpsUrl };
-        settings["Cadenza"] = new JsonObject
+        settings["Mintbeats"] = new JsonObject
         {
             ["PasskeyServerDomain"] = "localhost",
             ["Gallery"] = new JsonObject { ["Enabled"] = true },

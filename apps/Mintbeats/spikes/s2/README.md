@@ -1,6 +1,6 @@
-# Cadenza spike S2: is VexFlow quick and good enough to edit a score?
+# Mintbeats spike S2: is VexFlow quick and good enough to edit a score?
 
-Spike code for `docs/cadenza_PRD.md` §7, S2 (#731). It is not part of any build and not the future editor.
+Spike code for `docs/mintbeats_PRD.md` §7, S2 (#731). It is not part of any build and not the future editor.
 
 ## Run
 
@@ -9,7 +9,7 @@ This folder is not an npm workspace. Copy it out of the repository first, so tha
 ```
 npm install
 npm run check          # type check, then the logic in Node (jsdom + Skia canvas); add -- --png <dir> to see the fixtures
-npm run serve          # builds into <temp>/cadenza-s2/site and serves http://localhost:5199/
+npm run serve          # builds into <temp>/mintbeats-s2/site and serves http://localhost:5199/
 npm run sizes          # bundle sizes
 ```
 

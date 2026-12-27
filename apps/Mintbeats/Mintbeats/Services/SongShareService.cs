@@ -1,12 +1,12 @@
 using System.Buffers;
 using System.Text.Json;
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Sharing;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>
 /// The link with which others play a song (D31, D40), on Spark's share links: one link per song, of which only the hash is

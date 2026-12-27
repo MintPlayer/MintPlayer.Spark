@@ -1,9 +1,9 @@
-# Cadenza spike S10: how long does a WAV export take, and is every note in its place?
+# Mintbeats spike S10: how long does a WAV export take, and is every note in its place?
 
-Spike code for `docs/cadenza_PRD.md` §7, S10 (#731). It is not part of any build. It needs the local instrument bank (`node libs/music/bank/tools/build.mjs`).
+Spike code for `docs/mintbeats_PRD.md` §7, S10 (#731). It is not part of any build. It needs the local instrument bank (`node libs/music/bank/tools/build.mjs`).
 
 ```
-node apps/Cadenza/spikes/s10/serve.mjs     # http://localhost:5198/
+node apps/Mintbeats/spikes/s10/serve.mjs     # http://localhost:5198/
 ```
 
 In the browser's console, with the tab visible:

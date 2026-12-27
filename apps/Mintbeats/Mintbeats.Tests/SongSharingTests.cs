@@ -1,13 +1,13 @@
 using System.Net;
-using Cadenza.LookupReferences;
-using Cadenza.Tests._Infrastructure;
+using Mintbeats.LookupReferences;
+using Mintbeats.Tests._Infrastructure;
 
-namespace Cadenza.Tests;
+namespace Mintbeats.Tests;
 
 /// <summary>The link to play (D31, D40) and the invitations (D10).</summary>
-[Collection(CadenzaHostCollection.Name)]
+[Collection(MintbeatsHostCollection.Name)]
 [Trait(SparkTestTraits.Database, SparkTestTraits.Any)]
-public class SongSharingTests(CadenzaHostFixture host)
+public class SongSharingTests(MintbeatsHostFixture host)
 {
     private async Task<(TestUser Owner, TestSong Song)> SongAsync()
     {
@@ -129,7 +129,7 @@ public class SongSharingTests(CadenzaHostFixture host)
     public async Task A_song_takes_a_limited_number_of_members()
     {
         var (owner, song) = await SongAsync();
-        for (var i = 0; i < CadenzaWebAppFactory.MaxMembers; i++)
+        for (var i = 0; i < MintbeatsWebAppFactory.MaxMembers; i++)
             await host.JoinAsync(song, owner, await host.UserAsync($"m{i}"), ESongRole.Viewer);
         await host.WaitForIndexesAsync();
 

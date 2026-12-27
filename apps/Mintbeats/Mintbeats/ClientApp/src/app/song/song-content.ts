@@ -2,7 +2,7 @@ import type { BarsOp, Clip, Op, RecordKind, RecordOp, Song, SongProps, Track, Tr
 import { emptySong, trackProps } from '@mintplayer/music-model';
 import { validateOps, validateSong } from '@mintplayer/music-formats';
 
-// A song as the server has it (docs/cadenza_PRD.md §4.7): the shared properties, and per track its own properties and a flat list of records. A save
+// A song as the server has it (docs/mintbeats_PRD.md §4.7): the shared properties, and per track its own properties and a flat list of records. A save
 // says what became of what it changed. The server reads none of it, so what comes from it is checked here.
 
 export type SongRole = 'Owner' | 'Editor' | 'Viewer';

@@ -16,7 +16,7 @@ type Send = Message extends infer M ? M extends unknown ? Omit<M, 'seq'> : never
 
 async function engine(context: BaseAudioContext, variant: keyof typeof variants = 'worker') {
   await context.audioWorklet.addModule(variants[variant]());
-  const node = new AudioWorkletNode(context, 'cadenza-engine', { numberOfInputs: 0, numberOfOutputs: TRACKS, outputChannelCount: new Array(TRACKS).fill(2) });
+  const node = new AudioWorkletNode(context, 'mintbeats-engine', { numberOfInputs: 0, numberOfOutputs: TRACKS, outputChannelCount: new Array(TRACKS).fill(2) });
   const waiting = new Map<number, (reply: Reply) => void>();
   node.port.onmessage = e => waiting.get(e.data.seq)?.(e.data);
   node.onprocessorerror = () => console.error('processor error');

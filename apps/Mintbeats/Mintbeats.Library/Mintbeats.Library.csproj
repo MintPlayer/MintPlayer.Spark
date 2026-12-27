@@ -6,7 +6,7 @@
 		<Nullable>enable</Nullable>
 		<IsPackable>false</IsPackable>
 		<SparkEntityLibrary>true</SparkEntityLibrary>
-		<RootNamespace>Cadenza</RootNamespace>
+		<RootNamespace>Mintbeats</RootNamespace>
 	</PropertyGroup>
 
 	<ItemGroup>

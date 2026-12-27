@@ -2,9 +2,9 @@ import type { Fraction, Fragment, NewId, NoteEvent, Op, Slur, Song, SongProps, T
 import { add, barAt, barStart, compare, earliest, equals, removeTrack, subtract, trackProps, tracksOf, ZERO } from '@mintplayer/music-model';
 
 // What import and export work out without a page or a server: the edits that put an imported song into the open one, the limits the server has,
-// and the names and texts of exported files (docs/cadenza_PRD.md D25-D27).
+// and the names and texts of exported files (docs/mintbeats_PRD.md D25-D27).
 
-/** The server's quotas and limits (CadenzaQuotas.cs, CadenzaLimits). An import that would be refused is not made at all. */
+/** The server's quotas and limits (MintbeatsQuotas.cs, MintbeatsLimits). An import that would be refused is not made at all. */
 export const SERVER_LIMITS = {
   tracks: 32,
   recordsPerTrack: 20_000,

@@ -1,7 +1,7 @@
-using Cadenza.LookupReferences;
+using Mintbeats.LookupReferences;
 using MintPlayer.Spark.Abstractions;
 
-namespace Cadenza.Entities;
+namespace Mintbeats.Entities;
 
 /// <summary>
 /// A pending invitation to a song, mailed to an address. The link carries a single-use token, of which only the SHA-256 is

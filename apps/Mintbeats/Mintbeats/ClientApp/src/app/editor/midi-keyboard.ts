@@ -13,7 +13,7 @@ export function keyOf(data: ArrayLike<number> | null): { readonly key: number; r
   return kind === NOTE_OFF ? { key: data[1], isDown: false } : null;
 }
 
-/** A MIDI keyboard writes notes at the caret (docs/cadenza_PRD.md D13); keys that are held together are a chord. Only where the browser has it. */
+/** A MIDI keyboard writes notes at the caret (docs/mintbeats_PRD.md D13); keys that are held together are a chord. Only where the browser has it. */
 @Injectable()
 export class MidiKeyboard {
   private readonly editor = inject(EditorService);

@@ -1,10 +1,10 @@
 {
-  "name": "@spark-apps/cadenza",
+  "name": "@spark-apps/mintbeats",
   "version": "0.0.0",
   "scripts": {
-    "start": "nx run @spark-apps/cadenza:serve",
-    "build": "nx run @spark-apps/cadenza:build",
-    "test": "nx run @spark-apps/cadenza:test"
+    "start": "nx run @spark-apps/mintbeats:serve",
+    "build": "nx run @spark-apps/mintbeats:build",
+    "test": "nx run @spark-apps/mintbeats:test"
   },
   "prettier": {
     "printWidth": 120,

@@ -1,10 +1,10 @@
 using System.Text;
 using System.Text.Json;
-using Cadenza.Entities;
+using Mintbeats.Entities;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
 
-namespace Cadenza.Services;
+namespace Mintbeats.Services;
 
 /// <summary>A song's content as it was at one version.</summary>
 public sealed record SongSnapshot(SongContent? Content, IReadOnlyList<SongTrackContent> Tracks)

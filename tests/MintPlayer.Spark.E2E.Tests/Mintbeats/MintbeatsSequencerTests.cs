@@ -2,14 +2,14 @@ using Microsoft.Playwright;
 using MintPlayer.Spark.E2E.Tests._Infrastructure;
 using Pw = Microsoft.Playwright.Assertions;
 
-namespace MintPlayer.Spark.E2E.Tests.Cadenza;
+namespace MintPlayer.Spark.E2E.Tests.Mintbeats;
 
 /// <summary>
-/// The sequencer in a browser (<c>docs/cadenza_PRD.md</c> §8.2): notes written on the staff are the bars of the piano roll and
-/// the clip of the arrangement, and a drum pattern repeats. Nothing is heard here either; see <see cref="CadenzaEditorTests"/>.
+/// The sequencer in a browser (<c>docs/mintbeats_PRD.md</c> §8.2): notes written on the staff are the bars of the piano roll and
+/// the clip of the arrangement, and a drum pattern repeats. Nothing is heard here either; see <see cref="MintbeatsEditorTests"/>.
 /// </summary>
-[Collection(CadenzaE2ECollection.Name)]
-public sealed class CadenzaSequencerTests(CadenzaE2ECollectionFixture fixture) : IAsyncLifetime
+[Collection(MintbeatsE2ECollection.Name)]
+public sealed class MintbeatsSequencerTests(MintbeatsE2ECollectionFixture fixture) : IAsyncLifetime
 {
     private const int Timeout = 30_000;
 
@@ -83,7 +83,7 @@ public sealed class CadenzaSequencerTests(CadenzaE2ECollectionFixture fixture) :
             Locale = "en-US",
             ViewportSize = new() { Width = 1400, Height = 900 },
         });
-        await _context.AddInitScriptAsync("globalThis.cadenzaPlayed = [];");
+        await _context.AddInitScriptAsync("globalThis.mintbeatsPlayed = [];");
         var page = await _context.NewPageAsync();
         var email = $"sequencer-{Guid.NewGuid():N}@e2e.local";
         var password = $"Aa1!{Guid.NewGuid():N}";
@@ -104,7 +104,7 @@ public sealed class CadenzaSequencerTests(CadenzaE2ECollectionFixture fixture) :
     /// <summary>The keys that were played, once there are as many as asked.</summary>
     private static async Task<int[]> PlayedAsync(IPage page, int count)
     {
-        await page.WaitForFunctionAsync("(count) => globalThis.cadenzaPlayed.filter((n) => n.on).length >= count", count, new() { Timeout = Timeout });
-        return await page.EvaluateAsync<int[]>("() => globalThis.cadenzaPlayed.filter((n) => n.on).map((n) => n.key)");
+        await page.WaitForFunctionAsync("(count) => globalThis.mintbeatsPlayed.filter((n) => n.on).length >= count", count, new() { Timeout = Timeout });
+        return await page.EvaluateAsync<int[]>("() => globalThis.mintbeatsPlayed.filter((n) => n.on).map((n) => n.key)");
     }
 }

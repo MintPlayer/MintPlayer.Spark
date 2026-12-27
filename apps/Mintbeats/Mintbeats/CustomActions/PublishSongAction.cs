@@ -1,16 +1,16 @@
-using Cadenza.Entities;
-using Cadenza.LookupReferences;
-using Cadenza.Services;
+using Mintbeats.Entities;
+using Mintbeats.LookupReferences;
+using Mintbeats.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Retry;
 
-namespace Cadenza.CustomActions;
+namespace Mintbeats.CustomActions;
 
 /// <summary>
-/// Publishes the song in the gallery, or publishes it again (docs/cadenza_PRD.md D32): the form <c>SongPublish</c>, the checks
+/// Publishes the song in the gallery, or publishes it again (docs/mintbeats_PRD.md D32): the form <c>SongPublish</c>, the checks
 /// of <see cref="GalleryRules"/>, and the page of what is published. The song's owner only (the row rules), and only while the
 /// gallery is open (the right belongs to its members' group).
 /// </summary>

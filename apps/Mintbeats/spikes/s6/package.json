@@ -1,5 +1,5 @@
 {
-  "name": "cadenza-spike-s6",
+  "name": "mintbeats-spike-s6",
   "private": true,
   "description": "Spike S6: do ABC, MusicXML and MIDI imports arrive whole? Not part of the workspace.",
   "dependencies": {
