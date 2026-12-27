@@ -722,6 +722,13 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 number, and is refused only in a song that a newer page has saved. Read in the shared save loop: on such a refusal the old page keeps its edits, shows that the save failed, and tries again; it destroys nothing. A newer page that is refused in the same
 way, after a later change, asks the user to reload. The server still does not interpret the music.
 
+*S16, a tab (2026-12-27): the drawing passed; the choice of strings is only partly tried.* In Chromium, with three made-up tracks that use every technique:
+
+- 48 of 48 frets stand under their note, at most 0.1 px beside it (the goal was 1 px). 97 of 97 frets are found by a click, on the right string.
+- Laying out 200 bars, best of three: 120 ms with the staff alone, 145 ms with both, 79 ms with the tab alone. The goal was at most twice the time.
+- The PDF shows the same signs, seen by eye.
+- *Not done:* the comparison of 10 pieces with a reference for the strings. Tried so far: the C scale and four open chords.
+
 *S19, Guitar Pro (2026-12-27): passed for `.gp`, the version chosen first.* No repository code was changed.
 
 | Version | Container | A description that we may use |
@@ -799,7 +806,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
-| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written; the drawing has not been looked at yet. Still to do: MusicXML and MIDI, the Guitar Pro readers, the editor's controls, tests |
+| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). Still to do: MusicXML and MIDI, the Guitar Pro readers, the editor's controls, tests |
 | 6 | Plugins we ship (D73) | not started |
 | 7 | Guide, browser check, pull request | not started |
 

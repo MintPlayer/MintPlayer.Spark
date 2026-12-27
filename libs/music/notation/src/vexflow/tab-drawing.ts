@@ -146,10 +146,13 @@ const small = (raw: CanvasRenderingContext2D, text: string, x: number, y: number
 function signs(raw: CanvasRenderingContext2D, own: readonly At[], glyphs: readonly TabGlyph[], above: number, bars: readonly BarGeometry[]): void {
   raw.lineWidth = 1.2;
   const right = bars[bars.length - 1].noteEndX;
-  /** Where the next chord of the voice begins. */
+  /** Where the next chord of the voice begins, or the bar ends in which the note does. */
   const until = (at: At): number => {
-    const next = glyphs.find((g, i) => i > glyphs.indexOf(at.placed) && g.glyph.event !== at.placed.glyph.event);
-    return next === undefined ? right : centre(next.note) - SPACE;
+    const { event } = at.placed.glyph;
+    const last = glyphs.findLastIndex((g) => g.glyph.event === event);
+    const next = glyphs[last + 1];
+    const end = bars.find((b) => b.bar === glyphs[last].bar)?.noteEndX ?? right;
+    return next === undefined ? end : Math.min(end, centre(next.note) - SPACE);
   };
   for (const [i, at] of own.entries()) {
     const { place, x, y, half } = at;
@@ -222,12 +225,13 @@ function bend(raw: CanvasRenderingContext2D, points: readonly BendPoint[], at: A
     small(raw, bendText(first.semitones), at.x, y - 3);
     x = at.x;
   }
-  const width = Math.max(1.6 * SPACE, Math.min(7 * SPACE, until - x));
+  const start = x;
+  const width = Math.max(1.4 * SPACE, Math.min(7 * SPACE, until - start));
   let from = first;
   for (const [i, to] of points.entries()) {
     if (i === 0) continue;
     // Its arrow stands where it has arrived; no two of them on one place.
-    const nextX = Math.max(x + 0.8 * SPACE, at.x + at.half + 2 + (points.length === 2 && to.at > 0.99 ? Math.min(width, 2.4 * SPACE) : to.at * width));
+    const nextX = Math.max(x + 0.7 * SPACE, start + (points.length === 2 && to.at > 0.99 ? Math.min(width, 2.4 * SPACE) : to.at * width));
     const nextY = heightAt(to.semitones);
     if (to.semitones === from.semitones) {
       // Held at its height; a string that is not bent needs no line.

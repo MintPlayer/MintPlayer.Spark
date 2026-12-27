@@ -1,13 +1,13 @@
 // The only drawing code that knows VexFlow, together with bar.ts and fonts.ts.
 import { toNumber } from '@mintplayer/music-model';
-import { CanvasContext, Renderer, Stave, StaveConnector, type StaveNote, StaveTie, type RenderContext } from 'vexflow/core';
+import { Barline, CanvasContext, Renderer, Stave, StaveConnector, StaveModifierPosition, type StaveNote, StaveTie, type RenderContext } from 'vexflow/core';
 import type { Anchor, BarGeometry, Engraver, Ink, Item, ItemKind, Measurement, SvgTarget, SystemGeometry, SystemLayout } from '../geometry';
 import { heightOf, SPACE, STAFF_HEIGHT, STRING_SPACE, TAB_FONT, yOfString } from '../geometry';
 import { reachAbove, roomOf } from '../room';
 import type { Score, ScoreSlur, StaffInfo } from '../score';
 import { isSlurEnd } from '../score';
 import { drawSlur, routeSlur, type SlurNote } from '../slur';
-import { addBarlines, addSigns, buildBar, formatterFor, separateVoices, type BuiltGlyph } from './bar';
+import { addBarlines, addSigns, buildBar, formatterFor, separateVoices, TAB_SIGN, type BuiltGlyph } from './bar';
 import { useMusicFont } from './fonts';
 import { drawTabs, fretText } from './tab-drawing';
 import { drawWords } from './words-drawing';
@@ -28,14 +28,22 @@ function newStave(x: number, y: number, width: number, lineStart: boolean, { tab
   return stave;
 }
 
-/** The word TAB, where a staff has its clef. */
-const TAB_SIGN = 3 * SPACE;
-
 /** Every staff of a column starts its notes at the same place. */
 function alignStarts(staves: Stave[], infos: readonly StaffInfo[], lineStart: boolean): number {
   Stave.formatBegModifiers(staves);
-  const hasTab = lineStart && infos.some((i) => i.tab !== null);
-  const start = Math.max(...staves.map((s) => s.getNoteStartX()), hasTab ? staves[0].getX() + TAB_SIGN : 0);
+  let start = Math.max(...staves.map((s) => s.getNoteStartX()));
+  if (lineStart && infos.some((i) => i.tab !== null)) {
+    // The word TAB is ours, so VexFlow leaves no room for it before the meter.
+    const signs = staves.flatMap((s) => s.getModifiers(StaveModifierPosition.BEGIN));
+    const free = staves[0].getX() + TAB_SIGN;
+    const meters = signs.filter((s) => s.getCategory() === 'TimeSignature');
+    const shift = Math.max(0, free - Math.min(Infinity, ...meters.map((m) => m.getX())));
+    if (shift > 0) {
+      for (const sign of signs) if (meters.includes(sign) || (sign instanceof Barline && sign.getType() === Barline.type.REPEAT_BEGIN)) sign.setX(sign.getX() + shift);
+      start += shift;
+    }
+    start = Math.max(start, free);
+  }
   for (const stave of staves) stave.setNoteStartX(start);
   return start;
 }
@@ -56,7 +64,7 @@ function measure(score: Score, index: number): Measurement {
   const middleWidth = alignStarts(middle, score.staves, false);
   const startWidth = alignStarts(column(true), score.staves, true);
   const built = buildBar(bar, score.staves, middle);
-  let notes = built.voices.length === 0 ? 0 : formatterFor(built).preCalculateMinTotalWidth(built.voices);
+  let notes = built.voices.length === 0 ? 0 : formatterFor(built, score.staves).preCalculateMinTotalWidth(built.voices);
   if (bar.staves.some((s) => s.voices.length > 1)) notes *= TWO_VOICES;
   const hasWords = built.glyphs.some((g) => g.glyph.syllables.length > 0);
   const moments = new Set(built.glyphs.map((g) => g.glyph.at.join('/'))).size;
@@ -286,7 +294,7 @@ function engrave(score: Score, system: SystemLayout, target: CanvasRenderingCont
     const noteEndX = staves.length === 0 ? x + width : staves[0].getNoteEndX();
     if (built.voices.length > 0) {
       const room = noteEndX - noteStartX - Stave.defaultPadding;
-      formatterFor(built).format(built.voices, Math.max(room, SPACE), { context });
+      formatterFor(built, score.staves).format(built.voices, Math.max(room, SPACE), { context });
       separateVoices(built, score.staves);
     }
     // A stave strokes its lines with whatever the context has.

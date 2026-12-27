@@ -1,6 +1,7 @@
 // Turns one bar column (every staff of one bar) into VexFlow objects. Measuring and drawing share this code.
 import { beatLength, type Clef } from '@mintplayer/music-model';
 import { Accidental, Barline, Beam, Dot, Formatter, Fraction, Stave, StaveNote, Tuplet, Volta, Voice } from 'vexflow/core';
+import { SPACE } from '../geometry';
 import { staffStep } from '../pitches';
 import type { Bar, Glyph, Head, StaffInfo } from '../score';
 import { roomsFor } from './words-drawing';
@@ -20,6 +21,9 @@ function restKey(clef: Clef, voices: number, voice: number, value: number): stri
   const place = bottom + step;
   return `${'cdefgab'[place % 7]}/${Math.floor(place / 7)}`;
 }
+
+/** The room for the word TAB, where a staff has its clef. */
+export const TAB_SIGN = 3 * SPACE;
 
 /** The clef, key and meter at the start of a bar. */
 export function addSigns(stave: Stave, bar: Bar, staff: number, info: StaffInfo, lineStart: boolean): void {
@@ -127,9 +131,13 @@ export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly
 }
 
 /** One formatter for the whole column, so that equal moments line up on every staff. */
-export function formatterFor(built: Built): Formatter {
+export function formatterFor(built: Built, infos: readonly StaffInfo[]): Formatter {
   const formatter = new Formatter();
-  for (const voices of built.perStaff) formatter.joinVoices(voices);
+  built.perStaff.forEach((voices, k) => {
+    // The voices of a tab are on strings of their own, so neither makes room for the other.
+    if (infos[k].tab === null) formatter.joinVoices(voices);
+    else for (const voice of voices) formatter.joinVoices([voice]);
+  });
   return formatter;
 }
 
