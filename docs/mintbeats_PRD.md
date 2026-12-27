@@ -740,6 +740,7 @@ way, after a later change, asks the user to reload. The server still does not in
 - **Decided by the owner (2026-12-27, later):** "A", so effects in our own worklet with our own controls, and no hosting of WAM plugins. On licences: "plugins without license, we should just include in the default library. Don't care. We only care about the ones having a GPL license".
 - *How Claude applies that:* no GPL or LGPL code. A licence that is named only in `package.json` is enough, so Burns' 25 count as MIT, but not the recordings of their reverb. Code with no licence at all is not copied: without one its author has given no permission, and at least ten of
   those 33 plugins hold GPL or LGPL code without saying so. An effect like theirs can be written by ourselves.
+- **Which ones (owner, 2026-12-27):** all of the list, in this pull request: distortion, chorus, phaser, tape delay, a bigger reverb, a second compressor, a new limiter, and the synth Plaits. Recommended was: only the first four.
 
 **Questions for the owner**
 
