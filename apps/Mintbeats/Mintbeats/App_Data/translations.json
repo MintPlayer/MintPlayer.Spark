@@ -1261,6 +1261,11 @@
         "fr": "Audio (Opus)",
         "nl": "Audio (Opus)"
       },
+      "format_pdf": {
+        "en": "Sheet music (PDF)",
+        "fr": "Partition (PDF)",
+        "nl": "Bladmuziek (PDF)"
+      },
       "format_wav": {
         "en": "Audio (WAV)",
         "fr": "Audio (WAV)",
@@ -1316,6 +1321,11 @@
         "fr": "Le son de tout le morceau dans un petit fichier, lisible par les navigateurs, les téléphones et la plupart des lecteurs. La création peut prendre un moment.",
         "nl": "De klank van het hele nummer in een klein bestand, dat browsers, telefoons en de meeste spelers afspelen. Het maken kan even duren."
       },
+      "holds_pdf": {
+        "en": "The score on A4 pages, to print or to read from a screen.",
+        "fr": "La partition sur des pages A4, à imprimer ou à lire sur un écran.",
+        "nl": "De partituur op A4-pagina's, om af te drukken of van een scherm te lezen."
+      },
       "holds_wav": {
         "en": "The sound of the whole song, as it plays here. Making it can take a while.",
         "fr": "Le son de tout le morceau, tel qu'il est joué ici. La création peut prendre un moment.",
@@ -1341,6 +1351,11 @@
           "en": "Articulations",
           "fr": "Articulations",
           "nl": "Articulaties"
+        },
+        "characters": {
+          "en": "Characters that the font does not have",
+          "fr": "Caractères absents de la police",
+          "nl": "Tekens die het lettertype niet heeft"
         },
         "chordSymbols": {
           "en": "Chord symbols",
@@ -1572,6 +1587,11 @@
         "fr": "D'où vient cette musique ?",
         "nl": "Waar komt het vandaan?"
       },
+      "part": {
+        "en": "What to print",
+        "fr": "À imprimer",
+        "nl": "Wat er gedrukt wordt"
+      },
       "pasteAbc": {
         "en": "Or paste ABC notation",
         "fr": "Ou collez de la notation ABC",
@@ -1658,6 +1678,11 @@
         "en": "What is in the file",
         "fr": "Contenu du fichier",
         "nl": "Wat er in het bestand zit"
+      },
+      "wholeScore": {
+        "en": "The whole score",
+        "fr": "Toute la partition",
+        "nl": "De hele partituur"
       },
       "writing": {
         "en": "Making the file…",

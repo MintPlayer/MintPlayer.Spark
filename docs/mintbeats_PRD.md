@@ -496,6 +496,18 @@ All notes lie within one sample of each other. The 288 are the limiter's 6 ms, w
 - **`MediaRecorder` is not used:** Chrome and Firefox share only WebM, and it does not say at which frame it began. A worklet records the frames with their number.
 - **Not measured:** Safari, phones, stereo, and how Opus sounds. Phones need https for the microphone, so they are measured with the calibration in the app itself.
 
+**S12: the score as a PDF (2026-12-27, passed).** The library is `libs/music/print`. VexFlow draws on a canvas of ours (`PageCanvas`) that writes into a page of `@mintplayer/mercator-pdf`, the PDF writer
+that Mercator has already: so there is one engraver for the screen and for paper, and no new package.
+
+- **Vectors only:** the pages hold paths and text in embedded fonts, no picture. The Canon (5 parts, 23 bars, 661 notes) is 3 pages in 39 kB.
+- **Three viewers:** MuPDF, PDFium (Chrome and Edge) and pdf.js (Firefox) render the three files that were made, a score, one part and a song with pianos, the same to the eye, and MuPDF gives no warning.
+- **Time:** 0.3 to 0.5 s in Chromium from the click to the download, 3 pages; the criterion was 4 pages in 5 s.
+- **The music font:** the writer reads plain TrueType and no WOFF2. `tools/score-font.py` makes such a file out of Bravura. The OFL calls that a modified version, which may not be named Bravura, so it is "MintPlayer Score".
+  The text is in Liberation Serif, which Mercator ships too. The app reads these fonts only when a PDF is made.
+- **What it looks like:** A4 upright; staves of 7 mm for one or two staves and 6 mm for a score of more; the title, composer and arranger on top; the names of the parts before the first line; page numbers; where the
+  notes come from and their licence at the bottom of the first page. A line with very many parts is made smaller until it fits on a page.
+- **Limits:** no US Letter, and no characters outside Latin, Greek and Cyrillic in the title and the names: a question mark stands there, and the dialog says so.
+
 **S13: an MP3 encoder of our own (2026-12-27, passed as far as it can be measured).** The encoder is in `libs/music/mp3` (`Music.Mp3/pg`), written from the format's description. No code of LAME or Shine was
 read or used. The format's tables (Huffman codes, bands, window) come out of minimp3, which is CC0, with `tools/tables.py`; it checks that every table of codes is complete.
 
@@ -599,7 +611,7 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 3 | **Synth editor**: the sound of a track's synth, stored with the track (D68) | built, tried in a browser (§10) |
 | 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). Still to do: the owner compares five songs with their WAV by ear |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
-| 6 | **PDF of the score** (S12) | not started |
+| 6 | **PDF of the score**: the whole score or one part (S12) | built, tried in a browser (§7.1) |
 | 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
 | 8 | Guide, browser check, pull request | the guide has the effects, the lines, the synth and the request list |
 
@@ -658,3 +670,4 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, still later.** The synth editor (D68). Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: changing sliders, a wave and the number of oscillators, a reload, and back to the original.
   In the exported WAV, a filter closed to about 130 Hz with a third oscillator took the share of the sound above 1 kHz from 49% to 2%. Not judged by ear.
 - **2026-12-27, the end of the evening.** MP3 export (D66, S13 in §7.1). Tried in a browser (Chromium, `dotnet run`): the downloaded MP3 is 45 dB from the WAV, and its tag has the title and the credits of the sounds, which a WAV can't carry.
+- **2026-12-27, late.** The score as a PDF (S12 in §7.1), of all parts or of one. Tried in a browser (Chromium, `dotnet run`) with the Canon, one violin of it, and a song with pianos.

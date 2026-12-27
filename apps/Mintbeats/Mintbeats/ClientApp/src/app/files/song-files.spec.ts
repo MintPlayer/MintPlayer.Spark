@@ -1,7 +1,7 @@
 import type { NewId, NoteEvent, Song, Track } from '@mintplayer/music-model';
 import { apply, emptySong, fraction, invert, NO_AUTOMATION, NO_EFFECTS, ZERO } from '@mintplayer/music-model';
 import { describe, expect, it } from 'vitest';
-import { abcFile, abcObstacle, fileName, noteCount, planImport, SERVER_LIMITS, trackFragment, webLink, type ImportPlan } from './song-files';
+import { abcFile, abcObstacle, fileName, type ImportPlan, noteCount, partOf, planImport, SERVER_LIMITS, trackFragment, webLink } from './song-files';
 
 const counter = (prefix: string): NewId => {
   let n = 0;
@@ -93,6 +93,7 @@ describe('fileName', () => {
     expect(fileName('  ', 'wav')).toBe('song.wav');
     expect(fileName('a/b', 'opus')).toBe('a b.opus');
     expect(fileName('a/b', 'mp3')).toBe('a b.mp3');
+    expect(fileName('a/b', 'pdf')).toBe('a b.pdf');
     expect(fileName('CON', 'musicxml')).toBe('song.musicxml');
     expect(fileName('x'.repeat(300), 'wav')).toHaveLength(84);
   });
@@ -125,4 +126,12 @@ describe('webLink', () => {
     expect(webLink('a book')).toBeNull();
     expect(webLink(null)).toBeNull();
   });
+});
+
+it('prints one part of a song, or all of them', () => {
+  const track = (id: string) => ({ id }) as Song['tracks'][string];
+  const song = { ...emptySong(), tracks: { a: track('a'), b: track('b') } };
+  expect(Object.keys(partOf(song, 'b').tracks)).toEqual(['b']);
+  expect(partOf(song, '')).toBe(song);
+  expect(partOf(song, undefined)).toBe(song);
 });

@@ -21,7 +21,7 @@ import { SongFilesService } from './song-files.service';
 const NO_ORIGIN: Origin = { source: '', url: '', licence: '', composer: '', arranger: '', date: '', declaration: '' };
 
 /**
- * The Export dialog (D5, D21, D24): the song as MusicXML, MIDI, ABC (one track), WAV, MP3 or Opus, with the credits of its sounds and what the chosen format
+ * The Export dialog (D5, D21, D24): the song as a PDF of the score, MusicXML, MIDI, ABC (one track), WAV, MP3 or Opus, with the credits of its sounds and what the chosen format
  * can't hold. It sits in the page that provides the SongStore.
  */
 @Component({
@@ -48,7 +48,7 @@ export class ExportDialogComponent {
   protected readonly colors = Color;
   /** Not every browser can make an Opus file. */
   private readonly canOpus = signal(false);
-  protected readonly formats = computed((): readonly ExportFormat[] => ['musicxml', 'midi', 'abc', 'wav', 'mp3', ...(this.canOpus() ? (['opus'] as const) : [])]);
+  protected readonly formats = computed((): readonly ExportFormat[] => ['pdf', 'musicxml', 'midi', 'abc', 'wav', 'mp3', ...(this.canOpus() ? (['opus'] as const) : [])]);
   protected readonly isSound = computed(() => isSound(this.format()));
   protected readonly format = signal<ExportFormat>('musicxml');
   protected readonly chosenTrack = signal<string | null>(null);
@@ -66,6 +66,8 @@ export class ExportDialogComponent {
     const chosen = this.chosenTrack() ?? this.store.active();
     return this.tracks().find((t) => t.id === chosen)?.id ?? this.tracks()[0]?.id ?? '';
   });
+  /** The part that is printed; empty for the whole score. */
+  protected readonly part = signal('');
   protected readonly obstacle = computed(() => (this.format() === 'abc' ? abcObstacle(this.store.song()) : null));
 
   constructor() {
@@ -73,6 +75,7 @@ export class ExportDialogComponent {
     effect(() => {
       const open = this.open();
       untracked(() => {
+        this.part.set('');
         this.error.set(null);
         this.lost.set([]);
         if (open) void this.load();
@@ -105,7 +108,7 @@ export class ExportDialogComponent {
     try {
       const song = this.store.song();
       const about = { title: this.store.title(), origin: this.origin(), credits: await this.files.creditLines(song), loadRecording: this.recordings.load };
-      const file = await this.files.export(song, format, about, this.track());
+      const file = await this.files.export(song, format, about, format === 'pdf' ? this.part() : this.track());
       if (file === null) {
         this.error.set(this.language.t('app.files.abcImpossible'));
         return;

@@ -129,11 +129,12 @@ export function planImport(current: Song, imported: Song, newId: NewId): ImportP
 // Export.
 
 export type SoundFormat = 'wav' | 'mp3' | 'opus';
-export type ExportFormat = 'musicxml' | 'midi' | 'abc' | SoundFormat;
+export type ExportFormat = 'pdf' | 'musicxml' | 'midi' | 'abc' | SoundFormat;
 
 export const isSound = (format: ExportFormat): format is SoundFormat => format === 'wav' || format === 'mp3' || format === 'opus';
 
 export const EXPORTS: Readonly<Record<ExportFormat, { readonly extension: string; readonly type: string }>> = {
+  pdf: { extension: '.pdf', type: 'application/pdf' },
   musicxml: { extension: '.musicxml', type: 'application/vnd.recordare.musicxml+xml' },
   midi: { extension: '.mid', type: 'audio/midi' },
   abc: { extension: '.abc', type: 'text/vnd.abc' },
@@ -197,6 +198,12 @@ export function trackFragment(track: Track): Fragment | null {
   if (events.length === 0) return null;
   events.sort((a, b) => compare(a.at, b.at));
   return { length, events, tuplets, slurs };
+}
+
+/** One part of a song on its own, for the player of it; all of them without a track. */
+export function partOf(song: Song, track: string | undefined): Song {
+  const one = track === undefined ? undefined : song.tracks[track];
+  return one === undefined ? song : { ...song, tracks: { [one.id]: one } };
 }
 
 /** Why the whole of a track can't be written as ABC, or null when it may work: the writer has the last word. */

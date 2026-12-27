@@ -28,3 +28,15 @@ it('puts no more bars on a line than asked', () => {
   // Fewer when they don't fit.
   expect(breakLines(bars(3, 400), { width: 600, barsPerLine: 2 })).toEqual([0, 1, 2]);
 });
+
+it('starts the first line further to the right, for the names of the parts', () => {
+  const options = { width: 600, indent: 150 };
+  const measurements = bars(40);
+  const starts = breakLines(measurements, options);
+  const [line, next] = layoutSystems(measurements, [staff], starts, options);
+  const [plain] = layoutSystems(measurements, [staff], breakLines(measurements, { width: 600 }), { width: 600 });
+  expect(line.x).toBe(next.x + 150);
+  expect(line.width).toBeCloseTo(600);
+  expect(next.width).toBeCloseTo(600);
+  expect(line.end).toBeLessThan(plain.end);
+});

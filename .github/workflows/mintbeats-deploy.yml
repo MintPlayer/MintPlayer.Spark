@@ -43,6 +43,8 @@ on:
       - 'libs/node_packages/ng-spark/**'
       - 'libs/gs1/MintPlayer.Spark.Gs1/**'
       - 'libs/music/**'
+      # The PDF writer, which a printed score goes through.
+      - 'libs/mercator/pdf/**'
       - 'tools/polyglot-generate.mjs'
       # Workspace-level files that affect the build.
       - 'package.json'

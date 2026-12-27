@@ -89,7 +89,7 @@ V:3
 D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, |
 ```
 
-**Export** writes MusicXML, MIDI, ABC (one track), or the sound as a WAV, an MP3 or an Opus file. An MP3 plays everywhere, is about eight times smaller than a WAV, and has the title and the credits of the sounds in it. An Opus file is about nine times smaller; it is offered when your browser can make one. The sound is as loud as it can be without being cut off.
+**Export** writes the sheet music as a PDF, of the whole score or of one part, for the player of it. It also writes MusicXML, MIDI, ABC (one track), or the sound as a WAV, an MP3 or an Opus file. An MP3 plays everywhere, is about eight times smaller than a WAV, and has the title and the credits of the sounds in it. An Opus file is about nine times smaller; it is offered when your browser can make one. The sound is as loud as it can be without being cut off.
 
 ## Working together
 

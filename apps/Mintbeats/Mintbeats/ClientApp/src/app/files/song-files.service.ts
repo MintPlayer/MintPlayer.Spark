@@ -11,7 +11,7 @@ import { SparkService } from '@mintplayer/ng-spark/services';
 import { instrumentLoader, variantHere } from '../editor/player.service';
 import type { SongStore } from '../song/song-store';
 import {
-  abcFile, EXPORTS, fileName, isSound, mp3About, ORIGIN_ATTRIBUTES, planImport, trackFragment,
+  abcFile, EXPORTS, fileName, isSound, mp3About, ORIGIN_ATTRIBUTES, partOf, planImport, trackFragment,
   type ExportFormat, type ImportRefusalCode, type Mp3Request, type Origin, type SoundFormat,
 } from './song-files';
 
@@ -36,7 +36,7 @@ export interface ExportedFile {
   readonly blob: Blob;
   readonly name: string;
   /** What the file could not hold; null when the writer doesn't say. */
-  readonly report: Report | null;
+  readonly report: { readonly left: Report['left'] | { readonly characters?: number } } | null;
 }
 
 /** An eighth of a WAV file. The measurements at this rate are in docs/mintbeats_PRD.md, S13. */
@@ -131,14 +131,19 @@ export class SongFilesService {
     return (await this.creditSets(song)).map(creditLine);
   }
 
-  /** The song as a file. `track` is for ABC, which holds one. Null when ABC can't say what the track says. */
+  /** The song as a file. `track` is for ABC, which holds one, and for the PDF of one part. Null when ABC can't say what the track says. */
   async export(song: Song, format: ExportFormat, about: ExportAbout, track?: string): Promise<ExportedFile | null> {
-    const file = (content: BlobPart, report: Report | null = null): ExportedFile => ({
+    const file = (content: BlobPart, report: ExportedFile['report'] = null): ExportedFile => ({
       blob: new Blob([content], { type: EXPORTS[format].type }),
       name: fileName(about.title, format),
       report,
     });
     if (isSound(format)) return file(await this.sound(song, format, about));
+
+    if (format === 'pdf') {
+      const { blob, missing } = await this.print(partOf(song, track), about);
+      return file(blob, { left: missing > 0 ? { characters: missing } : {} });
+    }
 
     const { writeAbc, writeMidi, writeMusicXml } = await import('@mintplayer/music-formats');
     if (format === 'abc') {
@@ -163,6 +168,23 @@ export class SongFilesService {
     }
     const { text, report } = writeMusicXml(song, metadata);
     return file(text, report);
+  }
+
+  /** The score on paper (S12). */
+  private async print(song: Song, about: ExportAbout): Promise<{ readonly blob: Blob; readonly missing: number }> {
+    const read = async (name: string): Promise<Uint8Array> => {
+      const response = await fetch(new URL(`fonts/print/${name}.ttf`, document.baseURI));
+      if (!response.ok) throw new Error(`The font ${name} could not be read: ${response.status}.`);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    const [{ printSong }, { loadMusicFont }, music, regular, bold, italic] = await Promise.all([
+      import('@mintplayer/music-print'), import('@mintplayer/music-notation'),
+      read('mintplayer-score'), read('LiberationSerif-Regular'), read('LiberationSerif-Bold'), read('LiberationSerif-Italic'),
+    ]);
+    // The engraver measures with the font of the page.
+    await loadMusicFont(new URL('fonts/bravura.woff2', document.baseURI).href);
+    const { composer, arranger, source, licence } = about.origin;
+    return printSong(song, { title: about.title, composer, arranger, rights: [source, licence].filter((text) => text !== '').join(' · ') }, { music, regular, bold, italic });
   }
 
   /** The song as it sounds (D21). It rejects when an instrument or a recording can't be loaded: no part is silently missing. */
