@@ -9,11 +9,11 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 ## 0. Resume here
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
-- **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. All steps are built. Next: CI, then the owner's approval (§6).
+- **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Now:** stage 5, mixing and sources (§5), from fresh master. Not started. Of stage 4, a recording with a real microphone on the live site is still to be tried.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
-- **Branch:** one for each stage; stage 4 shares its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
+- **Branch:** one for each stage; stage 4 shared its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
 - **Waiting for the owner:** §6.
 
 ## 1. Goal
@@ -310,7 +310,7 @@ What a user does in the first release:
 | O4 | How much storage per user, and is there room on the VPS? | **Answered (owner, 2026-12-27): 200 MB per user, in a folder on the extra volume** (D55) |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
 
-### Before stage 4 is deployed
+### Before stage 4 was deployed
 
 - **The folder for the recordings** has to exist before the deploy (made on 2026-12-27, with the owner's approval): `/mnt/HC_Volume_105198417/mintbeats-audio`, owned by user 1654, as whom the app runs. Docker would make it for root, and then every upload fails.
 - **The operator's details** (`LEGAL_*`) in Mintbeats's `.env`, or the legal pages say "to be completed" (copied from Mercator's on 2026-12-27, with the owner's approval). There is no address or enterprise number to name (owner, 2026-12-27).
@@ -328,6 +328,24 @@ Still open: the sign-in providers' keys; and the gallery's legal check (O3).
 
 **Live since 2026-12-27** (`mintbeats-deploy` run 52099505979): a valid certificate, the home page, the bank, and 401 for a song without signing in. Every merge that touches the app now deploys it.
 A POST to a page's address answers 500 instead of 405, on Mercator too; it only fills the log.
+
+**Stage 4 is live since 2026-12-27** (#956, `mintbeats-deploy` run 52111780289). Checked on the server: the legal pages have the operator's details, the app can write to the folder for the recordings, and a song's recordings answer 401 without signing in.
+
+**The extra volume runs no programs** (owner, 2026-12-27). `/mnt/HC_Volume_105198417` holds what users upload (`mintbeats-audio`), the instrument bank and Mercator's models. The owner's worry was that malware could be uploaded there.
+
+- **A Docker volume would shield no better:** it is a folder on the same server too, under `/var/lib/docker/volumes`.
+- **What already protected it:** only signed-in people upload, to a song they may edit; the server keeps nothing but Ogg Opus, whose structure it checks to the last byte (D58); the name is the file's hash, never the uploader's;
+  the app runs as user 1654, which has no account on the host; files are not executable; nothing on the server decodes or runs them, and browsers get them as `audio/ogg` with `nosniff`.
+- **What that leaves:** the sound is not decoded, so arbitrary bytes can be wrapped in a valid Opus file. They lie there as data. There is no virus scanner.
+- **What was added:** `nosuid,nodev,noexec`, so Linux starts no program directly from the volume. First checked: no executable, setuid or device file on it, and no process running from it. The line in `/etc/fstab`:
+
+  ```
+  /dev/disk/by-id/scsi-0HC_Volume_105198417 /mnt/HC_Volume_105198417 ext4 discard,nofail,defaults,nosuid,nodev,noexec 0 0
+  ```
+
+  The three options come after `defaults`, which would switch them off again. Applied with `findmnt --verify`, `systemctl daemon-reload` and `mount -o remount /mnt/HC_Volume_105198417`, without downtime. The old file is `/etc/fstab.before-noexec-20261227`.
+- **A container keeps the options it started with.** The Mintbeats and Mercator containers that ran at the time get the new ones when they are next restarted or replaced; a new container was seen to get them. To check one: `docker exec <container> grep /dev/sda /proc/mounts`.
+- **For a next app:** the volume is for data only. A program or script on it can't be started directly.
 
 **Docker's networks are a limited supply on this server.** Its standard address pools hold about 30 networks, because `172.31.0.0/16` overlaps the host's own gateway. #955's merge needed two more (`mintbeats-raven`,
 `mintbeats-mail`) and the relay's and CodeCoverage's deploys failed on it, both before they touched a running container. Three networks of older CodeCoverage set-ups, without any container, were removed. The deploys throw Docker's message away and end with "network … not found"; that stays so (owner, 2026-12-27: not worth a deploy of every app). With the two old Cadenza networks gone as well, the server has 26 of its about 30 in use. A further app needs two again: more room means `default-address-pools` in Docker's configuration and a restart of Docker, so of every site.
