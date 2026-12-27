@@ -742,6 +742,7 @@ way, after a later change, asks the user to reload. The server still does not in
   those 33 plugins hold GPL or LGPL code without saying so. An effect like theirs can be written by ourselves.
 - **Which ones (owner, 2026-12-27):** all of the list, in this pull request: distortion, chorus, phaser, tape delay, a bigger reverb, a second compressor, a new limiter, and the synth Plaits. Recommended was: only the first four.
 - **Songs that exist (owner, 2026-12-27, as Claude recommended):** the bigger reverb and the second compressor come beside today's, with a choice of the kind. A song without that choice keeps today's, so no song sounds different.
+- **The new limiter (owner, 2026-12-27, as Claude recommended):** everywhere, also in songs that exist, except while **Play along** is open: there today's stays, because it delays by 6 ms and not by 20. It is switched only while the song stands still.
 
 **Questions for the owner**
 
