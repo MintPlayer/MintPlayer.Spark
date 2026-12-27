@@ -12,6 +12,7 @@ import { findInstrument } from '@mintplayer/music-bank';
 import { readFragment, writeAbc, writeFragment } from '@mintplayer/music-formats';
 import type { Fragment } from '@mintplayer/music-model';
 import { compare, keyAt, meterAt, toMidi, tracksOf } from '@mintplayer/music-model';
+import type { WordBox } from '@mintplayer/music-notation';
 import { readingOrder } from '@mintplayer/music-notation';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -25,15 +26,19 @@ import type { View } from '../../editor/editor.service';
 import { EditorService } from '../../editor/editor.service';
 import { InstrumentNames } from '../../editor/instrument-names';
 import { MidiKeyboard } from '../../editor/midi-keyboard';
+import { MidiTakeService } from '../../editor/midi-take';
+import { TakeBarComponent } from '../../editor/take-bar.component';
 import { PianoComponent } from '../../editor/piano.component';
 import { isPhone, PlayerService } from '../../editor/player.service';
 import { RollComponent } from '../../editor/roll.component';
 import { isElsewhere, press, pressAnywhere } from '../../editor/shortcuts';
 import { StepsComponent } from '../../editor/steps.component';
+import { TabBarComponent } from '../../editor/tab-bar.component';
 import { ToolbarComponent } from '../../editor/toolbar.component';
 import { TracksPanelComponent } from '../../editor/tracks-panel.component';
 import { TransportComponent } from '../../editor/transport.component';
 import { fill, inWords, pitchInWords } from '../../editor/words';
+import { WordsBarComponent } from '../../editor/words-bar.component';
 import { ExportDialogComponent } from '../../files/export-dialog.component';
 import { ImportDialogComponent } from '../../files/import-dialog.component';
 import { SongFilesService } from '../../files/song-files.service';
@@ -59,13 +64,16 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
     ArrangeComponent, AudioDialogComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
     BsOffcanvasHeaderDirective, BsSpinnerComponent, ExportDialogComponent, ImportDialogComponent, PianoComponent, RollComponent, RouterLink, ScoreComponent,
     SparkIconComponent, StepsComponent, ToolbarComponent, TracksPanelComponent, TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
+    TabBarComponent, TakeBarComponent, WordsBarComponent,
   ],
-  providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiKeyboard, RecorderService],
+  providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiTakeService, MidiKeyboard, RecorderService],
   templateUrl: './song.component.html',
   styleUrl: './song.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:keydown)': 'keydown($event)',
+    '(document:keyup)': 'takes.release($event)',
+    '(window:blur)': 'takes.letGo()',
     '(document:copy)': 'copy($event)',
     '(document:cut)': 'copy($event, true)',
     '(document:paste)': 'paste($event)',
@@ -77,6 +85,7 @@ export default class SongComponent {
   protected readonly editor = inject(EditorService);
   protected readonly player = inject(PlayerService);
   protected readonly midi = inject(MidiKeyboard);
+  protected readonly takes = inject(MidiTakeService);
   protected readonly recorder = inject(RecorderService);
   private readonly names = inject(InstrumentNames);
   private readonly files = inject(SongFilesService);
@@ -108,6 +117,8 @@ export default class SongComponent {
   protected readonly bars = signal(false);
   protected readonly tracksOpen = signal(false);
   protected readonly piano = signal(false);
+  /** The words under the notes are being written. */
+  protected readonly words = signal(false);
   protected readonly importing = signal(false);
   protected readonly exporting = signal(false);
   protected readonly audio = signal(false);
@@ -128,7 +139,7 @@ export default class SongComponent {
   protected readonly cursors = computed(() => {
     const caret = this.editor.caret();
     if (caret === null || !this.store.mayEdit() || this.player.isPlaying()) return [];
-    return [{ id: 'caret', name: '', color: 'var(--bs-primary)', track: caret.track, staff: caret.staff, time: caret.time[0] / caret.time[1] }];
+    return [{ id: 'caret', name: '', color: 'var(--bs-primary)', track: caret.track, staff: caret.staff, string: caret.string, time: caret.time[0] / caret.time[1] }];
   });
   protected readonly activeName = computed(() => this.trackName(this.store.active()));
   protected readonly saveText = computed(() => `app.save.${this.store.save()}`);
@@ -169,7 +180,8 @@ export default class SongComponent {
     effect(() => {
       const caret = this.editor.caret();
       const bar = this.editor.bar();
-      if (caret !== null && !this.player.isPlaying()) setTimeout(() => this.score()?.reveal(bar));
+      const score = this.score();
+      if (caret !== null && !this.player.isPlaying()) setTimeout(() => score?.reveal(bar, caret));
     });
     const resized = (): void => this.width.set(innerWidth);
     addEventListener('resize', resized);
@@ -202,16 +214,35 @@ export default class SongComponent {
     return track === null ? '' : (this.store.song().tracks[track]?.name ?? '');
   }
 
-  private readonly gestureOf = ({ hit, event }: ScoreTap): Gesture =>
-    hit.track === this.store.active() && hit.step >= -REACH && hit.step <= 8 + REACH ? 'press' : event.pointerType === 'mouse' ? 'frame' : 'pan';
+  /** Under the staff: only there a note is seen with its words. */
+  protected toggleWords(): void {
+    const isOpen = this.words() && this.editor.view() === 'staff';
+    this.editor.view.set('staff');
+    this.words.set(!isOpen);
+  }
+
+  /** The song was saved by a newer page than this one, which only a page that is loaded anew can follow. */
+  protected reloadPage(): void {
+    location.reload();
+  }
+
+  private readonly gestureOf = ({ hit, event }: ScoreTap): Gesture => {
+    // A tab reaches further down than a staff.
+    const isNear = hit.step >= (hit.string === null ? -REACH : -2 * REACH) && hit.step <= 8 + REACH;
+    return hit.word === null && hit.track === this.store.active() && isNear ? 'press' : event.pointerType === 'mouse' ? 'frame' : 'pan';
+  };
 
   /** The pointer is down, or a mouse moves over the staff. */
   protected aimAt(tap: ScoreTap | null, isDown: boolean): void {
     const before = this.editor.ghost();
-    this.editor.aim(tap?.hit ?? null);
+    this.editor.aim(tap === null || tap.hit.word !== null ? null : tap.hit);
     const ghost = this.editor.ghost();
     if (!isDown || ghost === null) {
       this.aim.set(null);
+      return;
+    }
+    if (ghost.string != null) {
+      this.aim.set(fill(this.language.t('app.say.string'), { string: ghost.string }));
       return;
     }
     this.aim.set(pitchInWords(tap?.hit.written ?? ghost.pitch, (key) => this.language.t(key)));
@@ -226,7 +257,16 @@ export default class SongComponent {
 
   protected tapped({ hit, event }: ScoreTap): void {
     if (this.player.isPlaying()) return this.player.seek(hit.time[0] / hit.time[1]);
+    if (hit.word !== null) return this.toWord(hit.track, hit.word);
     this.editor.pick(hit, event.shiftKey || event.ctrlKey || event.metaKey);
+  }
+
+  /** A syllable was pointed at: its note, with the words open to change it. */
+  private toWord(track: string, { event, verse }: WordBox): void {
+    if (track !== this.store.active()) this.store.activate(track);
+    if (verse !== null) this.editor.verse.set(verse);
+    this.editor.selectEvents(track, [event], false);
+    if (this.store.mayEdit()) this.words.set(true);
   }
 
   protected framed({ notes, adds }: Frame): void {
@@ -245,8 +285,14 @@ export default class SongComponent {
 
   protected keydown(event: KeyboardEvent): void {
     if (this.store.status() !== 'ready' || event.defaultPrevented || isElsewhere(event)) return;
+    if (this.takes.press(event)) return event.preventDefault();
     const does = this.editor.view() === 'staff' ? press : pressAnywhere;
     if (does(event, this.editor, this.player)) event.preventDefault();
+  }
+
+  protected toggleTakes(): void {
+    if (this.takes.isOpen()) this.takes.close();
+    else void this.takes.open();
   }
 
   private isOurs(event: ClipboardEvent): boolean {
@@ -306,10 +352,13 @@ export default class SongComponent {
     }
     const score = this.score()?.score;
     if (score == null) return;
-    const row = score.staves.findIndex((s) => s.track === said.place.track && s.staff === said.place.staff);
+    const { track, staff, string = null } = said.place;
+    const own = score.staves.findIndex((s) => s.track === track && s.staff === staff && (s.tab === null) === (string === null));
+    const row = own < 0 ? score.staves.findIndex((s) => s.track === track && s.staff === staff) : own;
     if (row < 0) return;
+    const on = string === null || own < 0 ? '' : `${fill(t('app.say.string'), { string })}, `;
     const step = readingOrder(score, row, said.voice).findLast((s) => compare(s.time, said.place.time) <= 0);
-    if (step !== undefined) this.spoken.set(inWords(step.description, t));
+    if (step !== undefined) this.spoken.set(on + inWords(step.description, t));
     else this.spoken.set(fill(t('app.say.bar'), { bar: 1 }));
   }
 }

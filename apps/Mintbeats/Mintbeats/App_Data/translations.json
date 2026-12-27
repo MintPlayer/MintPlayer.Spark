@@ -903,10 +903,27 @@
         "fr": "Attaque",
         "nl": "Attack"
       },
+      "chorus": {
+        "en": "Chorus",
+        "fr": "Chorus",
+        "nl": "Chorus"
+      },
       "compressor": {
         "en": "Compressor",
         "fr": "Compresseur",
         "nl": "Compressor"
+      },
+      "compressorKind": {
+        "precise": {
+          "en": "Precise: exactly what the numbers say",
+          "fr": "Précis : exactement ce que disent les chiffres",
+          "nl": "Precies: exact wat de getallen zeggen"
+        },
+        "warm": {
+          "en": "Warm: as an old one with tubes",
+          "fr": "Chaud : comme un ancien à lampes",
+          "nl": "Warm: zoals een oude met buizen"
+        }
       },
       "delay": {
         "en": "Delay",
@@ -918,6 +935,18 @@
         "fr": "Répétition de chaque écho",
         "nl": "Hoeveel elke echo herhaalt"
       },
+      "delayKind": {
+        "clean": {
+          "en": "Clean",
+          "fr": "Net",
+          "nl": "Zuiver"
+        },
+        "tape": {
+          "en": "Tape: warmer with each echo",
+          "fr": "Bande : plus chaud à chaque écho",
+          "nl": "Tape: warmer bij elke echo"
+        }
+      },
       "delayQuarters": {
         "en": "Time between two echoes",
         "fr": "Temps entre deux échos",
@@ -928,10 +957,30 @@
         "fr": "Volume de l'écho",
         "nl": "Volume van de echo"
       },
+      "depth": {
+        "en": "Depth",
+        "fr": "Profondeur",
+        "nl": "Diepte"
+      },
+      "distortion": {
+        "en": "Distortion",
+        "fr": "Distorsion",
+        "nl": "Distortion"
+      },
+      "drive": {
+        "en": "Drive",
+        "fr": "Saturation",
+        "nl": "Drive"
+      },
       "equalizer": {
         "en": "Equalizer",
         "fr": "Égaliseur",
         "nl": "Equalizer"
+      },
+      "flutter": {
+        "en": "Tape: how unsteady it runs",
+        "fr": "Bande : irrégularité du défilement",
+        "nl": "Tape: hoe onregelmatig hij loopt"
       },
       "gain": {
         "en": "Louder afterwards",
@@ -953,10 +1002,25 @@
         "fr": "Cette piste",
         "nl": "Dit spoor"
       },
+      "kind": {
+        "en": "Kind",
+        "fr": "Type",
+        "nl": "Soort"
+      },
+      "level": {
+        "en": "Level afterwards",
+        "fr": "Niveau ensuite",
+        "nl": "Niveau daarna"
+      },
       "low": {
         "en": "Low tones",
         "fr": "Graves",
         "nl": "Lage tonen"
+      },
+      "lowCut": {
+        "en": "Keeps low tones out",
+        "fr": "Écarte les graves",
+        "nl": "Houdt lage tonen eruit"
       },
       "mid": {
         "en": "Middle tones",
@@ -967,6 +1031,26 @@
         "en": "Where the middle is",
         "fr": "Où se trouvent les médiums",
         "nl": "Waar het midden ligt"
+      },
+      "mix": {
+        "en": "How much of the sound",
+        "fr": "Part du son",
+        "nl": "Hoeveel van de klank"
+      },
+      "phaser": {
+        "en": "Phaser",
+        "fr": "Phaser",
+        "nl": "Phaser"
+      },
+      "pressure": {
+        "en": "How hard it presses",
+        "fr": "Force de la pression",
+        "nl": "Hoe hard het drukt"
+      },
+      "rate": {
+        "en": "Speed",
+        "fr": "Vitesse",
+        "nl": "Snelheid"
       },
       "ratio": {
         "en": "Ratio",
@@ -983,6 +1067,18 @@
         "fr": "Réverbération",
         "nl": "Galm"
       },
+      "reverbKind": {
+        "hall": {
+          "en": "Hall: bigger and livelier",
+          "fr": "Grande salle : plus vaste et plus vivante",
+          "nl": "Zaal: groter en levendiger"
+        },
+        "room": {
+          "en": "Room",
+          "fr": "Salle",
+          "nl": "Kamer"
+        }
+      },
       "reverbSeconds": {
         "en": "Length of the reverb",
         "fr": "Durée de la réverbération",
@@ -998,6 +1094,11 @@
         "fr": "Réverbération et écho",
         "nl": "Galm en echo"
       },
+      "sharpness": {
+        "en": "Sharpness",
+        "fr": "Intensité",
+        "nl": "Scherpte"
+      },
       "song": {
         "en": "For the whole song",
         "fr": "Pour tout le morceau",
@@ -1008,6 +1109,11 @@
         "fr": "Toutes les pistes partagent une réverbération et un écho.",
         "nl": "Alle sporen delen één galm en één echo."
       },
+      "speed": {
+        "en": "How fast it follows",
+        "fr": "Vitesse de réaction",
+        "nl": "Hoe snel het volgt"
+      },
       "threshold": {
         "en": "Starts at",
         "fr": "Commence à",
@@ -1017,6 +1123,11 @@
         "en": "Effects",
         "fr": "Effets",
         "nl": "Effecten"
+      },
+      "tone": {
+        "en": "Tape: dark to bright",
+        "fr": "Bande : de sombre à brillant",
+        "nl": "Tape: van donker naar helder"
       }
     },
     "files": {
@@ -1070,6 +1181,11 @@
           "en": "Clefs replaced by a similar one",
           "fr": "Clés remplacées par une clé proche",
           "nl": "Sleutels vervangen door een verwante"
+        },
+        "deadNotes": {
+          "en": "Dead notes played as muted ones",
+          "fr": "Notes mortes jouées étouffées",
+          "nl": "Dode noten als gedempte noten gespeeld"
         },
         "irregularBars": {
           "en": "Bars of an unusual length",
@@ -1128,9 +1244,9 @@
         "nl": "Aangepast"
       },
       "chooseFile": {
-        "en": "Choose a file, or drop it here (MusicXML, MXL, MIDI or ABC)",
-        "fr": "Choisissez un fichier ou déposez-le ici (MusicXML, MXL, MIDI ou ABC)",
-        "nl": "Kies een bestand of sleep het hierheen (MusicXML, MXL, MIDI of ABC)"
+        "en": "Choose a file, or drop it here (MusicXML, MXL, MIDI, Guitar Pro or ABC)",
+        "fr": "Choisissez un fichier ou déposez-le ici (MusicXML, MXL, MIDI, Guitar Pro ou ABC)",
+        "nl": "Kies een bestand of sleep het hierheen (MusicXML, MXL, MIDI, Guitar Pro of ABC)"
       },
       "close": {
         "en": "Close",
@@ -1201,9 +1317,14 @@
           "nl": "Dit bestand is onvolledig."
         },
         "unknownFormat": {
-          "en": "This is not a MusicXML, MIDI or ABC file.",
-          "fr": "Ce n'est pas un fichier MusicXML, MIDI ou ABC.",
-          "nl": "Dit is geen MusicXML-, MIDI- of ABC-bestand."
+          "en": "This is not a MusicXML, MIDI, ABC or Guitar Pro file.",
+          "fr": "Ce n'est pas un fichier MusicXML, MIDI, ABC ou Guitar Pro.",
+          "nl": "Dit is geen MusicXML-, MIDI-, ABC- of Guitar Pro-bestand."
+        },
+        "unsupportedGuitarPro": {
+          "en": "This version of Guitar Pro can't be opened. Save the file as .gp or .gp5.",
+          "fr": "Cette version de Guitar Pro ne peut pas être ouverte. Enregistrez le fichier en .gp ou .gp5.",
+          "nl": "Deze versie van Guitar Pro kan niet worden geopend. Bewaar het bestand als .gp of .gp5."
         },
         "unsupportedSmpte": {
           "en": "This MIDI file counts in video time instead of beats, which can't be opened.",
@@ -1397,10 +1518,20 @@
           "fr": "Petites notes",
           "nl": "Voorslagen"
         },
+        "harmonics": {
+          "en": "Harmonics",
+          "fr": "Harmoniques",
+          "nl": "Flageoletten"
+        },
         "jumps": {
           "en": "Jumps (D.C., segno, coda)",
           "fr": "Renvois (D.C., segno, coda)",
           "nl": "Sprongen (D.C., segno, coda)"
+        },
+        "letRing": {
+          "en": "Notes that ring on",
+          "fr": "Notes à laisser sonner",
+          "nl": "Noten die doorklinken"
         },
         "lyrics": {
           "en": "Lyrics",
@@ -1457,10 +1588,20 @@
           "fr": "Réglages solo",
           "nl": "Solo-instellingen"
         },
+        "swing": {
+          "en": "Swing",
+          "fr": "Swing",
+          "nl": "Swing"
+        },
         "systemExclusive": {
           "en": "Device-specific MIDI data",
           "fr": "Données MIDI propres à un appareil",
           "nl": "Toestelspecifieke MIDI-gegevens"
+        },
+        "tapping": {
+          "en": "Tapping",
+          "fr": "Tapping",
+          "nl": "Tapping"
         },
         "texts": {
           "en": "Texts",
@@ -2386,10 +2527,20 @@
         "fr": "Non enregistré, nouvel essai",
         "nl": "Niet opgeslagen, nieuwe poging"
       },
+      "outdated": {
+        "en": "This song was changed with a newer version of Mintbeats. Load the page again to go on. Your last changes, since it said \"Not saved\", are lost then.",
+        "fr": "Ce morceau a été modifié avec une version plus récente de Mintbeats. Rechargez la page pour continuer. Vos dernières modifications, depuis « Non enregistré », seront alors perdues.",
+        "nl": "Dit nummer is gewijzigd met een nieuwere versie van Mintbeats. Laad de pagina opnieuw om verder te gaan. Je laatste wijzigingen, sinds er \"Niet opgeslagen\" stond, gaan dan verloren."
+      },
       "reload": {
         "en": "Load the song again without them",
         "fr": "Recharger le morceau sans elles",
         "nl": "Het nummer opnieuw laden zonder die wijzigingen"
+      },
+      "reloadPage": {
+        "en": "Load the page again",
+        "fr": "Recharger la page",
+        "nl": "De pagina opnieuw laden"
       },
       "saved": {
         "en": "Saved",
@@ -2418,6 +2569,11 @@
         "fr": "pointée",
         "nl": "gepunteerd"
       },
+      "fret": {
+        "en": "string {string}, fret {fret}",
+        "fr": "corde {string}, case {fret}",
+        "nl": "snaar {string}, fret {fret}"
+      },
       "place": {
         "en": "bar {bar}, beat {beat}",
         "fr": "mesure {bar}, temps {beat}",
@@ -2432,6 +2588,11 @@
         "en": "staff {staff}",
         "fr": "portée {staff}",
         "nl": "balk {staff}"
+      },
+      "string": {
+        "en": "string {string}",
+        "fr": "corde {string}",
+        "nl": "snaar {string}"
       },
       "tied": {
         "en": "tied on",
@@ -2660,6 +2821,103 @@
       }
     },
     "synth": {
+      "about": {
+        "additive": {
+          "en": "Twenty-four pure tones; you choose which ones are heard.",
+          "fr": "Vingt-quatre sons purs ; vous choisissez lesquels on entend.",
+          "nl": "Vierentwintig zuivere tonen; je kiest welke te horen zijn."
+        },
+        "analog": {
+          "en": "Two waves that can be up to two octaves apart.",
+          "fr": "Deux ondes distantes de deux octaves au plus.",
+          "nl": "Twee golven die tot twee octaven uit elkaar kunnen liggen."
+        },
+        "filtered": {
+          "en": "One wave and another an octave lower, through a filter that is pushed.",
+          "fr": "Une onde et une autre une octave plus bas, à travers un filtre poussé.",
+          "nl": "Eén golf en een andere een octaaf lager, door een filter dat overstuurd wordt."
+        },
+        "fm": {
+          "en": "One sine moves the other: bells, electric pianos and basses.",
+          "fr": "Un sinus module l'autre : cloches, pianos électriques et basses.",
+          "nl": "De ene sinus beweegt de andere: klokken, elektrische piano’s en bassen."
+        },
+        "folded": {
+          "en": "A wave that folds back when it gets too loud.",
+          "fr": "Une onde qui se replie quand elle devient trop forte.",
+          "nl": "Een golf die terugvouwt als ze te luid wordt."
+        },
+        "formant": {
+          "en": "Two tones ring inside each period, as in a voice.",
+          "fr": "Deux sons résonnent dans chaque période, comme dans une voix.",
+          "nl": "In elke trilling klinken twee tonen, zoals in een stem."
+        },
+        "hat-analog": {
+          "en": "Six squares that are out of tune with each other.",
+          "fr": "Six ondes carrées désaccordées entre elles.",
+          "nl": "Zes blokgolven die onderling ontstemd zijn."
+        },
+        "hat-electronic": {
+          "en": "Three pairs of waves that switch each other.",
+          "fr": "Trois paires d'ondes qui se commutent.",
+          "nl": "Drie paren golven die elkaar schakelen."
+        },
+        "kick-analog": {
+          "en": "A filter that rings after a knock.",
+          "fr": "Un filtre qui résonne après un coup.",
+          "nl": "Een filter dat naklinkt na een klop."
+        },
+        "kick-electronic": {
+          "en": "A tone that falls quickly, with a click.",
+          "fr": "Un son qui descend vite, avec un clic.",
+          "nl": "Een toon die snel daalt, met een tik."
+        },
+        "modal": {
+          "en": "Something of wood, metal or glass that you strike.",
+          "fr": "Un objet de bois, de métal ou de verre que l'on frappe.",
+          "nl": "Iets van hout, metaal of glas waarop je slaat."
+        },
+        "noise": {
+          "en": "Noise through a filter that follows the key.",
+          "fr": "Du bruit à travers un filtre qui suit la note.",
+          "nl": "Ruis door een filter dat de toets volgt."
+        },
+        "particles": {
+          "en": "Clicks at random moments that ring around the note.",
+          "fr": "Des clics à des moments aléatoires qui résonnent autour de la note.",
+          "nl": "Tikken op willekeurige momenten die rond de noot klinken."
+        },
+        "phase": {
+          "en": "A sine that a second wave pushes out of shape.",
+          "fr": "Une sinusoïde déformée par une seconde onde.",
+          "nl": "Een sinus die door een tweede golf wordt vervormd."
+        },
+        "snare-analog": {
+          "en": "Five filters that ring, and noise for the snares.",
+          "fr": "Cinq filtres qui résonnent, et du bruit pour le timbre.",
+          "nl": "Vijf filters die naklinken, en ruis voor de snaren."
+        },
+        "snare-electronic": {
+          "en": "Two tones that fall, and noise for the snares.",
+          "fr": "Deux sons qui descendent, et du bruit pour le timbre.",
+          "nl": "Twee tonen die dalen, en ruis voor de snaren."
+        },
+        "string": {
+          "en": "A string that you pluck. It dies away by itself.",
+          "fr": "Une corde que l'on pince. Elle s'éteint d'elle-même.",
+          "nl": "Een snaar die je tokkelt. Ze sterft vanzelf uit."
+        },
+        "swarm": {
+          "en": "Eight saws that wander around the note.",
+          "fr": "Huit dents de scie qui errent autour de la note.",
+          "nl": "Acht zaagtanden die rond de noot zwerven."
+        },
+        "terrain": {
+          "en": "A walk in a circle over hills: their height is the sound.",
+          "fr": "Une promenade en cercle sur des collines : leur hauteur est le son.",
+          "nl": "Een wandeling in een cirkel over heuvels: hun hoogte is de klank."
+        }
+      },
       "addOscillator": {
         "en": "Add an oscillator",
         "fr": "Ajouter un oscillateur",
@@ -2679,6 +2937,183 @@
         "en": "Depth, in cents",
         "fr": "Profondeur, en cents",
         "nl": "Diepte, in cent"
+      },
+      "controls": {
+        "amount": {
+          "en": "Amount",
+          "fr": "Quantité",
+          "nl": "Hoeveelheid"
+        },
+        "asymmetry": {
+          "en": "Asymmetry",
+          "fr": "Asymétrie",
+          "nl": "Asymmetrie"
+        },
+        "brightness": {
+          "en": "Brightness",
+          "fr": "Brillance",
+          "nl": "Helderheid"
+        },
+        "centre": {
+          "en": "Loudest harmonic",
+          "fr": "Harmonique la plus forte",
+          "nl": "Luidste boventoon"
+        },
+        "circle": {
+          "en": "Size of the circle",
+          "fr": "Taille du cercle",
+          "nl": "Grootte van de cirkel"
+        },
+        "contour": {
+          "en": "Contour",
+          "fr": "Contour",
+          "nl": "Contour"
+        },
+        "density": {
+          "en": "Density",
+          "fr": "Densité",
+          "nl": "Dichtheid"
+        },
+        "distance": {
+          "en": "Distance between the two",
+          "fr": "Distance entre les deux",
+          "nl": "Afstand tussen de twee"
+        },
+        "feedback": {
+          "en": "Feedback",
+          "fr": "Rétroaction",
+          "nl": "Terugkoppeling"
+        },
+        "filterKind": {
+          "en": "From low to high tones",
+          "fr": "Des sons graves aux aigus",
+          "nl": "Van lage naar hoge tonen"
+        },
+        "fineness": {
+          "en": "Fineness",
+          "fr": "Finesse",
+          "nl": "Fijnheid"
+        },
+        "firstWave": {
+          "en": "First wave",
+          "fr": "Première onde",
+          "nl": "Eerste golf"
+        },
+        "folding": {
+          "en": "Folding",
+          "fr": "Repliement",
+          "nl": "Vouwen"
+        },
+        "gate": {
+          "en": "Stays bright when softer",
+          "fr": "Reste brillant en baissant",
+          "nl": "Blijft helder bij zachter"
+        },
+        "hills": {
+          "en": "Hills",
+          "fr": "Collines",
+          "nl": "Heuvels"
+        },
+        "landscape": {
+          "en": "Landscape",
+          "fr": "Paysage",
+          "nl": "Landschap"
+        },
+        "material": {
+          "en": "Material",
+          "fr": "Matière",
+          "nl": "Materiaal"
+        },
+        "narrowness": {
+          "en": "Fewer harmonics",
+          "fr": "Moins d'harmoniques",
+          "nl": "Minder boventonen"
+        },
+        "noisiness": {
+          "en": "Noise",
+          "fr": "Bruit",
+          "nl": "Ruis"
+        },
+        "opening": {
+          "en": "Opening of the filter",
+          "fr": "Ouverture du filtre",
+          "nl": "Opening van het filter"
+        },
+        "overlap": {
+          "en": "From short to long",
+          "fr": "De court à long",
+          "nl": "Van kort naar lang"
+        },
+        "pitch": {
+          "en": "Pitch, in semitones",
+          "fr": "Hauteur, en demi-tons",
+          "nl": "Toonhoogte, in halve tonen"
+        },
+        "place": {
+          "en": "Place",
+          "fr": "Endroit",
+          "nl": "Plaats"
+        },
+        "punch": {
+          "en": "Punch",
+          "fr": "Punch",
+          "nl": "Punch"
+        },
+        "ratio": {
+          "en": "Interval of the second tone",
+          "fr": "Intervalle du second son",
+          "nl": "Interval van de tweede toon"
+        },
+        "resonance": {
+          "en": "Resonance",
+          "fr": "Résonance",
+          "nl": "Resonantie"
+        },
+        "ringing": {
+          "en": "Rings on",
+          "fr": "Résonne",
+          "nl": "Klinkt na"
+        },
+        "secondWave": {
+          "en": "Second wave",
+          "fr": "Deuxième onde",
+          "nl": "Tweede golf"
+        },
+        "snares": {
+          "en": "Snares",
+          "fr": "Timbre",
+          "nl": "Snaren"
+        },
+        "space": {
+          "en": "From space to resonance",
+          "fr": "De l'espace à la résonance",
+          "nl": "Van ruimte naar resonantie"
+        },
+        "spread": {
+          "en": "Spread",
+          "fr": "Dispersion",
+          "nl": "Spreiding"
+        },
+        "tone": {
+          "en": "Tone",
+          "fr": "Tonalité",
+          "nl": "Toon"
+        },
+        "vowel": {
+          "en": "Vowel",
+          "fr": "Voyelle",
+          "nl": "Klinker"
+        },
+        "wave": {
+          "en": "Wave",
+          "fr": "Onde",
+          "nl": "Golf"
+        },
+        "within": {
+          "en": "Back within",
+          "fr": "Revient en",
+          "nl": "Terug binnen"
+        }
       },
       "cutoff": {
         "en": "Lets through up to",
@@ -2740,6 +3175,11 @@
         "fr": "Suit la note",
         "nl": "Volgt de toets"
       },
+      "kind": {
+        "en": "Way of making the sound",
+        "fr": "Manière de produire le son",
+        "nl": "Manier waarop de klank ontstaat"
+      },
       "level": {
         "en": "Volume",
         "fr": "Volume",
@@ -2749,6 +3189,103 @@
         "en": "Listen",
         "fr": "Écouter",
         "nl": "Luisteren"
+      },
+      "models": {
+        "additive": {
+          "en": "Harmonics",
+          "fr": "Harmoniques",
+          "nl": "Boventonen"
+        },
+        "analog": {
+          "en": "Two oscillators",
+          "fr": "Deux oscillateurs",
+          "nl": "Twee oscillatoren"
+        },
+        "filtered": {
+          "en": "Driven filter",
+          "fr": "Filtre saturé",
+          "nl": "Overstuurd filter"
+        },
+        "fm": {
+          "en": "Two sines (FM)",
+          "fr": "Deux sinus (FM)",
+          "nl": "Twee sinussen (FM)"
+        },
+        "folded": {
+          "en": "Folded wave",
+          "fr": "Onde repliée",
+          "nl": "Gevouwen golf"
+        },
+        "formant": {
+          "en": "Vowels",
+          "fr": "Voyelles",
+          "nl": "Klinkers"
+        },
+        "hat-analog": {
+          "en": "Hi-hat, analogue",
+          "fr": "Charleston, analogique",
+          "nl": "Hihat, analoog"
+        },
+        "hat-electronic": {
+          "en": "Hi-hat, electronic",
+          "fr": "Charleston, électronique",
+          "nl": "Hihat, elektronisch"
+        },
+        "kick-analog": {
+          "en": "Bass drum, analogue",
+          "fr": "Grosse caisse, analogique",
+          "nl": "Basdrum, analoog"
+        },
+        "kick-electronic": {
+          "en": "Bass drum, electronic",
+          "fr": "Grosse caisse, électronique",
+          "nl": "Basdrum, elektronisch"
+        },
+        "modal": {
+          "en": "Bars and bells",
+          "fr": "Lames et cloches",
+          "nl": "Staven en klokken"
+        },
+        "noise": {
+          "en": "Tuned noise",
+          "fr": "Bruit accordé",
+          "nl": "Gestemde ruis"
+        },
+        "particles": {
+          "en": "Drops",
+          "fr": "Gouttes",
+          "nl": "Druppels"
+        },
+        "phase": {
+          "en": "Phase distortion",
+          "fr": "Distorsion de phase",
+          "nl": "Fasevervorming"
+        },
+        "snare-analog": {
+          "en": "Snare drum, analogue",
+          "fr": "Caisse claire, analogique",
+          "nl": "Snaredrum, analoog"
+        },
+        "snare-electronic": {
+          "en": "Snare drum, electronic",
+          "fr": "Caisse claire, électronique",
+          "nl": "Snaredrum, elektronisch"
+        },
+        "string": {
+          "en": "Plucked string",
+          "fr": "Corde pincée",
+          "nl": "Getokkelde snaar"
+        },
+        "swarm": {
+          "en": "Swarm",
+          "fr": "Essaim",
+          "nl": "Zwerm"
+        },
+        "terrain": {
+          "en": "Landscape",
+          "fr": "Paysage",
+          "nl": "Landschap"
+        }
       },
       "movement": {
         "en": "Movement",
@@ -2779,6 +3316,11 @@
         "en": "Oscillator",
         "fr": "Oscillateur",
         "nl": "Oscillator"
+      },
+      "oscillators": {
+        "en": "Oscillators and a filter",
+        "fr": "Oscillateurs et un filtre",
+        "nl": "Oscillatoren en een filter"
       },
       "pan": {
         "en": "Left and right",
@@ -2830,6 +3372,11 @@
         "fr": "Carré",
         "nl": "Blok"
       },
+      "start": {
+        "en": "Start of a note",
+        "fr": "Début d'une note",
+        "nl": "Begin van een noot"
+      },
       "sustain": {
         "en": "Sustain",
         "fr": "Maintien",
@@ -2864,6 +3411,383 @@
         "en": "Wave",
         "fr": "Onde",
         "nl": "Golf"
+      }
+    },
+    "tab": {
+      "addString": {
+        "en": "Add a low string",
+        "fr": "Ajouter une corde grave",
+        "nl": "Lage snaar toevoegen"
+      },
+      "bendTitle": {
+        "en": "Bend the string",
+        "fr": "Tirer la corde",
+        "nl": "De snaar opdrukken"
+      },
+      "bends": {
+        "bend": {
+          "en": "Bend",
+          "fr": "Tirer",
+          "nl": "Opdrukken"
+        },
+        "bendRelease": {
+          "en": "Bend and release",
+          "fr": "Tirer et relâcher",
+          "nl": "Opdrukken en loslaten"
+        },
+        "preBend": {
+          "en": "Bent before striking",
+          "fr": "Tirée avant l'attaque",
+          "nl": "Vooraf opgedrukt"
+        },
+        "preBendRelease": {
+          "en": "Bent before, then released",
+          "fr": "Tirée avant, puis relâchée",
+          "nl": "Vooraf opgedrukt, dan losgelaten"
+        }
+      },
+      "capo": {
+        "en": "Capo on fret",
+        "fr": "Capodastre à la case",
+        "nl": "Capo op fret"
+      },
+      "fret": {
+        "en": "Fret",
+        "fr": "Case",
+        "nl": "Fret"
+      },
+      "hammer": {
+        "en": "Hammer-on or pull-off to the next note",
+        "fr": "Hammer-on ou pull-off vers la note suivante",
+        "nl": "Hammer-on of pull-off naar de volgende noot"
+      },
+      "heightTitle": {
+        "en": "How far to bend",
+        "fr": "Hauteur du tiré",
+        "nl": "Hoe ver opdrukken"
+      },
+      "heights": {
+        "1": {
+          "en": "Half (1 semitone)",
+          "fr": "Un demi (1 demi-ton)",
+          "nl": "Half (1 halve toon)"
+        },
+        "2": {
+          "en": "Full (2 semitones)",
+          "fr": "Plein (2 demi-tons)",
+          "nl": "Vol (2 halve tonen)"
+        },
+        "3": {
+          "en": "1½ (3 semitones)",
+          "fr": "1½ (3 demi-tons)",
+          "nl": "1½ (3 halve tonen)"
+        },
+        "4": {
+          "en": "2 (4 semitones)",
+          "fr": "2 (4 demi-tons)",
+          "nl": "2 (4 halve tonen)"
+        }
+      },
+      "help": {
+        "en": "Point at a string, or go there with the up and down arrows, and type a fret. The caret stays, so that you can add the other strings of a chord; the right arrow goes on.",
+        "fr": "Pointez une corde, ou allez-y avec les flèches haut et bas, et tapez une case. Le curseur reste là, pour ajouter les autres cordes d'un accord ; la flèche droite avance.",
+        "nl": "Wijs een snaar aan, of ga erheen met de pijltjes omhoog en omlaag, en typ een fret. De cursor blijft staan, zodat je de andere snaren van een akkoord kunt toevoegen; pijltje rechts gaat verder."
+      },
+      "keys": {
+        "en": "You are on a string of the tablature. Digits write a fret, 0 is the open string. Up and down go to another string, left and right through the notes. Shift with up or down changes the fret, Alt and Shift with up or down puts the same sound on another string. Plus and minus choose a shorter or longer length, R writes a rest. H is a hammer-on or pull-off, S a slide, B a bend, V vibrato and P palm mute. Delete removes the fret. Space plays.",
+        "fr": "Vous êtes sur une corde de la tablature. Les chiffres écrivent une case, 0 est la corde à vide. Haut et bas vont à une autre corde, gauche et droite parcourent les notes. Maj avec haut ou bas change la case, Alt et Maj avec haut ou bas mettent le même son sur une autre corde. Plus et moins choisissent une durée plus courte ou plus longue, R écrit un silence. H est un hammer-on ou pull-off, S un glissé, B un tiré, V un vibrato et P un étouffé de la paume. Suppr efface la case. Espace lance la lecture.",
+        "nl": "Je staat op een snaar van de tabulatuur. Cijfers schrijven een fret, 0 is de losse snaar. Omhoog en omlaag gaan naar een andere snaar, links en rechts door de noten. Shift met omhoog of omlaag verandert de fret, Alt en Shift met omhoog of omlaag zet dezelfde klank op een andere snaar. Plus en min kiezen een kortere of langere lengte, R schrijft een rust. H is een hammer-on of pull-off, S een slide, B een bend, V vibrato en P palm mute. Delete verwijdert de fret. Spatie speelt af."
+      },
+      "lower": {
+        "en": "Lower the string by a semitone",
+        "fr": "Baisser la corde d'un demi-ton",
+        "nl": "Snaar een halve toon lager"
+      },
+      "mute": {
+        "en": "Palm mute",
+        "fr": "Étouffé de la paume",
+        "nl": "Palm mute"
+      },
+      "noNext": {
+        "en": "There is no other note right after this one to go to.",
+        "fr": "Il n'y a pas d'autre note juste après celle-ci.",
+        "nl": "Er volgt geen andere noot meteen na deze."
+      },
+      "none": {
+        "en": "None",
+        "fr": "Aucun",
+        "nl": "Geen"
+      },
+      "own": {
+        "en": "Your own",
+        "fr": "Personnel",
+        "nl": "Eigen stemming"
+      },
+      "playing": {
+        "en": "Ways to play",
+        "fr": "Techniques de jeu",
+        "nl": "Speelwijzen"
+      },
+      "raise": {
+        "en": "Raise the string by a semitone",
+        "fr": "Monter la corde d'un demi-ton",
+        "nl": "Snaar een halve toon hoger"
+      },
+      "removeString": {
+        "en": "Remove the lowest string",
+        "fr": "Enlever la corde la plus grave",
+        "nl": "Laagste snaar verwijderen"
+      },
+      "shift": {
+        "en": "Slide to the next note and strike it",
+        "fr": "Glisser vers la note suivante et l'attaquer",
+        "nl": "Naar de volgende noot sliden en die aanslaan"
+      },
+      "slide": {
+        "en": "Slide to the next note",
+        "fr": "Glisser vers la note suivante",
+        "nl": "Naar de volgende noot sliden"
+      },
+      "slideIn": {
+        "en": "Slide in",
+        "fr": "Arriver en glissant",
+        "nl": "Erin sliden"
+      },
+      "slideInAbove": {
+        "en": "Slide in from above",
+        "fr": "Glisser depuis l'aigu",
+        "nl": "Van boven erin sliden"
+      },
+      "slideInBelow": {
+        "en": "Slide in from below",
+        "fr": "Glisser depuis le grave",
+        "nl": "Van onder erin sliden"
+      },
+      "slideOut": {
+        "en": "Slide out",
+        "fr": "Partir en glissant",
+        "nl": "Eruit sliden"
+      },
+      "slideOutDown": {
+        "en": "Slide out downwards",
+        "fr": "Partir vers le grave",
+        "nl": "Omlaag eruit sliden"
+      },
+      "slideOutUp": {
+        "en": "Slide out upwards",
+        "fr": "Partir vers l'aigu",
+        "nl": "Omhoog eruit sliden"
+      },
+      "stringDown": {
+        "en": "Same sound on the string below",
+        "fr": "Même son sur la corde du dessous",
+        "nl": "Zelfde klank op de snaar eronder"
+      },
+      "stringUp": {
+        "en": "Same sound on the string above",
+        "fr": "Même son sur la corde du dessus",
+        "nl": "Zelfde klank op de snaar erboven"
+      },
+      "strings": {
+        "en": "Strings",
+        "fr": "Cordes",
+        "nl": "Snaren"
+      },
+      "title": {
+        "en": "Tablature and tuning",
+        "fr": "Tablature et accordage",
+        "nl": "Tabulatuur en stemming"
+      },
+      "tuning": {
+        "en": "Tuning",
+        "fr": "Accordage",
+        "nl": "Stemming"
+      },
+      "tuningHelp": {
+        "en": "The notes keep their sound; the frets are worked out anew.",
+        "fr": "Les notes gardent leur son ; les cases sont recalculées.",
+        "nl": "De noten houden hun klank; de frets worden opnieuw bepaald."
+      },
+      "tunings": {
+        "banjo": {
+          "en": "Banjo (open G)",
+          "fr": "Banjo (sol ouvert)",
+          "nl": "Banjo (open G)"
+        },
+        "bass": {
+          "en": "Bass",
+          "fr": "Basse",
+          "nl": "Basgitaar"
+        },
+        "bass5": {
+          "en": "Bass, 5 strings",
+          "fr": "Basse à 5 cordes",
+          "nl": "Basgitaar, 5 snaren"
+        },
+        "dadgad": {
+          "en": "Guitar, DADGAD",
+          "fr": "Guitare, DADGAD",
+          "nl": "Gitaar, DADGAD"
+        },
+        "dropD": {
+          "en": "Guitar, drop D",
+          "fr": "Guitare, drop D",
+          "nl": "Gitaar, drop D"
+        },
+        "guitar": {
+          "en": "Guitar",
+          "fr": "Guitare",
+          "nl": "Gitaar"
+        },
+        "guitar7": {
+          "en": "Guitar, 7 strings",
+          "fr": "Guitare à 7 cordes",
+          "nl": "Gitaar, 7 snaren"
+        },
+        "halfDown": {
+          "en": "Guitar, a semitone lower",
+          "fr": "Guitare, un demi-ton plus bas",
+          "nl": "Gitaar, een halve toon lager"
+        },
+        "mandolin": {
+          "en": "Mandolin",
+          "fr": "Mandoline",
+          "nl": "Mandoline"
+        },
+        "openG": {
+          "en": "Guitar, open G",
+          "fr": "Guitare, sol ouvert",
+          "nl": "Gitaar, open G"
+        },
+        "ukulele": {
+          "en": "Ukulele",
+          "fr": "Ukulélé",
+          "nl": "Ukelele"
+        }
+      },
+      "vibrato": {
+        "en": "Vibrato: slight, wide, none",
+        "fr": "Vibrato : léger, large, aucun",
+        "nl": "Vibrato: licht, breed, geen"
+      },
+      "view": {
+        "en": "Show the notes as",
+        "fr": "Afficher les notes en",
+        "nl": "Toon de noten als"
+      },
+      "views": {
+        "both": {
+          "en": "Staff and tablature",
+          "fr": "Portée et tablature",
+          "nl": "Notenbalk en tabulatuur"
+        },
+        "staff": {
+          "en": "Staff",
+          "fr": "Portée",
+          "nl": "Notenbalk"
+        },
+        "tab": {
+          "en": "Tablature",
+          "fr": "Tablature",
+          "nl": "Tabulatuur"
+        }
+      }
+    },
+    "take": {
+      "again": {
+        "en": "Record again",
+        "fr": "Enregistrer à nouveau",
+        "nl": "Opnieuw opnemen"
+      },
+      "button": {
+        "en": "Play along",
+        "fr": "Jouer",
+        "nl": "Meespelen"
+      },
+      "discard": {
+        "en": "Discard",
+        "fr": "Abandonner",
+        "nl": "Weggooien"
+      },
+      "getReady": {
+        "en": "Get ready…",
+        "fr": "Préparez-vous…",
+        "nl": "Maak je klaar…"
+      },
+      "grid": {
+        "en": "Write them in",
+        "fr": "Les écrire en",
+        "nl": "Opschrijven in"
+      },
+      "gridPlain": {
+        "en": "1/{value} notes",
+        "fr": "valeurs de 1/{value}",
+        "nl": "noten van 1/{value}"
+      },
+      "gridTriplets": {
+        "en": "1/{value} notes and triplets",
+        "fr": "valeurs de 1/{value} et triolets",
+        "nl": "noten van 1/{value} en triolen"
+      },
+      "help": {
+        "en": "Play on a MIDI keyboard, or on your computer's: the middle row of letters has the white keys, the row above it the black ones. The first and second letter of the bottom row change the octave.",
+        "fr": "Jouez sur un clavier MIDI ou sur celui de votre ordinateur : la rangée du milieu a les touches blanches, celle du dessus les noires. Les deux premières lettres de la rangée du bas changent d'octave.",
+        "nl": "Speel op een MIDI-klavier of op dat van je computer: de middelste rij letters heeft de witte toetsen, de rij erboven de zwarte. De eerste twee letters van de onderste rij veranderen het octaaf."
+      },
+      "keep": {
+        "en": "Put them in the song",
+        "fr": "Les mettre dans le morceau",
+        "nl": "In het nummer zetten"
+      },
+      "kept": {
+        "en": "{count} notes are in the song.",
+        "fr": "{count} notes sont dans le morceau.",
+        "nl": "Er staan {count} noten in het nummer."
+      },
+      "keptBelow": {
+        "en": "{count} notes are in a new track, because this one already had notes there.",
+        "fr": "{count} notes sont dans une nouvelle piste, car celle-ci avait déjà des notes à cet endroit.",
+        "nl": "Er staan {count} noten in een nieuw spoor, omdat dit spoor daar al noten had."
+      },
+      "midi": {
+        "en": "MIDI keyboard",
+        "fr": "Clavier MIDI",
+        "nl": "MIDI-klavier"
+      },
+      "nothing": {
+        "en": "Nothing was played.",
+        "fr": "Rien n'a été joué.",
+        "nl": "Er is niets gespeeld."
+      },
+      "now": {
+        "en": "Recording: play now",
+        "fr": "Enregistrement : jouez",
+        "nl": "Opname loopt: speel nu"
+      },
+      "octave": {
+        "en": "Now octave",
+        "fr": "Octave actuelle :",
+        "nl": "Nu octaaf"
+      },
+      "record": {
+        "en": "Record notes",
+        "fr": "Enregistrer des notes",
+        "nl": "Noten opnemen"
+      },
+      "stop": {
+        "en": "Stop",
+        "fr": "Arrêter",
+        "nl": "Stoppen"
+      },
+      "title": {
+        "en": "Play along and record notes",
+        "fr": "Jouer et enregistrer des notes",
+        "nl": "Meespelen en noten opnemen"
+      },
+      "waiting": {
+        "en": "{count} notes were played.",
+        "fr": "{count} notes ont été jouées.",
+        "nl": "Er zijn {count} noten gespeeld."
       }
     },
     "terms": {
@@ -3135,6 +4059,68 @@
       "en": "Welcome to Mintbeats",
       "fr": "Bienvenue dans Mintbeats",
       "nl": "Welkom bij Mintbeats"
+    },
+    "words": {
+      "all": {
+        "en": "All verses",
+        "fr": "Tous les couplets",
+        "nl": "Alle strofen"
+      },
+      "back": {
+        "en": "Previous note",
+        "fr": "Note précédente",
+        "nl": "Vorige noot"
+      },
+      "field": {
+        "en": "The word or syllable under the selected note",
+        "fr": "Le mot ou la syllabe sous la note sélectionnée",
+        "nl": "Het woord of de lettergreep onder de gekozen noot"
+      },
+      "help": {
+        "en": "A space goes to the next word, a hyphen to the next syllable, and _ holds a syllable for one more note. You can paste a whole text.",
+        "fr": "Une espace passe au mot suivant, un trait d'union à la syllabe suivante, et _ tient la syllabe sur une note de plus. Vous pouvez coller tout un texte.",
+        "nl": "Een spatie gaat naar het volgende woord, een koppelteken naar de volgende lettergreep, en _ houdt een lettergreep één noot langer aan. Je kunt een hele tekst plakken."
+      },
+      "here": {
+        "en": "Which verse is sung in this place",
+        "fr": "Couplet chanté à cet endroit",
+        "nl": "Welke strofe hier gezongen wordt"
+      },
+      "hereLabel": {
+        "en": "Sung here:",
+        "fr": "Chanté ici :",
+        "nl": "Hier gezongen:"
+      },
+      "left": {
+        "en": "Syllables for which there was no note any more:",
+        "fr": "Syllabes pour lesquelles il n'y avait plus de note :",
+        "nl": "Lettergrepen waarvoor er geen noot meer was:"
+      },
+      "none": {
+        "en": "Select a note to write the words under it.",
+        "fr": "Sélectionnez une note pour écrire les paroles dessous.",
+        "nl": "Kies een noot om er tekst onder te schrijven."
+      },
+      "on": {
+        "en": "Next note",
+        "fr": "Note suivante",
+        "nl": "Volgende noot"
+      },
+      "title": {
+        "en": "Words",
+        "fr": "Paroles",
+        "nl": "Tekst"
+      },
+      "verse": {
+        "en": "Verse {verse}",
+        "fr": "Couplet {verse}",
+        "nl": "Strofe {verse}"
+      },
+      "which": {
+        "en": "Which verse to write",
+        "fr": "Couplet à écrire",
+        "nl": "Welke strofe je schrijft"
+      }
     }
   },
   "model": {

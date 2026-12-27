@@ -12,9 +12,34 @@ const key = (name: string, more: KeyboardEventInit = {}): KeyboardEvent => new K
 
 describe('the keyboard', () => {
   afterEach(() => document.body.replaceChildren());
+  const onStaff = { string: () => null };
+
+  it('types frets on a string, and plays with letters there', () => {
+    const editor = {
+      string: () => 2, digit: vi.fn(), letter: vi.fn(), chooseLength: vi.fn(), walkString: vi.fn(), moveString: vi.fn(), raise: vi.fn(), toggleTechnique: vi.fn(),
+      stepLength: vi.fn(), walk: vi.fn(),
+    };
+    const does = (event: KeyboardEvent) => press(event, editor as unknown as EditorService, {} as PlayerService);
+    for (const digit of ['7', '0']) expect(does(key(digit))).toBe(true);
+    does(key('ArrowUp'));
+    does(key('ArrowDown', { shiftKey: true }));
+    does(key('ArrowUp', { shiftKey: true, altKey: true }));
+    does(key('+'));
+    does(key('ArrowRight'));
+    for (const [name, shiftKey] of [['h', false], ['S', true], ['b', false], ['p', false]] as const) does(key(name, { shiftKey }));
+    expect(does(key('c'))).toBe(false);
+    expect(editor.digit.mock.calls).toEqual([[7], [0]]);
+    expect(editor.walkString.mock.calls).toEqual([[-1]]);
+    expect(editor.raise.mock.calls).toEqual([[-1, 'semitone']]);
+    expect(editor.moveString.mock.calls).toEqual([[-1]]);
+    expect(editor.stepLength.mock.calls).toEqual([[1]]);
+    expect(editor.walk).toHaveBeenCalledOnce();
+    expect(editor.toggleTechnique.mock.calls).toEqual([['hammer'], ['shift'], ['bend'], ['mute']]);
+    expect([editor.letter.mock.calls, editor.chooseLength.mock.calls]).toEqual([[], []]);
+  });
 
   it('writes letters, and adds to the chord with Shift', () => {
-    const editor = { letter: vi.fn() };
+    const editor = { ...onStaff, letter: vi.fn() };
     expect(press(key('c'), editor as unknown as EditorService, {} as PlayerService)).toBe(true);
     press(key('A', { shiftKey: true }), editor as unknown as EditorService, {} as PlayerService);
     expect(editor.letter.mock.calls).toEqual([
@@ -24,7 +49,7 @@ describe('the keyboard', () => {
   });
 
   it('leaves the browser its own shortcuts', () => {
-    const editor = { letter: vi.fn(), undo: vi.fn() };
+    const editor = { ...onStaff, letter: vi.fn(), undo: vi.fn() };
     expect(press(key('c', { ctrlKey: true }), editor as unknown as EditorService, {} as PlayerService)).toBe(false);
     expect(press(key('F5'), editor as unknown as EditorService, {} as PlayerService)).toBe(false);
     expect(press(key('z', { ctrlKey: true }), editor as unknown as EditorService, {} as PlayerService)).toBe(true);
@@ -55,12 +80,12 @@ describe('the keyboard', () => {
 
 describe('a MIDI keyboard', () => {
   it('says which key goes down or up, on any channel', () => {
-    expect(keyOf([0x93, 60, 100])).toEqual({ key: 60, isDown: true });
-    expect(keyOf([0x80, 60, 0])).toEqual({ key: 60, isDown: false });
+    expect(keyOf([0x93, 60, 100])).toEqual({ key: 60, isDown: true, velocity: 100 });
+    expect(keyOf([0x80, 60, 0])).toEqual({ key: 60, isDown: false, velocity: 0 });
   });
 
   it('may say that a key is let go as a note without velocity', () => {
-    expect(keyOf([0x90, 60, 0])).toEqual({ key: 60, isDown: false });
+    expect(keyOf([0x90, 60, 0])).toEqual({ key: 60, isDown: false, velocity: 0 });
   });
 
   it('is not listened to for anything else', () => {

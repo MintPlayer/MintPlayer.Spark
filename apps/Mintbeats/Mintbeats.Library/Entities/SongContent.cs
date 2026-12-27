@@ -16,6 +16,12 @@ public class SongContent
     /// <summary>Raised by every save. A save names the version it started from (409 otherwise).</summary>
     public long Version { get; set; }
 
+    /// <summary>
+    /// The newest form of a song that a page which saved it knows. A page that knows less would drop what it does not know, such as the
+    /// words, so its saves are refused (D74). 0 for a song from before there was such a number.
+    /// </summary>
+    public int Format { get; set; }
+
     /// <summary>The shared properties (bars, tempos, meters, keys, repeats) as the client sent them: a JSON object, or empty.</summary>
     public string Head { get; set; } = string.Empty;
 

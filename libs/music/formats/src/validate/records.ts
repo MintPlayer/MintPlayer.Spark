@@ -3,8 +3,10 @@ import type {
   Automation,
   AutomationPoint,
   ClipAudio,
+  Chorus,
   ClipProps,
   Compressor,
+  Distortion,
   Envelope,
   Ending,
   Equalizer,
@@ -14,18 +16,27 @@ import type {
   Meter,
   NoteEvent,
   Oscillator,
+  Phaser,
   Placement,
+  PreciseCompressor,
   Repeat,
   Slur,
   SongMix,
   SongProps,
+  Syllable,
   TempoMark,
+  ModelPatch,
+  OscillatorPatch,
   SynthPatch,
   TrackEffects,
   TrackProps,
+  TrackTab,
   Tuplet,
+  WarmCompressor,
 } from '@mintplayer/music-model';
-import { compare, MAX_OSCILLATORS, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
+import {
+  compare, DELAY_KINDS, MAX_FRET, MAX_OSCILLATORS, MAX_POINTS, MAX_STRINGS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, REVERB_KINDS, SONG_MIX, SYNTH_MODELS, WAVES,
+} from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
 import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
@@ -67,9 +78,11 @@ function inOrder<T>(check: Check<T>, place: (item: T) => number): Check<readonly
 }
 
 const songMix = shape<SongMix>({
-  reverb: shape<SongMix['reverb']>({ seconds: number(0.1, 10), volume: number(0, 1) }),
+  reverb: shape<SongMix['reverb']>({ kind: oneOf(...REVERB_KINDS), seconds: number(0.1, 20), volume: number(0, 1) }),
   // An echo that is as loud as the one before never ends.
-  delay: shape<SongMix['delay']>({ quarters: number(0.05, 8), feedback: number(0, 0.9), volume: number(0, 1) }),
+  delay: shape<SongMix['delay']>({
+    kind: oneOf(...DELAY_KINDS), quarters: number(0.05, 8), feedback: number(0, 0.9), volume: number(0, 1), tone: number(0, 1), flutter: number(0, 1),
+  }),
 });
 
 export const SONG_PROPS: { readonly [K in keyof SongProps]: Check<SongProps[K]> } = {
@@ -85,7 +98,8 @@ export const clef = oneOf('treble', 'bass', 'alto', 'tenor', 'percussion');
 
 const equalizer = shape<Equalizer>({ low: number(-24, 24), mid: number(-24, 24), midHz: number(100, 10_000), high: number(-24, 24) });
 
-const compressor = shape<Compressor>({
+const preciseCompressor = shape<PreciseCompressor>({
+  kind: oneOf('precise'),
   threshold: number(-60, 0),
   ratio: number(1, 20),
   attack: number(0.1, 200),
@@ -94,7 +108,20 @@ const compressor = shape<Compressor>({
   key: nullable(id),
 });
 
-const effects = shape<TrackEffects>({ equalizer: nullable(equalizer), compressor: nullable(compressor), reverb: number(0, 1), delay: number(0, 1) });
+const warmCompressor = shape<WarmCompressor>({ kind: oneOf('warm'), pressure: number(0, 1), speed: number(0, 1), gain: number(-24, 24), key: nullable(id) });
+const compressor: Check<Compressor> = (value, path) => ((value as Partial<Compressor> | null)?.kind === 'warm' ? warmCompressor : preciseCompressor)(value, path);
+
+const share = number(0, 1);
+const effects = shape<TrackEffects>({
+  equalizer: nullable(equalizer),
+  compressor: nullable(compressor),
+  distortion: nullable(shape<Distortion>({ drive: share, lowCut: share, level: number(-36, 12), mix: share })),
+  chorus: nullable(shape<Chorus>({ rate: number(0, 20), depth: share, mix: share })),
+  // At the full what goes in again would never end.
+  phaser: nullable(shape<Phaser>({ rate: number(0, 20), feedback: number(0, 0.95), mix: share })),
+  reverb: share,
+  delay: share,
+});
 
 const line = (what: Automated): Check<readonly AutomationPoint[]> => {
   const [low, high] = rangeOf(what);
@@ -110,7 +137,8 @@ const automation = shape<Automation>({ volume: line('volume'), pan: line('pan'),
 const envelope = shape<Envelope>({ attack: number(0, 20), decay: number(0, 20), sustain: number(0, 1), release: number(0, 20) });
 
 /** Wide enough for every sound the editor makes, and no wider than the engine plays without trouble. */
-const synth = shape<SynthPatch>({
+const oscillatorPatch = shape<OscillatorPatch>({
+  kind: oneOf('oscillators'),
   gain: number(0, 1),
   oscillators: list(
     shape<Oscillator>({ wave: oneOf(...WAVES), level: number(0, 1), semitones: number(-48, 48), detune: number(-100, 100), pan: number(-1, 1) }),
@@ -122,9 +150,23 @@ const synth = shape<SynthPatch>({
   amp: envelope,
   filter: shape<Filter>({ cutoff: number(20, 20_000), keyTrack: number(0, 1), envelope: number(-8, 8), resonance: number(0.5, 20) }),
   filterEnvelope: envelope,
-  vibrato: optional(shape<NonNullable<SynthPatch['vibrato']>>({ rate: number(0, 20), cents: number(0, 200), delay: number(0, 10) })),
-  sweep: optional(shape<NonNullable<SynthPatch['sweep']>>({ rate: number(0, 20), octaves: number(0, 6) })),
+  vibrato: optional(shape<NonNullable<OscillatorPatch['vibrato']>>({ rate: number(0, 20), cents: number(0, 200), delay: number(0, 10) })),
+  sweep: optional(shape<NonNullable<OscillatorPatch['sweep']>>({ rate: number(0, 20), octaves: number(0, 6) })),
 });
+
+const part = number(0, 1);
+const modelPatch = shape<ModelPatch>({
+  kind: oneOf('model'),
+  model: oneOf(...SYNTH_MODELS),
+  gain: part,
+  harmonics: part,
+  timbre: part,
+  morph: part,
+  envelope: shape<ModelPatch['envelope']>({ pitch: number(-1, 1), timbre: number(-1, 1), morph: number(-1, 1), decay: number(0, 20) }),
+  amp: envelope,
+  gate: part,
+});
+const synth: Check<SynthPatch> = (value, path) => ((value as Partial<SynthPatch> | null)?.kind === 'model' ? modelPatch(value, path) : oscillatorPatch(value, path));
 
 export const trackProps = shape<TrackProps>({
   id,
@@ -141,7 +183,20 @@ export const trackProps = shape<TrackProps>({
   effects: absent(effects, NO_EFFECTS),
   automation: absent(automation, NO_AUTOMATION),
   synth: absent(nullable(synth), null),
+  tab: nullable(shape<TrackTab>({ tuning: list(integer(0, 127), MAX_STRINGS, 1), capo: integer(0, MAX_FRET), view: oneOf('staff', 'tab', 'both') })),
 });
+
+const syllable = shape<Syllable>({
+  verse: integer(1, MAX_VERSES),
+  text: text(MAX_SYLLABLE * 2),
+  hyphen: optional(boolean),
+  extend: optional(boolean),
+});
+
+const lyrics: Check<readonly Syllable[]> = (value, path) => {
+  const result = list(syllable, MAX_VERSES, 1)(value, path);
+  return result.every((s, i) => i === 0 || s.verse > result[i - 1].verse) ? result : fail(path, 'not one syllable for each verse');
+};
 
 export const noteEvent = shape<NoteEvent>({
   id,
@@ -152,6 +207,7 @@ export const noteEvent = shape<NoteEvent>({
   pitches,
   velocity: integer(1, 127),
   played: optional(shape<NonNullable<NoteEvent['played']>>({ offset: number(-4, 4), length: number(0, 1000) })),
+  lyrics: optional(lyrics),
 });
 
 export const tuplet = shape<Tuplet>({
@@ -181,4 +237,4 @@ export const clipProps: Check<ClipProps> = (value, path) => {
   return props.audio !== undefined && props.length === null ? fail(path, 'a recording without a length') : props;
 };
 
-export const placement = shape<Placement>({ id, clip: id, at: time });
+export const placement = shape<Placement>({ id, clip: id, at: time, verse: optional(integer(1, MAX_VERSES)) });

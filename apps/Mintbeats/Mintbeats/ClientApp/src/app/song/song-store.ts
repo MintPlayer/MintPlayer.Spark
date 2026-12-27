@@ -55,6 +55,7 @@ export class SongStore {
   readonly mayEdit = computed(() => this.status() === 'ready' && this.role() !== 'Viewer');
   readonly isOwner = computed(() => this.role() === 'Owner');
   readonly save = computed(() => this.session()?.save() ?? 'saved');
+  readonly isOutdated = computed(() => this.session()?.isOutdated() ?? false);
   readonly hears = computed(() => this.session()?.hears() ?? true);
   /** Whether the active track is this tab's, somebody else's, or asked of them. */
   readonly lease = computed(() => this.session()?.lease() ?? 'pending');

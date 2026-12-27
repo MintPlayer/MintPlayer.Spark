@@ -1,0 +1,152 @@
+// What a Guitar Pro file says, whatever its version. The readers make it, and nothing here depends on how a file is stored.
+import { List } from "std.collections"
+
+class GpDocument {
+  // The version that the file names, such as "8.1.5" or "FICHIER GUITAR PRO v5.10".
+  var version: string = ""
+  var title: string = ""
+  var artist: string = ""
+  var words: string = ""
+  var music: string = ""
+  var copyright: string = ""
+  let bars: List<GpMasterBar> = List<GpMasterBar>()
+  let tracks: List<GpTrack> = List<GpTrack>()
+}
+
+// What a bar is for all tracks.
+class GpMasterBar {
+  var beats: i32 = 4
+  var unit: i32 = 4
+  // Sharps above zero, flats below.
+  var fifths: i32 = 0
+  var isMinor: bool = false
+  var repeatStart: bool = false
+  // How often the repeat that ends here is played; 0 when none ends.
+  var repeatEnd: i32 = 0
+  // The passes of the ending that this bar is in.
+  let endings: List<i32> = List<i32>()
+  // A coda, a segno, or a jump to one.
+  var hasJump: bool = false
+  var section: string = ""
+  var isSwung: bool = false
+  let tempos: List<GpTempo> = List<GpTempo>()
+}
+
+class GpTempo {
+  // Where in its bar, from 0 to 1.
+  var position: f64 = 0.0
+  // Quarters in a minute.
+  var bpm: f64 = 120.0
+}
+
+class GpTrack {
+  var name: string = ""
+  var isDrums: bool = false
+  // General MIDI, from 0.
+  var program: i32 = 0
+  // Such as "steelGuitar"; empty when the version doesn't say.
+  var instrument: string = ""
+  // From what is written to what sounds, in semitones.
+  var transpose: i32 = 0
+  // 0 to 1, and -1 to 1. Only when hasMix.
+  var hasMix: bool = false
+  var volume: f64 = 0.8
+  var pan: f64 = 0.0
+  // Words that are not on the notes yet, a line for each verse.
+  let looseWords: List<string> = List<string>()
+  let staves: List<GpStaff> = List<GpStaff>()
+}
+
+class GpStaff {
+  // The keys of the open strings without the capo, from the lowest string to the highest. Empty for drums.
+  let tuning: List<i32> = List<i32>()
+  var capo: i32 = 0
+  // One for each master bar.
+  let bars: List<GpBar> = List<GpBar>()
+}
+
+class GpBar {
+  // treble, bass, alto, tenor, percussion, or empty when the version doesn't say.
+  var clef: string = ""
+  // As the bar before (1), or as the two before (2).
+  var sameAs: i32 = 0
+  let voices: List<GpVoice> = List<GpVoice>()
+}
+
+class GpVoice {
+  let beats: List<GpBeat> = List<GpBeat>()
+}
+
+// What is struck at one moment, or a rest.
+class GpBeat {
+  // 1 is a whole note, 4 a quarter.
+  var value: i32 = 4
+  var dots: i32 = 0
+  // Three in the time of two: actual 3, normal 2.
+  var actual: i32 = 1
+  var normal: i32 = 1
+  // Grace notes take no time of the bar.
+  var isGrace: bool = false
+  // 1 to 127.
+  var velocity: i32 = 80
+  // A line for each verse; a syllable that goes on in the next beat ends with a hyphen.
+  let words: List<string> = List<string>()
+  let notes: List<GpNote> = List<GpNote>()
+  // What else is written here: articulation, ornament, dynamic, whammy, text, chord.
+  let marks: List<string> = List<string>()
+}
+
+class GpNote {
+  // The key that sounds, with the capo; for drums the General MIDI drum.
+  var midi: i32 = 0
+  // The name of the pitch when the version has it: 0 is C, and the sharps; -1 when not.
+  var step: i32 = -1
+  var alter: i32 = 0
+  // From 1, the highest string; 0 for none.
+  var string: i32 = 0
+  // From the capo.
+  var fret: i32 = 0
+  // Tied to the next note of its key.
+  var isTied: bool = false
+  // A hammer-on or a pull-off to the next note on its string.
+  var isHammered: bool = false
+  // A sum: 1 to the next note, 2 the same without striking it, 4 out and down, 8 out and up, 16 in from below, 32 in from above, 64 and 128 pick scrapes.
+  var slides: i32 = 0
+  let bend: List<GpBendPoint> = List<GpBendPoint>()
+  // 0 none, 1 slight, 2 wide.
+  var vibrato: i32 = 0
+  var isPalmMuted: bool = false
+  // Struck on a string that is held so that no pitch is heard.
+  var isDead: bool = false
+  var isGhost: bool = false
+  var isLetRing: bool = false
+  var isHarmonic: bool = false
+  var isTapped: bool = false
+  // Accent, staccato.
+  var isAccented: bool = false
+  // A trill or the like.
+  var hasOrnament: bool = false
+}
+
+class GpBendPoint {
+  // The part of the note that has passed, 0 to 1.
+  var at: f64 = 0.0
+  var semitones: f64 = 0.0
+}
+
+// Adds a point to the line of a bend. Points come in order of time, and one that is there already is left out.
+fn addBend(note: GpNote, at: f64, semitones: f64) {
+  let point = GpBendPoint()
+  point.at = if at < 0.0 { 0.0 } else { if at > 1.0 { 1.0 } else { at } }
+  point.semitones = if semitones < 0.0 { 0.0 } else { semitones }
+  if note.bend.count > 0 {
+    let last = note.bend[note.bend.count - 1]
+    if point.at < last.at {
+      point.at = last.at
+    }
+    if point.at == last.at && point.semitones == last.semitones {
+      return
+    }
+  }
+  note.bend.add(point)
+}

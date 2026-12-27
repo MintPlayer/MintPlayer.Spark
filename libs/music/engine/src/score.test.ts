@@ -1,5 +1,6 @@
-import { apply, emptySong, addTrack } from '@mintplayer/music-model';
-import { counter } from '@mintplayer/music-model/src/testing';
+import type { Technique } from '@mintplayer/music-model';
+import { addTrack, apply, emptySong, fromMidi, withTab } from '@mintplayer/music-model';
+import { counter, guitarSong } from '@mintplayer/music-model/src/testing';
 import { PositionClock } from './position';
 import { assignOutputs, changes, clicksOf, countInAt, scoreOf } from './score';
 
@@ -17,6 +18,17 @@ describe('the score of a song', () => {
     expect([without.get(first), without.get(third)]).toEqual([before.get(first), before.get(third)]);
     expect(assignOutputs(song, 32, without).get(second)).toBe(before.get(second));
     expect(assignOutputs(song, 2).size).toBe(2);
+  });
+
+  it('sends a hammer-on as one note that bends', () => {
+    const on = (midi: number, technique?: Technique) => withTab(fromMidi(midi), { string: 1, technique });
+    const { song, ref } = guitarSong([[on(64, { link: 'hammer' })], [on(67)], [on(64, { mute: true })]]);
+    const notes = scoreOf(song, assignOutputs(song, 32)).notes.get(ref.track) ?? [];
+    expect(notes.map((n) => n.key)).toEqual([64, 64]);
+    expect(notes[0]).toMatchObject({ at: 0, length: 2 });
+    expect(notes[0].bend?.at(-1)?.value).toBe(3);
+    expect(notes[1].bend).toBeUndefined();
+    expect(notes[1].length).toBeLessThan(1);
   });
 
   it('sends only what changed', () => {

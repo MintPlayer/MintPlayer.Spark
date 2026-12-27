@@ -43,7 +43,7 @@ interface Line {
   readonly tuplets: readonly Tuplet[];
 }
 
-function lineText(line: Line, fragment: Fragment, bars: number, meter: Meter, fifths: number): string | null {
+function lineText(line: Line, fragment: Fragment, bars: number, meter: Meter, fifths: number): readonly string[] | null {
   const length = meterTicks(meter);
   const grid = Array.from({ length: bars }, (_, i) => ({ at: i * length, length, meter }));
   const perBar = eventsPerBar(line.events, grid);
@@ -61,6 +61,8 @@ function lineText(line: Line, fragment: Fragment, bars: number, meter: Meter, fi
   /** How much of each note has been written. */
   const written = new Map<string, number>();
   const texts: string[] = [];
+  /** The notes that are written, each tied piece on its own: every one of them takes a syllable. */
+  const heads: (NoteEvent | null)[] = [];
   const lastNote = line.events.reduce((end, e) => Math.max(end, ticksOf(e.at) + ticksOf(e.length)), 0);
   for (let i = 0; i < bars; i++) {
     const pieces = writeBar(perBar[i], line.tuplets, fromTicks(i * length), meter, 0);
@@ -86,6 +88,7 @@ function lineText(line: Line, fragment: Fragment, bars: number, meter: Meter, fi
         if (starts.has(event.id) && !piece.tieFrom) text += '('.repeat(slurs.get(`(${event.id}`) ?? 0);
         text += `${pitches.length > 1 ? `[${pitches.join('')}]` : pitches[0]}${lengthText(ticks)}`;
         if (piece.tieTo) text += '-';
+        heads.push(piece.tieFrom ? null : event);
         if (stops.has(event.id) && !piece.tieTo) text += ')'.repeat(slurs.get(`)${event.id}`) ?? 0);
       }
       text += ' ';
@@ -94,7 +97,27 @@ function lineText(line: Line, fragment: Fragment, bars: number, meter: Meter, fi
   }
   // A note that was left out or cut short, as two that overlap in one voice would be, makes the text untrue.
   if (line.events.some((e) => written.get(e.id) !== ticksOf(e.length))) return null;
-  return `${texts.join(' | ')} |`;
+  return [`${texts.join(' | ')} |`, ...wordLines(heads)];
+}
+
+/** The `w:` lines under a line of notes, one for each verse. */
+function wordLines(heads: readonly (NoteEvent | null)[]): readonly string[] {
+  const verses = Math.max(0, ...heads.flatMap((event) => event?.lyrics?.map((s) => s.verse) ?? []));
+  return Array.from({ length: verses }, (_, i) => {
+    let text = 'w:';
+    let isHeld = false;
+    for (const event of heads) {
+      const syllable = event?.lyrics?.find((s) => s.verse === i + 1);
+      if (syllable === undefined) {
+        text += isHeld ? '_' : ' *';
+        continue;
+      }
+      isHeld = syllable.extend === true;
+      const word = syllable.text.replace(/[-_*|\\%~]/g, (c) => `\\${c}`).replaceAll(' ', '~');
+      text += ` ${word}${syllable.hyphen === true ? '-' : ''}`;
+    }
+    return text;
+  });
 }
 
 export function writeAbc(fragment: Fragment, options: AbcOptions = {}): string | null {
@@ -140,5 +163,5 @@ export function writeAbc(fragment: Fragment, options: AbcOptions = {}): string |
     header.push(`V:${i + 1} clef=${clef}`);
   });
   header.push(`K:${(mode === 'minor' ? MINOR : MAJOR)[fifths + 7] ?? 'C'}`);
-  return [...header, ...bodies.flatMap((body, i) => [`V:${i + 1}`, body])].join('\n') + '\n';
+  return [...header, ...bodies.flatMap((body, i) => [`V:${i + 1}`, ...(body ?? [])])].join('\n') + '\n';
 }

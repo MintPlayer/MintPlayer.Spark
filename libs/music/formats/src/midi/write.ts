@@ -1,5 +1,5 @@
-import type { PlayNote, Song, Track } from '@mintplayer/music-model';
-import { keyAt, perform, tracksOf } from '@mintplayer/music-model';
+import type { PlayNote, PlayWord, Song, Track } from '@mintplayer/music-model';
+import { keyAt, lineAt, perform, tracksOf } from '@mintplayer/music-model';
 import type { MidiData, MidiEvent } from 'midi-file';
 import { writeMidi as serialise } from 'midi-file';
 import { barsOf, flatten } from '../flatten';
@@ -69,6 +69,66 @@ function conductor(song: Song, metadata: Metadata, performance: ReturnType<typeo
   return toTrack(events, Math.round(performance.length * PER_QUARTER));
 }
 
+/** How far the pitch wheel goes, in semitones. Told to the instrument, because its own is 2. */
+const WHEEL = 24;
+/** How often the wheel moves. */
+const WHEEL_STEP = PER_QUARTER / 48;
+
+interface Heard {
+  readonly note: PlayNote;
+  readonly length: number;
+  readonly velocity: number;
+  readonly bend: NonNullable<NonNullable<PlayNote['heard']>['bend']>;
+}
+
+/**
+ * What a channel can say of strings that are bent and slid. Its wheel moves every note that sounds, so it is only used where one note sounds alone; else the
+ * notes are written as they stand in the score.
+ */
+function heardOnChannel(notes: readonly PlayNote[], tally: Tally): readonly Heard[] {
+  const heads = notes.filter((n) => n.heard !== null).map((n): Heard => ({ note: n, length: n.heard?.length ?? n.length, velocity: n.heard?.velocity ?? n.velocity, bend: n.heard?.bend ?? [] }));
+  const end = (h: Heard): number => h.note.at + h.length;
+  const sorted = [...heads].sort((a, b) => a.note.at - b.note.at);
+  const alone = new Set<Heard>();
+  let reached = -Infinity;
+  sorted.forEach((head, i) => {
+    const next = sorted[i + 1];
+    if (reached <= head.note.at + 1e-6 && (next === undefined || next.note.at >= end(head) - 1e-6)) alone.add(head);
+    reached = Math.max(reached, end(head));
+  });
+  const bent = sorted.filter((h) => h.bend.length > 0);
+  const kept = bent.filter((h) => alone.has(h));
+  tally.left('pitchBends', bent.length - kept.length);
+  // A note that is hammered or slid to is heard in the one before it, if that one could be bent.
+  let k = 0;
+  const own = notes
+    .filter((n) => n.heard === null)
+    .sort((a, b) => a.at - b.at)
+    .filter((n) => {
+      while (k < kept.length && end(kept[k]) <= n.at) k++;
+      return !(k < kept.length && kept[k].note.at < n.at);
+    })
+    .map((note): Heard => ({ note, length: note.length, velocity: note.velocity, bend: [] }));
+  return [...heads.map((h) => (h.bend.length > 0 && !alone.has(h) ? { ...h, length: h.note.length, bend: [] } : h)), ...own].sort((a, b) => a.note.at - b.note.at);
+}
+
+/** The moves of the wheel for one note, and back to its middle. */
+function wheelOf({ note, length, bend }: Heard, channel: number): Timed[] {
+  const start = Math.round(note.at * PER_QUARTER);
+  const end = Math.round((note.at + length) * PER_QUARTER);
+  const events: Timed[] = [];
+  let before = 0;
+  const put = (tick: number, value: number): void => {
+    if (value !== before) events.push({ tick, event: { deltaTime: 0, type: 'pitchBend', channel, value } });
+    before = value;
+  };
+  for (let tick = start; tick < end; tick += WHEEL_STEP) {
+    put(tick, Math.max(-8192, Math.min(8191, Math.round((lineAt(bend, (tick - start) / PER_QUARTER) / WHEEL) * 8192))));
+  }
+  put(end, 0);
+  return events;
+}
+
 interface Sounding {
   readonly staff: number;
   readonly key: number;
@@ -91,18 +151,20 @@ function withoutUnisons(notes: readonly Sounding[], tally: Tally): readonly Soun
   return notes.filter((n) => n.length > 0);
 }
 
-function instrumentTracks(track: Track, channel: number, notes: readonly PlayNote[], tally: Tally): MidiEvent[][] {
+function instrumentTracks(track: Track, channel: number, notes: readonly PlayNote[], words: readonly PlayWord[], tally: Tally): MidiEvent[][] {
   const staffOf = new Map(Object.values(track.clips).flatMap((clip) => Object.values(clip.events).map((e) => [e.id, e.staff] as const)));
+  const heard = heardOnChannel(notes, tally);
   const sounding = withoutUnisons(
-    notes.map((n) => ({
-      staff: staffOf.get(n.event) ?? 0,
-      key: Math.min(127, Math.max(0, n.midi)),
-      at: Math.round(n.at * PER_QUARTER),
-      length: Math.round(n.length * PER_QUARTER),
-      velocity: n.velocity,
+    heard.map(({ note, length, velocity }) => ({
+      staff: staffOf.get(note.event) ?? 0,
+      key: Math.min(127, Math.max(0, note.midi)),
+      at: Math.round(note.at * PER_QUARTER),
+      length: Math.round(length * PER_QUARTER),
+      velocity: Math.min(127, Math.max(1, Math.round(velocity))),
     })),
     tally,
   );
+  const wheel = heard.filter((h) => h.bend.length > 0).flatMap((h) => wheelOf(h, channel));
   const { program, drums } = soundOf(track.instrument);
   // Two tracks are only joined again when they have a name.
   const name = track.name || (track.clefs.length > 1 ? 'Piano' : '');
@@ -113,6 +175,16 @@ function instrumentTracks(track: Track, channel: number, notes: readonly PlayNot
       { tick: 0, event: { deltaTime: 0, type: 'controller', channel, controllerType: 7, value: Math.round(track.volume * 127) } },
       { tick: 0, event: { deltaTime: 0, type: 'controller', channel, controllerType: 10, value: Math.round(track.pan * 63) + 64 } },
     ];
+    if (staff === 0 && wheel.length > 0) {
+      for (const [controllerType, value] of [[101, 0], [100, 0], [6, WHEEL], [38, 0]]) events.push({ tick: 0, event: { deltaTime: 0, type: 'controller', channel, controllerType, value } });
+      events.push(...wheel);
+    }
+    for (const { event, at, syllable } of words) {
+      if ((staffOf.get(event) ?? 0) !== staff) continue;
+      // As in the recommended practice for lyric events: a hyphen inside a word, a space after it.
+      const text = `${syllable.text}${syllable.hyphen === true ? '-' : ' '}`;
+      events.push({ tick: Math.round(at * PER_QUARTER), event: { deltaTime: 0, meta: true, type: 'lyrics', text: bytesOf(text) } });
+    }
     for (const note of sounding) {
       if (note.staff !== staff) continue;
       events.push({ tick: note.at, event: { deltaTime: 0, type: 'noteOn', channel, noteNumber: note.key, velocity: note.velocity } });
@@ -140,7 +212,7 @@ export function writeMidi(song: Song, metadata: Metadata = {}): MidiResult {
     tally.left('mute', track.mute ? 1 : 0);
     tally.left('solo', track.solo ? 1 : 0);
     tally.left('slurs', flatten(track).slurs.length);
-    return instrumentTracks(track, channels[i], notes.get(track.id) ?? [], tally);
+    return instrumentTracks(track, channels[i], notes.get(track.id) ?? [], performance.words.filter((w) => w.track === track.id), tally);
   });
   const all = [conductor(song, metadata, performance), ...parts];
   const data: MidiData = { header: { format: 1, numTracks: all.length, ticksPerBeat: PER_QUARTER }, tracks: all };

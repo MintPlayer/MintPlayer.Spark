@@ -1,0 +1,57 @@
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+
+  bs-select {
+    flex: 0 0 11rem;
+  }
+}
+
+// The frets are one row, which is pushed sideways where it doesn't fit.
+.frets {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.help {
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+// On a phone the music needs the height: two rows, which are pushed sideways.
+@media (max-width: 767.98px) {
+  .ways {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .frets,
+  .ways {
+    scrollbar-width: none;
+  }
+
+  button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}

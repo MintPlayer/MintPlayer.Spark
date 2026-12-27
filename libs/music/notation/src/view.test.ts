@@ -7,7 +7,7 @@ import { ScoreView } from './view';
 // The view with an engraver that only says what it was asked: no VexFlow, no font.
 function fakeEngraver(drawn: number[]): Engraver {
   return {
-    measure: () => ({ width: 100, startExtra: 20, above: [20], below: [20] }),
+    measure: () => ({ width: 100, startExtra: 20, above: [20], below: [20], words: [0] }),
     engrave: (score, system) => {
       drawn.push(system.first);
       let x = system.x;
@@ -16,7 +16,7 @@ function fakeEngraver(drawn: number[]): Engraver {
         x += width;
         return geometry;
       });
-      return { bars, items: [] };
+      return { bars, items: [], words: [] };
     },
   };
 }

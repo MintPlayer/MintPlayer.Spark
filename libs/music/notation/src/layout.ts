@@ -62,6 +62,7 @@ export class ScoreLayout implements Lines {
         system.end,
         system.widths.map((w) => Math.round(w * 10)),
         system.staffTops,
+        system.wordTops,
         system.height,
         content,
         // Where its ends are, and whether they are on this line.

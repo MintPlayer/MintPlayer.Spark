@@ -7,6 +7,7 @@
   "targets": {
     "typecheck": {
       "executor": "nx:run-commands",
+      "dependsOn": ["^generate"],
       "options": {
         "command": "tsc -p tsconfig.json",
         "cwd": "libs/music/formats"
@@ -14,6 +15,7 @@
     },
     "test": {
       "executor": "nx:run-commands",
+      "dependsOn": ["^generate"],
       "options": {
         "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
         "cwd": "libs/music/formats"

@@ -1,4 +1,4 @@
-import type { Clef, Key, Meter } from '@mintplayer/music-model';
+import type { Clef, Key, Meter, Syllable } from '@mintplayer/music-model';
 import { fromMidi } from '@mintplayer/music-model';
 import type { MidiData, MidiEvent } from 'midi-file';
 import { parseMidi } from 'midi-file';
@@ -11,6 +11,7 @@ import { checkMidi } from './check';
 import type { Grid, Placed } from './quantise';
 import { DEFAULT_GRID, quantise } from './quantise';
 import { spell } from './spell';
+import { syllablesOfMidi } from './words';
 
 // A MIDI file holds what was played, not what was written: times are quantised, lengths guessed, notes spelled and hands told apart.
 
@@ -29,6 +30,12 @@ interface Part {
   volume: number | undefined;
   pan: number | undefined;
   readonly notes: Note[];
+}
+
+/** A syllable of a track, at the time at which the file has it. */
+interface Word {
+  readonly tick: number;
+  readonly text: string;
 }
 
 interface Times {
@@ -55,7 +62,6 @@ const UNKEPT: Readonly<Record<string, LeftCode>> = {
   pitchBend: 'pitchBends',
   sysEx: 'systemExclusive',
   endSysEx: 'systemExclusive',
-  lyrics: 'lyrics',
   marker: 'texts',
   cuePoint: 'texts',
   text: 'texts',
@@ -63,9 +69,10 @@ const UNKEPT: Readonly<Record<string, LeftCode>> = {
   channelAftertouch: 'controllers',
 };
 
-function readTrack(events: readonly MidiEvent[], times: Times, tally: Tally, first: boolean): readonly Part[] {
+function readTrack(events: readonly MidiEvent[], times: Times, tally: Tally, first: boolean): { readonly parts: readonly Part[]; readonly words: readonly Word[] } {
   let tick = 0;
   let name = '';
+  const words: Word[] = [];
   const parts = new Map<number, Part>();
   /** Notes that are held, by channel and key. */
   const held = new Map<number, Note>();
@@ -86,6 +93,9 @@ function readTrack(events: readonly MidiEvent[], times: Times, tally: Tally, fir
     switch (event.type) {
       case 'trackName':
         name ||= textOf(event.text);
+        break;
+      case 'lyrics':
+        words.push({ tick, text: textOf(event.text) });
         break;
       case 'copyrightNotice':
         tally.meta('rights', textOf(event.text));
@@ -137,7 +147,7 @@ function readTrack(events: readonly MidiEvent[], times: Times, tally: Tally, fir
   for (const own of result) own.name = name;
   // The first track of a file without notes carries its title.
   if (first && result.length === 0) tally.meta('title', name);
-  return result;
+  return { parts: result, words };
 }
 
 /** The hands of one staff each that a track written by us, or by a notation program, is split into: same channel, program and name. */
@@ -199,6 +209,29 @@ function signatures(times: Times, scale: number, end: number, tally: Tally): Sig
   return { meters, keys, starts };
 }
 
+/** Puts syllables on the notes of the part that begins the most notes with them. */
+function sing(words: readonly (Word & Pick<Syllable, 'hyphen'>)[], parts: readonly Part[], near: number, sung: Map<Note, Syllable>, tally: Tally): void {
+  let best: readonly (Note | undefined)[] = [];
+  let most = -1;
+  for (const part of parts) {
+    if (part.channel === DRUMS) continue;
+    const notes = [...part.notes].sort((a, b) => a.tick - b.tick || b.key - a.key);
+    let i = 0;
+    // A syllable is on the first note that begins with it: of a chord, the highest one.
+    const found = words.map(({ tick }) => {
+      while (i < notes.length && notes[i].tick < tick - near) i++;
+      return notes[i] !== undefined && notes[i].tick <= tick + near && !sung.has(notes[i]) ? notes[i] : undefined;
+    });
+    const count = new Set(found.filter((n) => n !== undefined)).size;
+    if (count > most) [best, most] = [found, count];
+  }
+  words.forEach(({ text, hyphen }, i) => {
+    const note = best[i];
+    if (note === undefined || sung.has(note)) tally.left('lyrics');
+    else sung.set(note, { verse: 1, text, ...(hyphen === true ? { hyphen } : {}) });
+  });
+}
+
 export function readMidi(bytes: Uint8Array, tally: Tally, grid: Grid = DEFAULT_GRID): Draft {
   checkMidi(bytes);
   let midi: MidiData;
@@ -212,13 +245,21 @@ export function readMidi(bytes: Uint8Array, tally: Tally, grid: Grid = DEFAULT_G
   if (!perQuarter) throw new FormatError('unsupportedSmpte');
 
   const times: Times = { tempos: [], meters: [], keys: [], end: 0 };
-  const parts = midi.tracks.flatMap((events, i) => readTrack(events, times, tally, i === 0));
+  const read = midi.tracks.map((events, i) => readTrack(events, times, tally, i === 0));
+  const parts = read.flatMap((track) => track.parts);
   if (parts.length === 0) throw new FormatError('empty');
   within('tracks', parts.length);
   within(
     'notes',
     parts.reduce((sum, p) => sum + p.notes.length, 0),
   );
+
+  // Words in a track without notes, as karaoke files have them, go to the part whose notes begin with them.
+  const sung = new Map<Note, Syllable>();
+  for (const track of read) {
+    const words = syllablesOfMidi(track.words);
+    if (words.length > 0) sing(words, track.parts.length > 0 ? track.parts : parts, perQuarter / 8, sung, tally);
+  }
 
   const scale = QUARTER / perQuarter;
   let moved = 0;
@@ -260,6 +301,7 @@ export function readMidi(bytes: Uint8Array, tally: Tally, grid: Grid = DEFAULT_G
       tie: false,
       slurStarts: [],
       slurStops: [],
+      ...(sung.has(note) ? { lyrics: [sung.get(note) as Syllable] } : {}),
     });
     const notes = group.map((part) => byPart.get(part) ?? []);
     const keysOf = (list: readonly [Note, Placed][]) => list.map(([note]) => note.key);
@@ -286,7 +328,9 @@ export function readMidi(bytes: Uint8Array, tally: Tally, grid: Grid = DEFAULT_G
     };
   });
 
-  const tempos: readonly DraftTempo[] = times.tempos.map((t) => {
+  // A file that says no tempo is played at 120: that is the standard's.
+  const said = times.tempos.length > 0 ? times.tempos : [{ tick: 0, bpm: 120 }];
+  const tempos: readonly DraftTempo[] = said.map((t) => {
     // On a 64th, so that the fraction stays readable.
     const step = WHOLE / 64;
     return { at: Math.round((t.tick * scale) / step) * step, bpm: t.bpm };

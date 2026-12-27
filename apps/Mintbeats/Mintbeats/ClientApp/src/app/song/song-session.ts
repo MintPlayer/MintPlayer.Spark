@@ -1,10 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { inject, signal } from '@angular/core';
 import {
   CoEditSession, followChannel, type CoEditNews, type CoEditSessionHost, type KeptSave, type LeaseAnswer, type LeaseCall,
 } from '@mintplayer/ng-spark/co-editing';
 import type { LiveChannelEvent } from '@mintplayer/ng-spark/models';
 import { SparkLiveService } from '@mintplayer/ng-spark/services';
+import { SONG_FORMAT } from '@mintplayer/music-formats';
 import { SONG_PART } from '@mintplayer/music-model';
 import { firstValueFrom, type Observable } from 'rxjs';
 import type { SongChanges, SongContent } from './song-content';
@@ -38,6 +39,8 @@ export class SongSession extends CoEditSession<SongBatch, SongSave, CoEditNews> 
   private readonly http = inject(HttpClient);
   private readonly live = inject(SparkLiveService);
   private readonly url: string;
+  /** A newer page saved the song, so the server takes no saves of this one: it would drop what it doesn't know (D74). */
+  readonly isOutdated = signal(false);
 
   constructor(
     private readonly key: string,
@@ -64,15 +67,21 @@ export class SongSession extends CoEditSession<SongBatch, SongSave, CoEditNews> 
 
   /** The document's next save, or null when there is none to make. */
   send(batch: SongBatch | null, unsaved: boolean): Promise<void> {
-    return this.sendBatch(batch, unsaved, batch ?? { parts: [], gone: [] }, ({ version, changes }) =>
-      firstValueFrom(
-        this.http.patch<{ version: number; gained?: readonly string[] }>(`${this.url}/content`, {
-          baseVersion: version,
-          origin: this.origin,
-          ...changes,
-        }),
-      ),
-    );
+    return this.sendBatch(batch, unsaved, batch ?? { parts: [], gone: [] }, async ({ version, changes }) => {
+      try {
+        return await firstValueFrom(
+          this.http.patch<{ version: number; gained?: readonly string[] }>(`${this.url}/content`, {
+            baseVersion: version,
+            format: SONG_FORMAT,
+            origin: this.origin,
+            ...changes,
+          }),
+        );
+      } catch (error) {
+        if (error instanceof HttpErrorResponse && (error.error as { readonly code?: unknown } | null)?.code === 'outdated') this.isOutdated.set(true);
+        throw error;
+      }
+    });
   }
 
   protected override follow(): Observable<LiveChannelEvent<CoEditNews>> {

@@ -35,6 +35,7 @@
     "libs/music/formats",
     "libs/music/bank",
     "libs/music/mp3",
+    "libs/music/guitarpro",
     "libs/music/print",
     "libs/music/sources",
     "libs/mercator/core",

@@ -8,9 +8,16 @@
 
       <bs-checkbox [checked]="own.effects.compressor !== null" [disabled]="!store.mayEdit()" (checkedChange)="use('compressor', $event === true)" data-effect-compressor>{{ 'app.effects.compressor' | t }}</bs-checkbox>
       <app-knobs names="app.effects" [rows]="compressor()" />
-      @if (own.effects.compressor !== null) {
+      @if (own.effects.compressor; as compressor) {
+        <span class="label">{{ 'app.effects.kind' | t }}</span>
+        <bs-select [options]="compressors()" [value]="compressor.kind" [disabled]="!store.mayEdit()" (valueChange)="press($event)" [inputLabel]="'app.effects.kind' | t" data-effect-compressor-kind />
         <span class="label">{{ 'app.effects.key' | t }}</span>
         <bs-select [options]="keys()" [value]="key()" [disabled]="!store.mayEdit()" (valueChange)="follow($event)" [inputLabel]="'app.effects.key' | t" data-effect-key />
+      }
+
+      @for (sound of sounds(); track sound.key) {
+        <bs-checkbox [checked]="sound.isOn" [disabled]="!store.mayEdit()" (checkedChange)="use(sound.key, $event === true)" [attr.data-effect]="sound.key">{{ 'app.effects.' + sound.key | t }}</bs-checkbox>
+        <app-knobs names="app.effects" [rows]="sound.rows" />
       }
 
       <h2>{{ 'app.effects.sends' | t }}</h2>
@@ -18,6 +25,10 @@
 
       <h2>{{ 'app.effects.song' | t }}</h2>
       <p class="note">{{ 'app.effects.songText' | t }}</p>
+      <span class="label">{{ 'app.effects.reverb' | t }}</span>
+      <bs-select [options]="reverbs()" [value]="mix().reverb.kind" [disabled]="!store.mayEdit()" (valueChange)="reverberate($event)" [inputLabel]="'app.effects.reverb' | t" data-effect-reverb-kind />
+      <span class="label">{{ 'app.effects.delay' | t }}</span>
+      <bs-select [options]="delays()" [value]="mix().delay.kind" [disabled]="!store.mayEdit()" (valueChange)="echoAs($event)" [inputLabel]="'app.effects.delay' | t" data-effect-delay-kind />
       <app-knobs names="app.effects" [rows]="shared()" />
       <span class="label">{{ 'app.effects.delayQuarters' | t }}</span>
       <bs-select [options]="echoes" [value]="echo()" [disabled]="!store.mayEdit()" (valueChange)="echoAt($event)" [inputLabel]="'app.effects.delayQuarters' | t" data-effect-echo />

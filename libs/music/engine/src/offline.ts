@@ -2,7 +2,8 @@ import type { Song } from '@mintplayer/music-model';
 import { perform, tracksOf } from '@mintplayer/music-model';
 import type { LoadInstrument, LoadRecording } from './instrument-loader';
 import { loadAny } from './load-any';
-import { LIMITER_DELAY, Mixer, mixesOf } from './mixer';
+import { limiterSamples } from './effects/limiter';
+import { Mixer, mixesOf } from './mixer';
 import { createEngineNode } from './node';
 import type { EngineSettings, WorkletMessage } from './protocol';
 import { DEFAULT_SETTINGS } from './protocol';
@@ -42,7 +43,7 @@ export async function renderSong(song: Song, options: RenderOptions): Promise<Au
   const uses = { reverb: sends('reverb'), delay: sends('delay') };
   const seconds = new TempoMap(score.timeline.tempos).seconds(end) + (options.tail ?? 3) + effectTail(song.mix, song.tempos[0].bpm, uses);
   // The limiter gives everything back a little later. Those first samples are not in the file, so that it begins with the song (PRD S10).
-  const late = Math.round(LIMITER_DELAY * sampleRate);
+  const late = limiterSamples(sampleRate);
   const context = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate) + late, sampleRate);
   // The sequencer stops at the song's end; the voices go on dying away into the tail.
   const node = await createEngineNode(context, options.workletUrl, { ...settings, offline: { instruments, update: changes(undefined, score) } });

@@ -1,0 +1,442 @@
+// Guitar Pro 7 and 8 (.gp): a zip with one XML file. Written from files that Guitar Pro 8 saved, and from nobody's code (docs/mintbeats_PRD.md, S19).
+//
+// The file is a set of tables: a bar of a staff names its voices, a voice its beats, a beat its notes and its rhythm. What is equal is stored once.
+import { List, Map } from "std.collections"
+import { Bytes } from "std.binary"
+import { Encoding } from "std.encoding"
+import "std.strings"
+import { GpBar, GpBeat, GpDocument, GpMasterBar, GpNote, GpStaff, GpTempo, GpTrack, GpVoice, addBend } from "./document"
+import { invalid, maxBars, maxNotes, maxStaves, maxTracks, within } from "./limits"
+import { XmlNode, parseXml, partsOf, trimmed, wholesOf } from "./xml"
+import { zipFile } from "./zip"
+
+fn tableOf(root: XmlNode, name: string): Map<string, XmlNode> {
+  let table = Map<string, XmlNode>()
+  for row in root.rows(name) {
+    table.set(row.attribute("id"), row)
+  }
+  return table
+}
+
+fn rowOf(table: Map<string, XmlNode>, id: string): XmlNode {
+  let row = table.get(id)
+  if row == null {
+    throw invalid()
+  }
+  return row
+}
+
+fn propertyOf(element: XmlNode, name: string): XmlNode? {
+  for property in element.rows("Properties") {
+    if property.attribute("name") == name {
+      return property
+    }
+  }
+  return null
+}
+
+fn hasProperty(element: XmlNode, name: string): bool => propertyOf(element, name) != null
+
+fn propertyNumber(element: XmlNode, name: string, part: string, fallback: f64): f64 {
+  let property = propertyOf(element, name)
+  if property == null {
+    return fallback
+  }
+  return property.numberOf(part, fallback)
+}
+
+fn propertyWhole(element: XmlNode, name: string, part: string, fallback: i32): i32 {
+  let property = propertyOf(element, name)
+  if property == null {
+    return fallback
+  }
+  return property.wholeOf(part, fallback)
+}
+
+fn valueOfName(name: string): i32 {
+  let names: List<string> = ["Whole", "Half", "Quarter", "Eighth", "16th", "32nd", "64th", "128th"]
+  var value = 1
+  for known in names {
+    if known == name {
+      return value
+    }
+    value = value * 2
+  }
+  throw invalid()
+}
+
+fn velocityOfName(name: string): i32 {
+  let names: List<string> = ["PPP", "PP", "P", "MP", "MF", "F", "FF", "FFF"]
+  let velocities: List<i32> = [16, 33, 49, 64, 80, 96, 112, 126]
+  for i in 0..names.count {
+    if names[i] == name {
+      return velocities[i]
+    }
+  }
+  return 80
+}
+
+fn clefOfName(name: string): string {
+  if name == "F4" {
+    return "bass"
+  }
+  if name == "C3" {
+    return "alto"
+  }
+  if name == "C4" {
+    return "tenor"
+  }
+  if name == "Neutral" {
+    return "percussion"
+  }
+  return "treble"
+}
+
+fn readGpif(data: Bytes): GpDocument {
+  let file = zipFile(data, "Content/score.gpif")
+  if file == null {
+    throw invalid()
+  }
+  let root = parseXml(Encoding.utf8().decode(file))
+  if root.name != "GPIF" {
+    throw invalid()
+  }
+  return GpifReader(root).read()
+}
+
+class GpifReader {
+  private let root: XmlNode
+  private let document: GpDocument = GpDocument()
+  private let bars: Map<string, XmlNode>
+  private let voices: Map<string, XmlNode>
+  private let beats: Map<string, XmlNode>
+  private let notes: Map<string, XmlNode>
+  private let rhythms: Map<string, XmlNode>
+  private let staves: List<GpStaff> = List<GpStaff>()
+  // For each staff, the drums of its kit in order; empty for another instrument.
+  private let kits: List<List<i32>> = List<List<i32>>()
+  private var used: i32 = 0
+
+  constructor(root: XmlNode) {
+    this.root = root
+    this.bars = tableOf(root, "Bars")
+    this.voices = tableOf(root, "Voices")
+    this.beats = tableOf(root, "Beats")
+    this.notes = tableOf(root, "Notes")
+    this.rhythms = tableOf(root, "Rhythms")
+  }
+
+  fn read(): GpDocument {
+    let document = this.document
+    document.version = this.root.textOf("GPVersion")
+    let score = this.root.child("Score")
+    if score != null {
+      let both = score.textOf("WordsAndMusic")
+      document.title = score.textOf("Title")
+      document.artist = score.textOf("Artist")
+      document.words = if score.textOf("Words") == "" { both } else { score.textOf("Words") }
+      document.music = if score.textOf("Music") == "" { both } else { score.textOf("Music") }
+      document.copyright = score.textOf("Copyright")
+    }
+    let tracks = this.root.rows("Tracks")
+    within("tracks", tracks.count, maxTracks)
+    for track in tracks {
+      this.readTrack(track)
+    }
+    within("staves", this.staves.count, maxStaves)
+    let masters = this.root.rows("MasterBars")
+    within("bars", masters.count, maxBars)
+    var fifths = 0
+    var isMinor = false
+    for master in masters {
+      let bar = masterBarOf(master)
+      let key = master.child("Key")
+      if key != null {
+        fifths = key.wholeOf("AccidentalCount", 0)
+        isMinor = key.textOf("Mode") == "Minor"
+      }
+      bar.fifths = fifths
+      bar.isMinor = isMinor
+      document.bars.add(bar)
+      let ids = partsOf(master.textOf("Bars"))
+      for i in 0..this.staves.count {
+        this.staves[i].bars.add(if i < ids.count { this.barOf(rowOf(this.bars, ids[i]), this.staves[i], this.kits[i]) } else { GpBar() })
+      }
+    }
+    this.readTempos()
+    return document
+  }
+
+  private fn readTempos() {
+    let master = this.root.child("MasterTrack")
+    if master == null {
+      return
+    }
+    // The unit of a tempo: an eighth, a quarter, a dotted quarter, a half, a dotted half.
+    let units: List<f64> = [0.5, 1.0, 1.5, 2.0, 3.0]
+    for automation in master.rows("Automations") {
+      let bar = automation.wholeOf("Bar", -1)
+      let parts = partsOf(automation.textOf("Value"))
+      if automation.textOf("Type") == "Tempo" && bar >= 0 && bar < this.document.bars.count && parts.count > 0 {
+        let value = f64.tryParse(parts[0])
+        let unit = if parts.count > 1 { i32.tryParse(parts[1]) ?? 2 } else { 2 }
+        if value != null {
+          let tempo = GpTempo()
+          tempo.position = automation.numberOf("Position", 0.0)
+          tempo.bpm = value * (if unit >= 1 && unit <= 5 { units[unit - 1] } else { 1.0 })
+          this.document.bars[bar].tempos.add(tempo)
+        }
+      }
+    }
+  }
+
+  private fn readTrack(element: XmlNode) {
+    let track = GpTrack()
+    track.name = element.textOf("Name")
+    let kit = List<i32>()
+    let instruments = element.child("InstrumentSet")
+    if instruments != null {
+      track.instrument = instruments.textOf("Type")
+      for part in instruments.rows("Elements") {
+        for articulation in part.rows("Articulations") {
+          kit.add(articulation.wholeOf("OutputMidiNumber", -1))
+        }
+      }
+    }
+    let channel = element.child("MidiConnection")
+    track.isDrums = track.instrument == "drumKit" || (channel != null && channel.wholeOf("PrimaryChannel", 0) == 9)
+    for sound in element.rows("Sounds") {
+      let midi = sound.child("MIDI")
+      if midi != null {
+        track.program = midi.wholeOf("Program", 0)
+        break
+      }
+    }
+    let transpose = element.child("Transpose")
+    if transpose != null && !track.isDrums {
+      track.transpose = transpose.wholeOf("Chromatic", 0) + 12 * transpose.wholeOf("Octave", 0)
+    }
+    let words = element.child("Lyrics")
+    if words != null && words.attribute("dispatched") != "true" {
+      for line in words.children {
+        if line.textOf("Text") != "" {
+          track.looseWords.add(line.textOf("Text"))
+        }
+      }
+    }
+    for part in element.rows("Staves") {
+      let staff = GpStaff()
+      let tuning = propertyOf(part, "Tuning")
+      if tuning != null && !track.isDrums {
+        for key in wholesOf(tuning.textOf("Pitches")) {
+          staff.tuning.add(key)
+        }
+      }
+      staff.capo = propertyWhole(part, "CapoFret", "Fret", 0)
+      track.staves.add(staff)
+      this.staves.add(staff)
+      this.kits.add(if track.isDrums { kit } else { List<i32>() })
+    }
+    this.document.tracks.add(track)
+  }
+
+  private fn barOf(element: XmlNode, staff: GpStaff, kit: List<i32>): GpBar {
+    let bar = GpBar()
+    bar.clef = clefOfName(element.textOf("Clef"))
+    let same = element.textOf("SimileMark")
+    if same == "Simple" {
+      bar.sameAs = 1
+    } else if same == "FirstOfDouble" || same == "SecondOfDouble" {
+      bar.sameAs = 2
+    }
+    for id in partsOf(element.textOf("Voices")) {
+      let voice = GpVoice()
+      // A voice without anything still has its place.
+      if id != "-1" {
+        for beat in partsOf(rowOf(this.voices, id).textOf("Beats")) {
+          voice.beats.add(this.beatOf(rowOf(this.beats, beat), staff, kit))
+        }
+      }
+      bar.voices.add(voice)
+    }
+    return bar
+  }
+
+  private fn beatOf(element: XmlNode, staff: GpStaff, kit: List<i32>): GpBeat {
+    let beat = GpBeat()
+    let reference = element.child("Rhythm")
+    if reference == null {
+      throw invalid()
+    }
+    let rhythm = rowOf(this.rhythms, reference.attribute("ref"))
+    beat.value = valueOfName(rhythm.textOf("NoteValue"))
+    let dots = rhythm.child("AugmentationDot")
+    if dots != null {
+      beat.dots = i32.tryParse(dots.attribute("count")) ?? 1
+      if beat.dots < 0 || beat.dots > 4 {
+        throw invalid()
+      }
+    }
+    for tuplet in rhythm.children {
+      if tuplet.name == "PrimaryTuplet" || tuplet.name == "SecondaryTuplet" {
+        let played = i32.tryParse(tuplet.attribute("num")) ?? 0
+        let written = i32.tryParse(tuplet.attribute("den")) ?? 0
+        if played < 1 || played > 64 || written < 1 || written > 64 {
+          throw invalid()
+        }
+        beat.actual = beat.actual * played
+        beat.normal = beat.normal * written
+      }
+    }
+    beat.isGrace = element.child("GraceNotes") != null
+    beat.velocity = velocityOfName(element.textOf("Dynamic"))
+    for line in element.rows("Lyrics") {
+      beat.words.add(trimmed(line.text))
+    }
+    for part in element.children {
+      let mark = markOf(part.name)
+      if mark != "" {
+        beat.marks.add(mark)
+      }
+    }
+    for property in element.rows("Properties") {
+      let name = property.attribute("name")
+      if name == "Slapped" || name == "Popped" {
+        beat.marks.add("articulation")
+      } else if name == "Brush" || name == "Rasgueado" || name == "VibratoWTremBar" {
+        beat.marks.add("ornament")
+      }
+    }
+    let ids = partsOf(element.textOf("Notes"))
+    this.used = this.used + 1 + ids.count
+    within("notes", this.used, maxNotes)
+    for id in ids {
+      let note = noteOf(rowOf(this.notes, id), staff, kit)
+      if note != null {
+        beat.notes.add(note)
+      }
+    }
+    return beat
+  }
+}
+
+fn masterBarOf(element: XmlNode): GpMasterBar {
+  let bar = GpMasterBar()
+  let time = element.textOf("Time").split("/")
+  if time.count != 2 {
+    throw invalid()
+  }
+  bar.beats = i32.tryParse(time[0]) ?? 0
+  bar.unit = i32.tryParse(time[1]) ?? 0
+  let repeat = element.child("Repeat")
+  if repeat != null {
+    bar.repeatStart = repeat.attribute("start") == "true"
+    if repeat.attribute("end") == "true" {
+      let times = i32.tryParse(repeat.attribute("count")) ?? 2
+      bar.repeatEnd = if times < 2 { 2 } else { times }
+    }
+  }
+  for pass in wholesOf(element.textOf("AlternateEndings")) {
+    bar.endings.add(pass)
+  }
+  bar.hasJump = element.child("Directions") != null
+  let section = element.child("Section")
+  if section != null {
+    bar.section = section.textOf("Text")
+  }
+  let feel = element.textOf("TripletFeel")
+  bar.isSwung = feel != "" && feel != "NoTripletFeel"
+  return bar
+}
+
+fn markOf(name: string): string {
+  if name == "Tremolo" || name == "Arpeggio" {
+    return "ornament"
+  }
+  if name == "Fadding" || name == "Hairpin" {
+    return "dynamic"
+  }
+  if name == "Whammy" {
+    return "whammy"
+  }
+  if name == "FreeText" {
+    return "text"
+  }
+  if name == "Chord" {
+    return "chord"
+  }
+  return ""
+}
+
+// Null for a note that doesn't say what sounds.
+fn noteOf(element: XmlNode, staff: GpStaff, kit: List<i32>): GpNote? {
+  let note = GpNote()
+  let row = propertyWhole(element, "String", "String", -1)
+  note.fret = propertyWhole(element, "Fret", "Fret", 0)
+  note.midi = propertyWhole(element, "Midi", "Number", -1)
+  let hasString = row >= 0 && row < staff.tuning.count
+  if hasString {
+    // The file counts from the lowest one.
+    note.string = staff.tuning.count - row
+    if note.midi < 0 {
+      note.midi = staff.tuning[row] + staff.capo + note.fret
+    }
+  }
+  let drum = element.wholeOf("InstrumentArticulation", -1)
+  if drum >= 0 && drum < kit.count && kit[drum] >= 0 {
+    note.midi = kit[drum]
+  }
+  if note.midi < 0 || note.midi > 127 {
+    return null
+  }
+  let concert = propertyOf(element, "ConcertPitch")
+  if concert != null && kit.count == 0 {
+    nameNote(note, concert)
+  }
+  let tie = element.child("Tie")
+  note.isTied = tie != null && tie.attribute("origin") == "true"
+  note.isHammered = hasProperty(element, "HopoOrigin")
+  note.slides = propertyWhole(element, "Slide", "Flags", 0)
+  if hasProperty(element, "Bended") {
+    let middle = propertyNumber(element, "BendMiddleValue", "Float", -1.0)
+    // 100 is the end of the note, and a whole tone.
+    addBend(note, propertyNumber(element, "BendOriginOffset", "Float", 0.0) / 100.0, propertyNumber(element, "BendOriginValue", "Float", 0.0) / 50.0)
+    if middle >= 0.0 {
+      addBend(note, propertyNumber(element, "BendMiddleOffset1", "Float", 50.0) / 100.0, middle / 50.0)
+      addBend(note, propertyNumber(element, "BendMiddleOffset2", "Float", 50.0) / 100.0, middle / 50.0)
+    }
+    addBend(note, propertyNumber(element, "BendDestinationOffset", "Float", 100.0) / 100.0, propertyNumber(element, "BendDestinationValue", "Float", 0.0) / 50.0)
+  }
+  let vibrato = element.textOf("Vibrato")
+  note.vibrato = if vibrato == "" { 0 } else { if vibrato == "Wide" { 2 } else { 1 } }
+  note.isPalmMuted = hasProperty(element, "PalmMuted")
+  note.isDead = hasProperty(element, "Muted")
+  note.isGhost = element.child("AntiAccent") != null
+  note.isLetRing = element.child("LetRing") != null
+  note.isHarmonic = hasProperty(element, "Harmonic")
+  note.isTapped = hasProperty(element, "Tapped") || hasProperty(element, "LeftHandTapped")
+  note.isAccented = element.child("Accent") != null
+  note.hasOrnament = element.child("Trill") != null || element.child("Ornament") != null
+  return note
+}
+
+// The name that the file gives the pitch, when it is that key.
+fn nameNote(note: GpNote, concert: XmlNode) {
+  let pitch = concert.child("Pitch")
+  if pitch == null || pitch.textOf("Step").len() != 1 {
+    return
+  }
+  let step = "CDEFGAB".indexOf(pitch.textOf("Step"))
+  let sign = pitch.textOf("Accidental")
+  var alter = 0
+  for i in 0..sign.len() {
+    let code = sign.codePointAt(i)
+    alter = alter + (if code == 35 { 1 } else { if code == 98 { -1 } else { if code == 120 { 2 } else { 0 } } })
+  }
+  let keys: List<i32> = [0, 2, 4, 5, 7, 9, 11]
+  if step < 0 || alter < -2 || alter > 2 || (note.midi - keys[step] - alter) % 12 != 0 {
+    return
+  }
+  note.step = step
+  note.alter = alter
+}

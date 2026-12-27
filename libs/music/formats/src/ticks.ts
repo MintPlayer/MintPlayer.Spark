@@ -27,3 +27,12 @@ export function meterOfLength(ticks: number): MeterShape {
   }
   return { beats, unit };
 }
+
+/** A length that one note has, with one dot at most: a tuplet of this length is full. */
+export function isPlain(ticks: number): boolean {
+  let rest = WHOLE / 128;
+  if (ticks % rest !== 0) return false;
+  rest = ticks / rest;
+  while (rest % 2 === 0 && rest > 0) rest /= 2;
+  return rest === 1 || rest === 3;
+}

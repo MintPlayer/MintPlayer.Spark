@@ -15,6 +15,7 @@
       "@mintplayer/music-formats": ["./libs/music/formats/src/index.ts"],
       "@mintplayer/music-bank": ["./libs/music/bank/src/index.ts"],
       "@mintplayer/music-mp3": ["./libs/music/mp3/src/index.ts"],
+      "@mintplayer/music-guitarpro": ["./libs/music/guitarpro/src/index.ts"],
       "@mintplayer/music-print": ["./libs/music/print/src/index.ts"],
       "@mintplayer/music-sources": ["./libs/music/sources/src/index.ts"],
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],

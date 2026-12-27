@@ -49,7 +49,9 @@ export interface Fm {
   readonly sustainIndex: number;
 }
 
-export interface SynthPatch {
+/** Oscillators through a filter, both with an envelope. */
+export interface OscillatorPatch {
+  readonly kind: 'oscillators';
   /** Sets the loudness next to the recorded instruments; measured, not chosen by ear. */
   readonly gain: number;
   readonly oscillators: readonly Oscillator[];
@@ -63,3 +65,28 @@ export interface SynthPatch {
   /** A slow movement of the cutoff: Hz and octaves. */
   readonly sweep?: { readonly rate: number; readonly octaves: number };
 }
+
+/** Ways of making a sound that are each something of their own (D73). The last eight die away by themselves. */
+export const SYNTH_MODELS = [
+  'analog', 'filtered', 'phase', 'folded', 'fm', 'formant', 'additive', 'terrain', 'swarm', 'noise', 'particles',
+  'string', 'modal', 'kick-analog', 'kick-electronic', 'snare-analog', 'snare-electronic', 'hat-analog', 'hat-electronic',
+] as const;
+export type SynthModel = (typeof SYNTH_MODELS)[number];
+
+/** One of the models. The three numbers are 0 to 1, and do something else in each. */
+export interface ModelPatch {
+  readonly kind: 'model';
+  readonly model: SynthModel;
+  /** As that of the other kind. */
+  readonly gain: number;
+  readonly harmonics: number;
+  readonly timbre: number;
+  readonly morph: number;
+  /** How much a note begins away from that, -1 to 1, and how many seconds it takes to come back. A `pitch` of 1 is four octaves. */
+  readonly envelope: { readonly pitch: number; readonly timbre: number; readonly morph: number; readonly decay: number };
+  readonly amp: Envelope;
+  /** 1: getting softer is only that. 0: it gets duller too. */
+  readonly gate: number;
+}
+
+export type SynthPatch = OscillatorPatch | ModelPatch;

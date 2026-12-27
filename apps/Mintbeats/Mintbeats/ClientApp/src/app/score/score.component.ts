@@ -22,6 +22,11 @@ export interface Frame {
   readonly adds: boolean;
 }
 
+interface Place {
+  readonly track: string;
+  readonly staff: number;
+}
+
 /** A pointer that moved less than this was put down, not dragged. */
 const STILL = 6;
 /** The playhead is kept this far from the bottom of what is in view. */
@@ -42,6 +47,7 @@ export class ScoreComponent {
   readonly song = input.required<Song>();
   readonly playhead = input<number | null>(null);
   readonly sounding = input<ReadonlySet<string>>(new Set());
+  readonly sung = input<ReadonlySet<string>>(new Set());
   readonly selection = input<ReadonlySet<string>>(new Set());
   readonly ghost = input<Ghost | null>(null);
   readonly cursors = input<readonly Cursor[]>([]);
@@ -71,6 +77,10 @@ export class ScoreComponent {
   private readonly colors = computed(() => (this.theme.effectiveMode() === 'dark' ? DARK : LIGHT));
   private view: ScoreView | null = null;
   private followed = -1;
+  /** The staff that is worked on, which is also the one that is kept in view while the song plays. */
+  private place: Place | null = null;
+  /** The bar that was asked for before there was a score to show it in. */
+  private wanted: number | null = null;
 
   protected readonly frame = signal<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null>(null);
   private readonly pointers = new Map<number, PointerEvent>();
@@ -91,12 +101,16 @@ export class ScoreComponent {
     });
     effect(() => {
       const song = this.song();
-      if (this.fontReady()) this.view?.update(song);
+      if (!this.fontReady() || this.view === null) return;
+      this.view.update(song);
+      if (this.wanted !== null) this.reveal(this.wanted);
+      this.wanted = null;
     });
     effect(() => {
       const state = {
         playhead: this.playhead(),
         sounding: this.sounding(),
+        sung: this.sung(),
         selection: this.selection(),
         ghost: this.ghost(),
         cursors: this.cursors(),
@@ -114,11 +128,17 @@ export class ScoreComponent {
     return this.view?.score ?? null;
   }
 
-  /** Brings a bar into view. */
-  reveal(bar: number): void {
-    const box = this.view?.boxOfBar(bar) ?? null;
-    if (box === null) return;
+  /** Brings a bar into view; of a line that is higher than the view, the staff that is worked on. */
+  reveal(bar: number, place: Place | null = this.place): void {
+    this.place = place;
+    if (this.view === null) {
+      this.wanted = bar;
+      return;
+    }
     const host = this.host().nativeElement;
+    const line = this.view?.boxOfBar(bar) ?? null;
+    if (line === null) return;
+    const box = line.h <= host.clientHeight ? line : ((place && this.view?.boxOfStaff(bar, place.track, place.staff)) ?? { ...line, h: Math.max(0, host.clientHeight - 2 * FOLLOW_MARGIN) });
     if (box.y < host.scrollTop) host.scrollTop = Math.max(0, box.y - FOLLOW_MARGIN);
     else if (box.y + box.h > host.scrollTop + host.clientHeight) host.scrollTop = box.y + box.h - host.clientHeight + FOLLOW_MARGIN;
     if (box.x < host.scrollLeft) host.scrollLeft = Math.max(0, box.x - FOLLOW_MARGIN);

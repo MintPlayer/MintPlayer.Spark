@@ -1,6 +1,7 @@
 import { Click } from './click';
 import { Compressors } from './compressors';
 import { CurveSource } from './curves';
+import { Inserts } from './effects/inserts';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
 import type { EngineCommand, EngineSettings, EngineStatus, EngineTrack, PlayedNote, ScoreUpdate } from './protocol';
 import { clickOutput, previewOutput, synthId } from './protocol';
@@ -22,11 +23,18 @@ export class EngineCore implements SequencerSink {
   private readonly ticker: Click;
   private readonly recordings: Recordings;
   private readonly compressors: Compressors;
+  private readonly inserts: Inserts;
   private readonly curves: CurveSource;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
+  private readonly bendNote = (note: SoundingNote, semitones: number): void => {
+    for (const source of this.sources) source.bend(note.track.output, note.key, semitones);
+  };
   /** The tracks with a sound of their own. */
   private own: ReadonlySet<string> = new Set();
+  private tracks: readonly EngineTrack[] = [];
+  /** The keys that are played along, and on which output each began to sound. */
+  private readonly keys = new Map<string, { readonly key: number; readonly output: number }>();
   private preview: { key: number; frames: number } | null = null;
 
   constructor(
@@ -38,6 +46,7 @@ export class EngineCore implements SequencerSink {
     this.ticker = new Click(sampleRate);
     this.recordings = new Recordings(sampleRate);
     this.compressors = new Compressors(sampleRate);
+    this.inserts = new Inserts(sampleRate);
     this.curves = new CurveSource(sampleRate, settings);
   }
 
@@ -85,6 +94,9 @@ export class EngineCore implements SequencerSink {
       case 'preview':
         this.startPreview(command.instrument, command.key, command.velocity, command.seconds);
         break;
+      case 'key':
+        this.playKey(command.track, command.key, command.velocity, command.isDown);
+        break;
       case 'synth':
         if (this.own.has(command.track)) this.load(synthId(command.track), { kind: 'synth', patch: command.patch });
         break;
@@ -107,11 +119,13 @@ export class EngineCore implements SequencerSink {
       let count = Math.min(BLOCK, frames - offset);
       if (this.preview !== null) count = Math.min(count, this.preview.frames);
       count = this.sequencer.step(count);
+      this.sequencer.eachBend(this.bendNote);
       for (const source of this.sources) source.render(outputs, offset, count);
       this.recordings.begin();
       this.sequencer.eachSound(this.want);
       this.recordings.render(outputs, offset, count);
       this.compressors.process(outputs, offset, count);
+      this.inserts.process(outputs, offset, count);
       this.curves.render(outputs, offset, count, this.sequencer.quarter, this.sequencer.quarterAfter(count));
       this.ticker.render(outputs[clickOutput(this.settings)], offset, count);
       this.sequencer.commit(count);
@@ -132,6 +146,8 @@ export class EngineCore implements SequencerSink {
     let sounds = false;
     for (const source of this.sources) {
       if (!source.has(note.track.instrument)) continue;
+      // The key may have been bent when it sounded last.
+      source.bend(note.track.output, note.key, 0);
       source.noteOn(note.track.output, note.track.instrument, note.key, note.velocity);
       sounds = true;
     }
@@ -158,9 +174,11 @@ export class EngineCore implements SequencerSink {
 
   private update(update: ScoreUpdate): void {
     if (update.tracks !== undefined) {
+      this.tracks = update.tracks;
       this.setSynths(update.tracks);
       this.sequencer.setTracks(update.tracks);
       this.compressors.setTracks(update.tracks);
+      this.inserts.setTracks(update.tracks);
       this.curves.setTracks(update.tracks);
     }
     if (update.timeline !== undefined) this.sequencer.setTimeline(update.timeline);
@@ -179,6 +197,19 @@ export class EngineCore implements SequencerSink {
     }
     for (const id of this.own) if (!own.has(id)) for (const source of this.sources) source.unload(synthId(id));
     this.own = own;
+  }
+
+  private playKey(id: string, key: number, velocity: number, isDown: boolean): void {
+    const name = `${id}/${key}`;
+    const held = this.keys.get(name);
+    if (held !== undefined) for (const source of this.sources) source.noteOff(held.output, key);
+    this.keys.delete(name);
+    const track = this.tracks.find((t) => t.id === id);
+    const source = track === undefined ? undefined : this.sources.find((s) => s.has(track.instrument));
+    if (!isDown || track === undefined || source === undefined) return;
+    source.bend(track.output, key, 0);
+    source.noteOn(track.output, track.instrument, key, velocity);
+    this.keys.set(name, { key, output: track.output });
   }
 
   private startPreview(instrument: string, key: number, velocity: number, seconds: number): void {

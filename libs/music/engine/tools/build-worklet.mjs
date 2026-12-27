@@ -1,5 +1,5 @@
 // Bundles the worklet into one ES module, which the app imports with `{ loader: 'file' }` (docs/mintbeats_PRD.md §7.1 S1). `--watch` rebuilds on every change.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 
@@ -13,6 +13,8 @@ const options = {
   target: 'es2022',
   minify: true,
   legalComments: 'eof',
+  // The licences of the code that was ported ask that their text goes along.
+  footer: { js: `/*!\n${await readFile(new URL('../NOTICE.md', import.meta.url), 'utf8')}*/` },
   logLevel: 'info',
 };
 

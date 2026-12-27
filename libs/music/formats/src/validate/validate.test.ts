@@ -1,4 +1,4 @@
-import type { AutomationPoint, SynthPatch } from '@mintplayer/music-model';
+import type { AutomationPoint, ModelPatch, OscillatorPatch } from '@mintplayer/music-model';
 import { addTrack, apply, changeTrack, emptySong, insertBars, MAX_POINTS, NO_AUTOMATION, NO_EFFECTS, removeTrack, setPoint, SONG_MIX } from '@mintplayer/music-model';
 import { counter } from '@mintplayer/music-model/src/testing';
 import { readFragment, writeFragment } from '../fragment';
@@ -45,7 +45,8 @@ describe('validating what comes from the server', () => {
     const song = randomSong(3);
     const [id] = Object.keys(song.tracks);
     const envelope = { attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.1 };
-    const patch: SynthPatch = {
+    const patch: OscillatorPatch = {
+      kind: 'oscillators',
       gain: 0.1,
       oscillators: [{ wave: 'saw', level: 1, semitones: 0, detune: 5, pan: 0 }],
       noise: 0,
@@ -61,6 +62,18 @@ describe('validating what comes from the server', () => {
     expect(passes({ ...patch, oscillators: [] })).toBe(false);
     expect(passes({ ...patch, oscillators: [{ ...patch.oscillators[0], wave: 'noise' }] })).toBe(false);
     expect(passes({ ...patch, filter: { ...patch.filter, resonance: 0 } })).toBe(false);
+
+    const model: ModelPatch = {
+      kind: 'model', model: 'string', gain: 0.4, harmonics: 0.2, timbre: 0.5, morph: 0.7, envelope: { pitch: -1, timbre: 0.5, morph: 0, decay: 0.3 }, amp: envelope, gate: 1,
+    };
+    const modelled = apply(song, changeTrack(song, id, { synth: model }));
+    expect(validateSong(copy(modelled))).toEqual({ ok: true, value: modelled });
+    expect(passes({ ...model, model: 'speech' })).toBe(false);
+    expect(passes({ ...model, morph: 1.1 })).toBe(false);
+    expect(passes({ ...model, envelope: { ...model.envelope, pitch: 2 } })).toBe(false);
+    // Each kind has its own fields, and there is no third one.
+    expect(passes({ ...model, kind: 'oscillators' })).toBe(false);
+    expect(passes({ ...patch, kind: 'other' })).toBe(false);
   });
 
   it('drops fields it does not know', () => {
@@ -73,6 +86,7 @@ describe('validating what comes from the server', () => {
     ['no bars', { ...emptySong(), bars: 0 }],
     ['too many bars', { ...emptySong(), bars: 1e9 }],
     ['a tempo map that starts late', { ...emptySong(), tempos: [{ at: [1, 1], bpm: 100 }] }],
+    ['a reverb of a kind that we do not have', { ...emptySong(), mix: { ...SONG_MIX, reverb: { ...SONG_MIX.reverb, kind: 'cave' } } }],
     ['an echo that never ends', { ...emptySong(), mix: { ...SONG_MIX, delay: { ...SONG_MIX.delay, feedback: 1 } } }],
     ['endless repeats', { ...emptySong(), repeats: [{ from: 0, to: 1, times: 1e9, endings: [] }] }],
     ['a track under a name that every object has', JSON.parse('{"tracks": {"__proto__": {}}}')],

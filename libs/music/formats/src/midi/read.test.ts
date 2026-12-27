@@ -3,6 +3,7 @@ import type { MidiEvent } from 'midi-file';
 import { writeMidi } from 'midi-file';
 import { read } from '../read';
 import { quantise } from './quantise';
+import { QUARTER } from '../ticks';
 import { spell } from './spell';
 
 interface Note {
@@ -67,6 +68,14 @@ describe('reading MIDI', () => {
     ]);
   });
 
+  it('takes a file whose notes all end one tick early as written, not as played', () => {
+    // An eighth, a quarter, a rest, and two dotted eighths.
+    const written = [[0, 240], [240, 480], [1200, 360], [1560, 360]] as const;
+    const result = quantise(written.map(([tick, length]) => ({ tick, duration: length - 1 })), PPQ);
+    expect(result.moved).toBe(0);
+    expect(result.notes.map((n) => [n.at, n.length])).toEqual(written.map(([tick, length]) => [(tick * QUARTER) / PPQ, (length * QUARTER) / PPQ]));
+  });
+
   it('separates notes that sound over each other into two voices', () => {
     const events = eventsOf(
       file([
@@ -85,6 +94,10 @@ describe('reading MIDI', () => {
     ]);
     const [track] = tracksOf(read(file(notes)).song);
     expect(track.clefs).toEqual(['treble', 'bass']);
+  });
+
+  it('plays a file without a tempo at 120, as the standard says', () => {
+    expect(read(file([{ at: 0, length: PPQ, key: 60 }])).song.tempos.map((t) => t.bpm)).toEqual([120]);
   });
 
   it('knows the drum channel', () => {

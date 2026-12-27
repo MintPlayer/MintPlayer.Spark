@@ -1,0 +1,45 @@
+<bs-modal [open]="shown() !== null" (openChange)="$event || track.set(null)">
+  <ng-container *bsModalHeader>{{ 'app.tab.title' | t }}: {{ shown()?.track?.name }}</ng-container>
+  @if (shown(); as own) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form>
+      <div class="rows">
+        <label>
+          <span>{{ 'app.tab.view' | t }}</span>
+          <bs-select [options]="views()" [value]="own.tab.view" [disabled]="!store.mayEdit()" (valueChange)="chooseView($event)" [inputLabel]="'app.tab.view' | t" data-tab-view />
+        </label>
+        <label>
+          <span>{{ 'app.tab.tuning' | t }}</span>
+          <bs-select [options]="tunings()" [value]="tuning()" [disabled]="!store.mayEdit()" (valueChange)="chooseTuning($event)" [inputLabel]="'app.tab.tuning' | t" data-tab-tuning />
+        </label>
+        <label>
+          <span>{{ 'app.tab.capo' | t }}</span>
+          <bs-select [options]="capos()" [value]="own.tab.capo + ''" [disabled]="!store.mayEdit()" (valueChange)="chooseCapo($event)" [inputLabel]="'app.tab.capo' | t" data-tab-capo />
+        </label>
+      </div>
+
+      <h2>{{ 'app.tab.strings' | t }}</h2>
+      <ol data-tab-strings>
+        @for (row of strings(); track row.string) {
+          <li>
+            <span class="key">{{ row.name }}</span>
+            <button type="button" [color]="colors.secondary" [disabled]="!store.mayEdit() || row.key === 0" [title]="'app.tab.lower' | t" [attr.aria-label]="('app.tab.lower' | t) + ': ' + row.name" (click)="tune(row.string, row.key - 1)" data-string-lower>
+              <spark-icon name="arrow-down" />
+            </button>
+            <button type="button" [color]="colors.secondary" [disabled]="!store.mayEdit() || row.key === 127" [title]="'app.tab.raise' | t" [attr.aria-label]="('app.tab.raise' | t) + ': ' + row.name" (click)="tune(row.string, row.key + 1)" data-string-raise>
+              <spark-icon name="arrow-up" />
+            </button>
+          </li>
+        }
+      </ol>
+      <div class="buttons">
+        <button type="button" [color]="colors.secondary" [disabled]="!store.mayEdit() || !mayAdd()" (click)="count(1)" data-string-add><spark-icon name="plus-lg" /> {{ 'app.tab.addString' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="!store.mayEdit() || strings().length === 1" (click)="count(-1)" data-string-remove><spark-icon name="trash" /> {{ 'app.tab.removeString' | t }}</button>
+      </div>
+      <p class="help">{{ 'app.tab.tuningHelp' | t }}</p>
+    </bs-form>
+  }
+  <div *bsModalFooter>
+    <button type="button" [color]="colors.primary" (click)="track.set(null)" data-tab-close>{{ 'app.close' | t }}</button>
+  </div>
+</bs-modal>

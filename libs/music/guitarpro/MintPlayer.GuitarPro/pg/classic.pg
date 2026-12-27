@@ -1,0 +1,732 @@
+// Guitar Pro 3, 4 and 5 (.gp3, .gp4, .gp5): one stream of bytes without lengths or marks, so every field has to be read to know where the next one is.
+// Written from Editor on Fire's description of the format (BSD-3-Clause, see NOTICE.md) and compared with files that Guitar Pro 8 saved.
+import { List } from "std.collections"
+import { Bytes } from "std.binary"
+import { Encoding } from "std.encoding"
+import { cp1252 } from "std.encoding.cp1252"
+import "std.strings"
+import { GpBar, GpBeat, GpDocument, GpMasterBar, GpNote, GpStaff, GpTempo, GpTrack, GpVoice, addBend } from "./document"
+import { invalid, maxBars, maxNotes, maxTracks, within } from "./limits"
+import { spreadWords } from "./words"
+
+// "FICHIER GUITAR PRO v5.10", behind its length.
+fn isClassic(data: Bytes): bool {
+  let start = "FICHIER GUITAR"
+  if data.length < 31 {
+    return false
+  }
+  for i in 0..start.len() {
+    if (i32)data[i + 1] != start.codePointAt(i) {
+      return false
+    }
+  }
+  return true
+}
+
+class ClassicReader {
+  private let data: Bytes
+  private var at: i32 = 0
+  // Such as 510 for 5.10.
+  private var version: i32 = 0
+  private let document: GpDocument = GpDocument()
+  private let programs: List<i32> = List<i32>()
+  private let volumes: List<i32> = List<i32>()
+  private let pans: List<i32> = List<i32>()
+  // The open strings from the highest one, as the file has them, for each track.
+  private let strings: List<List<i32>> = List<List<i32>>()
+  private var used: i32 = 0
+  // The last note on each string, for each voice of each track.
+  private let last: List<List<GpNote?>> = List<List<GpNote?>>()
+
+  constructor(data: Bytes) {
+    this.data = data
+  }
+
+  fn read(): GpDocument {
+    let document = this.document
+    document.version = this.fixedText(30)
+    this.version = versionOf(document.version)
+    let is5 = this.version >= 500
+    document.title = this.text()
+    this.text()
+    document.artist = this.text()
+    this.text()
+    if is5 {
+      document.words = this.text()
+    }
+    document.music = this.text()
+    document.copyright = this.text()
+    this.text()
+    this.text()
+    let notices = this.whole()
+    within("texts", notices, 10000)
+    for i in 0..notices {
+      this.text()
+    }
+    let isSwung = !is5 && this.byte() != 0
+    var singer = 0
+    let lines = List<string>()
+    let starts = List<i32>()
+    if this.version >= 400 {
+      singer = this.whole()
+      for i in 0..5 {
+        starts.add(this.whole())
+        lines.add(this.raw(this.whole()))
+      }
+    }
+    if is5 {
+      this.skip(if this.version > 500 { 19 } else { 0 })
+      this.skip(30)
+      for i in 0..10 {
+        this.text()
+      }
+      this.text()
+    }
+    let tempo = GpTempo()
+    tempo.bpm = (f64)this.whole()
+    if this.version > 500 {
+      this.skip(1)
+    }
+    var fifths = 0
+    if this.version >= 400 {
+      fifths = this.signed()
+      this.skip(4)
+    } else {
+      fifths = this.whole()
+    }
+    for i in 0..64 {
+      this.programs.add(this.whole())
+      this.volumes.add(this.signed())
+      this.pans.add(this.signed())
+      this.skip(6)
+    }
+    let jumps = List<i32>()
+    if is5 {
+      for i in 0..19 {
+        jumps.add(this.byte() | (this.byte() << 8))
+      }
+      this.skip(4)
+    }
+    let bars = this.whole()
+    let tracks = this.whole()
+    within("bars", bars, maxBars)
+    within("tracks", tracks, maxTracks)
+    if bars == 0 || tracks == 0 {
+      throw invalid()
+    }
+    for i in 0..bars {
+      this.readMasterBar(fifths, isSwung)
+    }
+    for jump in jumps {
+      if jump > 0 && jump <= bars {
+        document.bars[jump - 1].hasJump = true
+      }
+    }
+    if tempo.bpm > 0.0 {
+      document.bars[0].tempos.add(tempo)
+    }
+    for i in 0..tracks {
+      this.readTrack()
+    }
+    for bar in 0..bars {
+      for track in 0..tracks {
+        this.readBar(bar, track)
+      }
+    }
+    if singer > 0 && singer <= tracks {
+      for i in 0..lines.count {
+        spreadWords(document.tracks[singer - 1].staves[0], lines[i], i, starts[i] - 1)
+      }
+    }
+    return document
+  }
+
+  // Whether everything was read: a test of the reader.
+  fn isAtEnd(): bool => this.at == this.data.length
+
+  private fn skip(count: i32) {
+    if count < 0 || count > this.data.length - this.at {
+      throw Error("truncated")
+    }
+    this.at = this.at + count
+  }
+
+  private fn byte(): i32 {
+    if this.at >= this.data.length {
+      throw Error("truncated")
+    }
+    let value = (i32)this.data[this.at]
+    this.at = this.at + 1
+    return value
+  }
+
+  private fn signed(): i32 {
+    let value = this.byte()
+    return if value > 127 { value - 256 } else { value }
+  }
+
+  private fn whole(): i32 {
+    let a = this.byte()
+    let b = this.byte()
+    let c = this.byte()
+    return a | (b << 8) | (c << 16) | (this.signed() << 24)
+  }
+
+  private fn raw(length: i32): string {
+    let start = this.at
+    this.skip(length)
+    return this.decoded(start, length)
+  }
+
+  private fn decoded(start: i32, length: i32): string {
+    let bytes = this.data.slice(start, start + length)
+    // Guitar Pro 8 writes UTF-8 here. Before it, a text was in the code page of the computer, which the file doesn't tell: the one of Western Europe is a guess.
+    return if isUtf8(bytes) { Encoding.utf8().decode(bytes) } else { cp1252().decode(bytes) }
+  }
+
+  // A text behind its length, in a field of `size` bytes.
+  private fn fixedText(size: i32): string {
+    let length = this.byte()
+    let start = this.at
+    this.skip(size)
+    return this.decoded(start, if length < size { length } else { size })
+  }
+
+  // The same, behind the size of the field, which counts the byte of the length too.
+  private fn text(): string {
+    let size = this.whole()
+    return this.fixedText(if size > 0 { size - 1 } else { 0 })
+  }
+
+  private fn readMasterBar(fifths: i32, isSwung: bool) {
+    let bar = GpMasterBar()
+    let count = this.document.bars.count
+    bar.isSwung = isSwung
+    if count > 0 {
+      let before = this.document.bars[count - 1]
+      bar.beats = before.beats
+      bar.unit = before.unit
+      bar.fifths = before.fifths
+      bar.isMinor = before.isMinor
+    } else {
+      bar.fifths = fifths
+    }
+    let flags = this.byte()
+    if (flags & 1) != 0 {
+      bar.beats = this.byte()
+    }
+    if (flags & 2) != 0 {
+      bar.unit = this.byte()
+    }
+    bar.repeatStart = (flags & 4) != 0
+    if (flags & 8) != 0 {
+      // Version 5 counts all times, those before it the ones after the first.
+      let times = this.byte() + (if this.version >= 500 { 0 } else { 1 })
+      bar.repeatEnd = if times < 2 { 2 } else { times }
+    }
+    if this.version < 500 && (flags & 16) != 0 {
+      this.addEndings(bar, this.byte())
+    }
+    if (flags & 32) != 0 {
+      bar.section = this.text()
+      this.skip(4)
+    }
+    if (flags & 64) != 0 {
+      bar.fifths = this.signed()
+      bar.isMinor = this.byte() == 1
+    }
+    if this.version >= 500 {
+      if (flags & 3) != 0 {
+        this.skip(4)
+      }
+      let endings = this.byte()
+      if (flags & 16) != 0 {
+        for i in 0..8 {
+          if (endings & (1 << i)) != 0 {
+            bar.endings.add(i + 1)
+          }
+        }
+      }
+      bar.isSwung = this.byte() != 0
+      this.skip(1)
+    }
+    this.document.bars.add(bar)
+  }
+
+  // Before version 5 an ending has one number: its last pass. It begins behind that of the ending before it.
+  private fn addEndings(bar: GpMasterBar, number: i32) {
+    if number < 1 || number > 32 {
+      return
+    }
+    var first = 1
+    var i = this.document.bars.count - 1
+    while i >= 0 {
+      let before = this.document.bars[i]
+      if before.endings.count > 0 {
+        first = before.endings[before.endings.count - 1] + 1
+        break
+      }
+      if before.repeatEnd > 0 {
+        // The first pass went through bars without a bracket.
+        first = number
+        break
+      }
+      if before.repeatStart {
+        break
+      }
+      i = i - 1
+    }
+    for pass in (if first <= number { first } else { number })..(number + 1) {
+      bar.endings.add(pass)
+    }
+  }
+
+  private fn readTrack() {
+    let track = GpTrack()
+    let staff = GpStaff()
+    let flags = this.byte()
+    track.name = this.fixedText(40)
+    let count = this.whole()
+    if count < 0 || count > 7 {
+      throw invalid()
+    }
+    let keys = List<i32>()
+    for i in 0..7 {
+      let key = this.whole()
+      if i < count {
+        keys.add(key)
+      }
+    }
+    let port = this.whole()
+    let channel = this.whole()
+    this.skip(8)
+    staff.capo = this.whole()
+    this.skip(4)
+    if this.version > 500 {
+      this.skip(49)
+      this.text()
+      this.text()
+    } else if this.version == 500 {
+      this.skip(45)
+    }
+    track.isDrums = (flags & 1) != 0 || channel == 10
+    let place = (port - 1) * 16 + channel - 1
+    if place >= 0 && place < 64 {
+      track.program = this.programs[place]
+      track.hasMix = true
+      track.volume = part16(this.volumes[place])
+      track.pan = part16(this.pans[place]) * 2.0 - 1.0
+    }
+    if track.program < 0 || track.program > 127 {
+      track.program = 0
+    }
+    if track.isDrums {
+      staff.capo = 0
+    } else {
+      for i in 0..count {
+        staff.tuning.add(keys[count - 1 - i])
+      }
+      // Guitars and basses are written an octave above what they sound. The file takes that for granted.
+      if track.program >= 24 && track.program <= 39 {
+        track.transpose = -12
+      }
+    }
+    track.staves.add(staff)
+    this.document.tracks.add(track)
+    this.strings.add(keys)
+    for voice in 0..2 {
+      let none = List<GpNote?>()
+      for i in 0..8 {
+        none.add(null)
+      }
+      this.last.add(none)
+    }
+  }
+
+  private fn readBar(index: i32, track: i32) {
+    let bar = GpBar()
+    // Before each bar of each track, and not behind the last one.
+    if this.version >= 500 {
+      this.skip(1)
+    }
+    for number in 0..(if this.version >= 500 { 2 } else { 1 }) {
+      let voice = GpVoice()
+      let count = this.whole()
+      within("notes", count, maxNotes)
+      var time = 0.0
+      var isEmpty = true
+      for i in 0..count {
+        if this.readBeat(index, track, number, time, voice) {
+          isEmpty = false
+        }
+        time = time + partOfWhole(voice.beats[voice.beats.count - 1])
+      }
+      bar.voices.add(if isEmpty { GpVoice() } else { voice })
+    }
+    this.document.tracks[track].staves[0].bars.add(bar)
+  }
+
+  // Whether there is a beat, and not the place of one.
+  private fn readBeat(index: i32, track: i32, number: i32, time: f64, voice: GpVoice): bool {
+    this.used = this.used + 1
+    within("notes", this.used, maxNotes)
+    let beat = GpBeat()
+    let flags = this.byte()
+    let isNothing = (flags & 64) != 0 && this.byte() == 0
+    beat.dots = if (flags & 1) != 0 { 1 } else { 0 }
+    let value = this.signed()
+    if value < -2 || value > 5 {
+      throw invalid()
+    }
+    beat.value = 1 << (value + 2)
+    if (flags & 32) != 0 {
+      let played = this.whole()
+      if played < 0 || played > 64 {
+        throw invalid()
+      }
+      var normal = 1
+      while normal * 2 <= played {
+        normal = normal * 2
+      }
+      if normal < played {
+        beat.actual = played
+        beat.normal = normal
+      }
+    }
+    if (flags & 2) != 0 {
+      this.readChord(this.strings[track].count)
+      beat.marks.add("chord")
+    }
+    if (flags & 4) != 0 {
+      this.text()
+      beat.marks.add("text")
+    }
+    let ofAll = GpNote()
+    if (flags & 8) != 0 {
+      this.readBeatEffects(beat, ofAll)
+    }
+    if (flags & 16) != 0 {
+      this.readMix(index, time, beat)
+    }
+    let used = this.byte()
+    let graces = GpBeat()
+    graces.isGrace = true
+    graces.value = 32
+    // The highest string first.
+    for i in 0..7 {
+      if (used & (64 >> i)) != 0 {
+        this.used = this.used + 1
+        let note = this.readNote(track, number, i, beat, graces)
+        if note != null {
+          note.vibrato = if note.vibrato > ofAll.vibrato { note.vibrato } else { ofAll.vibrato }
+          note.isHarmonic = note.isHarmonic || ofAll.isHarmonic
+          note.isTapped = note.isTapped || ofAll.isTapped
+          beat.notes.add(note)
+        }
+      }
+    }
+    if this.version >= 500 {
+      this.skip(1)
+      if (this.byte() & 8) != 0 {
+        this.skip(1)
+      }
+    }
+    if graces.notes.count > 0 {
+      voice.beats.add(graces)
+    }
+    voice.beats.add(beat)
+    return !isNothing
+  }
+
+  private fn readChord(count: i32) {
+    if this.byte() == 0 {
+      this.text()
+      if this.whole() != 0 {
+        this.skip(count * 4)
+      }
+      return
+    }
+    // Before version 4 six of its fields have three bytes more.
+    this.skip(if this.version >= 400 { 106 } else { 124 })
+  }
+
+  private fn readBeatEffects(beat: GpBeat, ofAll: GpNote) {
+    let flags = this.byte()
+    let more = if this.version >= 400 { this.byte() } else { 0 }
+    ofAll.vibrato = if (flags & 2) != 0 { 2 } else { flags & 1 }
+    ofAll.isHarmonic = (flags & 12) != 0
+    if (flags & 16) != 0 {
+      beat.marks.add("dynamic")
+    }
+    if (flags & 32) != 0 {
+      let kind = this.byte()
+      if this.version < 400 {
+        this.skip(4)
+      }
+      if kind == 1 {
+        ofAll.isTapped = true
+      } else if kind > 1 {
+        beat.marks.add("articulation")
+      } else if this.version < 400 {
+        beat.marks.add("whammy")
+      }
+    }
+    if (more & 4) != 0 {
+      this.readBend(null)
+      beat.marks.add("whammy")
+    }
+    if (flags & 64) != 0 {
+      this.skip(2)
+      beat.marks.add("ornament")
+    }
+    if (more & 1) != 0 {
+      beat.marks.add("ornament")
+    }
+    if (more & 2) != 0 {
+      this.skip(1)
+    }
+  }
+
+  private fn readMix(index: i32, time: f64, beat: GpBeat) {
+    if this.signed() >= 0 {
+      beat.marks.add("program")
+    }
+    if this.version >= 500 {
+      this.skip(16)
+    }
+    // Volume, pan, chorus, reverb, phaser, tremolo.
+    var changes = 0
+    for i in 0..6 {
+      if this.signed() >= 0 {
+        changes = changes + 1
+      }
+    }
+    if changes > 0 {
+      beat.marks.add("mix")
+    }
+    if this.version >= 500 {
+      this.text()
+    }
+    let bpm = this.whole()
+    this.skip(changes)
+    if bpm >= 0 {
+      this.skip(if this.version > 500 { 2 } else { 1 })
+      if bpm > 0 {
+        let bar = this.document.bars[index]
+        let tempo = GpTempo()
+        let position = time * (f64)bar.unit / (f64)(if bar.beats > 0 { bar.beats } else { 1 })
+        tempo.position = if position > 1.0 { 1.0 } else { position }
+        tempo.bpm = (f64)bpm
+        // Each track says it again.
+        var isNew = true
+        for known in bar.tempos {
+          if known.position == tempo.position {
+            known.bpm = tempo.bpm
+            isNew = false
+          }
+        }
+        if isNew {
+          bar.tempos.add(tempo)
+        }
+      }
+    }
+    if this.version >= 400 {
+      this.skip(1)
+    }
+    if this.version >= 500 {
+      this.skip(1)
+    }
+    if this.version > 500 {
+      this.text()
+      this.text()
+    }
+  }
+
+  // The points are in sixtieths of the note, and 100 is a whole tone.
+  private fn readBend(note: GpNote?) {
+    this.skip(5)
+    let count = this.whole()
+    within("notes", count, 1000)
+    for i in 0..count {
+      let place = this.whole()
+      let height = this.whole()
+      this.skip(1)
+      if note != null {
+        addBend(note, (f64)place / 60.0, (f64)height / 50.0)
+      }
+    }
+  }
+
+  // Null for a note on a string that the track doesn't have.
+  private fn readNote(track: i32, number: i32, string: i32, beat: GpBeat, graces: GpBeat): GpNote? {
+    let note = GpNote()
+    let flags = this.byte()
+    let is5 = this.version >= 500
+    note.isAccented = (flags & 66) != 0
+    note.isGhost = (flags & 4) != 0
+    let kind = if (flags & 32) != 0 { this.byte() } else { 1 }
+    if !is5 && (flags & 1) != 0 {
+      this.skip(2)
+    }
+    beat.velocity = velocityOf(if (flags & 16) != 0 { this.byte() } else { 6 })
+    if (flags & 32) != 0 {
+      note.fret = this.signed()
+    }
+    if (flags & 128) != 0 {
+      this.skip(2)
+    }
+    if is5 {
+      if (flags & 1) != 0 {
+        this.skip(8)
+      }
+      this.skip(1)
+    }
+    var graceFret = -1
+    if (flags & 8) != 0 {
+      graceFret = this.readNoteEffects(note)
+    }
+    let keys = this.strings[track]
+    if string >= keys.count {
+      return null
+    }
+    let staff = this.document.tracks[track].staves[0]
+    let isDrums = this.document.tracks[track].isDrums
+    let place = this.last[track * 2 + number]
+    note.isDead = kind == 3
+    note.midi = keys[string] + staff.capo + note.fret
+    if !isDrums {
+      note.string = string + 1
+    }
+    if kind == 2 {
+      let before = place[string]
+      if before != null {
+        before.isTied = true
+        note.midi = before.midi
+        note.fret = before.fret
+      }
+    }
+    if note.midi < 0 || note.midi > 127 {
+      return null
+    }
+    place[string] = note
+    if graceFret >= 0 {
+      let grace = GpNote()
+      grace.string = note.string
+      grace.fret = graceFret
+      grace.midi = keys[string] + staff.capo + graceFret
+      if grace.midi >= 0 && grace.midi <= 127 {
+        graces.notes.add(grace)
+      }
+    }
+    return note
+  }
+
+  // Gives the fret of a grace note before this one, or -1.
+  private fn readNoteEffects(note: GpNote): i32 {
+    let flags = this.byte()
+    let more = if this.version >= 400 { this.byte() } else { 0 }
+    var graceFret = -1
+    note.isHammered = (flags & 2) != 0
+    note.isLetRing = (flags & 8) != 0
+    if (flags & 1) != 0 {
+      this.readBend(note)
+    }
+    if (flags & 16) != 0 {
+      graceFret = this.byte()
+      this.skip(if this.version >= 500 { 4 } else { 3 })
+    }
+    if (flags & 4) != 0 && this.version < 400 {
+      note.slides = 1
+    }
+    if (more & 1) != 0 {
+      note.isAccented = true
+    }
+    note.isPalmMuted = (more & 2) != 0
+    if (more & 4) != 0 {
+      this.skip(1)
+      note.hasOrnament = true
+    }
+    if (more & 8) != 0 {
+      note.slides = if this.version >= 500 { this.byte() } else { slidesOf(this.signed()) }
+    }
+    if (more & 16) != 0 {
+      let kind = this.signed()
+      note.isHarmonic = kind != 0
+      if this.version >= 500 {
+        this.skip(if kind == 2 { 3 } else { if kind == 3 { 1 } else { 0 } })
+      }
+    }
+    if (more & 32) != 0 {
+      this.skip(2)
+      note.hasOrnament = true
+    }
+    if (more & 64) != 0 {
+      note.vibrato = 1
+    }
+    return graceFret
+  }
+}
+
+// 510 from "FICHIER GUITAR PRO v5.10".
+fn versionOf(text: string): i32 {
+  let dot = text.indexOf(".")
+  if dot < 1 || dot + 3 > text.len() {
+    throw Error("unsupported")
+  }
+  let major = i32.tryParse(text.substring(dot - 1, dot)) ?? 0
+  let minor = i32.tryParse(text.substring(dot + 1, dot + 3)) ?? 0
+  if major < 3 || major > 5 {
+    throw Error("unsupported")
+  }
+  return major * 100 + minor
+}
+
+// Whether the bytes above 127 are the characters of UTF-8, which those of a code page hardly ever are.
+fn isUtf8(bytes: Bytes): bool {
+  var more = 0
+  for i in 0..bytes.length {
+    let value = (i32)bytes[i]
+    if more > 0 {
+      if (value & 192) != 128 {
+        return false
+      }
+      more = more - 1
+    } else if value >= 240 && value < 245 {
+      more = 3
+    } else if value >= 224 && value < 240 {
+      more = 2
+    } else if value >= 194 && value < 224 {
+      more = 1
+    } else if value > 127 {
+      return false
+    }
+  }
+  return more == 0
+}
+
+fn part16(value: i32): f64 => if value < 0 { 0.0 } else { if value > 16 { 1.0 } else { (f64)value / 16.0 } }
+
+fn velocityOf(dynamic: i32): i32 {
+  let velocities: List<i32> = [16, 33, 49, 64, 80, 96, 112, 126]
+  return velocities[if dynamic < 1 { 0 } else { if dynamic > 8 { 7 } else { dynamic - 1 } }]
+}
+
+// From the numbers of versions 3 and 4 to the sum of version 5.
+fn slidesOf(number: i32): i32 {
+  if number == -2 {
+    return 32
+  }
+  if number == -1 {
+    return 16
+  }
+  if number >= 1 && number <= 4 {
+    return 1 << (number - 1)
+  }
+  return 0
+}
+
+// How long a beat is, where 1 is a whole note.
+fn partOfWhole(beat: GpBeat): f64 {
+  let plain = (if beat.dots > 0 { 1.5 } else { 1.0 }) / (f64)beat.value
+  return plain * (f64)beat.normal / (f64)beat.actual
+}

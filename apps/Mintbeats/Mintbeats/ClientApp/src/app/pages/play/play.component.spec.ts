@@ -16,13 +16,14 @@ class ScoreStub {
   readonly song = input.required<Song>();
   readonly playhead = input<number | null>(null);
   readonly sounding = input<ReadonlySet<string>>(new Set());
+  readonly sung = input<ReadonlySet<string>>(new Set());
   readonly zoom = input(1);
   readonly barsPerLine = input<number | null>(null);
   readonly tapped = output<unknown>();
 }
 
 const track = {
-  id: 't1', order: 0, name: 'Tune', instrument: 'gm:73', clefs: ['treble'], transpose: 0, volume: 0.8, pan: 0, effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, mute: false, solo: false,
+  id: 't1', order: 0, name: 'Tune', instrument: 'gm:73', clefs: ['treble'], transpose: 0, volume: 0.8, pan: 0, effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, tab: null, mute: false, solo: false,
 } as const;
 
 describe('songKey', () => {

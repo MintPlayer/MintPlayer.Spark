@@ -1,6 +1,6 @@
 // The synths of our own (PRD D22), as numbers only. A song stores the instrument's id, and the bank says which of these that is; or it has a sound of its own (D68).
 
-import type { Envelope, Filter, Oscillator, SynthPatch, Wave } from '@mintplayer/music-model';
+import type { Envelope, Filter, Oscillator, OscillatorPatch, Wave } from '@mintplayer/music-model';
 
 const osc = (wave: Wave, level: number, semitones = 0, detune = 0, pan = 0): Oscillator => ({ wave, level, semitones, detune, pan });
 const env = (attack: number, decay: number, sustain: number, release: number): Envelope => ({ attack, decay, sustain, release });
@@ -8,6 +8,7 @@ const filter = (cutoff: number, keyTrack: number, envelope: number, resonance: n
 
 export const SYNTH_PATCHES = {
   'bass-analog': {
+    kind: 'oscillators',
     gain: 0.098,
     oscillators: [osc('saw', 0.8), osc('square', 0.25, -12)],
     noise: 0,
@@ -16,6 +17,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.001, 0.25, 0.15, 0.1),
   },
   'bass-fm': {
+    kind: 'oscillators',
     gain: 0.110,
     oscillators: [osc('sine', 1)],
     noise: 0,
@@ -25,6 +27,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.001, 0.2, 0, 0.1),
   },
   'synth-strings': {
+    kind: 'oscillators',
     gain: 0.104,
     oscillators: [osc('saw', 0.5, 0, -9, -0.6), osc('saw', 0.5, 0, 9, 0.6), osc('saw', 0.3, 12, 3, 0)],
     noise: 0,
@@ -34,6 +37,7 @@ export const SYNTH_PATCHES = {
     vibrato: { rate: 5.2, cents: 7, delay: 0.3 },
   },
   'synth-strings-slow': {
+    kind: 'oscillators',
     gain: 0.099,
     oscillators: [osc('saw', 0.5, 0, -7, -0.7), osc('saw', 0.5, 0, 7, 0.7), osc('triangle', 0.4, -12)],
     noise: 0,
@@ -43,6 +47,7 @@ export const SYNTH_PATCHES = {
     vibrato: { rate: 4.6, cents: 6, delay: 0.6 },
   },
   'synth-brass': {
+    kind: 'oscillators',
     gain: 0.089,
     oscillators: [osc('saw', 0.6, 0, -5, -0.25), osc('saw', 0.6, 0, 5, 0.25)],
     noise: 0,
@@ -51,6 +56,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.07, 0.5, 0.55, 0.15),
   },
   'synth-brass-soft': {
+    kind: 'oscillators',
     gain: 0.093,
     oscillators: [osc('saw', 0.6, 0, -4, -0.25), osc('square', 0.35, 0, 4, 0.25)],
     noise: 0,
@@ -59,6 +65,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.14, 0.7, 0.5, 0.2),
   },
   'lead-square': {
+    kind: 'oscillators',
     gain: 0.054,
     oscillators: [osc('square', 0.8), osc('square', 0.25, 0, 6)],
     noise: 0,
@@ -68,6 +75,7 @@ export const SYNTH_PATCHES = {
     vibrato: { rate: 5.5, cents: 14, delay: 0.35 },
   },
   'lead-saw': {
+    kind: 'oscillators',
     gain: 0.077,
     oscillators: [osc('saw', 0.7, 0, -6, -0.3), osc('saw', 0.7, 0, 6, 0.3)],
     noise: 0,
@@ -77,6 +85,7 @@ export const SYNTH_PATCHES = {
     vibrato: { rate: 5.5, cents: 10, delay: 0.35 },
   },
   'lead-fifths': {
+    kind: 'oscillators',
     gain: 0.088,
     oscillators: [osc('saw', 0.7, 0, -4, -0.4), osc('saw', 0.55, 7, 4, 0.4)],
     noise: 0,
@@ -85,6 +94,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.001, 0.4, 0.4, 0.1),
   },
   'lead-bass': {
+    kind: 'oscillators',
     gain: 0.097,
     oscillators: [osc('saw', 0.6, 0, 3), osc('square', 0.4, -12), osc('saw', 0.3, -12, -5)],
     noise: 0,
@@ -93,6 +103,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.001, 0.3, 0.3, 0.1),
   },
   'pad-newage': {
+    kind: 'oscillators',
     gain: 0.057,
     oscillators: [osc('sine', 0.8, 0, -3, -0.4), osc('triangle', 0.5, 12, 3, 0.4), osc('sine', 0.4, 0, 5, 0.2)],
     noise: 0,
@@ -102,6 +113,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.01, 1, 0.5, 0.5),
   },
   'pad-warm': {
+    kind: 'oscillators',
     gain: 0.086,
     oscillators: [osc('triangle', 0.7, 0, -6, -0.6), osc('saw', 0.35, 0, 6, 0.6), osc('sine', 0.5, -12)],
     noise: 0,
@@ -110,6 +122,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.9, 2, 0.6, 0.8),
   },
   'pad-poly': {
+    kind: 'oscillators',
     gain: 0.098,
     oscillators: [osc('saw', 0.55, 0, -8, -0.5), osc('square', 0.35, 0, 8, 0.5)],
     noise: 0,
@@ -118,6 +131,7 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.005, 0.7, 0.35, 0.4),
   },
   'pad-sweep': {
+    kind: 'oscillators',
     gain: 0.081,
     oscillators: [osc('saw', 0.5, 0, -10, -0.7), osc('saw', 0.5, 0, 10, 0.7)],
     noise: 0.015,
@@ -126,6 +140,6 @@ export const SYNTH_PATCHES = {
     filterEnvelope: env(0.5, 1, 1, 1),
     sweep: { rate: 0.14, octaves: 1.8 },
   },
-} satisfies Record<string, SynthPatch>;
+} satisfies Record<string, OscillatorPatch>;
 
 export type SynthPatchName = keyof typeof SYNTH_PATCHES;

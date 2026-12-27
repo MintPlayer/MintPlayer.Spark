@@ -1,6 +1,10 @@
-import type { SongMix } from '@mintplayer/music-model';
+import type { SongDelay, SongMix, SongReverb } from '@mintplayer/music-model';
+import { SONG_MIX } from '@mintplayer/music-model';
+import { createEffectNode } from './node';
+import type { EffectSetup } from './protocol';
 
-// The reverb and the delay that all tracks of a song share (PRD D65): each track sends as much to them as it wants.
+// The reverb and the delay that all tracks of a song share (PRD D65): each track sends as much to them as it wants. The room and the clean delay are made of
+// the browser's own nodes; the hall and the tape are ours, in the worklet (D73).
 
 const PRE_DELAY = 0.012;
 /** Echoes further apart than this are cut to it: a node has to keep all the sound between them. */
@@ -40,10 +44,26 @@ export function effectTail(mix: SongMix, bpm: number, uses: { readonly reverb: b
 
 const RAMP = 0.01;
 
+/** One kind of an effect. */
+interface Body<T> {
+  readonly kind: string;
+  readonly input: AudioNode;
+  readonly output: AudioNode;
+  set(settings: T, bpm: number): void;
+  dispose(): void;
+}
+
+/** An effect as the tracks see it: where they send to stays the same when it becomes another kind. */
+interface Shared<T> {
+  readonly input: GainNode;
+  readonly volume: GainNode;
+  body: Body<T> | null;
+}
+
 export class SharedEffects {
-  private reverb: { readonly input: ConvolverNode; readonly volume: GainNode; seconds: number } | null = null;
-  private delay: { readonly input: DelayNode; readonly feedback: GainNode; readonly volume: GainNode } | null = null;
-  private mix: SongMix | null = null;
+  private reverb: Shared<SongReverb> | null = null;
+  private delay: Shared<SongDelay> | null = null;
+  private mix: SongMix = SONG_MIX;
   private bpm = 100;
 
   constructor(
@@ -60,11 +80,7 @@ export class SharedEffects {
   /** Where a track sends to. It is made for the first track that does: a reverb is work, also when nothing goes in. */
   get reverbInput(): AudioNode {
     if (this.reverb === null) {
-      // The level of a room does not depend on how long it sounds.
-      const input = new ConvolverNode(this.context, { disableNormalization: false });
-      const volume = new GainNode(this.context, { gain: 0 });
-      input.connect(volume).connect(this.target);
-      this.reverb = { input, volume, seconds: 0 };
+      this.reverb = this.shared();
       this.apply();
     }
     return this.reverb.input;
@@ -72,37 +88,98 @@ export class SharedEffects {
 
   get delayInput(): AudioNode {
     if (this.delay === null) {
-      const input = new DelayNode(this.context, { maxDelayTime: LONGEST_ECHO });
-      const soften = new BiquadFilterNode(this.context, { type: 'lowpass', frequency: 5000, Q: 0 });
-      const feedback = new GainNode(this.context, { gain: 0 });
-      const volume = new GainNode(this.context, { gain: 0 });
-      input.connect(volume).connect(this.target);
-      input.connect(soften).connect(feedback).connect(input);
-      this.delay = { input, feedback, volume };
+      this.delay = this.shared();
       this.apply();
     }
     return this.delay.input;
   }
 
+  private shared<T>(): Shared<T> {
+    const volume = new GainNode(this.context, { gain: 0 });
+    volume.connect(this.target);
+    return { input: new GainNode(this.context), volume, body: null };
+  }
+
   private apply(): void {
-    if (this.mix === null) return;
-    const { reverb, delay } = this.mix;
-    if (this.reverb !== null) {
-      if (this.reverb.seconds !== reverb.seconds) {
-        const [left, right] = roomOf(reverb.seconds, this.context.sampleRate);
+    if (this.reverb !== null) this.fit(this.reverb, this.mix.reverb, (settings) => (settings.kind === 'hall' ? this.ours((r) => ({ kind: 'hall', seconds: r.seconds }), settings) : this.room()));
+    if (this.delay !== null) {
+      this.fit(this.delay, this.mix.delay, (settings) =>
+        settings.kind === 'tape'
+          ? this.ours(({ quarters, feedback, tone, flutter }, bpm) => ({ kind: 'tape', seconds: echoSeconds(quarters, bpm), feedback, tone, flutter }), settings)
+          : this.echo(),
+      );
+    }
+  }
+
+  private fit<T extends { readonly kind: string; readonly volume: number }>(shared: Shared<T>, settings: T, make: (settings: T) => Body<T>): void {
+    if (shared.body?.kind !== settings.kind) {
+      if (shared.body !== null) {
+        shared.input.disconnect();
+        shared.body.output.disconnect();
+        shared.body.dispose();
+      }
+      shared.body = make(settings);
+      shared.input.connect(shared.body.input);
+      shared.body.output.connect(shared.volume);
+    }
+    shared.body.set(settings, this.bpm);
+    this.turn(shared.volume.gain, settings.volume);
+  }
+
+  private room(): Body<SongReverb> {
+    // The level of a room does not depend on how long it sounds.
+    const node = new ConvolverNode(this.context, { disableNormalization: false });
+    let made = 0;
+    return {
+      kind: 'room',
+      input: node,
+      output: node,
+      set: ({ seconds }) => {
+        if (made === seconds) return;
+        const [left, right] = roomOf(seconds, this.context.sampleRate);
         const buffer = new AudioBuffer({ numberOfChannels: 2, length: left.length, sampleRate: this.context.sampleRate });
         buffer.copyToChannel(left, 0);
         buffer.copyToChannel(right, 1);
-        this.reverb.input.buffer = buffer;
-        this.reverb.seconds = reverb.seconds;
-      }
-      this.turn(this.reverb.volume.gain, reverb.volume);
-    }
-    if (this.delay !== null) {
-      this.turn(this.delay.input.delayTime, echoSeconds(delay.quarters, this.bpm));
-      this.turn(this.delay.feedback.gain, delay.feedback);
-      this.turn(this.delay.volume.gain, delay.volume);
-    }
+        node.buffer = buffer;
+        made = seconds;
+      },
+      dispose: () => undefined,
+    };
+  }
+
+  private echo(): Body<SongDelay> {
+    const node = new DelayNode(this.context, { maxDelayTime: LONGEST_ECHO });
+    const soften = new BiquadFilterNode(this.context, { type: 'lowpass', frequency: 5000, Q: 0 });
+    const again = new GainNode(this.context, { gain: 0 });
+    node.connect(soften).connect(again).connect(node);
+    return {
+      kind: 'clean',
+      input: node,
+      output: node,
+      set: ({ quarters, feedback }, bpm) => {
+        this.turn(node.delayTime, echoSeconds(quarters, bpm));
+        this.turn(again.gain, feedback);
+      },
+      // The loop would keep itself going.
+      dispose: () => again.disconnect(),
+    };
+  }
+
+  /** One of the worklet's. It is made with its settings, because in a file a message could come after the first block. */
+  private ours<T>(setupOf: (settings: T, bpm: number) => EffectSetup, first: T): Body<T> {
+    let told = setupOf(first, this.bpm);
+    const node = createEffectNode(this.context, told);
+    return {
+      kind: told.kind,
+      input: node,
+      output: node,
+      set: (settings, bpm) => {
+        const setup = setupOf(settings, bpm);
+        if (JSON.stringify(setup) !== JSON.stringify(told)) node.port.postMessage(setup);
+        told = setup;
+      },
+      dispose: () => node.port.postMessage(null),
+    };
   }
 
   /** Before the first block of a file nothing may fade in. */
