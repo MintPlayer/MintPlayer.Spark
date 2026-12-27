@@ -1,4 +1,4 @@
-import type { Clef, Key, Meter, Pitch, Repeat, Syllable } from '@mintplayer/music-model';
+import type { Clef, Key, Meter, Pitch, Repeat, Syllable, TrackTab } from '@mintplayer/music-model';
 
 // What every reader makes, in ticks (ticks.ts). build.ts turns it into a Song.
 
@@ -42,6 +42,8 @@ export interface DraftTrack {
   readonly pan: number;
   /** One or two. */
   readonly staves: readonly DraftStaff[];
+  /** The strings of a fretted instrument. */
+  readonly tab?: TrackTab;
 }
 
 export interface DraftTempo {

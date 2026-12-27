@@ -33,6 +33,8 @@ export interface IInstrumentSource {
   noteOn(output: number, id: string, key: number, velocity: number): void;
   /** Releases one note on of this key; does nothing when there is none. */
   noteOff(output: number, key: number): void;
+  /** Bends what sounds on this key, by semitones from it, until it is told otherwise. Other keys stay as they are. */
+  bend(output: number, key: number, semitones: number): void;
   /** Adds `count` samples from `offset` to the outputs. */
   render(outputs: StereoOutput[], offset: number, count: number): void;
 }

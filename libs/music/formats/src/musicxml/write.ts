@@ -321,6 +321,7 @@ export function writeMusicXml(song: Song, metadata: Metadata = {}): XmlResult {
       effects: NO_EFFECTS,
       automation: NO_AUTOMATION,
       synth: null,
+      tab: null,
       clips: {},
       placements: {},
     };

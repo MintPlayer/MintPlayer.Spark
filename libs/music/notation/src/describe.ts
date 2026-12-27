@@ -1,4 +1,4 @@
-import type { Clef, Fraction, Pitch } from '@mintplayer/music-model';
+import type { Clef, Fraction, Fretted, Pitch } from '@mintplayer/music-model';
 import { add, divide, fraction, toNumber } from '@mintplayer/music-model';
 import type { Hit } from './hit';
 import type { Glyph, Score } from './score';
@@ -19,6 +19,8 @@ export interface SpokenPitch {
   readonly written: Pitch;
   /** As it sounds: the same unless the instrument transposes. */
   readonly sounding: Pitch;
+  /** On a tab. */
+  readonly fretted?: Fretted;
 }
 
 export type Description = Where &
@@ -46,7 +48,9 @@ export type Description = Where &
 
 function whereOf(score: Score, row: number, bar: number): Where {
   const info = score.staves[row];
-  return { track: info.track, trackName: info.name, staff: info.staff, staves: info.staves, bar: bar + 1 };
+  // A tab under its staff is not another staff.
+  const staves = score.staves.filter((s) => s.track === info.track && s.tab === info.tab).length;
+  return { track: info.track, trackName: info.name, staff: info.staff, staves, bar: bar + 1 };
 }
 
 const beatOf = (score: Score, bar: number, at: Fraction): number => 1 + toNumber(divide(at, fraction(1, score.bars[bar].meter.unit)));
@@ -58,7 +62,7 @@ function describeGlyph(score: Score, row: number, bar: number, voice: number, gl
     event: glyph.event,
     voice,
     beat: beatOf(score, bar, glyph.at),
-    pitches: glyph.heads.map((h) => ({ written: h.written, sounding: h.sounding })),
+    pitches: glyph.heads.map((h) => ({ written: h.written, sounding: h.sounding, ...(h.fretted !== null && { fretted: { string: h.fretted.string, fret: h.fretted.fret } }) })),
     value: glyph.value,
     dots: glyph.dots,
     wholeBar: glyph.wholeBar,

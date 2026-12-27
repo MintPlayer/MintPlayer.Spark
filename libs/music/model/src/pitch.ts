@@ -1,3 +1,5 @@
+import type { Technique } from './tab';
+
 /** A pitch as it is spelled: F sharp and G flat are two pitches that sound the same. */
 export interface Pitch {
   /** C = 0, D = 1 … B = 6. */
@@ -6,6 +8,10 @@ export interface Pitch {
   readonly alter: number;
   /** Middle C begins octave 4. */
   readonly octave: number;
+  /** The string that was chosen for it on a fretted instrument, from 1, the highest one (tab.ts). */
+  readonly string?: number;
+  /** How it is played on such an instrument. */
+  readonly technique?: Technique;
 }
 
 const SEMITONES = [0, 2, 4, 5, 7, 9, 11] as const;

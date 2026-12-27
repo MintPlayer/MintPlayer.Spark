@@ -73,6 +73,11 @@ export class SynthSource implements IInstrumentSource {
     oldest?.release();
   }
 
+  bend(output: number, key: number, semitones: number): void {
+    const by = 2 ** (semitones / 12);
+    for (const voice of this.voices) if (voice.active && voice.held && voice.output === output && voice.key === key) voice.pitch = by;
+  }
+
   render(outputs: StereoOutput[], offset: number, count: number): void {
     for (const voice of this.voices) if (voice.active) voice.render(outputs[voice.output], offset, count, this.sampleRate);
   }

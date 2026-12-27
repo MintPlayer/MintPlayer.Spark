@@ -137,6 +137,8 @@ export class SynthVoice {
   id = '';
   /** Counts up with every note, so that the oldest one can be taken. */
   age = 0;
+  /** What a bend makes of its frequency. */
+  pitch = 1;
 
   private patch: SynthPatch | undefined;
   private readonly amp = new Adsr();
@@ -168,6 +170,7 @@ export class SynthVoice {
     this.velocity = velocity / 127;
     this.time = 0;
     this.control = 0;
+    this.pitch = 1;
     this.bend = 1;
     this.noise = 0x2545f491 ^ key;
     this.amp.start(patch.amp, rate);
@@ -234,6 +237,7 @@ export class SynthVoice {
     const patch = this.patch;
     if (patch === undefined) return;
     const [outLeft, outRight] = out;
+    const bend = this.pitch;
     const oscillators = Math.min(patch.oscillators.length, MAX_OSCILLATORS);
     for (let done = 0; done < count; done++) {
       if (this.control === 0) this.update(patch, rate);
@@ -243,11 +247,11 @@ export class SynthVoice {
       let modulation = 0;
       if (this.modStep > 0) {
         modulation = (this.index * Math.sin(TWO_PI * this.modPhase)) / TWO_PI;
-        this.modPhase = (this.modPhase + this.modStep * this.bend) % 1;
+        this.modPhase = (this.modPhase + this.modStep * this.bend * bend) % 1;
       }
       for (let i = 0; i < oscillators; i++) {
         const shape = patch.oscillators[i].wave;
-        const step = this.steps[i] * this.bend;
+        const step = this.steps[i] * this.bend * bend;
         let phase = this.phases[i];
         // Only sines are modulated: a jump of a saw would move away from where its smoothing is.
         const read = shape === 'sine' && modulation !== 0 ? (((phase + modulation) % 1) + 1) % 1 : phase;

@@ -11,7 +11,8 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
-- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built so far: lyrics (D72), the song's format number (D74) and recording notes (D70). Next: S14 through a virtual MIDI port, then tablature (D71).
+- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built so far: lyrics (D72), the song's format number (D74) and recording notes (D70). Being built: tablature (D71; its step in §8.5 says what is done). S14 waits for a virtual MIDI port.
+- **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
@@ -665,6 +666,12 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 - **Techniques (owner, 2026-12-27): "Implement them now, fully, in this pull-request".** Hammer-ons, pull-offs, slides, bends, vibrato and palm mutes are stored, drawn in the tab and in the PDF, added by hand, read from Guitar Pro files, **and played**: a bend really bends and a
   slide really slides, live and in every export. Recommended was: store and draw them, and play plain notes for now.
   - So the engine learns to change the pitch of a note that sounds, the same way live and offline.
+- **How it is built (Claude's, 2026-12-27):**
+  - *Stored:* a track has `tab` (tuning, capo, and what is shown: staff, tab or both) or null; a pitch may have a `string` and a `technique` (`model/src/tab.ts`). `fingeringOf` chooses the strings that the user did not. The fret is never stored.
+  - *Played:* `model/src/bending.ts` turns techniques into a line of pitch, a length and a force for each note. A note that is hammered or slid to is not struck again: it is heard in the note before it. The engine bends each note by itself, also in a chord.
+  - *Drawn:* a tab is a staff row of its own, put in line with the staff by the same formatter; its frets, lines and signs are our own drawing (`notation/src/vexflow/tab-drawing.ts`), so the PDF has them too. Alone, it also shows stems, beams and rests.
+  - *Measured, with small scripts:* on a SoundFont, a synth and a sampled instrument, a hammer-on and a slide strike once and reach the right pitch, and a bend of a whole tone reaches +2.00 semitones. In a SoundFont chord the other note stays at 0 cents. The player's
+    pitch wheel needed a correction of 128/127. 8,000 notes get their strings in 75 ms. The C scale and the open E, C, G and F chords get their usual shapes.
 - *Left out:* chord diagrams, strumming.
 - *Guitar Pro* (owner: "Yes, but build it ourself"): files are opened by a reader of our own in `music-formats`, not by alphaTab. As with the MP3 encoder (D66), it is written from descriptions of the format and from files, never from the code of
   alphaTab (MPL-2.0) or TuxGuitar (LGPL). Which versions of the format, and what is written about them, is S19's to find out.
@@ -777,6 +784,13 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | S19 | D71 | Can we read Guitar Pro files ourselves? | What is written about each version is listed with its source and licence. A trial reader gives the same notes, strings and frets as a MusicXML export of the same 10 files, for the version chosen first |
 | S20 | D73 | Are there plugins we can ship? | At least 5 with a permissive licence in writing for code, dependencies and sounds. One effect: two offline renders equal below -90 dBFS, live against offline below -60 dBFS, state back after a reload, 10 tracks for 5 minutes without a dropout |
 
+- *Five more exercises, the same way (2026-12-27):* techniques, drums, and two tracks. How `.gp` 8.1.5 stores them, as names of properties of a note:
+  - `HopoOrigin` and `HopoDestination`; hammer-on or pull-off follows from the frets.
+  - `Slide` with `Flags`, a sum: 1 to the next note, struck again; 2 to the next note, not struck (not seen in our files yet); 4 out, down; 8 out, up; 16 in, from below; 32 in, from above.
+  - `Bended`, with an origin, a middle (two offsets, one value) and a destination. A value of 100 is a whole tone, an offset of 100 is the end of the note.
+  - `PalmMuted`; `Harmonic` with its type. A drum has its General MIDI key as `Midi`. String 0 is the lowest one.
+  - A vibrato and a glissando in MusicXML are not taken over by Guitar Pro. How it stores vibrato, let ring, dead notes and tapping is still to be seen in a file.
+
 **Steps**
 
 | # | Step | State |
@@ -785,7 +799,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
-| 5 | Tablature, then Guitar Pro files (D71) | not started |
+| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written; the drawing has not been looked at yet. Still to do: MusicXML and MIDI, the Guitar Pro readers, the editor's controls, tests |
 | 6 | Plugins we ship (D73) | not started |
 | 7 | Guide, browser check, pull request | not started |
 

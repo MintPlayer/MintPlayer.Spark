@@ -1,5 +1,5 @@
 import type { Measurement, SystemLayout } from './geometry';
-import { SPACE, STAFF_HEIGHT } from './geometry';
+import { heightOf, SPACE } from './geometry';
 import type { StaffInfo } from './score';
 
 // Our own line breaking and vertical layout. Pure numbers: no drawing.
@@ -90,10 +90,10 @@ export function layoutSystems(
     const wordTops: number[] = [];
     let cursor = 0;
     staves.forEach((staff, k) => {
-      if (k > 0) cursor += staff.staff === 0 ? TRACK_GAP : STAFF_GAP;
+      if (k > 0) cursor += staff.place === 0 ? TRACK_GAP : STAFF_GAP;
       cursor += Math.max(...own.map((m) => m.above[k]));
       staffTops.push(cursor);
-      cursor += STAFF_HEIGHT + Math.max(...own.map((m) => m.below[k]));
+      cursor += heightOf(staff) + Math.max(...own.map((m) => m.below[k]));
       wordTops.push(cursor);
       cursor += Math.max(...own.map((m) => m.words[k]));
     });

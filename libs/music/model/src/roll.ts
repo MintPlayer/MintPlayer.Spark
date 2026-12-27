@@ -6,6 +6,7 @@ import { add, compare, earliest, equals, fraction, latest, nearest, subtract, to
 import type { Op } from './ops';
 import type { Pitch } from './pitch';
 import { fromMidi, toMidi, transpose } from './pitch';
+import { fretOf, withTab } from './tab';
 import type { Clip, NoteEvent, Song, Track } from './song';
 import { barAt, keyAt } from './song';
 
@@ -201,6 +202,7 @@ const plain = (time: Fraction): Fraction => ((time[1] & (time[1] - 1)) === 0 ? t
 /** Moves notes in time and pitch. They stay inside their clip. */
 export function moveRollNotes(song: Song, track: string, refs: readonly PitchRef[], by: Fraction, semitones: number, newId: NewId): RollEdit {
   return rolled(song, (edits, notes) => {
+    const { tab } = song.tracks[track];
     const midis = refs.map((r) => r.midi);
     const up = Math.max(-Math.min(...midis), Math.min(127 - Math.max(...midis), semitones));
     for (const [clip, events] of byClip(refs)) {
@@ -209,7 +211,11 @@ export function moveRollNotes(song: Song, track: string, refs: readonly PitchRef
       const start = Object.values(song.tracks[track].placements).find((p) => p.clip === clip)?.at ?? ZERO;
       const raised = ({ event, pitches }: Taken): readonly Pitch[] => {
         const { fifths } = keyAt(song, Math.min(song.bars - 1, barAt(song, add(start, event.at))));
-        return up === 0 ? pitches : pitches.map((p) => transpose(p, up, fifths));
+        return up === 0 ? pitches : pitches.map((p) => {
+          const higher = transpose(p, up, fifths);
+          const stays = tab !== null && p.string !== undefined && fretOf(tab, p.string, toMidi(higher)) !== null;
+          return withTab(higher, { string: stays ? p.string : null, technique: p.technique ?? null });
+        });
       };
       const { length } = edits.clip(track, clip);
       let move = by;

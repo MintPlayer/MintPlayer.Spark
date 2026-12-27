@@ -4,7 +4,7 @@ import type { StaffInfo } from './score';
 
 const bar = (width: number): Measurement => ({ width, startExtra: 30, above: [20], below: [20], words: [0] });
 const bars = (count: number, width = 100) => Array.from({ length: count }, () => bar(width));
-const staff: StaffInfo = { track: 't', staff: 0, staves: 1, clef: 'treble', transpose: 0, name: 'T' };
+const staff: StaffInfo = { track: 't', staff: 0, place: 0, staves: 1, tab: null, isAlone: false, clef: 'treble', transpose: 0, name: 'T' };
 
 it('keeps the old breaks while they still fit', () => {
   const before = breakLines(bars(40), { width: 600 });

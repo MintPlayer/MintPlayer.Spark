@@ -11,6 +11,8 @@ export interface EngineNote {
   readonly at: number;
   readonly length: number;
   readonly velocity: number;
+  /** A string that is bent: semitones from its key, in quarter notes from its start. */
+  readonly bend?: readonly LinePoint[];
 }
 
 /** A stretch of a recording. */

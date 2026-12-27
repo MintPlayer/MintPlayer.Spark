@@ -47,7 +47,10 @@ export function scoreOf(song: Song, outputs: ReadonlyMap<string, number>, perfor
     sounds.set(track.id, []);
   }
   for (const note of performance.notes) {
-    notes.get(note.track)?.push({ event: note.event, key: note.midi, at: note.at, length: note.length, velocity: note.velocity });
+    // A note that a hammer-on or a slide leads to is heard in the one before it.
+    if (note.heard === null) continue;
+    const { length, velocity, bend } = note.heard ?? { ...note, bend: [] };
+    notes.get(note.track)?.push({ event: note.event, key: note.midi, at: note.at, length, velocity, ...(bend.length > 0 && { bend }) });
   }
   for (const { track, file, at, length, from, volume } of performance.sounds) sounds.get(track)?.push({ recording: recordingId(file), at, length, from, volume });
   const curves = new Map<string, Curves>(tracks.map(({ id }) => [id, {}]));
@@ -133,7 +136,7 @@ function sameCompressor(a: Compressor | null, b: Compressor | null): boolean {
 }
 
 const sameNote = (a: EngineNote, b: EngineNote): boolean =>
-  a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity;
+  a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity && sameList(a.bend ?? [], b.bend ?? [], samePoint);
 
 const sameSound = (a: EngineSound, b: EngineSound): boolean =>
   a.recording === b.recording && a.at === b.at && a.length === b.length && a.from === b.from && a.volume === b.volume;

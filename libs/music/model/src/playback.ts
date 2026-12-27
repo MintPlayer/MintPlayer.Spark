@@ -2,9 +2,12 @@ import type { Automated, AutomationPoint, LinePoint } from './automation';
 import { AUTOMATED, lineAt } from './automation';
 import type { Fraction } from './fraction';
 import { add, compare, earliest, latest, toNumber } from './fraction';
+import type { StringNote } from './bending';
+import { soundsOf } from './bending';
 import { toMidi } from './pitch';
 import type { Clip, Song, SongProps, Syllable, Track } from './song';
 import { barAt, barLength, barStart, meterAt, tracksOf } from './song';
+import { fingeringOf } from './tab';
 
 // What sounds, and when: repeats played out, tied notes as one, tempo marks along the way. Times are in quarter notes, as the engine counts them.
 
@@ -16,6 +19,15 @@ export interface PlayNote {
   readonly at: number;
   readonly length: number;
   readonly velocity: number;
+  /** How it is heard, when that is otherwise: a string that is bent, or that sounds on in the next note (bending.ts). Null: it is heard in the note before it. */
+  readonly heard?: Heard | null;
+}
+
+export interface Heard {
+  readonly length: number;
+  readonly velocity: number;
+  /** In semitones from its key, in quarter notes from its start. Empty when it stays there. */
+  readonly bend: readonly LinePoint[];
 }
 
 /** A syllable that is sung. */
@@ -185,6 +197,19 @@ function wordsOf(song: Song, track: Track, sections: readonly PlaySection[], pas
   }, []).reverse();
 }
 
+/** The tempo marks as they are met while it is played. */
+function temposOf(song: Song, sections: readonly PlaySection[]): Performance['tempos'] {
+  const tempos: { at: number; bpm: number }[] = [];
+  for (const section of sections) {
+    const marks = song.tempos.map((t) => ({ at: quarters(t.at), bpm: t.bpm }));
+    const first = marks.findLast((m) => m.at <= section.from) ?? marks[0];
+    tempos.push({ at: section.at, bpm: first.bpm });
+    for (const mark of marks) if (mark.at > section.from && mark.at < section.to) tempos.push({ at: section.at + mark.at - section.from, bpm: mark.bpm });
+  }
+  if (tempos.length === 0) tempos.push({ at: 0, bpm: song.tempos[0].bpm });
+  return tempos.filter((t, i) => i === 0 || t.bpm !== tempos[i - 1].bpm);
+}
+
 /** Everything that sounds. Muted tracks are in it: the mixer keeps them silent, so that muting works while it plays. */
 export function perform(song: Song): Performance {
   const sections = sectionsOf(song);
@@ -193,7 +218,11 @@ export function perform(song: Song): Performance {
   const words: PlayWord[] = [];
   const sounds: PlaySound[] = [];
   const curves: PlayCurve[] = [];
+  const tempos = temposOf(song, sections);
+  const perSecond = (at: number): number => (tempos.findLast((t) => t.at <= at) ?? tempos[0]).bpm / 60;
   for (const track of tracksOf(song)) {
+    const own: PlayNote[] = [];
+    const strings: StringNote[] = [];
     words.push(...wordsOf(song, track, sections, passes));
     for (const what of AUTOMATED) {
       const points = track.automation[what];
@@ -213,6 +242,7 @@ export function perform(song: Song): Performance {
           sounds.push({ track: track.id, placement: placement.id, file, at: section.at + first - section.from, length, from: from + scoreSeconds(song, start, first), volume });
         }
       }
+      const fingering = track.tab === null ? null : fingeringOf(clip, track.tab);
       for (const event of Object.values(clip.events)) {
         const written = start + quarters(event.at);
         if (written >= end) continue;
@@ -224,31 +254,38 @@ export function perform(song: Song): Performance {
           const room = section.at + section.to - section.from - at;
           const sounds = Math.min(event.played === undefined ? length : event.played.length * 4, room);
           if (sounds <= 0) continue;
-          for (const pitch of event.pitches) {
-            notes.push({ track: track.id, event: event.id, midi: toMidi(pitch), at, length: sounds, velocity: event.velocity });
+          for (const [i, pitch] of event.pitches.entries()) {
+            const midi = toMidi(pitch);
+            own.push({ track: track.id, event: event.id, midi, at, length: sounds, velocity: event.velocity });
+            const string = fingering?.get(event.id)?.[i]?.string;
+            if (fingering === null) continue;
+            const place = section.at + written - section.from;
+            // One that is on no string has one to itself.
+            strings.push({ midi, at, length: sounds, written: place, writtenEnd: place + length, string: string ?? -strings.length, technique: pitch.technique });
           }
         }
       }
     }
+    if (strings.some((s) => s.technique !== undefined)) {
+      const heard = soundsOf(strings, perSecond);
+      for (const [i, note] of own.entries()) {
+        const sound = heard[i];
+        const isPlain = sound !== null && sound.bend.length === 0 && sound.force === 1 && sound.length === note.length;
+        notes.push(isPlain ? note : { ...note, heard: sound === null ? null : { length: sound.length, velocity: note.velocity * sound.force, bend: sound.bend } });
+      }
+    } else for (const note of own) notes.push(note);
   }
   notes.sort((a, b) => a.at - b.at || a.midi - b.midi);
   sounds.sort((a, b) => a.at - b.at);
   words.sort((a, b) => a.at - b.at);
 
-  const tempos: { at: number; bpm: number }[] = [];
-  for (const section of sections) {
-    const marks = song.tempos.map((t) => ({ at: quarters(t.at), bpm: t.bpm }));
-    const first = marks.findLast((m) => m.at <= section.from) ?? marks[0];
-    tempos.push({ at: section.at, bpm: first.bpm });
-    for (const mark of marks) if (mark.at > section.from && mark.at < section.to) tempos.push({ at: section.at + mark.at - section.from, bpm: mark.bpm });
-  }
   const last = sections.at(-1);
   return {
     notes,
     words,
     sounds,
     curves,
-    tempos: tempos.filter((t, i) => i === 0 || t.bpm !== tempos[i - 1].bpm),
+    tempos,
     sections,
     passes,
     length: last === undefined ? 0 : last.at + last.to - last.from,

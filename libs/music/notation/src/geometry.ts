@@ -1,10 +1,17 @@
-import type { Score } from './score';
+import type { Score, StaffInfo } from './score';
 
 // Sizes and places. The unit is the drawing's own: a staff space is 10. The view multiplies by the zoom.
 
 export const SPACE = 10;
 /** The height of a five-line staff. */
 export const STAFF_HEIGHT = 4 * SPACE;
+/** Between two strings of a tab: a fret has to stand on its line. */
+export const STRING_SPACE = 1.3 * SPACE;
+export const TAB_FONT = 'bold 12px Arial, sans-serif';
+/** The height of a staff, from its first line to its last. */
+export const heightOf = ({ tab }: StaffInfo): number => (tab === null ? STAFF_HEIGHT : (tab.tuning.length - 1) * STRING_SPACE);
+/** Where a string lies, the first one on top; 0 is above it, for a note that is on none. */
+export const yOfString = (top: number, string: number): number => top + (string === 0 ? -0.8 * SPACE : (string - 1) * STRING_SPACE);
 /** The height of one line of words. */
 export const WORD_LINE = 2 * SPACE;
 export const WORD_SIZE = 1.5 * SPACE;

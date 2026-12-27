@@ -25,6 +25,9 @@ export class EngineCore implements SequencerSink {
   private readonly curves: CurveSource;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
+  private readonly bendNote = (note: SoundingNote, semitones: number): void => {
+    for (const source of this.sources) source.bend(note.track.output, note.key, semitones);
+  };
   /** The tracks with a sound of their own. */
   private own: ReadonlySet<string> = new Set();
   private tracks: readonly EngineTrack[] = [];
@@ -113,6 +116,7 @@ export class EngineCore implements SequencerSink {
       let count = Math.min(BLOCK, frames - offset);
       if (this.preview !== null) count = Math.min(count, this.preview.frames);
       count = this.sequencer.step(count);
+      this.sequencer.eachBend(this.bendNote);
       for (const source of this.sources) source.render(outputs, offset, count);
       this.recordings.begin();
       this.sequencer.eachSound(this.want);
@@ -138,6 +142,8 @@ export class EngineCore implements SequencerSink {
     let sounds = false;
     for (const source of this.sources) {
       if (!source.has(note.track.instrument)) continue;
+      // The key may have been bent when it sounded last.
+      source.bend(note.track.output, note.key, 0);
       source.noteOn(note.track.output, note.track.instrument, note.key, note.velocity);
       sounds = true;
     }
@@ -196,6 +202,7 @@ export class EngineCore implements SequencerSink {
     const track = this.tracks.find((t) => t.id === id);
     const source = track === undefined ? undefined : this.sources.find((s) => s.has(track.instrument));
     if (!isDown || track === undefined || source === undefined) return;
+    source.bend(track.output, key, 0);
     source.noteOn(track.output, track.instrument, key, velocity);
     this.keys.set(name, { key, output: track.output });
   }

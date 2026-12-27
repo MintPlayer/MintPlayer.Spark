@@ -1,14 +1,15 @@
 // The only drawing code that knows VexFlow, together with bar.ts and fonts.ts.
 import { toNumber } from '@mintplayer/music-model';
-import { CanvasContext, Renderer, Stave, StaveConnector, StaveTie, type RenderContext } from 'vexflow/core';
+import { CanvasContext, Renderer, Stave, StaveConnector, type StaveNote, StaveTie, type RenderContext } from 'vexflow/core';
 import type { Anchor, BarGeometry, Engraver, Ink, Item, ItemKind, Measurement, SvgTarget, SystemGeometry, SystemLayout } from '../geometry';
-import { SPACE, STAFF_HEIGHT } from '../geometry';
+import { heightOf, SPACE, STAFF_HEIGHT, STRING_SPACE, TAB_FONT, yOfString } from '../geometry';
 import { reachAbove, roomOf } from '../room';
-import type { Score, ScoreSlur } from '../score';
+import type { Score, ScoreSlur, StaffInfo } from '../score';
 import { isSlurEnd } from '../score';
 import { drawSlur, routeSlur, type SlurNote } from '../slur';
 import { addBarlines, addSigns, buildBar, formatterFor, separateVoices, type BuiltGlyph } from './bar';
 import { useMusicFont } from './fonts';
+import { drawTabs, fretText } from './tab-drawing';
 import { drawWords } from './words-drawing';
 
 /** VexFlow's smallest width puts notes against each other; this is the air around them. */
@@ -19,13 +20,22 @@ const TWO_VOICES = 1.4;
 const PER_MOMENT = 2.4 * SPACE;
 
 /** A stave whose top line is at y, with no room of its own above or below. */
-const newStave = (x: number, y: number, width: number, lineStart: boolean): Stave =>
-  new Stave(x, y, width, { spaceAboveStaffLn: 0, spaceBelowStaffLn: 0, leftBar: lineStart });
+function newStave(x: number, y: number, width: number, lineStart: boolean, { tab }: StaffInfo): Stave {
+  const strings = tab === null ? {} : { numLines: tab.tuning.length, spacingBetweenLinesPx: STRING_SPACE };
+  const stave = new Stave(x, y, width, { spaceAboveStaffLn: 0, spaceBelowStaffLn: 0, leftBar: lineStart, ...strings });
+  // The lines of a tab have gaps for its frets: tab-drawing.ts draws them.
+  if (tab !== null) stave.setConfigForLines(tab.tuning.map(() => ({ visible: false })));
+  return stave;
+}
+
+/** The word TAB, where a staff has its clef. */
+const TAB_SIGN = 3 * SPACE;
 
 /** Every staff of a column starts its notes at the same place. */
-function alignStarts(staves: Stave[]): number {
+function alignStarts(staves: Stave[], infos: readonly StaffInfo[], lineStart: boolean): number {
   Stave.formatBegModifiers(staves);
-  const start = Math.max(...staves.map((s) => s.getNoteStartX()));
+  const hasTab = lineStart && infos.some((i) => i.tab !== null);
+  const start = Math.max(...staves.map((s) => s.getNoteStartX()), hasTab ? staves[0].getX() + TAB_SIGN : 0);
   for (const stave of staves) stave.setNoteStartX(start);
   return start;
 }
@@ -37,14 +47,14 @@ function measure(score: Score, index: number): Measurement {
   if (score.staves.length === 0) return { width: 4 * PER_MOMENT, startExtra: 0, above: [], below: [], words: [] };
   const column = (lineStart: boolean) =>
     score.staves.map((info, k) => {
-      const stave = newStave(0, 0, 600, lineStart);
+      const stave = newStave(0, 0, 600, lineStart, info);
       addSigns(stave, bar, k, info, lineStart);
       addBarlines(stave, bar, k === 0);
       return stave;
     });
   const middle = column(false);
-  const middleWidth = alignStarts(middle);
-  const startWidth = alignStarts(column(true));
+  const middleWidth = alignStarts(middle, score.staves, false);
+  const startWidth = alignStarts(column(true), score.staves, true);
   const built = buildBar(bar, score.staves, middle);
   let notes = built.voices.length === 0 ? 0 : formatterFor(built).preCalculateMinTotalWidth(built.voices);
   if (bar.staves.some((s) => s.voices.length > 1)) notes *= TWO_VOICES;
@@ -158,24 +168,41 @@ function connect(context: RenderContext, score: Score, staves: readonly Stave[],
     new StaveConnector(staves[top], staves[bottom]).setType(type).setContext(context).draw();
   if (lineStart && staves.length > 1) draw(0, staves.length - 1, StaveConnector.type['SINGLE_LEFT']);
   score.staves.forEach((info, k) => {
-    if (info.staff !== 0 || info.staves < 2) return;
+    if (info.place !== 0 || info.staves < 2) return;
     const bottom = k + info.staves - 1;
-    if (lineStart) draw(k, bottom, StaveConnector.type['BRACE']);
+    if (lineStart) draw(k, bottom, StaveConnector.type[score.staves[bottom].tab === null ? 'BRACE' : 'BRACKET']);
     draw(k, bottom, StaveConnector.type['SINGLE_RIGHT']);
   });
 }
 
 const SIGNS: Readonly<Record<string, ItemKind>> = { Clef: 'clef', KeySignature: 'key', TimeSignature: 'meter' };
 
-function signItems(stave: Stave, bar: number, staff: number, top: number): Item[] {
+function signItems(stave: Stave, bar: number, staff: number, top: number, height: number): Item[] {
   const item = (kind: ItemKind, x: number, w: number): Item => ({
-    kind, bar, staff, voice: 0, event: null, head: 0, time: 0, glyph: 0, x, w, y: top - SPACE / 2, h: STAFF_HEIGHT + SPACE,
+    kind, bar, staff, voice: 0, event: null, head: 0, time: 0, glyph: 0, x, w, y: top - SPACE / 2, h: height + SPACE,
   });
   const signs = stave.getModifiers().flatMap((modifier) => {
     const kind = SIGNS[modifier.getCategory()];
     return kind === undefined ? [] : [item(kind, modifier.getX(), Math.max(modifier.getWidth(), SPACE))];
   });
   return [...signs, item('barline', stave.getX() + stave.getWidth() - 3, 6)];
+}
+
+/** On a tab: a box around each fret. */
+function fretItems(raw: CanvasRenderingContext2D, placed: Placed, top: number, isAlone: boolean): Item[] {
+  const { glyph, note, staff, voice, index, bar } = placed;
+  if (glyph.heads.length === 0) return isAlone ? noteItems(placed) : [];
+  if (glyph.tieFrom && !isAlone) return [];
+  const x = (note.getNoteHeadBeginX() + note.getNoteHeadEndX()) / 2;
+  raw.save();
+  raw.font = TAB_FONT;
+  const items = glyph.heads.map((head): Item => {
+    const w = raw.measureText(fretText(head, glyph.tieFrom)).width;
+    const y = yOfString(top, head.fretted?.string ?? 0) - STRING_SPACE / 2;
+    return { bar, staff, voice, event: glyph.event, time: toNumber(glyph.at), glyph: index, kind: 'head', head: head.index, x: x - w / 2, y, w, h: STRING_SPACE };
+  });
+  raw.restore();
+  return items;
 }
 
 function noteItems(placed: Placed): Item[] {
@@ -240,6 +267,7 @@ function engrave(score: Score, system: SystemLayout, target: CanvasRenderingCont
   const bars: BarGeometry[] = [];
   const items: Item[] = [];
   const placed: Placed[] = [];
+  const tabBeams: StaveNote[][] = [];
   let x = system.x;
   if (score.staves.length === 0) return { bars, items, words: [] };
   for (let index = system.first; index < system.end; index++) {
@@ -247,13 +275,13 @@ function engrave(score: Score, system: SystemLayout, target: CanvasRenderingCont
     const lineStart = index === system.first;
     const width = system.widths[index - system.first];
     const staves = score.staves.map((info, k) => {
-      const stave = newStave(x, system.staffTops[k], width, lineStart);
+      const stave = newStave(x, system.staffTops[k], width, lineStart, info);
       stave.setDefaultLedgerLineStyle({ strokeStyle: ink.ink, lineWidth: 1.4 });
       addSigns(stave, bar, k, info, lineStart);
       addBarlines(stave, bar, k === 0, reachAbove(score.staves, bar));
       return stave;
     });
-    const noteStartX = alignStarts(staves);
+    const noteStartX = alignStarts(staves, score.staves, lineStart);
     const built = buildBar(bar, score.staves, staves);
     const noteEndX = staves.length === 0 ? x + width : staves[0].getNoteEndX();
     if (built.voices.length > 0) {
@@ -265,19 +293,24 @@ function engrave(score: Score, system: SystemLayout, target: CanvasRenderingCont
     context.setStrokeStyle(ink.staffLine);
     for (const stave of staves) stave.setContext(context).draw();
     context.setStrokeStyle(ink.ink);
-    built.perStaff.forEach((voices, k) => voices.forEach((voice) => voice.draw(context, staves[k])));
+    built.perStaff.forEach((voices, k) => {
+      if (score.staves[k].tab === null) voices.forEach((voice) => voice.draw(context, staves[k]));
+    });
+    for (const { note, glyph, staff } of built.glyphs) if (score.staves[staff].isAlone && glyph.heads.length === 0) note.setContext(context).drawWithStyle();
     for (const beam of built.beams) beam.setContext(context).drawWithStyle();
     for (const tuplet of built.tuplets) tuplet.setContext(context).drawWithStyle();
     connect(context, score, staves, lineStart);
 
     const own = built.glyphs.map((g) => ({ ...g, bar: index }));
     placed.push(...own);
-    staves.forEach((stave, k) => items.push(...signItems(stave, index, k, system.staffTops[k])));
-    items.push(...own.flatMap(noteItems));
+    tabBeams.push(...built.tabBeams);
+    staves.forEach((stave, k) => items.push(...signItems(stave, index, k, system.staffTops[k], heightOf(score.staves[k]))));
+    items.push(...own.flatMap((g) => (score.staves[g.staff].tab === null ? noteItems(g) : fretItems(raw, g, system.staffTops[g.staff], score.staves[g.staff].isAlone))));
     bars.push({ bar: index, x, width, noteStartX, noteEndX, anchors: anchorsOf(own) });
     x += width;
   }
-  ties(context, placed);
+  drawTabs(raw, score, system, placed, tabBeams, bars, ink);
+  ties(context, placed.filter((p) => score.staves[p.staff].tab === null));
   slurs(raw, score, system, placed, bars);
   marks(raw, score, system, bars);
   return { bars, items, words: drawWords(raw, score, system, placed, bars) };

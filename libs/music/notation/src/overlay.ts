@@ -3,10 +3,11 @@ import { keyAlter, toMidi, toNumber } from '@mintplayer/music-model';
 import type { NoteHeadShape } from './drums';
 import { drumOfKey } from './drums';
 import type { Ink, WordBox } from './geometry';
-import { SPACE, STAFF_HEIGHT } from './geometry';
+import { heightOf, SPACE, STAFF_HEIGHT, STRING_SPACE, yOfString } from './geometry';
 import type { Lines } from './hit';
 import { boxesOfEvent, placeOfTime, xInBar } from './hit';
 import { staffStep, toWritten } from './pitches';
+import { fretText } from './vexflow/tab-drawing';
 
 // What lies over the music and changes without a new layout: selection, sounding notes, ghost note, playhead, other people.
 
@@ -49,6 +50,8 @@ export interface Ghost {
   readonly pitch: Pitch;
   /** 1 is a whole note, 4 a quarter. */
   readonly value: number;
+  /** On a tab, where a fret is typed. */
+  readonly string?: number | null;
 }
 
 export interface Cursor {
@@ -85,7 +88,7 @@ export type Shape =
       readonly y: number;
       readonly text: string;
       readonly fill: string;
-      readonly font: 'music' | 'label' | 'word';
+      readonly font: 'music' | 'label' | 'word' | 'fret';
     };
 
 /** A syllable by its note and its verse. */
@@ -98,7 +101,7 @@ const HEAD_WIDTH = 11.8;
 const headGlyph = (value: number, shape: NoteHeadShape): string =>
   shape !== 'normal' ? HEADS[shape] : value === 1 ? '\uE0A2' : value === 2 ? '\uE0A3' : HEADS.normal;
 
-const text = (x: number, y: number, content: string, fill: string, font: 'music' | 'label' | 'word' = 'music'): Shape => ({
+const text = (x: number, y: number, content: string, fill: string, font: 'music' | 'label' | 'word' | 'fret' = 'music'): Shape => ({
   kind: 'text', x, y, text: content, fill, font,
 });
 
@@ -116,7 +119,7 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
     const layout = systems[system];
     score.staves.forEach((info, row) => {
       if (!state.dimmed?.has(info.track)) return;
-      put(system, rect(0, layout.staffTops[row] - 2 * SPACE, layout.width, STAFF_HEIGHT + 4 * SPACE, colors.dimmed));
+      put(system, rect(0, layout.staffTops[row] - 2 * SPACE, layout.width, heightOf(info) + 4 * SPACE, colors.dimmed));
     });
   }
 
@@ -133,6 +136,10 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
         if (item.kind !== 'head') continue;
         const glyph = score.bars[item.bar].staves[item.staff].voices[item.voice][item.glyph];
         const head = glyph.heads.find((h) => h.index === item.head);
+        if (score.staves[item.staff].tab !== null) {
+          if (head !== undefined) put(box.system, text(item.x, y + item.h / 2 + 4.5, fretText(head, glyph.tieFrom), color, 'fret'));
+          continue;
+        }
         put(box.system, text(item.x, y + item.h / 2, headGlyph(glyph.value, head?.shape ?? 'normal'), color));
       }
     }
@@ -176,7 +183,7 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
     if (rows.length === 0) continue;
     const tops = systems[place.system].staffTops;
     const top = tops[rows[0]] - SPACE;
-    const height = tops[rows[rows.length - 1]] + STAFF_HEIGHT + SPACE - top;
+    const height = tops[rows[rows.length - 1]] + heightOf(score.staves[rows[rows.length - 1]]) + SPACE - top;
     put(place.system, rect(place.x - 1, top, 2, height, cursor.color));
     if (cursor.name === '') continue;
     put(
@@ -190,7 +197,7 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
     const place = placeOfTime(lines, state.playhead, visible);
     if (place !== null) {
       const tops = systems[place.system].staffTops;
-      put(place.system, rect(place.x - 1, tops[0] - 2 * SPACE, 2, tops[tops.length - 1] + STAFF_HEIGHT + 4 * SPACE - tops[0], colors.playhead));
+      put(place.system, rect(place.x - 1, tops[0] - 2 * SPACE, 2, tops[tops.length - 1] + heightOf(score.staves[tops.length - 1]) + 4 * SPACE - tops[0], colors.playhead));
     }
   }
   return shapes;
@@ -198,10 +205,16 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
 
 function ghostShapes(lines: Lines, ghost: Ghost, row: number, system: number, color: string): Shape[] {
   const { score, systems } = lines;
-  const info = score.staves[row];
   const bar = score.bars[ghost.bar];
   const geometry = lines.geometry(system).bars[ghost.bar - systems[system].first];
   const x = xInBar(geometry, bar, toNumber(ghost.barTime)) - HEAD_WIDTH / 2;
+  const tab = score.staves.findIndex((s) => s.track === ghost.track && s.tab !== null);
+  if (tab >= 0 && ghost.string != null) {
+    const y = yOfString(systems[system].staffTops[tab], ghost.string);
+    return [rect(x, y - STRING_SPACE / 2, HEAD_WIDTH, STRING_SPACE, color, 0.5)];
+  }
+  const info = score.staves[row];
+  if (info.tab !== null) return [];
   const percussion = info.clef === 'percussion';
   const drum = percussion ? drumOfKey(toMidi(ghost.pitch)) : null;
   const written = percussion ? ghost.pitch : toWritten(ghost.pitch, info.transpose, bar.concertFifths);

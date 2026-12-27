@@ -24,9 +24,10 @@ import type {
   SynthPatch,
   TrackEffects,
   TrackProps,
+  TrackTab,
   Tuplet,
 } from '@mintplayer/music-model';
-import { compare, MAX_OSCILLATORS, MAX_POINTS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
+import { compare, MAX_FRET, MAX_OSCILLATORS, MAX_POINTS, MAX_STRINGS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
 import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
@@ -142,6 +143,7 @@ export const trackProps = shape<TrackProps>({
   effects: absent(effects, NO_EFFECTS),
   automation: absent(automation, NO_AUTOMATION),
   synth: absent(nullable(synth), null),
+  tab: nullable(shape<TrackTab>({ tuning: list(integer(0, 127), MAX_STRINGS, 1), capo: integer(0, MAX_FRET), view: oneOf('staff', 'tab', 'both') })),
 });
 
 const syllable = shape<Syllable>({

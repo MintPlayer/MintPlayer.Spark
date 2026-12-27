@@ -1,5 +1,5 @@
 import type { Song } from '@mintplayer/music-model';
-import { STAFF_HEIGHT, SPACE, type Box, type Engraver, type SystemGeometry, WORD_FAMILY, WORD_LINE, WORD_SIZE } from './geometry';
+import { heightOf, STAFF_HEIGHT, SPACE, type Box, type Engraver, type SystemGeometry, WORD_FAMILY, WORD_LINE, WORD_SIZE } from './geometry';
 import { boxesOfEvent, boxOfBar, boxOfSystem, hitTest, selectRectangle, type Hit, type HitOptions, type Selected } from './hit';
 import { ScoreLayout } from './layout';
 import { LIGHT, overlayShapes, type Colors, type OverlayState, type Shape } from './overlay';
@@ -21,7 +21,7 @@ export interface ViewOptions {
   readonly pixelRatio: number | null;
 }
 
-const FAMILIES = { music: 'Bravura', label: 'system-ui, sans-serif', word: WORD_FAMILY } as const;
+const FAMILIES = { music: 'Bravura', label: 'system-ui, sans-serif', word: WORD_FAMILY, fret: 'Arial, sans-serif' } as const;
 
 interface Line {
   readonly element: HTMLDivElement;
@@ -197,7 +197,8 @@ export class ScoreView {
     } else {
       // VexFlow's 30 point, which is a staff of 40.
       element.setAttribute('font-family', FAMILIES[shape.font]);
-      element.setAttribute('font-size', shape.font === 'music' ? `${STAFF_HEIGHT}px` : shape.font === 'word' ? `${WORD_SIZE}px` : `${SPACE}px`);
+      element.setAttribute('font-size', shape.font === 'music' ? `${STAFF_HEIGHT}px` : shape.font === 'word' ? `${WORD_SIZE}px` : shape.font === 'fret' ? '12px' : `${SPACE}px`);
+      if (shape.font === 'fret') element.setAttribute('font-weight', 'bold');
       element.textContent = shape.text;
     }
     return element;
@@ -240,10 +241,12 @@ export class ScoreView {
   boxOfStaff(bar: number, track: string, staff: number): Box | null {
     const box = boxOfBar(this.layout.systems, bar);
     const row = this.score.staves.findIndex((s) => s.track === track && s.staff === staff);
+    // With the tab below it.
+    const last = this.score.staves.findLastIndex((s) => s.track === track && s.staff === staff);
     const system = this.layout.systems.find((s) => bar >= s.first && bar < s.end);
     if (box === null || system === undefined || row < 0) return null;
     const top = Math.max(0, system.staffTops[row] - STAFF_HEIGHT);
-    const bottom = Math.min(system.height, Math.max(system.wordTops[row] + 2 * WORD_LINE, system.staffTops[row] + 2 * STAFF_HEIGHT));
+    const bottom = Math.min(system.height, Math.max(system.wordTops[last] + 2 * WORD_LINE, system.staffTops[last] + heightOf(this.score.staves[last]) + STAFF_HEIGHT));
     return this.scaled({ ...box, y: box.y + top, h: bottom - top });
   }
 

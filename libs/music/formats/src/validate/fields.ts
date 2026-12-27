@@ -1,5 +1,5 @@
-import type { Fraction, Pitch } from '@mintplayer/music-model';
-import { fraction, toMidi } from '@mintplayer/music-model';
+import type { BendPoint, Fraction, Pitch, Technique } from '@mintplayer/music-model';
+import { fraction, MAX_BEND, MAX_BEND_POINTS, MAX_STRINGS, SLIDES_IN, SLIDES_OUT, TAB_LINKS, toMidi, VIBRATOS } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 
 // Checks of single values. Each one copies what it accepts, so that what comes out holds nothing that was not asked for.
@@ -111,7 +111,27 @@ export const length: Check<Fraction> = (value, path) => {
   return result[0] > 0 ? result : fail(path, 'not a length');
 };
 
-const pitchShape = shape<Pitch>({ step: integer(0, 6), alter: integer(-2, 2), octave: integer(-2, 10) });
+const bendPoints = list(shape<BendPoint>({ at: number(0, 1), semitones: number(0, MAX_BEND) }), MAX_BEND_POINTS, 1);
+
+const technique = shape<Technique>({
+  link: optional(oneOf(...TAB_LINKS)),
+  bend: optional((value, path) => {
+    const points = bendPoints(value, path);
+    return points.every((p, i) => i === 0 || p.at >= points[i - 1].at) ? points : fail(path, 'not in order');
+  }),
+  vibrato: optional(oneOf(...VIBRATOS)),
+  mute: optional(boolean),
+  slideIn: optional(oneOf(...SLIDES_IN)),
+  slideOut: optional(oneOf(...SLIDES_OUT)),
+});
+
+const pitchShape = shape<Pitch>({
+  step: integer(0, 6),
+  alter: integer(-2, 2),
+  octave: integer(-2, 10),
+  string: optional(integer(1, MAX_STRINGS)),
+  technique: optional(technique),
+});
 
 export const pitch: Check<Pitch> = (value, path) => {
   const result = pitchShape(value, path);
