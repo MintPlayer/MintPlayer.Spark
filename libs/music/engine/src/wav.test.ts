@@ -1,6 +1,18 @@
-import { encodeWav } from './wav';
+import { encodeWav, FILE_PEAK, gainFor } from './wav';
 
 const text = (data: Uint8Array, at: number) => String.fromCharCode(...data.subarray(at, at + 4));
+
+describe('the loudness of a file', () => {
+  it('brings the loudest sample just below the most that fits, up or down', () => {
+    expect(0.2 * gainFor([new Float32Array([0.1, -0.2])])).toBeCloseTo(FILE_PEAK, 6);
+    expect(1.5 * gainFor([new Float32Array([0.1]), new Float32Array([1.5])])).toBeCloseTo(FILE_PEAK, 6);
+  });
+
+  it('leaves silence alone, and does not blow up what is nearly silent', () => {
+    expect(gainFor([new Float32Array(4)])).toBe(1);
+    expect(gainFor([new Float32Array([0.0001])])).toBeCloseTo(15.85, 1);
+  });
+});
 
 describe('a WAV file', () => {
   const left = new Float32Array([0, 1, -1, 0.5, 2]);

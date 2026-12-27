@@ -1,5 +1,5 @@
 import type { Fraction } from './fraction';
-import { compare, toNumber } from './fraction';
+import { add, compare, earliest, latest, toNumber } from './fraction';
 import { toMidi } from './pitch';
 import type { Song } from './song';
 import { barStart, tracksOf } from './song';
@@ -143,12 +143,13 @@ export function contentEnd(song: Song): number {
   let end: Fraction = [0, 1];
   for (const track of tracksOf(song)) {
     for (const placement of Object.values(track.placements)) {
-      for (const event of Object.values(track.clips[placement.clip]?.events ?? {})) {
-        const stop: Fraction = [
-          (placement.at[0] * event.at[1] + event.at[0] * placement.at[1]) * event.length[1] + event.length[0] * placement.at[1] * event.at[1],
-          placement.at[1] * event.at[1] * event.length[1],
-        ];
-        if (compare(stop, end) > 0) end = stop;
+      const clip = track.clips[placement.clip];
+      const limit = clip === undefined || clip.length === null ? null : add(placement.at, clip.length);
+      for (const event of Object.values(clip?.events ?? {})) {
+        const start = add(placement.at, event.at);
+        if (limit !== null && compare(start, limit) >= 0) continue;
+        const stop = add(start, event.length);
+        end = latest(end, limit === null ? stop : earliest(stop, limit));
       }
     }
   }

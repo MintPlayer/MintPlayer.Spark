@@ -1,0 +1,145 @@
+<div class="tools" role="toolbar" [attr.aria-label]="'app.editor.toolbar' | t">
+  <bs-button-group [label]="'app.editor.tool' | t">
+    <button
+      type="button"
+      [color]="on(editor.tool() === 'write')"
+      [attr.aria-pressed]="editor.tool() === 'write'"
+      [title]="'app.editor.write' | t"
+      [attr.aria-label]="'app.editor.write' | t"
+      (click)="editor.setTool('write')"
+      data-tool="write"
+    >
+      <spark-icon name="pencil" />
+    </button>
+    <button
+      type="button"
+      [color]="on(editor.tool() === 'select')"
+      [attr.aria-pressed]="editor.tool() === 'select'"
+      [title]="'app.editor.select' | t"
+      [attr.aria-label]="'app.editor.select' | t"
+      (click)="editor.setTool('select')"
+      data-tool="select"
+    >
+      <spark-icon name="cursor" />
+    </button>
+  </bs-button-group>
+
+  <bs-button-group [label]="'app.editor.length' | t">
+    @for (item of values; track item.value) {
+      <button
+        type="button"
+        class="glyph"
+        [color]="on(pen().value === item.value)"
+        [attr.aria-pressed]="pen().value === item.value"
+        [title]="(item.text | t) + ' (' + item.key + ')'"
+        [attr.aria-label]="item.text | t"
+        (click)="editor.chooseLength(item.value)"
+        [attr.data-value]="item.value"
+      >
+        {{ item.glyph }}
+      </button>
+    }
+    <button
+      type="button"
+      class="dot"
+      [color]="on(dots() === 1)"
+      [attr.aria-pressed]="dots() === 1"
+      [title]="('app.editor.dotted' | t) + ' (.)'"
+      [attr.aria-label]="'app.editor.dotted' | t"
+      (click)="dot()"
+      data-dot
+    >
+      ●
+    </button>
+    <button
+      type="button"
+      [color]="on(pen().triplet)"
+      [attr.aria-pressed]="pen().triplet"
+      [title]="('app.editor.triplet' | t) + ' (T)'"
+      [attr.aria-label]="'app.editor.triplet' | t"
+      (click)="toggle('triplet')"
+      data-triplet
+    >
+      3
+    </button>
+  </bs-button-group>
+
+  <bs-button-group [label]="'app.editor.accidental' | t">
+    @for (item of alters; track item.alter) {
+      <button
+        type="button"
+        class="glyph"
+        [color]="on(pen().alter === item.alter)"
+        [attr.aria-pressed]="pen().alter === item.alter"
+        [title]="item.text | t"
+        [attr.aria-label]="item.text | t"
+        (click)="editor.chooseAlter(item.alter)"
+        [attr.data-alter]="item.alter"
+      >
+        {{ item.glyph }}
+      </button>
+    }
+  </bs-button-group>
+
+  <bs-button-group [label]="'app.editor.voice' | t">
+    @for (voice of [0, 1]; track voice) {
+      <button
+        type="button"
+        [color]="on(pen().voice === voice)"
+        [attr.aria-pressed]="pen().voice === voice"
+        [title]="('app.editor.voice' | t) + ' ' + (voice + 1)"
+        [attr.aria-label]="('app.editor.voice' | t) + ' ' + (voice + 1)"
+        (click)="editor.setPen({ voice: voice })"
+        [attr.data-voice]="voice"
+      >
+        {{ voice + 1 }}
+      </button>
+    }
+  </bs-button-group>
+
+  <bs-button-group [label]="'app.editor.more' | t">
+    <button type="button" [color]="on(pen().chord)" [attr.aria-pressed]="pen().chord" [title]="'app.editor.chordTitle' | t" (click)="toggle('chord')" data-chord>
+      {{ 'app.editor.chord' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" [title]="('app.editor.rest' | t) + ' (0)'" (click)="editor.rest()" data-rest>
+      {{ 'app.editor.rest' | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" [disabled]="!hasSelection()" [title]="('app.editor.slur' | t) + ' (S)'" (click)="editor.slur()" data-slur>
+      {{ 'app.editor.slur' | t }}
+    </button>
+  </bs-button-group>
+
+  <bs-button-group [label]="'app.editor.edit' | t">
+    <button
+      type="button"
+      [color]="colors.secondary"
+      [title]="('app.editor.up' | t) + ' (↑)'"
+      [attr.aria-label]="'app.editor.up' | t"
+      (click)="editor.raise(1, 'step')"
+      data-up
+    >
+      <spark-icon name="arrow-up" />
+    </button>
+    <button
+      type="button"
+      [color]="colors.secondary"
+      [title]="('app.editor.down' | t) + ' (↓)'"
+      [attr.aria-label]="'app.editor.down' | t"
+      (click)="editor.raise(-1, 'step')"
+      data-down
+    >
+      <spark-icon name="arrow-down" />
+    </button>
+    <button
+      type="button"
+      [color]="colors.secondary"
+      [title]="'app.editor.remove' | t"
+      [attr.aria-label]="'app.editor.remove' | t"
+      (click)="editor.remove(true)"
+      data-remove
+    >
+      <spark-icon name="eraser" />
+    </button>
+  </bs-button-group>
+  <app-undo-buttons />
+</div>

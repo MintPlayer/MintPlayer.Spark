@@ -1,0 +1,112 @@
+# Writing music in Mintbeats
+
+Mintbeats is the music studio in `apps/Mintbeats`: you write notes on a staff, give each track an instrument, and the browser plays it. This guide is for its
+users. How it is built, and why, is in [mintbeats_PRD.md](mintbeats_PRD.md).
+
+## A first song
+
+1. **Music > Songs > New**, give it a title and save. The editor opens with one piano track.
+2. Choose a length in the toolbar and click on the staff, or type letters. The length stays until you choose another one.
+3. Press **Play**, or the space bar.
+
+Everything is saved by itself. Beside the title it says **Saved**, or that it is still busy.
+
+## Writing with the keyboard
+
+| Key | Does |
+|---|---|
+| `C` `D` `E` `F` `G` `A` `B` | writes the note nearest to the one before it |
+| `Shift` + letter | adds it to the chord |
+| `7` `6` `5` `4` `3` `2` | whole, half, quarter, eighth, sixteenth, thirty-second note |
+| `.` / `T` | dotted / triplet |
+| `+` `-` `=` | sharp, flat, natural |
+| `0` or `R` | a rest |
+| arrows left and right | the note before or after; with `Shift` they select, with `Ctrl` they go a bar at a time |
+| arrows up and down | move the note a step; with `Shift` a semitone, with `Ctrl` an octave |
+| `S` | a slur over the selection |
+| `V` | the other voice on the staff |
+| `N` | write or select |
+| `Ctrl` + `Z`, `Y`, `C`, `X`, `V` | undo, redo, copy, cut, paste |
+
+A screen reader says the note you are on. **Piano** shows keys to tap, for phones, and **MIDI** takes notes from a MIDI keyboard, in browsers that have it.
+
+## The four views
+
+Above the staff you choose how you look at the song. The notes are the same in every view.
+
+**Piano roll** shows the track you work in as bars of sound: higher is higher in pitch, longer is longer.
+
+- With the pencil, click to write a note, or drag to give it a length. Drag a note to move it, or its right end to make it longer. With the arrow tool, drag a frame around notes to choose them. A finger on an empty place scrolls.
+- **Grid** says where notes go. Without a grid you change how a note is *played*, a little early or late, and the staff stays as it is. **Play as written** takes that back.
+- The strip at the bottom says how hard each note is struck. Drag up or down there.
+- On the keyboard, the arrows move the place and `Enter` writes a note. With notes chosen, the arrows move them, `Shift` + left or right changes their length, `Alt` + up or down how hard they are struck, and `Escape` lets them go.
+
+**Steps** is for a track with a drum kit. Each row is a drum, each column a step of the bar. **Accent** strikes harder. **Repeat this bar** plays it in the next bars too.
+
+**Arrangement** shows all tracks over the bars, with their notes in clips.
+
+- Drag a clip to another bar, or with `Ctrl` to play it there too. Drag its right end to change its length. **Split** cuts it at the cursor, **Join** joins it with the next one.
+- **Repeat** plays it again right after. What was in those bars makes place for it.
+- Clips with a dashed edge and a number are linked: they are the same notes in that many places, so what you change in one changes in all. **Make unique** gives a place notes of its own.
+
+## Bars, tempo, key
+
+Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold from that bar on. Bars are inserted, deleted and repeated there too.
+
+## Bringing in music
+
+**Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
+the answer with the song. It never fetches a web address by itself.
+
+To try it, paste the opening of Pachelbel's Canon, which is in the public domain:
+
+```
+X:1
+T:Canon in D
+C:Johann Pachelbel
+M:4/4
+L:1/4
+Q:1/4=56
+V:1 clef=treble name="Violin 1"
+V:2 clef=treble name="Violin 2"
+V:3 clef=bass name="Cello"
+K:D
+V:1
+%%MIDI program 40
+z4 | z4 | f e d c | B A B c | d c B A | G F G E |
+V:2
+%%MIDI program 40
+z4 | z4 | z4 | z4 | f e d c | B A B c |
+V:3
+%%MIDI program 42
+D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, |
+```
+
+**Export** writes MusicXML, MIDI, ABC (one track) or a WAV file. The WAV file is as loud as it can be without being cut off.
+
+## Working together
+
+- On **Details**, the owner chooses **Invite…** and gives an e-mail address and a role: an editor writes, a viewer looks and listens. The owner's own address must be confirmed.
+- Two people can write at once, each in a track of their own. A track belongs to whoever starts to write in it, until they stop for a while. Its name stands on the track.
+- To write in a track that somebody else has, choose **Ask for it**. They can hand it over or keep it; without an answer it is yours after half a minute.
+
+**Share link**, also on Details, makes a link with which anybody can play the song, without an account. The link is shown once. **Stop sharing** ends it.
+
+## Versions
+
+**Versions…** in the editor keeps the song as it is now, under a name. You can go back to a version later; **Undo** takes that back. Only people who may write in the song can keep, use or delete versions.
+
+## The gallery
+
+The gallery is there when whoever runs Mintbeats has opened it.
+
+- **Publish…** in the editor, for the song's owner, asks for a title, the name you want to be known by, where the music comes from and what others may do with it. What is published is the song as it is then. When
+  you change the song later, publish it again.
+- Anybody can search the gallery and play a song. With an account you can like it, or choose **Remix** for a copy of your own that names the original.
+- **Withdraw** takes your song out of the gallery. You keep the song, and remixes that exist stay.
+- **Report** is for a song that should not be there, for example because it is somebody else's music. You don't need an account. A moderator looks at it.
+- When a moderator removes your song, its page tells you why, and you can object there.
+
+## The sounds
+
+The instruments are recorded by many people, who are named on the **Credits** page and, for the instruments in a song, below the song on its play page and in the export.

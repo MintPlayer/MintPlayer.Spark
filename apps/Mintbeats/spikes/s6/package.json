@@ -1,0 +1,14 @@
+{
+  "name": "mintbeats-spike-s6",
+  "private": true,
+  "description": "Spike S6: do ABC, MusicXML and MIDI imports arrive whole? Not part of the workspace.",
+  "dependencies": {
+    "@stringsync/musicxml": "0.4.0",
+    "abcjs": "6.7.3",
+    "esbuild": "0.28.2",
+    "fast-xml-parser": "5.12.2",
+    "fflate": "0.8.4",
+    "midi-file": "1.2.4",
+    "musicxml-io": "0.15.0"
+  }
+}

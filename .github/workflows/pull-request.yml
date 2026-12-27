@@ -322,7 +322,7 @@ jobs:
         files: |
           tests/*/coverage/**/coverage.cobertura.xml
           apps/CodeCoverage/*/coverage/**/coverage.cobertura.xml
-          apps/Cadenza/*/coverage/**/coverage.cobertura.xml
+          apps/Mintbeats/*/coverage/**/coverage.cobertura.xml
           apps/Mercator/*/coverage/**/coverage.cobertura.xml
           apps/MintPlayer/*/coverage/**/coverage.cobertura.xml
           apps/SeoTester/*/coverage/**/coverage.cobertura.xml
@@ -332,7 +332,7 @@ jobs:
           apps/CodeCoverage/CodeCoverage/ClientApp/coverage/cobertura-coverage.xml
           coverage/@spark-apps/code-coverage/cobertura-coverage.xml
           coverage/@spark-apps/mercator/cobertura-coverage.xml
-          coverage/@spark-apps/cadenza/cobertura-coverage.xml
+          coverage/@spark-apps/mintbeats/cobertura-coverage.xml
           apps/CodeCoverage/action/coverage/cobertura-coverage.xml
           apps/CodeCoverage/dependency-action/coverage/cobertura-coverage.xml
         disable-search: true

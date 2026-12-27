@@ -52,9 +52,11 @@ export function flatten(track: Track): FlatTrack {
       events.push({ ...event, id: own(event.id), at: fromTicks(at), length: fromTicks(length) });
     }
     for (const tuplet of Object.values(clip.tuplets)) {
-      tuplets.push({ ...tuplet, at: fromTicks(start + ticksOf(tuplet.at)) });
+      const at = start + ticksOf(tuplet.at);
+      if (at < stop) tuplets.push({ ...tuplet, at: fromTicks(at) });
     }
-    for (const slur of Object.values(clip.slurs)) slurs.push({ id: own(slur.id), from: own(slur.from), to: own(slur.to) });
+    const isIn = (id: string): boolean => clip.events[id] !== undefined && start + ticksOf(clip.events[id].at) < stop;
+    for (const slur of Object.values(clip.slurs)) if (isIn(slur.from) && isIn(slur.to)) slurs.push({ id: own(slur.id), from: own(slur.from), to: own(slur.to) });
   }
   events.sort((a, b) => ticksOf(a.at) - ticksOf(b.at));
   return { events, tuplets, slurs, end };

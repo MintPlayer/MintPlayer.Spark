@@ -14,7 +14,7 @@ export interface BankLoaderOptions {
   readonly cacheStorage?: CacheStorage | null;
 }
 
-const CACHE = 'cadenza-bank';
+const CACHE = 'mintbeats-bank';
 
 export async function sha256Hex(data: ArrayBuffer): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', data);

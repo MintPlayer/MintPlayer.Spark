@@ -116,10 +116,13 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
   }
 
   // Recolour the heads of notes: drawing them once more in another colour.
+  // A clip that is played in more places has its notes there under the same names: the ones that sound are in the bar of the playhead.
+  const playing = state.playhead == null ? null : score.bars.findLastIndex((b) => toNumber(b.start) <= (state.playhead ?? 0) + 1e-9);
   const recolor = (events: ReadonlySet<string> | undefined, color: string, halo: boolean) => {
     for (const event of events ?? []) {
       for (const box of boxesOfEvent(lines, event, visible)) {
         const { item } = box;
+        if (!halo && playing !== null && item.bar !== playing) continue;
         const y = item.y;
         if (halo || item.kind === 'rest') put(box.system, rect(item.x - 3, y - 3, item.w + 6, item.h + 6, color, 0.22));
         if (item.kind !== 'head') continue;

@@ -36,7 +36,7 @@ describe('playback', () => {
     song = apply(song, setTempo(song, ZERO, 60));
     song = apply(song, setTempo(song, [1, 1], 120));
     expect(secondsAt(perform(song), 8)).toBeCloseTo(6);
-    song = apply(song, insertBars(song, 1, 1));
+    song = apply(song, insertBars(song, 1, 1, () => 'unused'));
     expect(secondsAt(perform(song), 8)).toBeCloseTo(8);
   });
 });

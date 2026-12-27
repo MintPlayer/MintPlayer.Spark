@@ -5,10 +5,10 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/apps/" />
-  <Folder Name="/apps/Cadenza/">
-    <Project Path="apps/Cadenza/Cadenza.Library/Cadenza.Library.csproj" />
-    <Project Path="apps/Cadenza/Cadenza.Tests/Cadenza.Tests.csproj" />
-    <Project Path="apps/Cadenza/Cadenza/Cadenza.csproj" />
+  <Folder Name="/apps/Mintbeats/">
+    <Project Path="apps/Mintbeats/Mintbeats.Library/Mintbeats.Library.csproj" />
+    <Project Path="apps/Mintbeats/Mintbeats.Tests/Mintbeats.Tests.csproj" />
+    <Project Path="apps/Mintbeats/Mintbeats/Mintbeats.csproj" />
   </Folder>
   <Folder Name="/apps/CodeCoverage/">
     <Project Path="apps/CodeCoverage/CodeCoverage.BitbucketIntegration/CodeCoverage.BitbucketIntegration.csproj" />

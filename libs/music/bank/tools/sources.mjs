@@ -44,8 +44,8 @@ export const SETS = {
 
 /** Our own synths are no sample set, but every sound names one. */
 export const SYNTH_SET = {
-    id: 'cadenza-synths',
-    title: 'Cadenza synths',
+    id: 'mintbeats-synths',
+    title: 'Mintbeats synths',
     author: 'MintPlayer',
     licence: 'Apache-2.0',
     licenceUrl: 'https://www.apache.org/licenses/LICENSE-2.0',

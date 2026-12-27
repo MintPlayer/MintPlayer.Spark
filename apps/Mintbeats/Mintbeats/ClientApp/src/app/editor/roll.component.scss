@@ -1,0 +1,232 @@
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.grid {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scroller {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+  }
+}
+
+svg {
+  display: block;
+  flex: none;
+  user-select: none;
+}
+
+text {
+  fill: var(--bs-secondary-color);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.ruler,
+.notes,
+.lane {
+  display: flex;
+}
+
+.ruler,
+.lane {
+  position: sticky;
+  z-index: 2;
+  background: var(--bs-tertiary-bg);
+}
+
+.ruler {
+  top: 0;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.lane {
+  bottom: 0;
+  border-top: 1px solid var(--bs-border-color);
+
+  svg {
+    // A finger here says how hard; the notes above scroll.
+    touch-action: none;
+    cursor: ns-resize;
+  }
+}
+
+.corner,
+.keys {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  background: var(--bs-tertiary-bg);
+}
+
+.corner {
+  overflow: hidden;
+  padding: 0.125rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.6875rem;
+}
+
+.key {
+  fill: #fdfdfd;
+  stroke: #bbb;
+  stroke-width: 0.5;
+  cursor: pointer;
+
+  &.black {
+    fill: #333;
+  }
+}
+
+.keys text {
+  fill: #333;
+  font-size: 10px;
+
+  &.on-black {
+    fill: #eee;
+  }
+}
+
+.row {
+  fill: var(--bs-body-bg);
+
+  &.black {
+    fill: var(--bs-tertiary-bg);
+  }
+
+  &.c {
+    stroke: var(--bs-border-color);
+    stroke-width: 0.5;
+  }
+}
+
+.line {
+  stroke: var(--bs-border-color);
+  pointer-events: none;
+
+  &.bar {
+    stroke: var(--bs-secondary-color);
+  }
+
+  &.grid {
+    opacity: 0.45;
+  }
+}
+
+.writes {
+  cursor: crosshair;
+}
+
+.note {
+  cursor: grab;
+
+  .body {
+    fill: var(--bs-primary);
+    stroke: var(--bs-body-bg);
+  }
+
+  &.chosen .body {
+    fill: var(--bs-orange);
+    stroke: var(--bs-emphasis-color);
+  }
+
+  &.sounds .body {
+    fill: var(--bs-success);
+  }
+}
+
+.size {
+  fill: transparent;
+  cursor: ew-resize;
+}
+
+.caret {
+  stroke: var(--bs-primary);
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.playhead {
+  stroke: var(--bs-danger);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.cell {
+  fill: none;
+  stroke: var(--bs-primary);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.box {
+  fill: var(--bs-primary);
+  fill-opacity: 0.2;
+  stroke: var(--bs-primary);
+  pointer-events: none;
+}
+
+.strike {
+  fill: var(--bs-primary);
+
+  &.chosen {
+    fill: var(--bs-orange);
+  }
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// On a phone the tools lie under the thumb.
+@media (max-width: 767.98px) {
+  bs-form {
+    order: 1;
+  }
+
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+
+    > * {
+      flex: none;
+    }
+  }
+
+  button {
+    min-width: 3rem;
+    min-height: 3rem;
+  }
+}

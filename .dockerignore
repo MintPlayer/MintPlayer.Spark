@@ -60,5 +60,5 @@ tests/
 !.git/config
 !.git/packed-refs
 !.git/refs/heads/**
-# The instrument bank is on a volume, never in the image (docs/cadenza_PRD.md D23)
-apps/Cadenza/.bank
+# The instrument bank is on a volume, never in the image (docs/mintbeats_PRD.md D23)
+apps/Mintbeats/.bank

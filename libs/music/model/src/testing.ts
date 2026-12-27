@@ -1,4 +1,4 @@
-import type { NewId, VoiceRef } from './commands';
+import type { NewId, VoiceRef } from './edits';
 import { addTrack, enterNote } from './commands';
 import type { Fraction } from './fraction';
 import type { Op } from './ops';

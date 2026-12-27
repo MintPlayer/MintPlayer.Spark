@@ -40,7 +40,7 @@ export const APP_NAVIGATION_URLS = {
   // The crawler's page and the legal pages are the server's (Bot/, Legal/), never the cached index.html.
   SeoTester: ['!/bot', '!/privacy', '!/terms'],
   // The editor's API and the instrument bank are the server's.
-  Cadenza: ['!/api', '!/api/**', '!/bank', '!/bank/**', '!/health', '!/health/**'],
+  Mintbeats: ['!/api', '!/api/**', '!/bank', '!/bank/**', '!/health', '!/health/**'],
 };
 
 /** Every directory under apps/ named ClientApp that holds an Angular project.json. */

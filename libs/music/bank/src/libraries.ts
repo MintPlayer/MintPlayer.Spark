@@ -1,4 +1,4 @@
-// The libraries Cadenza's sound and staff are made with, for the credits page (PRD D24). Licences as their packages state them.
+// The libraries Mintbeats's sound and staff are made with, for the credits page (PRD D24). Licences as their packages state them.
 
 export interface Library {
   readonly name: string;

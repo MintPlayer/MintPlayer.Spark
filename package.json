@@ -28,7 +28,7 @@
     "apps/SqlDemo/SqlDemo/ClientApp",
     "apps/Readings/Readings/ClientApp",
     "apps/Mercator/Mercator/ClientApp",
-    "apps/Cadenza/Cadenza/ClientApp",
+    "apps/Mintbeats/Mintbeats/ClientApp",
     "libs/music/model",
     "libs/music/notation",
     "libs/music/engine",

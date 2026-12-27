@@ -65,7 +65,7 @@ export class ScoreLayout implements Lines {
         system.height,
         content,
         // Where its ends are, and whether they are on this line.
-        slurs.map((s) => [s.from, s.to, s.fromBar >= system.first, s.toBar < system.end]),
+        slurs.map((s) => [s.from, s.to, s.fromBar - system.first, s.fromAt, s.toBar - system.first, s.toAt, s.fromBar >= system.first, s.toBar < system.end]),
       ]);
     });
     const kept = new Set(this.signatures);

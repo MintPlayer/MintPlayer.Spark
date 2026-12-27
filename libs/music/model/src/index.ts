@@ -1,8 +1,12 @@
+export * from './clips';
 export * from './commands';
+export type { NewId, VoiceRef } from './edits';
 export * from './fraction';
 export * from './history';
 export * from './ops';
 export * from './pitch';
 export * from './playback';
+export * from './roll';
 export * from './song';
+export * from './steps';
 export * from './write';
