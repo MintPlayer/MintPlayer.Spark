@@ -325,7 +325,8 @@ What a user does in the first release:
 | `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
 | `@mintplayer/music-bank` | The tools that make the instrument bank; private |
 
-- **The name of a .NET package starts with `MintPlayer`** (owner, 2026-12-27), or it can't be pushed to GitHub Packages: so `MintPlayer.MP3`, not `Music.Mp3`. It is not published (`IsPackable` is `false`), like the npm packages here, which are private.
+- **The name of a .NET package starts with `MintPlayer`** (owner, 2026-12-27), or it can't be pushed to GitHub Packages: so `MintPlayer.MP3`, not `Music.Mp3`. 
+  It is published (owner, 2026-12-27: "IsPackable must be true"): the workflow pushes every packed package to nuget.org and GitHub Packages. Its public API is `Mp3.Encode`; what Polyglot generates is internal. The npm packages here are private.
 - **Storage:** the song's head as a Spark object; its content per track beside it, so a save touches only its own track. Loaded and saved by the app's own endpoints, as in Mercator.
 
 ## 5. Stages

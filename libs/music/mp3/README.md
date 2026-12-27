@@ -13,4 +13,6 @@ and TypeScript. No code of LAME or Shine was used or read: those are LGPL.
 | `id3.pg` | The tag with the title, the composer and the credits |
 | `tables.pg` | The format's tables, written by `tools/tables.py` (see NOTICE.md) |
 
+The C# build is the NuGet package `MintPlayer.MP3`; its public API is `Mp3.cs`.
+
 After a change in `MintPlayer.MP3/pg`, run `npx nx run @mintplayer/music-mp3:generate`.

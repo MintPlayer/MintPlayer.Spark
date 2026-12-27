@@ -2,7 +2,7 @@
   "targets": ["csharp", "typescript"],
   "sourceRoot": "pg",
   "targetOptions": {
-    "csharp": { "namespace": "MintPlayer.MP3", "access": "public" }
+    "csharp": { "namespace": "MintPlayer.MP3.Core", "access": "internal" }
   },
   "include": [
     {
