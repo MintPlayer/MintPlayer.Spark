@@ -617,7 +617,7 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
 | 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go move the points along (D67) | built, tried in a browser (§10) |
 | 3 | **Synth editor**: the sound of a track's synth, stored with the track (D68) | built, tried in a browser (§10) |
-| 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). Still to do: the owner compares five songs with their WAV by ear |
+| 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). The owner compared five pairs of MP3 and WAV by ear and heard no difference |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes (D69) | built, tried in a browser (§10) |
 | 6 | **PDF of the score**: the whole score or one part (S12) | built, tried in a browser (§7.1) |
 | 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
@@ -681,3 +681,4 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, late.** The score as a PDF (S12 in §7.1), of all parts or of one. Tried in a browser (Chromium, `dotnet run`) with the Canon, one violin of it, and a song with pianos.
 - **2026-12-27, last.** The search for music (D69). 120 versions of 48 tunes of The Session and three OpenScore scores went through our reader without an error; 12 other numbers belong to tunes that the site removed (410).
   Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: searching both, more results, another version of a tune, the origin that is filled in, and adding a song of Clara Schumann. A string quartet of 550 bars is read in 0.8 s, download included.
+- **2026-12-27, the owner listened** to five pairs of MP3 (192 kbit/s) and WAV: one whole song, three short pieces, and clicks out of silence, the hardest case. "Each pair of wav/mp3 sounds the same". So S13 has passed, with one whole song instead of the five it names.
