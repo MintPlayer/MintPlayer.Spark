@@ -173,3 +173,26 @@ describe('the sequencer', () => {
     expect(new Set(player.outputs.values()).size).toBe(tracksOf(result).length);
   });
 });
+
+describe('a key that is played along', () => {
+  it('sounds until it is let go, also while the song stands still', () => {
+    const { song: empty, voices } = song(1, 4);
+    const { engine: played, source } = engine(empty);
+    const press = (isDown: boolean) => played.send({ type: 'key', track: voices[0].track, key: 60, velocity: 90, isDown });
+    press(true);
+    played.render(RATE);
+    expect(source.voiceCount).toBe(1);
+    // Pressed again without being let go: the first one ends.
+    press(true);
+    expect(source.voiceCount).toBe(1);
+    press(false);
+    press(false);
+    expect(source.voiceCount).toBe(0);
+  });
+
+  it('is silent on a track that is not there', () => {
+    const { engine: played, source } = engine(song(1, 4).song);
+    played.send({ type: 'key', track: 'gone', key: 60, velocity: 90, isDown: true });
+    expect(source.voiceCount).toBe(0);
+  });
+});

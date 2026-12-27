@@ -25,7 +25,11 @@ export type LeftCode =
   | 'mute'
   | 'solo'
   | 'playedTiming'
-  | 'credits';
+  | 'credits'
+  | 'letRing'
+  | 'harmonics'
+  | 'tapping'
+  | 'swing';
 
 /** Something that is in the song, but otherwise than in the file. */
 export type ChangedCode =
@@ -40,7 +44,8 @@ export type ChangedCode =
   | 'modeSimplified'
   | 'partSplit'
   | 'unisonCut'
-  | 'channelsShared';
+  | 'channelsShared'
+  | 'deadNotes';
 
 /** What the file says about itself; the app records it with the origin and the licence (PRD D27). */
 export interface Metadata {

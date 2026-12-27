@@ -1,0 +1,288 @@
+// One file of a zip archive, written from the format's public descriptions (APPNOTE.TXT, and RFC 1951 for what is packed).
+import { List } from "std.collections"
+import { Bytes } from "std.binary"
+import "std.strings"
+import { invalid, maxEntries, maxUnpacked, within } from "./limits"
+
+fn u16At(data: Bytes, at: i32): i32 {
+  if at < 0 || at + 2 > data.length {
+    throw Error("truncated")
+  }
+  return (i32)data[at] | ((i32)data[at + 1] << 8)
+}
+
+fn sizeAt(data: Bytes, at: i32): i32 {
+  let high = u16At(data, at + 2)
+  if high > 32767 {
+    throw Error("limit:bytes")
+  }
+  return u16At(data, at) | (high << 16)
+}
+
+fn isZip(data: Bytes): bool => data.length > 4 && data[0] == 80 && data[1] == 75 && data[2] == 3 && data[3] == 4
+
+// Null when the archive doesn't have it.
+fn zipFile(data: Bytes, name: string): Bytes? {
+  // The end record, behind which a comment of at most 64 KB may stand.
+  var end = data.length - 22
+  let lowest = if data.length > 65557 { data.length - 65557 } else { 0 }
+  while end >= lowest && !(data[end] == 80 && data[end + 1] == 75 && data[end + 2] == 5 && data[end + 3] == 6) {
+    end = end - 1
+  }
+  if end < lowest || end < 0 {
+    throw Error("truncated")
+  }
+  let entries = u16At(data, end + 10)
+  within("entries", entries, maxEntries)
+  var at = sizeAt(data, end + 16)
+  for i in 0..entries {
+    if u16At(data, at) != 19280 || u16At(data, at + 2) != 513 {
+      throw invalid()
+    }
+    let length = u16At(data, at + 28)
+    if isNamed(data, at + 46, length, name) {
+      return unpacked(data, at)
+    }
+    at = at + 46 + length + u16At(data, at + 30) + u16At(data, at + 32)
+  }
+  return null
+}
+
+fn isNamed(data: Bytes, at: i32, length: i32, name: string): bool {
+  if length != name.len() || at + length > data.length {
+    return false
+  }
+  for i in 0..length {
+    if (i32)data[at + i] != name.codePointAt(i) {
+      return false
+    }
+  }
+  return true
+}
+
+fn unpacked(data: Bytes, entry: i32): Bytes {
+  let method = u16At(data, entry + 10)
+  let packed = sizeAt(data, entry + 20)
+  let size = sizeAt(data, entry + 24)
+  within("bytes", size, maxUnpacked)
+  let header = sizeAt(data, entry + 42)
+  let start = header + 30 + u16At(data, header + 26) + u16At(data, header + 28)
+  if start + packed > data.length || start + packed < start {
+    throw Error("truncated")
+  }
+  if method == 0 {
+    return data.slice(start, start + packed)
+  }
+  if method != 8 {
+    throw Error("unsupported")
+  }
+  return Inflater(data, start, start + packed, size).run()
+}
+
+// The codes of one alphabet: how many there are of each length, and their symbols in order.
+class Codes {
+  let counts: List<i32> = List<i32>()
+  let symbols: List<i32> = List<i32>()
+
+  constructor(lengths: List<i32>, from: i32, count: i32) {
+    for i in 0..16 {
+      this.counts.add(0)
+    }
+    for i in 0..count {
+      this.counts[lengths[from + i]] = this.counts[lengths[from + i]] + 1
+    }
+    this.counts[0] = 0
+    // More codes than there is room for.
+    var left = 1
+    for length in 1..16 {
+      left = left * 2 - this.counts[length]
+      if left < 0 {
+        throw invalid()
+      }
+    }
+    for length in 1..16 {
+      for i in 0..count {
+        if lengths[from + i] == length {
+          this.symbols.add(i)
+        }
+      }
+    }
+  }
+}
+
+let lengthBase: List<i32> = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+let lengthBits: List<i32> = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0]
+let distanceBase: List<i32> = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
+let distanceBits: List<i32> = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13]
+let codeOrder: List<i32> = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+class Inflater {
+  private let data: Bytes
+  private var at: i32
+  private let end: i32
+  private var held: i32 = 0
+  private var count: i32 = 0
+  private let out: Bytes
+  private var length: i32 = 0
+
+  constructor(data: Bytes, start: i32, end: i32, size: i32) {
+    this.data = data
+    this.at = start
+    this.end = end
+    this.out = Bytes(size)
+  }
+
+  // As many bytes as the archive says, no more and no fewer.
+  fn run(): Bytes {
+    var isLast = false
+    while !isLast {
+      isLast = this.bits(1) == 1
+      let kind = this.bits(2)
+      if kind == 0 {
+        this.stored()
+      } else if kind == 1 {
+        this.fixed()
+      } else if kind == 2 {
+        this.dynamic()
+      } else {
+        throw invalid()
+      }
+    }
+    if this.length != this.out.length {
+      throw invalid()
+    }
+    return this.out
+  }
+
+  private fn bits(want: i32): i32 {
+    while this.count < want {
+      if this.at >= this.end {
+        throw Error("truncated")
+      }
+      this.held = this.held | ((i32)this.data[this.at] << this.count)
+      this.at = this.at + 1
+      this.count = this.count + 8
+    }
+    let value = this.held & ((1 << want) - 1)
+    this.held = this.held >> want
+    this.count = this.count - want
+    return value
+  }
+
+  private fn put(value: i32) {
+    if this.length >= this.out.length {
+      throw invalid()
+    }
+    this.out[this.length] = (u8)value
+    this.length = this.length + 1
+  }
+
+  private fn stored() {
+    this.held = 0
+    this.count = 0
+    let size = u16At(this.data, this.at)
+    if size + u16At(this.data, this.at + 2) != 65535 {
+      throw invalid()
+    }
+    this.at = this.at + 4
+    if this.at + size > this.end {
+      throw Error("truncated")
+    }
+    for i in 0..size {
+      this.put((i32)this.data[this.at + i])
+    }
+    this.at = this.at + size
+  }
+
+  private fn fixed() {
+    let lengths = List<i32>()
+    for i in 0..288 {
+      lengths.add(if i < 144 { 8 } else { if i < 256 { 9 } else { if i < 280 { 7 } else { 8 } } })
+    }
+    for i in 0..30 {
+      lengths.add(5)
+    }
+    this.block(Codes(lengths, 0, 288), Codes(lengths, 288, 30))
+  }
+
+  private fn dynamic() {
+    let literals = this.bits(5) + 257
+    let distances = this.bits(5) + 1
+    let sent = this.bits(4) + 4
+    if literals > 286 || distances > 30 {
+      throw invalid()
+    }
+    let first = List<i32>()
+    for i in 0..19 {
+      first.add(0)
+    }
+    for i in 0..sent {
+      first[codeOrder[i]] = this.bits(3)
+    }
+    let codes = Codes(first, 0, 19)
+    let lengths = List<i32>()
+    while lengths.count < literals + distances {
+      let symbol = this.symbol(codes)
+      if symbol < 16 {
+        lengths.add(symbol)
+      } else {
+        if symbol == 16 && lengths.count == 0 {
+          throw invalid()
+        }
+        let value = if symbol == 16 { lengths[lengths.count - 1] } else { 0 }
+        let times = if symbol == 16 { 3 + this.bits(2) } else { if symbol == 17 { 3 + this.bits(3) } else { 11 + this.bits(7) } }
+        for i in 0..times {
+          lengths.add(value)
+        }
+      }
+    }
+    if lengths.count != literals + distances {
+      throw invalid()
+    }
+    this.block(Codes(lengths, 0, literals), Codes(lengths, literals, distances))
+  }
+
+  private fn symbol(codes: Codes): i32 {
+    var code = 0
+    var first = 0
+    var index = 0
+    for length in 1..16 {
+      code = code | this.bits(1)
+      let count = codes.counts[length]
+      if code - count < first {
+        return codes.symbols[index + code - first]
+      }
+      index = index + count
+      first = (first + count) << 1
+      code = code << 1
+    }
+    throw invalid()
+  }
+
+  private fn block(literals: Codes, distances: Codes) {
+    while true {
+      let symbol = this.symbol(literals)
+      if symbol < 256 {
+        this.put(symbol)
+      } else if symbol == 256 {
+        return
+      } else {
+        if symbol > 285 {
+          throw invalid()
+        }
+        let length = lengthBase[symbol - 257] + this.bits(lengthBits[symbol - 257])
+        let place = this.symbol(distances)
+        if place > 29 {
+          throw invalid()
+        }
+        let distance = distanceBase[place] + this.bits(distanceBits[place])
+        if distance > this.length {
+          throw invalid()
+        }
+        for i in 0..length {
+          this.put((i32)this.out[this.length - distance])
+        }
+      }
+    }
+  }
+}

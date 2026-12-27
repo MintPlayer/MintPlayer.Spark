@@ -30,6 +30,8 @@ export const NEW_PEN: Pen = { value: 4, dots: 0, triplet: false, alter: null, vo
 export interface Caret {
   readonly track: string;
   readonly staff: number;
+  /** On the tab of the track: the string, from 1, the highest one. */
+  readonly string?: number | null;
   /** From the start of the song. */
   readonly time: Fraction;
 }

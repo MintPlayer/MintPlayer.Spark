@@ -1,4 +1,7 @@
 import type { Automated, Compressor, LinePoint, PlaySection, SynthPatch } from '@mintplayer/music-model';
+import type { TrackInserts } from './effects/inserts';
+import type { HallSettings } from './effects/hall';
+import type { TapeSettings } from './effects/tape';
 import type { InstrumentData } from './instrument';
 import type { RecordingData } from './recordings';
 
@@ -11,6 +14,8 @@ export interface EngineNote {
   readonly at: number;
   readonly length: number;
   readonly velocity: number;
+  /** A string that is bent: semitones from its key, in quarter notes from its start. */
+  readonly bend?: readonly LinePoint[];
 }
 
 /** A stretch of a recording. */
@@ -54,6 +59,7 @@ export interface EngineTrack {
   readonly output: number;
   readonly instrument: string;
   readonly compressor: Compressor | null;
+  readonly inserts: TrackInserts;
   /** The track's own sound: then `instrument` is `synthId` of the track, and nothing has to be loaded. */
   readonly synth?: SynthPatch;
 }
@@ -114,6 +120,8 @@ export type EngineCommand =
   | { readonly type: 'metronome'; readonly on: boolean }
   /** A note that is heard while entering it. It is not part of the song and sounds on an output of its own. */
   | { readonly type: 'preview'; readonly instrument: string; readonly key: number; readonly velocity: number; readonly seconds: number }
+  /** A key that is played along, on the track's own output: it sounds until it is let go. */
+  | { readonly type: 'key'; readonly track: string; readonly key: number; readonly velocity: number; readonly isDown: boolean }
   /** For a slider while it is dragged. The track has a sound of its own already, or nothing happens. */
   | { readonly type: 'synth'; readonly track: string; readonly patch: SynthPatch }
   | { readonly type: 'unload'; readonly id: string }
@@ -169,6 +177,11 @@ export interface WorkletSetup extends EngineSettings {
 export const DEFAULT_SETTINGS: EngineSettings = { maxTracks: 32, voiceCap: 128 };
 
 export const PROCESSOR_NAME = 'mintplayer-music-engine';
+/** The processor of an effect with a node of its own, in the same worklet. */
+export const EFFECT_NAME = 'mintplayer-music-effect';
+/** What such a node is made with, and is told when a knob turns. */
+export type EffectSetup = { readonly kind: 'limiter' } | ({ readonly kind: 'hall' } & HallSettings) | ({ readonly kind: 'tape' } & TapeSettings);
+
 /** The processor that records, in the same worklet. */
 export const RECORDER_NAME = 'mintplayer-music-recorder';
 

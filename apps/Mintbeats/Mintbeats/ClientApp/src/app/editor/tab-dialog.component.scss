@@ -1,0 +1,45 @@
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  span {
+    flex: 0 0 40%;
+  }
+
+  bs-select {
+    flex: 1;
+  }
+}
+
+h2 {
+  margin-top: 1rem;
+  font-size: 1.1rem;
+}
+
+li {
+  margin-bottom: 0.25rem;
+}
+
+.key {
+  display: inline-block;
+  min-width: 3rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.help {
+  margin: 0.5rem 0 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}

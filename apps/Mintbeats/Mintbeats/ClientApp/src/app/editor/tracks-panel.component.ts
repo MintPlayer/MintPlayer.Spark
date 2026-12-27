@@ -22,6 +22,8 @@ import { PlayerService } from './player.service';
 import { RangeValueDirective } from './range-value.directive';
 import { patchOf } from './synth';
 import { SynthDialogComponent } from './synth-dialog.component';
+import { mayHaveTab } from './tablature';
+import { TabDialogComponent } from './tab-dialog.component';
 
 const MAX_NAME = 100;
 
@@ -30,7 +32,7 @@ const MAX_NAME = 100;
   selector: 'app-tracks-panel',
   imports: [
     BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsListGroupComponent, BsListGroupItemComponent,
-    BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsRangeComponent, RangeValueDirective, BsSelectComponent, EffectsDialogComponent, SparkIconComponent, SynthDialogComponent, TranslateKeyPipe,
+    BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsRangeComponent, RangeValueDirective, BsSelectComponent, EffectsDialogComponent, SparkIconComponent, SynthDialogComponent, TabDialogComponent, TranslateKeyPipe,
   ],
   templateUrl: './tracks-panel.component.html',
   styleUrl: './tracks-panel.component.scss',
@@ -45,6 +47,7 @@ export class TracksPanelComponent {
   protected readonly maxName = MAX_NAME;
   protected readonly hasEffects = hasEffects;
   protected readonly patchOf = patchOf;
+  protected readonly mayHaveTab = mayHaveTab;
 
   protected readonly tracks = computed(() => tracksOf(this.store.song()));
   protected readonly choices = computed(() => this.names.choices());
@@ -55,6 +58,8 @@ export class TracksPanelComponent {
   protected readonly effects = signal<string | null>(null);
   /** The id of the track whose synth is open. */
   protected readonly synth = signal<string | null>(null);
+  /** The id of the track whose strings are open. */
+  protected readonly strings = signal<string | null>(null);
 
   protected choose(instrument: string | null): void {
     if (instrument === null) return;

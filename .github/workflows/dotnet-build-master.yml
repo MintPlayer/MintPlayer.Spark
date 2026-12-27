@@ -377,9 +377,10 @@ jobs:
 
     # Trusted publishing: the job's GitHub OIDC token (id-token: write) is exchanged for a short-lived
     # nuget.org API key. The policy lives on nuget.org (owner MintPlayer, workflow dotnet-build-master.yml,
-    # packages create-spark-app, MintPlayer.Dotnet.SocketExtensions, MintPlayer.Spark*, MintPlayer.Versioning.MSBuild,
-    # MintPlayer.Webhooks*; checked 2026-12-04); a package outside those patterns is refused. `user` is the
-    # nuget.org profile that owns the policy.
+    # packages create-spark-app, MintPlayer.Dotnet.SocketExtensions, MintPlayer.GuitarPro, MintPlayer.MP3, MintPlayer.Spark*,
+    # MintPlayer.Versioning.MSBuild, MintPlayer.Webhooks*; checked 2026-12-27); a package outside those patterns is refused
+    # with a 403, so a package with a new name is added there first. nuget.org's Edit form does not show the patterns that
+    # are there: enter all of them again. `user` is the nuget.org profile that owns the policy.
     - name: NuGet login (trusted publishing)
       id: nuget-login
       uses: NuGet/login@v1

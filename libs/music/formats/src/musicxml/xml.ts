@@ -23,28 +23,30 @@ export function numberOf(element: XmlElement, name: string): number | undefined 
   return Number.isFinite(value) ? value : undefined;
 }
 
-/** Reads container.xml and the one root file only, and never more than the limit, also when the archive lies about its sizes. */
+/** One file of an archive, and never more than the limit, also when the archive lies about its sizes. */
+export function fileOf(archive: Uint8Array, wanted: string): Uint8Array | undefined {
+  let count = 0;
+  try {
+    return unzipSync(archive, {
+      filter: (file) => {
+        within('zipEntries', ++count);
+        if (file.name !== wanted) return false;
+        within('xmlBytes', file.originalSize);
+        return true;
+      },
+    })[wanted];
+  } catch (error) {
+    if (error instanceof FormatError) throw error;
+    throw new FormatError('truncated');
+  }
+}
+
+/** Reads container.xml and the one root file only. */
 function unzip(bytes: Uint8Array): Uint8Array {
-  const take = (wanted: string): Uint8Array | undefined => {
-    let count = 0;
-    try {
-      return unzipSync(bytes, {
-        filter: (file) => {
-          within('zipEntries', ++count);
-          if (file.name !== wanted) return false;
-          within('xmlBytes', file.originalSize);
-          return true;
-        },
-      })[wanted];
-    } catch (error) {
-      if (error instanceof FormatError) throw error;
-      throw new FormatError('truncated');
-    }
-  };
-  const container = take('META-INF/container.xml');
+  const container = fileOf(bytes, 'META-INF/container.xml');
   const root = container === undefined ? undefined : /full-path="([^"]+)"/.exec(new TextDecoder().decode(container))?.[1];
   if (root === undefined) throw new FormatError('invalid');
-  const data = take(root);
+  const data = fileOf(bytes, root);
   if (data === undefined) throw new FormatError('invalid');
   return data;
 }

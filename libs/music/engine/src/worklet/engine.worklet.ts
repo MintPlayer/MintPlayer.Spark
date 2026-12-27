@@ -1,7 +1,11 @@
 /// <reference path="./worklet-globals.d.ts" />
 import { EngineCore } from '../core';
-import type { EngineStatus, WorkletMessage, WorkletRequest, WorkletSetup } from '../protocol';
-import { PROCESSOR_NAME, RECORDER_NAME } from '../protocol';
+import type { IStereoEffect } from '../effects/effect';
+import { Hall } from '../effects/hall';
+import { Limiter } from '../effects/limiter';
+import { Tape } from '../effects/tape';
+import type { EffectSetup, EngineStatus, WorkletMessage, WorkletRequest, WorkletSetup } from '../protocol';
+import { EFFECT_NAME, PROCESSOR_NAME, RECORDER_NAME } from '../protocol';
 
 // The AudioWorklet around EngineCore: messages in, sound and reports out. One stereo output per track, then the note being entered, then the metronome.
 
@@ -85,6 +89,41 @@ class EngineProcessor extends AudioWorkletProcessor {
   }
 }
 
+const effectOf = (setup: EffectSetup): IStereoEffect<never> => {
+  switch (setup.kind) {
+    case 'limiter':
+      return new Limiter(sampleRate);
+    case 'hall':
+      return new Hall(sampleRate, setup);
+    case 'tape':
+      return new Tape(sampleRate, setup);
+  }
+};
+
+/** The limiter, the hall or the tape. */
+class EffectProcessor extends AudioWorkletProcessor {
+  private readonly effect: IStereoEffect<never>;
+  private alive = true;
+
+  constructor(options?: { readonly processorOptions?: unknown }) {
+    super();
+    this.effect = effectOf(options?.processorOptions as EffectSetup);
+    this.port.onmessage = ({ data }: MessageEvent<EffectSetup | null>) => {
+      if (data === null) this.alive = false;
+      // A node stays of the kind that it was made as.
+      else this.effect.set(data as never);
+    };
+  }
+
+  override process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
+    // No channels while nothing is connected: the silence still has to go through, for what is in it to come out.
+    const nothing = (NOTHING.length === output[0].length ? NOTHING : (NOTHING = new Float32Array(output[0].length)));
+    this.effect.process(input[0] ?? nothing, input[1] ?? input[0] ?? nothing, output[0], output[1]);
+    return this.alive;
+  }
+}
+let NOTHING = new Float32Array(128);
+
 /** Frames that are sent at a time: about 40 ms. */
 const RECORDED_FRAMES = 2048;
 
@@ -121,4 +160,5 @@ class RecorderProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor(PROCESSOR_NAME, EngineProcessor);
+registerProcessor(EFFECT_NAME, EffectProcessor);
 registerProcessor(RECORDER_NAME, RecorderProcessor);

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Mintbeats.Services;
 using Mintbeats.Tests._Infrastructure;
 
 namespace Mintbeats.Tests;
@@ -89,6 +90,45 @@ public class SongContentTests(MintbeatsHostFixture host)
         late.Status.Should().Be(HttpStatusCode.Conflict, late.Raw);
         late.Error.Should().Be("content.version");
         late.Body.GetProperty("version").GetInt64().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_page_that_knows_less_than_the_one_that_saved_a_song_cannot_save_it()
+    {
+        var (owner, song) = await SongAsync();
+        var before = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "old", head = new { bars = 4 } });
+        var newer = await host.SaveAsync(song, owner, new { baseVersion = 1, origin = "new", format = 2, head = new { bars = 5 } });
+
+        var old = await host.SaveAsync(song, owner, new { baseVersion = 2, origin = "old", head = new { bars = 6 } });
+
+        before.Status.Should().Be(HttpStatusCode.OK, before.Raw);
+        newer.Status.Should().Be(HttpStatusCode.OK, newer.Raw);
+        old.Status.Should().Be(HttpStatusCode.Conflict, old.Raw);
+        old.Error.Should().Be("outdated");
+        (await host.GetAsync(song.Content, owner)).Body.GetProperty("head").GetProperty("bars").GetInt32().Should().Be(5);
+    }
+
+    [Fact]
+    public async Task A_copy_keeps_out_the_same_old_pages()
+    {
+        var (owner, song) = await SongAsync();
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "new", format = 2, head = new { bars = 5 } });
+        var copied = await host.PostAsync($"/api/songs/{song.Key}/copy", owner, new { title = "Mine" });
+        var key = copied.Body.GetProperty("key").GetString()!;
+
+        var old = await host.SaveAsync(new TestSong($"songs/{key}", key), owner, new { baseVersion = 1, origin = "old", head = new { bars = 6 } });
+
+        old.Error.Should().Be("outdated");
+    }
+
+    [Fact]
+    public async Task A_form_that_no_page_can_know_is_refused()
+    {
+        var (owner, song) = await SongAsync();
+
+        var save = await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", format = MintbeatsLimits.SongFormat + 1, head = new { bars = 5 } });
+
+        save.Status.Should().Be(HttpStatusCode.BadRequest, save.Raw);
     }
 
     [Fact]

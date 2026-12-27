@@ -24,4 +24,11 @@ export const LIMITS = {
   fragmentBytes: 4 * 1024 * 1024,
 } as const;
 
+/**
+ * The newest form of a song that this code reads and writes, raised with every field that code from before would drop. A page tells it with each save, and
+ * the server refuses one that knows less than the page that saved last. 1 is everything before this number was there; 2 has words; 3 has strings; 4 has the effects of D73. The server's
+ * `MintbeatsLimits.SongFormat` goes up with it.
+ */
+export const SONG_FORMAT = 4;
+
 export type LimitName = keyof typeof LIMITS;

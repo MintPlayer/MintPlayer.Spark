@@ -45,14 +45,20 @@ const VALUES: readonly (readonly [number, number])[] = [
 const HELD = 0.93;
 /** A file whose times are nearly all on the grid was written, not played. */
 const EXACT_SHARE = 0.98;
+/** From this many ticks in a quarter, one tick is too short to be heard. */
+const FINE = 96;
 
 /** The notes' times in the song's ticks, and whether any had to be moved. */
 export function quantise(notes: readonly PlayedNote[], ticksPerQuarter: number, grid: Grid = DEFAULT_GRID): { notes: readonly Placed[]; moved: number } {
   const scale = QUARTER / ticksPerQuarter;
-  const times = notes.map((n) => [n.tick * scale, (n.tick + n.duration) * scale] as const);
   const straight = WHOLE / grid.value;
   // Three in the time of two of the next longer value: with a 32nd grid, triplet 16ths.
   const triplet = (straight * 4) / 3;
+  const isOnGrid = (time: number) => [straight, ...(grid.triplets ? [triplet] : [])].some((s) => Math.abs(time - Math.round(time / s) * s) <= 1);
+  // Some programs end each note one tick early, so that it is released before the next one of the same key: 479 in place of 480.
+  const endsOnGrid = (late: number) => notes.reduce((count, n) => count + (isOnGrid((n.tick + n.duration + late) * scale) ? 1 : 0), 0);
+  const early = ticksPerQuarter >= FINE && endsOnGrid(1) >= notes.length * EXACT_SHARE && endsOnGrid(0) < endsOnGrid(1) ? 1 : 0;
+  const times = notes.map((n) => [n.tick * scale, (n.tick + n.duration + early) * scale] as const);
   const beatOf = (time: number) => Math.floor((time + QUARTER / 16) / QUARTER);
 
   const beats = new Map<number, number[]>();

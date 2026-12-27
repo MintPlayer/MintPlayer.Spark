@@ -1,0 +1,20 @@
+// What a reader takes at most. A file comes from anybody, and may say anything about its sizes.
+
+let maxEntries: i32 = 200
+let maxUnpacked: i32 = 16777216
+let maxTags: i32 = 500000
+let maxDepth: i32 = 64
+let maxBars: i32 = 4000
+let maxTracks: i32 = 64
+let maxStaves: i32 = 128
+// Beats and notes together, each time they are used.
+let maxNotes: i32 = 400000
+
+// The messages of errors are codes: "invalid", "truncated", "unsupported", or "limit" with what there was too much of.
+fn invalid(): Error => Error("invalid")
+
+fn within(what: string, count: i32, most: i32) {
+  if count > most || count < 0 {
+    throw Error("limit:" + what)
+  }
+}

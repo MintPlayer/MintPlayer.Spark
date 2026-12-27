@@ -30,6 +30,51 @@ Everything is saved by itself. Beside the title it says **Saved**, or that it is
 
 A screen reader says the note you are on. **Piano** shows keys to tap, for phones, and **MIDI** takes notes from a MIDI keyboard, in browsers that have it.
 
+## Playing along and recording notes
+
+**Play along** turns the keys into an instrument: they sound on the track you work in, and don't write.
+
+- Use a MIDI keyboard (press **MIDI keyboard** first), or your computer's. The middle row of letters has the white keys, the row above it the black ones. The first two letters of the bottom row change the octave.
+- **Record notes** starts at the bar of the cursor, after one bar of clicks. **Stop** or the space bar ends it.
+- Then choose how finely the notes are written, and **Put them in the song**. The song plays them as you did; the staff shows them on the beat. Undo takes them all away.
+- Notes that are already there stay: then the recording goes to a new track with the same instrument.
+
+## Words under the notes
+
+**Words** opens a field for the text of the selected note. Without a selected note it starts at the cursor.
+
+- A space goes to the next word, a hyphen to the next syllable of the same word, and `_` holds a syllable for one more note. `*` leaves a note without a syllable, and `~` keeps two words on one note.
+- You can paste a whole text. Hyphens in it divide the words; Mintbeats doesn't divide them by itself.
+- **Verse 2** and further write below the first one. When bars are repeated, the second time takes the second verse.
+- When a clip is played in more places, **Sung here** chooses the verse for the place that the cursor is in.
+- Click a syllable on the staff to change it. Arrows left and right go to the note before or after.
+
+While the song plays, the syllable that is sung lights up. Words are in the PDF, in MusicXML, MIDI and ABC files, and in a song that you publish.
+
+## Tablature for guitar, bass and banjo
+
+A guitar, a bass or a banjo gets a tablature under its staff. The **TAB** button of a track chooses what you see: the staff, the tablature or both. There you also choose the tuning (drop D, DADGAD, a ukulele and more), tune each string, add or
+remove one, and put on a capo. The notes keep their sound; Mintbeats works out the frets, with as little moving of the hand as it can.
+
+Click a string, or go to the tablature with `Alt` + arrow down. Then:
+
+| Key | Does |
+|---|---|
+| `0` to `9` | writes a fret; two digits in a row make one of two, such as 12 |
+| arrows up and down | another string; with `Shift` the fret itself goes up or down |
+| arrows left and right | the note before or after |
+| `Alt` + `Shift` + up or down | puts the same sound on the next string |
+| `+` `-` | a shorter or longer note |
+| `H` | a hammer-on or pull-off to the next note |
+| `S` | a slide to the next note; with `Shift` that note is struck too |
+| `B` | a bend |
+| `V` | vibrato: slight, then wide, then none |
+| `P` | palm mute |
+| `R` | a rest |
+| `Delete` | removes the fret |
+
+The cursor stays where it is after a fret, so that you can add the other strings of a chord. The bar at the bottom does the same for a mouse or a finger, and has the kinds of bends and slides. All of it is played as well: a bend really bends.
+
 ## The four views
 
 Above the staff you choose how you look at the song. The notes are the same in every view.
@@ -62,7 +107,7 @@ Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold 
 
 ## Bringing in music
 
-**Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
+**Import** reads MusicXML, MXL, MIDI, ABC and Guitar Pro files (`.gp3`, `.gp4`, `.gp5` and `.gp`), and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
 the answer with the song. It never fetches a web address by itself.
 
 **Search for music** is in the same window. OpenScore has songs and string quartets of the 19th century that everybody may use. The Session has traditional tunes, mostly Irish, often in several versions.
@@ -107,8 +152,14 @@ D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,,
 The button with the sliders, beside a track's instrument, opens its effects. It is blue when the track has any.
 
 - **Equalizer:** more or less of the low, the middle and the high tones.
-- **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum.
-- **Reverb** and **Delay:** how much of the track goes into the song's room and its echoes. All tracks share these two; how they sound is under **For the whole song**.
+- **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum. There are two kinds. **Precise** does exactly what its numbers say. **Warm** works as an old one
+  with tubes: one slider for how hard it presses, and it makes the track louder.
+- **Distortion:** from a little rough to an electric guitar at full drive. **Keeps low tones out** keeps a bass or a chord clear. Turn **Level afterwards** down when it gets too loud.
+- **Chorus:** as if several players play the same. **Phaser:** a sound that turns slowly.
+- **Reverb** and **Delay:** how much of the track goes into the song's reverb and its echoes. All tracks share these two; how they sound is under **For the whole song**. The reverb is a **Room** or a **Hall**, which is bigger and livelier. The delay is **Clean**, or on **Tape**:
+  then each echo is warmer than the one before, and you choose how bright and how unsteady the tape is.
+
+The equalizer and the two at the bottom follow while you drag a slider; the others change when you let it go.
 
 Everybody who opens the song hears them, and so does an exported sound file.
 
@@ -116,9 +167,20 @@ Everybody who opens the song hears them, and so does an exported sound file.
 
 A track with a synth, such as **Saw lead** or a synth bass, has a button with a sound wave. It opens the sound itself, and is blue once you changed it.
 
+**Way of making the sound** is a choice of twenty. The first, **Oscillators and a filter**, is what our own instruments use:
+
 - **Oscillators** make the tone. Two that are a little out of tune with each other sound fuller.
 - **Volume over time** says how a note begins and dies away, and **Filter** how dull or bright it is. The filter can open and close during a note.
 - **Movement** adds vibrato, a filter that moves slowly, or frequency modulation.
+
+The other nineteen are models, each with a line that says what it is: for example two sines, vowels, a swarm, a plucked string, bars and bells, and two each of bass drum, snare drum and hi-hat.
+
+- Three sliders make the sound, and are named after what they do in that model.
+- **Start of a note** lets a note begin somewhere else, and come back within the time you set. A **Pitch** that starts high gives a zap or a drum.
+- **Volume over time** is the same as with oscillators. A string, bells and drums also die away by themselves. **Stays bright when softer** at 0% makes a sound duller as it gets softer.
+
+In both:
+
 - **Listen** plays one note. While the song plays, you hear a change as you drag.
 
 **Original sound** brings the instrument's own sound back, and so does choosing another instrument.

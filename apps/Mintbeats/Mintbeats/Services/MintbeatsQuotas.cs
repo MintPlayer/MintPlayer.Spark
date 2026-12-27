@@ -34,6 +34,12 @@ public sealed class MintbeatsQuotas
 /// <summary>Bounds of one request, and of what is kept of a save. Not configurable: the client is written against them.</summary>
 public static class MintbeatsLimits
 {
+    /// <summary>
+    /// The newest form of a song that a page can know (D74): <c>SONG_FORMAT</c> in <c>@mintplayer/music-formats</c>, and the two change together.
+    /// More is refused, or one save could keep every page out of a song.
+    /// </summary>
+    public const int SongFormat = 4;
+
     public const long MaxRequestBytes = 8L * 1024 * 1024;
 
     /// <summary>One recording. Ten minutes at 128 kbit/s are 9.2 MB.</summary>

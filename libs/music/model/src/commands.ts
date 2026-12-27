@@ -10,7 +10,9 @@ import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
 import { barsOp } from './ops';
 import type { Pitch } from './pitch';
 import { fromDiatonic, samePitch, toDiatonic, toMidi, transpose } from './pitch';
-import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
+import { fingeringOf, fretOf, TAB_LINKS, withTab } from './tab';
+import type { TabLink, Technique, TrackTab } from './tab';
+import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps, Tuplet } from './song';
 import { barAt, barLength, barStart, clipProps, keyAt, meterAt } from './song';
 
 // What a user does to a song, as edits. A command looks at the song and changes nothing itself.
@@ -46,7 +48,24 @@ export function enterNote(song: Song, ref: VoiceRef, note: NewNote, newId: NewId
       length: subtract(end, note.at),
       pitches: byPitch(note.pitches),
       velocity: note.velocity ?? 80,
+      // Another note in its place is sung to the same words.
+      ...(there?.lyrics === undefined ? {} : { lyrics: there.lyrics }),
     });
+  });
+}
+
+/** Puts notes that were made elsewhere in an empty stretch of a clip. The song grows to `until`. */
+export function addNotes(
+  song: Song,
+  track: string,
+  clip: string,
+  notes: { readonly events: readonly NoteEvent[]; readonly tuplets: readonly Tuplet[] },
+  until: Fraction,
+): readonly Op[] {
+  return collect(song, (edits) => {
+    edits.grow(until);
+    for (const tuplet of notes.tuplets) edits.record('tuplet', track, clip, null, tuplet);
+    for (const event of notes.events) edits.record('event', track, clip, null, event);
   });
 }
 
@@ -88,6 +107,13 @@ export function removeNotes(song: Song, selection: Selection): readonly Op[] {
   });
 }
 
+/** A pitch that moved keeps how it is played, and its string when the new one is on it. */
+function played(before: Pitch, after: Pitch, tab: TrackTab | null): Pitch {
+  const { string, technique } = before;
+  const stays = string !== undefined && tab !== null && fretOf(tab, string, toMidi(after)) !== null;
+  return withTab(after, { string: stays ? string : null, technique: technique ?? null });
+}
+
 function changeNotes(song: Song, selection: Selection, change: (event: NoteEvent, fifths: number) => NoteEvent): readonly Op[] {
   return collect(song, (edits) => {
     const placed = Object.values(song.tracks[selection.track].placements).find((p) => p.clip === selection.clip);
@@ -101,10 +127,135 @@ function changeNotes(song: Song, selection: Selection, change: (event: NoteEvent
 
 /** Moves notes along the staff. They follow the key signature. */
 export const moveSteps = (song: Song, selection: Selection, steps: number): readonly Op[] =>
-  changeNotes(song, selection, (event, fifths) => ({ ...event, pitches: event.pitches.map((p) => fromDiatonic(toDiatonic(p) + steps, fifths)) }));
+  changeNotes(song, selection, (event, fifths) => ({ ...event, pitches: event.pitches.map((p) => played(p, fromDiatonic(toDiatonic(p) + steps, fifths), song.tracks[selection.track].tab)) }));
 
 export const moveSemitones = (song: Song, selection: Selection, semitones: number): readonly Op[] =>
-  changeNotes(song, selection, (event, fifths) => ({ ...event, pitches: byPitch(event.pitches.map((p) => transpose(p, semitones, fifths))) }));
+  changeNotes(song, selection, (event, fifths) => ({ ...event, pitches: byPitch(event.pitches.map((p) => played(p, transpose(p, semitones, fifths), song.tracks[selection.track].tab))) }));
+
+/** Puts a pitch of a note on another string, at the same sound. Nothing happens when it is not on that string. What was there trades places. */
+export function setString(song: Song, selection: Selection, midi: number, string: number): readonly Op[] {
+  const track = song.tracks[selection.track];
+  const { tab } = track;
+  if (tab === null || fretOf(tab, string, midi) === null) return [];
+  return collect(song, (edits) => {
+    for (const event of selected(edits, selection)) {
+      // What another pitch of the chord has chosen is let go, and is worked out anew.
+      const pitches = event.pitches.map((p) => (toMidi(p) === midi ? withTab(p, { string }) : p.string === string ? withTab(p, { string: null }) : p));
+      if (pitches.some((p, i) => p !== event.pitches[i])) edits.record('event', selection.track, selection.clip, event, { ...event, pitches });
+    }
+  });
+}
+
+/** Moves pitches one string up (-1) or down (1) at the same sound, as far as they are on it. */
+export function moveString(song: Song, selection: Selection, by: number): readonly Op[] {
+  const track = song.tracks[selection.track];
+  const { tab } = track;
+  if (tab === null) return [];
+  const fingering = fingeringOf(track.clips[selection.clip], tab);
+  return collect(song, (edits) => {
+    for (const event of selected(edits, selection)) {
+      const places = fingering.get(event.id) ?? [];
+      const wanted = event.pitches.map((p, i) => {
+        const place = places[i];
+        return place == null || fretOf(tab, place.string + by, toMidi(p)) === null ? null : place.string + by;
+      });
+      // All of a chord moves, or nothing of it.
+      if (wanted.includes(null)) continue;
+      edits.record('event', selection.track, selection.clip, event, { ...event, pitches: event.pitches.map((p, i) => withTab(p, { string: wanted[i] })) });
+    }
+  });
+}
+
+/** Writes a fret on a string: the pitch of the note that is there on that string, or else one more in the chord. */
+export function setFret(song: Song, selection: Selection, string: number, fret: number, spell: (midi: number) => Pitch): readonly Op[] {
+  const track = song.tracks[selection.track];
+  const { tab } = track;
+  const open = tab?.tuning[tab.tuning.length - string];
+  if (tab === null || open === undefined || fretOf(tab, string, open + tab.capo + fret) === null) return [];
+  const fingering = fingeringOf(track.clips[selection.clip], tab);
+  return collect(song, (edits) => {
+    for (const event of selected(edits, selection)) {
+      const places = fingering.get(event.id) ?? [];
+      const at = places.findIndex((p) => p?.string === string);
+      const next = withTab(spell(open + tab.capo + fret), { string, technique: event.pitches[at]?.technique ?? null });
+      // The others stay where they are seen.
+      const others = event.pitches.flatMap((p, i) => (i === at || toMidi(p) === toMidi(next) ? [] : [withTab(p, { string: places[i]?.string ?? null })]));
+      edits.record('event', selection.track, selection.clip, event, { ...event, pitches: byPitch([...others, next]) });
+    }
+  });
+}
+
+/** Takes away what is on a string: the note when it is all there is, else that pitch of the chord. The others stay where they are seen. */
+export function removeFret(song: Song, selection: Selection, string: number): readonly Op[] {
+  const track = song.tracks[selection.track];
+  if (track.tab === null) return [];
+  const fingering = fingeringOf(track.clips[selection.clip], track.tab);
+  const alone = new Set<string>();
+  const ops = collect(song, (edits) => {
+    for (const event of selected(edits, selection)) {
+      const places = fingering.get(event.id) ?? [];
+      const at = places.findIndex((p) => p?.string === string);
+      if (at < 0) continue;
+      if (event.pitches.length === 1) {
+        alone.add(event.id);
+        continue;
+      }
+      const pitches = event.pitches.flatMap((p, i) => (i === at ? [] : [withTab(p, { string: places[i]?.string ?? null })]));
+      edits.record('event', selection.track, selection.clip, event, { ...event, pitches });
+    }
+  });
+  return alone.size === 0 ? ops : [...ops, ...removeNotes(song, { ...selection, events: alone })];
+}
+
+/**
+ * Changes how notes are played. A link needs the next note on the same string: both get the first string on which that is possible, and a note that has
+ * nothing after it gets none. With a string, only what is on that one is changed.
+ */
+export function setTechnique(
+  song: Song,
+  selection: Selection,
+  change: Partial<{ readonly [K in keyof Technique]: Technique[K] | null }>,
+  only: number | null = null,
+): readonly Op[] {
+  const { track: id, clip } = selection;
+  const { tab } = song.tracks[id];
+  if (tab === null) return [];
+  return collect(song, (edits) => {
+    for (const { id: name } of selected(edits, selection)) {
+      const fingering = fingeringOf(edits.clip(id, clip), tab);
+      const event = edits.clip(id, clip).events[name];
+      const places = fingering.get(name) ?? [];
+      const isMeant = (i: number): boolean => only === null || places[i]?.string === only;
+      const merged = (pitch: Pitch): Technique =>
+        Object.fromEntries(Object.entries({ ...pitch.technique, ...change }).filter(([, value]) => value !== null)) as Technique;
+      const link = TAB_LINKS.find((l): l is TabLink => l === change.link);
+      if (link === undefined) {
+        edits.record('event', id, clip, event, { ...event, pitches: event.pitches.map((p, i) => (isMeant(i) ? withTab(p, { technique: merged(p) }) : p)) });
+        continue;
+      }
+      const end = add(event.at, event.length);
+      const next = Object.values(edits.clip(id, clip).events).find((e) => e.staff === event.staff && e.voice === event.voice && compare(e.at, end) === 0);
+      if (next === undefined) continue;
+      const taken = new Set<number>();
+      const targets = [...next.pitches];
+      // From the lowest: each pitch is led to the one at its place in the next chord.
+      const pitches = event.pitches.map((p, i) => {
+        if (!isMeant(i)) return p;
+        const to = next.pitches[Math.min(i, next.pitches.length - 1)];
+        const order = [places[i]?.string, ...tab.tuning.map((_, s) => s + 1)];
+        const string = i >= next.pitches.length ? undefined
+          : order.find((s) => s !== undefined && !taken.has(s) && fretOf(tab, s, toMidi(p)) !== null && fretOf(tab, s, toMidi(to)) !== null && toMidi(p) !== toMidi(to));
+        if (string === undefined) return p;
+        taken.add(string);
+        targets[i] = withTab(to, { string });
+        return withTab(p, { string, technique: merged(p) });
+      });
+      if (taken.size === 0) continue;
+      edits.record('event', id, clip, event, { ...event, pitches });
+      edits.record('event', id, clip, next, { ...next, pitches: targets });
+    }
+  });
+}
 
 export const setVelocity = (song: Song, selection: Selection, velocity: number): readonly Op[] =>
   changeNotes(song, selection, (event) => ({ ...event, velocity: Math.min(127, Math.max(1, Math.round(velocity))) }));
@@ -207,8 +358,8 @@ export function pasteNotes(song: Song, track: string, clip: string, at: Fraction
   });
 }
 
-/** Without effects, lines and a sound of its own when they are not named. */
-export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects' | 'automation' | 'synth'> & Partial<Pick<TrackProps, 'effects' | 'automation' | 'synth'>>;
+/** Without effects, lines, a sound of its own and strings when they are not named. */
+export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects' | 'automation' | 'synth' | 'tab'> & Partial<Pick<TrackProps, 'effects' | 'automation' | 'synth' | 'tab'>>;
 
 /** Adds a track with one clip that is as long as the song. */
 export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op[] {
@@ -217,7 +368,7 @@ export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op
   const placement = newId();
   const order = Math.max(-1, ...Object.values(song.tracks).map((t) => t.order)) + 1;
   return [
-    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, ...props, id, order } },
+    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, tab: null, ...props, id, order } },
     { type: 'record', kind: 'clip', track: id, clip, id: clip, before: null, after: { id: clip, length: null } },
     { type: 'record', kind: 'placement', track: id, clip, id: placement, before: null, after: { id: placement, clip, at: ZERO } },
   ];

@@ -10,8 +10,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 5, mixing and sources, is built: pull request #958 from `feat/mintbeats-mixing`, with the state of each step in §8.4. Whether it is merged, GitHub says.
-- **Next:** stage 6, advanced (recording MIDI and notating it, plugins in the browser, tablature, lyrics), on a new branch from a fresh master. It has no plan yet: §5 has only its line.
+- **Stage 5** is on master (#958, 2026-12-27) and live.
+- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built: lyrics (D72), the song's format number (D74), recording notes (D70), tablature and Guitar Pro (D71), effects and the models of Plaits (D73). S14 waits for a virtual MIDI port. Next: the pull request.
+- **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
@@ -319,8 +320,9 @@ What a user does in the first release:
 | `@mintplayer/music-model` | The song, operations with inverses, bars and rests, musical time |
 | `@mintplayer/music-notation` | Layout, line breaking, hit-testing; VexFlow behind an interface |
 | `@mintplayer/music-engine` | The worklet, sequencer, instruments, offline rendering |
-| `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out |
+| `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out; Guitar Pro in |
 | `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`MintPlayer.MP3`) and the TypeScript that the browser runs (D66) |
+| `@mintplayer/music-guitarpro` | The Guitar Pro reader, in Polyglot: a C# library (`MintPlayer.GuitarPro`) and the TypeScript that the browser runs (D71) |
 | `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
 | `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
 | `@mintplayer/music-bank` | The tools that make the instrument bank; private |
@@ -633,6 +635,221 @@ One pull request. The state of a step is changed here as soon as it changes.
 
 Done when an exported file matches what is heard (§5).
 
+### 8.5 Stage 6: advanced
+
+One pull request, on `feat/mintbeats-advanced`. Investigated on 2026-12-27 by one agent for each part, who read code and pages; nothing was run. What they reported is *read* unless it says otherwise.
+The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond those answers is Claude's.
+
+**What holds for more than one part**
+
+- **An unknown field is dropped.** The client's validator (`formats/src/validate/fields.ts`, `records.ts`) builds each record from the fields it knows. A tab of the browser that is still open on an older version would therefore take the
+  words or the strings off each note that it saves. So the version that keeps a new field has to reach everybody before, or together with, the one that lets users write it (S17).
+- New fields are optional, so songs made before open as they are, and an operation replaces a whole record, so undoing works by itself.
+
+**D70. Recording MIDI**
+
+- *There is:* step entry only (`midi-keyboard.ts`), without velocity, pedal or time stamps. `preview` is silent while the song plays. The importer's quantizer takes ticks and lengths and can be reused; `NoteEvent.played` keeps how a note was
+  played beside how it is written; `recorder.service.ts` has the count-in, the click and the locking.
+- *Browsers:* Chrome and Edge with a permission, Firefox on a computer through its add-on, no Safari and no iPhone or iPad.
+- *Proposed:* notes that sound for as long as a key is held, also while the song plays; record from a bar with count-in and click; turn each time stamp into score time on arrival; at stop, the importer's pipeline makes one clip, undone in one step,
+  with the grid to be chosen before it is kept. The pedal lengthens the sound and not the written note. The computer's keyboard as a piano while recording is armed, which also serves Safari on a computer.
+- *Built (2026-12-27):* **Play along** in the editor. Keys of a MIDI keyboard or of the computer sound on the track that is worked on, for as long as they are held and also under the pedal. **Record notes** begins at the caret's bar after a bar of clicks. The grid is chosen
+  before the notes are put in the song, and one undo takes them away. Recording ends where a repeat jumps back, or where the song ends.
+- *Never over notes (Claude's):* when the track has notes in those bars, the recording goes to a new track with the same instrument. In empty bars it goes in the clip that is there, or in a new one.
+- *Places in the code:* `midi-take.ts` (app) turns the time of an event into the time of the sound; `formats/src/midi/take.ts` gathers chords and goes through the importer's quantizer; `playKey` in the engine.
+- *Left out:* playing without a click, several takes, punch-in, pitch bend. A correction for a keyboard that answers late: there is none to measure with.
+
+**D71. Tablature, and Guitar Pro files with a reader of our own**
+
+- *There is:* VexFlow draws tab staves, bends, slides and hammer-ons, but string and fret have to be given. Our layout assumes staves of five lines in six files. MusicXML has string, fret, tuning and capo; for ABC nothing was found (its last part unread).
+- *Proposed:* a track may have a tuning and a capo; a pitch may have a string, only when the user chose it; the fret is computed and never stored. A function of our own chooses strings by the shortest path over hand positions, because no
+  permissively licensed library was found. Staff, tab or both; the same in the PDF. A note is moved to another string, or a fret is typed on one.
+- **Techniques (owner, 2026-12-27): "Implement them now, fully, in this pull-request".** Hammer-ons, pull-offs, slides, bends, vibrato and palm mutes are stored, drawn in the tab and in the PDF, added by hand, read from Guitar Pro files, **and played**: a bend really bends and a
+  slide really slides, live and in every export. Recommended was: store and draw them, and play plain notes for now.
+  - So the engine learns to change the pitch of a note that sounds, the same way live and offline.
+- **How it is built (Claude's, 2026-12-27):**
+  - *Stored:* a track has `tab` (tuning, capo, and what is shown: staff, tab or both) or null; a pitch may have a `string` and a `technique` (`model/src/tab.ts`). `fingeringOf` chooses the strings that the user did not. The fret is never stored.
+  - *Played:* `model/src/bending.ts` turns techniques into a line of pitch, a length and a force for each note. A note that is hammered or slid to is not struck again: it is heard in the note before it. The engine bends each note by itself, also in a chord.
+  - *Drawn:* a tab is a staff row of its own, put in line with the staff by the same formatter; its frets, lines and signs are our own drawing (`notation/src/vexflow/tab-drawing.ts`), so the PDF has them too. Alone, it also shows stems, beams and rests.
+  - *Written by hand (Claude's, 2026-12-27):* the caret can stand on a string. There digits are frets and letters are techniques, as in the common tab editors, so a letter writes no note there. The caret stays after a fret, for the other strings of a chord and the
+    second digit (within 1.2 s). A press on a string only puts the caret there, because it can't say which fret; the bar under the staff has the frets as buttons, for a finger. A technique is for the string under the caret, or for all that is selected.
+  - *A new track (Claude's):* guitars, basses and the banjo get staff and tab at once, with their usual tuning; other instruments on one staff can get one in the **TAB** dialog. Another instrument brings its own tuning, unless somebody tuned the strings.
+  - *Measured, with small scripts:* on a SoundFont, a synth and a sampled instrument, a hammer-on and a slide strike once and reach the right pitch, and a bend of a whole tone reaches +2.00 semitones. In a SoundFont chord the other note stays at 0 cents. The player's
+    pitch wheel needed a correction of 128/127. 8,000 notes get their strings in 75 ms. The C scale and the open E, C, G and F chords get their usual shapes.
+- *Left out:* chord diagrams, strumming.
+- *Guitar Pro* (owner: "Yes, but build it ourself"): files are opened by a reader of our own in `music-formats`, not by alphaTab. As with the MP3 encoder (D66), it is written from descriptions of the format and from files, never from the code of
+  alphaTab (MPL-2.0) or TuxGuitar (LGPL). Which versions of the format, and what is written about them, is S19's to find out.
+
+**D72. Lyrics**
+
+- *There is:* nothing; each import counts them as lost. A cut clip would repeat a syllable, and writing over a note would lose its words. The PDF's font has Latin, Greek, Cyrillic and Hebrew letters, no Arabic, Chinese, Japanese or Korean.
+- *Proposed:* a note may have syllables, each with its verse, a hyphen or an extender. Typing as in MuseScore: space for the next word, a hyphen for the next syllable, `_` to hold one. Drawn by us under the staff, also in the PDF. The second time of a
+  repeat takes the second verse; a linked clip may name its verse. MusicXML both ways, `w:` in ABC, lyric events in MIDI. While the song plays, the syllable lights up.
+- *Rights* (owner: "Publish the lyrics. We don't care"): lyrics are published with the song, without a question of their own. What exists stays as it is: the statement about rights when a song is published, reports, and removal (D27, D32, D33).
+  To know: words have rights of their own, apart from the melody, so the legal check O3 should look at them.
+- *Left out:* scripts from right to left, automatic hyphenation, a free block of text.
+
+**D73. Plugins that we check and ship ourselves** (owner, over effects of our own)
+
+- *Safety:* a WAM plugin is JavaScript that runs in our page, so it can do what the signed-in user can. In a shared song it would run for everybody who opens that song. A sandboxed frame hides the session, but its sound can't reach our mixer or the export.
+- *State of WAM 2:* the API is an alpha of March 2023, the SDK is of July 2024, the examples were last changed in October 2024. Whether plugins render offline, which our export needs, was not verified. No plugin was found whose licence is clear
+  enough to ship; not every plugin was looked at.
+- *Our side:* the mixer makes a track's strip at once and has no correction for a plugin's delay; both would have to change.
+- *So:* a plugin is part of our build, at a fixed version, and a song names it by an id. A song can't bring a plugin or an address of one, and plugins from any address stay out. Each needs its source, a permissive licence in writing for its code, its
+  dependencies and its sounds, and a review of the code that we ship.
+- *S20 comes first.* When fewer than five plugins pass on licence, or plugins don't render offline, the owner decides again; effects of our own are the way out.
+
+**D74. A song has a format number** (Claude's, from S17)
+
+- Each save says the newest format that its page knows, and the song keeps the highest one. A page that knows less is refused with `outdated`, so it can't drop fields that it doesn't know. The page then asks the user to load it again.
+- `SONG_FORMAT` in `@mintplayer/music-formats` and `MintbeatsLimits.SongFormat` on the server go up together, with every new field: 1 is everything before the number was there, 2 has words.
+
+**What the spikes found**
+
+*S18, passed (2026-12-27).* One part is left for the owner: typing on a real Belgian keyboard.
+
+- *On the staff:* 40 bars with 3 verses, 615 syllables: none overlaps, and laying them out takes 148 ms against 145 ms without words. In the PDF, seen by eye in a part with two verses: the same.
+- *OpenScore:* 12 songs, spread over the 1,462 of the collection. Of the 3,829 syllables in the files, 3,826 are on a note of the right pitch (99.9%). All 3,827 that we read are the same after writing the song as MusicXML and reading that. Two syllables were left out
+  because the note could not carry them; the import says so.
+- *Typing:* 100 syllables, with accents, sent by the browser's test tool at about 40 ms a key: none lost, and a hundred times undo took them all away.
+
+*S15, only calculated (2026-12-27).* 100 made-up passages of two bars for each row, of ordinary rhythms with chords and triplets, with random errors in time. Nobody has played them, so the spike itself is still open.
+
+| Error in time (standard deviation) | Quarters a minute | Starts right | Starts and lengths right |
+|---|---|---|---|
+| 10 ms | 90 | 99.7% | 98.9% |
+| 20 ms | 100 | 97.7% | 96.0% |
+| 25 ms | 110 | 92.8% | 90.7% |
+| 30 ms | 120 | 85.7% | 83.1% |
+
+*S17, decided 2026-12-27 (Claude's).* The song keeps the number of the newest format in which a page saved it, and each save says which format its page knows. The server refuses a save from a page that knows less. A page of before that change sends no
+number, and is refused only in a song that a newer page has saved. Read in the shared save loop: on such a refusal the old page keeps its edits, shows that the save failed, and tries again; it destroys nothing. A newer page that is refused in the same
+way, after a later change, asks the user to reload. The server still does not interpret the music.
+
+*S16, a tab (2026-12-27): the drawing passed; the choice of strings is only partly tried.* In Chromium, with three made-up tracks that use every technique:
+
+- 48 of 48 frets stand under their note, at most 0.1 px beside it (the goal was 1 px). 97 of 97 frets are found by a click, on the right string.
+- Laying out 200 bars, best of three: 120 ms with the staff alone, 145 ms with both, 79 ms with the tab alone. The goal was at most twice the time.
+- The PDF shows the same signs, seen by eye.
+- *Not done:* the comparison of 10 pieces with a reference for the strings. Tried so far: the C scale and four open chords.
+
+*S19, Guitar Pro (2026-12-27): passed for `.gp`, the version chosen first.* No repository code was changed.
+
+| Version | Container | A description that we may use |
+|---|---|---|
+| `.gtp` | binary | none found |
+| `.gp3`, `.gp4` | binary | [dguitar's page](https://dguitar.sourceforge.net/GP4format.html), without a licence |
+| `.gp5` | binary | [notes of Editor on Fire](https://github.com/raynebc/editor-on-fire/blob/master/Guitar%20Pro%205.10%20format.txt), BSD-3: tuning, capo, meter, repeats, tempo, two voices, tuplets, ties, string and fret, lyrics |
+| `.gpx` | BCFZ or BCFS with XML | none found |
+| `.gp` (7 and 8) | zip with `Content/score.gpif`, XML | hardly any, but the XML explains itself |
+
+- A trial reader took names, tunings, meters, tempo, voices, lengths, triplets, ties, strings, frets, repeats and words from 10 `.gp` files. For 280 notes the pitch was the tuning of the string plus the fret, without an exception.
+- **The comparison with Guitar Pro 8 (8.1.5, the trial, installed by the owner and driven by Claude through the Windows MCP server).** The trial imports MusicXML, saves `.gp`, and exports MusicXML and `.gp5`. Eleven short exercises that we wrote ourselves went in as MusicXML
+  and came out in all three formats. The trial reader gave the same 82 notes as our exercises: start, length, pitch, string, fret, tie, voice and word, and the same tempos and repeats.
+  - Covered: a capo at fret 3, drop D, a bass with four strings, triplets, ties over a barline, changes of meter and tempo, a repeat that is played 3 times, first and second endings, grace notes, words, two voices.
+  - Against Guitar Pro's own MusicXML there were four differences, all of that export's writing: it makes the note before a grace note shorter, puts the count of a repeat at its start too, and writes one tempo twice.
+  - In its MusicXML, Guitar Pro puts the tuning, the capo and the frets in processing instructions (`<?GP ...?>`), not in the elements MusicXML has for them; the string is an ordinary element.
+- *Not proved:* drums, more than one track, words of a whole track in a file made in Guitar Pro itself, and files of version 7 beyond the first 10. Drums and a second track are compared the same way when the reader is built.
+- *For `.gp5`* the eleven exercises are there in that format as well (v5.10), with known contents, so that reader can be checked in the same way. Guitar Pro 8 exports no `.gp4` or `.gp3`.
+- *Order (Claude's):* `.gp`, then `.gp5`, then `.gp3` and `.gp4`. Not `.gpx` and `.gtp`.
+- *Test files:* the 10 trial files are MPL-2.0 and stay out of the repository. Ours are written by hand in the tests.
+- *Many readers with an MIT licence* were ported from copyleft code, so they are no source for us. PyGuitarPro's written format page belongs to an LGPL project: not used, and not needed for `.gp` and `.gp5`.
+- *The program's own terms* forbid decompiling and name the structure of its files as protected; they bind who runs the program. Not legal advice.
+
+*S20, plugins (2026-12-27): the licences pass only for code that we take into our own effects.* Read by an agent; nothing was run.
+
+- **WAM plugins as they are: fewer than five pass.** Of the 58 in the catalogue, Burns' 25 name MIT only in `package.json`, and their reverb's recordings have no stated origin. Wimmics' 33 have no licence file, and at least ten hold GPL or LGPL code.
+- **Effects with a permissive licence in writing, to be written into our own worklet, are enough:** from Airwindows (MIT) Galactic3, TapeDelay2, Pressure4, Chorus and Density; Signalsmith's limiter, reverb and crunch (MIT); Stone Phaser (Boost licence, its Faust
+  source CC0); a Dattorro plate reverb (public domain, in its own words). As an instrument Mutable Instruments' Plaits (MIT), without its speech words, which come from ROMs of Texas Instruments.
+- They need fixed seeds for their noise, so that the export is the same each time. Only the limiter (20 ms) and crunch (32 samples) have a delay.
+- *Faust:* GRAME's own library functions are LGPL with an exception for the compiled result; others in the same libraries are GPL-3.0-only, so each function has to be looked at. The `faustwasm` runtime is LGPL without an exception that was seen.
+- *Claude's advice:* our own worklet and our own controls. No foreign page code, no alpha API, the export works as it does now, and only sound code has to be reviewed. **By D73 the owner decides again**, because fewer than five plugins pass as they are.
+- **Decided by the owner (2026-12-27, later):** "A", so effects in our own worklet with our own controls, and no hosting of WAM plugins. On licences: "plugins without license, we should just include in the default library. Don't care. We only care about the ones having a GPL license".
+- *How Claude applies that:* no GPL or LGPL code. A licence that is named only in `package.json` is enough, so Burns' 25 count as MIT, but not the recordings of their reverb. Code with no licence at all is not copied: without one its author has given no permission, and at least ten of
+  those 33 plugins hold GPL or LGPL code without saying so. An effect like theirs can be written by ourselves.
+- **Which ones (owner, 2026-12-27):** all of the list, in this pull request: distortion, chorus, phaser, tape delay, a bigger reverb, a second compressor, a new limiter, and the synth Plaits. Recommended was: only the first four.
+- **Songs that exist (owner, 2026-12-27, as Claude recommended):** the bigger reverb and the second compressor come beside today's, with a choice of the kind. A song without that choice keeps today's, so no song sounds different.
+- **The new limiter (owner, 2026-12-27, as Claude recommended):** everywhere, also in songs that exist, except while **Play along** is open: there today's stays, because it delays by 6 ms and not by 20. It is switched only while the song stands still.
+- **How the effects are built (2026-12-27; Claude's choices).** All in `libs/music/engine/src/effects`, with the notices in the engine's `NOTICE.md`; the build puts that text at the end of the worklet, and the credits page names the three projects.
+  - *Of a track:* its compressor, then distortion, chorus and phaser, then the mixer's equalizer. They work in the engine's worklet, without any delay. *Of the song:* the hall, the tape and the limiter have a node of their own from the same worklet, because their sound comes out of the mixer.
+  - *Sources taken:* Density, Chorus, Pressure4 and TapeDelay2 (Airwindows), the limiter and the reverb of Signalsmith's basics, and Stone Phaser. Not taken: Galactic3 (Signalsmith's reverb has a decay time in seconds, as our slider has), crunch (it delays by 32 samples) and the plate.
+  - *Changed against the sources:* speeds in Hz and times in seconds at every sample rate; no noise and no chance; the distortion grows evenly where Density jumps; the chorus and the phaser are a quarter of a turn apart left and right; the warm compressor
+    leaves out Pressure4's "mewiness", which made a chord 20 dB softer at full pressure; the hall is as loud as the room of the same length.
+  - *Measured* (48 kHz, Node on the owner's computer): the limiter lets nothing over -1 dB and passes quiet sound to the bit; the hall is 60 dB down after 0.45, 1.7, 5.3 and 13.3 s for 0.5, 2, 6 and 15 s; echoes come where they should to the millisecond. Of one processor core the hall
+    takes about 3.6 %, the tape 0.5 to 2 %, the limiter 0.9 %, and each effect of a track 0.1 to 1.9 %.
+  - *Format:* a compressor, the reverb and the delay each have a `kind`. The song's format is 4.
+- **How the synth Plaits is built (2026-12-27; Claude's choices).** Its models are in `libs/music/engine/src/models`, one voice for each note in `src/synths/model-voice.ts`. A synth's sound is now one of two kinds: `oscillators` (D68) or `model`. The same dialog chooses.
+  - *Nineteen models:* two oscillators, driven filter, phase distortion, folded wave, FM, vowels, harmonics, landscape, swarm, tuned noise, drops, string, bars and bells, and of each drum both outputs of Plaits (after a circuit, and electronic) as a model.
+  - *Left out:* the speech (the words are Texas Instruments' data, as decided; its vowels went with it), the wavetables and the DX7-like FM (large tables, and for the latter sounds of others), and chords, string machine and chiptune (they play chords or arpeggios by themselves, which here are notes on the staff).
+    Of the landscapes the five formulas, not the three that read the wavetables.
+  - *Changed:* a note has our envelope, which drives Plaits' low-pass gate; chance begins with the same seed for each key, so that two exports are equal; a note begins with its own values instead of sliding to them; "two oscillators" is variant 0 of its source file, not the variant 2 that the module ships.
+  - *Checked against the original,* compiled from its C++ and played with five settings at three pitches each: the tones, the string and the bars have the same spectrum to within 0.3 dB at the median and 3 dB in the worst band; those with chance (swarm, noise, drops, snares, hats) can only be alike, and are.
+    A test keeps the levels of the original's bands.
+  - *Load:* 0.3 to 1.8 % of a core for each note (48 kHz, Node, the owner's computer), with at most 16 notes of models at once. Numbers that die away to almost nothing made the bars seven times slower; they are set to nothing now.
+  - *Loudness:* each model's first sound is set to the level of the bank (-30 LUFS, drums -34), measured.
+
+**Questions for the owner**
+
+| # | Question | Answer (owner, 2026-12-27) |
+|---|---|---|
+| Q1 | Outside plugins, or more effects of our own? | **Plugins we ship** (recommended was: our own). After S20: **our own**, in our worklet (see S20) |
+| Q2 | Is there a MIDI keyboard to test with? May a virtual MIDI port be installed for S14? | **No keyboard; a virtual port may be installed.** So a real keyboard stays untested |
+| Q3 | Guitar Pro files, with alphaTab (MPL-2.0)? | **Yes, but with a reader of our own** (recommended was: not now) |
+| Q4 | May published songs have words of others? | **"Publish the lyrics. We don't care"** (recommended was: ask, as with the music) |
+
+What Claude chooses unless the owner says otherwise: recording makes a new clip and never replaces notes; a recorded song plays as it was played; recording needs the click; no MIDI on iPhone and iPad, where browsers don't have it; staff, tab or both is
+kept with the track for everybody, and a tab is off until it is asked for; the ukulele sounds as a nylon guitar; Latin, Greek and Cyrillic words; the syllable lights up, without a separate view to sing along; no `.kar` files and no chord symbols yet.
+
+**Spikes**
+
+| # | For | Question | Passes when |
+|---|---|---|---|
+| S14 | D70 | Is a played note in the right place? | 1,000 notes through a virtual MIDI port during a busy song: within 5 ms for 95%, in Chrome and Firefox. A key's clack against the click: median within 10 ms after one correction |
+| S15 | D70 | Is what people play readable? | Somebody plays 20 known passages on the computer's keyboard: 90% of the starts and 80% of start and length together are right |
+| S16 | D71 | A tab under the staff, and strings by itself | Notes of one moment within 1 px of each other; every number found by a click; 200 bars laid out within twice today's time; 10 pieces playable with at most 4 frets in a chord, 80% as in a reference tab |
+| S17 | D71, D72 | Does an old open tab destroy new fields? | A build from before edits a song with words and strings, and none is lost with the way of releasing that we choose |
+| S18 | D72 | Words under the notes | 40 bars with 3 verses: no overlap on screen or in the PDF, hyphens right across line ends. 10 OpenScore songs read, written and read: 99% of the syllables on the right note. 100 syllables typed on a Belgian keyboard without a loss |
+| S19 | D71 | Can we read Guitar Pro files ourselves? | What is written about each version is listed with its source and licence. A trial reader gives the same notes, strings and frets as a MusicXML export of the same 10 files, for the version chosen first |
+| S20 | D73 | Are there plugins we can ship? | At least 5 with a permissive licence in writing for code, dependencies and sounds. One effect: two offline renders equal below -90 dBFS, live against offline below -60 dBFS, state back after a reload, 10 tracks for 5 minutes without a dropout |
+
+- *Five more exercises, the same way (2026-12-27):* techniques, drums, and two tracks. How `.gp` 8.1.5 stores them, as names of properties of a note:
+  - `HopoOrigin` and `HopoDestination`; hammer-on or pull-off follows from the frets.
+  - `Slide` with `Flags`, a sum: 1 to the next note, struck again; 2 to the next note, not struck (not seen in our files yet); 4 out, down; 8 out, up; 16 in, from below; 32 in, from above.
+  - `Bended`, with an origin, a middle (two offsets, one value) and a destination. A value of 100 is a whole tone, an offset of 100 is the end of the note.
+  - `PalmMuted`; `Harmonic` with its type. A drum has its General MIDI key as `Midi`. String 0 is the lowest one.
+  - A vibrato and a glissando in MusicXML are not taken over by Guitar Pro. Two more files, marked by hand in Guitar Pro, showed the rest: `Vibrato` with `Slight`, `LetRing`, `Accent`, `AntiAccent` (a ghost note),
+    and the properties `Muted` (a dead note) and `Tapped`. `Slide` 2 is indeed the slide that is not struck; 64 and 128 are pick scrapes.
+- **The whole Guitar Pro reader is written in Polyglot** (owner, 2026-12-27: "Shouldn't we write it in polyglot?", then "B"), `.gp` as well as `.gp3` to `.gp5`, as a package of its own: `MintPlayer.GuitarPro`, a .NET library and the TypeScript that the browser runs,
+  as with the MP3 encoder (D66). Recommended was: only the binary versions in Polyglot, because `.gp` needs zip and XML code there, and nothing in .NET reads these files today.
+  - *It is built (2026-12-27).* The package turns a file into a document of its own (tracks, bars, beats, notes; `pg/document.pg`), and `music-formats` makes a song of that (`formats/src/guitarpro/read.ts`). The version is told by what is in the file.
+    Versions 1, 2 and 6 (`.gpx`) are refused with a message that says to save the file as `.gp` or `.gp5`.
+  - *`.gp` (7, 8):* 29 files (17 exercises of our own, two marked by hand in Guitar Pro, 10 trial files) gave the same song, byte for byte, as the TypeScript reader that was there first. That one is removed. Of the 17 exercises, all notes, strings, words, voices, meters, tempos, repeats,
+    tunings and capos equal the originals, drums and a second track included; the same after writing them as MusicXML and reading that.
+  - *`.gp5`:* the 19 files that Guitar Pro 8 exported are read to their last byte and equal the `.gp` files, but for the timing of bends (Guitar Pro writes other points in this export: a bend is over after a quarter of the note) and the clef, which the format doesn't have (a bass gets the bass clef).
+    Guitar Pro 8 writes its texts in UTF-8 there; older ones used the computer's code page, and Windows-1252 is taken for it.
+  - *`.gp3`, `.gp4` and more `.gp5`:* 99 small test files of go-guitar-pro, outside the repository, are read to the end and give valid songs. 20 exercises are there in more than one version and say the same in each, where the version can say it.
+    The two descriptions differ about the size of a chord diagram (105 or 106 bytes); 106 is right, seen with 15 of them in one file. The number of an ending before version 5 is its last pass.
+  - *Broken files:* 88,000 files with bytes changed or cut off, in all versions: a valid song or an error with a code, never more than 23 ms. Zip, XML and counts have limits (`pg/limits.pg`), a declaration in the XML is refused, and equal things count each time that they are used.
+    This found a fault that was there before: the tuplets that are guessed for odd lengths could have more than 64 parts, which a song may not (`build.ts`).
+  - *Version 5.0 is not seen in a file*, only in what the tests write by the description. The clef, volume and panning of `.gp` are as before: volume and panning are not read; those of version 3 to 5 are.
+  - *The XML reader is its own,* not that of Mercator's PCB library: an import from another project's folder works in Polyglot, but its TypeScript is then written beside the other project's sources, and that reader has no limits.
+  - *For the next Polyglot issue:* `for x in x.items(…)`, a loop variable with the name of what it loops over, builds, but its TypeScript throws "Cannot access 'x' before initialization".
+  - A dead note becomes a muted one; let ring, harmonics, tapping, swing, ghost notes and accents are counted in the report.
+  - *From memory and not seen in a file:* bars that repeat the one before (`SimileMark`), swing, jumps, trills, tremolo picking, the whammy bar, a wide vibrato, words that are not spread over the notes, a piano with two staves.
+- **MusicXML** has strings, frets, tuning, capo and techniques, both ways; a staff with a tab is written as two staves. **MIDI** bends with the pitch wheel (24 semitones) where a note sounds alone, else it writes plain notes and counts the bend as left out.
+
+**Steps**
+
+| # | Step | State |
+|---|---|---|
+| 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 passed, S20 researched (above). S14 to S16 come with their parts |
+| 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
+| 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
+| 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
+| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the Guitar Pro reader (`MintPlayer.GuitarPro`, versions 3 to 8, with tests) are written, and so are the editor's controls, the guide and tests of all parts (not run yet: CI runs them with the pull request). Tried in a browser, see the log |
+| 6 | Plugins we ship (D73) | built and tried in a browser: the seven effects, and the models of Plaits (how: under S20). Tests are written, and have not run yet: CI runs them with the pull request |
+| 7 | Guide, browser check, pull request | not started |
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -690,3 +907,19 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, last.** The search for music (D69). 120 versions of 48 tunes of The Session and three OpenScore scores went through our reader without an error; 12 other numbers belong to tunes that the site removed (410).
   Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: searching both, more results, another version of a tune, the origin that is filled in, and adding a song of Clara Schumann. A string quartet of 550 bars is read in 0.8 s, download included.
 - **2026-12-27, the owner listened** to five pairs of MP3 (192 kbit/s) and WAV: one whole song, three short pieces, and clicks out of silence, the hardest case. "Each pair of wav/mp3 sounds the same". So S13 has passed, with one whole song instead of the five it names.
+- **2026-12-27, evening.** Stage 5 merged (#958) and live. Stage 6 begun with an investigation of its four parts (§8.5). The owner recorded with a real microphone on Mintbeats: the recording works, but "Own audio" says that it can't be read.
+- **2026-12-27, the microphone fault.** It was not the microphone. The Opus encoder gets 100 ms of silence after the sound. When that silence alone filled the last page of the Ogg file, that page ended before the one that goes before it, and the server
+  refused the file, as RFC 7845 has it. That holds for about 1 length in 8, for example 3.95 s; the earlier recordings had other lengths. Now the packets after the sound are left out. A file that a user chooses, and the export as Opus, went the same way.
+- **2026-12-27, lyrics (D72).** Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: typing with hyphens and `_`, a pasted text, a second verse, a click on a syllable to change it, a verse for one place of a linked clip, undo, the PDF, and the syllables that light up while the song plays.
+  Faults that came up, all fixed: a space after `_` or a hyphen passed over a note when typed but not when pasted; and in a song whose lines are higher than the window, the staff that is worked on went out of view, also while playing. That second one was there before the lyrics.
+  Not tried: Firefox, Safari, a phone's own keyboard, and the `outdated` notice in a browser (its server side is in `SongContentTests`).
+- **2026-12-27, recording notes (D70).** Tried in a browser (Chromium, `dotnet run`): four keys of the computer, held for almost a quarter each while the Canon played, became four quarters on their beats in the song, and undo took them away. They were kept as about 20 ms late, which is how long the
+  test script took to begin. Not tried: a MIDI keyboard, the pedal, the triplet grid by hand, Firefox and Safari.
+- **2026-12-27, writing tablature (D71).** Tried in a browser (Chromium, `dotnet run`), also at 390 px wide: a chord, a fret of two digits, a hammer-on, a bend with its height, vibrato, palm mute, a slide out, the same sound on another string, removing a fret, another tuning, the tab alone, guitar to bass, and reading a `.gp5` file up to the question
+  where it comes from. Faults that came up, all fixed: the caret's line ran through the digits, the line of a bend ran through the rest behind it, and on a phone the bar took half the height. Not a fault of the app: after a library is edited while the host runs, the dev server answers 404 for the import worker, and every
+  import says that the file is damaged. Restart the host. Not tried: listening by ear, a finger on a real phone, Firefox and Safari.
+- 2026-12-27: **A MIDI file of the owner's (141 bars, 2,673 notes) loads, draws and plays in the local app.** It showed three faults, now fixed. A file without a tempo was given our own 100 in place of the standard's 120. A file whose notes all end one tick
+  early, as notation programs write them, was read as a live performance: the lengths were guessed (1 of 2,673 wrong) and the dialog said that all notes were moved. Tracks without a name got an empty one; now they get their instrument's.
+- **2026-12-27, effects of our own (D73).** Tried in Chromium (`dotnet run`): all of them on one track, live and in a WAV file. Two exports of the same song differ by the last bit of 16 at most (-90 dB; the goal of S20), and the file begins with the song. With **Play along** open the quick limiter comes in, and only then.
+  It showed an older fault, also in the synth's sliders: two changes right after each other, while the server still confirmed the first one, lost the first, because each wrote the whole object as it was drawn. Now a slider or a choice turns the newest song
+  (`Edit` in `knob.ts`, `editTrack`). Not tried: by ear, on a phone, Firefox, Safari.

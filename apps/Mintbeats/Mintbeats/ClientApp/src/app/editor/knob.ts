@@ -24,10 +24,13 @@ export interface KnobRow {
   readonly turn: (value: number, isDone: boolean) => void;
 }
 
-export const rowsOf = <T>(knobs: readonly Knob<T>[], from: T, change: (next: T, isDone: boolean) => void): readonly KnobRow[] =>
+/** What a slider does to the newest of what it turns: something else in it can have changed since the slider was drawn. */
+export type Edit<T> = (newest: T) => T;
+
+export const rowsOf = <T>(knobs: readonly Knob<T>[], from: T, change: (edit: Edit<T>, isDone: boolean) => void): readonly KnobRow[] =>
   knobs.map(({ key, min, max, step, read, turn, text }) => {
     const value = read(from);
-    return { key, min, max, step, value, text: text(value), isLine: false, turn: (to, isDone) => change(turn(from, to), isDone) };
+    return { key, min, max, step, value, text: text(value), isLine: false, turn: (to, isDone) => change((newest) => turn(newest, to), isDone) };
   });
 
 /** The same slider for a part of something. */

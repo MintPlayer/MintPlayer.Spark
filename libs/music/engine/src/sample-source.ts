@@ -26,6 +26,8 @@ class Voice {
   /** The frame of the recording that is played next, between two of them. */
   at = 0;
   step = 1;
+  /** What a bend makes of the step. */
+  bend = 1;
   volume = 0;
   gain = 0;
 }
@@ -77,6 +79,12 @@ export class SampleSource implements IInstrumentSource {
     voice.step = (2 ** ((key - data.key) / 12) * data.sampleRate) / this.sampleRate;
     voice.volume = (Math.max(1, Math.min(127, velocity)) / 127) ** 1.5;
     voice.gain = 0;
+    voice.bend = 1;
+  }
+
+  bend(output: number, key: number, semitones: number): void {
+    const by = 2 ** (semitones / 12);
+    for (const voice of this.voices) if (voice.active && voice.held && voice.output === output && voice.key === key) voice.bend = by;
   }
 
   noteOff(output: number, key: number): void {
@@ -105,7 +113,7 @@ export class SampleSource implements IInstrumentSource {
         const level = voice.gain * voice.volume;
         outLeft[offset + k] += between(left, voice.at) * level;
         outRight[offset + k] += between(right, voice.at) * level;
-        voice.at += voice.step;
+        voice.at += voice.step * voice.bend;
       }
     }
   }

@@ -1,4 +1,4 @@
-import type { Song, SynthPatch } from '@mintplayer/music-model';
+import type { OscillatorPatch, Song, SynthPatch } from '@mintplayer/music-model';
 import { apply, changeTrack } from '@mintplayer/music-model';
 import { counter, songWithTracks, withNotes } from '@mintplayer/music-model/src/testing';
 import { HeadlessEngine } from '../headless';
@@ -8,7 +8,8 @@ import { SynthSource } from './synth-source';
 
 const RATE = 48_000;
 /** A steady sine without a filter in the way. */
-const SINE: SynthPatch = {
+const SINE: OscillatorPatch = {
+  kind: 'oscillators',
   gain: 0.2,
   oscillators: [{ wave: 'sine', level: 1, semitones: 0, detune: 0, pan: 0 }],
   noise: 0,

@@ -1,8 +1,11 @@
 // Turns one bar column (every staff of one bar) into VexFlow objects. Measuring and drawing share this code.
 import { beatLength, type Clef } from '@mintplayer/music-model';
 import { Accidental, Barline, Beam, Dot, Formatter, Fraction, Stave, StaveNote, Tuplet, Volta, Voice } from 'vexflow/core';
+import { SPACE } from '../geometry';
 import { staffStep } from '../pitches';
 import type { Bar, Glyph, Head, StaffInfo } from '../score';
+import { roomForBend } from './tab-drawing';
+import { roomsFor } from './words-drawing';
 
 const ACCIDENTALS: Readonly<Record<number, string>> = { [-2]: 'bb', [-1]: 'b', 0: 'n', 1: '#', 2: '##' };
 const SHAPES: Readonly<Record<Head['shape'], string>> = { normal: '', x: '/x2', circleX: '/x3', diamond: '/d2' };
@@ -20,8 +23,15 @@ function restKey(clef: Clef, voices: number, voice: number, value: number): stri
   return `${'cdefgab'[place % 7]}/${Math.floor(place / 7)}`;
 }
 
+/** The room for the word TAB, where a staff has its clef. */
+export const TAB_SIGN = 3 * SPACE;
+
 /** The clef, key and meter at the start of a bar. */
 export function addSigns(stave: Stave, bar: Bar, staff: number, info: StaffInfo, lineStart: boolean): void {
+  if (info.tab !== null) {
+    if (bar.meterChanged && info.isAlone) stave.addTimeSignature(`${bar.meter.beats}/${bar.meter.unit}`);
+    return;
+  }
   const { fifths, previousFifths } = bar.staves[staff];
   if (lineStart) stave.addClef(info.clef);
   if (info.clef !== 'percussion') {
@@ -57,13 +67,15 @@ export interface Built {
   readonly beams: Beam[];
   readonly tuplets: Tuplet[];
   readonly glyphs: BuiltGlyph[];
+  /** The notes that belong under one beam in a tab that stands alone. */
+  readonly tabBeams: StaveNote[][];
 }
 
 export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly Stave[]): Built {
-  const built: Built = { voices: [], perStaff: [], beams: [], tuplets: [], glyphs: [] };
+  const built: Built = { voices: [], perStaff: [], beams: [], tuplets: [], glyphs: [], tabBeams: [] };
   const beat = beatLength(bar.meter);
   bar.staves.forEach((staff, k) => {
-    const { clef } = infos[k];
+    const { clef, tab, isAlone } = infos[k];
     const two = staff.voices.length > 1;
     const voices = staff.voices.map((glyphs, v) => {
       const notes: StaveNote[] = [];
@@ -72,7 +84,8 @@ export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly
         const rest = glyph.heads.length === 0;
         const note = new StaveNote({
           clef,
-          keys: rest ? [restKey(clef, staff.voices.length, v, glyph.value)] : glyph.heads.map(keyOf),
+          // On a tab a note only keeps the place of its frets.
+          keys: rest ? [restKey(clef, staff.voices.length, v, glyph.value)] : tab !== null ? ['b/4'] : glyph.heads.map(keyOf),
           duration: `${glyph.value === 1 ? 'w' : glyph.value === 2 ? 'h' : glyph.value === 4 ? 'q' : glyph.value}${rest ? 'r' : ''}`,
           dots: glyph.dots,
           autoStem: !two,
@@ -80,9 +93,11 @@ export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly
           alignCenter: glyph.wholeBar,
         });
         for (let d = 0; d < glyph.dots; d++) Dot.buildAndAttach([note], { all: true });
-        glyph.heads.forEach((head, i) => {
+        if (tab === null) glyph.heads.forEach((head, i) => {
           if (head.accidental !== null) note.addModifier(new Accidental(ACCIDENTALS[head.accidental]), i);
         });
+        for (const room of roomsFor(glyph)) note.addModifier(room, 0);
+        if (tab !== null) for (const room of roomForBend(glyph)) note.addModifier(room, 0);
         note.setStave(staves[k]);
         notes.push(note);
         built.glyphs.push({ glyph, note, staff: k, voice: v, index });
@@ -95,20 +110,20 @@ export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly
       });
       // A tuplet must exist before the voice counts the ticks.
       for (const group of tuplets.values()) {
-        built.tuplets.push(
-          new Tuplet(group.notes, { numNotes: group.actual, notesOccupied: group.normal, location: two && v === 1 ? -1 : 1 }),
-        );
+        const tuplet = new Tuplet(group.notes, { numNotes: group.actual, notesOccupied: group.normal, location: two && v === 1 ? -1 : 1 });
+        if (tab === null) built.tuplets.push(tuplet);
       }
       const voice = new Voice({ numBeats: bar.meter.beats, beatValue: bar.meter.unit }).setMode(Voice.Mode.SOFT).addTickables(notes);
       voice.setStave(staves[k]);
-      built.beams.push(
-        ...Beam.generateBeams(notes, {
-          groups: [new Fraction(beat[0], beat[1])],
-          stemDirection: two ? (v === 0 ? 1 : -1) : undefined,
-          beamRests: true,
-          beamMiddleOnly: true,
-        }),
-      );
+      if (tab !== null && !isAlone) return voice;
+      const beams = Beam.generateBeams(notes, {
+        groups: [new Fraction(beat[0], beat[1])],
+        stemDirection: two ? (v === 0 ? 1 : -1) : undefined,
+        beamRests: true,
+        beamMiddleOnly: true,
+      });
+      if (tab === null) built.beams.push(...beams);
+      else built.tabBeams.push(...beams.map((b) => b.getNotes() as StaveNote[]));
       return voice;
     });
     built.perStaff.push(voices);
@@ -118,9 +133,13 @@ export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly
 }
 
 /** One formatter for the whole column, so that equal moments line up on every staff. */
-export function formatterFor(built: Built): Formatter {
+export function formatterFor(built: Built, infos: readonly StaffInfo[]): Formatter {
   const formatter = new Formatter();
-  for (const voices of built.perStaff) formatter.joinVoices(voices);
+  built.perStaff.forEach((voices, k) => {
+    // The voices of a tab are on strings of their own, so neither makes room for the other.
+    if (infos[k].tab === null) formatter.joinVoices(voices);
+    else for (const voice of voices) formatter.joinVoices([voice]);
+  });
   return formatter;
 }
 
@@ -134,7 +153,7 @@ export function separateVoices(built: Built, infos: readonly StaffInfo[]): void 
     if (item.voice === 0) upper.set(`${item.staff}:${item.glyph.at.join('/')}`, item);
   }
   for (const lower of built.glyphs) {
-    if (lower.voice !== 1 || lower.glyph.heads.length === 0) continue;
+    if (lower.voice !== 1 || lower.glyph.heads.length === 0 || infos[lower.staff].tab !== null) continue;
     const over = upper.get(`${lower.staff}:${lower.glyph.at.join('/')}`);
     if (over === undefined || over.glyph.heads.length === 0) continue;
     const { clef } = infos[lower.staff];

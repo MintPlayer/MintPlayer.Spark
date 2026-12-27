@@ -30,7 +30,7 @@ describe('the tail of a file', () => {
   });
 
   it('has a limit, however much an echo repeats', () => {
-    expect(effectTail({ ...SONG_MIX, delay: { quarters: 4, feedback: 0.9, volume: 1 } }, 60, both)).toBe(30);
+    expect(effectTail({ ...SONG_MIX, delay: { ...SONG_MIX.delay, quarters: 4, feedback: 0.9, volume: 1 } }, 60, both)).toBe(30);
   });
 
   it('keeps an echo within what the browser holds', () => {

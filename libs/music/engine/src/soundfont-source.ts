@@ -16,7 +16,15 @@ interface Loaded {
 
 interface Channel {
   instrument: string | undefined;
+  /** How far each key is bent, in semitones. */
+  readonly bends: Float32Array;
 }
+
+/** How far a key can be bent, in semitones. */
+const BEND_RANGE = 48;
+const WHEEL = 8192;
+/** The synth reads the range as so many 128ths of the 127 semitones that a modulator can reach: measured, 10 cents short of an octave. */
+const WHEEL_SCALE = 128 / 127;
 
 export class SoundFontSource implements IInstrumentSource {
   private readonly synth: SpessaSynthProcessor;
@@ -99,6 +107,13 @@ export class SoundFontSource implements IInstrumentSource {
     if (output < this.channels.length) this.synth.noteOff(output, key);
   }
 
+  bend(output: number, key: number, semitones: number): void {
+    const channel = this.channels[output];
+    if (channel === undefined || channel.bends[key] === Math.fround(semitones)) return;
+    channel.bends[key] = semitones;
+    this.synth.pitchWheel(output, WHEEL + ((semitones * WHEEL_SCALE) / BEND_RANGE) * WHEEL, key);
+  }
+
   render(outputs: StereoOutput[], offset: number, count: number): void {
     this.mixLeft.fill(0);
     this.mixRight.fill(0);
@@ -112,7 +127,9 @@ export class SoundFontSource implements IInstrumentSource {
       if (this.synth.midiChannels.length <= index) this.synth.createMIDIChannel();
       // Every tenth of sixteen channels starts as drums; here a channel is what its instrument says.
       this.synth.midiChannels[index].setDrums(false);
-      this.channels.push({ instrument: undefined });
+      // Registered parameter 0 is the range of the pitch wheel.
+      for (const [controller, value] of [[101, 0], [100, 0], [6, BEND_RANGE], [38, 0]] as const) this.synth.controllerChange(index, controller, value);
+      this.channels.push({ instrument: undefined, bends: new Float32Array(128) });
     }
     return this.channels[output];
   }

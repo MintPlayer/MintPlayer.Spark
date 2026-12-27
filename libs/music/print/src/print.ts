@@ -1,7 +1,7 @@
 import type { PdfFont, PdfPage } from '@mintplayer/mercator-pdf';
 import { partsToBlob, PdfWriter } from '@mintplayer/mercator-pdf';
 import type { Song } from '@mintplayer/music-model';
-import { buildScore, ScoreLayout, SPACE, STAFF_HEIGHT, vexFlowEngraver, type SystemLayout } from '@mintplayer/music-notation';
+import { buildScore, heightOf, ScoreLayout, SPACE, vexFlowEngraver, type SystemLayout } from '@mintplayer/music-notation';
 import { PageCanvas, piecesOf, type Faces } from './canvas';
 import { pagesOf } from './pages';
 
@@ -129,7 +129,7 @@ function nameRoom(names: readonly string[], font: PdfFont, scale: number): numbe
 /** The names of the parts, and the middle of the staves of each. */
 function partsOf(layout: ScoreLayout, system: SystemLayout): readonly { readonly name: string; readonly middle: number }[] {
   return layout.score.staves.flatMap((staff, k) =>
-    staff.staff !== 0 || staff.name.trim() === '' ? [] : [{ name: staff.name, middle: (system.staffTops[k] + system.staffTops[k + staff.staves - 1] + STAFF_HEIGHT) / 2 }],
+    staff.place !== 0 || staff.name.trim() === '' ? [] : [{ name: staff.name, middle: (system.staffTops[k] + system.staffTops[k + staff.staves - 1] + heightOf(layout.score.staves[k + staff.staves - 1])) / 2 }],
   );
 }
 

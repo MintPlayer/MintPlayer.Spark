@@ -26,6 +26,33 @@ export function pressAnywhere(event: KeyboardEvent, editor: EditorService, playe
   return key === 'home' && done(() => editor.toStart());
 }
 
+/** The keys that say something else on a tab: digits are frets there, and letters are ways to play. */
+function pressOnString(event: KeyboardEvent, key: string, editor: EditorService): boolean {
+  if (/^\d$/.test(key)) return done(() => editor.digit(Number(key)));
+  switch (key) {
+    case 'ArrowUp':
+      return done(() => (event.shiftKey ? editor.raise(1, 'semitone') : editor.walkString(-1)));
+    case 'ArrowDown':
+      return done(() => (event.shiftKey ? editor.raise(-1, 'semitone') : editor.walkString(1)));
+    case '+':
+      return done(() => editor.stepLength(1));
+    case '-':
+      return done(() => editor.stepLength(-1));
+    case 'h':
+      return done(() => editor.toggleTechnique('hammer'));
+    case 's':
+      return done(() => editor.toggleTechnique(event.shiftKey ? 'shift' : 'slide'));
+    case 'b':
+      return done(() => editor.toggleTechnique('bend'));
+    case 'v':
+      return done(() => editor.toggleTechnique('vibrato'));
+    case 'p':
+      return done(() => editor.toggleTechnique('mute'));
+    default:
+      return false;
+  }
+}
+
 /** Does what the key says. False: it says nothing here, and the browser goes on with it. Copying and pasting go by the browser's own events. */
 export function press(event: KeyboardEvent, editor: EditorService, player: PlayerService): boolean {
   if (pressAnywhere(event, editor, player)) return true;
@@ -41,9 +68,16 @@ export function press(event: KeyboardEvent, editor: EditorService, player: Playe
     return false;
   }
   if (event.altKey) {
+    // With Shift too a note goes to another string.
+    if (event.shiftKey && (key === 'ArrowUp' || key === 'ArrowDown')) return done(() => editor.moveString(key === 'ArrowUp' ? -1 : 1));
     if (key === 'ArrowUp') return done(() => editor.walkStaff(-1));
     if (key === 'ArrowDown') return done(() => editor.walkStaff(1));
     return false;
+  }
+  if (editor.string() !== null) {
+    if (pressOnString(event, key, editor)) return true;
+    // A letter names no string.
+    if (key.length === 1 && LETTERS.includes(key)) return false;
   }
   const letter = LETTERS.indexOf(key);
   if (key.length === 1 && letter >= 0) return done(() => editor.letter(letter, event.shiftKey));

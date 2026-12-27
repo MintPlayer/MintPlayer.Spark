@@ -5,6 +5,7 @@ import { SONG_MIX } from './effects';
 import type { Fraction } from './fraction';
 import { fraction, ZERO } from './fraction';
 import type { Pitch } from './pitch';
+import type { TrackTab } from './tab';
 
 // A song as it is stored (docs/mintbeats_PRD.md §4.1). Rests, dots, ties, beams and ticks are not in it: write.ts and playback.ts work them out.
 // Everything is immutable; ops.ts makes the next song.
@@ -78,6 +79,19 @@ export interface TrackProps {
   readonly automation: Automation;
   /** A sound of its own, which is played instead of the instrument's; null for none (D68). */
   readonly synth: SynthPatch | null;
+  /** The strings of a fretted instrument (D71); null for any other. */
+  readonly tab: TrackTab | null;
+}
+
+/** What is sung on a note in one verse (PRD D72). */
+export interface Syllable {
+  /** From 1. */
+  readonly verse: number;
+  readonly text: string;
+  /** Its word goes on in the next syllable of the verse. */
+  readonly hyphen?: boolean;
+  /** It is held over the notes that follow, up to the next syllable or rest. */
+  readonly extend?: boolean;
 }
 
 /** A note, or a chord when it has more pitches. It is stored once at its full length, also across a bar line. */
@@ -94,6 +108,8 @@ export interface NoteEvent {
   readonly velocity: number;
   /** When it is played otherwise than written, in whole notes. */
   readonly played?: { readonly offset: number; readonly length: number };
+  /** At most one for each verse, from low to high. */
+  readonly lyrics?: readonly Syllable[];
 }
 
 /** `actual` notes in the time of `normal`: a triplet is 3 in 2. */
@@ -146,6 +162,8 @@ export interface Placement {
   readonly id: string;
   readonly clip: string;
   readonly at: Fraction;
+  /** The one verse that is sung here, for a clip that is played in more places. Without it, every verse is written under the notes. */
+  readonly verse?: number;
 }
 
 /** The clip without what is in it. */

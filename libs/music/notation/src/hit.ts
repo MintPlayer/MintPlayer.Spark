@@ -1,9 +1,9 @@
 import type { Fraction, Pitch, Tuplet } from '@mintplayer/music-model';
 import { add, compare, divide, fraction, fromDiatonic, fromMidi, isMultiple, keyAlter, multiply, toDiatonic, toNumber } from '@mintplayer/music-model';
 import { drumAtStep } from './drums';
-import type { BarGeometry, Box, Item, SystemGeometry, SystemLayout } from './geometry';
-import { SPACE, STAFF_HEIGHT } from './geometry';
-import { diatonicAt, toSounding } from './pitches';
+import type { BarGeometry, Box, Item, SystemGeometry, SystemLayout, WordBox } from './geometry';
+import { heightOf, SPACE, STAFF_HEIGHT, STRING_SPACE } from './geometry';
+import { diatonicAt, toSounding, toWritten } from './pitches';
 import type { Bar, Score } from './score';
 
 // From a point to the music there, and back. Points are in drawing units, from the top left of the score.
@@ -37,6 +37,8 @@ export interface Hit {
   readonly time: Fraction;
   /** Steps above the bottom line: 0 to 8 are on the staff. */
   readonly step: number;
+  /** On a tab: the string there, from 1, the highest one. */
+  readonly string: number | null;
   /** The pitch there as the key and the bar have it, as it would be stored. */
   readonly pitch: Pitch;
   /** The same as it stands on the page. */
@@ -44,6 +46,8 @@ export interface Hit {
   readonly tuplet: Tuplet | null;
   /** What is under the pointer. */
   readonly item: Item | null;
+  /** The syllable under the pointer. */
+  readonly word: WordBox | null;
 }
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
@@ -126,17 +130,23 @@ export function hitTest(lines: Lines, x: number, y: number, options: HitOptions)
   const geometry = lines.geometry(index);
   const local = y - system.y;
   const item = itemAt(geometry, x, local, options.tolerance ?? 3);
+  const tolerance = options.tolerance ?? 3;
+  const word =
+    item !== null
+      ? null
+      : (geometry.words.find((w) => x >= w.x - tolerance && x <= w.x + w.w + tolerance && local >= w.y - 2 && local <= w.y + w.h + 4) ?? null);
   const bar = item === null ? barOf(geometry, x) : (geometry.bars.find((b) => b.bar === item.bar) ?? barOf(geometry, x));
   const content = score.bars[bar.bar];
 
   // The staff of the note under the pointer, else the nearest one.
-  const middle = (row: number) => system.staffTops[row] + STAFF_HEIGHT / 2;
+  const middle = (row: number) => system.staffTops[row] + heightOf(score.staves[row]) / 2;
   let row = item?.staff ?? 0;
   if (item === null) {
     system.staffTops.forEach((_, k) => {
       if (Math.abs(local - middle(k)) < Math.abs(local - middle(row))) row = k;
     });
   }
+  if (word !== null) row = word.staff;
   const info = score.staves[row];
   const note = item?.kind === 'head' || item?.kind === 'rest' ? item : null;
   const voice = note?.voice ?? options.voice ?? 0;
@@ -149,7 +159,14 @@ export function hitTest(lines: Lines, x: number, y: number, options: HitOptions)
   const diatonic = diatonicAt(step, info.clef);
   let written: Pitch = fromDiatonic(diatonic, 0);
   let pitch: Pitch;
-  if (info.clef === 'percussion') {
+  let string: number | null = null;
+  if (info.tab !== null) {
+    // A fret that is there; else the open string.
+    const head = item?.kind === 'head' ? content.staves[row].voices[item.voice][item.glyph]?.heads.find((h) => h.index === item.head) : undefined;
+    string = clamp(head?.fretted?.string ?? Math.round((local - system.staffTops[row]) / STRING_SPACE) + 1, 1, info.tab.tuning.length);
+    pitch = head?.sounding ?? fromMidi(info.tab.tuning[info.tab.tuning.length - string] + info.tab.capo, content.concertFifths);
+    written = head?.written ?? toWritten(pitch, info.transpose, content.concertFifths);
+  } else if (info.clef === 'percussion') {
     const drum = drumAtStep(step);
     pitch = drum === null ? written : fromMidi(drum.key);
   } else {
@@ -165,10 +182,12 @@ export function hitTest(lines: Lines, x: number, y: number, options: HitOptions)
     barTime,
     time: add(content.start, barTime),
     step,
+    string,
     pitch,
     written,
     tuplet: snapped.tuplet,
     item,
+    word,
   };
 }
 

@@ -1,6 +1,8 @@
-import type { SynthPatch } from '@mintplayer/music-model';
+import type { ModelPatch, OscillatorPatch, SynthPatch } from '@mintplayer/music-model';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from '../instrument';
+import { ModelVoice } from './model-voice';
 import { SYNTH_PATCHES, type SynthPatchName } from './patches';
+import { Pool } from './synth-note';
 import { SynthVoice } from './voice';
 
 // The synths of our own as an instrument source. There is no file to fetch: the data is a patch, or the name of one.
@@ -12,24 +14,24 @@ export interface SynthData {
 
 /** Voices that sound at once, over all synth tracks. A song has few of them; more would cost a phone its time. */
 const VOICES = 32;
+/** A model costs more: some of them as much as ten notes of the other kind. */
+const MODEL_VOICES = 16;
+
+const some = <T>(count: number, cap: number, make: () => T): T[] => Array.from({ length: Math.max(1, Math.min(count, cap)) }, make);
 
 export class SynthSource implements IInstrumentSource {
   readonly ready = Promise.resolve();
   private readonly loaded = new Map<string, SynthPatch>();
-  private readonly voices: SynthVoice[];
-  private notes = 0;
+  private readonly oscillators: Pool<OscillatorPatch>;
+  private readonly models: Pool<ModelPatch>;
 
-  constructor(
-    private readonly sampleRate: number,
-    voiceCap = VOICES,
-  ) {
-    this.voices = Array.from({ length: Math.max(1, Math.min(VOICES, voiceCap)) }, () => new SynthVoice());
+  constructor(sampleRate: number, voiceCap = VOICES) {
+    this.oscillators = new Pool(some(VOICES, voiceCap, () => new SynthVoice(sampleRate)));
+    this.models = new Pool(some(MODEL_VOICES, voiceCap, () => new ModelVoice(sampleRate)));
   }
 
   get voiceCount(): number {
-    let count = 0;
-    for (const voice of this.voices) if (voice.active) count++;
-    return count;
+    return this.oscillators.count + this.models.count;
   }
 
   accepts(data: InstrumentData): data is SynthData {
@@ -42,11 +44,19 @@ export class SynthSource implements IInstrumentSource {
     const found: SynthPatch | undefined = typeof patch !== 'string' ? patch : Object.hasOwn(SYNTH_PATCHES, patch) ? SYNTH_PATCHES[patch] : undefined;
     if (found === undefined) throw new Error(`There is no synth patch "${patch}" for "${id}".`);
     this.loaded.set(id, found);
-    for (const voice of this.voices) if (voice.active && voice.id === id) voice.change(found, this.sampleRate);
+    // A note of the other kind can't go on in this one.
+    if (found.kind === 'model') {
+      this.oscillators.unload(id);
+      this.models.load(id, found);
+    } else {
+      this.models.unload(id);
+      this.oscillators.load(id, found);
+    }
   }
 
   unload(id: string): void {
-    for (const voice of this.voices) if (voice.active && voice.id === id) voice.stop();
+    this.oscillators.unload(id);
+    this.models.unload(id);
     this.loaded.delete(id);
   }
 
@@ -57,33 +67,24 @@ export class SynthSource implements IInstrumentSource {
   noteOn(output: number, id: string, key: number, velocity: number): void {
     const patch = this.loaded.get(id);
     if (patch === undefined) return;
-    const voice = this.free();
-    voice.output = output;
-    voice.id = id;
-    voice.age = ++this.notes;
-    voice.start(patch, key, Math.max(1, Math.min(127, Math.round(velocity))), this.sampleRate);
+    const struck = Math.max(1, Math.min(127, Math.round(velocity)));
+    if (patch.kind === 'model') this.models.play(output, id, patch, key, struck);
+    else this.oscillators.play(output, id, patch, key, struck);
   }
 
   noteOff(output: number, key: number): void {
-    let oldest: SynthVoice | undefined;
-    for (const voice of this.voices) {
-      if (!voice.active || !voice.held || voice.output !== output || voice.key !== key) continue;
-      if (oldest === undefined || voice.age < oldest.age) oldest = voice;
-    }
-    oldest?.release();
+    this.oscillators.release(output, key);
+    this.models.release(output, key);
+  }
+
+  bend(output: number, key: number, semitones: number): void {
+    const by = 2 ** (semitones / 12);
+    this.oscillators.bend(output, key, by);
+    this.models.bend(output, key, by);
   }
 
   render(outputs: StereoOutput[], offset: number, count: number): void {
-    for (const voice of this.voices) if (voice.active) voice.render(outputs[voice.output], offset, count, this.sampleRate);
-  }
-
-  /** A silent voice, or else the oldest one that was let go, or else the oldest. */
-  private free(): SynthVoice {
-    let taken = this.voices[0];
-    for (const voice of this.voices) {
-      if (!voice.active) return voice;
-      if (voice.held === taken.held ? voice.age < taken.age : !voice.held) taken = voice;
-    }
-    return taken;
+    this.oscillators.render(outputs, offset, count);
+    this.models.render(outputs, offset, count);
   }
 }

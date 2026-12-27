@@ -1,5 +1,5 @@
-import type { WorkletSetup } from './protocol';
-import { channelCounts, PROCESSOR_NAME } from './protocol';
+import type { EffectSetup, WorkletSetup } from './protocol';
+import { channelCounts, EFFECT_NAME, PROCESSOR_NAME } from './protocol';
 
 /** Adds the worklet to a context and makes the node, with a stereo output for every track and those of the lines. */
 export async function createEngineNode(context: BaseAudioContext, workletUrl: string, setup: WorkletSetup): Promise<AudioWorkletNode> {
@@ -12,3 +12,7 @@ export async function createEngineNode(context: BaseAudioContext, workletUrl: st
     processorOptions: setup,
   });
 }
+
+/** An effect with a node of its own. The context has the worklet already, from `createEngineNode`. */
+export const createEffectNode = (context: BaseAudioContext, setup: EffectSetup): AudioWorkletNode =>
+  new AudioWorkletNode(context, EFFECT_NAME, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: setup });

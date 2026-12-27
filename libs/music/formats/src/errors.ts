@@ -9,6 +9,8 @@ export type FormatErrorCode =
   | 'empty'
   | 'unsupportedTimewise'
   | 'unsupportedSmpte'
+  /** Version 1, 2 or 6 of Guitar Pro. */
+  | 'unsupportedGuitarPro'
   | 'entityDeclaration'
   | 'limit'
   | 'timeout';

@@ -1,4 +1,4 @@
-import type { Clef, Ending, Key, Meter, Repeat } from '@mintplayer/music-model';
+import type { Clef, Ending, Key, Meter, Repeat, TrackTab } from '@mintplayer/music-model';
 import type { Draft, DraftNote, DraftStaff, DraftTempo, DraftTrack, DraftTuplet } from './draft';
 import { FormatError, within } from './errors';
 import { LIMITS } from './limits';
@@ -48,6 +48,7 @@ export interface ScorePart {
   readonly pan: number;
   readonly clefs: readonly Clef[];
   readonly measures: readonly ScoreMeasure[];
+  readonly tab?: TrackTab;
 }
 
 interface Layout {
@@ -191,6 +192,7 @@ export function assemble(parts: readonly ScorePart[], tally: Tally): Draft {
       volume: part.volume,
       pan: part.pan,
       staves: group,
+      ...(part.tab !== undefined && staves.length === 1 && { tab: part.tab }),
     }));
   });
 

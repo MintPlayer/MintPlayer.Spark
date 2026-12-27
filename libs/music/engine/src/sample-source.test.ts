@@ -27,6 +27,18 @@ describe('SampleSource', () => {
     expect(Math.abs(pitch(play(57, 1.5).left) - 220)).toBeLessThanOrEqual(1);
   });
 
+  it('bends the key that is held, and only that one', () => {
+    const source = new SampleSource(RATE);
+    source.load('s', { kind: 'sample', channels: [tone], sampleRate: RATE / 2, key: 69 });
+    source.noteOn(0, 's', 69, 127);
+    source.bend(0, 60, 12);
+    const [left, right] = [new Float32Array(1.5 * RATE), new Float32Array(1.5 * RATE)];
+    source.render([[left, right]], 0, 128);
+    source.bend(0, 69, 2);
+    for (let at = 128; at < left.length; at += 128) source.render([[left, right]], at, Math.min(128, left.length - at));
+    expect(Math.abs(pitch(left) - 440 * 2 ** (2 / 12))).toBeLessThanOrEqual(2);
+  });
+
   it('ends with the recording, also while the key is held', () => {
     const { left, source } = play(81, 1.5);
     expect(source.voiceCount).toBe(0);

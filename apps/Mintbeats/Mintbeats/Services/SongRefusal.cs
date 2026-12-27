@@ -24,6 +24,9 @@ public sealed record SongRefusal(int Status, SongRefusalBody Body)
     /// <summary>409: somebody saved first. The client fetches what it missed and saves again.</summary>
     public static SongRefusal Conflict(long version) => new(StatusCodes.Status409Conflict, new("content.version", Version: version));
 
+    /// <summary>409: the page is older than one that saved the song, and would drop what it does not know. It has to be loaded anew.</summary>
+    public static SongRefusal Outdated() => new(StatusCodes.Status409Conflict, new("outdated"));
+
     /// <summary>423: somebody else holds a part the save touches.</summary>
     public static SongRefusal Held(IReadOnlyList<EditorPartElsewhere> holders) => new(StatusCodes.Status423Locked, new("lease", Holders: holders));
 

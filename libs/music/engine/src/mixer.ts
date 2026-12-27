@@ -1,5 +1,7 @@
 import type { Automated, Equalizer, Song, SongMix } from '@mintplayer/music-model';
 import { AUTOMATED, automatedOf, tracksOf } from '@mintplayer/music-model';
+import { limiterSamples } from './effects/limiter';
+import { createEffectNode } from './node';
 import type { EngineSettings } from './protocol';
 import { BANK, clickOutput, curveOutput, previewOutput } from './protocol';
 import { SharedEffects } from './shared-effects';
@@ -8,8 +10,8 @@ import { SharedEffects } from './shared-effects';
 
 /** Changes are spread over about this long, in seconds, so that they do not click. */
 const RAMP = 0.01;
-/** What the compressor node delays everything by. */
-export const LIMITER_DELAY = 0.006;
+/** What the browser's compressor node delays everything by. */
+const QUICK_DELAY = 0.006;
 
 const THRESHOLD = -3;
 const RATIO = 20;
@@ -43,6 +45,12 @@ export const mixesOf = (song: Song): ReadonlyMap<string, StripMix> =>
 /** The filters of an equalizer, one after the other. */
 type Bands = readonly [low: BiquadFilterNode, mid: BiquadFilterNode, high: BiquadFilterNode];
 
+/** What stands between the mix and the speakers. */
+interface Limiter {
+  readonly input: AudioNode;
+  readonly output: AudioNode;
+}
+
 interface Strip {
   readonly output: number;
   /** The volume that a line sets, before the slider's own node, which keeps muting. Made when there is first such a line. */
@@ -63,8 +71,12 @@ const FULL: StripMix = { volume: 1, pan: 0, mute: false, solo: false, equalizer:
 
 export class Mixer {
   private readonly master: GainNode;
-  private readonly limiter: DynamicsCompressorNode;
-  private readonly trim: GainNode;
+  /** Everything together, before the limiter; and after it. */
+  private readonly sum: GainNode;
+  private readonly end: GainNode;
+  /** Ours, which hears a peak 20 ms before it comes; and the browser's, which is quicker and lets more of a peak through. Each is made when it is first used. */
+  private readonly limiters: { careful: Limiter | null; quick: Limiter | null } = { careful: null, quick: null };
+  private used: 'careful' | 'quick' = 'careful';
   private readonly masterMeter: AnalyserNode | null;
   private readonly strips = new Map<string, Strip>();
   private readonly preview: Strip;
@@ -81,16 +93,51 @@ export class Mixer {
     private readonly metered: boolean,
   ) {
     this.master = context.createGain();
-    this.limiter = new DynamicsCompressorNode(context, { threshold: THRESHOLD, knee: 0, ratio: RATIO, attack: 0.003, release: 0.1 });
-    this.trim = new GainNode(context, { gain: MAKEUP });
+    this.sum = new GainNode(context);
+    this.end = new GainNode(context);
     this.masterMeter = metered ? this.meter() : null;
-    this.master.connect(this.limiter).connect(this.trim).connect(context.destination);
-    if (this.masterMeter !== null) this.trim.connect(this.masterMeter);
+    this.master.connect(this.sum);
+    this.connectLimiter();
+    this.end.connect(context.destination);
+    if (this.masterMeter !== null) this.end.connect(this.masterMeter);
     this.shared = new SharedEffects(context, this.master);
     this.preview = this.strip(previewOutput(settings), false);
     this.click = new GainNode(context);
     source.connect(this.click, clickOutput(settings));
-    this.click.connect(this.limiter);
+    this.click.connect(this.sum);
+  }
+
+  /** In seconds, what the limiter delays everything by. */
+  get delay(): number {
+    return this.used === 'quick' ? QUICK_DELAY : limiterSamples(this.context.sampleRate) / this.context.sampleRate;
+  }
+
+  /** For whom hears their own playing, 14 ms count. Call it only while nothing sounds: everything moves by that time. */
+  setQuick(isQuick: boolean): void {
+    const wanted = isQuick ? 'quick' : 'careful';
+    if (wanted === this.used) return;
+    this.sum.disconnect();
+    this.limiters[this.used]?.output.disconnect();
+    this.used = wanted;
+    this.connectLimiter();
+  }
+
+  private connectLimiter(): void {
+    const { input, output } = (this.limiters[this.used] ??= this.used === 'quick' ? this.quickLimiter() : this.carefulLimiter());
+    this.sum.connect(input);
+    output.connect(this.end);
+  }
+
+  private quickLimiter(): Limiter {
+    const input = new DynamicsCompressorNode(this.context, { threshold: THRESHOLD, knee: 0, ratio: RATIO, attack: 0.003, release: 0.1 });
+    const output = new GainNode(this.context, { gain: MAKEUP });
+    input.connect(output);
+    return { input, output };
+  }
+
+  private carefulLimiter(): Limiter {
+    const node = createEffectNode(this.context, { kind: 'limiter' });
+    return { input: node, output: node };
   }
 
   /** The strips as the song says; `outputs` says which output of the worklet each track has. */
@@ -151,7 +198,7 @@ export class Mixer {
 
   dispose(): void {
     this.source.disconnect();
-    this.trim.disconnect();
+    this.end.disconnect();
   }
 
   private strip(output: number, metered: boolean): Strip {
