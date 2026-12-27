@@ -724,6 +724,8 @@ way, after a later change, asks the user to reload. The server still does not in
 
 - A trial reader took names, tunings, meters, tempo, voices, lengths, triplets, ties, strings, frets, repeats and words from 10 `.gp` files. For 280 notes the pitch was the tuning of the string plus the fret, without an exception.
 - *Not proved:* a capo other than 0, the count of a repeat, words of a whole track, grace notes, drums. The comparison with MusicXML exports was not made: it needs Guitar Pro itself.
+- **The comparison (owner, 2026-12-27):** with the trial of Guitar Pro 8 (8.1.5), which the owner installed and lets Claude control through the Windows MCP server. The plan: write about ten exercises as MusicXML ourselves, open them there, save them as `.gp` and export MusicXML
+  again. Not known yet: whether the trial saves and exports, and whether it writes `.gp5`.
 - *Order (Claude's):* `.gp`, then `.gp5`, then `.gp3` and `.gp4`. Not `.gpx` and `.gtp`.
 - *Test files:* the 10 trial files are MPL-2.0 and stay out of the repository. Ours are written by hand in the tests.
 - *Many readers with an MIT licence* were ported from copyleft code, so they are no source for us. PyGuitarPro's written format page belongs to an LGPL project: not used unless the owner says so.
