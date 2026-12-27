@@ -25,6 +25,8 @@ import type {
   SongProps,
   Syllable,
   TempoMark,
+  ModelPatch,
+  OscillatorPatch,
   SynthPatch,
   TrackEffects,
   TrackProps,
@@ -33,7 +35,7 @@ import type {
   WarmCompressor,
 } from '@mintplayer/music-model';
 import {
-  compare, DELAY_KINDS, MAX_FRET, MAX_OSCILLATORS, MAX_POINTS, MAX_STRINGS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, REVERB_KINDS, SONG_MIX, WAVES,
+  compare, DELAY_KINDS, MAX_FRET, MAX_OSCILLATORS, MAX_POINTS, MAX_STRINGS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, REVERB_KINDS, SONG_MIX, SYNTH_MODELS, WAVES,
 } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
@@ -135,7 +137,8 @@ const automation = shape<Automation>({ volume: line('volume'), pan: line('pan'),
 const envelope = shape<Envelope>({ attack: number(0, 20), decay: number(0, 20), sustain: number(0, 1), release: number(0, 20) });
 
 /** Wide enough for every sound the editor makes, and no wider than the engine plays without trouble. */
-const synth = shape<SynthPatch>({
+const oscillatorPatch = shape<OscillatorPatch>({
+  kind: oneOf('oscillators'),
   gain: number(0, 1),
   oscillators: list(
     shape<Oscillator>({ wave: oneOf(...WAVES), level: number(0, 1), semitones: number(-48, 48), detune: number(-100, 100), pan: number(-1, 1) }),
@@ -147,9 +150,23 @@ const synth = shape<SynthPatch>({
   amp: envelope,
   filter: shape<Filter>({ cutoff: number(20, 20_000), keyTrack: number(0, 1), envelope: number(-8, 8), resonance: number(0.5, 20) }),
   filterEnvelope: envelope,
-  vibrato: optional(shape<NonNullable<SynthPatch['vibrato']>>({ rate: number(0, 20), cents: number(0, 200), delay: number(0, 10) })),
-  sweep: optional(shape<NonNullable<SynthPatch['sweep']>>({ rate: number(0, 20), octaves: number(0, 6) })),
+  vibrato: optional(shape<NonNullable<OscillatorPatch['vibrato']>>({ rate: number(0, 20), cents: number(0, 200), delay: number(0, 10) })),
+  sweep: optional(shape<NonNullable<OscillatorPatch['sweep']>>({ rate: number(0, 20), octaves: number(0, 6) })),
 });
+
+const part = number(0, 1);
+const modelPatch = shape<ModelPatch>({
+  kind: oneOf('model'),
+  model: oneOf(...SYNTH_MODELS),
+  gain: part,
+  harmonics: part,
+  timbre: part,
+  morph: part,
+  envelope: shape<ModelPatch['envelope']>({ pitch: number(-1, 1), timbre: number(-1, 1), morph: number(-1, 1), decay: number(0, 20) }),
+  amp: envelope,
+  gate: part,
+});
+const synth: Check<SynthPatch> = (value, path) => ((value as Partial<SynthPatch> | null)?.kind === 'model' ? modelPatch(value, path) : oscillatorPatch(value, path));
 
 export const trackProps = shape<TrackProps>({
   id,

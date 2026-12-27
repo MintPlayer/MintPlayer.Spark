@@ -2821,6 +2821,103 @@
       }
     },
     "synth": {
+      "about": {
+        "additive": {
+          "en": "Twenty-four pure tones; you choose which ones are heard.",
+          "fr": "Vingt-quatre sons purs ; vous choisissez lesquels on entend.",
+          "nl": "Vierentwintig zuivere tonen; je kiest welke te horen zijn."
+        },
+        "analog": {
+          "en": "Two waves that can be up to two octaves apart.",
+          "fr": "Deux ondes distantes de deux octaves au plus.",
+          "nl": "Twee golven die tot twee octaven uit elkaar kunnen liggen."
+        },
+        "filtered": {
+          "en": "One wave and another an octave lower, through a filter that is pushed.",
+          "fr": "Une onde et une autre une octave plus bas, à travers un filtre poussé.",
+          "nl": "Eén golf en een andere een octaaf lager, door een filter dat overstuurd wordt."
+        },
+        "fm": {
+          "en": "One sine moves the other: bells, electric pianos and basses.",
+          "fr": "Un sinus module l'autre : cloches, pianos électriques et basses.",
+          "nl": "De ene sinus beweegt de andere: klokken, elektrische piano’s en bassen."
+        },
+        "folded": {
+          "en": "A wave that folds back when it gets too loud.",
+          "fr": "Une onde qui se replie quand elle devient trop forte.",
+          "nl": "Een golf die terugvouwt als ze te luid wordt."
+        },
+        "formant": {
+          "en": "Two tones ring inside each period, as in a voice.",
+          "fr": "Deux sons résonnent dans chaque période, comme dans une voix.",
+          "nl": "In elke trilling klinken twee tonen, zoals in een stem."
+        },
+        "hat-analog": {
+          "en": "Six squares that are out of tune with each other.",
+          "fr": "Six ondes carrées désaccordées entre elles.",
+          "nl": "Zes blokgolven die onderling ontstemd zijn."
+        },
+        "hat-electronic": {
+          "en": "Three pairs of waves that switch each other.",
+          "fr": "Trois paires d'ondes qui se commutent.",
+          "nl": "Drie paren golven die elkaar schakelen."
+        },
+        "kick-analog": {
+          "en": "A filter that rings after a knock.",
+          "fr": "Un filtre qui résonne après un coup.",
+          "nl": "Een filter dat naklinkt na een klop."
+        },
+        "kick-electronic": {
+          "en": "A tone that falls quickly, with a click.",
+          "fr": "Un son qui descend vite, avec un clic.",
+          "nl": "Een toon die snel daalt, met een tik."
+        },
+        "modal": {
+          "en": "Something of wood, metal or glass that you strike.",
+          "fr": "Un objet de bois, de métal ou de verre que l'on frappe.",
+          "nl": "Iets van hout, metaal of glas waarop je slaat."
+        },
+        "noise": {
+          "en": "Noise through a filter that follows the key.",
+          "fr": "Du bruit à travers un filtre qui suit la note.",
+          "nl": "Ruis door een filter dat de toets volgt."
+        },
+        "particles": {
+          "en": "Clicks at random moments that ring around the note.",
+          "fr": "Des clics à des moments aléatoires qui résonnent autour de la note.",
+          "nl": "Tikken op willekeurige momenten die rond de noot klinken."
+        },
+        "phase": {
+          "en": "A sine that a second wave pushes out of shape.",
+          "fr": "Une sinusoïde déformée par une seconde onde.",
+          "nl": "Een sinus die door een tweede golf wordt vervormd."
+        },
+        "snare-analog": {
+          "en": "Five filters that ring, and noise for the snares.",
+          "fr": "Cinq filtres qui résonnent, et du bruit pour le timbre.",
+          "nl": "Vijf filters die naklinken, en ruis voor de snaren."
+        },
+        "snare-electronic": {
+          "en": "Two tones that fall, and noise for the snares.",
+          "fr": "Deux sons qui descendent, et du bruit pour le timbre.",
+          "nl": "Twee tonen die dalen, en ruis voor de snaren."
+        },
+        "string": {
+          "en": "A string that you pluck. It dies away by itself.",
+          "fr": "Une corde que l'on pince. Elle s'éteint d'elle-même.",
+          "nl": "Een snaar die je tokkelt. Ze sterft vanzelf uit."
+        },
+        "swarm": {
+          "en": "Eight saws that wander around the note.",
+          "fr": "Huit dents de scie qui errent autour de la note.",
+          "nl": "Acht zaagtanden die rond de noot zwerven."
+        },
+        "terrain": {
+          "en": "A walk in a circle over hills: their height is the sound.",
+          "fr": "Une promenade en cercle sur des collines : leur hauteur est le son.",
+          "nl": "Een wandeling in een cirkel over heuvels: hun hoogte is de klank."
+        }
+      },
       "addOscillator": {
         "en": "Add an oscillator",
         "fr": "Ajouter un oscillateur",
@@ -2840,6 +2937,183 @@
         "en": "Depth, in cents",
         "fr": "Profondeur, en cents",
         "nl": "Diepte, in cent"
+      },
+      "controls": {
+        "amount": {
+          "en": "Amount",
+          "fr": "Quantité",
+          "nl": "Hoeveelheid"
+        },
+        "asymmetry": {
+          "en": "Asymmetry",
+          "fr": "Asymétrie",
+          "nl": "Asymmetrie"
+        },
+        "brightness": {
+          "en": "Brightness",
+          "fr": "Brillance",
+          "nl": "Helderheid"
+        },
+        "centre": {
+          "en": "Loudest harmonic",
+          "fr": "Harmonique la plus forte",
+          "nl": "Luidste boventoon"
+        },
+        "circle": {
+          "en": "Size of the circle",
+          "fr": "Taille du cercle",
+          "nl": "Grootte van de cirkel"
+        },
+        "contour": {
+          "en": "Contour",
+          "fr": "Contour",
+          "nl": "Contour"
+        },
+        "density": {
+          "en": "Density",
+          "fr": "Densité",
+          "nl": "Dichtheid"
+        },
+        "distance": {
+          "en": "Distance between the two",
+          "fr": "Distance entre les deux",
+          "nl": "Afstand tussen de twee"
+        },
+        "feedback": {
+          "en": "Feedback",
+          "fr": "Rétroaction",
+          "nl": "Terugkoppeling"
+        },
+        "filterKind": {
+          "en": "From low to high tones",
+          "fr": "Des sons graves aux aigus",
+          "nl": "Van lage naar hoge tonen"
+        },
+        "fineness": {
+          "en": "Fineness",
+          "fr": "Finesse",
+          "nl": "Fijnheid"
+        },
+        "firstWave": {
+          "en": "First wave",
+          "fr": "Première onde",
+          "nl": "Eerste golf"
+        },
+        "folding": {
+          "en": "Folding",
+          "fr": "Repliement",
+          "nl": "Vouwen"
+        },
+        "gate": {
+          "en": "Stays bright when softer",
+          "fr": "Reste brillant en baissant",
+          "nl": "Blijft helder bij zachter"
+        },
+        "hills": {
+          "en": "Hills",
+          "fr": "Collines",
+          "nl": "Heuvels"
+        },
+        "landscape": {
+          "en": "Landscape",
+          "fr": "Paysage",
+          "nl": "Landschap"
+        },
+        "material": {
+          "en": "Material",
+          "fr": "Matière",
+          "nl": "Materiaal"
+        },
+        "narrowness": {
+          "en": "Fewer harmonics",
+          "fr": "Moins d'harmoniques",
+          "nl": "Minder boventonen"
+        },
+        "noisiness": {
+          "en": "Noise",
+          "fr": "Bruit",
+          "nl": "Ruis"
+        },
+        "opening": {
+          "en": "Opening of the filter",
+          "fr": "Ouverture du filtre",
+          "nl": "Opening van het filter"
+        },
+        "overlap": {
+          "en": "From short to long",
+          "fr": "De court à long",
+          "nl": "Van kort naar lang"
+        },
+        "pitch": {
+          "en": "Pitch, in semitones",
+          "fr": "Hauteur, en demi-tons",
+          "nl": "Toonhoogte, in halve tonen"
+        },
+        "place": {
+          "en": "Place",
+          "fr": "Endroit",
+          "nl": "Plaats"
+        },
+        "punch": {
+          "en": "Punch",
+          "fr": "Punch",
+          "nl": "Punch"
+        },
+        "ratio": {
+          "en": "Interval of the second tone",
+          "fr": "Intervalle du second son",
+          "nl": "Interval van de tweede toon"
+        },
+        "resonance": {
+          "en": "Resonance",
+          "fr": "Résonance",
+          "nl": "Resonantie"
+        },
+        "ringing": {
+          "en": "Rings on",
+          "fr": "Résonne",
+          "nl": "Klinkt na"
+        },
+        "secondWave": {
+          "en": "Second wave",
+          "fr": "Deuxième onde",
+          "nl": "Tweede golf"
+        },
+        "snares": {
+          "en": "Snares",
+          "fr": "Timbre",
+          "nl": "Snaren"
+        },
+        "space": {
+          "en": "From space to resonance",
+          "fr": "De l'espace à la résonance",
+          "nl": "Van ruimte naar resonantie"
+        },
+        "spread": {
+          "en": "Spread",
+          "fr": "Dispersion",
+          "nl": "Spreiding"
+        },
+        "tone": {
+          "en": "Tone",
+          "fr": "Tonalité",
+          "nl": "Toon"
+        },
+        "vowel": {
+          "en": "Vowel",
+          "fr": "Voyelle",
+          "nl": "Klinker"
+        },
+        "wave": {
+          "en": "Wave",
+          "fr": "Onde",
+          "nl": "Golf"
+        },
+        "within": {
+          "en": "Back within",
+          "fr": "Revient en",
+          "nl": "Terug binnen"
+        }
       },
       "cutoff": {
         "en": "Lets through up to",
@@ -2901,6 +3175,11 @@
         "fr": "Suit la note",
         "nl": "Volgt de toets"
       },
+      "kind": {
+        "en": "Way of making the sound",
+        "fr": "Manière de produire le son",
+        "nl": "Manier waarop de klank ontstaat"
+      },
       "level": {
         "en": "Volume",
         "fr": "Volume",
@@ -2910,6 +3189,103 @@
         "en": "Listen",
         "fr": "Écouter",
         "nl": "Luisteren"
+      },
+      "models": {
+        "additive": {
+          "en": "Harmonics",
+          "fr": "Harmoniques",
+          "nl": "Boventonen"
+        },
+        "analog": {
+          "en": "Two oscillators",
+          "fr": "Deux oscillateurs",
+          "nl": "Twee oscillatoren"
+        },
+        "filtered": {
+          "en": "Driven filter",
+          "fr": "Filtre saturé",
+          "nl": "Overstuurd filter"
+        },
+        "fm": {
+          "en": "Two sines (FM)",
+          "fr": "Deux sinus (FM)",
+          "nl": "Twee sinussen (FM)"
+        },
+        "folded": {
+          "en": "Folded wave",
+          "fr": "Onde repliée",
+          "nl": "Gevouwen golf"
+        },
+        "formant": {
+          "en": "Vowels",
+          "fr": "Voyelles",
+          "nl": "Klinkers"
+        },
+        "hat-analog": {
+          "en": "Hi-hat, analogue",
+          "fr": "Charleston, analogique",
+          "nl": "Hihat, analoog"
+        },
+        "hat-electronic": {
+          "en": "Hi-hat, electronic",
+          "fr": "Charleston, électronique",
+          "nl": "Hihat, elektronisch"
+        },
+        "kick-analog": {
+          "en": "Bass drum, analogue",
+          "fr": "Grosse caisse, analogique",
+          "nl": "Basdrum, analoog"
+        },
+        "kick-electronic": {
+          "en": "Bass drum, electronic",
+          "fr": "Grosse caisse, électronique",
+          "nl": "Basdrum, elektronisch"
+        },
+        "modal": {
+          "en": "Bars and bells",
+          "fr": "Lames et cloches",
+          "nl": "Staven en klokken"
+        },
+        "noise": {
+          "en": "Tuned noise",
+          "fr": "Bruit accordé",
+          "nl": "Gestemde ruis"
+        },
+        "particles": {
+          "en": "Drops",
+          "fr": "Gouttes",
+          "nl": "Druppels"
+        },
+        "phase": {
+          "en": "Phase distortion",
+          "fr": "Distorsion de phase",
+          "nl": "Fasevervorming"
+        },
+        "snare-analog": {
+          "en": "Snare drum, analogue",
+          "fr": "Caisse claire, analogique",
+          "nl": "Snaredrum, analoog"
+        },
+        "snare-electronic": {
+          "en": "Snare drum, electronic",
+          "fr": "Caisse claire, électronique",
+          "nl": "Snaredrum, elektronisch"
+        },
+        "string": {
+          "en": "Plucked string",
+          "fr": "Corde pincée",
+          "nl": "Getokkelde snaar"
+        },
+        "swarm": {
+          "en": "Swarm",
+          "fr": "Essaim",
+          "nl": "Zwerm"
+        },
+        "terrain": {
+          "en": "Landscape",
+          "fr": "Paysage",
+          "nl": "Landschap"
+        }
       },
       "movement": {
         "en": "Movement",
@@ -2940,6 +3316,11 @@
         "en": "Oscillator",
         "fr": "Oscillateur",
         "nl": "Oscillator"
+      },
+      "oscillators": {
+        "en": "Oscillators and a filter",
+        "fr": "Oscillateurs et un filtre",
+        "nl": "Oscillatoren en een filter"
       },
       "pan": {
         "en": "Left and right",
@@ -2990,6 +3371,11 @@
         "en": "Square",
         "fr": "Carré",
         "nl": "Blok"
+      },
+      "start": {
+        "en": "Start of a note",
+        "fr": "Début d'une note",
+        "nl": "Begin van een noot"
       },
       "sustain": {
         "en": "Sustain",

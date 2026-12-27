@@ -167,9 +167,20 @@ Everybody who opens the song hears them, and so does an exported sound file.
 
 A track with a synth, such as **Saw lead** or a synth bass, has a button with a sound wave. It opens the sound itself, and is blue once you changed it.
 
+**Way of making the sound** is a choice of twenty. The first, **Oscillators and a filter**, is what our own instruments use:
+
 - **Oscillators** make the tone. Two that are a little out of tune with each other sound fuller.
 - **Volume over time** says how a note begins and dies away, and **Filter** how dull or bright it is. The filter can open and close during a note.
 - **Movement** adds vibrato, a filter that moves slowly, or frequency modulation.
+
+The other nineteen are models, each with a line that says what it is: for example two sines, vowels, a swarm, a plucked string, bars and bells, and two each of bass drum, snare drum and hi-hat.
+
+- Three sliders make the sound, and are named after what they do in that model.
+- **Start of a note** lets a note begin somewhere else, and come back within the time you set. A **Pitch** that starts high gives a zap or a drum.
+- **Volume over time** is the same as with oscillators. A string, bells and drums also die away by themselves. **Stays bright when softer** at 0% makes a sound duller as it gets softer.
+
+In both:
+
 - **Listen** plays one note. While the song plays, you hear a change as you drag.
 
 **Original sound** brings the instrument's own sound back, and so does choosing another instrument.

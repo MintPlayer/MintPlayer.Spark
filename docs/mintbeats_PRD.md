@@ -11,7 +11,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
-- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built so far: lyrics (D72), the song's format number (D74) and recording notes (D70). Being built: tablature (D71; its step in §8.5 says what is done). S14 waits for a virtual MIDI port.
+- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built: lyrics (D72), the song's format number (D74), recording notes (D70), tablature and Guitar Pro (D71), effects and the models of Plaits (D73). S14 waits for a virtual MIDI port. Next: the pull request.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -778,6 +778,15 @@ way, after a later change, asks the user to reload. The server still does not in
   - *Measured* (48 kHz, Node on the owner's computer): the limiter lets nothing over -1 dB and passes quiet sound to the bit; the hall is 60 dB down after 0.45, 1.7, 5.3 and 13.3 s for 0.5, 2, 6 and 15 s; echoes come where they should to the millisecond. Of one processor core the hall
     takes about 3.6 %, the tape 0.5 to 2 %, the limiter 0.9 %, and each effect of a track 0.1 to 1.9 %.
   - *Format:* a compressor, the reverb and the delay each have a `kind`. The song's format is 4.
+- **How the synth Plaits is built (2026-12-27; Claude's choices).** Its models are in `libs/music/engine/src/models`, one voice for each note in `src/synths/model-voice.ts`. A synth's sound is now one of two kinds: `oscillators` (D68) or `model`. The same dialog chooses.
+  - *Nineteen models:* two oscillators, driven filter, phase distortion, folded wave, FM, vowels, harmonics, landscape, swarm, tuned noise, drops, string, bars and bells, and of each drum both outputs of Plaits (after a circuit, and electronic) as a model.
+  - *Left out:* the speech (the words are Texas Instruments' data, as decided; its vowels went with it), the wavetables and the DX7-like FM (large tables, and for the latter sounds of others), and chords, string machine and chiptune (they play chords or arpeggios by themselves, which here are notes on the staff).
+    Of the landscapes the five formulas, not the three that read the wavetables.
+  - *Changed:* a note has our envelope, which drives Plaits' low-pass gate; chance begins with the same seed for each key, so that two exports are equal; a note begins with its own values instead of sliding to them; "two oscillators" is variant 0 of its source file, not the variant 2 that the module ships.
+  - *Checked against the original,* compiled from its C++ and played with five settings at three pitches each: the tones, the string and the bars have the same spectrum to within 0.3 dB at the median and 3 dB in the worst band; those with chance (swarm, noise, drops, snares, hats) can only be alike, and are.
+    A test keeps the levels of the original's bands.
+  - *Load:* 0.3 to 1.8 % of a core for each note (48 kHz, Node, the owner's computer), with at most 16 notes of models at once. Numbers that die away to almost nothing made the bars seven times slower; they are set to nothing now.
+  - *Loudness:* each model's first sound is set to the level of the bank (-30 LUFS, drums -34), measured.
 
 **Questions for the owner**
 
@@ -838,7 +847,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
 | 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the Guitar Pro reader (`MintPlayer.GuitarPro`, versions 3 to 8, with tests) are written, and so are the editor's controls, the guide and tests of all parts (not run yet: CI runs them with the pull request). Tried in a browser, see the log |
-| 6 | Plugins we ship (D73) | the effects are built and tried in a browser: distortion, chorus, phaser, warm compressor, hall, tape delay and limiter (how: under S20). Plaits is next |
+| 6 | Plugins we ship (D73) | built and tried in a browser: the seven effects, and the models of Plaits (how: under S20). Tests are written, and have not run yet: CI runs them with the pull request |
 | 7 | Guide, browser check, pull request | not started |
 
 ## 9. Risks

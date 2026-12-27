@@ -7,6 +7,7 @@ Parts of this library are ports of code by others, rewritten in TypeScript and c
 | `src/effects/{distortion,chorus,warm-compressor,tape}.ts` | Density, Chorus, Pressure4 and TapeDelay2 of [Airwindows](https://github.com/airwindows/airwindows) | MIT, Copyright (c) 2018 Chris Johnson |
 | `src/effects/{limiter,hall}.ts` | the limiter and the reverb of [Signalsmith's basics](https://github.com/Signalsmith-Audio/basics) | MIT, Copyright 2022-2025 Signalsmith Audio / Geraint Luff |
 | `src/effects/phaser.ts` | [Stone Phaser](https://github.com/jpcima/stone-phaser), by Jean Pierre Cimalando | CC0-1.0 (chosen out of "CC0-1.0 or BSL-1.0") |
+| `src/models/*.ts`, and the kinds in `src/synths/model-voice.ts` | [Plaits](https://github.com/pichenettes/eurorack/tree/master/plaits) and [stmlib](https://github.com/pichenettes/stmlib), by Emilie Gillet | MIT, Copyright 2012-2021 Emilie Gillet |
 
 The build puts this text at the end of the worklet, as those licences ask.
 

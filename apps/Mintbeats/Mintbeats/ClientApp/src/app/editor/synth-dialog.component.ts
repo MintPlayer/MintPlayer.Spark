@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, model } from '@angular/core';
 import { findInstrument } from '@mintplayer/music-bank';
-import type { Oscillator, SynthPatch, Track, Wave } from '@mintplayer/music-model';
-import { MAX_OSCILLATORS, WAVES } from '@mintplayer/music-model';
+import type { ModelPatch, Oscillator, OscillatorPatch, SynthModel, SynthPatch, Track, Wave } from '@mintplayer/music-model';
+import { MAX_OSCILLATORS, SYNTH_MODELS, WAVES } from '@mintplayer/music-model';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -21,6 +21,9 @@ import type { Extra } from './synth';
 import {
   AMP_KNOBS, EXTRAS, FILTER_ENVELOPE_KNOBS, FILTER_KNOBS, FM_KNOBS, LEVEL_KNOBS, NEW_OSCILLATOR, OSCILLATOR_KNOBS, patchOf, SWEEP_KNOBS, VIBRATO_KNOBS,
 } from './synth';
+import { firstOf, MODEL_AMP_KNOBS, soundKnobs, startKnobs } from './synth-models';
+
+const OSCILLATORS = 'oscillators';
 
 /** The sound of a track that a synth plays (docs/mintbeats_PRD.md D68). It is the instrument's until something is changed. Each change is one edit, which can be undone. */
 @Component({
@@ -50,9 +53,27 @@ export class SynthDialogComponent {
     return patch === null ? null : { track, patch };
   });
 
+  /** Its patch when it is of the one kind, and when it is of the other. */
+  protected readonly wired = computed((): OscillatorPatch | null => {
+    const patch = this.shown()?.patch;
+    return patch?.kind === 'oscillators' ? patch : null;
+  });
+  protected readonly model = computed((): ModelPatch | null => {
+    const patch = this.shown()?.patch;
+    return patch?.kind === 'model' ? patch : null;
+  });
+  protected readonly kind = computed((): string => this.model()?.model ?? OSCILLATORS);
+  protected readonly kinds = computed(() => [
+    { value: OSCILLATORS, label: this.language.t('app.synth.oscillators') },
+    ...SYNTH_MODELS.map((model) => ({ value: model as string, label: this.language.t(`app.synth.models.${model}`) })),
+  ]);
+  protected readonly sound = computed(() => this.modelRows(this.model(), soundKnobs));
+  protected readonly begin = computed(() => this.modelRows(this.model(), startKnobs));
+  protected readonly modelAmp = computed(() => this.modelRows(this.model(), () => MODEL_AMP_KNOBS));
+
   protected readonly waves = computed(() => WAVES.map((wave) => ({ value: wave as string, label: this.language.t(`app.synth.${wave}`) })));
   protected readonly oscillators = computed(() =>
-    (this.shown()?.patch.oscillators ?? []).map((oscillator, i) => ({
+    (this.wired()?.oscillators ?? []).map((oscillator, i) => ({
       wave: oscillator.wave as string,
       rows: rowsOf(OSCILLATOR_KNOBS, oscillator, (edit, isDone) => this.setOscillator(i, edit, isDone)),
     })),
@@ -64,42 +85,59 @@ export class SynthDialogComponent {
   protected readonly filterEnvelope = this.rows(FILTER_ENVELOPE_KNOBS);
 
   protected readonly extras = computed((): readonly { readonly key: Extra; readonly isOn: boolean; readonly rows: readonly KnobRow[] }[] => {
-    const patch = this.shown()?.patch;
-    if (patch === undefined) return [];
+    const patch = this.wired();
+    if (patch === null) return [];
     const { vibrato, sweep, fm } = patch;
     return [
-      { key: 'vibrato', isOn: vibrato !== undefined, rows: vibrato === undefined ? [] : rowsOf(VIBRATO_KNOBS, vibrato, (edit, isDone) => this.change((p) => (p.vibrato === undefined ? p : { ...p, vibrato: edit(p.vibrato) }), isDone)) },
-      { key: 'sweep', isOn: sweep !== undefined, rows: sweep === undefined ? [] : rowsOf(SWEEP_KNOBS, sweep, (edit, isDone) => this.change((p) => (p.sweep === undefined ? p : { ...p, sweep: edit(p.sweep) }), isDone)) },
-      { key: 'fm', isOn: fm !== undefined, rows: fm === undefined ? [] : rowsOf(FM_KNOBS, fm, (edit, isDone) => this.change((p) => (p.fm === undefined ? p : { ...p, fm: edit(p.fm) }), isDone)) },
+      { key: 'vibrato', isOn: vibrato !== undefined, rows: vibrato === undefined ? [] : rowsOf(VIBRATO_KNOBS, vibrato, (edit, isDone) => this.rewire((p) => (p.vibrato === undefined ? p : { ...p, vibrato: edit(p.vibrato) }), isDone)) },
+      { key: 'sweep', isOn: sweep !== undefined, rows: sweep === undefined ? [] : rowsOf(SWEEP_KNOBS, sweep, (edit, isDone) => this.rewire((p) => (p.sweep === undefined ? p : { ...p, sweep: edit(p.sweep) }), isDone)) },
+      { key: 'fm', isOn: fm !== undefined, rows: fm === undefined ? [] : rowsOf(FM_KNOBS, fm, (edit, isDone) => this.rewire((p) => (p.fm === undefined ? p : { ...p, fm: edit(p.fm) }), isDone)) },
     ];
   });
 
-  private rows(knobs: readonly Knob<SynthPatch>[]) {
+  private rows(knobs: readonly Knob<OscillatorPatch>[]) {
     return computed(() => {
-      const patch = this.shown()?.patch;
-      return patch === undefined ? [] : rowsOf(knobs, patch, (edit, isDone) => this.change(edit, isDone));
+      const patch = this.wired();
+      return patch === null ? [] : rowsOf(knobs, patch, (edit, isDone) => this.rewire(edit, isDone));
     });
   }
 
+  private modelRows(patch: ModelPatch | null, knobs: (model: SynthModel) => readonly Knob<ModelPatch>[]): readonly KnobRow[] {
+    if (patch === null) return [];
+    // A slider of another model has nothing to turn any more.
+    return rowsOf(knobs(patch.model), patch, (edit, isDone) => this.change((p) => (p.kind === 'model' && p.model === patch.model ? edit(p) : p), isDone));
+  }
+
+  /** Another way of making the sound, which begins with a sound of its own. */
+  protected choose(kind: string | null): void {
+    if (kind === null || kind === this.kind()) return;
+    if (kind === OSCILLATORS) this.original();
+    else this.change(() => firstOf(kind as SynthModel), true);
+  }
+
   protected setWave(i: number, wave: string | null): void {
-    const oscillator = this.shown()?.patch.oscillators[i];
+    const oscillator = this.wired()?.oscillators[i];
     if (oscillator !== undefined && wave !== null && wave !== oscillator.wave) this.setOscillator(i, (newest) => ({ ...newest, wave: wave as Wave }), true);
   }
 
   private setOscillator(i: number, edit: Edit<Oscillator>, isDone: boolean): void {
-    this.change((patch) => ({ ...patch, oscillators: patch.oscillators.map((o, at) => (at === i ? edit(o) : o)) }), isDone);
+    this.rewire((patch) => ({ ...patch, oscillators: patch.oscillators.map((o, at) => (at === i ? edit(o) : o)) }), isDone);
   }
 
   protected addOscillator(): void {
-    this.change((patch) => (patch.oscillators.length < MAX_OSCILLATORS ? { ...patch, oscillators: [...patch.oscillators, NEW_OSCILLATOR] } : patch), true);
+    this.rewire((patch) => (patch.oscillators.length < MAX_OSCILLATORS ? { ...patch, oscillators: [...patch.oscillators, NEW_OSCILLATOR] } : patch), true);
   }
 
   protected removeOscillator(i: number): void {
-    this.change((patch) => (patch.oscillators.length > 1 ? { ...patch, oscillators: patch.oscillators.filter((_, at) => at !== i) } : patch), true);
+    this.rewire((patch) => (patch.oscillators.length > 1 ? { ...patch, oscillators: patch.oscillators.filter((_, at) => at !== i) } : patch), true);
   }
 
   protected use(extra: Extra, isOn: boolean): void {
-    this.change((patch) => ({ ...patch, [extra]: isOn ? EXTRAS[extra] : undefined }), true);
+    this.rewire((patch) => ({ ...patch, [extra]: isOn ? EXTRAS[extra] : undefined }), true);
+  }
+
+  private rewire(edit: Edit<OscillatorPatch>, isDone: boolean): void {
+    this.change((patch) => (patch.kind === 'oscillators' ? edit(patch) : patch), isDone);
   }
 
   /** While a slider is dragged only the sound follows, once the track has a sound of its own. */
