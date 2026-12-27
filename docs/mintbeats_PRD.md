@@ -280,7 +280,7 @@ What a user does in the first release:
 - **D60. A recording as an instrument** (Claude's, 2026-12-27): a track's instrument can be `sample:{hash}:{key}`; each key plays the recording from its start, faster or slower. The user says which note it sounds like. It counts as used, and
   goes along with copies, like a clip. **SoundFonts per user: not planned** (owner, 2026-12-27; D62 comes in their place). §5 named them for stage 4. What was found against them: one can be larger than a user's 200 MB, its licence is mostly unknown, and D58's check (Opus only) would have to make way for a format that is hard to check.
 - **D62. SoundFonts are shipped once, for everybody** (owner, 2026-12-27): the owner puts them on the server, a single time, and users can ask the owner to add one. No user has fonts of their own. The instrument bank (D22, D42) already works like this:
-  a new font is a source in `libs/music/bank/tools/sources.mjs`, with its licence and credits, then a build of the bank and an upload of its files. Its licence has to allow it, as for every set. How users ask is still to be built (stage 5).
+  a new font is a source in `libs/music/bank/tools/sources.mjs`, with its licence and credits, then a build of the bank and an upload of its files. Its licence has to allow it, as for every set. **Users ask on a request list in Mintbeats** (owner, 2026-12-27, over a form that sends an e-mail): others see the requests and vote for them, and the owner marks each as added or refused.
 - **D61. Placing a recording** (Claude's, 2026-12-27): it goes to the start of the bar it was recorded from, moved back by the measured delay; without a measurement, by the browser's own figure. The delay is kept in the browser per microphone. A new track is proposed
   unless the active one holds only recordings, because in a track with notes it would take their place. While recording, the song neither jumps nor loops. The recording ends 0.8 s after the song stops, or after ten minutes.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
@@ -565,7 +565,7 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | not started |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
 | 6 | **PDF of the score** (S12) | not started |
-| 7 | **Asking for an instrument** (D62) | not started |
+| 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
 | 8 | Guide, browser check, pull request | the guide has the effects |
 
 Done when an exported file matches what is heard (§5).
@@ -614,3 +614,6 @@ Done when an exported file matches what is heard (§5).
   the play link without an account, where the song's own address answered 401 and the gallery's 404; and the dialog at phone size. Not tried: a real microphone in the app (S11 did that apart), Firefox and Safari.
 - **2026-12-27, night.** Stage 5 begun: the effects. Tried in a browser (Chromium, `dotnet run`) on a song from before them: it opens unchanged; the settings are saved, there after a reload, and undone one at a time; the dialog opens over the drawer with the tracks on a phone. Sliders with a value outside 0 to 100 had their thumb in the wrong place, pan since stage 1: a defect of ng-bootstrap 22.44, corrected here by `range-value.directive.ts`.
   In the exported WAV a track with 4 s of reverb died away by about 16 dB a second (15 is 60 dB in 4 s), and the first sound stood at the same 0.33 ms with the compressor as without. How the effects sound has not been judged by ear.
+- **2026-12-27, night.** The request list for instruments (D62). Any signed-in user sees and makes requests, also while the gallery is closed; one vote each, never for one's own; no votes against. Only moderators set the status and the answer, and only they see who asked.
+  An author changes or deletes a request until it is decided. A deleted account takes its requests along. The privacy policy names requests and votes, so the legal pages are version 2, dated 2027-01-05: **set that date to the real one when the stage is merged**.
+  Tried in a browser (Chromium, `dotnet run`): asking, its page and the list, as an ordinary user. A second user's vote and a moderator's decision are in `InstrumentRequestTests`, not yet tried by hand.

@@ -386,15 +386,15 @@
         "fr": "Enregistrer à partir de la mesure",
         "nl": "Opnemen vanaf maat"
       },
-      "recording": {
-        "en": "Recording",
-        "fr": "Enregistrement",
-        "nl": "Opname"
-      },
       "recordText": {
         "en": "The song plays while you sing or play. Use headphones, or the song is recorded too.",
         "fr": "Le morceau joue pendant que vous chantez ou jouez. Utilisez un casque, sinon le morceau est enregistré aussi.",
         "nl": "Het nummer speelt terwijl je zingt of speelt. Gebruik een koptelefoon, anders wordt het nummer mee opgenomen."
+      },
+      "recording": {
+        "en": "Recording",
+        "fr": "Enregistrement",
+        "nl": "Opname"
       },
       "replaces": {
         "en": "What is in the track at that place makes room for it.",
@@ -402,20 +402,10 @@
         "nl": "Wat op die plaats in de track staat, maakt er plaats voor."
       },
       "rights": {
-        "choose": {
-          "en": "Choose…",
-          "fr": "Choisissez…",
-          "nl": "Kies…"
-        },
         "FreeLicence": {
           "en": "It has a free licence that allows this",
           "fr": "Sa licence libre le permet",
           "nl": "Het heeft een vrije licentie die dit toelaat"
-        },
-        "label": {
-          "en": "Why may you use it?",
-          "fr": "Pourquoi pouvez-vous l'utiliser ?",
-          "nl": "Waarom mag je het gebruiken?"
         },
         "Own": {
           "en": "I recorded it myself",
@@ -426,6 +416,16 @@
           "en": "Whoever made it gave permission",
           "fr": "Son auteur a donné son accord",
           "nl": "Wie het maakte gaf toestemming"
+        },
+        "choose": {
+          "en": "Choose…",
+          "fr": "Choisissez…",
+          "nl": "Kies…"
+        },
+        "label": {
+          "en": "Why may you use it?",
+          "fr": "Pourquoi pouvez-vous l'utiliser ?",
+          "nl": "Waarom mag je het gebruiken?"
         }
       },
       "room": {
@@ -2710,6 +2710,101 @@
     }
   },
   "model": {
+    "InstrumentRequest": {
+      "attributes": {
+        "Answer": {
+          "description": {
+            "en": "What the moderators say about it.",
+            "fr": "Ce que les modérateurs en disent.",
+            "nl": "Wat de moderatoren erover zeggen."
+          },
+          "label": {
+            "en": "Answer",
+            "fr": "Réponse",
+            "nl": "Antwoord"
+          }
+        },
+        "AuthorId": {
+          "description": {
+            "en": "Only the moderators see this.",
+            "fr": "Seuls les modérateurs le voient.",
+            "nl": "Enkel de moderatoren zien dit."
+          },
+          "label": {
+            "en": "Asked by",
+            "fr": "Demandé par",
+            "nl": "Aangevraagd door"
+          }
+        },
+        "Description": {
+          "description": {
+            "en": "What it is for, or how it should sound.",
+            "fr": "À quoi il sert, ou comment il devrait sonner.",
+            "nl": "Waarvoor het dient, of hoe het moet klinken."
+          },
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "Link": {
+          "description": {
+            "en": "Where such a sound can be found, preferably with its licence.",
+            "fr": "Où trouver un tel son, de préférence avec sa licence.",
+            "nl": "Waar zo een klank te vinden is, liefst met de licentie."
+          },
+          "label": {
+            "en": "Link",
+            "fr": "Lien",
+            "nl": "Link"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The instrument or the set of sounds.",
+            "fr": "L'instrument ou l'ensemble de sons.",
+            "nl": "Het instrument of de set klanken."
+          },
+          "label": {
+            "en": "Instrument",
+            "fr": "Instrument",
+            "nl": "Instrument"
+          }
+        },
+        "PostedAt": {
+          "label": {
+            "en": "Asked on",
+            "fr": "Demandé le",
+            "nl": "Aangevraagd op"
+          }
+        },
+        "Status": {
+          "label": {
+            "en": "Status",
+            "fr": "État",
+            "nl": "Status"
+          }
+        },
+        "Votes": {
+          "description": {
+            "en": "Vote for what you would like to have too.",
+            "fr": "Votez pour ce que vous aimeriez avoir aussi.",
+            "nl": "Stem voor wat jij ook graag zou hebben."
+          },
+          "label": {
+            "en": "Votes",
+            "fr": "Votes",
+            "nl": "Stemmen"
+          }
+        }
+      },
+      "label": {
+        "en": "Request for an instrument",
+        "fr": "Demande d'instrument",
+        "nl": "Aanvraag voor een instrument"
+      }
+    },
     "Publication": {
       "attributes": {
         "AllowRemix": {
@@ -3335,6 +3430,11 @@
         "nl": "Muziek"
       }
     },
+    "instrumentRequests": {
+      "en": "Ask for an instrument",
+      "fr": "Demander un instrument",
+      "nl": "Vraag een instrument"
+    },
     "songs": {
       "en": "Songs",
       "fr": "Morceaux",
@@ -3342,6 +3442,13 @@
     }
   },
   "queries": {
+    "GetInstrumentRequests": {
+      "label": {
+        "en": "Requests for an instrument",
+        "fr": "Demandes d'instrument",
+        "nl": "Aanvragen voor een instrument"
+      }
+    },
     "GetPublications": {
       "label": {
         "en": "Gallery",

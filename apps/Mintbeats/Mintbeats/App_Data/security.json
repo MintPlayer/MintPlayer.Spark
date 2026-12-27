@@ -9,7 +9,9 @@
     "credential.",
     "The gallery (D43): every right on a published song belongs to 'Gallery visitors' or 'Gallery members', and a caller is in",
     "those groups only while Mintbeats:Gallery:Enabled is true (GalleryMembership), so a closed gallery shows nowhere. New and",
-    "Edit on Publication are granted to nobody: PublishSong writes it. 'Moderators' is a role."
+    "Edit on Publication are granted to nobody: PublishSong writes it. 'Moderators' is a role.",
+    "Requests for an instrument (D62) are for everybody who is signed in, whether the gallery is open or not. The access rules",
+    "keep an edit to its author and the moderators, and the decision to the moderators."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -27,6 +29,9 @@
     "moderation:reviewers": [ "Moderators" ]
   },
   "rights": [
+    { "key": "ca0effff-0000-4000-8000-000000000043", "resource": "Flag/InstrumentRequest",        "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000041", "resource": "QueryReadEditNewDelete/InstrumentRequest", "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
+    { "key": "ca0effff-0000-4000-8000-000000000042", "resource": "Vote/InstrumentRequest",        "groupId": "ca0e0000-0000-4000-8000-00000000000f", "isDenied": false },
     { "key": "ca0effff-0000-4000-8000-000000000036", "resource": "Lock/Publication",              "groupId": "ca0e0000-0000-4000-8000-000000000001", "isDenied": false },
     { "key": "ca0effff-0000-4000-8000-000000000037", "resource": "QueryRead/Publication",         "groupId": "ca0e0000-0000-4000-8000-000000000001", "isDenied": false },
     { "key": "ca0effff-0000-4000-8000-000000000038", "resource": "Remove/Publication",            "groupId": "ca0e0000-0000-4000-8000-000000000001", "isDenied": false },

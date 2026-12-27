@@ -1,5 +1,5 @@
 <bs-modal [open]="shown() !== null" (openChange)="$event || track.set(null)">
-  <ng-container *bsModalHeader>{{ 'app.effects.title' | t }}: {{ shown()?.name }}</ng-container>
+  <ng-container *bsModalHeader>{{ 'app.effects.title' | t }}: {{ shown().name }}</ng-container>
   @if (shown(); as own) {
     <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
     <bs-form>

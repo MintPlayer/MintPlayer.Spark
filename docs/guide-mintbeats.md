@@ -132,6 +132,15 @@ The gallery is there when whoever runs Mintbeats has opened it.
 - **Report** is for a song that should not be there, for example because it is somebody else's music. You don't need an account. A moderator looks at it.
 - When a moderator removes your song, its page tells you why, and you can object there.
 
+## Asking for an instrument
+
+Is there an instrument you miss? **Ask for an instrument** in the menu lists what others asked for. Vote with ▲ for what you
+would like to have too, or press **New** and say which instrument it is, what it is for, and where a free recording of it can be
+found if you know one. The requests with the most votes are on top. The moderators mark each one as added or refused, with an
+answer. An instrument that is added is there for everybody.
+
+You can change or delete your own request until it is decided. Nobody but the moderators sees who asked.
+
 ## The sounds
 
 The instruments are recorded by many people, who are named on the **Credits** page and, for the instruments in a song, below the song on its play page and in the export.

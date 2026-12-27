@@ -69,5 +69,13 @@ public sealed partial class MintbeatsAccessRules : SparkAccessRules
             .Read((row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId))
             .WriteAsRead()
             .Hide([nameof(Publication.AuthorId)], unless: (row, me) => me.Moderates, on: ["Read", "Query"]);
+
+        // D62: whoever is signed in sees them all. An author changes or withdraws their own until it is decided, and only the
+        // moderators decide.
+        rules.For<InstrumentRequest>().Using<Listener>("Requests for an instrument")
+            .Read((row, me) => me.UserId != null)
+            .Write((row, me) => me.Moderates || (me.UserId != null && row.AuthorId == me.UserId && row.Status == EInstrumentRequestStatus.Requested))
+            .Hide([nameof(InstrumentRequest.AuthorId)], unless: (row, me) => me.Moderates, on: ["Read", "Query"])
+            .Hide([nameof(InstrumentRequest.Status), nameof(InstrumentRequest.Answer)], unless: (row, me) => me.Moderates, on: ["New", "Edit"]);
     }
 }
