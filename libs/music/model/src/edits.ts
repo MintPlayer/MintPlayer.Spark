@@ -3,7 +3,7 @@ import { add, compare, earliest, latest, subtract, ZERO } from './fraction';
 import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
 import { apply } from './ops';
 import type { Clip, NoteEvent, Placement, Song, SongProps } from './song';
-import { barAt, barStart } from './song';
+import { barAt, barStart, clipProps } from './song';
 
 // What every command is made with.
 
@@ -119,7 +119,7 @@ export class Edits {
     for (const next of placements) if (compare(next.at, start) > 0) stop = earliest(stop, next.at);
     const length = subtract(stop, start);
     if (compare(length, owner.length) > 0) {
-      this.push({ type: 'record', kind: 'clip', track, clip, id: clip, before: { id: clip, length: owner.length }, after: { id: clip, length } });
+      this.push({ type: 'record', kind: 'clip', track, clip, id: clip, before: clipProps(owner), after: { ...clipProps(owner), length } });
     }
     this.grow(stop);
     return earliest(end, latest(length, owner.length));

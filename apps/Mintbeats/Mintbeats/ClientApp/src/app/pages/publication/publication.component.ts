@@ -47,7 +47,8 @@ export default class PublicationComponent {
   private readonly key = computed(() => (this.params().get('id') ?? '').replace(/^publications\//i, ''));
   protected readonly id = computed(() => `publications/${this.key()}`);
 
-  protected readonly published = httpResource<PublishedSong>(() => `/api/gallery/${encodeURIComponent(this.key())}`);
+  protected readonly address = computed(() => `/api/gallery/${encodeURIComponent(this.key())}`);
+  protected readonly published = httpResource<PublishedSong>(() => this.address());
   protected readonly info = computed(() => (this.published.error() || !this.published.hasValue() ? null : this.published.value()));
   /** Null while it loads; 'broken' when what the server has is no song. */
   private readonly read = computed<Song | 'broken' | null>(() => {

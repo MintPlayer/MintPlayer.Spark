@@ -2,12 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { SampleSet } from '@mintplayer/music-bank';
 import workletUrl from '@mintplayer/music-engine/worklet' with { loader: 'file' };
+import type { LoadRecording } from '@mintplayer/music-engine';
 import type { Grid, ReadResult, Report } from '@mintplayer/music-formats';
 import type { Song } from '@mintplayer/music-model';
 import { tracksOf } from '@mintplayer/music-model';
 import type { PersistentObject } from '@mintplayer/ng-spark/models';
 import { SparkService } from '@mintplayer/ng-spark/services';
-import { variantHere } from '../editor/player.service';
+import { instrumentLoader, variantHere } from '../editor/player.service';
 import type { SongStore } from '../song/song-store';
 import {
   abcFile, EXPORTS, fileName, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin,
@@ -26,6 +27,8 @@ export interface ExportAbout {
   readonly title: string;
   readonly origin: Origin;
   readonly credits: readonly string[];
+  /** Where the song's recordings come from. */
+  readonly loadRecording: LoadRecording;
 }
 
 export interface ExportedFile {
@@ -116,7 +119,7 @@ export class SongFilesService {
       name: fileName(about.title, format),
       report,
     });
-    if (format === 'wav') return file(await this.wav(song));
+    if (format === 'wav') return file(await this.wav(song, about.loadRecording));
 
     const { writeAbc, writeMidi, writeMusicXml } = await import('@mintplayer/music-formats');
     if (format === 'abc') {
@@ -143,13 +146,10 @@ export class SongFilesService {
     return file(text, report);
   }
 
-  /** The song as it sounds (D21). It rejects when an instrument can't be loaded: no part is silently missing. */
-  private async wav(song: Song): Promise<Uint8Array<ArrayBuffer>> {
-    const [{ renderSong, wavOf }, { bankLoader }] = await Promise.all([
-      import('@mintplayer/music-engine'),
-      import('@mintplayer/music-bank'),
-    ]);
-    const buffer = await renderSong(song, { workletUrl, loadInstrument: bankLoader({ variant: variantHere() }) });
+  /** The song as it sounds (D21). It rejects when an instrument or a recording can't be loaded: no part is silently missing. */
+  private async wav(song: Song, loadRecording: LoadRecording): Promise<Uint8Array<ArrayBuffer>> {
+    const { renderSong, wavOf } = await import('@mintplayer/music-engine');
+    const buffer = await renderSong(song, { workletUrl, loadInstrument: instrumentLoader(variantHere(), loadRecording), loadRecording });
     return wavOf(buffer);
   }
 

@@ -16,6 +16,8 @@ import globe from 'bootstrap-icons/icons/globe.svg';
 import heart from 'bootstrap-icons/icons/heart.svg';
 import heartFill from 'bootstrap-icons/icons/heart-fill.svg';
 import journalBookmark from 'bootstrap-icons/icons/journal-bookmark.svg';
+import mic from 'bootstrap-icons/icons/mic.svg';
+import recordCircle from 'bootstrap-icons/icons/record-circle.svg';
 import scissors from 'bootstrap-icons/icons/scissors.svg';
 import search from 'bootstrap-icons/icons/search.svg';
 import shuffle from 'bootstrap-icons/icons/shuffle.svg';
@@ -58,6 +60,8 @@ export const APP_ICONS: Record<string, string> = {
   'heart-fill': heartFill,
   'journal-bookmark': journalBookmark,
   'link-45deg': link45deg,
+  mic,
+  'record-circle': recordCircle,
   scissors,
   search,
   shuffle,

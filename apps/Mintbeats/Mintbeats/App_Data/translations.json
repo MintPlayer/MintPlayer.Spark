@@ -39,6 +39,11 @@
     }
   },
   "app": {
+    "about": {
+      "en": "About Mintbeats",
+      "fr": "À propos de Mintbeats",
+      "nl": "Over Mintbeats"
+    },
     "again": {
       "en": "Try again",
       "fr": "Réessayer",
@@ -177,6 +182,277 @@
       "en": "Arranger",
       "fr": "Arrangeur",
       "nl": "Arrangeur"
+    },
+    "audio": {
+      "asInstrument": {
+        "en": "Instrument",
+        "fr": "Instrument",
+        "nl": "Instrument"
+      },
+      "asInstrumentTitle": {
+        "en": "Play this recording with notes",
+        "fr": "Jouer cet enregistrement avec des notes",
+        "nl": "Deze opname met noten bespelen"
+      },
+      "busy": {
+        "en": "The recording is stored, but the song is being changed by somebody else. Put it in the song from the list below.",
+        "fr": "L'enregistrement est conservé, mais quelqu'un d'autre modifie le morceau. Placez-le depuis la liste ci-dessous.",
+        "nl": "De opname is bewaard, maar iemand anders wijzigt het nummer. Zet ze erin vanuit de lijst hieronder."
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Retard",
+        "nl": "Vertraging"
+      },
+      "delayText": {
+        "en": "So much later a recording comes in on this device. It is moved back by that.",
+        "fr": "Un enregistrement arrive avec ce retard sur cet appareil. Il est décalé d'autant.",
+        "nl": "Zoveel later komt een opname binnen op dit toestel. Ze wordt met zoveel teruggeschoven."
+      },
+      "delayUnknown": {
+        "en": "A recording comes in a little later than you sing. Measure how much, once per device: turn your speakers on and be quiet for five seconds.",
+        "fr": "Un enregistrement arrive un peu après que vous chantez. Mesurez de combien, une fois par appareil : allumez vos haut-parleurs et restez silencieux cinq secondes.",
+        "nl": "Een opname komt iets later binnen dan je zingt. Meet hoeveel, één keer per toestel: zet je luidsprekers aan en wees vijf seconden stil."
+      },
+      "delete": {
+        "en": "Delete",
+        "fr": "Supprimer",
+        "nl": "Verwijderen"
+      },
+      "discard": {
+        "en": "Throw away",
+        "fr": "Jeter",
+        "nl": "Weggooien"
+      },
+      "download": {
+        "en": "Download",
+        "fr": "Télécharger",
+        "nl": "Downloaden"
+      },
+      "failed": {
+        "en": "That did not work. Try again.",
+        "fr": "Cela n'a pas fonctionné. Réessayez.",
+        "nl": "Dat is niet gelukt. Probeer het opnieuw."
+      },
+      "file": {
+        "en": "From a file",
+        "fr": "Depuis un fichier",
+        "nl": "Uit een bestand"
+      },
+      "fileText": {
+        "en": "A sound file of at most ten minutes. It goes in the bar of the cursor.",
+        "fr": "Un fichier audio de dix minutes au maximum. Il est placé dans la mesure du curseur.",
+        "nl": "Een geluidsbestand van hoogstens tien minuten. Het komt in de maat van de cursor."
+      },
+      "getReady": {
+        "en": "Get ready…",
+        "fr": "Préparez-vous…",
+        "nl": "Maak je klaar…"
+      },
+      "inSong": {
+        "en": "Recordings of this song",
+        "fr": "Enregistrements de ce morceau",
+        "nl": "Opnames van dit nummer"
+      },
+      "instrument": {
+        "en": "Own recording",
+        "fr": "Enregistrement personnel",
+        "nl": "Eigen opname"
+      },
+      "keep": {
+        "en": "Put in the song",
+        "fr": "Mettre dans le morceau",
+        "nl": "In het nummer zetten"
+      },
+      "keeping": {
+        "en": "Storing…",
+        "fr": "Enregistrement…",
+        "nl": "Bewaren…"
+      },
+      "key": {
+        "en": "The recording sounds like this note:",
+        "fr": "L'enregistrement sonne comme cette note :",
+        "nl": "De opname klinkt als deze noot:"
+      },
+      "length": {
+        "en": "Length",
+        "fr": "Durée",
+        "nl": "Duur"
+      },
+      "level": {
+        "en": "How loud it comes in",
+        "fr": "Niveau d'entrée",
+        "nl": "Hoe luid het binnenkomt"
+      },
+      "listen": {
+        "en": "Listen to the recording",
+        "fr": "Écouter l'enregistrement",
+        "nl": "De opname beluisteren"
+      },
+      "measure": {
+        "en": "Measure",
+        "fr": "Mesurer",
+        "nl": "Meten"
+      },
+      "measuring": {
+        "en": "Listening to the clicks…",
+        "fr": "Écoute des clics…",
+        "nl": "Luistert naar de tikken…"
+      },
+      "name": {
+        "en": "Name",
+        "fr": "Nom",
+        "nl": "Naam"
+      },
+      "newTrack": {
+        "en": "A new track",
+        "fr": "Une nouvelle piste",
+        "nl": "Een nieuwe track"
+      },
+      "none": {
+        "en": "None yet.",
+        "fr": "Aucun pour l'instant.",
+        "nl": "Nog geen."
+      },
+      "now": {
+        "en": "Recording",
+        "fr": "Enregistrement",
+        "nl": "Opname loopt"
+      },
+      "place": {
+        "en": "Place",
+        "fr": "Placer",
+        "nl": "Plaatsen"
+      },
+      "placeTitle": {
+        "en": "In a new track, in the bar of the cursor",
+        "fr": "Dans une nouvelle piste, dans la mesure du curseur",
+        "nl": "In een nieuwe track, in de maat van de cursor"
+      },
+      "problem": {
+        "denied": {
+          "en": "The browser does not let this page use the microphone. Allow it in the address bar and try again.",
+          "fr": "Le navigateur ne laisse pas cette page utiliser le microphone. Autorisez-le dans la barre d'adresse et réessayez.",
+          "nl": "De browser laat deze pagina de microfoon niet gebruiken. Sta het toe in de adresbalk en probeer het opnieuw."
+        },
+        "failed": {
+          "en": "The recording did not start. Try again.",
+          "fr": "L'enregistrement n'a pas démarré. Réessayez.",
+          "nl": "De opname is niet gestart. Probeer het opnieuw."
+        },
+        "noMicrophone": {
+          "en": "No microphone was found.",
+          "fr": "Aucun microphone n'a été trouvé.",
+          "nl": "Er is geen microfoon gevonden."
+        },
+        "notHeard": {
+          "en": "The clicks were not heard. Turn the speakers up, take off your headphones and try again.",
+          "fr": "Les clics n'ont pas été entendus. Montez le son des haut-parleurs, débranchez le casque et réessayez.",
+          "nl": "De tikken zijn niet gehoord. Zet de luidsprekers luider, koppel je koptelefoon los en probeer het opnieuw."
+        },
+        "silent": {
+          "en": "Nothing was heard. Check whether the microphone is on.",
+          "fr": "Rien n'a été entendu. Vérifiez que le microphone est allumé.",
+          "nl": "Er was niets te horen. Kijk na of de microfoon aanstaat."
+        },
+        "tooLarge": {
+          "en": "The file is too large.",
+          "fr": "Le fichier est trop volumineux.",
+          "nl": "Het bestand is te groot."
+        },
+        "tooLong": {
+          "en": "A recording can be at most ten minutes long.",
+          "fr": "Un enregistrement peut durer dix minutes au maximum.",
+          "nl": "Een opname kan hoogstens tien minuten duren."
+        },
+        "unreadable": {
+          "en": "This browser can't read the file as sound.",
+          "fr": "Ce navigateur ne peut pas lire ce fichier audio.",
+          "nl": "Deze browser kan het bestand niet als geluid lezen."
+        }
+      },
+      "reading": {
+        "en": "Reading the file…",
+        "fr": "Lecture du fichier…",
+        "nl": "Het bestand wordt gelezen…"
+      },
+      "record": {
+        "en": "Record",
+        "fr": "Enregistrer",
+        "nl": "Opnemen"
+      },
+      "recordFrom": {
+        "en": "Record from bar",
+        "fr": "Enregistrer à partir de la mesure",
+        "nl": "Opnemen vanaf maat"
+      },
+      "recording": {
+        "en": "Recording",
+        "fr": "Enregistrement",
+        "nl": "Opname"
+      },
+      "recordText": {
+        "en": "The song plays while you sing or play. Use headphones, or the song is recorded too.",
+        "fr": "Le morceau joue pendant que vous chantez ou jouez. Utilisez un casque, sinon le morceau est enregistré aussi.",
+        "nl": "Het nummer speelt terwijl je zingt of speelt. Gebruik een koptelefoon, anders wordt het nummer mee opgenomen."
+      },
+      "replaces": {
+        "en": "What is in the track at that place makes room for it.",
+        "fr": "Ce qui se trouve à cet endroit de la piste lui cède la place.",
+        "nl": "Wat op die plaats in de track staat, maakt er plaats voor."
+      },
+      "rights": {
+        "choose": {
+          "en": "Choose…",
+          "fr": "Choisissez…",
+          "nl": "Kies…"
+        },
+        "FreeLicence": {
+          "en": "It has a free licence that allows this",
+          "fr": "Sa licence libre le permet",
+          "nl": "Het heeft een vrije licentie die dit toelaat"
+        },
+        "label": {
+          "en": "Why may you use it?",
+          "fr": "Pourquoi pouvez-vous l'utiliser ?",
+          "nl": "Waarom mag je het gebruiken?"
+        },
+        "Own": {
+          "en": "I recorded it myself",
+          "fr": "Je l'ai enregistré moi-même",
+          "nl": "Ik heb het zelf opgenomen"
+        },
+        "Permission": {
+          "en": "Whoever made it gave permission",
+          "fr": "Son auteur a donné son accord",
+          "nl": "Wie het maakte gaf toestemming"
+        }
+      },
+      "room": {
+        "en": "Recordings of the song's owner: {used} of {max} MB",
+        "fr": "Enregistrements du propriétaire du morceau : {used} sur {max} Mo",
+        "nl": "Opnames van de eigenaar van het nummer: {used} van {max} MB"
+      },
+      "stop": {
+        "en": "Stop and keep",
+        "fr": "Arrêter et garder",
+        "nl": "Stoppen en houden"
+      },
+      "title": {
+        "en": "Own audio",
+        "fr": "Audio personnel",
+        "nl": "Eigen audio"
+      },
+      "track": {
+        "en": "Track",
+        "fr": "Piste",
+        "nl": "Track"
+      },
+      "unsupported": {
+        "en": "This browser can play recordings, but can't make them. Use a recent Chrome, Edge or Firefox.",
+        "fr": "Ce navigateur peut lire des enregistrements, mais pas en faire. Utilisez une version récente de Chrome, Edge ou Firefox.",
+        "nl": "Deze browser kan opnames afspelen, maar niet maken. Gebruik een recente Chrome, Edge of Firefox."
+      }
     },
     "bars": {
       "button": {
@@ -1743,9 +2019,9 @@
         "nl": "Eén maat tikken voor het nummer begint"
       },
       "failed": {
-        "en": "Not every instrument could be loaded.",
-        "fr": "Certains instruments n'ont pas pu être chargés.",
-        "nl": "Niet elk instrument kon geladen worden."
+        "en": "Not every instrument or recording could be loaded.",
+        "fr": "Tous les instruments ou enregistrements n'ont pas pu être chargés.",
+        "nl": "Niet elk instrument of elke opname kon geladen worden."
       },
       "interrupted": {
         "en": "The browser stopped the sound.",
@@ -1807,6 +2083,11 @@
         "fr": "Au début",
         "nl": "Naar het begin"
       }
+    },
+    "privacy": {
+      "en": "Privacy policy",
+      "fr": "Politique de confidentialité",
+      "nl": "Privacyverklaring"
     },
     "roll": {
       "grid": {
@@ -2034,6 +2315,11 @@
         "fr": "Combien de fois en plus",
         "nl": "Hoeveel keer meer"
       }
+    },
+    "terms": {
+      "en": "Terms of use",
+      "fr": "Conditions d'utilisation",
+      "nl": "Gebruiksvoorwaarden"
     },
     "together": {
       "ask": {
@@ -2984,6 +3270,56 @@
       "nl": "Het nummer is gekopieerd. Deze kopie is van jou."
     },
     "errors": {
+      "audioBlocked": {
+        "en": "This recording was in a song that a moderator removed, so it can't be used.",
+        "fr": "Cet enregistrement était dans un morceau retiré par un modérateur : il ne peut pas être utilisé.",
+        "nl": "Deze opname zat in een nummer dat een moderator verwijderde, dus ze kan niet gebruikt worden."
+      },
+      "audioFull": {
+        "en": "The song's owner has no room left for recordings: at most {0} MB.",
+        "fr": "Le propriétaire du morceau n'a plus de place pour des enregistrements : {0} Mo au maximum.",
+        "nl": "De eigenaar van het nummer heeft geen plaats meer voor opnames: hoogstens {0} MB."
+      },
+      "audioInUse": {
+        "en": "The song or one of its versions still plays this recording.",
+        "fr": "Le morceau ou une de ses versions joue encore cet enregistrement.",
+        "nl": "Het nummer of een van de versies speelt deze opname nog."
+      },
+      "audioName": {
+        "en": "Give the recording a name.",
+        "fr": "Donnez un nom à l'enregistrement.",
+        "nl": "Geef de opname een naam."
+      },
+      "audioOff": {
+        "en": "Recordings are not available here.",
+        "fr": "Les enregistrements ne sont pas disponibles ici.",
+        "nl": "Opnames zijn hier niet beschikbaar."
+      },
+      "audioRights": {
+        "en": "Say why you may use this recording.",
+        "fr": "Indiquez pourquoi vous pouvez utiliser cet enregistrement.",
+        "nl": "Zeg waarom je deze opname mag gebruiken."
+      },
+      "audioServerFull": {
+        "en": "There is no room for recordings at the moment. Try again later.",
+        "fr": "Il n'y a pas de place pour des enregistrements pour le moment. Réessayez plus tard.",
+        "nl": "Er is op dit moment geen plaats voor opnames. Probeer het later opnieuw."
+      },
+      "audioTooLarge": {
+        "en": "The recording is too large.",
+        "fr": "L'enregistrement est trop volumineux.",
+        "nl": "De opname is te groot."
+      },
+      "audioTooLong": {
+        "en": "A recording can be at most {0} minutes long.",
+        "fr": "Un enregistrement peut durer {0} minutes au maximum.",
+        "nl": "Een opname kan hoogstens {0} minuten duren."
+      },
+      "audioUnreadable": {
+        "en": "The recording can't be read.",
+        "fr": "L'enregistrement ne peut pas être lu.",
+        "nl": "De opname kan niet gelezen worden."
+      },
       "composerMissing": {
         "en": "Name the composer, because you didn't write it yourself.",
         "fr": "Indiquez le compositeur, puisque vous ne l'avez pas écrit vous-même.",

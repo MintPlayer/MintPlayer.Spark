@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import type { BankInstrument } from '@mintplayer/music-bank';
 import { findInstrument, INSTRUMENTS } from '@mintplayer/music-bank';
+import { sampleOf } from '@mintplayer/music-model';
 import texts from '@mintplayer/music-bank/translations.json';
 import type { TranslatedString } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
@@ -20,6 +21,7 @@ export class InstrumentNames {
   /** The name for a stored id, also of an instrument that a newer bank has. */
   ofId(id: string): string {
     const instrument = findInstrument(id);
+    if (sampleOf(id) !== null) return this.language.t('app.audio.instrument');
     return instrument === undefined ? id : this.of(instrument);
   }
 

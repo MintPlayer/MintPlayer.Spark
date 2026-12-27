@@ -105,10 +105,25 @@ export interface Slur {
   readonly to: string;
 }
 
+/** A recording in a clip (PRD D56). It is played at its own speed, whatever the tempo. */
+export interface ClipAudio {
+  /** The file's SHA-256, in hexadecimal: its name on the server (D57). */
+  readonly file: string;
+  readonly name: string;
+  /** How long the whole file is, in seconds. */
+  readonly seconds: number;
+  /** The second of the file at which the clip begins. */
+  readonly start: number;
+  /** 0 to 2; 1 is as it was recorded. */
+  readonly volume: number;
+}
+
 export interface ClipProps {
   readonly id: string;
   /** Null: as long as the song. */
   readonly length: Fraction | null;
+  /** The clip plays this recording and has no notes. Such a clip always has a length. */
+  readonly audio?: ClipAudio;
 }
 
 export interface Clip extends ClipProps {
@@ -123,6 +138,9 @@ export interface Placement {
   readonly clip: string;
   readonly at: Fraction;
 }
+
+/** The clip without what is in it. */
+export const clipProps = ({ id, length, audio }: ClipProps): ClipProps => ({ id, length, ...(audio === undefined ? {} : { audio }) });
 
 export interface Track extends TrackProps {
   readonly clips: Readonly<Record<string, Clip>>;

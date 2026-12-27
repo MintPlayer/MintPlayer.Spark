@@ -16,6 +16,9 @@ import { readingOrder } from '@mintplayer/music-notation';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { AudioDialogComponent } from '../../audio/audio-dialog.component';
+import { RecorderService } from '../../audio/recorder.service';
+import { RecordingFiles } from '../../audio/recording-files';
 import { ArrangeComponent } from '../../editor/arrange.component';
 import { BarDialogComponent } from '../../editor/bar-dialog.component';
 import type { View } from '../../editor/editor.service';
@@ -37,6 +40,7 @@ import { SongFilesService } from '../../files/song-files.service';
 import { trackFragment } from '../../files/song-files';
 import { GalleryApi } from '../../gallery/gallery';
 import { type Frame, type Gesture, ScoreComponent, type ScoreTap } from '../../score/score.component';
+import { songUrl } from '../../song/song-session';
 import { SongStore } from '../../song/song-store';
 import { VersionsDialogComponent } from '../../song/versions-dialog.component';
 
@@ -52,11 +56,11 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
 @Component({
   selector: 'app-song',
   imports: [
-    ArrangeComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
+    ArrangeComponent, AudioDialogComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
     BsOffcanvasHeaderDirective, BsSpinnerComponent, ExportDialogComponent, ImportDialogComponent, PianoComponent, RollComponent, RouterLink, ScoreComponent,
     SparkIconComponent, StepsComponent, ToolbarComponent, TracksPanelComponent, TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
   ],
-  providers: [SongStore, PlayerService, EditorService, MidiKeyboard],
+  providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiKeyboard, RecorderService],
   templateUrl: './song.component.html',
   styleUrl: './song.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +77,7 @@ export default class SongComponent {
   protected readonly editor = inject(EditorService);
   protected readonly player = inject(PlayerService);
   protected readonly midi = inject(MidiKeyboard);
+  protected readonly recorder = inject(RecorderService);
   private readonly names = inject(InstrumentNames);
   private readonly files = inject(SongFilesService);
   private readonly language = inject(SparkLanguageService);
@@ -89,6 +94,11 @@ export default class SongComponent {
 
   protected readonly key = computed(() => (this.params().get('id') ?? '').replace(/^songs\//i, ''));
   protected readonly songId = computed(() => `songs/${this.key()}`);
+  protected readonly address = computed(() => songUrl(this.key()));
+  protected readonly recorded = computed(() => {
+    const whole = Math.floor(this.recorder.seconds());
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+  });
 
   private readonly width = signal(innerWidth);
   protected readonly isNarrow = computed(() => this.width() < 768);
@@ -100,6 +110,7 @@ export default class SongComponent {
   protected readonly piano = signal(false);
   protected readonly importing = signal(false);
   protected readonly exporting = signal(false);
+  protected readonly audio = signal(false);
   protected readonly versions = signal(false);
   protected readonly publishing = signal(false);
   protected readonly publishFailed = signal(false);
@@ -137,6 +148,9 @@ export default class SongComponent {
   protected readonly mayAsk = computed(() => this.store.refusal()?.part === this.store.active() && this.store.lease() !== 'editing');
 
   constructor() {
+    // Before the song: its recordings are fetched from there.
+    const recordings = inject(RecordingFiles);
+    effect(() => recordings.setAddress(this.address()));
     effect(() => {
       const key = this.key();
       untracked(() => void this.open(key));

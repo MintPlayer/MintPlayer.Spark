@@ -28,6 +28,7 @@ public sealed partial class GalleryService
     [Inject] private readonly SongAccess access;
     [Inject] private readonly SongContentStore contents;
     [Inject] private readonly SongOwnerQuotas quotas;
+    [Inject] private readonly SongAudioStore audio;
     [Inject] private readonly ISparkModeration moderation;
     [Inject] private readonly IPermissionService permissions;
     [Inject] private readonly IConfiguration configuration;
@@ -108,6 +109,9 @@ public sealed partial class GalleryService
         var bytes = snapshot.Content.Bytes;
         if (await quotas.KeepAsync(userId, bytes - (stored?.Bytes ?? 0), ct) is { } full)
             return (full, null);
+        var (recordings, noAudio) = await audio.ForCopyAsync(snapshot, userId, publish: true, ct);
+        if (noAudio is not null)
+            return (noAudio, null);
 
         // Refuses a suspended account, a locked or removed song and too many songs a day; stamps author and time.
         await moderation.EnsureMayPostAsync(publication, id, ct);
@@ -147,6 +151,7 @@ public sealed partial class GalleryService
         publication.DeclaredAt = now;
         publication.ContentKey = SongContentStore.NewCopyKey();
         await contents.StoreCopyAsync(snapshot, publication.ContentKey, song.Id!, ct);
+        await audio.CopyAsync(recordings, publication.ContentKey, song.Id!, userId, ct);
         if (stored is null)
             await session.StoreAsync(publication, string.Empty, id, ct);
         // A patch, not the loaded song: an editor may be saving into it right now.
@@ -193,6 +198,9 @@ public sealed partial class GalleryService
             ? publication
             : null;
     }
+
+    /// <summary>Where the music of a published song is, for a caller who may see it; null for everybody else.</summary>
+    public async Task<string?> ContentKeyAsync(string key, CancellationToken ct) => (await FindAsync(key, ct))?.ContentKey;
 
     /// <summary>
     /// The anonymous read of a published song: the music, its credits and the names, never an account.
@@ -337,6 +345,9 @@ public sealed partial class GalleryService
         var bytes = snapshot.Content?.Bytes ?? 0;
         if (await quotas.NewSongAsync(userId, bytes, ct) is { } full)
             return full.ToResult();
+        var (recordings, noRoom) = await audio.ForCopyAsync(snapshot, userId, publish: false, ct);
+        if (noRoom is not null)
+            return noRoom.ToResult();
 
         var author = publication.Profile is { } profileId ? await session.LoadAsync<GalleryProfile>(profileId.Value, ct) : null;
         var now = time.GetUtcNow();
@@ -363,6 +374,7 @@ public sealed partial class GalleryService
         };
         await session.StoreAsync(song, song.Id, ct);
         await contents.StoreCopyAsync(snapshot, SongKeys.KeyOf(song.Id), song.Id, ct);
+        await audio.CopyAsync(recordings, SongKeys.KeyOf(song.Id), song.Id, userId, ct);
         await session.SaveChangesAsync(ct);
         return TypedResults.Json(new { id = song.Id, key = SongKeys.KeyOf(song.Id) });
     }

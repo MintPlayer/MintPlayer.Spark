@@ -41,6 +41,9 @@
         <button type="button" [color]="colors.secondary" [title]="'app.files.export' | t" [attr.aria-label]="'app.files.export' | t" (click)="exporting.set(true)" data-open-export>
           <spark-icon name="download" />
         </button>
+        <button type="button" [color]="colors.secondary" [title]="'app.audio.title' | t" [attr.aria-label]="'app.audio.title' | t" [disabled]="recorder.isBusy()" (click)="audio.set(true)" data-open-audio>
+          <spark-icon name="mic" />
+        </button>
         <button type="button" [color]="colors.secondary" (click)="versions.set(true)" data-open-versions>{{ 'app.versions.button' | t }}</button>
         @if (mayPublish()) {
           <button type="button" [color]="colors.secondary" [disabled]="publishing()" (click)="publish()" data-publish>{{ 'app.gallery.publish' | t }}</button>
@@ -55,6 +58,16 @@
       </div>
     </header>
 
+    @if (recorder.state() === 'recording' || recorder.state() === 'starting') {
+      <!-- Not in the live region: a screen reader would read the time out into the recording. -->
+      <bs-alert color="danger" class="recording" data-recording>
+        <spark-icon name="record-circle" />
+        <span>{{ (player.state() === 'counting' || recorder.state() === 'starting' ? 'app.audio.getReady' : 'app.audio.now') | t }} {{ recorded() }}</span>
+        <meter min="0" max="1" low="0.02" high="0.9" [value]="recorder.level()" [attr.aria-label]="'app.audio.level' | t"></meter>
+        <button type="button" [color]="colors.primary" (click)="recorder.finish()" data-recording-stop>{{ 'app.audio.stop' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="recorder.giveUp()" data-recording-cancel>{{ 'app.cancel' | t }}</button>
+      </bs-alert>
+    }
     <div class="notices" aria-live="polite">
       @if (publishFailed()) {
         <bs-alert color="danger">{{ 'app.gallery.actionFailed' | t }}</bs-alert>
@@ -185,6 +198,7 @@
     <app-bar-dialog [(open)]="bars" />
     <app-import-dialog [(open)]="importing" [songId]="songId()" />
     <app-versions-dialog [(open)]="versions" [songKey]="key()" />
+    <app-audio-dialog [(open)]="audio" [address]="address()" />
     <app-export-dialog [(open)]="exporting" [songId]="songId()" />
     <bs-offcanvas [(open)]="tracksOpen" position="end" [closeButton]="true" [closeLabel]="'app.close' | t">
       <ng-container *bsOffcanvasHeader>{{ 'app.track.title' | t }}</ng-container>

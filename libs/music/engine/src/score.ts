@@ -1,6 +1,7 @@
 import type { Meter, Performance, Song } from '@mintplayer/music-model';
 import { beatLength, meterAt, perform, playedBars, toNumber, tracksOf } from '@mintplayer/music-model';
-import type { CountIn, EngineClick, EngineNote, EngineTimeline, EngineTrack, ScoreUpdate, TrackNotes } from './protocol';
+import type { CountIn, EngineClick, EngineNote, EngineSound, EngineTimeline, EngineTrack, ScoreUpdate, TrackNotes, TrackSounds } from './protocol';
+import { recordingId } from './protocol';
 
 // From the song to what the engine plays, and from two versions of it to the smallest change.
 
@@ -8,6 +9,7 @@ export interface Score {
   readonly tracks: readonly EngineTrack[];
   readonly timeline: EngineTimeline;
   readonly notes: ReadonlyMap<string, readonly EngineNote[]>;
+  readonly sounds: ReadonlyMap<string, readonly EngineSound[]>;
 }
 
 /** Each track keeps its output for as long as it is in the song. A track beyond the last output has none and is not heard. */
@@ -33,17 +35,20 @@ export function assignOutputs(song: Song, maxTracks: number, before: ReadonlyMap
 export function scoreOf(song: Song, outputs: ReadonlyMap<string, number>, performance: Performance = perform(song)): Score {
   const tracks: EngineTrack[] = [];
   const notes = new Map<string, EngineNote[]>();
+  const sounds = new Map<string, EngineSound[]>();
   for (const track of tracksOf(song)) {
     const output = outputs.get(track.id);
     if (output === undefined) continue;
     tracks.push({ id: track.id, output, instrument: track.instrument });
     notes.set(track.id, []);
+    sounds.set(track.id, []);
   }
   for (const note of performance.notes) {
     notes.get(note.track)?.push({ event: note.event, key: note.midi, at: note.at, length: note.length, velocity: note.velocity });
   }
+  for (const { track, file, at, length, from, volume } of performance.sounds) sounds.get(track)?.push({ recording: recordingId(file), at, length, from, volume });
   const { tempos, sections, length } = performance;
-  return { tracks, timeline: { tempos, sections, length, clicks: clicksOf(song) }, notes };
+  return { tracks, timeline: { tempos, sections, length, clicks: clicksOf(song) }, notes, sounds };
 }
 
 /** What has to be sent to get from one score to the next; everything when there is none yet. */
@@ -55,8 +60,17 @@ export function changes(before: Score | undefined, after: Score): ScoreUpdate {
     const old = before?.notes.get(track);
     if (old === undefined || !sameList(old, list, sameNote)) notes.push({ track, notes: list });
   }
-  return { ...(tracks && { tracks }), ...(timeline && { timeline }), ...(notes.length > 0 && { notes }) };
+  const sounds: TrackSounds[] = [];
+  for (const [track, list] of after.sounds) {
+    const old = before?.sounds.get(track) ?? [];
+    if (!sameList(old, list, sameSound)) sounds.push({ track, sounds: list });
+  }
+  return { ...(tracks && { tracks }), ...(timeline && { timeline }), ...(notes.length > 0 && { notes }), ...(sounds.length > 0 && { sounds }) };
 }
+
+/** What has to be loaded to hear a song: its instruments and its recordings. */
+export const loadsOf = (score: Score): ReadonlySet<string> =>
+  new Set([...score.tracks.map((t) => t.instrument), ...[...score.sounds.values()].flatMap((list) => list.map((s) => s.recording))]);
 
 /** A click on every beat, stronger on the first of a bar, in played time. */
 export function clicksOf(song: Song): readonly EngineClick[] {
@@ -99,6 +113,9 @@ const sameTrack = (a: EngineTrack, b: EngineTrack): boolean => a.id === b.id && 
 
 const sameNote = (a: EngineNote, b: EngineNote): boolean =>
   a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity;
+
+const sameSound = (a: EngineSound, b: EngineSound): boolean =>
+  a.recording === b.recording && a.at === b.at && a.length === b.length && a.from === b.from && a.volume === b.volume;
 
 const sameTimeline = (a: EngineTimeline, b: EngineTimeline): boolean =>
   a.length === b.length &&

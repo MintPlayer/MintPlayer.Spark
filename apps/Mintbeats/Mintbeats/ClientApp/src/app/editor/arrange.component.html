@@ -13,7 +13,13 @@
       <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.copyTitle' | t" (click)="copyHere()" data-clip-copy><spark-icon name="copy" /> {{ 'app.arrange.copy' | t }}</button>
       <button type="button" [color]="colors.secondary" [disabled]="(chosen()?.uses ?? 0) < 2" [title]="'app.arrange.uniqueTitle' | t" (click)="unique()" data-clip-unique>{{ 'app.arrange.unique' | t }}</button>
       <button type="button" [color]="colors.danger" [disabled]="chosen() === null" [title]="'app.arrange.remove' | t" [attr.aria-label]="'app.arrange.remove' | t" (click)="remove()" data-clip-remove><spark-icon name="trash" /></button>
-      <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" (click)="show('roll')" data-clip-roll>{{ 'app.view.roll' | t }}</button>
+      <button type="button" [color]="colors.secondary" [disabled]="chosen() === null || audio() !== null" (click)="show('roll')" data-clip-roll>{{ 'app.view.roll' | t }}</button>
+      @if (audio()) {
+        <label class="item">
+          <span>{{ 'app.track.volume' | t }}</span>
+          <bs-range [min]="0" [max]="200" [value]="volume()" (change)="setVolume($event)" data-clip-volume />
+        </label>
+      }
       <app-undo-buttons />
     </div>
   </bs-form>
@@ -37,6 +43,7 @@
           <button
             type="button"
             class="block"
+            [class.recorded]="block.placed.clip.audio !== undefined"
             [class.chosen]="isChosen(row.track.id, block.id)"
             [class.linked]="block.placed.uses > 1"
             [class.dragged]="shift(block.id, 'move') !== 0"
@@ -56,6 +63,9 @@
           >
             @if (block.placed.uses > 1) {
               <span class="uses"><spark-icon name="link-45deg" />{{ block.placed.uses }}</span>
+            }
+            @if (block.placed.clip.audio; as audio) {
+              <span class="audio-name">{{ audio.name }}</span>
             }
             @if (block.picture !== '') {
               <svg width="100%" height="100%" aria-hidden="true"><path [attr.d]="block.picture" /></svg>

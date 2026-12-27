@@ -1,4 +1,5 @@
 import type {
+  ClipAudio,
   ClipProps,
   Ending,
   Key,
@@ -66,7 +67,8 @@ export const trackProps = shape<TrackProps>({
   id,
   order: number(-1e9, 1e9),
   name: text(LIMITS.nameLength),
-  instrument: text(64),
+  // That of a recording has its hash in it (`sampleInstrument`).
+  instrument: text(100),
   clefs: list(clef, 2, 1),
   transpose: integer(-48, 48),
   volume: number(0, 1),
@@ -98,6 +100,19 @@ export const tuplet = shape<Tuplet>({
 
 export const slur = shape<Slur>({ id, from: id, to: id });
 
-export const clipProps = shape<ClipProps>({ id, length: nullable(length) });
+const audio = shape<ClipAudio>({
+  file: (value, path) => (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : fail(path, 'not a file')),
+  name: text(LIMITS.nameLength),
+  seconds: number(0, 3600),
+  start: number(0, 3600),
+  volume: number(0, 2),
+});
+
+const anyClip = shape<ClipProps>({ id, length: nullable(length), audio: optional(audio) });
+
+export const clipProps: Check<ClipProps> = (value, path) => {
+  const props = anyClip(value, path);
+  return props.audio !== undefined && props.length === null ? fail(path, 'a recording without a length') : props;
+};
 
 export const placement = shape<Placement>({ id, clip: id, at: time });

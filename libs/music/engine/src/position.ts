@@ -30,6 +30,13 @@ export class PositionClock {
     if (this.reports.length > KEPT) this.reports.shift();
   }
 
+  /** The frame of the context at which the song is, was or will be at this played time, if it plays on; null while it does not play. */
+  frameAt(quarters: number): number | null {
+    const last = this.reports.at(-1);
+    if (last === undefined || last.state !== 'playing') return null;
+    return last.frame + Math.round((this.map.seconds(quarters) - this.map.seconds(last.quarter)) * this.sampleRate);
+  }
+
   /** `heard` is the context time of what is heard now; leave it out while the context does not run. */
   at(heard?: number): SongPosition {
     const last = this.reports.at(-1);

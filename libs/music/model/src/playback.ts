@@ -1,7 +1,7 @@
 import type { Fraction } from './fraction';
 import { add, compare, earliest, latest, toNumber } from './fraction';
 import { toMidi } from './pitch';
-import type { Song } from './song';
+import type { Song, SongProps } from './song';
 import { barStart, tracksOf } from './song';
 
 // What sounds, and when: repeats played out, tied notes as one, tempo marks along the way. Times are in quarter notes, as the engine counts them.
@@ -16,6 +16,18 @@ export interface PlayNote {
   readonly velocity: number;
 }
 
+/** A recording, or as much of it as is played without a jump. */
+export interface PlaySound {
+  readonly track: string;
+  readonly placement: string;
+  readonly file: string;
+  readonly at: number;
+  readonly length: number;
+  /** The second of the file at which it begins. */
+  readonly from: number;
+  readonly volume: number;
+}
+
 /** A stretch of the song that is played from start to end. */
 export interface PlaySection {
   /** Where it is in the score. */
@@ -27,6 +39,8 @@ export interface PlaySection {
 
 export interface Performance {
   readonly notes: readonly PlayNote[];
+  /** Sorted by `at`. */
+  readonly sounds: readonly PlaySound[];
   readonly tempos: readonly { readonly at: number; readonly bpm: number }[];
   readonly sections: readonly PlaySection[];
   readonly length: number;
@@ -73,12 +87,22 @@ function sectionsOf(song: Song): readonly PlaySection[] {
 export function perform(song: Song): Performance {
   const sections = sectionsOf(song);
   const notes: PlayNote[] = [];
+  const sounds: PlaySound[] = [];
   for (const track of tracksOf(song)) {
     for (const placement of Object.values(track.placements)) {
       const clip = track.clips[placement.clip];
       if (clip === undefined) continue;
       const start = quarters(placement.at);
       const end = clip.length === null ? Infinity : start + quarters(clip.length);
+      if (clip.audio !== undefined) {
+        const { file, start: from, volume } = clip.audio;
+        for (const section of sections) {
+          const first = Math.max(start, section.from);
+          const length = Math.min(end, section.to) - first;
+          if (length <= 0) continue;
+          sounds.push({ track: track.id, placement: placement.id, file, at: section.at + first - section.from, length, from: from + scoreSeconds(song, start, first), volume });
+        }
+      }
       for (const event of Object.values(clip.events)) {
         const written = start + quarters(event.at);
         if (written >= end) continue;
@@ -98,6 +122,7 @@ export function perform(song: Song): Performance {
     }
   }
   notes.sort((a, b) => a.at - b.at || a.midi - b.midi);
+  sounds.sort((a, b) => a.at - b.at);
 
   const tempos: { at: number; bpm: number }[] = [];
   for (const section of sections) {
@@ -109,6 +134,7 @@ export function perform(song: Song): Performance {
   const last = sections.at(-1);
   return {
     notes,
+    sounds,
     tempos: tempos.filter((t, i) => i === 0 || t.bpm !== tempos[i - 1].bpm),
     sections,
     length: last === undefined ? 0 : last.at + last.to - last.from,
@@ -127,6 +153,33 @@ export function playedTime(performance: Performance, score: number, after = 0): 
   return times.find((t) => t >= after) ?? times[0] ?? performance.length;
 }
 
+/** The seconds between two places in the score, in quarter notes, when it is played on without a jump. */
+export function scoreSeconds(song: SongProps, from: number, to: number): number {
+  let seconds = 0;
+  for (const [i, tempo] of song.tempos.entries()) {
+    const start = Math.max(from, quarters(tempo.at));
+    const next = song.tempos[i + 1];
+    const stop = next === undefined ? to : Math.min(to, quarters(next.at));
+    if (stop > start) seconds += ((stop - start) * 60) / tempo.bpm;
+  }
+  return seconds;
+}
+
+/** How long a recording is in the song, in quarter notes, when it begins at this place. */
+export function scoreQuarters(song: SongProps, from: number, seconds: number): number {
+  let left = seconds;
+  for (const [i, tempo] of song.tempos.entries()) {
+    const start = Math.max(from, quarters(tempo.at));
+    const next = song.tempos[i + 1];
+    const stop = next === undefined ? Infinity : quarters(next.at);
+    if (stop <= start) continue;
+    const has = ((stop - start) * 60) / tempo.bpm;
+    if (left <= has) return start + (left * tempo.bpm) / 60 - from;
+    left -= has;
+  }
+  return 0;
+}
+
 /** The seconds from the start to a time in quarter notes. */
 export function secondsAt(performance: Performance, time: number): number {
   let seconds = 0;
@@ -138,13 +191,14 @@ export function secondsAt(performance: Performance, time: number): number {
   return seconds;
 }
 
-/** The end of the last note, in whole notes of the score: what an export plays up to. */
+/** The end of the last note or recording, in whole notes of the score: what an export plays up to. */
 export function contentEnd(song: Song): number {
   let end: Fraction = [0, 1];
   for (const track of tracksOf(song)) {
     for (const placement of Object.values(track.placements)) {
       const clip = track.clips[placement.clip];
       const limit = clip === undefined || clip.length === null ? null : add(placement.at, clip.length);
+      if (clip?.audio !== undefined && limit !== null) end = latest(end, limit);
       for (const event of Object.values(clip?.events ?? {})) {
         const start = add(placement.at, event.at);
         if (limit !== null && compare(start, limit) >= 0) continue;

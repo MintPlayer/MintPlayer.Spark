@@ -1,1 +1,7 @@
 /* Global styles. */
+
+// The editor fills the shell's main area (SPARK_SHELL_FILL on its route), so the legal links stay off it. Global, because
+// `main` is spark-shell's.
+main.spark-main-fill > footer[data-legal-links] {
+  display: none;
+}

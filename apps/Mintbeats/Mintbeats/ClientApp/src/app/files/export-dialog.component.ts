@@ -8,9 +8,10 @@ import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import type { SampleSet } from '@mintplayer/music-bank';
-import { tracksOf } from '@mintplayer/music-model';
+import { sampleOf, tracksOf } from '@mintplayer/music-model';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { RecordingFiles } from '../audio/recording-files';
 import { SongStore } from '../song/song-store';
 import { instrumentNames } from './instrument-names';
 import { abcObstacle, type ExportFormat, type Origin } from './song-files';
@@ -39,6 +40,7 @@ export class ExportDialogComponent {
 
   private readonly store = inject(SongStore);
   private readonly files = inject(SongFilesService);
+  private readonly recordings = inject(RecordingFiles);
   private readonly language = inject(SparkLanguageService);
   private readonly names = instrumentNames();
 
@@ -54,7 +56,7 @@ export class ExportDialogComponent {
 
   protected readonly tracks = computed(() => {
     const language = this.language.language();
-    return tracksOf(this.store.song()).map((t) => ({ id: t.id, label: t.name || this.names()(t.instrument, language) }));
+    return tracksOf(this.store.song()).map((t) => ({ id: t.id, label: t.name || (sampleOf(t.instrument) === null ? this.names()(t.instrument, language) : this.language.t('app.audio.instrument')) }));
   });
   protected readonly track = computed(() => {
     const chosen = this.chosenTrack() ?? this.store.active();
@@ -97,7 +99,7 @@ export class ExportDialogComponent {
     const format = this.format();
     try {
       const song = this.store.song();
-      const about = { title: this.store.title(), origin: this.origin(), credits: await this.files.creditLines(song) };
+      const about = { title: this.store.title(), origin: this.origin(), credits: await this.files.creditLines(song), loadRecording: this.recordings.load };
       const file = await this.files.export(song, format, about, this.track());
       if (file === null) {
         this.error.set(this.language.t('app.files.abcImpossible'));
