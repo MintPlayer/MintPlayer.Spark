@@ -10,8 +10,8 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 5, mixing and sources, is built: pull request #958 from `feat/mintbeats-mixing`, with the state of each step in §8.4. Whether it is merged, GitHub says.
-- **Next:** stage 6, advanced (recording MIDI and notating it, plugins in the browser, tablature, lyrics), on a new branch from a fresh master. It has no plan yet: §5 has only its line.
+- **Stage 5** is on master (#958, 2026-12-27) and live.
+- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Nothing of it is built.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
@@ -633,6 +633,90 @@ One pull request. The state of a step is changed here as soon as it changes.
 
 Done when an exported file matches what is heard (§5).
 
+### 8.5 Stage 6: advanced
+
+One pull request, on `feat/mintbeats-advanced`. Investigated on 2026-12-27 by one agent for each part, who read code and pages; nothing was run. What they reported is *read* unless it says otherwise.
+The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond those answers is Claude's.
+
+**What holds for more than one part**
+
+- **An unknown field is dropped.** The client's validator (`formats/src/validate/fields.ts`, `records.ts`) builds each record from the fields it knows. A tab of the browser that is still open on an older version would therefore take the
+  words or the strings off each note that it saves. So the version that keeps a new field has to reach everybody before, or together with, the one that lets users write it (S17).
+- New fields are optional, so songs made before open as they are, and an operation replaces a whole record, so undoing works by itself.
+
+**D70. Recording MIDI**
+
+- *There is:* step entry only (`midi-keyboard.ts`), without velocity, pedal or time stamps. `preview` is silent while the song plays. The importer's quantizer takes ticks and lengths and can be reused; `NoteEvent.played` keeps how a note was
+  played beside how it is written; `recorder.service.ts` has the count-in, the click and the locking.
+- *Browsers:* Chrome and Edge with a permission, Firefox on a computer through its add-on, no Safari and no iPhone or iPad.
+- *Proposed:* notes that sound for as long as a key is held, also while the song plays; record from a bar with count-in and click; turn each time stamp into score time on arrival; at stop, the importer's pipeline makes one clip, undone in one step,
+  with the grid to be chosen before it is kept. The pedal lengthens the sound and not the written note. The computer's keyboard as a piano while recording is armed, which also serves Safari on a computer.
+- *Left out:* playing without a click, several takes, punch-in, pitch bend.
+
+**D71. Tablature, and Guitar Pro files with a reader of our own**
+
+- *There is:* VexFlow draws tab staves, bends, slides and hammer-ons, but string and fret have to be given. Our layout assumes staves of five lines in six files. MusicXML has string, fret, tuning and capo; for ABC nothing was found (its last part unread).
+- *Proposed:* a track may have a tuning and a capo; a pitch may have a string, only when the user chose it; the fret is computed and never stored. A function of our own chooses strings by the shortest path over hand positions, because no
+  permissively licensed library was found. Staff, tab or both; the same in the PDF. A note is moved to another string, or a fret is typed on one.
+- *Later:* hammer-ons, slides, bends. *Left out:* chord diagrams, strumming. 
+- *Guitar Pro* (owner: "Yes, but build it ourself"): files are opened by a reader of our own in `music-formats`, not by alphaTab. As with the MP3 encoder (D66), it is written from descriptions of the format and from files, never from the code of
+  alphaTab (MPL-2.0) or TuxGuitar (LGPL). Which versions of the format, and what is written about them, is S19's to find out.
+
+**D72. Lyrics**
+
+- *There is:* nothing; each import counts them as lost. A cut clip would repeat a syllable, and writing over a note would lose its words. The PDF's font has Latin, Greek, Cyrillic and Hebrew letters, no Arabic, Chinese, Japanese or Korean.
+- *Proposed:* a note may have syllables, each with its verse, a hyphen or an extender. Typing as in MuseScore: space for the next word, a hyphen for the next syllable, `_` to hold one. Drawn by us under the staff, also in the PDF. The second time of a
+  repeat takes the second verse; a linked clip may name its verse. MusicXML both ways, `w:` in ABC, lyric events in MIDI. While the song plays, the syllable lights up.
+- *Rights* (owner: "Publish the lyrics. We don't care"): lyrics are published with the song, without a question of their own. What exists stays as it is: the statement about rights when a song is published, reports, and removal (D27, D32, D33).
+  To know: words have rights of their own, apart from the melody, so the legal check O3 should look at them.
+- *Left out:* scripts from right to left, automatic hyphenation, a free block of text.
+
+**D73. Plugins that we check and ship ourselves** (owner, over effects of our own)
+
+- *Safety:* a WAM plugin is JavaScript that runs in our page, so it can do what the signed-in user can. In a shared song it would run for everybody who opens that song. A sandboxed frame hides the session, but its sound can't reach our mixer or the export.
+- *State of WAM 2:* the API is an alpha of March 2023, the SDK is of July 2024, the examples were last changed in October 2024. Whether plugins render offline, which our export needs, was not verified. No plugin was found whose licence is clear
+  enough to ship; not every plugin was looked at.
+- *Our side:* the mixer makes a track's strip at once and has no correction for a plugin's delay; both would have to change.
+- *So:* a plugin is part of our build, at a fixed version, and a song names it by an id. A song can't bring a plugin or an address of one, and plugins from any address stay out. Each needs its source, a permissive licence in writing for its code, its
+  dependencies and its sounds, and a review of the code that we ship.
+- *S20 comes first.* When fewer than five plugins pass on licence, or plugins don't render offline, the owner decides again; effects of our own are the way out.
+
+**Questions for the owner**
+
+| # | Question | Answer (owner, 2026-12-27) |
+|---|---|---|
+| Q1 | Outside plugins, or more effects of our own? | **Plugins we ship** (recommended was: our own) |
+| Q2 | Is there a MIDI keyboard to test with? May a virtual MIDI port be installed for S14? | **No keyboard; a virtual port may be installed.** So a real keyboard stays untested |
+| Q3 | Guitar Pro files, with alphaTab (MPL-2.0)? | **Yes, but with a reader of our own** (recommended was: not now) |
+| Q4 | May published songs have words of others? | **"Publish the lyrics. We don't care"** (recommended was: ask, as with the music) |
+
+What Claude chooses unless the owner says otherwise: recording makes a new clip and never replaces notes; a recorded song plays as it was played; recording needs the click; no MIDI on iPhone and iPad, where browsers don't have it; staff, tab or both is
+kept with the track for everybody, and a tab is off until it is asked for; the ukulele sounds as a nylon guitar; Latin, Greek and Cyrillic words; the syllable lights up, without a separate view to sing along; no `.kar` files and no chord symbols yet.
+
+**Spikes**
+
+| # | For | Question | Passes when |
+|---|---|---|---|
+| S14 | D70 | Is a played note in the right place? | 1,000 notes through a virtual MIDI port during a busy song: within 5 ms for 95%, in Chrome and Firefox. A key's clack against the click: median within 10 ms after one correction |
+| S15 | D70 | Is what people play readable? | Somebody plays 20 known passages on the computer's keyboard: 90% of the starts and 80% of start and length together are right |
+| S16 | D71 | A tab under the staff, and strings by itself | Notes of one moment within 1 px of each other; every number found by a click; 200 bars laid out within twice today's time; 10 pieces playable with at most 4 frets in a chord, 80% as in a reference tab |
+| S17 | D71, D72 | Does an old open tab destroy new fields? | A build from before edits a song with words and strings, and none is lost with the way of releasing that we choose |
+| S18 | D72 | Words under the notes | 40 bars with 3 verses: no overlap on screen or in the PDF, hyphens right across line ends. 10 OpenScore songs read, written and read: 99% of the syllables on the right note. 100 syllables typed on a Belgian keyboard without a loss |
+| S19 | D71 | Can we read Guitar Pro files ourselves? | What is written about each version is listed with its source and licence. A trial reader gives the same notes, strings and frets as a MusicXML export of the same 10 files, for the version chosen first |
+| S20 | D73 | Are there plugins we can ship? | At least 5 with a permissive licence in writing for code, dependencies and sounds. One effect: two offline renders equal below -90 dBFS, live against offline below -60 dBFS, state back after a reload, 10 tracks for 5 minutes without a dropout |
+
+**Steps**
+
+| # | Step | State |
+|---|---|---|
+| 1 | The owner's answers, then the spikes S14 to S20 | answered; no spike run yet |
+| 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
+| 3 | Lyrics (D72) | not started |
+| 4 | Recording MIDI (D70) | not started |
+| 5 | Tablature, then Guitar Pro files (D71) | not started |
+| 6 | Plugins we ship (D73) | not started |
+| 7 | Guide, browser check, pull request | not started |
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -690,3 +774,6 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, last.** The search for music (D69). 120 versions of 48 tunes of The Session and three OpenScore scores went through our reader without an error; 12 other numbers belong to tunes that the site removed (410).
   Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: searching both, more results, another version of a tune, the origin that is filled in, and adding a song of Clara Schumann. A string quartet of 550 bars is read in 0.8 s, download included.
 - **2026-12-27, the owner listened** to five pairs of MP3 (192 kbit/s) and WAV: one whole song, three short pieces, and clicks out of silence, the hardest case. "Each pair of wav/mp3 sounds the same". So S13 has passed, with one whole song instead of the five it names.
+- **2026-12-27, evening.** Stage 5 merged (#958) and live. Stage 6 begun with an investigation of its four parts (§8.5). The owner recorded with a real microphone on Mintbeats: the recording works, but "Own audio" says that it can't be read.
+- **2026-12-27, the microphone fault.** It was not the microphone. The Opus encoder gets 100 ms of silence after the sound. When that silence alone filled the last page of the Ogg file, that page ended before the one that goes before it, and the server
+  refused the file, as RFC 7845 has it. That holds for about 1 length in 8, for example 3.95 s; the earlier recordings had other lengths. Now the packets after the sound are left out. A file that a user chooses, and the export as Opus, went the same way.
