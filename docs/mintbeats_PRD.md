@@ -320,11 +320,12 @@ What a user does in the first release:
 | `@mintplayer/music-notation` | Layout, line breaking, hit-testing; VexFlow behind an interface |
 | `@mintplayer/music-engine` | The worklet, sequencer, instruments, offline rendering |
 | `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out |
-| `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`Music.Mp3`) and the TypeScript that the browser runs (D66) |
+| `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`MintPlayer.MP3`) and the TypeScript that the browser runs (D66) |
 | `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
 | `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
 | `@mintplayer/music-bank` | The tools that make the instrument bank; private |
 
+- **The name of a .NET package starts with `MintPlayer`** (owner, 2026-12-27), or it can't be pushed to GitHub Packages: so `MintPlayer.MP3`, not `Music.Mp3`. It is not published (`IsPackable` is `false`), like the npm packages here, which are private.
 - **Storage:** the song's head as a Spark object; its content per track beside it, so a save touches only its own track. Loaded and saved by the app's own endpoints, as in Mercator.
 
 ## 5. Stages
@@ -522,7 +523,7 @@ that Mercator has already: so there is one engraver for the screen and for paper
   notes come from and their licence at the bottom of the first page. A line with very many parts is made smaller until it fits on a page.
 - **Limits:** no US Letter, and no characters outside Latin, Greek and Cyrillic in the title and the names: a question mark stands there, and the dialog says so.
 
-**S13: an MP3 encoder of our own (2026-12-27, passed; the owner's ears had one whole song and four short sounds, not five songs).** The encoder is in `libs/music/mp3` (`Music.Mp3/pg`), written from the format's description. No code of LAME or Shine was
+**S13: an MP3 encoder of our own (2026-12-27, passed; the owner's ears had one whole song and four short sounds, not five songs).** The encoder is in `libs/music/mp3` (`MintPlayer.MP3/pg`), written from the format's description. No code of LAME or Shine was
 read or used. The format's tables (Huffman codes, bands, window) come out of minimp3, which is CC0, with `tools/tables.py`; it checks that every table of codes is complete.
 
 - **Decoders:** ffmpeg, minimp3 and Chromium's `decodeAudioData` read the files without a complaint, and so does a plain decoder of ours, written for the tests: it gives the same samples as ffmpeg to 2 in a

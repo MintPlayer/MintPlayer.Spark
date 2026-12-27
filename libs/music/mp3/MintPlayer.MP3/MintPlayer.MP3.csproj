@@ -8,7 +8,7 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<IsPackable>false</IsPackable>
-		<RootNamespace>Music.Mp3</RootNamespace>
+		<RootNamespace>MintPlayer.MP3</RootNamespace>
 		<PolyglotTargets>csharp</PolyglotTargets>
 	</PropertyGroup>
 

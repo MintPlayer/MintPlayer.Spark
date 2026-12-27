@@ -4,18 +4,18 @@
   "sourceRoot": "libs/music/mp3/src",
   "projectType": "library",
   "tags": ["scope:music"],
-  "implicitDependencies": ["Music.Mp3"],
+  "implicitDependencies": ["MintPlayer.MP3"],
   "targets": {
     "generate": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node tools/polyglot-generate.mjs libs/music/mp3/Music.Mp3"
+        "command": "node tools/polyglot-generate.mjs libs/music/mp3/MintPlayer.MP3"
       },
       "cache": true,
       "inputs": [
-        "{workspaceRoot}/libs/music/mp3/Music.Mp3/pg/**/*",
-        "{workspaceRoot}/libs/music/mp3/Music.Mp3/pgconfig.json",
-        "{workspaceRoot}/libs/music/mp3/Music.Mp3/Music.Mp3.csproj",
+        "{workspaceRoot}/libs/music/mp3/MintPlayer.MP3/pg/**/*",
+        "{workspaceRoot}/libs/music/mp3/MintPlayer.MP3/pgconfig.json",
+        "{workspaceRoot}/libs/music/mp3/MintPlayer.MP3/MintPlayer.MP3.csproj",
         "{workspaceRoot}/tools/polyglot-generate.mjs"
       ],
       "outputs": ["{projectRoot}/src/generated"]
