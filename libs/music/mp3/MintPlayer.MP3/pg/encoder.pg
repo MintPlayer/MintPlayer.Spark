@@ -1,0 +1,408 @@
+// An MP3 file (MPEG-1 Layer III, stereo, one bit rate throughout) out of sound, written from the format's own description.
+//
+// Sound goes in by pieces of any length, and the file comes out at the end. Two granules of 576 samples make a frame. Of each, the masking model says how
+// much noise every band may have. One number for the whole frame then says how much more or less than that all bands get, so that the frame has the bits it
+// may have: what a simple frame leaves over is kept for the next ones (the reservoir, at most 511 bytes).
+import { Bytes } from "std.binary"
+import "std.collections"
+import { Math } from "std.math"
+import { BitWriter } from "./bitwriter"
+import { blockLong, blockShort, blockStart, blockStop, Filterbank, zeros } from "./filterbank"
+import { Granule, mostBits } from "./granule"
+import { Masking } from "./masking"
+import { longBands, shortBands } from "./tables"
+
+let rates: List<i32> = [44100, 48000, 32000]
+let bitRates: List<i32> = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+let sideBytes: i32 = 36
+// The samples before the first and after the last that the encoder looks at.
+let before: i32 = 1632
+let after: i32 = 1152
+let reservoirMost: i32 = 511
+
+fn placeOf(list: List<i32>, value: i32): i32 {
+  for i in 0..list.count {
+    if list[i] == value {
+      return i
+    }
+  }
+  return -1
+}
+
+// The highest frequency that is kept: at a low bit rate, the bits are better spent below it.
+fn highestOf(bitRate: i32): i32 =>
+  if bitRate >= 320 { 20500 } else if bitRate >= 256 { 20000 } else if bitRate >= 192 { 19000 } else if bitRate >= 160 { 17500 } else if bitRate >= 128 { 16000 } else { 11000 }
+
+class Mp3Encoder {
+  private let rate: i32
+  private let rateIndex: i32
+  private let bitRateIndex: i32
+  private let bitRate: i32
+  private let highest: i32
+  // Sound that is still looked at, per channel. `start` is where the next frame begins in it.
+  private var sounds: List<List<f64>> = List<List<f64>>()
+  private var start: i32 = before
+  private var banks: List<Filterbank> = List<Filterbank>()
+  // Left and right of the first granule, then of the second.
+  private var granules: List<Granule> = List<Granule>()
+  private var long: Masking
+  private var short: Masking
+  private var spectrum: List<f64> = zeros(576)
+  // Whether this frame has a short block, and whether a sound starts in the next granule.
+  private var blocks: List<i32> = [0, 0]
+  private var lastBlock: i32 = 0
+  // The noise that the long blocks before could have, to keep it from rising before a sound.
+  private var allowedLast: List<List<f64>> = List<List<f64>>()
+  private var energies: List<f64> = zeros(39)
+  private var side: BitWriter = BitWriter(64)
+  private var main: BitWriter = BitWriter(4096)
+  private var out: Bytes = Bytes(65536)
+  private var used: i32 = 0
+  // Where the next byte of the frames' main data goes, and the frames that still have room.
+  private var dataAt: i32 = 0
+  private var slotStarts: List<i32> = List<i32>()
+  private var slotEnds: List<i32> = List<i32>()
+  private var slot: i32 = 0
+  private var reservoir: i32 = 0
+  private var frames: i32 = 0
+  private var remainder: i32 = 0
+  private var infoAt: i32 = 0
+
+  // `bitRate` in kbit/s: 32 to 320, of those that the format has. `intro` goes before the sound.
+  constructor(rate: i32, bitRate: i32, intro: Bytes) {
+    this.rate = rate
+    this.rateIndex = placeOf(rates, rate)
+    this.bitRate = bitRate
+    this.bitRateIndex = placeOf(bitRates, bitRate)
+    if this.rateIndex < 0 || this.bitRateIndex <= 0 {
+      throw Error("MPEG-1 Layer III has no ${bitRate} kbit/s at ${rate} Hz.")
+    }
+    this.highest = Math.min(576, (i32)((f64)highestOf(bitRate) * 1152.0 / (f64)rate))
+    this.long = Masking(rate, 1024, 576, longBands, this.rateIndex * 23, 22)
+    this.short = Masking(rate, 256, 192, shortBands, this.rateIndex * 14, 13)
+    for channel in 0..2 {
+      this.sounds.add(zeros(before))
+      this.banks.add(Filterbank())
+      this.allowedLast.add(zeros(22))
+      for b in 0..22 {
+        this.allowedLast[channel][b] = 1000000.0
+      }
+    }
+    for i in 0..4 {
+      this.granules.add(Granule(this.rateIndex))
+    }
+    this.reserve(intro.length)
+    intro.copyTo(this.out, 0, 0, intro.length)
+    this.used = intro.length
+    // A frame without sound, in which `finish` writes how long the file is.
+    this.infoAt = this.used
+    this.used = this.used + this.frameLength(false)
+    this.reserve(0)
+  }
+
+  // Both have the same number of samples, from -1 to 1.
+  fn write(left: List<f64>, right: List<f64>) {
+    for value in left {
+      this.sounds[0].add(value)
+    }
+    for value in right {
+      this.sounds[1].add(value)
+    }
+    while this.sounds[0].count >= this.start + 1152 + after {
+      this.frame()
+    }
+    this.forget()
+  }
+
+  // The file.
+  fn finish(): Bytes {
+    // What the encoder and a decoder are behind, so that the last sample comes out.
+    let rest = this.sounds[0].count - this.start + 1105
+    // A player only believes that this is an MP3 when it finds several frames after each other.
+    let frames = Math.max((rest + 1151) / 1152, 4 - this.frames)
+    for channel in 0..2 {
+      let sound = this.sounds[channel]
+      while sound.count < this.start + frames * 1152 + after {
+        sound.add(0.0)
+      }
+    }
+    for i in 0..frames {
+      this.frame()
+    }
+    this.info()
+    return this.out.slice(0, this.used)
+  }
+
+  // Lets go of what is not looked at again.
+  private fn forget() {
+    let gone = this.start - before
+    if gone < 1152 {
+      return
+    }
+    for channel in 0..2 {
+      let sound = this.sounds[channel]
+      let kept = List<f64>()
+      for i in gone..sound.count {
+        kept.add(sound[i])
+      }
+      this.sounds[channel] = kept
+    }
+    this.start = before
+  }
+
+  private fn frame() {
+    for part in 0..2 {
+      this.analyse(part)
+    }
+    var isMiddle = false
+    var apart = 0.0
+    var together = 0.0
+    for part in 0..2 {
+      let left = this.granules[part * 2]
+      let right = this.granules[part * 2 + 1]
+      apart = apart + left.demand(null, 0.0) + right.demand(null, 0.0)
+      together = together + left.demand(right, 1.0) + left.demand(right, -1.0)
+    }
+    if together < apart {
+      isMiddle = true
+      for part in 0..2 {
+        Granule.toMiddle(this.granules[part * 2], this.granules[part * 2 + 1])
+      }
+    }
+    for granule in this.granules {
+      granule.prepare()
+    }
+    let isPadded = this.pad()
+    let slotBytes = this.frameLength(isPadded) - sideBytes
+    this.fit(slotBytes)
+    this.put(isPadded, isMiddle, slotBytes)
+    this.start = this.start + 1152
+  }
+
+  // The lines of a granule, and the noise they may have.
+  private fn analyse(part: i32) {
+    let at = this.start + part * 576
+    // A short block goes with a sound that starts in it, and the blocks around it have to know.
+    let next = this.startsIn(at + 32)
+    let isNow = if part == 0 && this.frames == 0 { this.startsIn(at - 544) } else { this.blocks[1] == 1 }
+    let block = if isNow { blockShort } else if next { if this.lastBlock == blockShort { blockShort } else { blockStart } } else if this.lastBlock == blockShort { blockStop } else { blockLong }
+    this.blocks[1] = if next { 1 } else { 0 }
+    for channel in 0..2 {
+      let sound = this.sounds[channel]
+      let bank = this.banks[channel]
+      let granule = this.granules[part * 2 + channel]
+      bank.split(sound, at)
+      bank.lines(block, this.spectrum)
+      granule.take(this.spectrum, block, this.highest)
+      // The middle of what these lines are about.
+      let middle = at - 240
+      if block == blockShort {
+        for w in 0..3 {
+          this.short.listen(sound, middle + (w - 1) * 192, this.spectrum, this.energies, 0)
+          for b in 0..13 {
+            granule.allowed[b * 3 + w] = this.spectrum[b]
+            granule.settle(b * 3 + w, this.energies[b], this.short.softest(b))
+          }
+        }
+        for b in 0..22 {
+          this.allowedLast[channel][b] = 1000000.0
+        }
+      } else {
+        this.long.listen(sound, middle, granule.allowed, this.energies, 0)
+        let last = this.allowedLast[channel]
+        for b in 0..22 {
+          let own = granule.allowed[b]
+          granule.allowed[b] = Math.min(own, Math.max(last[b] * 4.0, own * 0.03))
+          last[b] = own
+          granule.settle(b, this.energies[b], this.long.softest(b))
+        }
+      }
+    }
+    this.lastBlock = block
+    this.blocks[0] = if block == blockShort || (part == 1 && this.blocks[0] == 1) { 1 } else { 0 }
+  }
+
+  // Whether a sound starts in these 768 samples, out of nothing or much louder than what was there. They are more than a granule, because one that
+  // starts near the border of two short blocks is spread by the filterbank into both.
+  private fn startsIn(at: i32): bool {
+    for channel in 0..2 {
+      let sound = this.sounds[channel]
+      var mean = 0.0
+      for piece in 0..21 {
+        // The 576 samples before, then these.
+        let from = at - 576 + piece * 64
+        var energy = 0.0
+        for i in from..from + 64 {
+          // High tones only: a low one hides the noise before it anyway.
+          let high = sound[i] - 2.0 * sound[i - 1] + sound[i - 2]
+          energy = energy + high * high
+        }
+        if piece >= 9 && energy > 0.0005 && energy > 12.0 * mean {
+          return true
+        }
+        mean = if piece == 0 { energy } else { Math.max(energy * 0.5, mean * 0.75 + energy * 0.25) }
+      }
+    }
+    return false
+  }
+
+  // Finds how much noise all bands get, against what they may have, for the bits that there are.
+  private fn fit(slotBytes: i32) {
+    let own = slotBytes * 8
+    let kept = this.reservoir * 8
+    // A little better than what is just not heard.
+    var total = this.quantize(-1.0)
+    if total <= own {
+      // A simple frame: it may be better still, once the reservoir is filled.
+      let budget = own - (reservoirMost * 8 - kept) / 4
+      if total < budget {
+        this.search(-8.0, -1.0, budget)
+      }
+    } else {
+      // A sound that starts needs its bits now.
+      this.search(-1.0, 16.0, own + kept * (if this.lastBlock == blockShort || this.blocks[0] == 1 { 9 } else { 6 }) / 10)
+    }
+    for granule in this.granules {
+      granule.polish()
+    }
+  }
+
+  // The finest between the two that fits; the coarse end is taken when nothing does.
+  private fn search(fine: f64, coarse: f64, budget: i32) {
+    var low = fine
+    var high = coarse
+    for i in 0..7 {
+      let middle = (low + high) / 2.0
+      if this.quantize(middle) <= budget {
+        high = middle
+      } else {
+        low = middle
+      }
+    }
+    this.quantize(high)
+  }
+
+  private fn quantize(louder: f64): i32 {
+    var total = 0
+    for granule in this.granules {
+      var own = louder
+      granule.quantize(own)
+      while granule.bits > mostBits {
+        own = own + 0.5
+        granule.quantize(own)
+      }
+      total = total + granule.bits
+    }
+    return total
+  }
+
+  private fn frameLength(isPadded: bool): i32 => 144 * this.bitRate * 1000 / this.rate + (if isPadded { 1 } else { 0 })
+
+  // At 44.1 kHz a frame is no whole number of bytes long, so that some have one more.
+  private fn pad(): bool {
+    this.remainder = this.remainder + 144 * this.bitRate * 1000 % this.rate
+    if this.remainder >= this.rate {
+      this.remainder = this.remainder - this.rate
+      return true
+    }
+    return false
+  }
+
+  private fn header(isPadded: bool, isMiddle: bool) {
+    let side = this.side
+    side.clear()
+    side.write(0xFFFB, 16)
+    side.write(this.bitRateIndex, 4)
+    side.write(this.rateIndex, 2)
+    side.write(if isPadded { 1 } else { 0 }, 1)
+    side.write(0, 1)
+    side.write(1, 2)
+    side.write(if isMiddle { 2 } else { 0 }, 2)
+    // No copyright bit, an original, no emphasis.
+    side.write(4, 4)
+  }
+
+  private fn put(isPadded: bool, isMiddle: bool, slotBytes: i32) {
+    this.header(isPadded, isMiddle)
+    let side = this.side
+    side.write(this.reservoir, 9)
+    side.write(0, 11)
+    let main = this.main
+    main.clear()
+    for granule in this.granules {
+      granule.writeSide(side)
+      granule.writeMain(main)
+    }
+    main.align()
+
+    let length = sideBytes + slotBytes
+    this.reserve(length)
+    for i in 0..sideBytes {
+      this.out[this.used + i] = side.byteAt(i)
+    }
+    this.slotStarts.add(this.used + sideBytes)
+    this.slotEnds.add(this.used + length)
+    if this.frames == 0 {
+      this.dataAt = this.slotStarts[0]
+    }
+    this.used = this.used + length
+    this.frames = this.frames + 1
+    for i in 0..main.length {
+      this.next()
+      this.out[this.dataAt] = main.byteAt(i)
+      this.dataAt = this.dataAt + 1
+    }
+    this.reservoir = this.reservoir + slotBytes - main.length
+    // More than a frame can point back to stays empty.
+    while this.reservoir > reservoirMost {
+      this.next()
+      this.dataAt = this.dataAt + 1
+      this.reservoir = this.reservoir - 1
+    }
+  }
+
+  // To the next frame when this one is full.
+  private fn next() {
+    if this.dataAt >= this.slotEnds[this.slot] {
+      this.slot = this.slot + 1
+      this.dataAt = this.slotStarts[this.slot]
+    }
+  }
+
+  private fn reserve(count: i32) {
+    if this.used + count <= this.out.length {
+      return
+    }
+    let larger = Bytes(Math.max(this.out.length * 2, this.used + count))
+    this.out.copyTo(larger, 0, 0, this.used)
+    this.out = larger
+  }
+
+  // How many frames and bytes the file has, so that players know its length and can jump in it.
+  private fn info() {
+    this.header(false, false)
+    let side = this.side
+    while side.length < sideBytes {
+      side.write(0, 8)
+    }
+    // "Info": the bit rate is the same throughout.
+    side.write(0x496E, 16)
+    side.write(0x666F, 16)
+    side.write(0, 16)
+    side.write(7, 16)
+    side.write(this.frames >> 16, 16)
+    side.write(this.frames & 65535, 16)
+    let bytes = this.used - this.infoAt
+    side.write(bytes >> 16, 16)
+    side.write(bytes & 65535, 16)
+    for i in 0..side.length {
+      this.out[this.infoAt + i] = side.byteAt(i)
+    }
+    // The places of each hundredth of the length.
+    if this.frameLength(false) >= side.length + 100 {
+      for i in 0..100 {
+        this.out[this.infoAt + side.length + i] = (u8)(i * 256 / 100)
+      }
+    }
+  }
+}

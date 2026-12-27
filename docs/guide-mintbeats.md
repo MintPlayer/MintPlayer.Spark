@@ -49,6 +49,13 @@ Above the staff you choose how you look at the song. The notes are the same in e
 - **Repeat** plays it again right after. What was in those bars makes place for it.
 - Clips with a dashed edge and a number are linked: they are the same notes in that many places, so what you change in one changes in all. **Make unique** gives a place notes of its own.
 
+**Lines in the arrangement** let the volume, the left and right, the reverb or the delay of a track change along the song, for example to fade out.
+
+- Choose one in the list that says **Clips**. Each track shows its line; a dashed one is only the track's slider.
+- Click to put a point, and drag it. Double-click a point to remove it. **Point at the cursor** and **Remove the line** are for the track you work in.
+- On the keyboard, go to a point with `Tab`: up and down change it (with `Shift` in small steps), left and right move it, `Delete` removes it.
+- While a track has a line, its slider is locked. Choose **Clips** to move clips again.
+
 ## Bars, tempo, key
 
 Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold from that bar on. Bars are inserted, deleted and repeated there too.
@@ -57,6 +64,9 @@ Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold 
 
 **Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
 the answer with the song. It never fetches a web address by itself.
+
+**Search for music** is in the same window. OpenScore has songs and string quartets of the 19th century that everybody may use. The Session has traditional tunes, mostly Irish, often in several versions.
+Mintbeats fills in where the music comes from. For a tune of The Session, check whether it has a composer and choose yourself whether you may use it.
 
 To try it, paste the opening of Pachelbel's Canon, which is in the public domain:
 
@@ -82,7 +92,7 @@ V:3
 D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, |
 ```
 
-**Export** writes MusicXML, MIDI, ABC (one track) or a WAV file. The WAV file is as loud as it can be without being cut off.
+**Export** writes the sheet music as a PDF, of the whole score or of one part, for the player of it. It also writes MusicXML, MIDI, ABC (one track), or the sound as a WAV, an MP3 or an Opus file. An MP3 plays everywhere, is about eight times smaller than a WAV, and has the title and the credits of the sounds in it. An Opus file is about nine times smaller; it is offered when your browser can make one. The sound is as loud as it can be without being cut off.
 
 ## Working together
 
@@ -91,6 +101,27 @@ D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,,
 - To write in a track that somebody else has, choose **Ask for it**. They can hand it over or keep it; without an answer it is yours after half a minute.
 
 **Share link**, also on Details, makes a link with which anybody can play the song, without an account. The link is shown once. **Stop sharing** ends it.
+
+## Effects
+
+The button with the sliders, beside a track's instrument, opens its effects. It is blue when the track has any.
+
+- **Equalizer:** more or less of the low, the middle and the high tones.
+- **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum.
+- **Reverb** and **Delay:** how much of the track goes into the song's room and its echoes. All tracks share these two; how they sound is under **For the whole song**.
+
+Everybody who opens the song hears them, and so does an exported sound file.
+
+## The sound of a synth
+
+A track with a synth, such as **Saw lead** or a synth bass, has a button with a sound wave. It opens the sound itself, and is blue once you changed it.
+
+- **Oscillators** make the tone. Two that are a little out of tune with each other sound fuller.
+- **Volume over time** says how a note begins and dies away, and **Filter** how dull or bright it is. The filter can open and close during a note.
+- **Movement** adds vibrato, a filter that moves slowly, or frequency modulation.
+- **Listen** plays one note. While the song plays, you hear a change as you drag.
+
+**Original sound** brings the instrument's own sound back, and so does choosing another instrument.
 
 ## Your own recordings
 
@@ -121,6 +152,15 @@ The gallery is there when whoever runs Mintbeats has opened it.
 - **Withdraw** takes your song out of the gallery. You keep the song, and remixes that exist stay.
 - **Report** is for a song that should not be there, for example because it is somebody else's music. You don't need an account. A moderator looks at it.
 - When a moderator removes your song, its page tells you why, and you can object there.
+
+## Asking for an instrument
+
+Is there an instrument you miss? **Ask for an instrument** in the menu lists what others asked for. Vote with ▲ for what you
+would like to have too, or press **New** and say which instrument it is, what it is for, and where a free recording of it can be
+found if you know one. The requests with the most votes are on top. The moderators mark each one as added or refused, with an
+answer. An instrument that is added is there for everybody.
+
+You can change or delete your own request until it is decided. Nobody but the moderators sees who asked.
 
 ## The sounds
 

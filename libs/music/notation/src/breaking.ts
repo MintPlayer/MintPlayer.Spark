@@ -13,6 +13,8 @@ export interface BreakOptions {
   readonly keepAbove?: number;
   /** At most so many bars on a line, for small screens (PRD D15); null for as many as fit. */
   readonly barsPerLine?: number | null;
+  /** What the first line starts further to the right: on paper, the names of the parts stand before it. */
+  readonly indent?: number;
 }
 
 /** Room for the brace at the left, and a little at the right. */
@@ -27,13 +29,13 @@ const natural = (bars: readonly Measurement[], first: number, end: number): numb
  * and stops as soon as a new break meets an old one. Returns the first bar of every line.
  */
 export function breakLines(bars: readonly Measurement[], options: BreakOptions, previous: readonly number[] = []): readonly number[] {
-  const { fill = 0.9, keepAbove = 0.6, barsPerLine = null } = options;
-  const space = options.width - LEFT - RIGHT;
+  const { fill = 0.9, keepAbove = 0.6, barsPerLine = null, indent = 0 } = options;
   const most = barsPerLine ?? Infinity;
   const old = new Set(previous);
   const starts: number[] = [];
   let first = 0;
   while (first < bars.length) {
+    const space = options.width - LEFT - RIGHT - (first === 0 ? indent : 0);
     starts.push(first);
     const at = previous.indexOf(first);
     const oldEnd = at < 0 ? undefined : (previous[at + 1] ?? bars.length);
@@ -68,10 +70,11 @@ export function layoutSystems(
   starts: readonly number[],
   options: BreakOptions,
 ): readonly SystemLayout[] {
-  const { barsPerLine = null } = options;
-  const space = options.width - LEFT - RIGHT;
+  const { barsPerLine = null, indent = 0 } = options;
   let y = 0;
   return starts.map((first, index) => {
+    const left = LEFT + (index === 0 ? indent : 0);
+    const space = options.width - left - RIGHT;
     const end = starts[index + 1] ?? bars.length;
     const own = bars.slice(first, end);
     const used = natural(bars, first, end);
@@ -91,8 +94,8 @@ export function layoutSystems(
       staffTops.push(cursor);
       cursor += STAFF_HEIGHT + Math.max(...own.map((m) => m.below[k]));
     });
-    const width = LEFT + widths.reduce((sum, w) => sum + w, 0) + RIGHT;
-    const system = { first, end, widths, staffTops, x: LEFT, y, width, height: cursor + SPACE };
+    const width = left + widths.reduce((sum, w) => sum + w, 0) + RIGHT;
+    const system = { first, end, widths, staffTops, x: left, y, width, height: cursor + SPACE };
     y += system.height;
     return system;
   });

@@ -21,18 +21,26 @@
             <button type="button" class="instrument" [color]="colors.secondary" [disabled]="!store.mayEdit()" [title]="'app.track.instrumentTitle' | t" (click)="choosing.set({ track: track, instrument: track.instrument })" data-track-instrument>
               {{ names.ofId(track.instrument) }}
             </button>
+            @if (patchOf(track) !== null) {
+              <button type="button" [color]="on(track.synth !== null)" [title]="'app.synth.title' | t" [attr.aria-label]="'app.synth.title' | t" (click)="synth.set(track.id)" data-track-synth>
+                <spark-icon name="soundwave" />
+              </button>
+            }
+            <button type="button" [color]="on(hasEffects(track.effects))" [title]="'app.effects.title' | t" [attr.aria-label]="'app.effects.title' | t" (click)="effects.set(track.id)" data-track-effects>
+              <spark-icon name="sliders" />
+            </button>
             @if (player.failed().has(track.instrument)) {
               <button type="button" [color]="colors.warning" [title]="'app.track.retryTitle' | t" (click)="player.retryInstruments()">{{ 'app.track.retry' | t }}</button>
             }
           </div>
           <div class="line">
-            <label class="slider">
+            <label class="slider" [title]="track.automation.volume.length > 0 ? ('app.line.follows' | t) : ''">
               <span>{{ 'app.track.volume' | t }}</span>
-              <bs-range [min]="0" [max]="100" [value]="percent(track.volume)" [disabled]="!store.mayEdit()" (input)="mix(track, 'volume', $event, false)" (change)="mix(track, 'volume', $event, true)" data-track-volume />
+              <bs-range [min]="0" [max]="100" [value]="percent(track.volume)" [disabled]="!store.mayEdit() || track.automation.volume.length > 0" (input)="mix(track, 'volume', $event, false)" (change)="mix(track, 'volume', $event, true)" data-track-volume />
             </label>
-            <label class="slider">
+            <label class="slider" [title]="track.automation.pan.length > 0 ? ('app.line.follows' | t) : ''">
               <span>{{ 'app.track.pan' | t }}</span>
-              <bs-range [min]="-100" [max]="100" [value]="percent(track.pan)" [disabled]="!store.mayEdit()" (input)="mix(track, 'pan', $event, false)" (change)="mix(track, 'pan', $event, true)" data-track-pan />
+              <bs-range [min]="-100" [max]="100" [value]="percent(track.pan)" [disabled]="!store.mayEdit() || track.automation.pan.length > 0" (input)="mix(track, 'pan', $event, false)" (change)="mix(track, 'pan', $event, true)" data-track-pan />
             </label>
           </div>
           @if (store.mayEdit()) {
@@ -58,6 +66,9 @@
     </button>
   </div>
 }
+
+<app-effects-dialog [(track)]="effects" />
+<app-synth-dialog [(track)]="synth" />
 
 <bs-modal [open]="choosing() !== null" (openChange)="$event || choosing.set(null)">
   <ng-container *bsModalHeader>{{ (choosing()?.track === null ? 'app.track.add' : 'app.track.instrument') | t }}</ng-container>

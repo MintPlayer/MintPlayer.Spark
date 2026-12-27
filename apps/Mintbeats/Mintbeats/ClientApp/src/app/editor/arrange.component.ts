@@ -6,19 +6,21 @@ import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { BsRangeComponent } from '@mintplayer/ng-bootstrap/range';
 import { BsSelectComponent } from '@mintplayer/ng-bootstrap/select';
 import { wavePath } from '@mintplayer/music-engine';
-import type { Fraction, NewId, Op, Placed, PlacementRef, RollNote, Song } from '@mintplayer/music-model';
+import type { Automated, Fraction, NewId, Op, Placed, PlacementRef, RollNote, Song } from '@mintplayer/music-model';
 import {
-  audioFiles, barAt, barLength, barStart, changeAudio, compare, findPlaced, joinClips, makeUnique, meterAt, moveClip, nearest, newClip, placedIn, removeClip, repeatClip, rollNotes, scoreSeconds,
-  setClipLength, splitClip, subtract, toNumber, tracksOf, ZERO,
+  AUTOMATED, audioFiles, automationAt, barAt, barLength, barStart, changeAudio, compare, findPlaced, joinClips, makeUnique, meterAt, moveClip, nearest, newClip, placedIn, removeClip, removePoint, repeatClip, rollNotes, scoreSeconds,
+  setClipLength, setPoint, splitClip, subtract, toNumber, tracksOf, ZERO,
 } from '@mintplayer/music-model';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { RecordingFiles } from '../audio/recording-files';
 import { SongStore } from '../song/song-store';
+import { AutomationLineComponent } from './automation-line.component';
 import type { View } from './editor.service';
 import { EditorService } from './editor.service';
 import { PlayerService } from './player.service';
+import { RangeValueDirective } from './range-value.directive';
 import { UndoButtonsComponent } from './undo-buttons.component';
 import { fill } from './words';
 
@@ -52,7 +54,7 @@ function picture(notes: readonly RollNote[], start: number, scale: number): stri
 /** The tracks over the bars, with their clips as blocks (docs/mintbeats_PRD.md D47-D49). */
 @Component({
   selector: 'app-arrange',
-  imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsRangeComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
+  imports: [AutomationLineComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsRangeComponent, RangeValueDirective, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
   templateUrl: './arrange.component.html',
   styleUrl: './arrange.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +76,18 @@ export class ArrangeComponent {
   private readonly picked = signal<PlacementRef | null>(null);
   protected readonly drag = signal<Drag | null>(null);
   protected readonly spoken = signal('');
+
+  /** Which line of the tracks is shown over their clips; then the clips can't be moved (D67). */
+  protected readonly line = signal<Automated | null>(null);
+  protected readonly lines = computed(() => [
+    { value: '', label: this.language.t('app.line.none') },
+    ...AUTOMATED.map((what) => ({ value: what as string, label: this.language.t(`app.line.${what}`) })),
+  ]);
+  protected readonly end = computed(() => barStart(this.store.song(), this.store.song().bars));
+  protected readonly hasLine = computed(() => {
+    const [track, line] = [this.store.active(), this.line()];
+    return track !== null && line !== null && (this.store.song().tracks[track]?.automation[line].length ?? 0) > 0;
+  });
 
   /** The clip the commands are for. Undo and other people take clips away. */
   protected readonly chosen = computed(() => {
@@ -97,7 +111,7 @@ export class ArrangeComponent {
   protected readonly volume = computed(() => Math.round((this.audio()?.volume ?? 1) * 100));
 
   protected readonly scale = computed(() => WHOLE * this.zoom());
-  protected readonly width = computed(() => Math.ceil(toNumber(barStart(this.store.song(), this.store.song().bars)) * this.scale()));
+  protected readonly width = computed(() => Math.ceil(toNumber(this.end()) * this.scale()));
   protected readonly bars = computed(() => {
     const song = this.store.song();
     // Of many narrow bars only some have a number.
@@ -239,6 +253,27 @@ export class ArrangeComponent {
         if (made !== null) this.picked.set({ track, placement: made });
       },
     );
+  }
+
+  protected showLine(value: string | null): void {
+    this.line.set(AUTOMATED.find((what) => what === value) ?? null);
+  }
+
+  /** A point where the line already is, to move from there. */
+  protected addPoint(): void {
+    const [id, line, at] = [this.store.active(), this.line(), this.caretTime()];
+    if (id === null || line === null) return;
+    void this.store.run('changeLine', (song) => {
+      const { automation, volume, pan, effects } = song.tracks[id];
+      const slider = { volume, pan, reverb: effects.reverb, delay: effects.delay }[line];
+      const value = Math.round((automationAt(automation[line], at) ?? slider) * 100) / 100;
+      return setPoint(song, id, line, { at, value });
+    });
+  }
+
+  protected removeLine(): void {
+    const [id, line] = [this.store.active(), this.line()];
+    if (id !== null && line !== null) void this.store.run('changeLine', (song) => removePoint(song, id, line));
   }
 
   /** The same notes in another view. */

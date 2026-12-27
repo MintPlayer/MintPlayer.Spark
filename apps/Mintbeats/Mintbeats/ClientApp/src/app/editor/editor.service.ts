@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import type { Fraction, Fragment, Meter, NoteEvent, Op, Pitch, Selection, Song, Track, TrackProps } from '@mintplayer/music-model';
+import type { Fraction, Fragment, Meter, NewTrack, NoteEvent, Op, Pitch, Selection, Song, Track, TrackProps } from '@mintplayer/music-model';
 import {
   add, addTrack, apply, barAt, barStart, changeTrack, clipToWrite, compare, contentEnd, copyNotes, deleteBars, earliest, fromMidi, insertBars, keyAt, makeUnique,
   moveSemitones, moveSteps, pasteNotes, placedAt, placedIn, removeNotes, removeTrack, setKey, setLength, setMeter, setSlur, setTempo, subtract, toMidi,
@@ -475,6 +475,8 @@ export class EditorService {
       const fits = instrument.clefs.length >= staves;
       return changeTrack(song, track, {
         instrument: id,
+        // The sound of its own was made out of the one before.
+        synth: null,
         transpose: instrument.transpose,
         ...(fits ? { clefs: instrument.clefs } : {}),
         // A name that the user gave stays.
@@ -506,7 +508,7 @@ export class EditorService {
   }
 }
 
-export const newTrack = (instrument: BankInstrument, name: string): Omit<TrackProps, 'id' | 'order'> => ({
+export const newTrack = (instrument: BankInstrument, name: string): NewTrack => ({
   name,
   instrument: instrument.id,
   clefs: instrument.clefs,

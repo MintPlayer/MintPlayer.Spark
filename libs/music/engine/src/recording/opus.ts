@@ -1,17 +1,19 @@
 import type { OpusPacket } from './ogg-opus';
 import { oggOpus } from './ogg-opus';
 
-// A recording as an Opus file, made by the browser's own encoder (docs/mintbeats_PRD.md D58).
+// A recording or a whole song as an Opus file, made by the browser's own encoder (docs/mintbeats_PRD.md D58).
 
 /** What Opus works in. */
 export const OPUS_RATE = 48_000;
 const BITRATE = 96_000;
+/** For a finished song: nothing is made out of it again, so it may be larger. */
+export const SONG_BITRATE = 160_000;
 /** The encoder looks ahead: silence at the end pushes the last real frames out. */
 const PADDING = 4_800;
 /** Chunks that wait in the encoder before the page gets a turn. */
 const WAITING = 32;
 
-const configOf = (numberOfChannels: number): AudioEncoderConfig => ({ codec: 'opus', sampleRate: OPUS_RATE, numberOfChannels, bitrate: BITRATE });
+const configOf = (numberOfChannels: number, bitrate = BITRATE): AudioEncoderConfig => ({ codec: 'opus', sampleRate: OPUS_RATE, numberOfChannels, bitrate });
 
 /** Whether this browser can make such a file. Every browser can play one. */
 export async function canEncodeOpus(): Promise<boolean> {
@@ -35,7 +37,7 @@ export async function resample(channels: readonly Float32Array[], from: number, 
 }
 
 /** One or two channels as an Ogg Opus file, which decodes to exactly as many frames as went in (at 48 kHz). */
-export async function encodeOpus(channels: readonly Float32Array[], sampleRate: number): Promise<Blob> {
+export async function encodeOpus(channels: readonly Float32Array[], sampleRate: number, bitrate = BITRATE): Promise<Blob> {
   const sound = await resample(channels, sampleRate, OPUS_RATE);
   const frames = sound[0].length;
   const packets: OpusPacket[] = [];
@@ -54,7 +56,7 @@ export async function encodeOpus(channels: readonly Float32Array[], sampleRate: 
     },
     error: (error) => (failed = error),
   });
-  encoder.configure(configOf(sound.length));
+  encoder.configure(configOf(sound.length, bitrate));
   for (let at = 0; at < frames + PADDING && failed === undefined; at += OPUS_RATE) {
     const length = Math.min(OPUS_RATE, frames + PADDING - at);
     const data = new Float32Array(length * sound.length);

@@ -1,3 +1,7 @@
+import type { SynthPatch } from './synth';
+import type { Automation } from './automation';
+import type { SongMix, TrackEffects } from './effects';
+import { SONG_MIX } from './effects';
 import type { Fraction } from './fraction';
 import { fraction, ZERO } from './fraction';
 import type { Pitch } from './pitch';
@@ -48,6 +52,7 @@ export interface SongProps {
   readonly meters: readonly Meter[];
   readonly keys: readonly Key[];
   readonly repeats: readonly Repeat[];
+  readonly mix: SongMix;
 }
 
 export type Clef = 'treble' | 'bass' | 'alto' | 'tenor' | 'percussion';
@@ -69,6 +74,10 @@ export interface TrackProps {
   readonly pan: number;
   readonly mute: boolean;
   readonly solo: boolean;
+  readonly effects: TrackEffects;
+  readonly automation: Automation;
+  /** A sound of its own, which is played instead of the instrument's; null for none (D68). */
+  readonly synth: SynthPatch | null;
 }
 
 /** A note, or a chord when it has more pitches. It is stored once at its full length, also across a bar line. */
@@ -158,6 +167,7 @@ export function emptySong(bars = 16): Song {
     meters: [{ bar: 0, beats: 4, unit: 4 }],
     keys: [{ bar: 0, fifths: 0, mode: 'major' }],
     repeats: [],
+    mix: SONG_MIX,
     tracks: {},
   };
 }

@@ -1,0 +1,29 @@
+<bs-modal [open]="shown() !== null" (openChange)="$event || track.set(null)">
+  <ng-container *bsModalHeader>{{ 'app.effects.title' | t }}: {{ shown()?.name }}</ng-container>
+  @if (shown(); as own) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form>
+      <bs-checkbox [checked]="own.effects.equalizer !== null" [disabled]="!store.mayEdit()" (checkedChange)="use('equalizer', $event === true)" data-effect-equalizer>{{ 'app.effects.equalizer' | t }}</bs-checkbox>
+      <app-knobs names="app.effects" [rows]="equalizer()" />
+
+      <bs-checkbox [checked]="own.effects.compressor !== null" [disabled]="!store.mayEdit()" (checkedChange)="use('compressor', $event === true)" data-effect-compressor>{{ 'app.effects.compressor' | t }}</bs-checkbox>
+      <app-knobs names="app.effects" [rows]="compressor()" />
+      @if (own.effects.compressor !== null) {
+        <span class="label">{{ 'app.effects.key' | t }}</span>
+        <bs-select [options]="keys()" [value]="key()" [disabled]="!store.mayEdit()" (valueChange)="follow($event)" [inputLabel]="'app.effects.key' | t" data-effect-key />
+      }
+
+      <h2>{{ 'app.effects.sends' | t }}</h2>
+      <app-knobs names="app.effects" [rows]="sends()" />
+
+      <h2>{{ 'app.effects.song' | t }}</h2>
+      <p class="note">{{ 'app.effects.songText' | t }}</p>
+      <app-knobs names="app.effects" [rows]="shared()" />
+      <span class="label">{{ 'app.effects.delayQuarters' | t }}</span>
+      <bs-select [options]="echoes" [value]="echo()" [disabled]="!store.mayEdit()" (valueChange)="echoAt($event)" [inputLabel]="'app.effects.delayQuarters' | t" data-effect-echo />
+    </bs-form>
+  }
+  <div *bsModalFooter>
+    <button type="button" [color]="colors.primary" (click)="track.set(null)" data-effects-close>{{ 'app.close' | t }}</button>
+  </div>
+</bs-modal>

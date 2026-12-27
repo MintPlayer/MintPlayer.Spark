@@ -2,7 +2,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { bankLoader, chooseVariant } from '@mintplayer/music-bank';
 import { AudioEngine, type LoadInstrument, type LoadRecording, type Loop, type StripMix, type TransportState } from '@mintplayer/music-engine';
 import workletUrl from '@mintplayer/music-engine/worklet' with { loader: 'file' };
-import type { Performance, PlayNote, Song } from '@mintplayer/music-model';
+import type { Performance, PlayNote, Song, SynthPatch } from '@mintplayer/music-model';
 import { perform, playedTime, sampleOf } from '@mintplayer/music-model';
 import { RecordingFiles } from '../audio/recording-files';
 
@@ -192,9 +192,14 @@ export class PlayerService {
     this.engine?.setTrackMix(track, mix);
   }
 
+  /** The track has a sound of its own already. */
+  setTrackSynth(track: string, patch: SynthPatch): void {
+    this.engine?.setTrackSynth(track, patch);
+  }
+
   /** Lets a note be heard while it is written. Not while the song plays: it is in it then. */
-  preview(track: string, midi: number, velocity = 90): void {
-    if (!this.isPlaying()) this.start().preview(track, midi, velocity, 0.4);
+  preview(track: string, midi: number, velocity = 90, seconds = 0.4): void {
+    if (!this.isPlaying()) this.start().preview(track, midi, velocity, seconds);
   }
 
   /** After a call or a lock screen, from a tap. */

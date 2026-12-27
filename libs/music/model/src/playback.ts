@@ -1,3 +1,5 @@
+import type { Automated, AutomationPoint, LinePoint } from './automation';
+import { AUTOMATED, lineAt } from './automation';
 import type { Fraction } from './fraction';
 import { add, compare, earliest, latest, toNumber } from './fraction';
 import { toMidi } from './pitch';
@@ -28,6 +30,13 @@ export interface PlaySound {
   readonly volume: number;
 }
 
+/** A line of a track in played time. */
+export interface PlayCurve {
+  readonly track: string;
+  readonly what: Automated;
+  readonly points: readonly LinePoint[];
+}
+
 /** A stretch of the song that is played from start to end. */
 export interface PlaySection {
   /** Where it is in the score. */
@@ -41,6 +50,7 @@ export interface Performance {
   readonly notes: readonly PlayNote[];
   /** Sorted by `at`. */
   readonly sounds: readonly PlaySound[];
+  readonly curves: readonly PlayCurve[];
   readonly tempos: readonly { readonly at: number; readonly bpm: number }[];
   readonly sections: readonly PlaySection[];
   readonly length: number;
@@ -83,12 +93,27 @@ function sectionsOf(song: Song): readonly PlaySection[] {
   return sections;
 }
 
+/** Each section begins and ends at the height that the line has there, so a jump in the score is one in the line. */
+function curveOf(points: readonly AutomationPoint[], sections: readonly PlaySection[]): readonly LinePoint[] {
+  const line = points.map((p) => ({ at: quarters(p.at), value: p.value }));
+  return sections.flatMap(({ from, to, at }) => [
+    { at, value: lineAt(line, from) },
+    ...line.filter((p) => p.at > from && p.at < to).map((p) => ({ at: at + p.at - from, value: p.value })),
+    { at: at + to - from, value: lineAt(line, to) },
+  ]);
+}
+
 /** Everything that sounds. Muted tracks are in it: the mixer keeps them silent, so that muting works while it plays. */
 export function perform(song: Song): Performance {
   const sections = sectionsOf(song);
   const notes: PlayNote[] = [];
   const sounds: PlaySound[] = [];
+  const curves: PlayCurve[] = [];
   for (const track of tracksOf(song)) {
+    for (const what of AUTOMATED) {
+      const points = track.automation[what];
+      if (points.length > 0) curves.push({ track: track.id, what, points: curveOf(points, sections) });
+    }
     for (const placement of Object.values(track.placements)) {
       const clip = track.clips[placement.clip];
       if (clip === undefined) continue;
@@ -135,6 +160,7 @@ export function perform(song: Song): Performance {
   return {
     notes,
     sounds,
+    curves,
     tempos: tempos.filter((t, i) => i === 0 || t.bpm !== tempos[i - 1].bpm),
     sections,
     length: last === undefined ? 0 : last.at + last.to - last.from,

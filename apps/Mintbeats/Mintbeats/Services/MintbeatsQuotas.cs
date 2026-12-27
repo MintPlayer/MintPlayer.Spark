@@ -43,7 +43,7 @@ public static class MintbeatsLimits
 
     public const int MaxHeadBytes = 64 * 1024;
 
-    public const int MaxTrackPropsBytes = 8 * 1024;
+    public const int MaxTrackPropsBytes = 48 * 1024;
 
     public const int MaxRecordBytes = 8 * 1024;
 

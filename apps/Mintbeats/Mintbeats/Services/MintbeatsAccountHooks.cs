@@ -6,8 +6,8 @@ using MintPlayer.Spark.Abstractions.Storage;
 namespace Mintbeats.Services;
 
 /// <summary>
-/// Deleting an account deletes its songs with their content, members and invitations, what it published and its page, and takes it out of other people's
-/// songs. Spark runs this before it deletes the account; a throw stops the deletion, and a retry runs it again.
+/// Deleting an account deletes its songs with their content, members and invitations, what it published and its page, and its requests for an
+/// instrument, and takes it out of other people's songs. Spark runs this before it deletes the account; a throw stops the deletion, and a retry runs it again.
 /// </summary>
 [Register(typeof(ISparkAccountDeletionHandler), ServiceLifetime.Scoped)]
 public sealed partial class MintbeatsAccountDeletionHandler : ISparkAccountDeletionHandler
@@ -41,6 +41,13 @@ public sealed partial class MintbeatsAccountDeletionHandler : ISparkAccountDelet
                 profile.Delete(page);
                 await profile.SaveChangesAsync(cancellationToken);
             }
+        }
+
+        using (var requests = store.OpenSession())
+        {
+            foreach (var request in await MintbeatsAccountData.InstrumentRequestsAsync(requests, userId, cancellationToken))
+                requests.Delete(request);
+            await requests.SaveChangesAsync(cancellationToken);
         }
 
         foreach (var member in await MintbeatsAccountData.MembershipsAsync(store, userId, cancellationToken))
@@ -150,6 +157,31 @@ public sealed partial class MintbeatsRecordingsPersonalData : ISparkPersonalData
     }
 }
 
+/// <summary>The instruments the account asked for.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MintbeatsInstrumentRequestsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "instrumentRequests";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        return (await MintbeatsAccountData.InstrumentRequestsAsync(session, account.Id, cancellationToken))
+            .Select(r => new
+            {
+                name = r.Name,
+                description = r.Description,
+                link = r.Link,
+                status = r.Status.ToString(),
+                answer = r.Answer,
+                postedAt = r.PostedAt,
+            })
+            .ToList();
+    }
+}
+
 /// <summary>The songs of others the account is a member of.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MintbeatsMembershipsPersonalData : ISparkPersonalDataContributor
@@ -176,6 +208,9 @@ internal static class MintbeatsAccountData
         using var session = store.OpenSession();
         return await session.ToListAsync(session.Query<Song>(TimeSpan.FromSeconds(10)).Where(s => s.CreatedBy == userId), ct);
     }
+
+    public static async Task<List<InstrumentRequest>> InstrumentRequestsAsync(ISparkSession session, string userId, CancellationToken ct)
+        => await session.ToListAsync(session.Query<InstrumentRequest>(TimeSpan.FromSeconds(10)).Where(r => r.AuthorId == userId), ct);
 
     public static async Task<List<SongMember>> MembershipsAsync(ISparkStore store, string userId, CancellationToken ct)
     {

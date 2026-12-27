@@ -8,19 +8,20 @@ import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import type { SampleSet } from '@mintplayer/music-bank';
+import { canEncodeOpus } from '@mintplayer/music-engine';
 import { sampleOf, tracksOf } from '@mintplayer/music-model';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { RecordingFiles } from '../audio/recording-files';
 import { SongStore } from '../song/song-store';
 import { instrumentNames } from './instrument-names';
-import { abcObstacle, type ExportFormat, type Origin } from './song-files';
+import { abcObstacle, type ExportFormat, isSound, type Origin } from './song-files';
 import { SongFilesService } from './song-files.service';
 
 const NO_ORIGIN: Origin = { source: '', url: '', licence: '', composer: '', arranger: '', date: '', declaration: '' };
 
 /**
- * The Export dialog (D5, D21, D24): the song as MusicXML, MIDI, ABC (one track) or WAV, with the credits of its sounds and what the chosen format
+ * The Export dialog (D5, D21, D24): the song as a PDF of the score, MusicXML, MIDI, ABC (one track), WAV, MP3 or Opus, with the credits of its sounds and what the chosen format
  * can't hold. It sits in the page that provides the SongStore.
  */
 @Component({
@@ -45,7 +46,10 @@ export class ExportDialogComponent {
   private readonly names = instrumentNames();
 
   protected readonly colors = Color;
-  protected readonly formats: readonly ExportFormat[] = ['musicxml', 'midi', 'abc', 'wav'];
+  /** Not every browser can make an Opus file. */
+  private readonly canOpus = signal(false);
+  protected readonly formats = computed((): readonly ExportFormat[] => ['pdf', 'musicxml', 'midi', 'abc', 'wav', 'mp3', ...(this.canOpus() ? (['opus'] as const) : [])]);
+  protected readonly isSound = computed(() => isSound(this.format()));
   protected readonly format = signal<ExportFormat>('musicxml');
   protected readonly chosenTrack = signal<string | null>(null);
   protected readonly running = signal(false);
@@ -62,12 +66,16 @@ export class ExportDialogComponent {
     const chosen = this.chosenTrack() ?? this.store.active();
     return this.tracks().find((t) => t.id === chosen)?.id ?? this.tracks()[0]?.id ?? '';
   });
+  /** The part that is printed; empty for the whole score. */
+  protected readonly part = signal('');
   protected readonly obstacle = computed(() => (this.format() === 'abc' ? abcObstacle(this.store.song()) : null));
 
   constructor() {
+    void canEncodeOpus().then((can) => this.canOpus.set(can));
     effect(() => {
       const open = this.open();
       untracked(() => {
+        this.part.set('');
         this.error.set(null);
         this.lost.set([]);
         if (open) void this.load();
@@ -100,7 +108,7 @@ export class ExportDialogComponent {
     try {
       const song = this.store.song();
       const about = { title: this.store.title(), origin: this.origin(), credits: await this.files.creditLines(song), loadRecording: this.recordings.load };
-      const file = await this.files.export(song, format, about, this.track());
+      const file = await this.files.export(song, format, about, format === 'pdf' ? this.part() : this.track());
       if (file === null) {
         this.error.set(this.language.t('app.files.abcImpossible'));
         return;
@@ -109,7 +117,7 @@ export class ExportDialogComponent {
       this.lost.set(Object.entries(file.report?.left ?? {}).map(([code, count]) => ({ key: `app.files.left.${code}`, count: count ?? 0 })));
     } catch (error) {
       console.error('The song could not be exported:', error);
-      this.error.set(this.language.t(format === 'wav' ? 'app.files.wavFailed' : 'app.files.exportFailed'));
+      this.error.set(this.language.t(isSound(format) ? 'app.files.soundFailed' : 'app.files.exportFailed'));
     } finally {
       this.running.set(false);
     }

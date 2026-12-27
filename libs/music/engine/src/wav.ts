@@ -59,7 +59,17 @@ export function gainFor(channels: readonly Float32Array[]): number {
   return peak === 0 ? 1 : Math.min(MOST_GAIN, FILE_PEAK / peak);
 }
 
+/** The channels at the level of a file, for an encoder that takes no gain. The buffer's own samples are changed. */
+export function atFileLevel(buffer: AudioBuffer): readonly Float32Array[] {
+  const channels = channelsOf(buffer);
+  const gain = gainFor(channels);
+  for (const channel of channels) for (let i = 0; i < channel.length; i++) channel[i] *= gain;
+  return channels;
+}
+
+const channelsOf = (buffer: AudioBuffer): readonly Float32Array[] => Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+
 export function wavOf(buffer: AudioBuffer, bits: WavBits = 16): Uint8Array<ArrayBuffer> {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const channels = channelsOf(buffer);
   return encodeWav(channels, buffer.sampleRate, bits, gainFor(channels));
 }

@@ -1,0 +1,90 @@
+// What an MP3 file says about itself: an ID3v2.3 tag, which goes before the sound. Players show the title and the composer, and the comment.
+import { Bytes } from "std.binary"
+import "std.collections"
+import "std.strings"
+
+class Id3Tag {
+  private var body: List<i32> = List<i32>()
+
+  // An empty text is left out.
+  fn title(text: string) {
+    this.frame("TIT2", text)
+  }
+
+  fn composer(text: string) {
+    this.frame("TCOM", text)
+  }
+
+  fn comment(text: string) {
+    this.frame("COMM", text)
+  }
+
+  // The bytes of the tag; none when nothing was said.
+  fn bytes(): Bytes {
+    if this.body.count == 0 {
+      return Bytes(0)
+    }
+    let out = Bytes(10 + this.body.count)
+    // "ID3", version 2.3, no flags.
+    out[0] = 73
+    out[1] = 68
+    out[2] = 51
+    out[3] = 3
+    // The size has 7 bits in each byte, so that no player takes it for sound.
+    let size = this.body.count
+    for i in 0..4 {
+      out[6 + i] = (u8)((size >> (21 - 7 * i)) & 127)
+    }
+    for i in 0..size {
+      out[10 + i] = (u8)this.body[i]
+    }
+    return out
+  }
+
+  private fn frame(id: string, text: string) {
+    if text.len() == 0 {
+      return
+    }
+    let content = List<i32>()
+    // The text is UTF-16, the only Unicode that version 2.3 has.
+    content.add(1)
+    if id == "COMM" {
+      // English, and an empty description.
+      content.add(101)
+      content.add(110)
+      content.add(103)
+      add16(content, 0xFEFF)
+      add16(content, 0)
+    }
+    add16(content, 0xFEFF)
+    var i = 0
+    while i < text.len() {
+      let point = text.codePointAt(i)
+      if point > 65535 {
+        add16(content, 0xD800 + ((point - 65536) >> 10))
+        add16(content, 0xDC00 + ((point - 65536) & 1023))
+        i = i + 2
+      } else {
+        add16(content, point)
+        i = i + 1
+      }
+    }
+    for j in 0..4 {
+      this.body.add(id.codePointAt(j))
+    }
+    for j in 0..4 {
+      this.body.add((content.count >> (24 - 8 * j)) & 255)
+    }
+    this.body.add(0)
+    this.body.add(0)
+    for value in content {
+      this.body.add(value)
+    }
+  }
+}
+
+// The low byte first, as the mark at the start says.
+fn add16(content: List<i32>, unit: i32) {
+  content.add(unit & 255)
+  content.add(unit >> 8)
+}

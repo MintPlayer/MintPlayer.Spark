@@ -1,7 +1,9 @@
 import { Click } from './click';
+import { Compressors } from './compressors';
+import { CurveSource } from './curves';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
-import type { EngineCommand, EngineSettings, EngineStatus, PlayedNote, ScoreUpdate } from './protocol';
-import { clickOutput, previewOutput } from './protocol';
+import type { EngineCommand, EngineSettings, EngineStatus, EngineTrack, PlayedNote, ScoreUpdate } from './protocol';
+import { clickOutput, previewOutput, synthId } from './protocol';
 import type { RecordingData } from './recordings';
 import { Recordings } from './recordings';
 import type { SequencerSink, SoundingNote } from './sequencer';
@@ -19,8 +21,12 @@ export class EngineCore implements SequencerSink {
   reporting = false;
   private readonly ticker: Click;
   private readonly recordings: Recordings;
+  private readonly compressors: Compressors;
+  private readonly curves: CurveSource;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
+  /** The tracks with a sound of their own. */
+  private own: ReadonlySet<string> = new Set();
   private preview: { key: number; frames: number } | null = null;
 
   constructor(
@@ -31,6 +37,8 @@ export class EngineCore implements SequencerSink {
     this.sequencer = new Sequencer(sampleRate, this);
     this.ticker = new Click(sampleRate);
     this.recordings = new Recordings(sampleRate);
+    this.compressors = new Compressors(sampleRate);
+    this.curves = new CurveSource(sampleRate, settings);
   }
 
   /** Resolves when instruments may be loaded. */
@@ -77,6 +85,9 @@ export class EngineCore implements SequencerSink {
       case 'preview':
         this.startPreview(command.instrument, command.key, command.velocity, command.seconds);
         break;
+      case 'synth':
+        if (this.own.has(command.track)) this.load(synthId(command.track), { kind: 'synth', patch: command.patch });
+        break;
       case 'unload':
         for (const source of this.sources) source.unload(command.id);
         this.recordings.unload(command.id);
@@ -100,6 +111,8 @@ export class EngineCore implements SequencerSink {
       this.recordings.begin();
       this.sequencer.eachSound(this.want);
       this.recordings.render(outputs, offset, count);
+      this.compressors.process(outputs, offset, count);
+      this.curves.render(outputs, offset, count, this.sequencer.quarter, this.sequencer.quarterAfter(count));
       this.ticker.render(outputs[clickOutput(this.settings)], offset, count);
       this.sequencer.commit(count);
       if (this.preview !== null && (this.preview.frames -= count) <= 0) this.endPreview();
@@ -144,10 +157,28 @@ export class EngineCore implements SequencerSink {
   }
 
   private update(update: ScoreUpdate): void {
-    if (update.tracks !== undefined) this.sequencer.setTracks(update.tracks);
+    if (update.tracks !== undefined) {
+      this.setSynths(update.tracks);
+      this.sequencer.setTracks(update.tracks);
+      this.compressors.setTracks(update.tracks);
+      this.curves.setTracks(update.tracks);
+    }
     if (update.timeline !== undefined) this.sequencer.setTimeline(update.timeline);
     for (const { track, notes } of update.notes ?? []) this.sequencer.setNotes(track, notes);
     for (const { track, sounds } of update.sounds ?? []) this.sequencer.setSounds(track, sounds);
+    for (const { track, curves } of update.curves ?? []) this.curves.setCurves(track, curves);
+  }
+
+  /** The sounds that tracks have of their own. A note that sounds takes the change along. */
+  private setSynths(tracks: readonly EngineTrack[]): void {
+    const own = new Set<string>();
+    for (const { id, synth } of tracks) {
+      if (synth === undefined) continue;
+      own.add(id);
+      this.load(synthId(id), { kind: 'synth', patch: synth });
+    }
+    for (const id of this.own) if (!own.has(id)) for (const source of this.sources) source.unload(synthId(id));
+    this.own = own;
   }
 
   private startPreview(instrument: string, key: number, velocity: number, seconds: number): void {

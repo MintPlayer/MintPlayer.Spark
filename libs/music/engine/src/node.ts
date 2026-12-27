@@ -1,14 +1,14 @@
 import type { WorkletSetup } from './protocol';
-import { outputCount, PROCESSOR_NAME } from './protocol';
+import { channelCounts, PROCESSOR_NAME } from './protocol';
 
-/** Adds the worklet to a context and makes the node, with a stereo output for every track. */
+/** Adds the worklet to a context and makes the node, with a stereo output for every track and those of the lines. */
 export async function createEngineNode(context: BaseAudioContext, workletUrl: string, setup: WorkletSetup): Promise<AudioWorkletNode> {
   await context.audioWorklet.addModule(workletUrl);
-  const outputs = outputCount(setup);
+  const channels = channelCounts(setup);
   return new AudioWorkletNode(context, PROCESSOR_NAME, {
     numberOfInputs: 0,
-    numberOfOutputs: outputs,
-    outputChannelCount: new Array<number>(outputs).fill(2),
+    numberOfOutputs: channels.length,
+    outputChannelCount: [...channels],
     processorOptions: setup,
   });
 }

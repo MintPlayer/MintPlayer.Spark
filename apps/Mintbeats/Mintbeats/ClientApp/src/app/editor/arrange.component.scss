@@ -128,6 +128,11 @@
     border: 2px solid var(--bs-orange);
   }
 
+  // While the lines are drawn.
+  &:disabled {
+    opacity: 0.5;
+  }
+
   &.dragged {
     z-index: 1;
     opacity: 0.8;

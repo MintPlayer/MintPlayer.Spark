@@ -24,6 +24,15 @@
           "queryId": "6b048141-3243-435c-8d09-87e4ef8d3dce",
           "alias": "gallery",
           "order": 2
+        },
+        {
+          "id": "ca0eb000-0000-4000-8000-000000000003",
+          "name": "programUnits.instrumentRequests",
+          "icon": "bi-lightbulb",
+          "type": "query",
+          "queryId": "ca0e0c0d-0000-4000-8000-000000000062",
+          "alias": "instrument-requests",
+          "order": 3
         }
       ]
     }

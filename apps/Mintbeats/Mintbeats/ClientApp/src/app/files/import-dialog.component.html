@@ -18,6 +18,8 @@
           <div class="actions">
             <button type="button" [color]="colors.secondary" [disabled]="pasted().trim() === ''" (click)="readPasted()" data-import-read>{{ 'app.files.readText' | t }}</button>
           </div>
+          <h3 class="heading">{{ 'app.sources.title' | t }}</h3>
+          <app-source-search (found)="take($event)" />
         }
         @case ('reading') {
           <p role="status">{{ 'app.files.reading' | t }}</p>

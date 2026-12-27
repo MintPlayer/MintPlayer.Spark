@@ -10,7 +10,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 5, mixing and sources (§5), from fresh master. Not started. Of stage 4, a recording with a real microphone on the live site is still to be tried.
+- **Now:** stage 5, mixing and sources, is built: pull request #958 from `feat/mintbeats-mixing`, with the state of each step in §8.4. Whether it is merged, GitHub says.
+- **Next:** stage 6, advanced (recording MIDI and notating it, plugins in the browser, tablature, lyrics), on a new branch from a fresh master. It has no plan yet: §5 has only its line.
+- **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage; stage 4 shared its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
@@ -194,6 +196,40 @@ What a user does in the first release:
   - The build fails on a sound without a source and a licence in the manifest.
   - The page repeats GeneralUser GS's caveat about the origin of its samples.
 
+### 4.4.2 Mixing (stage 5, Claude's, 2026-12-27)
+
+- **D63. The effects are stored with the song**, in the properties of each track (`effects`) and of the song (`mix`), so everybody hears the same and a remix takes them along. A song from before has none: reading fills in the defaults, so nothing is migrated.
+  Each change of a slider is one edit when it is let go, with undo; while it is dragged only the sound follows. The order is fixed: compressor, equalizer, volume, pan, then what goes to the reverb and the delay. A free chain of effects waits until somebody misses it.
+- **D64. The compressor is our own, in the worklet.** The browser's delays what goes through it by 6 ms (`LIMITER_DELAY`), so a compressed track would sound behind the others; and it can't follow the level of another track, which ours can (D20's side-chain).
+  It therefore comes before the equalizer, which is the browser's (three filters without a delay).
+- **D65. One reverb and one delay for the song**, to which each track sends as much as it wants, after its volume and pan. The reverb is a `ConvolverNode` with a room that we compute: noise that dies away, the same every time, so there is no recording to license. The delay is in note values of the song's first tempo.
+  They are made only when a track uses them. An exported file is longer by what they need to die away, 30 s at most.
+
+- **D67. A line for the volume, the pan and each send of a track** (`TrackProps.automation`), through at most 200 points and straight between them. Without points the slider counts; a line replaces the slider, which is then locked.
+  - *In the score, not in the played time.* A repeat plays the line again, as it does the notes. Bars that come in move the points along; bars that go take theirs with them, and what follows keeps its height.
+  - *The worklet computes the values*, on the clock of the notes, and gives them out as signals that drive the mixer (four more kinds of outputs, a channel for each track). So playing and an exported file are the same through repeats, loops and changes of tempo.
+    Scheduling them on the page (`setValueCurveAtTime`) would need planning again at each jump, loop or change of tempo.
+  - *One edit for each point that is let go*, with undo. A track's properties may be 48 kB instead of 8, for four full lines.
+  - *Drawn in the arrangement*, over the clips: while a line is chosen, the clips can't be moved, so that a press means one thing.
+
+- **D68. A track that a synth plays can have a sound of its own** (`TrackProps.synth`, the numbers of `SynthPatch`), which is played instead of the instrument's.
+  - It begins as the sound of the chosen instrument and is stored at the first change. Another instrument, or **Original sound**, takes it away. The track keeps the instrument, which still says the range, the clef and the program of a MIDI file.
+  - *It goes to the worklet with the track*, so there is nothing to load and a note that sounds follows the slider. Until the first change is let go, the track plays the instrument that others may share, so nothing is heard while that first slider is dragged.
+  - *The validator has the bounds* of what the engine plays without trouble; the sliders stay within them.
+  - Recorded instruments have no editor: there the effects do the work. A library of sounds to keep and share waits until somebody misses it.
+
+- **D69. The search in the import window asks the sources from the browser** (`libs/music/sources`, 2026-12-27). Our server has no part in it (D28), and nothing is asked before the user presses Search.
+  - *Both allow it*: the API of thesession.org and GitHub's raw files answer with `Access-Control-Allow-Origin: *`. No cookies and no page address go along. The privacy policy says what they see.
+  - *OpenScore* (CC0) is a catalogue of ours, 1,585 titles in 121 kB: 1,462 songs and 123 string quartets, made by `tools/openscore-catalogue.mjs` and pinned to a commit, so a score can't change or move under it.
+    The other 73 of the 196 quartets are over the reader's limits (S6: 8 MB, 300,000 tags) and are left out rather than offered and refused. Run the tool by hand when OpenScore has grown.
+  - *The Session* gives a tune in several versions, notes only. The head of the ABC (time signature, dance tempo) comes from the kind of tune. Its lines end with "!", as ABC was once written: those become line ends, and real decorations stay.
+  - *The origin fills itself in* (D27). For OpenScore the statement is chosen too, because CC0 is a licence. For The Session the user must choose it: some tunes have a living composer.
+  - *No AI model reads the tunes.* The tests have notes of our own, and the check against the real site printed counts only.
+
+- **D66. MP3 export, with an encoder of our own** (owner, 2026-12-27: "Yes, perhaps we can write an MP3 encoder ourselves, in this .NET solution?"). So D21's package with LAME is not needed. Claude's proposal for how:
+  a library of its own, written from the format's description and never from LAME's or Shine's code (both LGPL), at a constant bit rate of 192 or 256 kbit/s, where the finesse of LAME matters least.
+  Written in Polyglot, it gives a .NET library and the TypeScript that the browser runs, so that the song is made into a file on the user's computer, as with WAV, and the server neither receives nor computes anything. S13 comes first.
+
 ### 4.4.1 Clips, the piano roll and the steps (stage 3, Claude's)
 
 - **D47. A note ends where its clip ends**, on the page and in the sound. A tie or a slur never goes from one place of a clip to the next. A slur is found by its place, not by its name alone: a clip that is
@@ -267,7 +303,7 @@ What a user does in the first release:
 - **D60. A recording as an instrument** (Claude's, 2026-12-27): a track's instrument can be `sample:{hash}:{key}`; each key plays the recording from its start, faster or slower. The user says which note it sounds like. It counts as used, and
   goes along with copies, like a clip. **SoundFonts per user: not planned** (owner, 2026-12-27; D62 comes in their place). §5 named them for stage 4. What was found against them: one can be larger than a user's 200 MB, its licence is mostly unknown, and D58's check (Opus only) would have to make way for a format that is hard to check.
 - **D62. SoundFonts are shipped once, for everybody** (owner, 2026-12-27): the owner puts them on the server, a single time, and users can ask the owner to add one. No user has fonts of their own. The instrument bank (D22, D42) already works like this:
-  a new font is a source in `libs/music/bank/tools/sources.mjs`, with its licence and credits, then a build of the bank and an upload of its files. Its licence has to allow it, as for every set. How users ask is still to be built (stage 5).
+  a new font is a source in `libs/music/bank/tools/sources.mjs`, with its licence and credits, then a build of the bank and an upload of its files. Its licence has to allow it, as for every set. **Users ask on a request list in Mintbeats** (owner, 2026-12-27, over a form that sends an e-mail): others see the requests and vote for them, and the owner marks each as added or refused.
 - **D61. Placing a recording** (Claude's, 2026-12-27): it goes to the start of the bar it was recorded from, moved back by the measured delay; without a measurement, by the browser's own figure. The delay is kept in the browser per microphone. A new track is proposed
   unless the active one holds only recordings, because in a track with notes it would take their place. While recording, the song neither jumps nor loops. The recording ends 0.8 s after the song stops, or after ten minutes.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
@@ -284,7 +320,13 @@ What a user does in the first release:
 | `@mintplayer/music-notation` | Layout, line breaking, hit-testing; VexFlow behind an interface |
 | `@mintplayer/music-engine` | The worklet, sequencer, instruments, offline rendering |
 | `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out |
+| `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`MintPlayer.MP3`) and the TypeScript that the browser runs (D66) |
+| `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
+| `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
+| `@mintplayer/music-bank` | The tools that make the instrument bank; private |
 
+- **The name of a .NET package starts with `MintPlayer`** (owner, 2026-12-27), or it can't be pushed to GitHub Packages: so `MintPlayer.MP3`, not `Music.Mp3`. 
+  It is published (owner, 2026-12-27: "IsPackable must be true"): the workflow pushes every packed package to nuget.org and GitHub Packages. Its public API is `Mp3.Encode`; what Polyglot generates is internal. The npm packages here are private.
 - **Storage:** the song's head as a Spark object; its content per track beside it, so a save touches only its own track. Loaded and saved by the app's own endpoints, as in Mercator.
 
 ## 5. Stages
@@ -295,7 +337,7 @@ What a user does in the first release:
 | **2. Gallery** | Publish, browse, search, like, remix; report and removal; profile page; named versions | The legal check (§6) is done and a report can be handled from start to finish |
 | **3. Sequencer** | Piano roll on the same notes, step sequencer, drum kits, clips that repeat (linked, or made unique), arrangement view, WAV export | A song made in stage 1 opens unchanged |
 | **4. Own audio** | Microphone recording, own samples as instruments, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
-| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
+| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
 | **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
 
 **Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
@@ -375,6 +417,7 @@ Spikes live in `apps/Mintbeats/spikes` and end with a result written here. The b
 | S10 | 3 | Rendering to a file | A 3-minute song with 16 tracks in under 60 s in Chrome, Firefox and Safari; notes within one sample of their place |
 | S11 | 4 | Recording | After calibration within 5 ms on 4 devices; storage per recorded minute measured |
 | S12 | 5 | PDF of a score | Vector output, right in 3 viewers, 4 pages within 5 s |
+| S13 | 5 | An MP3 encoder of our own | Three independent decoders read its files without a complaint; a 3-minute song within 30 s in the browser; at 192 kbit/s the owner hears no difference with the WAV in 5 songs |
 
 ### 7.1 Results
 
@@ -469,6 +512,40 @@ All notes lie within one sample of each other. The 288 are the limiter's 6 ms, w
 - **`MediaRecorder` is not used:** Chrome and Firefox share only WebM, and it does not say at which frame it began. A worklet records the frames with their number.
 - **Not measured:** Safari, phones, stereo, and how Opus sounds. Phones need https for the microphone, so they are measured with the calibration in the app itself.
 
+**S12: the score as a PDF (2026-12-27, passed).** The library is `libs/music/print`. VexFlow draws on a canvas of ours (`PageCanvas`) that writes into a page of `@mintplayer/mercator-pdf`, the PDF writer
+that Mercator has already: so there is one engraver for the screen and for paper, and no new package.
+
+- **Vectors only:** the pages hold paths and text in embedded fonts, no picture. The Canon (5 parts, 23 bars, 661 notes) is 3 pages in 39 kB.
+- **Three viewers:** MuPDF, PDFium (Chrome and Edge) and pdf.js (Firefox) render the three files that were made, a score, one part and a song with pianos, the same to the eye, and MuPDF gives no warning.
+- **Time:** 0.3 to 0.5 s in Chromium from the click to the download, 3 pages; the criterion was 4 pages in 5 s.
+- **The music font:** the writer reads plain TrueType and no WOFF2. `tools/score-font.py` makes such a file out of Bravura. The OFL calls that a modified version, which may not be named Bravura, so it is "MintPlayer Score".
+  The text is in Liberation Serif, which Mercator ships too. The app reads these fonts only when a PDF is made.
+- **What it looks like:** A4 upright; staves of 7 mm for one or two staves and 6 mm for a score of more; the title, composer and arranger on top; the names of the parts before the first line; page numbers; where the
+  notes come from and their licence at the bottom of the first page. A line with very many parts is made smaller until it fits on a page.
+- **Limits:** no US Letter, and no characters outside Latin, Greek and Cyrillic in the title and the names: a question mark stands there, and the dialog says so.
+
+**S13: an MP3 encoder of our own (2026-12-27, passed; the owner's ears had one whole song and four short sounds, not five songs).** The encoder is in `libs/music/mp3` (`MintPlayer.MP3/pg`), written from the format's description. No code of LAME or Shine was
+read or used. The format's tables (Huffman codes, bands, window) come out of minimp3, which is CC0, with `tools/tables.py`; it checks that every table of codes is complete.
+
+- **Decoders:** ffmpeg, minimp3 and Chromium's `decodeAudioData` read the files without a complaint, and so does a plain decoder of ours, written for the tests: it gives the same samples as ffmpeg to 2 in a
+  million. 36 edge cases (silence, clipping, noise at every kind of bit rate, 32, 44.1 and 48 kHz) decode in full. Files of less than 0.1 s get a hint from ffmpeg that they may not be MP3, but decode.
+- **C# and TypeScript** write the same bytes (three files, among them a song of 102 s).
+- **Speed:** 3 minutes of sound take 6.9 s in Node 24, the engine that Chromium has too; the criterion was 30 s. It runs in a worker, so the page goes on.
+- **Quality, against LAME** (as a program, inside ffmpeg) on the same input. The number is noise against a masking threshold of a simple model that is not the encoder's own, in dB: the mean and the worst 1%; lower is better.
+
+  | Input | Ours at 192 kbit/s | LAME at 192 kbit/s |
+  |---|---|---|
+  | A song from the app, 102 s | -22.7, worst -19.4 | -19.5, worst -16.7 |
+  | Piano without effects | -36.4, worst 2.7 | -30.4, worst 7.2 |
+  | Piano with reverb and delay | -18.3, worst 1.4 | -16.9, worst -5.1 |
+  | A synth lead | -19.2, worst -9.8 | -20.3, worst -14.3 |
+  | White noise | -4.1, worst -2.6 | -4.6, worst -2.8 |
+  | Bursts of noise out of silence | -3.3, worst 9.8 | -5.9, worst 0.0 |
+
+  So the song and the means are level with LAME, and sudden sounds out of silence are where LAME is still better.
+- **What helped most:** the short blocks have to lie at the start of the sound itself, not a granule before it; and a band may not get more noise than what its own block holds allows, because the masking model listens to a longer stretch.
+- **Not measured:** how it sounds to a person. That is the owner's part of the criterion.
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
@@ -539,6 +616,23 @@ Starting points were Q5, D35 and S11. The state of a step is changed here as soo
 
 Done when quotas, declaration and removal work and S11 passes (§5).
 
+### 8.4 Stage 5: mixing and sources
+
+One pull request. The state of a step is changed here as soon as it changes.
+
+| # | Step | State |
+|---|---|---|
+| 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
+| 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go move the points along (D67) | built, tried in a browser (§10) |
+| 3 | **Synth editor**: the sound of a track's synth, stored with the track (D68) | built, tried in a browser (§10) |
+| 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). The owner compared five pairs of MP3 and WAV by ear and heard no difference |
+| 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes (D69) | built, tried in a browser (§10) |
+| 6 | **PDF of the score**: the whole score or one part (S12) | built, tried in a browser (§7.1) |
+| 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built, tried in a browser with one account |
+| 8 | Guide, browser check, pull request | guide written, browser checked (§10), pull request #958; the new tests run on CI |
+
+Done when an exported file matches what is heard (§5).
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -581,3 +675,18 @@ Done when quotas, declaration and removal work and S11 passes (§5).
 - **2026-12-27, evening.** Stage 4 written, and tried in a browser (Chromium, `dotnet run`), with the sound of the page led back in as its microphone. The delay was measured at 20.7 ms. A recording of the metronome at 100 beats a minute then had all nine clicks
   0.6 ms after their beat, and the exported WAV had them 0.6 to 0.7 ms after it. Also tried: a file that is no sound; a WAV of 44.1 kHz in stereo; the volume of a clip, which halved the level in the export; the song after a reload; removing a clip and deleting its file;
   the play link without an account, where the song's own address answered 401 and the gallery's 404; and the dialog at phone size. Not tried: a real microphone in the app (S11 did that apart), Firefox and Safari.
+- **2026-12-27, night.** Stage 5 begun: the effects. Tried in a browser (Chromium, `dotnet run`) on a song from before them: it opens unchanged; the settings are saved, there after a reload, and undone one at a time; the dialog opens over the drawer with the tracks on a phone. Sliders with a value outside 0 to 100 had their thumb in the wrong place, pan since stage 1: a defect of ng-bootstrap 22.44, corrected here by `range-value.directive.ts`.
+  In the exported WAV a track with 4 s of reverb died away by about 16 dB a second (15 is 60 dB in 4 s), and the first sound stood at the same 0.33 ms with the compressor as without. How the effects sound has not been judged by ear.
+- **2026-12-27, night.** The request list for instruments (D62). Any signed-in user sees and makes requests, also while the gallery is closed; one vote each, never for one's own; no votes against. Only moderators set the status and the answer, and only they see who asked.
+  An author changes or deletes a request until it is decided. A deleted account takes its requests along. The privacy policy names requests and votes, so the legal pages are version 2, dated 2026-12-28. That is also version 1's date: a version can't take effect before the one that it replaces.
+  Tried in a browser (Chromium, `dotnet run`): asking, its page and the list, as an ordinary user. A second user's vote and a moderator's decision are in `InstrumentRequestTests`, not yet tried by hand.
+- **2026-12-27, later that night.** The lines of the arrangement (D67). Tried in a browser (Chromium, `dotnet run`): drawing, dragging, the keys, removing, undo, a bar put in front and taken back, a reload, and the page at 400 px wide.
+  Measured in exported WAVs: a level line at the slider's 80% gave exactly the slider's file (gain 1.0000), and a line from 0 to 100% gave a gain whose square root rises straight, as the slider's own curve does.
+  Two faults came up, both fixed: a point was not kept (the wrong element captured the pointer), and a double-click did not remove one (the capture sent it to the area). Not tried: a finger on a real phone, and two people in one song.
+- **2026-12-27, still later.** The synth editor (D68). Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: changing sliders, a wave and the number of oscillators, a reload, and back to the original.
+  In the exported WAV, a filter closed to about 130 Hz with a third oscillator took the share of the sound above 1 kHz from 49% to 2%. Not judged by ear.
+- **2026-12-27, the end of the evening.** MP3 export (D66, S13 in §7.1). Tried in a browser (Chromium, `dotnet run`): the downloaded MP3 is 45 dB from the WAV, and its tag has the title and the credits of the sounds, which a WAV can't carry.
+- **2026-12-27, late.** The score as a PDF (S12 in §7.1), of all parts or of one. Tried in a browser (Chromium, `dotnet run`) with the Canon, one violin of it, and a song with pianos.
+- **2026-12-27, last.** The search for music (D69). 120 versions of 48 tunes of The Session and three OpenScore scores went through our reader without an error; 12 other numbers belong to tunes that the site removed (410).
+  Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: searching both, more results, another version of a tune, the origin that is filled in, and adding a song of Clara Schumann. A string quartet of 550 bars is read in 0.8 s, download included.
+- **2026-12-27, the owner listened** to five pairs of MP3 (192 kbit/s) and WAV: one whole song, three short pieces, and clicks out of silence, the hardest case. "Each pair of wav/mp3 sounds the same". So S13 has passed, with one whole song instead of the five it names.

@@ -1,0 +1,7 @@
+@for (row of rows(); track row.key) {
+  <label class="slider">
+    <span>{{ names() + '.' + row.key | t }}</span>
+    <span class="value">{{ row.text }}</span>
+    <bs-range [min]="row.min" [max]="row.max" [step]="row.step" [value]="row.value" [disabled]="!store.mayEdit() || row.isLine" [title]="row.isLine ? ('app.line.follows' | t) : ''" (input)="move(row, $event, false)" (change)="move(row, $event, true)" [attr.data-knob]="row.key" />
+  </label>
+}
