@@ -12,6 +12,9 @@ public static class MintbeatsRateLimits
 
     public const string PlayPolicy = "mintbeats-play";
 
+    /// <summary>Recordings, up and down: a song may have dozens.</summary>
+    public const string AudioPolicy = "mintbeats-audio";
+
     /// <summary>Spark's limiter, over the editor's API too.</summary>
     public static void ConfigureSparkLimiter(SparkRateLimiterOptions limiter)
         // Assigning replaces Spark's defaults, so they are listed.
@@ -21,6 +24,7 @@ public static class MintbeatsRateLimits
     {
         var savesPerMinute = configuration.GetValue("Mintbeats:RateLimits:SavesPerMinute", 240);
         var playsPerMinute = configuration.GetValue("Mintbeats:RateLimits:PlaysPerMinute", 60);
+        var audioPerMinute = configuration.GetValue("Mintbeats:RateLimits:AudioPerMinute", 300);
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -30,6 +34,7 @@ public static class MintbeatsRateLimits
                     : $"ip:{context.Connection.RemoteIpAddress}",
                 savesPerMinute));
             options.AddPolicy(PlayPolicy, context => Window($"ip:{context.Connection.RemoteIpAddress}", playsPerMinute));
+            options.AddPolicy(AudioPolicy, context => Window($"ip:{context.Connection.RemoteIpAddress}", audioPerMinute));
         });
         return services;
     }

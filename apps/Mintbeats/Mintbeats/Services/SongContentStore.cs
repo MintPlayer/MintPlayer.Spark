@@ -125,10 +125,12 @@ public sealed partial class SongContentStore
         }
     }
 
-    /// <summary>Removes the content under a key: a song's, or a fixed copy's.</summary>
+    /// <summary>Removes the content under a key, with what it says about its recordings: a song's, or a fixed copy's.</summary>
     public async Task DeleteCopyAsync(string key, CancellationToken ct)
     {
         await DeleteByPrefixAsync<SongTrackContent>(SongTrackContent.PrefixOf(key), ct);
+        // The files go with the sweep, once nothing has them any more (AudioSweep).
+        await DeleteByPrefixAsync<SongAudio>(SongAudio.PrefixOf(key), ct);
         using var delete = store.OpenSession();
         if (await delete.LoadAsync<SongContent>(SongContent.IdOf(key), ct) is not { } content)
             return;

@@ -1,0 +1,603 @@
+// The 576 lines of one channel in one granule, as the whole numbers and the codes that go into the file.
+import "std.collections"
+import { Math } from "std.math"
+import { blockLong, blockShort, noughts, zeros } from "./filterbank"
+import { huffmanCodes, huffmanLengths, huffmanOffsets, huffmanSizes, linbits, longBands, quadCodes, quadLengths, shortBands } from "./tables"
+import { BitWriter } from "./bitwriter"
+
+// How many bits the scale factors have: of the lower bands and of the higher ones, by `scalefac_compress`.
+let lowWidths: List<i32> = [0, 0, 0, 0, 3, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
+let highWidths: List<i32> = [0, 1, 2, 3, 0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 2, 3]
+// What `preflag` adds to the scale factors of a long block.
+let pretab: List<i32> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0]
+// The largest number that a pair can hold: 15 and 13 bits more.
+let mostValue: i32 = 8206
+let mostBits: i32 = 4095
+let log2: f64 = 0.6931471805599453
+
+fn exp2(x: f64): f64 => Math.exp(x * log2)
+
+class Granule {
+  // The lines in the order of the file: a short block has its bands one after the other, and in each the three windows.
+  var lines: List<f64> = zeros(576)
+  // How much noise each band may have.
+  var allowed: List<f64> = zeros(39)
+  var bandCount: i32 = 22
+  var block: i32 = 0
+  // What came out: the bits of the scale factors and the codes together.
+  var bits: i32 = 0
+
+  private let rate: i32
+  private var bands: List<i32> = noughts(40)
+  private var powers: List<f64> = zeros(576)
+  private var energies: List<f64> = zeros(39)
+  // The finest step that each band needs, as a power of two.
+  private var steps: List<f64> = zeros(39)
+  private var values: List<i32> = noughts(576)
+  private var factors: List<i32> = noughts(39)
+  private var windowGains: List<i32> = noughts(3)
+  private var globalGain: i32 = 0
+  private var compress: i32 = 0
+  private var factorBits: i32 = 0
+  private var isCoarse: bool = false
+  private var isRaised: bool = false
+  private var pairs: i32 = 0
+  private var quads: i32 = 0
+  private var quadTable: i32 = 0
+  private var region0: i32 = 0
+  private var region1: i32 = 0
+  private var tables: List<i32> = noughts(3)
+  private var pickedTable: i32 = 0
+
+  // `rate` is the place of the sample rate in the tables: 0 to 2.
+  constructor(rate: i32) {
+    this.rate = rate
+  }
+
+  // Takes the lines as the filterbank gives them.
+  fn take(from: List<f64>, block: i32, highest: i32) {
+    this.block = block
+    let lines = this.lines
+    if block == blockShort {
+      this.bandCount = 39
+      var at = 0
+      for band in 0..13 {
+        let start = shortBands[this.rate * 14 + band]
+        let end = shortBands[this.rate * 14 + band + 1]
+        for w in 0..3 {
+          this.bands[band * 3 + w] = at
+          for i in start..end {
+            lines[at] = if i * 3 < highest { from[w * 192 + i] } else { 0.0 }
+            at = at + 1
+          }
+        }
+      }
+      this.bands[39] = 576
+    } else {
+      this.bandCount = 22
+      for band in 0..23 {
+        this.bands[band] = longBands[this.rate * 23 + band]
+      }
+      for i in 0..576 {
+        lines[i] = if i < highest { from[i] } else { 0.0 }
+      }
+    }
+  }
+
+  // The masking model looks at a stretch of sound that is not cut as the block is: beside a sudden sound it hears what the block does not hold. So a band
+  // gets less noise when it has less energy than the `heard` of the model. MDCT lines swing, so half of it is nothing special.
+  fn settle(b: i32, heard: f64, softest: f64) {
+    var energy = 0.0
+    for i in this.bands[b]..this.bands[b + 1] {
+      energy = energy + this.lines[i] * this.lines[i]
+    }
+    if energy * 2.0 < heard {
+      this.allowed[b] = Math.max(softest, this.allowed[b] * energy * 2.0 / heard)
+    }
+  }
+
+  // Left and right become their middle and their difference.
+  static fn toMiddle(left: Granule, right: Granule) {
+    let half = Math.sqrt(0.5)
+    for i in 0..576 {
+      let l = left.lines[i]
+      let r = right.lines[i]
+      left.lines[i] = (l + r) * half
+      right.lines[i] = (l - r) * half
+    }
+    for b in 0..left.bandCount {
+      let least = Math.min(left.allowed[b], right.allowed[b])
+      left.allowed[b] = least
+      right.allowed[b] = least
+    }
+  }
+
+  // About how many bits these lines ask for; with `other`, their middle (sign 1) or their difference (sign -1) instead.
+  fn demand(other: Granule?, sign: f64): f64 {
+    var sum = 0.0
+    for b in 0..this.bandCount {
+      let start = this.bands[b]
+      let end = this.bands[b + 1]
+      var least = this.allowed[b]
+      if other != null {
+        least = Math.min(least, other.allowed[b])
+      }
+      let perLine = 1.0 / Math.max(0.000000000000001, least / (f64)(end - start))
+      for i in start..end {
+        var x = this.lines[i]
+        if other != null {
+          x = (x + sign * other.lines[i]) * 0.7071067811865476
+        }
+        sum = sum + Math.log(1.0 + x * x * perLine)
+      }
+    }
+    return sum * 0.5 / log2
+  }
+
+  // Works out the step that each band needs, from its lines and the noise it may have.
+  fn prepare() {
+    for b in 0..this.bandCount {
+      var energy = 0.0
+      var roots = 0.0
+      for i in this.bands[b]..this.bands[b + 1] {
+        let x = Math.abs(this.lines[i])
+        let root = Math.sqrt(x)
+        energy = energy + x * x
+        roots = roots + root
+        this.powers[i] = root * Math.sqrt(root)
+      }
+      this.energies[b] = energy
+      // A number q stands for q^(4/3) steps, so the noise at x is (4/3 x^(1/4) step^(3/4))^2 / 12.
+      this.steps[b] = if roots <= 0.0 { 0.0 } else { Math.log(this.allowed[b] * 6.75 / roots) / log2 / 1.5 }
+    }
+  }
+
+  // Turns the lines into numbers. Every band gets the noise it may have, times 2^(1.5 * louder).
+  fn quantize(louder: f64) {
+    let count = this.bandCount
+    let isShort = this.block == blockShort
+    // The last band has no scale factor.
+    let scaled = if isShort { 36 } else { 21 }
+    let more = exp2(1.5 * louder)
+    var top = -1000.0
+    for b in 0..count {
+      if this.isHeard(b, more) && (b < scaled || top < -999.0) {
+        top = Math.max(top, this.steps[b] + louder)
+      }
+    }
+    if top < -999.0 {
+      this.clear()
+      return
+    }
+    var gain = Math.max(-210, Math.min(45, (i32)Math.floor(top * 4.0 + 0.5)))
+    // How far each band lies below the coarsest, in the finest step of the scale factors.
+    this.isCoarse = false
+    this.isRaised = false
+    for w in 0..3 {
+      this.windowGains[w] = 0
+    }
+    if isShort {
+      for w in 0..3 {
+        var least = 1000.0
+        var band = 0
+        while band < 13 {
+          let b = band * 3 + w
+          if this.isHeard(b, more) {
+            least = Math.min(least, (f64)gain / 4.0 - this.steps[b] - louder)
+          }
+          band = band + 1
+        }
+        this.windowGains[w] = if least > 999.0 { 0 } else { Math.max(0, Math.min(7, (i32)Math.floor(least / 2.0))) }
+      }
+    }
+    var raised = !isShort
+    for b in 0..scaled {
+      if this.isHeard(b, more) {
+        let below = this.below(b, gain, louder)
+        let most = if b < (if isShort { 18 } else { 11 }) { 15 } else { 7 }
+        if below * 2.0 > (f64)(most + pretabOf(b, isShort)) + 0.5 {
+          this.isCoarse = true
+        }
+        if !isShort && b >= 11 && below * 2.0 < (f64)pretab[b] - 0.5 {
+          raised = false
+        }
+      }
+    }
+    if this.isCoarse && raised {
+      for b in 11..21 {
+        if this.isHeard(b, more) && this.below(b, gain, louder) < (f64)pretab[b] - 0.5 {
+          raised = false
+        }
+      }
+    }
+    this.isRaised = raised
+    let unit = if this.isCoarse { 1.0 } else { 2.0 }
+    var lowMost = 0
+    var highMost = 0
+    for b in 0..count {
+      var factor = 0
+      if b < scaled && this.isHeard(b, more) {
+        let isLow = b < (if isShort { 18 } else { 11 })
+        factor = (i32)Math.floor(this.below(b, gain, louder) * unit + 0.5) - (if raised { pretab[b] } else { 0 })
+        factor = Math.max(0, Math.min(if isLow { 15 } else { 7 }, factor))
+        if isLow {
+          lowMost = Math.max(lowMost, factor)
+        } else {
+          highMost = Math.max(highMost, factor)
+        }
+      }
+      this.factors[b] = factor
+    }
+    this.chooseWidths(lowMost, highMost, isShort)
+
+    let values = this.values
+    let powers = this.powers
+    var last = 0
+    for b in 0..count {
+      let start = this.bands[b]
+      let end = this.bands[b + 1]
+      if !this.isHeard(b, more) {
+        for i in start..end {
+          values[i] = 0
+        }
+      } else {
+        var step = (f64)gain / 4.0 - (f64)this.factors[b] / unit
+        if raised {
+          step = step - (f64)pretab[b] / unit
+        }
+        if isShort {
+          step = step - 2.0 * (f64)this.windowGains[b % 3]
+        }
+        let scale = exp2(-0.75 * step)
+        for i in start..end {
+          // Rounded a little down: the numbers stand for powers, and small ones are more frequent.
+          let value = (i32)Math.min((f64)mostValue, powers[i] * scale + 0.4054)
+          values[i] = value
+          if value != 0 {
+            last = i + 1
+          }
+        }
+      }
+    }
+    this.globalGain = gain + 210
+    this.count(last)
+  }
+
+  private fn clear() {
+    for i in 0..576 {
+      this.values[i] = 0
+    }
+    for b in 0..39 {
+      this.factors[b] = 0
+    }
+    for w in 0..3 {
+      this.windowGains[w] = 0
+      this.tables[w] = 0
+    }
+    this.globalGain = 210
+    this.compress = 0
+    this.factorBits = 0
+    this.isCoarse = false
+    this.isRaised = false
+    this.pairs = 0
+    this.quads = 0
+    this.quadTable = 0
+    this.region0 = 0
+    this.region1 = 0
+    this.bits = 0
+  }
+
+  private fn isHeard(b: i32, more: f64): bool => this.energies[b] > this.allowed[b] * more && this.energies[b] > 0.0
+
+  // How much finer a band has to be than the gain gives it, as a power of two.
+  private fn below(b: i32, gain: i32, louder: f64): f64 {
+    let own = if this.block == blockShort { 2.0 * (f64)this.windowGains[b % 3] } else { 0.0 }
+    return (f64)gain / 4.0 - own - this.steps[b] - louder
+  }
+
+  private fn chooseWidths(lowMost: i32, highMost: i32, isShort: bool) {
+    var least = 1000
+    for i in 0..16 {
+      if (1 << lowWidths[i]) > lowMost && (1 << highWidths[i]) > highMost {
+        let bits = if isShort { 18 * (lowWidths[i] + highWidths[i]) } else { 11 * lowWidths[i] + 10 * highWidths[i] }
+        if bits < least {
+          least = bits
+          this.compress = i
+        }
+      }
+    }
+    this.factorBits = least
+  }
+
+  // Divides the numbers up to `last` over the regions of the file, and counts their bits.
+  private fn count(last: i32) {
+    let values = this.values
+    // From behind: groups of four that are all 0 or 1, for as long as there are.
+    var first = (last + 1) / 2 * 2
+    if first % 4 != 0 && first + 2 <= 576 {
+      first = first + 2
+    }
+    let end = first
+    while first >= 4 && values[first - 1] <= 1 && values[first - 2] <= 1 && values[first - 3] <= 1 && values[first - 4] <= 1 {
+      first = first - 4
+    }
+    this.pairs = first / 2
+    this.quads = (end - first) / 4
+    var a = 0
+    var b = 0
+    var signs = 0
+    var i = first
+    while i < end {
+      let quad = values[i] * 8 + values[i + 1] * 4 + values[i + 2] * 2 + values[i + 3]
+      a = a + quadLengths[quad]
+      b = b + quadLengths[16 + quad]
+      signs = signs + values[i] + values[i + 1] + values[i + 2] + values[i + 3]
+      i = i + 4
+    }
+    this.quadTable = if b < a { 1 } else { 0 }
+    var bits = this.factorBits + Math.min(a, b) + signs
+    for r in 0..3 {
+      this.tables[r] = 0
+    }
+    if this.block != blockLong {
+      // Two regions, with a fixed border.
+      let border = Math.min(first, 36)
+      this.region0 = if this.block == blockShort { 8 } else { 7 }
+      this.region1 = 36
+      bits = bits + this.pick(0, border)
+      this.tables[0] = this.pickedTable
+      bits = bits + this.pick(border, first)
+      this.tables[1] = this.pickedTable
+      this.bits = bits
+      return
+    }
+    // Three regions: the first about a third of the bands, the last about a quarter.
+    var used = 0
+    while used < 22 && this.bands[used] < first {
+      used = used + 1
+    }
+    this.region0 = Math.max(0, Math.min(15, used / 3 - 1))
+    this.region1 = Math.max(0, Math.min(7, used - (this.region0 + 1) - used / 4 - 1))
+    this.bits = bits + this.countRegions(first)
+  }
+
+  private fn countRegions(end: i32): i32 {
+    let border0 = Math.min(end, this.bands[Math.min(22, this.region0 + 1)])
+    let border1 = Math.min(end, this.bands[Math.min(22, this.region0 + this.region1 + 2)])
+    var bits = this.pick(0, border0)
+    this.tables[0] = this.pickedTable
+    bits = bits + this.pick(border0, border1)
+    this.tables[1] = this.pickedTable
+    bits = bits + this.pick(border1, end)
+    this.tables[2] = this.pickedTable
+    return bits
+  }
+
+  // Tries other borders between the regions, once the numbers are final.
+  fn polish() {
+    if this.block != blockLong || this.pairs == 0 {
+      return
+    }
+    let end = this.pairs * 2
+    let around = this.bits - this.countRegions(end)
+    var best = this.bits - around
+    var best0 = this.region0
+    var best1 = this.region1
+    var r0 = 0
+    while r0 < 16 && this.bands[r0] < end {
+      // What lies before the first border does not depend on the second.
+      let border0 = Math.min(end, this.bands[r0 + 1])
+      let first = this.pick(0, border0)
+      if first < best {
+        var r1 = 0
+        while r1 < 8 && r0 + r1 + 2 <= 22 {
+          let border1 = Math.min(end, this.bands[r0 + r1 + 2])
+          let bits = first + this.pick(border0, border1) + this.pick(border1, end)
+          if bits < best {
+            best = bits
+            best0 = r0
+            best1 = r1
+          }
+          r1 = if border1 >= end { 8 } else { r1 + 1 }
+        }
+      }
+      r0 = r0 + 1
+    }
+    this.region0 = best0
+    this.region1 = best1
+    this.bits = around + this.countRegions(end)
+  }
+
+  // The bits of the pairs in a region, with the table that takes the fewest: `pickedTable`.
+  private fn pick(start: i32, end: i32): i32 {
+    let values = this.values
+    var most = 0
+    var signs = 0
+    for i in start..end {
+      let value = values[i]
+      if value != 0 {
+        signs = signs + 1
+        if value > most {
+          most = value
+        }
+      }
+    }
+    if most == 0 {
+      this.pickedTable = 0
+      return 0
+    }
+    if most > 15 {
+      return this.pickLong(start, end, most) + signs
+    }
+    // The tables that hold these values are beside each other: at most three.
+    let from = if most == 1 { 0 } else if most == 2 { 1 } else if most == 3 { 3 } else if most <= 5 { 5 } else if most <= 7 { 8 } else { 11 }
+    let count = if most == 1 { 1 } else if most <= 3 { 2 } else if most <= 7 { 3 } else { 2 }
+    let size = huffmanSizes[from]
+    let o0 = huffmanOffsets[from]
+    let o1 = huffmanOffsets[if count > 1 { from + 1 } else { from }]
+    let o2 = huffmanOffsets[if count > 2 { from + 2 } else { from }]
+    let lengths = huffmanLengths
+    var b0 = 0
+    var b1 = 0
+    var b2 = 0
+    var i = start
+    while i < end {
+      let pair = values[i] * size + values[i + 1]
+      b0 = b0 + lengths[o0 + pair]
+      b1 = b1 + lengths[o1 + pair]
+      b2 = b2 + lengths[o2 + pair]
+      i = i + 2
+    }
+    var best = 0
+    var bits = b0
+    if b1 < bits {
+      bits = b1
+      best = 1
+    }
+    if b2 < bits {
+      bits = b2
+      best = 2
+    }
+    this.pickedTable = tableNumber(from + best)
+    return bits + signs
+  }
+
+  // With values above 15: those have more bits after their code.
+  private fn pickLong(start: i32, end: i32, most: i32): i32 {
+    let values = this.values
+    let lengths = huffmanLengths
+    let o0 = huffmanOffsets[13]
+    let o1 = huffmanOffsets[14]
+    var b0 = 0
+    var b1 = 0
+    var longer = 0
+    var i = start
+    while i < end {
+      var x = values[i]
+      var y = values[i + 1]
+      if x > 14 {
+        x = 15
+        longer = longer + 1
+      }
+      if y > 14 {
+        y = 15
+        longer = longer + 1
+      }
+      b0 = b0 + lengths[o0 + x * 16 + y]
+      b1 = b1 + lengths[o1 + x * 16 + y]
+      i = i + 2
+    }
+    var t0 = 16
+    while t0 < 23 && (1 << linbits[t0]) <= most - 15 {
+      t0 = t0 + 1
+    }
+    var t1 = 24
+    while t1 < 31 && (1 << linbits[t1]) <= most - 15 {
+      t1 = t1 + 1
+    }
+    b0 = b0 + longer * linbits[t0]
+    b1 = b1 + longer * linbits[t1]
+    this.pickedTable = if b1 < b0 { t1 } else { t0 }
+    return Math.min(b0, b1)
+  }
+
+  // The part of the side information that is about this granule: 59 bits.
+  fn writeSide(out: BitWriter) {
+    out.write(this.bits, 12)
+    out.write(this.pairs, 9)
+    out.write(this.globalGain, 8)
+    out.write(this.compress, 4)
+    if this.block == blockLong {
+      out.write(0, 1)
+      for r in 0..3 {
+        out.write(this.tables[r], 5)
+      }
+      out.write(this.region0, 4)
+      out.write(this.region1, 3)
+    } else {
+      out.write(1, 1)
+      out.write(this.block, 2)
+      out.write(0, 1)
+      out.write(this.tables[0], 5)
+      out.write(this.tables[1], 5)
+      for w in 0..3 {
+        out.write(this.windowGains[w], 3)
+      }
+    }
+    out.write(if this.isRaised { 1 } else { 0 }, 1)
+    out.write(if this.isCoarse { 1 } else { 0 }, 1)
+    out.write(this.quadTable, 1)
+  }
+
+  // The scale factors and the codes.
+  fn writeMain(out: BitWriter) {
+    let isShort = this.block == blockShort
+    let scaled = if isShort { 36 } else { 21 }
+    let border = if isShort { 18 } else { 11 }
+    for b in 0..scaled {
+      let width = if b < border { lowWidths[this.compress] } else { highWidths[this.compress] }
+      if this.bits > 0 && width > 0 {
+        out.write(this.factors[b], width)
+      }
+    }
+    let end = this.pairs * 2
+    if this.block == blockLong {
+      let border0 = Math.min(end, this.bands[Math.min(22, this.region0 + 1)])
+      let border1 = Math.min(end, this.bands[Math.min(22, this.region0 + this.region1 + 2)])
+      this.writePairs(out, 0, border0, this.tables[0])
+      this.writePairs(out, border0, border1, this.tables[1])
+      this.writePairs(out, border1, end, this.tables[2])
+    } else {
+      this.writePairs(out, 0, Math.min(end, 36), this.tables[0])
+      this.writePairs(out, Math.min(end, 36), end, this.tables[1])
+    }
+    var i = end
+    for q in 0..this.quads {
+      let quad = this.values[i] * 8 + this.values[i + 1] * 4 + this.values[i + 2] * 2 + this.values[i + 3]
+      out.write(quadCodes[this.quadTable * 16 + quad], quadLengths[this.quadTable * 16 + quad])
+      for j in i..i + 4 {
+        if this.values[j] != 0 {
+          out.write(if this.lines[j] < 0.0 { 1 } else { 0 }, 1)
+        }
+      }
+      i = i + 4
+    }
+  }
+
+  private fn writePairs(out: BitWriter, start: i32, end: i32, table: i32) {
+    if table == 0 {
+      return
+    }
+    let entry = entryOf(table)
+    let size = huffmanSizes[entry]
+    let offset = huffmanOffsets[entry]
+    let more = linbits[table]
+    var i = start
+    while i < end {
+      let x = this.values[i]
+      let y = this.values[i + 1]
+      let pair = offset + Math.min(x, 15) * size + Math.min(y, 15)
+      out.write(huffmanCodes[pair], huffmanLengths[pair])
+      this.writeRest(out, i, more)
+      this.writeRest(out, i + 1, more)
+      i = i + 2
+    }
+  }
+
+  private fn writeRest(out: BitWriter, i: i32, more: i32) {
+    let value = this.values[i]
+    if value == 0 {
+      return
+    }
+    if more > 0 && value >= 15 {
+      out.write(value - 15, more)
+    }
+    out.write(if this.lines[i] < 0.0 { 1 } else { 0 }, 1)
+  }
+}
+
+fn pretabOf(b: i32, isShort: bool): i32 => if isShort { 0 } else { pretab[b] }
+
+// Between the number of a table in the file and its place in ours, which has 1, 2, 3, 5 to 13, 15, 16 and 24.
+fn tableNumber(entry: i32): i32 => if entry < 3 { entry + 1 } else if entry < 12 { entry + 2 } else { 15 }
+fn entryOf(table: i32): i32 => if table <= 3 { table - 1 } else if table <= 13 { table - 2 } else if table == 15 { 12 } else if table < 24 { 13 } else { 14 }

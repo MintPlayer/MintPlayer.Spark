@@ -1,0 +1,176 @@
+// From sound to the 576 lines of a granule: 32 subbands, and in each of them an MDCT (ISO/IEC 11172-3, C.1.3 and 2.4.3.4).
+import "std.collections"
+import { Math } from "std.math"
+import { analysisWindow } from "./tables"
+
+fn zeros(count: i32): List<f64> {
+  let list = List<f64>()
+  for i in 0..count {
+    list.add(0.0)
+  }
+  return list
+}
+
+fn noughts(count: i32): List<i32> {
+  let list = List<i32>()
+  for i in 0..count {
+    list.add(0)
+  }
+  return list
+}
+
+let pi: f64 = 3.141592653589793
+
+// The coefficients of the butterflies between two subbands, which take away what leaks from one into the other.
+let leaks: List<f64> = [-0.6, -0.535, -0.33, -0.185, -0.095, -0.041, -0.0142, -0.0037]
+
+// The blocks that a granule can be cut into. A short one is three, for a sound that starts suddenly; start and stop lead to it and from it.
+let blockLong: i32 = 0
+let blockStart: i32 = 1
+let blockShort: i32 = 2
+let blockStop: i32 = 3
+
+// One channel.
+class Filterbank {
+  private var window: List<f64> = zeros(512)
+  private var cosines: List<f64> = zeros(1024)
+  private var folded: List<f64> = zeros(64)
+  private var terms: List<f64> = zeros(32)
+  // The windows of the four blocks, 36 each; that of a short block has 12.
+  private var shapes: List<f64> = zeros(144)
+  private var longCosines: List<f64> = zeros(324)
+  private var shortCosines: List<f64> = zeros(36)
+  private var cs: List<f64> = zeros(8)
+  private var ca: List<f64> = zeros(8)
+  // The subbands of the granule before and of this one: 18 for each subband.
+  private var before: List<f64> = zeros(576)
+  private var now: List<f64> = zeros(576)
+  private var cut: List<f64> = zeros(36)
+  private var turned: List<f64> = zeros(18)
+
+  constructor() {
+    for i in 0..512 {
+      this.window[i] = (f64)analysisWindow[i] / 2097152.0
+    }
+    for k in 0..32 {
+      for m in 0..32 {
+        this.cosines[k * 32 + m] = Math.cos((f64)((2 * k + 1) * m) * pi / 64.0)
+      }
+    }
+    for i in 0..36 {
+      let long = Math.sin(pi / 36.0 * ((f64)i + 0.5))
+      this.shapes[i] = long
+      this.shapes[36 + i] = if i < 18 { long } else if i < 24 { 1.0 } else if i < 30 { Math.sin(pi / 12.0 * ((f64)i - 17.5)) } else { 0.0 }
+      this.shapes[108 + i] = if i < 6 { 0.0 } else if i < 12 { Math.sin(pi / 12.0 * ((f64)i - 5.5)) } else if i < 18 { 1.0 } else { long }
+    }
+    for i in 0..12 {
+      this.shapes[72 + i] = Math.sin(pi / 12.0 * ((f64)i + 0.5))
+    }
+    for k in 0..18 {
+      for n in 0..18 {
+        this.longCosines[k * 18 + n] = Math.cos(pi / 72.0 * (f64)((2 * n + 1) * (2 * k + 1))) / 9.0
+      }
+    }
+    for k in 0..6 {
+      for n in 0..6 {
+        this.shortCosines[k * 6 + n] = Math.cos(pi / 24.0 * (f64)((2 * n + 1) * (2 * k + 1))) / 3.0
+      }
+    }
+    for i in 0..8 {
+      let root = Math.sqrt(1.0 + leaks[i] * leaks[i])
+      this.cs[i] = 1.0 / root
+      this.ca[i] = leaks[i] / root
+    }
+  }
+
+  // The next 576 samples, from `at`; the 511 before them are read too.
+  fn split(sound: List<f64>, at: i32) {
+    let last = this.before
+    this.before = this.now
+    this.now = last
+    let now = this.now
+    let window = this.window
+    let folded = this.folded
+    let terms = this.terms
+    let cosines = this.cosines
+    for slot in 0..18 {
+      let newest = at + slot * 32 + 31
+      for i in 0..64 {
+        var sum = 0.0
+        for j in 0..8 {
+          sum = sum + window[i + 64 * j] * sound[newest - i - 64 * j]
+        }
+        folded[i] = sum
+      }
+      terms[0] = folded[16]
+      for m in 1..17 {
+        terms[m] = folded[16 + m] + folded[16 - m]
+      }
+      for m in 17..32 {
+        terms[m] = folded[16 + m] - folded[80 - m]
+      }
+      for band in 0..32 {
+        var sum = 0.0
+        for m in 0..32 {
+          sum = sum + terms[m] * cosines[band * 32 + m]
+        }
+        // Every other subband is upside down.
+        now[band * 18 + slot] = if (band & slot & 1) == 1 { 0.0 - sum } else { sum }
+      }
+    }
+  }
+
+  // The lines of the granule that was split last but one and last. Of a short block, those of the first window come first: 192 for each.
+  fn lines(block: i32, into: List<f64>) {
+    let cut = this.cut
+    let shapes = this.shapes
+    for band in 0..32 {
+      let from = band * 18
+      if block == blockShort {
+        for w in 0..3 {
+          for i in 0..12 {
+            let slot = 6 + 6 * w + i
+            cut[i] = shapes[72 + i] * (if slot < 18 { this.before[from + slot] } else { this.now[from + slot - 18] })
+          }
+          this.turn(6, this.shortCosines, into, w * 192 + band * 6)
+        }
+      } else {
+        for i in 0..18 {
+          cut[i] = shapes[36 * block + i] * this.before[from + i]
+          cut[18 + i] = shapes[36 * block + 18 + i] * this.now[from + i]
+        }
+        this.turn(18, this.longCosines, into, from)
+      }
+    }
+    if block != blockShort {
+      for band in 1..32 {
+        for i in 0..8 {
+          let low = band * 18 - 1 - i
+          let high = band * 18 + i
+          let a = into[low]
+          let b = into[high]
+          into[low] = a * this.cs[i] + b * this.ca[i]
+          into[high] = b * this.cs[i] - a * this.ca[i]
+        }
+      }
+    }
+  }
+
+  // An MDCT of 2 * size values, by folding them into a DCT-IV.
+  private fn turn(size: i32, cosines: List<f64>, into: List<f64>, at: i32) {
+    let cut = this.cut
+    let turned = this.turned
+    let half = size / 2
+    for n in 0..half {
+      turned[n] = 0.0 - cut[3 * half - 1 - n] - cut[3 * half + n]
+      turned[half + n] = cut[n] - cut[size - 1 - n]
+    }
+    for k in 0..size {
+      var sum = 0.0
+      for n in 0..size {
+        sum = sum + turned[n] * cosines[k * size + n]
+      }
+      into[at + k] = sum
+    }
+  }
+}

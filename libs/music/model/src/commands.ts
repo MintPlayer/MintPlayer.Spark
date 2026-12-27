@@ -1,5 +1,8 @@
+import type { Automated, AutomationPoint } from './automation';
+import { clearLines, MAX_POINTS, NO_AUTOMATION, rangeOf, withoutPoint, withPoint } from './automation';
+import { NO_EFFECTS } from './effects';
 import type { Fraction } from './fraction';
-import { add, compare, earliest, fraction, subtract, ZERO } from './fraction';
+import { add, compare, earliest, fraction, latest, subtract, ZERO } from './fraction';
 import { cutBars, freeOfBars } from './clips';
 import type { NewId, VoiceRef } from './edits';
 import { collect, Edits } from './edits';
@@ -7,8 +10,8 @@ import type { Op, RecordKind, RecordKinds, RecordOp } from './ops';
 import { barsOp } from './ops';
 import type { Pitch } from './pitch';
 import { fromDiatonic, samePitch, toDiatonic, toMidi, transpose } from './pitch';
-import type { Clip, Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
-import { barAt, barLength, barStart, keyAt, meterAt } from './song';
+import type { Meter, NoteEvent, Song, SongProps, Track, TrackProps } from './song';
+import { barAt, barLength, barStart, clipProps, keyAt, meterAt } from './song';
 
 // What a user does to a song, as edits. A command looks at the song and changes nothing itself.
 
@@ -204,14 +207,17 @@ export function pasteNotes(song: Song, track: string, clip: string, at: Fraction
   });
 }
 
+/** Without effects, lines and a sound of its own when they are not named. */
+export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects' | 'automation' | 'synth'> & Partial<Pick<TrackProps, 'effects' | 'automation' | 'synth'>>;
+
 /** Adds a track with one clip that is as long as the song. */
-export function addTrack(song: Song, props: Omit<TrackProps, 'id' | 'order'>, newId: NewId): readonly Op[] {
+export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op[] {
   const id = newId();
   const clip = newId();
   const placement = newId();
   const order = Math.max(-1, ...Object.values(song.tracks).map((t) => t.order)) + 1;
   return [
-    { type: 'track', track: id, before: null, after: { ...props, id, order } },
+    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, automation: NO_AUTOMATION, synth: null, ...props, id, order } },
     { type: 'record', kind: 'clip', track: id, clip, id: clip, before: null, after: { id: clip, length: null } },
     { type: 'record', kind: 'placement', track: id, clip, id: placement, before: null, after: { id: placement, clip, at: ZERO } },
   ];
@@ -236,7 +242,7 @@ export function removeTrack(song: Song, id: string): readonly Op[] {
     ]),
     // Taken back, the clips and their places come before the notes, which are moved along by where those are.
     ...Object.values(track.placements).map((p) => gone('placement', p.clip, p)),
-    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, { id: clip.id, length: clip.length } as Clip)),
+    ...Object.values(track.clips).map((clip) => gone('clip', clip.id, clipProps(clip))),
     { type: 'track', track: id, before: trackProps(track), after: null },
   ];
 }
@@ -246,6 +252,28 @@ export function changeTrack(song: Song, id: string, change: Partial<Omit<TrackPr
   if (track === undefined) return [];
   const before = trackProps(track);
   return [{ type: 'track', track: id, before, after: { ...before, ...change } }];
+}
+
+/** Puts a point on a line of a track, inside the song and the range of the line. `from`: the point that moves there. */
+export function setPoint(song: Song, id: string, what: Automated, point: AutomationPoint, from: Fraction | null = null): readonly Op[] {
+  const track = song.tracks[id];
+  if (track === undefined) return [];
+  const [low, high] = rangeOf(what);
+  const at = latest(ZERO, earliest(point.at, barStart(song, song.bars)));
+  const value = Math.min(high, Math.max(low, point.value));
+  const points = track.automation[what];
+  const there = points.find((p) => compare(p.at, at) === 0);
+  if (there?.value === value && (from === null || compare(from, at) === 0)) return [];
+  const next = withPoint(from === null ? points : withoutPoint(points, from), { at, value });
+  return next.length > MAX_POINTS ? [] : changeTrack(song, id, { automation: { ...track.automation, [what]: next } });
+}
+
+/** Takes a point off a line, or the whole line when none is named. */
+export function removePoint(song: Song, id: string, what: Automated, at: Fraction | null = null): readonly Op[] {
+  const track = song.tracks[id];
+  const points = track?.automation[what] ?? [];
+  const rest = at === null ? [] : withoutPoint(points, at);
+  return rest.length === points.length ? [] : changeTrack(song, id, { automation: { ...track.automation, [what]: rest } });
 }
 
 /** Empty bars before `bar`. A clip that is played in more places gets them only here, so there it becomes one of its own (D48). */
@@ -268,6 +296,8 @@ export function deleteBars(song: Song, bar: number, count: number, newId: NewId)
     // What is left is a clip that goes on after the bars, or one that is not in them.
     cutBars(edits, from, to, newId);
     for (const track of Object.values(edits.song.tracks)) {
+      const automation = clearLines(track.automation, from, to);
+      if (automation !== track.automation) for (const op of changeTrack(edits.song, track.id, { automation })) edits.push(op);
       for (const placement of Object.values(track.placements)) {
         const clip = track.clips[placement.clip];
         const [start, end] = [subtract(from, placement.at), subtract(to, placement.at)];
@@ -337,6 +367,8 @@ export function setMeter(song: Song, meter: Meter): readonly Op[] {
 
 export const setKey = (song: Song, key: SongProps['keys'][number]): readonly Op[] =>
   collect(song, (edits) => edits.props({ keys: setMark(song.keys, key, (a, b) => a.fifths === b.fifths && a.mode === b.mode) }));
+
+export const setMix = (song: Song, mix: Partial<SongProps['mix']>): readonly Op[] => collect(song, (edits) => edits.props({ mix: { ...song.mix, ...mix } }));
 
 export function setTempo(song: Song, at: Fraction, bpm: number): readonly Op[] {
   const tempos = [...song.tempos.filter((t) => compare(t.at, at) !== 0), { at, bpm: Math.min(400, Math.max(10, bpm)) }];

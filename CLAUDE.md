@@ -33,10 +33,10 @@ server, and the users' drawings are their own (a drawing is visible only to the 
 changes to it as production changes. Its plan, decisions and log are in `docs/mercator_PRD.md` (deployment: §5.31) and
 `docs/mercator_plan.md`.
 
-**`apps/Mintbeats`** is a product too, not yet deployed: the music studio for mintbeats.mintplayer.com (#731, https 5023,
-database `Mintbeats`). A song is visible to its owner and members only; its content is outside the Spark model, one JSON
+**`apps/Mintbeats`** is production too, since 2026-12-27: the music studio at mintbeats.mintplayer.com (#731, https 5023,
+database `Mintbeats`), with open sign-up, on the same VPS. Treat changes to it as production changes. A song is visible to its owner and members only; its content is outside the Spark model, one JSON
 document per track, saved as deltas under one version. Its plan, decisions and log are in `docs/mintbeats_PRD.md`.
-`mintbeats-deploy.yml` does nothing until the repository variable `MINTBEATS_DEPLOY_ENABLED` is `true`.
+`mintbeats-deploy.yml` runs only while the repository variable `MINTBEATS_DEPLOY_ENABLED` is `true`, as it is now.
 
 - **`apps/SparkId`** is the demo identity provider (https 5011). HR, Fleet and QnA sign in against it,
   and Fleet validates the machine tokens it issues. Identity-provider work lands there, not in HR

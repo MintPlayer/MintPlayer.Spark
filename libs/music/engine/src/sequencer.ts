@@ -1,5 +1,5 @@
 import type { PlaySection } from '@mintplayer/music-model';
-import type { CountIn, EngineClick, EngineNote, EngineTimeline, EngineTrack, Loop, TransportState } from './protocol';
+import type { CountIn, EngineClick, EngineNote, EngineSound, EngineTimeline, EngineTrack, Loop, TransportState } from './protocol';
 import { TempoMap } from './tempo-map';
 
 // The song's clock. The position is counted in frames; quarter notes become frames through the tempo map. The caller asks how far it may render
@@ -27,6 +27,7 @@ export interface TrackState {
   notes: readonly EngineNote[];
   /** The first note that has not been started yet. */
   next: number;
+  sounds: readonly EngineSound[];
 }
 
 export interface SequencerSink {
@@ -76,6 +77,11 @@ export class Sequencer {
     return this.map.quarter(this.position / this.sampleRate);
   }
 
+  /** Where the song is after so many frames more. */
+  quarterAfter(frames: number): number {
+    return this.state === 'playing' ? this.map.quarter((this.position + frames) / this.sampleRate) : this.quarter;
+  }
+
   /** How many notes are held now. */
   get held(): number {
     return this.sounding.length;
@@ -96,7 +102,7 @@ export class Sequencer {
       if (after === undefined || after.output !== track.output || after.instrument !== track.instrument) this.releaseTrack(track);
     }
     for (const track of tracks) {
-      const state = before.find((t) => t.id === track.id) ?? { id: track.id, output: track.output, instrument: track.instrument, notes: [], next: 0 };
+      const state = before.find((t) => t.id === track.id) ?? { id: track.id, output: track.output, instrument: track.instrument, notes: [], next: 0, sounds: [] };
       state.output = track.output;
       state.instrument = track.instrument;
       this.tracks.push(state);
@@ -137,6 +143,23 @@ export class Sequencer {
       }
     }
     track.next = this.firstNotStarted(notes);
+  }
+
+  setSounds(id: string, sounds: readonly EngineSound[]): void {
+    const track = this.tracks.find((t) => t.id === id);
+    if (track !== undefined) track.sounds = sounds;
+  }
+
+  /** The recordings that sound at this frame, each with the frame of its file. Whether one does never changes within what `step` answered. */
+  eachSound(visit: (output: number, recording: string, index: number, volume: number) => void): void {
+    if (this.state !== 'playing') return;
+    for (const { output, sounds } of this.tracks) {
+      for (const sound of sounds) {
+        const start = this.frameOf(sound.at);
+        if (this.position < start || this.position >= this.frameOf(sound.at + sound.length)) continue;
+        visit(output, sound.recording, Math.round(sound.from * this.sampleRate) + this.position - start, sound.volume);
+      }
+    }
   }
 
   play(countIn?: CountIn): void {
@@ -203,6 +226,11 @@ export class Sequencer {
       const notes = track.notes;
       while (track.next < notes.length && this.frameOf(notes[track.next].at) <= this.position) this.start(track, notes[track.next++]);
       if (track.next < notes.length) next = Math.min(next, this.frameOf(notes[track.next].at));
+      for (const sound of track.sounds) {
+        const start = this.frameOf(sound.at);
+        const edge = start > this.position ? start : this.frameOf(sound.at + sound.length);
+        if (edge > this.position) next = Math.min(next, edge);
+      }
     }
     while (this.nextClick < this.clicks.length && this.frameOf(this.clicks[this.nextClick].at) <= this.position) {
       const click = this.clicks[this.nextClick++];

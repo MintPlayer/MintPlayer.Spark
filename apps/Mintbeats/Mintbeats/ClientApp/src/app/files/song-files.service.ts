@@ -2,15 +2,17 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { SampleSet } from '@mintplayer/music-bank';
 import workletUrl from '@mintplayer/music-engine/worklet' with { loader: 'file' };
+import type { LoadRecording } from '@mintplayer/music-engine';
 import type { Grid, ReadResult, Report } from '@mintplayer/music-formats';
 import type { Song } from '@mintplayer/music-model';
 import { tracksOf } from '@mintplayer/music-model';
 import type { PersistentObject } from '@mintplayer/ng-spark/models';
 import { SparkService } from '@mintplayer/ng-spark/services';
-import { variantHere } from '../editor/player.service';
+import { instrumentLoader, variantHere } from '../editor/player.service';
 import type { SongStore } from '../song/song-store';
 import {
-  abcFile, EXPORTS, fileName, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin,
+  abcFile, EXPORTS, fileName, isSound, mp3About, ORIGIN_ATTRIBUTES, partOf, planImport, trackFragment,
+  type ExportFormat, type ImportRefusalCode, type Mp3Request, type Origin, type SoundFormat,
 } from './song-files';
 
 // The files of the open song (docs/mintbeats_PRD.md D5, D21, D25-D27): reading in a worker, adding what was read to the song, recording where it
@@ -26,13 +28,33 @@ export interface ExportAbout {
   readonly title: string;
   readonly origin: Origin;
   readonly credits: readonly string[];
+  /** Where the song's recordings come from. */
+  readonly loadRecording: LoadRecording;
 }
 
 export interface ExportedFile {
   readonly blob: Blob;
   readonly name: string;
   /** What the file could not hold; null when the writer doesn't say. */
-  readonly report: Report | null;
+  readonly report: { readonly left: Report['left'] | { readonly characters?: number } } | null;
+}
+
+/** An eighth of a WAV file. The measurements at this rate are in docs/mintbeats_PRD.md, S13. */
+const MP3_KBITS = 192;
+
+function mp3InWorker(request: Mp3Request): Promise<Uint8Array<ArrayBuffer>> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./mp3.worker', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Uint8Array<ArrayBuffer>>) => {
+      worker.terminate();
+      resolve(data);
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(`The MP3 could not be made: ${event.message}`));
+    };
+    worker.postMessage(request);
+  });
 }
 
 const EMPTY_ORIGIN: Origin = { source: '', url: '', licence: '', composer: '', arranger: '', date: '', declaration: '' };
@@ -109,14 +131,19 @@ export class SongFilesService {
     return (await this.creditSets(song)).map(creditLine);
   }
 
-  /** The song as a file. `track` is for ABC, which holds one. Null when ABC can't say what the track says. */
+  /** The song as a file. `track` is for ABC, which holds one, and for the PDF of one part. Null when ABC can't say what the track says. */
   async export(song: Song, format: ExportFormat, about: ExportAbout, track?: string): Promise<ExportedFile | null> {
-    const file = (content: BlobPart, report: Report | null = null): ExportedFile => ({
+    const file = (content: BlobPart, report: ExportedFile['report'] = null): ExportedFile => ({
       blob: new Blob([content], { type: EXPORTS[format].type }),
       name: fileName(about.title, format),
       report,
     });
-    if (format === 'wav') return file(await this.wav(song));
+    if (isSound(format)) return file(await this.sound(song, format, about));
+
+    if (format === 'pdf') {
+      const { blob, missing } = await this.print(partOf(song, track), about);
+      return file(blob, { left: missing > 0 ? { characters: missing } : {} });
+    }
 
     const { writeAbc, writeMidi, writeMusicXml } = await import('@mintplayer/music-formats');
     if (format === 'abc') {
@@ -143,14 +170,32 @@ export class SongFilesService {
     return file(text, report);
   }
 
-  /** The song as it sounds (D21). It rejects when an instrument can't be loaded: no part is silently missing. */
-  private async wav(song: Song): Promise<Uint8Array<ArrayBuffer>> {
-    const [{ renderSong, wavOf }, { bankLoader }] = await Promise.all([
-      import('@mintplayer/music-engine'),
-      import('@mintplayer/music-bank'),
+  /** The score on paper (S12). */
+  private async print(song: Song, about: ExportAbout): Promise<{ readonly blob: Blob; readonly missing: number }> {
+    const read = async (name: string): Promise<Uint8Array> => {
+      const response = await fetch(new URL(`fonts/print/${name}.ttf`, document.baseURI));
+      if (!response.ok) throw new Error(`The font ${name} could not be read: ${response.status}.`);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    const [{ printSong }, { loadMusicFont }, music, regular, bold, italic] = await Promise.all([
+      import('@mintplayer/music-print'), import('@mintplayer/music-notation'),
+      read('mintplayer-score'), read('LiberationSerif-Regular'), read('LiberationSerif-Bold'), read('LiberationSerif-Italic'),
     ]);
-    const buffer = await renderSong(song, { workletUrl, loadInstrument: bankLoader({ variant: variantHere() }) });
-    return wavOf(buffer);
+    // The engraver measures with the font of the page.
+    await loadMusicFont(new URL('fonts/bravura.woff2', document.baseURI).href);
+    const { composer, arranger, source, licence } = about.origin;
+    return printSong(song, { title: about.title, composer, arranger, rights: [source, licence].filter((text) => text !== '').join(' · ') }, { music, regular, bold, italic });
+  }
+
+  /** The song as it sounds (D21). It rejects when an instrument or a recording can't be loaded: no part is silently missing. */
+  private async sound(song: Song, format: SoundFormat, about: ExportAbout): Promise<BlobPart> {
+    const { atFileLevel, encodeOpus, renderSong, SONG_BITRATE, wavOf } = await import('@mintplayer/music-engine');
+    const buffer = await renderSong(song, { workletUrl, loadInstrument: instrumentLoader(variantHere(), about.loadRecording), loadRecording: about.loadRecording });
+    if (format === 'wav') return wavOf(buffer);
+    const channels = atFileLevel(buffer);
+    if (format === 'opus') return encodeOpus(channels, buffer.sampleRate, SONG_BITRATE);
+    const said = mp3About(about.title, about.origin.composer, [about.origin.licence, ...about.credits]);
+    return mp3InWorker({ channels, sampleRate: buffer.sampleRate, kbits: MP3_KBITS, about: said });
   }
 
   download({ blob, name }: ExportedFile): void {

@@ -3,7 +3,7 @@
   @if (open()) {
     <bs-form>
       <div class="formats" role="radiogroup" [attr.aria-label]="'app.files.format' | t">
-        @for (item of formats; track item) {
+        @for (item of formats(); track item) {
           <bs-radio name="export-format" [value]="item" [checked]="format() === item" [disabled]="running()" (checkedChange)="choose(item)" [attr.data-export-format]="item">
             {{ 'app.files.format_' + item | t }}
           </bs-radio>
@@ -11,6 +11,14 @@
       </div>
       <p class="note">{{ 'app.files.holds_' + format() | t }}</p>
 
+      @if (format() === 'pdf' && tracks().length > 1) {
+        <bs-select [inputLabel]="'app.files.part' | t" [value]="part()" (valueChange)="part.set($event ?? '')" data-export-part>
+          <option value="">{{ 'app.files.wholeScore' | t }}</option>
+          @for (item of tracks(); track item.id) {
+            <option [value]="item.id">{{ item.label }}</option>
+          }
+        </bs-select>
+      }
       @if (format() === 'abc') {
         @if (tracks().length > 1) {
           <bs-select [inputLabel]="'app.files.track' | t" [value]="track()" (valueChange)="chosenTrack.set($event)" data-export-track>
@@ -24,20 +32,20 @@
         }
       }
 
-      @if (credits().length > 0) {
+      @if (credits().length > 0 && format() !== 'pdf') {
         <h3 class="heading">{{ 'app.files.sounds' | t }}</h3>
         <ul class="credits">
           @for (set of credits(); track set.id) {
             <li>
               {{ set.title }} — {{ set.author }}, <a [href]="set.licenceUrl" target="_blank" rel="noopener noreferrer">{{ set.licence }}</a>
               @if (set.caveat) {
-                <span class="note">{{ set.caveat }}</span>
+                &ngsp;<span class="note">{{ set.caveat }}</span>
               }
             </li>
           }
         </ul>
-        @if (format() === 'wav') {
-          <p class="note">{{ 'app.files.wavCredits' | t }}</p>
+        @if (isSound()) {
+          <p class="note">{{ (format() === 'mp3' ? 'app.files.mp3Credits' : 'app.files.soundCredits') | t }}</p>
         }
       }
       <p><a routerLink="/credits" (click)="open.set(false)">{{ 'app.files.allCredits' | t }}</a></p>

@@ -28,12 +28,15 @@ Moderators (moderation:reviewers) | grant | Review/Moderation | moderation:revie
 Signed-in users | grant | CopySong/Song | ca0effff-0000-4000-8000-000000000005 | app
 Signed-in users | grant | Delete/SongInvitation | ca0effff-0000-4000-8000-000000000022 | app
 Signed-in users | grant | Delete/SongMember | ca0effff-0000-4000-8000-000000000012 | app
+Signed-in users | grant | Flag/InstrumentRequest | ca0effff-0000-4000-8000-000000000043 | app
 Signed-in users | grant | InviteSongMember/Song | ca0effff-0000-4000-8000-000000000004 | app
 Signed-in users | grant | QueryRead/SongInvitation | ca0effff-0000-4000-8000-000000000021 | app
 Signed-in users | grant | QueryReadEdit/SongMember | ca0effff-0000-4000-8000-000000000011 | app
+Signed-in users | grant | QueryReadEditNewDelete/InstrumentRequest | ca0effff-0000-4000-8000-000000000041 | app
 Signed-in users | grant | QueryReadEditNewDelete/Song | ca0effff-0000-4000-8000-000000000001 | app
 Signed-in users | grant | RevokeShareLink/Song | ca0effff-0000-4000-8000-000000000003 | app
 Signed-in users | grant | ShareLink/Song | ca0effff-0000-4000-8000-000000000002 | app
+Signed-in users | grant | Vote/InstrumentRequest | ca0effff-0000-4000-8000-000000000042 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
 Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization
 Signed-in users (@authenticated) | grant | Read/Passkeys | authorization:passkeys-read | authorization
@@ -43,6 +46,10 @@ Signed-in users (@authenticated) | grant | RenamePasskey/PasskeyRow | authorizat
 ## Row rules (type | action | rule | name | class)
 IExpiring (also for the system) | Read | (row, now) => !(row.ExpiresAtUtc <= now.Utc) | Not expired | ExpirationAccessRules
 IExpiring (also for the system) | Write | as Read | Not expired | ExpirationAccessRules
+InstrumentRequest | Hide AuthorId on Read, Query | unless (row, me) => me.Moderates | Requests for an instrument | MintbeatsAccessRules
+InstrumentRequest | Hide Status, Answer on New, Edit | unless (row, me) => me.Moderates | Requests for an instrument | MintbeatsAccessRules
+InstrumentRequest | Read | (row, me) => me.UserId != null | Requests for an instrument | MintbeatsAccessRules
+InstrumentRequest | Write | (row, me) => me.Moderates || (me.UserId != null && row.AuthorId == me.UserId && row.Status == EInstrumentRequestStatus.Requested) | Requests for an instrument | MintbeatsAccessRules
 Publication | Hide AuthorId on Read, Query | unless (row, me) => me.Moderates | The gallery | MintbeatsAccessRules
 Publication | Read | (row, me) => row.RemovedAt == null || me.Moderates || (me.UserId != null && row.AuthorId == me.UserId) | The gallery | MintbeatsAccessRules
 Publication | Write | as Read | The gallery | MintbeatsAccessRules

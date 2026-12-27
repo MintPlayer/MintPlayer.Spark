@@ -39,6 +39,11 @@
     }
   },
   "app": {
+    "about": {
+      "en": "About Mintbeats",
+      "fr": "À propos de Mintbeats",
+      "nl": "Over Mintbeats"
+    },
     "again": {
       "en": "Try again",
       "fr": "Réessayer",
@@ -177,6 +182,277 @@
       "en": "Arranger",
       "fr": "Arrangeur",
       "nl": "Arrangeur"
+    },
+    "audio": {
+      "asInstrument": {
+        "en": "Instrument",
+        "fr": "Instrument",
+        "nl": "Instrument"
+      },
+      "asInstrumentTitle": {
+        "en": "Play this recording with notes",
+        "fr": "Jouer cet enregistrement avec des notes",
+        "nl": "Deze opname met noten bespelen"
+      },
+      "busy": {
+        "en": "The recording is stored, but the song is being changed by somebody else. Put it in the song from the list below.",
+        "fr": "L'enregistrement est conservé, mais quelqu'un d'autre modifie le morceau. Placez-le depuis la liste ci-dessous.",
+        "nl": "De opname is bewaard, maar iemand anders wijzigt het nummer. Zet ze erin vanuit de lijst hieronder."
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Retard",
+        "nl": "Vertraging"
+      },
+      "delayText": {
+        "en": "So much later a recording comes in on this device. It is moved back by that.",
+        "fr": "Un enregistrement arrive avec ce retard sur cet appareil. Il est décalé d'autant.",
+        "nl": "Zoveel later komt een opname binnen op dit toestel. Ze wordt met zoveel teruggeschoven."
+      },
+      "delayUnknown": {
+        "en": "A recording comes in a little later than you sing. Measure how much, once per device: turn your speakers on and be quiet for five seconds.",
+        "fr": "Un enregistrement arrive un peu après que vous chantez. Mesurez de combien, une fois par appareil : allumez vos haut-parleurs et restez silencieux cinq secondes.",
+        "nl": "Een opname komt iets later binnen dan je zingt. Meet hoeveel, één keer per toestel: zet je luidsprekers aan en wees vijf seconden stil."
+      },
+      "delete": {
+        "en": "Delete",
+        "fr": "Supprimer",
+        "nl": "Verwijderen"
+      },
+      "discard": {
+        "en": "Throw away",
+        "fr": "Jeter",
+        "nl": "Weggooien"
+      },
+      "download": {
+        "en": "Download",
+        "fr": "Télécharger",
+        "nl": "Downloaden"
+      },
+      "failed": {
+        "en": "That did not work. Try again.",
+        "fr": "Cela n'a pas fonctionné. Réessayez.",
+        "nl": "Dat is niet gelukt. Probeer het opnieuw."
+      },
+      "file": {
+        "en": "From a file",
+        "fr": "Depuis un fichier",
+        "nl": "Uit een bestand"
+      },
+      "fileText": {
+        "en": "A sound file of at most ten minutes. It goes in the bar of the cursor.",
+        "fr": "Un fichier audio de dix minutes au maximum. Il est placé dans la mesure du curseur.",
+        "nl": "Een geluidsbestand van hoogstens tien minuten. Het komt in de maat van de cursor."
+      },
+      "getReady": {
+        "en": "Get ready…",
+        "fr": "Préparez-vous…",
+        "nl": "Maak je klaar…"
+      },
+      "inSong": {
+        "en": "Recordings of this song",
+        "fr": "Enregistrements de ce morceau",
+        "nl": "Opnames van dit nummer"
+      },
+      "instrument": {
+        "en": "Own recording",
+        "fr": "Enregistrement personnel",
+        "nl": "Eigen opname"
+      },
+      "keep": {
+        "en": "Put in the song",
+        "fr": "Mettre dans le morceau",
+        "nl": "In het nummer zetten"
+      },
+      "keeping": {
+        "en": "Storing…",
+        "fr": "Enregistrement…",
+        "nl": "Bewaren…"
+      },
+      "key": {
+        "en": "The recording sounds like this note:",
+        "fr": "L'enregistrement sonne comme cette note :",
+        "nl": "De opname klinkt als deze noot:"
+      },
+      "length": {
+        "en": "Length",
+        "fr": "Durée",
+        "nl": "Duur"
+      },
+      "level": {
+        "en": "How loud it comes in",
+        "fr": "Niveau d'entrée",
+        "nl": "Hoe luid het binnenkomt"
+      },
+      "listen": {
+        "en": "Listen to the recording",
+        "fr": "Écouter l'enregistrement",
+        "nl": "De opname beluisteren"
+      },
+      "measure": {
+        "en": "Measure",
+        "fr": "Mesurer",
+        "nl": "Meten"
+      },
+      "measuring": {
+        "en": "Listening to the clicks…",
+        "fr": "Écoute des clics…",
+        "nl": "Luistert naar de tikken…"
+      },
+      "name": {
+        "en": "Name",
+        "fr": "Nom",
+        "nl": "Naam"
+      },
+      "newTrack": {
+        "en": "A new track",
+        "fr": "Une nouvelle piste",
+        "nl": "Een nieuwe track"
+      },
+      "none": {
+        "en": "None yet.",
+        "fr": "Aucun pour l'instant.",
+        "nl": "Nog geen."
+      },
+      "now": {
+        "en": "Recording",
+        "fr": "Enregistrement",
+        "nl": "Opname loopt"
+      },
+      "place": {
+        "en": "Place",
+        "fr": "Placer",
+        "nl": "Plaatsen"
+      },
+      "placeTitle": {
+        "en": "In a new track, in the bar of the cursor",
+        "fr": "Dans une nouvelle piste, dans la mesure du curseur",
+        "nl": "In een nieuwe track, in de maat van de cursor"
+      },
+      "problem": {
+        "denied": {
+          "en": "The browser does not let this page use the microphone. Allow it in the address bar and try again.",
+          "fr": "Le navigateur ne laisse pas cette page utiliser le microphone. Autorisez-le dans la barre d'adresse et réessayez.",
+          "nl": "De browser laat deze pagina de microfoon niet gebruiken. Sta het toe in de adresbalk en probeer het opnieuw."
+        },
+        "failed": {
+          "en": "The recording did not start. Try again.",
+          "fr": "L'enregistrement n'a pas démarré. Réessayez.",
+          "nl": "De opname is niet gestart. Probeer het opnieuw."
+        },
+        "noMicrophone": {
+          "en": "No microphone was found.",
+          "fr": "Aucun microphone n'a été trouvé.",
+          "nl": "Er is geen microfoon gevonden."
+        },
+        "notHeard": {
+          "en": "The clicks were not heard. Turn the speakers up, take off your headphones and try again.",
+          "fr": "Les clics n'ont pas été entendus. Montez le son des haut-parleurs, débranchez le casque et réessayez.",
+          "nl": "De tikken zijn niet gehoord. Zet de luidsprekers luider, koppel je koptelefoon los en probeer het opnieuw."
+        },
+        "silent": {
+          "en": "Nothing was heard. Check whether the microphone is on.",
+          "fr": "Rien n'a été entendu. Vérifiez que le microphone est allumé.",
+          "nl": "Er was niets te horen. Kijk na of de microfoon aanstaat."
+        },
+        "tooLarge": {
+          "en": "The file is too large.",
+          "fr": "Le fichier est trop volumineux.",
+          "nl": "Het bestand is te groot."
+        },
+        "tooLong": {
+          "en": "A recording can be at most ten minutes long.",
+          "fr": "Un enregistrement peut durer dix minutes au maximum.",
+          "nl": "Een opname kan hoogstens tien minuten duren."
+        },
+        "unreadable": {
+          "en": "This browser can't read the file as sound.",
+          "fr": "Ce navigateur ne peut pas lire ce fichier audio.",
+          "nl": "Deze browser kan het bestand niet als geluid lezen."
+        }
+      },
+      "reading": {
+        "en": "Reading the file…",
+        "fr": "Lecture du fichier…",
+        "nl": "Het bestand wordt gelezen…"
+      },
+      "record": {
+        "en": "Record",
+        "fr": "Enregistrer",
+        "nl": "Opnemen"
+      },
+      "recordFrom": {
+        "en": "Record from bar",
+        "fr": "Enregistrer à partir de la mesure",
+        "nl": "Opnemen vanaf maat"
+      },
+      "recordText": {
+        "en": "The song plays while you sing or play. Use headphones, or the song is recorded too.",
+        "fr": "Le morceau joue pendant que vous chantez ou jouez. Utilisez un casque, sinon le morceau est enregistré aussi.",
+        "nl": "Het nummer speelt terwijl je zingt of speelt. Gebruik een koptelefoon, anders wordt het nummer mee opgenomen."
+      },
+      "recording": {
+        "en": "Recording",
+        "fr": "Enregistrement",
+        "nl": "Opname"
+      },
+      "replaces": {
+        "en": "What is in the track at that place makes room for it.",
+        "fr": "Ce qui se trouve à cet endroit de la piste lui cède la place.",
+        "nl": "Wat op die plaats in de track staat, maakt er plaats voor."
+      },
+      "rights": {
+        "FreeLicence": {
+          "en": "It has a free licence that allows this",
+          "fr": "Sa licence libre le permet",
+          "nl": "Het heeft een vrije licentie die dit toelaat"
+        },
+        "Own": {
+          "en": "I recorded it myself",
+          "fr": "Je l'ai enregistré moi-même",
+          "nl": "Ik heb het zelf opgenomen"
+        },
+        "Permission": {
+          "en": "Whoever made it gave permission",
+          "fr": "Son auteur a donné son accord",
+          "nl": "Wie het maakte gaf toestemming"
+        },
+        "choose": {
+          "en": "Choose…",
+          "fr": "Choisissez…",
+          "nl": "Kies…"
+        },
+        "label": {
+          "en": "Why may you use it?",
+          "fr": "Pourquoi pouvez-vous l'utiliser ?",
+          "nl": "Waarom mag je het gebruiken?"
+        }
+      },
+      "room": {
+        "en": "Recordings of the song's owner: {used} of {max} MB",
+        "fr": "Enregistrements du propriétaire du morceau : {used} sur {max} Mo",
+        "nl": "Opnames van de eigenaar van het nummer: {used} van {max} MB"
+      },
+      "stop": {
+        "en": "Stop and keep",
+        "fr": "Arrêter et garder",
+        "nl": "Stoppen en houden"
+      },
+      "title": {
+        "en": "Own audio",
+        "fr": "Audio personnel",
+        "nl": "Eigen audio"
+      },
+      "track": {
+        "en": "Track",
+        "fr": "Piste",
+        "nl": "Track"
+      },
+      "unsupported": {
+        "en": "This browser can play recordings, but can't make them. Use a recent Chrome, Edge or Firefox.",
+        "fr": "Ce navigateur peut lire des enregistrements, mais pas en faire. Utilisez une version récente de Chrome, Edge ou Firefox.",
+        "nl": "Deze browser kan opnames afspelen, maar niet maken. Gebruik een recente Chrome, Edge of Firefox."
+      }
     },
     "bars": {
       "button": {
@@ -621,6 +897,128 @@
         "nl": "Schrijven"
       }
     },
+    "effects": {
+      "attack": {
+        "en": "Attack",
+        "fr": "Attaque",
+        "nl": "Attack"
+      },
+      "compressor": {
+        "en": "Compressor",
+        "fr": "Compresseur",
+        "nl": "Compressor"
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Écho",
+        "nl": "Echo"
+      },
+      "delayFeedback": {
+        "en": "How much each echo repeats",
+        "fr": "Répétition de chaque écho",
+        "nl": "Hoeveel elke echo herhaalt"
+      },
+      "delayQuarters": {
+        "en": "Time between two echoes",
+        "fr": "Temps entre deux échos",
+        "nl": "Tijd tussen twee echo's"
+      },
+      "delayVolume": {
+        "en": "Volume of the delay",
+        "fr": "Volume de l'écho",
+        "nl": "Volume van de echo"
+      },
+      "equalizer": {
+        "en": "Equalizer",
+        "fr": "Égaliseur",
+        "nl": "Equalizer"
+      },
+      "gain": {
+        "en": "Louder afterwards",
+        "fr": "Plus fort ensuite",
+        "nl": "Daarna luider"
+      },
+      "high": {
+        "en": "High tones",
+        "fr": "Aigus",
+        "nl": "Hoge tonen"
+      },
+      "key": {
+        "en": "Follows the level of",
+        "fr": "Suit le niveau de",
+        "nl": "Volgt het niveau van"
+      },
+      "keyOwn": {
+        "en": "This track",
+        "fr": "Cette piste",
+        "nl": "Dit spoor"
+      },
+      "low": {
+        "en": "Low tones",
+        "fr": "Graves",
+        "nl": "Lage tonen"
+      },
+      "mid": {
+        "en": "Middle tones",
+        "fr": "Médiums",
+        "nl": "Middentonen"
+      },
+      "midHz": {
+        "en": "Where the middle is",
+        "fr": "Où se trouvent les médiums",
+        "nl": "Waar het midden ligt"
+      },
+      "ratio": {
+        "en": "Ratio",
+        "fr": "Taux",
+        "nl": "Verhouding"
+      },
+      "release": {
+        "en": "Release",
+        "fr": "Relâchement",
+        "nl": "Release"
+      },
+      "reverb": {
+        "en": "Reverb",
+        "fr": "Réverbération",
+        "nl": "Galm"
+      },
+      "reverbSeconds": {
+        "en": "Length of the reverb",
+        "fr": "Durée de la réverbération",
+        "nl": "Lengte van de galm"
+      },
+      "reverbVolume": {
+        "en": "Volume of the reverb",
+        "fr": "Volume de la réverbération",
+        "nl": "Volume van de galm"
+      },
+      "sends": {
+        "en": "Reverb and delay",
+        "fr": "Réverbération et écho",
+        "nl": "Galm en echo"
+      },
+      "song": {
+        "en": "For the whole song",
+        "fr": "Pour tout le morceau",
+        "nl": "Voor het hele nummer"
+      },
+      "songText": {
+        "en": "All tracks share one reverb and one delay.",
+        "fr": "Toutes les pistes partagent une réverbération et un écho.",
+        "nl": "Alle sporen delen één galm en één echo."
+      },
+      "threshold": {
+        "en": "Starts at",
+        "fr": "Commence à",
+        "nl": "Begint bij"
+      },
+      "title": {
+        "en": "Effects",
+        "fr": "Effets",
+        "nl": "Effecten"
+      }
+    },
     "files": {
       "abcImpossible": {
         "en": "ABC can't write this track (it may be empty or have rhythms ABC can't express). Choose another format.",
@@ -848,10 +1246,25 @@
         "fr": "MIDI",
         "nl": "MIDI"
       },
+      "format_mp3": {
+        "en": "Audio (MP3)",
+        "fr": "Audio (MP3)",
+        "nl": "Audio (MP3)"
+      },
       "format_musicxml": {
         "en": "Score (MusicXML)",
         "fr": "Partition (MusicXML)",
         "nl": "Partituur (MusicXML)"
+      },
+      "format_opus": {
+        "en": "Audio (Opus)",
+        "fr": "Audio (Opus)",
+        "nl": "Audio (Opus)"
+      },
+      "format_pdf": {
+        "en": "Sheet music (PDF)",
+        "fr": "Partition (PDF)",
+        "nl": "Bladmuziek (PDF)"
       },
       "format_wav": {
         "en": "Audio (WAV)",
@@ -893,10 +1306,25 @@
         "fr": "Pour les logiciels de musique et les claviers. Contient les notes et le rythme, pas la mise en page : liaisons, pistes coupées et solo sont perdus.",
         "nl": "Voor muzieksoftware en keyboards. Bevat noten en timing, niet het notenbeeld: bogen, dempen en solo gaan niet mee."
       },
+      "holds_mp3": {
+        "en": "The sound of the whole song in a small file that plays everywhere. Making it can take a while.",
+        "fr": "Le son de tout le morceau dans un petit fichier, lisible partout. La création peut prendre un moment.",
+        "nl": "De klank van het hele nummer in een klein bestand dat overal afspeelt. Het maken kan even duren."
+      },
       "holds_musicxml": {
         "en": "For other notation programs. Mute, solo and timing as played are not kept.",
         "fr": "Pour d'autres logiciels de notation. Les pistes coupées, solo et le rythme joué ne sont pas conservés.",
         "nl": "Voor andere notatieprogramma's. Dempen, solo en timing zoals gespeeld gaan niet mee."
+      },
+      "holds_opus": {
+        "en": "The sound of the whole song in a small file, which browsers, phones and most players play. Making it can take a while.",
+        "fr": "Le son de tout le morceau dans un petit fichier, lisible par les navigateurs, les téléphones et la plupart des lecteurs. La création peut prendre un moment.",
+        "nl": "De klank van het hele nummer in een klein bestand, dat browsers, telefoons en de meeste spelers afspelen. Het maken kan even duren."
+      },
+      "holds_pdf": {
+        "en": "The score on A4 pages, to print or to read from a screen.",
+        "fr": "La partition sur des pages A4, à imprimer ou à lire sur un écran.",
+        "nl": "De partituur op A4-pagina's, om af te drukken of van een scherm te lezen."
       },
       "holds_wav": {
         "en": "The sound of the whole song, as it plays here. Making it can take a while.",
@@ -923,6 +1351,11 @@
           "en": "Articulations",
           "fr": "Articulations",
           "nl": "Articulaties"
+        },
+        "characters": {
+          "en": "Characters that the font does not have",
+          "fr": "Caractères absents de la police",
+          "nl": "Tekens die het lettertype niet heeft"
         },
         "chordSymbols": {
           "en": "Chord symbols",
@@ -1082,6 +1515,11 @@
           "nl": "Dit bestand is te groot (hoogstens 8 MB)."
         }
       },
+      "mp3Credits": {
+        "en": "These credits are written in the file, as its comment. If you share it, name them alongside too.",
+        "fr": "Ces mentions sont écrites dans le fichier, en commentaire. Si vous le partagez, indiquez-les aussi à côté.",
+        "nl": "Deze vermeldingen staan in het bestand, als opmerking. Deel je het, vermeld ze er dan ook bij."
+      },
       "notInFile": {
         "en": "Downloaded. Not in the file:",
         "fr": "Téléchargé. Absent du fichier :",
@@ -1154,6 +1592,11 @@
         "fr": "D'où vient cette musique ?",
         "nl": "Waar komt het vandaan?"
       },
+      "part": {
+        "en": "What to print",
+        "fr": "À imprimer",
+        "nl": "Wat er gedrukt wordt"
+      },
       "pasteAbc": {
         "en": "Or paste ABC notation",
         "fr": "Ou collez de la notation ABC",
@@ -1196,6 +1639,16 @@
           "nl": "Dat zijn te veel sporen. Een nummer bevat er hoogstens {0}."
         }
       },
+      "soundCredits": {
+        "en": "An audio file can't carry these credits. If you share it, name them alongside.",
+        "fr": "Un fichier audio ne peut pas contenir ces mentions. Si vous le partagez, indiquez-les à côté.",
+        "nl": "Een audiobestand kan deze vermeldingen niet bevatten. Deel je het, vermeld ze er dan bij."
+      },
+      "soundFailed": {
+        "en": "The audio could not be made. An instrument may not have loaded. Try again.",
+        "fr": "L'audio n'a pas pu être créé. Un instrument n'a peut-être pas été chargé. Réessayez.",
+        "nl": "De audio kon niet worden gemaakt. Mogelijk is een instrument niet geladen. Probeer opnieuw."
+      },
       "sounds": {
         "en": "Sounds in this song",
         "fr": "Sons de ce morceau",
@@ -1221,20 +1674,15 @@
         "fr": "Importation",
         "nl": "Importeren"
       },
-      "wavCredits": {
-        "en": "An audio file can't carry these credits. If you share it, name them alongside.",
-        "fr": "Un fichier audio ne peut pas contenir ces mentions. Si vous le partagez, indiquez-les à côté.",
-        "nl": "Een audiobestand kan deze vermeldingen niet bevatten. Deel je het, vermeld ze er dan bij."
-      },
-      "wavFailed": {
-        "en": "The audio could not be made. An instrument may not have loaded. Try again.",
-        "fr": "L'audio n'a pas pu être créé. Un instrument n'a peut-être pas été chargé. Réessayez.",
-        "nl": "De audio kon niet worden gemaakt. Mogelijk is een instrument niet geladen. Probeer opnieuw."
-      },
       "whatIsInIt": {
         "en": "What is in the file",
         "fr": "Contenu du fichier",
         "nl": "Wat er in het bestand zit"
+      },
+      "wholeScore": {
+        "en": "The whole score",
+        "fr": "Toute la partition",
+        "nl": "De hele partituur"
       },
       "writing": {
         "en": "Making the file…",
@@ -1567,6 +2015,73 @@
         "nl": "Mineur"
       }
     },
+    "line": {
+      "add": {
+        "en": "Point at the cursor",
+        "fr": "Point au curseur",
+        "nl": "Punt bij de cursor"
+      },
+      "addTitle": {
+        "en": "Put a point on the line of this track, at the cursor",
+        "fr": "Mettre un point sur la ligne de cette piste, au curseur",
+        "nl": "Een punt op de lijn van dit spoor zetten, bij de cursor"
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Écho",
+        "nl": "Echo"
+      },
+      "follows": {
+        "en": "Follows the line in the arrangement",
+        "fr": "Suit la ligne dans l'arrangement",
+        "nl": "Volgt de lijn in het arrangement"
+      },
+      "keys": {
+        "en": "Click in a track to put a point on its line, and drag it. On a point, up and down change the value, with Shift in small steps, left and right move it, and Delete removes it.",
+        "fr": "Cliquez dans une piste pour mettre un point sur sa ligne, et faites-le glisser. Sur un point, haut et bas changent la valeur, avec Maj par petits pas, gauche et droite le déplacent, et Suppr le supprime.",
+        "nl": "Klik in een spoor om een punt op de lijn te zetten, en versleep het. Op een punt veranderen omhoog en omlaag de waarde, met Shift in kleine stappen, links en rechts verplaatsen het, en Delete verwijdert het."
+      },
+      "label": {
+        "en": "Line",
+        "fr": "Ligne",
+        "nl": "Lijn"
+      },
+      "none": {
+        "en": "Clips",
+        "fr": "Clips",
+        "nl": "Clips"
+      },
+      "pan": {
+        "en": "Left and right",
+        "fr": "Gauche et droite",
+        "nl": "Links en rechts"
+      },
+      "point": {
+        "en": "{track}, {what}, bar {bar}, beat {beat}",
+        "fr": "{track}, {what}, mesure {bar}, temps {beat}",
+        "nl": "{track}, {what}, maat {bar}, tel {beat}"
+      },
+      "remove": {
+        "en": "Remove the line",
+        "fr": "Supprimer la ligne",
+        "nl": "De lijn verwijderen"
+      },
+      "removeTitle": {
+        "en": "Remove all points: the slider of the track counts again",
+        "fr": "Supprimer tous les points : le curseur de la piste compte à nouveau",
+        "nl": "Alle punten verwijderen: de schuifregelaar van het spoor telt weer"
+      },
+      "reverb": {
+        "en": "Reverb",
+        "fr": "Réverbération",
+        "nl": "Galm"
+      },
+      "volume": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
+      }
+    },
     "mySongs": {
       "en": "My songs",
       "fr": "Mes morceaux",
@@ -1743,9 +2258,9 @@
         "nl": "Eén maat tikken voor het nummer begint"
       },
       "failed": {
-        "en": "Not every instrument could be loaded.",
-        "fr": "Certains instruments n'ont pas pu être chargés.",
-        "nl": "Niet elk instrument kon geladen worden."
+        "en": "Not every instrument or recording could be loaded.",
+        "fr": "Tous les instruments ou enregistrements n'ont pas pu être chargés.",
+        "nl": "Niet elk instrument of elke opname kon geladen worden."
       },
       "interrupted": {
         "en": "The browser stopped the sound.",
@@ -1807,6 +2322,11 @@
         "fr": "Au début",
         "nl": "Naar het begin"
       }
+    },
+    "privacy": {
+      "en": "Privacy policy",
+      "fr": "Politique de confidentialité",
+      "nl": "Privacyverklaring"
     },
     "roll": {
       "grid": {
@@ -1968,6 +2488,110 @@
       "fr": "Ce morceau n'existe pas, ou il n'est pas partagé avec vous.",
       "nl": "Dit nummer bestaat niet, of het is niet met je gedeeld."
     },
+    "sources": {
+      "about_openscore": {
+        "en": "Songs and string quartets of the 19th century, typed in by volunteers and free for everybody (CC0).",
+        "fr": "Lieder et quatuors à cordes du XIXe siècle, saisis par des bénévoles et libres pour tous (CC0).",
+        "nl": "Liederen en strijkkwartetten uit de 19e eeuw, ingevoerd door vrijwilligers en vrij voor iedereen (CC0)."
+      },
+      "about_thesession": {
+        "en": "Tunes that its members wrote down, mostly traditional Irish music. Some have a known composer: check whether you may use it. Your browser sends your search to thesession.org.",
+        "fr": "Des airs notés par ses membres, surtout de la musique traditionnelle irlandaise. Certains ont un compositeur connu : vérifiez si vous pouvez l'utiliser. Votre navigateur envoie votre recherche à thesession.org.",
+        "nl": "Melodieën die de leden opschreven, vooral traditionele Ierse muziek. Sommige hebben een bekende componist: ga na of je ze mag gebruiken. Je browser stuurt je zoekopdracht naar thesession.org."
+      },
+      "back": {
+        "en": "Back",
+        "fr": "Retour",
+        "nl": "Terug"
+      },
+      "busy": {
+        "en": "Busy…",
+        "fr": "En cours…",
+        "nl": "Bezig…"
+      },
+      "error": {
+        "notFound": {
+          "en": "The source no longer has this.",
+          "fr": "La source n'a plus ceci.",
+          "nl": "De bron heeft dit niet meer."
+        },
+        "offline": {
+          "en": "The source can not be reached. Try again later.",
+          "fr": "La source est injoignable. Réessayez plus tard.",
+          "nl": "De bron is niet bereikbaar. Probeer het later opnieuw."
+        },
+        "refused": {
+          "en": "The source did not answer. Try again later.",
+          "fr": "La source n'a pas répondu. Réessayez plus tard.",
+          "nl": "De bron gaf geen antwoord. Probeer het later opnieuw."
+        },
+        "tooLarge": {
+          "en": "This is too large to read.",
+          "fr": "Ceci est trop grand pour être lu.",
+          "nl": "Dit is te groot om te lezen."
+        },
+        "unreadable": {
+          "en": "The answer of the source could not be read.",
+          "fr": "La réponse de la source n'a pas pu être lue.",
+          "nl": "Het antwoord van de bron kon niet worden gelezen."
+        }
+      },
+      "found": {
+        "en": "Found",
+        "fr": "Trouvés",
+        "nl": "Gevonden"
+      },
+      "more": {
+        "en": "Show more",
+        "fr": "Afficher plus",
+        "nl": "Meer tonen"
+      },
+      "name_openscore": {
+        "en": "OpenScore",
+        "fr": "OpenScore",
+        "nl": "OpenScore"
+      },
+      "name_thesession": {
+        "en": "The Session",
+        "fr": "The Session",
+        "nl": "The Session"
+      },
+      "narrow": {
+        "en": "the first ones are shown; add a word to find fewer",
+        "fr": "les premiers sont affichés ; ajoutez un mot pour en trouver moins",
+        "nl": "de eerste worden getoond; voeg een woord toe om er minder te vinden"
+      },
+      "search": {
+        "en": "Search",
+        "fr": "Rechercher",
+        "nl": "Zoeken"
+      },
+      "take": {
+        "en": "Take this one",
+        "fr": "Prendre celui-ci",
+        "nl": "Deze nemen"
+      },
+      "title": {
+        "en": "Or search for music",
+        "fr": "Ou recherchez de la musique",
+        "nl": "Of zoek muziek"
+      },
+      "version": {
+        "en": "Version",
+        "fr": "Version",
+        "nl": "Versie"
+      },
+      "where": {
+        "en": "Where to search",
+        "fr": "Où rechercher",
+        "nl": "Waar zoeken"
+      },
+      "words": {
+        "en": "Title or composer",
+        "fr": "Titre ou compositeur",
+        "nl": "Titel of componist"
+      }
+    },
     "steps": {
       "accent": {
         "en": "Accent",
@@ -2034,6 +2658,218 @@
         "fr": "Combien de fois en plus",
         "nl": "Hoeveel keer meer"
       }
+    },
+    "synth": {
+      "addOscillator": {
+        "en": "Add an oscillator",
+        "fr": "Ajouter un oscillateur",
+        "nl": "Een oscillator toevoegen"
+      },
+      "amp": {
+        "en": "Volume over time",
+        "fr": "Volume dans le temps",
+        "nl": "Volume in de tijd"
+      },
+      "attack": {
+        "en": "Attack",
+        "fr": "Attaque",
+        "nl": "Attack"
+      },
+      "cents": {
+        "en": "Depth, in cents",
+        "fr": "Profondeur, en cents",
+        "nl": "Diepte, in cent"
+      },
+      "cutoff": {
+        "en": "Lets through up to",
+        "fr": "Laisse passer jusqu'à",
+        "nl": "Laat door tot"
+      },
+      "decay": {
+        "en": "Decay",
+        "fr": "Déclin",
+        "nl": "Decay"
+      },
+      "delay": {
+        "en": "Starts after",
+        "fr": "Commence après",
+        "nl": "Begint na"
+      },
+      "detune": {
+        "en": "Out of tune, in cents",
+        "fr": "Désaccord, en cents",
+        "nl": "Ontstemd, in cent"
+      },
+      "envelope": {
+        "en": "Opens over time, in octaves",
+        "fr": "S'ouvre dans le temps, en octaves",
+        "nl": "Opent in de tijd, in octaven"
+      },
+      "filter": {
+        "en": "Filter",
+        "fr": "Filtre",
+        "nl": "Filter"
+      },
+      "filterEnvelope": {
+        "en": "Filter over time",
+        "fr": "Filtre dans le temps",
+        "nl": "Filter in de tijd"
+      },
+      "fm": {
+        "en": "Frequency modulation (sine waves only)",
+        "fr": "Modulation de fréquence (ondes sinus seulement)",
+        "nl": "Frequentiemodulatie (alleen sinusgolven)"
+      },
+      "fmDecay": {
+        "en": "Dies down in",
+        "fr": "Diminue en",
+        "nl": "Neemt af in"
+      },
+      "gain": {
+        "en": "Level",
+        "fr": "Niveau",
+        "nl": "Niveau"
+      },
+      "index": {
+        "en": "Depth at the start",
+        "fr": "Profondeur au début",
+        "nl": "Diepte aan het begin"
+      },
+      "keyTrack": {
+        "en": "Follows the key",
+        "fr": "Suit la note",
+        "nl": "Volgt de toets"
+      },
+      "level": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
+      },
+      "listen": {
+        "en": "Listen",
+        "fr": "Écouter",
+        "nl": "Luisteren"
+      },
+      "movement": {
+        "en": "Movement",
+        "fr": "Mouvement",
+        "nl": "Beweging"
+      },
+      "noise": {
+        "en": "Noise",
+        "fr": "Bruit",
+        "nl": "Ruis"
+      },
+      "octaves": {
+        "en": "Depth, in octaves",
+        "fr": "Profondeur, en octaves",
+        "nl": "Diepte, in octaven"
+      },
+      "original": {
+        "en": "Original sound",
+        "fr": "Son d'origine",
+        "nl": "Oorspronkelijke klank"
+      },
+      "originalTitle": {
+        "en": "Back to the instrument's own sound",
+        "fr": "Revenir au son de l'instrument",
+        "nl": "Terug naar de klank van het instrument"
+      },
+      "oscillator": {
+        "en": "Oscillator",
+        "fr": "Oscillateur",
+        "nl": "Oscillator"
+      },
+      "pan": {
+        "en": "Left and right",
+        "fr": "Gauche et droite",
+        "nl": "Links en rechts"
+      },
+      "rate": {
+        "en": "Speed",
+        "fr": "Vitesse",
+        "nl": "Snelheid"
+      },
+      "ratio": {
+        "en": "Frequency of the modulator",
+        "fr": "Fréquence du modulateur",
+        "nl": "Frequentie van de modulator"
+      },
+      "release": {
+        "en": "Release",
+        "fr": "Relâchement",
+        "nl": "Release"
+      },
+      "removeOscillator": {
+        "en": "Remove this oscillator",
+        "fr": "Supprimer cet oscillateur",
+        "nl": "Deze oscillator verwijderen"
+      },
+      "resonance": {
+        "en": "Resonance",
+        "fr": "Résonance",
+        "nl": "Resonantie"
+      },
+      "saw": {
+        "en": "Sawtooth",
+        "fr": "Dent de scie",
+        "nl": "Zaagtand"
+      },
+      "semitones": {
+        "en": "Semitones higher",
+        "fr": "Demi-tons plus haut",
+        "nl": "Halve tonen hoger"
+      },
+      "sine": {
+        "en": "Sine",
+        "fr": "Sinus",
+        "nl": "Sinus"
+      },
+      "square": {
+        "en": "Square",
+        "fr": "Carré",
+        "nl": "Blok"
+      },
+      "sustain": {
+        "en": "Sustain",
+        "fr": "Maintien",
+        "nl": "Sustain"
+      },
+      "sustainIndex": {
+        "en": "Depth that stays",
+        "fr": "Profondeur qui reste",
+        "nl": "Diepte die blijft"
+      },
+      "sweep": {
+        "en": "Filter that moves",
+        "fr": "Filtre qui bouge",
+        "nl": "Filter dat beweegt"
+      },
+      "title": {
+        "en": "Sound of the synth",
+        "fr": "Son du synthé",
+        "nl": "Klank van de synth"
+      },
+      "triangle": {
+        "en": "Triangle",
+        "fr": "Triangle",
+        "nl": "Driehoek"
+      },
+      "vibrato": {
+        "en": "Vibrato",
+        "fr": "Vibrato",
+        "nl": "Vibrato"
+      },
+      "wave": {
+        "en": "Wave",
+        "fr": "Onde",
+        "nl": "Golf"
+      }
+    },
+    "terms": {
+      "en": "Terms of use",
+      "fr": "Conditions d'utilisation",
+      "nl": "Gebruiksvoorwaarden"
     },
     "together": {
       "ask": {
@@ -2302,6 +3138,101 @@
     }
   },
   "model": {
+    "InstrumentRequest": {
+      "attributes": {
+        "Answer": {
+          "description": {
+            "en": "What the moderators say about it.",
+            "fr": "Ce que les modérateurs en disent.",
+            "nl": "Wat de moderatoren erover zeggen."
+          },
+          "label": {
+            "en": "Answer",
+            "fr": "Réponse",
+            "nl": "Antwoord"
+          }
+        },
+        "AuthorId": {
+          "description": {
+            "en": "Only the moderators see this.",
+            "fr": "Seuls les modérateurs le voient.",
+            "nl": "Enkel de moderatoren zien dit."
+          },
+          "label": {
+            "en": "Asked by",
+            "fr": "Demandé par",
+            "nl": "Aangevraagd door"
+          }
+        },
+        "Description": {
+          "description": {
+            "en": "What it is for, or how it should sound.",
+            "fr": "À quoi il sert, ou comment il devrait sonner.",
+            "nl": "Waarvoor het dient, of hoe het moet klinken."
+          },
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "Link": {
+          "description": {
+            "en": "Where such a sound can be found, preferably with its licence.",
+            "fr": "Où trouver un tel son, de préférence avec sa licence.",
+            "nl": "Waar zo een klank te vinden is, liefst met de licentie."
+          },
+          "label": {
+            "en": "Link",
+            "fr": "Lien",
+            "nl": "Link"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The instrument or the set of sounds.",
+            "fr": "L'instrument ou l'ensemble de sons.",
+            "nl": "Het instrument of de set klanken."
+          },
+          "label": {
+            "en": "Instrument",
+            "fr": "Instrument",
+            "nl": "Instrument"
+          }
+        },
+        "PostedAt": {
+          "label": {
+            "en": "Asked on",
+            "fr": "Demandé le",
+            "nl": "Aangevraagd op"
+          }
+        },
+        "Status": {
+          "label": {
+            "en": "Status",
+            "fr": "État",
+            "nl": "Status"
+          }
+        },
+        "Votes": {
+          "description": {
+            "en": "Vote for what you would like to have too.",
+            "fr": "Votez pour ce que vous aimeriez avoir aussi.",
+            "nl": "Stem voor wat jij ook graag zou hebben."
+          },
+          "label": {
+            "en": "Votes",
+            "fr": "Votes",
+            "nl": "Stemmen"
+          }
+        }
+      },
+      "label": {
+        "en": "Request for an instrument",
+        "fr": "Demande d'instrument",
+        "nl": "Aanvraag voor een instrument"
+      }
+    },
     "Publication": {
       "attributes": {
         "AllowRemix": {
@@ -2927,6 +3858,11 @@
         "nl": "Muziek"
       }
     },
+    "instrumentRequests": {
+      "en": "Ask for an instrument",
+      "fr": "Demander un instrument",
+      "nl": "Vraag een instrument"
+    },
     "songs": {
       "en": "Songs",
       "fr": "Morceaux",
@@ -2934,6 +3870,13 @@
     }
   },
   "queries": {
+    "GetInstrumentRequests": {
+      "label": {
+        "en": "Requests for an instrument",
+        "fr": "Demandes d'instrument",
+        "nl": "Aanvragen voor een instrument"
+      }
+    },
     "GetPublications": {
       "label": {
         "en": "Gallery",
@@ -2984,6 +3927,56 @@
       "nl": "Het nummer is gekopieerd. Deze kopie is van jou."
     },
     "errors": {
+      "audioBlocked": {
+        "en": "This recording was in a song that a moderator removed, so it can't be used.",
+        "fr": "Cet enregistrement était dans un morceau retiré par un modérateur : il ne peut pas être utilisé.",
+        "nl": "Deze opname zat in een nummer dat een moderator verwijderde, dus ze kan niet gebruikt worden."
+      },
+      "audioFull": {
+        "en": "The song's owner has no room left for recordings: at most {0} MB.",
+        "fr": "Le propriétaire du morceau n'a plus de place pour des enregistrements : {0} Mo au maximum.",
+        "nl": "De eigenaar van het nummer heeft geen plaats meer voor opnames: hoogstens {0} MB."
+      },
+      "audioInUse": {
+        "en": "The song or one of its versions still plays this recording.",
+        "fr": "Le morceau ou une de ses versions joue encore cet enregistrement.",
+        "nl": "Het nummer of een van de versies speelt deze opname nog."
+      },
+      "audioName": {
+        "en": "Give the recording a name.",
+        "fr": "Donnez un nom à l'enregistrement.",
+        "nl": "Geef de opname een naam."
+      },
+      "audioOff": {
+        "en": "Recordings are not available here.",
+        "fr": "Les enregistrements ne sont pas disponibles ici.",
+        "nl": "Opnames zijn hier niet beschikbaar."
+      },
+      "audioRights": {
+        "en": "Say why you may use this recording.",
+        "fr": "Indiquez pourquoi vous pouvez utiliser cet enregistrement.",
+        "nl": "Zeg waarom je deze opname mag gebruiken."
+      },
+      "audioServerFull": {
+        "en": "There is no room for recordings at the moment. Try again later.",
+        "fr": "Il n'y a pas de place pour des enregistrements pour le moment. Réessayez plus tard.",
+        "nl": "Er is op dit moment geen plaats voor opnames. Probeer het later opnieuw."
+      },
+      "audioTooLarge": {
+        "en": "The recording is too large.",
+        "fr": "L'enregistrement est trop volumineux.",
+        "nl": "De opname is te groot."
+      },
+      "audioTooLong": {
+        "en": "A recording can be at most {0} minutes long.",
+        "fr": "Un enregistrement peut durer {0} minutes au maximum.",
+        "nl": "Een opname kan hoogstens {0} minuten duren."
+      },
+      "audioUnreadable": {
+        "en": "The recording can't be read.",
+        "fr": "L'enregistrement ne peut pas être lu.",
+        "nl": "De opname kan niet gelezen worden."
+      },
       "composerMissing": {
         "en": "Name the composer, because you didn't write it yourself.",
         "fr": "Indiquez le compositeur, puisque vous ne l'avez pas écrit vous-même.",

@@ -15,8 +15,13 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SongStore } from '../song/song-store';
 import { EditorService } from './editor.service';
+import { hasEffects } from './effects';
+import { EffectsDialogComponent } from './effects-dialog.component';
 import { InstrumentNames } from './instrument-names';
 import { PlayerService } from './player.service';
+import { RangeValueDirective } from './range-value.directive';
+import { patchOf } from './synth';
+import { SynthDialogComponent } from './synth-dialog.component';
 
 const MAX_NAME = 100;
 
@@ -25,7 +30,7 @@ const MAX_NAME = 100;
   selector: 'app-tracks-panel',
   imports: [
     BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsListGroupComponent, BsListGroupItemComponent,
-    BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsRangeComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe,
+    BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsRangeComponent, RangeValueDirective, BsSelectComponent, EffectsDialogComponent, SparkIconComponent, SynthDialogComponent, TranslateKeyPipe,
   ],
   templateUrl: './tracks-panel.component.html',
   styleUrl: './tracks-panel.component.scss',
@@ -38,12 +43,18 @@ export class TracksPanelComponent {
   protected readonly player = inject(PlayerService);
   protected readonly names = inject(InstrumentNames);
   protected readonly maxName = MAX_NAME;
+  protected readonly hasEffects = hasEffects;
+  protected readonly patchOf = patchOf;
 
   protected readonly tracks = computed(() => tracksOf(this.store.song()));
   protected readonly choices = computed(() => this.names.choices());
   /** What the dialog that adds a track, or changes one's instrument, has chosen. */
   protected readonly choosing = signal<{ readonly track: Track | null; readonly instrument: string } | null>(null);
   protected readonly removing = signal<Track | null>(null);
+  /** The id of the track whose effects are open. */
+  protected readonly effects = signal<string | null>(null);
+  /** The id of the track whose synth is open. */
+  protected readonly synth = signal<string | null>(null);
 
   protected choose(instrument: string | null): void {
     if (instrument === null) return;

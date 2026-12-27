@@ -1,5 +1,5 @@
-import type { BarsOp, Clip, Op, RecordKind, RecordOp, Song, SongProps, Track, TrackProps } from '@mintplayer/music-model';
-import { emptySong, trackProps } from '@mintplayer/music-model';
+import type { BarsOp, Op, RecordKind, RecordOp, Song, SongProps, Track, TrackProps } from '@mintplayer/music-model';
+import { clipProps, emptySong, trackProps } from '@mintplayer/music-model';
 import { validateOps, validateSong } from '@mintplayer/music-formats';
 
 // A song as the server has it (docs/mintbeats_PRD.md §4.7): the shared properties, and per track its own properties and a flat list of records. A save
@@ -65,8 +65,8 @@ export function isSame(a: unknown, b: unknown): boolean {
 }
 
 export function propsOf(song: SongProps): SongProps {
-  const { bars, tempos, meters, keys, repeats } = song;
-  return { bars, tempos, meters, keys, repeats };
+  const { bars, tempos, meters, keys, repeats, mix } = song;
+  return { bars, tempos, meters, keys, repeats, mix };
 }
 
 /** The song that the server has. It throws when that isn't one. */
@@ -86,8 +86,6 @@ export function songOf(stored: StoredSong): Song {
   if (!checked.ok) throw new Error(`The song can't be read: ${checked.error.path} ${checked.error.reason}`);
   return checked.value;
 }
-
-const clipProps = ({ id, length }: Clip): object => ({ id, length });
 
 /** What a save has to say for the server to have `after` where it had `before`. What the two share is the same object, so this costs what changed. */
 export function changesBetween(before: Song, after: Song): SongChanges {
@@ -196,7 +194,7 @@ const recordOp = (kind: RecordKind, track: string, clip: string, before: { reado
 function* recordsOf(track: Track): Generator<readonly [RecordKind, string, { readonly id: string }]> {
   for (const clip of Object.values(track.clips)) {
     for (const kind of IN_CLIP) for (const record of Object.values(clip[LISTS[kind]])) yield [kind, clip.id, record];
-    yield ['clip', clip.id, clipProps(clip) as { id: string }];
+    yield ['clip', clip.id, clipProps(clip)];
   }
   for (const placement of Object.values(track.placements)) yield ['placement', placement.clip, placement];
 }

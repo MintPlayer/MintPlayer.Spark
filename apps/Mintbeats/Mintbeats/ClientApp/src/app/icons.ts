@@ -16,11 +16,14 @@ import globe from 'bootstrap-icons/icons/globe.svg';
 import heart from 'bootstrap-icons/icons/heart.svg';
 import heartFill from 'bootstrap-icons/icons/heart-fill.svg';
 import journalBookmark from 'bootstrap-icons/icons/journal-bookmark.svg';
+import mic from 'bootstrap-icons/icons/mic.svg';
+import recordCircle from 'bootstrap-icons/icons/record-circle.svg';
 import scissors from 'bootstrap-icons/icons/scissors.svg';
 import search from 'bootstrap-icons/icons/search.svg';
 import shuffle from 'bootstrap-icons/icons/shuffle.svg';
 import musicNoteBeamed from 'bootstrap-icons/icons/music-note-beamed.svg';
 import musicNoteList from 'bootstrap-icons/icons/music-note-list.svg';
+import lightbulb from 'bootstrap-icons/icons/lightbulb.svg';
 import link45deg from 'bootstrap-icons/icons/link-45deg.svg';
 import pauseFill from 'bootstrap-icons/icons/pause-fill.svg';
 import pencil from 'bootstrap-icons/icons/pencil.svg';
@@ -30,6 +33,7 @@ import plusLg from 'bootstrap-icons/icons/plus-lg.svg';
 import repeat from 'bootstrap-icons/icons/repeat.svg';
 import skipStartFill from 'bootstrap-icons/icons/skip-start-fill.svg';
 import sliders from 'bootstrap-icons/icons/sliders.svg';
+import soundwave from 'bootstrap-icons/icons/soundwave.svg';
 import stopFill from 'bootstrap-icons/icons/stop-fill.svg';
 import stopwatch from 'bootstrap-icons/icons/stopwatch.svg';
 import trash from 'bootstrap-icons/icons/trash.svg';
@@ -57,7 +61,10 @@ export const APP_ICONS: Record<string, string> = {
   heart,
   'heart-fill': heartFill,
   'journal-bookmark': journalBookmark,
+  lightbulb,
   'link-45deg': link45deg,
+  mic,
+  'record-circle': recordCircle,
   scissors,
   search,
   shuffle,
@@ -71,6 +78,7 @@ export const APP_ICONS: Record<string, string> = {
   repeat,
   'skip-start-fill': skipStartFill,
   sliders,
+  soundwave,
   'stop-fill': stopFill,
   stopwatch,
   trash,

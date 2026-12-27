@@ -1,0 +1,40 @@
+<bs-modal [open]="shown() !== null" (openChange)="$event || track.set(null)">
+  <ng-container *bsModalHeader>{{ 'app.synth.title' | t }}: {{ shown()?.track?.name }}</ng-container>
+  @if (shown(); as own) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form>
+      <app-knobs names="app.synth" [rows]="level()" />
+
+      @for (oscillator of oscillators(); track $index) {
+        <h2>{{ 'app.synth.oscillator' | t }} {{ $index + 1 }}</h2>
+        <div class="wave">
+          <bs-select [options]="waves()" [value]="oscillator.wave" [disabled]="!store.mayEdit()" (valueChange)="setWave($index, $event)" [inputLabel]="'app.synth.wave' | t" data-synth-wave />
+          <button type="button" [color]="colors.danger" [disabled]="!store.mayEdit() || oscillators().length === 1" [title]="'app.synth.removeOscillator' | t" [attr.aria-label]="'app.synth.removeOscillator' | t" (click)="removeOscillator($index)" data-synth-remove>
+            <spark-icon name="trash" />
+          </button>
+        </div>
+        <app-knobs names="app.synth" [rows]="oscillator.rows" data-synth-oscillator />
+      }
+      <button type="button" class="add" [color]="colors.secondary" [disabled]="!store.mayEdit() || !canAdd()" (click)="addOscillator()" data-synth-add><spark-icon name="plus-lg" /> {{ 'app.synth.addOscillator' | t }}</button>
+
+      <h2>{{ 'app.synth.amp' | t }}</h2>
+      <app-knobs names="app.synth" [rows]="amp()" data-synth-amp />
+
+      <h2>{{ 'app.synth.filter' | t }}</h2>
+      <app-knobs names="app.synth" [rows]="filter()" data-synth-filter />
+      <h3>{{ 'app.synth.filterEnvelope' | t }}</h3>
+      <app-knobs names="app.synth" [rows]="filterEnvelope()" />
+
+      <h2>{{ 'app.synth.movement' | t }}</h2>
+      @for (extra of extras(); track extra.key) {
+        <bs-checkbox [checked]="extra.isOn" [disabled]="!store.mayEdit()" (checkedChange)="use(extra.key, $event === true)" [attr.data-synth-use]="extra.key">{{ 'app.synth.' + extra.key | t }}</bs-checkbox>
+        <app-knobs names="app.synth" [rows]="extra.rows" />
+      }
+    </bs-form>
+  }
+  <div *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="player.isPlaying()" (click)="listen()" data-synth-listen><spark-icon name="play-fill" /> {{ 'app.synth.listen' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="!store.mayEdit() || !shown()?.track?.synth" [title]="'app.synth.originalTitle' | t" (click)="original()" data-synth-original>{{ 'app.synth.original' | t }}</button>
+    <button type="button" [color]="colors.primary" (click)="track.set(null)" data-synth-close>{{ 'app.close' | t }}</button>
+  </div>
+</bs-modal>

@@ -1,0 +1,54 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.area {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+svg {
+  display: block;
+  pointer-events: none;
+}
+
+path {
+  fill: none;
+  stroke: var(--bs-orange);
+  stroke-width: 2;
+
+  // No line yet: what the slider says.
+  &.level {
+    stroke-dasharray: 6 4;
+    opacity: 0.7;
+  }
+}
+
+.point {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 2px solid var(--bs-body-bg);
+  border-radius: 50%;
+  background: var(--bs-orange);
+  transform: translate(-50%, -50%);
+  // A finger that starts on a point moves it, not the page.
+  touch-action: none;
+  cursor: grab;
+
+  &:focus-visible {
+    outline: 3px solid var(--bs-primary);
+  }
+}
+
+@media (pointer: coarse) {
+  .point::after {
+    position: absolute;
+    inset: -14px;
+    content: '';
+  }
+}

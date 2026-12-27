@@ -1,9 +1,10 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { bankLoader, chooseVariant } from '@mintplayer/music-bank';
-import { AudioEngine, type Loop, type StripMix, type TransportState } from '@mintplayer/music-engine';
+import { AudioEngine, type LoadInstrument, type LoadRecording, type Loop, type StripMix, type TransportState } from '@mintplayer/music-engine';
 import workletUrl from '@mintplayer/music-engine/worklet' with { loader: 'file' };
-import type { Performance, PlayNote, Song } from '@mintplayer/music-model';
-import { perform, playedTime } from '@mintplayer/music-model';
+import type { Performance, PlayNote, Song, SynthPatch } from '@mintplayer/music-model';
+import { perform, playedTime, sampleOf } from '@mintplayer/music-model';
+import { RecordingFiles } from '../audio/recording-files';
 
 // The engine for a page: its state as signals, and what sounds now for the staff to light up. The editor and the play page provide one each.
 
@@ -26,6 +27,18 @@ export function variantHere(): 'small' | 'medium' {
   });
 }
 
+const SAMPLE_RATE = 48_000;
+
+/** The instruments of the bank, and the recordings that are played as one (D60). */
+export function instrumentLoader(variant: 'small' | 'medium', loadRecording: LoadRecording): LoadInstrument {
+  const bank = bankLoader({ variant });
+  return async (id) => {
+    const sample = sampleOf(id);
+    if (sample === null) return bank(id);
+    return { kind: 'sample', channels: await loadRecording(sample.file, SAMPLE_RATE), sampleRate: SAMPLE_RATE, key: sample.key };
+  };
+}
+
 /** The notes that sound at a time, out of a list in the order in which they start. */
 export function soundingAt(notes: readonly PlayNote[], time: number, longest: number): ReadonlySet<string> {
   let [low, high] = [0, notes.length];
@@ -43,6 +56,7 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.s
 
 @Injectable()
 export class PlayerService {
+  private readonly recordings = inject(RecordingFiles);
   private engine: AudioEngine | null = null;
   private song: Song | null = null;
   private performance: Performance | null = null;
@@ -53,7 +67,7 @@ export class PlayerService {
   readonly isPlaying = computed(() => this.state() === 'playing' || this.state() === 'counting');
   /** The browser holds the sound back until the user taps. */
   readonly interrupted = signal(false);
-  /** Instruments that are on their way, and those that could not be had. */
+  /** Instruments and recordings that are on their way, and those that could not be had. */
   readonly loading = signal<ReadonlySet<string>>(new Set());
   readonly failed = signal<ReadonlySet<string>>(new Set());
   /** The place in the score, in whole notes; null while it stands at the start. */
@@ -63,6 +77,8 @@ export class PlayerService {
   readonly loop = signal<Loop | null>(null);
   /** The engine could not start: this browser can't play. */
   readonly broken = signal(false);
+  /** While something is recorded with it, the song neither jumps nor repeats. */
+  readonly isLocked = signal(false);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -83,7 +99,7 @@ export class PlayerService {
   private start(): AudioEngine {
     if (this.engine !== null) return this.engine;
     const variant = variantHere();
-    const engine = new AudioEngine({ workletUrl, loadInstrument: bankLoader({ variant }), voiceCap: variant === 'small' ? 64 : 128 });
+    const engine = new AudioEngine({ workletUrl, loadInstrument: instrumentLoader(variant, this.recordings.load), loadRecording: this.recordings.load, voiceCap: variant === 'small' ? 64 : 128 });
     engine.on('state', (state) => {
       this.state.set(state);
       this.follow();
@@ -107,11 +123,23 @@ export class PlayerService {
     return engine;
   }
 
+  /** The context of the sound, running: call it from a tap. Recording takes place on its clock. */
+  async open(): Promise<AudioContext> {
+    const engine = this.start();
+    if (!(await engine.unlock())) throw new Error('The browser holds the sound back.');
+    return engine.audioContext;
+  }
+
+  /** The frame of that context at which a place in the score, in whole notes, is played; null while the song does not play. */
+  frameOf(score: number): number | null {
+    return this.performance === null ? null : (this.engine?.frameAt(playedTime(this.performance, score * 4)) ?? null);
+  }
+
   /** From a tap or a key press. `from` is a place in the score, in whole notes. */
   async play({ from, countIn = false }: { readonly from?: number; readonly countIn?: boolean } = {}): Promise<void> {
     try {
       const engine = this.start();
-      if (from !== undefined) this.seek(from);
+      if (from !== undefined) this.jump(from);
       await engine.play({ countInBars: countIn ? 1 : 0 });
       this.broken.set(false);
     } catch (error) {
@@ -137,6 +165,10 @@ export class PlayerService {
 
   /** To a place in the score, in whole notes. */
   seek(score: number): void {
+    if (!this.isLocked()) this.jump(score);
+  }
+
+  private jump(score: number): void {
     if (this.performance === null) return;
     this.start().seek(playedTime(this.performance, score * 4));
     this.playhead.set(score);
@@ -144,7 +176,7 @@ export class PlayerService {
 
   /** Plays a stretch of the score over and over; null ends that. */
   setLoop(stretch: { readonly from: number; readonly to: number } | null): void {
-    if (this.performance === null) return;
+    if (this.performance === null || this.isLocked()) return;
     const from = stretch === null ? 0 : playedTime(this.performance, stretch.from * 4);
     const loop = stretch === null ? null : { start: from, end: from + (stretch.to - stretch.from) * 4 };
     this.loop.set(loop);
@@ -160,9 +192,14 @@ export class PlayerService {
     this.engine?.setTrackMix(track, mix);
   }
 
+  /** The track has a sound of its own already. */
+  setTrackSynth(track: string, patch: SynthPatch): void {
+    this.engine?.setTrackSynth(track, patch);
+  }
+
   /** Lets a note be heard while it is written. Not while the song plays: it is in it then. */
-  preview(track: string, midi: number, velocity = 90): void {
-    if (!this.isPlaying()) this.start().preview(track, midi, velocity, 0.4);
+  preview(track: string, midi: number, velocity = 90, seconds = 0.4): void {
+    if (!this.isPlaying()) this.start().preview(track, midi, velocity, seconds);
   }
 
   /** After a call or a lock screen, from a tap. */

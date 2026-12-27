@@ -1,0 +1,26 @@
+{
+  "name": "@mintplayer/music-mp3",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Writes MP3 files (MPEG-1 Layer III), with an encoder of its own that is written in Polyglot.",
+  "keywords": [
+    "music",
+    "mp3",
+    "encoder",
+    "polyglot",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/music/mp3"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

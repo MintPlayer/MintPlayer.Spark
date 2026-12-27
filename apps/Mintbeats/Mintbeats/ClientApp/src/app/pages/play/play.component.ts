@@ -39,7 +39,7 @@ export default class PlayComponent {
   private readonly params = toSignal(this.route.paramMap, { requireSync: true });
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
 
-  private readonly url = computed(() => {
+  protected readonly url = computed(() => {
     const token = this.params().get('token');
     const key = songKey(this.query().get('id'));
     return token && key ? `/api/play/${encodeURIComponent(key)}/${encodeURIComponent(token)}` : undefined;

@@ -5,6 +5,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 RUN mkdir -p /var/lib/mintbeats/dataprotection-keys && chown app:app /var/lib/mintbeats/dataprotection-keys
 # The instrument bank (D23): samples are not in git or in the image; a folder on the server is mounted here read-only.
 RUN mkdir -p /var/lib/mintbeats/bank && chown app:app /var/lib/mintbeats/bank
+# The recordings of the users (D55), a mount as well. The folder on the host has to belong to 1654, the app user.
+RUN mkdir -p /var/lib/mintbeats/audio && chown app:app /var/lib/mintbeats/audio
 USER app
 WORKDIR /app
 # 8080 only: Traefik's port detection picks the single exposed port (see apps/CodeCoverage/CodeCoverage/Dockerfile).

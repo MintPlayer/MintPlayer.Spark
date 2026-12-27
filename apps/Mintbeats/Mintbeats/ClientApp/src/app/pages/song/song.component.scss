@@ -27,6 +27,16 @@ header {
   }
 }
 
+.recording {
+  margin: 0 0.5rem;
+
+  meter {
+    width: 6rem;
+    margin: 0 0.5rem;
+    vertical-align: middle;
+  }
+}
+
 .save {
   color: var(--bs-secondary-color);
   font-size: 0.875rem;

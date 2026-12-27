@@ -1,15 +1,16 @@
-import type { Performance, Song } from '@mintplayer/music-model';
-import { perform, scoreTime, tracksOf } from '@mintplayer/music-model';
-import type { InstrumentEvent, LoadInstrument } from './instrument-loader';
+import type { Performance, Song, SynthPatch } from '@mintplayer/music-model';
+import { perform, scoreTime } from '@mintplayer/music-model';
+import type { InstrumentEvent, LoadInstrument, LoadRecording } from './instrument-loader';
 import { InstrumentLoader } from './instrument-loader';
+import { loadAny } from './load-any';
 import type { StripMix } from './mixer';
-import { LIMITER_DELAY, Mixer } from './mixer';
+import { LIMITER_DELAY, Mixer, mixesOf } from './mixer';
 import { createEngineNode } from './node';
 import { PositionClock } from './position';
 import type { EngineSettings, Loop, PlayedNote, TransportState, WorkletMessage, WorkletRequest } from './protocol';
-import { clickOutput, DEFAULT_SETTINGS, previewOutput } from './protocol';
+import { DEFAULT_SETTINGS, synthId } from './protocol';
 import type { Score } from './score';
-import { assignOutputs, changes, countInAt, scoreOf } from './score';
+import { assignOutputs, changes, countInAt, loadsOf, scoreOf } from './score';
 
 // The page's side of the engine: the audio context and its interruptions, the mixer, the instruments, and the song as it changes.
 
@@ -17,6 +18,8 @@ export interface AudioEngineOptions extends Partial<EngineSettings> {
   /** The address of the prebuilt worklet (see the README). */
   readonly workletUrl: string;
   readonly loadInstrument: LoadInstrument;
+  /** Left out: recordings stay silent, and are reported as failed. */
+  readonly loadRecording?: LoadRecording;
 }
 
 export interface AudioEngineEvents {
@@ -73,7 +76,7 @@ export class AudioEngine {
   constructor(private readonly options: AudioEngineOptions) {
     this.settings = { maxTracks: options.maxTracks ?? DEFAULT_SETTINGS.maxTracks, voiceCap: options.voiceCap ?? DEFAULT_SETTINGS.voiceCap };
     this.loader = new InstrumentLoader(
-      options.loadInstrument,
+      (id) => loadAny(id, options, this.open().sampleRate),
       (request, transfer) => this.post(request, transfer),
       (event) => this.emit('instrument', event),
     );
@@ -144,6 +147,17 @@ export class AudioEngine {
     this.command({ type: 'seek', quarter: quarters });
   }
 
+  /** The context of the sound, to record beside what is heard. Its clock is the one of `frameAt`. */
+  get audioContext(): AudioContext {
+    return this.open();
+  }
+
+  /** While the song plays: the frame at which this played time, in quarter notes, leaves the context. Null while it does not. */
+  frameAt(quarters: number): number | null {
+    const frame = this.clock?.frameAt(quarters) ?? null;
+    return frame === null ? null : frame + Math.round(LIMITER_DELAY * this.open().sampleRate);
+  }
+
   /** In quarter notes of the played song; `playedTime` of the model gives it for a place in the score. */
   setLoop(loop: Loop | null): void {
     this.open();
@@ -157,11 +171,12 @@ export class AudioEngine {
 
   /** Lets a note be heard while it is entered, on the instrument of a track. */
   preview(track: string, key: number, velocity = 90, seconds = 0.5): void {
-    const instrument = this.song?.tracks[track]?.instrument;
-    if (instrument === undefined) return;
+    const from = this.song?.tracks[track];
+    if (from === undefined) return;
+    const instrument = from.synth === null ? from.instrument : synthId(track);
     void this.unlock().then(
       async () => {
-        if (!(await this.loader.load(instrument))) return;
+        if (from.synth === null && !(await this.loader.load(instrument))) return;
         this.mixer?.setPreview(track);
         this.post({ type: 'preview', instrument, key, velocity, seconds });
       },
@@ -173,6 +188,11 @@ export class AudioEngine {
   /** For a slider while it is dragged; the next change of the song sets what the song says again. */
   setTrackMix(track: string, mix: Partial<StripMix>): void {
     this.mixer?.setTrack(track, mix);
+  }
+
+  /** For a slider of the track's own sound while it is dragged, as `setTrackMix`. */
+  setTrackSynth(track: string, patch: SynthPatch): void {
+    this.post({ type: 'synth', track, patch });
   }
 
   setMasterVolume(volume: number): void {
@@ -241,18 +261,18 @@ export class AudioEngine {
     this.clock?.setTimeline(score.timeline);
     this.post({ type: 'update', update });
     this.mix();
-    this.loader.keep(new Set(score.tracks.map((t) => t.instrument)));
+    this.loader.keep(loadsOf(score));
     return this.instruments();
   }
 
   private async instruments(): Promise<void> {
-    await Promise.all((this.score?.tracks ?? []).map((t) => this.loader.load(t.instrument)));
+    if (this.score !== undefined) await Promise.all([...loadsOf(this.score)].map((id) => this.loader.load(id)));
   }
 
   private mix(): void {
     if (this.mixer === undefined || this.song === undefined) return;
-    const mixes = new Map<string, StripMix>(tracksOf(this.song).map((t) => [t.id, { volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo }]));
-    this.mixer.setTracks(mixes, this.outputs);
+    this.mixer.setSong(this.song.mix, this.song.tempos[0].bpm);
+    this.mixer.setTracks(mixesOf(this.song), this.outputs);
   }
 
   /** The context is made when it is first needed; it stays silent until `unlock`. */
@@ -263,7 +283,7 @@ export class AudioEngine {
     this.clock = new PositionClock(context.sampleRate);
     this.node = createEngineNode(context, this.options.workletUrl, this.settings).then((node) => {
       node.port.onmessage = (event) => this.receive(event.data as WorkletMessage);
-      this.mixer = new Mixer(context, node, previewOutput(this.settings), clickOutput(this.settings), true);
+      this.mixer = new Mixer(context, node, this.settings, true);
       this.mixer.setMasterVolume(this.masterVolume);
       this.mixer.setClickVolume(this.clickVolume);
       this.mix();

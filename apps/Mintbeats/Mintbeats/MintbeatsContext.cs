@@ -19,10 +19,15 @@ public partial class MintbeatsContext : SparkContext
     /// <summary>The gallery (D32).</summary>
     public IQueryable<Publication> Publications => Session.Query<Publication>();
 
+    /// <summary>The instruments users ask for (D62).</summary>
+    public IQueryable<InstrumentRequest> InstrumentRequests => Session.Query<InstrumentRequest>();
+
     // The documents outside the model: [IgnoreProperty] keeps each out of it, and a store with a schema creates its table.
     [IgnoreProperty] public IQueryable<SongContent> SongContents => Session.Query<SongContent>();
     [IgnoreProperty] public IQueryable<SongTrackContent> SongTrackContents => Session.Query<SongTrackContent>();
     [IgnoreProperty] public IQueryable<SongSave> SongSaves => Session.Query<SongSave>();
     [IgnoreProperty] public IQueryable<SongVersion> SongVersions => Session.Query<SongVersion>();
+    [IgnoreProperty] public IQueryable<SongAudio> SongAudios => Session.Query<SongAudio>();
+    [IgnoreProperty] public IQueryable<BlockedAudio> BlockedAudios => Session.Query<BlockedAudio>();
     [IgnoreProperty] public IQueryable<GalleryProfile> GalleryProfiles => Session.Query<GalleryProfile>();
 }

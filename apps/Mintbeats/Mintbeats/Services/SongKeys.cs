@@ -14,6 +14,9 @@ public static partial class SongKeys
     public static string KeyOf(string songId)
         => songId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? songId[Prefix.Length..].ToLowerInvariant() : songId.ToLowerInvariant();
 
+    /// <summary>What comes after the collection in an id with two parts.</summary>
+    public static string LastPart(string id) => id[(id.IndexOf('/') + 1)..];
+
     public static string NewId() => Prefix + Guid.NewGuid().ToString("D");
 
     [GeneratedRegex("^[A-Za-z0-9-]{1,64}$")]

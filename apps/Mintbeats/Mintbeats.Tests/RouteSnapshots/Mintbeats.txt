@@ -1,10 +1,17 @@
+GET /about
 GET /api/gallery/artists/{key} | rate-limit=policy:mintbeats-play
 POST /api/gallery/artists/{key} | antiforgery=required | request-size-limit=16384
 DELETE /api/gallery/{key} | antiforgery=required | request-size-limit=16384
 GET /api/gallery/{key} | rate-limit=policy:mintbeats-play
+GET /api/gallery/{key}/audio/{file} | rate-limit=policy:mintbeats-audio
 POST /api/gallery/{key}/remix | antiforgery=required | rate-limit=policy:mintbeats-save | request-size-limit=8388608
 GET /api/play/{key}/{token} | rate-limit=policy:mintbeats-play
+GET /api/play/{key}/{token}/audio/{file} | rate-limit=policy:mintbeats-audio
 POST /api/songs/invitations/accept | antiforgery=required | request-size-limit=16384
+GET /api/songs/{key}/audio
+POST /api/songs/{key}/audio | antiforgery=required | rate-limit=policy:mintbeats-audio | request-size-limit=13631488
+DELETE /api/songs/{key}/audio/{file} | antiforgery=required | request-size-limit=16384
+GET /api/songs/{key}/audio/{file}
 GET /api/songs/{key}/content
 PATCH /api/songs/{key}/content | antiforgery=required | rate-limit=policy:mintbeats-save | request-size-limit=8388608
 GET /api/songs/{key}/content/saves
@@ -21,6 +28,7 @@ POST /api/songs/{key}/versions | antiforgery=required | request-size-limit=16384
 DELETE /api/songs/{key}/versions/{version} | antiforgery=required | request-size-limit=16384
 GET /api/songs/{key}/versions/{version}
 * /health | allow-anonymous
+GET /privacy
 GET /spark
 POST /spark/actions/execute | antiforgery=required
 POST /spark/actions/list | antiforgery=not-required
@@ -106,3 +114,4 @@ POST /spark/share/query | allow-anonymous | antiforgery=not-required
 GET /spark/translations
 GET /spark/types
 GET /spark/types/{id}
+GET /terms

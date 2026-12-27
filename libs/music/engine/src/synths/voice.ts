@@ -1,11 +1,11 @@
+import type { Envelope, SynthPatch, Wave } from '@mintplayer/music-model';
+import { MAX_OSCILLATORS } from '@mintplayer/music-model';
 import type { StereoOutput } from '../instrument';
-import type { Envelope, SynthPatch, Wave } from './patches';
 
 // One note of a synth. Everything it needs is made when it is made, so that nothing is allocated on the audio thread.
 
 /** Filter, envelopes' slow parts and LFOs move in steps of this many samples; nobody hears a step of 0.3 ms. */
 const CONTROL = 16;
-const MAX_OSCILLATORS = 4;
 /** A release has ended when it is this quiet. */
 const SILENT = 1e-4;
 /** No modulator or harmonic is asked for above this: what is above half the sample rate folds back as noise. */
@@ -29,6 +29,11 @@ class Adsr {
   start(envelope: Envelope, rate: number): void {
     this.level = 0;
     this.stage = Stage.Attack;
+    this.change(envelope, rate);
+  }
+
+  /** Other times, from the level where it is. */
+  change(envelope: Envelope, rate: number): void {
     this.attackStep = 1 / Math.max(1, envelope.attack * rate);
     // Exponential, to within 1% of the target after the given time.
     this.decayRate = Math.exp(-4.6 / Math.max(1, envelope.decay * rate));
@@ -156,14 +161,11 @@ export class SynthVoice {
   private noise = 1;
 
   start(patch: SynthPatch, key: number, velocity: number, rate: number): void {
-    this.patch = patch;
     this.active = true;
     this.held = true;
     this.key = key;
     this.frequency = 440 * 2 ** ((key - 69) / 12);
     this.velocity = velocity / 127;
-    // The same curve as a SoundFont's velocity, more or less: half the velocity is a quarter of the level.
-    this.gain = patch.gain * this.velocity ** 1.6;
     this.time = 0;
     this.control = 0;
     this.bend = 1;
@@ -172,29 +174,48 @@ export class SynthVoice {
     this.filterEnv.start(patch.filterEnvelope, rate);
     this.left.reset();
     this.right.reset();
+    // Different starting phases, or unison starts with a click and a comb.
+    for (let i = 0; i < MAX_OSCILLATORS; i++) this.phases[i] = (i * 0.37) % 1;
+    this.modPhase = 0;
+    this.shape(patch, rate);
+    const fm = patch.fm;
+    this.index = fm === undefined ? 0 : Math.min(fm.index * (0.5 + 0.5 * this.velocity), this.mostIndex(fm.ratio));
+  }
+
+  /** Another sound for the note that sounds: it goes on where it is. */
+  change(patch: SynthPatch, rate: number): void {
+    this.amp.change(patch.amp, rate);
+    this.filterEnv.change(patch.filterEnvelope, rate);
+    if (patch.vibrato === undefined) this.bend = 1;
+    this.shape(patch, rate);
+  }
+
+  private shape(patch: SynthPatch, rate: number): void {
+    this.patch = patch;
+    // The same curve as a SoundFont's velocity, more or less: half the velocity is a quarter of the level.
+    this.gain = patch.gain * this.velocity ** 1.6;
     for (let i = 0; i < patch.oscillators.length && i < MAX_OSCILLATORS; i++) {
       const o = patch.oscillators[i];
-      // Different starting phases, or unison starts with a click and a comb.
-      this.phases[i] = (i * 0.37) % 1;
       this.steps[i] = (this.frequency * 2 ** ((o.semitones + o.detune / 100) / 12)) / rate;
       this.panLeft[i] = Math.cos(((o.pan + 1) * Math.PI) / 4) * o.level * Math.SQRT2;
       this.panRight[i] = Math.sin(((o.pan + 1) * Math.PI) / 4) * o.level * Math.SQRT2;
     }
     const fm = patch.fm;
     if (fm !== undefined) {
-      const modulator = this.frequency * fm.ratio;
-      // Carson's rule: the sidebands reach about (index + 1) times the modulator above the carrier. High keys get less.
-      const limit = Math.max(0, (TOP_HZ - this.frequency) / modulator - 1);
-      this.modPhase = 0;
-      this.modStep = modulator / rate;
-      this.index = Math.min(fm.index * (0.5 + 0.5 * this.velocity), limit);
-      this.indexRest = Math.min(fm.sustainIndex, limit);
+      this.modStep = (this.frequency * fm.ratio) / rate;
+      this.indexRest = Math.min(fm.sustainIndex, this.mostIndex(fm.ratio));
+      this.index = Math.min(this.index, this.mostIndex(fm.ratio));
       this.indexRate = Math.exp((-4.6 * CONTROL) / Math.max(1, fm.decay * rate));
     } else {
       this.index = 0;
       this.indexRest = 0;
       this.modStep = 0;
     }
+  }
+
+  /** Carson's rule: the sidebands reach about (index + 1) times the modulator above the carrier. High keys get less. */
+  private mostIndex(ratio: number): number {
+    return Math.max(0, (TOP_HZ - this.frequency) / (this.frequency * ratio) - 1);
   }
 
   release(): void {

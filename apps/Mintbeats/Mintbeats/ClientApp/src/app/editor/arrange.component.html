@@ -1,24 +1,36 @@
 @if (store.mayEdit()) {
   <bs-form>
     <div class="tools" role="toolbar" [attr.aria-label]="'app.editor.toolbar' | t">
-      <button type="button" [color]="colors.secondary" [title]="'app.arrange.newTitle' | t" (click)="add()" data-clip-new><spark-icon name="plus-lg" /> {{ 'app.arrange.new' | t }}</button>
-      <bs-button-group [label]="'app.arrange.cut' | t">
-        <button type="button" [color]="colors.secondary" [disabled]="!maySplit()" [title]="'app.arrange.splitTitle' | t" (click)="split()" data-clip-split><spark-icon name="scissors" /> {{ 'app.arrange.split' | t }}</button>
-        <button type="button" [color]="colors.secondary" [disabled]="!mayJoin()" [title]="'app.arrange.joinTitle' | t" (click)="join()" data-clip-join>{{ 'app.arrange.join' | t }}</button>
-      </bs-button-group>
-      <div class="item">
-        <bs-select [options]="timesChoices" [value]="times()" (valueChange)="times.set($event ?? times())" [inputLabel]="'app.steps.times' | t" data-clip-times />
-        <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.repeatTitle' | t" (click)="repeat()" data-clip-repeat><spark-icon name="repeat" /> {{ 'app.arrange.repeat' | t }}</button>
-      </div>
-      <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.copyTitle' | t" (click)="copyHere()" data-clip-copy><spark-icon name="copy" /> {{ 'app.arrange.copy' | t }}</button>
-      <button type="button" [color]="colors.secondary" [disabled]="(chosen()?.uses ?? 0) < 2" [title]="'app.arrange.uniqueTitle' | t" (click)="unique()" data-clip-unique>{{ 'app.arrange.unique' | t }}</button>
-      <button type="button" [color]="colors.danger" [disabled]="chosen() === null" [title]="'app.arrange.remove' | t" [attr.aria-label]="'app.arrange.remove' | t" (click)="remove()" data-clip-remove><spark-icon name="trash" /></button>
-      <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" (click)="show('roll')" data-clip-roll>{{ 'app.view.roll' | t }}</button>
+      <bs-select [options]="lines()" [value]="line() ?? ''" (valueChange)="showLine($event)" [inputLabel]="'app.line.label' | t" data-line-choice />
+      @if (line()) {
+        <button type="button" [color]="colors.secondary" [title]="'app.line.addTitle' | t" (click)="addPoint()" data-line-add><spark-icon name="plus-lg" /> {{ 'app.line.add' | t }}</button>
+        <button type="button" [color]="colors.danger" [disabled]="!hasLine()" [title]="'app.line.removeTitle' | t" (click)="removeLine()" data-line-remove><spark-icon name="trash" /> {{ 'app.line.remove' | t }}</button>
+      } @else {
+        <button type="button" [color]="colors.secondary" [title]="'app.arrange.newTitle' | t" (click)="add()" data-clip-new><spark-icon name="plus-lg" /> {{ 'app.arrange.new' | t }}</button>
+        <bs-button-group [label]="'app.arrange.cut' | t">
+          <button type="button" [color]="colors.secondary" [disabled]="!maySplit()" [title]="'app.arrange.splitTitle' | t" (click)="split()" data-clip-split><spark-icon name="scissors" /> {{ 'app.arrange.split' | t }}</button>
+          <button type="button" [color]="colors.secondary" [disabled]="!mayJoin()" [title]="'app.arrange.joinTitle' | t" (click)="join()" data-clip-join>{{ 'app.arrange.join' | t }}</button>
+        </bs-button-group>
+        <div class="item">
+          <bs-select [options]="timesChoices" [value]="times()" (valueChange)="times.set($event ?? times())" [inputLabel]="'app.steps.times' | t" data-clip-times />
+          <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.repeatTitle' | t" (click)="repeat()" data-clip-repeat><spark-icon name="repeat" /> {{ 'app.arrange.repeat' | t }}</button>
+        </div>
+        <button type="button" [color]="colors.secondary" [disabled]="chosen() === null" [title]="'app.arrange.copyTitle' | t" (click)="copyHere()" data-clip-copy><spark-icon name="copy" /> {{ 'app.arrange.copy' | t }}</button>
+        <button type="button" [color]="colors.secondary" [disabled]="(chosen()?.uses ?? 0) < 2" [title]="'app.arrange.uniqueTitle' | t" (click)="unique()" data-clip-unique>{{ 'app.arrange.unique' | t }}</button>
+        <button type="button" [color]="colors.danger" [disabled]="chosen() === null" [title]="'app.arrange.remove' | t" [attr.aria-label]="'app.arrange.remove' | t" (click)="remove()" data-clip-remove><spark-icon name="trash" /></button>
+        <button type="button" [color]="colors.secondary" [disabled]="chosen() === null || audio() !== null" (click)="show('roll')" data-clip-roll>{{ 'app.view.roll' | t }}</button>
+        @if (audio()) {
+          <label class="item">
+            <span>{{ 'app.track.volume' | t }}</span>
+            <bs-range [min]="0" [max]="200" [value]="volume()" (change)="setVolume($event)" data-clip-volume />
+          </label>
+        }
+      }
       <app-undo-buttons />
     </div>
   </bs-form>
 }
-<div class="scroller" role="group" [attr.aria-label]="'app.view.arrange' | t" aria-describedby="arrange-keys" data-arrange>
+<div class="scroller" role="group" [attr.aria-label]="'app.view.arrange' | t" [attr.aria-describedby]="line() ? 'line-keys' : 'arrange-keys'" data-arrange>
   <div class="names">
     <div class="ruler"></div>
     @for (row of tracks(); track row.track.id) {
@@ -37,6 +49,8 @@
           <button
             type="button"
             class="block"
+            [disabled]="line() !== null"
+            [class.recorded]="block.placed.clip.audio !== undefined"
             [class.chosen]="isChosen(row.track.id, block.id)"
             [class.linked]="block.placed.uses > 1"
             [class.dragged]="shift(block.id, 'move') !== 0"
@@ -57,6 +71,9 @@
             @if (block.placed.uses > 1) {
               <span class="uses"><spark-icon name="link-45deg" />{{ block.placed.uses }}</span>
             }
+            @if (block.placed.clip.audio; as audio) {
+              <span class="audio-name">{{ audio.name }}</span>
+            }
             @if (block.picture !== '') {
               <svg width="100%" height="100%" aria-hidden="true"><path [attr.d]="block.picture" /></svg>
             }
@@ -64,6 +81,9 @@
               <span class="end" data-clip-end></span>
             }
           </button>
+        }
+        @if (line(); as what) {
+          <app-automation-line [track]="row.track" [what]="what" [scale]="scale()" [width]="width()" [height]="rowHeight" [end]="end()" (click)="$event.stopPropagation()" />
         }
       </div>
     }
@@ -74,4 +94,5 @@
   </div>
 </div>
 <p id="arrange-keys" class="hidden">{{ 'app.arrange.keys' | t }}</p>
+<p id="line-keys" class="hidden">{{ 'app.line.keys' | t }}</p>
 <p class="hidden" aria-live="polite">{{ spoken() }}</p>
