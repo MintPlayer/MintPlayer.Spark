@@ -24,5 +24,7 @@ public partial class MintbeatsContext : SparkContext
     [IgnoreProperty] public IQueryable<SongTrackContent> SongTrackContents => Session.Query<SongTrackContent>();
     [IgnoreProperty] public IQueryable<SongSave> SongSaves => Session.Query<SongSave>();
     [IgnoreProperty] public IQueryable<SongVersion> SongVersions => Session.Query<SongVersion>();
+    [IgnoreProperty] public IQueryable<SongAudio> SongAudios => Session.Query<SongAudio>();
+    [IgnoreProperty] public IQueryable<BlockedAudio> BlockedAudios => Session.Query<BlockedAudio>();
     [IgnoreProperty] public IQueryable<GalleryProfile> GalleryProfiles => Session.Query<GalleryProfile>();
 }

@@ -449,3 +449,5 @@ mail-pickup/
 
 # The instrument bank, built from recordings that are not in git (docs/mintbeats_PRD.md D23)
 apps/Mintbeats/.bank/
+# Recordings made while developing
+apps/Mintbeats/.audio/

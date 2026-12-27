@@ -223,6 +223,46 @@ public class GalleryTests(MintbeatsHostFixture host)
     }
 
     [Fact]
+    public async Task Everybody_hears_a_published_recording_and_a_removed_one_is_not_taken_again_until_the_appeal_is_granted()
+    {
+        var owner = await host.UserAsync("ann");
+        var song = await host.CreateSongAsync(owner, "Sung");
+        var sound = OpusFile.Make(seconds: 1 + Random.Shared.NextDouble());
+        Task<Answer> Add(TestSong to, TestUser by) => host.SendAsync(HttpMethod.Post, $"/api/songs/{to.Key}/audio?name=Voice&rights=Own", by, new ByteArrayContent(sound));
+        var added = await Add(song, owner);
+        added.Status.Should().Be(HttpStatusCode.OK, added.Raw);
+        var file = added.Body.GetProperty("file").GetString();
+        (await host.SaveAsync(song, owner, new
+        {
+            baseVersion = 0,
+            origin = "tab",
+            tracks = new[] { new { id = "voice", value = new { name = "Voice" } } },
+            records = new[] { new { kind = "clip", track = "voice", id = "c1", value = new { id = "c1", audio = new { file } } } },
+        })).Status.Should().Be(HttpStatusCode.OK);
+        var published = await PublishAsync(song, owner);
+        published.Status.Should().Be(HttpStatusCode.OK, published.Raw);
+        await host.WaitForIndexesAsync();
+        var url = $"{Page(song)}/audio/{file}";
+        (await host.GetAsync(url, null)).Status.Should().Be(HttpStatusCode.OK);
+
+        var moderator = await host.UserAsync("mod") with { Group = "Moderators" };
+        var target = new { objectTypeId = Publications, id = Publication.IdOf(song.Key) };
+        var removed = await host.PostAsync("/spark/moderation/remove", moderator, new { target.objectTypeId, target.id, ground = "copyright", reason = "Not yours." });
+        removed.Status.Should().Be(HttpStatusCode.OK, removed.Raw);
+
+        (await host.GetAsync(url, null)).Status.Should().Be(HttpStatusCode.NotFound);
+        var stranger = await host.UserAsync("sam");
+        var other = await host.CreateSongAsync(stranger);
+        (await Add(other, stranger)).Error.Should().Be("audioBlocked");
+
+        await host.PostAsync("/spark/moderation/appeal", owner, new { target.objectTypeId, target.id, text = "I sang it." });
+        var decided = await host.PostAsync("/spark/moderation/appeal/decide", moderator, new { target.objectTypeId, target.id, reinstate = true, reason = "You did." });
+        decided.Status.Should().Be(HttpStatusCode.OK, decided.Raw);
+        (await Add(other, stranger)).Status.Should().Be(HttpStatusCode.OK);
+        (await host.GetAsync(url, null)).Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task A_removed_song_that_its_author_withdrew_cannot_be_published_again()
     {
         var (owner, song) = await PublishedAsync();

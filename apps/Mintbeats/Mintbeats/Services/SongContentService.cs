@@ -23,6 +23,7 @@ public sealed partial class SongContentService
     [Inject] private readonly SongAccess access;
     [Inject] private readonly SongContentStore contents;
     [Inject] private readonly SongOwnerQuotas quotas;
+    [Inject] private readonly SongAudioStore audio;
     [Inject] private readonly SongEditing editing;
     [Inject] private readonly TimeProvider time;
 
@@ -305,6 +306,9 @@ public sealed partial class SongContentService
         var bytes = snapshot.Content?.Bytes ?? 0;
         if (await quotas.NewSongAsync(userId, bytes, ct) is { } full)
             return new(null, full, null);
+        var (recordings, noRoom) = await audio.ForCopyAsync(snapshot, userId, publish: false, ct);
+        if (noRoom is not null)
+            return new(null, noRoom, null);
 
         var now = time.GetUtcNow();
         var copy = new Song
@@ -336,6 +340,7 @@ public sealed partial class SongContentService
         await session.StoreAsync(copy, copy.Id, ct);
 
         await contents.StoreCopyAsync(snapshot, SongKeys.KeyOf(copy.Id), copy.Id, ct);
+        await audio.CopyAsync(recordings, SongKeys.KeyOf(copy.Id), copy.Id, userId, ct);
         await session.SaveChangesAsync(ct);
         return new(copy.Id, null, null);
     }

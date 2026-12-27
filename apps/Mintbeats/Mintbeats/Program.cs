@@ -78,6 +78,8 @@ builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.Configure<MintbeatsQuotas>(builder.Configuration.GetSection("Mintbeats:Quotas"));
 builder.Services.AddMintbeatsRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();
+// Recordings that no song has any more leave the disk (D57).
+builder.Services.AddHostedService<AudioSweepWorker>();
 
 builder.Services.ConfigureApplicationCookie(options => options.Cookie.Name = ".SparkAuth.Mintbeats");
 

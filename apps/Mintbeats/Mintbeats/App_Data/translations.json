@@ -2999,6 +2999,56 @@
       "nl": "Het nummer is gekopieerd. Deze kopie is van jou."
     },
     "errors": {
+      "audioBlocked": {
+        "en": "This recording was in a song that a moderator removed, so it can't be used.",
+        "fr": "Cet enregistrement était dans un morceau retiré par un modérateur : il ne peut pas être utilisé.",
+        "nl": "Deze opname zat in een nummer dat een moderator verwijderde, dus ze kan niet gebruikt worden."
+      },
+      "audioFull": {
+        "en": "The song's owner has no room left for recordings: at most {0} MB.",
+        "fr": "Le propriétaire du morceau n'a plus de place pour des enregistrements : {0} Mo au maximum.",
+        "nl": "De eigenaar van het nummer heeft geen plaats meer voor opnames: hoogstens {0} MB."
+      },
+      "audioInUse": {
+        "en": "The song or one of its versions still plays this recording.",
+        "fr": "Le morceau ou une de ses versions joue encore cet enregistrement.",
+        "nl": "Het nummer of een van de versies speelt deze opname nog."
+      },
+      "audioName": {
+        "en": "Give the recording a name.",
+        "fr": "Donnez un nom à l'enregistrement.",
+        "nl": "Geef de opname een naam."
+      },
+      "audioOff": {
+        "en": "Recordings are not available here.",
+        "fr": "Les enregistrements ne sont pas disponibles ici.",
+        "nl": "Opnames zijn hier niet beschikbaar."
+      },
+      "audioRights": {
+        "en": "Say why you may use this recording.",
+        "fr": "Indiquez pourquoi vous pouvez utiliser cet enregistrement.",
+        "nl": "Zeg waarom je deze opname mag gebruiken."
+      },
+      "audioServerFull": {
+        "en": "There is no room for recordings at the moment. Try again later.",
+        "fr": "Il n'y a pas de place pour des enregistrements pour le moment. Réessayez plus tard.",
+        "nl": "Er is op dit moment geen plaats voor opnames. Probeer het later opnieuw."
+      },
+      "audioTooLarge": {
+        "en": "The recording is too large.",
+        "fr": "L'enregistrement est trop volumineux.",
+        "nl": "De opname is te groot."
+      },
+      "audioTooLong": {
+        "en": "A recording can be at most {0} minutes long.",
+        "fr": "Un enregistrement peut durer {0} minutes au maximum.",
+        "nl": "Een opname kan hoogstens {0} minuten duren."
+      },
+      "audioUnreadable": {
+        "en": "The recording can't be read.",
+        "fr": "L'enregistrement ne peut pas être lu.",
+        "nl": "De opname kan niet gelezen worden."
+      },
       "composerMissing": {
         "en": "Name the composer, because you didn't write it yourself.",
         "fr": "Indiquez le compositeur, puisque vous ne l'avez pas écrit vous-même.",

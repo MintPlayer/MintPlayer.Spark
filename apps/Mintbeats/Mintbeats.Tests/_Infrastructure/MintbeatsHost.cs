@@ -22,7 +22,7 @@ namespace Mintbeats.Tests._Infrastructure;
 /// Not Development, where Program spawns <c>npm start</c>. One host per test collection: Spark's registries are
 /// process-wide. Each test makes its own users, so the tests share the host without sharing songs.
 /// </remarks>
-public sealed class MintbeatsWebAppFactory(ISparkTestDatabase database, CapturingMailer mailer, string bankRoot) : WebApplicationFactory<global::Mintbeats.MintbeatsContext>
+public sealed class MintbeatsWebAppFactory(ISparkTestDatabase database, CapturingMailer mailer, string bankRoot, string audioRoot) : WebApplicationFactory<global::Mintbeats.MintbeatsContext>
 {
     public const int MaxSongs = 3;
     public const int MaxSongBytes = 4096;
@@ -32,6 +32,7 @@ public sealed class MintbeatsWebAppFactory(ISparkTestDatabase database, Capturin
     public const int MaxBars = 100;
     public const int MaxMembers = 2;
     public const int MaxVersions = 2;
+    public const int MaxAudioBytes = 40_000;
 
     public void Boot()
     {
@@ -64,6 +65,9 @@ public sealed class MintbeatsWebAppFactory(ISparkTestDatabase database, Capturin
         builder.UseSetting("Mintbeats:Quotas:MaxBars", $"{MaxBars}");
         builder.UseSetting("Mintbeats:Quotas:MaxMembers", $"{MaxMembers}");
         builder.UseSetting("Mintbeats:Quotas:MaxVersions", $"{MaxVersions}");
+        builder.UseSetting("Mintbeats:Quotas:MaxAudioBytes", $"{MaxAudioBytes}");
+        builder.UseSetting("Mintbeats:RateLimits:AudioPerMinute", "100000");
+        builder.UseSetting("Mintbeats:Audio:Root", audioRoot);
         builder.UseSetting("Mintbeats:Gallery:Enabled", "true");
 
         builder.ConfigureTestServices(services =>
@@ -144,6 +148,8 @@ public sealed class MintbeatsHostFixture : SparkSharedDatabase
 {
     private readonly string bankRoot = Path.Combine(Path.GetTempPath(), $"mintbeats-tests-bank-{Environment.ProcessId}");
 
+    private readonly string audioRoot = Path.Combine(Path.GetTempPath(), $"mintbeats-tests-audio-{Environment.ProcessId}");
+
     public CapturingMailer Mailer { get; } = new();
 
     public MintbeatsWebAppFactory Factory { get; private set; } = null!;
@@ -159,7 +165,7 @@ public sealed class MintbeatsHostFixture : SparkSharedDatabase
         Directory.CreateDirectory(bankRoot);
         await File.WriteAllTextAsync(Path.Combine(bankRoot, "piano.sf3"), "not a real instrument");
         await File.WriteAllTextAsync(Path.Combine(bankRoot, "index.json"), "{}");
-        Factory = new(Database, Mailer, bankRoot);
+        Factory = new(Database, Mailer, bankRoot, audioRoot);
         Factory.Boot();
     }
 
@@ -170,6 +176,8 @@ public sealed class MintbeatsHostFixture : SparkSharedDatabase
         await base.DisposeAsync();
         if (Directory.Exists(bankRoot))
             Directory.Delete(bankRoot, recursive: true);
+        if (Directory.Exists(audioRoot))
+            Directory.Delete(audioRoot, recursive: true);
     }
 
     /// <summary>A user of its own for this test, stored (an invitation needs the account's confirmed address).</summary>
@@ -189,7 +197,7 @@ public sealed class MintbeatsHostFixture : SparkSharedDatabase
         using var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
         using var request = new HttpRequestMessage(method, url);
         if (payload is not null)
-            request.Content = JsonContent.Create(payload);
+            request.Content = payload as HttpContent ?? JsonContent.Create(payload);
         if (user is not null)
             request.Headers.Add(PrincipalStartupFilter.Header, user.HeaderValue);
         if (method != HttpMethod.Get)

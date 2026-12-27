@@ -9,6 +9,12 @@ public sealed class MintbeatsQuotas
     /// <summary>The content of all songs an account owns, with their named versions and what is published, in bytes.</summary>
     public long MaxStorageBytes { get; set; } = 100L * 1024 * 1024;
 
+    /// <summary>The recordings in all songs an account owns, each file once, in bytes (D55).</summary>
+    public long MaxAudioBytes { get; set; } = 200L * 1024 * 1024;
+
+    /// <summary>The recordings of everybody together, so that they never fill the server's disk (D55).</summary>
+    public long MaxAudioTotalBytes { get; set; } = 5L * 1024 * 1024 * 1024;
+
     /// <summary>One song's content. Kept below <see cref="MintbeatsLimits.MaxRequestBytes"/>, so a save that rewrites the whole song fits.</summary>
     public long MaxSongBytes { get; set; } = 4L * 1024 * 1024;
 
@@ -29,6 +35,11 @@ public sealed class MintbeatsQuotas
 public static class MintbeatsLimits
 {
     public const long MaxRequestBytes = 8L * 1024 * 1024;
+
+    /// <summary>One recording. Ten minutes at 128 kbit/s are 9.2 MB.</summary>
+    public const long MaxAudioBytes = 12L * 1024 * 1024;
+
+    public const int MaxAudioSeconds = 10 * 60;
 
     public const int MaxHeadBytes = 64 * 1024;
 

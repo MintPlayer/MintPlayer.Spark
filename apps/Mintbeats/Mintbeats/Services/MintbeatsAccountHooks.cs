@@ -123,6 +123,33 @@ public sealed partial class MintbeatsGalleryPersonalData : ISparkPersonalDataCon
     }
 }
 
+/// <summary>The recordings in the account's songs, and what was declared about each. The sound itself is in the song's WAV export.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MintbeatsRecordingsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "recordings";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        var ownerId = account.Id;
+        return (await session.ToListAsync(session.Query<SongAudio>(TimeSpan.FromSeconds(10)).Where(a => a.OwnerId == ownerId), cancellationToken))
+            .Select(a => new
+            {
+                name = a.Name,
+                seconds = a.Seconds,
+                bytes = a.Bytes,
+                rights = a.Rights.ToString(),
+                declaredAtUtc = a.DeclaredAtUtc,
+                declaredByMe = a.DeclaredBy == ownerId,
+                song = "/songs/" + SongKeys.KeyOf(a.SongId),
+            })
+            .ToList();
+    }
+}
+
 /// <summary>The songs of others the account is a member of.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MintbeatsMembershipsPersonalData : ISparkPersonalDataContributor

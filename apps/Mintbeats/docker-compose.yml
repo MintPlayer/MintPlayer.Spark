@@ -31,6 +31,8 @@ services:
       - Spark__DataProtection__KeysPath=/var/lib/mintbeats/dataprotection-keys
       # The instrument bank (D23), served under /bank from the folder mounted below.
       - Mintbeats__Bank__Root=/var/lib/mintbeats/bank
+      # The recordings of the users (D55), in the folder mounted below.
+      - Mintbeats__Audio__Root=/var/lib/mintbeats/audio
       # The public gallery (D43), closed until the legal check is done: GALLERY_ENABLED=true in .env opens it.
       - Mintbeats__Gallery__Enabled=${GALLERY_ENABLED:-false}
       # Sign-in providers. A provider without a ClientId is not offered.
@@ -58,6 +60,8 @@ services:
       - dataprotection-keys:/var/lib/mintbeats/dataprotection-keys
       # The bank, a folder of the attached volume, filled by hand; absent or empty means no instruments, never a crash.
       - /mnt/HC_Volume_105198417/mintbeats-bank:/var/lib/mintbeats/bank:ro
+      # The recordings (D55). Made once by hand, for user 1654: a folder that Docker makes belongs to root, and every upload fails.
+      - /mnt/HC_Volume_105198417/mintbeats-audio:/var/lib/mintbeats/audio
       - ./raven-certs/mintbeats.crt:/run/secrets/raven/mintbeats.crt:ro
       - ./raven-certs/mintbeats.key:/run/secrets/raven/mintbeats.key:ro
       - ./raven-certs/ca.crt:/run/secrets/raven/ca.crt:ro
