@@ -216,6 +216,14 @@ What a user does in the first release:
   - *The validator has the bounds* of what the engine plays without trouble; the sliders stay within them.
   - Recorded instruments have no editor: there the effects do the work. A library of sounds to keep and share waits until somebody misses it.
 
+- **D69. The search in the import window asks the sources from the browser** (`libs/music/sources`, 2026-12-27). Our server has no part in it (D28), and nothing is asked before the user presses Search.
+  - *Both allow it*: the API of thesession.org and GitHub's raw files answer with `Access-Control-Allow-Origin: *`. No cookies and no page address go along. The privacy policy says what they see.
+  - *OpenScore* (CC0) is a catalogue of ours, 1,585 titles in 121 kB: 1,462 songs and 123 string quartets, made by `tools/openscore-catalogue.mjs` and pinned to a commit, so a score can't change or move under it.
+    The other 73 of the 196 quartets are over the reader's limits (S6: 8 MB, 300,000 tags) and are left out rather than offered and refused. Run the tool by hand when OpenScore has grown.
+  - *The Session* gives a tune in several versions, notes only. The head of the ABC (time signature, dance tempo) comes from the kind of tune. Its lines end with "!", as ABC was once written: those become line ends, and real decorations stay.
+  - *The origin fills itself in* (D27). For OpenScore the statement is chosen too, because CC0 is a licence. For The Session the user must choose it: some tunes have a living composer.
+  - *No AI model reads the tunes.* The tests have notes of our own, and the check against the real site printed counts only.
+
 - **D66. MP3 export, with an encoder of our own** (owner, 2026-12-27: "Yes, perhaps we can write an MP3 encoder ourselves, in this .NET solution?"). So D21's package with LAME is not needed. Claude's proposal for how:
   a library of its own, written from the format's description and never from LAME's or Shine's code (both LGPL), at a constant bit rate of 192 or 256 kbit/s, where the finesse of LAME matters least.
   Written in Polyglot, it gives a .NET library and the TypeScript that the browser runs, so that the song is made into a file on the user's computer, as with WAV, and the server neither receives nor computes anything. S13 comes first.
@@ -610,10 +618,10 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go move the points along (D67) | built, tried in a browser (§10) |
 | 3 | **Synth editor**: the sound of a track's synth, stored with the track (D68) | built, tried in a browser (§10) |
 | 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). Still to do: the owner compares five songs with their WAV by ear |
-| 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
+| 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes (D69) | built, tried in a browser (§10) |
 | 6 | **PDF of the score**: the whole score or one part (S12) | built, tried in a browser (§7.1) |
 | 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
-| 8 | Guide, browser check, pull request | the guide has the effects, the lines, the synth and the request list |
+| 8 | Guide, browser check, pull request | the guide has everything of this stage |
 
 Done when an exported file matches what is heard (§5).
 
@@ -671,3 +679,5 @@ Done when an exported file matches what is heard (§5).
   In the exported WAV, a filter closed to about 130 Hz with a third oscillator took the share of the sound above 1 kHz from 49% to 2%. Not judged by ear.
 - **2026-12-27, the end of the evening.** MP3 export (D66, S13 in §7.1). Tried in a browser (Chromium, `dotnet run`): the downloaded MP3 is 45 dB from the WAV, and its tag has the title and the credits of the sounds, which a WAV can't carry.
 - **2026-12-27, late.** The score as a PDF (S12 in §7.1), of all parts or of one. Tried in a browser (Chromium, `dotnet run`) with the Canon, one violin of it, and a song with pianos.
+- **2026-12-27, last.** The search for music (D69). 120 versions of 48 tunes of The Session and three OpenScore scores went through our reader without an error; 12 other numbers belong to tunes that the site removed (410).
+  Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: searching both, more results, another version of a tune, the origin that is filled in, and adding a song of Clara Schumann. A string quartet of 550 bars is read in 0.8 s, download included.

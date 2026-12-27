@@ -15,6 +15,7 @@ import { SongStore } from '../song/song-store';
 import { instrumentNames } from './instrument-names';
 import { DECLARATIONS, noteCount, webLink, type Declaration, type Origin } from './song-files';
 import { SongFilesService } from './song-files.service';
+import { SourceSearchComponent, type Found } from './source-search.component';
 
 type Stage = 'choose' | 'reading' | 'review' | 'adding' | 'originFailed';
 
@@ -30,7 +31,7 @@ const counted = (prefix: string, counts: Readonly<Record<string, number | undefi
   Object.entries(counts).map(([code, count]) => ({ key: prefix + code, count: count ?? 0 }));
 
 /**
- * The Import dialog (D5, D25-D27): a MusicXML, MXL, MIDI or ABC file, or pasted ABC. After reading it shows what is in it and what was left out
+ * The Import dialog (D5, D25-D27): a MusicXML, MXL, MIDI or ABC file, pasted ABC, or music found in a source (D29). After reading it shows what is in it and what was left out
  * or changed, asks where the music comes from, and adds it to the open song. It sits in the page that provides the SongStore.
  */
 @Component({
@@ -38,7 +39,7 @@ const counted = (prefix: string, counts: Readonly<Record<string, number | undefi
   imports: [
     BsAlertComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsFormControlDirective, BsGridColumnDirective,
     BsGridComponent, BsGridRowDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsSelectComponent,
-    BsSelectOption, TranslateKeyPipe,
+    BsSelectOption, SourceSearchComponent, TranslateKeyPipe,
   ],
   templateUrl: './import-dialog.component.html',
   styleUrl: './import-dialog.component.scss',
@@ -130,6 +131,12 @@ export class ImportDialogComponent {
     if (this.pasted().trim() !== '') void this.read(this.pasted());
   }
 
+  /** What was found in a source comes with its origin. */
+  protected take({ input, origin, declaration }: Found): void {
+    this.declaration.set(declaration);
+    void this.read(input, false, origin);
+  }
+
   protected regrid(value: string | null, triplets = this.triplets()): void {
     if (value !== null) this.grid.set(value);
     this.triplets.set(triplets);
@@ -137,7 +144,7 @@ export class ImportDialogComponent {
     if (this.file !== null) void this.read(this.file, true);
   }
 
-  private async read(input: File | string, again = false): Promise<void> {
+  private async read(input: File | string, again = false, known: Partial<Origin> = {}): Promise<void> {
     const mine = ++this.reading;
     this.file = typeof input === 'string' ? null : input;
     this.stage.set('reading');
@@ -147,7 +154,7 @@ export class ImportDialogComponent {
       if (mine !== this.reading) return;
       const { composer = '', arranger = '', source = '', rights = '' } = result.report.metadata;
       const link = webLink(source);
-      if (!again) this.origin.set({ ...NO_ORIGIN, composer, arranger, licence: rights, source: link === null ? source : '', url: link ?? '' });
+      if (!again) this.origin.set({ ...NO_ORIGIN, composer, arranger, licence: rights, source: link === null ? source : '', url: link ?? '', ...present(known) });
       this.result.set(result);
       this.stage.set('review');
     } catch (error) {
@@ -215,6 +222,9 @@ export class ImportDialogComponent {
     }
   }
 }
+
+/** What a source says goes before what the file says, but not when it says nothing. */
+const present = (origin: Partial<Origin>): Partial<Origin> => Object.fromEntries(Object.entries(origin).filter(([, value]) => value !== ''));
 
 /** A size is shown in megabytes, a count as it is. */
 const limitShown = (code: string, limit: number): number => (code === 'songTooLarge' ? Math.round(limit / (1024 * 1024)) : limit);

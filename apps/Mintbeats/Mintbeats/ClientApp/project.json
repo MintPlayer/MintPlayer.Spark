@@ -36,6 +36,11 @@
             "glob": "*",
             "input": "libs/music/print/assets",
             "output": "/fonts/print"
+          },
+          {
+            "glob": "*.json",
+            "input": "libs/music/sources/assets",
+            "output": "/sources"
           }
         ],
         "allowedCommonJsDependencies": ["abcjs", "midi-file"],

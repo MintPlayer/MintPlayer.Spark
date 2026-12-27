@@ -65,6 +65,9 @@ Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold 
 **Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
 the answer with the song. It never fetches a web address by itself.
 
+**Search for music** is in the same window. OpenScore has songs and string quartets of the 19th century that everybody may use. The Session has traditional tunes, mostly Irish, often in several versions.
+Mintbeats fills in where the music comes from. For a tune of The Session, check whether it has a composer and choose yourself whether you may use it.
+
 To try it, paste the opening of Pachelbel's Canon, which is in the public domain:
 
 ```

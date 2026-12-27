@@ -2488,6 +2488,110 @@
       "fr": "Ce morceau n'existe pas, ou il n'est pas partagé avec vous.",
       "nl": "Dit nummer bestaat niet, of het is niet met je gedeeld."
     },
+    "sources": {
+      "about_openscore": {
+        "en": "Songs and string quartets of the 19th century, typed in by volunteers and free for everybody (CC0).",
+        "fr": "Lieder et quatuors à cordes du XIXe siècle, saisis par des bénévoles et libres pour tous (CC0).",
+        "nl": "Liederen en strijkkwartetten uit de 19e eeuw, ingevoerd door vrijwilligers en vrij voor iedereen (CC0)."
+      },
+      "about_thesession": {
+        "en": "Tunes that its members wrote down, mostly traditional Irish music. Some have a known composer: check whether you may use it. Your browser sends your search to thesession.org.",
+        "fr": "Des airs notés par ses membres, surtout de la musique traditionnelle irlandaise. Certains ont un compositeur connu : vérifiez si vous pouvez l'utiliser. Votre navigateur envoie votre recherche à thesession.org.",
+        "nl": "Melodieën die de leden opschreven, vooral traditionele Ierse muziek. Sommige hebben een bekende componist: ga na of je ze mag gebruiken. Je browser stuurt je zoekopdracht naar thesession.org."
+      },
+      "back": {
+        "en": "Back",
+        "fr": "Retour",
+        "nl": "Terug"
+      },
+      "busy": {
+        "en": "Busy…",
+        "fr": "En cours…",
+        "nl": "Bezig…"
+      },
+      "error": {
+        "notFound": {
+          "en": "The source no longer has this.",
+          "fr": "La source n'a plus ceci.",
+          "nl": "De bron heeft dit niet meer."
+        },
+        "offline": {
+          "en": "The source can not be reached. Try again later.",
+          "fr": "La source est injoignable. Réessayez plus tard.",
+          "nl": "De bron is niet bereikbaar. Probeer het later opnieuw."
+        },
+        "refused": {
+          "en": "The source did not answer. Try again later.",
+          "fr": "La source n'a pas répondu. Réessayez plus tard.",
+          "nl": "De bron gaf geen antwoord. Probeer het later opnieuw."
+        },
+        "tooLarge": {
+          "en": "This is too large to read.",
+          "fr": "Ceci est trop grand pour être lu.",
+          "nl": "Dit is te groot om te lezen."
+        },
+        "unreadable": {
+          "en": "The answer of the source could not be read.",
+          "fr": "La réponse de la source n'a pas pu être lue.",
+          "nl": "Het antwoord van de bron kon niet worden gelezen."
+        }
+      },
+      "found": {
+        "en": "Found",
+        "fr": "Trouvés",
+        "nl": "Gevonden"
+      },
+      "more": {
+        "en": "Show more",
+        "fr": "Afficher plus",
+        "nl": "Meer tonen"
+      },
+      "name_openscore": {
+        "en": "OpenScore",
+        "fr": "OpenScore",
+        "nl": "OpenScore"
+      },
+      "name_thesession": {
+        "en": "The Session",
+        "fr": "The Session",
+        "nl": "The Session"
+      },
+      "narrow": {
+        "en": "the first ones are shown; add a word to find fewer",
+        "fr": "les premiers sont affichés ; ajoutez un mot pour en trouver moins",
+        "nl": "de eerste worden getoond; voeg een woord toe om er minder te vinden"
+      },
+      "search": {
+        "en": "Search",
+        "fr": "Rechercher",
+        "nl": "Zoeken"
+      },
+      "take": {
+        "en": "Take this one",
+        "fr": "Prendre celui-ci",
+        "nl": "Deze nemen"
+      },
+      "title": {
+        "en": "Or search for music",
+        "fr": "Ou recherchez de la musique",
+        "nl": "Of zoek muziek"
+      },
+      "version": {
+        "en": "Version",
+        "fr": "Version",
+        "nl": "Versie"
+      },
+      "where": {
+        "en": "Where to search",
+        "fr": "Où rechercher",
+        "nl": "Waar zoeken"
+      },
+      "words": {
+        "en": "Title or composer",
+        "fr": "Titre ou compositeur",
+        "nl": "Titel of componist"
+      }
+    },
     "steps": {
       "accent": {
         "en": "Accent",

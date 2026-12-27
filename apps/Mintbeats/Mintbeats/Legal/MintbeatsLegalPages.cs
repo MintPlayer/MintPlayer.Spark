@@ -157,6 +157,9 @@ public static class MintbeatsLegalPages
                 "Le fournisseur de connexion que vous choisissez ({providers}) apprend que vous vous êtes connecté à Mintbeats.",
                 "De aanmeldprovider die je kiest ({providers}) weet dat je aanmeldde bij Mintbeats."));
         }
+        receivers.Add(T("If you search for music in the import window, your browser asks the source itself: thesession.org gets your search words, and GitHub, which has OpenScore's scores, the score you choose. They see your IP address, as with any page you visit, and get no data of your account or your songs from us.",
+            "Si vous recherchez de la musique dans la fenêtre d'importation, votre navigateur interroge la source lui-même : thesession.org reçoit vos mots de recherche, et GitHub, qui héberge les partitions d'OpenScore, la partition que vous choisissez. Ils voient votre adresse IP, comme pour toute page que vous visitez, et ne reçoivent de nous aucune donnée de votre compte ou de vos morceaux.",
+            "Zoek je muziek in het importvenster, dan vraagt je browser die zelf aan de bron: thesession.org krijgt je zoekwoorden, en GitHub, waar de partituren van OpenScore staan, de partituur die je kiest. Zij zien je IP-adres, zoals bij elke pagina die je bezoekt, en krijgen van ons geen gegevens van je account of je nummers."));
         receivers.Add(T("Nobody else. Your IP address is used in memory to limit how many requests one address may send.",
             "Personne d'autre. Votre adresse IP est utilisée en mémoire pour limiter le nombre de requêtes qu'une adresse peut envoyer.",
             "Niemand anders. Je IP-adres wordt in het geheugen gebruikt om te beperken hoeveel verzoeken één adres mag sturen."));

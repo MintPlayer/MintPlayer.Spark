@@ -16,6 +16,7 @@
       "@mintplayer/music-bank": ["./libs/music/bank/src/index.ts"],
       "@mintplayer/music-mp3": ["./libs/music/mp3/src/index.ts"],
       "@mintplayer/music-print": ["./libs/music/print/src/index.ts"],
+      "@mintplayer/music-sources": ["./libs/music/sources/src/index.ts"],
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
       "@mintplayer/mercator-core/bd72-grid": ["./libs/mercator/core/src/bd72-grid.ts"],
       "@mintplayer/mercator-core/hbg18-grid": ["./libs/mercator/core/src/hbg18-grid.ts"],

@@ -1,0 +1,68 @@
+<bs-form>
+  <form (submit)="search($event)">
+    <bs-select [inputLabel]="'app.sources.where' | t" [value]="source()" [disabled]="busy()" (valueChange)="choose($event)" data-source>
+      @for (item of sources; track item) {
+        <option [value]="item">{{ 'app.sources.name_' + item | t }}</option>
+      }
+    </bs-select>
+    <p class="note">{{ 'app.sources.about_' + source() | t }}</p>
+    <div class="field">
+      <input type="search" maxlength="100" [attr.aria-label]="'app.sources.words' | t" [placeholder]="'app.sources.words' | t" [value]="words()" (input)="words.set($any($event.target).value)" data-source-words />
+      <button type="submit" [color]="colors.secondary" [disabled]="busy() || words().trim() === ''" data-source-search>{{ 'app.sources.search' | t }}</button>
+    </div>
+  </form>
+</bs-form>
+
+@if (error(); as message) {
+  <bs-alert color="warning" role="alert" data-source-error>{{ message }}</bs-alert>
+}
+<p class="note" role="status">
+  @if (busy()) {
+    {{ 'app.sources.busy' | t }}
+  } @else if (total() !== null && tune() === null) {
+    {{ 'app.sources.found' | t }}: {{ total() }}
+    @if (scores().length > 0 && scores().length < (total() ?? 0)) {
+      ({{ 'app.sources.narrow' | t }})
+    }
+  }
+</p>
+
+@if (tune(); as open) {
+  <h3 class="heading">{{ open.name }}</h3>
+  <p>{{ open.type }}@if (open.composer) {, {{ open.composer }}}</p>
+  @if (open.settings.length > 1) {
+    <bs-form>
+      <bs-select [inputLabel]="'app.sources.version' | t" [value]="'' + setting()" (valueChange)="chooseSetting($event)" data-source-setting>
+        @for (item of open.settings; track item.id; let i = $index) {
+          <option [value]="'' + i">{{ i + 1 }}: {{ item.key }}@if (item.by) {, {{ item.by }}}</option>
+        }
+      </bs-select>
+    </bs-form>
+  }
+  <div class="actions">
+    <button type="button" [color]="colors.secondary" (click)="tune.set(null)">{{ 'app.sources.back' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="busy()" (click)="takeTune()" data-source-take>{{ 'app.sources.take' | t }}</button>
+  </div>
+} @else {
+  <bs-list-group class="results">
+    @for (score of scores(); track score.file) {
+      <bs-list-group-item>
+        <button type="button" class="result" [disabled]="busy()" (click)="takeScore(score)" data-source-result>
+          <span>{{ score.title }}</span>
+          <span class="note">{{ score.composer }}@if (score.set) {, {{ score.set }}}</span>
+        </button>
+      </bs-list-group-item>
+    }
+    @for (item of tunes(); track item.id) {
+      <bs-list-group-item>
+        <button type="button" class="result" [disabled]="busy()" (click)="openTune(item)" data-source-result>
+          <span>{{ item.name }}</span>
+          <span class="note">{{ item.type }}@if (item.alias) {, {{ item.alias }}}</span>
+        </button>
+      </bs-list-group-item>
+    }
+  </bs-list-group>
+  @if (next() !== null) {
+    <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="more()" data-source-more>{{ 'app.sources.more' | t }}</button>
+  }
+}
