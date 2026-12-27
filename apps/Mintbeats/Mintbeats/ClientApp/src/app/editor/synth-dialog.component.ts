@@ -13,7 +13,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SongStore } from '../song/song-store';
 import { EditorService } from './editor.service';
-import type { Knob, KnobRow } from './knob';
+import type { Edit, Knob, KnobRow } from './knob';
 import { rowsOf } from './knob';
 import { KnobsComponent } from './knobs.component';
 import { PlayerService } from './player.service';
@@ -54,7 +54,7 @@ export class SynthDialogComponent {
   protected readonly oscillators = computed(() =>
     (this.shown()?.patch.oscillators ?? []).map((oscillator, i) => ({
       wave: oscillator.wave as string,
-      rows: rowsOf(OSCILLATOR_KNOBS, oscillator, (next, isDone) => this.setOscillator(i, next, isDone)),
+      rows: rowsOf(OSCILLATOR_KNOBS, oscillator, (edit, isDone) => this.setOscillator(i, edit, isDone)),
     })),
   );
   protected readonly canAdd = computed(() => this.oscillators().length < MAX_OSCILLATORS);
@@ -68,49 +68,52 @@ export class SynthDialogComponent {
     if (patch === undefined) return [];
     const { vibrato, sweep, fm } = patch;
     return [
-      { key: 'vibrato', isOn: vibrato !== undefined, rows: vibrato === undefined ? [] : rowsOf(VIBRATO_KNOBS, vibrato, (next, isDone) => this.change({ vibrato: next }, isDone)) },
-      { key: 'sweep', isOn: sweep !== undefined, rows: sweep === undefined ? [] : rowsOf(SWEEP_KNOBS, sweep, (next, isDone) => this.change({ sweep: next }, isDone)) },
-      { key: 'fm', isOn: fm !== undefined, rows: fm === undefined ? [] : rowsOf(FM_KNOBS, fm, (next, isDone) => this.change({ fm: next }, isDone)) },
+      { key: 'vibrato', isOn: vibrato !== undefined, rows: vibrato === undefined ? [] : rowsOf(VIBRATO_KNOBS, vibrato, (edit, isDone) => this.change((p) => (p.vibrato === undefined ? p : { ...p, vibrato: edit(p.vibrato) }), isDone)) },
+      { key: 'sweep', isOn: sweep !== undefined, rows: sweep === undefined ? [] : rowsOf(SWEEP_KNOBS, sweep, (edit, isDone) => this.change((p) => (p.sweep === undefined ? p : { ...p, sweep: edit(p.sweep) }), isDone)) },
+      { key: 'fm', isOn: fm !== undefined, rows: fm === undefined ? [] : rowsOf(FM_KNOBS, fm, (edit, isDone) => this.change((p) => (p.fm === undefined ? p : { ...p, fm: edit(p.fm) }), isDone)) },
     ];
   });
 
   private rows(knobs: readonly Knob<SynthPatch>[]) {
     return computed(() => {
       const patch = this.shown()?.patch;
-      return patch === undefined ? [] : rowsOf(knobs, patch, (next, isDone) => this.change(next, isDone));
+      return patch === undefined ? [] : rowsOf(knobs, patch, (edit, isDone) => this.change(edit, isDone));
     });
   }
 
   protected setWave(i: number, wave: string | null): void {
     const oscillator = this.shown()?.patch.oscillators[i];
-    if (oscillator !== undefined && wave !== null && wave !== oscillator.wave) this.setOscillator(i, { ...oscillator, wave: wave as Wave }, true);
+    if (oscillator !== undefined && wave !== null && wave !== oscillator.wave) this.setOscillator(i, (newest) => ({ ...newest, wave: wave as Wave }), true);
   }
 
-  private setOscillator(i: number, next: Oscillator, isDone: boolean): void {
-    const oscillators = this.shown()?.patch.oscillators ?? [];
-    this.change({ oscillators: oscillators.map((o, at) => (at === i ? next : o)) }, isDone);
+  private setOscillator(i: number, edit: Edit<Oscillator>, isDone: boolean): void {
+    this.change((patch) => ({ ...patch, oscillators: patch.oscillators.map((o, at) => (at === i ? edit(o) : o)) }), isDone);
   }
 
   protected addOscillator(): void {
-    this.change({ oscillators: [...(this.shown()?.patch.oscillators ?? []), NEW_OSCILLATOR] }, true);
+    this.change((patch) => (patch.oscillators.length < MAX_OSCILLATORS ? { ...patch, oscillators: [...patch.oscillators, NEW_OSCILLATOR] } : patch), true);
   }
 
   protected removeOscillator(i: number): void {
-    this.change({ oscillators: (this.shown()?.patch.oscillators ?? []).filter((_, at) => at !== i) }, true);
+    this.change((patch) => (patch.oscillators.length > 1 ? { ...patch, oscillators: patch.oscillators.filter((_, at) => at !== i) } : patch), true);
   }
 
   protected use(extra: Extra, isOn: boolean): void {
-    this.change({ [extra]: isOn ? EXTRAS[extra] : undefined }, true);
+    this.change((patch) => ({ ...patch, [extra]: isOn ? EXTRAS[extra] : undefined }), true);
   }
 
   /** While a slider is dragged only the sound follows, once the track has a sound of its own. */
-  private change(change: Partial<SynthPatch>, isDone: boolean): void {
+  private change(edit: Edit<SynthPatch>, isDone: boolean): void {
     const shown = this.shown();
     if (shown === null) return;
     // What is switched off is left out, as a stored song has it.
-    const synth = Object.fromEntries(Object.entries({ ...shown.patch, ...change }).filter(([, value]) => value !== undefined)) as unknown as SynthPatch;
-    if (isDone) this.editor.changeTrack(shown.track.id, { synth });
-    else if (shown.track.synth !== null) this.player.setTrackSynth(shown.track.id, synth);
+    const next = (patch: SynthPatch) => Object.fromEntries(Object.entries(edit(patch)).filter(([, value]) => value !== undefined)) as unknown as SynthPatch;
+    if (isDone) {
+      this.editor.editTrack(shown.track.id, (track) => {
+        const patch = patchOf(track);
+        return patch === null ? {} : { synth: next(patch) };
+      });
+    } else if (shown.track.synth !== null) this.player.setTrackSynth(shown.track.id, next(shown.patch));
   }
 
   protected original(): void {

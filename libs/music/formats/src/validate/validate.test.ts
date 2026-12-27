@@ -73,6 +73,7 @@ describe('validating what comes from the server', () => {
     ['no bars', { ...emptySong(), bars: 0 }],
     ['too many bars', { ...emptySong(), bars: 1e9 }],
     ['a tempo map that starts late', { ...emptySong(), tempos: [{ at: [1, 1], bpm: 100 }] }],
+    ['a reverb of a kind that we do not have', { ...emptySong(), mix: { ...SONG_MIX, reverb: { ...SONG_MIX.reverb, kind: 'cave' } } }],
     ['an echo that never ends', { ...emptySong(), mix: { ...SONG_MIX, delay: { ...SONG_MIX.delay, feedback: 1 } } }],
     ['endless repeats', { ...emptySong(), repeats: [{ from: 0, to: 1, times: 1e9, endings: [] }] }],
     ['a track under a name that every object has', JSON.parse('{"tracks": {"__proto__": {}}}')],

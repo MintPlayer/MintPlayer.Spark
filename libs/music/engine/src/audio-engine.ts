@@ -4,7 +4,7 @@ import type { InstrumentEvent, LoadInstrument, LoadRecording } from './instrumen
 import { InstrumentLoader } from './instrument-loader';
 import { loadAny } from './load-any';
 import type { StripMix } from './mixer';
-import { LIMITER_DELAY, Mixer, mixesOf } from './mixer';
+import { Mixer, mixesOf } from './mixer';
 import { createEngineNode } from './node';
 import { PositionClock } from './position';
 import type { EngineSettings, Loop, PlayedNote, TransportState, WorkletMessage, WorkletRequest } from './protocol';
@@ -71,6 +71,7 @@ export class AudioEngine {
   private asked = 0;
   private masterVolume = 1;
   private clickVolume = 1;
+  private isPlayingAlong = false;
   private readonly abort = new AbortController();
 
   constructor(private readonly options: AudioEngineOptions) {
@@ -155,7 +156,7 @@ export class AudioEngine {
   /** While the song plays: the frame at which this played time, in quarter notes, leaves the context. Null while it does not. */
   frameAt(quarters: number): number | null {
     const frame = this.clock?.frameAt(quarters) ?? null;
-    return frame === null ? null : frame + Math.round(LIMITER_DELAY * this.open().sampleRate);
+    return frame === null ? null : frame + Math.round((this.mixer?.delay ?? 0) * this.open().sampleRate);
   }
 
   /** In quarter notes of the played song; `playedTime` of the model gives it for a place in the score. */
@@ -205,6 +206,16 @@ export class AudioEngine {
     this.post({ type: 'synth', track, patch });
   }
 
+  /** Whether the user plays along, and so has to hear a key as soon as it is pressed. It takes effect once the song stands still. */
+  setPlayingAlong(isPlayingAlong: boolean): void {
+    this.isPlayingAlong = isPlayingAlong;
+    this.fitLimiter();
+  }
+
+  private fitLimiter(): void {
+    if (this.transport === 'stopped' || this.transport === 'paused') this.mixer?.setQuick(this.isPlayingAlong);
+  }
+
   setMasterVolume(volume: number): void {
     this.masterVolume = volume;
     this.mixer?.setMasterVolume(volume);
@@ -222,7 +233,7 @@ export class AudioEngine {
   /** Where the song is that is heard now; cheap enough to read every frame. */
   position(): EnginePosition {
     const context = this.context;
-    const position = this.clock?.at(context?.state === 'running' ? heardTime(context) : undefined) ?? { quarters: 0, state: this.transport };
+    const position = this.clock?.at(context?.state === 'running' ? heardTime(context) - (this.mixer?.delay ?? 0) : undefined) ?? { quarters: 0, state: this.transport };
     const score = this.performance === undefined ? 0 : scoreTime(this.performance, position.quarters);
     return { quarters: position.quarters, score, state: position.state };
   }
@@ -296,6 +307,7 @@ export class AudioEngine {
       this.mixer = new Mixer(context, node, this.settings, true);
       this.mixer.setMasterVolume(this.masterVolume);
       this.mixer.setClickVolume(this.clickVolume);
+      this.fitLimiter();
       this.mix();
       return node;
     });
@@ -310,6 +322,7 @@ export class AudioEngine {
         this.clock?.push(message);
         if (message.state !== this.transport) {
           this.transport = message.state;
+          this.fitLimiter();
           this.emit('state', message.state);
         }
         break;
@@ -379,8 +392,8 @@ async function recoverSound(context: AudioContext, interrupted: boolean): Promis
   await resume(context);
 }
 
-/** The place in the song that is heard now, in the time of the context. */
-const heardTime = (context: AudioContext): number => Math.min(outputTime(context, performance.now()), context.currentTime) - LIMITER_DELAY;
+/** What leaves the device now, in the time of the context; the limiter has held it back for a while by then. */
+const heardTime = (context: AudioContext): number => Math.min(outputTime(context, performance.now()), context.currentTime);
 
 /** The context time of the sound that leaves the device at a time of the page. */
 function outputTime(context: AudioContext, at: number): number {

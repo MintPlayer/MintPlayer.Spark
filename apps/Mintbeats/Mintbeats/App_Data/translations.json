@@ -903,10 +903,27 @@
         "fr": "Attaque",
         "nl": "Attack"
       },
+      "chorus": {
+        "en": "Chorus",
+        "fr": "Chorus",
+        "nl": "Chorus"
+      },
       "compressor": {
         "en": "Compressor",
         "fr": "Compresseur",
         "nl": "Compressor"
+      },
+      "compressorKind": {
+        "precise": {
+          "en": "Precise: exactly what the numbers say",
+          "fr": "Précis : exactement ce que disent les chiffres",
+          "nl": "Precies: exact wat de getallen zeggen"
+        },
+        "warm": {
+          "en": "Warm: as an old one with tubes",
+          "fr": "Chaud : comme un ancien à lampes",
+          "nl": "Warm: zoals een oude met buizen"
+        }
       },
       "delay": {
         "en": "Delay",
@@ -918,6 +935,18 @@
         "fr": "Répétition de chaque écho",
         "nl": "Hoeveel elke echo herhaalt"
       },
+      "delayKind": {
+        "clean": {
+          "en": "Clean",
+          "fr": "Net",
+          "nl": "Zuiver"
+        },
+        "tape": {
+          "en": "Tape: warmer with each echo",
+          "fr": "Bande : plus chaud à chaque écho",
+          "nl": "Tape: warmer bij elke echo"
+        }
+      },
       "delayQuarters": {
         "en": "Time between two echoes",
         "fr": "Temps entre deux échos",
@@ -928,10 +957,30 @@
         "fr": "Volume de l'écho",
         "nl": "Volume van de echo"
       },
+      "depth": {
+        "en": "Depth",
+        "fr": "Profondeur",
+        "nl": "Diepte"
+      },
+      "distortion": {
+        "en": "Distortion",
+        "fr": "Distorsion",
+        "nl": "Distortion"
+      },
+      "drive": {
+        "en": "Drive",
+        "fr": "Saturation",
+        "nl": "Drive"
+      },
       "equalizer": {
         "en": "Equalizer",
         "fr": "Égaliseur",
         "nl": "Equalizer"
+      },
+      "flutter": {
+        "en": "Tape: how unsteady it runs",
+        "fr": "Bande : irrégularité du défilement",
+        "nl": "Tape: hoe onregelmatig hij loopt"
       },
       "gain": {
         "en": "Louder afterwards",
@@ -953,10 +1002,25 @@
         "fr": "Cette piste",
         "nl": "Dit spoor"
       },
+      "kind": {
+        "en": "Kind",
+        "fr": "Type",
+        "nl": "Soort"
+      },
+      "level": {
+        "en": "Level afterwards",
+        "fr": "Niveau ensuite",
+        "nl": "Niveau daarna"
+      },
       "low": {
         "en": "Low tones",
         "fr": "Graves",
         "nl": "Lage tonen"
+      },
+      "lowCut": {
+        "en": "Keeps low tones out",
+        "fr": "Écarte les graves",
+        "nl": "Houdt lage tonen eruit"
       },
       "mid": {
         "en": "Middle tones",
@@ -967,6 +1031,26 @@
         "en": "Where the middle is",
         "fr": "Où se trouvent les médiums",
         "nl": "Waar het midden ligt"
+      },
+      "mix": {
+        "en": "How much of the sound",
+        "fr": "Part du son",
+        "nl": "Hoeveel van de klank"
+      },
+      "phaser": {
+        "en": "Phaser",
+        "fr": "Phaser",
+        "nl": "Phaser"
+      },
+      "pressure": {
+        "en": "How hard it presses",
+        "fr": "Force de la pression",
+        "nl": "Hoe hard het drukt"
+      },
+      "rate": {
+        "en": "Speed",
+        "fr": "Vitesse",
+        "nl": "Snelheid"
       },
       "ratio": {
         "en": "Ratio",
@@ -983,6 +1067,18 @@
         "fr": "Réverbération",
         "nl": "Galm"
       },
+      "reverbKind": {
+        "hall": {
+          "en": "Hall: bigger and livelier",
+          "fr": "Grande salle : plus vaste et plus vivante",
+          "nl": "Zaal: groter en levendiger"
+        },
+        "room": {
+          "en": "Room",
+          "fr": "Salle",
+          "nl": "Kamer"
+        }
+      },
       "reverbSeconds": {
         "en": "Length of the reverb",
         "fr": "Durée de la réverbération",
@@ -998,6 +1094,11 @@
         "fr": "Réverbération et écho",
         "nl": "Galm en echo"
       },
+      "sharpness": {
+        "en": "Sharpness",
+        "fr": "Intensité",
+        "nl": "Scherpte"
+      },
       "song": {
         "en": "For the whole song",
         "fr": "Pour tout le morceau",
@@ -1008,6 +1109,11 @@
         "fr": "Toutes les pistes partagent une réverbération et un écho.",
         "nl": "Alle sporen delen één galm en één echo."
       },
+      "speed": {
+        "en": "How fast it follows",
+        "fr": "Vitesse de réaction",
+        "nl": "Hoe snel het volgt"
+      },
       "threshold": {
         "en": "Starts at",
         "fr": "Commence à",
@@ -1017,6 +1123,11 @@
         "en": "Effects",
         "fr": "Effets",
         "nl": "Effecten"
+      },
+      "tone": {
+        "en": "Tape: dark to bright",
+        "fr": "Bande : de sombre à brillant",
+        "nl": "Tape: van donker naar helder"
       }
     },
     "files": {

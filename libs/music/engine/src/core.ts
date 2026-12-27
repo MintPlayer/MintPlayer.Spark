@@ -1,6 +1,7 @@
 import { Click } from './click';
 import { Compressors } from './compressors';
 import { CurveSource } from './curves';
+import { Inserts } from './effects/inserts';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
 import type { EngineCommand, EngineSettings, EngineStatus, EngineTrack, PlayedNote, ScoreUpdate } from './protocol';
 import { clickOutput, previewOutput, synthId } from './protocol';
@@ -22,6 +23,7 @@ export class EngineCore implements SequencerSink {
   private readonly ticker: Click;
   private readonly recordings: Recordings;
   private readonly compressors: Compressors;
+  private readonly inserts: Inserts;
   private readonly curves: CurveSource;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
@@ -44,6 +46,7 @@ export class EngineCore implements SequencerSink {
     this.ticker = new Click(sampleRate);
     this.recordings = new Recordings(sampleRate);
     this.compressors = new Compressors(sampleRate);
+    this.inserts = new Inserts(sampleRate);
     this.curves = new CurveSource(sampleRate, settings);
   }
 
@@ -122,6 +125,7 @@ export class EngineCore implements SequencerSink {
       this.sequencer.eachSound(this.want);
       this.recordings.render(outputs, offset, count);
       this.compressors.process(outputs, offset, count);
+      this.inserts.process(outputs, offset, count);
       this.curves.render(outputs, offset, count, this.sequencer.quarter, this.sequencer.quarterAfter(count));
       this.ticker.render(outputs[clickOutput(this.settings)], offset, count);
       this.sequencer.commit(count);
@@ -174,6 +178,7 @@ export class EngineCore implements SequencerSink {
       this.setSynths(update.tracks);
       this.sequencer.setTracks(update.tracks);
       this.compressors.setTracks(update.tracks);
+      this.inserts.setTracks(update.tracks);
       this.curves.setTracks(update.tracks);
     }
     if (update.timeline !== undefined) this.sequencer.setTimeline(update.timeline);

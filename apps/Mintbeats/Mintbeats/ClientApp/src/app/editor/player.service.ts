@@ -201,6 +201,10 @@ export class PlayerService {
   }
 
   /** The track has a sound of its own already. */
+  setPlayingAlong(isPlayingAlong: boolean): void {
+    this.engine?.setPlayingAlong(isPlayingAlong);
+  }
+
   setTrackSynth(track: string, patch: SynthPatch): void {
     this.engine?.setTrackSynth(track, patch);
   }

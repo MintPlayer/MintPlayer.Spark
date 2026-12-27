@@ -38,7 +38,7 @@ public static class MintbeatsLimits
     /// The newest form of a song that a page can know (D74): <c>SONG_FORMAT</c> in <c>@mintplayer/music-formats</c>, and the two change together.
     /// More is refused, or one save could keep every page out of a song.
     /// </summary>
-    public const int SongFormat = 3;
+    public const int SongFormat = 4;
 
     public const long MaxRequestBytes = 8L * 1024 * 1024;
 

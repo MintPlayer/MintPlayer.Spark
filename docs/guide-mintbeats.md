@@ -152,8 +152,14 @@ D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,,
 The button with the sliders, beside a track's instrument, opens its effects. It is blue when the track has any.
 
 - **Equalizer:** more or less of the low, the middle and the high tones.
-- **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum.
-- **Reverb** and **Delay:** how much of the track goes into the song's room and its echoes. All tracks share these two; how they sound is under **For the whole song**.
+- **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum. There are two kinds. **Precise** does exactly what its numbers say. **Warm** works as an old one
+  with tubes: one slider for how hard it presses, and it makes the track louder.
+- **Distortion:** from a little rough to an electric guitar at full drive. **Keeps low tones out** keeps a bass or a chord clear. Turn **Level afterwards** down when it gets too loud.
+- **Chorus:** as if several players play the same. **Phaser:** a sound that turns slowly.
+- **Reverb** and **Delay:** how much of the track goes into the song's reverb and its echoes. All tracks share these two; how they sound is under **For the whole song**. The reverb is a **Room** or a **Hall**, which is bigger and livelier. The delay is **Clean**, or on **Tape**:
+  then each echo is warmer than the one before, and you choose how bright and how unsteady the tape is.
+
+The equalizer and the two at the bottom follow while you drag a slider; the others change when you let it go.
 
 Everybody who opens the song hears them, and so does an exported sound file.
 

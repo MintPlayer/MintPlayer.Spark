@@ -677,6 +677,11 @@ export class EditorService {
     void this.store.run('changeTrack', (song) => changeTrack(song, track, change));
   }
 
+  /** The same for a change that depends on what is there: `make` gets the track as it is once the changes before this one are in. */
+  editTrack(track: string, make: (track: Track) => Partial<Omit<TrackProps, 'id'>>): void {
+    void this.store.run('changeTrack', (song) => (song.tracks[track] === undefined ? [] : changeTrack(song, track, make(song.tracks[track]))));
+  }
+
   /** Another instrument: its clefs come along when the track has no notes on a staff it would lose. */
   setInstrument(track: string, id: string, name: string, oldName: string): void {
     const instrument = findInstrument(id);

@@ -12,7 +12,7 @@ describe('the mix of a song', () => {
     const song = apply(empty, addTrack(empty, TRACK, counter('t')));
     const [id] = Object.keys(song.tracks);
     expect(song.tracks[id].effects).toEqual(NO_EFFECTS);
-    const ops = changeTrack(song, id, { effects: { equalizer: FLAT, compressor: COMPRESSOR, reverb: 0.5, delay: 0 } });
+    const ops = changeTrack(song, id, { effects: { ...NO_EFFECTS, equalizer: FLAT, compressor: COMPRESSOR, reverb: 0.5 } });
     const mixed = apply(song, ops);
     expect(mixed.tracks[id].effects.reverb).toBe(0.5);
     expect(apply(mixed, invert(ops))).toEqual(song);
@@ -20,8 +20,8 @@ describe('the mix of a song', () => {
 
   it('is kept when bars come in, and changes one thing at a time', () => {
     const song = emptySong(4);
-    const mixed = apply(song, setMix(song, { reverb: { seconds: 5, volume: 0.3 } }));
-    expect(mixed.mix).toEqual({ ...SONG_MIX, reverb: { seconds: 5, volume: 0.3 } });
+    const mixed = apply(song, setMix(song, { reverb: { kind: 'hall', seconds: 5, volume: 0.3 } }));
+    expect(mixed.mix).toEqual({ ...SONG_MIX, reverb: { kind: 'hall', seconds: 5, volume: 0.3 } });
     expect(apply(mixed, insertBars(mixed, 1, 2, counter('b'))).mix).toEqual(mixed.mix);
   });
 });

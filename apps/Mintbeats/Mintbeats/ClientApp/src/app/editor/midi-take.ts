@@ -94,6 +94,8 @@ export class MidiTakeService {
   async open(): Promise<void> {
     this.isOpen.set(true);
     await this.player.open().catch(() => undefined);
+    // It may have been closed meanwhile.
+    this.player.setPlayingAlong(this.isOpen());
   }
 
   close(): void {
@@ -101,6 +103,7 @@ export class MidiTakeService {
     this.letGo();
     this.take.set(null);
     this.isOpen.set(false);
+    this.player.setPlayingAlong(false);
   }
 
   /** A key of a MIDI keyboard or of the computer. `at` is the time of its event. */

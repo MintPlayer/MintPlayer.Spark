@@ -66,7 +66,7 @@ export class TabDialogComponent {
 
   private set(change: (tab: TrackTab) => TrackTab): void {
     const shown = this.shown();
-    if (shown !== null) this.editor.changeTrack(shown.track.id, { tab: change(shown.tab) });
+    if (shown !== null) this.editor.editTrack(shown.track.id, ({ tab }) => (tab === null ? {} : { tab: change(tab) }));
   }
 
   protected chooseView(view: string | null): void {

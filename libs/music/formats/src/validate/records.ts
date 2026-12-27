@@ -3,8 +3,10 @@ import type {
   Automation,
   AutomationPoint,
   ClipAudio,
+  Chorus,
   ClipProps,
   Compressor,
+  Distortion,
   Envelope,
   Ending,
   Equalizer,
@@ -14,7 +16,9 @@ import type {
   Meter,
   NoteEvent,
   Oscillator,
+  Phaser,
   Placement,
+  PreciseCompressor,
   Repeat,
   Slur,
   SongMix,
@@ -26,8 +30,11 @@ import type {
   TrackProps,
   TrackTab,
   Tuplet,
+  WarmCompressor,
 } from '@mintplayer/music-model';
-import { compare, MAX_FRET, MAX_OSCILLATORS, MAX_POINTS, MAX_STRINGS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, SONG_MIX, WAVES } from '@mintplayer/music-model';
+import {
+  compare, DELAY_KINDS, MAX_FRET, MAX_OSCILLATORS, MAX_POINTS, MAX_STRINGS, MAX_SYLLABLE, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, rangeOf, REVERB_KINDS, SONG_MIX, WAVES,
+} from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
 import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
@@ -69,9 +76,11 @@ function inOrder<T>(check: Check<T>, place: (item: T) => number): Check<readonly
 }
 
 const songMix = shape<SongMix>({
-  reverb: shape<SongMix['reverb']>({ seconds: number(0.1, 10), volume: number(0, 1) }),
+  reverb: shape<SongMix['reverb']>({ kind: oneOf(...REVERB_KINDS), seconds: number(0.1, 20), volume: number(0, 1) }),
   // An echo that is as loud as the one before never ends.
-  delay: shape<SongMix['delay']>({ quarters: number(0.05, 8), feedback: number(0, 0.9), volume: number(0, 1) }),
+  delay: shape<SongMix['delay']>({
+    kind: oneOf(...DELAY_KINDS), quarters: number(0.05, 8), feedback: number(0, 0.9), volume: number(0, 1), tone: number(0, 1), flutter: number(0, 1),
+  }),
 });
 
 export const SONG_PROPS: { readonly [K in keyof SongProps]: Check<SongProps[K]> } = {
@@ -87,7 +96,8 @@ export const clef = oneOf('treble', 'bass', 'alto', 'tenor', 'percussion');
 
 const equalizer = shape<Equalizer>({ low: number(-24, 24), mid: number(-24, 24), midHz: number(100, 10_000), high: number(-24, 24) });
 
-const compressor = shape<Compressor>({
+const preciseCompressor = shape<PreciseCompressor>({
+  kind: oneOf('precise'),
   threshold: number(-60, 0),
   ratio: number(1, 20),
   attack: number(0.1, 200),
@@ -96,7 +106,20 @@ const compressor = shape<Compressor>({
   key: nullable(id),
 });
 
-const effects = shape<TrackEffects>({ equalizer: nullable(equalizer), compressor: nullable(compressor), reverb: number(0, 1), delay: number(0, 1) });
+const warmCompressor = shape<WarmCompressor>({ kind: oneOf('warm'), pressure: number(0, 1), speed: number(0, 1), gain: number(-24, 24), key: nullable(id) });
+const compressor: Check<Compressor> = (value, path) => ((value as Partial<Compressor> | null)?.kind === 'warm' ? warmCompressor : preciseCompressor)(value, path);
+
+const share = number(0, 1);
+const effects = shape<TrackEffects>({
+  equalizer: nullable(equalizer),
+  compressor: nullable(compressor),
+  distortion: nullable(shape<Distortion>({ drive: share, lowCut: share, level: number(-36, 12), mix: share })),
+  chorus: nullable(shape<Chorus>({ rate: number(0, 20), depth: share, mix: share })),
+  // At the full what goes in again would never end.
+  phaser: nullable(shape<Phaser>({ rate: number(0, 20), feedback: number(0, 0.95), mix: share })),
+  reverb: share,
+  delay: share,
+});
 
 const line = (what: Automated): Check<readonly AutomationPoint[]> => {
   const [low, high] = rangeOf(what);

@@ -770,6 +770,14 @@ way, after a later change, asks the user to reload. The server still does not in
 - **Which ones (owner, 2026-12-27):** all of the list, in this pull request: distortion, chorus, phaser, tape delay, a bigger reverb, a second compressor, a new limiter, and the synth Plaits. Recommended was: only the first four.
 - **Songs that exist (owner, 2026-12-27, as Claude recommended):** the bigger reverb and the second compressor come beside today's, with a choice of the kind. A song without that choice keeps today's, so no song sounds different.
 - **The new limiter (owner, 2026-12-27, as Claude recommended):** everywhere, also in songs that exist, except while **Play along** is open: there today's stays, because it delays by 6 ms and not by 20. It is switched only while the song stands still.
+- **How the effects are built (2026-12-27; Claude's choices).** All in `libs/music/engine/src/effects`, with the notices in the engine's `NOTICE.md`; the build puts that text at the end of the worklet, and the credits page names the three projects.
+  - *Of a track:* its compressor, then distortion, chorus and phaser, then the mixer's equalizer. They work in the engine's worklet, without any delay. *Of the song:* the hall, the tape and the limiter have a node of their own from the same worklet, because their sound comes out of the mixer.
+  - *Sources taken:* Density, Chorus, Pressure4 and TapeDelay2 (Airwindows), the limiter and the reverb of Signalsmith's basics, and Stone Phaser. Not taken: Galactic3 (Signalsmith's reverb has a decay time in seconds, as our slider has), crunch (it delays by 32 samples) and the plate.
+  - *Changed against the sources:* speeds in Hz and times in seconds at every sample rate; no noise and no chance; the distortion grows evenly where Density jumps; the chorus and the phaser are a quarter of a turn apart left and right; the warm compressor
+    leaves out Pressure4's "mewiness", which made a chord 20 dB softer at full pressure; the hall is as loud as the room of the same length.
+  - *Measured* (48 kHz, Node on the owner's computer): the limiter lets nothing over -1 dB and passes quiet sound to the bit; the hall is 60 dB down after 0.45, 1.7, 5.3 and 13.3 s for 0.5, 2, 6 and 15 s; echoes come where they should to the millisecond. Of one processor core the hall
+    takes about 3.6 %, the tape 0.5 to 2 %, the limiter 0.9 %, and each effect of a track 0.1 to 1.9 %.
+  - *Format:* a compressor, the reverb and the delay each have a `kind`. The song's format is 4.
 
 **Questions for the owner**
 
@@ -830,7 +838,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
 | 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the Guitar Pro reader (`MintPlayer.GuitarPro`, versions 3 to 8, with tests) are written, and so are the editor's controls, the guide and tests of all parts (not run yet: CI runs them with the pull request). Tried in a browser, see the log |
-| 6 | Plugins we ship (D73) | not started |
+| 6 | Plugins we ship (D73) | the effects are built and tried in a browser: distortion, chorus, phaser, warm compressor, hall, tape delay and limiter (how: under S20). Plaits is next |
 | 7 | Guide, browser check, pull request | not started |
 
 ## 9. Risks
@@ -903,3 +911,6 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
   import says that the file is damaged. Restart the host. Not tried: listening by ear, a finger on a real phone, Firefox and Safari.
 - 2026-12-27: **A MIDI file of the owner's (141 bars, 2,673 notes) loads, draws and plays in the local app.** It showed three faults, now fixed. A file without a tempo was given our own 100 in place of the standard's 120. A file whose notes all end one tick
   early, as notation programs write them, was read as a live performance: the lengths were guessed (1 of 2,673 wrong) and the dialog said that all notes were moved. Tracks without a name got an empty one; now they get their instrument's.
+- **2026-12-27, effects of our own (D73).** Tried in Chromium (`dotnet run`): all of them on one track, live and in a WAV file. Two exports of the same song differ by the last bit of 16 at most (-90 dB; the goal of S20), and the file begins with the song. With **Play along** open the quick limiter comes in, and only then.
+  It showed an older fault, also in the synth's sliders: two changes right after each other, while the server still confirmed the first one, lost the first, because each wrote the whole object as it was drawn. Now a slider or a choice turns the newest song
+  (`Edit` in `knob.ts`, `editTrack`). Not tried: by ear, on a phone, Firefox, Safari.
