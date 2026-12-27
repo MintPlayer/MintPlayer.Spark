@@ -198,6 +198,19 @@ public class SongAudioTests(MintbeatsHostFixture host)
     }
 
     [Fact]
+    public async Task A_recording_that_is_an_instrument_counts_as_played_and_goes_along_with_a_copy()
+    {
+        var owner = await host.UserAsync("ann");
+        var song = await host.CreateSongAsync(owner);
+        var file = await AddedAsync(song, owner, Sound());
+        await host.SaveAsync(song, owner, new { baseVersion = 0, origin = "t", tracks = new[] { new { id = "t1", value = new { name = "Voice", instrument = $"sample:{file}:60" } } } });
+
+        (await host.SendAsync(HttpMethod.Delete, $"/api/songs/{song.Key}/audio/{file}", owner)).Error.Should().Be("audioInUse");
+        var copy = (await host.PostAsync($"/api/songs/{song.Key}/copy", owner, new { title = "Copy" })).Body.GetProperty("key").GetString();
+        (await host.GetAsync($"/api/songs/{copy}/audio/{file}", owner)).Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task A_copy_keeps_its_sound_and_the_file_goes_with_the_last_song_that_has_it()
     {
         var (owner, song, file) = await RecordedAsync();

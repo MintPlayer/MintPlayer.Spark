@@ -68,9 +68,18 @@
                 </span>
                 @if (store.mayEdit()) {
                   <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.placeTitle' | t" [attr.aria-label]="('app.audio.place' | t) + ': ' + file.name" (click)="placeAgain(file)" data-audio-place>{{ 'app.audio.place' | t }}</button>
+                  <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.asInstrumentTitle' | t" [attr.aria-label]="('app.audio.asInstrument' | t) + ': ' + file.name" [attr.aria-expanded]="playing() === file.file" (click)="playing.set(playing() === file.file ? null : file.file)" data-audio-instrument>{{ 'app.audio.asInstrument' | t }}</button>
                   @if (!file.isUsed && !inUse().has(file.file)) {
                     <button type="button" [color]="colors.danger" [disabled]="working()" [attr.aria-label]="('app.audio.delete' | t) + ': ' + file.name" (click)="remove(file)" data-audio-delete>{{ 'app.audio.delete' | t }}</button>
                   }
+                }
+                <a [color]="colors.secondary" [href]="address() + '/audio/' + file.file" [download]="file.name + '.ogg'" [title]="'app.audio.download' | t" [attr.aria-label]="('app.audio.download' | t) + ': ' + file.name" data-audio-download><spark-icon name="download" /></a>
+                @if (playing() === file.file && store.mayEdit()) {
+                  <div class="key">
+                    <span>{{ 'app.audio.key' | t }}</span>
+                    <bs-select [options]="keyChoices()" [value]="key()" (valueChange)="key.set($event ?? key())" [inputLabel]="'app.audio.key' | t" data-audio-key />
+                    <button type="button" [color]="colors.primary" [disabled]="working()" (click)="addInstrument(file)" data-audio-instrument-add>{{ 'app.track.add' | t }}</button>
+                  </div>
                 }
               </li>
             } @empty {

@@ -8,7 +8,7 @@ import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import type { SampleSet } from '@mintplayer/music-bank';
-import { tracksOf } from '@mintplayer/music-model';
+import { sampleOf, tracksOf } from '@mintplayer/music-model';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { RecordingFiles } from '../audio/recording-files';
@@ -56,7 +56,7 @@ export class ExportDialogComponent {
 
   protected readonly tracks = computed(() => {
     const language = this.language.language();
-    return tracksOf(this.store.song()).map((t) => ({ id: t.id, label: t.name || this.names()(t.instrument, language) }));
+    return tracksOf(this.store.song()).map((t) => ({ id: t.id, label: t.name || (sampleOf(t.instrument) === null ? this.names()(t.instrument, language) : this.language.t('app.audio.instrument')) }));
   });
   protected readonly track = computed(() => {
     const chosen = this.chosenTrack() ?? this.store.active();

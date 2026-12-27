@@ -15,7 +15,7 @@ namespace Mintbeats.Legal;
 /// </summary>
 /// <remarks>
 /// ⚠️ A draft written from the code for the owner to review, not legal advice. Raise <see cref="Version"/> and
-/// <see cref="EffectiveDate"/> whenever a text changes in substance: own audio (stage 4) will, and so does opening the gallery.
+/// <see cref="EffectiveDate"/> whenever a text that was online changes in substance.
 /// </remarks>
 public static class MintbeatsLegalPages
 {
@@ -30,13 +30,14 @@ public static class MintbeatsLegalPages
         [("MicrosoftAccount", "Microsoft"), ("GitHub", "GitHub"), ("Google", "Google")];
 
     /// <summary>What the pages state that is configuration: the sign-in providers offered, the quotas, and whether the gallery is open (D43).</summary>
-    public sealed record Facts(IReadOnlyList<string> SignInProviders, int MaxSongs, long MaxStorageBytes, bool GalleryOpen);
+    public sealed record Facts(IReadOnlyList<string> SignInProviders, int MaxSongs, long MaxStorageBytes, long MaxAudioBytes, bool GalleryOpen);
 
     public static Facts FactsOf(MintbeatsQuotas quotas, IConfiguration configuration) => new(
         // As AddExternalProviders: a provider without a client id is not offered, so the policy does not name it.
         Providers.Where(p => !string.IsNullOrWhiteSpace(configuration[$"Spark:Auth:Providers:{p.Key}:ClientId"])).Select(p => p.Name).ToArray(),
         quotas.MaxSongs,
         quotas.MaxStorageBytes,
+        quotas.MaxAudioBytes,
         GalleryMembership.IsOpen(configuration));
 
     private static TranslatedString T(string en, string fr, string nl) => TranslatedString.Create(en, fr, nl);
@@ -92,6 +93,9 @@ public static class MintbeatsLegalPages
             T("Your songs: the notes, instruments and settings, the named versions you keep, and what you fill in about a song (title, composer, arranger, description, where it comes from), with who made and last changed it, and when. A MIDI, MusicXML or ABC file you import is read in your browser; the file itself is not kept. Kept until you delete the song or your account.",
               "Vos morceaux : les notes, les instruments et les réglages, les versions nommées que vous gardez et ce que vous indiquez sur un morceau (titre, compositeur, arrangeur, description, provenance), avec qui l'a créé et modifié en dernier, et quand. Un fichier MIDI, MusicXML ou ABC que vous importez est lu dans votre navigateur ; le fichier lui-même n'est pas conservé. Conservés jusqu'à la suppression du morceau ou de votre compte.",
               "Je nummers: de noten, instrumenten en instellingen, de benoemde versies die je bewaart, en wat je over een nummer invult (titel, componist, arrangeur, beschrijving, herkomst), met wie het maakte en het laatst wijzigde, en wanneer. Een MIDI-, MusicXML- of ABC-bestand dat je importeert, wordt in je browser gelezen; het bestand zelf wordt niet bewaard. Bewaard tot je het nummer of je account verwijdert."),
+            T("Recordings you add to a song, from your microphone or from a file: the sound, its name and length, who added it and when, and why you said you may use it. The microphone is on only while you record or measure its delay, and nothing is sent before you put the recording in a song. A recording that no song or version has any more is erased within two days.",
+              "Les enregistrements que vous ajoutez à un morceau, depuis votre microphone ou un fichier : le son, son nom et sa durée, qui l'a ajouté et quand, et pourquoi vous avez dit pouvoir l'utiliser. Le microphone n'est actif que pendant que vous enregistrez ou mesurez son retard, et rien n'est envoyé avant que vous ne mettiez l'enregistrement dans un morceau. Un enregistrement qui n'est plus dans aucun morceau ni aucune version est effacé dans les deux jours.",
+              "Opnames die je aan een nummer toevoegt, met je microfoon of uit een bestand: het geluid, de naam en de duur, wie ze toevoegde en wanneer, en waarom je zei ze te mogen gebruiken. De microfoon staat enkel aan terwijl je opneemt of de vertraging meet, en er wordt niets verstuurd voor je de opname in een nummer zet. Een opname die in geen enkel nummer of versie meer zit, wordt binnen twee dagen gewist."),
             T("Who works on a song: each member's user name, role and since when. Kept until the member is removed, or the song or the member's account is deleted.",
               "Qui travaille à un morceau : le nom d'utilisateur et le rôle de chaque membre, et depuis quand. Conservé jusqu'au retrait du membre ou à la suppression du morceau ou du compte du membre.",
               "Wie aan een nummer werkt: de gebruikersnaam en rol van elk lid, en sinds wanneer. Bewaard tot het lid verwijderd wordt, of het nummer of het account van het lid."),
@@ -131,7 +135,10 @@ public static class MintbeatsLegalPages
                   "Je likes worden bij je account bewaard. Tegen valse likes wordt een hash van je ingekorte IP-adres tot 90 dagen bewaard, nooit het adres zelf."),
                 T("A report about a song: what you write, and your name and e-mail address if you give them. Only the moderators see it, never the song's author. Removed 180 days after the decision.",
                   "Un signalement d'un morceau : ce que vous écrivez, et votre nom et votre adresse e-mail si vous les donnez. Seuls les modérateurs le voient, jamais l'auteur du morceau. Supprimé 180 jours après la décision.",
-                  "Een melding over een nummer: wat je schrijft, en je naam en e-mailadres als je die opgeeft. Enkel de moderatoren zien ze, nooit de auteur van het nummer. Verwijderd 180 dagen na de beslissing."));
+                  "Een melding over een nummer: wat je schrijft, en je naam en e-mailadres als je die opgeeft. Enkel de moderatoren zien ze, nooit de auteur van het nummer. Verwijderd 180 dagen na de beslissing."),
+                T("When a moderator removes a song, a fingerprint (hash) of its recordings is kept, so that the same file can't be added again. The sound can't be made out of it, and it names nobody.",
+                  "Quand un modérateur retire un morceau, une empreinte (hash) de ses enregistrements est conservée, pour que le même fichier ne puisse pas être ajouté à nouveau. Elle ne permet pas de reconstituer le son et ne nomme personne.",
+                  "Wanneer een moderator een nummer verwijdert, wordt een vingerafdruk (hash) van de opnames bewaard, zodat hetzelfde bestand niet opnieuw toegevoegd kan worden. Het geluid kan er niet uit afgeleid worden, en er staat geen naam bij."));
         }
 
         w.H2(T("Who else receives data", "Qui reçoit encore des données", "Wie nog gegevens ontvangt"));
@@ -153,14 +160,14 @@ public static class MintbeatsLegalPages
         w.List([.. receivers]);
 
         w.H2(T("Cookies and your browser's storage", "Cookies et stockage de votre navigateur", "Cookies en de opslag van je browser"));
-        w.P(T("Mintbeats sets only what it needs to work: the sign-in cookie (.SparkAuth.Mintbeats), antiforgery cookies that protect your actions against other sites, short-lived cookies while you sign in, and preferences (language, time zone, light or dark). Your browser also keeps the app itself and the instruments you used, so they load faster. No analytics, advertising or tracking cookies, and no third-party scripts.",
-              "Mintbeats ne dépose que ce qu'il lui faut pour fonctionner : le cookie de connexion (.SparkAuth.Mintbeats), des cookies anti-falsification qui protègent vos actions contre d'autres sites, des cookies de courte durée pendant la connexion, et des préférences (langue, fuseau horaire, clair ou sombre). Votre navigateur garde aussi l'application elle-même et les instruments que vous avez utilisés, pour les charger plus vite. Aucun cookie d'analyse, de publicité ou de suivi, et aucun script de tiers.",
-              "Mintbeats zet enkel wat nodig is om te werken: de aanmeldcookie (.SparkAuth.Mintbeats), antiforgerycookies die je acties beschermen tegen andere sites, kortlevende cookies tijdens het aanmelden, en voorkeuren (taal, tijdzone, licht of donker). Je browser bewaart ook de app zelf en de instrumenten die je gebruikte, zodat ze sneller laden. Geen analyse-, reclame- of trackingcookies, en geen scripts van derden."));
+        w.P(T("Mintbeats sets only what it needs to work: the sign-in cookie (.SparkAuth.Mintbeats), antiforgery cookies that protect your actions against other sites, short-lived cookies while you sign in, and preferences (language, time zone, light or dark). Your browser also keeps the app itself and the instruments you used, so they load faster, and the delay of your microphone if you measured it. No analytics, advertising or tracking cookies, and no third-party scripts.",
+              "Mintbeats ne dépose que ce qu'il lui faut pour fonctionner : le cookie de connexion (.SparkAuth.Mintbeats), des cookies anti-falsification qui protègent vos actions contre d'autres sites, des cookies de courte durée pendant la connexion, et des préférences (langue, fuseau horaire, clair ou sombre). Votre navigateur garde aussi l'application elle-même et les instruments que vous avez utilisés, pour les charger plus vite, et le retard de votre microphone si vous l'avez mesuré. Aucun cookie d'analyse, de publicité ou de suivi, et aucun script de tiers.",
+              "Mintbeats zet enkel wat nodig is om te werken: de aanmeldcookie (.SparkAuth.Mintbeats), antiforgerycookies die je acties beschermen tegen andere sites, kortlevende cookies tijdens het aanmelden, en voorkeuren (taal, tijdzone, licht of donker). Je browser bewaart ook de app zelf en de instrumenten die je gebruikte, zodat ze sneller laden, en de vertraging van je microfoon als je die mat. Geen analyse-, reclame- of trackingcookies, en geen scripts van derden."));
 
         w.H2(T("Your rights", "Vos droits", "Je rechten"));
-        w.P(T("You may ask for access to, correction, erasure, restriction or a copy of your data, and object to its processing. On {account}, \"Download my data\" exports your account, the list of your songs and the songs you are a member of. The music itself you export from the editor, as MIDI or MusicXML. \"Delete account\" erases your account with all your songs, also for their members. For anything else, also if you were invited and have no account, write to {mail}. You may also complain to the Belgian Data Protection Authority (https://www.dataprotectionauthority.be).",
-              "Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation de leur traitement ou une copie, et vous opposer à leur traitement. Sur {account}, « Télécharger mes données » exporte votre compte, la liste de vos morceaux et ceux dont vous êtes membre. La musique elle-même s'exporte depuis l'éditeur, en MIDI ou MusicXML. « Supprimer le compte » efface votre compte avec tous vos morceaux, aussi pour leurs membres. Pour toute autre demande, même si vous avez été invité et n'avez pas de compte, écrivez à {mail}. Vous pouvez aussi introduire une plainte auprès de l'Autorité de protection des données (https://www.autoriteprotectiondonnees.be).",
-              "Je kan inzage, verbetering, wissing, beperking of een kopie van je gegevens vragen, en bezwaar maken tegen de verwerking. Op {account} exporteert \"Mijn gegevens downloaden\" je account, de lijst van je nummers en de nummers waarvan je lid bent. De muziek zelf exporteer je vanuit de editor, als MIDI of MusicXML. \"Account verwijderen\" wist je account met al je nummers, ook voor de leden ervan. Voor al de rest, ook als je uitgenodigd werd en geen account hebt: schrijf naar {mail}. Je kan ook klacht indienen bij de Gegevensbeschermingsautoriteit (https://www.gegevensbeschermingsautoriteit.be)."));
+        w.P(T("You may ask for access to, correction, erasure, restriction or a copy of your data, and object to its processing. On {account}, \"Download my data\" exports your account, the lists of your songs and recordings and the songs you are a member of. The music itself you export from the editor, as MIDI or MusicXML, and there you also download your recordings. \"Delete account\" erases your account with all your songs, also for their members. For anything else, also if you were invited and have no account, write to {mail}. You may also complain to the Belgian Data Protection Authority (https://www.dataprotectionauthority.be).",
+              "Vous pouvez demander l'accès à vos données, leur rectification, leur effacement, la limitation de leur traitement ou une copie, et vous opposer à leur traitement. Sur {account}, « Télécharger mes données » exporte votre compte, les listes de vos morceaux et de vos enregistrements et les morceaux dont vous êtes membre. La musique elle-même s'exporte depuis l'éditeur, en MIDI ou MusicXML, où vous téléchargez aussi vos enregistrements. « Supprimer le compte » efface votre compte avec tous vos morceaux, aussi pour leurs membres. Pour toute autre demande, même si vous avez été invité et n'avez pas de compte, écrivez à {mail}. Vous pouvez aussi introduire une plainte auprès de l'Autorité de protection des données (https://www.autoriteprotectiondonnees.be).",
+              "Je kan inzage, verbetering, wissing, beperking of een kopie van je gegevens vragen, en bezwaar maken tegen de verwerking. Op {account} exporteert \"Mijn gegevens downloaden\" je account, de lijsten van je nummers en opnames en de nummers waarvan je lid bent. De muziek zelf exporteer je vanuit de editor, als MIDI of MusicXML, en daar download je ook je opnames. \"Account verwijderen\" wist je account met al je nummers, ook voor de leden ervan. Voor al de rest, ook als je uitgenodigd werd en geen account hebt: schrijf naar {mail}. Je kan ook klacht indienen bij de Gegevensbeschermingsautoriteit (https://www.gegevensbeschermingsautoriteit.be)."));
 
         w.H2(T("Changes", "Modifications", "Wijzigingen"));
         w.P(T("A change in substance gets a new version and effective date, shown at the top of this page. See also the {terms}.",
@@ -173,7 +180,8 @@ public static class MintbeatsLegalPages
     {
         var w = Page(language, legal, T("Terms of use", "Conditions d'utilisation", "Gebruiksvoorwaarden"))
             .Value("songs", facts.MaxSongs.ToString(CultureInfo.InvariantCulture))
-            .Value("storage", $"{facts.MaxStorageBytes / (1024 * 1024)} MB");
+            .Value("storage", $"{facts.MaxStorageBytes / (1024 * 1024)} MB")
+            .Value("audio", $"{facts.MaxAudioBytes / (1024 * 1024)} MB");
 
         w.H2(T("The service", "Le service", "De dienst"));
         w.P(T("Mintbeats lets you write, play, share and export music in the browser, alone or together. It is operated by {who}; contact: {mail}. By making an account you accept these terms.",
@@ -188,6 +196,9 @@ public static class MintbeatsLegalPages
             T("Import, copy or share only music you are allowed to use. A melody, an arrangement or a lyric of somebody else can be protected, also when you typed it in yourself.",
               "N'importez, ne copiez et ne partagez que de la musique que vous avez le droit d'utiliser. Une mélodie, un arrangement ou des paroles d'autrui peuvent être protégés, même si vous les avez saisis vous-même.",
               "Importeer, kopieer of deel enkel muziek die je mag gebruiken. Een melodie, arrangement of songtekst van iemand anders kan beschermd zijn, ook als je ze zelf intypte."),
+            T("The same goes for recordings: add only what you recorded yourself, what its maker allowed you to use, or what has a licence that allows it. Whoever can be heard in it has to agree.",
+              "Il en va de même pour les enregistrements : n'ajoutez que ce que vous avez enregistré vous-même, ce que son auteur vous a permis d'utiliser ou ce dont la licence le permet. Les personnes qu'on y entend doivent être d'accord.",
+              "Hetzelfde geldt voor opnames: voeg enkel toe wat je zelf opnam, wat je van de maker mag gebruiken, of wat een licentie heeft die het toelaat. Wie erin te horen is, moet akkoord gaan."),
             T("People you invite as an editor can change your song. Agree among yourselves who owns what you make together.",
               "Les personnes que vous invitez comme éditeurs peuvent modifier votre morceau. Convenez entre vous de qui détient ce que vous créez ensemble.",
               "Mensen die je als bewerker uitnodigt, kunnen je nummer wijzigen. Spreek onderling af van wie is wat jullie samen maken."),
@@ -212,9 +223,9 @@ public static class MintbeatsLegalPages
               "Val Mintbeats niet aan en overbelast de dienst niet, omzeil de limieten niet (bijvoorbeeld met meerdere accounts), nodig geen mensen uit die dat niet willen en zet er geen onwettige inhoud in. Onwettige inhoud melden: schrijf naar {mail}."));
 
         w.H2(T("Limits and availability", "Limites et disponibilité", "Limieten en beschikbaarheid"));
-        w.P(T("Mintbeats is free. An account may hold up to {songs} songs and {storage} of data. The operator may change these limits. The service may be interrupted for maintenance or otherwise, without notice.",
-              "Mintbeats est gratuit. Un compte peut contenir jusqu'à {songs} morceaux et {storage} de données. L'exploitant peut modifier ces limites. Le service peut être interrompu pour maintenance ou autrement, sans préavis.",
-              "Mintbeats is gratis. Een account kan tot {songs} nummers en {storage} aan gegevens bevatten. De uitbater kan deze limieten wijzigen. De dienst kan onderbroken worden voor onderhoud of anderszins, zonder aankondiging."));
+        w.P(T("Mintbeats is free. An account may hold up to {songs} songs, {storage} of music and {audio} of recordings. While the server has no room, no recordings can be added. The operator may change these limits. The service may be interrupted for maintenance or otherwise, without notice.",
+              "Mintbeats est gratuit. Un compte peut contenir jusqu'à {songs} morceaux, {storage} de musique et {audio} d'enregistrements. Tant que le serveur n'a pas de place, aucun enregistrement ne peut être ajouté. L'exploitant peut modifier ces limites. Le service peut être interrompu pour maintenance ou autrement, sans préavis.",
+              "Mintbeats is gratis. Een account kan tot {songs} nummers, {storage} aan muziek en {audio} aan opnames bevatten. Zolang de server geen plaats heeft, kunnen er geen opnames bij. De uitbater kan deze limieten wijzigen. De dienst kan onderbroken worden voor onderhoud of anderszins, zonder aankondiging."));
 
         w.H2(T("No warranty, and liability", "Absence de garantie, et responsabilité", "Geen garantie, en aansprakelijkheid"));
         w.P(T("Mintbeats is provided as is, without any warranty. To the extent the law allows, the operator is not liable for indirect damage, lost profit or lost data from using the service. Nothing in these terms limits liability for intent or gross negligence, or where the law does not allow it.",

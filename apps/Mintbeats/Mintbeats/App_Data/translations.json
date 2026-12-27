@@ -184,6 +184,16 @@
       "nl": "Arrangeur"
     },
     "audio": {
+      "asInstrument": {
+        "en": "Instrument",
+        "fr": "Instrument",
+        "nl": "Instrument"
+      },
+      "asInstrumentTitle": {
+        "en": "Play this recording with notes",
+        "fr": "Jouer cet enregistrement avec des notes",
+        "nl": "Deze opname met noten bespelen"
+      },
       "busy": {
         "en": "The recording is stored, but the song is being changed by somebody else. Put it in the song from the list below.",
         "fr": "L'enregistrement est conservé, mais quelqu'un d'autre modifie le morceau. Placez-le depuis la liste ci-dessous.",
@@ -214,6 +224,11 @@
         "fr": "Jeter",
         "nl": "Weggooien"
       },
+      "download": {
+        "en": "Download",
+        "fr": "Télécharger",
+        "nl": "Downloaden"
+      },
       "failed": {
         "en": "That did not work. Try again.",
         "fr": "Cela n'a pas fonctionné. Réessayez.",
@@ -239,6 +254,11 @@
         "fr": "Enregistrements de ce morceau",
         "nl": "Opnames van dit nummer"
       },
+      "instrument": {
+        "en": "Own recording",
+        "fr": "Enregistrement personnel",
+        "nl": "Eigen opname"
+      },
       "keep": {
         "en": "Put in the song",
         "fr": "Mettre dans le morceau",
@@ -248,6 +268,11 @@
         "en": "Storing…",
         "fr": "Enregistrement…",
         "nl": "Bewaren…"
+      },
+      "key": {
+        "en": "The recording sounds like this note:",
+        "fr": "L'enregistrement sonne comme cette note :",
+        "nl": "De opname klinkt als deze noot:"
       },
       "length": {
         "en": "Length",
@@ -361,15 +386,15 @@
         "fr": "Enregistrer à partir de la mesure",
         "nl": "Opnemen vanaf maat"
       },
-      "recordText": {
-        "en": "The song plays while you sing or play. Use headphones, or the song is recorded too.",
-        "fr": "Le morceau joue pendant que vous chantez ou jouez. Utilisez un casque, sinon le morceau est enregistré aussi.",
-        "nl": "Het nummer speelt terwijl je zingt of speelt. Gebruik een koptelefoon, anders wordt het nummer mee opgenomen."
-      },
       "recording": {
         "en": "Recording",
         "fr": "Enregistrement",
         "nl": "Opname"
+      },
+      "recordText": {
+        "en": "The song plays while you sing or play. Use headphones, or the song is recorded too.",
+        "fr": "Le morceau joue pendant que vous chantez ou jouez. Utilisez un casque, sinon le morceau est enregistré aussi.",
+        "nl": "Het nummer speelt terwijl je zingt of speelt. Gebruik een koptelefoon, anders wordt het nummer mee opgenomen."
       },
       "replaces": {
         "en": "What is in the track at that place makes room for it.",

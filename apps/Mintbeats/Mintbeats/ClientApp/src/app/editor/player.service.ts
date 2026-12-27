@@ -1,9 +1,9 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { bankLoader, chooseVariant } from '@mintplayer/music-bank';
-import { AudioEngine, type Loop, type StripMix, type TransportState } from '@mintplayer/music-engine';
+import { AudioEngine, type LoadInstrument, type LoadRecording, type Loop, type StripMix, type TransportState } from '@mintplayer/music-engine';
 import workletUrl from '@mintplayer/music-engine/worklet' with { loader: 'file' };
 import type { Performance, PlayNote, Song } from '@mintplayer/music-model';
-import { perform, playedTime } from '@mintplayer/music-model';
+import { perform, playedTime, sampleOf } from '@mintplayer/music-model';
 import { RecordingFiles } from '../audio/recording-files';
 
 // The engine for a page: its state as signals, and what sounds now for the staff to light up. The editor and the play page provide one each.
@@ -25,6 +25,18 @@ export function variantHere(): 'small' | 'medium' {
     shortSide: Math.min(screen.width, screen.height),
     saveData: device.connection?.saveData,
   });
+}
+
+const SAMPLE_RATE = 48_000;
+
+/** The instruments of the bank, and the recordings that are played as one (D60). */
+export function instrumentLoader(variant: 'small' | 'medium', loadRecording: LoadRecording): LoadInstrument {
+  const bank = bankLoader({ variant });
+  return async (id) => {
+    const sample = sampleOf(id);
+    if (sample === null) return bank(id);
+    return { kind: 'sample', channels: await loadRecording(sample.file, SAMPLE_RATE), sampleRate: SAMPLE_RATE, key: sample.key };
+  };
 }
 
 /** The notes that sound at a time, out of a list in the order in which they start. */
@@ -87,7 +99,7 @@ export class PlayerService {
   private start(): AudioEngine {
     if (this.engine !== null) return this.engine;
     const variant = variantHere();
-    const engine = new AudioEngine({ workletUrl, loadInstrument: bankLoader({ variant }), loadRecording: this.recordings.load, voiceCap: variant === 'small' ? 64 : 128 });
+    const engine = new AudioEngine({ workletUrl, loadInstrument: instrumentLoader(variant, this.recordings.load), loadRecording: this.recordings.load, voiceCap: variant === 'small' ? 64 : 128 });
     engine.on('state', (state) => {
       this.state.set(state);
       this.follow();

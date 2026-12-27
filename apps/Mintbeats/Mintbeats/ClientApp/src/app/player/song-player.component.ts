@@ -9,7 +9,7 @@ import { BsRangeComponent } from '@mintplayer/ng-bootstrap/range';
 import { creditsFor } from '@mintplayer/music-bank';
 import { recordingId } from '@mintplayer/music-engine';
 import type { Song } from '@mintplayer/music-model';
-import { barStart, toNumber, tracksOf } from '@mintplayer/music-model';
+import { barStart, sampleOf, toNumber, tracksOf } from '@mintplayer/music-model';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
@@ -66,10 +66,9 @@ export class SongPlayerComponent {
 
   private readonly changes = signal<ReadonlyMap<string, Listening>>(new Map());
   protected readonly tracks = computed(() => {
-    const language = this.language.language();
     return tracksOf(withListening(this.song(), this.changes())).map((t) => ({
       id: t.id,
-      label: t.name || this.names()(t.instrument, language),
+      label: t.name || this.nameOf(t.instrument),
       mute: t.mute,
       solo: t.solo,
       volume: Math.round(t.volume * 100),
@@ -99,6 +98,7 @@ export class SongPlayerComponent {
 
   /** An instrument or a recording. */
   private nameOf(id: string): string {
+    if (sampleOf(id) !== null) return this.language.t('app.audio.instrument');
     const clips = Object.values(this.song().tracks).flatMap((track) => Object.values(track.clips));
     return clips.find((c) => c.audio !== undefined && recordingId(c.audio.file) === id)?.audio?.name ?? this.names()(id, this.language.language());
   }

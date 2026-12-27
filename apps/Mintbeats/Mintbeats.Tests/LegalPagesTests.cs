@@ -32,7 +32,7 @@ public partial class LegalPagesTests
 
     /// <summary>With everything a server can offer switched on, or with none of it.</summary>
     private static MintbeatsLegalPages.Facts FactsWith(bool everything)
-        => new(everything ? ["Microsoft", "GitHub", "Google"] : [], 200, 100L * 1024 * 1024, GalleryOpen: everything);
+        => new(everything ? ["Microsoft", "GitHub", "Google"] : [], 200, 100L * 1024 * 1024, 200L * 1024 * 1024, GalleryOpen: everything);
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -74,10 +74,10 @@ public partial class LegalPagesTests
             ["Spark:Auth:Providers:Google:ClientId"] = "",
             ["Mintbeats:Gallery:Enabled"] = "true",
         }).Build();
-        var facts = MintbeatsLegalPages.FactsOf(new MintbeatsQuotas { MaxSongs = 7, MaxStorageBytes = 3 * 1024 * 1024 }, configuration);
+        var facts = MintbeatsLegalPages.FactsOf(new MintbeatsQuotas { MaxSongs = 7, MaxStorageBytes = 3 * 1024 * 1024, MaxAudioBytes = 5 * 1024 * 1024 }, configuration);
         facts.SignInProviders.Should().BeEquivalentTo(["GitHub"]);
         facts.GalleryOpen.Should().BeTrue();
-        MintbeatsLegalPages.RenderTerms("nl", Legal, facts).Should().Contain("tot 7 nummers en 3 MB");
+        MintbeatsLegalPages.RenderTerms("nl", Legal, facts).Should().Contain("tot 7 nummers, 3 MB aan muziek en 5 MB aan opnames");
         MintbeatsLegalPages.RenderPrivacy("en", Legal, facts).Should().Contain("When you sign in with GitHub:");
 
         MintbeatsLegalPages.FactsOf(new MintbeatsQuotas(), new ConfigurationBuilder().Build()).GalleryOpen.Should().BeFalse();

@@ -10,7 +10,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. S11 passed, also on the owner's microphone, and O4 is answered (D55). Next: steps 4 to 9.
+- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. All steps are built, but for own SoundFonts (D60). Next: CI, then the owner's approval (§6).
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage; stage 4 shares its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
@@ -264,6 +264,10 @@ What a user does in the first release:
 - **D58. The browser makes the file** (Claude's, 2026-12-27): mono or stereo Opus in Ogg at 96 kbit/s (S11), from the microphone or from a file the user chooses. The server accepts nothing else: it checks the container, the number of channels and the length (10 minutes).
   A browser without an Opus encoder can play recordings but not make them, and says so.
 - **D59. Rights** (Claude's, 2026-12-27, D35): an upload names one of "I recorded this myself", "I have permission" or "free licence", with the date. When a moderator removes a song from the gallery, the hashes of its files are refused in a next upload and in a next publication, until an appeal is granted.
+- **D60. A recording as an instrument** (Claude's, 2026-12-27): a track's instrument can be `sample:{hash}:{key}`; each key plays the recording from its start, faster or slower. The user says which note it sounds like. It counts as used, and
+  goes along with copies, like a clip. **A user's own SoundFonts are not in stage 4**, though §5 named them: one can be larger than a user's 200 MB, its licence is mostly unknown, and D58's check (Opus only) would have to make way for a format that is hard to check. They move to stage 5, for the owner to confirm.
+- **D61. Placing a recording** (Claude's, 2026-12-27): it goes to the start of the bar it was recorded from, moved back by the measured delay; without a measurement, by the browser's own figure. The delay is kept in the browser per microphone. A new track is proposed
+  unless the active one holds only recordings, because in a track with notes it would take their place. While recording, the song neither jumps nor loops. The recording ends 0.8 s after the song stops, or after ten minutes.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
 
 ### 4.7 Where the code lives (Claude's)
@@ -288,8 +292,8 @@ What a user does in the first release:
 | **1. Staff and playback** | §1's list: staves, entry on desktop and phone, playing, loop, tempo, volume and pan, undo, autosave, members working at once, link to play, MIDI/MusicXML/ABC import, MIDI and MusicXML export, the instrument bank, credits | §8's checks pass on the devices of S5 |
 | **2. Gallery** | Publish, browse, search, like, remix; report and removal; profile page; named versions | The legal check (§6) is done and a report can be handled from start to finish |
 | **3. Sequencer** | Piano roll on the same notes, step sequencer, drum kits, clips that repeat (linked, or made unique), arrangement view, WAV export | A song made in stage 1 opens unchanged |
-| **4. Own audio** | Microphone recording, own samples and SoundFonts, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
-| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
+| **4. Own audio** | Microphone recording, own samples as instruments, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
+| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; own SoundFonts (D60); Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
 | **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
 
 **Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
@@ -303,6 +307,12 @@ What a user does in the first release:
 | O3 | Who gives the legal check for the gallery (covers, Sabam, the DSA)? | Before stage 2 opens; it doesn't hold up stage 1 |
 | O4 | How much storage per user, and is there room on the VPS? | **Answered (owner, 2026-12-27): 200 MB per user, in a folder on the extra volume** (D55) |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
+
+### Before stage 4 is deployed
+
+- **The folder for the recordings** has to exist before the deploy: `/mnt/HC_Volume_105198417/mintbeats-audio`, owned by user 1654, as whom the app runs. Docker would make it for root, and then every upload fails.
+- **A backup of that folder.** The database's backup does not hold the recordings.
+- **The operator's details** (`LEGAL_*`) in Mintbeats's `.env`, or the legal pages say "to be completed".
 
 ### The server
 
@@ -492,21 +502,21 @@ One pull request.
 
 Done when a song of stage 1 opens unchanged, and the same song can be edited in all four views.
 
-### 8.3 Stage 4: own audio (draft)
+### 8.3 Stage 4: own audio
 
-A draft: nothing of it is built or measured. Starting points are Q5, D35 and S11. The state of a step is changed here as soon as it changes.
+Starting points were Q5, D35 and S11. The state of a step is changed here as soon as it changes.
 
 | # | Step | State |
 |---|---|---|
 | 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | **passed** on 1 device (§7.1); phones and Safari follow with the calibration in the app |
 | 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | **answered 2026-12-27** (D55) |
-| 3 | **Legal texts** (D54): version 2 names the recordings and files a user adds, with a notice in the bell for the accounts that accepted version 1 | not started |
-| 4 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | not started |
-| 5 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts`. Open: whether it is a new kind of clip or a new kind of track | not started |
-| 6 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples and SoundFonts as instruments | not started |
-| 7 | **App**: recording, choosing a file, the waveform in the arrangement | not started |
-| 8 | **Gallery**: publishing with own audio; removal by a moderator also takes the files away | not started |
-| 9 | Tests, guide, browser check, pull request | not started |
+| 3 | **Legal texts** (D54): they name the recordings, the microphone, the storage limit and the fingerprints. Still version 1: it was never online without them, so there is nobody to notify | built |
+| 4 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | built; the folder on the server has to be made before the deploy (§6) |
+| 5 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts` | built (D56) |
+| 6 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples and SoundFonts as instruments | built, but for SoundFonts (D60) |
+| 7 | **App**: recording, choosing a file, the waveform in the arrangement | built |
+| 8 | **Gallery**: publishing with own audio; the files of a song that a moderator removes are not heard or taken any more | built |
+| 9 | Tests, guide, browser check, pull request | tests and guide written, browser checked (§10); the tests run on CI |
 
 Done when quotas, declaration and removal work and S11 passes (§5).
 
@@ -549,3 +559,6 @@ Done when quotas, declaration and removal work and S11 passes (§5).
   - The roll opened at the caret, so the first notes of a short song were out of view.
 - **2026-12-27.** The name became Mintbeats (D53). The bank was built again (6 minutes with two workers): the same sizes, new hashes. Tried in a browser (Chromium, `dotnet run`) on an empty database: sign-up, a new song, saving, playing with the rebuilt piano.
 - **2026-12-27, midday.** First deploy (§6, "The server"). It waited on Docker's address pools, which were full.
+- **2026-12-27, evening.** Stage 4 written, and tried in a browser (Chromium, `dotnet run`), with the sound of the page led back in as its microphone. The delay was measured at 20.7 ms. A recording of the metronome at 100 beats a minute then had all nine clicks
+  0.6 ms after their beat, and the exported WAV had them 0.6 to 0.7 ms after it. Also tried: a file that is no sound; a WAV of 44.1 kHz in stereo; the volume of a clip, which halved the level in the export; the song after a reload; removing a clip and deleting its file;
+  the play link without an account, where the song's own address answered 401 and the gallery's 404; and the dialog at phone size. Not tried: a real microphone in the app (S11 did that apart), Firefox and Safari.

@@ -67,7 +67,8 @@ export const trackProps = shape<TrackProps>({
   id,
   order: number(-1e9, 1e9),
   name: text(LIMITS.nameLength),
-  instrument: text(64),
+  // That of a recording has its hash in it (`sampleInstrument`).
+  instrument: text(100),
   clefs: list(clef, 2, 1),
   transpose: integer(-48, 48),
   volume: number(0, 1),

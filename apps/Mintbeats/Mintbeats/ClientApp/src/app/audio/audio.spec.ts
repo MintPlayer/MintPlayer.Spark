@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { ClipAudio } from '@mintplayer/music-model';
-import { apply, emptySong, placeAudio, tracksOf } from '@mintplayer/music-model';
+import { apply, audioFiles, changeTrack, emptySong, placeAudio, sampleInstrument, sampleOf, tracksOf } from '@mintplayer/music-model';
 import { counter, songWithTracks } from '@mintplayer/music-model/src/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { planImport } from '../files/song-files';
@@ -41,6 +41,24 @@ describe('a recording in a song', () => {
     expect(Object.values(track.clips).map((c) => c.audio)).toEqual([audio]);
     expect(Object.values(track.placements).map((p) => p.at)).toEqual([[2, 1]]);
     expect(tracksOf(next)[0]).toBe(tracksOf(song)[0]);
+  });
+});
+
+describe('a recording as an instrument', () => {
+  it('is a file of the song, and comes back from the server', () => {
+    const { song, voices } = songWithTracks(1, 4);
+    const next = apply(song, changeTrack(song, voices[0].track, { instrument: sampleInstrument(audio.file, 60) }));
+
+    expect([...audioFiles(next)]).toEqual([audio.file]);
+    const { head, tracks = [], records = [] } = changesBetween(emptySong(), next);
+    expect(songOf({ head: head ?? null, tracks: tracks.map(({ id, value }) => ({ id, track: value, records })) })).toEqual(next);
+  });
+
+  it('is told from the instruments of the bank', () => {
+    expect(sampleOf(sampleInstrument(audio.file, 48))).toEqual({ file: audio.file, key: 48 });
+    expect(sampleOf('gm:0')).toBeNull();
+    expect(sampleOf(`sample:${audio.file}:128`)).toBeNull();
+    expect(sampleOf('sample:../../etc:60')).toBeNull();
   });
 });
 

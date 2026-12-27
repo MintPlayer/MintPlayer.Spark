@@ -304,10 +304,25 @@ export function changeAudio(song: Song, ref: PlacementRef, change: Partial<Pick<
   return [{ type: 'record', kind: 'clip', track: ref.track, clip: clip.id, id: clip.id, before, after: { ...before, audio: { ...clip.audio, ...change } } }];
 }
 
-/** The files a song plays. */
+const SAMPLE = /^sample:([0-9a-f]{64}):(\d{1,3})$/;
+
+/** The instrument that plays a recording on every key (D60). `key` is the one at which it sounds as it was recorded. */
+export const sampleInstrument = (file: string, key: number): string => `sample:${file}:${key}`;
+
+/** The recording that a track's instrument plays; null for an instrument of the bank. */
+export function sampleOf(instrument: string): { readonly file: string; readonly key: number } | null {
+  const found = SAMPLE.exec(instrument);
+  return found === null || Number(found[2]) > 127 ? null : { file: found[1], key: Number(found[2]) };
+}
+
+/** The files a song plays, in its clips and as instruments. */
 export function audioFiles(song: Song): ReadonlySet<string> {
   const files = new Set<string>();
-  for (const track of Object.values(song.tracks)) for (const { audio } of Object.values(track.clips)) if (audio !== undefined) files.add(audio.file);
+  for (const track of Object.values(song.tracks)) {
+    const sample = sampleOf(track.instrument);
+    if (sample !== null) files.add(sample.file);
+    for (const { audio } of Object.values(track.clips)) if (audio !== undefined) files.add(audio.file);
+  }
   return files;
 }
 

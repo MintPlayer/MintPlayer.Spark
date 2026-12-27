@@ -205,6 +205,14 @@ public sealed partial class SongAudioStore
         var files = new HashSet<string>(StringComparer.Ordinal);
         foreach (var track in snapshot.Tracks)
         {
+            // A recording can be a track's instrument as well (D60): sample:{hash}:{key}.
+            using (var props = JsonDocument.Parse(track.Props))
+            {
+                if (props.RootElement.ValueKind == JsonValueKind.Object
+                    && props.RootElement.TryGetProperty("instrument", out var instrument) && instrument.ValueKind == JsonValueKind.String
+                    && instrument.GetString()!.Split(':') is ["sample", var sample, _] && AudioFiles.IsHash(sample))
+                    files.Add(sample);
+            }
             using var records = JsonDocument.Parse(track.Records);
             foreach (var record in records.RootElement.EnumerateObject())
             {

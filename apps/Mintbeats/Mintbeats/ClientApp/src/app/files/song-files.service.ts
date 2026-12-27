@@ -8,7 +8,7 @@ import type { Song } from '@mintplayer/music-model';
 import { tracksOf } from '@mintplayer/music-model';
 import type { PersistentObject } from '@mintplayer/ng-spark/models';
 import { SparkService } from '@mintplayer/ng-spark/services';
-import { variantHere } from '../editor/player.service';
+import { instrumentLoader, variantHere } from '../editor/player.service';
 import type { SongStore } from '../song/song-store';
 import {
   abcFile, EXPORTS, fileName, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin,
@@ -148,11 +148,8 @@ export class SongFilesService {
 
   /** The song as it sounds (D21). It rejects when an instrument or a recording can't be loaded: no part is silently missing. */
   private async wav(song: Song, loadRecording: LoadRecording): Promise<Uint8Array<ArrayBuffer>> {
-    const [{ renderSong, wavOf }, { bankLoader }] = await Promise.all([
-      import('@mintplayer/music-engine'),
-      import('@mintplayer/music-bank'),
-    ]);
-    const buffer = await renderSong(song, { workletUrl, loadInstrument: bankLoader({ variant: variantHere() }), loadRecording });
+    const { renderSong, wavOf } = await import('@mintplayer/music-engine');
+    const buffer = await renderSong(song, { workletUrl, loadInstrument: instrumentLoader(variantHere(), loadRecording), loadRecording });
     return wavOf(buffer);
   }
 

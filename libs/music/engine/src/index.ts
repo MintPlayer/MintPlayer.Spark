@@ -8,6 +8,7 @@ export { measureDelay, reportedDelay } from './recording/delay';
 export * from './recording/opus';
 export * from './recording/peaks';
 export { openMicrophone, Recorder } from './recording/recorder';
+export type { SampleData } from './sample-source';
 export * from './synths';
 export type { Loop, PlayedNote, TransportState } from './protocol';
 export { recordingId } from './protocol';

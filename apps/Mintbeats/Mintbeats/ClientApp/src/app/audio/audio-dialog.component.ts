@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { findInstrument } from '@mintplayer/music-bank';
 import { canEncodeOpus, encodeOpus, encodeWav, PEAKS, peaksOf, wavePath } from '@mintplayer/music-engine';
 import type { ClipAudio, NewId, Op, Song } from '@mintplayer/music-model';
-import { addTrack, apply, audioFiles, barAt, barStart, placeAudio, tracksOf } from '@mintplayer/music-model';
+import { addTrack, apply, audioFiles, barAt, barStart, placeAudio, sampleInstrument, tracksOf } from '@mintplayer/music-model';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -16,6 +16,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { EditorService, newTrack } from '../editor/editor.service';
+import { NoteNames } from '../editor/note-names';
 import { fill } from '../editor/words';
 import { SongStore } from '../song/song-store';
 import { RecorderService } from './recorder.service';
@@ -76,6 +77,7 @@ export class AudioDialogComponent {
   private readonly language = inject(SparkLanguageService);
   private readonly editor = inject(EditorService);
   private readonly recordings = inject(RecordingFiles);
+  private readonly notes = inject(NoteNames);
   protected readonly recorder = inject(RecorderService);
   protected readonly store = inject(SongStore);
   protected readonly colors = Color;
@@ -111,6 +113,10 @@ export class AudioDialogComponent {
     { value: NEW_TRACK, label: this.language.t('app.audio.newTrack') },
     ...tracksOf(this.store.song()).map((t) => ({ value: t.id, label: t.name })),
   ]);
+  /** The recording that is about to be an instrument, and the note it is said to be (D60). */
+  protected readonly playing = signal<string | null>(null);
+  protected readonly key = signal('60');
+  protected readonly keyChoices = computed(() => Array.from({ length: 61 }, (_, i) => ({ value: String(36 + i), label: this.notes.of(36 + i, false) })));
   /** What the open song plays, which may not be saved yet. */
   protected readonly inUse = computed(() => audioFiles(this.store.song()));
   protected readonly room = computed(() => {
@@ -125,6 +131,7 @@ export class AudioDialogComponent {
       this.address();
       untracked(() => {
         this.message.set(null);
+        this.playing.set(null);
         if (isOpen) void this.load();
       });
     });
@@ -253,6 +260,17 @@ export class AudioDialogComponent {
   protected placeAgain(file: StoredFile): Promise<void> {
     return this.act(async () => {
       if (await this.place(file, NEW_TRACK, this.editor.bar())) this.open.set(false);
+    });
+  }
+
+  /** A track that plays the recording on every key. */
+  protected addInstrument(file: StoredFile): Promise<void> {
+    return this.act(async () => {
+      const piano = findInstrument('gm:0');
+      if (piano === undefined) return;
+      const made = await this.editor.addTrack({ ...piano, id: sampleInstrument(file.file, Number(this.key())), clefs: ['treble'] }, file.name);
+      if (made) this.open.set(false);
+      else this.message.set(this.language.t('app.audio.busy'));
     });
   }
 
