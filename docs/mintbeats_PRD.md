@@ -876,6 +876,33 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
   Against the same song from a clean file (the owner's; it lines up at one place, 1.25 s after the recording begins), the network hears 690 notes in this part of the file and 196 through the microphone; 85 are the same, and 39 would be by chance.
   So the microphone loses about seven of eight notes. How many of the 690 are right is not known: there is no correct score of this song here.
   The recording has a singer over the music, nothing below 130 Hz, and the accompaniment fades away within seconds while it goes on, as noise suppression does. The last is a reading of its spectrum, not a proof.
+- **Why the microphone loses notes** (2026-12-27; the owner: "the audio recording sounds pretty good though"). One minute of the clean file, with 428 notes heard in it, was made worse one step at a time; this is how many of them are still heard:
+
+| Version | Still heard | By chance |
+|---|---|---|
+| Without everything below 130 Hz | 191 (45 %) | 26 |
+| With the tone of the recording: 29 dB less at 100 to 130 Hz than at 450 to 700 Hz, 20 dB more above 1.5 kHz | 115 (27 %) | 15 |
+| That tone, and an echo of a room (0.5 s) | 70 (16 %) | 14 |
+| The recording itself | 59 (14 %) | 10 |
+| The recording itself, most notes (the slider's end) | 108 (25 %) | 28 |
+| The recording with its tone put right, for which the clean file was used | 161 (38 %) | 28 |
+
+  So the tone is most of it: a phone's loudspeaker gives no bass, and the overtones become louder than the notes themselves. An ear fills in a missing bass; the network, which has no settings of its own, does not. Noise makes no difference.
+- **The sound put right before the network hears it** (2026-12-27, the owner's idea: a Fourier transform in windows, and the sound made again from the changed spectrum). It works, also without the clean file.
+  The level of each half octave, over the louder half of the recording, is brought to the usual tone of music; that was taken from six of the guitar recordings and the piano of S21. The same minute, notes of the clean file still heard:
+
+| Version | Setting it begins with | By chance | Most notes |
+|---|---|---|---|
+| The recording itself | 59 (14 %) | 10 | 108 (25 %) |
+| One correction for the whole recording | 192 (45 %) | 33 | 272 (64 %) |
+| Half of that correction | 136 (32 %) | 25 | 217 (51 %) |
+| A correction that follows the music, 4 s at a time | 197 (46 %) | 31 | 268 (63 %) |
+| One correction, and a bass made from the overtones | 163 (38 %) | 37 | 264 (62 %) |
+
+  - So one correction for the whole recording is enough, and a made-up bass makes it worse.
+  - **It hardly changes good recordings:** F of four guitar recordings went from 78, 73, 94 and 79 to 77, 76, 92 and 79. Of the 461 notes of the piano, 408 were heard again, and 21 new ones.
+  - **With some care:** it is one recording of one song, compared with what the network hears in the clean file and not with a score. The piano in the usual tone plays an arrangement of the same song, and one of the four guitars is in it too. More notes also means more wrong ones: 498 were heard, of which 192 are the clean file's.
+  - **Not built yet.** The owner decides whether it comes in, and whether the microphone gets the button with it (D75).
 - **Not measured yet:** humming, a real piano in a room, a phone's processor.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
