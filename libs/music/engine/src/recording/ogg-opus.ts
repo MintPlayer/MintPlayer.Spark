@@ -50,12 +50,16 @@ export function oggOpus(head: Uint8Array, packets: readonly OpusPacket[], frames
   tags.set(vendor, 12);
 
   const pages = [page([head], 0, 0, 2), page([tags], 0, 1, 0)];
+  // Without the packets that hold only the silence after the sound: a last page of nothing else would end before the page that goes before it, which no
+  // Ogg file may do.
+  let needed = 0;
+  for (let total = 0; needed < packets.length && total < preSkip + frames; needed++) total += packets[needed].frames;
   let granule = 0;
   // A page has at most 255 lacing values, and a packet of 20 ms at 128 kbit/s takes two of them.
-  for (let i = 0; i < packets.length; i += 40) {
-    const group = packets.slice(i, i + 40);
+  for (let i = 0; i < needed; i += 40) {
+    const group = packets.slice(i, Math.min(i + 40, needed));
     granule += group.reduce((sum, p) => sum + p.frames, 0);
-    const last = i + 40 >= packets.length;
+    const last = i + 40 >= needed;
     pages.push(page(group.map((p) => p.data), last ? Math.min(granule, preSkip + frames) : granule, pages.length, last ? 4 : 0));
   }
   return new Blob(pages as BlobPart[], { type: 'audio/ogg; codecs=opus' });

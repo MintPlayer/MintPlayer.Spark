@@ -1,10 +1,10 @@
 import { findInstrument } from '@mintplayer/music-bank';
 import { SYNTH_PATCHES } from '@mintplayer/music-engine';
-import type { Envelope, Filter, Fm, Oscillator, SynthPatch, Track } from '@mintplayer/music-model';
+import type { Envelope, Filter, Fm, Oscillator, OscillatorPatch, SynthPatch, Track } from '@mintplayer/music-model';
 import type { Knob } from './knob';
 import { inside, percent, share } from './knob';
 
-// The sliders of a synth's sound (docs/mintbeats_PRD.md D68).
+// The sliders of a synth's sound that is made of oscillators and a filter (docs/mintbeats_PRD.md D68). Those of the models are in `synth-models.ts`.
 
 const signed = (value: number): string => `${value > 0 ? '+' : ''}${value}`;
 
@@ -14,8 +14,8 @@ const growing = (low: number, high: number) => ({
   from: (value: number): number => Math.min(100, Math.max(0, Math.round((100 * Math.log(value / low)) / Math.log(high / low)))),
 });
 const HERTZ = growing(40, 16_000);
-const SECONDS = growing(0.001, 10);
-const secondsText = (place: number): string => {
+export const SECONDS = growing(0.001, 10);
+export const secondsText = (place: number): string => {
   const seconds = SECONDS.to(place);
   return seconds < 1 ? `${Number((seconds * 1000).toPrecision(2))} ms` : `${Number(seconds.toPrecision(2))} s`;
 };
@@ -23,7 +23,7 @@ const secondsText = (place: number): string => {
 const time = <K extends 'attack' | 'decay' | 'release'>(key: K): Knob<Envelope> => ({
   key, min: 0, max: 100, step: 1, read: (e) => SECONDS.from(Math.max(0.001, e[key])), turn: (e, value) => ({ ...e, [key]: SECONDS.to(value) }), text: secondsText,
 });
-const ENVELOPE: readonly Knob<Envelope>[] = [
+export const ENVELOPE: readonly Knob<Envelope>[] = [
   time('attack'),
   time('decay'),
   { key: 'sustain', min: 0, max: 100, step: 1, read: (e) => share(e.sustain), turn: (e, value) => ({ ...e, sustain: value / 100 }), text: percent },
@@ -33,7 +33,7 @@ const ENVELOPE: readonly Knob<Envelope>[] = [
 /** The loudest a sound can be set; the ones we ship are at about half of it. */
 const MOST_GAIN = 0.2;
 
-export const LEVEL_KNOBS: readonly Knob<SynthPatch>[] = [
+export const LEVEL_KNOBS: readonly Knob<OscillatorPatch>[] = [
   { key: 'gain', min: 0, max: 100, step: 1, read: (p) => share(p.gain / MOST_GAIN), turn: (p, value) => ({ ...p, gain: (value / 100) * MOST_GAIN }), text: percent },
   { key: 'noise', min: 0, max: 100, step: 1, read: (p) => share(p.noise), turn: (p, value) => ({ ...p, noise: value / 100 }), text: percent },
 ];
@@ -51,12 +51,12 @@ const FILTER: readonly Knob<Filter>[] = [
   { key: 'envelope', min: -5, max: 5, step: 0.1, read: (f) => f.envelope, turn: (f, envelope) => ({ ...f, envelope }), text: signed },
   { key: 'keyTrack', min: 0, max: 100, step: 1, read: (f) => share(f.keyTrack), turn: (f, value) => ({ ...f, keyTrack: value / 100 }), text: percent },
 ];
-export const FILTER_KNOBS = inside<SynthPatch, 'filter'>('filter', FILTER);
-export const FILTER_ENVELOPE_KNOBS = inside<SynthPatch, 'filterEnvelope'>('filterEnvelope', ENVELOPE);
-export const AMP_KNOBS = inside<SynthPatch, 'amp'>('amp', ENVELOPE);
+export const FILTER_KNOBS = inside<OscillatorPatch, 'filter'>('filter', FILTER);
+export const FILTER_ENVELOPE_KNOBS = inside<OscillatorPatch, 'filterEnvelope'>('filterEnvelope', ENVELOPE);
+export const AMP_KNOBS = inside<OscillatorPatch, 'amp'>('amp', ENVELOPE);
 
-type Vibrato = NonNullable<SynthPatch['vibrato']>;
-type Sweep = NonNullable<SynthPatch['sweep']>;
+type Vibrato = NonNullable<OscillatorPatch['vibrato']>;
+type Sweep = NonNullable<OscillatorPatch['sweep']>;
 
 export const VIBRATO_KNOBS: readonly Knob<Vibrato>[] = [
   { key: 'rate', min: 0.1, max: 12, step: 0.1, read: (v) => v.rate, turn: (v, rate) => ({ ...v, rate }), text: (value) => `${value} Hz` },
@@ -79,7 +79,7 @@ export const EXTRAS = {
   vibrato: { rate: 5.5, cents: 12, delay: 0.3 },
   sweep: { rate: 0.2, octaves: 1.5 },
   fm: { ratio: 2, index: 2, decay: 0.5, sustainIndex: 0.5 },
-} satisfies Pick<SynthPatch, 'vibrato' | 'sweep' | 'fm'>;
+} satisfies Pick<OscillatorPatch, 'vibrato' | 'sweep' | 'fm'>;
 export type Extra = keyof typeof EXTRAS;
 
 export const NEW_OSCILLATOR: Oscillator = { wave: 'saw', level: 0.5, semitones: 0, detune: 0, pan: 0 };

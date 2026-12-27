@@ -173,6 +173,7 @@
   </Folder>
   <Folder Name="/libs/music/">
     <Project Path="libs/music/mp3/MintPlayer.MP3/MintPlayer.MP3.csproj" />
+    <Project Path="libs/music/guitarpro/MintPlayer.GuitarPro/MintPlayer.GuitarPro.csproj" />
   </Folder>
   <Folder Name="/libs/node_packages/">
     <Project Path="libs/node_packages/ng-spark/ng-spark.esproj">
@@ -260,6 +261,7 @@
     <Project Path="tests/MintPlayer.Spark.E2E.Tests/MintPlayer.Spark.E2E.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Gs1.Tests/MintPlayer.Spark.Gs1.Tests.csproj" />
     <Project Path="tests/MintPlayer.MP3.Tests/MintPlayer.MP3.Tests.csproj" />
+    <Project Path="tests/MintPlayer.GuitarPro.Tests/MintPlayer.GuitarPro.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Relational.Tests/MintPlayer.Spark.Relational.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Templates.Tests/MintPlayer.Spark.Templates.Tests.csproj" />
     <Project Path="tests/MintPlayer.Spark.Cli.Tests/MintPlayer.Spark.Cli.Tests.csproj" />

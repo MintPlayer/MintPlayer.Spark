@@ -49,7 +49,10 @@ export function flatten(track: Track): FlatTrack {
       if (at >= stop) continue;
       const length = Math.min(ticksOf(event.length), stop - at);
       end = Math.max(end, at + length);
-      events.push({ ...event, id: own(event.id), at: fromTicks(at), length: fromTicks(length) });
+      const { lyrics, ...rest } = event;
+      // Where a clip names its verse, that one is all that is written there.
+      const words = placement.verse === undefined ? lyrics : lyrics?.filter((s) => s.verse === placement.verse).map((s) => ({ ...s, verse: 1 }));
+      events.push({ ...rest, id: own(event.id), at: fromTicks(at), length: fromTicks(length), ...(words === undefined || words.length === 0 ? {} : { lyrics: words }) });
     }
     for (const tuplet of Object.values(clip.tuplets)) {
       const at = start + ticksOf(tuplet.at);

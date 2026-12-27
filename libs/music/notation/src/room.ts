@@ -1,6 +1,7 @@
-import { SPACE, STAFF_HEIGHT } from './geometry';
+import { SPACE, STAFF_HEIGHT, WORD_LINE } from './geometry';
 import { staffStep } from './pitches';
-import type { Bar, StaffInfo } from './score';
+import type { Bar, BarStaff, StaffInfo } from './score';
+import { linesOfWords } from './words';
 
 // How far the music of a bar reaches above and below each staff: ledger lines, stems, brackets and marks.
 
@@ -22,9 +23,19 @@ export function reachAbove(staves: readonly StaffInfo[], bar: Bar): number {
   return above <= MARGIN ? 0 : above;
 }
 
+/** What stands above the strings: the height of a bend, or a line of signs. Below them are the stems, where no staff has them. */
+function tabRoom({ voices }: BarStaff, { isAlone }: StaffInfo): { readonly above: number; readonly below: number } {
+  const places = voices.flat().flatMap((g) => g.heads.map((h) => h.fretted));
+  const isBent = places.some((p) => p?.technique?.bend !== undefined);
+  const isSigned = places.some((p) => p === null || p.technique?.vibrato !== undefined || p.technique?.mute === true || p.link !== undefined);
+  const above = isBent ? 3 * SPACE : isSigned ? 2 * SPACE : SPACE;
+  return { above: above + (isAlone && voices.length > 1 ? STEM : 0), below: isAlone ? STEM + (voices.flat().some((g) => g.tuplet !== null) ? TUPLET : SPACE) : MARGIN };
+}
+
 export interface Room {
   readonly above: readonly number[];
   readonly below: readonly number[];
+  readonly words: readonly number[];
 }
 
 /** `slurred`: the staves that have a slur somewhere in the bar. */
@@ -32,6 +43,12 @@ export function roomOf(staves: readonly StaffInfo[], bar: Bar, slurred: Readonly
   const above: number[] = [];
   const below: number[] = [];
   bar.staves.forEach((staff, k) => {
+    if (staves[k].tab !== null) {
+      const room = tabRoom(staff, staves[k]);
+      above.push(room.above + (k > 0 ? 0 : (bar.tempos.length > 0 ? TEMPO : 0) + (bar.volta !== null ? VOLTA : 0) + NUMBER));
+      below.push(room.below);
+      return;
+    }
     let top = STAFF_HEIGHT;
     let bottom = 0;
     let tuplet = false;
@@ -57,5 +74,5 @@ export function roomOf(staves: readonly StaffInfo[], bar: Bar, slurred: Readonly
     above.push(Math.max(MARGIN, up));
     below.push(Math.max(MARGIN, -bottom + extra));
   });
-  return { above, below };
+  return { above, below, words: bar.staves.map((staff) => linesOfWords(staff.voices, staff.words) * WORD_LINE) };
 }

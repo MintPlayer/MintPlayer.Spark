@@ -1,0 +1,317 @@
+// As much of XML as Guitar Pro's file uses: elements, attributes, text, CDATA, and the entities that XML has of itself. A declaration (<!DOCTYPE) is
+// refused, so a file can't bring entities of its own. The tree is made without recursion.
+import { List } from "std.collections"
+import "std.strings"
+import { invalid, maxDepth, maxTags, within } from "./limits"
+
+class XmlAttribute {
+  var name: string = ""
+  var value: string = ""
+}
+
+class XmlNode {
+  var name: string = ""
+  let attributes: List<XmlAttribute> = List<XmlAttribute>()
+  let children: List<XmlNode> = List<XmlNode>()
+  var text: string = ""
+
+  // Empty when it has none of that name.
+  fn attribute(name: string): string {
+    for a in this.attributes {
+      if a.name == name {
+        return a.value
+      }
+    }
+    return ""
+  }
+
+  fn child(name: string): XmlNode? {
+    for c in this.children {
+      if c.name == name {
+        return c
+      }
+    }
+    return null
+  }
+
+  fn all(name: string): List<XmlNode> {
+    let found = List<XmlNode>()
+    for c in this.children {
+      if c.name == name {
+        found.add(c)
+      }
+    }
+    return found
+  }
+
+  // The children of a child: the rows of a table.
+  fn rows(name: string): List<XmlNode> {
+    let found = this.child(name)
+    if found == null {
+      return List<XmlNode>()
+    }
+    return found.children
+  }
+
+  fn textOf(name: string): string {
+    let found = this.child(name)
+    if found == null {
+      return ""
+    }
+    return trimmed(found.text)
+  }
+
+  fn numberOf(name: string, fallback: f64): f64 {
+    let value = f64.tryParse(this.textOf(name))
+    if value == null {
+      return fallback
+    }
+    return value
+  }
+
+  fn wholeOf(name: string, fallback: i32): i32 {
+    let value = i32.tryParse(this.textOf(name))
+    if value == null {
+      return fallback
+    }
+    return value
+  }
+}
+
+fn isSpace(code: i32): bool => code == 32 || code == 9 || code == 10 || code == 13
+
+fn trimmed(text: string): string {
+  var from = 0
+  var to = text.len()
+  while from < to && isSpace(text.codePointAt(from)) {
+    from = from + 1
+  }
+  while to > from && isSpace(text.codePointAt(to - 1)) {
+    to = to - 1
+  }
+  return text.substring(from, to)
+}
+
+// The parts between the spaces.
+fn partsOf(text: string): List<string> {
+  let parts = List<string>()
+  for part in text.split(" ") {
+    let clean = trimmed(part)
+    if clean != "" {
+      parts.add(clean)
+    }
+  }
+  return parts
+}
+
+fn wholesOf(text: string): List<i32> {
+  let numbers = List<i32>()
+  for part in partsOf(text) {
+    let value = i32.tryParse(part)
+    if value == null {
+      throw invalid()
+    }
+    numbers.add(value)
+  }
+  return numbers
+}
+
+fn digitOf(code: i32): i32 {
+  if code >= 48 && code <= 57 {
+    return code - 48
+  }
+  if code >= 97 && code <= 102 {
+    return code - 87
+  }
+  if code >= 65 && code <= 70 {
+    return code - 55
+  }
+  return -1
+}
+
+fn characterOf(name: string): string {
+  if name == "lt" {
+    return "<"
+  }
+  if name == "gt" {
+    return ">"
+  }
+  if name == "amp" {
+    return "&"
+  }
+  if name == "quot" {
+    return "\""
+  }
+  if name == "apos" {
+    return "'"
+  }
+  if name.len() < 2 || name.len() > 9 || name.codePointAt(0) != 35 {
+    throw invalid()
+  }
+  let isHex = name.codePointAt(1) == 120
+  var code = 0
+  for i in (if isHex { 2 } else { 1 })..name.len() {
+    let digit = digitOf(name.codePointAt(i))
+    if digit < 0 || (!isHex && digit > 9) {
+      throw invalid()
+    }
+    code = code * (if isHex { 16 } else { 10 }) + digit
+    if code > 1114111 {
+      throw invalid()
+    }
+  }
+  if code == 0 || (code >= 55296 && code <= 57343) {
+    throw invalid()
+  }
+  return string.fromCodePoint(code)
+}
+
+fn decoded(text: string): string {
+  var at = text.indexOf("&")
+  if at < 0 {
+    return text
+  }
+  var from = 0
+  var result = ""
+  while at >= 0 {
+    let end = text.indexOf(";", at)
+    if end < 0 || end > at + 12 {
+      throw invalid()
+    }
+    result = result + text.substring(from, at) + characterOf(text.substring(at + 1, end))
+    from = end + 1
+    at = text.indexOf("&", from)
+  }
+  return result + text.substring(from, text.len())
+}
+
+// Where `what` stands, from `from` on.
+fn found(text: string, what: string, from: i32): i32 {
+  let at = text.indexOf(what, from)
+  if at < 0 {
+    throw Error("truncated")
+  }
+  return at
+}
+
+fn isAt(text: string, at: i32, what: string): bool => at + what.len() <= text.len() && text.substring(at, at + what.len()) == what
+
+fn parseXml(text: string): XmlNode {
+  let top = XmlNode()
+  let path = List<XmlNode>()
+  path.add(top)
+  var tags = 0
+  var at = 0
+  while true {
+    let next = text.indexOf("<", at)
+    if next < 0 {
+      break
+    }
+    let parent = path[path.count - 1]
+    if next > at && path.count > 1 {
+      parent.text = parent.text + decoded(text.substring(at, next))
+    }
+    if next + 1 >= text.len() {
+      throw Error("truncated")
+    }
+    let code = text.codePointAt(next + 1)
+    if code == 33 {
+      if isAt(text, next, "<!--") {
+        at = found(text, "-->", next + 4) + 3
+      } else if isAt(text, next, "<![CDATA[") {
+        let end = found(text, "]]>", next + 9)
+        parent.text = parent.text + text.substring(next + 9, end)
+        at = end + 3
+      } else {
+        throw invalid()
+      }
+    } else if code == 63 {
+      at = found(text, "?>", next + 2) + 2
+    } else {
+      tags = tags + 1
+      within("tags", tags, maxTags)
+      if code == 47 {
+        let end = found(text, ">", next + 2)
+        if path.count < 2 || trimmed(text.substring(next + 2, end)) != parent.name {
+          throw invalid()
+        }
+        path.removeAt(path.count - 1)
+        at = end + 1
+      } else {
+        let node = XmlNode()
+        parent.children.add(node)
+        at = startTag(text, next + 1, node)
+        // As "/>".
+        if text.codePointAt(at - 2) != 47 {
+          path.add(node)
+          within("depth", path.count, maxDepth)
+        }
+      }
+    }
+  }
+  if path.count > 1 {
+    throw Error("truncated")
+  }
+  if top.children.count != 1 {
+    throw invalid()
+  }
+  return top.children[0]
+}
+
+fn isNameEnd(code: i32): bool => isSpace(code) || code == 61 || code == 47 || code == 62
+
+// Reads a tag from its name on, and gives where the text goes on behind it.
+fn startTag(text: string, from: i32, node: XmlNode): i32 {
+  let length = text.len()
+  var at = from
+  while at < length && !isNameEnd(text.codePointAt(at)) {
+    at = at + 1
+  }
+  node.name = text.substring(from, at)
+  if node.name == "" {
+    throw invalid()
+  }
+  while true {
+    while at < length && isSpace(text.codePointAt(at)) {
+      at = at + 1
+    }
+    if at >= length {
+      throw Error("truncated")
+    }
+    let code = text.codePointAt(at)
+    if code == 62 {
+      return at + 1
+    }
+    if code == 47 {
+      if !isAt(text, at, "/>") {
+        throw invalid()
+      }
+      return at + 2
+    }
+    let start = at
+    while at < length && !isNameEnd(text.codePointAt(at)) {
+      at = at + 1
+    }
+    let attribute = XmlAttribute()
+    attribute.name = text.substring(start, at)
+    while at < length && isSpace(text.codePointAt(at)) {
+      at = at + 1
+    }
+    if attribute.name == "" || !isAt(text, at, "=") {
+      throw invalid()
+    }
+    at = at + 1
+    while at < length && isSpace(text.codePointAt(at)) {
+      at = at + 1
+    }
+    let quote = if isAt(text, at, "'") { "'" } else { "\"" }
+    if !isAt(text, at, quote) {
+      throw invalid()
+    }
+    let end = found(text, quote, at + 1)
+    attribute.value = decoded(text.substring(at + 1, end))
+    node.attributes.add(attribute)
+    within("tags", node.attributes.count, 100)
+    at = end + 1
+  }
+}

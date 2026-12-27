@@ -1,4 +1,4 @@
-import type { Compressor, LinePoint, Meter, Performance, Song, SynthPatch } from '@mintplayer/music-model';
+import type { LinePoint, Meter, Performance, Song } from '@mintplayer/music-model';
 import { AUTOMATED, beatLength, meterAt, perform, playedBars, toNumber, tracksOf } from '@mintplayer/music-model';
 import type { CountIn, Curves, EngineClick, EngineNote, EngineSound, EngineTimeline, EngineTrack, ScoreUpdate, TrackCurves, TrackNotes, TrackSounds } from './protocol';
 import { recordingId, synthId } from './protocol';
@@ -40,14 +40,18 @@ export function scoreOf(song: Song, outputs: ReadonlyMap<string, number>, perfor
   for (const track of tracksOf(song)) {
     const output = outputs.get(track.id);
     if (output === undefined) continue;
-    const compressor = track.effects.compressor;
-    if (track.synth === null) tracks.push({ id: track.id, output, instrument: track.instrument, compressor });
-    else tracks.push({ id: track.id, output, instrument: synthId(track.id), compressor, synth: track.synth });
+    const { compressor, distortion, chorus, phaser } = track.effects;
+    const effects = { compressor, inserts: { distortion, chorus, phaser } };
+    if (track.synth === null) tracks.push({ id: track.id, output, instrument: track.instrument, ...effects });
+    else tracks.push({ id: track.id, output, instrument: synthId(track.id), ...effects, synth: track.synth });
     notes.set(track.id, []);
     sounds.set(track.id, []);
   }
   for (const note of performance.notes) {
-    notes.get(note.track)?.push({ event: note.event, key: note.midi, at: note.at, length: note.length, velocity: note.velocity });
+    // A note that a hammer-on or a slide leads to is heard in the one before it.
+    if (note.heard === null) continue;
+    const { length, velocity, bend } = note.heard ?? { ...note, bend: [] };
+    notes.get(note.track)?.push({ event: note.event, key: note.midi, at: note.at, length, velocity, ...(bend.length > 0 && { bend }) });
   }
   for (const { track, file, at, length, from, volume } of performance.sounds) sounds.get(track)?.push({ recording: recordingId(file), at, length, from, volume });
   const curves = new Map<string, Curves>(tracks.map(({ id }) => [id, {}]));
@@ -122,18 +126,12 @@ function sameList<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boo
 }
 
 const sameTrack = (a: EngineTrack, b: EngineTrack): boolean =>
-  a.id === b.id && a.output === b.output && a.instrument === b.instrument && sameCompressor(a.compressor, b.compressor) && sameSynth(a.synth, b.synth);
+  a.id === b.id && a.output === b.output && a.instrument === b.instrument && sameData(a.compressor, b.compressor) && sameData(a.inserts, b.inserts) && sameData(a.synth, b.synth);
 
-/** A sound is replaced as a whole, so the same one is nearly always the same object. */
-const sameSynth = (a: SynthPatch | undefined, b: SynthPatch | undefined): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
-
-function sameCompressor(a: Compressor | null, b: Compressor | null): boolean {
-  if (a === null || b === null) return a === b;
-  return a.threshold === b.threshold && a.ratio === b.ratio && a.attack === b.attack && a.release === b.release && a.gain === b.gain && a.key === b.key;
-}
+const sameData = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 const sameNote = (a: EngineNote, b: EngineNote): boolean =>
-  a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity;
+  a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity && sameList(a.bend ?? [], b.bend ?? [], samePoint);
 
 const sameSound = (a: EngineSound, b: EngineSound): boolean =>
   a.recording === b.recording && a.at === b.at && a.length === b.length && a.from === b.from && a.volume === b.volume;

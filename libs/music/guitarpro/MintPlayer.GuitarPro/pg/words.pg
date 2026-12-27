@@ -1,0 +1,85 @@
+// The words of versions 4 and 5 are one text, which Guitar Pro divides over the beats: a space or a hyphen goes to the next beat, a plus sign keeps two words
+// on one, and what is between square brackets is not sung.
+import { List } from "std.collections"
+import "std.strings"
+import { GpBeat, GpStaff } from "./document"
+
+fn syllablesOf(text: string): List<string> {
+  let syllables = List<string>()
+  var current = ""
+  var depth = 0
+  for i in 0..text.len() {
+    let code = text.codePointAt(i)
+    let c = text.substring(i, i + 1)
+    if c == "[" {
+      depth = depth + 1
+    } else if c == "]" {
+      depth = if depth > 0 { depth - 1 } else { 0 }
+    } else if depth == 0 {
+      if code <= 32 {
+        if current != "" {
+          syllables.add(current)
+        }
+        current = ""
+      } else if c == "-" {
+        syllables.add(current + "-")
+        current = ""
+      } else {
+        current = current + (if c == "+" { " " } else { c })
+      }
+    }
+  }
+  if current != "" {
+    syllables.add(current)
+  }
+  return syllables
+}
+
+// Puts a line of words under the first voice, from a bar on. A tied beat is not sung again.
+fn spreadWords(staff: GpStaff, text: string, verse: i32, from: i32) {
+  let syllables = syllablesOf(text)
+  if syllables.count == 0 {
+    return
+  }
+  var next = 0
+  // The keys that the beat before is tied to.
+  let held = List<i32>()
+  for i in 0..staff.bars.count {
+    if staff.bars[i].voices.count > 0 {
+      for beat in staff.bars[i].voices[0].beats {
+        if beat.notes.count > 0 && !beat.isGrace {
+          let isNew = isSung(beat, held)
+          held.clear()
+          for note in beat.notes {
+            if note.isTied {
+              held.add(note.midi)
+            }
+          }
+          if i >= from && isNew {
+            if next >= syllables.count {
+              return
+            }
+            while beat.words.count < verse {
+              beat.words.add("")
+            }
+            beat.words.add(syllables[next])
+            next = next + 1
+          }
+        }
+      }
+    }
+  }
+}
+
+fn isSung(beat: GpBeat, held: List<i32>): bool {
+  for note in beat.notes {
+    var isHeld = false
+    for key in held {
+      isHeld = isHeld || key == note.midi
+    }
+    if !isHeld {
+      return true
+    }
+  }
+  return false
+}

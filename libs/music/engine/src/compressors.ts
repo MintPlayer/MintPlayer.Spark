@@ -1,4 +1,5 @@
-import type { Compressor } from '@mintplayer/music-model';
+import type { PreciseCompressor } from '@mintplayer/music-model';
+import { WarmUnit } from './effects/warm-compressor';
 import type { StereoOutput } from './instrument';
 import type { EngineTrack } from './protocol';
 import { BLOCK } from './soundfont-source';
@@ -6,13 +7,20 @@ import { BLOCK } from './soundfont-source';
 // The compressors of the tracks (PRD D64). They are here and not a node of the browser, because that one holds its track back by 6 ms, so that it would
 // sound behind the others, and it can't follow another track.
 
-interface Running {
-  readonly settings: Compressor;
+interface Following {
   readonly output: number;
   /** The output whose level it follows. */
   readonly key: number;
   /** The level of that output in this block, before any compressor worked on it. */
   readonly level: Float32Array;
+}
+
+interface Warm extends Following {
+  readonly unit: WarmUnit;
+}
+
+interface Precise extends Following {
+  readonly settings: PreciseCompressor;
   readonly attack: number;
   readonly release: number;
   readonly threshold: number;
@@ -20,6 +28,8 @@ interface Running {
   /** By how many decibels the sound is pressed down now. */
   reduction: number;
 }
+
+type Running = Warm | Precise;
 
 const amplitude = (decibels: number): number => Math.pow(10, decibels / 20);
 
@@ -34,19 +44,27 @@ export class Compressors {
     this.running = tracks.flatMap(({ output, compressor }): Running[] => {
       if (compressor === null) return [];
       const old = before.get(output);
+      const following: Following = {
+        output,
+        // The track that it followed may be gone.
+        key: outputs.get(compressor.key ?? '') ?? output,
+        level: old?.level ?? new Float32Array(BLOCK),
+      };
+      if (compressor.kind === 'warm') {
+        const unit = old !== undefined && 'unit' in old ? old.unit : new WarmUnit(this.sampleRate);
+        unit.set(compressor);
+        return [{ ...following, unit }];
+      }
       return [
         {
+          ...following,
           settings: compressor,
-          output,
-          // The track that it followed may be gone.
-          key: outputs.get(compressor.key ?? '') ?? output,
-          level: old?.level ?? new Float32Array(BLOCK),
           attack: this.share(compressor.attack),
           release: this.share(compressor.release),
           threshold: amplitude(compressor.threshold),
           gain: amplitude(compressor.gain),
           // Turning a knob while it plays does not let go of the sound.
-          reduction: old?.reduction ?? 0,
+          reduction: old !== undefined && 'reduction' in old ? old.reduction : 0,
         },
       ];
     });
@@ -58,10 +76,14 @@ export class Compressors {
       const [left, right] = outputs[key];
       for (let i = 0; i < count; i++) level[i] = Math.max(Math.abs(left[offset + i]), Math.abs(right[offset + i]));
     }
-    for (const running of this.running) this.press(running, outputs[running.output], offset, count);
+    for (const running of this.running) {
+      const [left, right] = outputs[running.output];
+      if ('unit' in running) running.unit.process(left, right, running.level, offset, count);
+      else this.press(running, left, right, offset, count);
+    }
   }
 
-  private press(running: Running, [left, right]: StereoOutput, offset: number, count: number): void {
+  private press(running: Precise, left: Float32Array, right: Float32Array, offset: number, count: number): void {
     const { settings, level, attack, release, threshold, gain } = running;
     const slope = 1 - 1 / settings.ratio;
     let reduction = running.reduction;

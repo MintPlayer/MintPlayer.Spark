@@ -5,8 +5,10 @@ import arrowClockwise from 'bootstrap-icons/icons/arrow-clockwise.svg';
 import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.svg';
 import arrowDown from 'bootstrap-icons/icons/arrow-down.svg';
 import arrowUp from 'bootstrap-icons/icons/arrow-up.svg';
+import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
 import chevronLeft from 'bootstrap-icons/icons/chevron-left.svg';
 import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
+import chevronUp from 'bootstrap-icons/icons/chevron-up.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
 import cursor from 'bootstrap-icons/icons/cursor.svg';
 import download from 'bootstrap-icons/icons/download.svg';
@@ -50,8 +52,10 @@ export const APP_ICONS: Record<string, string> = {
   'arrow-counterclockwise': arrowCounterclockwise,
   'arrow-down': arrowDown,
   'arrow-up': arrowUp,
+  'chevron-down': chevronDown,
   'chevron-left': chevronLeft,
   'chevron-right': chevronRight,
+  'chevron-up': chevronUp,
   copy,
   cursor,
   download,

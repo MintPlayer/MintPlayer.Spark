@@ -1,0 +1,17 @@
+// The way in: which version a file is, by what is in it and never by its name.
+import { Bytes } from "std.binary"
+import { ClassicReader, isClassic } from "./classic"
+import { GpDocument } from "./document"
+import { readGpif } from "./gpif"
+import { isZip } from "./zip"
+
+// Throws an error whose message is a code (limits.pg).
+fn readGuitarPro(data: Bytes): GpDocument {
+  if isZip(data) {
+    return readGpif(data)
+  }
+  if isClassic(data) {
+    return ClassicReader(data).read()
+  }
+  throw Error("unsupported")
+}

@@ -12,6 +12,8 @@ libs/mercator/cad/src/generated/** text eol=lf
 libs/mercator/pcb/src/generated/** text eol=lf
 # Mintbeats' MP3 encoder (libs/music/mp3/MintPlayer.MP3/pg), the same way.
 libs/music/mp3/src/generated/** text eol=lf
+# And the reader of Guitar Pro files.
+libs/music/guitarpro/src/generated/** text eol=lf
 # The PCB packs' fetch script and its pins run in the Linux image's packs stage, where a CR breaks sh's `read` and `set`.
 libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh text eol=lf
 libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt text eol=lf

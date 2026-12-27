@@ -16,4 +16,8 @@ export const LIBRARIES: readonly Library[] = [
   { name: 'abcjs', author: 'Paul Rosen', licence: 'MIT', url: 'https://github.com/paulrosen/abcjs' },
   { name: 'midi-file', author: 'Carter Thaxton', licence: 'MIT', url: 'https://github.com/carter-thaxton/midi-file' },
   { name: 'fast-xml-parser', author: 'Amit Gupta', licence: 'MIT', url: 'https://github.com/NaturalIntelligence/fast-xml-parser' },
+  { name: 'Airwindows', author: 'Chris Johnson', licence: 'MIT', url: 'https://github.com/airwindows/airwindows' },
+  { name: 'Signalsmith Basics', author: 'Signalsmith Audio, Geraint Luff', licence: 'MIT', url: 'https://github.com/Signalsmith-Audio/basics' },
+  { name: 'Stone Phaser', author: 'Jean Pierre Cimalando', licence: 'CC0-1.0', url: 'https://github.com/jpcima/stone-phaser' },
+  { name: 'Plaits', author: 'Emilie Gillet', licence: 'MIT', url: 'https://github.com/pichenettes/eurorack' },
 ];

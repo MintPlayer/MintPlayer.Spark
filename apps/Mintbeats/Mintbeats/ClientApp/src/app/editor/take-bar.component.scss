@@ -1,0 +1,22 @@
+.take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+
+  bs-select {
+    flex: 0 0 13rem;
+  }
+}
+
+.help {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+
+  &:empty {
+    display: none;
+  }
+}

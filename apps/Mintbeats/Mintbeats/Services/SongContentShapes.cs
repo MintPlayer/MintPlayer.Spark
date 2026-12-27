@@ -12,6 +12,9 @@ public sealed class SaveContentRequest
     /// <summary>The version the client's changes are made on.</summary>
     public long BaseVersion { get; set; }
 
+    /// <summary>The form of a song that the page knows. A page from before there was one sends none.</summary>
+    public int Format { get; set; }
+
     /// <summary>The browser tab's own name, with the user what a lease belongs to (D36).</summary>
     public string? Origin { get; set; }
 

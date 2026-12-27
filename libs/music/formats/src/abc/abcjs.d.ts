@@ -60,7 +60,8 @@ declare module 'abcjs/src/parse/abc_parse_book' {
     chord?: unknown[];
     decoration?: string[];
     gracenotes?: unknown[];
-    lyric?: unknown[];
+    /** Its words, one for each `w:` line; `divider` is what follows: '-', '_' or a space. */
+    lyric?: { readonly syllable: string; readonly divider: string }[];
     startSlur?: unknown;
     endSlur?: unknown;
     /** Of a `%%MIDI` line (`el_type` is `midi`): `program`, and what follows it. */

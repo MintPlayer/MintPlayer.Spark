@@ -1,4 +1,4 @@
-import type { Clef, Key, Meter, Pitch, Repeat } from '@mintplayer/music-model';
+import type { Clef, Key, Meter, Pitch, Repeat, Syllable, TrackTab } from '@mintplayer/music-model';
 
 // What every reader makes, in ticks (ticks.ts). build.ts turns it into a Song.
 
@@ -6,7 +6,7 @@ import type { Clef, Key, Meter, Pitch, Repeat } from '@mintplayer/music-model';
 export interface DraftNote {
   readonly at: number;
   length: number;
-  readonly pitch: Pitch;
+  pitch: Pitch;
   readonly velocity: number;
   /** The voice of its staff in the file, counted from 0 from the top. */
   readonly voice: number;
@@ -14,6 +14,10 @@ export interface DraftNote {
   tie: boolean;
   readonly slurStarts: string[];
   readonly slurStops: string[];
+  /** Any order of verses. Of a chord, one of its notes has them. */
+  lyrics?: readonly Syllable[];
+  /** How it was played, in ticks, when that is kept beside what is written. */
+  readonly played?: { readonly offset: number; readonly length: number };
 }
 
 export interface DraftTuplet {
@@ -38,6 +42,8 @@ export interface DraftTrack {
   readonly pan: number;
   /** One or two. */
   readonly staves: readonly DraftStaff[];
+  /** The strings of a fretted instrument. */
+  readonly tab?: TrackTab;
 }
 
 export interface DraftTempo {

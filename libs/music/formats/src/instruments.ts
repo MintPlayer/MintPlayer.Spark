@@ -17,6 +17,9 @@ export function soundOf(instrument: string): Sound {
   return { program: program < 128 ? program : 0, drums: false };
 }
 
+/** The programs that are played with frets: guitars, basses but the two synthesizers, sitar, banjo and shamisen. */
+export const isFretted = (program: number): boolean => (program >= 24 && program <= 37) || (program >= 104 && program <= 106);
+
 /** Channels as MIDI and MusicXML count them, from 0: the drums have the tenth, and the others go round the rest. */
 export function channelsOf(drums: readonly boolean[]): readonly number[] {
   let next = 0;

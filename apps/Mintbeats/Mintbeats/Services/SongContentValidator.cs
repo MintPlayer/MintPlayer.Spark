@@ -27,6 +27,8 @@ public static partial class SongContentValidator
     {
         if (request.BaseVersion < 0)
             return SongRefusal.Invalid("invalid", "baseVersion");
+        if (request.Format is < 0 or > MintbeatsLimits.SongFormat)
+            return SongRefusal.Invalid("invalid", "format");
         if (request.Origin is not { } origin || !SongEditing.TabName().IsMatch(origin))
             return SongRefusal.Invalid("invalid", "origin");
         if (request.SaveId is { } saveId && !IdPattern().IsMatch(saveId))

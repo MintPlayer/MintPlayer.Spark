@@ -92,6 +92,12 @@ const recordCount = (track: Track): number =>
 /** About what the server will store of a track. */
 const bytesOf = (track: Track): number => new TextEncoder().encode(JSON.stringify(track)).length;
 
+/** Tracks that a file gives no name are called after their instrument. */
+export const withNames = (song: Song, nameOf: (instrument: string) => string): Song => ({
+  ...song,
+  tracks: Object.fromEntries(Object.entries(song.tracks).map(([id, track]) => [id, track.name.trim() === '' ? { ...track, name: nameOf(track.instrument) } : track])),
+});
+
 /**
  * The edits that bring `imported` into `current`. Its tracks are added. A song with no notes at all also takes over its bars, tempo, time and key
  * signatures and repeats, and its empty tracks are replaced; a song with notes keeps its own and only grows when the new tracks are longer.

@@ -65,8 +65,8 @@ function copyInto(edits: Edits, track: string, from: Clip, start: Fraction, stop
     const end = stop === null ? full : earliest(full, stop);
     if (compare(at, end) >= 0) continue;
     const id = newId();
-    const { played, ...written } = event;
-    // The end of a note that began before this has nothing of how that one was played.
+    const { played, lyrics, ...written } = event;
+    // The end of a note that began before this has nothing of how that one was played, and its syllable was sung there.
     const isWhole = equals(at, event.at);
     if (isWhole) ids.set(event.id, id);
     edits.record('event', track, into, null, {
@@ -75,6 +75,7 @@ function copyInto(edits: Edits, track: string, from: Clip, start: Fraction, stop
       at: add(subtract(at, start), offset),
       length: subtract(end, at),
       ...(played !== undefined && isWhole ? { played } : {}),
+      ...(lyrics !== undefined && isWhole ? { lyrics } : {}),
     });
   }
   for (const slur of Object.values(from.slurs)) {

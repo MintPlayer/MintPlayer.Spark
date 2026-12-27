@@ -36,3 +36,7 @@ end_of_line = lf
 # Mintbeats' MP3 encoder: the TypeScript Polyglot writes from MintPlayer.MP3/pg.
 [libs/music/mp3/src/generated/**]
 end_of_line = lf
+
+# And the reader of Guitar Pro files: from MintPlayer.GuitarPro/pg.
+[libs/music/guitarpro/src/generated/**]
+end_of_line = lf

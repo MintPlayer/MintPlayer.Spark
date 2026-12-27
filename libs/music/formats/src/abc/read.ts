@@ -1,5 +1,5 @@
 /// <reference path="./abcjs.d.ts" />
-import type { Clef, Pitch } from '@mintplayer/music-model';
+import type { Clef, Pitch, Syllable } from '@mintplayer/music-model';
 import { fromMidi, toMidi } from '@mintplayer/music-model';
 // The parser modules only: the rest of abcjs needs a page.
 import Parse from 'abcjs/src/parse/abc_parse';
@@ -86,7 +86,7 @@ const decorationCode = (name: string): LeftCode =>
 function countLeft(element: AbcElement, tally: Tally): void {
   for (const decoration of element.decoration ?? []) tally.left(decorationCode(decoration));
   tally.left('graceNotes', element.gracenotes?.length ?? 0);
-  tally.left('lyrics', element.lyric?.length ?? 0);
+  if (element.rest !== undefined) tally.left('lyrics', element.lyric?.filter((l) => l.syllable.trim() !== '').length ?? 0);
   for (const chord of element.chord ?? []) {
     tally.left((chord as { position?: string }).position === 'default' ? 'chordSymbols' : 'texts');
   }
@@ -218,6 +218,9 @@ function readNote(element: AbcElement, voice: Voice, context: Context): void {
     return id;
   });
 
+  const lyrics = (element.lyric ?? []).flatMap(({ syllable, divider }, i): Syllable[] =>
+    syllable.trim() === '' ? [] : [{ verse: i + 1, text: syllable, ...(divider === '-' ? { hyphen: true } : {}), ...(divider === '_' ? { extend: true } : {}) }],
+  );
   if (length > 0) {
     for (const written of element.pitches ?? []) {
       const { pitch, tie } = readPitch(written, voice, context);
@@ -231,6 +234,7 @@ function readNote(element: AbcElement, voice: Voice, context: Context): void {
         tie,
         slurStarts: [...starts],
         slurStops: [...stops],
+        ...(lyrics.length === 0 ? {} : { lyrics }),
       });
     }
   }

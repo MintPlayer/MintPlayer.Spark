@@ -6,6 +6,7 @@ import { detect } from './detect';
 import type { Draft } from './draft';
 import { FormatError } from './errors';
 import type { Grid } from './midi/quantise';
+import { readGuitarPro } from './guitarpro/read';
 import { readMidi } from './midi/read';
 import { readMusicXml } from './musicxml/read';
 import type { Report } from './report';
@@ -37,6 +38,10 @@ function draftOf(format: Format, input: Uint8Array | string, options: ReadOption
   if (format === 'midi') {
     if (typeof input === 'string') throw new FormatError('invalid');
     return readMidi(input, tally, options.grid);
+  }
+  if (format === 'gp') {
+    if (typeof input === 'string') throw new FormatError('invalid');
+    return readGuitarPro(input, tally);
   }
   return readMusicXml(input, tally);
 }

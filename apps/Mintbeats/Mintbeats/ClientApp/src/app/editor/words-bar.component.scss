@@ -1,0 +1,24 @@
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem;
+
+  bs-select {
+    flex: 0 0 9rem;
+  }
+
+  input {
+    flex: 1 1 6rem;
+    width: auto;
+    max-width: 24rem;
+  }
+}
+
+.help {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}

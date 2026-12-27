@@ -123,7 +123,7 @@ describe('reading MusicXML', () => {
       '<note><grace/><pitch><step>C</step><octave>4</octave></pitch></note>' +
       note('C', 8, '<lyric><text>la</text></lyric>');
     const { report } = read(score(`<measure number="1">${body}</measure>`, undefined, head));
-    expect(report.left).toEqual({ dynamics: 1, chordSymbols: 1, graceNotes: 1, lyrics: 1 });
+    expect(report.left).toEqual({ dynamics: 1, chordSymbols: 1, graceNotes: 1 });
     expect(report.metadata).toEqual({ title: 'Made up', composer: 'Nobody', rights: 'CC0' });
   });
 });

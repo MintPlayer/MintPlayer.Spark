@@ -1,10 +1,11 @@
-import type { Clip, NewId, NoteEvent, Pitch, Slur, Song, TempoMark, Track, Tuplet } from '@mintplayer/music-model';
-import { NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, ZERO } from '@mintplayer/music-model';
+import type { BendPoint, Clip, NewId, NoteEvent, Pitch, Slur, Song, Syllable, Technique, TempoMark, Track, Tuplet } from '@mintplayer/music-model';
+import { MAX_BEND_POINTS, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, withTab, ZERO } from '@mintplayer/music-model';
 import type { Draft, DraftNote, DraftStaff, DraftTrack, DraftTuplet } from './draft';
 import { within } from './errors';
 import { LIMITS } from './limits';
 import type { Tally } from './report';
 import { fromTicks, WHOLE } from './ticks';
+import { wordText } from './words';
 
 // Makes a Song of a draft: ties joined, chords gathered, two voices per staff, tuplets for times that need one.
 
@@ -18,12 +19,54 @@ interface Chord {
   readonly pitches: Pitch[];
   readonly slurStarts: string[];
   readonly slurStops: string[];
+  readonly lyrics: Syllable[];
+  readonly played: NonNullable<DraftNote['played']>[];
+}
+
+/** One way of playing for a whole chord: the middle of its starts, and as long as its last key. */
+function playedOf({ played }: Chord): Pick<NoteEvent, 'played'> {
+  if (played.length === 0) return {};
+  const offset = played.reduce((sum, p) => sum + p.offset, 0) / played.length;
+  return { played: { offset: offset / WHOLE, length: Math.max(...played.map((p) => p.length)) / WHOLE } };
+}
+
+/** Adds words to a chord: the first ones that come for a verse count. */
+function addWords(chord: Chord, lyrics: readonly Syllable[], tally: Tally): void {
+  for (const syllable of lyrics) {
+    const text = wordText(syllable.text);
+    if (text === '' || chord.lyrics.some((s) => s.verse === syllable.verse && s.text === text)) continue;
+    if (syllable.verse > MAX_VERSES || chord.lyrics.some((s) => s.verse === syllable.verse)) tally.left('lyrics');
+    else chord.lyrics.push({ ...syllable, text });
+  }
 }
 
 const pitchName = (pitch: Pitch): string => `${pitch.step}/${pitch.alter}/${pitch.octave}`;
 
+/** The techniques of two pieces of one note, which are `a` and `b` long: it starts as the first and ends as the second. */
+function joinTechniques(first: Technique | undefined, second: Technique | undefined, a: number, b: number): Technique | null {
+  if (first === undefined && second === undefined) return null;
+  const share = a / (a + b);
+  let bend: readonly BendPoint[] | undefined;
+  if (first?.bend !== undefined || second?.bend !== undefined) {
+    const before = (first?.bend ?? [{ at: 0, semitones: 0 }]).map((p) => ({ at: p.at * share, semitones: p.semitones }));
+    const held = before[before.length - 1].semitones;
+    const after = (second?.bend ?? []).map((p) => ({ at: share + p.at * (1 - share), semitones: p.semitones }));
+    bend = [...before, ...(after.length > 0 && before[before.length - 1].at < share ? [{ at: share, semitones: held }] : []), ...after].slice(0, MAX_BEND_POINTS);
+  }
+  const vibrato = first?.vibrato ?? second?.vibrato;
+  const mute = first?.mute ?? second?.mute;
+  return {
+    ...(second?.link !== undefined && { link: second.link }),
+    ...(second?.slideOut !== undefined && { slideOut: second.slideOut }),
+    ...(first?.slideIn !== undefined && { slideIn: first.slideIn }),
+    ...(bend !== undefined && { bend }),
+    ...(vibrato !== undefined && { vibrato }),
+    ...(mute !== undefined && { mute }),
+  };
+}
+
 /** A note that is tied to the next one of its pitch is stored once, at its full length. */
-function joinTies(notes: readonly DraftNote[]): readonly DraftNote[] {
+function joinTies(notes: readonly DraftNote[], tally: Tally): readonly DraftNote[] {
   const joined: DraftNote[] = [];
   /** Tied notes that wait, by pitch and by where they end. */
   const open = new Map<string, DraftNote[]>();
@@ -34,8 +77,13 @@ function joinTies(notes: readonly DraftNote[]): readonly DraftNote[] {
       whole = { ...note, slurStarts: [...note.slurStarts], slurStops: [...note.slurStops] };
       joined.push(whole);
     } else {
+      const technique = joinTechniques(whole.pitch.technique, note.pitch.technique, whole.length, note.length);
+      if (technique !== null) whole.pitch = withTab(whole.pitch, { technique });
       whole.length += note.length;
       whole.tie = note.tie;
+      // Words that stand under a later piece of a tied note are sung on the note.
+      if (whole.lyrics === undefined) whole.lyrics = note.lyrics;
+      else tally.left('lyrics', note.lyrics?.length ?? 0);
       whole.slurStarts.push(...note.slurStarts);
       whole.slurStops.push(...note.slurStops);
     }
@@ -64,19 +112,21 @@ function joinTies(notes: readonly DraftNote[]): readonly DraftNote[] {
 }
 
 /** Notes of one voice that start and end together are a chord. */
-function chordsOf(notes: readonly DraftNote[]): readonly Chord[] {
+function chordsOf(notes: readonly DraftNote[], tally: Tally): readonly Chord[] {
   const chords = new Map<string, Chord>();
   for (const note of notes) {
     const name = `${note.voice}:${note.at}:${note.length}`;
     let chord = chords.get(name);
     if (chord === undefined) {
-      chord = { at: note.at, length: note.length, source: note.voice, voice: 0, velocity: note.velocity, pitches: [], slurStarts: [], slurStops: [] };
+      chord = { at: note.at, length: note.length, source: note.voice, voice: 0, velocity: note.velocity, pitches: [], slurStarts: [], slurStops: [], lyrics: [], played: [] };
       chords.set(name, chord);
     }
     if (!chord.pitches.some((p) => pitchName(p) === pitchName(note.pitch))) chord.pitches.push(note.pitch);
     chord.velocity = Math.max(chord.velocity, note.velocity);
     chord.slurStarts.push(...note.slurStarts);
     chord.slurStops.push(...note.slurStops);
+    addWords(chord, note.lyrics ?? [], tally);
+    if (note.played !== undefined) chord.played.push(note.played);
   }
   const top = (chord: Chord) => Math.max(...chord.pitches.map(toMidi));
   return [...chords.values()].sort((a, b) => a.at - b.at || a.source - b.source || top(b) - top(a));
@@ -103,12 +153,15 @@ function intoVoices(chords: readonly Chord[], tally: Tally): readonly Chord[] {
       same.pitches.push(...chord.pitches.filter((p) => !same.pitches.some((q) => pitchName(p) === pitchName(q))));
       same.slurStarts.push(...chord.slurStarts);
       same.slurStops.push(...chord.slurStops);
+      addWords(same, chord.lyrics, tally);
+      same.played.push(...chord.played);
       tally.changed('voicesMerged');
       continue;
     }
     const earlier = order.find((v) => (voices[v].at(-1)?.at ?? chord.at) < chord.at);
     if (earlier === undefined) {
       tally.left('thirdVoiceNotes', chord.pitches.length);
+      tally.left('lyrics', chord.lyrics.length);
       continue;
     }
     const last = voices[earlier][voices[earlier].length - 1];
@@ -139,7 +192,8 @@ function inferTuplets(chords: readonly Chord[], given: readonly DraftTuplet[], v
   const tuplets = given.filter((t) => t.voice === voice);
   for (const edge of edges) {
     const { odd, halves } = oddPart(edge);
-    if (odd === 1 || tuplets.some((t) => edge >= t.at && edge <= t.at + t.length)) continue;
+    // No tuplet of a song has more than 64 parts.
+    if (odd === 1 || odd > 64 || tuplets.some((t) => edge >= t.at && edge <= t.at + t.length)) continue;
     // The longest aligned stretch in which every start and end is one of its equal parts.
     for (let length = WHOLE / halves; length >= WHOLE / 32; length /= 2) {
       const at = Math.floor(edge / length) * length;
@@ -160,8 +214,8 @@ interface StaffRecords {
   readonly slurs: readonly Slur[];
 }
 
-function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally: Tally): StaffRecords {
-  const chords = intoVoices(chordsOf(joinTies(staff.notes)), tally);
+export function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally: Tally): StaffRecords {
+  const chords = intoVoices(chordsOf(joinTies(staff.notes, tally), tally), tally);
 
   // A tuplet of the file goes to the voice that its notes went to.
   const given = new Map<string, DraftTuplet>();
@@ -192,6 +246,8 @@ function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally: Tally
       length: fromTicks(chord.length),
       pitches: [...chord.pitches].sort((a, b) => toDiatonic(a) - toDiatonic(b) || toMidi(a) - toMidi(b)).slice(0, LIMITS.pitches),
       velocity: Math.min(127, Math.max(1, Math.round(chord.velocity))),
+      ...(chord.lyrics.length === 0 ? {} : { lyrics: [...chord.lyrics].sort((a, b) => a.verse - b.verse) }),
+      ...playedOf(chord),
     };
   });
   const slurs: Slur[] = [];
@@ -243,6 +299,7 @@ function buildTrack(draft: DraftTrack, order: number, newId: NewId, tally: Tally
     effects: NO_EFFECTS,
     automation: NO_AUTOMATION,
     synth: null,
+    tab: draft.tab ?? null,
     clips: { [clip.id]: clip },
     placements: { [placement.id]: placement },
   };

@@ -1,4 +1,5 @@
-import type { PlaySection } from '@mintplayer/music-model';
+import type { LinePoint, PlaySection } from '@mintplayer/music-model';
+import { lineAt } from '@mintplayer/music-model';
 import type { CountIn, EngineClick, EngineNote, EngineSound, EngineTimeline, EngineTrack, Loop, TransportState } from './protocol';
 import { TempoMap } from './tempo-map';
 
@@ -18,6 +19,7 @@ export interface SoundingNote {
   at: number;
   off: number;
   velocity: number;
+  bend: readonly LinePoint[] | undefined;
 }
 
 export interface TrackState {
@@ -140,6 +142,7 @@ export class Sequencer {
       else {
         held.at = note.at;
         held.off = note.at + note.length;
+        held.bend = note.bend;
       }
     }
     track.next = this.firstNotStarted(notes);
@@ -160,6 +163,13 @@ export class Sequencer {
         visit(output, sound.recording, Math.round(sound.from * this.sampleRate) + this.position - start, sound.volume);
       }
     }
+  }
+
+  /** How far each held string is bent at this frame. */
+  eachBend(visit: (note: SoundingNote, semitones: number) => void): void {
+    if (this.sounding.length === 0) return;
+    const { quarter } = this;
+    for (const note of this.sounding) if (note.bend !== undefined && note.bend.length > 0) visit(note, lineAt(note.bend, quarter - note.at));
   }
 
   play(countIn?: CountIn): void {
@@ -312,13 +322,14 @@ export class Sequencer {
       if (held.event === note.event && Math.abs(held.at - note.at) < SAME) return;
       keyHeld = true;
     }
-    const sounding = this.spare.pop() ?? { track, event: '', key: 0, at: 0, off: 0, velocity: 0 };
+    const sounding = this.spare.pop() ?? { track, event: '', key: 0, at: 0, off: 0, velocity: 0, bend: undefined };
     sounding.track = track;
     sounding.event = note.event;
     sounding.key = note.key;
     sounding.at = note.at;
     sounding.off = note.at + note.length;
     sounding.velocity = note.velocity;
+    sounding.bend = note.bend;
     if (keyHeld) this.sink.retrigger(sounding);
     this.sounding.push(sounding);
     this.sink.noteOn(sounding);

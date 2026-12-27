@@ -68,6 +68,8 @@ export class CountingSource implements IInstrumentSource {
     else this.holds.delete(at);
   }
 
+  bend(_output: number, _key: number, _semitones: number): void {}
+
   render(_outputs: StereoOutput[], _offset: number, _count: number): void {}
 }
 
