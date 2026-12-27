@@ -1,0 +1,11 @@
+{
+  "name": "MintPlayer.MP3",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/libs/music/mp3/NOTICE.md"
+    ]
+  }
+}

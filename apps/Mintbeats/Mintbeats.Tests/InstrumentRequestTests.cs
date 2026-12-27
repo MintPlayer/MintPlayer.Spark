@@ -135,7 +135,8 @@ public class InstrumentRequestTests(MintbeatsHostFixture host)
         asked.Status.Should().Be(EInstrumentRequestStatus.Requested);
         asked.Answer.Should().BeNull();
 
-        var decided = await ChangeAsync(id, await ModeratorAsync(), ("Status", "Refused"), ("Answer", "No free recording found."));
+        // The form sends the required name along.
+        var decided = await ChangeAsync(id, await ModeratorAsync(), ("Name", "Celesta (soft)"), ("Status", "Refused"), ("Answer", "No free recording found."));
         decided.Status.Should().Be(HttpStatusCode.OK, decided.Raw);
         var stored = (await StoredAsync(id))!;
         stored.Status.Should().Be(EInstrumentRequestStatus.Refused);
