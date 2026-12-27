@@ -871,7 +871,12 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
 | Singing | 80 % | 59 % | 68; two people who wrote down the same singing agree for 81 |
 
 - **So:** it misses little and says too much. Extra notes are the thing to work on, most of all in singing, where a voice slides and trembles. A path through one note at a time (Viterbi over the same output) was not better: 66 for singing, 79 for a guitar's melody.
-- **Not measured yet:** a piano, humming, a phone's loudspeaker, a whole song, how the notes come out on the beat, a phone's processor.
+- **A piano piece with many notes at once,** played by our own engine from a MIDI file (40 s, 452 notes): 91 % found and 88 % right (F 90), or with a stricter setting (onset 0.6, frame 0.5, from 9 frames) 75 % and 99 %. Most of the wrong ones are an octave off.
+- **The owner's test, a song from a phone's loudspeaker into the laptop's microphone** (102 s, Windows Sound Recorder): it heard the song's key, and the six most used notes are those of the song. Its notes can't be counted: the only MIDI file is somebody's piano arrangement, and no place in it fits the recording clearly better than others.
+  Against the same song from a clean file (the owner's; it lines up at one place, 1.25 s after the recording begins), the network hears 690 notes in this part of the file and 196 through the microphone; 85 are the same, and 39 would be by chance.
+  So the microphone loses about seven of eight notes. How many of the 690 are right is not known: there is no correct score of this song here.
+  The recording has a singer over the music, nothing below 130 Hz, and the accompaniment fades away within seconds while it goes on, as noise suppression does. The last is a reading of its spectrum, not a proof.
+- **Not measured yet:** humming, a real piano in a room, how the notes come out on the beat, a phone's processor.
 
 ## 9. Risks
 
