@@ -1515,6 +1515,11 @@
           "nl": "Dit bestand is te groot (hoogstens 8 MB)."
         }
       },
+      "mp3Credits": {
+        "en": "These credits are written in the file, as its comment. If you share it, name them alongside too.",
+        "fr": "Ces mentions sont écrites dans le fichier, en commentaire. Si vous le partagez, indiquez-les aussi à côté.",
+        "nl": "Deze vermeldingen staan in het bestand, als opmerking. Deel je het, vermeld ze er dan ook bij."
+      },
       "notInFile": {
         "en": "Downloaded. Not in the file:",
         "fr": "Téléchargé. Absent du fichier :",
@@ -1633,11 +1638,6 @@
           "fr": "Cela fait trop de pistes. Un morceau en contient au plus {0}.",
           "nl": "Dat zijn te veel sporen. Een nummer bevat er hoogstens {0}."
         }
-      },
-      "mp3Credits": {
-        "en": "These credits are written in the file, as its comment. If you share it, name them alongside too.",
-        "fr": "Ces mentions sont écrites dans le fichier, en commentaire. Si vous le partagez, indiquez-les aussi à côté.",
-        "nl": "Deze vermeldingen staan in het bestand, als opmerking. Deel je het, vermeld ze er dan ook bij."
       },
       "soundCredits": {
         "en": "An audio file can't carry these credits. If you share it, name them alongside.",
@@ -2016,6 +2016,31 @@
       }
     },
     "line": {
+      "add": {
+        "en": "Point at the cursor",
+        "fr": "Point au curseur",
+        "nl": "Punt bij de cursor"
+      },
+      "addTitle": {
+        "en": "Put a point on the line of this track, at the cursor",
+        "fr": "Mettre un point sur la ligne de cette piste, au curseur",
+        "nl": "Een punt op de lijn van dit spoor zetten, bij de cursor"
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Écho",
+        "nl": "Echo"
+      },
+      "follows": {
+        "en": "Follows the line in the arrangement",
+        "fr": "Suit la ligne dans l'arrangement",
+        "nl": "Volgt de lijn in het arrangement"
+      },
+      "keys": {
+        "en": "Click in a track to put a point on its line, and drag it. On a point, up and down change the value, with Shift in small steps, left and right move it, and Delete removes it.",
+        "fr": "Cliquez dans une piste pour mettre un point sur sa ligne, et faites-le glisser. Sur un point, haut et bas changent la valeur, avec Maj par petits pas, gauche et droite le déplacent, et Suppr le supprime.",
+        "nl": "Klik in een spoor om een punt op de lijn te zetten, en versleep het. Op een punt veranderen omhoog en omlaag de waarde, met Shift in kleine stappen, links en rechts verplaatsen het, en Delete verwijdert het."
+      },
       "label": {
         "en": "Line",
         "fr": "Ligne",
@@ -2026,35 +2051,15 @@
         "fr": "Clips",
         "nl": "Clips"
       },
-      "volume": {
-        "en": "Volume",
-        "fr": "Volume",
-        "nl": "Volume"
-      },
       "pan": {
         "en": "Left and right",
         "fr": "Gauche et droite",
         "nl": "Links en rechts"
       },
-      "reverb": {
-        "en": "Reverb",
-        "fr": "Réverbération",
-        "nl": "Galm"
-      },
-      "delay": {
-        "en": "Delay",
-        "fr": "Écho",
-        "nl": "Echo"
-      },
-      "add": {
-        "en": "Point at the cursor",
-        "fr": "Point au curseur",
-        "nl": "Punt bij de cursor"
-      },
-      "addTitle": {
-        "en": "Put a point on the line of this track, at the cursor",
-        "fr": "Mettre un point sur la ligne de cette piste, au curseur",
-        "nl": "Een punt op de lijn van dit spoor zetten, bij de cursor"
+      "point": {
+        "en": "{track}, {what}, bar {bar}, beat {beat}",
+        "fr": "{track}, {what}, mesure {bar}, temps {beat}",
+        "nl": "{track}, {what}, maat {bar}, tel {beat}"
       },
       "remove": {
         "en": "Remove the line",
@@ -2066,20 +2071,15 @@
         "fr": "Supprimer tous les points : le curseur de la piste compte à nouveau",
         "nl": "Alle punten verwijderen: de schuifregelaar van het spoor telt weer"
       },
-      "follows": {
-        "en": "Follows the line in the arrangement",
-        "fr": "Suit la ligne dans l'arrangement",
-        "nl": "Volgt de lijn in het arrangement"
+      "reverb": {
+        "en": "Reverb",
+        "fr": "Réverbération",
+        "nl": "Galm"
       },
-      "point": {
-        "en": "{track}, {what}, bar {bar}, beat {beat}",
-        "fr": "{track}, {what}, mesure {bar}, temps {beat}",
-        "nl": "{track}, {what}, maat {bar}, tel {beat}"
-      },
-      "keys": {
-        "en": "Click in a track to put a point on its line, and drag it. On a point, up and down change the value, with Shift in small steps, left and right move it, and Delete removes it.",
-        "fr": "Cliquez dans une piste pour mettre un point sur sa ligne, et faites-le glisser. Sur un point, haut et bas changent la valeur, avec Maj par petits pas, gauche et droite le déplacent, et Suppr le supprime.",
-        "nl": "Klik in een spoor om een punt op de lijn te zetten, en versleep het. Op een punt veranderen omhoog en omlaag de waarde, met Shift in kleine stappen, links en rechts verplaatsen het, en Delete verwijdert het."
+      "volume": {
+        "en": "Volume",
+        "fr": "Volume",
+        "nl": "Volume"
       }
     },
     "mySongs": {

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schemas.spark.mintplayer.com/v21/model.schema.json",
+  "$schema": "../../../../../schemas/model.schema.json",
   "persistentObject": {
     "id": "cd94280f-d9a1-4649-aeca-78334cac4ac8",
     "name": "InstrumentRequest",
