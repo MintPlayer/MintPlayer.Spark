@@ -9,7 +9,7 @@ import { fromMidi, toMidi, transpose } from './pitch';
 import type { Clip, NoteEvent, Song, Track } from './song';
 import { barAt, keyAt } from './song';
 
-// The notes of a track as bars of sound, for a piano roll (docs/cadenza_PRD.md D50). They are the notes of the staff, where a voice has no two notes at
+// The notes of a track as bars of sound, for a piano roll (docs/mintbeats_PRD.md D50). They are the notes of the staff, where a voice has no two notes at
 // once. A roll has no such rule: what overlaps goes to the other voice, or else is written shorter and played at its full length (D3).
 
 /** One pitch of a stored note. */

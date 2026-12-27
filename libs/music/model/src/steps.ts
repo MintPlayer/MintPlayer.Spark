@@ -8,7 +8,7 @@ import type { PitchRef } from './roll';
 import { rollNotes } from './roll';
 import type { NoteEvent, Song, Track } from './song';
 
-// A clip as a grid of steps, for drums (docs/cadenza_PRD.md D51). The notes are those of the staff: a step is a note that begins there.
+// A clip as a grid of steps, for drums (docs/mintbeats_PRD.md D51). The notes are those of the staff: a step is a note that begins there.
 
 /** A drum that is struck on a step. */
 export interface Strike extends PitchRef {

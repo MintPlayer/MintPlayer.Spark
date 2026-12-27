@@ -185,10 +185,10 @@ const credit = (i) => i.sets.map((id) => {
     return `<a href="${escape(set.source)}">${escape(set.title)}</a> by ${escape(set.author)}, <a href="${escape(set.licenceUrl)}">${escape(set.licence)}</a>${set.caveat ? ` <em>${escape(set.caveat)}</em>` : ''}`;
 }).join('; ');
 const groups = [...Map.groupBy(rows, (r) => r.group)];
-const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Cadenza instrument bank: listening set</title>
+const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mintbeats instrument bank: listening set</title>
 <style>body{font:15px/1.4 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}.p{display:flex;gap:1rem;align-items:center;margin:.3rem 0}.p span{width:5rem}
 section{border-top:1px solid #ccc;padding:.6rem 0}h3{margin:.2rem 0}small{color:#555}audio{width:30rem;max-width:100%}</style>
-<h1>Cadenza instrument bank: listening set</h1>
+<h1>Mintbeats instrument bank: listening set</h1>
 <p>All files are ${GAIN_DB} dB louder than the app will play one track, each by the same amount (the ensemble: as loud as fits).
 Every instrument plays a scale, five notes across its range, a phrase from soft to loud and, where it makes sense, a chord. A kit plays a beat and then every key from 35 to 81.</p>
 <h2>Ensemble</h2>${pieces.map((f, i) => player(f, i ? 'small' : 'medium')).join('')}

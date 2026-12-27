@@ -1,6 +1,6 @@
 # @mintplayer/music-bank
 
-The instrument bank of Cadenza (PRD D22 to D24, D41, D42): every instrument a song can name, its file in two sizes, how to load it, and the credits.
+The instrument bank of Mintbeats (PRD D22 to D24, D41, D42): every instrument a song can name, its file in two sizes, how to load it, and the credits.
 
 ## In the app
 

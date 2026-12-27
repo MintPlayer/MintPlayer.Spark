@@ -2,7 +2,7 @@ import type { Fraction } from './fraction';
 import { fraction, ZERO } from './fraction';
 import type { Pitch } from './pitch';
 
-// A song as it is stored (docs/cadenza_PRD.md §4.1). Rests, dots, ties, beams and ticks are not in it: write.ts and playback.ts work them out.
+// A song as it is stored (docs/mintbeats_PRD.md §4.1). Rests, dots, ties, beams and ticks are not in it: write.ts and playback.ts work them out.
 // Everything is immutable; ops.ts makes the next song.
 
 export interface TempoMark {

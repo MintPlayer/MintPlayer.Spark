@@ -62,7 +62,7 @@ describe('validating what comes from the server', () => {
     };
     expect(readFragment(writeFragment(fragment))).toEqual(fragment);
     expect(readFragment('X:1')).toBeNull();
-    expect(readFragment('{"format":"cadenza-fragment","version":2}')).toBeNull();
+    expect(readFragment('{"format":"mintbeats-fragment","version":2}')).toBeNull();
     expect(readFragment(writeFragment({ ...fragment, events: [{ ...fragment.events[0], velocity: 1000 }] }))).toBeNull();
   });
 });

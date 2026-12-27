@@ -1,0 +1,231 @@
+name: mintbeats-deploy
+
+# Deploys apps/Mintbeats to mintbeats.mintplayer.com, on the VPS beside the other apps (docs/mintbeats_PRD.md §4.7, M10).
+# Modelled on mercator-deploy.yml: ghcr → SSH → compose, the same repository secrets (VPS_*), the same readiness loop.
+#
+# SWITCHED OFF until the owner enables it: every job needs the repository variable MINTBEATS_DEPLOY_ENABLED to be "true"
+# (Settings > Secrets and variables > Actions > Variables). Set it only after the name check (PRD O2) and the server
+# set-up (DNS, /var/www/mintbeats, the database and its certificate) are done.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'apps/Mintbeats/Mintbeats/**'
+      - 'apps/Mintbeats/Mintbeats.Library/**'
+      - 'apps/Mintbeats/docker-compose.yml'
+      # Mintbeats's transitive ProjectReference closure, the same list as the Dockerfile's COPY lines
+      # (tools/verify-mintbeats-deploy.test.mjs keeps both workflows and the Dockerfile equal to the csproj graph).
+      - 'libs/attributes/MintPlayer.Spark.Attributes/**'
+      - 'libs/authorization/MintPlayer.Spark.Authorization.Abstractions/**'
+      - 'libs/authorization/MintPlayer.Spark.Authorization/**'
+      - 'libs/cron/MintPlayer.Spark.Cron/**'
+      - 'libs/editor_hosting/MintPlayer.Spark.EditorHosting/**'
+      - 'libs/history/MintPlayer.Spark.History.Abstractions/**'
+      - 'libs/history/MintPlayer.Spark.History/**'
+      - 'libs/mail/MintPlayer.Spark.MailManager.Abstractions/**'
+      - 'libs/mail/MintPlayer.Spark.MailManager/**'
+      - 'libs/messaging/MintPlayer.Spark.Messaging.Abstractions/**'
+      - 'libs/messaging/MintPlayer.Spark.Messaging/**'
+      - 'libs/migrations/MintPlayer.Spark.Migrations/**'
+      - 'libs/model/MintPlayer.Spark.Model/**'
+      - 'libs/moderation/MintPlayer.Spark.Moderation.Abstractions/**'
+      - 'libs/moderation/MintPlayer.Spark.Moderation/**'
+      - 'libs/source_generators/MintPlayer.Spark.LibraryGenerators/**'
+      - 'libs/source_generators/MintPlayer.Spark.SourceGenerators/**'
+      - 'libs/spark/MintPlayer.Spark.Abstractions/**'
+      - 'libs/spark/MintPlayer.Spark.RavenDB/**'
+      - 'libs/spark/MintPlayer.Spark.SafeHttp/**'
+      - 'libs/spark/MintPlayer.Spark/**'
+      - 'libs/subscription_worker/MintPlayer.Spark.SubscriptionWorker.Abstractions/**'
+      # The TypeScript libraries baked into the image by Nx, ng-spark's generated GS1 twin among their sources.
+      - 'libs/node_packages/ng-spark/**'
+      - 'libs/gs1/MintPlayer.Spark.Gs1/**'
+      - 'libs/music/**'
+      - 'tools/polyglot-generate.mjs'
+      # Workspace-level files that affect the build.
+      - 'package.json'
+      - 'package-lock.json'
+      - 'nx.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/mintbeats-deploy.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: mintplayer/mintbeats
+
+jobs:
+  build-and-push:
+
+    name: Build and push the Mintbeats image
+    if: vars.MINTBEATS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+      attestations: write
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    # No host .NET/Node setup: the Dockerfile's build stage restores, runs `npm ci`, the Nx build and
+    # `dotnet publish` inside the container (--skip-nx-cache: the shipped image is never replayed from a cache).
+    - name: Set up Docker Buildx
+      uses: ./.github/actions/buildx
+
+    - name: Authenticate with GHCR
+      uses: docker/login-action@v4
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+
+    - name: Extract tags/labels
+      id: meta-ghcr
+      uses: docker/metadata-action@v6
+      with:
+        github-token: ${{ github.token }}
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+    - name: Build and push Docker image
+      id: push-ghcr
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: ./apps/Mintbeats/Mintbeats/Dockerfile
+        push: true
+        tags: ${{ steps.meta-ghcr.outputs.tags }}
+        labels: ${{ steps.meta-ghcr.outputs.labels }}
+        cache-from: type=gha,scope=mintbeats
+        cache-to: type=gha,mode=max,scope=mintbeats
+
+    - name: Generate artifact attestation
+      uses: actions/attest-build-provenance@v4
+      with:
+        subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        subject-digest: ${{ steps.push-ghcr.outputs.digest }}
+        push-to-registry: true
+
+    # Best-effort, as mintplayer.com's: the package must be public for the VPS to pull without credentials. Verify in
+    # the package settings after the first run rather than trusting this step.
+    - name: Make the package public
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh api --method PATCH -H "Accept: application/vnd.github+json" \
+          "/orgs/${{ github.repository_owner }}/packages/container/mintbeats" \
+          -f visibility=public 2>&1 || echo "(skipped — already public, missing, or insufficient token scope)"
+
+  deploy:
+
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    # Room for pull + restart plus the 360s readiness bound below.
+    timeout-minutes: 20
+    needs: [build-and-push]
+    if: github.ref == 'refs/heads/master' && vars.MINTBEATS_DEPLOY_ENABLED == 'true'
+
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+    - name: Deploy to VPS
+      uses: appleboy/ssh-action@v1.2.5
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        host: ${{ secrets.VPS_HOST }}
+        username: ${{ secrets.VPS_USERNAME }}
+        key: ${{ secrets.VPS_SSH_KEY }}
+        port: ${{ secrets.VPS_PORT }}
+        passphrase: ${{ secrets.VPS_SSH_KEY_PASSPHRASE }}
+        envs: GITHUB_TOKEN
+        # The action's default is 10m. The script can now wait 180s for the database, then pull (up to 120s for the lock plus the
+        # pull itself) and wait up to 360s for the app: 15m, inside the job's 20.
+        command_timeout: 15m
+        script: |
+          # Fail on the FIRST failing command (code-coverage-deploy.yml learned this the hard way).
+          set -e
+
+          mkdir -p /var/www/mintbeats
+          cd /var/www/mintbeats
+
+          # .env is server-managed; deploys never write it. Only the compose file is refreshed from the repo.
+          test -f .env || { echo "::error::/var/www/mintbeats/.env is missing (docs/mintbeats_PRD.md M10)"; exit 1; }
+          # RavenDB is secured: this app's client certificate and the CA must be on the server. Presence only.
+          for f in raven-certs/mintbeats.crt raven-certs/mintbeats.key raven-certs/ca.crt; do
+            test -s "$f" || { echo "::error::/var/www/mintbeats/$f is missing (docs/mintbeats_PRD.md M10)"; exit 1; }
+          done
+          # The two backend networks this app shares (mintbeats-raven: CodeCoverage's coverage-raven + mintbeats-app;
+          # mintbeats-mail: the shared mail relay, apps/MailRelay, + mintbeats-app). External to every compose project, so
+          # they are created here, INTERNAL (no route out), when missing; idempotent, and a concurrent create by another
+          # deploy is fine (the second inspect finds it). A network of that name that is not internal is refused rather than
+          # used. The same block, over its own networks, in every deploy.
+          for net in mintbeats-raven mintbeats-mail; do
+            docker network inspect "$net" > /dev/null 2>&1 || docker network create --internal "$net" > /dev/null 2>&1 || docker network inspect "$net" > /dev/null
+            [ "$(docker network inspect -f '{{.Internal}}' "$net")" = "true" ] || { echo "::error::the network $net exists but is not internal: remove it (docker network rm $net) once nothing uses it, then redeploy"; exit 1; }
+          done
+          # The database is CodeCoverage's. Its compose file joins it to the shared network, but only once CodeCoverage is
+          # redeployed with it; until then it is attached here, under its service name, so the order of the two deploys does
+          # not matter. Idempotent; CodeCoverage's next up attaches it the same way. Refused (before touching the running
+          # stack) when CodeCoverage is not running healthy for 180 s. (The mail relay, apps/MailRelay, joins mintbeats-mail from
+          # its own compose file; until it runs, mail waits in the app's queue.)
+          # Waits, as code-coverage-deploy.yml does (36 tries, 5 s apart): CodeCoverage's own deploy, started by the same merge,
+          # takes the database down for some seconds (mintplayer-deploy run 49158299667, 2026-12-13: "is not running" at 20:20:27,
+          # down 20:20:24 to 20:20:32). It gets a new container id then, so the id is looked up on every try. `set -e` is on:
+          # a failing probe must not end the script, hence the `|| id=`.
+          for pair in coverage-raven:mintbeats-raven; do
+            svc=${pair%%:*}; net=${pair#*:}
+            id=
+            for i in $(seq 1 36); do
+              id=$(docker ps -q --filter label=com.docker.compose.project=code-coverage --filter "label=com.docker.compose.service=$svc" --filter health=healthy | head -n 1) || id=
+              [ -n "$id" ] && break
+              [ "$i" = 1 ] && echo "CodeCoverage's $svc is not healthy yet (CodeCoverage is probably deploying): waiting up to 180s"
+              sleep 5
+            done
+            [ -n "$id" ] || { echo "::error::CodeCoverage's $svc is not running and healthy after 180s"; exit 1; }
+            docker network inspect "$net" --format '{{range .Containers}}{{.Name}} {{end}}' | grep -q "$svc" || docker network connect --alias "$svc" "$net" "$id"
+          done
+          docker network inspect mintbeats-mail --format '{{range .Containers}}{{.Name}} {{end}}' | grep -qw 'mail-relay' || echo "::warning::mail-relay is not on the network mintbeats-mail yet: mail is queued until it is (deploy apps/MailRelay)"
+
+          rm -f docker-compose.yml
+          curl -sf -H "Authorization: token $GITHUB_TOKEN" -o docker-compose.yml \
+            https://raw.githubusercontent.com/${{ github.repository }}/master/apps/Mintbeats/docker-compose.yml
+
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+          # One pull at a time on the VPS: two deploys pulling a shared layer at once fail in containerd ("commit failed:
+          # rename .../ingest/... no such file or directory", code-coverage-deploy run 42339838410, 2026-11-07).
+          flock -w 120 /tmp/vps-deploy-pull.lock docker compose --env-file .env pull
+          docker compose --env-file .env down --remove-orphans
+          docker compose --env-file .env up -d --remove-orphans
+
+          # The prune takes the same lock. A prune while another deploy pulls deletes that pull's download from under it
+          # (the same "rename .../ingest/...: no such file or directory": mercator-deploy run 47137211154, 2026-12-03,
+          # failed at 15:27:08.68 inside mintplayer-deploy's prune, 15:27:08.4-09.5). Housekeeping only, so a busy lock
+          # skips it rather than failing a deploy whose app is up.
+          flock -w 120 /tmp/vps-deploy-pull.lock docker image prune -f || echo "::warning::image prune skipped (the pull lock stayed busy, or the prune failed)"
+          docker compose --env-file .env ps
+
+          # Readiness that can fail. The bound is a FAILURE bound (the loop exits on the first 200): mintbeats-app's
+          # healthcheck start_period (300s) plus one minute, 36 probes 10s apart. Keep the two in step.
+          for i in $(seq 1 36); do
+            sleep 10
+            code=$(docker compose --env-file .env exec -T mintbeats-app bash -c "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && head -1 <&3" | grep -o '[0-9][0-9][0-9]' | head -1 || echo 000)
+            echo "readiness attempt $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+          done
+          echo "::error::mintbeats-app did not become ready within 360s — docker compose logs mintbeats-app"
+          exit 1
