@@ -737,12 +737,15 @@ way, after a later change, asks the user to reload. The server still does not in
 - They need fixed seeds for their noise, so that the export is the same each time. Only the limiter (20 ms) and crunch (32 samples) have a delay.
 - *Faust:* GRAME's own library functions are LGPL with an exception for the compiled result; others in the same libraries are GPL-3.0-only, so each function has to be looked at. The `faustwasm` runtime is LGPL without an exception that was seen.
 - *Claude's advice:* our own worklet and our own controls. No foreign page code, no alpha API, the export works as it does now, and only sound code has to be reviewed. **By D73 the owner decides again**, because fewer than five plugins pass as they are.
+- **Decided by the owner (2026-12-27, later):** "A", so effects in our own worklet with our own controls, and no hosting of WAM plugins. On licences: "plugins without license, we should just include in the default library. Don't care. We only care about the ones having a GPL license".
+- *How Claude applies that:* no GPL or LGPL code. A licence that is named only in `package.json` is enough, so Burns' 25 count as MIT, but not the recordings of their reverb. Code with no licence at all is not copied: without one its author has given no permission, and at least ten of
+  those 33 plugins hold GPL or LGPL code without saying so. An effect like theirs can be written by ourselves.
 
 **Questions for the owner**
 
 | # | Question | Answer (owner, 2026-12-27) |
 |---|---|---|
-| Q1 | Outside plugins, or more effects of our own? | **Plugins we ship** (recommended was: our own) |
+| Q1 | Outside plugins, or more effects of our own? | **Plugins we ship** (recommended was: our own). After S20: **our own**, in our worklet (see S20) |
 | Q2 | Is there a MIDI keyboard to test with? May a virtual MIDI port be installed for S14? | **No keyboard; a virtual port may be installed.** So a real keyboard stays untested |
 | Q3 | Guitar Pro files, with alphaTab (MPL-2.0)? | **Yes, but with a reader of our own** (recommended was: not now) |
 | Q4 | May published songs have words of others? | **"Publish the lyrics. We don't care"** (recommended was: ask, as with the music) |
