@@ -20,7 +20,7 @@ namespace Mintbeats.Legal;
 public static class MintbeatsLegalPages
 {
     public const string Version = "2";
-    public const string EffectiveDate = "2027-01-05";
+    public const string EffectiveDate = "2026-12-28";
 
     /// <summary>The pages' languages; the first is the default.</summary>
     public static readonly string[] Languages = ["en", "nl", "fr"];

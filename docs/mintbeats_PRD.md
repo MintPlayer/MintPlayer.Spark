@@ -10,7 +10,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 5, mixing and sources, on `feat/mintbeats-mixing`. Its plan, with the state of each step, is §8.4. Of stage 4, a recording with a real microphone on the live site is still to be tried.
+- **Now:** stage 5, mixing and sources, is built: pull request #958 from `feat/mintbeats-mixing`, with the state of each step in §8.4. Whether it is merged, GitHub says.
+- **Next:** stage 6, advanced (recording MIDI and notating it, plugins in the browser, tablature, lyrics), on a new branch from a fresh master. It has no plan yet: §5 has only its line.
+- **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage; stage 4 shared its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
@@ -318,6 +320,10 @@ What a user does in the first release:
 | `@mintplayer/music-notation` | Layout, line breaking, hit-testing; VexFlow behind an interface |
 | `@mintplayer/music-engine` | The worklet, sequencer, instruments, offline rendering |
 | `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out |
+| `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`Music.Mp3`) and the TypeScript that the browser runs (D66) |
+| `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
+| `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
+| `@mintplayer/music-bank` | The tools that make the instrument bank; private |
 
 - **Storage:** the song's head as a Spark object; its content per track beside it, so a save touches only its own track. Loaded and saved by the app's own endpoints, as in Mercator.
 
@@ -516,7 +522,7 @@ that Mercator has already: so there is one engraver for the screen and for paper
   notes come from and their licence at the bottom of the first page. A line with very many parts is made smaller until it fits on a page.
 - **Limits:** no US Letter, and no characters outside Latin, Greek and Cyrillic in the title and the names: a question mark stands there, and the dialog says so.
 
-**S13: an MP3 encoder of our own (2026-12-27, passed as far as it can be measured).** The encoder is in `libs/music/mp3` (`Music.Mp3/pg`), written from the format's description. No code of LAME or Shine was
+**S13: an MP3 encoder of our own (2026-12-27, passed; the owner's ears had one whole song and four short sounds, not five songs).** The encoder is in `libs/music/mp3` (`Music.Mp3/pg`), written from the format's description. No code of LAME or Shine was
 read or used. The format's tables (Huffman codes, bands, window) come out of minimp3, which is CC0, with `tools/tables.py`; it checks that every table of codes is complete.
 
 - **Decoders:** ffmpeg, minimp3 and Chromium's `decodeAudioData` read the files without a complaint, and so does a plain decoder of ours, written for the tests: it gives the same samples as ffmpeg to 2 in a
@@ -620,8 +626,8 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). The owner compared five pairs of MP3 and WAV by ear and heard no difference |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes (D69) | built, tried in a browser (§10) |
 | 6 | **PDF of the score**: the whole score or one part (S12) | built, tried in a browser (§7.1) |
-| 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
-| 8 | Guide, browser check, pull request | the guide has everything of this stage |
+| 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built, tried in a browser with one account |
+| 8 | Guide, browser check, pull request | guide written, browser checked (§10), pull request #958; the new tests run on CI |
 
 Done when an exported file matches what is heard (§5).
 
@@ -670,7 +676,7 @@ Done when an exported file matches what is heard (§5).
 - **2026-12-27, night.** Stage 5 begun: the effects. Tried in a browser (Chromium, `dotnet run`) on a song from before them: it opens unchanged; the settings are saved, there after a reload, and undone one at a time; the dialog opens over the drawer with the tracks on a phone. Sliders with a value outside 0 to 100 had their thumb in the wrong place, pan since stage 1: a defect of ng-bootstrap 22.44, corrected here by `range-value.directive.ts`.
   In the exported WAV a track with 4 s of reverb died away by about 16 dB a second (15 is 60 dB in 4 s), and the first sound stood at the same 0.33 ms with the compressor as without. How the effects sound has not been judged by ear.
 - **2026-12-27, night.** The request list for instruments (D62). Any signed-in user sees and makes requests, also while the gallery is closed; one vote each, never for one's own; no votes against. Only moderators set the status and the answer, and only they see who asked.
-  An author changes or deletes a request until it is decided. A deleted account takes its requests along. The privacy policy names requests and votes, so the legal pages are version 2, dated 2027-01-05: **set that date to the real one when the stage is merged**.
+  An author changes or deletes a request until it is decided. A deleted account takes its requests along. The privacy policy names requests and votes, so the legal pages are version 2, dated 2026-12-28. That is also version 1's date: a version can't take effect before the one that it replaces.
   Tried in a browser (Chromium, `dotnet run`): asking, its page and the list, as an ordinary user. A second user's vote and a moderator's decision are in `InstrumentRequestTests`, not yet tried by hand.
 - **2026-12-27, later that night.** The lines of the arrangement (D67). Tried in a browser (Chromium, `dotnet run`): drawing, dragging, the keys, removing, undo, a bar put in front and taken back, a reload, and the page at 400 px wide.
   Measured in exported WAVs: a level line at the slider's 80% gave exactly the slider's file (gain 1.0000), and a line from 0 to 100% gave a gain whose square root rises straight, as the slider's own curve does.
