@@ -11,7 +11,8 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
-- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built: lyrics (D72), the song's format number (D74), recording notes (D70), tablature and Guitar Pro (D71), effects and the models of Plaits (D73). S14 waits for a virtual MIDI port. Next: the pull request.
+- **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
+- **Now:** stage 7, notes from a recording, on `feat/mintbeats-notes-from-audio`. The trial S21 is in §8.6: it works well enough to go on. Next: a recording of a whole song from a phone (the owner), then the design of the screens.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -341,6 +342,7 @@ What a user does in the first release:
 | **4. Own audio** | Microphone recording, own samples as instruments, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
 | **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
 | **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
+| **7. Notes from a recording** | A button that writes the notes of a recording on a new track | A hummed melody and a guitar give notes that are less work to correct than to write |
 
 **Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
 
@@ -850,6 +852,27 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 6 | Plugins we ship (D73) | built and tried in a browser: the seven effects, and the models of Plaits (how: under S20). Tests are written, and have not run yet: CI runs them with the pull request |
 | 7 | Guide, browser check, pull request | not started |
 
+### 8.6 Stage 7: notes from a recording
+
+Asked by the owner (2026-12-27): "the capability to extract the notes from a recording"; the trial was approved the same day.
+
+**S21. Can the browser hear the notes?** (2026-12-27) **Yes, for one voice or one instrument.**
+- **The network:** Basic Pitch by Spotify, Apache 2.0, from the npm package `@spotify/basic-pitch` 1.0.1. It hears windows of 2 s and says for each of 88 keys, 86 times a second, whether it sounds and whether it begins.
+- **Without TensorFlow.js** (which the package needs): the network is nine octaves of a tone filter and six convolutions. A version of our own in 250 lines of TypeScript gives the same numbers to within 0.00001.
+  The weights that it needs are 143 kB, because the filter is the same in each octave.
+- **Time:** 0.84 s for each 1.64 s of sound (Node, the owner's computer, one core); TensorFlow.js without a graphics card took 3.5 s.
+- **How good,** against notes that people wrote down (vocadito: 8 of 40 excerpts of singing) or that were measured for each string (GuitarSet: 12 recordings with a microphone, two players). Both sets are CC BY 4.0 and used for measuring only: nothing of them is in the repository.
+  One setting for all (onset 0.5, frame 0.4, from 6 frames); a note is right with the right key and a beginning within 100 ms:
+
+| Recording | Found | Right, of what it says | F |
+|---|---|---|---|
+| Guitar, a melody | 93 % | 77 % | 85 |
+| Guitar, chords | 80 % | 70 % | 75 |
+| Singing | 80 % | 59 % | 68; two people who wrote down the same singing agree for 81 |
+
+- **So:** it misses little and says too much. Extra notes are the thing to work on, most of all in singing, where a voice slides and trembles. A path through one note at a time (Viterbi over the same output) was not better: 66 for singing, 79 for a guitar's melody.
+- **Not measured yet:** a piano, humming, a phone's loudspeaker, a whole song, how the notes come out on the beat, a phone's processor.
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -923,3 +946,4 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 - **2026-12-27, effects of our own (D73).** Tried in Chromium (`dotnet run`): all of them on one track, live and in a WAV file. Two exports of the same song differ by the last bit of 16 at most (-90 dB; the goal of S20), and the file begins with the song. With **Play along** open the quick limiter comes in, and only then.
   It showed an older fault, also in the synth's sliders: two changes right after each other, while the server still confirmed the first one, lost the first, because each wrote the whole object as it was drawn. Now a slider or a choice turns the newest song
   (`Edit` in `knob.ts`, `editTrack`). Not tried: by ear, on a phone, Firefox, Safari.
+- **2026-12-27, stage 7 begun.** S21: Basic Pitch runs in our own code, and finds most notes of a guitar and a voice (§8.6).
