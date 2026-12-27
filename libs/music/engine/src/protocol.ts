@@ -151,6 +151,8 @@ export interface WorkletSetup extends EngineSettings {
 export const DEFAULT_SETTINGS: EngineSettings = { maxTracks: 32, voiceCap: 128 };
 
 export const PROCESSOR_NAME = 'mintplayer-music-engine';
+/** The processor that records, in the same worklet. */
+export const RECORDER_NAME = 'mintplayer-music-recorder';
 
 /** The output of the note that is being entered, after those of the tracks. */
 export const previewOutput = (settings: EngineSettings): number => settings.maxTracks;

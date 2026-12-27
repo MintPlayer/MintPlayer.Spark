@@ -27,7 +27,7 @@
       }
     </header>
 
-    <app-song-player [song]="music" />
+    <app-song-player [song]="music" [address]="url() ?? ''" />
   </article>
 } @else {
   <p role="status">{{ 'app.play.opening' | t }}</p>

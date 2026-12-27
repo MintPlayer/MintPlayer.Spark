@@ -7,11 +7,13 @@ import { BsCardComponent, BsCardHeaderComponent } from '@mintplayer/ng-bootstrap
 import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsRangeComponent } from '@mintplayer/ng-bootstrap/range';
 import { creditsFor } from '@mintplayer/music-bank';
+import { recordingId } from '@mintplayer/music-engine';
 import type { Song } from '@mintplayer/music-model';
 import { barStart, toNumber, tracksOf } from '@mintplayer/music-model';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { RecordingFiles } from '../audio/recording-files';
 import { PlayerService } from '../editor/player.service';
 import { instrumentNames } from '../files/instrument-names';
 import { ScoreComponent, type ScoreTap } from '../score/score.component';
@@ -47,13 +49,15 @@ export function barOf(song: Song, place: number): number {
     BsAlertComponent, BsButtonTypeDirective, BsCardComponent, BsCardHeaderComponent, BsRangeComponent, BsToggleButtonComponent, RouterLink,
     ScoreComponent, SparkIconComponent, TranslateKeyPipe,
   ],
-  providers: [PlayerService],
+  providers: [PlayerService, RecordingFiles],
   templateUrl: './song-player.component.html',
   styleUrl: './song-player.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SongPlayerComponent {
   readonly song = input.required<Song>();
+  /** The address of the song; its recordings are under it. */
+  readonly address = input.required<string>();
 
   private readonly language = inject(SparkLanguageService);
   private readonly names = instrumentNames();
@@ -73,9 +77,12 @@ export class SongPlayerComponent {
   });
   protected readonly credits = computed(() => creditsFor(tracksOf(this.song()).map((t) => t.instrument)));
   protected readonly position = computed(() => ({ bar: barOf(this.song(), this.player.playhead() ?? 0) + 1, of: this.song().bars }));
-  protected readonly failed = computed(() => [...this.player.failed()].map((id) => this.names()(id, this.language.language())).join(', '));
+  protected readonly failed = computed(() => [...this.player.failed()].map((id) => this.nameOf(id)).join(', '));
 
   constructor() {
+    // Before the song: its recordings are fetched from there.
+    const recordings = inject(RecordingFiles);
+    effect(() => recordings.setAddress(this.address()));
     // Another song in the same page starts with a clean mix. Before the next one: the order of the two matters.
     effect(() => {
       this.song();
@@ -88,6 +95,12 @@ export class SongPlayerComponent {
       const heard = withListening(this.song(), this.changes());
       untracked(() => this.player.setSong(heard));
     });
+  }
+
+  /** An instrument or a recording. */
+  private nameOf(id: string): string {
+    const clips = Object.values(this.song().tracks).flatMap((track) => Object.values(track.clips));
+    return clips.find((c) => c.audio !== undefined && recordingId(c.audio.file) === id)?.audio?.name ?? this.names()(id, this.language.language());
   }
 
   protected change(track: string, change: Listening): void {

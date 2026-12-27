@@ -1,17 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsRangeComponent } from '@mintplayer/ng-bootstrap/range';
 import { BsSelectComponent } from '@mintplayer/ng-bootstrap/select';
+import { wavePath } from '@mintplayer/music-engine';
 import type { Fraction, NewId, Op, Placed, PlacementRef, RollNote, Song } from '@mintplayer/music-model';
 import {
-  barAt, barLength, barStart, compare, findPlaced, joinClips, makeUnique, meterAt, moveClip, nearest, newClip, placedIn, removeClip, repeatClip, rollNotes,
+  audioFiles, barAt, barLength, barStart, changeAudio, compare, findPlaced, joinClips, makeUnique, meterAt, moveClip, nearest, newClip, placedIn, removeClip, repeatClip, rollNotes, scoreSeconds,
   setClipLength, splitClip, subtract, toNumber, tracksOf, ZERO,
 } from '@mintplayer/music-model';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { RecordingFiles } from '../audio/recording-files';
 import { SongStore } from '../song/song-store';
 import type { View } from './editor.service';
 import { EditorService } from './editor.service';
@@ -49,7 +52,7 @@ function picture(notes: readonly RollNote[], start: number, scale: number): stri
 /** The tracks over the bars, with their clips as blocks (docs/mintbeats_PRD.md D47-D49). */
 @Component({
   selector: 'app-arrange',
-  imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
+  imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsRangeComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
   templateUrl: './arrange.component.html',
   styleUrl: './arrange.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +66,7 @@ export class ArrangeComponent {
   protected readonly editor = inject(EditorService);
   private readonly player = inject(PlayerService);
   private readonly language = inject(SparkLanguageService);
+  private readonly recordings = inject(RecordingFiles);
   private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
 
   protected readonly times = signal('1');
@@ -83,8 +87,14 @@ export class ArrangeComponent {
   });
   protected readonly mayJoin = computed(() => {
     const chosen = this.chosen();
-    return chosen !== null && chosen.clip.length !== null && placedIn(this.store.song(), chosen.track).some((p) => compare(p.start, chosen.end) === 0);
+    if (chosen === null || chosen.clip.length === null || chosen.clip.audio !== undefined) return false;
+    const next = placedIn(this.store.song(), chosen.track).find((p) => compare(p.start, chosen.end) === 0);
+    return next !== undefined && next.clip.audio === undefined;
   });
+
+  /** The recording in the chosen clip. */
+  protected readonly audio = computed(() => this.chosen()?.clip.audio ?? null);
+  protected readonly volume = computed(() => Math.round((this.audio()?.volume ?? 1) * 100));
 
   protected readonly scale = computed(() => WHOLE * this.zoom());
   protected readonly width = computed(() => Math.ceil(toNumber(barStart(this.store.song(), this.store.song().bars)) * this.scale()));
@@ -108,6 +118,7 @@ export class ArrangeComponent {
   protected readonly tracks = computed(() => {
     const song = this.store.song();
     const scale = this.scale();
+    const peaks = this.recordings.peaks();
     return tracksOf(song).map((track) => {
       const notes = new Map<string, RollNote[]>();
       for (const note of rollNotes(song, track)) {
@@ -120,12 +131,19 @@ export class ArrangeComponent {
         blocks: placedIn(song, track).map((placed) => {
           const start = toNumber(placed.start);
           const own = notes.get(placed.placement.id) ?? [];
+          const { audio } = placed.clip;
+          const width = (toNumber(placed.end) - start) * scale;
+          const wave = audio === undefined ? undefined : peaks.get(audio.file);
+          const seconds = audio === undefined ? 0 : scoreSeconds(song, start * 4, toNumber(placed.end) * 4);
           return {
             id: placed.placement.id,
             placed,
             x: start * scale,
-            w: (toNumber(placed.end) - start) * scale,
-            picture: own.length === 0 ? '' : picture(own, start, scale),
+            w: width,
+            picture:
+              audio !== undefined
+                ? wave === undefined ? '' : wavePath(wave, audio.start, audio.start + seconds, width, HEIGHT / 2 + 5, HEIGHT - 24, audio.volume)
+                : own.length === 0 ? '' : picture(own, start, scale),
             label: this.labelOf(song, placed),
           };
         }),
@@ -133,7 +151,16 @@ export class ArrangeComponent {
     });
   });
 
+  constructor() {
+    effect(() => this.recordings.draw(audioFiles(this.store.song())));
+  }
+
   private labelOf(song: Song, placed: Placed): string {
+    const place = this.placeOf(song, placed);
+    return placed.clip.audio === undefined ? place : `${placed.clip.audio.name}, ${place}`;
+  }
+
+  private placeOf(song: Song, placed: Placed): string {
     const first = barAt(song, placed.start) + 1;
     const last = Math.max(first, Math.min(song.bars, barAt(song, subtract(placed.end, [1, 1024])) + 1));
     const text = fill(this.language.t(first === last ? 'app.arrange.clipOfBar' : 'app.arrange.clip'), { track: placed.track.name, from: first, to: last });
@@ -190,6 +217,11 @@ export class ArrangeComponent {
     this.run('removeClip', removeClip);
   }
 
+  protected setVolume(event: Event): void {
+    const volume = Number((event.target as HTMLInputElement).value) / 100;
+    if (Number.isFinite(volume)) this.run('changeAudio', (song, ref) => changeAudio(song, ref, { volume }));
+  }
+
   /** An empty clip in the bar of the caret, for the track the user works in. */
   protected add(): void {
     const track = this.store.active();
@@ -212,6 +244,8 @@ export class ArrangeComponent {
   /** The same notes in another view. */
   protected show(view: View): void {
     const chosen = this.chosen();
+    // A recording has no notes to show.
+    if (chosen?.clip.audio !== undefined) return;
     if (chosen !== null && (compare(this.caretTime(), chosen.start) < 0 || compare(this.caretTime(), chosen.end) >= 0)) this.editor.goTo(chosen.start);
     this.editor.view.set(view);
   }

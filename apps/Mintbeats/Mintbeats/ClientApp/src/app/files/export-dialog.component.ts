@@ -11,6 +11,7 @@ import type { SampleSet } from '@mintplayer/music-bank';
 import { tracksOf } from '@mintplayer/music-model';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { RecordingFiles } from '../audio/recording-files';
 import { SongStore } from '../song/song-store';
 import { instrumentNames } from './instrument-names';
 import { abcObstacle, type ExportFormat, type Origin } from './song-files';
@@ -39,6 +40,7 @@ export class ExportDialogComponent {
 
   private readonly store = inject(SongStore);
   private readonly files = inject(SongFilesService);
+  private readonly recordings = inject(RecordingFiles);
   private readonly language = inject(SparkLanguageService);
   private readonly names = instrumentNames();
 
@@ -97,7 +99,7 @@ export class ExportDialogComponent {
     const format = this.format();
     try {
       const song = this.store.song();
-      const about = { title: this.store.title(), origin: this.origin(), credits: await this.files.creditLines(song) };
+      const about = { title: this.store.title(), origin: this.origin(), credits: await this.files.creditLines(song), loadRecording: this.recordings.load };
       const file = await this.files.export(song, format, about, this.track());
       if (file === null) {
         this.error.set(this.language.t('app.files.abcImpossible'));

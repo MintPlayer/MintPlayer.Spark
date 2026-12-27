@@ -74,7 +74,7 @@
     }
 
     @if (song(); as music) {
-      <app-song-player [song]="music" />
+      <app-song-player [song]="music" [address]="address()" />
     }
 
     <dl>

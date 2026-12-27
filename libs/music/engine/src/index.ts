@@ -4,6 +4,10 @@ export type { IInstrumentSource, InstrumentData, SoundFontData, StereoOutput } f
 export type { InstrumentEvent, LoadInstrument, LoadRecording } from './instrument-loader';
 export type { StripMix } from './mixer';
 export * from './offline';
+export { measureDelay, reportedDelay } from './recording/delay';
+export * from './recording/opus';
+export * from './recording/peaks';
+export { openMicrophone, Recorder } from './recording/recorder';
 export * from './synths';
 export type { Loop, PlayedNote, TransportState } from './protocol';
 export { recordingId } from './protocol';

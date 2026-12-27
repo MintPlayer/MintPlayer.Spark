@@ -1,5 +1,6 @@
 import type { InstrumentData } from './instrument';
 import type { WorkletRequest } from './protocol';
+import { recordingId } from './protocol';
 import type { RecordingData } from './recordings';
 
 // Brings instruments and recordings into the worklet: the app fetches, the worklet reads. One at a time, so that sound is rendered between two banks.
@@ -19,6 +20,8 @@ export interface InstrumentEvent {
 
 /** An instrument that has not arrived after this long has failed. */
 const TIMEOUT = 30_000;
+/** A recording can be some megabytes. */
+const RECORDING_TIMEOUT = 120_000;
 
 export class InstrumentLoader {
   private readonly loads = new Map<string, Promise<boolean>>();
@@ -91,7 +94,7 @@ export class InstrumentLoader {
 
 function within<T>(promise: Promise<T>, id: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`The instrument "${id}" did not arrive in time.`)), TIMEOUT);
+    const timer = setTimeout(() => reject(new Error(`The instrument "${id}" did not arrive in time.`)), id.startsWith(recordingId('')) ? RECORDING_TIMEOUT : TIMEOUT);
     promise.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }

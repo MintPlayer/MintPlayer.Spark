@@ -1,7 +1,7 @@
 /// <reference path="./worklet-globals.d.ts" />
 import { EngineCore } from '../core';
 import type { EngineStatus, WorkletMessage, WorkletRequest, WorkletSetup } from '../protocol';
-import { PROCESSOR_NAME } from '../protocol';
+import { PROCESSOR_NAME, RECORDER_NAME } from '../protocol';
 
 // The AudioWorklet around EngineCore: messages in, sound and reports out. One stereo output per track, then the note being entered, then the metronome.
 
@@ -85,4 +85,40 @@ class EngineProcessor extends AudioWorkletProcessor {
   }
 }
 
+/** Frames that are sent at a time: about 40 ms. */
+const RECORDED_FRAMES = 2048;
+
+/** Passes on what comes in, with the context's frame at which it did. */
+class RecorderProcessor extends AudioWorkletProcessor {
+  private samples = new Float32Array(RECORDED_FRAMES);
+  private frame = 0;
+  private filled = 0;
+  private alive = true;
+
+  constructor() {
+    super();
+    this.port.onmessage = () => (this.alive = false);
+  }
+
+  override process(inputs: Float32Array[][]): boolean {
+    // No channel while nothing comes in: then a hole is left, which is silence.
+    const channel = inputs[0][0] as Float32Array | undefined;
+    if (channel === undefined) {
+      this.send();
+      return this.alive;
+    }
+    if (this.filled === 0) this.frame = currentFrame;
+    this.samples.set(channel, this.filled);
+    this.filled += channel.length;
+    if (this.filled + channel.length > RECORDED_FRAMES) this.send();
+    return this.alive;
+  }
+
+  private send(): void {
+    if (this.filled > 0) this.port.postMessage({ frame: this.frame, samples: this.samples.slice(0, this.filled) });
+    this.filled = 0;
+  }
+}
+
 registerProcessor(PROCESSOR_NAME, EngineProcessor);
+registerProcessor(RECORDER_NAME, RecorderProcessor);

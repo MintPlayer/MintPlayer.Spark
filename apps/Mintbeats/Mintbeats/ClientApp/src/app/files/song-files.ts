@@ -1,5 +1,5 @@
 import type { Fraction, Fragment, NewId, NoteEvent, Op, Slur, Song, SongProps, Track, Tuplet } from '@mintplayer/music-model';
-import { add, barAt, barStart, compare, earliest, equals, removeTrack, subtract, trackProps, tracksOf, ZERO } from '@mintplayer/music-model';
+import { add, barAt, barStart, clipProps, compare, earliest, equals, removeTrack, subtract, trackProps, tracksOf, ZERO } from '@mintplayer/music-model';
 
 // What import and export work out without a page or a server: the edits that put an imported song into the open one, the limits the server has,
 // and the names and texts of exported files (docs/mintbeats_PRD.md D25-D27).
@@ -51,7 +51,7 @@ function addImported(track: Track, order: number, newId: NewId): readonly Op[] {
   const ops: Op[] = [{ type: 'track', track: id, before: null, after: { ...trackProps(track), id, order } }];
   for (const clip of Object.values(track.clips)) {
     const to = clipIds.get(clip.id) as string;
-    ops.push({ type: 'record', kind: 'clip', track: id, clip: to, id: to, before: null, after: { id: to, length: clip.length } });
+    ops.push({ type: 'record', kind: 'clip', track: id, clip: to, id: to, before: null, after: { ...clipProps(clip), id: to } });
   }
   for (const placement of Object.values(track.placements)) {
     const clip = clipIds.get(placement.clip);

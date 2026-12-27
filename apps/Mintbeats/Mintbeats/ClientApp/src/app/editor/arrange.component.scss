@@ -108,6 +108,16 @@
     stroke-width: 2;
   }
 
+  &.recorded {
+    border-color: var(--bs-success);
+    background: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+
+    path {
+      stroke-width: 1.5;
+    }
+  }
+
   &.linked {
     border-style: dashed;
   }
@@ -134,6 +144,22 @@
   top: 0;
   left: 0.25rem;
   font-size: 0.75rem;
+}
+
+.audio-name {
+  position: absolute;
+  top: 0;
+  right: 0.75rem;
+  left: 0.25rem;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linked .audio-name {
+  left: 2rem;
 }
 
 .end {
