@@ -1,9 +1,9 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import type { Fraction, Fragment, Meter, NewTrack, NoteEvent, Op, Pitch, Selection, Song, Sung, Track, TrackProps } from '@mintplayer/music-model';
+import type { Fraction, Fragment, Meter, NewTrack, NoteEvent, Op, Pitch, Selection, Song, Sung, Technique, Track, TrackProps, TrackTab } from '@mintplayer/music-model';
 import {
-  add, addTrack, apply, barAt, barStart, changeTrack, clipToWrite, compare, contentEnd, copyNotes, deleteBars, earliest, fromMidi, insertBars, keyAt, makeUnique,
-  moveSemitones, moveSteps, pasteNotes, placedAt, placedIn, removeNotes, removeTrack, setKey, setLength, setMeter, setSlur, setTempo, subtract, sungNotes, toMidi,
-  toNumber, tracksOf, ZERO,
+  add, addTrack, apply, barAt, barStart, changeTrack, clipToWrite, compare, contentEnd, copyNotes, deleteBars, earliest, equals, fingeringOf, fromMidi, insertBars,
+  keyAt, makeUnique, MAX_FRET, moveSemitones, moveSteps, moveString, openString, pasteNotes, placedAt, placedIn, removeFret, removeNotes, removeTrack, setFret, setKey,
+  setLength, setMeter, setSlur, setString, setTechnique, setTempo, subtract, sungNotes, tabOf, toMidi, toNumber, tracksOf, withTab, ZERO,
 } from '@mintplayer/music-model';
 import type { BankInstrument } from '@mintplayer/music-bank';
 import { findInstrument } from '@mintplayer/music-bank';
@@ -11,8 +11,10 @@ import type { Ghost, Hit } from '@mintplayer/music-notation';
 import { toSounding, toWritten } from '@mintplayer/music-notation';
 import { SongStore } from '../song/song-store';
 import type { Caret, Pen } from './note-entry';
-import { altered, eventAt, gridOf, NEW_PEN, penLength, pitchOfLetter, startOf, stepCaret, write } from './note-entry';
+import { altered, eventAt, gridOf, NEW_PEN, penLength, pitchOfLetter, startOf, stepCaret, VALUES, write } from './note-entry';
 import { PlayerService } from './player.service';
+import type { TechniqueChange, TechniqueName } from './tablature';
+import { tabAfter, tabFor, toggled, typedFret } from './tablature';
 
 // What the user does in the editor (docs/mintbeats_PRD.md D13-D16, D18): the pen, the caret, what is selected, and the commands on them. The toolbar,
 // the staff, the piano and the keyboard all come here, so that they do the same.
@@ -26,6 +28,8 @@ export type View = 'staff' | 'roll' | 'steps' | 'arrange';
 export type Said = { readonly key: string; readonly count?: number } | { readonly place: Caret; readonly voice: number };
 
 const NOTHING: ReadonlySet<string> = new Set();
+/** So long after a digit the next one still belongs to the same fret, in milliseconds. */
+const TYPING = 1200;
 
 @Injectable()
 export class EditorService {
@@ -58,6 +62,16 @@ export class EditorService {
   /** The pitch that the next letter comes near to. */
   private last: Pitch | null = null;
 
+  /** The strings of the track that the user works in, when they are on the page. */
+  readonly tab = computed((): TrackTab | null => {
+    const track = this.song().tracks[this.store.active() ?? ''] as Track | undefined;
+    const tab = track === undefined ? null : tabOf(track);
+    return tab?.view === 'staff' ? null : tab;
+  });
+  /** The string that the caret stands on, where frets are typed. */
+  readonly string = computed(() => (this.tab() === null ? null : (this.caret()?.string ?? null)));
+  private typed: { readonly caret: Caret; readonly fret: number; readonly at: number } | null = null;
+
   constructor() {
     // Undo, and other people, take notes away and tracks too.
     effect(() => {
@@ -77,8 +91,11 @@ export class EditorService {
     }
     const caret = this.caret();
     if (active === null) this.caret.set(null);
-    else if (caret === null || caret.track !== active) this.caret.set({ track: active, staff: 0, time: caret?.time ?? ZERO });
-    else if (caret.staff >= song.tracks[active].clefs.length) this.caret.set({ ...caret, staff: 0 });
+    else if (caret === null || caret.track !== active) this.caret.set(onTrack(song.tracks[active], { track: active, staff: 0, time: caret?.time ?? ZERO }));
+    else {
+      const next = onTrack(song.tracks[active], caret);
+      if (next.staff !== caret.staff || (next.string ?? null) !== (caret.string ?? null)) this.caret.set(next);
+    }
     const end = barStart(song, song.bars);
     const now = this.caret();
     if (now !== null && compare(now.time, end) > 0) this.caret.set({ ...now, time: end });
@@ -122,7 +139,7 @@ export class EditorService {
   }
 
   private lengthOfSelection(): void {
-    const selection = this.selection();
+    const selection = this.selection() ?? (this.string() === null ? null : this.atCaret());
     if (selection !== null) void this.store.run('length', (song) => setLength(song, selection, penLength(this.pen())));
   }
 
@@ -151,15 +168,173 @@ export class EditorService {
     }
     const pen = this.pen();
     const pitch = altered(this.song(), hit.track, hit.bar, hit.written, hit.pitch, pen.alter);
-    this.ghost.set({ track: hit.track, staff: hit.staff, bar: hit.bar, barTime: hit.barTime, pitch, value: pen.value });
+    this.ghost.set({ track: hit.track, staff: hit.staff, bar: hit.bar, barTime: hit.barTime, pitch, value: pen.value, string: hit.string });
   }
 
   /** Writes the note that was pointed at. */
   put(hit: Hit): void {
     this.ghost.set(null);
+    // On a string there is no telling which fret: that is typed, or chosen in the bar of the strings.
+    if (hit.string !== null) return this.putOnString(hit);
     const pitch = altered(this.song(), hit.track, hit.bar, hit.written, hit.pitch, this.pen().alter);
     this.caret.set({ track: hit.track, staff: hit.staff, time: hit.time });
     this.writeAtCaret(() => [pitch]);
+  }
+
+  /** Puts the caret on a string: at the start of the note that was pointed at, or else at that place. */
+  private putOnString(hit: Hit): void {
+    const event = hit.item?.kind === 'head' ? hit.item.event : null;
+    const clip = event === null ? undefined : Object.values(this.song().tracks[hit.track].clips).find((c) => Object.hasOwn(c.events, event));
+    const place: Caret = { track: hit.track, staff: hit.staff, string: hit.string, time: hit.time };
+    this.setPen({ voice: hit.voice });
+    this.caret.set(place);
+    this.selection.set(null);
+    if (event !== null && clip !== undefined) {
+      const said = this.placeOf(hit.track, clip.id, event);
+      if ('place' in said) this.caret.set({ ...place, time: said.place.time });
+      this.player.preview(hit.track, toMidi(hit.pitch), clip.events[event].velocity);
+    }
+    this.sayPlace();
+  }
+
+  private sayPlace(): void {
+    const place = this.caret();
+    if (place !== null) this.said.set({ place, voice: this.pen().voice });
+  }
+
+  /** The note that begins at the caret. */
+  private atCaret(song = this.song()): Selection | null {
+    const caret = this.caret();
+    const found = caret === null ? null : eventAt(song, caret, this.pen().voice);
+    if (caret === null || found === null) return null;
+    const track = song.tracks[caret.track];
+    const start = placedAt(song, track, caret.time)?.start ?? ZERO;
+    if (!equals(add(start, track.clips[found.clip].events[found.event].at), caret.time)) return null;
+    return { track: caret.track, clip: found.clip, events: new Set([found.event]) };
+  }
+
+  /** What a technique, or another string, is for: what is selected; the string under the caret; or the note that was just written. */
+  private readonly meant = computed((): { readonly notes: Selection; readonly string: number | null } | null => {
+    const selection = this.selection();
+    if (selection !== null) return { notes: selection, string: null };
+    const string = this.string();
+    const notes = string === null ? this.beforeCaret() : this.atCaret();
+    if (notes === null) return null;
+    if (string === null) return { notes, string: null };
+    return this.placesOf(notes).some((p) => p?.string === string) ? { notes, string } : null;
+  });
+
+  private placesOf({ track, clip, events }: Selection): readonly ({ readonly string: number; readonly fret: number } | null)[] {
+    const tab = this.tab();
+    const [event] = events;
+    return tab === null ? [] : (fingeringOf(this.song().tracks[track].clips[clip], tab).get(event) ?? []);
+  }
+
+  /** The fret under the caret; null when there is none. */
+  readonly fretNow = computed(() => {
+    const string = this.string();
+    const notes = string === null ? null : this.atCaret();
+    return notes === null ? null : (this.placesOf(notes).find((p) => p?.string === string)?.fret ?? null);
+  });
+
+  /** How the note is played that the techniques are for; null when there is none. */
+  readonly technique = computed((): Technique | null => {
+    const meant = this.meant();
+    if (meant === null || this.tab() === null) return null;
+    const [id] = meant.notes.events;
+    const pitches = this.song().tracks[meant.notes.track].clips[meant.notes.clip].events[id]?.pitches ?? [];
+    const at = meant.string === null ? 0 : this.placesOf(meant.notes).findIndex((p) => p?.string === meant.string);
+    return pitches[at]?.technique ?? {};
+  });
+
+  setTechnique(change: TechniqueChange): void {
+    const meant = this.meant();
+    if (meant === null) return;
+    const before = this.song();
+    void this.store.run('technique', (song) => setTechnique(song, meant.notes, change, meant.string)).then((isDone) => {
+      // It leads to the next note, and there is none on that string.
+      if (!isDone && change.link != null && before === this.song() && this.store.refusal() === null) this.said.set({ key: 'app.tab.noNext' });
+    });
+  }
+
+  toggleTechnique(name: TechniqueName): void {
+    const technique = this.technique();
+    if (technique !== null) this.setTechnique(toggled(technique, name));
+  }
+
+  /** The same sound on the string above (-1) or below (1). */
+  moveString(by: 1 | -1): void {
+    const meant = this.meant();
+    const caret = this.caret();
+    if (meant === null || caret === null) return;
+    const { notes, string } = meant;
+    if (string === null) return void this.store.run('string', (song) => moveString(song, notes, by));
+    const at = this.placesOf(notes).findIndex((p) => p?.string === string);
+    const [id] = notes.events;
+    const midi = toMidi(this.song().tracks[notes.track].clips[notes.clip].events[id].pitches[at]);
+    void this.store.run('string', (song) => setString(song, notes, midi, string + by), () => {
+      this.caret.set({ ...caret, string: string + by });
+      this.sayPlace();
+    });
+  }
+
+  /** To the string above (-1) or below (1), without moving a note. */
+  walkString(by: 1 | -1): void {
+    const caret = this.caret();
+    const tab = this.tab();
+    const string = this.string();
+    if (caret === null || tab === null || string === null) return;
+    this.selection.set(null);
+    this.caret.set({ ...caret, string: Math.min(tab.tuning.length, Math.max(1, string + by)) });
+    this.sayPlace();
+  }
+
+  /** A digit on a string. */
+  digit(digit: number): void {
+    const caret = this.caret();
+    const tab = this.tab();
+    if (caret === null || tab === null) return;
+    const now = Date.now();
+    const { typed } = this;
+    const goesOn = typed !== null && now - typed.at < TYPING && typed.caret.track === caret.track && typed.caret.string === caret.string && equals(typed.caret.time, caret.time);
+    const fret = typedFret(goesOn ? typed.fret : null, digit, MAX_FRET - tab.capo);
+    this.typed = { caret, fret, at: now };
+    this.fret(fret);
+  }
+
+  /** Writes a fret on the string under the caret: in the note that begins there, or as a new one. The caret stays, for the other strings of a chord. */
+  fret(fret: number): void {
+    if (!this.mayWrite() || this.string() === null) return;
+    const pen = this.pen();
+    let made: Pitch | null = null;
+    void this.store.run(
+      'fret',
+      (song, newId) => {
+        const caret = this.caret();
+        const tab = caret === null ? null : tabOf(song.tracks[caret.track]);
+        const string = caret?.string ?? null;
+        const open = tab === null || string === null ? undefined : openString(tab, string);
+        if (caret === null || tab === null || string === null || open === undefined || fret < 0 || fret > MAX_FRET - tab.capo) return [];
+        const { fifths } = keyAt(song, Math.min(song.bars - 1, barAt(song, caret.time)));
+        made = withTab(fromMidi(open + fret, fifths), { string });
+        const there = this.atCaret(song);
+        if (there !== null) return setFret(song, there, string, fret, (midi) => fromMidi(midi, fifths));
+        return write(song, caret, { ...pen, chord: false }, [made], newId)?.ops ?? [];
+      },
+      () => {
+        this.selection.set(null);
+        if (made === null) return;
+        this.last = made;
+        this.player.preview(this.store.active() ?? '', toMidi(made));
+        this.sayPlace();
+      },
+    );
+  }
+
+  /** The next shorter (1) or longer (-1) length. */
+  stepLength(by: 1 | -1): void {
+    const value = VALUES[VALUES.findIndex((v) => v === this.pen().value) + by];
+    if (value !== undefined) this.chooseLength(value);
   }
 
   /** A letter: 0 is C, 6 is B. `chord` adds it to the note before the caret. */
@@ -214,12 +389,12 @@ export class EditorService {
   /** Selects what was pointed at. */
   pick(hit: Hit, adds: boolean): void {
     if (hit.track !== this.store.active()) this.store.activate(hit.track);
-    this.caret.set({ track: hit.track, staff: hit.staff, time: hit.time });
+    this.caret.set({ track: hit.track, staff: hit.staff, string: hit.string, time: hit.time });
     const item = hit.item;
     const event = item !== null && item.kind === 'head' ? item.event : null;
     if (event === null) {
       if (!adds) this.selection.set(null);
-      this.said.set({ place: { track: hit.track, staff: hit.staff, time: hit.time }, voice: hit.voice });
+      this.said.set({ place: { track: hit.track, staff: hit.staff, string: hit.string, time: hit.time }, voice: hit.voice });
       return;
     }
     this.selectEvents(hit.track, [event], adds);
@@ -245,7 +420,8 @@ export class EditorService {
     const song = this.song();
     const event = song.tracks[track].clips[clip].events[id];
     const start = startOf(song, song.tracks[track], clip, this.caret()?.time ?? null);
-    return { place: { track, staff: event.staff, time: add(start, event.at) }, voice: event.voice };
+    const string = this.caret()?.track === track ? this.caret()?.string : null;
+    return { place: { track, staff: event.staff, string, time: add(start, event.at) }, voice: event.voice };
   }
 
   private hear(event: NoteEvent): void {
@@ -263,7 +439,7 @@ export class EditorService {
 
   /** Selects a note with its place, to write the words under it. */
   goToNote(track: string, { at, clip, event }: Sung): void {
-    this.caret.set({ track, staff: Math.min(event.staff, this.song().tracks[track].clefs.length - 1), time: at });
+    this.caret.set(onTrack(this.song().tracks[track], { track, staff: event.staff, time: at }));
     this.selection.set({ track, clip, events: new Set([event.id]) });
     this.hear(event);
   }
@@ -319,8 +495,14 @@ export class EditorService {
   walkStaff(direction: 1 | -1): void {
     const caret = this.caret();
     const song = this.song();
-    const staves = tracksOf(song).flatMap((track) => track.clefs.map((_, staff) => ({ track: track.id, staff })));
-    const at = staves.findIndex((s) => s.track === caret?.track && s.staff === caret.staff);
+    const staves = tracksOf(song).flatMap((track): Omit<Caret, 'time'>[] => {
+      const view = tabOf(track)?.view ?? 'staff';
+      return [
+        ...(view === 'tab' ? [] : track.clefs.map((_, staff) => ({ track: track.id, staff, string: null }))),
+        ...(view === 'staff' ? [] : [{ track: track.id, staff: 0, string: 1 }]),
+      ];
+    });
+    const at = staves.findIndex((s) => s.track === caret?.track && s.staff === caret.staff && (s.string === null) === (caret.string == null));
     const to = staves[at + direction];
     if (caret === null || to === undefined) return;
     this.selection.set(null);
@@ -332,6 +514,12 @@ export class EditorService {
 
   /** Up and down: steps of the key, or semitones. */
   raise(amount: number, by: 'step' | 'semitone'): void {
+    // On a string it is the fret that goes up and down.
+    if (this.selection() === null && this.string() !== null) {
+      const fret = this.fretNow();
+      if (fret !== null) this.fret(fret + amount);
+      return;
+    }
     const selection = this.selection() ?? this.beforeCaret();
     if (selection === null) return;
     const move = by === 'step' ? moveSteps : moveSemitones;
@@ -357,6 +545,12 @@ export class EditorService {
 
   /** Delete takes what is selected; without a selection, `back` takes the note before the caret. */
   remove(back = false): void {
+    const string = this.selection() === null ? this.string() : null;
+    if (string !== null) {
+      const notes = this.atCaret();
+      if (notes !== null) void this.store.run('remove', (song) => removeFret(song, notes, string), () => this.said.set({ key: 'app.editor.removed', count: 1 }));
+      return;
+    }
     const selection = this.selection() ?? (back ? this.beforeCaret() : null);
     if (selection === null) return;
     const count = selection.events.size;
@@ -498,6 +692,7 @@ export class EditorService {
         synth: null,
         transpose: instrument.transpose,
         ...(fits ? { clefs: instrument.clefs } : {}),
+        tab: tabAfter(owner.tab, findInstrument(owner.instrument), instrument),
         // A name that the user gave stays.
         ...(owner.name === oldName ? { name } : {}),
       });
@@ -532,11 +727,20 @@ export const newTrack = (instrument: BankInstrument, name: string): NewTrack => 
   instrument: instrument.id,
   clefs: instrument.clefs,
   transpose: instrument.transpose,
+  tab: tabFor(instrument),
   volume: 0.8,
   pan: 0,
   mute: false,
   solo: false,
 });
+
+/** The caret on a staff that the track has: on a string only when there is a tab, and always when there is nothing else. */
+export function onTrack(track: Track, caret: Caret): Caret {
+  const tab = tabOf(track);
+  const strings = tab === null || tab.view === 'staff' ? 0 : tab.tuning.length;
+  const string = strings === 0 ? null : (caret.string ?? (tab?.view === 'tab' ? 1 : null));
+  return { ...caret, staff: Math.min(caret.staff, track.clefs.length - 1), string: string === null ? null : Math.min(string, strings) };
+}
 
 /** Where the note begins that ends at the caret or sounds into it. */
 function eventBefore(song: Song, caret: Caret, voice: number): Fraction | null {

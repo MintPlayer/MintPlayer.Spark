@@ -14,8 +14,8 @@ const PER_HYPHEN = 9 * SPACE;
 /** From the bottom of a line of words up to where its letters stand. */
 const DESCENT = 0.5 * SPACE;
 
-/** Keeps room beside a note for a syllable. VexFlow places it as a text of its own, but draws nothing. */
-class Room extends Annotation {
+/** Keeps room beside a note, for a syllable or a sign. VexFlow places it as a text of its own, but draws nothing. */
+export class Room extends Annotation {
   constructor(text: string, extra: number, isHeld: boolean) {
     super(text);
     this.setFont(WORD_FAMILY, `${WORD_SIZE}px`);

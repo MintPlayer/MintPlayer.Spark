@@ -31,7 +31,7 @@ const counted = (prefix: string, counts: Readonly<Record<string, number | undefi
   Object.entries(counts).map(([code, count]) => ({ key: prefix + code, count: count ?? 0 }));
 
 /**
- * The Import dialog (D5, D25-D27): a MusicXML, MXL, MIDI or ABC file, pasted ABC, or music found in a source (D29). After reading it shows what is in it and what was left out
+ * The Import dialog (D5, D25-D27): a MusicXML, MXL, MIDI, Guitar Pro or ABC file, pasted ABC, or music found in a source (D29). After reading it shows what is in it and what was left out
  * or changed, asks where the music comes from, and adds it to the open song. It sits in the page that provides the SongStore.
  */
 @Component({

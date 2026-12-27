@@ -204,6 +204,9 @@
         <button type="button" [color]="colors.secondary" [disabled]="editor.copied() === null" (click)="editor.paste()" data-paste>{{ 'app.editor.paste' | t }}</button>
       </div>
     }
+    @if (editor.tab() !== null && editor.view() === 'staff' && store.mayEdit()) {
+      <app-tab-bar />
+    }
     @if (words() && editor.view() === 'staff' && store.mayEdit()) {
       <app-words-bar />
     }
@@ -213,7 +216,7 @@
     @if (piano() && store.mayEdit()) {
       <app-piano />
     }
-    <p id="staff-keys" class="hidden">{{ 'app.editor.keys' | t }}</p>
+    <p id="staff-keys" class="hidden">{{ (editor.string() === null ? 'app.editor.keys' : 'app.tab.keys') | t }}</p>
     <p class="hidden" aria-live="polite" data-spoken>{{ spoken() }}</p>
 
     <app-bar-dialog [(open)]="bars" />

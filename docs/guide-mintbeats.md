@@ -51,6 +51,30 @@ A screen reader says the note you are on. **Piano** shows keys to tap, for phone
 
 While the song plays, the syllable that is sung lights up. Words are in the PDF, in MusicXML, MIDI and ABC files, and in a song that you publish.
 
+## Tablature for guitar, bass and banjo
+
+A guitar, a bass or a banjo gets a tablature under its staff. The **TAB** button of a track chooses what you see: the staff, the tablature or both. There you also choose the tuning (drop D, DADGAD, a ukulele and more), tune each string, add or
+remove one, and put on a capo. The notes keep their sound; Mintbeats works out the frets, with as little moving of the hand as it can.
+
+Click a string, or go to the tablature with `Alt` + arrow down. Then:
+
+| Key | Does |
+|---|---|
+| `0` to `9` | writes a fret; two digits in a row make one of two, such as 12 |
+| arrows up and down | another string; with `Shift` the fret itself goes up or down |
+| arrows left and right | the note before or after |
+| `Alt` + `Shift` + up or down | puts the same sound on the next string |
+| `+` `-` | a shorter or longer note |
+| `H` | a hammer-on or pull-off to the next note |
+| `S` | a slide to the next note; with `Shift` that note is struck too |
+| `B` | a bend |
+| `V` | vibrato: slight, then wide, then none |
+| `P` | palm mute |
+| `R` | a rest |
+| `Delete` | removes the fret |
+
+The cursor stays where it is after a fret, so that you can add the other strings of a chord. The bar at the bottom does the same for a mouse or a finger, and has the kinds of bends and slides. All of it is played as well: a bend really bends.
+
 ## The four views
 
 Above the staff you choose how you look at the song. The notes are the same in every view.
@@ -83,7 +107,7 @@ Put the caret in a bar and open **Bars…**. Tempo, time signature and key hold 
 
 ## Bringing in music
 
-**Import** reads MusicXML, MXL, MIDI and ABC files, and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
+**Import** reads MusicXML, MXL, MIDI, ABC and Guitar Pro files (`.gp3`, `.gp4`, `.gp5` and `.gp`), and ABC notation that you paste. Mintbeats asks where the music comes from and whether you may use it, and keeps
 the answer with the song. It never fetches a web address by itself.
 
 **Search for music** is in the same window. OpenScore has songs and string quartets of the 19th century that everybody may use. The Session has traditional tunes, mostly Irish, often in several versions.

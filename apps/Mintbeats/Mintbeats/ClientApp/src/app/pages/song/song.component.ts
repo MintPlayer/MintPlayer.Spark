@@ -33,6 +33,7 @@ import { isPhone, PlayerService } from '../../editor/player.service';
 import { RollComponent } from '../../editor/roll.component';
 import { isElsewhere, press, pressAnywhere } from '../../editor/shortcuts';
 import { StepsComponent } from '../../editor/steps.component';
+import { TabBarComponent } from '../../editor/tab-bar.component';
 import { ToolbarComponent } from '../../editor/toolbar.component';
 import { TracksPanelComponent } from '../../editor/tracks-panel.component';
 import { TransportComponent } from '../../editor/transport.component';
@@ -63,8 +64,7 @@ const LOOKS_LIKE_ABC = /^\s*(%abc|[XTMLKQ]:)/m;
     ArrangeComponent, AudioDialogComponent, BarDialogComponent, BsAlertComponent, BsBadgeComponent, BsButtonGroupComponent, BsButtonTypeDirective, BsOffcanvasComponent,
     BsOffcanvasHeaderDirective, BsSpinnerComponent, ExportDialogComponent, ImportDialogComponent, PianoComponent, RollComponent, RouterLink, ScoreComponent,
     SparkIconComponent, StepsComponent, ToolbarComponent, TracksPanelComponent, TransportComponent, TranslateKeyPipe, VersionsDialogComponent,
-    TakeBarComponent,
-    WordsBarComponent,
+    TabBarComponent, TakeBarComponent, WordsBarComponent,
   ],
   providers: [SongStore, RecordingFiles, PlayerService, EditorService, MidiTakeService, MidiKeyboard, RecorderService],
   templateUrl: './song.component.html',
@@ -139,7 +139,7 @@ export default class SongComponent {
   protected readonly cursors = computed(() => {
     const caret = this.editor.caret();
     if (caret === null || !this.store.mayEdit() || this.player.isPlaying()) return [];
-    return [{ id: 'caret', name: '', color: 'var(--bs-primary)', track: caret.track, staff: caret.staff, time: caret.time[0] / caret.time[1] }];
+    return [{ id: 'caret', name: '', color: 'var(--bs-primary)', track: caret.track, staff: caret.staff, string: caret.string, time: caret.time[0] / caret.time[1] }];
   });
   protected readonly activeName = computed(() => this.trackName(this.store.active()));
   protected readonly saveText = computed(() => `app.save.${this.store.save()}`);
@@ -226,8 +226,11 @@ export default class SongComponent {
     location.reload();
   }
 
-  private readonly gestureOf = ({ hit, event }: ScoreTap): Gesture =>
-    hit.word === null && hit.track === this.store.active() && hit.step >= -REACH && hit.step <= 8 + REACH ? 'press' : event.pointerType === 'mouse' ? 'frame' : 'pan';
+  private readonly gestureOf = ({ hit, event }: ScoreTap): Gesture => {
+    // A tab reaches further down than a staff.
+    const isNear = hit.step >= (hit.string === null ? -REACH : -2 * REACH) && hit.step <= 8 + REACH;
+    return hit.word === null && hit.track === this.store.active() && isNear ? 'press' : event.pointerType === 'mouse' ? 'frame' : 'pan';
+  };
 
   /** The pointer is down, or a mouse moves over the staff. */
   protected aimAt(tap: ScoreTap | null, isDown: boolean): void {
@@ -236,6 +239,10 @@ export default class SongComponent {
     const ghost = this.editor.ghost();
     if (!isDown || ghost === null) {
       this.aim.set(null);
+      return;
+    }
+    if (ghost.string != null) {
+      this.aim.set(fill(this.language.t('app.say.string'), { string: ghost.string }));
       return;
     }
     this.aim.set(pitchInWords(tap?.hit.written ?? ghost.pitch, (key) => this.language.t(key)));
@@ -345,10 +352,13 @@ export default class SongComponent {
     }
     const score = this.score()?.score;
     if (score == null) return;
-    const row = score.staves.findIndex((s) => s.track === said.place.track && s.staff === said.place.staff);
+    const { track, staff, string = null } = said.place;
+    const own = score.staves.findIndex((s) => s.track === track && s.staff === staff && (s.tab === null) === (string === null));
+    const row = own < 0 ? score.staves.findIndex((s) => s.track === track && s.staff === staff) : own;
     if (row < 0) return;
+    const on = string === null || own < 0 ? '' : `${fill(t('app.say.string'), { string })}, `;
     const step = readingOrder(score, row, said.voice).findLast((s) => compare(s.time, said.place.time) <= 0);
-    if (step !== undefined) this.spoken.set(inWords(step.description, t));
+    if (step !== undefined) this.spoken.set(on + inWords(step.description, t));
     else this.spoken.set(fill(t('app.say.bar'), { bar: 1 }));
   }
 }

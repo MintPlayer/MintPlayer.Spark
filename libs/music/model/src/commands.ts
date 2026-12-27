@@ -185,11 +185,38 @@ export function setFret(song: Song, selection: Selection, string: number, fret: 
   });
 }
 
+/** Takes away what is on a string: the note when it is all there is, else that pitch of the chord. The others stay where they are seen. */
+export function removeFret(song: Song, selection: Selection, string: number): readonly Op[] {
+  const track = song.tracks[selection.track];
+  if (track.tab === null) return [];
+  const fingering = fingeringOf(track.clips[selection.clip], track.tab);
+  const alone = new Set<string>();
+  const ops = collect(song, (edits) => {
+    for (const event of selected(edits, selection)) {
+      const places = fingering.get(event.id) ?? [];
+      const at = places.findIndex((p) => p?.string === string);
+      if (at < 0) continue;
+      if (event.pitches.length === 1) {
+        alone.add(event.id);
+        continue;
+      }
+      const pitches = event.pitches.flatMap((p, i) => (i === at ? [] : [withTab(p, { string: places[i]?.string ?? null })]));
+      edits.record('event', selection.track, selection.clip, event, { ...event, pitches });
+    }
+  });
+  return alone.size === 0 ? ops : [...ops, ...removeNotes(song, { ...selection, events: alone })];
+}
+
 /**
  * Changes how notes are played. A link needs the next note on the same string: both get the first string on which that is possible, and a note that has
- * nothing after it gets none.
+ * nothing after it gets none. With a string, only what is on that one is changed.
  */
-export function setTechnique(song: Song, selection: Selection, change: Partial<{ readonly [K in keyof Technique]: Technique[K] | null }>): readonly Op[] {
+export function setTechnique(
+  song: Song,
+  selection: Selection,
+  change: Partial<{ readonly [K in keyof Technique]: Technique[K] | null }>,
+  only: number | null = null,
+): readonly Op[] {
   const { track: id, clip } = selection;
   const { tab } = song.tracks[id];
   if (tab === null) return [];
@@ -198,11 +225,12 @@ export function setTechnique(song: Song, selection: Selection, change: Partial<{
       const fingering = fingeringOf(edits.clip(id, clip), tab);
       const event = edits.clip(id, clip).events[name];
       const places = fingering.get(name) ?? [];
+      const isMeant = (i: number): boolean => only === null || places[i]?.string === only;
       const merged = (pitch: Pitch): Technique =>
         Object.fromEntries(Object.entries({ ...pitch.technique, ...change }).filter(([, value]) => value !== null)) as Technique;
       const link = TAB_LINKS.find((l): l is TabLink => l === change.link);
       if (link === undefined) {
-        edits.record('event', id, clip, event, { ...event, pitches: event.pitches.map((p) => withTab(p, { technique: merged(p) })) });
+        edits.record('event', id, clip, event, { ...event, pitches: event.pitches.map((p, i) => (isMeant(i) ? withTab(p, { technique: merged(p) }) : p)) });
         continue;
       }
       const end = add(event.at, event.length);
@@ -212,6 +240,7 @@ export function setTechnique(song: Song, selection: Selection, change: Partial<{
       const targets = [...next.pitches];
       // From the lowest: each pitch is led to the one at its place in the next chord.
       const pitches = event.pitches.map((p, i) => {
+        if (!isMeant(i)) return p;
         const to = next.pitches[Math.min(i, next.pitches.length - 1)];
         const order = [places[i]?.string, ...tab.tuning.map((_, s) => s + 1)];
         const string = i >= next.pitches.length ? undefined

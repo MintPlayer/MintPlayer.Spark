@@ -671,6 +671,9 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
   - *Stored:* a track has `tab` (tuning, capo, and what is shown: staff, tab or both) or null; a pitch may have a `string` and a `technique` (`model/src/tab.ts`). `fingeringOf` chooses the strings that the user did not. The fret is never stored.
   - *Played:* `model/src/bending.ts` turns techniques into a line of pitch, a length and a force for each note. A note that is hammered or slid to is not struck again: it is heard in the note before it. The engine bends each note by itself, also in a chord.
   - *Drawn:* a tab is a staff row of its own, put in line with the staff by the same formatter; its frets, lines and signs are our own drawing (`notation/src/vexflow/tab-drawing.ts`), so the PDF has them too. Alone, it also shows stems, beams and rests.
+  - *Written by hand (Claude's, 2026-12-27):* the caret can stand on a string. There digits are frets and letters are techniques, as in the common tab editors, so a letter writes no note there. The caret stays after a fret, for the other strings of a chord and the
+    second digit (within 1.2 s). A press on a string only puts the caret there, because it can't say which fret; the bar under the staff has the frets as buttons, for a finger. A technique is for the string under the caret, or for all that is selected.
+  - *A new track (Claude's):* guitars, basses and the banjo get staff and tab at once, with their usual tuning; other instruments on one staff can get one in the **TAB** dialog. Another instrument brings its own tuning, unless somebody tuned the strings.
   - *Measured, with small scripts:* on a SoundFont, a synth and a sampled instrument, a hammer-on and a slide strike once and reach the right pitch, and a bend of a whole tone reaches +2.00 semitones. In a SoundFont chord the other note stays at 0 cents. The player's
     pitch wheel needed a correction of 128/127. 8,000 notes get their strings in 75 ms. The C scale and the open E, C, G and F chords get their usual shapes.
 - *Left out:* chord diagrams, strumming.
@@ -826,7 +829,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
-| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the Guitar Pro reader (`MintPlayer.GuitarPro`, versions 3 to 8, with tests) are written. Still to do: the editor's controls, tests of the rest |
+| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the Guitar Pro reader (`MintPlayer.GuitarPro`, versions 3 to 8, with tests) are written, and so are the editor's controls, the guide and tests of all parts (not run yet: CI runs them with the pull request). Tried in a browser, see the log |
 | 6 | Plugins we ship (D73) | not started |
 | 7 | Guide, browser check, pull request | not started |
 
@@ -895,3 +898,6 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
   Not tried: Firefox, Safari, a phone's own keyboard, and the `outdated` notice in a browser (its server side is in `SongContentTests`).
 - **2026-12-27, recording notes (D70).** Tried in a browser (Chromium, `dotnet run`): four keys of the computer, held for almost a quarter each while the Canon played, became four quarters on their beats in the song, and undo took them away. They were kept as about 20 ms late, which is how long the
   test script took to begin. Not tried: a MIDI keyboard, the pedal, the triplet grid by hand, Firefox and Safari.
+- **2026-12-27, writing tablature (D71).** Tried in a browser (Chromium, `dotnet run`), also at 390 px wide: a chord, a fret of two digits, a hammer-on, a bend with its height, vibrato, palm mute, a slide out, the same sound on another string, removing a fret, another tuning, the tab alone, guitar to bass, and reading a `.gp5` file up to the question
+  where it comes from. Faults that came up, all fixed: the caret's line ran through the digits, the line of a bend ran through the rest behind it, and on a phone the bar took half the height. Not a fault of the app: after a library is edited while the host runs, the dev server answers 404 for the import worker, and every
+  import says that the file is damaged. Restart the host. Not tried: listening by ear, a finger on a real phone, Firefox and Safari.

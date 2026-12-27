@@ -1,0 +1,69 @@
+<bs-form>
+  <div class="tab" role="toolbar" [attr.aria-label]="'app.tab.playing' | t">
+    <div class="frets">
+      <span aria-hidden="true">{{ 'app.tab.fret' | t }}</span>
+      <bs-button-group [label]="'app.tab.fret' | t">
+        @for (fret of frets(); track fret) {
+          <button
+            type="button"
+            [color]="on(editor.fretNow() === fret)"
+            [attr.aria-pressed]="editor.fretNow() === fret"
+            [attr.aria-label]="('app.tab.fret' | t) + ' ' + fret"
+            [disabled]="editor.string() === null"
+            (click)="editor.fret(fret)"
+            [attr.data-fret]="fret"
+          >
+            {{ fret }}
+          </button>
+        }
+      </bs-button-group>
+    </div>
+
+    <div class="ways">
+      <bs-button-group [label]="'app.tab.strings' | t">
+        <button type="button" [color]="colors.secondary" [disabled]="editor.technique() === null" [title]="('app.tab.stringUp' | t) + ' (Alt+Shift+↑)'" [attr.aria-label]="'app.tab.stringUp' | t" (click)="editor.moveString(-1)" data-string-up>
+          <spark-icon name="chevron-up" />
+        </button>
+        <button type="button" [color]="colors.secondary" [disabled]="editor.technique() === null" [title]="('app.tab.stringDown' | t) + ' (Alt+Shift+↓)'" [attr.aria-label]="'app.tab.stringDown' | t" (click)="editor.moveString(1)" data-string-down>
+          <spark-icon name="chevron-down" />
+        </button>
+      </bs-button-group>
+
+      <bs-button-group [label]="'app.tab.playing' | t">
+        @for (button of buttons; track button.name) {
+          <button
+            type="button"
+            [color]="on(editor.technique() !== null && has(editor.technique()!, button.name))"
+            [attr.aria-pressed]="editor.technique() !== null && has(editor.technique()!, button.name)"
+            [disabled]="editor.technique() === null"
+            [title]="('app.tab.' + button.name | t) + ' (' + button.key + ')'"
+            [attr.aria-label]="'app.tab.' + button.name | t"
+            (click)="editor.toggleTechnique(button.name)"
+            [attr.data-technique]="button.name"
+          >
+            {{ button.sign }}
+          </button>
+        }
+      </bs-button-group>
+
+      <label>
+        <span>{{ 'app.tab.bends.bend' | t }}</span>
+        <bs-select [options]="shapes()" [value]="bendShape()" [disabled]="editor.technique() === null" (valueChange)="chooseBend($event, bendHeight())" [inputLabel]="'app.tab.bendTitle' | t" data-bend />
+      </label>
+      @if (bendShape() !== 'none') {
+        <bs-select [options]="heights()" [value]="bendHeight()" (valueChange)="chooseBend(bendShape(), $event)" [inputLabel]="'app.tab.heightTitle' | t" data-bend-height />
+      }
+      <label>
+        <span>{{ 'app.tab.slideIn' | t }}</span>
+        <bs-select [options]="slidesIn()" [value]="slideIn()" [disabled]="editor.technique() === null" (valueChange)="chooseSlideIn($event)" [inputLabel]="'app.tab.slideIn' | t" data-slide-in />
+      </label>
+      <label>
+        <span>{{ 'app.tab.slideOut' | t }}</span>
+        <bs-select [options]="slidesOut()" [value]="slideOut()" [disabled]="editor.technique() === null" (valueChange)="chooseSlideOut($event)" [inputLabel]="'app.tab.slideOut' | t" data-slide-out />
+      </label>
+    </div>
+    @if (editor.string() === null) {
+      <p class="help">{{ 'app.tab.help' | t }}</p>
+    }
+  </div>
+</bs-form>

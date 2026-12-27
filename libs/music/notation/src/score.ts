@@ -12,6 +12,7 @@ import {
   keyAt,
   meterAt,
   subtract,
+  tabOf,
   toDiatonic,
   toMidi,
   tracksOf,
@@ -328,8 +329,7 @@ const contentOf = (bar: Omit<Bar, 'content' | 'index' | 'start'>): string =>
 export function buildScore(song: Song): Score {
   const tracks = tracksOf(song);
   const staves: StaffInfo[] = tracks.flatMap((track) => {
-    // Strings are for an instrument that is written on one staff.
-    const tab = track.clefs.length === 1 && track.clefs[0] !== 'percussion' ? track.tab : null;
+    const tab = tabOf(track);
     const plain = tab?.view === 'tab' ? [] : track.clefs.map((clef, staff) => ({ clef, staff, tab: null, isAlone: false }));
     const tabs = tab === null || tab.view === 'staff' ? [] : [{ clef: track.clefs[0], staff: 0, tab, isAlone: tab.view === 'tab' }];
     const rows = [...plain, ...tabs];

@@ -1133,9 +1133,9 @@
         "nl": "Aangepast"
       },
       "chooseFile": {
-        "en": "Choose a file, or drop it here (MusicXML, MXL, MIDI or ABC)",
-        "fr": "Choisissez un fichier ou déposez-le ici (MusicXML, MXL, MIDI ou ABC)",
-        "nl": "Kies een bestand of sleep het hierheen (MusicXML, MXL, MIDI of ABC)"
+        "en": "Choose a file, or drop it here (MusicXML, MXL, MIDI, Guitar Pro or ABC)",
+        "fr": "Choisissez un fichier ou déposez-le ici (MusicXML, MXL, MIDI, Guitar Pro ou ABC)",
+        "nl": "Kies een bestand of sleep het hierheen (MusicXML, MXL, MIDI, Guitar Pro of ABC)"
       },
       "close": {
         "en": "Close",
@@ -2458,6 +2458,11 @@
         "fr": "pointée",
         "nl": "gepunteerd"
       },
+      "fret": {
+        "en": "string {string}, fret {fret}",
+        "fr": "corde {string}, case {fret}",
+        "nl": "snaar {string}, fret {fret}"
+      },
       "place": {
         "en": "bar {bar}, beat {beat}",
         "fr": "mesure {bar}, temps {beat}",
@@ -2472,6 +2477,11 @@
         "en": "staff {staff}",
         "fr": "portée {staff}",
         "nl": "balk {staff}"
+      },
+      "string": {
+        "en": "string {string}",
+        "fr": "corde {string}",
+        "nl": "snaar {string}"
       },
       "tied": {
         "en": "tied on",
@@ -2904,6 +2914,286 @@
         "en": "Wave",
         "fr": "Onde",
         "nl": "Golf"
+      }
+    },
+    "tab": {
+      "addString": {
+        "en": "Add a low string",
+        "fr": "Ajouter une corde grave",
+        "nl": "Lage snaar toevoegen"
+      },
+      "bendTitle": {
+        "en": "Bend the string",
+        "fr": "Tirer la corde",
+        "nl": "De snaar opdrukken"
+      },
+      "bends": {
+        "bend": {
+          "en": "Bend",
+          "fr": "Tirer",
+          "nl": "Opdrukken"
+        },
+        "bendRelease": {
+          "en": "Bend and release",
+          "fr": "Tirer et relâcher",
+          "nl": "Opdrukken en loslaten"
+        },
+        "preBend": {
+          "en": "Bent before striking",
+          "fr": "Tirée avant l'attaque",
+          "nl": "Vooraf opgedrukt"
+        },
+        "preBendRelease": {
+          "en": "Bent before, then released",
+          "fr": "Tirée avant, puis relâchée",
+          "nl": "Vooraf opgedrukt, dan losgelaten"
+        }
+      },
+      "capo": {
+        "en": "Capo on fret",
+        "fr": "Capodastre à la case",
+        "nl": "Capo op fret"
+      },
+      "fret": {
+        "en": "Fret",
+        "fr": "Case",
+        "nl": "Fret"
+      },
+      "hammer": {
+        "en": "Hammer-on or pull-off to the next note",
+        "fr": "Hammer-on ou pull-off vers la note suivante",
+        "nl": "Hammer-on of pull-off naar de volgende noot"
+      },
+      "heightTitle": {
+        "en": "How far to bend",
+        "fr": "Hauteur du tiré",
+        "nl": "Hoe ver opdrukken"
+      },
+      "heights": {
+        "1": {
+          "en": "Half (1 semitone)",
+          "fr": "Un demi (1 demi-ton)",
+          "nl": "Half (1 halve toon)"
+        },
+        "2": {
+          "en": "Full (2 semitones)",
+          "fr": "Plein (2 demi-tons)",
+          "nl": "Vol (2 halve tonen)"
+        },
+        "3": {
+          "en": "1½ (3 semitones)",
+          "fr": "1½ (3 demi-tons)",
+          "nl": "1½ (3 halve tonen)"
+        },
+        "4": {
+          "en": "2 (4 semitones)",
+          "fr": "2 (4 demi-tons)",
+          "nl": "2 (4 halve tonen)"
+        }
+      },
+      "help": {
+        "en": "Point at a string, or go there with the up and down arrows, and type a fret. The caret stays, so that you can add the other strings of a chord; the right arrow goes on.",
+        "fr": "Pointez une corde, ou allez-y avec les flèches haut et bas, et tapez une case. Le curseur reste là, pour ajouter les autres cordes d'un accord ; la flèche droite avance.",
+        "nl": "Wijs een snaar aan, of ga erheen met de pijltjes omhoog en omlaag, en typ een fret. De cursor blijft staan, zodat je de andere snaren van een akkoord kunt toevoegen; pijltje rechts gaat verder."
+      },
+      "keys": {
+        "en": "You are on a string of the tablature. Digits write a fret, 0 is the open string. Up and down go to another string, left and right through the notes. Shift with up or down changes the fret, Alt and Shift with up or down puts the same sound on another string. Plus and minus choose a shorter or longer length, R writes a rest. H is a hammer-on or pull-off, S a slide, B a bend, V vibrato and P palm mute. Delete removes the fret. Space plays.",
+        "fr": "Vous êtes sur une corde de la tablature. Les chiffres écrivent une case, 0 est la corde à vide. Haut et bas vont à une autre corde, gauche et droite parcourent les notes. Maj avec haut ou bas change la case, Alt et Maj avec haut ou bas mettent le même son sur une autre corde. Plus et moins choisissent une durée plus courte ou plus longue, R écrit un silence. H est un hammer-on ou pull-off, S un glissé, B un tiré, V un vibrato et P un étouffé de la paume. Suppr efface la case. Espace lance la lecture.",
+        "nl": "Je staat op een snaar van de tabulatuur. Cijfers schrijven een fret, 0 is de losse snaar. Omhoog en omlaag gaan naar een andere snaar, links en rechts door de noten. Shift met omhoog of omlaag verandert de fret, Alt en Shift met omhoog of omlaag zet dezelfde klank op een andere snaar. Plus en min kiezen een kortere of langere lengte, R schrijft een rust. H is een hammer-on of pull-off, S een slide, B een bend, V vibrato en P palm mute. Delete verwijdert de fret. Spatie speelt af."
+      },
+      "lower": {
+        "en": "Lower the string by a semitone",
+        "fr": "Baisser la corde d'un demi-ton",
+        "nl": "Snaar een halve toon lager"
+      },
+      "mute": {
+        "en": "Palm mute",
+        "fr": "Étouffé de la paume",
+        "nl": "Palm mute"
+      },
+      "noNext": {
+        "en": "There is no other note right after this one to go to.",
+        "fr": "Il n'y a pas d'autre note juste après celle-ci.",
+        "nl": "Er volgt geen andere noot meteen na deze."
+      },
+      "none": {
+        "en": "None",
+        "fr": "Aucun",
+        "nl": "Geen"
+      },
+      "own": {
+        "en": "Your own",
+        "fr": "Personnel",
+        "nl": "Eigen stemming"
+      },
+      "playing": {
+        "en": "Ways to play",
+        "fr": "Techniques de jeu",
+        "nl": "Speelwijzen"
+      },
+      "raise": {
+        "en": "Raise the string by a semitone",
+        "fr": "Monter la corde d'un demi-ton",
+        "nl": "Snaar een halve toon hoger"
+      },
+      "removeString": {
+        "en": "Remove the lowest string",
+        "fr": "Enlever la corde la plus grave",
+        "nl": "Laagste snaar verwijderen"
+      },
+      "shift": {
+        "en": "Slide to the next note and strike it",
+        "fr": "Glisser vers la note suivante et l'attaquer",
+        "nl": "Naar de volgende noot sliden en die aanslaan"
+      },
+      "slide": {
+        "en": "Slide to the next note",
+        "fr": "Glisser vers la note suivante",
+        "nl": "Naar de volgende noot sliden"
+      },
+      "slideIn": {
+        "en": "Slide in",
+        "fr": "Arriver en glissant",
+        "nl": "Erin sliden"
+      },
+      "slideInAbove": {
+        "en": "Slide in from above",
+        "fr": "Glisser depuis l'aigu",
+        "nl": "Van boven erin sliden"
+      },
+      "slideInBelow": {
+        "en": "Slide in from below",
+        "fr": "Glisser depuis le grave",
+        "nl": "Van onder erin sliden"
+      },
+      "slideOut": {
+        "en": "Slide out",
+        "fr": "Partir en glissant",
+        "nl": "Eruit sliden"
+      },
+      "slideOutDown": {
+        "en": "Slide out downwards",
+        "fr": "Partir vers le grave",
+        "nl": "Omlaag eruit sliden"
+      },
+      "slideOutUp": {
+        "en": "Slide out upwards",
+        "fr": "Partir vers l'aigu",
+        "nl": "Omhoog eruit sliden"
+      },
+      "stringDown": {
+        "en": "Same sound on the string below",
+        "fr": "Même son sur la corde du dessous",
+        "nl": "Zelfde klank op de snaar eronder"
+      },
+      "stringUp": {
+        "en": "Same sound on the string above",
+        "fr": "Même son sur la corde du dessus",
+        "nl": "Zelfde klank op de snaar erboven"
+      },
+      "strings": {
+        "en": "Strings",
+        "fr": "Cordes",
+        "nl": "Snaren"
+      },
+      "title": {
+        "en": "Tablature and tuning",
+        "fr": "Tablature et accordage",
+        "nl": "Tabulatuur en stemming"
+      },
+      "tuning": {
+        "en": "Tuning",
+        "fr": "Accordage",
+        "nl": "Stemming"
+      },
+      "tuningHelp": {
+        "en": "The notes keep their sound; the frets are worked out anew.",
+        "fr": "Les notes gardent leur son ; les cases sont recalculées.",
+        "nl": "De noten houden hun klank; de frets worden opnieuw bepaald."
+      },
+      "tunings": {
+        "banjo": {
+          "en": "Banjo (open G)",
+          "fr": "Banjo (sol ouvert)",
+          "nl": "Banjo (open G)"
+        },
+        "bass": {
+          "en": "Bass",
+          "fr": "Basse",
+          "nl": "Basgitaar"
+        },
+        "bass5": {
+          "en": "Bass, 5 strings",
+          "fr": "Basse à 5 cordes",
+          "nl": "Basgitaar, 5 snaren"
+        },
+        "dadgad": {
+          "en": "Guitar, DADGAD",
+          "fr": "Guitare, DADGAD",
+          "nl": "Gitaar, DADGAD"
+        },
+        "dropD": {
+          "en": "Guitar, drop D",
+          "fr": "Guitare, drop D",
+          "nl": "Gitaar, drop D"
+        },
+        "guitar": {
+          "en": "Guitar",
+          "fr": "Guitare",
+          "nl": "Gitaar"
+        },
+        "guitar7": {
+          "en": "Guitar, 7 strings",
+          "fr": "Guitare à 7 cordes",
+          "nl": "Gitaar, 7 snaren"
+        },
+        "halfDown": {
+          "en": "Guitar, a semitone lower",
+          "fr": "Guitare, un demi-ton plus bas",
+          "nl": "Gitaar, een halve toon lager"
+        },
+        "mandolin": {
+          "en": "Mandolin",
+          "fr": "Mandoline",
+          "nl": "Mandoline"
+        },
+        "openG": {
+          "en": "Guitar, open G",
+          "fr": "Guitare, sol ouvert",
+          "nl": "Gitaar, open G"
+        },
+        "ukulele": {
+          "en": "Ukulele",
+          "fr": "Ukulélé",
+          "nl": "Ukelele"
+        }
+      },
+      "vibrato": {
+        "en": "Vibrato: slight, wide, none",
+        "fr": "Vibrato : léger, large, aucun",
+        "nl": "Vibrato: licht, breed, geen"
+      },
+      "view": {
+        "en": "Show the notes as",
+        "fr": "Afficher les notes en",
+        "nl": "Toon de noten als"
+      },
+      "views": {
+        "both": {
+          "en": "Staff and tablature",
+          "fr": "Portée et tablature",
+          "nl": "Notenbalk en tabulatuur"
+        },
+        "staff": {
+          "en": "Staff",
+          "fr": "Portée",
+          "nl": "Notenbalk"
+        },
+        "tab": {
+          "en": "Tablature",
+          "fr": "Tablature",
+          "nl": "Tabulatuur"
+        }
       }
     },
     "take": {

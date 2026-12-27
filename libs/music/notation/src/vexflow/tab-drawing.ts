@@ -1,9 +1,10 @@
 import type { BendPoint } from '@mintplayer/music-model';
-import type { StaveNote } from 'vexflow/core';
+import type { Annotation, StaveNote } from 'vexflow/core';
 import type { BarGeometry, Ink, SystemLayout } from '../geometry';
 import { heightOf, SPACE, TAB_FONT, yOfString } from '../geometry';
-import type { Head, Score, StaffInfo, TabPlace } from '../score';
+import type { Glyph, Head, Score, StaffInfo, TabPlace } from '../score';
 import type { BuiltGlyph } from './bar';
+import { Room } from './words-drawing';
 
 // Tablature (docs/mintbeats_PRD.md D71), drawn by us: VexFlow only says where the moments of a bar lie, so that a fret stands under its note. A line has a
 // gap where a fret stands on it, because nothing knows what colour lies behind the drawing.
@@ -27,6 +28,12 @@ interface At {
   readonly y: number;
   /** Half the width of its fret. */
   readonly half: number;
+}
+
+/** The room behind a fret for the line of its bend, so that it doesn't run through what comes next. */
+export function roomForBend(glyph: Glyph): readonly Annotation[] {
+  const steps = glyph.tieFrom ? 0 : Math.max(0, ...glyph.heads.map((h) => h.fretted?.technique?.bend?.length ?? 0));
+  return steps === 0 ? [] : [new Room('', (1.4 + 0.8 * steps) * SPACE, true)];
 }
 
 const centre = (note: StaveNote): number => (note.getNoteHeadBeginX() + note.getNoteHeadEndX()) / 2;

@@ -61,6 +61,8 @@ export interface Cursor {
   readonly track: string;
   /** On one staff of the track; on all of them when left out. */
   readonly staff?: number;
+  /** On this string of the tab, and not on the staff. */
+  readonly string?: number | null;
   /** In whole notes from the start of the song. */
   readonly time: number;
   /** Their selected notes. */
@@ -179,9 +181,15 @@ export function overlayShapes(lines: Lines, state: OverlayState, colors: Colors,
   const people = (state.cursors ?? []).map((cursor) => ({ cursor, place: placeOfTime(lines, cursor.time, visible) }));
   for (const { cursor, place } of people) {
     if (place === null) continue;
-    const rows = score.staves.flatMap((s, k) => (s.track === cursor.track && (cursor.staff ?? s.staff) === s.staff ? [k] : []));
+    const rows = score.staves.flatMap((s, k) => (s.track === cursor.track && (cursor.staff ?? s.staff) === s.staff && (cursor.string == null || s.tab !== null) ? [k] : []));
     if (rows.length === 0) continue;
     const tops = systems[place.system].staffTops;
+    if (cursor.string != null) {
+      // Around the fret, and no line: that would run through its digits.
+      const y = yOfString(tops[rows[0]], cursor.string);
+      put(place.system, rect(place.x - HEAD_WIDTH, y - STRING_SPACE / 2, 2 * HEAD_WIDTH, STRING_SPACE, cursor.color, 0.45));
+      continue;
+    }
     const top = tops[rows[0]] - SPACE;
     const height = tops[rows[rows.length - 1]] + heightOf(score.staves[rows[rows.length - 1]]) + SPACE - top;
     put(place.system, rect(place.x - 1, top, 2, height, cursor.color));

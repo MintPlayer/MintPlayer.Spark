@@ -4,6 +4,7 @@ import { Accidental, Barline, Beam, Dot, Formatter, Fraction, Stave, StaveNote, 
 import { SPACE } from '../geometry';
 import { staffStep } from '../pitches';
 import type { Bar, Glyph, Head, StaffInfo } from '../score';
+import { roomForBend } from './tab-drawing';
 import { roomsFor } from './words-drawing';
 
 const ACCIDENTALS: Readonly<Record<number, string>> = { [-2]: 'bb', [-1]: 'b', 0: 'n', 1: '#', 2: '##' };
@@ -96,6 +97,7 @@ export function buildBar(bar: Bar, infos: readonly StaffInfo[], staves: readonly
           if (head.accidental !== null) note.addModifier(new Accidental(ACCIDENTALS[head.accidental]), i);
         });
         for (const room of roomsFor(glyph)) note.addModifier(room, 0);
+        if (tab !== null) for (const room of roomForBend(glyph)) note.addModifier(room, 0);
         note.setStave(staves[k]);
         notes.push(note);
         built.glyphs.push({ glyph, note, staff: k, voice: v, index });

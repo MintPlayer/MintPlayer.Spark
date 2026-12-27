@@ -2,7 +2,7 @@ import type { Fraction } from './fraction';
 import { add, compare } from './fraction';
 import type { Pitch } from './pitch';
 import { toMidi } from './pitch';
-import type { Clip, NoteEvent } from './song';
+import type { Clip, NoteEvent, Track } from './song';
 
 // Tablature (docs/mintbeats_PRD.md D71): which string and fret each pitch of a fretted instrument is played on. A string is stored only when somebody chose
 // it; a fret never is, because it follows from the pitch. Strings count from 1, the highest one, as players do.
@@ -73,6 +73,9 @@ export interface Fretted {
   /** From the capo; 0 is the open string. */
   readonly fret: number;
 }
+
+/** The strings of a track; null when it has none, or can't show them: they are for an instrument that is written on one staff. */
+export const tabOf = ({ clefs, tab }: Pick<Track, 'clefs' | 'tab'>): TrackTab | null => (clefs.length === 1 && clefs[0] !== 'percussion' ? tab : null);
 
 /** What an open string sounds like, with the capo. */
 export const openString = (tab: TrackTab, string: number): number | undefined => {
