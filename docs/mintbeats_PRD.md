@@ -10,7 +10,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. All steps are built, but for own SoundFonts (D60). Next: CI, then the owner's approval (§6).
+- **Now:** stage 4, own audio, on `feat/mintbeats-legal-pages` in pull request #956, together with the legal pages (owner, 2026-12-27: go on on this branch). Its plan, with the state of each step, is §8.3. All steps are built. Next: CI, then the owner's approval (§6).
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage; stage 4 shares its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
@@ -265,7 +265,9 @@ What a user does in the first release:
   A browser without an Opus encoder can play recordings but not make them, and says so.
 - **D59. Rights** (Claude's, 2026-12-27, D35): an upload names one of "I recorded this myself", "I have permission" or "free licence", with the date. When a moderator removes a song from the gallery, the hashes of its files are refused in a next upload and in a next publication, until an appeal is granted.
 - **D60. A recording as an instrument** (Claude's, 2026-12-27): a track's instrument can be `sample:{hash}:{key}`; each key plays the recording from its start, faster or slower. The user says which note it sounds like. It counts as used, and
-  goes along with copies, like a clip. **A user's own SoundFonts are not in stage 4**, though §5 named them: one can be larger than a user's 200 MB, its licence is mostly unknown, and D58's check (Opus only) would have to make way for a format that is hard to check. They move to stage 5, for the owner to confirm.
+  goes along with copies, like a clip. **SoundFonts per user: not planned** (owner, 2026-12-27; D62 comes in their place). §5 named them for stage 4. What was found against them: one can be larger than a user's 200 MB, its licence is mostly unknown, and D58's check (Opus only) would have to make way for a format that is hard to check.
+- **D62. SoundFonts are shipped once, for everybody** (owner, 2026-12-27): the owner puts them on the server, a single time, and users can ask the owner to add one. No user has fonts of their own. The instrument bank (D22, D42) already works like this:
+  a new font is a source in `libs/music/bank/tools/sources.mjs`, with its licence and credits, then a build of the bank and an upload of its files. Its licence has to allow it, as for every set. How users ask is still to be built (stage 5).
 - **D61. Placing a recording** (Claude's, 2026-12-27): it goes to the start of the bar it was recorded from, moved back by the measured delay; without a measurement, by the browser's own figure. The delay is kept in the browser per microphone. A new track is proposed
   unless the active one holds only recordings, because in a track with notes it would take their place. While recording, the song neither jumps nor loops. The recording ends 0.8 s after the song stops, or after ten minutes.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
@@ -293,7 +295,7 @@ What a user does in the first release:
 | **2. Gallery** | Publish, browse, search, like, remix; report and removal; profile page; named versions | The legal check (§6) is done and a report can be handled from start to finish |
 | **3. Sequencer** | Piano roll on the same notes, step sequencer, drum kits, clips that repeat (linked, or made unique), arrangement view, WAV export | A song made in stage 1 opens unchanged |
 | **4. Own audio** | Microphone recording, own samples as instruments, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
-| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; own SoundFonts (D60); Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
+| **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and perhaps MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
 | **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
 
 **Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
@@ -310,9 +312,9 @@ What a user does in the first release:
 
 ### Before stage 4 is deployed
 
-- **The folder for the recordings** has to exist before the deploy: `/mnt/HC_Volume_105198417/mintbeats-audio`, owned by user 1654, as whom the app runs. Docker would make it for root, and then every upload fails.
+- **The folder for the recordings** has to exist before the deploy (made on 2026-12-27, with the owner's approval): `/mnt/HC_Volume_105198417/mintbeats-audio`, owned by user 1654, as whom the app runs. Docker would make it for root, and then every upload fails.
 - **A backup of that folder.** The database's backup does not hold the recordings.
-- **The operator's details** (`LEGAL_*`) in Mintbeats's `.env`, or the legal pages say "to be completed".
+- **The operator's details** (`LEGAL_*`) in Mintbeats's `.env`, or the legal pages say "to be completed" (copied from Mercator's on 2026-12-27, with the owner's approval).
 
 ### The server
 
@@ -513,7 +515,7 @@ Starting points were Q5, D35 and S11. The state of a step is changed here as soo
 | 3 | **Legal texts** (D54): they name the recordings, the microphone, the storage limit and the fingerprints. Still version 1: it was never online without them, so there is nobody to notify | built |
 | 4 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | built; the folder on the server has to be made before the deploy (§6) |
 | 5 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts` | built (D56) |
-| 6 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples and SoundFonts as instruments | built, but for SoundFonts (D60) |
+| 6 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples as instruments (D60) | built |
 | 7 | **App**: recording, choosing a file, the waveform in the arrangement | built |
 | 8 | **Gallery**: publishing with own audio; the files of a song that a moderator removes are not heard or taken any more | built |
 | 9 | Tests, guide, browser check, pull request | tests and guide written, browser checked (§10); the tests run on CI |
