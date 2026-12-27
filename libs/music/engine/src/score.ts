@@ -1,4 +1,4 @@
-import type { Meter, Performance, Song } from '@mintplayer/music-model';
+import type { Compressor, Meter, Performance, Song } from '@mintplayer/music-model';
 import { beatLength, meterAt, perform, playedBars, toNumber, tracksOf } from '@mintplayer/music-model';
 import type { CountIn, EngineClick, EngineNote, EngineSound, EngineTimeline, EngineTrack, ScoreUpdate, TrackNotes, TrackSounds } from './protocol';
 import { recordingId } from './protocol';
@@ -39,7 +39,7 @@ export function scoreOf(song: Song, outputs: ReadonlyMap<string, number>, perfor
   for (const track of tracksOf(song)) {
     const output = outputs.get(track.id);
     if (output === undefined) continue;
-    tracks.push({ id: track.id, output, instrument: track.instrument });
+    tracks.push({ id: track.id, output, instrument: track.instrument, compressor: track.effects.compressor });
     notes.set(track.id, []);
     sounds.set(track.id, []);
   }
@@ -109,7 +109,12 @@ function sameList<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boo
   return a.length === b.length && a.every((x, i) => same(x, b[i]));
 }
 
-const sameTrack = (a: EngineTrack, b: EngineTrack): boolean => a.id === b.id && a.output === b.output && a.instrument === b.instrument;
+const sameTrack = (a: EngineTrack, b: EngineTrack): boolean => a.id === b.id && a.output === b.output && a.instrument === b.instrument && sameCompressor(a.compressor, b.compressor);
+
+function sameCompressor(a: Compressor | null, b: Compressor | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.threshold === b.threshold && a.ratio === b.ratio && a.attack === b.attack && a.release === b.release && a.gain === b.gain && a.key === b.key;
+}
 
 const sameNote = (a: EngineNote, b: EngineNote): boolean =>
   a.event === b.event && a.key === b.key && a.at === b.at && a.length === b.length && a.velocity === b.velocity;

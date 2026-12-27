@@ -19,6 +19,7 @@ import { SongStore } from '../song/song-store';
 import type { View } from './editor.service';
 import { EditorService } from './editor.service';
 import { PlayerService } from './player.service';
+import { RangeValueDirective } from './range-value.directive';
 import { UndoButtonsComponent } from './undo-buttons.component';
 import { fill } from './words';
 
@@ -52,7 +53,7 @@ function picture(notes: readonly RollNote[], start: number, scale: number): stri
 /** The tracks over the bars, with their clips as blocks (docs/mintbeats_PRD.md D47-D49). */
 @Component({
   selector: 'app-arrange',
-  imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsRangeComponent, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
+  imports: [BsButtonGroupComponent, BsButtonTypeDirective, BsFormComponent, BsRangeComponent, RangeValueDirective, BsSelectComponent, SparkIconComponent, TranslateKeyPipe, UndoButtonsComponent],
   templateUrl: './arrange.component.html',
   styleUrl: './arrange.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

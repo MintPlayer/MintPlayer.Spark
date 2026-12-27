@@ -897,6 +897,128 @@
         "nl": "Schrijven"
       }
     },
+    "effects": {
+      "attack": {
+        "en": "Attack",
+        "fr": "Attaque",
+        "nl": "Attack"
+      },
+      "compressor": {
+        "en": "Compressor",
+        "fr": "Compresseur",
+        "nl": "Compressor"
+      },
+      "delay": {
+        "en": "Delay",
+        "fr": "Écho",
+        "nl": "Echo"
+      },
+      "delayFeedback": {
+        "en": "How much each echo repeats",
+        "fr": "Répétition de chaque écho",
+        "nl": "Hoeveel elke echo herhaalt"
+      },
+      "delayQuarters": {
+        "en": "Time between two echoes",
+        "fr": "Temps entre deux échos",
+        "nl": "Tijd tussen twee echo's"
+      },
+      "delayVolume": {
+        "en": "Volume of the delay",
+        "fr": "Volume de l'écho",
+        "nl": "Volume van de echo"
+      },
+      "equalizer": {
+        "en": "Equalizer",
+        "fr": "Égaliseur",
+        "nl": "Equalizer"
+      },
+      "gain": {
+        "en": "Louder afterwards",
+        "fr": "Plus fort ensuite",
+        "nl": "Daarna luider"
+      },
+      "high": {
+        "en": "High tones",
+        "fr": "Aigus",
+        "nl": "Hoge tonen"
+      },
+      "key": {
+        "en": "Follows the level of",
+        "fr": "Suit le niveau de",
+        "nl": "Volgt het niveau van"
+      },
+      "keyOwn": {
+        "en": "This track",
+        "fr": "Cette piste",
+        "nl": "Dit spoor"
+      },
+      "low": {
+        "en": "Low tones",
+        "fr": "Graves",
+        "nl": "Lage tonen"
+      },
+      "mid": {
+        "en": "Middle tones",
+        "fr": "Médiums",
+        "nl": "Middentonen"
+      },
+      "midHz": {
+        "en": "Where the middle is",
+        "fr": "Où se trouvent les médiums",
+        "nl": "Waar het midden ligt"
+      },
+      "ratio": {
+        "en": "Ratio",
+        "fr": "Taux",
+        "nl": "Verhouding"
+      },
+      "release": {
+        "en": "Release",
+        "fr": "Relâchement",
+        "nl": "Release"
+      },
+      "reverb": {
+        "en": "Reverb",
+        "fr": "Réverbération",
+        "nl": "Galm"
+      },
+      "reverbSeconds": {
+        "en": "Length of the reverb",
+        "fr": "Durée de la réverbération",
+        "nl": "Lengte van de galm"
+      },
+      "reverbVolume": {
+        "en": "Volume of the reverb",
+        "fr": "Volume de la réverbération",
+        "nl": "Volume van de galm"
+      },
+      "sends": {
+        "en": "Reverb and delay",
+        "fr": "Réverbération et écho",
+        "nl": "Galm en echo"
+      },
+      "song": {
+        "en": "For the whole song",
+        "fr": "Pour tout le morceau",
+        "nl": "Voor het hele nummer"
+      },
+      "songText": {
+        "en": "All tracks share one reverb and one delay.",
+        "fr": "Toutes les pistes partagent une réverbération et un écho.",
+        "nl": "Alle sporen delen één galm en één echo."
+      },
+      "threshold": {
+        "en": "Starts at",
+        "fr": "Commence à",
+        "nl": "Begint bij"
+      },
+      "title": {
+        "en": "Effects",
+        "fr": "Effets",
+        "nl": "Effecten"
+      }
+    },
     "files": {
       "abcImpossible": {
         "en": "ABC can't write this track (it may be empty or have rhythms ABC can't express). Choose another format.",

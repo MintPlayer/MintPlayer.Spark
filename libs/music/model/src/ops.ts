@@ -123,6 +123,7 @@ function shiftProps(op: BarsOp, props: Partial<SongProps>): Partial<SongProps> |
     ...(props.meters === undefined ? {} : { meters: props.meters.map((m) => ({ ...m, bar: keep(shiftBar(op, m.bar), 0) })) }),
     ...(props.keys === undefined ? {} : { keys: props.keys.map((k) => ({ ...k, bar: keep(shiftBar(op, k.bar), 0) })) }),
     ...(props.repeats === undefined ? {} : { repeats: props.repeats.map((r) => ({ ...span(r), endings: r.endings.map(span) })) }),
+    ...(props.mix === undefined ? {} : { mix: props.mix }),
   };
   // A change that comes to stand where another one is, at the start: they can't both be there.
   const inOrder = <T>(list: readonly T[] | undefined, isAfter: (a: T, b: T) => boolean): boolean =>

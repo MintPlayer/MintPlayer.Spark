@@ -92,6 +92,16 @@ D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,,
 
 **Share link**, also on Details, makes a link with which anybody can play the song, without an account. The link is shown once. **Stop sharing** ends it.
 
+## Effects
+
+The button with the sliders, beside a track's instrument, opens its effects. It is blue when the track has any.
+
+- **Equalizer:** more or less of the low, the middle and the high tones.
+- **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum.
+- **Reverb** and **Delay:** how much of the track goes into the song's room and its echoes. All tracks share these two; how they sound is under **For the whole song**.
+
+Everybody who opens the song hears them, and so does an exported WAV file.
+
 ## Your own recordings
 
 The microphone button in the editor opens **Own audio**.

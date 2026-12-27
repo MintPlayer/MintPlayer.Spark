@@ -1,10 +1,10 @@
 import type { Performance, Song } from '@mintplayer/music-model';
-import { perform, scoreTime, tracksOf } from '@mintplayer/music-model';
+import { perform, scoreTime } from '@mintplayer/music-model';
 import type { InstrumentEvent, LoadInstrument, LoadRecording } from './instrument-loader';
 import { InstrumentLoader } from './instrument-loader';
 import { loadAny } from './load-any';
 import type { StripMix } from './mixer';
-import { LIMITER_DELAY, Mixer } from './mixer';
+import { LIMITER_DELAY, Mixer, mixesOf } from './mixer';
 import { createEngineNode } from './node';
 import { PositionClock } from './position';
 import type { EngineSettings, Loop, PlayedNote, TransportState, WorkletMessage, WorkletRequest } from './protocol';
@@ -265,8 +265,8 @@ export class AudioEngine {
 
   private mix(): void {
     if (this.mixer === undefined || this.song === undefined) return;
-    const mixes = new Map<string, StripMix>(tracksOf(this.song).map((t) => [t.id, { volume: t.volume, pan: t.pan, mute: t.mute, solo: t.solo }]));
-    this.mixer.setTracks(mixes, this.outputs);
+    this.mixer.setSong(this.song.mix, this.song.tempos[0].bpm);
+    this.mixer.setTracks(mixesOf(this.song), this.outputs);
   }
 
   /** The context is made when it is first needed; it stays silent until `unlock`. */

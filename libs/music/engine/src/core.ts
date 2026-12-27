@@ -1,4 +1,5 @@
 import { Click } from './click';
+import { Compressors } from './compressors';
 import type { IInstrumentSource, InstrumentData, StereoOutput } from './instrument';
 import type { EngineCommand, EngineSettings, EngineStatus, PlayedNote, ScoreUpdate } from './protocol';
 import { clickOutput, previewOutput } from './protocol';
@@ -19,6 +20,7 @@ export class EngineCore implements SequencerSink {
   reporting = false;
   private readonly ticker: Click;
   private readonly recordings: Recordings;
+  private readonly compressors: Compressors;
   /** Made once, so that no block makes a new one. */
   private readonly want = (output: number, recording: string, index: number, volume: number): void => this.recordings.want(output, recording, index, volume);
   private preview: { key: number; frames: number } | null = null;
@@ -31,6 +33,7 @@ export class EngineCore implements SequencerSink {
     this.sequencer = new Sequencer(sampleRate, this);
     this.ticker = new Click(sampleRate);
     this.recordings = new Recordings(sampleRate);
+    this.compressors = new Compressors(sampleRate);
   }
 
   /** Resolves when instruments may be loaded. */
@@ -100,6 +103,7 @@ export class EngineCore implements SequencerSink {
       this.recordings.begin();
       this.sequencer.eachSound(this.want);
       this.recordings.render(outputs, offset, count);
+      this.compressors.process(outputs, offset, count);
       this.ticker.render(outputs[clickOutput(this.settings)], offset, count);
       this.sequencer.commit(count);
       if (this.preview !== null && (this.preview.frames -= count) <= 0) this.endPreview();
@@ -144,7 +148,10 @@ export class EngineCore implements SequencerSink {
   }
 
   private update(update: ScoreUpdate): void {
-    if (update.tracks !== undefined) this.sequencer.setTracks(update.tracks);
+    if (update.tracks !== undefined) {
+      this.sequencer.setTracks(update.tracks);
+      this.compressors.setTracks(update.tracks);
+    }
     if (update.timeline !== undefined) this.sequencer.setTimeline(update.timeline);
     for (const { track, notes } of update.notes ?? []) this.sequencer.setNotes(track, notes);
     for (const { track, sounds } of update.sounds ?? []) this.sequencer.setSounds(track, sounds);

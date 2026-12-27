@@ -1,21 +1,26 @@
 import type {
   ClipAudio,
   ClipProps,
+  Compressor,
   Ending,
+  Equalizer,
   Key,
   Meter,
   NoteEvent,
   Placement,
   Repeat,
   Slur,
+  SongMix,
   SongProps,
   TempoMark,
+  TrackEffects,
   TrackProps,
   Tuplet,
 } from '@mintplayer/music-model';
+import { NO_EFFECTS, SONG_MIX } from '@mintplayer/music-model';
 import { LIMITS } from '../limits';
 import type { Check } from './fields';
-import { boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
+import { absent, boolean, fail, id, integer, length, list, nullable, number, oneOf, optional, pitches, shape, text, time } from './fields';
 
 // The records of a song, one check for each.
 
@@ -53,15 +58,35 @@ function inOrder<T>(check: Check<T>, place: (item: T) => number): Check<readonly
   };
 }
 
+const songMix = shape<SongMix>({
+  reverb: shape<SongMix['reverb']>({ seconds: number(0.1, 10), volume: number(0, 1) }),
+  // An echo that is as loud as the one before never ends.
+  delay: shape<SongMix['delay']>({ quarters: number(0.05, 8), feedback: number(0, 0.9), volume: number(0, 1) }),
+});
+
 export const SONG_PROPS: { readonly [K in keyof SongProps]: Check<SongProps[K]> } = {
   bars: integer(1, LIMITS.bars),
   tempos: inOrder(tempo, (t) => t.at[0] / t.at[1]),
   meters: inOrder(meter, (m) => m.bar),
   keys: inOrder(key, (k) => k.bar),
   repeats: list(repeat, LIMITS.repeats),
+  mix: absent(songMix, SONG_MIX),
 };
 
 export const clef = oneOf('treble', 'bass', 'alto', 'tenor', 'percussion');
+
+const equalizer = shape<Equalizer>({ low: number(-24, 24), mid: number(-24, 24), midHz: number(100, 10_000), high: number(-24, 24) });
+
+const compressor = shape<Compressor>({
+  threshold: number(-60, 0),
+  ratio: number(1, 20),
+  attack: number(0.1, 200),
+  release: number(5, 2000),
+  gain: number(0, 24),
+  key: nullable(id),
+});
+
+const effects = shape<TrackEffects>({ equalizer: nullable(equalizer), compressor: nullable(compressor), reverb: number(0, 1), delay: number(0, 1) });
 
 export const trackProps = shape<TrackProps>({
   id,
@@ -75,6 +100,7 @@ export const trackProps = shape<TrackProps>({
   pan: number(-1, 1),
   mute: boolean,
   solo: boolean,
+  effects: absent(effects, NO_EFFECTS),
 });
 
 export const noteEvent = shape<NoteEvent>({

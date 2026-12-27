@@ -1,3 +1,7 @@
+import type { Equalizer, Song, SongMix } from '@mintplayer/music-model';
+import { tracksOf } from '@mintplayer/music-model';
+import { SharedEffects } from './shared-effects';
+
 // The mixer is made of the browser's own nodes (PRD D20). One strip per output of the worklet, a master, and a limiter against clipping.
 
 /** Changes are spread over about this long, in seconds, so that they do not click. */
@@ -17,17 +21,34 @@ export interface StripMix {
   readonly pan: number;
   readonly mute: boolean;
   readonly solo: boolean;
+  readonly equalizer: Equalizer | null;
+  /** What goes to the reverb and to the delay, 0 to 1. */
+  readonly reverb: number;
+  readonly delay: number;
 }
+
+/** The mix of each track of a song. The compressors are not in it: they are in the worklet. */
+export const mixesOf = (song: Song): ReadonlyMap<string, StripMix> =>
+  new Map(
+    tracksOf(song).map(({ id, volume, pan, mute, solo, effects: { equalizer, reverb, delay } }) => [id, { volume, pan, mute, solo, equalizer, reverb, delay }]),
+  );
+
+/** The filters of an equalizer, one after the other. */
+type Bands = readonly [low: BiquadFilterNode, mid: BiquadFilterNode, high: BiquadFilterNode];
 
 interface Strip {
   readonly output: number;
   readonly gain: GainNode;
   readonly panner: StereoPannerNode;
   readonly meter: AnalyserNode | null;
+  /** Made when the track has first use of them. */
+  bands: Bands | null;
+  reverb: GainNode | null;
+  delay: GainNode | null;
   mix: StripMix;
 }
 
-const FULL: StripMix = { volume: 1, pan: 0, mute: false, solo: false };
+const FULL: StripMix = { volume: 1, pan: 0, mute: false, solo: false, equalizer: null, reverb: 0, delay: 0 };
 
 export class Mixer {
   private readonly master: GainNode;
@@ -37,6 +58,7 @@ export class Mixer {
   private readonly strips = new Map<string, Strip>();
   private readonly preview: Strip;
   private readonly click: GainNode;
+  private readonly shared: SharedEffects;
   private readonly samples = new Float32Array(1024);
 
   constructor(
@@ -52,6 +74,7 @@ export class Mixer {
     this.masterMeter = metered ? this.meter() : null;
     this.master.connect(this.limiter).connect(this.trim).connect(context.destination);
     if (this.masterMeter !== null) this.trim.connect(this.masterMeter);
+    this.shared = new SharedEffects(context, this.master);
     this.preview = this.strip(previewOutput, false);
     this.click = new GainNode(context);
     source.connect(this.click, clickOutput);
@@ -64,7 +87,7 @@ export class Mixer {
       // Another song can give a track another output.
       if (outputs.get(track) === strip.output) continue;
       this.source.disconnect(strip.gain);
-      strip.panner.disconnect();
+      for (const node of [strip.gain, strip.panner, ...(strip.bands ?? []), strip.reverb, strip.delay]) node?.disconnect();
       this.strips.delete(track);
     }
     for (const [track, output] of outputs) {
@@ -73,6 +96,11 @@ export class Mixer {
       strip.mix = mixes.get(track) ?? strip.mix;
     }
     this.apply();
+  }
+
+  /** What the tracks share; the echoes come in the time of the song's first tempo. */
+  setSong(mix: SongMix, bpm: number): void {
+    this.shared.set(mix, bpm);
   }
 
   setTrack(track: string, mix: Partial<StripMix>): void {
@@ -121,25 +149,54 @@ export class Mixer {
     gain.connect(panner);
     panner.connect(this.master);
     if (meter !== null) panner.connect(meter);
-    return { output, gain, panner, meter, mix: FULL };
+    return { output, gain, panner, meter, bands: null, reverb: null, delay: null, mix: FULL };
   }
 
   private apply(): void {
     let solo = false;
     for (const strip of this.strips.values()) solo ||= strip.mix.solo;
     const now = this.context.currentTime;
-    for (const { gain, panner, mix } of this.strips.values()) {
+    for (const strip of this.strips.values()) {
+      const { gain, panner, mix } = strip;
+      this.effects(strip, now);
       const silent = mix.mute || (solo && !mix.solo);
       const level = silent ? 0 : gainOf(mix.volume);
-      // Before the first block of a file there is nothing to click, and it must not fade in.
-      if (now === 0) {
-        gain.gain.setValueAtTime(level, 0);
-        panner.pan.setValueAtTime(mix.pan, 0);
-      } else {
-        gain.gain.setTargetAtTime(level, now, RAMP);
-        panner.pan.setTargetAtTime(mix.pan, now, RAMP);
-      }
+      turn(gain.gain, level, now);
+      turn(panner.pan, mix.pan, now);
     }
+  }
+
+  private effects(strip: Strip, now: number): void {
+    const { mix, panner } = strip;
+    if (mix.equalizer !== null && strip.bands === null) {
+      strip.bands = [
+        new BiquadFilterNode(this.context, { type: 'lowshelf', frequency: 200 }),
+        new BiquadFilterNode(this.context, { type: 'peaking', frequency: 1000, Q: 0.9 }),
+        new BiquadFilterNode(this.context, { type: 'highshelf', frequency: 5000 }),
+      ];
+      const [low, mid, high] = strip.bands;
+      strip.gain.disconnect();
+      strip.gain.connect(low).connect(mid).connect(high).connect(panner);
+    }
+    if (strip.bands !== null) {
+      // Turned off, its filters stay and do nothing: taking them out would click.
+      const { low, mid, midHz, high } = mix.equalizer ?? { low: 0, mid: 0, midHz: strip.bands[1].frequency.value, high: 0 };
+      turn(strip.bands[0].gain, low, now);
+      turn(strip.bands[1].gain, mid, now);
+      turn(strip.bands[1].frequency, midHz, now);
+      turn(strip.bands[2].gain, high, now);
+    }
+    if (mix.reverb > 0) strip.reverb ??= this.send(panner, this.shared.reverbInput);
+    if (mix.delay > 0) strip.delay ??= this.send(panner, this.shared.delayInput);
+    if (strip.reverb !== null) turn(strip.reverb.gain, gainOf(mix.reverb), now);
+    if (strip.delay !== null) turn(strip.delay.gain, gainOf(mix.delay), now);
+  }
+
+  /** After the volume and the pan: a track that is muted or turned down takes its reverb along. */
+  private send(from: AudioNode, to: AudioNode): GainNode {
+    const gain = new GainNode(this.context, { gain: 0 });
+    from.connect(gain).connect(to);
+    return gain;
   }
 
   private meter(): AnalyserNode {
@@ -153,6 +210,12 @@ export class Mixer {
     for (const sample of this.samples) peak = Math.max(peak, Math.abs(sample));
     return peak;
   }
+}
+
+function turn(param: AudioParam, value: number, now: number): void {
+  // Before the first block of a file there is nothing to click, and it must not fade in.
+  if (now === 0) param.setValueAtTime(value, 0);
+  else param.setTargetAtTime(value, now, RAMP);
 }
 
 /** The curve of a MIDI volume: half way up sounds about half as loud. */

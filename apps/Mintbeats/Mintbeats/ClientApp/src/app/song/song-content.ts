@@ -65,8 +65,8 @@ export function isSame(a: unknown, b: unknown): boolean {
 }
 
 export function propsOf(song: SongProps): SongProps {
-  const { bars, tempos, meters, keys, repeats } = song;
-  return { bars, tempos, meters, keys, repeats };
+  const { bars, tempos, meters, keys, repeats, mix } = song;
+  return { bars, tempos, meters, keys, repeats, mix };
 }
 
 /** The song that the server has. It throws when that isn't one. */

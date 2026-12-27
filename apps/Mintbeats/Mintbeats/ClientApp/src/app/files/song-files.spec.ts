@@ -1,5 +1,5 @@
 import type { NewId, NoteEvent, Song, Track } from '@mintplayer/music-model';
-import { apply, emptySong, fraction, invert, ZERO } from '@mintplayer/music-model';
+import { apply, emptySong, fraction, invert, NO_EFFECTS, ZERO } from '@mintplayer/music-model';
 import { describe, expect, it } from 'vitest';
 import { abcFile, abcObstacle, fileName, noteCount, planImport, SERVER_LIMITS, trackFragment, webLink, type ImportPlan } from './song-files';
 
@@ -20,7 +20,7 @@ const note = (id: string, at: number, pitchStep = 0): NoteEvent => ({
 
 function track(id: string, order: number, events: readonly NoteEvent[]): Track {
   return {
-    id, order, name: id, instrument: 'gm:73', clefs: ['treble'], transpose: 0, volume: 0.8, pan: 0, mute: false, solo: false,
+    id, order, name: id, instrument: 'gm:73', clefs: ['treble'], transpose: 0, volume: 0.8, pan: 0, effects: NO_EFFECTS, mute: false, solo: false,
     clips: {
       c: { id: 'c', length: null, events: Object.fromEntries(events.map((e) => [e.id, e])), tuplets: {}, slurs: {} },
     },

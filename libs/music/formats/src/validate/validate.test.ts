@@ -1,4 +1,4 @@
-import { addTrack, apply, emptySong, insertBars, removeTrack } from '@mintplayer/music-model';
+import { addTrack, apply, emptySong, insertBars, NO_EFFECTS, removeTrack, SONG_MIX } from '@mintplayer/music-model';
 import { counter } from '@mintplayer/music-model/src/testing';
 import { readFragment, writeFragment } from '../fragment';
 import { randomSong } from '../testing';
@@ -17,6 +17,14 @@ describe('validating what comes from the server', () => {
     expect(validateOps(copy(ops))).toEqual({ ok: true, value: ops });
   });
 
+  it('opens a song from before there were effects', () => {
+    const { mix: _, tracks, ...old } = copy(randomSong(3));
+    const before = Object.fromEntries(Object.values(tracks).map(({ effects: _effects, ...track }) => [track.id, track]));
+    const result = validateSong({ ...old, tracks: before });
+    expect(result.ok && result.value.mix).toEqual(SONG_MIX);
+    expect(result.ok && Object.values(result.value.tracks).every((t) => t.effects === NO_EFFECTS)).toBe(true);
+  });
+
   it('drops fields it does not know', () => {
     const result = validateSong({ ...copy(emptySong()), owner: 'somebody' });
     expect(result.ok && 'owner' in result.value).toBe(false);
@@ -27,6 +35,7 @@ describe('validating what comes from the server', () => {
     ['no bars', { ...emptySong(), bars: 0 }],
     ['too many bars', { ...emptySong(), bars: 1e9 }],
     ['a tempo map that starts late', { ...emptySong(), tempos: [{ at: [1, 1], bpm: 100 }] }],
+    ['an echo that never ends', { ...emptySong(), mix: { ...SONG_MIX, delay: { ...SONG_MIX.delay, feedback: 1 } } }],
     ['endless repeats', { ...emptySong(), repeats: [{ from: 0, to: 1, times: 1e9, endings: [] }] }],
     ['a track under a name that every object has', JSON.parse('{"tracks": {"__proto__": {}}}')],
   ])('refuses %s with an error value', (_, value) => {

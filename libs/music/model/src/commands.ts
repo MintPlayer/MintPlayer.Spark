@@ -1,3 +1,4 @@
+import { NO_EFFECTS } from './effects';
 import type { Fraction } from './fraction';
 import { add, compare, earliest, fraction, subtract, ZERO } from './fraction';
 import { cutBars, freeOfBars } from './clips';
@@ -204,14 +205,17 @@ export function pasteNotes(song: Song, track: string, clip: string, at: Fraction
   });
 }
 
+/** Without effects when they are not named. */
+export type NewTrack = Omit<TrackProps, 'id' | 'order' | 'effects'> & Partial<Pick<TrackProps, 'effects'>>;
+
 /** Adds a track with one clip that is as long as the song. */
-export function addTrack(song: Song, props: Omit<TrackProps, 'id' | 'order'>, newId: NewId): readonly Op[] {
+export function addTrack(song: Song, props: NewTrack, newId: NewId): readonly Op[] {
   const id = newId();
   const clip = newId();
   const placement = newId();
   const order = Math.max(-1, ...Object.values(song.tracks).map((t) => t.order)) + 1;
   return [
-    { type: 'track', track: id, before: null, after: { ...props, id, order } },
+    { type: 'track', track: id, before: null, after: { effects: NO_EFFECTS, ...props, id, order } },
     { type: 'record', kind: 'clip', track: id, clip, id: clip, before: null, after: { id: clip, length: null } },
     { type: 'record', kind: 'placement', track: id, clip, id: placement, before: null, after: { id: placement, clip, at: ZERO } },
   ];
@@ -337,6 +341,8 @@ export function setMeter(song: Song, meter: Meter): readonly Op[] {
 
 export const setKey = (song: Song, key: SongProps['keys'][number]): readonly Op[] =>
   collect(song, (edits) => edits.props({ keys: setMark(song.keys, key, (a, b) => a.fifths === b.fifths && a.mode === b.mode) }));
+
+export const setMix = (song: Song, mix: Partial<SongProps['mix']>): readonly Op[] => collect(song, (edits) => edits.props({ mix: { ...song.mix, ...mix } }));
 
 export function setTempo(song: Song, at: Fraction, bpm: number): readonly Op[] {
   const tempos = [...song.tempos.filter((t) => compare(t.at, at) !== 0), { at, bpm: Math.min(400, Math.max(10, bpm)) }];

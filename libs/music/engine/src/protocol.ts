@@ -1,4 +1,4 @@
-import type { PlaySection } from '@mintplayer/music-model';
+import type { Compressor, PlaySection } from '@mintplayer/music-model';
 import type { InstrumentData } from './instrument';
 import type { RecordingData } from './recordings';
 
@@ -50,6 +50,7 @@ export interface EngineTrack {
   /** The stereo output of the worklet that carries this track, and nothing else. */
   readonly output: number;
   readonly instrument: string;
+  readonly compressor: Compressor | null;
 }
 
 export interface TrackNotes {

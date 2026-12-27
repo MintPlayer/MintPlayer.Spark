@@ -1,5 +1,5 @@
 import type { Clef, Fraction, NoteEvent, Pitch, Slur, Song, Track, Tuplet } from '@mintplayer/music-model';
-import { add, emptySong, fraction, fromMidi, ZERO } from '@mintplayer/music-model';
+import { add, emptySong, fraction, fromMidi, NO_EFFECTS, ZERO } from '@mintplayer/music-model';
 
 // Songs written as text, for the specs.
 //
@@ -126,6 +126,7 @@ export function songOf(spec: SongSpec): Song {
       pan: 0,
       mute: false,
       solo: false,
+      effects: NO_EFFECTS,
       clips: { [clip.id]: clip },
       placements: { p: { id: 'p', clip: clip.id, at: ZERO } },
     };

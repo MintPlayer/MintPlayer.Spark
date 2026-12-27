@@ -10,7 +10,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Now:** stage 5, mixing and sources (§5), from fresh master. Not started. Of stage 4, a recording with a real microphone on the live site is still to be tried.
+- **Now:** stage 5, mixing and sources, on `feat/mintbeats-mixing`. Its plan, with the state of each step, is §8.4. Of stage 4, a recording with a real microphone on the live site is still to be tried.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage; stage 4 shared its branch with the legal pages. This file is merged together with the first implementation, not in a pull request of its own.
@@ -193,6 +193,15 @@ What a user does in the first release:
   - Each song lists the sets it uses, and an exported file carries that credit where its format allows.
   - The build fails on a sound without a source and a licence in the manifest.
   - The page repeats GeneralUser GS's caveat about the origin of its samples.
+
+### 4.4.2 Mixing (stage 5, Claude's, 2026-12-27)
+
+- **D63. The effects are stored with the song**, in the properties of each track (`effects`) and of the song (`mix`), so everybody hears the same and a remix takes them along. A song from before has none: reading fills in the defaults, so nothing is migrated.
+  Each change of a slider is one edit when it is let go, with undo; while it is dragged only the sound follows. The order is fixed: compressor, equalizer, volume, pan, then what goes to the reverb and the delay. A free chain of effects waits until somebody misses it.
+- **D64. The compressor is our own, in the worklet.** The browser's delays what goes through it by 6 ms (`LIMITER_DELAY`), so a compressed track would sound behind the others; and it can't follow the level of another track, which ours can (D20's side-chain).
+  It therefore comes before the equalizer, which is the browser's (three filters without a delay).
+- **D65. One reverb and one delay for the song**, to which each track sends as much as it wants, after its volume and pan. The reverb is a `ConvolverNode` with a room that we compute: noise that dies away, the same every time, so there is no recording to license. The delay is in note values of the song's first tempo.
+  They are made only when a track uses them. An exported file is longer by what they need to die away, 30 s at most.
 
 ### 4.4.1 Clips, the piano roll and the steps (stage 3, Claude's)
 
@@ -539,6 +548,23 @@ Starting points were Q5, D35 and S11. The state of a step is changed here as soo
 
 Done when quotas, declaration and removal work and S11 passes (§5).
 
+### 8.4 Stage 5: mixing and sources
+
+One pull request. The state of a step is changed here as soon as it changes.
+
+| # | Step | State |
+|---|---|---|
+| 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
+| 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go have to move the points along | not started |
+| 3 | **Synth editor**: the sound of a track's synth, stored with the track | not started |
+| 4 | **Opus export**, with the encoder of stage 4. MP3 is a question for the owner: every encoder found contains LAME (LGPL) | not started |
+| 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
+| 6 | **PDF of the score** (S12) | not started |
+| 7 | **Asking for an instrument** (D62) | not started |
+| 8 | Guide, browser check, pull request | the guide has the effects |
+
+Done when an exported file matches what is heard (§5).
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -581,3 +607,5 @@ Done when quotas, declaration and removal work and S11 passes (§5).
 - **2026-12-27, evening.** Stage 4 written, and tried in a browser (Chromium, `dotnet run`), with the sound of the page led back in as its microphone. The delay was measured at 20.7 ms. A recording of the metronome at 100 beats a minute then had all nine clicks
   0.6 ms after their beat, and the exported WAV had them 0.6 to 0.7 ms after it. Also tried: a file that is no sound; a WAV of 44.1 kHz in stereo; the volume of a clip, which halved the level in the export; the song after a reload; removing a clip and deleting its file;
   the play link without an account, where the song's own address answered 401 and the gallery's 404; and the dialog at phone size. Not tried: a real microphone in the app (S11 did that apart), Firefox and Safari.
+- **2026-12-27, night.** Stage 5 begun: the effects. Tried in a browser (Chromium, `dotnet run`) on a song from before them: it opens unchanged; the settings are saved, there after a reload, and undone one at a time; the dialog opens over the drawer with the tracks on a phone. Sliders with a value outside 0 to 100 had their thumb in the wrong place, pan since stage 1: a defect of ng-bootstrap 22.44, corrected here by `range-value.directive.ts`.
+  In the exported WAV a track with 4 s of reverb died away by about 16 dB a second (15 is 60 dB in 4 s), and the first sound stood at the same 0.33 ms with the compressor as without. How the effects sound has not been judged by ear.

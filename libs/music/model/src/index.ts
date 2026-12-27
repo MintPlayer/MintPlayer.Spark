@@ -1,6 +1,7 @@
 export * from './clips';
 export * from './commands';
 export type { NewId, VoiceRef } from './edits';
+export * from './effects';
 export * from './fraction';
 export * from './history';
 export * from './ops';
