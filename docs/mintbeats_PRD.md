@@ -320,8 +320,9 @@ What a user does in the first release:
 | `@mintplayer/music-model` | The song, operations with inverses, bars and rests, musical time |
 | `@mintplayer/music-notation` | Layout, line breaking, hit-testing; VexFlow behind an interface |
 | `@mintplayer/music-engine` | The worklet, sequencer, instruments, offline rendering |
-| `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out |
+| `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out; Guitar Pro in |
 | `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`MintPlayer.MP3`) and the TypeScript that the browser runs (D66) |
+| `@mintplayer/music-guitarpro` | The Guitar Pro reader, in Polyglot: a C# library (`MintPlayer.GuitarPro`) and the TypeScript that the browser runs (D71) |
 | `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
 | `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
 | `@mintplayer/music-bank` | The tools that make the instrument bank; private |
@@ -798,8 +799,22 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
   - `PalmMuted`; `Harmonic` with its type. A drum has its General MIDI key as `Midi`. String 0 is the lowest one.
   - A vibrato and a glissando in MusicXML are not taken over by Guitar Pro. Two more files, marked by hand in Guitar Pro, showed the rest: `Vibrato` with `Slight`, `LetRing`, `Accent`, `AntiAccent` (a ghost note),
     and the properties `Muted` (a dead note) and `Tapped`. `Slide` 2 is indeed the slide that is not struck; 64 and 128 are pick scrapes.
-- **The reader for `.gp` is written** (`formats/src/guitarpro/gpif.ts`, 2026-12-27). Of the 17 exercises, all notes, strings, words, voices, meters, tempos, repeats, tunings and capos equal the originals, drums and a second track included; the same after writing them as MusicXML
-  and reading that. A dead note becomes a muted one; let ring, harmonics, tapping, swing, ghost notes and accents are counted in the report. Volume and panning are not read yet.
+- **The whole Guitar Pro reader is written in Polyglot** (owner, 2026-12-27: "Shouldn't we write it in polyglot?", then "B"), `.gp` as well as `.gp3` to `.gp5`, as a package of its own: `MintPlayer.GuitarPro`, a .NET library and the TypeScript that the browser runs,
+  as with the MP3 encoder (D66). Recommended was: only the binary versions in Polyglot, because `.gp` needs zip and XML code there, and nothing in .NET reads these files today.
+  - *It is built (2026-12-27).* The package turns a file into a document of its own (tracks, bars, beats, notes; `pg/document.pg`), and `music-formats` makes a song of that (`formats/src/guitarpro/read.ts`). The version is told by what is in the file.
+    Versions 1, 2 and 6 (`.gpx`) are refused with a message that says to save the file as `.gp` or `.gp5`.
+  - *`.gp` (7, 8):* 29 files (17 exercises of our own, two marked by hand in Guitar Pro, 10 trial files) gave the same song, byte for byte, as the TypeScript reader that was there first. That one is removed. Of the 17 exercises, all notes, strings, words, voices, meters, tempos, repeats,
+    tunings and capos equal the originals, drums and a second track included; the same after writing them as MusicXML and reading that.
+  - *`.gp5`:* the 19 files that Guitar Pro 8 exported are read to their last byte and equal the `.gp` files, but for the timing of bends (Guitar Pro writes other points in this export: a bend is over after a quarter of the note) and the clef, which the format doesn't have (a bass gets the bass clef).
+    Guitar Pro 8 writes its texts in UTF-8 there; older ones used the computer's code page, and Windows-1252 is taken for it.
+  - *`.gp3`, `.gp4` and more `.gp5`:* 99 small test files of go-guitar-pro, outside the repository, are read to the end and give valid songs. 20 exercises are there in more than one version and say the same in each, where the version can say it.
+    The two descriptions differ about the size of a chord diagram (105 or 106 bytes); 106 is right, seen with 15 of them in one file. The number of an ending before version 5 is its last pass.
+  - *Broken files:* 88,000 files with bytes changed or cut off, in all versions: a valid song or an error with a code, never more than 23 ms. Zip, XML and counts have limits (`pg/limits.pg`), a declaration in the XML is refused, and equal things count each time that they are used.
+    This found a fault that was there before: the tuplets that are guessed for odd lengths could have more than 64 parts, which a song may not (`build.ts`).
+  - *Version 5.0 is not seen in a file*, only in what the tests write by the description. The clef, volume and panning of `.gp` are as before: volume and panning are not read; those of version 3 to 5 are.
+  - *The XML reader is its own,* not that of Mercator's PCB library: an import from another project's folder works in Polyglot, but its TypeScript is then written beside the other project's sources, and that reader has no limits.
+  - *For the next Polyglot issue:* `for x in x.items(…)`, a loop variable with the name of what it loops over, builds, but its TypeScript throws "Cannot access 'x' before initialization".
+  - A dead note becomes a muted one; let ring, harmonics, tapping, swing, ghost notes and accents are counted in the report.
   - *From memory and not seen in a file:* bars that repeat the one before (`SimileMark`), swing, jumps, trills, tremolo picking, the whammy bar, a wide vibrato, words that are not spread over the notes, a piano with two staves.
 - **MusicXML** has strings, frets, tuning, capo and techniques, both ways; a staff with a tab is written as two staves. **MIDI** bends with the pitch wheel (24 semitones) where a note sounds alone, else it writes plain notes and counts the bend as left out.
 
@@ -807,11 +822,11 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 
 | # | Step | State |
 |---|---|---|
-| 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 passed for `.gp`, S20 researched (above). S14 to S16 come with their parts |
+| 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 passed, S20 researched (above). S14 to S16 come with their parts |
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
-| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the reader for `.gp` are written. Still to do: `.gp3` to `.gp5` (in Polyglot or not: asked), the editor's controls, tests |
+| 5 | Tablature, then Guitar Pro files (D71) | model, sound, drawing and validation are written, and the drawing was seen on the screen and in the PDF (S16). MusicXML, MIDI and the Guitar Pro reader (`MintPlayer.GuitarPro`, versions 3 to 8, with tests) are written. Still to do: the editor's controls, tests of the rest |
 | 6 | Plugins we ship (D73) | not started |
 | 7 | Guide, browser check, pull request | not started |
 

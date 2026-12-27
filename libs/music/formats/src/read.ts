@@ -6,7 +6,7 @@ import { detect } from './detect';
 import type { Draft } from './draft';
 import { FormatError } from './errors';
 import type { Grid } from './midi/quantise';
-import { readGuitarPro } from './guitarpro/gpif';
+import { readGuitarPro } from './guitarpro/read';
 import { readMidi } from './midi/read';
 import { readMusicXml } from './musicxml/read';
 import type { Report } from './report';

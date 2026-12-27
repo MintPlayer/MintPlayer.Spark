@@ -192,7 +192,8 @@ function inferTuplets(chords: readonly Chord[], given: readonly DraftTuplet[], v
   const tuplets = given.filter((t) => t.voice === voice);
   for (const edge of edges) {
     const { odd, halves } = oddPart(edge);
-    if (odd === 1 || tuplets.some((t) => edge >= t.at && edge <= t.at + t.length)) continue;
+    // No tuplet of a song has more than 64 parts.
+    if (odd === 1 || odd > 64 || tuplets.some((t) => edge >= t.at && edge <= t.at + t.length)) continue;
     // The longest aligned stretch in which every start and end is one of its equal parts.
     for (let length = WHOLE / halves; length >= WHOLE / 32; length /= 2) {
       const at = Math.floor(edge / length) * length;

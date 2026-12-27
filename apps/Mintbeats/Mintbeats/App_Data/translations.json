@@ -1071,6 +1071,11 @@
           "fr": "Clés remplacées par une clé proche",
           "nl": "Sleutels vervangen door een verwante"
         },
+        "deadNotes": {
+          "en": "Dead notes played as muted ones",
+          "fr": "Notes mortes jouées étouffées",
+          "nl": "Dode noten als gedempte noten gespeeld"
+        },
         "irregularBars": {
           "en": "Bars of an unusual length",
           "fr": "Mesures de longueur irrégulière",
@@ -1201,9 +1206,14 @@
           "nl": "Dit bestand is onvolledig."
         },
         "unknownFormat": {
-          "en": "This is not a MusicXML, MIDI or ABC file.",
-          "fr": "Ce n'est pas un fichier MusicXML, MIDI ou ABC.",
-          "nl": "Dit is geen MusicXML-, MIDI- of ABC-bestand."
+          "en": "This is not a MusicXML, MIDI, ABC or Guitar Pro file.",
+          "fr": "Ce n'est pas un fichier MusicXML, MIDI, ABC ou Guitar Pro.",
+          "nl": "Dit is geen MusicXML-, MIDI-, ABC- of Guitar Pro-bestand."
+        },
+        "unsupportedGuitarPro": {
+          "en": "This version of Guitar Pro can't be opened. Save the file as .gp or .gp5.",
+          "fr": "Cette version de Guitar Pro ne peut pas être ouverte. Enregistrez le fichier en .gp ou .gp5.",
+          "nl": "Deze versie van Guitar Pro kan niet worden geopend. Bewaar het bestand als .gp of .gp5."
         },
         "unsupportedSmpte": {
           "en": "This MIDI file counts in video time instead of beats, which can't be opened.",
@@ -1397,10 +1407,20 @@
           "fr": "Petites notes",
           "nl": "Voorslagen"
         },
+        "harmonics": {
+          "en": "Harmonics",
+          "fr": "Harmoniques",
+          "nl": "Flageoletten"
+        },
         "jumps": {
           "en": "Jumps (D.C., segno, coda)",
           "fr": "Renvois (D.C., segno, coda)",
           "nl": "Sprongen (D.C., segno, coda)"
+        },
+        "letRing": {
+          "en": "Notes that ring on",
+          "fr": "Notes à laisser sonner",
+          "nl": "Noten die doorklinken"
         },
         "lyrics": {
           "en": "Lyrics",
@@ -1457,10 +1477,20 @@
           "fr": "Réglages solo",
           "nl": "Solo-instellingen"
         },
+        "swing": {
+          "en": "Swing",
+          "fr": "Swing",
+          "nl": "Swing"
+        },
         "systemExclusive": {
           "en": "Device-specific MIDI data",
           "fr": "Données MIDI propres à un appareil",
           "nl": "Toestelspecifieke MIDI-gegevens"
+        },
+        "tapping": {
+          "en": "Tapping",
+          "fr": "Tapping",
+          "nl": "Tapping"
         },
         "texts": {
           "en": "Texts",
