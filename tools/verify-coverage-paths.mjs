@@ -185,6 +185,7 @@ export const EXPECTED_REPORTS = [
   { name: '@mintplayer/music-engine', glob: 'libs/music/engine/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-formats', glob: 'libs/music/formats/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-model', glob: 'libs/music/model/coverage/cobertura-coverage.xml' },
+  { name: '@mintplayer/music-mp3', glob: 'libs/music/mp3/coverage/cobertura-coverage.xml' },
   { name: '@mintplayer/music-notation', glob: 'libs/music/notation/coverage/cobertura-coverage.xml' },
   { name: '@spark-apps/mintbeats (SPA)', glob: 'coverage/@spark-apps/mintbeats/cobertura-coverage.xml' },
   { name: '@mintplayer/ng-spark', glob: 'libs/node_packages/ng-spark/coverage/cobertura-coverage.xml' },

@@ -496,6 +496,28 @@ All notes lie within one sample of each other. The 288 are the limiter's 6 ms, w
 - **`MediaRecorder` is not used:** Chrome and Firefox share only WebM, and it does not say at which frame it began. A worklet records the frames with their number.
 - **Not measured:** Safari, phones, stereo, and how Opus sounds. Phones need https for the microphone, so they are measured with the calibration in the app itself.
 
+**S13: an MP3 encoder of our own (2026-12-27, passed as far as it can be measured).** The encoder is in `libs/music/mp3` (`Music.Mp3/pg`), written from the format's description. No code of LAME or Shine was
+read or used. The format's tables (Huffman codes, bands, window) come out of minimp3, which is CC0, with `tools/tables.py`; it checks that every table of codes is complete.
+
+- **Decoders:** ffmpeg, minimp3 and Chromium's `decodeAudioData` read the files without a complaint, and so does a plain decoder of ours, written for the tests: it gives the same samples as ffmpeg to 2 in a
+  million. 36 edge cases (silence, clipping, noise at every kind of bit rate, 32, 44.1 and 48 kHz) decode in full. Files of less than 0.1 s get a hint from ffmpeg that they may not be MP3, but decode.
+- **C# and TypeScript** write the same bytes (three files, among them a song of 102 s).
+- **Speed:** 3 minutes of sound take 6.9 s in Node 24, the engine that Chromium has too; the criterion was 30 s. It runs in a worker, so the page goes on.
+- **Quality, against LAME** (as a program, inside ffmpeg) on the same input. The number is noise against a masking threshold of a simple model that is not the encoder's own, in dB: the mean and the worst 1%; lower is better.
+
+  | Input | Ours at 192 kbit/s | LAME at 192 kbit/s |
+  |---|---|---|
+  | A song from the app, 102 s | -22.7, worst -19.4 | -19.5, worst -16.7 |
+  | Piano without effects | -36.4, worst 2.7 | -30.4, worst 7.2 |
+  | Piano with reverb and delay | -18.3, worst 1.4 | -16.9, worst -5.1 |
+  | A synth lead | -19.2, worst -9.8 | -20.3, worst -14.3 |
+  | White noise | -4.1, worst -2.6 | -4.6, worst -2.8 |
+  | Bursts of noise out of silence | -3.3, worst 9.8 | -5.9, worst 0.0 |
+
+  So the song and the means are level with LAME, and sudden sounds out of silence are where LAME is still better.
+- **What helped most:** the short blocks have to lie at the start of the sound itself, not a granule before it; and a band may not get more noise than what its own block holds allows, because the masking model listens to a longer stretch.
+- **Not measured:** how it sounds to a person. That is the owner's part of the criterion.
+
 ## 8. Plan for stage 1
 
 Code and tests are written per milestone. The tests run on CI, once the stage is finished.
@@ -575,7 +597,7 @@ One pull request. The state of a step is changed here as soon as it changes.
 | 1 | **Effects**: equalizer, compressor with side-chain, reverb and delay (D63 to D65) | built, tried in a browser (§10) |
 | 2 | **Automation**: volume, pan and the two sends that change along the song, drawn in the arrangement. Bars that come in or go move the points along (D67) | built, tried in a browser (§10) |
 | 3 | **Synth editor**: the sound of a track's synth, stored with the track (D68) | built, tried in a browser (§10) |
-| 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3: S13 is under way |
+| 4 | **Opus export**, with the encoder of stage 4, and **MP3 export** with an encoder of our own (D66, S13) | Opus built (160 kbit/s, offered where the browser can encode it; decoded with ffmpeg it is 40 dB from the WAV). MP3 built (192 kbit/s, with the credits in its tag; S13, §7.1). Still to do: the owner compares five songs with their WAV by ear |
 | 5 | **Sources**: search and import from thesession.org and an OpenScore catalogue (D29). An AI model never opens thesession's tunes | not started |
 | 6 | **PDF of the score** (S12) | not started |
 | 7 | **Asking for an instrument**: the request list with votes (D62): Spark's own pages on `InstrumentRequest`, Moderation's votes and flags, the decision for the moderators only | built |
@@ -635,3 +657,4 @@ Done when an exported file matches what is heard (§5).
   Two faults came up, both fixed: a point was not kept (the wrong element captured the pointer), and a double-click did not remove one (the capture sent it to the area). Not tried: a finger on a real phone, and two people in one song.
 - **2026-12-27, still later.** The synth editor (D68). Tried in a browser (Chromium, `dotnet run`), also at 400 px wide: changing sliders, a wave and the number of oscillators, a reload, and back to the original.
   In the exported WAV, a filter closed to about 130 Hz with a third oscillator took the share of the sound above 1 kHz from 49% to 2%. Not judged by ear.
+- **2026-12-27, the end of the evening.** MP3 export (D66, S13 in §7.1). Tried in a browser (Chromium, `dotnet run`): the downloaded MP3 is 45 dB from the WAV, and its tag has the title and the credits of the sounds, which a WAV can't carry.

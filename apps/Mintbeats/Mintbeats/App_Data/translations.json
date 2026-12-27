@@ -1246,6 +1246,11 @@
         "fr": "MIDI",
         "nl": "MIDI"
       },
+      "format_mp3": {
+        "en": "Audio (MP3)",
+        "fr": "Audio (MP3)",
+        "nl": "Audio (MP3)"
+      },
       "format_musicxml": {
         "en": "Score (MusicXML)",
         "fr": "Partition (MusicXML)",
@@ -1295,6 +1300,11 @@
         "en": "For music software and keyboards. It holds notes and timing, not how the score looks: slurs, mute and solo are not kept.",
         "fr": "Pour les logiciels de musique et les claviers. Contient les notes et le rythme, pas la mise en page : liaisons, pistes coupées et solo sont perdus.",
         "nl": "Voor muzieksoftware en keyboards. Bevat noten en timing, niet het notenbeeld: bogen, dempen en solo gaan niet mee."
+      },
+      "holds_mp3": {
+        "en": "The sound of the whole song in a small file that plays everywhere. Making it can take a while.",
+        "fr": "Le son de tout le morceau dans un petit fichier, lisible partout. La création peut prendre un moment.",
+        "nl": "De klank van het hele nummer in een klein bestand dat overal afspeelt. Het maken kan even duren."
       },
       "holds_musicxml": {
         "en": "For other notation programs. Mute, solo and timing as played are not kept.",
@@ -1603,6 +1613,11 @@
           "fr": "Cela fait trop de pistes. Un morceau en contient au plus {0}.",
           "nl": "Dat zijn te veel sporen. Een nummer bevat er hoogstens {0}."
         }
+      },
+      "mp3Credits": {
+        "en": "These credits are written in the file, as its comment. If you share it, name them alongside too.",
+        "fr": "Ces mentions sont écrites dans le fichier, en commentaire. Si vous le partagez, indiquez-les aussi à côté.",
+        "nl": "Deze vermeldingen staan in het bestand, als opmerking. Deel je het, vermeld ze er dan ook bij."
       },
       "soundCredits": {
         "en": "An audio file can't carry these credits. If you share it, name them alongside.",

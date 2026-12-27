@@ -92,6 +92,7 @@ describe('fileName', () => {
     expect(fileName('../a:b*c?', 'abc')).toBe('a b c.abc');
     expect(fileName('  ', 'wav')).toBe('song.wav');
     expect(fileName('a/b', 'opus')).toBe('a b.opus');
+    expect(fileName('a/b', 'mp3')).toBe('a b.mp3');
     expect(fileName('CON', 'musicxml')).toBe('song.musicxml');
     expect(fileName('x'.repeat(300), 'wav')).toHaveLength(84);
   });

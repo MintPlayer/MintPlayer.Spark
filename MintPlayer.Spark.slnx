@@ -171,6 +171,9 @@
     <Project Path="libs/moderation/MintPlayer.Spark.Moderation.Abstractions/MintPlayer.Spark.Moderation.Abstractions.csproj" />
     <Project Path="libs/moderation/MintPlayer.Spark.Moderation/MintPlayer.Spark.Moderation.csproj" />
   </Folder>
+  <Folder Name="/libs/music/">
+    <Project Path="libs/music/mp3/Music.Mp3/Music.Mp3.csproj" />
+  </Folder>
   <Folder Name="/libs/node_packages/">
     <Project Path="libs/node_packages/ng-spark/ng-spark.esproj">
       <Platform Project="AnyCPU" />

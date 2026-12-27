@@ -32,3 +32,7 @@ end_of_line = lf
 # Mercator's PCB core: the TypeScript Polyglot writes from Mercator.Pcb/pg.
 [libs/mercator/pcb/src/generated/**]
 end_of_line = lf
+
+# Mintbeats' MP3 encoder: the TypeScript Polyglot writes from Music.Mp3/pg.
+[libs/music/mp3/src/generated/**]
+end_of_line = lf

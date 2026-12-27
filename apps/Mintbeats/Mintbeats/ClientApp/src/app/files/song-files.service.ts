@@ -11,7 +11,8 @@ import { SparkService } from '@mintplayer/ng-spark/services';
 import { instrumentLoader, variantHere } from '../editor/player.service';
 import type { SongStore } from '../song/song-store';
 import {
-  abcFile, EXPORTS, fileName, isSound, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin, type SoundFormat,
+  abcFile, EXPORTS, fileName, isSound, mp3About, ORIGIN_ATTRIBUTES, planImport, trackFragment,
+  type ExportFormat, type ImportRefusalCode, type Mp3Request, type Origin, type SoundFormat,
 } from './song-files';
 
 // The files of the open song (docs/mintbeats_PRD.md D5, D21, D25-D27): reading in a worker, adding what was read to the song, recording where it
@@ -36,6 +37,24 @@ export interface ExportedFile {
   readonly name: string;
   /** What the file could not hold; null when the writer doesn't say. */
   readonly report: Report | null;
+}
+
+/** An eighth of a WAV file. The measurements at this rate are in docs/mintbeats_PRD.md, S13. */
+const MP3_KBITS = 192;
+
+function mp3InWorker(request: Mp3Request): Promise<Uint8Array<ArrayBuffer>> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./mp3.worker', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Uint8Array<ArrayBuffer>>) => {
+      worker.terminate();
+      resolve(data);
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(`The MP3 could not be made: ${event.message}`));
+    };
+    worker.postMessage(request);
+  });
 }
 
 const EMPTY_ORIGIN: Origin = { source: '', url: '', licence: '', composer: '', arranger: '', date: '', declaration: '' };
@@ -119,7 +138,7 @@ export class SongFilesService {
       name: fileName(about.title, format),
       report,
     });
-    if (isSound(format)) return file(await this.sound(song, format, about.loadRecording));
+    if (isSound(format)) return file(await this.sound(song, format, about));
 
     const { writeAbc, writeMidi, writeMusicXml } = await import('@mintplayer/music-formats');
     if (format === 'abc') {
@@ -147,10 +166,14 @@ export class SongFilesService {
   }
 
   /** The song as it sounds (D21). It rejects when an instrument or a recording can't be loaded: no part is silently missing. */
-  private async sound(song: Song, format: SoundFormat, loadRecording: LoadRecording): Promise<BlobPart> {
+  private async sound(song: Song, format: SoundFormat, about: ExportAbout): Promise<BlobPart> {
     const { atFileLevel, encodeOpus, renderSong, SONG_BITRATE, wavOf } = await import('@mintplayer/music-engine');
-    const buffer = await renderSong(song, { workletUrl, loadInstrument: instrumentLoader(variantHere(), loadRecording), loadRecording });
-    return format === 'wav' ? wavOf(buffer) : encodeOpus(atFileLevel(buffer), buffer.sampleRate, SONG_BITRATE);
+    const buffer = await renderSong(song, { workletUrl, loadInstrument: instrumentLoader(variantHere(), about.loadRecording), loadRecording: about.loadRecording });
+    if (format === 'wav') return wavOf(buffer);
+    const channels = atFileLevel(buffer);
+    if (format === 'opus') return encodeOpus(channels, buffer.sampleRate, SONG_BITRATE);
+    const said = mp3About(about.title, about.origin.composer, [about.origin.licence, ...about.credits]);
+    return mp3InWorker({ channels, sampleRate: buffer.sampleRate, kbits: MP3_KBITS, about: said });
   }
 
   download({ blob, name }: ExportedFile): void {

@@ -1,4 +1,5 @@
 import type { Fraction, Fragment, NewId, NoteEvent, Op, Slur, Song, SongProps, Track, Tuplet } from '@mintplayer/music-model';
+import type { Mp3About } from '@mintplayer/music-mp3';
 import { add, barAt, barStart, clipProps, compare, earliest, equals, removeTrack, subtract, trackProps, tracksOf, ZERO } from '@mintplayer/music-model';
 
 // What import and export work out without a page or a server: the edits that put an imported song into the open one, the limits the server has,
@@ -127,18 +128,34 @@ export function planImport(current: Song, imported: Song, newId: NewId): ImportP
 
 // Export.
 
-export type SoundFormat = 'wav' | 'opus';
+export type SoundFormat = 'wav' | 'mp3' | 'opus';
 export type ExportFormat = 'musicxml' | 'midi' | 'abc' | SoundFormat;
 
-export const isSound = (format: ExportFormat): format is SoundFormat => format === 'wav' || format === 'opus';
+export const isSound = (format: ExportFormat): format is SoundFormat => format === 'wav' || format === 'mp3' || format === 'opus';
 
 export const EXPORTS: Readonly<Record<ExportFormat, { readonly extension: string; readonly type: string }>> = {
   musicxml: { extension: '.musicxml', type: 'application/vnd.recordare.musicxml+xml' },
   midi: { extension: '.mid', type: 'audio/midi' },
   abc: { extension: '.abc', type: 'text/vnd.abc' },
   wav: { extension: '.wav', type: 'audio/wav' },
+  mp3: { extension: '.mp3', type: 'audio/mpeg' },
   opus: { extension: '.opus', type: 'audio/ogg; codecs=opus' },
 };
+
+/** What the MP3 worker is asked. */
+export interface Mp3Request {
+  readonly channels: readonly Float32Array[];
+  readonly sampleRate: number;
+  readonly kbits: number;
+  readonly about: Mp3About;
+}
+
+/** What an MP3 file says about itself: a song with licensed sounds or notes carries its credits along (D24). */
+export const mp3About = (title: string, composer: string, notes: readonly string[]): Mp3About => ({
+  title,
+  composer,
+  comment: notes.filter((line) => line !== '').join('; '),
+});
 
 /** A file name that every system takes: no paths, no control or reserved characters, not too long. */
 export function fileName(title: string, format: ExportFormat): string {

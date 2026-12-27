@@ -34,6 +34,7 @@
     "libs/music/engine",
     "libs/music/formats",
     "libs/music/bank",
+    "libs/music/mp3",
     "libs/mercator/core",
     "libs/mercator/render",
     "libs/mercator/snap",

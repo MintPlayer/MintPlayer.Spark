@@ -37,7 +37,7 @@
           }
         </ul>
         @if (isSound()) {
-          <p class="note">{{ 'app.files.soundCredits' | t }}</p>
+          <p class="note">{{ (format() === 'mp3' ? 'app.files.mp3Credits' : 'app.files.soundCredits') | t }}</p>
         }
       }
       <p><a routerLink="/credits" (click)="open.set(false)">{{ 'app.files.allCredits' | t }}</a></p>

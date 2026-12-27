@@ -21,7 +21,7 @@ import { SongFilesService } from './song-files.service';
 const NO_ORIGIN: Origin = { source: '', url: '', licence: '', composer: '', arranger: '', date: '', declaration: '' };
 
 /**
- * The Export dialog (D5, D21, D24): the song as MusicXML, MIDI, ABC (one track), WAV or Opus, with the credits of its sounds and what the chosen format
+ * The Export dialog (D5, D21, D24): the song as MusicXML, MIDI, ABC (one track), WAV, MP3 or Opus, with the credits of its sounds and what the chosen format
  * can't hold. It sits in the page that provides the SongStore.
  */
 @Component({
@@ -48,7 +48,7 @@ export class ExportDialogComponent {
   protected readonly colors = Color;
   /** Not every browser can make an Opus file. */
   private readonly canOpus = signal(false);
-  protected readonly formats = computed((): readonly ExportFormat[] => ['musicxml', 'midi', 'abc', 'wav', ...(this.canOpus() ? (['opus'] as const) : [])]);
+  protected readonly formats = computed((): readonly ExportFormat[] => ['musicxml', 'midi', 'abc', 'wav', 'mp3', ...(this.canOpus() ? (['opus'] as const) : [])]);
   protected readonly isSound = computed(() => isSound(this.format()));
   protected readonly format = signal<ExportFormat>('musicxml');
   protected readonly chosenTrack = signal<string | null>(null);
