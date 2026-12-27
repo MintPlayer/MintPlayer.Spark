@@ -39,6 +39,11 @@
     }
   },
   "app": {
+    "about": {
+      "en": "About Mintbeats",
+      "fr": "À propos de Mintbeats",
+      "nl": "Over Mintbeats"
+    },
     "again": {
       "en": "Try again",
       "fr": "Réessayer",
@@ -1808,6 +1813,11 @@
         "nl": "Naar het begin"
       }
     },
+    "privacy": {
+      "en": "Privacy policy",
+      "fr": "Politique de confidentialité",
+      "nl": "Privacyverklaring"
+    },
     "roll": {
       "grid": {
         "en": "Grid",
@@ -2034,6 +2044,11 @@
         "fr": "Combien de fois en plus",
         "nl": "Hoeveel keer meer"
       }
+    },
+    "terms": {
+      "en": "Terms of use",
+      "fr": "Conditions d'utilisation",
+      "nl": "Gebruiksvoorwaarden"
     },
     "together": {
       "ask": {

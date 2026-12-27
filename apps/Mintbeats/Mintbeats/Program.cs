@@ -14,6 +14,7 @@ using MintPlayer.Spark.Authorization.Identity;
 using MintPlayer.Spark.Commands;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.Spark.History;
+using MintPlayer.Spark.Legal;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
 using MintPlayer.Spark.Moderation;
@@ -42,6 +43,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
     // Spark's per-IP budget, also over the editor's API and the anonymous play page.
     spark.AddRateLimiter(MintbeatsRateLimits.ConfigureSparkLimiter);
+
+    // Who operates Mintbeats, for /privacy, /terms and /about (D54): Spark:Legal, from the server's .env.
+    spark.AddLegal();
 
     // Invitations to a song go by mail.
     spark.AddMessaging();

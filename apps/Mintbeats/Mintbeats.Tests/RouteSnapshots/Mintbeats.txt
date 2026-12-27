@@ -1,3 +1,4 @@
+GET /about
 GET /api/gallery/artists/{key} | rate-limit=policy:mintbeats-play
 POST /api/gallery/artists/{key} | antiforgery=required | request-size-limit=16384
 DELETE /api/gallery/{key} | antiforgery=required | request-size-limit=16384
@@ -21,6 +22,7 @@ POST /api/songs/{key}/versions | antiforgery=required | request-size-limit=16384
 DELETE /api/songs/{key}/versions/{version} | antiforgery=required | request-size-limit=16384
 GET /api/songs/{key}/versions/{version}
 * /health | allow-anonymous
+GET /privacy
 GET /spark
 POST /spark/actions/execute | antiforgery=required
 POST /spark/actions/list | antiforgery=not-required
@@ -106,3 +108,4 @@ POST /spark/share/query | allow-anonymous | antiforgery=not-required
 GET /spark/translations
 GET /spark/types
 GET /spark/types/{id}
+GET /terms

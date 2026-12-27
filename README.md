@@ -181,7 +181,7 @@ MintPlayer.Spark/
 │   └── node_packages/                            # Angular libraries (@mintplayer/ng-spark, auth entries under ng-spark/auth)
 ├── tests/                                        # Test projects (unit, source-generator, client, E2E)
 ├── apps/                                         # Applications: the demos, and CodeCoverage, Mintbeats and others
-│   ├── Mintbeats/                                # A music studio in the browser (docs/mintbeats_PRD.md), not yet deployed
+│   ├── Mintbeats/                                # A music studio in the browser (docs/mintbeats_PRD.md), at mintbeats.mintplayer.com
 │   ├── CodeCoverage/                             # The coverage server behind coverage.mintplayer.com (a product, not a demo)
 │   ├── DemoApp/                                  # The minimal Spark app: core only, no Authorization, no identity provider
 │   ├── Fleet/                                    # Fleet management demo (auth, messaging, replication)

@@ -9,8 +9,8 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 ## 0. Resume here
 
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
-- **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). The change of name is on `feat/rename-mintbeats`. Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
-- **Next:** stage 4, own audio, on a new branch from master once stage 3 is on it. Its draft plan, with the state of each step, is §8.3. First S11, then question O4 to the owner.
+- **State (2026-12-27):** stages 1, 2 and 3 are on master (#951, #953, #954; §8.2). So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
+- **Next:** stage 4, own audio, on `feat/mintbeats-own-audio`. Its draft plan, with the state of each step, is §8.3. First S11, then question O4 to the owner.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
 - **Known gaps:** a track has one clef for the whole song (D16 asks for changes on the way); notes of two clips can't be selected together on the staff; copying from the piano roll takes whole chords; a clip can't be dragged to another track; an ABC file is written without the instrument.
 - **Branch:** one for each stage. This file is merged together with the first implementation, not in a pull request of its own.
@@ -239,7 +239,13 @@ What a user does in the first release:
   - Searched that day: TMview has nothing for "Mintbeats" or "Mintbeat", Apple's App Store has no such app, and a web search found no music product of that name. "Cadenza" is registered at the EUIPO in class 9 (017940268). A quick check, not legal advice.
   - Changed everywhere at once, because nothing was deployed: folders, projects, namespaces, settings (`Mintbeats:…`), the database `Mintbeats`, the networks `mintbeats-raven` and `mintbeats-mail`, the workflows, the variable
     `MINTBEATS_DEPLOY_ENABLED`, the format of a copied fragment, and the comment inside the bank's sound files. A local database `Cadenza` is not carried over.
-  - The deploys of #951 to #954 may have made the networks `cadenza-raven` and `cadenza-mail` on the server. Nothing uses them after this change is deployed, and they can be removed by hand.
+  - The networks `cadenza-raven` and `cadenza-mail`, which the deploys of the first stages had made on the server, were removed the same day.
+- **D54. Privacy policy, terms and About page** (owner, 2026-12-27): server pages on Spark's `SparkLegalPage`, as Mercator's, in English, French and Dutch, linked under every page but the editor. Who operates Mintbeats comes from
+  `Spark:Legal`, in the server's `.env`.
+  - They state what the code does. That includes two things Mercator's policy leaves out: the delivery record of each mail (30 days) and the address of somebody invited who has no account (14 days).
+  - The gallery's paragraphs show only while the gallery is open (D43). They are a draft too, and part of the legal check (O3).
+  - The sign-in providers are named only when the server offers them.
+  - There is no notice in the bell for a new version, as Mercator has. Version 2 needs one: own audio (stage 4) changes the texts.
 - **D35. Own audio (stage 4)** is publishable at once (Q5), with a declaration of rights per file, a quota per user, and a stop for files that were removed before (the same hash).
 
 ### 4.7 Where the code lives (Claude's)
@@ -280,18 +286,22 @@ What a user does in the first release:
 | O4 | How much storage per user, and is there room on the VPS? | Decide with S11's measurements, before stage 4 |
 | O5 | Is stage 2 the gallery or the sequencer? | **Answered (owner, 2026-12-26: "Your choice"):** the gallery, so moderation works before own audio arrives |
 
-### What the server needs before the first deploy
+### The server
 
-The deploy does nothing until the repository variable `MINTBEATS_DEPLOY_ENABLED` is `true`. Before that:
+Set up on 2026-12-27, at the owner's word, as Mercator's was (`docs/mercator_PRD.md` §5.31):
 
-- pages for privacy, terms and about, because sign-up is open;
-- ~~DNS for mintbeats.mintplayer.com~~: done 2026-12-27, it points to the VPS (A and AAAA; the records of the first name are gone). Until the first deploy the address gives a certificate error, because the proxy has no site of that name;
-- `/var/www/mintbeats/.env` (it may be all comments) and `raven-certs/` with `mintbeats.crt`, `mintbeats.key` and `ca.crt`;
-- the `Mintbeats` database, then a CodeCoverage deploy so that its certificate is registered;
-- the folder of the bank on the volume, and the GHCR package set to public after the first push.
+- `/var/www/mintbeats` with `.env` (comments only, so sign-in is by e-mail and passkey, and the gallery is closed) and `raven-certs/`: a client certificate of the private CA, valid until 2029-03-31, renewed by `raven-cert-renew`;
+- the RavenDB database `Mintbeats`. Checked as the app's own user: its database answers 200, `Coverage` answers 403;
+- the bank in `/mnt/HC_Volume_105198417/mintbeats-bank`: 250 files, each compared with its hash in the manifest;
+- the repository variable `MINTBEATS_DEPLOY_ENABLED`, `true`.
 
-**Merging stage 1 redeploys CodeCoverage, the mail relay and Mercator, whatever that variable says:** RavenDB and the relay each join a new
-network, so both containers are recreated, and Mercator's code changed (M7).
+Still open: the sign-in providers' keys; and the gallery's legal check (O3).
+
+**Live since 2026-12-27** (`mintbeats-deploy` run 52099505979): a valid certificate, the home page, the bank, and 401 for a song without signing in. Every merge that touches the app now deploys it.
+A POST to a page's address answers 500 instead of 405, on Mercator too; it only fills the log.
+
+**Docker's networks are a limited supply on this server.** Its standard address pools hold about 30 networks, because `172.31.0.0/16` overlaps the host's own gateway. #955's merge needed two more (`mintbeats-raven`,
+`mintbeats-mail`) and the relay's and CodeCoverage's deploys failed on it, both before they touched a running container. Three networks of older CodeCoverage set-ups, without any container, were removed. The deploys throw Docker's message away and end with "network … not found"; that stays so (owner, 2026-12-27: not worth a deploy of every app). With the two old Cadenza networks gone as well, the server has 26 of its about 30 in use. A further app needs two again: more room means `default-address-pools` in Docker's configuration and a restart of Docker, so of every site.
 
 ## 7. Spikes
 
@@ -453,12 +463,13 @@ A draft: nothing of it is built or measured. Starting points are Q5, D35 and S11
 |---|---|---|
 | 1 | **S11**: record in the browser, measure the delay between playing and recording, and the storage of a recorded minute. The bound names 4 devices; here only the browsers on the owner's computer can be measured | not started |
 | 2 | **O4 to the owner**, with S11's figures: storage per user, and where the files are kept. Needs the free space on the VPS, which only the owner can look up or allow to be looked up | not started |
-| 3 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | not started |
-| 4 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts`. Open: whether it is a new kind of clip or a new kind of track | not started |
-| 5 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples and SoundFonts as instruments | not started |
-| 6 | **App**: recording, choosing a file, the waveform in the arrangement | not started |
-| 7 | **Gallery**: publishing with own audio; removal by a moderator also takes the files away | not started |
-| 8 | Tests, guide, browser check, pull request | not started |
+| 3 | **Legal texts** (D54): version 2 names the recordings and files a user adds, with a notice in the bell for the accounts that accepted version 1 | not started |
+| 4 | **Server**: upload, quota per user, declaration of rights per file (D35), the hash of removed files, who may read a file (members of the song; everybody for a published one) | not started |
+| 5 | **Model**: a clip that holds audio instead of notes, with the commands of `clips.ts`. Open: whether it is a new kind of clip or a new kind of track | not started |
+| 6 | **Engine**: playing audio clips in time with the notes, also in the WAV export; own samples and SoundFonts as instruments | not started |
+| 7 | **App**: recording, choosing a file, the waveform in the arrangement | not started |
+| 8 | **Gallery**: publishing with own audio; removal by a moderator also takes the files away | not started |
+| 9 | Tests, guide, browser check, pull request | not started |
 
 Done when quotas, declaration and removal work and S11 passes (§5).
 
@@ -500,3 +511,4 @@ Done when quotas, declaration and removal work and S11 passes (§5).
   - A finger could not drag a note: Chrome does not apply `touch-action` to a group inside an SVG. The roll now holds the page still itself when a touch begins on a note.
   - The roll opened at the caret, so the first notes of a short song were out of view.
 - **2026-12-27.** The name became Mintbeats (D53). The bank was built again (6 minutes with two workers): the same sizes, new hashes. Tried in a browser (Chromium, `dotnet run`) on an empty database: sign-up, a new song, saving, playing with the rebuilt piano.
+- **2026-12-27, midday.** First deploy (§6, "The server"). It waited on Docker's address pools, which were full.
