@@ -712,7 +712,7 @@ The owner answered the questions below on 2026-12-27; what D70 to D73 say beyond
 number, and is refused only in a song that a newer page has saved. Read in the shared save loop: on such a refusal the old page keeps its edits, shows that the save failed, and tries again; it destroys nothing. A newer page that is refused in the same
 way, after a later change, asks the user to reload. The server still does not interpret the music.
 
-*S19, Guitar Pro (2026-12-27): not passed yet.* Read by an agent; no repository code was changed.
+*S19, Guitar Pro (2026-12-27): passed for `.gp`, the version chosen first.* No repository code was changed.
 
 | Version | Container | A description that we may use |
 |---|---|---|
@@ -723,12 +723,16 @@ way, after a later change, asks the user to reload. The server still does not in
 | `.gp` (7 and 8) | zip with `Content/score.gpif`, XML | hardly any, but the XML explains itself |
 
 - A trial reader took names, tunings, meters, tempo, voices, lengths, triplets, ties, strings, frets, repeats and words from 10 `.gp` files. For 280 notes the pitch was the tuning of the string plus the fret, without an exception.
-- *Not proved:* a capo other than 0, the count of a repeat, words of a whole track, grace notes, drums. The comparison with MusicXML exports was not made: it needs Guitar Pro itself.
-- **The comparison (owner, 2026-12-27):** with the trial of Guitar Pro 8 (8.1.5), which the owner installed and lets Claude control through the Windows MCP server. The plan: write about ten exercises as MusicXML ourselves, open them there, save them as `.gp` and export MusicXML
-  again. Not known yet: whether the trial saves and exports, and whether it writes `.gp5`.
+- **The comparison with Guitar Pro 8 (8.1.5, the trial, installed by the owner and driven by Claude through the Windows MCP server).** The trial imports MusicXML, saves `.gp`, and exports MusicXML and `.gp5`. Eleven short exercises that we wrote ourselves went in as MusicXML
+  and came out in all three formats. The trial reader gave the same 82 notes as our exercises: start, length, pitch, string, fret, tie, voice and word, and the same tempos and repeats.
+  - Covered: a capo at fret 3, drop D, a bass with four strings, triplets, ties over a barline, changes of meter and tempo, a repeat that is played 3 times, first and second endings, grace notes, words, two voices.
+  - Against Guitar Pro's own MusicXML there were four differences, all of that export's writing: it makes the note before a grace note shorter, puts the count of a repeat at its start too, and writes one tempo twice.
+  - In its MusicXML, Guitar Pro puts the tuning, the capo and the frets in processing instructions (`<?GP ...?>`), not in the elements MusicXML has for them; the string is an ordinary element.
+- *Not proved:* drums, more than one track, words of a whole track in a file made in Guitar Pro itself, and files of version 7 beyond the first 10. Drums and a second track are compared the same way when the reader is built.
+- *For `.gp5`* the eleven exercises are there in that format as well (v5.10), with known contents, so that reader can be checked in the same way. Guitar Pro 8 exports no `.gp4` or `.gp3`.
 - *Order (Claude's):* `.gp`, then `.gp5`, then `.gp3` and `.gp4`. Not `.gpx` and `.gtp`.
 - *Test files:* the 10 trial files are MPL-2.0 and stay out of the repository. Ours are written by hand in the tests.
-- *Many readers with an MIT licence* were ported from copyleft code, so they are no source for us. PyGuitarPro's written format page belongs to an LGPL project: not used unless the owner says so.
+- *Many readers with an MIT licence* were ported from copyleft code, so they are no source for us. PyGuitarPro's written format page belongs to an LGPL project: not used, and not needed for `.gp` and `.gp5`.
 - *The program's own terms* forbid decompiling and name the structure of its files as protected; they bind who runs the program. Not legal advice.
 
 *S20, plugins (2026-12-27): the licences pass only for code that we take into our own effects.* Read by an agent; nothing was run.
@@ -774,7 +778,7 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 
 | # | Step | State |
 |---|---|---|
-| 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 and S20 researched (above). S14 to S16 come with their parts |
+| 1 | The owner's answers, then the spikes S14 to S20 | answered; S17 decided, S18 passed, S19 passed for `.gp`, S20 researched (above). S14 to S16 come with their parts |
 | 2 | "The recording can't be read" after recording with a real microphone (reported by the owner, 2026-12-27) | cause found and fixed in `ogg-opus.ts`. Checked in Chromium with a sound file of 3.95 s: stored and placed in the song. With a real microphone again: the owner |
 | 3 | Lyrics (D72) | built and tried in a browser. Tests are written, and have not run yet: CI runs them with the pull request |
 | 4 | Recording MIDI (D70) | built; tried in a browser with the computer's keyboard, not yet with MIDI (S14) |
