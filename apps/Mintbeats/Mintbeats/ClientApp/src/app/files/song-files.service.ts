@@ -11,7 +11,7 @@ import { SparkService } from '@mintplayer/ng-spark/services';
 import { instrumentLoader, variantHere } from '../editor/player.service';
 import type { SongStore } from '../song/song-store';
 import {
-  abcFile, EXPORTS, fileName, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin,
+  abcFile, EXPORTS, fileName, isSound, ORIGIN_ATTRIBUTES, planImport, trackFragment, type ExportFormat, type ImportRefusalCode, type Origin, type SoundFormat,
 } from './song-files';
 
 // The files of the open song (docs/mintbeats_PRD.md D5, D21, D25-D27): reading in a worker, adding what was read to the song, recording where it
@@ -119,7 +119,7 @@ export class SongFilesService {
       name: fileName(about.title, format),
       report,
     });
-    if (format === 'wav') return file(await this.wav(song, about.loadRecording));
+    if (isSound(format)) return file(await this.sound(song, format, about.loadRecording));
 
     const { writeAbc, writeMidi, writeMusicXml } = await import('@mintplayer/music-formats');
     if (format === 'abc') {
@@ -147,10 +147,10 @@ export class SongFilesService {
   }
 
   /** The song as it sounds (D21). It rejects when an instrument or a recording can't be loaded: no part is silently missing. */
-  private async wav(song: Song, loadRecording: LoadRecording): Promise<Uint8Array<ArrayBuffer>> {
-    const { renderSong, wavOf } = await import('@mintplayer/music-engine');
+  private async sound(song: Song, format: SoundFormat, loadRecording: LoadRecording): Promise<BlobPart> {
+    const { atFileLevel, encodeOpus, renderSong, SONG_BITRATE, wavOf } = await import('@mintplayer/music-engine');
     const buffer = await renderSong(song, { workletUrl, loadInstrument: instrumentLoader(variantHere(), loadRecording), loadRecording });
-    return wavOf(buffer);
+    return format === 'wav' ? wavOf(buffer) : encodeOpus(atFileLevel(buffer), buffer.sampleRate, SONG_BITRATE);
   }
 
   download({ blob, name }: ExportedFile): void {

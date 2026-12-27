@@ -3,7 +3,7 @@
   @if (open()) {
     <bs-form>
       <div class="formats" role="radiogroup" [attr.aria-label]="'app.files.format' | t">
-        @for (item of formats; track item) {
+        @for (item of formats(); track item) {
           <bs-radio name="export-format" [value]="item" [checked]="format() === item" [disabled]="running()" (checkedChange)="choose(item)" [attr.data-export-format]="item">
             {{ 'app.files.format_' + item | t }}
           </bs-radio>
@@ -36,8 +36,8 @@
             </li>
           }
         </ul>
-        @if (format() === 'wav') {
-          <p class="note">{{ 'app.files.wavCredits' | t }}</p>
+        @if (isSound()) {
+          <p class="note">{{ 'app.files.soundCredits' | t }}</p>
         }
       }
       <p><a routerLink="/credits" (click)="open.set(false)">{{ 'app.files.allCredits' | t }}</a></p>

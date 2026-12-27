@@ -127,13 +127,17 @@ export function planImport(current: Song, imported: Song, newId: NewId): ImportP
 
 // Export.
 
-export type ExportFormat = 'musicxml' | 'midi' | 'abc' | 'wav';
+export type SoundFormat = 'wav' | 'opus';
+export type ExportFormat = 'musicxml' | 'midi' | 'abc' | SoundFormat;
+
+export const isSound = (format: ExportFormat): format is SoundFormat => format === 'wav' || format === 'opus';
 
 export const EXPORTS: Readonly<Record<ExportFormat, { readonly extension: string; readonly type: string }>> = {
   musicxml: { extension: '.musicxml', type: 'application/vnd.recordare.musicxml+xml' },
   midi: { extension: '.mid', type: 'audio/midi' },
   abc: { extension: '.abc', type: 'text/vnd.abc' },
   wav: { extension: '.wav', type: 'audio/wav' },
+  opus: { extension: '.opus', type: 'audio/ogg; codecs=opus' },
 };
 
 /** A file name that every system takes: no paths, no control or reserved characters, not too long. */

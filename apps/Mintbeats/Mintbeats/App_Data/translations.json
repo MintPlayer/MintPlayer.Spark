@@ -1251,6 +1251,11 @@
         "fr": "Partition (MusicXML)",
         "nl": "Partituur (MusicXML)"
       },
+      "format_opus": {
+        "en": "Audio (Opus)",
+        "fr": "Audio (Opus)",
+        "nl": "Audio (Opus)"
+      },
       "format_wav": {
         "en": "Audio (WAV)",
         "fr": "Audio (WAV)",
@@ -1295,6 +1300,11 @@
         "en": "For other notation programs. Mute, solo and timing as played are not kept.",
         "fr": "Pour d'autres logiciels de notation. Les pistes coupées, solo et le rythme joué ne sont pas conservés.",
         "nl": "Voor andere notatieprogramma's. Dempen, solo en timing zoals gespeeld gaan niet mee."
+      },
+      "holds_opus": {
+        "en": "The sound of the whole song in a small file, which browsers, phones and most players play. Making it can take a while.",
+        "fr": "Le son de tout le morceau dans un petit fichier, lisible par les navigateurs, les téléphones et la plupart des lecteurs. La création peut prendre un moment.",
+        "nl": "De klank van het hele nummer in een klein bestand, dat browsers, telefoons en de meeste spelers afspelen. Het maken kan even duren."
       },
       "holds_wav": {
         "en": "The sound of the whole song, as it plays here. Making it can take a while.",
@@ -1594,6 +1604,16 @@
           "nl": "Dat zijn te veel sporen. Een nummer bevat er hoogstens {0}."
         }
       },
+      "soundCredits": {
+        "en": "An audio file can't carry these credits. If you share it, name them alongside.",
+        "fr": "Un fichier audio ne peut pas contenir ces mentions. Si vous le partagez, indiquez-les à côté.",
+        "nl": "Een audiobestand kan deze vermeldingen niet bevatten. Deel je het, vermeld ze er dan bij."
+      },
+      "soundFailed": {
+        "en": "The audio could not be made. An instrument may not have loaded. Try again.",
+        "fr": "L'audio n'a pas pu être créé. Un instrument n'a peut-être pas été chargé. Réessayez.",
+        "nl": "De audio kon niet worden gemaakt. Mogelijk is een instrument niet geladen. Probeer opnieuw."
+      },
       "sounds": {
         "en": "Sounds in this song",
         "fr": "Sons de ce morceau",
@@ -1618,16 +1638,6 @@
         "en": "Import",
         "fr": "Importation",
         "nl": "Importeren"
-      },
-      "wavCredits": {
-        "en": "An audio file can't carry these credits. If you share it, name them alongside.",
-        "fr": "Un fichier audio ne peut pas contenir ces mentions. Si vous le partagez, indiquez-les à côté.",
-        "nl": "Een audiobestand kan deze vermeldingen niet bevatten. Deel je het, vermeld ze er dan bij."
-      },
-      "wavFailed": {
-        "en": "The audio could not be made. An instrument may not have loaded. Try again.",
-        "fr": "L'audio n'a pas pu être créé. Un instrument n'a peut-être pas été chargé. Réessayez.",
-        "nl": "De audio kon niet worden gemaakt. Mogelijk is een instrument niet geladen. Probeer opnieuw."
       },
       "whatIsInIt": {
         "en": "What is in the file",

@@ -89,7 +89,7 @@ V:3
 D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, | D, A,, B,, F,, | G,, D,, G,, A,, |
 ```
 
-**Export** writes MusicXML, MIDI, ABC (one track) or a WAV file. The WAV file is as loud as it can be without being cut off.
+**Export** writes MusicXML, MIDI, ABC (one track), or the sound as a WAV or an Opus file. An Opus file is about nine times smaller; it is offered when your browser can make one. The sound is as loud as it can be without being cut off.
 
 ## Working together
 
@@ -107,7 +107,7 @@ The button with the sliders, beside a track's instrument, opens its effects. It 
 - **Compressor:** makes loud moments softer, so that the track is more even. **Follows the level of** another track makes room for that one, for example the bass for the bass drum.
 - **Reverb** and **Delay:** how much of the track goes into the song's room and its echoes. All tracks share these two; how they sound is under **For the whole song**.
 
-Everybody who opens the song hears them, and so does an exported WAV file.
+Everybody who opens the song hears them, and so does an exported sound file.
 
 ## The sound of a synth
 
