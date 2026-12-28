@@ -4,14 +4,15 @@ import { beatOf } from './beat';
 import type { HearRequest, HearResponse, HearWorker } from './hear';
 import { hear } from './hear';
 import { Hearing, timeOf, windowAt, windowsIn } from './listen';
+import type { Networks } from './net';
 import { HOP, KEYS, PitchNet, RATE, WINDOW } from './net';
 import type { HeardNote } from './notes';
 import { notesOf, STRICTNESS } from './notes';
 import { gainAt, toneOf } from './tone';
 import { tuningOf } from './tuning';
 
-const file = readFileSync(new URL('../assets/basic-pitch.bin', import.meta.url));
-const weights = new Float32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+const asset = (name: string): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(new URL(`../assets/${name}`, import.meta.url)));
+const networks: Networks = { filters: new Float32Array(asset('filters.bin').buffer), networks: asset('note-networks.bin') };
 
 /** Notes with a few harmonics that die away, as of a plucked string: [key, from, to] in seconds. */
 function plucked(seconds: number, notes: readonly (readonly [number, number, number])[]): Float32Array {
@@ -34,37 +35,38 @@ class Here implements HearWorker {
   static ended = 0;
   onmessage: ((event: MessageEvent<HearResponse>) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
-  private net: PitchNet | null = null;
+  private net: Promise<PitchNet> | null = null;
 
   constructor(private readonly breaks = false) {
     Here.made++;
   }
 
   postMessage(message: HearRequest): void {
-    if ('weights' in message) this.net = new PitchNet(message.weights, message.tone, message.cents);
-    else {
-      queueMicrotask(() => {
-        if (this.breaks) this.onerror?.({ message: 'broken' } as ErrorEvent);
-        else if (this.net !== null) this.onmessage?.({ data: { index: message.index, ...this.net.run(message.sound) } } as MessageEvent<HearResponse>);
-      });
-    }
+    if ('networks' in message) this.net = PitchNet.open(message.networks, message.tone, message.cents);
+    else void this.answer(message.index, message.sound);
   }
 
   terminate(): void {
     Here.ended++;
+  }
+
+  private async answer(index: number, sound: Float32Array): Promise<void> {
+    const heard = await (await this.net)?.run(sound);
+    if (this.breaks) this.onerror?.({ message: 'broken' } as ErrorEvent);
+    else if (heard !== undefined) this.onmessage?.({ data: { index, ...heard } } as MessageEvent<HearResponse>);
   }
 }
 
 const note = (key: number, from: number, to: number, level = 0.8): HeardNote => ({ key, from, to, level });
 
 describe('the network', () => {
-  it('refuses other weights', () => {
-    expect(() => new PitchNet(new Float32Array(100))).toThrow();
-    expect(() => new PitchNet(new Float32Array(weights.length + 1))).toThrow();
+  it('refuses other files', async () => {
+    await expect(PitchNet.open({ ...networks, filters: new Float32Array(networks.filters.length + 1) })).rejects.toThrow('filters');
+    await expect(PitchNet.open({ ...networks, networks: new Uint8Array(100) })).rejects.toThrow();
   });
 
-  it('hears nothing in silence', () => {
-    const { notes, onsets } = new PitchNet(weights).run(new Float32Array(WINDOW));
+  it('hears nothing in silence', async () => {
+    const { notes, onsets } = await (await PitchNet.open(networks)).run(new Float32Array(WINDOW));
     expect(Math.max(...notes)).toBeLessThan(0.3);
     expect(Math.max(...onsets)).toBeLessThan(0.4);
   });
@@ -76,7 +78,7 @@ describe('hearing a sound', () => {
     const sound = plucked(3.4, played);
     const parts: number[] = [];
     [Here.made, Here.ended] = [0, 0];
-    const hearing = await hear(sound, { weights, createWorker: () => new Here(), workers: 2, progress: (part) => parts.push(part) });
+    const hearing = await hear(sound, { networks, createWorker: () => new Here(), workers: 2, progress: (part) => parts.push(part) });
     const heard = notesOf(hearing, STRICTNESS[2]);
 
     for (const [key, from] of played) {
@@ -89,17 +91,17 @@ describe('hearing a sound', () => {
   });
 
   it('hears nothing in no sound at all', async () => {
-    const hearing = await hear(new Float32Array(0), { weights, createWorker: () => new Here(), workers: 2 });
+    const hearing = await hear(new Float32Array(0), { networks, createWorker: () => new Here(), workers: 2 });
     expect(notesOf(hearing, STRICTNESS[0])).toEqual([]);
   });
 
   it('stops when it is told to, and when a worker breaks', async () => {
     [Here.made, Here.ended] = [0, 0];
     const stop = new AbortController();
-    const stopped = hear(new Float32Array(10 * RATE), { weights, createWorker: () => new Here(), workers: 2, signal: stop.signal });
+    const stopped = hear(new Float32Array(10 * RATE), { networks, createWorker: () => new Here(), workers: 2, signal: stop.signal });
     stop.abort();
     await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
-    await expect(hear(new Float32Array(RATE), { weights, createWorker: () => new Here(true), workers: 2 })).rejects.toThrow('broken');
+    await expect(hear(new Float32Array(RATE), { networks, createWorker: () => new Here(true), workers: 2 })).rejects.toThrow('broken');
     expect(Here.ended).toBe(Here.made);
   });
 });
@@ -136,14 +138,14 @@ describe('the tone', () => {
     expect(toneOf(new Float32Array(100))).toBeNull();
   });
 
-  it('keeps the network from taking the overtones of a small loudspeaker for notes', () => {
-    const heard = (tone: Float32Array | null) => {
-      const net = new PitchNet(weights, tone);
+  it('keeps the network from taking the overtones of a small loudspeaker for notes', async () => {
+    const heard = async (tone: Float32Array | null) => {
+      const net = await PitchNet.open(networks, tone);
       const [through, hearing] = [small(sound), new Hearing(sound.length)];
-      for (let i = 0; i < windowsIn(through.length); i++) hearing.add(i, net.run(windowAt(through, i)));
+      for (let i = 0; i < windowsIn(through.length); i++) hearing.add(i, await net.run(windowAt(through, i)));
       return notesOf(hearing, STRICTNESS[2]);
     };
-    const [without, put] = [heard(null), heard(toneOf(small(sound)))];
+    const [without, put] = [await heard(null), await heard(toneOf(small(sound)))];
     for (const [key, from] of melody) expect(put.some((n) => n.key === key && Math.abs(n.from - from) < 0.06), `key ${key} at ${from}`).toBe(true);
     expect(put.length).toBeLessThan(without.length * 0.8);
   });
@@ -161,7 +163,7 @@ describe('the tuning', () => {
   });
 
   it('finds the keys of a recording that lies between them', async () => {
-    const heard = notesOf(await hear(between(-40), { weights, createWorker: () => new Here(), workers: 1 }), STRICTNESS[2]);
+    const heard = notesOf(await hear(between(-40), { networks, createWorker: () => new Here(), workers: 1 }), STRICTNESS[2]);
     for (const [key, from] of chords) expect(heard.some((n) => n.key === key && Math.abs(n.from - from) < 0.06), `key ${key} at ${from}`).toBe(true);
     expect(heard.length).toBeLessThanOrEqual(chords.length + 3);
   });

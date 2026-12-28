@@ -1,5 +1,5 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, output, signal } from '@angular/core';
-import type { Hearing } from '@mintplayer/music-transcribe';
+import type { Hearing, Networks } from '@mintplayer/music-transcribe';
 import { beatOf, hear, notesOf, RATE, STRICTNESS } from '@mintplayer/music-transcribe';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
@@ -80,10 +80,10 @@ export class MakeNotesComponent implements OnInit {
   private async listen(): Promise<void> {
     const { signal } = this.stopping;
     try {
-      const [weights, channels] = await Promise.all([this.weights(signal), this.recordings.load(this.sound().file, RATE)]);
+      const [networks, channels] = await Promise.all([this.networks(signal), this.recordings.load(this.sound().file, RATE)]);
       const mono = channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((sum, c) => sum + c[i], 0) / channels.length);
       const hearing = await hear(mono, {
-        weights,
+        networks,
         workers: workers(),
         signal,
         createWorker: () => new Worker(new URL('./pitch.worker', import.meta.url), { type: 'module' }),
@@ -104,10 +104,14 @@ export class MakeNotesComponent implements OnInit {
     }
   }
 
-  private async weights(signal: AbortSignal): Promise<Float32Array> {
-    const response = await fetch('/models/basic-pitch.bin', { signal });
-    if (!response.ok) throw new Error(`The network could not be fetched (${response.status}).`);
-    return new Float32Array(await response.arrayBuffer());
+  private async networks(signal: AbortSignal): Promise<Networks> {
+    const load = async (name: string): Promise<ArrayBuffer> => {
+      const response = await fetch(`/models/${name}`, { signal });
+      if (!response.ok) throw new Error(`The network could not be fetched (${response.status}).`);
+      return response.arrayBuffer();
+    };
+    const [filters, networks] = await Promise.all([load('filters.bin'), load('note-networks.bin')]);
+    return { filters: new Float32Array(filters), networks: new Uint8Array(networks), runtime: new URL('/models/ort-wasm-simd-threaded.wasm', document.baseURI).href };
   }
 
   protected setStrictness(event: Event): void {

@@ -25,11 +25,11 @@ export interface NoteOptions {
 
 /** From many notes with more wrong ones to few that are nearly all right. */
 export const STRICTNESS: readonly NoteOptions[] = [
-  { onset: 0.4, frame: 0.3, shortest: 5 },
-  { onset: 0.5, frame: 0.4, shortest: 5 },
-  { onset: 0.6, frame: 0.4, shortest: 5 },
-  { onset: 0.6, frame: 0.45, shortest: 7 },
-  { onset: 0.7, frame: 0.5, shortest: 8 },
+  { onset: 0.4, frame: 0.4, shortest: 3 },
+  { onset: 0.5, frame: 0.5, shortest: 3 },
+  { onset: 0.6, frame: 0.5, shortest: 5 },
+  { onset: 0.7, frame: 0.5, shortest: 5 },
+  { onset: 0.7, frame: 0.6, shortest: 7 },
 ];
 
 const LOWEST_KEY = 21;

@@ -1,11 +1,12 @@
 import { Hearing, windowAt, windowsIn } from './listen';
+import type { Networks } from './net';
 import { toneOf } from './tone';
 import { tuningOf } from './tuning';
 
 // Hears a sound in several workers at once: on one core it takes about a third of the time that the sound lasts, too long for a page to stand still.
 
-/** The network's numbers, and the tone and the tuning of the recording, first; then one window at a time. */
-export type HearRequest = { readonly weights: Float32Array; readonly tone: Float32Array | null; readonly cents: number } | { readonly index: number; readonly sound: Float32Array };
+/** The networks, and the tone and the tuning of the recording, first; then one window at a time. */
+export type HearRequest = { readonly networks: Networks; readonly tone: Float32Array | null; readonly cents: number } | { readonly index: number; readonly sound: Float32Array };
 
 export interface HearResponse {
   readonly index: number;
@@ -22,8 +23,7 @@ export interface HearWorker {
 }
 
 export interface HearOptions {
-  /** `assets/basic-pitch.bin`. */
-  readonly weights: Float32Array;
+  readonly networks: Networks;
   readonly createWorker: () => HearWorker;
   /** How many workers at most. */
   readonly workers: number;
@@ -33,7 +33,7 @@ export interface HearOptions {
 }
 
 /** `sound` has one channel at RATE. It rejects with the signal's reason when that is aborted. */
-export async function hear(sound: Float32Array, { weights, createWorker, workers, signal, progress }: HearOptions): Promise<Hearing> {
+export async function hear(sound: Float32Array, { networks, createWorker, workers, signal, progress }: HearOptions): Promise<Hearing> {
   signal?.throwIfAborted();
   const hearing = new Hearing(sound.length);
   const count = windowsIn(sound.length);
@@ -64,7 +64,7 @@ export async function hear(sound: Float32Array, { weights, createWorker, workers
           else give(worker);
         };
         worker.onerror = (event) => reject(new Error(`The sound could not be heard: ${event.message}`));
-        worker.postMessage({ weights, tone, cents });
+        worker.postMessage({ networks, tone, cents });
         give(worker);
       }
     });

@@ -2,7 +2,7 @@
   "name": "@mintplayer/music-transcribe",
   "version": "0.0.0-PLACEHOLDER",
   "private": true,
-  "description": "Hears the notes in a recording, in the browser: Basic Pitch without TensorFlow.",
+  "description": "Hears the notes in a recording, in the browser, with Basic Pitch and a network of our own.",
   "keywords": [
     "music",
     "transcription",
@@ -21,6 +21,10 @@
   ],
   "main": "src/index.ts",
   "types": "src/index.ts",
+  "dependencies": {
+    "@mintplayer/music-note-hearing": "0.0.0-PLACEHOLDER",
+    "onnxruntime-web": "1.31.1"
+  },
   "scripts": {
     "test": "vitest run"
   }

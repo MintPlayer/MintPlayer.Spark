@@ -46,6 +46,11 @@
             "glob": "*.bin",
             "input": "libs/music/transcribe/assets",
             "output": "/models"
+          },
+          {
+            "glob": "ort-wasm-simd-threaded.wasm",
+            "input": "node_modules/onnxruntime-web/dist",
+            "output": "/models"
           }
         ],
         "allowedCommonJsDependencies": ["abcjs", "midi-file"],

@@ -1,0 +1,61 @@
+{
+  "name": "@mintplayer/music-note-hearing",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/music/note-hearing/src",
+  "projectType": "library",
+  "tags": [
+    "scope:music"
+  ],
+  "implicitDependencies": [
+    "MintPlayer.NoteHearing"
+  ],
+  "targets": {
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/polyglot-generate.mjs libs/music/note-hearing/MintPlayer.NoteHearing"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/libs/music/note-hearing/MintPlayer.NoteHearing/pg/**/*",
+        "{workspaceRoot}/libs/music/note-hearing/MintPlayer.NoteHearing/pgconfig.json",
+        "{workspaceRoot}/libs/music/note-hearing/MintPlayer.NoteHearing/MintPlayer.NoteHearing.csproj",
+        "{workspaceRoot}/tools/polyglot-generate.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ]
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        "^generate"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "libs/music/note-hearing"
+      },
+      "outputs": []
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "generate",
+        "^generate"
+      ],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
+        "cwd": "libs/music/note-hearing"
+      },
+      "configurations": {
+        "local": {
+          "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts"
+        }
+      },
+      "outputs": [
+        "{projectRoot}/coverage"
+      ]
+    }
+  }
+}

@@ -14,6 +14,8 @@ libs/mercator/pcb/src/generated/** text eol=lf
 libs/music/mp3/src/generated/** text eol=lf
 # And the reader of Guitar Pro files.
 libs/music/guitarpro/src/generated/** text eol=lf
+# And what surrounds the network that hears notes.
+libs/music/note-hearing/src/generated/** text eol=lf
 # The PCB packs' fetch script and its pins run in the Linux image's packs stage, where a CR breaks sh's `read` and `set`.
 libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh text eol=lf
 libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt text eol=lf
@@ -126,6 +128,7 @@ libs/mercator/core/src/fixtures/*.json text eol=lf
 libs/mercator/cad/conformance/*.zip binary
 # The weights of the network that hears notes.
 libs/music/transcribe/assets/*.bin binary
+libs/music/transcribe/tools/*.bin binary
 
 # #700 file fixtures: exact bytes, never normalised (a sniffer test reads them as uploaded).
 tests/MintPlayer.Spark.Tests/Files/Fixtures/** binary

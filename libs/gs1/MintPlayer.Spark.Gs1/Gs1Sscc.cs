@@ -18,7 +18,7 @@ public static class Gs1Sscc
     {
         ArgumentNullException.ThrowIfNull(companyPrefix);
         ArgumentOutOfRangeException.ThrowIfNegative(serialReference);
-        var sscc = Gs1Core.gs1Sscc(
+        var sscc = SsccModule.gs1Sscc(
             extensionDigit.ToString(CultureInfo.InvariantCulture),
             companyPrefix,
             serialReference.ToString(CultureInfo.InvariantCulture));

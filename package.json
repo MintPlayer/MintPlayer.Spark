@@ -36,6 +36,7 @@
     "libs/music/bank",
     "libs/music/mp3",
     "libs/music/guitarpro",
+    "libs/music/note-hearing",
     "libs/music/print",
     "libs/music/sources",
     "libs/music/transcribe",

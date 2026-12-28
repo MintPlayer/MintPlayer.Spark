@@ -7,14 +7,22 @@ const scope = globalThis as unknown as {
   postMessage(message: HearResponse, transfer: readonly ArrayBufferLike[]): void;
 };
 
-let net: PitchNet | null = null;
+let net: Promise<PitchNet> | null = null;
 
-scope.onmessage = ({ data }) => {
-  if ('weights' in data) {
-    net = new PitchNet(data.weights, data.tone, data.cents);
+async function answer(data: HearRequest): Promise<void> {
+  if ('networks' in data) {
+    net = PitchNet.open(data.networks, data.tone, data.cents);
+    await net;
     return;
   }
-  if (net === null) throw new Error('A window came before the weights.');
-  const { notes, onsets } = net.run(data.sound);
+  if (net === null) throw new Error('A window came before the networks.');
+  const { notes, onsets } = await (await net).run(data.sound);
   scope.postMessage({ index: data.index, notes, onsets }, [notes.buffer, onsets.buffer]);
+}
+
+scope.onmessage = ({ data }) => {
+  // The page hears of an error, not of a promise that is refused.
+  answer(data).catch((error: unknown) => setTimeout(() => {
+    throw error;
+  }));
 };
