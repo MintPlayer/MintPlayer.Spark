@@ -1,0 +1,25 @@
+{
+  "name": "@mintplayer/music-note-hearing",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "What a program needs around a network that hears notes: the picture of the sound, windows, notes and their score. Written in Polyglot.",
+  "keywords": [
+    "music",
+    "transcription",
+    "polyglot",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/music/note-hearing"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

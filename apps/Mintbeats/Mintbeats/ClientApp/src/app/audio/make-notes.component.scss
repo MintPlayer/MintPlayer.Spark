@@ -1,0 +1,33 @@
+:host {
+  display: block;
+  flex: 1 0 100%;
+}
+
+.note {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  opacity: 0.8;
+}
+
+.amount {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+
+  bs-range {
+    flex: 1 1 auto;
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 7rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+button {
+  margin-top: 0.5rem;
+}

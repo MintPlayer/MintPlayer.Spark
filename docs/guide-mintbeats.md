@@ -195,6 +195,11 @@ The microphone button in the editor opens **Own audio**.
 - For each recording you say why you may use it.
 - In the arrangement a recording is a green clip with its wave. You move, split, copy and shorten it like other clips, and set its volume.
 - **Instrument**, in the list of recordings, makes a track that plays the recording with notes. Say which note it sounds like, so that it is in tune.
+- **Make notes**, in the same list, writes down the notes of a sound file on a new track. It is not there for what you recorded with the microphone. It works best with one instrument or one voice; from a full song you get a rough start. A song of a few minutes takes about a minute, longer on a phone. The first time, your browser downloads about 5 MB for it.
+  - Move the slider to **More notes** or **Fewer mistakes**.
+  - Did you record it with a computer's microphone? Windows makes speech clearer and spoils music by that. Switch it off first: **Sound > Recording**, the microphone's **Properties**, **Advanced**, **Enable audio enhancements**. Put the microphone close to the instrument.
+  - Correct the tempo, and the second at which a bar begins, when the guess is wrong.
+  - Tick **Give the song this tempo from here on** to hear the recording and the notes together. Without it, the notes follow the tempo of the song.
 - **Delete** is there for a recording that the song and its versions no longer play.
 - Recordings count for the song's owner: 200 MB, apart from the songs. An hour of one voice is about 45 MB.
 

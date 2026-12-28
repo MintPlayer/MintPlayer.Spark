@@ -20,6 +20,9 @@ export type ImportPlan =
   | { readonly ops: readonly Op[] }
   | { readonly refusal: { readonly code: ImportRefusalCode; readonly limit: number } };
 
+/** A limit as a text says it: the size of a song in MB. */
+export const limitShown = (code: string, limit: number): number => (code === 'songTooLarge' ? Math.round(limit / (1024 * 1024)) : limit);
+
 export const noteCount = (song: Song): number =>
   Object.values(song.tracks).reduce((sum, track) => sum + Object.values(track.clips).reduce((n, clip) => n + Object.keys(clip.events).length, 0), 0);
 
@@ -82,7 +85,7 @@ function addImported(track: Track, order: number, newId: NewId): readonly Op[] {
   return ops;
 }
 
-const recordCount = (track: Track): number =>
+export const recordCount = (track: Track): number =>
   Object.keys(track.placements).length +
   Object.values(track.clips).reduce(
     (n, clip) => n + 1 + Object.keys(clip.events).length + Object.keys(clip.tuplets).length + Object.keys(clip.slurs).length,
@@ -90,7 +93,7 @@ const recordCount = (track: Track): number =>
   );
 
 /** About what the server will store of a track. */
-const bytesOf = (track: Track): number => new TextEncoder().encode(JSON.stringify(track)).length;
+export const bytesOf = (track: Track): number => new TextEncoder().encode(JSON.stringify(track)).length;
 
 /** Tracks that a file gives no name are called after their instrument. */
 export const withNames = (song: Song, nameOf: (instrument: string) => string): Song => ({

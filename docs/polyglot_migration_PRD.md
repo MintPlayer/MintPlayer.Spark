@@ -13,6 +13,11 @@
 - The GS1 core (S1–S3) is in Spark PR [#528](https://github.com/MintPlayer/MintPlayer.Spark/pull/528), branch `feat/polyglot-migration`, and its checks are green.
 - S4's commerce consumer waits for the commerce code (#521).
 
+**Update (2026-12-28):** Spark is on 0.12.0 (PR #960), for Gs1, Mercator's two cores, the MP3 encoder, the Guitar Pro reader and the note-hearing library.
+- `targetOptions.csharp.class` no longer exists. The free functions of a file are in a class of its name, such as `CheckdigitModule`, so there is no `Gs1Core` class any more.
+- `"sourceRoot": "pg"` in `pgconfig.json` keeps the folder `pg` out of the namespace.
+- A list checks its index. The MP3 encoder takes about 1.5 times as long by that.
+
 **One PR** on the Spark side: the GS1 library, the TS twin, the CI check and the docs land together.
 
 ---
@@ -76,7 +81,7 @@ The last step is re-running the v0.10.1 probes (the GS1 core, the culture matrix
 ## 4. How Spark consumes Polyglot
 
 **As built (PR #528):**
-- **Project:** `libs/gs1/MintPlayer.Spark.Gs1/MintPlayer.Spark.Gs1.csproj` (package `MintPlayer.Spark.Gs1`), with `pg/*.pg` and `pgconfig.json` beside it. The generated C# is in namespace `MintPlayer.Spark.Gs1.Core`, class `Gs1Core`, `access: internal`, and the public facades are `Gs1CheckDigit`, `Gs1Barcode` and `Gs1Sscc`.
+- **Project:** `libs/gs1/MintPlayer.Spark.Gs1/MintPlayer.Spark.Gs1.csproj` (package `MintPlayer.Spark.Gs1`), with `pg/*.pg` and `pgconfig.json` beside it. The generated C# is in namespace `MintPlayer.Spark.Gs1.Core` (class `Gs1Core` until Polyglot 0.12), `access: internal`, and the public facades are `Gs1CheckDigit`, `Gs1Barcode` and `Gs1Sscc`.
 - **Twin:** routed with `owned: true` into `libs/node_packages/ng-spark/scanning/src/gs1/`. The barrel is `scanning/src/index.ts`, and the entry point is `@mintplayer/ng-spark/scanning`.
 - **Package source:** `nuget.config` maps `MintPlayer.*` to `nuget.pkg.github.com/MintPlayer`, where releases appear minutes before nuget.org. Credentials come from `GH_PKG_USER`/`GH_PKG_TOKEN`; CI sets them to `github.actor` and `GITHUB_TOKEN` with `packages: read`.
 - **Agreement with GS1:** `libs/gs1/corpus/gs1-corpus.json` holds 2,995 cases, with the Syntax Engine 1.4.1 WASM as the reference (`tools/gs1/build-corpus.mjs`). `tests/MintPlayer.Spark.Gs1.Tests` and `scanning/src/gs1-corpus.spec.ts` run it on both targets.

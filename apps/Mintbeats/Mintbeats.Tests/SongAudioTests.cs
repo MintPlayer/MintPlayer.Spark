@@ -80,11 +80,11 @@ public class SongAudioTests(MintbeatsHostFixture host)
     /// <summary>A file no other test has.</summary>
     private static byte[] Sound(int size = 200) => OpusFile.Make(size: size, seconds: 1 + Random.Shared.NextDouble(), fill: ++next);
 
-    private async Task<Answer> AddAsync(TestSong song, TestUser? user, byte[] file, string rights = "Own", string name = "Voice")
+    private async Task<Answer> AddAsync(TestSong song, TestUser? user, byte[] file, string rights = "Own", string name = "Voice", string source = "microphone")
     {
         var body = new ByteArrayContent(file);
         body.Headers.ContentType = new MediaTypeHeaderValue("audio/ogg");
-        var answer = await host.SendAsync(HttpMethod.Post, $"/api/songs/{song.Key}/audio?name={name}&rights={rights}", user, body);
+        var answer = await host.SendAsync(HttpMethod.Post, $"/api/songs/{song.Key}/audio?name={name}&rights={rights}&source={source}", user, body);
         await host.WaitForIndexesAsync();
         return answer;
     }
@@ -142,6 +142,20 @@ public class SongAudioTests(MintbeatsHostFixture host)
     }
 
     [Fact]
+    public async Task A_sound_file_is_told_from_what_the_microphone_recorded()
+    {
+        var owner = await host.UserAsync("ann");
+        var song = await host.CreateSongAsync(owner);
+        (await AddAsync(song, owner, Sound(), name: "Sung")).Status.Should().Be(HttpStatusCode.OK);
+        (await AddAsync(song, owner, Sound(), name: "Chosen", source: "file")).Status.Should().Be(HttpStatusCode.OK);
+
+        var files = (await host.GetAsync($"/api/songs/{song.Key}/audio", owner)).Body.GetProperty("files").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("name").GetString()!, f => f.GetProperty("isFromFile").GetBoolean());
+        files["Sung"].Should().BeFalse();
+        files["Chosen"].Should().BeTrue();
+    }
+
+    [Fact]
     public async Task A_link_plays_the_recording_until_it_is_revoked()
     {
         var (owner, song, file) = await RecordedAsync();
@@ -163,6 +177,7 @@ public class SongAudioTests(MintbeatsHostFixture host)
         (await AddAsync(song, owner, OpusFile.Make(seconds: 601))).Error.Should().Be("audioTooLong");
         (await AddAsync(song, owner, Sound(), rights: "")).Error.Should().Be("audioRights");
         (await AddAsync(song, owner, Sound(), rights: "1")).Error.Should().Be("audioRights");
+        (await AddAsync(song, owner, Sound(), source: "File")).Error.Should().Be("audioSource");
         (await AddAsync(song, owner, Sound(), name: "%20")).Error.Should().Be("audioName");
         (await host.GetAsync($"/api/songs/{song.Key}/audio", owner)).Body.GetProperty("files").GetArrayLength().Should().Be(0);
     }

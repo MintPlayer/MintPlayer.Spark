@@ -19,6 +19,7 @@ import { EditorService, newTrack } from '../editor/editor.service';
 import { NoteNames } from '../editor/note-names';
 import { fill } from '../editor/words';
 import { SongStore } from '../song/song-store';
+import { MakeNotesComponent } from './make-notes.component';
 import { RecorderService } from './recorder.service';
 import { RecordingFiles } from './recording-files';
 
@@ -28,6 +29,8 @@ interface StoredFile {
   readonly seconds: number;
   readonly bytes: number;
   readonly isUsed: boolean;
+  /** It was a sound file; false for what the microphone recorded. */
+  readonly isFromFile: boolean;
 }
 
 interface Stored {
@@ -62,7 +65,7 @@ export function placeIn(song: Song, track: string, audio: ClipAudio, bar: number
   selector: 'app-audio-dialog',
   imports: [
     BsAlertComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsFormControlDirective, BsModalComponent, BsModalFooterDirective,
-    BsModalHeaderDirective, BsSelectComponent, SparkIconComponent, TranslateKeyPipe,
+    BsModalHeaderDirective, BsSelectComponent, MakeNotesComponent, SparkIconComponent, TranslateKeyPipe,
   ],
   templateUrl: './audio-dialog.component.html',
   styleUrl: './audio-dialog.component.scss',
@@ -116,6 +119,8 @@ export class AudioDialogComponent {
   /** The recording that is about to be an instrument, and the note it is said to be (D60). */
   protected readonly playing = signal<string | null>(null);
   protected readonly key = signal('60');
+  /** The recording that notes are made from (D75). */
+  protected readonly hearing = signal<string | null>(null);
   protected readonly keyChoices = computed(() => Array.from({ length: 61 }, (_, i) => ({ value: String(36 + i), label: this.notes.of(36 + i, false) })));
   /** What the open song plays, which may not be saved yet. */
   protected readonly inUse = computed(() => audioFiles(this.store.song()));
@@ -132,6 +137,7 @@ export class AudioDialogComponent {
       untracked(() => {
         this.message.set(null);
         this.playing.set(null);
+        this.hearing.set(null);
         if (isOpen) void this.load();
       });
     });
@@ -227,7 +233,7 @@ export class AudioDialogComponent {
       if (take === null) return;
       const name = this.name().trim();
       const sound = await encodeOpus(take.channels, take.sampleRate);
-      const query = { name, rights: this.rights() };
+      const query = { name, rights: this.rights(), source: take.source };
       const added = await firstValueFrom(this.http.post<StoredFile>(`${this.address()}/audio`, sound, { params: query, headers: { 'Content-Type': 'audio/ogg' } }));
       await this.recordings.add(added.file, sound);
       this.recorder.take.set(null);
