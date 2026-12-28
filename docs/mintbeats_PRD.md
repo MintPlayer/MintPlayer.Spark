@@ -916,6 +916,35 @@ Steps:
 4. Set the slider's five settings again, because more is heard with it (498 notes and not 122).
 5. Tests, the guide, a try in the browser, and the pull request's text.
 
+- **Windows' sound improvements cost half of the notes** (2026-12-28). The owner recorded the song again, with "Geluidsverbeteringen inschakelen" off (Sound, Recording, the microphone's properties, Advanced); one minute of both, 430 notes in the clean file:
+
+| Recording | Same notes | By chance | With the tone correction of D76 | By chance |
+|---|---|---|---|---|
+| Improvements on | 56 (13 %) | 9 | 186 (43 %) | 31 |
+| Improvements off | 126 (29 %) | 20 | 245 (57 %) | 37 |
+
+  With them on, the level of each band goes up and down by 16 to 23 dB against the clean file, and by 4 to 9 dB with them off. There is more bass too (21 dB too little at 40 Hz and not 50).
+  The second recording was very loud (0.6 % of its samples at the limit), and other things than the setting may have differed. The guide gets this tip when notes can be made from a microphone; for now it helps whoever uploads such a recording.
+- **Would taking a song apart first help?** (2026-12-28) Less than hoped. BabySlakh (CC BY 4.0, 20 songs played by a computer, with every instrument apart): 20 s of 12 songs, with their TRUE parts, so a splitter without any fault. Setting 0.6, 0.4, 5; F at 100 ms (at 50 ms):
+
+| What the network hears | F |
+|---|---|
+| The song | 52 (47) |
+| Without drums | 55 (51) |
+| Bass, and the rest without drums | 60 (56) |
+| Bass, piano, guitar and the rest, each apart | 67 (63) |
+
+  Each apart: piano 85, bass 69, guitar 58, the rest (strings, synths, winds) 32. So with a perfect splitter the network itself is the limit. There is no singing in this set. The set writes its bass an octave higher than it sounds, in all twelve songs; that was put right first.
+
+**What else there is** (2026-12-28, three investigations on paper; licences as the sources state them, no legal advice):
+- **Better networks:** for a piano, Transkun (MIT; onset F 98 on MAESTRO). For several instruments, YourMT3+ (weights tagged Apache-2.0, its GitHub code GPL-3.0; 180 to 760 MB, for a server; onset F 85 on Slakh, 36 on real pop songs). Better ones have weights that are not for commercial use (MuScriptor, GAME).
+  For one voice, SwiftF0 (MIT, 14,000 weights) gives a pitch and no notes; to be tried.
+- **Splitters:** Demucs' weights have no usable licence. KUIELab-MDX-Net A (CC BY 4.0, 110 MB) and Open-Unmix UMX-HQ (MIT, 4 x 36 MB) are usable. The VPS is too small for any of them.
+- **Beat:** Beat This! (MIT, code and weights; the small one is 8 MB) follows changes of tempo and finds the first beat of a bar. It is the best candidate to replace `beatOf`.
+- **Words:** Whisper base or small (Apache-2.0, 200 to 600 MB in a browser) for speech and lyrics; about one word in five is wrong in singing. YAMNet (Apache-2.0) tells speech, singing and instruments apart.
+- **Drums:** no network with a usable licence was found. Beginnings per band (kick, snare, hi-hat) would be our own.
+- **An open question for the owner:** many of these, and Basic Pitch itself, were trained partly on recordings that are not for commercial use (MAESTRO), although their weights are free to use.
+- **One of our own** (the owner asked, 2026-12-28): our engine can play music with every note known, which gives practice material with clean rights. A network for notes first, trained on whole songs and naming the instrument; a splitter only if that is not enough. Not decided.
 - **Not measured yet:** humming, a real piano in a room, a phone's processor.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
