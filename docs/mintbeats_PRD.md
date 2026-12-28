@@ -1009,7 +1009,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
   BabySlakh is played by a computer too, though with other instruments than ours. How it does on real songs is not measured.
 - **The phone:** compared with what each network hears in the clean file, ours has 48, 56 and 46 (improvements on; aimed; beside), and the app 39, 47 and 45. Ours had no tone correction yet.
 - **Not solved: the time it takes.** Ours needs about ten times the arithmetic of Basic Pitch (some 4.6 against 0.5 thousand million multiplications for each window; counted, not timed). It has to become smaller, or run on WebAssembly or on the graphics card of the browser.
-- **Renting a graphics card** (prices of December 2026, from comparison sites): an RTX 4090 is about $0.45 an hour at Vast.ai and $0.89 at RunPod. Nothing is rented without the owner's word. MintPlayer.AI, the owner's own framework (ILGPU), has no convolutions per channel or with gaps, and trains only its chess network on the card; so PyTorch is used for the trials.
+- **Renting a graphics card** (prices of December 2026, from comparison sites): an RTX 4090 is about $0.45 an hour at Vast.ai and $0.89 at RunPod. Nothing is rented without the owner's word. MintPlayer.AI, the owner's own framework (ILGPU), has no convolutions per channel or with gaps, and trains only its chess network on the card; so PyTorch is used for now (owner, 2026-12-28). What it would need is in MintPlayer/MintPlayer.AI#69 and #70; #71 compares it with PyTorch on this network, once the network is final.
 
 - **Not measured yet:** humming, a real piano in a room, a phone's processor.
 
