@@ -1008,6 +1008,20 @@ The owner also decided to go on with the plan in pull request #960, and not to m
   So it does what was asked of it: 8.5 more than the app on songs, and nothing lost on guitar and singing. Practice music that it never heard: 78.6, against 59.9.
   BabySlakh is played by a computer too, though with other instruments than ours. How it does on real songs is not measured.
 - **The phone:** compared with what each network hears in the clean file, ours has 48, 56 and 46 (improvements on; aimed; beside), and the app 39, 47 and 45. Ours had no tone correction yet.
+- **After 95 minutes of practice** (2026-12-28, 13,775 steps instead of 3,261; stopped at 72 of the 120 minutes, because the owner needed the graphics card). F at 100 ms, each with the setting that was best on practice music:
+
+| Recording | The app now | 23 min | 95 min |
+|---|---|---|---|
+| Practice music it never heard | 59.9 | 78.6 | 87.0 |
+| 12 songs of BabySlakh | 53.4 | 61.9 | 64.0 |
+| Guitar, melody | 86.4 | 84.1 | 78.6 |
+| Guitar, chords | 75.1 | 76.8 | 80.5 |
+| Guitar, both together | 78.1 | 78.8 | 80.0 |
+| Singing | 71.0 | 78.8 | 79.7 |
+| Phone against its own clean notes (on, aimed, beside) | 39, 47, 45 | 48, 56, 46 | 52, 56, 49 |
+
+  Practice music gained 8.4 and the songs only 2.1, so longer practice on the same music pays less and less. A single guitar melody got worse: as many notes found (94 %), but 65 % of them right instead of 77 %. With both kinds of guitar together the rule still holds; for melodies alone it would not.
+  So the next step is practice music that differs more (sounds, and single melodies), and a smaller network. More hours, or a rented card, are not worth it now.
 - **Not solved: the time it takes.** Ours needs about ten times the arithmetic of Basic Pitch (some 4.6 against 0.5 thousand million multiplications for each window; counted, not timed). It has to become smaller, or run on WebAssembly or on the graphics card of the browser.
 - **Renting a graphics card** (prices of December 2026, from comparison sites): an RTX 4090 is about $0.45 an hour at Vast.ai and $0.89 at RunPod. Nothing is rented without the owner's word. MintPlayer.AI, the owner's own framework (ILGPU), has no convolutions per channel or with gaps, and trains only its chess network on the card; so PyTorch is used for now (owner, 2026-12-28). What it would need is in MintPlayer/MintPlayer.AI#69 and #70; #71 compares it with PyTorch on this network, once the network is final.
 
