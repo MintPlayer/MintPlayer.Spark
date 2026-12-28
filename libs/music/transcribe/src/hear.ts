@@ -58,7 +58,8 @@ export async function hear(sound: Float32Array, { weights, createWorker, workers
         running.push(worker);
         worker.onmessage = ({ data }) => {
           hearing.add(data.index, data);
-          progress?.(++done / count);
+          done++;
+          progress?.(done / count);
           if (done === count) resolve();
           else give(worker);
         };
