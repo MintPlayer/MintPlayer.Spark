@@ -996,6 +996,20 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 - **The network** keeps the tone filter that the app has, and says for every key when it begins and sounds, for all instruments together and for six families (bass, keys, guitar, strings and organ, voice and winds, synth lead).
 - **It is measured** with what Basic Pitch was measured with: 12 songs of BabySlakh, the guitar and the singing of S21, and the owner's phone. None of these is practised with. The piano of S21 is not counted, because the bank plays it.
 - **It stays only if** F at 100 ms on the BabySlakh songs is at least 5 higher than Basic Pitch's 52, without losing more than 2 on guitar or on singing, and a browser hears a song in at most twice the time it takes now. The setting is chosen on practice music, not on these recordings.
+- **After 23 minutes of practice** (2026-12-28, 312,000 numbers, on the owner's laptop, about 3,700 clips of 20 s at the end). The run was meant to last 45 minutes and broke off on a clip without notes. Found / right = F at 100 ms; the app has the corrections of D76 and D78:
+
+| Recording | The app now | Ours |
+|---|---|---|
+| 12 songs of BabySlakh | 50 / 57 = 53.4 | 61 / 63 = 61.9 |
+| The same at 50 ms | 45 / 51 = 47.5 | 59 / 61 = 60.2 |
+| Guitar, melody and chords | 82 / 75 = 78.1 | 83 / 75 = 78.8 |
+| Singing | 77 / 66 = 71.0 | 82 / 76 = 78.8 |
+
+  So it does what was asked of it: 8.5 more than the app on songs, and nothing lost on guitar and singing. Practice music that it never heard: 78.6, against 59.9.
+  BabySlakh is played by a computer too, though with other instruments than ours. How it does on real songs is not measured.
+- **The phone:** compared with what each network hears in the clean file, ours has 48, 56 and 46 (improvements on; aimed; beside), and the app 39, 47 and 45. Ours had no tone correction yet.
+- **Not solved: the time it takes.** Ours needs about ten times the arithmetic of Basic Pitch (some 4.6 against 0.5 thousand million multiplications for each window; counted, not timed). It has to become smaller, or run on WebAssembly or on the graphics card of the browser.
+- **Renting a graphics card** (prices of December 2026, from comparison sites): an RTX 4090 is about $0.45 an hour at Vast.ai and $0.89 at RunPod. Nothing is rented without the owner's word. MintPlayer.AI, the owner's own framework (ILGPU), has no convolutions per channel or with gaps, and trains only its chess network on the card; so PyTorch is used for the trials.
 
 - **Not measured yet:** humming, a real piano in a room, a phone's processor.
 
