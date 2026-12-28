@@ -149,6 +149,7 @@ public sealed partial class MintbeatsRecordingsPersonalData : ISparkPersonalData
                 seconds = a.Seconds,
                 bytes = a.Bytes,
                 rights = a.Rights.ToString(),
+                isFromFile = a.IsFromFile,
                 declaredAtUtc = a.DeclaredAtUtc,
                 declaredByMe = a.DeclaredBy == ownerId,
                 song = "/songs/" + SongKeys.KeyOf(a.SongId),

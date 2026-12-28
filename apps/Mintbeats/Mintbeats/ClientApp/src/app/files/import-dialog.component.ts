@@ -13,7 +13,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { SongStore } from '../song/song-store';
 import { instrumentNames } from './instrument-names';
-import { DECLARATIONS, noteCount, webLink, withNames, type Declaration, type Origin } from './song-files';
+import { DECLARATIONS, limitShown, noteCount, type Declaration, type Origin, webLink, withNames } from './song-files';
 import { SongFilesService } from './song-files.service';
 import { SourceSearchComponent, type Found } from './source-search.component';
 
@@ -228,5 +228,3 @@ export class ImportDialogComponent {
 /** What a source says goes before what the file says, but not when it says nothing. */
 const present = (origin: Partial<Origin>): Partial<Origin> => Object.fromEntries(Object.entries(origin).filter(([, value]) => value !== ''));
 
-/** A size is shown in megabytes, a count as it is. */
-const limitShown = (code: string, limit: number): number => (code === 'songTooLarge' ? Math.round(limit / (1024 * 1024)) : limit);

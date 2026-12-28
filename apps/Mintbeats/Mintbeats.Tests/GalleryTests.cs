@@ -228,7 +228,7 @@ public class GalleryTests(MintbeatsHostFixture host)
         var owner = await host.UserAsync("ann");
         var song = await host.CreateSongAsync(owner, "Sung");
         var sound = OpusFile.Make(seconds: 1 + Random.Shared.NextDouble());
-        Task<Answer> Add(TestSong to, TestUser by) => host.SendAsync(HttpMethod.Post, $"/api/songs/{to.Key}/audio?name=Voice&rights=Own", by, new ByteArrayContent(sound));
+        Task<Answer> Add(TestSong to, TestUser by) => host.SendAsync(HttpMethod.Post, $"/api/songs/{to.Key}/audio?name=Voice&rights=Own&source=microphone", by, new ByteArrayContent(sound));
         var added = await Add(song, owner);
         added.Status.Should().Be(HttpStatusCode.OK, added.Raw);
         var file = added.Body.GetProperty("file").GetString();

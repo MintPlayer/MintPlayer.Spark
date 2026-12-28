@@ -34,7 +34,7 @@ public sealed partial class SongAudioService
     // ---------------------------------------------------------------- add
 
     /// <summary>Adds the request's body to a song, for its owner's storage. The same file again changes nothing.</summary>
-    public async Task<IResult> AddAsync(string key, string? name, string? rights, HttpRequest request, CancellationToken ct)
+    public async Task<IResult> AddAsync(string key, string? name, string? rights, string? source, HttpRequest request, CancellationToken ct)
     {
         var reach = await access.ReachAsync(key, ESongRole.Editor, ct);
         if (reach.Error is { } error)
@@ -45,6 +45,8 @@ public sealed partial class SongAudioService
             return SongRefusal.Invalid("audioName", "name").ToResult();
         if (!Enum.TryParse<EAudioRights>(rights, ignoreCase: false, out var declared) || !Enum.IsDefined(declared) || char.IsDigit(rights![0]))
             return SongRefusal.Invalid("audioRights", "rights").ToResult();
+        if (source is not ("file" or "microphone"))
+            return SongRefusal.Invalid("audioSource", "source").ToResult();
 
         var song = reach.Song!;
         key = SongKeys.KeyOf(song.Id!);
@@ -80,6 +82,7 @@ public sealed partial class SongAudioService
                 Seconds = info.Seconds,
                 Channels = info.Channels,
                 Rights = declared,
+                IsFromFile = source == "file",
                 DeclaredBy = access.UserId!,
                 DeclaredAtUtc = time.GetUtcNow().UtcDateTime,
             };
@@ -99,6 +102,7 @@ public sealed partial class SongAudioService
         seconds = file.Seconds,
         bytes = file.Bytes,
         rights = file.Rights.ToString(),
+        isFromFile = file.IsFromFile,
         isUsed,
     };
 
@@ -287,6 +291,7 @@ public sealed partial class SongAudioStore
                 Seconds = file.Seconds,
                 Channels = file.Channels,
                 Rights = file.Rights,
+                IsFromFile = file.IsFromFile,
                 DeclaredBy = file.DeclaredBy,
                 DeclaredAtUtc = file.DeclaredAtUtc,
             };

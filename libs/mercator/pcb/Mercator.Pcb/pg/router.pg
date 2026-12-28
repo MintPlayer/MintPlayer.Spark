@@ -592,6 +592,10 @@ class Router {
       this.wIgnore.clear()
       this.wVirtual.clear()
       let hard = this.bestHead(sx, sy, cx, cy, posture, onlyShape)
+      if !hard.ok {
+        result.failure = pushed.failure
+        return result
+      }
       let fallback = this.single(id, true, net, layers, width, hard)
       fallback.failure = pushed.failure
       fallback.snapped = moved

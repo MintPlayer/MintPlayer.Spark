@@ -10,6 +10,8 @@ export interface Library {
 export const LIBRARIES: readonly Library[] = [
   { name: 'spessasynth_core', author: 'spessasus', licence: 'Apache-2.0', url: 'https://github.com/spessasus/spessasynth_core' },
   { name: 'stb-vorbis', author: 'spessasus (from stb_vorbis by Sean Barrett)', licence: 'Apache-2.0', url: 'https://www.npmjs.com/package/stb-vorbis' },
+  { name: 'Basic Pitch', author: 'Spotify', licence: 'Apache-2.0', url: 'https://github.com/spotify/basic-pitch' },
+  { name: 'ONNX Runtime', author: 'Microsoft', licence: 'MIT', url: 'https://github.com/microsoft/onnxruntime' },
   { name: 'fflate', author: 'Arjun Barrett', licence: 'MIT', url: 'https://github.com/101arrowz/fflate' },
   { name: 'VexFlow', author: 'VexFlow Authors', licence: 'MIT', url: 'https://github.com/vexflow/vexflow' },
   { name: 'Bravura', author: 'Steinberg Media Technologies', licence: 'OFL-1.1', url: 'https://github.com/steinbergmedia/bravura' },
@@ -19,5 +21,6 @@ export const LIBRARIES: readonly Library[] = [
   { name: 'Airwindows', author: 'Chris Johnson', licence: 'MIT', url: 'https://github.com/airwindows/airwindows' },
   { name: 'Signalsmith Basics', author: 'Signalsmith Audio, Geraint Luff', licence: 'MIT', url: 'https://github.com/Signalsmith-Audio/basics' },
   { name: 'Stone Phaser', author: 'Jean Pierre Cimalando', licence: 'CC0-1.0', url: 'https://github.com/jpcima/stone-phaser' },
+  { name: 'Basic Pitch', author: 'Spotify AB', licence: 'Apache-2.0', url: 'https://github.com/spotify/basic-pitch' },
   { name: 'Plaits', author: 'Emilie Gillet', licence: 'MIT', url: 'https://github.com/pichenettes/eurorack' },
 ];

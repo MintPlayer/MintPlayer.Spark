@@ -13,10 +13,10 @@ public static class Gs1CheckDigit
     public static int Compute(string digits)
     {
         ArgumentNullException.ThrowIfNull(digits);
-        var digit = Gs1Core.gs1CheckDigit(digits);
+        var digit = CheckdigitModule.gs1CheckDigit(digits);
         return digit >= 0 ? digit : throw new ArgumentException("Expected one or more ASCII digits.", nameof(digits));
     }
 
     /// <summary>True when the last digit of <paramref name="code"/> is the GS1 check digit of the digits before it.</summary>
-    public static bool IsValid(string? code) => code is not null && Gs1Core.gs1HasValidCheckDigit(code);
+    public static bool IsValid(string? code) => code is not null && CheckdigitModule.gs1HasValidCheckDigit(code);
 }

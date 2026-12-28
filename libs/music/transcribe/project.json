@@ -1,0 +1,31 @@
+{
+  "name": "@mintplayer/music-transcribe",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/music/transcribe/src",
+  "projectType": "library",
+  "tags": ["scope:music"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.json",
+        "cwd": "libs/music/transcribe"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
+        "cwd": "libs/music/transcribe"
+      },
+      "configurations": {
+        "local": {
+          "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts"
+        }
+      },
+      "outputs": ["{projectRoot}/coverage"]
+    }
+  }
+}

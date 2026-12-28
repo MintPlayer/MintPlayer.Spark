@@ -11,7 +11,10 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **The name:** this app was called **Cadenza** until 2026-12-27 (D53). Pull requests #951 to #954, their branches and their commits still say so.
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
-- **Now:** stage 6, advanced, on `feat/mintbeats-advanced`. What was found, the proposals, the owner's questions and the steps are in §8.5. Built: lyrics (D72), the song's format number (D74), recording notes (D70), tablature and Guitar Pro (D71), effects and the models of Plaits (D73). S14 waits for a virtual MIDI port. Next: the pull request.
+- **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
+- **Now:** stage 7, notes from a recording, in pull request #960 (`feat/mintbeats-notes-from-audio`): **Make notes** for sound files is written and tried in a browser (§8.6, D75).
+- **Also in #960 (2026-12-28):** the tone (D76) and the tuning (D78) are put right first, our own note network is in the app beside Basic Pitch (S22, D79), and its training is in this repository (D80).
+- **Next:** the owner says when #960 is queued. After that: practice music that differs more, with more single melodies, so that our network can do without Basic Pitch.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -323,6 +326,8 @@ What a user does in the first release:
 | `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out; Guitar Pro in |
 | `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`MintPlayer.MP3`) and the TypeScript that the browser runs (D66) |
 | `@mintplayer/music-guitarpro` | The Guitar Pro reader, in Polyglot: a C# library (`MintPlayer.GuitarPro`) and the TypeScript that the browser runs (D71) |
+| `@mintplayer/music-transcribe` | **Make notes**: the notes, the tempo and the tuning of a sound file, heard with two networks in workers (D75, D79) |
+| `@mintplayer/music-note-hearing` | What surrounds our own note network, in Polyglot (C# and TypeScript), and its training in C# (D80) |
 | `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
 | `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
 | `@mintplayer/music-bank` | The tools that make the instrument bank; private |
@@ -341,6 +346,7 @@ What a user does in the first release:
 | **4. Own audio** | Microphone recording, own samples as instruments, audio clips, publishable | Quotas, declaration and removal work; S11 passes |
 | **5. Mixing and sources** | EQ, compressor, reverb, delay, sends, automation, synth editor; asking for an instrument (D62); Opus and MP3 export; search and import from checked sites; PDF of the score | The exported file matches what is heard |
 | **6. Advanced** | Recording MIDI and notating it, plugins in the browser (WAM), tablature, lyrics | Each on its own merit |
+| **7. Notes from a recording** | A button that writes the notes of a recording on a new track | A hummed melody and a guitar give notes that are less work to correct than to write |
 
 **Out of scope:** importing pictures or PDF, native VST/AU plugins, ASIO drivers, two people in one track at the same moment, shared playback, mastering or composing with AI, selling songs, native mobile apps.
 
@@ -532,7 +538,7 @@ read or used. The format's tables (Huffman codes, bands, window) come out of min
 - **Decoders:** ffmpeg, minimp3 and Chromium's `decodeAudioData` read the files without a complaint, and so does a plain decoder of ours, written for the tests: it gives the same samples as ffmpeg to 2 in a
   million. 36 edge cases (silence, clipping, noise at every kind of bit rate, 32, 44.1 and 48 kHz) decode in full. Files of less than 0.1 s get a hint from ffmpeg that they may not be MP3, but decode.
 - **C# and TypeScript** write the same bytes (three files, among them a song of 102 s).
-- **Speed:** 3 minutes of sound take 6.9 s in Node 24, the engine that Chromium has too; the criterion was 30 s. It runs in a worker, so the page goes on.
+- **Speed** (with Polyglot 0.10; 0.12 takes about 1.5 times as long, D80): 3 minutes of sound take 6.9 s in Node 24, the engine that Chromium has too; the criterion was 30 s. It runs in a worker, so the page goes on.
 - **Quality, against LAME** (as a program, inside ffmpeg) on the same input. The number is noise against a masking threshold of a simple model that is not the encoder's own, in dB: the mean and the worst 1%; lower is better.
 
   | Input | Ours at 192 kbit/s | LAME at 192 kbit/s |
@@ -850,6 +856,229 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 | 6 | Plugins we ship (D73) | built and tried in a browser: the seven effects, and the models of Plaits (how: under S20). Tests are written, and have not run yet: CI runs them with the pull request |
 | 7 | Guide, browser check, pull request | not started |
 
+### 8.6 Stage 7: notes from a recording
+
+Asked by the owner (2026-12-27): "the capability to extract the notes from a recording"; the trial was approved the same day.
+
+**S21. Can the browser hear the notes?** (2026-12-27) **Yes, for one voice or one instrument.**
+- **The network:** Basic Pitch by Spotify, Apache 2.0, from the npm package `@spotify/basic-pitch` 1.0.1. It hears windows of 2 s and says for each of 88 keys, 86 times a second, whether it sounds and whether it begins.
+- **Without TensorFlow.js** (which the package needs): the network is nine octaves of a tone filter and six convolutions. A version of our own in 250 lines of TypeScript gives the same numbers to within 0.00001. (Since D79 the convolutions run in ONNX Runtime; the tone filter is still ours.)
+  The weights that it needs are 143 kB, because the filter is the same in each octave.
+- **Time:** 0.84 s for each 1.64 s of sound (Node, the owner's computer, one core); TensorFlow.js without a graphics card took 3.5 s.
+- **How good,** against notes that people wrote down (vocadito: 8 of 40 excerpts of singing) or that were measured for each string (GuitarSet: 12 recordings with a microphone, two players). Both sets are CC BY 4.0 and used for measuring only: nothing of them is in the repository.
+  One setting for all (onset 0.5, frame 0.4, from 6 frames); a note is right with the right key and a beginning within 100 ms:
+
+| Recording | Found | Right, of what it says | F |
+|---|---|---|---|
+| Guitar, a melody | 93 % | 77 % | 85 |
+| Guitar, chords | 80 % | 70 % | 75 |
+| Singing | 80 % | 59 % | 68; two people who wrote down the same singing agree for 81 |
+
+- **So:** it misses little and says too much. Extra notes are the thing to work on, most of all in singing, where a voice slides and trembles. A path through one note at a time (Viterbi over the same output) was not better: 66 for singing, 79 for a guitar's melody.
+- **A piano piece with many notes at once,** played by our own engine from a MIDI file (40 s, 452 notes): 91 % found and 88 % right (F 90), or with a stricter setting (onset 0.6, frame 0.5, from 9 frames) 75 % and 99 %. Most of the wrong ones are an octave off.
+- **The owner's test, a song from a phone's loudspeaker into the laptop's microphone** (102 s, Windows Sound Recorder): it heard the song's key, and the six most used notes are those of the song. Its notes can't be counted: the only MIDI file is somebody's piano arrangement, and no place in it fits the recording clearly better than others.
+  Against the same song from a clean file (the owner's; it lines up at one place, 1.25 s after the recording begins), the network hears 690 notes in this part of the file and 196 through the microphone; 85 are the same, and 39 would be by chance.
+  So the microphone loses about seven of eight notes. How many of the 690 are right is not known: there is no correct score of this song here.
+  The recording has a singer over the music, nothing below 130 Hz, and the accompaniment fades away within seconds while it goes on, as noise suppression does. The last is a reading of its spectrum, not a proof.
+- **Why the microphone loses notes** (2026-12-27; the owner: "the audio recording sounds pretty good though"). One minute of the clean file, with 428 notes heard in it, was made worse one step at a time; this is how many of them are still heard:
+
+| Version | Still heard | By chance |
+|---|---|---|
+| Without everything below 130 Hz | 191 (45 %) | 26 |
+| With the tone of the recording: 29 dB less at 100 to 130 Hz than at 450 to 700 Hz, 20 dB more above 1.5 kHz | 115 (27 %) | 15 |
+| That tone, and an echo of a room (0.5 s) | 70 (16 %) | 14 |
+| The recording itself | 59 (14 %) | 10 |
+| The recording itself, most notes (the slider's end) | 108 (25 %) | 28 |
+| The recording with its tone put right, for which the clean file was used | 161 (38 %) | 28 |
+
+  So the tone is most of it: a phone's loudspeaker gives no bass, and the overtones become louder than the notes themselves. An ear fills in a missing bass; the network, which has no settings of its own, does not. Noise makes no difference.
+- **The sound put right before the network hears it** (2026-12-27, the owner's idea: a Fourier transform in windows, and the sound made again from the changed spectrum). It works, also without the clean file.
+  The level of each half octave, over the louder half of the recording, is brought to the usual tone of music; that was taken from six of the guitar recordings and the piano of S21. The same minute, notes of the clean file still heard:
+
+| Version | Setting it begins with | By chance | Most notes |
+|---|---|---|---|
+| The recording itself | 59 (14 %) | 10 | 108 (25 %) |
+| One correction for the whole recording | 192 (45 %) | 33 | 272 (64 %) |
+| Half of that correction | 136 (32 %) | 25 | 217 (51 %) |
+| A correction that follows the music, 4 s at a time | 197 (46 %) | 31 | 268 (63 %) |
+| One correction, and a bass made from the overtones | 163 (38 %) | 37 | 264 (62 %) |
+
+  - So one correction for the whole recording is enough, and a made-up bass makes it worse.
+  - **It hardly changes good recordings:** F of four guitar recordings went from 78, 73, 94 and 79 to 77, 76, 92 and 79. Of the 461 notes of the piano, 408 were heard again, and 21 new ones.
+  - **With some care:** it is one recording of one song, compared with what the network hears in the clean file and not with a score. The piano in the usual tone plays an arrangement of the same song, and one of the four guitars is in it too. More notes also means more wrong ones: 498 were heard, of which 192 are the clean file's.
+
+**D76. The tone of a sound file is put right before the network hears it** (approved by the owner, 2026-12-27; built 2026-12-28 in `tone.ts`). For files only: the microphone still has no **Make notes** (D75).
+- **How:** a Fourier transform of 4,096 samples with a Hann window, 400 pieces spread over the recording. The level of each half octave from 55 to 7,040 Hz is the mean power under a bell of 0.3 octave (standard deviation), over the louder half of the pieces.
+  The gain of a half octave is the usual level minus this one, in dB; the median of all gains is taken off, and it is kept within 40 dB. It is the same for the whole recording.
+- **The sound is not made again.** The network begins with a tone filter of its own, and the gain is added to its levels. Over the 20 recordings that scored the same as making the sound again; in the owner's three it finds up to 6 points fewer of the notes. It costs 0.2 s for a whole song.
+- **The usual tone** is the middle between the 12 guitar and the 8 singing recordings of S21, so nothing in it comes from the song it is tested with.
+- **Measured** at the setting it begins with, found / right = F at 100 ms. The phone was compared with the notes of the clean file (430 in this minute):
+
+| Recording | Before | After |
+|---|---|---|
+| Guitar, a melody | 93 / 81 = 86 | 93 / 81 = 86 |
+| Guitar, chords | 76 / 76 = 76 | 78 / 73 = 75 |
+| Singing | 78 / 67 = 72 | 77 / 66 = 71 |
+| Piano (our engine) | 91 / 89 = 90 | 88 / 96 = 92 |
+| Phone, Windows' improvements on | 13 / 50 = 21 | 37 / 41 = 39 |
+| Phone aimed at the laptop, improvements off | 29 / 48 = 36 | 53 / 41 = 46 |
+| Phone beside the laptop, improvements off | 23 / 45 = 30 | 42 / 49 = 45 |
+
+  The app keeps a sound file as Opus of 96 kbit/s and listens to that copy, which costs at most 2 points. In Chromium, the phone beside the laptop gave 369 notes and the tempo 125, as in the measurement.
+  The slider's five settings stay as they were: they still go from many notes to few mistakes. The tempo of the phone beside the laptop was guessed at 94 before and at 125 after, which is right.
+
+**Is there a better window?** (2026-12-28, asked by the owner) **No.** The network has a window of its own in its first filter: a Hann window of about 52 periods of each tone, 10 ms at 5.3 kHz, 117 ms at 440 Hz and 467 ms at 110 Hz. The rest of the network learned to hear through it. Over the 20 recordings (F 77.1; a difference of 1 is chance):
+
+| Tried | F, 20 recordings | Piano |
+|---|---|---|
+| As it is | 77.1 | 89.8 |
+| Half as long | 68.8 | 62.9 |
+| Twice as long | 65.1 | 76.9 |
+| Blackman-Harris, 1.4 times as long | 77.7 | 90.7 |
+| Gaussian | 77.8 | 91.4 |
+| Heard twice, moved by half a piece or a semitone, and averaged | 77.7 | 90 to 91 |
+| Heard eight times, and averaged | 78.8 | 92.3 |
+| Percussive sounds made softer | 77.7 | 91.6 |
+| Loudness or tone evened out from moment to moment | 75 to 77 | 88 to 90 |
+
+- None of these is worth its time.
+- **A recording that is not at concert pitch** is another matter: 30 cents too high costs F 77 to 70, and 40 cents too low 57. Finding how far off it is and hearing it that much lower or higher brought it back to 77 and 75, for 2 % more time. Near half a semitone it can't be told which way. Built as D78.
+
+- **Windows' sound improvements cost half of the notes** (2026-12-28). The owner recorded the song again, with "Geluidsverbeteringen inschakelen" off (Sound, Recording, the microphone's properties, Advanced); one minute of both, 430 notes in the clean file:
+
+| Recording | Same notes | By chance | With the tone corrected as in the trial (the sound made again) | By chance |
+|---|---|---|---|---|
+| Improvements on | 56 (13 %) | 9 | 186 (43 %) | 31 |
+| Improvements off | 126 (29 %) | 20 | 245 (57 %) | 37 |
+
+  With them on, the level of each band goes up and down by 16 to 23 dB against the clean file, and by 4 to 9 dB with them off. There is more bass too (21 dB too little at 40 Hz and not 50).
+  A third recording, with the phone beside the laptop as most people would have it: 98 (23 %, 21 by chance), and with the correction 200 (47 %, 28 by chance). Its level was good.
+  The second recording was very loud (0.6 % of its samples at the limit), and other things than the setting may have differed. The guide has the tip, for whoever uploads such a recording.
+- **Would taking a song apart first help?** (2026-12-28) Less than hoped. BabySlakh (CC BY 4.0, 20 songs played by a computer, with every instrument apart): 20 s of 12 songs, with their TRUE parts, so a splitter without any fault. Setting 0.6, 0.4, 5; F at 100 ms (at 50 ms):
+
+| What the network hears | F |
+|---|---|
+| The song | 52 (47) |
+| Without drums | 55 (51) |
+| Bass, and the rest without drums | 60 (56) |
+| Bass, piano, guitar and the rest, each apart | 67 (63) |
+
+  Each apart: piano 85, bass 69, guitar 58, the rest (strings, synths, winds) 32. So with a perfect splitter the network itself is the limit. There is no singing in this set. The set writes its bass an octave higher than it sounds, in all twelve songs; that was put right first.
+
+**What else there is** (2026-12-28, three investigations on paper; licences as the sources state them, no legal advice):
+- **Better networks:** for a piano, Transkun (MIT; onset F 98 on MAESTRO). For several instruments, YourMT3+ (weights tagged Apache-2.0, its GitHub code GPL-3.0; 180 to 760 MB, for a server; onset F 85 on Slakh, 36 on real pop songs). Better ones have weights that are not for commercial use (MuScriptor, GAME).
+  For one voice, SwiftF0 (MIT, 14,000 weights) gives a pitch and no notes; to be tried.
+- **Splitters:** Demucs' weights have no usable licence. KUIELab-MDX-Net A (CC BY 4.0, 110 MB) and Open-Unmix UMX-HQ (MIT, 4 x 36 MB) are usable. The VPS is too small for any of them.
+- **Beat:** Beat This! (MIT, code and weights; the small one is 8 MB) follows changes of tempo and finds the first beat of a bar. It is the best candidate to replace `beatOf`.
+- **Words:** Whisper base or small (Apache-2.0, 200 to 600 MB in a browser) for speech and lyrics; about one word in five is wrong in singing. YAMNet (Apache-2.0) tells speech, singing and instruments apart.
+- **Drums:** no network with a usable licence was found. Beginnings per band (kick, snare, hi-hat) would be our own.
+- Many of these, and Basic Pitch itself, were trained partly on recordings that are not for commercial use (MAESTRO), although their weights are free to use. See D77.
+
+**D77. Mintbeats is not commercial** (owner, 2026-12-28: "This is non-commercial use. I don't earn a dime from all this"). So a network that was trained on recordings for non-commercial use is fine, and we may train on such recordings.
+A file whose own licence says non-commercial would also bind whoever takes it from this public repository, so weights like that are only added after asking the owner.
+The owner also decided to go on with the plan in pull request #960, and not to merge it yet: first the tuning (D78), then a trial of our own network (S22). A splitter comes later, if at all.
+
+**D78. A recording that is not at concert pitch is heard where its keys are** (2026-12-28, `tuning.ts`).
+- **How far off it is:** the peaks of the spectrum between 100 and 2,000 Hz (Hann, 8,192 samples, 200 pieces), and how far each lies from the nearest key; the mean direction on a circle of 100 cents, weighed by level.
+- **When:** only from 15 cents on, and only when the peaks agree (0.45 of 1). Guitars have 0.56 and more; voices slide and have less than 0.3, so they are left alone.
+- **The sound is not played faster or slower.** The network's own tone filters are turned to the pitch of the recording, which costs nothing and keeps the time as it is.
+- **Measured** with Basic Pitch alone, on the 12 guitar recordings and the piano of S21, played out of tune on purpose (F at 100 ms, at the setting it begins with); each takes 0.3 s for a whole song:
+
+| Out of tune by | Guitar, before | After | Piano, before | After |
+|---|---|---|---|---|
+| 0 cents | 78 | 78 | 92 | 92 |
+| 30 cents too high | 73 | 79 | 88 | 94 |
+| 30 cents too low | 75 | 79 | 63 | 93 |
+| 40 cents too low | 60 | 79 | 45 | 92 |
+
+  Singing was left alone each time, so a voice that is 40 cents too low still goes from 71 to 48.
+- Half a semitone off can't be told from half a semitone the other way: the notes are then a semitone too high or too low, all alike.
+
+**S22. Can a network of our own hear more than Basic Pitch?** (begun 2026-12-28)
+- **Practice:** music that a program makes up (bass, chords, pads, melodies, drums, and keys at random), played by the instrument bank of the app, each part apart, so that every note is known. Mixed anew each time, with other levels, rooms, noise, loudspeakers and sliding pitch.
+- **The network** keeps the tone filter that the app has, and says for every key when it begins and sounds, for all instruments together and for six families (bass, keys, guitar, strings and organ, voice and winds, synth lead).
+- **It is measured** with what Basic Pitch was measured with: 12 songs of BabySlakh, the guitar and the singing of S21, and the owner's phone. None of these is practised with. The piano of S21 is not counted, because the bank plays it.
+- **It stays only if** F at 100 ms on the BabySlakh songs is at least 5 higher than Basic Pitch's 52, without losing more than 2 on guitar or on singing, and a browser hears a song in at most twice the time it takes now. The setting is chosen on practice music, not on these recordings.
+- **After 23 minutes of practice** (2026-12-28, 312,000 numbers, on the owner's laptop, about 3,700 clips of 20 s at the end). The run was meant to last 45 minutes and broke off on a clip without notes. Found / right = F at 100 ms; the app has the corrections of D76 and D78:
+
+| Recording | The app now | Ours |
+|---|---|---|
+| 12 songs of BabySlakh | 50 / 57 = 53.4 | 61 / 63 = 61.9 |
+| The same at 50 ms | 45 / 51 = 47.5 | 59 / 61 = 60.2 |
+| Guitar, melody and chords | 82 / 75 = 78.1 | 83 / 75 = 78.8 |
+| Singing | 77 / 66 = 71.0 | 82 / 76 = 78.8 |
+
+  So it does what was asked of it: 8.5 more than the app on songs, and nothing lost on guitar and singing. Practice music that it never heard: 78.6, against 59.9.
+  BabySlakh is played by a computer too, though with other instruments than ours. How it does on real songs is not measured.
+- **The phone:** compared with what each network hears in the clean file, ours has 48, 56 and 46 (improvements on; aimed; beside), and the app 39, 47 and 45. Ours had no tone correction yet.
+- **After 95 minutes of practice** (2026-12-28, 13,775 steps instead of 3,261; stopped at 72 of the 120 minutes, because the owner needed the graphics card). F at 100 ms, each with the setting that was best on practice music:
+
+| Recording | The app now | 23 min | 95 min |
+|---|---|---|---|
+| Practice music it never heard | 59.9 | 78.6 | 87.0 |
+| 12 songs of BabySlakh | 53.4 | 61.9 | 64.0 |
+| Guitar, melody | 86.4 | 84.1 | 78.6 |
+| Guitar, chords | 75.1 | 76.8 | 80.5 |
+| Guitar, both together | 78.1 | 78.8 | 80.0 |
+| Singing | 71.0 | 78.8 | 79.7 |
+| Phone against its own clean notes (on, aimed, beside) | 39, 47, 45 | 48, 56, 46 | 52, 56, 49 |
+
+  Practice music gained 8.4 and the songs only 2.1, so longer practice on the same music pays less and less. A single guitar melody got worse: as many notes found (94 %), but 65 % of them right instead of 77 %. With both kinds of guitar together the rule still holds; for melodies alone it would not.
+  So the next step is practice music that differs more (sounds, and single melodies). More hours, or a rented card, are not worth it now. This was the last run in PyTorch.
+- **The time it takes is no problem** (2026-12-28). It was thought to be ten times too slow for a browser, because it does ten times the arithmetic (4.6 against 0.5 thousand million multiplications a window). That was wrong: in ONNX Runtime's WebAssembly, on one thread, a window took 986 ms and its picture 102 ms, where Basic Pitch in plain TypeScript took 1,041 ms on the same busy computer.
+- **Trained in C#** (2026-12-28, MintPlayer/MintPlayer.AI#74): 25,000 steps from nothing with MintPlayer.AI on the owner's graphics card. It reached the level of the PyTorch network, and a little more on songs: 65.1 against 64.0.
+- **Both networks together are better than each alone.** The average of their answers, half and half (chosen beforehand), with the tone (D76) and the tuning (D78) put right for both. Found / right = F at 100 ms, with the setting that is best on practice music (0.6, 0.5, 5):
+
+| Recording | Basic Pitch, until now | Ours alone, C# | **Both** |
+|---|---|---|---|
+| 12 songs of BabySlakh | 50 / 57 = 53.4 | 66 / 65 = 65.1 | **70 / 66 = 68.1** |
+| Guitar, melody | 93 / 81 = 86.4 | 95 / 68 = 79.6 | **95 / 81 = 87.2** |
+| Guitar, chords | 78 / 73 = 75.1 | 80 / 79 = 79.8 | **83 / 78 = 80.3** |
+| Singing | 77 / 66 = 71.0 | 77 / 82 = 79.7 | **79 / 82 = 80.1** |
+
+  So the rule is met on every part of it. The setting's shortest note (more than 5 frames, not 3) does most for melodies.
+- **The phone:** each network compared with what it hears in the clean file itself: both together 58, 64 and 57 (improvements on; aimed; beside; with a shortest note of 3 frames, not 5), the app until now 39, 47 and 45. In all it finds many more notes there than before (768 against 369 in the minute beside the laptop); how many are right can't be measured without the true notes.
+- **Not measured:** real songs with their true notes, and a phone's processor.
+- **Renting a graphics card** (prices of December 2026, from comparison sites): an RTX 4090 is about $0.45 an hour at Vast.ai and $0.89 at RunPod. Nothing is rented without the owner's word. MintPlayer.AI, the owner's own framework (ILGPU), got what it lacked on 2026-12-28 (MintPlayer/MintPlayer.AI#69, #70), and trains the network now.
+
+- **Not measured yet:** humming, a real piano in a room, a phone's processor.
+
+**D79. Two networks, in ONNX Runtime** (2026-12-28).
+- **One file:** `tools/networks.py` puts Basic Pitch and our network in one ONNX file that averages them, `assets/note-networks.bin`. The name is not `.onnx`, because the server has no content type for that and would answer 404.
+- **ONNX Runtime** (`onnxruntime-web`, MIT) runs it in WebAssembly, on one thread in each worker: more threads need a page that is isolated from others. Our own convolutions in TypeScript are gone.
+- **One thing at a time** (`alone` in `net.ts`): two staggered runs in one module of ONNX Runtime damage each other, because a run keeps room on the module's stack while it waits. CI found it in a test; tried on purpose, 2 of 18 runs failed, and none since. In the app each worker has a module of its own and one window at a time.
+- **Credits:** Basic Pitch and ONNX Runtime are on the credits page (`libs/music/bank/src/libraries.ts`), and the text of the Apache License is on the site beside the networks.
+- **Whose they are:** Basic Pitch is Spotify's, under the Apache License 2.0. Our network learned only from music that a program made up, played by the instruments of the app, so nobody else has a say in it. Its tone filters are still those of Basic Pitch.
+- **Not chosen:** ours alone (worse on single melodies), and a smaller network (not needed, see S22).
+
+**D80. The training is here, and it is C#** (owner, 2026-12-28: "Move the library + training + tests code to this repo").
+- `libs/music/note-hearing`: the picture, windows, notes and score in Polyglot (`MintPlayer.NoteHearing`), the network and its training (`MintPlayer.NoteHearing.Training`), and the generator of the practice music (`tools/practice-music.mjs`, JavaScript, because it plays on the engine of the app). It came from MintPlayer.AI, and uses that repository's packages 10.2.0.
+- **Checked after the move:** the saved network scores 86.5 and 63.7 (50 ms) here, exactly as it did there; and the generator makes the same clip, byte for byte.
+- **Not published:** nobody else uses it, and the name of a public package can't be taken back. `IsPackable` is one line.
+- **Not in the repository:** the recordings that it is measured with and the checkpoints, which are in `data/notes` on the owner's computer (git ignores it), and the practice music. That is 12 GB in a temporary folder that Windows may clear; the generator makes it again, and `data/notes/clips.json` says where it is.
+- **Polyglot 0.12.0** for all its users. `targetOptions.csharp.class` is gone, so the free functions of Gs1 are now in a class for each file. A list checks its index now: an MP3 is the same byte for byte, but takes about 1.5 times as long (20 s of music 1.2 s instead of 0.8 s). A way to leave that check out is a wish for Polyglot.
+  The check also found a fault in Mercator's router: when a shove failed and the way round failed too, it said that all was well, with an empty track. It now says that it failed, as a drag already did.
+
+**D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
+- **Where:** a button **Make notes** beside each sound file in **Own audio**. What the microphone recorded doesn't have it, so a stored recording now says where it came from (`SongAudio.IsFromFile`, `source=file|microphone` when it is added). The server doesn't enforce more than that: the hearing is done in the browser.
+- **What it does:** it hears the notes in the browser, and puts them on a new piano track. The recording stays, so that the two can be compared. One step to undo.
+- **More notes or fewer mistakes:** a slider with five settings (`STRICTNESS`), chosen anew with the two networks of D79. Over the recordings of S21 and the 12 songs, found / right in percent, at 100 ms:
+
+| Setting (onset, frame, frames) | 12 songs | Guitar, a melody | Guitar, chords | Singing |
+|---|---|---|---|---|
+| 0.4, 0.4, 3: more notes | 82 / 48 | 96 / 57 | 91 / 59 | 86 / 63 |
+| 0.5, 0.5, 3 | 76 / 58 | 95 / 73 | 87 / 70 | 83 / 71 |
+| 0.6, 0.5, 5: where it begins | 70 / 66 | 95 / 81 | 83 / 78 | 79 / 82 |
+| 0.7, 0.5, 5 | 62 / 70 | 95 / 83 | 79 / 81 | 74 / 83 |
+| 0.7, 0.6, 7: fewer mistakes | 54 / 71 | 90 / 92 | 75 / 89 | 66 / 86 |
+
+- **Tempo:** it is guessed (`beatOf`), and shown to be corrected, with the second at which a bar begins. The guess was right for all 12 guitar recordings; the beat began at the right place in 11. Long and low notes count the most: without that, steady eighth notes at 96 were taken for quarter notes at 192. It takes a steady tempo for granted.
+- **The song's tempo:** with a tick, the song takes the tempo of the recording from that bar on, and the recording is put so that its beats are the song's. The tick is on when the song has no notes yet. Without it the notes come on the beat of the song, and the recording is left alone.
+- **Not left out: faint notes an octave (12, 19 or 24 semitones) above a surer one that begins with them.** Many are overtones, and without them a guitar's melody went from F 86 to 89. But a piano plays real octaves: of its notes, 80 % were found then and not 91 %.
+- **Speed:** at most four workers, and never more than half of the cores. A window takes 858 ms on one thread, against 673 ms with Basic Pitch in TypeScript. In Chromium on the owner's computer a minute of music took 12.9 s (it was 12.2 s).
+- **How it is built:** a library of its own, `libs/music/transcribe`: the pictures, the notes, the beat and the workers. It is TypeScript, because only the browser runs it; the picture for our own network is the Polyglot code of `libs/music/note-hearing`, which the training uses too. The files are loaded when somebody presses the button: 1.4 MB of networks, and ONNX Runtime, which is 14.8 MB and about 3 to 4 MB compressed.
+- **Later, not planned:** the microphone, and taking a song apart into voice, drums and bass first. That takes a much larger network, of which size and licence are to be looked into.
+
 ## 9. Risks
 
 | Risk | What we do |
@@ -923,3 +1152,8 @@ kept with the track for everybody, and a tab is off until it is asked for; the u
 - **2026-12-27, effects of our own (D73).** Tried in Chromium (`dotnet run`): all of them on one track, live and in a WAV file. Two exports of the same song differ by the last bit of 16 at most (-90 dB; the goal of S20), and the file begins with the song. With **Play along** open the quick limiter comes in, and only then.
   It showed an older fault, also in the synth's sliders: two changes right after each other, while the server still confirmed the first one, lost the first, because each wrote the whole object as it was drawn. Now a slider or a choice turns the newest song
   (`Edit` in `knob.ts`, `editTrack`). Not tried: by ear, on a phone, Firefox, Safari.
+- **2026-12-27, stage 7 begun.** S21: Basic Pitch runs in our own code, and finds most notes of a guitar and a voice (§8.6).
+- **2026-12-27, stage 7 written (D75).** Tried in Chromium (`dotnet run`): a guitar of 25 s (tempo 114, which is right), the slider, a whole song of the owner's (about 1,600 notes, tempo 125), the notes in the arrangement, playing, undo, and the dialog at phone size. Not tried: a real phone, Firefox, Safari.
+- **2026-12-27, night.** Why a loudspeaker and a microphone lose notes: mostly the tone. The owner's idea to put the sound right first brings three times as many back (§8.6); it is approved as D76, to be built next.
+- **2026-12-28.** Four investigations (windows, networks, splitters, and words, drums and beat), a test with BabySlakh, and two more recordings of the owner's phone (§8.6). The tone correction D76 is built. The tempo guess now counts long and low notes the most.
+- **2026-12-28, evening.** Our own network is in the app, beside Basic Pitch (S22, D79), and its training is in this repository (D80). Tried in Chromium: the phone beside the laptop (tempo 125) and a guitar that is 40 cents too low (tempo 126, 88 notes), the slider and adding, without errors in the console.
