@@ -18,6 +18,8 @@ const BINS = 264;
 const KERNEL = 256;
 const PER_OCTAVE = 36;
 const OCTAVES = 9;
+/** The lowest tone of the highest octave, in Hz: the filters are made for that octave. */
+const FILTERS_FROM = 27.5 * 2 ** ((TONES - PER_OCTAVE) / PER_OCTAVE);
 /** Where a tone's harmonics are, in thirds of a semitone. */
 const HARMONICS = [-36, 0, 36, 57, 72, 84, 93, 101];
 
@@ -49,14 +51,15 @@ export class PitchNet {
   /** What is added to the level of each tone, in dB. */
   private readonly added: Float32Array;
 
-  /** `weights` is `assets/basic-pitch.bin`; `tone` is what `toneOf` says of the whole recording. */
-  constructor(weights: Float32Array, tone: Float32Array | null = null) {
+  /** `weights` is `assets/basic-pitch.bin`; `tone` and `cents` are what `toneOf` and `tuningOf` say of the whole recording. */
+  constructor(weights: Float32Array, tone: Float32Array | null = null, cents = 0) {
     this.added = Float32Array.from({ length: TONES }, (_, t) => (tone === null ? 0 : gainAt(tone, t / PER_OCTAVE)));
     let at = 0;
     const take = (count: number): Float32Array => weights.subarray(at, (at += count));
     const columns = (all: Float32Array): Float32Array[] => Array.from({ length: PER_OCTAVE }, (_, c) => Float32Array.from({ length: KERNEL }, (_, i) => all[i * PER_OCTAVE + c]));
     this.real = columns(take(KERNEL * PER_OCTAVE));
     this.imaginary = columns(take(KERNEL * PER_OCTAVE));
+    this.tune(cents);
     this.lowpass = take(KERNEL);
     this.scale = take(TONES);
     [this.gain, this.offset] = take(2);
@@ -78,6 +81,23 @@ export class PitchNet {
     both.set(notes);
     both.set(beginnings, notes.length);
     return { notes, onsets: sigmoid(convolve(onsetB, both, KEYS)) };
+  }
+
+  /** Moves every filter by so many cents, so that the keys are where the recording has them. */
+  private tune(cents: number): void {
+    if (cents === 0) return;
+    for (let c = 0; c < PER_OCTAVE; c++) {
+      const hz = FILTERS_FROM * 2 ** (c / PER_OCTAVE);
+      const turn = (2 * Math.PI * hz * (2 ** (cents / 1200) - 1)) / RATE;
+      // The imaginary part of these filters turns one way or the other; it has to turn further the same way.
+      const way = Math.sign(this.real[c].reduce((sum, v, i) => sum + v * (this.imaginary[c][i + 1] ?? 0) - (this.real[c][i + 1] ?? 0) * this.imaginary[c][i], 0));
+      for (let i = 0; i < KERNEL; i++) {
+        const angle = way * turn * (i - KERNEL / 2);
+        const [a, b] = [this.real[c][i], this.imaginary[c][i]];
+        this.real[c][i] = a * Math.cos(angle) - b * Math.sin(angle);
+        this.imaginary[c][i] = a * Math.sin(angle) + b * Math.cos(angle);
+      }
+    }
   }
 
   /** The level of each third of a semitone, in dB, between the softest and the loudest of the window. */

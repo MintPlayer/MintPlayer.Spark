@@ -13,7 +13,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **Stage 5** is on master (#958, 2026-12-27) and live.
 - **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
 - **Now:** stage 7, notes from a recording, in pull request #960 (`feat/mintbeats-notes-from-audio`): **Make notes** for sound files is written and tried in a browser (§8.6, D75).
-- **Next:** queue #960 when the owner says so. Then the owner chooses from §8.6: concert pitch, Beat This!, a network of our own, a splitter.
+- **Next:** S22, a trial of our own note network (§8.6), in #960. The owner does not want #960 merged yet (2026-12-28).
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -939,7 +939,7 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
 | Loudness or tone evened out from moment to moment | 75 to 77 | 88 to 90 |
 
 - None of these is worth its time.
-- **A recording that is not at concert pitch** is another matter: 30 cents too high costs F 77 to 70, and 40 cents too low 57. Finding how far off it is and hearing it that much lower or higher brought it back to 77 and 75, for 2 % more time. Near half a semitone it can't be told which way. Not built; a good next step.
+- **A recording that is not at concert pitch** is another matter: 30 cents too high costs F 77 to 70, and 40 cents too low 57. Finding how far off it is and hearing it that much lower or higher brought it back to 77 and 75, for 2 % more time. Near half a semitone it can't be told which way. Built as D78.
 
 - **Windows' sound improvements cost half of the notes** (2026-12-28). The owner recorded the song again, with "Geluidsverbeteringen inschakelen" off (Sound, Recording, the microphone's properties, Advanced); one minute of both, 430 notes in the clean file:
 
@@ -969,8 +969,34 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
 - **Beat:** Beat This! (MIT, code and weights; the small one is 8 MB) follows changes of tempo and finds the first beat of a bar. It is the best candidate to replace `beatOf`.
 - **Words:** Whisper base or small (Apache-2.0, 200 to 600 MB in a browser) for speech and lyrics; about one word in five is wrong in singing. YAMNet (Apache-2.0) tells speech, singing and instruments apart.
 - **Drums:** no network with a usable licence was found. Beginnings per band (kick, snare, hi-hat) would be our own.
-- **An open question for the owner:** many of these, and Basic Pitch itself, were trained partly on recordings that are not for commercial use (MAESTRO), although their weights are free to use.
-- **One of our own** (the owner asked, 2026-12-28): our engine can play music with every note known, which gives practice material with clean rights. A network for notes first, trained on whole songs and naming the instrument; a splitter only if that is not enough. Not decided.
+- Many of these, and Basic Pitch itself, were trained partly on recordings that are not for commercial use (MAESTRO), although their weights are free to use. See D77.
+
+**D77. Mintbeats is not commercial** (owner, 2026-12-28: "This is non-commercial use. I don't earn a dime from all this"). So a network that was trained on recordings for non-commercial use is fine, and we may train on such recordings.
+A file whose own licence says non-commercial would also bind whoever takes it from this public repository, so weights like that are only added after asking the owner.
+The owner also decided to go on with the plan in pull request #960, and not to merge it yet: first the tuning (D78), then a trial of our own network (S22). A splitter comes later, if at all.
+
+**D78. A recording that is not at concert pitch is heard where its keys are** (2026-12-28, `tuning.ts`).
+- **How far off it is:** the peaks of the spectrum between 100 and 2,000 Hz (Hann, 8,192 samples, 200 pieces), and how far each lies from the nearest key; the mean direction on a circle of 100 cents, weighed by level.
+- **When:** only from 15 cents on, and only when the peaks agree (0.45 of 1). Guitars have 0.56 and more; voices slide and have less than 0.3, so they are left alone.
+- **The sound is not played faster or slower.** The network's own tone filters are turned to the pitch of the recording, which costs nothing and keeps the time as it is.
+- **Measured** on the 12 guitar recordings and the piano of S21, played out of tune on purpose (F at 100 ms, at the setting it begins with); each takes 0.3 s for a whole song:
+
+| Out of tune by | Guitar, before | After | Piano, before | After |
+|---|---|---|---|---|
+| 0 cents | 78 | 78 | 92 | 92 |
+| 30 cents too high | 73 | 79 | 88 | 94 |
+| 30 cents too low | 75 | 79 | 63 | 93 |
+| 40 cents too low | 60 | 79 | 45 | 92 |
+
+  Singing was left alone each time, so a voice that is 40 cents too low still goes from 71 to 48.
+- Half a semitone off can't be told from half a semitone the other way: the notes are then a semitone too high or too low, all alike.
+
+**S22. Can a network of our own hear more than Basic Pitch?** (begun 2026-12-28)
+- **Practice:** music that a program makes up (bass, chords, pads, melodies, drums, and keys at random), played by the instrument bank of the app, each part apart, so that every note is known. Mixed anew each time, with other levels, rooms, noise, loudspeakers and sliding pitch.
+- **The network** keeps the tone filter that the app has, and says for every key when it begins and sounds, for all instruments together and for six families (bass, keys, guitar, strings and organ, voice and winds, synth lead).
+- **It is measured** with what Basic Pitch was measured with: 12 songs of BabySlakh, the guitar and the singing of S21, and the owner's phone. None of these is practised with. The piano of S21 is not counted, because the bank plays it.
+- **It stays only if** F at 100 ms on the BabySlakh songs is at least 5 higher than Basic Pitch's 52, without losing more than 2 on guitar or on singing, and a browser hears a song in at most twice the time it takes now. The setting is chosen on practice music, not on these recordings.
+
 - **Not measured yet:** humming, a real piano in a room, a phone's processor.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").

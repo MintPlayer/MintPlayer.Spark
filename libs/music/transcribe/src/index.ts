@@ -8,3 +8,4 @@ export { PitchNet, RATE } from './net';
 export type { HeardNote, NoteOptions } from './notes';
 export { notesOf, STRICTNESS } from './notes';
 export { toneOf } from './tone';
+export { tuningOf } from './tuning';

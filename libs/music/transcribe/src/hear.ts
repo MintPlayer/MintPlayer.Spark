@@ -1,10 +1,11 @@
 import { Hearing, windowAt, windowsIn } from './listen';
 import { toneOf } from './tone';
+import { tuningOf } from './tuning';
 
 // Hears a sound in several workers at once: on one core it takes about a third of the time that the sound lasts, too long for a page to stand still.
 
-/** The network's numbers and the tone of the recording first, then one window at a time. */
-export type HearRequest = { readonly weights: Float32Array; readonly tone: Float32Array | null } | { readonly index: number; readonly sound: Float32Array };
+/** The network's numbers, and the tone and the tuning of the recording, first; then one window at a time. */
+export type HearRequest = { readonly weights: Float32Array; readonly tone: Float32Array | null; readonly cents: number } | { readonly index: number; readonly sound: Float32Array };
 
 export interface HearResponse {
   readonly index: number;
@@ -38,6 +39,7 @@ export async function hear(sound: Float32Array, { weights, createWorker, workers
   const count = windowsIn(sound.length);
   if (count === 0) return hearing;
   const tone = toneOf(sound);
+  const cents = tuningOf(sound);
   const running: HearWorker[] = [];
   let giveUp: (() => void) | undefined;
   try {
@@ -61,7 +63,7 @@ export async function hear(sound: Float32Array, { weights, createWorker, workers
           else give(worker);
         };
         worker.onerror = (event) => reject(new Error(`The sound could not be heard: ${event.message}`));
-        worker.postMessage({ weights, tone });
+        worker.postMessage({ weights, tone, cents });
         give(worker);
       }
     });

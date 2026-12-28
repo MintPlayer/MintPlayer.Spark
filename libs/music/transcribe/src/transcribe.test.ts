@@ -8,6 +8,7 @@ import { HOP, KEYS, PitchNet, RATE, WINDOW } from './net';
 import type { HeardNote } from './notes';
 import { notesOf, STRICTNESS } from './notes';
 import { gainAt, toneOf } from './tone';
+import { tuningOf } from './tuning';
 
 const file = readFileSync(new URL('../assets/basic-pitch.bin', import.meta.url));
 const weights = new Float32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
@@ -40,7 +41,7 @@ class Here implements HearWorker {
   }
 
   postMessage(message: HearRequest): void {
-    if ('weights' in message) this.net = new PitchNet(message.weights, message.tone);
+    if ('weights' in message) this.net = new PitchNet(message.weights, message.tone, message.cents);
     else {
       queueMicrotask(() => {
         if (this.breaks) this.onerror?.({ message: 'broken' } as ErrorEvent);
@@ -145,6 +146,24 @@ describe('the tone', () => {
     const [without, put] = [heard(null), heard(toneOf(small(sound)))];
     for (const [key, from] of melody) expect(put.some((n) => n.key === key && Math.abs(n.from - from) < 0.06), `key ${key} at ${from}`).toBe(true);
     expect(put.length).toBeLessThan(without.length * 0.8);
+  });
+});
+
+describe('the tuning', () => {
+  const chords = [[45, 52, 57], [50, 57, 62], [52, 59, 64]].flatMap((keys, i) => keys.map((key) => [key, 0.2 + i * 0.6, 0.75 + i * 0.6] as const));
+  const between = (cents: number) => plucked(2.1, chords.map(([key, from, to]) => [key + cents / 100, from, to] as const));
+
+  it('says how far a recording is from concert pitch', () => {
+    for (const cents of [-40, -20, 30]) expect(Math.abs(tuningOf(between(cents)) - cents), `${cents} cents`).toBeLessThan(4);
+    expect(tuningOf(between(0))).toBe(0);
+    expect(tuningOf(between(8)), 'close enough').toBe(0);
+    expect(tuningOf(new Float32Array(RATE))).toBe(0);
+  });
+
+  it('finds the keys of a recording that lies between them', async () => {
+    const heard = notesOf(await hear(between(-40), { weights, createWorker: () => new Here(), workers: 1 }), STRICTNESS[2]);
+    for (const [key, from] of chords) expect(heard.some((n) => n.key === key && Math.abs(n.from - from) < 0.06), `key ${key} at ${from}`).toBe(true);
+    expect(heard.length).toBeLessThanOrEqual(chords.length + 3);
   });
 });
 
