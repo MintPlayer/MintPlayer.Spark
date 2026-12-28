@@ -18,6 +18,11 @@ const STRETCH = 45;
 const LOW = 52;
 /** How much the first note counts beside all of them, to say where the beat is. */
 const FIRST = 0.2;
+/** Seconds: a note that is longer says no more about the beat. */
+const LONG = 1;
+
+/** How much a note says about where the beats are: long and low ones the most. */
+const weightOf = (n: HeardNote, longest: number): number => n.level * Math.min(n.to - n.from, longest) * (n.key < LOW ? 3 : 1);
 
 interface Weighed {
   readonly at: number;
@@ -60,7 +65,7 @@ function fastest(notes: readonly Weighed[], from: number, to: number): number {
  */
 export function beatOf(notes: readonly HeardNote[]): Beat | null {
   if (notes.length < 8 || notes[notes.length - 1].from - notes[0].from < 2) return null;
-  const all = notes.map((n): Weighed => ({ at: n.from, weight: n.level }));
+  const all = notes.map((n): Weighed => ({ at: n.from, weight: weightOf(n, LONG) }));
   const middle = all[all.length >> 1].at;
   const part = all.filter((n) => Math.abs(n.at - middle) < STRETCH / 2);
   const stretch = part.length < 8 || part[part.length - 1].at - part[0].at < 2 ? all : part;
@@ -74,10 +79,10 @@ export function beatOf(notes: readonly HeardNote[]): Beat | null {
   // ones say more about that than the many between them.
   const beat = 60 / bpm;
   const quarter = beat / 4;
-  const grid = agree(all, 1 / quarter).phase * quarter;
+  const grid = agree(notes.map((n): Weighed => ({ at: n.from, weight: n.level })), 1 / quarter).phase * quarter;
   const lineOf = (n: HeardNote): number => (((Math.round((n.from - grid) / quarter) % 4) + 4) % 4);
   const sums = [0, 0, 0, 0];
-  for (const n of notes) sums[lineOf(n)] += n.level * Math.min(n.to - n.from, 2 * beat) * (n.key < LOW ? 3 : 1);
+  for (const n of notes) sums[lineOf(n)] += weightOf(n, 2 * beat);
   // Most music begins on a beat.
   sums[lineOf(notes[0])] += FIRST * sums.reduce((sum, s) => sum + s, 0);
   const phase = grid + sums.indexOf(Math.max(...sums)) * quarter;

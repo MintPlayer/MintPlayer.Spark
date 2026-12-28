@@ -931,7 +931,7 @@ Steps:
 | 0.6, 0.45, 7 | 90 / 87 | 71 / 81 | 73 / 73 | 78 / 95 |
 | 0.7, 0.5, 8: fewer mistakes | 87 / 92 | 63 / 89 | 64 / 79 | 75 / 99 |
 
-- **Tempo:** it is guessed (`beatOf`), and shown to be corrected, with the second at which a bar begins. The guess was right for 11 of the 12 guitar recordings; the beat began at the right place in 10. It takes a steady tempo for granted.
+- **Tempo:** it is guessed (`beatOf`), and shown to be corrected, with the second at which a bar begins. The guess was right for all 12 guitar recordings; the beat began at the right place in 11. Long and low notes count the most: without that, steady eighth notes at 96 were taken for quarter notes at 192. It takes a steady tempo for granted.
 - **The song's tempo:** with a tick, the song takes the tempo of the recording from that bar on, and the recording is put so that its beats are the song's. The tick is on when the song has no notes yet. Without it the notes come on the beat of the song, and the recording is left alone.
 - **Not left out: faint notes an octave (12, 19 or 24 semitones) above a surer one that begins with them.** Many are overtones, and without them a guitar's melody went from F 86 to 89. But a piano plays real octaves: of its notes, 80 % were found then and not 91 %.
 - **Speed:** at most four workers, and never more than half of the cores. In Chromium on the owner's computer, a song of 4.5 minutes took 37 s and the guitar of 25 s 4.4 s; the page stood still for half a second at most.
