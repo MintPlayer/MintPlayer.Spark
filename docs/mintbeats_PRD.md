@@ -1046,6 +1046,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 **D79. Two networks, in ONNX Runtime** (2026-12-28).
 - **One file:** `tools/networks.py` puts Basic Pitch and our network in one ONNX file that averages them, `assets/note-networks.bin`. The name is not `.onnx`, because the server has no content type for that and would answer 404.
 - **ONNX Runtime** (`onnxruntime-web`, MIT) runs it in WebAssembly, on one thread in each worker: more threads need a page that is isolated from others. Our own convolutions in TypeScript are gone.
+- **One thing at a time** (`alone` in `net.ts`): two staggered runs in one module of ONNX Runtime damage each other, because a run keeps room on the module's stack while it waits. CI found it in a test; tried on purpose, 2 of 18 runs failed, and none since. In the app each worker has a module of its own and one window at a time.
 - **Credits:** Basic Pitch and ONNX Runtime are on the credits page (`libs/music/bank/src/libraries.ts`), and the text of the Apache License is on the site beside the networks.
 - **Whose they are:** Basic Pitch is Spotify's, under the Apache License 2.0. Our network learned only from music that a program made up, played by the instruments of the app, so nobody else has a say in it. Its tone filters are still those of Basic Pitch.
 - **Not chosen:** ours alone (worse on single melodies), and a smaller network (not needed, see S22).
@@ -1056,6 +1057,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 - **Not published:** nobody else uses it, and the name of a public package can't be taken back. `IsPackable` is one line.
 - **Not in the repository:** the recordings that it is measured with and the checkpoints, which are in `data/notes` on the owner's computer (git ignores it), and the practice music. That is 12 GB in a temporary folder that Windows may clear; the generator makes it again, and `data/notes/clips.json` says where it is.
 - **Polyglot 0.12.0** for all its users. `targetOptions.csharp.class` is gone, so the free functions of Gs1 are now in a class for each file. A list checks its index now: an MP3 is the same byte for byte, but takes about 1.5 times as long (20 s of music 1.2 s instead of 0.8 s). A way to leave that check out is a wish for Polyglot.
+  The check also found a fault in Mercator's router: when a shove failed and the way round failed too, it said that all was well, with an empty track. It now says that it failed, as a drag already did.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
 - **Where:** a button **Make notes** beside each sound file in **Own audio**. What the microphone recorded doesn't have it, so a stored recording now says where it came from (`SongAudio.IsFromFile`, `source=file|microphone` when it is added). The server doesn't enforce more than that: the hearing is done in the browser.

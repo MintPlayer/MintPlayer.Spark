@@ -378,6 +378,8 @@ describe('no result ever breaks the clearance', () => {
           if (!result.ok) continue;
           ok++;
           if (result.shoved) shoved++;
+          // A track, not an empty line: that breaks no clearance either.
+          expect(result.lines[0].points.length).toBeGreaterThanOrEqual(4);
           expect(scene.worstViolation(result)).toBeLessThanOrEqual(1e-4);
         }
       }
