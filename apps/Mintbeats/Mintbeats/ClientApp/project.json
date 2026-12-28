@@ -48,6 +48,11 @@
             "output": "/models"
           },
           {
+            "glob": "LICENSE-basic-pitch.txt",
+            "input": "libs/music/transcribe",
+            "output": "/models"
+          },
+          {
             "glob": "ort-wasm-simd-threaded.wasm",
             "input": "node_modules/onnxruntime-web/dist",
             "output": "/models"

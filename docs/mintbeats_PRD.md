@@ -326,6 +326,8 @@ What a user does in the first release:
 | `@mintplayer/music-formats` | MIDI, MusicXML and ABC, in and out; Guitar Pro in |
 | `@mintplayer/music-mp3` | The MP3 encoder, in Polyglot: a C# library (`MintPlayer.MP3`) and the TypeScript that the browser runs (D66) |
 | `@mintplayer/music-guitarpro` | The Guitar Pro reader, in Polyglot: a C# library (`MintPlayer.GuitarPro`) and the TypeScript that the browser runs (D71) |
+| `@mintplayer/music-transcribe` | **Make notes**: the notes, the tempo and the tuning of a sound file, heard with two networks in workers (D75, D79) |
+| `@mintplayer/music-note-hearing` | What surrounds our own note network, in Polyglot (C# and TypeScript), and its training in C# (D80) |
 | `@mintplayer/music-print` | The score as a PDF, with its fonts (S12) |
 | `@mintplayer/music-sources` | The search in OpenScore and The Session, with OpenScore's catalogue (D69) |
 | `@mintplayer/music-bank` | The tools that make the instrument bank; private |
@@ -536,7 +538,7 @@ read or used. The format's tables (Huffman codes, bands, window) come out of min
 - **Decoders:** ffmpeg, minimp3 and Chromium's `decodeAudioData` read the files without a complaint, and so does a plain decoder of ours, written for the tests: it gives the same samples as ffmpeg to 2 in a
   million. 36 edge cases (silence, clipping, noise at every kind of bit rate, 32, 44.1 and 48 kHz) decode in full. Files of less than 0.1 s get a hint from ffmpeg that they may not be MP3, but decode.
 - **C# and TypeScript** write the same bytes (three files, among them a song of 102 s).
-- **Speed:** 3 minutes of sound take 6.9 s in Node 24, the engine that Chromium has too; the criterion was 30 s. It runs in a worker, so the page goes on.
+- **Speed** (with Polyglot 0.10; 0.12 takes about 1.5 times as long, D80): 3 minutes of sound take 6.9 s in Node 24, the engine that Chromium has too; the criterion was 30 s. It runs in a worker, so the page goes on.
 - **Quality, against LAME** (as a program, inside ffmpeg) on the same input. The number is noise against a masking threshold of a simple model that is not the encoder's own, in dB: the mean and the worst 1%; lower is better.
 
   | Input | Ours at 192 kbit/s | LAME at 192 kbit/s |
@@ -860,7 +862,7 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
 
 **S21. Can the browser hear the notes?** (2026-12-27) **Yes, for one voice or one instrument.**
 - **The network:** Basic Pitch by Spotify, Apache 2.0, from the npm package `@spotify/basic-pitch` 1.0.1. It hears windows of 2 s and says for each of 88 keys, 86 times a second, whether it sounds and whether it begins.
-- **Without TensorFlow.js** (which the package needs): the network is nine octaves of a tone filter and six convolutions. A version of our own in 250 lines of TypeScript gives the same numbers to within 0.00001.
+- **Without TensorFlow.js** (which the package needs): the network is nine octaves of a tone filter and six convolutions. A version of our own in 250 lines of TypeScript gives the same numbers to within 0.00001. (Since D79 the convolutions run in ONNX Runtime; the tone filter is still ours.)
   The weights that it needs are 143 kB, because the filter is the same in each octave.
 - **Time:** 0.84 s for each 1.64 s of sound (Node, the owner's computer, one core); TensorFlow.js without a graphics card took 3.5 s.
 - **How good,** against notes that people wrote down (vocadito: 8 of 40 excerpts of singing) or that were measured for each string (GuitarSet: 12 recordings with a microphone, two players). Both sets are CC BY 4.0 and used for measuring only: nothing of them is in the repository.
@@ -980,7 +982,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 - **How far off it is:** the peaks of the spectrum between 100 and 2,000 Hz (Hann, 8,192 samples, 200 pieces), and how far each lies from the nearest key; the mean direction on a circle of 100 cents, weighed by level.
 - **When:** only from 15 cents on, and only when the peaks agree (0.45 of 1). Guitars have 0.56 and more; voices slide and have less than 0.3, so they are left alone.
 - **The sound is not played faster or slower.** The network's own tone filters are turned to the pitch of the recording, which costs nothing and keeps the time as it is.
-- **Measured** on the 12 guitar recordings and the piano of S21, played out of tune on purpose (F at 100 ms, at the setting it begins with); each takes 0.3 s for a whole song:
+- **Measured** with Basic Pitch alone, on the 12 guitar recordings and the piano of S21, played out of tune on purpose (F at 100 ms, at the setting it begins with); each takes 0.3 s for a whole song:
 
 | Out of tune by | Guitar, before | After | Piano, before | After |
 |---|---|---|---|---|
@@ -1022,7 +1024,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 | Phone against its own clean notes (on, aimed, beside) | 39, 47, 45 | 48, 56, 46 | 52, 56, 49 |
 
   Practice music gained 8.4 and the songs only 2.1, so longer practice on the same music pays less and less. A single guitar melody got worse: as many notes found (94 %), but 65 % of them right instead of 77 %. With both kinds of guitar together the rule still holds; for melodies alone it would not.
-  So the next step is practice music that differs more (sounds, and single melodies), and a smaller network. More hours, or a rented card, are not worth it now.
+  So the next step is practice music that differs more (sounds, and single melodies). More hours, or a rented card, are not worth it now. This was the last run in PyTorch.
 - **The time it takes is no problem** (2026-12-28). It was thought to be ten times too slow for a browser, because it does ten times the arithmetic (4.6 against 0.5 thousand million multiplications a window). That was wrong: in ONNX Runtime's WebAssembly, on one thread, a window took 986 ms and its picture 102 ms, where Basic Pitch in plain TypeScript took 1,041 ms on the same busy computer.
 - **Trained in C#** (2026-12-28, MintPlayer/MintPlayer.AI#74): 25,000 steps from nothing with MintPlayer.AI on the owner's graphics card. It reached the level of the PyTorch network, and a little more on songs: 65.1 against 64.0.
 - **Both networks together are better than each alone.** The average of their answers, half and half (chosen beforehand), with the tone (D76) and the tuning (D78) put right for both. Found / right = F at 100 ms, with the setting that is best on practice music (0.6, 0.5, 5):
@@ -1035,7 +1037,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 | Singing | 77 / 66 = 71.0 | 77 / 82 = 79.7 | **79 / 82 = 80.1** |
 
   So the rule is met on every part of it. The setting's shortest note (more than 5 frames, not 3) does most for melodies.
-- **The phone:** each network compared with what it hears in the clean file itself: both together 58, 64 and 57 (improvements on; aimed; beside), the app until now 39, 47 and 45. In all it finds many more notes there than before (768 against 369 in the minute beside the laptop); how many are right can't be measured without the true notes.
+- **The phone:** each network compared with what it hears in the clean file itself: both together 58, 64 and 57 (improvements on; aimed; beside; with a shortest note of 3 frames, not 5), the app until now 39, 47 and 45. In all it finds many more notes there than before (768 against 369 in the minute beside the laptop); how many are right can't be measured without the true notes.
 - **Not measured:** real songs with their true notes, and a phone's processor.
 - **Renting a graphics card** (prices of December 2026, from comparison sites): an RTX 4090 is about $0.45 an hour at Vast.ai and $0.89 at RunPod. Nothing is rented without the owner's word. MintPlayer.AI, the owner's own framework (ILGPU), got what it lacked on 2026-12-28 (MintPlayer/MintPlayer.AI#69, #70), and trains the network now.
 
@@ -1044,6 +1046,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 **D79. Two networks, in ONNX Runtime** (2026-12-28).
 - **One file:** `tools/networks.py` puts Basic Pitch and our network in one ONNX file that averages them, `assets/note-networks.bin`. The name is not `.onnx`, because the server has no content type for that and would answer 404.
 - **ONNX Runtime** (`onnxruntime-web`, MIT) runs it in WebAssembly, on one thread in each worker: more threads need a page that is isolated from others. Our own convolutions in TypeScript are gone.
+- **Credits:** Basic Pitch and ONNX Runtime are on the credits page (`libs/music/bank/src/libraries.ts`), and the text of the Apache License is on the site beside the networks.
 - **Whose they are:** Basic Pitch is Spotify's, under the Apache License 2.0. Our network learned only from music that a program made up, played by the instruments of the app, so nobody else has a say in it. Its tone filters are still those of Basic Pitch.
 - **Not chosen:** ours alone (worse on single melodies), and a smaller network (not needed, see S22).
 
@@ -1051,7 +1054,7 @@ The owner also decided to go on with the plan in pull request #960, and not to m
 - `libs/music/note-hearing`: the picture, windows, notes and score in Polyglot (`MintPlayer.NoteHearing`), the network and its training (`MintPlayer.NoteHearing.Training`), and the generator of the practice music (`tools/practice-music.mjs`, JavaScript, because it plays on the engine of the app). It came from MintPlayer.AI, and uses that repository's packages 10.2.0.
 - **Checked after the move:** the saved network scores 86.5 and 63.7 (50 ms) here, exactly as it did there; and the generator makes the same clip, byte for byte.
 - **Not published:** nobody else uses it, and the name of a public package can't be taken back. `IsPackable` is one line.
-- **Not in the repository:** the practice music (12 GB, made again by the generator), the recordings that it is measured with, and the checkpoints. They are in `data/notes`, which git ignores.
+- **Not in the repository:** the recordings that it is measured with and the checkpoints, which are in `data/notes` on the owner's computer (git ignores it), and the practice music. That is 12 GB in a temporary folder that Windows may clear; the generator makes it again, and `data/notes/clips.json` says where it is.
 - **Polyglot 0.12.0** for all its users. `targetOptions.csharp.class` is gone, so the free functions of Gs1 are now in a class for each file. A list checks its index now: an MP3 is the same byte for byte, but takes about 1.5 times as long (20 s of music 1.2 s instead of 0.8 s). A way to leave that check out is a wish for Polyglot.
 
 **D75. Make notes, from sound files only** (owner, 2026-12-27: "I'd just stick with the mp3/wav upload then. No microphone upload (yet)").
