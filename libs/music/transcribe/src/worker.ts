@@ -11,7 +11,7 @@ let net: PitchNet | null = null;
 
 scope.onmessage = ({ data }) => {
   if ('weights' in data) {
-    net = new PitchNet(data.weights);
+    net = new PitchNet(data.weights, data.tone);
     return;
   }
   if (net === null) throw new Error('A window came before the weights.');

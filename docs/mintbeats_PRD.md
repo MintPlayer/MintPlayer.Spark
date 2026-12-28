@@ -13,7 +13,7 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **Stage 5** is on master (#958, 2026-12-27) and live.
 - **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
 - **Now:** stage 7, notes from a recording, in pull request #960 (`feat/mintbeats-notes-from-audio`): **Make notes** for sound files is written and tried in a browser (§8.6, D75).
-- **Next (approved by the owner, 2026-12-27, for the day after):** build the tone correction (D76, §8.6) into the same pull request, then queue it when the owner says so.
+- **Next:** queue #960 when the owner says so. Then the owner chooses from §8.6: concert pitch, Beat This!, a network of our own, a splitter.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
@@ -904,27 +904,53 @@ Asked by the owner (2026-12-27): "the capability to extract the notes from a rec
   - **It hardly changes good recordings:** F of four guitar recordings went from 78, 73, 94 and 79 to 77, 76, 92 and 79. Of the 461 notes of the piano, 408 were heard again, and 21 new ones.
   - **With some care:** it is one recording of one song, compared with what the network hears in the clean file and not with a score. The piano in the usual tone plays an arrangement of the same song, and one of the four guitars is in it too. More notes also means more wrong ones: 498 were heard, of which 192 are the clean file's.
 
-**D76. The tone of a sound file is put right before the network hears it** (approved by the owner, 2026-12-27; not built yet). For files only: the microphone still has no **Make notes** (D75).
-- **How the trial did it,** at 22,050 Hz: a Fourier transform of 4,096 samples, 1,024 further each time, with a Hann window. The level of each half octave from 55 to 7,040 Hz is the mean power under a bell of 0.3 octave (standard deviation), over the louder half of the frames.
-  The gain of a half octave is the usual level minus this one, in dB; the median of all gains is taken off, and it is kept within 40 dB. Between the half octaves it runs in a straight line over the logarithm of the frequency. It is the same for the whole recording.
-- **The usual tone in the trial,** in dB from 55 Hz, a half octave at a time: -20, -8, -4, -1, -1, -4, -7, -13, -17, -19, -22, -25, -30, -35, -42.
+**D76. The tone of a sound file is put right before the network hears it** (approved by the owner, 2026-12-27; built 2026-12-28 in `tone.ts`). For files only: the microphone still has no **Make notes** (D75).
+- **How:** a Fourier transform of 4,096 samples with a Hann window, 400 pieces spread over the recording. The level of each half octave from 55 to 7,040 Hz is the mean power under a bell of 0.3 octave (standard deviation), over the louder half of the pieces.
+  The gain of a half octave is the usual level minus this one, in dB; the median of all gains is taken off, and it is kept within 40 dB. It is the same for the whole recording.
+- **The sound is not made again.** The network begins with a tone filter of its own, and the gain is added to its levels. Over the 20 recordings that scored the same as making the sound again; in the owner's three it finds up to 6 points fewer of the notes. It costs 0.2 s for a whole song.
+- **The usual tone** is the middle between the 12 guitar and the 8 singing recordings of S21, so nothing in it comes from the song it is tested with.
+- **Measured** at the setting it begins with, found / right = F at 100 ms. The phone was compared with the notes of the clean file (430 in this minute):
 
-Steps:
-1. Take the usual tone from other music than the song it is tested with, and measure again: the owner's recording, the clean file, and all of the guitar, singing and piano of S21. Singing was not tried with the correction yet.
-2. If good recordings lose by it, correct only a tone that is far from the usual one.
-3. Build it in `libs/music/transcribe`, before `hear`. The network begins with a tone filter of its own, so the gain can perhaps be added to its levels, without making the sound again; try that first, because it costs nothing.
-4. Set the slider's five settings again, because more is heard with it (498 notes and not 122).
-5. Tests, the guide, a try in the browser, and the pull request's text.
+| Recording | Before | After |
+|---|---|---|
+| Guitar, a melody | 93 / 81 = 86 | 93 / 81 = 86 |
+| Guitar, chords | 76 / 76 = 76 | 78 / 73 = 75 |
+| Singing | 78 / 67 = 72 | 77 / 66 = 71 |
+| Piano (our engine) | 91 / 89 = 90 | 88 / 96 = 92 |
+| Phone, Windows' improvements on | 13 / 50 = 21 | 37 / 41 = 39 |
+| Phone aimed at the laptop, improvements off | 29 / 48 = 36 | 53 / 41 = 46 |
+| Phone beside the laptop, improvements off | 23 / 45 = 30 | 42 / 49 = 45 |
+
+  The app keeps a sound file as Opus of 96 kbit/s and listens to that copy, which costs at most 2 points. In Chromium, the phone beside the laptop gave 369 notes and the tempo 125, as in the measurement.
+  The slider's five settings stay as they were: they still go from many notes to few mistakes. The tempo of the phone beside the laptop was guessed at 94 before and at 125 after, which is right.
+
+**Is there a better window?** (2026-12-28, asked by the owner) **No.** The network has a window of its own in its first filter: a Hann window of about 52 periods of each tone, 10 ms at 5.3 kHz, 117 ms at 440 Hz and 467 ms at 110 Hz. The rest of the network learned to hear through it. Over the 20 recordings (F 77.1; a difference of 1 is chance):
+
+| Tried | F, 20 recordings | Piano |
+|---|---|---|
+| As it is | 77.1 | 89.8 |
+| Half as long | 68.8 | 62.9 |
+| Twice as long | 65.1 | 76.9 |
+| Blackman-Harris, 1.4 times as long | 77.7 | 90.7 |
+| Gaussian | 77.8 | 91.4 |
+| Heard twice, moved by half a piece or a semitone, and averaged | 77.7 | 90 to 91 |
+| Heard eight times, and averaged | 78.8 | 92.3 |
+| Percussive sounds made softer | 77.7 | 91.6 |
+| Loudness or tone evened out from moment to moment | 75 to 77 | 88 to 90 |
+
+- None of these is worth its time.
+- **A recording that is not at concert pitch** is another matter: 30 cents too high costs F 77 to 70, and 40 cents too low 57. Finding how far off it is and hearing it that much lower or higher brought it back to 77 and 75, for 2 % more time. Near half a semitone it can't be told which way. Not built; a good next step.
 
 - **Windows' sound improvements cost half of the notes** (2026-12-28). The owner recorded the song again, with "Geluidsverbeteringen inschakelen" off (Sound, Recording, the microphone's properties, Advanced); one minute of both, 430 notes in the clean file:
 
-| Recording | Same notes | By chance | With the tone correction of D76 | By chance |
+| Recording | Same notes | By chance | With the tone corrected as in the trial (the sound made again) | By chance |
 |---|---|---|---|---|
 | Improvements on | 56 (13 %) | 9 | 186 (43 %) | 31 |
 | Improvements off | 126 (29 %) | 20 | 245 (57 %) | 37 |
 
   With them on, the level of each band goes up and down by 16 to 23 dB against the clean file, and by 4 to 9 dB with them off. There is more bass too (21 dB too little at 40 Hz and not 50).
-  The second recording was very loud (0.6 % of its samples at the limit), and other things than the setting may have differed. The guide gets this tip when notes can be made from a microphone; for now it helps whoever uploads such a recording.
+  A third recording, with the phone beside the laptop as most people would have it: 98 (23 %, 21 by chance), and with the correction 200 (47 %, 28 by chance). Its level was good.
+  The second recording was very loud (0.6 % of its samples at the limit), and other things than the setting may have differed. The guide has the tip, for whoever uploads such a recording.
 - **Would taking a song apart first help?** (2026-12-28) Less than hoped. BabySlakh (CC BY 4.0, 20 songs played by a computer, with every instrument apart): 20 s of 12 songs, with their TRUE parts, so a splitter without any fault. Setting 0.6, 0.4, 5; F at 100 ms (at 50 ms):
 
 | What the network hears | F |
@@ -1043,3 +1069,4 @@ Steps:
 - **2026-12-27, stage 7 begun.** S21: Basic Pitch runs in our own code, and finds most notes of a guitar and a voice (§8.6).
 - **2026-12-27, stage 7 written (D75).** Tried in Chromium (`dotnet run`): a guitar of 25 s (tempo 114, which is right), the slider, a whole song of the owner's (about 1,600 notes, tempo 125), the notes in the arrangement, playing, undo, and the dialog at phone size. Not tried: a real phone, Firefox, Safari.
 - **2026-12-27, night.** Why a loudspeaker and a microphone lose notes: mostly the tone. The owner's idea to put the sound right first brings three times as many back (§8.6); it is approved as D76, to be built next.
+- **2026-12-28.** Four investigations (windows, networks, splitters, and words, drums and beat), a test with BabySlakh, and two more recordings of the owner's phone (§8.6). The tone correction D76 is built. The tempo guess now counts long and low notes the most.

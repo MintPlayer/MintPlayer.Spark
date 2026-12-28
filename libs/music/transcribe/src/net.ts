@@ -1,6 +1,8 @@
 // Basic Pitch by Spotify (Apache 2.0, see NOTICE.md) without TensorFlow: which of a piano's 88 keys sound, and which begin, in a window of about two
 // seconds. It gives the numbers of the original to within 0.00001 (docs/mintbeats_PRD.md, S21).
 
+import { gainAt } from './tone';
+
 /** The sound that it hears has one channel and this many samples in a second. */
 export const RATE = 22_050;
 /** Samples from one frame to the next. */
@@ -44,9 +46,12 @@ export class PitchNet {
   private readonly gain: number;
   private readonly offset: number;
   private readonly layers: readonly Layer[];
+  /** What is added to the level of each tone, in dB. */
+  private readonly added: Float32Array;
 
-  /** `weights` is `assets/basic-pitch.bin`. */
-  constructor(weights: Float32Array) {
+  /** `weights` is `assets/basic-pitch.bin`; `tone` is what `toneOf` says of the whole recording. */
+  constructor(weights: Float32Array, tone: Float32Array | null = null) {
+    this.added = Float32Array.from({ length: TONES }, (_, t) => (tone === null ? 0 : gainAt(tone, t / PER_OCTAVE)));
     let at = 0;
     const take = (count: number): Float32Array => weights.subarray(at, (at += count));
     const columns = (all: Float32Array): Float32Array[] => Array.from({ length: PER_OCTAVE }, (_, c) => Float32Array.from({ length: KERNEL }, (_, i) => all[i * PER_OCTAVE + c]));
@@ -101,7 +106,7 @@ export class PitchNet {
     let low = Infinity;
     let high = -Infinity;
     for (let i = 0; i < levels.length; i++) {
-      const level = 10 * Math.log10(levels[i] + 1e-10);
+      const level = 10 * Math.log10(levels[i] + 1e-10) + this.added[i % TONES];
       levels[i] = level;
       if (level < low) low = level;
       if (level > high) high = level;

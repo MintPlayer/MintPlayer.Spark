@@ -7,3 +7,4 @@ export type { Activations } from './net';
 export { PitchNet, RATE } from './net';
 export type { HeardNote, NoteOptions } from './notes';
 export { notesOf, STRICTNESS } from './notes';
+export { toneOf } from './tone';

@@ -7,6 +7,7 @@ import { Hearing, timeOf, windowAt, windowsIn } from './listen';
 import { HOP, KEYS, PitchNet, RATE, WINDOW } from './net';
 import type { HeardNote } from './notes';
 import { notesOf, STRICTNESS } from './notes';
+import { gainAt, toneOf } from './tone';
 
 const file = readFileSync(new URL('../assets/basic-pitch.bin', import.meta.url));
 const weights = new Float32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
@@ -39,7 +40,7 @@ class Here implements HearWorker {
   }
 
   postMessage(message: HearRequest): void {
-    if ('weights' in message) this.net = new PitchNet(message.weights);
+    if ('weights' in message) this.net = new PitchNet(message.weights, message.tone);
     else {
       queueMicrotask(() => {
         if (this.breaks) this.onerror?.({ message: 'broken' } as ErrorEvent);
@@ -99,6 +100,51 @@ describe('hearing a sound', () => {
     await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
     await expect(hear(new Float32Array(RATE), { weights, createWorker: () => new Here(true), workers: 2 })).rejects.toThrow('broken');
     expect(Here.ended).toBe(Here.made);
+  });
+});
+
+describe('the tone', () => {
+  /** What a small loudspeaker leaves of a sound: 12 dB less for each octave below 800 Hz. */
+  function small(sound: Float32Array): Float32Array {
+    const share = Math.exp((-2 * Math.PI * 800) / RATE);
+    let out = sound;
+    for (let times = 0; times < 2; times++) {
+      let low = 0;
+      out = out.map((v) => {
+        low = share * low + (1 - share) * v;
+        return v - low;
+      });
+    }
+    return out;
+  }
+  const melody = [40, 43, 47, 52, 55, 52, 47, 43].map((key, i) => [key, 0.2 + i * 0.4, 0.55 + i * 0.4] as const);
+  const sound = plucked(3.6, melody);
+
+  it('brings back the bass that a small loudspeaker leaves out', () => {
+    const [good, bad] = [toneOf(sound), toneOf(small(sound))];
+    if (good === null || bad === null) throw new Error('There is sound.');
+    // Between 82 Hz and 830 Hz, two octaves and more below the edge of the loudspeaker.
+    const more = (tone: Float32Array): number => gainAt(tone, 1.6) - gainAt(tone, 4.9);
+    expect(more(bad) - more(good)).toBeGreaterThan(20);
+  });
+
+  it('does not depend on how loud it is, and is nothing for silence', () => {
+    const [loud, soft] = [toneOf(sound), toneOf(sound.map((v) => v / 50))];
+    loud?.forEach((gain, i) => expect(soft?.[i]).toBeCloseTo(gain, 1));
+    expect(toneOf(new Float32Array(RATE))).toBeNull();
+    expect(toneOf(new Float32Array(100))).toBeNull();
+  });
+
+  it('keeps the network from taking the overtones of a small loudspeaker for notes', () => {
+    const heard = (tone: Float32Array | null) => {
+      const net = new PitchNet(weights, tone);
+      const [through, hearing] = [small(sound), new Hearing(sound.length)];
+      for (let i = 0; i < windowsIn(through.length); i++) hearing.add(i, net.run(windowAt(through, i)));
+      return notesOf(hearing, STRICTNESS[2]);
+    };
+    const [without, put] = [heard(null), heard(toneOf(small(sound)))];
+    for (const [key, from] of melody) expect(put.some((n) => n.key === key && Math.abs(n.from - from) < 0.06), `key ${key} at ${from}`).toBe(true);
+    expect(put.length).toBeLessThan(without.length * 0.8);
   });
 });
 
