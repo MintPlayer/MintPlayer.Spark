@@ -69,6 +69,9 @@
                 @if (store.mayEdit()) {
                   <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.placeTitle' | t" [attr.aria-label]="('app.audio.place' | t) + ': ' + file.name" (click)="placeAgain(file)" data-audio-place>{{ 'app.audio.place' | t }}</button>
                   <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.asInstrumentTitle' | t" [attr.aria-label]="('app.audio.asInstrument' | t) + ': ' + file.name" [attr.aria-expanded]="playing() === file.file" (click)="playing.set(playing() === file.file ? null : file.file)" data-audio-instrument>{{ 'app.audio.asInstrument' | t }}</button>
+                  @if (file.isFromFile) {
+                    <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.audio.notes.title' | t" [attr.aria-label]="('app.audio.notes.make' | t) + ': ' + file.name" [attr.aria-expanded]="hearing() === file.file" (click)="hearing.set(hearing() === file.file ? null : file.file)" data-audio-notes>{{ 'app.audio.notes.make' | t }}</button>
+                  }
                   @if (!file.isUsed && !inUse().has(file.file)) {
                     <button type="button" [color]="colors.danger" [disabled]="working()" [attr.aria-label]="('app.audio.delete' | t) + ': ' + file.name" (click)="remove(file)" data-audio-delete>{{ 'app.audio.delete' | t }}</button>
                   }
@@ -80,6 +83,9 @@
                     <bs-select [options]="keyChoices()" [value]="key()" (valueChange)="key.set($event ?? key())" [inputLabel]="'app.audio.key' | t" data-audio-key />
                     <button type="button" [color]="colors.primary" [disabled]="working()" (click)="addInstrument(file)" data-audio-instrument-add>{{ 'app.track.add' | t }}</button>
                   </div>
+                }
+                @if (hearing() === file.file && store.mayEdit()) {
+                  <app-make-notes [sound]="file" (made)="open.set(false)" />
                 }
               </li>
             } @empty {

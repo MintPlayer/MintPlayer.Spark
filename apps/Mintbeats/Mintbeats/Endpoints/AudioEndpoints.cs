@@ -8,7 +8,7 @@ namespace Mintbeats.Endpoints;
 // A song's recordings (docs/mintbeats_PRD.md D55-D59): under /api/songs for its members, /api/play for a link, /api/gallery for a
 // published song.
 
-/// <summary><c>POST /api/songs/{key}/audio?name=&amp;rights=</c>: adds the body, an Ogg Opus file, to the song.</summary>
+/// <summary><c>POST /api/songs/{key}/audio?name=&amp;rights=&amp;source=</c>: adds the body, an Ogg Opus file, to the song.</summary>
 [MemberOf<MintbeatsSongsGroup>]
 internal sealed partial class AddSongAudioEndpoint : IPostEndpoint
 {
@@ -21,9 +21,11 @@ internal sealed partial class AddSongAudioEndpoint : IPostEndpoint
     [RouteParam] public string Key { get; set; } = "";
     [QueryParam("name")] public string? Name { get; set; }
     [QueryParam("rights")] public string? Rights { get; set; }
+    /// <summary><c>file</c> for a sound file, <c>microphone</c> for what was recorded in the app.</summary>
+    [QueryParam("source")] public string? Source { get; set; }
     [Inject] private readonly SongAudioService audio;
 
-    public Task<IResult> HandleAsync(HttpContext httpContext) => audio.AddAsync(Key, Name, Rights, httpContext.Request, httpContext.RequestAborted);
+    public Task<IResult> HandleAsync(HttpContext httpContext) => audio.AddAsync(Key, Name, Rights, Source, httpContext.Request, httpContext.RequestAborted);
 }
 
 /// <summary><c>GET /api/songs/{key}/audio</c>: the song's recordings, and the room that is left.</summary>

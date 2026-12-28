@@ -314,6 +314,93 @@
         "fr": "Aucun pour l'instant.",
         "nl": "Nog geen."
       },
+      "notes": {
+        "about": {
+          "en": "This works best with one instrument or one voice. From a full song you get a rough start.",
+          "fr": "Cela fonctionne le mieux avec un seul instrument ou une seule voix. Un morceau complet donne une première ébauche.",
+          "nl": "Dit werkt het best met één instrument of één stem. Van een volledig nummer krijg je een ruw begin."
+        },
+        "add": {
+          "en": "Put the notes in the song",
+          "fr": "Mettre les notes dans le morceau",
+          "nl": "Zet de noten in het nummer"
+        },
+        "amount": {
+          "en": "How many notes",
+          "fr": "Combien de notes",
+          "nl": "Hoeveel noten"
+        },
+        "busy": {
+          "en": "Somebody else is changing the song. Try again in a moment.",
+          "fr": "Quelqu'un d'autre modifie le morceau. Réessayez dans un instant.",
+          "nl": "Iemand anders wijzigt het nummer. Probeer het zo meteen opnieuw."
+        },
+        "failed": {
+          "en": "The notes could not be found. Try again.",
+          "fr": "Les notes n'ont pas pu être trouvées. Réessayez.",
+          "nl": "De noten konden niet gevonden worden. Probeer het opnieuw."
+        },
+        "fewer": {
+          "en": "Fewer mistakes",
+          "fr": "Moins d'erreurs",
+          "nl": "Minder fouten"
+        },
+        "first": {
+          "en": "A bar begins at (seconds)",
+          "fr": "Une mesure commence à (secondes)",
+          "nl": "Een maat begint op (seconden)"
+        },
+        "found": {
+          "en": "{count} notes found.",
+          "fr": "{count} notes trouvées.",
+          "nl": "{count} noten gevonden."
+        },
+        "listening": {
+          "en": "Listening…",
+          "fr": "Écoute en cours…",
+          "nl": "Aan het luisteren…"
+        },
+        "make": {
+          "en": "Make notes",
+          "fr": "Créer des notes",
+          "nl": "Maak noten"
+        },
+        "more": {
+          "en": "More notes",
+          "fr": "Plus de notes",
+          "nl": "Meer noten"
+        },
+        "nothing": {
+          "en": "No notes were found. Move the slider towards more notes, or use another recording.",
+          "fr": "Aucune note trouvée. Déplacez le curseur vers plus de notes, ou utilisez un autre enregistrement.",
+          "nl": "Er zijn geen noten gevonden. Schuif naar meer noten, of gebruik een andere opname."
+        },
+        "tempo": {
+          "en": "Tempo of the recording (quarter notes per minute)",
+          "fr": "Tempo de l'enregistrement (noires par minute)",
+          "nl": "Tempo van de opname (kwartnoten per minuut)"
+        },
+        "tempoText": {
+          "en": "These two are a guess. Correct them when you know better: the notes are put on the beat with them.",
+          "fr": "Ces deux valeurs sont une estimation. Corrigez-les si vous savez mieux : elles servent à placer les notes sur le temps.",
+          "nl": "Deze twee zijn een schatting. Verbeter ze als je het beter weet: de noten worden er mee op de tel gezet."
+        },
+        "title": {
+          "en": "Write down the notes of this recording, on a new track",
+          "fr": "Noter les notes de cet enregistrement, sur une nouvelle piste",
+          "nl": "De noten van deze opname opschrijven, op een nieuw spoor"
+        },
+        "together": {
+          "en": "Give the song this tempo from here on, and line the recording up with the notes",
+          "fr": "Donner ce tempo au morceau à partir d'ici, et aligner l'enregistrement sur les notes",
+          "nl": "Geef het nummer vanaf hier dit tempo, en leg de opname gelijk met de noten"
+        },
+        "track": {
+          "en": "{name}, notes",
+          "fr": "{name}, notes",
+          "nl": "{name}, noten"
+        }
+      },
       "now": {
         "en": "Recording",
         "fr": "Enregistrement",
@@ -4947,6 +5034,11 @@
         "en": "There is no room for recordings at the moment. Try again later.",
         "fr": "Il n'y a pas de place pour des enregistrements pour le moment. Réessayez plus tard.",
         "nl": "Er is op dit moment geen plaats voor opnames. Probeer het later opnieuw."
+      },
+      "audioSource": {
+        "en": "The recording doesn't say where it comes from.",
+        "fr": "L'enregistrement n'indique pas d'où il vient.",
+        "nl": "De opname zegt niet waar ze vandaan komt."
       },
       "audioTooLarge": {
         "en": "The recording is too large.",

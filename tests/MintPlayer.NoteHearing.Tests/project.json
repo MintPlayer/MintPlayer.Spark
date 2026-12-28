@@ -1,0 +1,25 @@
+{
+  "name": "MintPlayer.NoteHearing.Tests",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/libs/music/note-hearing/fixtures/**/*"
+    ]
+  },
+  "targets": {
+    "test": {
+      "options": {
+        "cwd": "tests/MintPlayer.NoteHearing.Tests",
+        "command": "dotnet test --no-build --no-restore --settings ../../coverlet.runsettings --collect:\"XPlat Code Coverage\" --results-directory coverage",
+        "args": []
+      },
+      "configurations": {
+        "local": {
+          "command": "dotnet test --no-build --no-restore"
+        }
+      }
+    }
+  }
+}
