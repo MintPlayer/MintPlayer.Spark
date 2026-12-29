@@ -1,5 +1,5 @@
 import type { BendPoint, Clip, NewId, NoteEvent, Pitch, Slur, Song, Syllable, Technique, TempoMark, Track, Tuplet } from '@mintplayer/music-model';
-import { MAX_BEND_POINTS, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, withTab, ZERO } from '@mintplayer/music-model';
+import { MAX_BEND_POINTS, MAX_VERSES, NO_AUTOMATION, NO_EFFECTS, SONG_MIX, toDiatonic, toMidi, withPart, withTab, ZERO } from '@mintplayer/music-model';
 import type { Draft, DraftNote, DraftStaff, DraftTrack, DraftTuplet } from './draft';
 import { within } from './errors';
 import { LIMITS } from './limits';
@@ -20,14 +20,20 @@ interface Chord {
   readonly slurStarts: string[];
   readonly slurStops: string[];
   readonly lyrics: Syllable[];
-  readonly played: NonNullable<DraftNote['played']>[];
+  readonly played: PlayedPitch[];
 }
 
-/** One way of playing for a whole chord: the middle of its starts, and as long as its last key. */
-function playedOf({ played }: Chord): Pick<NoteEvent, 'played'> {
-  if (played.length === 0) return {};
+interface PlayedPitch extends NonNullable<DraftNote['played']> {
+  readonly pitch: Pitch;
+}
+
+/** A chord is played from the middle of its starts for as long as its last key, and each other key for its own part of that. */
+function playedOf({ played, pitches }: Chord): Pick<NoteEvent, 'played' | 'pitches'> {
+  if (played.length === 0) return { pitches };
   const offset = played.reduce((sum, p) => sum + p.offset, 0) / played.length;
-  return { played: { offset: offset / WHOLE, length: Math.max(...played.map((p) => p.length)) / WHOLE } };
+  const length = Math.max(...played.map((p) => p.length));
+  const lastOf = (pitch: Pitch): number => Math.max(...played.filter((p) => pitchName(p.pitch) === pitchName(pitch)).map((p) => p.length));
+  return { played: { offset: offset / WHOLE, length: length / WHOLE }, pitches: pitches.map((p) => withPart(p, lastOf(p) / length)) };
 }
 
 /** Adds words to a chord: the first ones that come for a verse count. */
@@ -126,10 +132,25 @@ function chordsOf(notes: readonly DraftNote[], tally: Tally): readonly Chord[] {
     chord.slurStarts.push(...note.slurStarts);
     chord.slurStops.push(...note.slurStops);
     addWords(chord, note.lyrics ?? [], tally);
-    if (note.played !== undefined) chord.played.push(note.played);
+    if (note.played !== undefined) chord.played.push({ ...note.played, pitch: note.pitch });
   }
   const top = (chord: Chord) => Math.max(...chord.pitches.map(toMidi));
   return [...chords.values()].sort((a, b) => a.at - b.at || a.source - b.source || top(b) - top(a));
+}
+
+/** What was played keeps how long it sounds, whatever it is written as: so it can join the chord that begins with it and is most like it. */
+function joinPlayed(chord: Chord, there: readonly (Chord | undefined)[]): boolean {
+  if (chord.played.length === 0) return false;
+  const [nearest] = there
+    .filter((c): c is Chord => c !== undefined && c.at === chord.at && c.played.length > 0)
+    .sort((a, b) => Math.abs(a.length - chord.length) - Math.abs(b.length - chord.length));
+  if (nearest === undefined) return false;
+  const added = chord.pitches.filter((p) => !nearest.pitches.some((q) => pitchName(p) === pitchName(q)));
+  if (nearest.pitches.length + added.length > LIMITS.pitches) return false;
+  nearest.pitches.push(...added);
+  nearest.velocity = Math.max(nearest.velocity, chord.velocity);
+  nearest.played.push(...chord.played);
+  return true;
 }
 
 /** Puts chords into the two voices a staff has. What needs a third one is merged, shortens what came before, or is left out. */
@@ -160,6 +181,10 @@ function intoVoices(chords: readonly Chord[], tally: Tally): readonly Chord[] {
     }
     const earlier = order.find((v) => (voices[v].at(-1)?.at ?? chord.at) < chord.at);
     if (earlier === undefined) {
+      if (joinPlayed(chord, voices.map((v) => v.at(-1)))) {
+        tally.changed('voicesMerged');
+        continue;
+      }
       tally.left('thirdVoiceNotes', chord.pitches.length);
       tally.left('lyrics', chord.lyrics.length);
       continue;
@@ -238,16 +263,17 @@ export function buildStaff(staff: DraftStaff, index: number, newId: NewId, tally
     const id = newId();
     for (const slur of chord.slurStarts) starts.set(slur, id);
     for (const slur of chord.slurStops) stops.set(slur, id);
+    const { pitches, ...played } = playedOf(chord);
     return {
       id,
       staff: index,
       voice: chord.voice,
       at: fromTicks(chord.at),
       length: fromTicks(chord.length),
-      pitches: [...chord.pitches].sort((a, b) => toDiatonic(a) - toDiatonic(b) || toMidi(a) - toMidi(b)).slice(0, LIMITS.pitches),
+      pitches: [...pitches].sort((a, b) => toDiatonic(a) - toDiatonic(b) || toMidi(a) - toMidi(b)).slice(0, LIMITS.pitches),
       velocity: Math.min(127, Math.max(1, Math.round(chord.velocity))),
       ...(chord.lyrics.length === 0 ? {} : { lyrics: [...chord.lyrics].sort((a, b) => a.verse - b.verse) }),
-      ...playedOf(chord),
+      ...played,
     };
   });
   const slurs: Slur[] = [];

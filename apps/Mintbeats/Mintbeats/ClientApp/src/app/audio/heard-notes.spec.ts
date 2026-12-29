@@ -1,5 +1,5 @@
 import type { Op, Song } from '@mintplayer/music-model';
-import { apply, emptySong, invert, placeAudio, placedIn, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
+import { apply, emptySong, invert, placeAudio, placedIn, setKey, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
 import { counter, songWithTracks } from '@mintplayer/music-model/src/testing';
 import type { HeardNote } from '@mintplayer/music-transcribe';
 import { describe, expect, it } from 'vitest';
@@ -72,6 +72,33 @@ describe('the notes that were heard', () => {
     expect(written(next, 'Heard')[1]).toEqual([1 / 4, 1 / 4]);
     expect(next.tempos).toEqual(song.tempos);
     expect(recordings(next)).toEqual([]);
+  });
+
+  it('give a song that has none their key, and are spelled by it', () => {
+    // G flat major, with its own chords.
+    const chords = [[54, 58, 61], [59, 63, 66], [61, 65, 68], [54, 58, 61, 66]];
+    const heard = chords.flatMap((keys, i) => keys.map((key): HeardNote => ({ key, from: 1.5 + i * quarter, to: 1.5 + (i + 0.95) * quarter, level: 0.8 })));
+    const choice = { notes: heard, beat, bar: 0, together: true };
+    const song = emptySong(4);
+    const next = apply(song, opsOf(placeHeard(song, sound, choice, 'Heard', counter('h'))));
+    expect(next.keys).toEqual([{ bar: 0, fifths: -6, mode: 'major' }]);
+    const alters = tracksOf(next).flatMap((t) => placedIn(next, t)).flatMap((p) => Object.values(p.clip.events)).flatMap((e) => e.pitches.map((p) => p.alter));
+    expect(alters.every((a) => a <= 0)).toBe(true);
+
+    const inG = apply(song, setKey(song, { bar: 0, fifths: 1, mode: 'major' }));
+    expect(apply(inG, opsOf(placeHeard(inG, sound, choice, 'Heard', counter('h')))).keys).toEqual(inG.keys);
+  });
+
+  it('come in bars of three when the recording has those, but not in a song that has notes', () => {
+    const song = emptySong(4);
+    const choice = { notes: notes(1.5), beat: { ...beat, inBar: 3 }, bar: 0, together: true };
+    const ops = opsOf(placeHeard(song, sound, choice, 'Heard', counter('h')));
+    const next = apply(song, ops);
+    expect(next.meters).toEqual([{ bar: 0, beats: 3, unit: 4 }]);
+    expect(written(next, 'Heard')).toEqual(Array.from({ length: 8 }, (_, i) => [i / 4, 1 / 4]));
+    expect(apply(next, invert(ops))).toEqual(song);
+    const again = apply(next, opsOf(placeHeard(next, sound, { ...choice, beat: { ...beat, inBar: 4 } }, 'Again', counter('i'))));
+    expect(again.meters).toEqual(next.meters);
   });
 
   it('are refused when the song has no room, and are nothing when nothing was heard', () => {

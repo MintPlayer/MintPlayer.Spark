@@ -2,11 +2,12 @@ import { findInstrument } from '@mintplayer/music-bank';
 import type { PlayedKey } from '@mintplayer/music-formats';
 import { placeTake } from '@mintplayer/music-formats';
 import type { ClipAudio, Fraction, NewId, Op, Song } from '@mintplayer/music-model';
-import { add, addTrack, apply, barAt, barLength, barStart, fraction, meterAt, placeAudio, placedIn, removeClip, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
+import { add, addTrack, apply, barAt, barLength, barStart, fraction, meterAt, placeAudio, placedIn, removeClip, setKey, setMeter, setTempo, toNumber, tracksOf } from '@mintplayer/music-model';
 import type { Beat, HeardNote } from '@mintplayer/music-transcribe';
+import { keyOf } from '@mintplayer/music-transcribe';
 import { newTrack } from '../editor/editor.service';
 import type { ImportPlan } from '../files/song-files';
-import { bytesOf, recordCount, SERVER_LIMITS } from '../files/song-files';
+import { bytesOf, noteCount, recordCount, SERVER_LIMITS } from '../files/song-files';
 
 // The notes that were heard in a recording, as edits of the song (docs/mintbeats_PRD.md D75).
 
@@ -30,6 +31,12 @@ export interface HeardChoice {
   /** The song takes the tempo of the recording, which is put where its beats are those of the song. */
   readonly together: boolean;
 }
+
+/** Nobody has written anything in the song or given it a key. */
+const hasNoKey = (song: Song): boolean => noteCount(song) === 0 && song.keys.length === 1 && song.keys[0].fifths === 0 && song.keys[0].mode === 'major';
+
+/** Nobody has written anything in the song or given it another meter than a new song has. */
+const hasNoMeter = (song: Song): boolean => noteCount(song) === 0 && song.meters.length === 1 && song.meters[0].beats === 4 && song.meters[0].unit === 4;
 
 /** Where a recording is in the song: the first place. */
 function placeOf(song: Song, file: string) {
@@ -67,9 +74,12 @@ function layAudio(song: Song, sound: HeardSound, origin: number, bpm: number, at
 }
 
 /** The edits that put the notes on a piano track of their own, called `name`. Null when there are none. */
-export function placeHeard(song: Song, sound: HeardSound, { notes, beat, bar, together }: HeardChoice, name: string, newId: NewId): (ImportPlan & { readonly track?: string }) | null {
+export function placeHeard(before: Song, sound: HeardSound, { notes, beat, bar, together }: HeardChoice, name: string, newId: NewId): (ImportPlan & { readonly track?: string }) | null {
   const piano = findInstrument('gm:0');
   if (notes.length === 0 || piano === undefined) return null;
+  // The meter goes first: it says where the bars are.
+  const meter = together && beat.inBar !== undefined && beat.inBar !== 4 && hasNoMeter(before) ? setMeter(before, { bar: 0, beats: beat.inBar, unit: 4 }) : [];
+  const song = apply(before, meter);
   const there = placeOf(song, sound.file);
   const at = barStart(song, there === null ? Math.min(bar, song.bars - 1) : barAt(song, there.start));
   // The last bar of the recording that begins before its first note does; one that is a little early belongs to the bar after it.
@@ -77,7 +87,7 @@ export function placeHeard(song: Song, sound: HeardSound, { notes, beat, bar, to
   const length = toNumber(barLength(meterAt(song, barAt(song, at)))) * 4 * quarter;
   const origin = beat.first + Math.floor((notes[0].from - beat.first + quarter / 4) / length) * length;
 
-  const ops: Op[] = [];
+  const ops: Op[] = [...meter];
   let next = song;
   const go = (more: readonly Op[]): void => {
     ops.push(...more);
@@ -87,6 +97,9 @@ export function placeHeard(song: Song, sound: HeardSound, { notes, beat, bar, to
     go(setTempo(next, at, beat.bpm));
     go(layAudio(next, sound, origin, beat.bpm, at, newId));
   }
+  // Before the notes, which are spelled by it.
+  const key = hasNoKey(song) ? keyOf(notes) : null;
+  if (key !== null) go(setKey(next, { bar: 0, ...key }));
   const made = addTrack(next, newTrack(piano, name), newId);
   go(made);
   const track = made[0].type === 'track' ? made[0].track : '';

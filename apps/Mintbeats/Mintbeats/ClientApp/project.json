@@ -48,7 +48,7 @@
             "output": "/models"
           },
           {
-            "glob": "LICENSE-basic-pitch.txt",
+            "glob": "LICENSE-*.txt",
             "input": "libs/music/transcribe",
             "output": "/models"
           },
