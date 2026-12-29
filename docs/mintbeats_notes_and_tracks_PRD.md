@@ -6,7 +6,7 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 ## 0. Resume here
 
-- **State (2026-12-29):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are built on branch `feat/mintbeats-notes-and-tracks`, from master `7bcbd8ddf`, and tried in a browser.
+- **State (2026-12-29):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are built in pull request #962 (branch `feat/mintbeats-notes-and-tracks`), and tried in a browser. Milestone 3 gets a branch of its own.
 - **The owner has to decide** about the splitter before milestone 3 (§9).
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
 
@@ -56,7 +56,7 @@ The song that is stored on the server has 3,938 notes and 397 of the last kind, 
 
 ### 3.2 Two faults after the hearing
 
-Both are in `libs/music/formats/src`, and *measured* on this song:
+Both were in `libs/music/formats/src`, and *measured* on this song. Milestone 1 mends them (D81):
 
 - **A chord sounds as long as its longest note.** `playedOf` (`build.ts`) gives all notes of a chord the largest played length. That makes every overlap of more than 50 ms with the same key: 94 now, none with a length for each note. A song stores one `played` for each event (`libs/music/model/src/song.ts:110`), so this touches the model.
 - **Notes get lost.** A staff has two voices. `intoVoices` leaves out what needs a third: 290 notes here (6.9 %), and it shortens 833 chords. Imports of files report that; **Make notes** and recording MIDI (D70) don't.
@@ -228,6 +228,8 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **S28** | For each instrument: the notes of the mix, or of its own part, or both? Notes only where the part is within 30 dB of the mix *at that moment* | better tracks without more notes at once than the mix has |
 | **S29** | Beat This! on a phone. On a computer it is done: §8, milestone 2 | a quarter of the length of the song at most |
 | **S30** | Do held notes get cut in two (§3.1)? | fewer repeated notes on the 12 songs at the same F |
+| **S31** | Two guitars in one part (heard by the owner in the test song): can strummed chords and a melody line go to a track each, by how many strings begin together, by height and by place in the stereo sound? | right for 80 % of the notes on songs with two guitars whose parts are known; otherwise one guitar track |
+| **S32** | Splitters with a free licence: Mel-Band RoFormer for the voice, then SCNet for bass, drums and the rest. How near do they come to the parts that the owner liked, and how long do they take in a browser? | the voice as good to the owner's ear, and at most three times the length of the song |
 
 ## 8. Milestones
 
@@ -241,15 +243,15 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
    | 7 known songs | 5/0/2 → 5/2/0 | | |
 
    A bar of four was filled in for 34 of the 53 pieces, and no wrong one. *Not tested:* songs in 3/4, and a phone. *Tried in the browser* with a song of BabySlakh (3:38): 150 bpm, as its MIDI file says, and 49 s for everything on the owner's computer.
-3. **A track per instrument** (D82, D84, S27, S28), after the owner's answers.
+3. **A track per instrument** (D82, D84, S27, S28), after the owner's answers. With it, **moving the chosen notes to another track** from the piano roll. The owner counts on that to put right what lands on the wrong track (2026-12-29), and today it takes cut and paste, which takes whole chords: a low and a high note that begin together can't be parted that way.
 4. **Doubtful notes dimmed** in the roll: the level of each note is known.
 
 S23 comes before milestone 3, because that is where a wrong yardstick costs most.
 
 ## 9. For the owner
 
-1. **Do the parts sound clean?** `data/notes/stage8/listen` has the six parts of the song, by BS-RoFormer-SW.
-2. **Which splitter?** The best one has no licence at all, so it can't go in the app unless its maker gives one. SCNet is free to use, but keeps piano and guitar together. *Proposal:* ask the maker, and do S27 in the meantime.
+1. **Do the parts sound clean?** `data/notes/stage8/listen` has the six parts of the song, by BS-RoFormer-SW. *Owner, 2026-12-29:* the voice sounds excellent, the piano pretty good with a little guitar in it, the guitar promising, with the electric guitar and the strumming together in one part; bass and other are still to be heard. At 3:25 the low notes of the guitar cover the electric guitar a bit; "I'm happy with what we've got here". *Measured* there (3:20 to 3:35, `live/at325.py`): 37 of the 196 guitar notes are below E3, as strong as the others, and 14 of those are louder in the bass part, so D82 takes them to the bass. *Measured* (`live/leak.py`): of the 3,618 notes heard in the piano part, 60 are clearly from the guitar (the same note at the same time in the guitar part, 10 dB louder there); for 583 the guitar is louder at that key, which can also be both playing. A minimum level doesn't take the leak out: 20 dB under the mix removes 25 of the 60, and 356 of the other 3,558 notes too. Comparing the parts key by key, as D82 does, is what helps.
+2. **Which splitter?** The parts that the owner heard are by BS-RoFormer-SW, run with [unblend](https://github.com/Ryan5453/unblend) (its code is MIT). *Read* in unblend's `metadata.yaml`: nobody knows who trained the weights, the account that published them is gone, and no step on the way gave a licence. Somebody else's copy says MIT, but only the maker can give that. **So there is nobody to ask, and it can't go in the app.** SCNet is free to use, but keeps piano and guitar together. For the voice alone there is Mel-Band RoFormer by Kimberley Jensen, with MIT given by its maker ([page](https://huggingface.co/KimberleyJSN/melbandroformer)); not tried. *Proposal:* S32, and S27 for the instruments.
 3. **MuScriptor:** want to try it? It takes a Hugging Face account and accepting its conditions, which nobody can do for somebody else. It can never go in the app under its present licence.
 4. **Training material:** may our network learn from music under CC BY (Slakh, GuitarSet, MusicNet)? CC BY-NC (MAESTRO, MoisesDB) is left out unless the owner says otherwise.
 
