@@ -217,6 +217,10 @@ failed the same 10 s bound (2026-10-08). `WireMockWarmUp` (Spark.Tests, `Webhook
 pays it before the clock starts; a new test that bounds a first WireMock request needs it too. Evidence
 in `docs/test-suite-performance-PRD.md` §3, "WireMock's first-request plugin scan".
 
+## Credits: name everything of others that we use
+
+Owner, 2026-12-29: "adding the credits to our markdown files is no problem. We should do so for anything we use in this repo." That covers code, networks, sounds and training data. The credit (name, makers, licence, link) goes in the `NOTICE.md` of the library that uses it, in the same pull request, and on the app's credits page when a visitor gets it (Mintbeats: `libs/music/bank/src/libraries.ts`).
+
 ## Generated files are never committed
 
 A file that a build step writes is gitignored and regenerated (owner, 2026-12-01).

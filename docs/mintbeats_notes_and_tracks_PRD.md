@@ -6,8 +6,9 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 
 ## 0. Resume here
 
-- **State (2026-12-29):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are built in pull request #962 (branch `feat/mintbeats-notes-and-tracks`), and tried in a browser. Milestone 3 gets a branch of its own.
-- **The owner has to decide** about the splitter before milestone 3 (§9).
+- **State (2026-12-29):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962) and on the live site. Milestone 3, a track per instrument, is on branch `feat/mintbeats-track-per-instrument`; nothing of it is built yet.
+- **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer. The songs are being split and recordings of one instrument downloaded, both outside the repository. Next: the network and its training in MintPlayer.AI, a short run to see that it learns and how fast a browser runs it, then a night of training.
+- **If S33 fails,** SCNet does it, on the VPS or in the browser (§7.1). The popup is the same for both: the splitter behind it can be replaced.
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
 
 ## 1. What the owner asked
@@ -17,6 +18,8 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 - "The generated notes sound more or less correct, but they seem to overlap quite a lot. Is that expected? Can we improve the result, and better split out the several tracks (singing, piano, guitar)?"
 - "Anything that further improves the note detection can be included in the plan."
 - In the conversation with the outside review: can the tempo, and other things that a person has to fill in now, be detected too?
+
+After trying milestones 1 and 2 on the live site, with the slider one step to fewer mistakes (2026-12-29): "I'm not entirely satisfied with the result." And: "I would expect each track from the source-file to appear as its own track in the 'own audio' popup and its own track in the final song-page." *Seen* in that song: 125 bpm, G flat major and 4/4 are right, and all notes are on one piano. So milestone 3 is what is asked for: a row for each part in **Own audio**, to choose from, and a track for each part in the song.
 
 ## 2. The answer in short
 
@@ -237,7 +240,54 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **S29** | Beat This! on a phone. On a computer it is done: §8, milestone 2 | a quarter of the length of the song at most |
 | **S30** | Do held notes get cut in two (§3.1)? | fewer repeated notes on the 12 songs at the same F |
 | **S31** | Two guitars in one part (heard by the owner in the test song): can strummed chords and a melody line go to a track each, by how many strings begin together, by height and by place in the stereo sound? | right for 80 % of the notes on songs with two guitars whose parts are known; otherwise one guitar track |
-| **S32** | Splitters with a free licence: Mel-Band RoFormer for the voice, then SCNet for bass, drums and the rest. How near do they come to the parts that the owner liked, and how long do they take in a browser? | the voice as good to the owner's ear, and at most three times the length of the song |
+| **S32** | Splitters with a free licence: Mel-Band RoFormer for the voice, then SCNet for bass, drums and the rest. How near do they come to the parts that the owner liked, and how long do they take in a browser? | the voice as good to the owner's ear, and at most three times the length of the song. *Begun 2026-12-29, voice only* (`splitters/kim.py`): on the test song it differs from the voice of BS-RoFormer-SW by 18.3 dB less than that voice itself, is just as silent where nobody sings, and is 6 dB or more softer in 6 of the 274 seconds (4:01, 4:02, 4:07, 4:08, 4:25, 4:26). 37 s for the song on the RTX 3060, 474 MB (fp16). *In a browser* (WebGPU, the laptop's Intel graphics, fed with zeros, answers not checked): 13.9 s for 8 s of sound, so about 11 minutes for this song (extrapolated, a quarter overlap). *SCNet on what is left without the voice* (`splitters/free.py`): 10.5 s on the RTX 3060; against BS-RoFormer-SW bass agrees within 10.8 dB, drums 13.3, and the rest (its piano, guitar and other together) 11.6. To do: the owner's ear, the notes heard in the parts. SCNet alone, and where it can run: §7.1 |
+
+### 7.1 SCNet alone, and where a splitter can run (2026-12-29)
+
+*Measured,* for the test song of 4:35:
+
+| | SCNet (42 MB) | Mel-Band RoFormer, voice only (474 MB) | BS-RoFormer-SW (no licence) |
+|---|---|---|---|
+| VPS, 2 of its 4 cores | **2.1 min, 1.3 GB** | doesn't fit | doesn't fit |
+| Laptop, 4 threads | 2.2 min, 1.1 GB | 26 min, 4.1 GB | 28 min, 8.9 GB |
+| Browser on the laptop | 5 min (WebAssembly, 4 workers) | 11 min (WebGPU, Intel) | not run again |
+
+- All times of a whole song are calculated from one or a few pieces, with a quarter overlap, and without decoding and putting the pieces together.
+- **Against BS-RoFormer-SW,** SCNet alone agrees within 11.2 dB for the voice, 10.8 bass, 13.4 drums and 10.4 for the rest. Mel-Band RoFormer has 18.3 for the voice.
+- **On the VPS** the container had no network, no rights, a read-only disk, at most 1.5 GB, 2 cores and 64 processes. Mintbeats and CodeCoverage answered as fast during it as before (within 80 ms). One run at a time was tried; 3.0 GB was available. Everything of the test was removed.
+- **As ONNX** (`splitters/export.py`): the Fourier transforms inside the network became fixed tables. It gives the same parts as the original (58 to 76 dB). The input is a spectrogram of 11 s.
+- **Owner (2026-12-29):** it may run on the VPS, in a container of its own; the splitting belongs inside the popup, which says the instrument of each part.
+- *Proposal:* the VPS. It is faster than a browser, costs a visitor no download and works on a phone. One song at a time, the others wait; the browser decodes the file and sends plain samples of a limited length; the container has no network but the one to the app, no secrets and no database; signed-in users only, with a daily limit; the sound is deleted there when it is done; the privacy page says so. The browser stays possible for when the queue is long. *Not chosen yet:* see §7.2.
+
+### 7.2 A splitter of our own (the owner's wish, 2026-12-29)
+
+The owner heard the four parts of SCNet and finds them good ("sound similarly good"). They would much rather have a network of our own, trained with MintPlayer.AI on their computer and run in a worker in the visitor's browser: a splitter on the server costs memory and money. Their idea: split songs with SCNet here, and let our network learn to do the same.
+
+**S33. Can a network of our own learn the splitting from others?** *Proposal:*
+
+- **Teachers:** SCNet for bass, drums and the rest, and Mel-Band RoFormer for the voice, which it does better (§7.1). Both are MIT. BS-RoFormer-SW is no teacher: it has no licence.
+- **Piano and guitar** have no free teacher. They come from music whose parts are known: our own practice music, Slakh and recordings of one instrument, mixed anew.
+- **Songs to split:** Free Music Archive, 106,574 tracks, each under the licence its artist chose (*read*, [README](https://github.com/mdeff/fma)); only those that permit it. Whole songs are enough, because the teachers make the parts.
+- **Music with true parts** (*read*): Slakh2100 is CC BY 4.0, played by a computer and without singing. MUSDB18-HQ and MoisesDB are not for commercial use. No free source of the parts of well-known songs was found.
+- **Built from convolutions,** as our note network is, because the recurrent layers of SCNet are slow in a browser.
+- **What MintPlayer.AI has for it** (*read* in its source, commit `696f6ee`): convolutions, also for each channel apart and with steps that shrink the picture, normalisation, training of a whole graph on the graphics card, and a loss for yes-or-no answers with a weight for each. That is enough for a first network that says for every spot of the sound picture which share of it each part has. What a good one needs besides is asked in nine issues of [MintPlayer.AI](https://github.com/MintPlayer/MintPlayer.AI/issues), which the owner takes up in one pull request (2026-12-29): putting channels together (#75), enlarging the picture (#76), a layer that connects all frequencies (#77), masks and gates (#78), losses for numbers (#79), a normalization for small batches (#80), adding up the gradients of small batches (#81), several inputs in the ONNX file (#83), and faster steps (#82, the only one that can wait). No fault was found in the parts that the splitter uses. Recurrent layers are not asked: they are slow in a browser.
+- **What goes in and comes out** (owner's choice, 2026-12-29): the file gives back the finished parts, not only the shares. It gets two pictures: the loudness on a logarithmic scale, which the network reads, and the plain spectrum (real and imaginary, left and right), which the shares are multiplied with. So the multiplication is recorded once, for training and browser. *Not chosen:* only the shares, with the multiplication again in the app, where a difference would go unnoticed; and one picture for both, because a network learns worse from the plain one (*inferred*, not measured).
+- **Still made twice** without care: the two pictures, and the way back from spectrum to sound. They are written once in Polyglot, as for the note network, with a test here that compares C# and TypeScript.
+- **It stays if,** on songs that it never heard, each part is within 2 dB of its teacher against true parts, the notes get the right group as often as with SCNet (91 %), and the test song takes at most 2 minutes in the browser on the owner's laptop. Otherwise SCNet does it.
+
+**The trial (begun 2026-12-29).** It learns from songs on the owner's computer, which stay there, as do their parts. Songs that are there in several versions, covers too, count as one, so that none is both practice and test. The parts are made by `split_all.py`, 31 to 51 s for a song; voice, bass, drums and the rest add up to the song exactly. Everything is outside the repository.
+
+**Recordings of one instrument, and who made them** (all CC BY 4.0, *read* at Zenodo; names of all makers are in `SOURCE.json` beside each download):
+
+| Collection | What | For |
+|---|---|---|
+| [GuitarSet](https://zenodo.org/records/3371780) | acoustic guitar, melody and chords | guitar; the 12 recordings that S21 measures with stay apart |
+| [Guitar-TECHS](https://zenodo.org/records/14963133) | electric guitar | guitar |
+| [MusicNet](https://zenodo.org/records/5120004) | classical music, among it piano alone | piano |
+
+Not taken: RGTM-PNO (piano made by a computer, which we can do ourselves), and the Piano Syllabus Dataset (pictures of the sound, not the sound).
+
+Each of these collections that a network in the app learned from is named in the `NOTICE.md` of its library and on the credits page (owner, 2026-12-29: credits for anything we use in this repository).
 
 ## 8. Milestones
 
@@ -251,7 +301,14 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
    | 7 known songs | 5/0/2 → 5/2/0 | | |
 
    A bar of four was filled in for 34 of the 53 pieces, and no wrong one. *Not tested:* songs in 3/4, and a phone. *Tried in the browser* with a song of BabySlakh (3:38): 150 bpm, as its MIDI file says, and 49 s for everything on the owner's computer.
-3. **A track per instrument** (D82, D84, S27, S28), after the owner's answers. With it, **moving the chosen notes to another track** from the piano roll. The owner counts on that to put right what lands on the wrong track (2026-12-29), and today it takes cut and paste, which takes whole chords: a low and a high note that begin together can't be parted that way.
+3. **A track per instrument** (D82, D84, S27, S28, S33). *Asked by the owner (2026-12-29),* not built:
+   - **Split audio** is inside the popup of **Own audio**. It shows how far it is.
+   - A row for each part of the sound file, with its instrument filled in. *Proposal:* it can be listened to and changed there, and a tick says whether it goes in the song.
+   - Each chosen part becomes a track of its own in the song, with its sound and its notes. Drums have only sound: the app can't write drum notes yet.
+   - **Make notes** without splitting stays, for a recording of one instrument.
+   - *Open:* where the sound of the parts is kept. As WAV the parts of one song take about 48 MB each, and an account has 200 MB, so they have to be compressed.
+
+   With it, **moving the chosen notes to another track** from the piano roll. The owner counts on that to put right what lands on the wrong track (2026-12-29), and today it takes cut and paste, which takes whole chords: a low and a high note that begin together can't be parted that way.
 4. **Doubtful notes dimmed** in the roll: the level of each note is known.
 
 S23 comes before milestone 3, because that is where a wrong yardstick costs most.
@@ -259,10 +316,11 @@ S23 comes before milestone 3, because that is where a wrong yardstick costs most
 ## 9. For the owner
 
 1. **Do the parts sound clean?** `data/notes/stage8/listen` has the six parts of the song, by BS-RoFormer-SW. *Owner, 2026-12-29:* the voice sounds excellent, the piano pretty good with a little guitar in it, the guitar promising, with the electric guitar and the strumming together in one part; bass and other are still to be heard. At 3:25 the low notes of the guitar cover the electric guitar a bit; "I'm happy with what we've got here". *Measured* there (3:20 to 3:35, `live/at325.py`): 37 of the 196 guitar notes are below E3, as strong as the others, and 14 of those are louder in the bass part, so D82 takes them to the bass. *Measured* (`live/leak.py`): of the 3,618 notes heard in the piano part, 60 are clearly from the guitar (the same note at the same time in the guitar part, 10 dB louder there); for 583 the guitar is louder at that key, which can also be both playing. A minimum level doesn't take the leak out: 20 dB under the mix removes 25 of the 60, and 356 of the other 3,558 notes too. Comparing the parts key by key, as D82 does, is what helps.
-2. **Which splitter?** The parts that the owner heard are by BS-RoFormer-SW, run with [unblend](https://github.com/Ryan5453/unblend) (its code is MIT). *Read* in unblend's `metadata.yaml`: nobody knows who trained the weights, the account that published them is gone, and no step on the way gave a licence. Somebody else's copy says MIT, but only the maker can give that. **So there is nobody to ask, and it can't go in the app.** SCNet is free to use, but keeps piano and guitar together. For the voice alone there is Mel-Band RoFormer by Kimberley Jensen, with MIT given by its maker ([page](https://huggingface.co/KimberleyJSN/melbandroformer)); not tried. *Proposal:* S32, and S27 for the instruments.
+2. **Which splitter?** The parts that the owner heard are by BS-RoFormer-SW, run with [unblend](https://github.com/Ryan5453/unblend) (its code is MIT). *Read* in unblend's `metadata.yaml`: nobody knows who trained the weights, the account that published them is gone, and no step on the way gave a licence. Somebody else's copy says MIT, but only the maker can give that. **So there is nobody to ask, and it can't go in the app.** SCNet is free to use, but keeps piano and guitar together. For the voice alone there is Mel-Band RoFormer by Kimberley Jensen, with MIT given by its maker ([page](https://huggingface.co/KimberleyJSN/melbandroformer)); tried in S32, and very good, but too heavy for a server or a visitor. *Since then* the owner found the parts of SCNet good, and prefers a splitter of our own (S33, §7.2).
 3. **MuScriptor:** want to try it? It takes a Hugging Face account and accepting its conditions, which nobody can do for somebody else. It can never go in the app under its present licence.
-4. **Training material:** may our network learn from music under CC BY (Slakh, GuitarSet, MusicNet)? CC BY-NC (MAESTRO, MoisesDB) is left out unless the owner says otherwise.
+4. **Training material:** *answered (2026-12-29):* CC BY is fine, with the credit in our markdown files; "anything that helps can be downloaded". CC BY-NC (MAESTRO, MoisesDB) stays out of what goes in the app, unless the owner says otherwise.
 
 ## 10. Log
 
 - **2026-12-29:** asked, investigated by five sub-agents (overlap, own network, splitters, claims, and S24 and S26), three outside reviews read. Milestones 1 and 2 built.
+- **2026-12-29, afternoon:** #962 on master and live. The owner tried it, isn't entirely satisfied, and wants a track for each instrument. Splitters with a free licence measured on the laptop, in a browser and on the VPS (S32, §7.1). The owner finds SCNet's parts good and prefers a splitter of our own; the trial for it has begun (S33, §7.2).
