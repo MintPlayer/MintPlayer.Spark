@@ -3,7 +3,8 @@ import { placedIn, repeatClip } from './clips';
 import { makeTuplet } from './commands';
 import type { Fraction } from './fraction';
 import { apply, invert } from './ops';
-import { fromMidi } from './pitch';
+import { fromMidi, withPart } from './pitch';
+import { perform } from './playback';
 import type { RollEdit } from './roll';
 import { addRollNote, moveRollNotes, playAsWritten, playRollNotes, removeRollNotes, resizeRollNotes, rollNotes, strikeRollNotes } from './roll';
 import type { Song } from './song';
@@ -115,6 +116,36 @@ describe('a piano roll', () => {
     expect(r.voices()).toEqual([[0, '1/4']]);
     expect(rollNotes(r.song, r.song.tracks[r.ref.track])[0]).toMatchObject({ at: 0.26, isPlayed: true });
     expect(apply(r.song, playAsWritten(r.song, r.ref.track, notes))).toEqual(written);
+  });
+
+  /** A chord on the first quarter, of which the lower key is let go halfway. */
+  const uneven = () => {
+    const r = roll();
+    r.add(ZERO, QUARTER, 60);
+    r.add(ZERO, QUARTER, 64);
+    const { track, clip } = r.ref;
+    const [event] = Object.values(r.song.tracks[track].clips[clip].events);
+    const after = { ...event, pitches: event.pitches.map((p, i) => (i === 0 ? withPart(p, 0.5) : p)) };
+    r.song = apply(r.song, [{ type: 'record', kind: 'event', track, clip, id: event.id, before: event, after }]);
+    const notes = rollNotes(r.song, r.song.tracks[track]).map(({ midi }) => ({ clip, event: event.id, midi }));
+    return { r, notes };
+  };
+
+  it('has chords of which each key sounds for its own time, also elsewhere and at another height', () => {
+    const { r, notes } = uneven();
+    expect(r.heard()).toEqual([[60, 0, 0.5], [64, 0, 1]]);
+    expect(perform(r.song).notes.map((n) => [n.midi, n.length])).toEqual([[60, 0.5], [64, 1]]);
+    r.do(moveRollNotes(r.song, r.ref.track, notes, QUARTER, 2, r.newId));
+    expect(r.heard()).toEqual([[62, 1, 0.5], [66, 1, 1]]);
+  });
+
+  it('makes the short key of a chord longer by itself, and all keys as they are written', () => {
+    const one = uneven();
+    one.r.do(resizeRollNotes(one.r.song, one.r.ref.track, one.notes.filter((n) => n.midi === 60), [1, 8], [1, 16], one.r.newId));
+    expect(one.r.heard()).toEqual([[60, 0, 1], [64, 0, 1]]);
+    const { r, notes } = uneven();
+    r.song = apply(r.song, playAsWritten(r.song, r.ref.track, notes));
+    expect(r.heard()).toEqual([[60, 0, 1], [64, 0, 1]]);
   });
 
   it('strikes notes harder, and takes them away', () => {

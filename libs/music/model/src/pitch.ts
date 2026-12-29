@@ -12,7 +12,24 @@ export interface Pitch {
   readonly string?: number;
   /** How it is played on such an instrument. */
   readonly technique?: Technique;
+  /**
+   * The part of its chord's time that it sounds, above 0 and up to 1; without it, all of it. A chord is written with one length, but a hand lets go of its
+   * keys one by one.
+   */
+  readonly part?: number;
 }
+
+/** Nobody hears less of a note than this part of it. */
+export const MIN_PART = 0.001;
+
+/** The pitch, sounding for that part of its chord's time. */
+export function withPart(pitch: Pitch, part: number): Pitch {
+  const { part: _part, ...rest } = pitch;
+  return part >= 1 ? rest : { ...rest, part: Math.max(MIN_PART, part) };
+}
+
+/** The pitch, sounding as long as another one does. */
+export const lastingAs = (pitch: Pitch, other: Pitch): Pitch => withPart(pitch, other.part ?? 1);
 
 const SEMITONES = [0, 2, 4, 5, 7, 9, 11] as const;
 /** The order in which sharps come into a key signature: F C G D A E B. Flats come in the opposite order. */

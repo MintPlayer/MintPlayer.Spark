@@ -32,6 +32,9 @@ export const STRICTNESS: readonly NoteOptions[] = [
   { onset: 0.7, frame: 0.6, shortest: 7 },
 ];
 
+/** A key that sounds without a clear beginning must be at least this sure somewhere: below it, most of such notes are wrong (D83). */
+const UNSTRUCK = 0.6;
+
 const LOWEST_KEY = 21;
 /** So many frames may a key be too soft before its note ends. */
 const PATIENCE = 11;
@@ -85,8 +88,9 @@ export function notesOf(hearing: Hearing, { onset, frame, shortest }: NoteOption
   }
 
   // Keys that sound without a clear beginning, the surest first.
+  const sure = Math.max(frame, UNSTRUCK);
   const rest: number[] = [];
-  for (let i = 0; i < left.length; i++) if (left[i] > frame) rest.push(i);
+  for (let i = 0; i < left.length; i++) if (left[i] > sure) rest.push(i);
   rest.sort((a, b) => left[b] - left[a]);
   const reach = (from: number, k: number, by: 1 | -1): number => {
     let f = from + by;
@@ -98,7 +102,7 @@ export function notesOf(hearing: Hearing, { onset, frame, shortest }: NoteOption
     return f - by * (soft + 1);
   };
   for (const top of [...rest]) {
-    if (left[top] <= frame) continue;
+    if (left[top] <= sure) continue;
     const k = top % KEYS;
     const middle = (top - k) / KEYS;
     left[top] = 0;

@@ -12,9 +12,9 @@ A size, speed or limit is an estimate or a goal, unless a spike (§7.1) or the l
 - **State (2026-12-27):** stages 1 to 4 are on master (#951, #953, #954, #956; §8.2, §8.3) and live. So is the change of name (#955). Its spikes S9 and S10 passed. S5 and S7 still need real phones, and nobody has listened to all instruments yet.
 - **Stage 5** is on master (#958, 2026-12-27) and live.
 - **Stage 6** is on master (#959, 2026-12-27) and live. S14 (a virtual MIDI port) is still open.
-- **Now:** stage 7, notes from a recording, in pull request #960 (`feat/mintbeats-notes-from-audio`): **Make notes** for sound files is written and tried in a browser (§8.6, D75).
+- **Stage 7,** notes from a recording, is on master (#960): **Make notes** for sound files (§8.6, D75).
+- **Now:** better notes, the tempo and a track per instrument, in a plan of its own: [mintbeats_notes_and_tracks_PRD.md](mintbeats_notes_and_tracks_PRD.md) (from D81 and S23).
 - **Also in #960 (2026-12-28):** the tone (D76) and the tuning (D78) are put right first, our own note network is in the app beside Basic Pitch (S22, D79), and its training is in this repository (D80).
-- **Next:** the owner says when #960 is queued. After that: practice music that differs more, with more single melodies, so that our network can do without Basic Pitch.
 - **No old songs (owner, 2026-12-27):** "We don't have any data stored in the database yet, so you don't need to bother about backward compat". A new field of a song is required, without a default for songs of before and without a conversion; such a song does not open any more. The format number (D74) still goes up, because it guards against an old open tab.
 - **Not tried yet:** a recording with a real microphone on the live site (stage 4); of stage 5, the effects and synths by ear, the automation with a finger on a real phone, two people in one song, a second user's vote, and a moderator's decision on a request in the browser.
 - **Keeping this file current (owner, 2026-12-26):** a decision, a spike's result or a finished step is written here when it exists, not at the end of a stage.
