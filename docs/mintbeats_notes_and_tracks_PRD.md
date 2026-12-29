@@ -119,6 +119,14 @@ F at 100 ms on the 12 songs. A note that two instruments begin together counts o
 - **In a browser** (WebGPU, on the laptop's Intel graphics, fed with zeros, answers not checked): about 6 minutes for a song of 4 minutes with htdemucs_6s and 11 with BS-RoFormer-SW (extrapolated).
 - **Not on the server** (*measured*): 4 cores, 2.0 of 7.8 GB memory available and 2.0 GB of swap in use.
 
+**The splitter that the owner listened to, and how to run it again:**
+
+- **Model:** `bs_roformer_sw` (BS-RoFormer-SW), six parts: bass, drums, other, vocals, guitar and piano, at 44.1 kHz. For tests on the owner's computer only.
+- **Files:** `bs_roformer_sw_fp16.onnx` (graphics card) and `bs_roformer_sw_fp32.onnx` (processor), from [Ryan5453/unblend on Hugging Face](https://huggingface.co/Ryan5453/unblend). The program is [unblend](https://github.com/Ryan5453/unblend), looked at in commit `c4a2f427`; we only used its files and ran them ourselves with ONNX Runtime.
+- **To run it:** `data/notes/stage8/splitters/split.py song bs_roformer_sw`. It expects the files in a folder `models` beside the folder of the script, and the path of the song is written in the script. 70 s for a song of 4:35 on the RTX 3060.
+- **Where the weights come from** (*read* in unblend's `metadata.yaml`): trainer unknown; published again by jarredou as BS-ROFO-SW-Fixed, whose account is gone; a copy is at `enerjazzer/BS-ROFO-SW-Fixed`, licence "unknown". The copy `elicwhite/bs-roformer-sw-6stem-onnx` says MIT, without being the maker.
+- **Free for the voice:** `melband_roformer_kim` in the same program (S32).
+
 ### 4.3 The mix says that a note is there, the parts say whose it is
 
 *Measured.* The notes of the mix stay as they are, and each goes to the part with the most energy at its first three harmonics, from 50 ms before its beginning to 300 ms after it. The method was fixed before it was tried.
