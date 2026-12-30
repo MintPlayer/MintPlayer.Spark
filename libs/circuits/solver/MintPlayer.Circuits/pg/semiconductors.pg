@@ -1,0 +1,448 @@
+// Diode, bipolar transistor and MOSFET, with the charge inside them. A model's series resistances are resistors beside it.
+
+import "std.collections"
+import { Math } from "std.math"
+import { Device, Engine, GMIN, Storage, THERMAL } from "./engine"
+
+// SPICE's junction limiting: a large step along an exponential is taken on its logarithm.
+fn limitJunction(wanted: f64, last: f64, critical: f64, vt: f64): f64 {
+  if wanted > critical && Math.abs(wanted - last) > 2.0 * vt {
+    if last > 0.0 {
+      let arg = 1.0 + (wanted - last) / vt
+      return if arg > 0.0 { last + vt * Math.log(arg) } else { critical }
+    }
+    return vt * Math.log(wanted / vt)
+  }
+  return wanted
+}
+
+fn criticalVoltage(saturation: f64, vt: f64): f64 => vt * Math.log(vt / (1.4142135623730951 * saturation))
+
+// The charge of a junction's depletion layer, straight on above half its built-in voltage, and its capacitance.
+class Depletion {
+  var farad: f64
+  var built: f64
+  var grading: f64
+  var charge: f64 = 0.0
+  var slope: f64 = 0.0
+  constructor(farad: f64, built: f64, grading: f64) {
+    this.farad = farad
+    this.built = built
+    this.grading = grading
+  }
+  fn at(u: f64) {
+    if this.farad == 0.0 { return }
+    let half = 0.5 * this.built
+    let m = this.grading
+    if u < half {
+      let left = 1.0 - u / this.built
+      let bend = Math.pow(left, 0.0 - m)
+      this.charge = this.farad * this.built * (1.0 - left * bend) / (1.0 - m)
+      this.slope = this.farad * bend
+    } else {
+      let bend = Math.pow(0.5, 0.0 - m)
+      let start = this.farad * this.built * (1.0 - 0.5 * bend) / (1.0 - m)
+      let rise = this.farad * bend * m / (0.5 * this.built)
+      this.slope = this.farad * bend + rise * (u - half)
+      this.charge = start + this.farad * bend * (u - half) + 0.5 * rise * (u - half) * (u - half)
+    }
+  }
+}
+
+// A two-terminal charge inside a part, between two of its nodes.
+class Inside {
+  var a: i32
+  var b: i32
+  var store: Storage = Storage()
+  var aa: i32 = 0
+  var bb: i32 = 0
+  var ab: i32 = 0
+  var ba: i32 = 0
+  constructor(a: i32, b: i32) {
+    this.a = a
+    this.b = b
+  }
+  fn setup(e: Engine) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.bb = e.matrix.cell(this.b, this.b)
+    this.ab = e.matrix.cell(this.a, this.b)
+    this.ba = e.matrix.cell(this.b, this.a)
+  }
+  // The charge `q` at the voltage `u` over it, and its capacitance; `sign` turns both for a part of the other polarity.
+  fn load(e: Engine, q: f64, u: f64, farad: f64, sign: f64) {
+    if e.still { return }
+    this.store.put(e, q)
+    let g = e.slope * farad
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.bb] = v[this.bb] + g
+    v[this.ab] = v[this.ab] - g
+    v[this.ba] = v[this.ba] - g
+    let i = sign * (this.store.rate - g * u)
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] - i
+    r[this.b] = r[this.b] + i
+  }
+}
+
+class Diode : Device {
+  var a: i32
+  var k: i32
+  var saturation: f64
+  var vt: f64
+  var critical: f64
+  // The breakdown voltage; 0 = none.
+  var breakdown: f64
+  var last: f64 = 0.0
+  var lastCurrent: f64 = 0.0
+  var lastSlope: f64 = 0.0
+  // The time a carrier stays (TT), and the depletion layer.
+  var transit: f64 = 0.0
+  var layer: Depletion = Depletion(0.0, 1.0, 0.5)
+  var charge: Inside = Inside(0, 0)
+  var aa: i32 = 0
+  var kk: i32 = 0
+  var ak: i32 = 0
+  var ka: i32 = 0
+  constructor(a: i32, k: i32, saturation: f64, emission: f64, breakdown: f64) {
+    super()
+    this.a = a
+    this.k = k
+    this.charge = Inside(a, k)
+    this.saturation = saturation
+    this.vt = emission * THERMAL
+    this.critical = criticalVoltage(saturation, emission * THERMAL)
+    this.breakdown = breakdown
+  }
+  override fn setup(e: Engine, branch: i32) {
+    this.aa = e.matrix.cell(this.a, this.a)
+    this.kk = e.matrix.cell(this.k, this.k)
+    this.ak = e.matrix.cell(this.a, this.k)
+    this.ka = e.matrix.cell(this.k, this.a)
+    this.charge.setup(e)
+  }
+  override fn load(e: Engine) {
+    let wanted = e.x[this.a] - e.x[this.k]
+    var u = 0.0
+    if this.breakdown > 0.0 && wanted < 0.0 - this.breakdown + 10.0 * this.vt {
+      u = 0.0 - this.breakdown - limitJunction(0.0 - wanted - this.breakdown, 0.0 - this.last - this.breakdown, this.critical, this.vt)
+    } else {
+      u = limitJunction(wanted, this.last, this.critical, this.vt)
+    }
+    if Math.abs(u - wanted) > 0.000001 { e.limited = true }
+    let before = this.last
+    this.last = u
+    let x = Math.exp(Math.min(u / this.vt, 80.0))
+    var i = this.saturation * (x - 1.0) + e.gmin * u
+    var g = this.saturation * x / this.vt + e.gmin
+    if this.breakdown > 0.0 {
+      let back = this.saturation * Math.exp(Math.min((0.0 - u - this.breakdown) / this.vt, 80.0))
+      i = i - back
+      g = g + back / this.vt
+    }
+    e.current(this, i, this.lastCurrent + this.lastSlope * (u - before))
+    this.lastCurrent = i
+    this.lastSlope = g
+    this.layer.at(u)
+    this.charge.load(e, this.transit * i + this.layer.charge, u, this.transit * g + this.layer.slope, 1.0)
+    let v = e.matrix.values
+    v[this.aa] = v[this.aa] + g
+    v[this.kk] = v[this.kk] + g
+    v[this.ak] = v[this.ak] - g
+    v[this.ka] = v[this.ka] - g
+    let r = e.matrix.rhs
+    r[this.a] = r[this.a] + g * u - i
+    r[this.k] = r[this.k] - g * u + i
+  }
+  override fn rest(e: Engine) { this.charge.store.rest(this.transit * this.lastCurrent + this.layer.charge) }
+  override fn accept(e: Engine) { this.charge.store.accept(e) }
+  override fn allowed(e: Engine): f64 => this.charge.store.allowed(e, 0.000000000001)
+}
+
+// A bipolar transistor (Gummel-Poon), with its polarity: 1 NPN, -1 PNP.
+class Bipolar : Device {
+  var c: i32
+  var b: i32
+  var em: i32
+  var polarity: f64
+  // IS, BF, BR, VAF, and the emission of both junctions (NF, NR).
+  var saturation: f64
+  var forward: f64
+  var reverse: f64
+  var early: f64
+  var emissionForward: f64 = 1.0
+  var emissionReverse: f64 = 1.0
+  // Where the gain falls off at large currents (IKF, IKR; 0 = nowhere), and the leaks of both junctions (ISE, NE, ISC, NC).
+  var knee: f64 = 0.0
+  var kneeReverse: f64 = 0.0
+  var leak: f64 = 0.0
+  var leakEmission: f64 = 1.5
+  var leakReverse: f64 = 0.0
+  var leakEmissionReverse: f64 = 2.0
+  // The transit times (TF, TR) and the depletion layers.
+  var transit: f64 = 0.0
+  var transitReverse: f64 = 0.0
+  var emitterLayer: Depletion = Depletion(0.0, 0.75, 0.33)
+  var collectorLayer: Depletion = Depletion(0.0, 0.75, 0.33)
+  var emitterCharge: Inside = Inside(0, 0)
+  var collectorCharge: Inside = Inside(0, 0)
+  var lastBe: f64 = 0.0
+  var lastBc: f64 = 0.0
+  var wasColl: f64 = 0.0
+  var wasCollBe: f64 = 0.0
+  var wasCollBc: f64 = 0.0
+  var wasBase: f64 = 0.0
+  var wasBaseBe: f64 = 0.0
+  var wasBaseBc: f64 = 0.0
+  var restBe: f64 = 0.0
+  var restBc: f64 = 0.0
+  var cells: List<i32> = List<i32>()
+  constructor(c: i32, b: i32, em: i32, polarity: f64, saturation: f64, forward: f64, reverse: f64, early: f64) {
+    super()
+    this.c = c
+    this.b = b
+    this.em = em
+    this.polarity = polarity
+    this.saturation = saturation
+    this.forward = forward
+    this.reverse = reverse
+    this.early = early
+    this.emitterCharge = Inside(b, em)
+    this.collectorCharge = Inside(b, c)
+  }
+  override fn setup(e: Engine, branch: i32) {
+    let m = e.matrix
+    this.cells.add(m.cell(this.c, this.c))
+    this.cells.add(m.cell(this.c, this.b))
+    this.cells.add(m.cell(this.c, this.em))
+    this.cells.add(m.cell(this.b, this.c))
+    this.cells.add(m.cell(this.b, this.b))
+    this.cells.add(m.cell(this.b, this.em))
+    this.cells.add(m.cell(this.em, this.c))
+    this.cells.add(m.cell(this.em, this.b))
+    this.cells.add(m.cell(this.em, this.em))
+    this.emitterCharge.setup(e)
+    this.collectorCharge.setup(e)
+  }
+  override fn load(e: Engine) {
+    let p = this.polarity
+    let vtf = this.emissionForward * THERMAL
+    let vtr = this.emissionReverse * THERMAL
+    let wantBe = p * (e.x[this.b] - e.x[this.em])
+    let wantBc = p * (e.x[this.b] - e.x[this.c])
+    let be = limitJunction(wantBe, this.lastBe, criticalVoltage(this.saturation, vtf), vtf)
+    let bc = limitJunction(wantBc, this.lastBc, criticalVoltage(this.saturation, vtr), vtr)
+    if Math.abs(be - wantBe) + Math.abs(bc - wantBc) > 0.000001 { e.limited = true }
+    let xf = Math.exp(Math.min(be / vtf, 80.0))
+    let xr = Math.exp(Math.min(bc / vtr, 80.0))
+    let f = this.saturation * (xf - 1.0)
+    let r = this.saturation * (xr - 1.0)
+    let gf = this.saturation * xf / vtf
+    let gr = this.saturation * xr / vtr
+    // The charge in the base: 1 at small currents, more with the Early voltage and past the knee.
+    let shape = if this.early > 0.0 { 1.0 / Math.max(0.0001, 1.0 - bc / this.early) } else { 1.0 }
+    let bend = if this.early > 0.0 { shape * shape / this.early } else { 0.0 }
+    var fill = 0.0
+    var fillBe = 0.0
+    var fillBc = 0.0
+    if this.knee > 0.0 {
+      fill = f / this.knee
+      fillBe = gf / this.knee
+    }
+    if this.kneeReverse > 0.0 {
+      fill = fill + r / this.kneeReverse
+      fillBc = gr / this.kneeReverse
+    }
+    let root = Math.sqrt(Math.max(1.0 + 4.0 * fill, 0.0001))
+    let inBase = shape * (1.0 + root) * 0.5
+    let inBaseBe = shape * fillBe / root
+    let inBaseBc = bend * (1.0 + root) * 0.5 + shape * fillBc / root
+    var base = f / this.forward + r / this.reverse + e.gmin * be + e.gmin * bc
+    var baseBe = gf / this.forward + e.gmin
+    var baseBc = gr / this.reverse + e.gmin
+    var back = r / this.reverse + e.gmin * bc
+    var backBc = gr / this.reverse + e.gmin
+    if this.leak > 0.0 {
+      let vt = this.leakEmission * THERMAL
+      let x = Math.exp(Math.min(be / vt, 80.0))
+      base = base + this.leak * (x - 1.0)
+      baseBe = baseBe + this.leak * x / vt
+    }
+    if this.leakReverse > 0.0 {
+      let vt = this.leakEmissionReverse * THERMAL
+      let x = Math.exp(Math.min(bc / vt, 80.0))
+      base = base + this.leakReverse * (x - 1.0)
+      baseBc = baseBc + this.leakReverse * x / vt
+      back = back + this.leakReverse * (x - 1.0)
+      backBc = backBc + this.leakReverse * x / vt
+    }
+    let through = (f - r) / inBase
+    let coll = through - back
+    let collBe = (gf - through * inBaseBe) / inBase
+    let collBc = (0.0 - gr - through * inBaseBc) / inBase - backBc
+    let dbe = be - this.lastBe
+    let dbc = bc - this.lastBc
+    e.current(this, coll, this.wasColl + this.wasCollBe * dbe + this.wasCollBc * dbc)
+    e.current(this, base, this.wasBase + this.wasBaseBe * dbe + this.wasBaseBc * dbc)
+    this.lastBe = be
+    this.lastBc = bc
+    this.wasColl = coll
+    this.wasCollBe = collBe
+    this.wasCollBc = collBc
+    this.wasBase = base
+    this.wasBaseBe = baseBe
+    this.wasBaseBc = baseBc
+    this.emitterLayer.at(be)
+    this.collectorLayer.at(bc)
+    this.restBe = this.transit * f / inBase + this.emitterLayer.charge
+    this.restBc = this.transitReverse * r + this.collectorLayer.charge
+    this.emitterCharge.load(e, this.restBe, be, this.transit * gf / inBase + this.emitterLayer.slope, p)
+    this.collectorCharge.load(e, this.restBc, bc, this.transitReverse * gr + this.collectorLayer.slope, p)
+    let v = e.matrix.values
+    let s = this.cells
+    v[s[0]] = v[s[0]] - collBc
+    v[s[1]] = v[s[1]] + collBe + collBc
+    v[s[2]] = v[s[2]] - collBe
+    v[s[3]] = v[s[3]] - baseBc
+    v[s[4]] = v[s[4]] + baseBe + baseBc
+    v[s[5]] = v[s[5]] - baseBe
+    v[s[6]] = v[s[6]] + collBc + baseBc
+    v[s[7]] = v[s[7]] - collBe - collBc - baseBe - baseBc
+    v[s[8]] = v[s[8]] + collBe + baseBe
+    let ic = p * (collBe * be + collBc * bc - coll)
+    let ib = p * (baseBe * be + baseBc * bc - base)
+    let rhs = e.matrix.rhs
+    rhs[this.c] = rhs[this.c] + ic
+    rhs[this.b] = rhs[this.b] + ib
+    rhs[this.em] = rhs[this.em] - ic - ib
+  }
+  override fn rest(e: Engine) {
+    this.emitterCharge.store.rest(this.restBe)
+    this.collectorCharge.store.rest(this.restBc)
+  }
+  override fn accept(e: Engine) {
+    this.emitterCharge.store.accept(e)
+    this.collectorCharge.store.accept(e)
+  }
+  override fn allowed(e: Engine): f64 => Math.min(this.emitterCharge.store.allowed(e, 0.000000000001), this.collectorCharge.store.allowed(e, 0.000000000001))
+}
+
+// A MOSFET of level 1 (Shichman-Hodges), its body at its source. polarity: 1 N, -1 P.
+class Mosfet : Device {
+  var d: i32
+  var g: i32
+  var s: i32
+  var polarity: f64
+  var threshold: f64
+  var beta: f64
+  var lambda: f64
+  var lastGs: f64 = 0.0
+  var lastDs: f64 = 0.0
+  var was: f64 = 0.0
+  var wasByGs: f64 = 0.0
+  var wasByDs: f64 = 0.0
+  // The gate's charge to the source, steady, and to the drain, which falls with the voltage as in a power MOSFET.
+  var gateSource: f64 = 0.0
+  var drainLayer: Depletion = Depletion(0.0, 0.7, 0.5)
+  var sourceCharge: Inside = Inside(0, 0)
+  var drainCharge: Inside = Inside(0, 0)
+  var cells: List<i32> = List<i32>()
+  constructor(d: i32, g: i32, s: i32, polarity: f64, threshold: f64, beta: f64, lambda: f64) {
+    super()
+    this.d = d
+    this.g = g
+    this.s = s
+    this.polarity = polarity
+    this.threshold = threshold
+    this.beta = beta
+    this.lambda = lambda
+    this.sourceCharge = Inside(g, s)
+    this.drainCharge = Inside(g, d)
+  }
+  override fn setup(e: Engine, branch: i32) {
+    this.cells.add(e.matrix.cell(this.d, this.d))
+    this.cells.add(e.matrix.cell(this.d, this.g))
+    this.cells.add(e.matrix.cell(this.d, this.s))
+    this.cells.add(e.matrix.cell(this.s, this.d))
+    this.cells.add(e.matrix.cell(this.s, this.g))
+    this.cells.add(e.matrix.cell(this.s, this.s))
+    this.sourceCharge.setup(e)
+    this.drainCharge.setup(e)
+  }
+  override fn load(e: Engine) {
+    let p = this.polarity
+    var gs = p * (e.x[this.g] - e.x[this.s])
+    var ds = p * (e.x[this.d] - e.x[this.s])
+    let wantGs = gs
+    let wantDs = ds
+    // No more than 2 V a round at the gate and 4 V at the drain.
+    gs = Math.max(this.lastGs - 2.0, Math.min(this.lastGs + 2.0, gs))
+    ds = Math.max(this.lastDs - 4.0, Math.min(this.lastDs + 4.0, ds))
+    if Math.abs(gs - wantGs) + Math.abs(ds - wantDs) > 0.000001 { e.limited = true }
+    let stepGs = gs - this.lastGs
+    let stepDs = ds - this.lastDs
+    this.lastGs = gs
+    this.lastDs = ds
+    // With the drain below the source, the two change places.
+    let turned = ds < 0.0
+    let vgs = if turned { gs - ds } else { gs }
+    let vds = Math.abs(ds)
+    let over = vgs - this.threshold
+    var i = 0.0
+    var gm = 0.0
+    var gd = 0.0
+    if over > 0.0 {
+      let long = 1.0 + this.lambda * vds
+      if vds < over {
+        i = this.beta * (over - vds * 0.5) * vds * long
+        gm = this.beta * vds * long
+        gd = this.beta * (over - vds) * long + this.beta * (over - vds * 0.5) * vds * this.lambda
+      } else {
+        i = 0.5 * this.beta * over * over * long
+        gm = this.beta * over * long
+        gd = 0.5 * this.beta * over * over * this.lambda
+      }
+    }
+    // To the real gate-source and drain-source voltages.
+    var current = i
+    var byGs = gm
+    var byDs = gd
+    if turned {
+      current = 0.0 - i
+      byGs = 0.0 - gm
+      byDs = gm + gd
+    }
+    current = current + e.gmin * ds
+    byDs = byDs + e.gmin
+    e.current(this, current, this.was + this.wasByGs * stepGs + this.wasByDs * stepDs)
+    this.was = current
+    this.wasByGs = byGs
+    this.wasByDs = byDs
+    this.drainLayer.at(this.overDrain())
+    this.sourceCharge.load(e, this.gateSource * gs, gs, this.gateSource, p)
+    this.drainCharge.load(e, this.drainLayer.charge, gs - ds, this.drainLayer.slope, p)
+    let v = e.matrix.values
+    let c = this.cells
+    v[c[0]] = v[c[0]] + byDs
+    v[c[1]] = v[c[1]] + byGs
+    v[c[2]] = v[c[2]] - byGs - byDs
+    v[c[3]] = v[c[3]] - byDs
+    v[c[4]] = v[c[4]] - byGs
+    v[c[5]] = v[c[5]] + byGs + byDs
+    let right = p * (byGs * gs + byDs * ds - current)
+    let r = e.matrix.rhs
+    r[this.d] = r[this.d] + right
+    r[this.s] = r[this.s] - right
+  }
+  // The voltage over the gate's layer at the drain. Where the gate is above the drain, the layer is gone and the charge rises straight on.
+  fn overDrain(): f64 => this.lastGs - this.lastDs
+  override fn rest(e: Engine) {
+    this.sourceCharge.store.rest(this.gateSource * this.lastGs)
+    this.drainCharge.store.rest(this.drainLayer.charge)
+  }
+  override fn accept(e: Engine) {
+    this.sourceCharge.store.accept(e)
+    this.drainCharge.store.accept(e)
+  }
+  override fn allowed(e: Engine): f64 => Math.min(this.sourceCharge.store.allowed(e, 0.000000000001), this.drainCharge.store.allowed(e, 0.000000000001))
+}

@@ -1,0 +1,633 @@
+// The equations of a circuit and their solution in time: modified nodal analysis, Newton's method, and steps that follow the error.
+//
+// Variable 0 is ground: its value stays 0, and whatever is stamped in its row or column goes to a cell nobody reads.
+
+import "std.collections"
+import { Math } from "std.math"
+
+// The thermal voltage at 27 degrees, and the conductance laid over every junction so that no node is cut off.
+const THERMAL: f64 = 0.025864925786328
+const GMIN: f64 = 0.000000000001
+
+const NEVER: f64 = 1000000000.0
+
+// Plain arrays of numbers: `double[]` and `int[]` in C#, `Float64Array` and `Int32Array` in TypeScript. Only this file names them, and that
+// is why the matrix is in it: an imported extern class breaks the generated TypeScript (MintPlayer.Polyglot #131).
+extern class F64Array {
+  type {
+    actual(csharp) extern("double[]")
+    actual(typescript) extern("Float64Array")
+  }
+  constructor(n: i32) {
+    actual(csharp) extern("new double[$0]")
+    actual(typescript) extern("new Float64Array($0)")
+  }
+  let count: i32 {
+    actual(csharp) extern("$this.Length")
+    actual(typescript) extern("$this.length")
+  }
+  operator fn get(i: i32): f64 {
+    actual(csharp) extern("$this[$0]")
+    actual(typescript) extern("$this[$0]")
+  }
+  operator fn set(i: i32, v: f64) {
+    actual(csharp) extern("$this[$0] = $1")
+    actual(typescript) extern("$this[$0] = $1")
+  }
+}
+
+extern class I32Array {
+  type {
+    actual(csharp) extern("int[]")
+    actual(typescript) extern("Int32Array")
+  }
+  constructor(n: i32) {
+    actual(csharp) extern("new int[$0]")
+    actual(typescript) extern("new Int32Array($0)")
+  }
+  let count: i32 {
+    actual(csharp) extern("$this.Length")
+    actual(typescript) extern("$this.length")
+  }
+  operator fn get(i: i32): i32 {
+    actual(csharp) extern("$this[$0]")
+    actual(typescript) extern("$this[$0]")
+  }
+  operator fn set(i: i32, v: i32) {
+    actual(csharp) extern("$this[$0] = $1")
+    actual(typescript) extern("$this[$0] = $1")
+  }
+}
+
+fn packed(list: List<i32>): I32Array {
+  let out = I32Array(list.count)
+  for i in 0..list.count { out[i] = list[i] }
+  return out
+}
+
+// A pivot under this is no pivot.
+const SMALLEST: f64 = 0.00000000000001
+
+// The sparse matrix: cells are asked for once, by row and column, and written by their number.
+class SparseMatrix {
+  var size: i32 = 0
+  var cells: Map<i32, i32> = Map<i32, i32>()
+  var cellRow: List<i32> = List<i32>()
+  var cellCol: List<i32> = List<i32>()
+  var values: F64Array = F64Array(1)
+  var rhs: F64Array = F64Array(1)
+  var work: F64Array = F64Array(1)
+  var ready: bool = false
+  var analyses: i32 = 0
+  // The elimination, replayed at every solution.
+  var pivotCell: I32Array = I32Array(0)
+  var pivotRow: I32Array = I32Array(0)
+  var pivotCol: I32Array = I32Array(0)
+  var lowerStart: I32Array = I32Array(0)
+  var lowerCell: I32Array = I32Array(0)
+  var lowerRow: I32Array = I32Array(0)
+  var upperStart: I32Array = I32Array(0)
+  var upperCell: I32Array = I32Array(0)
+  var upperCol: I32Array = I32Array(0)
+  var target: I32Array = I32Array(0)
+
+  constructor(size: i32) {
+    this.size = size
+    this.cellRow.add(0)
+    this.cellCol.add(0)
+    this.rhs = F64Array(size)
+    this.work = F64Array(size)
+  }
+
+  fn cell(row: i32, col: i32): i32 {
+    if row == 0 || col == 0 { return 0 }
+    let key = row * this.size + col
+    if this.cells.has(key) { return this.cells.get(key)! }
+    let at = this.cellRow.count
+    this.cellRow.add(row)
+    this.cellCol.add(col)
+    this.cells.set(key, at)
+    return at
+  }
+
+  fn allocate() {
+    if this.values.count < this.cellRow.count { this.values = F64Array(this.cellRow.count) }
+  }
+
+  fn clear() {
+    let values = this.values
+    let n = values.count
+    for i in 0..n { values[i] = 0.0 }
+    let rhs = this.rhs
+    for i in 0..this.size { rhs[i] = 0.0 }
+  }
+
+  // Chooses the order for the values now in the matrix: the sparsest pivot that is not small in its column (Markowitz). It walks only
+  // the cells there are, and the ones the elimination adds.
+  fn analyse(): bool {
+    this.analyses = this.analyses + 1
+    let n = this.size
+    let value = List<f64>()
+    let rows = List<List<i32>>()
+    let cols = List<List<i32>>()
+    for i in 0..n {
+      rows.add(List<i32>())
+      cols.add(List<i32>())
+    }
+    value.add(0.0)
+    for c in 1..this.cellRow.count {
+      value.add(this.values[c])
+      rows[this.cellRow[c]].add(c)
+      cols[this.cellCol[c]].add(c)
+    }
+    let rowDone = I32Array(n)
+    let colDone = I32Array(n)
+    let rowCount = I32Array(n)
+    let colCount = I32Array(n)
+    for i in 1..n {
+      rowCount[i] = rows[i].count
+      colCount[i] = cols[i].count
+    }
+    let pivotCell = List<i32>()
+    let pivotRow = List<i32>()
+    let pivotCol = List<i32>()
+    let lowerStart = List<i32>()
+    let lowerCell = List<i32>()
+    let lowerRow = List<i32>()
+    let upperStart = List<i32>()
+    let upperCell = List<i32>()
+    let upperCol = List<i32>()
+    let target = List<i32>()
+    for k in 1..n {
+      var best = 0
+      var bestCost = 0.0
+      var bestSize = 0.0
+      for col in 1..n {
+        // A column that cannot beat the best one so far is passed by.
+        if colDone[col] == 0 && (best == 0 || bestCost > 0.0 || colCount[col] == 1) {
+          var largest = 0.0
+          for c in cols[col] {
+            if rowDone[this.cellRow[c]] == 0 { largest = Math.max(largest, Math.abs(value[c])) }
+          }
+          if largest > SMALLEST {
+            for c in cols[col] {
+              let row = this.cellRow[c]
+              let size = Math.abs(value[c])
+              if rowDone[row] == 0 && size >= largest * 0.01 {
+                let cost = (f64)(rowCount[row] - 1) * (f64)(colCount[col] - 1)
+                if best == 0 || cost < bestCost || (cost == bestCost && size > bestSize) {
+                  best = c
+                  bestCost = cost
+                  bestSize = size
+                }
+              }
+            }
+          }
+        }
+      }
+      if best == 0 { return false }
+      let row0 = this.cellRow[best]
+      let col0 = this.cellCol[best]
+      rowDone[row0] = 1
+      colDone[col0] = 1
+      pivotCell.add(best)
+      pivotRow.add(row0)
+      pivotCol.add(col0)
+      lowerStart.add(lowerCell.count)
+      upperStart.add(upperCell.count)
+      let from = upperCell.count
+      for c in rows[row0] {
+        let col = this.cellCol[c]
+        if colDone[col] == 0 {
+          upperCell.add(c)
+          upperCol.add(col)
+          colCount[col] = colCount[col] - 1
+        }
+      }
+      let down = cols[col0].count
+      for d in 0..down {
+        let c = cols[col0][d]
+        let row = this.cellRow[c]
+        if rowDone[row] == 0 {
+          lowerCell.add(c)
+          lowerRow.add(row)
+          rowCount[row] = rowCount[row] - 1
+          let m = value[c] / value[best]
+          for u in from..upperCell.count {
+            let col = upperCol[u]
+            let known = this.cellRow.count
+            let at = this.cell(row, col)
+            if at == known {
+              value.add(0.0)
+              rows[row].add(at)
+              cols[col].add(at)
+              rowCount[row] = rowCount[row] + 1
+              colCount[col] = colCount[col] + 1
+            }
+            target.add(at)
+            value[at] = value[at] - m * value[upperCell[u]]
+          }
+        }
+      }
+    }
+    lowerStart.add(lowerCell.count)
+    upperStart.add(upperCell.count)
+    this.pivotCell = packed(pivotCell)
+    this.pivotRow = packed(pivotRow)
+    this.pivotCol = packed(pivotCol)
+    this.lowerStart = packed(lowerStart)
+    this.lowerCell = packed(lowerCell)
+    this.lowerRow = packed(lowerRow)
+    this.upperStart = packed(upperStart)
+    this.upperCell = packed(upperCell)
+    this.upperCol = packed(upperCol)
+    this.target = packed(target)
+    this.ready = true
+    return true
+  }
+
+  // Factors and solves into `out`. False when a pivot has become too small for the order in use.
+  fn solve(out: F64Array): bool {
+    let values = this.values
+    let rhs = this.rhs
+    let lowerStart = this.lowerStart
+    let lowerCell = this.lowerCell
+    let lowerRow = this.lowerRow
+    let upperStart = this.upperStart
+    let upperCell = this.upperCell
+    let upperCol = this.upperCol
+    let target = this.target
+    let pivotCell = this.pivotCell
+    let pivotRow = this.pivotRow
+    let pivotCol = this.pivotCol
+    let steps = pivotCell.count
+    var op = 0
+    for k in 0..steps {
+      let pivot = values[pivotCell[k]]
+      if !(Math.abs(pivot) > SMALLEST) { return false }
+      let inverse = 1.0 / pivot
+      let u0 = upperStart[k]
+      let u1 = upperStart[k + 1]
+      let right = rhs[pivotRow[k]]
+      for l in lowerStart[k]..lowerStart[k + 1] {
+        let m = values[lowerCell[l]] * inverse
+        if m != 0.0 {
+          for u in u0..u1 {
+            let t = target[op + u - u0]
+            values[t] = values[t] - m * values[upperCell[u]]
+          }
+          let r = lowerRow[l]
+          rhs[r] = rhs[r] - m * right
+        }
+        op = op + u1 - u0
+      }
+    }
+    var k = steps - 1
+    while k >= 0 {
+      var sum = rhs[pivotRow[k]]
+      for u in upperStart[k]..upperStart[k + 1] { sum = sum - values[upperCell[u]] * out[upperCol[u]] }
+      out[pivotCol[k]] = sum / values[pivotCell[k]]
+      k = k - 1
+    }
+    return true
+  }
+}
+
+// How a charge's rate follows from its values.
+enum Rule {
+  Euler = 0,
+  Trapezoidal = 1,
+  Gear = 2
+}
+
+// A charge or a flux and its rate, with the values of the last three accepted steps.
+class Storage {
+  var q: f64 = 0.0
+  var rate: f64 = 0.0
+  var q1: f64 = 0.0
+  var q2: f64 = 0.0
+  var q3: f64 = 0.0
+  var rate1: f64 = 0.0
+  var rate2: f64 = 0.0
+  // How many steps in a row the rate went up and down by turns.
+  var turns: i32 = 0
+
+  // Sets the charge of this try and works out its rate.
+  fn put(e: Engine, q: f64) {
+    this.q = q
+    if e.rule == Rule.Euler {
+      this.rate = (q - this.q1) / e.h
+    } else if e.rule == Rule.Trapezoidal {
+      this.rate = 2.0 * (q - this.q1) / e.h - this.rate1
+    } else {
+      let r = e.h / e.h1
+      this.rate = (q * (1.0 + 2.0 * r) / (1.0 + r) - this.q1 * (1.0 + r) + this.q2 * r * r / (1.0 + r)) / e.h
+    }
+  }
+  fn rest(q: f64) {
+    this.q = q
+    this.q1 = q
+    this.q2 = q
+    this.q3 = q
+    this.rate = 0.0
+    this.rate1 = 0.0
+    this.rate2 = 0.0
+    this.turns = 0
+  }
+  fn accept(e: Engine) {
+    let now = this.rate - this.rate1
+    let before = this.rate1 - this.rate2
+    if now * before < 0.0 && Math.abs(now) > 0.1 * Math.abs(this.rate) && Math.abs(now) > e.currentFloor {
+      this.turns = this.turns + 1
+      // The trapezoidal rule rings after an edge much faster than the step; Gear's rule does not.
+      if this.turns >= 3 { e.ringing = true }
+    } else {
+      this.turns = 0
+    }
+    this.q3 = this.q2
+    this.q2 = this.q1
+    this.q1 = this.q
+    this.rate2 = this.rate1
+    this.rate1 = this.rate
+  }
+  // The step the error of this charge allows (SPICE's truncation error estimate).
+  fn allowed(e: Engine, tolerance: f64): f64 {
+    let d1 = (this.q - this.q1) / e.h
+    let d2 = (this.q1 - this.q2) / e.h1
+    let d3 = (this.q2 - this.q3) / e.h2
+    let s1 = (d1 - d2) / (e.h + e.h1)
+    let s2 = (d2 - d3) / (e.h1 + e.h2)
+    let third = Math.abs((s1 - s2) / (e.h + e.h1 + e.h2))
+    let byRate = tolerance + e.relative * Math.max(Math.abs(this.rate), Math.abs(this.rate1))
+    let byCharge = e.relative * Math.max(Math.max(Math.abs(this.q), Math.abs(this.q1)), 0.00000000000001) / e.h
+    let allowance = 7.0 * Math.max(byRate, byCharge)
+    if e.rule == Rule.Euler {
+      let second = Math.abs(s1)
+      return allowance / Math.max(tolerance, second)
+    }
+    // The share of the third difference each rule leaves as its error.
+    let share = if e.rule == Rule.Gear { 1.0 } else { 0.5 }
+    return Math.sqrt(allowance / Math.max(tolerance, third * share))
+  }
+}
+
+abstract class Device {
+  // The name the messages give it.
+  var name: string = ""
+  // A branch current of its own, when it needs one.
+  open fn branches(): i32 => 0
+  abstract fn setup(e: Engine, branch: i32)
+  abstract fn load(e: Engine)
+  open fn rest(e: Engine) {}
+  open fn accept(e: Engine) {}
+  open fn allowed(e: Engine): f64 => NEVER
+  // The next moment at which it jumps.
+  open fn corner(after: f64): f64 => NEVER
+}
+
+class Engine {
+  // Variables beside ground: the nodes 1..nodes, then the branches.
+  var nodes: i32
+  var devices: List<Device> = List<Device>()
+  var matrix: SparseMatrix = SparseMatrix(1)
+  var x: F64Array = F64Array(1)
+  var next: F64Array = F64Array(1)
+  var x1: F64Array = F64Array(1)
+  var x2: F64Array = F64Array(1)
+  var diagonal: I32Array = I32Array(0)
+  var size: i32 = 1
+  var t: f64 = 0.0
+  var h: f64 = 0.000000001
+  var h1: f64 = 0.000000001
+  var h2: f64 = 0.000000001
+  var wantedStep: f64 = 0.0
+  var largestStep: f64 = 0.00001
+  var slope: f64 = 0.0
+  // Backward Euler for the first step and after a jump; the trapezoidal rule otherwise, and Gear's while something rings.
+  var rule: Rule = Rule.Euler
+  var ringing: bool = false
+  var calm: i32 = 0
+  // Always Gear's rule instead of the trapezoidal one.
+  var gearOnly: bool = false
+  // The operating point: charges stand still.
+  var still: bool = false
+  var limited: bool = false
+  var gmin: f64 = GMIN
+  var shunt: f64 = 0.0
+  var sources: f64 = 1.0
+  var relative: f64 = 0.001
+  // Currents smaller than this do not count.
+  var currentFloor: f64 = 0.000000001
+  // The last part whose current had not settled, for the message.
+  var unsettled: string = ""
+  var sinceJump: i32 = 0
+  var corner: f64 = NEVER
+  // What it cost.
+  var rounds: i32 = 0
+  var steps: i32 = 0
+  var refused: i32 = 0
+  var failed: bool = false
+
+  constructor(nodes: i32) { this.nodes = nodes }
+
+  fn add(device: Device) { this.devices.add(device) }
+
+  fn setup() {
+    var size = this.nodes + 1
+    for d in this.devices { size = size + d.branches() }
+    this.size = size
+    this.matrix = SparseMatrix(size)
+    this.x = F64Array(size)
+    this.next = F64Array(size)
+    this.x1 = F64Array(size)
+    this.x2 = F64Array(size)
+    this.diagonal = I32Array(this.nodes + 1)
+    for n in 1..this.nodes + 1 { this.diagonal[n] = this.matrix.cell(n, n) }
+    var branch = this.nodes + 1
+    for d in this.devices {
+      d.setup(this, branch)
+      branch = branch + d.branches()
+    }
+    // The coils' shared cells are known once every coil has its branch.
+    this.matrix.allocate()
+    this.still = true
+    for d in this.devices { d.load(this) }
+    this.still = false
+    this.matrix.allocate()
+  }
+
+  fn load() {
+    this.limited = false
+    this.matrix.clear()
+    let count = this.devices.count
+    for i in 0..count { this.devices[i].load(this) }
+    if this.shunt > 0.0 {
+      let v = this.matrix.values
+      for n in 1..this.nodes + 1 { v[this.diagonal[n]] = v[this.diagonal[n]] + this.shunt }
+    }
+    this.matrix.rhs[0] = 0.0
+  }
+
+  // Newton's method at the time and step now set. Leaves the answer in x.
+  fn newton(most: i32): bool {
+    for round in 0..most {
+      this.rounds = this.rounds + 1
+      this.load()
+      var solved = this.matrix.ready && this.matrix.solve(this.next)
+      if !solved {
+        this.load()
+        if !this.matrix.analyse() { return false }
+        this.matrix.allocate()
+        this.load()
+        solved = this.matrix.solve(this.next)
+        if !solved { return false }
+      }
+      let x = this.x
+      let next = this.next
+      var settled = !this.limited && round > 0
+      for i in 1..this.size {
+        let was = x[i]
+        let now = next[i]
+        if !(Math.abs(now) < 1000000000000.0) { return false }
+        if settled {
+          let least = if i <= this.nodes { 0.000001 } else { 0.000000000001 }
+          if Math.abs(now - was) > this.relative * Math.max(Math.abs(now), Math.abs(was)) + least { settled = false }
+        }
+        x[i] = now
+      }
+      if settled { return true }
+    }
+    return false
+  }
+
+  fn zero() { for i in 0..this.size { this.x[i] = 0.0 } }
+
+  // The operating point: Newton as it is, then with less and less conductance to ground, then with rising sources.
+  fn operatingPoint(): bool {
+    this.still = true
+    var ok = this.newton(100)
+    if !ok {
+      this.zero()
+      this.shunt = 0.01
+      ok = true
+      while ok && this.shunt > 0.0000000000001 {
+        ok = this.newton(100)
+        this.shunt = this.shunt / 10.0
+      }
+      this.shunt = 0.0
+      ok = ok && this.newton(100)
+    }
+    if !ok {
+      this.zero()
+      this.shunt = 0.0
+      ok = true
+      for k in 1..51 {
+        this.sources = (f64)k / 50.0
+        ok = ok && this.newton(100)
+      }
+      this.sources = 1.0
+    }
+    this.still = false
+    if ok {
+      for d in this.devices { d.rest(this) }
+      this.begin()
+    }
+    return ok
+  }
+
+  // From here without looking for an operating point: the charges are the ones the parts were given.
+  fn begin() {
+    for i in 0..this.size {
+      this.x1[i] = this.x[i]
+      this.x2[i] = this.x[i]
+    }
+    this.jump()
+  }
+
+  // Something changed at once (a corner of a pulse, a turned knob): a small, sturdy step comes next.
+  fn jump() {
+    this.rule = Rule.Euler
+    this.ringing = false
+    this.calm = 0
+    this.sinceJump = 0
+    this.wantedStep = Math.min(this.largestStep, Math.max(this.h, this.largestStep * 0.01)) * 0.01
+    this.corner = NEVER
+    for d in this.devices { this.corner = Math.min(this.corner, d.corner(this.t)) }
+  }
+
+  // What one more unit of charge adds to its rate.
+  fn slopeFor(h: f64): f64 {
+    if this.rule == Rule.Euler { return 1.0 / h }
+    if this.rule == Rule.Trapezoidal { return 2.0 / h }
+    let r = h / this.h1
+    return (1.0 + 2.0 * r) / (1.0 + r) / h
+  }
+
+  // A part tells what its current is, beside what the last round's slopes foretold. Until the two agree, the round is no answer: a voltage
+  // that creeps by less than the tolerance each round is not settled (spike S10: 58 V where 0.6 V was right).
+  fn current(part: Device, now: f64, foretold: f64) {
+    if Math.abs(now - foretold) > this.relative * Math.max(Math.abs(now), Math.abs(foretold)) + this.currentFloor {
+      this.limited = true
+      this.unsettled = part.name
+    }
+  }
+
+  // One accepted step, not past `until`. False when no step is small enough.
+  fn step(until: f64): bool {
+    let from = this.t
+    var h = Math.min(this.wantedStep, this.largestStep)
+    while true {
+      var lands = false
+      let stop = Math.min(until, this.corner)
+      if from + h * 1.0001 >= stop {
+        h = stop - from
+        lands = this.corner <= until
+      } else if from + 2.0 * h > stop {
+        h = (stop - from) * 0.5
+      }
+      this.h = h
+      this.t = from + h
+      this.slope = this.slopeFor(h)
+      let ratio = if this.sinceJump > 1 { h / this.h1 } else { 0.0 }
+      for i in 0..this.size { this.x[i] = this.x1[i] + (this.x1[i] - this.x2[i]) * ratio }
+      var ok = this.newton(30)
+      var allowed = this.largestStep
+      if ok {
+        // The charges of the answer itself, not of the last round before it.
+        if this.sinceJump > 1 {
+          for i in 0..this.devices.count { allowed = Math.min(allowed, this.devices[i].allowed(this)) }
+        } else {
+          allowed = h * 2.0
+        }
+        if allowed < h * 0.9 && h > this.largestStep * 0.0000001 {
+          this.refused = this.refused + 1
+          h = Math.max(allowed, h * 0.1)
+          continue
+        }
+        this.ringing = false
+        for i in 0..this.devices.count { this.devices[i].accept(this) }
+        for i in 0..this.size {
+          this.x2[i] = this.x1[i]
+          this.x1[i] = this.x[i]
+        }
+        this.h2 = this.h1
+        this.h1 = h
+        this.steps = this.steps + 1
+        this.sinceJump = this.sinceJump + 1
+        this.calm = if this.ringing { 20 } else if this.calm > 0 { this.calm - 1 } else { 0 }
+        if this.sinceJump > 1 { this.rule = if this.gearOnly || this.calm > 0 { Rule.Gear } else { Rule.Trapezoidal } }
+        this.wantedStep = Math.min(allowed, h * 2.0)
+        if lands { this.jump() }
+        return true
+      }
+      this.refused = this.refused + 1
+      this.rule = Rule.Euler
+      h = h * 0.125
+      if h < 0.000000000000000001 {
+        this.failed = true
+        this.t = from
+        return false
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "targets": [
+    "csharp",
+    "typescript"
+  ],
+  "sourceRoot": "pg",
+  "targetOptions": {
+    "csharp": {
+      "namespace": "MintPlayer.Circuits",
+      "access": "public"
+    }
+  },
+  "include": [
+    {
+      "pattern": "pg/**/*.pg",
+      "target": "typescript",
+      "output": "../src/generated/%(RecursiveDir)%(Filename)",
+      "owned": true
+    }
+  ]
+}

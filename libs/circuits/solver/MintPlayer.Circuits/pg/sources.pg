@@ -1,0 +1,121 @@
+// What drives a circuit, and the ideal amplifier.
+
+import "std.collections"
+import { Math } from "std.math"
+import { Device, Engine, NEVER } from "./engine"
+
+// A voltage source: steady, a sine, or a pulse.
+class Source : Device {
+  var a: i32
+  var b: i32
+  var base: f64
+  // 0 steady, 1 sine, 2 pulse.
+  var shape: i32 = 0
+  var level: f64 = 0.0
+  var delay: f64 = 0.0
+  var rise: f64 = 0.0
+  var width: f64 = 0.0
+  var period: f64 = 1.0
+  var branch: i32 = 0
+  var ai: i32 = 0
+  var bi: i32 = 0
+  var ia: i32 = 0
+  var ib: i32 = 0
+  constructor(a: i32, b: i32, base: f64) {
+    super()
+    this.a = a
+    this.b = b
+    this.base = base
+  }
+  fn sine(amplitude: f64, frequency: f64): Source {
+    this.shape = 1
+    this.level = amplitude
+    this.period = 1.0 / frequency
+    return this
+  }
+  fn pulse(level: f64, delay: f64, rise: f64, width: f64, period: f64): Source {
+    this.shape = 2
+    this.level = level
+    this.delay = delay
+    this.rise = rise
+    this.width = width
+    this.period = period
+    return this
+  }
+  fn at(t: f64): f64 {
+    if this.shape == 1 { return this.base + this.level * Math.sin(6.283185307179586 * t / this.period) }
+    if this.shape == 2 && t > this.delay {
+      let since = t - this.delay
+      let p = since - this.period * Math.floor(since / this.period)
+      if p < this.rise { return this.base + (this.level - this.base) * p / this.rise }
+      if p < this.rise + this.width { return this.level }
+      if p < 2.0 * this.rise + this.width { return this.level + (this.base - this.level) * (p - this.rise - this.width) / this.rise }
+    }
+    return this.base
+  }
+  override fn corner(after: f64): f64 {
+    if this.shape != 2 { return NEVER }
+    let edge = after + this.period * 0.000000001
+    if edge < this.delay { return this.delay }
+    let start = this.delay + this.period * Math.floor((edge - this.delay) / this.period)
+    if start + this.rise > edge { return start + this.rise }
+    if start + this.rise + this.width > edge { return start + this.rise + this.width }
+    if start + 2.0 * this.rise + this.width > edge { return start + 2.0 * this.rise + this.width }
+    return start + this.period
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine, branch: i32) {
+    this.branch = branch
+    this.ai = e.matrix.cell(this.a, branch)
+    this.bi = e.matrix.cell(this.b, branch)
+    this.ia = e.matrix.cell(branch, this.a)
+    this.ib = e.matrix.cell(branch, this.b)
+  }
+  override fn load(e: Engine) {
+    let v = e.matrix.values
+    v[this.ai] = v[this.ai] + 1.0
+    v[this.bi] = v[this.bi] - 1.0
+    v[this.ia] = v[this.ia] + 1.0
+    v[this.ib] = v[this.ib] - 1.0
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.at(e.t) * e.sources
+  }
+}
+
+// An amplifier: limit * tanh(gain * (plus - minus) / limit) against ground, without resistance.
+class Amplifier : Device {
+  var out: i32
+  var plus: i32
+  var minus: i32
+  var gain: f64
+  var limit: f64
+  var branch: i32 = 0
+  var cells: List<i32> = List<i32>()
+  constructor(out: i32, plus: i32, minus: i32, gain: f64, limit: f64) {
+    super()
+    this.out = out
+    this.plus = plus
+    this.minus = minus
+    this.gain = gain
+    this.limit = limit
+  }
+  override fn branches(): i32 => 1
+  override fn setup(e: Engine, branch: i32) {
+    this.branch = branch
+    this.cells.add(e.matrix.cell(this.out, branch))
+    this.cells.add(e.matrix.cell(branch, this.out))
+    this.cells.add(e.matrix.cell(branch, this.plus))
+    this.cells.add(e.matrix.cell(branch, this.minus))
+  }
+  override fn load(e: Engine) {
+    let u = e.x[this.plus] - e.x[this.minus]
+    let th = Math.tanh(this.gain * u / this.limit)
+    let slope = this.gain * (1.0 - th * th)
+    let v = e.matrix.values
+    let c = this.cells
+    v[c[0]] = v[c[0]] + 1.0
+    v[c[1]] = v[c[1]] + 1.0
+    v[c[2]] = v[c[2]] - slope
+    v[c[3]] = v[c[3]] + slope
+    e.matrix.rhs[this.branch] = e.matrix.rhs[this.branch] + this.limit * th - slope * u
+  }
+}

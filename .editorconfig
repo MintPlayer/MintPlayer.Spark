@@ -40,3 +40,6 @@ end_of_line = lf
 # And the reader of Guitar Pro files: from MintPlayer.GuitarPro/pg.
 [libs/music/guitarpro/src/generated/**]
 end_of_line = lf
+
+[libs/circuits/solver/src/generated/**]
+end_of_line = lf
