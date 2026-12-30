@@ -15,6 +15,7 @@ var shape = usual with
     Channels = a.Int("--channels", usual.Channels),
     Levels = a.Int("--levels", usual.Levels),
     Blocks = a.Int("--blocks", usual.Blocks),
+    Groups = Math.Max(1, a.Int("--channels", usual.Channels) / SplitSize.Group),
     Neck = a.Int("--neck", usual.Neck),
     Apart = a.Int("--apart", usual.Apart),
 };
@@ -32,13 +33,14 @@ switch (args.FirstOrDefault())
         SplitBench.Step(shape, batch, libraries, a.Has("--half"));
         return 0;
     case "examples":
-        SplitBench.Examples(a.Str("--songs", "songs"), batch, a.Int("--threads", Environment.ProcessorCount / 2));
+        SplitBench.Examples(a.Str("--songs", "songs"), batch, a.Int("--threads", Environment.ProcessorCount / 2), a.Dbl("--shift", 0));
         return 0;
     case "onnx":
         SplitCampaign.WriteOnnx(new SplitNet(shape, new Xoshiro256StarStar(1)), a.Str("--to", "untrained.onnx"), 0);
         return 0;
     default:
-        Console.Error.WriteLine("train --songs folder [--data folder] [--hours 9] [--steps 50000] [--lr 0.001] [--seed 1] [--threads n] [--first-eval 5] [--eval-every 20] [--eval-only]");
+        Console.Error.WriteLine("train --songs folder [--data folder] [--hours 9] [--steps 50000] [--lr 0.001] [--seed 1] [--threads n] [--first-eval 5] [--eval-every 20] [--eval-only] [--shift 0 semitones] [--grow 16x1,24x1,24x2,32x2: channels x blocks, the next when the score stops going up; --steps then counts from the last]");
+        Console.Error.WriteLine("with --grow: [--look-every 1000 steps] [--patience 3 looks] [--better 0.05 dB]");
         Console.Error.WriteLine("bench | memory | examples --songs folder | onnx --to file");
         Console.Error.WriteLine("all: [--batch 4] [--fine 8] [--channels 32] [--levels 3] [--blocks 1] [--neck 8] [--apart 0] [--nvidia folder of cuBLAS and cuDNN] [--half]");
         return 1;
@@ -58,6 +60,10 @@ void Train()
         Steps = a.Int("--steps", 50_000),
         LearningRate = a.Flt("--lr", 1e-3f),
         Shape = shape,
+        Sizes = a.Str("--grow", "") is { Length: > 0 } sizes ? SplitSize.Ladder(sizes) : [],
+        Shift = a.Dbl("--shift", 0),
+        LookEvery = a.Int("--look-every", 1000),
+        Patience = (a.Int("--patience", 3), a.Dbl("--better", 0.05)),
         Libraries = libraries,
         HalfPrecision = a.Has("--half"),
         Threads = a.Int("--threads", Math.Max(1, Environment.ProcessorCount / 2)),
@@ -66,7 +72,7 @@ void Train()
     using var ours = evalOnly ? null : TrainingDirectoryLock.Acquire(data);
     var backend = new IlgpuBackend();
     Console.WriteLine($"training on {backend.AcceleratorName}{(backend.IsGpu ? "" : ", which is not a graphics card: this will take months")}");
-    var campaign = new SplitCampaign(options, backend);
+    var campaign = new SplitCampaign(options, backend, text => Console.WriteLine($"{DateTime.UtcNow:HH:mm:ss}{text}"));
     Console.WriteLine($"{GC.GetTotalMemory(false) / 1e9:F1} GB of memory in use");
     new CampaignRunner().Run(campaign, new FileModelStore(data), new CampaignOptions
     {

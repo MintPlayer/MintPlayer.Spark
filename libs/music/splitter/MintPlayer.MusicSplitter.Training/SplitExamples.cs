@@ -26,7 +26,8 @@ public sealed class SplitBatch(int size)
 /// Makes practice examples: windows of a song as it is, and mixes of parts that come from different songs, which there are far
 /// more of than songs. An example depends only on the seed, the step and its place.
 /// </summary>
-public sealed class SplitExamples(IReadOnlyList<SplitSong> songs)
+/// <param name="shift">Half of the sounds are played faster or slower, by at most this many semitones. The songs have few different bass notes.</param>
+public sealed class SplitExamples(IReadOnlyList<SplitSong> songs, double shift = 0)
 {
     /// <summary>How loud music is made before the network gets it, as the root of the mean square.</summary>
     public const float Level = 0.1f;
@@ -49,7 +50,7 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs)
         if (random.NextDouble() < 0.5)
         {
             var song = songs[random.NextInt(songs.Count)];
-            song.Read(Start(song, random), sound);
+            song.Read(Start(song, random), sound, Speed(random));
         }
         else
         {
@@ -58,7 +59,7 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs)
             {
                 if (random.NextDouble() < 0.1) continue; // without this part
                 var song = songs[random.NextInt(songs.Count)];
-                song.Read(Start(song, random), other);
+                song.Read(Start(song, random), other, Speed(random));
                 (sound[2 * p], other[2 * p]) = (other[2 * p], sound[2 * p]);
                 (sound[2 * p + 1], other[2 * p + 1]) = (other[2 * p + 1], sound[2 * p + 1]);
             }
@@ -124,6 +125,7 @@ public sealed class SplitExamples(IReadOnlyList<SplitSong> songs)
     }
 
     private static int Start(SplitSong song, Xoshiro256StarStar random) => random.NextInt(Math.Max(1, song.Samples - Samples));
+    private double Speed(Xoshiro256StarStar random) => shift > 0 && random.NextDouble() < 0.5 ? Math.Pow(2, random.NextDouble(-shift, shift) / 12) : 1;
     private static float Decibels(double db) => (float)Math.Pow(10, db / 20);
 
     private static void Louder(ReadOnlySpan<float[]> sound, float gain)

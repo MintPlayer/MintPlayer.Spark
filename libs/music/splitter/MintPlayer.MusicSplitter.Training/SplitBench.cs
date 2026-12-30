@@ -38,9 +38,9 @@ internal static class SplitBench
     }
 
     /// <summary>How fast examples are made.</summary>
-    public static void Examples(string folder, int batch, int threads)
+    public static void Examples(string folder, int batch, int threads, double shift)
     {
-        var examples = new SplitExamples(SplitSongs.Load(folder).Practice);
+        var examples = new SplitExamples(SplitSongs.Load(folder).Practice, shift);
         var buffers = new SplitBatch(batch);
         examples.Fill(buffers, 1, 0, threads);
         long from = Stopwatch.GetTimestamp();

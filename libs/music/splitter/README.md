@@ -26,6 +26,10 @@ dotnet run -c Release --project libs/music/splitter/MintPlayer.MusicSplitter.Tra
 dotnet run -c Release --project libs/music/splitter/MintPlayer.MusicSplitter.Training -- bench   # time and memory of a step
 ```
 
+With `--grow 16x1,24x1,24x2,32x2` (channels x blocks) the network begins small, and gets the next size when the score of the test songs no longer goes
+up. It keeps what it learned (`SplitGrowth.cs`). `--steps` then counts from the last size. `--shift 3` plays half of the practice sounds up to 3 semitones
+higher or lower.
+
 `tools/practice-songs.py` adds songs that a computer plays, made from the clips of `note-hearing/tools/practice-music.mjs`.
 
 The songs are not in the repository, and neither is `data/splitter`.

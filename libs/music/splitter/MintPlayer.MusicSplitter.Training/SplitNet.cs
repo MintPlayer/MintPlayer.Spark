@@ -10,6 +10,7 @@ namespace MintPlayer.MusicSplitter.Training;
 /// <param name="Channels">Channels of the first level, which has a quarter of the tones. Each level below has twice as many, and half the moments and tones.</param>
 /// <param name="Levels">Levels below the first.</param>
 /// <param name="Blocks">Blocks of each level, on the way down and again on the way up.</param>
+/// <param name="Groups">Groups of channels that are normalized apart in each level. The layers of the whole picture always have <see cref="FineGroups"/>.</param>
 /// <param name="Neck">The layers that connect all tones go through this part of them.</param>
 /// <param name="Apart">So many of the lowest tones stay apart in the first level, and the higher the others are, the more of them come together. Zero for
 /// four together everywhere. A bass plays within twenty of the 2,048 tones.</param>
@@ -21,6 +22,7 @@ public sealed record SplitNetShape(int Fine = 8, int Channels = 32, int Levels =
     public const int Mix = 4;
     /// <summary>The first level has one tone for this many of the picture.</summary>
     public const int Together = 4;
+    public const int FineGroups = 4;
     /// <summary>In the order in which they come out.</summary>
     public static readonly string[] Parts = ["vocals", "bass", "drums", "other"];
 
@@ -33,7 +35,7 @@ public sealed record SplitNetShape(int Fine = 8, int Channels = 32, int Levels =
 /// </summary>
 public sealed class SplitNet
 {
-    private readonly List<(string Name, IModule Layer)> _layers = [];
+    private readonly List<SplitWeight> _weights = [];
     private readonly Func<Tensor, Tensor> _fine, _closer, _wider, _last;
     private readonly Func<Tensor, Tensor>[] _in, _down, _up, _join, _out;
     private readonly Func<Tensor, Tensor> _middle;
@@ -44,55 +46,57 @@ public sealed class SplitNet
         Shape = shape;
         int levels = shape.Levels, c = shape.Channels, h = shape.Frames, w = shape.Bins / SplitNetShape.Together;
         if (shape.Bins % (SplitNetShape.Together << levels) != 0 || h % (1 << levels) != 0) throw new ArgumentException($"{h} moments of {shape.Bins} tones cannot be halved {levels} times.");
-        _fine = Norm("fine", new Conv2DLayer(new(SplitNetShape.Picture, h, shape.Bins, shape.Fine, 3, 3, PadH: 1, PadW: 1), rng), shape.Fine);
+        _fine = Norm("fine", new Conv2DLayer(new(SplitNetShape.Picture, h, shape.Bins, shape.Fine, 3, 3, PadH: 1, PadW: 1), rng), shape.Fine, Side.Fixed, Side.Fixed);
         if (shape.Apart == 0)
-            _closer = Norm("closer", new Conv2DLayer(new(shape.Fine, h, shape.Bins, c, 1, SplitNetShape.Together, StrideW: SplitNetShape.Together), rng), c);
+            _closer = Norm("closer", new Conv2DLayer(new(shape.Fine, h, shape.Bins, c, 1, SplitNetShape.Together, StrideW: SplitNetShape.Together), rng), c, Side.Fixed, new(0));
         else
         {
-            var closer = Layer("closer", new WidthLinearLayer(shape.Fine, h, shape.Bins, w, rng));
-            var richer = Norm("richer", new Conv2DLayer(new(shape.Fine, h, w, c, 3, 3, PadH: 1, PadW: 1), rng), c);
+            var closer = Layer("closer", new WidthLinearLayer(shape.Fine, h, shape.Bins, w, rng), Side.Fixed, Side.Fixed);
+            var richer = Norm("richer", new Conv2DLayer(new(shape.Fine, h, w, c, 3, 3, PadH: 1, PadW: 1), rng), c, Side.Fixed, new(0));
             ToneScale.Closer(closer, shape.Bins, w, shape.Apart);
             _closer = x => richer(closer.Forward(x));
         }
         (_in, _down, _up, _join, _out) = (Many(), Many(), Many(), Many(), Many());
         for (int i = 0; i < levels; i++)
         {
-            _in[i] = Blocks($"in{i}", c, h, w);
-            _down[i] = Norm($"down{i}", new Conv2DLayer(new(c, h, w, 2 * c, 2, 2, 2, 2), rng), 2 * c);
+            _in[i] = Blocks($"in{i}", i, c, h, w);
+            _down[i] = Norm($"down{i}", new Conv2DLayer(new(c, h, w, 2 * c, 2, 2, 2, 2), rng), 2 * c, new(i, 4), new(i + 1));
             (c, h, w) = (2 * c, h / 2, w / 2);
         }
-        var before = Blocks("middle_a", c, h, w);
-        var after = Blocks("middle_b", c, h, w);
+        var before = Blocks("middle_a", levels, c, h, w);
+        var after = Blocks("middle_b", levels, c, h, w);
         _middle = x => after(before(x));
         for (int i = levels - 1; i >= 0; i--)
         {
-            _up[i] = Norm($"up{i}", new ConvTranspose2DLayer(new(c, h, w, c / 2, 2, 2, 2, 2), rng), c / 2);
+            _up[i] = Norm($"up{i}", new ConvTranspose2DLayer(new(c, h, w, c / 2, 2, 2, 2, 2), rng), c / 2, new(i + 1), new(i, 4));
             (c, h, w) = (c / 2, 2 * h, 2 * w);
-            _join[i] = Norm($"join{i}", new Conv1x1Layer(2 * c, c, h, w, rng), c);
-            _out[i] = Blocks($"out{i}", c, h, w);
+            _join[i] = Norm($"join{i}", new Conv1x1Layer(2 * c, c, h, w, rng), c, new(i, Twice: true), new(i));
+            _out[i] = Blocks($"out{i}", i, c, h, w);
         }
         if (shape.Apart == 0)
-            _wider = Norm("wider", new ConvTranspose2DLayer(new(c, h, w, shape.Fine, 1, SplitNetShape.Together, StrideW: SplitNetShape.Together), rng), shape.Fine);
+            _wider = Norm("wider", new ConvTranspose2DLayer(new(c, h, w, shape.Fine, 1, SplitNetShape.Together, StrideW: SplitNetShape.Together), rng), shape.Fine, new(0), Side.Fixed);
         else
         {
-            var poorer = Norm("poorer", new Conv1x1Layer(c, shape.Fine, h, w, rng), shape.Fine);
-            var wider = Layer("wider", new WidthLinearLayer(shape.Fine, h, w, shape.Bins, rng));
+            var poorer = Norm("poorer", new Conv1x1Layer(c, shape.Fine, h, w, rng), shape.Fine, new(0), Side.Fixed);
+            var wider = Layer("wider", new WidthLinearLayer(shape.Fine, h, w, shape.Bins, rng), Side.Fixed, Side.Fixed);
             ToneScale.Wider(wider, shape.Bins, w, shape.Apart);
             _wider = x => wider.Forward(poorer(x));
         }
-        _last = Norm("last", new Conv2DLayer(new(2 * shape.Fine, h, shape.Bins, 2 * shape.Fine, 3, 3, PadH: 1, PadW: 1), rng), 2 * shape.Fine);
-        _shares = [.. SplitNetShape.Parts.Select(part => Layer($"share_{part}", new Conv1x1Layer(2 * shape.Fine, 2, h, shape.Bins, rng)))];
+        _last = Norm("last", new Conv2DLayer(new(2 * shape.Fine, h, shape.Bins, 2 * shape.Fine, 3, 3, PadH: 1, PadW: 1), rng), 2 * shape.Fine, Side.Fixed, Side.Fixed);
+        _shares = [.. SplitNetShape.Parts.Select(part => Layer($"share_{part}", new Conv1x1Layer(2 * shape.Fine, 2, h, shape.Bins, rng), Side.Fixed, Side.Fixed))];
 
         Func<Tensor, Tensor>[] Many() => new Func<Tensor, Tensor>[levels];
 
-        Func<Tensor, Tensor> Blocks(string name, int channels, int height, int width)
+        Func<Tensor, Tensor> Blocks(string name, int level, int channels, int height, int width)
         {
-            var blocks = Enumerable.Range(0, shape.Blocks).Select(b => Block(shape.Blocks == 1 ? name : $"{name}_{b}", channels, height, width, rng)).ToArray();
+            var blocks = Enumerable.Range(0, shape.Blocks).Select(b => Block(shape.Blocks == 1 ? name : $"{name}_{b}", level, channels, height, width, rng)).ToArray();
             return x => blocks.Aggregate(x, (y, block) => block(y));
         }
     }
 
     public SplitNetShape Shape { get; }
+
+    internal IReadOnlyList<SplitWeight> Weights => _weights;
 
     /// <summary>Each part, as large as <paramref name="mix"/>.</summary>
     public Tensor[] Forward(Tensor picture, Tensor mix)
@@ -117,7 +121,7 @@ public sealed class SplitNet
     }
 
     public IEnumerable<(string Name, Tensor Tensor)> NamedParameters()
-        => _layers.SelectMany(l => l.Layer.Parameters().Zip(["weight", "bias"], (tensor, kind) => ($"{l.Name}.{kind}", tensor)));
+        => _weights.Select(w => (w.Name, w.Tensor));
 
     public IEnumerable<Tensor> Parameters() => NamedParameters().Select(p => p.Tensor);
 
@@ -151,13 +155,14 @@ public sealed class SplitNet
     }
 
     /// <summary>Looks around in time and tones, then along all tones of a moment, and adds what it found to what came in.</summary>
-    private Func<Tensor, Tensor> Block(string name, int channels, int height, int width, Xoshiro256StarStar rng)
+    private Func<Tensor, Tensor> Block(string name, int level, int channels, int height, int width, Xoshiro256StarStar rng)
     {
-        var first = Norm($"{name}_first", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels);
-        var second = Norm($"{name}_second", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels);
+        Side filters = new(level, 9), one = new(level);
+        var first = Norm($"{name}_first", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels, filters, one);
+        var second = Norm($"{name}_second", new Conv2DLayer(new(channels, height, width, channels, 3, 3, PadH: 1, PadW: 1), rng), channels, filters, one);
         int neck = Math.Max(1, width / Shape.Neck);
-        var narrow = Norm($"{name}_narrow", new WidthLinearLayer(channels, height, width, neck, rng), channels);
-        var wide = Norm($"{name}_wide", new WidthLinearLayer(channels, height, neck, width, rng), channels);
+        var narrow = Norm($"{name}_narrow", new WidthLinearLayer(channels, height, width, neck, rng), channels, Side.Fixed, Side.Fixed, one);
+        var wide = Norm($"{name}_wide", new WidthLinearLayer(channels, height, neck, width, rng), channels, Side.Fixed, Side.Fixed, one);
         return x =>
         {
             var y = x.Add(second(first(x)));
@@ -165,16 +170,20 @@ public sealed class SplitNet
         };
     }
 
-    private T Layer<T>(string name, T layer) where T : IModule
+    private T Layer<T>(string name, T layer, Side? from, Side to) where T : IModule
     {
-        _layers.Add((name, layer));
+        var numbers = layer.Parameters().ToArray();
+        _weights.Add(new(name + ".weight", numbers[0], from, to, layer is ConvTranspose2DLayer));
+        _weights.Add(new(name + ".bias", numbers[1], null, to with { Each = 1 }, false));
         return layer;
     }
 
-    private Func<Tensor, Tensor> Norm(string name, IModule layer, int channels)
+    /// <param name="channelsOf">What the channels belong to when the layer itself connects something else.</param>
+    private Func<Tensor, Tensor> Norm(string name, IModule layer, int channels, Side from, Side to, Side? channelsOf = null)
     {
-        Layer(name, layer);
-        var norm = Layer(name + "_norm", new GroupNorm(Math.Min(Shape.Groups, channels), channels));
+        Layer(name, layer, from, to);
+        var normed = (channelsOf ?? to) with { Each = 1 };
+        var norm = Layer(name + "_norm", new GroupNorm(Math.Min(normed.Level < 0 ? SplitNetShape.FineGroups : Shape.Groups, channels), channels), null, normed);
         return x => norm.Forward(layer.Forward(x)).Relu();
     }
 }

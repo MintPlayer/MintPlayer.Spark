@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using MintPlayer.AI.ReinforcementLearning.Core.Checkpoints;
 using MintPlayer.AI.ReinforcementLearning.Core.Random;
@@ -20,9 +21,20 @@ public sealed record SplitOptions
     public int Steps { get; init; } = 50_000;
     public float LearningRate { get; init; } = 1e-3f;
     public SplitNetShape Shape { get; init; } = new();
+    /// <summary>
+    /// The sizes that the network has one after the other, instead of that of <see cref="Shape"/>. It gets the next one when its score no longer
+    /// goes up. The learning rate stays the same until the last size, which then trains for <see cref="Steps"/>.
+    /// </summary>
+    public IReadOnlyList<SplitSize> Sizes { get; init; } = [];
+    /// <summary>Steps between two looks at whether it must grow. Not a time: the outcome would depend on how fast the computer is.</summary>
+    public int LookEvery { get; init; } = 1000;
+    /// <summary>Looks without a better score before it grows, and the decibels that a score must be better to count.</summary>
+    public (int Looks, double Decibels) Patience { get; init; } = (3, 0.05);
     /// <summary>Folder with NVIDIA's libraries, such as that of a PyTorch installation; null for our own kernels.</summary>
     public string? Libraries { get; init; }
     public bool HalfPrecision { get; init; }
+    /// <summary>Semitones that practice sounds are played higher or lower at most.</summary>
+    public double Shift { get; init; }
     /// <summary>Windows of each test song that it is measured on.</summary>
     public int TestWindows { get; init; } = 3;
     /// <summary>Threads that make examples; the owner of the computer may be working on it.</summary>
@@ -42,8 +54,10 @@ public sealed class SplitCampaign : ITrainingCampaign
     private readonly IlgpuBackend _backend;
     private readonly SplitSongs _songs;
     private readonly SplitExamples _examples;
-    private readonly DeviceGraphTrainer _trainer;
-    private readonly DeviceGraphForward _forward;
+    private readonly Action<string> _say;
+    private DeviceGraphTrainer _trainer;
+    private DeviceGraphForward _forward;
+    private SplitGrowthState _growth;
     private readonly Stopwatch _training = new(), _waiting = new();
     private SplitBatchQueue? _batches;
     private float[]? _gains;
@@ -52,32 +66,89 @@ public sealed class SplitCampaign : ITrainingCampaign
     private bool _disposed;
 
     /// <param name="backend">Disposed together with the campaign.</param>
-    public SplitCampaign(SplitOptions options, IlgpuBackend backend)
+    /// <param name="say">Is told when the network grows.</param>
+    public SplitCampaign(SplitOptions options, IlgpuBackend backend, Action<string>? say = null)
     {
-        (_options, _backend) = (options, backend);
+        (_options, _backend, _say) = (options, backend, say ?? (_ => { }));
         _songs = SplitSongs.Load(options.Songs);
-        _examples = new(_songs.Practice);
-        Network = new SplitNet(options.Shape, new Xoshiro256StarStar(options.Seed));
-        var (loss, inputs) = Network.Record();
-        _trainer = new DeviceGraphTrainer(backend, loss, inputs, Network.Parameters(), [], options.Batch,
-            new(ClipNorm: 1f, AverageDecay: 0.999f, Libraries: options.Libraries is { } folder ? new(folder) : null, HalfPrecision: options.HalfPrecision));
+        _examples = new(_songs.Practice, options.Shift);
+        var shape = options.Sizes.Count > 0 ? options.Sizes[0].Of(options.Shape) : options.Shape;
+        _growth = new(new(shape.Channels, shape.Blocks), GrowthPlateau.State.Empty, 0);
+        Put(new SplitNet(shape, new Xoshiro256StarStar(options.Seed)));
+    }
+
+    /// <summary>Puts a network on the graphics card, in the place of the one that is there.</summary>
+    [MemberNotNull(nameof(Network), nameof(_trainer), nameof(_forward))]
+    private void Put(SplitNet network)
+    {
+        // First the old one: both do not fit.
+        _forward?.Dispose();
+        _trainer?.Dispose();
+        Network = network;
+        var (loss, inputs) = network.Record();
+        _trainer = new DeviceGraphTrainer(_backend, loss, inputs, network.Parameters(), [], _options.Batch,
+            new(ClipNorm: 1f, AverageDecay: 0.999f, Libraries: _options.Libraries is { } folder ? new(folder) : null, HalfPrecision: _options.HalfPrecision));
         RecordedGraph.Forget(loss);
-        var (output, used) = Network.RecordUse();
+        var (output, used) = network.RecordUse();
         _forward = _trainer.CreateForward(output, used, 1, average: true);
         RecordedGraph.Forget(output);
     }
 
     public string Environment => "splitter";
-    public SplitNet Network { get; }
-    public bool IsComplete => _trainer.StepCount >= _options.Steps;
+    public SplitNet Network { get; private set; }
+    public bool IsComplete => !CanGrow && _trainer.StepCount - _growth.GrownAt >= _options.Steps;
+    private bool CanGrow => _options.Sizes.Count > 0 && _growth.Size != _options.Sizes[^1];
 
     public bool Resume(IModelStore store)
     {
         using var stream = store.TryOpenRead(Environment, StateId);
         if (stream is null) return false;
         using var reader = new BinaryReader(stream);
-        _trainer.Import(NetworkTrainingState.Read(reader));
+        var state = NetworkTrainingState.Read(reader);
+        // One from before networks grew has only its weights.
+        if (stream.Position < stream.Length)
+        {
+            var growth = SplitGrowthState.Read(reader);
+            if (_options.Sizes.Count > 0 && !_options.Sizes.Contains(growth.Size)) throw new InvalidDataException($"The network is {growth.Size}, which is none of the sizes that it is to have.");
+            if (growth.Size != _growth.Size) Put(new SplitNet(growth.Size.Of(_options.Shape), new Xoshiro256StarStar(_options.Seed)));
+            _growth = growth;
+        }
+        _trainer.Import(state);
         return true;
+    }
+
+    /// <summary>Looks at the score of the test songs, and gives the network its next size when that has not gone up for a while.</summary>
+    private void MaybeGrow()
+    {
+        double score = Score().Average();
+        _growth = _growth with { Plateau = GrowthPlateau.Observe(_growth.Plateau, score, _options.Patience.Decibels) };
+        _say(string.Create(CultureInfo.InvariantCulture, $"  step {_trainer.StepCount}, {_growth.Size}: {score:F2} dB, {_growth.Plateau.EvalsSinceBest} looks without a better one"));
+        if (!GrowthPlateau.Saturated(_growth.Plateau, _options.Patience.Looks)) return;
+
+        var next = _options.Sizes.SkipWhile(size => size != _growth.Size).ElementAt(1);
+        var state = _trainer.Export();
+        ulong seed = _options.Seed + (ulong)state.Step;
+        SplitNet small = Network, large = new(next.Of(_options.Shape), new Xoshiro256StarStar(seed));
+        // The average grows as the weights do, with the same copies.
+        float[] average = Grown(state.Average), weights = Grown(state.Weights);
+        Put(large);
+        // What the optimizer knew is about other weights. The learning rate begins low again, until it knows these.
+        var empty = _trainer.Export();
+        _trainer.Import(empty with { Step = state.Step, Weights = weights, Average = average, AverageUpdates = state.AverageUpdates, LossScale = state.LossScale });
+        _growth = new(next, GrowthPlateau.State.Empty, state.Step);
+        _say(string.Create(CultureInfo.InvariantCulture, $"  grown to {next} at step {state.Step}: {Score().Average():F2} dB"));
+
+        float[] Grown(float[] values)
+        {
+            int at = 0;
+            foreach (var tensor in small.Parameters())
+            {
+                values.AsSpan(at, tensor.Length).CopyTo(tensor.Data);
+                at += tensor.Length;
+            }
+            SplitGrowth.Grow(small, large, seed);
+            return [.. large.Parameters().SelectMany(tensor => tensor.Data)];
+        }
     }
 
     public long TrainChunk()
@@ -90,19 +161,21 @@ public sealed class SplitCampaign : ITrainingCampaign
             var batch = _batches.Next();
             _waiting.Stop();
             int before = _trainer.StepCount;
-            float loss = _trainer.Step(batch.Inputs, RateAt(_options, before));
+            float loss = _trainer.Step(batch.Inputs, RateAt(_options, before - _growth.GrownAt, CanGrow));
             _training.Stop();
             if (_trainer.StepCount == before) continue; // half precision: the gradients did not fit, and the next step is smaller
             if (!float.IsFinite(loss)) throw new InvalidOperationException($"The loss is {loss} at step {_trainer.StepCount}. The last checkpoint is still good.");
             _loss += loss;
             _losses++;
+            if (CanGrow && _trainer.StepCount % _options.LookEvery == 0) MaybeGrow();
         }
         return _trainer.StepCount;
     }
 
-    /// <summary>Up in the first steps, and then down along a cosine.</summary>
-    internal static float RateAt(SplitOptions options, int step)
-        => (float)(options.LearningRate * Math.Min(1.0, (step + 1.0) / WarmUp) * (0.5 + 0.5 * Math.Cos(Math.PI * Math.Min(1.0, (double)step / options.Steps))) + 1e-5);
+    /// <summary>Up in the first steps, and then down along a cosine, unless the network is still to grow.</summary>
+    /// <param name="step">Since the network got its size.</param>
+    internal static float RateAt(SplitOptions options, int step, bool canGrow = false)
+        => (float)(options.LearningRate * Math.Min(1.0, (step + 1.0) / WarmUp) * (canGrow ? 1 : 0.5 + 0.5 * Math.Cos(Math.PI * Math.Min(1.0, (double)step / options.Steps))) + 1e-5);
 
     public CampaignEval Evaluate()
     {
@@ -111,8 +184,8 @@ public sealed class SplitCampaign : ITrainingCampaign
         (_loss, _losses) = (0, 0);
         _training.Reset();
         _waiting.Reset();
-        var metrics = new List<CampaignMetric> { new("step", _trainer.StepCount, "0"), new("loss", loss, "F4"), new("ms_per_step", ms, "F0"), new("waiting_percent", waiting, "F0") };
-        var text = string.Create(CultureInfo.InvariantCulture, $"step {_trainer.StepCount}, loss {loss:F4}, {ms:F0} ms per step ({waiting:F0}% waiting for examples)");
+        var metrics = new List<CampaignMetric> { new("step", _trainer.StepCount, "0"), new("channels", _growth.Size.Channels, "0"), new("blocks", _growth.Size.Blocks, "0"), new("loss", loss, "F4"), new("ms_per_step", ms, "F0"), new("waiting_percent", waiting, "F0") };
+        var text = string.Create(CultureInfo.InvariantCulture, $"step {_trainer.StepCount}, {_growth.Size}, loss {loss:F4}, {ms:F0} ms per step ({waiting:F0}% waiting for examples)");
         if (_trainer.StepCount == 0 || _songs.Test.Count == 0) return new(metrics, text);
 
         var scores = Score();
@@ -174,6 +247,7 @@ public sealed class SplitCampaign : ITrainingCampaign
         {
             using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
             _trainer.Export().Write(writer);
+            _growth.Write(writer);
         });
         if (_options.OnnxFile is null || _trainer.StepCount == 0) return;
         _trainer.CopyToNetwork(average: true);

@@ -40,6 +40,21 @@ public sealed class SplitCampaignTests : IDisposable
     }
 
     [Fact]
+    public void Plays_a_song_faster_and_so_higher()
+    {
+        var song = SplitSongs.Load(MakeSongs(("a", "one", false))).Practice[0];
+        var sound = Enumerable.Range(0, SplitSong.Channels).Select(_ => new float[2000]).ToArray();
+        song.Read(1000, sound, speed: 1.25);
+        // Each channel is a tone, which is now 1.25 times as fast.
+        for (int i = 0; i < 2000; i += 37) Math.Abs(sound[3][i] - 3000 * Math.Sin((1000 + i * 1.25) * 0.02 * 4) / 32768).Should().BeLessThan(1e-3);
+        song.Read(song.Samples - 100, sound, speed: 0.8);
+        sound[3][200..].All(v => v == 0).Should().Be(true);
+        song.Read(-100, sound, speed: 1.25);
+        sound[3][..70].All(v => v == 0).Should().Be(true);
+        Math.Abs(sound[3][120] - 3000 * Math.Sin(50 * 0.02 * 4) / 32768).Should().BeLessThan(1e-3);
+    }
+
+    [Fact]
     public void Refuses_a_song_that_is_practice_in_one_version_and_a_test_in_another()
         => ((Action)(() => SplitSongs.Load(MakeSongs(("a", "one", false), ("b", "one", true))))).Should().Throw<InvalidDataException>().Which.Message.Should().Contain("one");
 
@@ -131,6 +146,42 @@ public sealed class SplitCampaignTests : IDisposable
         SplitCampaign.WriteOnnx(one, file, step: 7);
         using (var stream = File.OpenRead(file)) other.Onnx().Read(stream);
         one.Parameters().Zip(other.Parameters()).All(p => p.First.Data.SequenceEqual(p.Second.Data)).Should().Be(true);
+    }
+
+    [Theory]
+    [InlineData(16, 1, 24, 1, 0)]
+    [InlineData(16, 1, 32, 1, 0)]
+    [InlineData(16, 1, 24, 1, 6)]
+    [InlineData(16, 2, 24, 2, 6)]
+    [InlineData(16, 1, 16, 2, 6)]
+    [InlineData(16, 2, 24, 3, 6)]
+    public void A_network_that_grows_goes_on_where_it_was(int channels, int blocks, int moreChannels, int moreBlocks, int apart)
+    {
+        var shape = new SplitNetShape(Fine: 4, Levels: 2, Frames: 8, Bins: 64, Apart: apart);
+        SplitNet small = new(new SplitSize(channels, blocks).Of(shape), new Xoshiro256StarStar(1)), large = new(new SplitSize(moreChannels, moreBlocks).Of(shape), new Xoshiro256StarStar(2));
+        SplitGrowth.Grow(small, large, seed: 3, noise: 0);
+        var random = new Random(1);
+        Tensor picture = Tensor.Zeros(1, SplitNetShape.Picture * shape.Spots), mix = Tensor.Full(1f, 1, SplitNetShape.Mix * shape.Spots);
+        for (int i = 0; i < picture.Length; i++) picture.Data[i] = random.NextSingle() * 2 - 1;
+        double off = small.Forward(picture, mix).Zip(large.Forward(picture, mix), (a, b) => a.Data.Zip(b.Data, (x, y) => (double)Math.Abs(x - y)).Max()).Max();
+        // Copies change nothing. A new block adds a little, because one that adds nothing would learn nothing.
+        off.Should().BeLessThan(blocks == moreBlocks ? 1e-4 : 0.05);
+    }
+
+    [Fact]
+    public void Sizes_only_get_larger()
+    {
+        string.Join(' ', SplitSize.Ladder("16x1,24x1 24x2")).Should().Be("16x1 24x1 24x2");
+        foreach (string wrong in new[] { "", "24x2,24x1", "24x1,24x1", "20x1", "24" })
+            ((Action)(() => SplitSize.Ladder(wrong))).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void The_learning_rate_stays_up_while_the_network_is_to_grow()
+    {
+        var options = new SplitOptions { Songs = _folder, Steps = 10_000, LearningRate = 1e-3f };
+        SplitCampaign.RateAt(options, 50_000, canGrow: true).Should().BeGreaterThan(SplitCampaign.RateAt(options, 5_000));
+        SplitCampaign.RateAt(options, 0, canGrow: true).Should().BeLessThan(SplitCampaign.RateAt(options, 500, canGrow: true) / 50);
     }
 
     [Fact]

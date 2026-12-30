@@ -7,7 +7,8 @@ Started 2026-12-29. It continues stage 7 of [mintbeats_PRD.md](mintbeats_PRD.md)
 ## 0. Resume here
 
 - **State (2026-12-30):** S24, S25 and S26 are done. Milestones 1 and 2 (§8) are on master (#962) and on the live site. Milestone 3, a track per instrument, is on branch `feat/mintbeats-track-per-instrument`: the library of the splitter (`libs/music/splitter`) and **Split audio** in the popup are built; the network is being trained.
-- **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer, trained with MintPlayer.AI 10.3.0. The long run of 2026-12-29 gives 90.3 % of the notes to the right group (SCNet: 91.3 %), but its bass is weak. A fourth round, with a finer look at the low tones, another loss and also music that a computer plays, runs since 2026-12-30. When it stopped, the same command continues it: `train --songs <songs> --data data/splitter/b2c32a160 --blocks 2 --apart 160 --half --nvidia <folder> --threads 6 --hours 11 --steps 58000`.
+- **Now: S33** (§7.2), a splitter of our own that learns from SCNet and Mel-Band RoFormer, trained with MintPlayer.AI 10.3.0. The long run of 2026-12-29 gives 90.3 % of the notes to the right group (SCNet: 91.3 %), but its bass is weak. The fourth round (2026-12-30), with a finer look at the low tones, another loss and also music that a computer plays, gives 91.8 % after 29,008 of its 58,000 steps; it was set aside at step 33,946 (6.33 dB). The bass (2.3 dB, 5.4 asked) and the drums (5.6, 9.6 asked) stay behind. It can be continued: `train --songs <songs> --data data/splitter/b2c32a160 --blocks 2 --apart 160 --half --nvidia <folder> --threads 6 --hours 11 --steps 58000`.
+- **Running: the fifth round** (D93, the owner's idea), since 2026-12-30 17:36: a fresh network that begins small and grows by itself when its score stops going up. When it stopped, the same command continues it, at the size that it had: `train --songs <songs> --data data/splitter/grow --apart 160 --half --nvidia <folder> --threads 6 --hours 24 --steps 30000 --grow 16x1,24x1,24x2,32x2,40x2 --shift 3`. Before it gets to 40x2: measure in the browser whether that size stays within 2 minutes; if not, continue from its checkpoint with a list that ends at 32x2.
 - **Then:** the exam (`own/exam.py`, `live/assign2.py`) against what §7.2 asks; the best `splitnet.onnx` as `libs/music/splitter/assets/splitter.bin`; a try in the browser with a song of BabySlakh, with its time. **That file is not in git yet:** the popup can't split without it, so the branch can't go to master before it.
 - **If S33 fails,** SCNet does it, on the VPS or in the browser (§7.1). The popup is the same for both: the splitter behind it can be replaced.
 - **Files:** `data/notes/stage8` on the owner's computer (git ignores it): the scripts, and the split parts of the test song to listen to.
@@ -234,6 +235,7 @@ Its "drift at the edges of windows" is no fault: every time in seconds goes thro
 | **D90** | A part is stored as Opus, as every recording is, with the rights of the whole recording | It is made on the visitor's device by the encoder that is there already: about 3 MB for a part of a song of 4 minutes, instead of 48 MB as WAV |
 | **D91** | Each part gets two tracks: one with its sound, and a muted one with its notes. The parts take the place of the whole recording in the song | Both at once would sound double. *Proposal:* the sound is what a visitor wants to hear first |
 | **D92** | The instrument of "the rest" is a vote of its notes, by the answers of our note network for keys, guitar, strings and synth lead | *Measured* (`families/vote.py`, true notes without the bass): it names the most frequent instrument for all 12 guitar recordings and 8 of 12 songs of BabySlakh; always "piano" is right for none and 6. In 22 of the 24 it names one that plays at least a quarter of the notes. Voice, bass and drums are named by the splitter itself. The visitor can change each |
+| **D93** | The splitter begins small and grows while it trains: the next size comes when the score of the test songs has not gone up for a while. It begins from nothing, and the network of the fourth round is kept | The owner's idea (2026-12-30): they think a growing network learned faster when they trained the Rubik's cube solver with MintPlayer.AI. *Not measured yet for this network* (§7.2, fifth round) |
 
 ## 7. Spikes to come
 
@@ -368,6 +370,36 @@ The row "Ours after the trial" above is still from the unfair exam.
 
 The exam at step 6,856: bass 1.7, drums 5.9, rest 7.2, and 88.9 % of the notes in the right group. The rest is where it has to be. Bass and drums are far better on recordings than on BabySlakh, so from there on (11:55) the songs that a computer plays are practised with too.
 
+| Fourth round, exam | Bass | Drums | Rest | Notes in the right group |
+|---|---|---|---|---|
+| Asked (within 2 dB of SCNet) | 5.4 | 9.6 | 6.8 | 91 % |
+| Step 6,856 | 1.7 | 5.9 | 7.2 | 88.9 % |
+| Step 12,434 | 2.8 | 5.8 | 8.1 | 91.3 % |
+| Step 29,008 | 2.3 | 5.6 | 8.3 | 91.8 % |
+
+The notes and the rest are where they have to be. The bass and the drums do not get better in the exam, while the score of the test songs still goes up slowly (5.71 dB at step 12,434, 6.10 at step 29,008; the long run ended at 6.53).
+
+*Too small, or too few songs?* Both (`own/learned2.py`, step 29,008, the middle one of 14 songs, 60 s of each, in decibels):
+
+| | Voice | Bass | Drums | Rest |
+|---|---|---|---|---|
+| Recordings that it practised with | 8.4 | 7.6 | 7.6 | 6.9 |
+| Recordings that it never heard | 7.2 | 5.3 | 6.8 | 5.4 |
+| Songs played by a computer, practised | - | 8.9 | 5.7 | 12.5 |
+
+The bass is 2.3 dB worse in songs that it does not know: it needs more different ones. The drums of a computer stay at 5.7 even in songs that it practised with, about what the exam gives, so there the network falls short. Each gets its answer in the fifth round: it grows, and half of the practice sounds are played faster or slower, up to 3 semitones higher or lower (`--shift 3`), so that the bass plays other notes. Both change at once, so the outcome will not say which of the two helped.
+
+*The fifth round: a network that grows* (D93). MintPlayer.AI can widen and deepen a network without losing what it learned (`Net2Net`), and tells when it is time (`GrowthPlateau`). No training gets this by itself, and ours did not have it: every round before this one kept its size. The widening in the library is for networks of one trunk. Ours is a U-Net with convolutions, so `SplitGrowth` does it here:
+
+- **Wider:** whole groups of 8 channels are copied (16 in the second level, and so on), and everything that listens to them takes a part from each copy. No norm changes, so the answers stay the same. The copies then get 5 % noise, or they would stay equal for ever.
+- **Deeper:** a new block at the end of each level begins with almost no effect (0.01).
+- **When:** every 1,000 steps it looks at the score of the test songs. After three looks without 0.05 dB more it takes the next size. BabySlakh stays the exam only.
+- **Learning rate:** the same until the last size, and only then down along a cosine, over `--steps`.
+- **Limit:** the last size has to split the test song in 2 minutes in the browser. 48 channels are too slow for that (D89), so it can't end much larger than the fourth round is. The hope is a faster start and a better end at about the same size.
+- **Checkpoint:** it holds the size too, so the same command continues it. Those of before can still be read.
+
+*Tried first* (900 steps through all sizes, 16x1, 24x1, 24x2, 32x2 and 40x2, which is channels x blocks): the score was the same before and after each of the four times that it grew (0.75, 1.20, 1.82 and 2.35 dB), and a run that was stopped comes back at its size with the same score. All sizes fit in the 6 GB of the graphics card. *Time* for the test song on four threads, one after another on a warm laptop: 86 s for 32x2 (60 s when it was cool) and 128 s for 40x2. So 40x2 is on the edge, and only the browser can tell.
+
 *Memory:* the first start of the long run was stopped after a minute, because the computer had too little memory left. The training took 17.7 GB and more. Three causes, all measured: MintPlayer.AI 10.3 keeps every result of the recorded network (10.9 GB; `RecordedGraph` lets go of them), each example made its buffers anew, and the level of a test song was measured on the whole song at once. Now it takes 1.7 GB, and 6.9 for a moment at each save.
 
 **The order of the spectrum** is real left, real right, imaginary left, imaginary right, for the mix and for each part. MintPlayer.AI repeats the two shares behind each other, so in another order they land on the wrong numbers, and nothing reports it. A test holds the network to it (`SplitCampaignTests`). The two pictures and the way back to sound are written once in Polyglot, and both languages are compared with PyTorch.
@@ -422,3 +454,4 @@ S23 comes before milestone 3, because that is where a wrong yardstick costs most
 - **2026-12-29, afternoon:** #962 on master and live. The owner tried it, isn't entirely satisfied, and wants a track for each instrument. Splitters with a free licence measured on the laptop, in a browser and on the VPS (S32, §7.1). The owner finds SCNet's parts good and prefers a splitter of our own; the trial for it has begun (S33, §7.2).
 - **2026-12-29, evening:** the library of the splitter, **Split audio** in the popup, a track for each part and **To another track** built (D89 to D92). The long run began.
 - **2026-12-30:** the long run is ready. The exam turned out to be unfair to our network, and was put right. Two causes of its weak bass found, the first step and the loss; the fourth round has neither. The owner: "You can just continue however long you wish."
+- **2026-12-30, afternoon:** halfway, the fourth round gives the notes to the right group as often as SCNet does, but its bass and drums stay behind. The owner pointed out that MintPlayer.AI can widen and deepen a network by itself, which our training did not use, and proposed a fresh network that grows (D93). Built (`--grow`), tried, and begun at 17:36. The fourth round is set aside at step 33,946.
