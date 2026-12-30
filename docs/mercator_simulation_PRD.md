@@ -9,11 +9,13 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **NEXT:** the rest of the spikes, before any engine is built for real (owner, 2026-12-30: "Don't you want to run a ton of spikes first?"). S2 and S4 are done (§6.1). Then S5, S10, S9, S3, S1, S6.
-  P1 starts when their results are in §4.
+- **NEXT:** P1, the engine, when the owner says so. The spikes of before P1 are run (§6.1): S2, S4, S5, S6 and S9 passed, S1 and S3 passed for what they covered, **S10 missed its target**. S8 needs the
+  owner's phone.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
   running, and was faster on small circuits (§2.3, E14 to E16).
+- **What the spikes changed:** the engine must also check that currents have settled (D28), models from datasheets need held-back numbers as their test (D35), and an oscilloscope is drawn as bars, not
+  as a line (D33).
 - **The one trap to know:** a multimeter that measures current stands in series and cuts a net in two. Without care, the board gets an open circuit where the
   meter stood (D4).
 
@@ -264,6 +266,9 @@ Three pieces with a narrow edge between them:
     | "Your model" | uploaded by the user |
 
     The first two also say what they leave out, such as noise and temperature.
+  - **The datasheet is a link beside that text** (owner, 2026-12-30: "Will we also be pointing to a link to the datasheet? I suggest yes"). The component already has it
+    (`PcbComponent.datasheet`, PCB D19). A model of ours made from another document than that one, such as another maker's sheet for the same type, links to the document its numbers come from.
+  - **A model from a datasheet ships only when it passes numbers it was not made from** (S10). A figure it misses is named in its properties. For a power MOSFET that is its switching times.
   - A part links to its maker's page, and takes the user's upload (D20).
   - **Later:** asking the makers for permission (owner: Claude writes the requests, sent from the owner's computer). A maker's answer is kept with its models. When a maker's model comes in,
     designs keep the model they have until "Update from library" (PCB D5), so no old simulation changes by itself.
@@ -300,7 +305,9 @@ Three pieces with a narrow edge between them:
   - **Solving:** modified nodal analysis, a sparse matrix that keeps its order between steps, Newton with limiting, and gmin and source stepping when the start is hard to find.
   - **Time:** the trapezoidal rule and Gear's, a step that follows the error, and a small step after every jump (E15).
   - **Parts:** R, C, L and coupled coils; sources, also controlled and by formula; switches; diode, bipolar transistor (Gummel-Poon), MOSFET (levels 1 and 3, and power MOSFETs), JFET.
-  - **Digital:** its own small event-driven part beside the analogue one, joined at the pins.
+  - **Digital:** its own small event-driven part beside the analogue one, joined at the pins. A step ends where a pin crosses its threshold (S9).
+  - **Settled means the currents too** (S10): each part's current must be what the last round's slopes foretold. Voltages alone gave 58 V where 0.6 V was right.
+  - **Limiting for steep controlled switches, and a ceiling on formulas** (S5). A start that Newton does not find is looked for by switching the supplies on in time, until the circuit rests.
 - **D29 (owner, 2026-12-30: "publish as seperate packages, from this repository"): the engine is published from here, as separate packages.** The names are the owner's choice (grill Q7: "A"); all six were free on 2026-12-30:
 
   | npm | NuGet (the same source) | What |
@@ -328,7 +335,7 @@ Three pieces with a narrow edge between them:
   - What Polyglot lacks becomes an issue on `MintPlayer/MintPlayer.Polyglot`, one per feature, filed when it is found (owner, 2026-12-30).
 
 - **D32: samples go into ring buffers** in the worker, reduced to a minimum and maximum per pixel for the window, so a run of an hour does not fill the memory.
-- **D33: the oscilloscope draws on a canvas of our own** (F10): two or four channels, trigger, cursors, XY mode, and saving as PNG and CSV. The readings are also there as text,
+- **D33: the oscilloscope draws on a canvas of our own** (F10): two or four channels, trigger, cursors, XY mode, and saving as PNG and CSV. **It draws one filled bar per column of pixels** from a pyramid of minima and maxima, not a stroked line (S6). The readings are also there as text,
   for screen readers.
 
 ## 5. Questions for the owner
@@ -366,7 +373,7 @@ Each answers one question with numbers, before the decision it serves is built o
 | **S9** | **Digital.** Our event-driven part beside the analogue one: a 74HC00, a flip-flop and a counter with an analogue RC on the clock. The size and speed it costs. | A 4-bit counter runs at 1 kHz, faster than half of real time. | Logic as analogue switches, for small circuits. | P3, step 5 |
 | **S10** | **Models from datasheets** (owner, 2026-12-30: "can't we just download the datasheet here, and read the numbers?"). Read 20 datasheets over the families, also a DC-DC module, a switching regulator, an isolator and a FET driver. Is every number the model needs in the document? Does the model then give the datasheet's own typical figures, in the circuit the datasheet names? | 18 of 20 have what is needed; the model is within 10 % of the typical figures, and a wrong reading is caught by that check. | The part keeps its family's generic values, marked "Generic". | D19, D35 |
 
-**When** (owner, 2026-12-30): **the spikes come first,** before P1: S2 and S4 (done), S5, S10, S9, S3, S1, S6. S1 uses the engine of S2. S8 needs a page on the owner's phone and follows S6.
+**When** (owner, 2026-12-30): **the spikes come first,** before P1: S2, S4, S5, S10, S9, S3, S1 and S6, all run on 2026-12-30. S1 uses the engine of S2. S8 needs a page on the owner's phone and follows S6.
 S7 grows with P1, because it becomes its tests.
 
 ### 6.1 Results
@@ -438,6 +445,82 @@ S7 grows with P1, because it becomes its tests.
 - **We take numbers from a datasheet, and never the document, its text or its graphs.** The part links to the maker's page. A site that refuses scripts is not worked around: the owner downloads those by hand.
 - **Every model is checked by simulating the datasheet's own test circuit,** so a number read wrongly shows.
 
+**S5, makers' models (2026-12-30): 18 of 20 run in our engine.** Twenty models of TI, onsemi and Vishay, up to 139 unknowns each, in a circuit whose answer is known. The code is in
+`apps/Mercator/spikes/simulation-s2`; the models are not in the repository.
+
+| | Models |
+|---|---|
+| **Right answer (17)** | 1N4148 (two makers), 2N3904, BSS138, 2N7002, IRF540, Si2302, TL072, OPA2134, LM393, LM317 (5.006 V), TL431 (two versions: 2.495 and 2.497 V), LM2596 (4.98 to 5.00 V), UCC27517, SN74HC00, 4N35 |
+| **Right after a wrong start (1)** | LM358: its resting point is not found, and its first microseconds are wrong |
+| **No (2)** | FQD30N06: MOSFET level 7 (BSIM3), refused by name. TPS54331: gets stuck during its soft start |
+
+- **Beside ngspice** (the npm build, without its PSpice setting): six give its answer to four digits, except an op-amp's edge (4.9981 against 4.9977 V). It crashed, hung or refused most of the others, so
+  those are checked against the datasheet only.
+- **What the reader needed:** sub-circuits with parameters, formulas with `IF`, `LIMIT` and `TABLE`, `POLY`, voltage-controlled switches, a delay line, and charge inside diodes, transistors and MOSFETs (levels 1 and
+  3). That charge was one of S2's gaps. No LAPLACE, and no nested definitions, in these twenty.
+- **Speed:** a small part answers in 10 to 70 ms. A whole switching regulator is slow: 3 ms of the LM2596 took 28 s. So live simulation wants our averaged kind, not the maker's model.
+- **Encrypted** versions exist for four of these parts. They were set aside by hand; recognising them (D20) is still to be written.
+- **Terms, from the files' own headers only:** none gives permission to pass it on, and one of onsemi's forbids commercial use or resale without another company's licence. So nothing is included for now
+  (D35). The makers' legal pages are still to be read.
+- **Not covered:** Infineon, Nexperia, Diodes, Microchip, ST and Analog Devices refused a script or did not answer. The LTspice dialect was not met. The reader is JavaScript; in P1 it is written in Polyglot.
+
+**S10, models from datasheets (2026-12-30): useful, but the target is missed.** 17 parts instead of 20 had a readable sheet (no DC-DC module, no P-channel MOSFET, no digital isolator). One rule per kind of
+part makes the model from the tables. Some numbers were held back, and the finished model was asked for them.
+
+| | Right |
+|---|---|
+| Numbers the model was made from | 31 of 31 |
+| **Numbers it had never seen** | **35 of 44** (30 before the rules were corrected once, after seeing the first round) |
+| Parts with everything right | 12 of 17 |
+
+"Right" is within 10 % of a typical figure, or inside the limits where the sheet gives only those.
+
+- **Wholly right:** 1N4148, 1N4007, 1N5819, 1N4733A, 2N3904, LM358, TL072, LM393B, MC7805, LM317, 4N35, and **the LM2596 averaged from nothing but its table:** efficiency 80.6, 79.9 and 91.3 % where
+  the sheet says 80, 73 and 90 % (the coil's resistance and the diode were our choice).
+- **Not:**
+  - IRF540: rise 18 ns for 44, turn-off delay 98 for 53, fall 19 for 43, gate charge 96 nC for at most 72. The gate's charge needs more than three capacitances.
+  - TC4427: edges of 15 to 16 ns for 19, at a load the text does not give (1 nF assumed).
+  - 2N7002 at 5 V: 2.05 ohm for 1.7. BC547B: saturation 71 mV for 90. TIP120: saturation 2.05 V for at most 2.0.
+- **What a table often lacks:** typical values, the recovery time, the Early voltage, and all that is only a graph. The family's usual value fills in, and the part says so (D35).
+- **Reading:** text from a PDF loses µ and Ω and mixes up columns. No page was looked at as a picture. A number read wrongly shows only when the check covers it, so a person confirms each part's numbers.
+- **It found a fault in our engine** that S2 had not: see D28, "Settled means the currents too".
+
+**S9, digital (2026-12-30): yes.** An event-driven part in Polyglot beside the analogue one.
+
+- **An RC clock through a Schmitt inverter** runs at 1,699.9 Hz with steps of 10 µs, and 1,701.7 Hz with 100 µs. Theory with the pin's own 50 ohm: about 1,700.8 Hz.
+- **Counters of 4 and 16 bits** on that clock skip no value.
+- **Faster than real time:** 500 ms of circuit took 363 ms with 4 bits and 446 ms with 16 (159 ms at 100 µs steps).
+- **Logic alone:** 1,000 inverters made 2.0 million events in 1.2 s. Each event still forced an analogue step. In P1, an event that touches no pin does not.
+- A 74HC00 and a flip-flop by the datasheet's own times were not tried.
+
+**S3, the instrument as an object (2026-12-30): yes, for the model and the files.** On a copy of the sources, with Mercator's own code for the netlist, checks, parts list, board and KiCad export.
+
+- **D3 holds.** Three designs with a voltmeter, a supply and an oscilloscope wired in: nets, checks, parts list, tray, the board's pads and the KiCad board are the same.
+- **D4 holds.** A current meter in series: the same. Set to voltage, the board has one net more; set back, the same again. Moved 20 mm its wires follow, and undo restores it.
+- **The trap is real:** without counting the meter as a wire, the net is cut, and the pads and the checks change.
+- **DXF and DWG** bring the instruments back whole. A Mercator of before reads such a file with the instruments as plain lines, circles and text.
+- **A tab that still runs the old version refuses the live design** with a clear error ("a migration is missing"). It does not damage it.
+- **Nine source files, 26 places.** The golden file and the translations come on top.
+- **Not covered:** the drawing tool, the properties panel, copying, and the files for the maker.
+
+**S1, from sheet to answer (2026-12-30): yes, on one design.** Two sheets, a global label between them, both halves of an LM358 on different sheets, power symbols, a supply and a voltmeter as instruments.
+
+- Every net gives what was worked out by hand (4.4999 for 4.5 V, 3.3749 for 3.375 V), and each voltage is traced back to its wires on the sheets. The voltmeter reads the output's 3.3749 V.
+- `designSchematic` needed two things: the instruments' terminals as pins, and which labels are a ground (D22).
+- The value parser read 21 of 21 samples, among them "4k7", "10µF 50V", "1M", and "BC547" as no value.
+- **Not covered:** a sheet inside a sheet, swapped pins, a variant with parts left out. Two of the three designs asked for are still to be done, in P3's first step.
+
+**S6, the oscilloscope (2026-12-30): yes, with bars.** Four channels of a million samples at unequal times, new ones coming in, the window going from 1 ms to everything. On the owner's laptop (Iris Xe):
+
+| Canvas | Stroked line | One bar per column |
+|---|---|---|
+| 1,200 × 600 | 33 ms a frame | **8.3 ms** (2 of 402 frames over 25 ms) |
+| 2,400 × 1,200 | 50 ms | 16.8 ms (18 of 192 over 25 ms) |
+
+- The minima and maxima from the pyramid equal those of every sample, 300 of 300 times.
+- On a sharp screen the bars can be one CSS pixel wide, which halves the work.
+- **Not covered:** the trigger, and whether the editor beside it stays as fast.
+
 ## 7. Pull requests
 
 | | What | Spikes | Size | Pull request |
@@ -470,9 +553,13 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [x] The owner's answers of 2026-12-30, in §4 and §5. The test solver (E14 to E16).
 - [ ] The spikes, before P1:
   - [x] S2, our own engine. [x] S4, the families of parts.
-  - [ ] S5, vendors' models. [ ] S10, datasheets. [ ] S9, digital. [ ] S3, the instrument. [ ] S1, from sheet to answer. [ ] S6, the oscilloscope. [ ] S8, the phone.
+  - [x] S5, vendors' models. [x] S10, datasheets (target missed). [x] S9, digital. [x] S6, the oscilloscope.
+  - [x] S3, the instrument: model and files. [x] S1, from sheet to answer: one design of three. What they did not cover is P3's first step.
+  - [ ] S8, the phone.
 - [ ] P1, the engine:
   - [ ] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, power MOSFETs, and a run in .NET.
+  - [ ] What S5, S9 and S10 found (D28): the check on currents, limiting for switches, a start that finds the LM358's resting point, digital events without an analogue step. The TPS54331 as a hard case.
+  - [ ] A better rule for a power MOSFET's gate charge.
   - [ ] What a new npm and NuGet package needs for its first publication from this repository.
   - [ ] The parts of D28, each with its reference circuit; ngspice's answers recorded as test data.
   - [ ] AC and DC sweep.
@@ -518,3 +605,5 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - **2026-12-30, later:** the owner's answers (§5): one pull request for the simulation with the analogue parts before it, one multimeter whose function is fixed while running, and our own code,
   published as packages. On the question whether we can write it all ourselves, Claude wrote a test solver and ran it beside ngspice (E14 to E16). The answer is yes, so ngspice is no longer
   part of the product. Its proposals of the same day (our own WebAssembly build, a separate ammeter, a pull request per milestone) are replaced.
+- **2026-12-30, the spikes:** S5, S10, S9, S3, S1 and S6 run and recorded (§6.1). Models from datasheets missed their target, and power MOSFETs are why. Their test found that the engine of S2 could call a
+  wrong resting point settled; its ten hard circuits agreed with ngspice, so they had not shown it. The owner asked for the datasheet's link beside a model's origin (D35).
