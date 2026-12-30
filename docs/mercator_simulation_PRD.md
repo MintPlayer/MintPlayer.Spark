@@ -9,7 +9,8 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **NEXT:** P1, our own simulation engine as packages (§7), starting with the rest of S2. It is a pull request of its own, from master.
+- **NEXT:** the rest of the spikes, before any engine is built for real (owner, 2026-12-30: "Don't you want to run a ton of spikes first?"). S2 and S4 are done (§6.1). Then S5, S9, S3, S1, S6.
+  P1 starts when their results are in §4.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
   running, and was faster on small circuits (§2.3, E14 to E16).
@@ -364,7 +365,58 @@ Each answers one question with numbers, before the decision it serves is built o
 | **S8** | **On a phone.** Run, turn a potentiometer and read the oscilloscope at 390 px, on the owner's phone. Speed and battery over 10 minutes, with the schematic and an oscilloscope's panel in the dock's phone layout. | The owner finds it usable. | A calmer pace and fewer points on phones; nothing is taken away (D36). | D36 |
 | **S9** | **Digital.** Our event-driven part beside the analogue one: a 74HC00, a flip-flop and a counter with an analogue RC on the clock. The size and speed it costs. | A 4-bit counter runs at 1 kHz, faster than half of real time. | Logic as analogue switches, for small circuits. | P3, step 5 |
 
-**When:** S2, S5 and S7 in P1; S4 in P2; S1 and S3 at the start of P3, S6 before its oscilloscope, S9 before its digital step, S8 before it is ready.
+**When** (owner, 2026-12-30): **the spikes come first,** before P1: S2 and S4 (done), S5, S9, S3, S1, S6. S1 uses the engine of S2. S8 needs a page on the owner's phone and follows S6.
+S7 grows with P1, because it becomes its tests.
+
+### 6.1 Results
+
+**S2, our own engine (2026-12-30): yes.** Written in Polyglot, run as its generated TypeScript in Node, beside ngspice at the same largest step. The code is in
+`apps/Mercator/spikes/simulation-s2`. All times were measured once.
+
+| Hard circuit | Own | ngspice | Own / ngspice, ms |
+|---|---|---|---|
+| Schmitt trigger, two transistors | 1.003 to 5.000 V | 0.958 to 5.106 V, with spikes at the edges | 30 / 68 |
+| Astable multivibrator | 1,467 Hz | 1,466 Hz | 28 / 226 |
+| Buck converter, MOSFET and diode | mean 4.592 V | mean 4.595 V | 322 / 716 |
+| Crystal oscillator, 1 MHz, Q 10,000 | 999.6 kHz | 999.6 kHz | 44 / 248 |
+| CMOS ring oscillator, 11 stages | 80.7 MHz | 80.4 MHz | 42 / 76 |
+| Mains supply: transformer, bridge, Zener | mean 15.55 V | mean 15.55 V | 13 / 38 |
+| Voltage multiplier, 6 stages | mean 90.23 V | mean 90.23 V | 129 / 376 |
+| Audio amplifier, push-pull with feedback | ±4.999 V | ±5.000 V | 6 / 49 |
+| Op-amp square wave generator | 459 Hz, **reaches −5.40 V of ±5** | 456 Hz, −5.01 V | 3 / 18 |
+| Flyback converter: switch, coupled coils, clamp | mean 6.766 V | mean 6.782 V | 255 / 520 |
+
+- **All ten run.** The asked number was nine.
+- **Larger circuits:** 65 unknowns 331 ms (ngspice 658), 200 unknowns 796 ms (1,455), 395 unknowns 2.5 s (3.2 s), for 100 ms of circuit time in steps of 10 µs. The sparse matrix cured E16.
+- **Choosing the elimination order is slow for large circuits:** 0.9 s of those 2.5 s at 395 unknowns. It works on a full matrix; P1 needs a sparse way.
+- **A change while running** is now right to 0.01 mV (E15's error is gone): a small step follows every jump.
+- **Size:** 6.9 kB with gzip, not minified, without the SPICE reader, the models and AC analysis. The limit of 150 kB is far away.
+- **Polyglot** wrote it without a missing feature. `Float64Array` through an `extern class` works.
+- **To change in P1:**
+  - The trapezoidal rule rings after an edge much faster than the step: the generator's 0.4 V too much. Gear's second-order method beside it, chosen where ringing shows.
+  - About one step in five is refused in the switching supplies. A better guess of the next step saves time.
+- **Not shown yet:** charge inside transistors and diodes (the capacitors stood outside them), MOSFET level 3 and power MOSFETs, vendors' models (S5), and AC analysis. In .NET it was not run.
+
+**S4, which parts get a model by themselves (2026-12-30): the common ones, from few drawings.** Of the 22,937 symbols of KiCad 10.0.9, by library, prefix and pin names:
+
+| Family | Symbols | Drawn symbols they come from |
+|---|---|---|
+| Set pins (microcontrollers, modules; D34) | 5,923 | 2,962 |
+| Linear regulators and references | 1,985 | 372 |
+| Not simulated (connectors and so on) | 1,808 | 1,574 |
+| Logic | 787 | 530 |
+| Diodes | 667 | 170 |
+| MOSFETs | 589 | 141 |
+| Switches, potentiometers, relays, transformers, crystals | 555 | 301 |
+| Op-amps | 436 | 135 |
+| Bipolar transistors | 323 | 127 |
+| Comparators; R, C, L | 102 | 82 |
+| **No family** | **9,762 (43 %)** | |
+
+- The largest groups without a family are DC-DC converters (1,174 isolated ones), switching regulators (1,074), and isolators (432).
+- **A family gives the kind of model, not the part's values.** Those come from the datasheet, part by part (D35). Diodes, transistors, op-amps, comparators and regulators are about 4,000 symbols, so
+  the values start with the most used ones and grow.
+- The count is a first sorting by name. Nobody has checked the pin maps, and LibrePCB's library was not counted.
 
 ## 7. Pull requests
 
@@ -396,15 +448,17 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [x] Research by three agents, and the experiments of §2.3 (2026-12-30).
 - [x] This file.
 - [x] The owner's answers of 2026-12-30, in §4 and §5. The test solver (E14 to E16).
+- [ ] The spikes, before P1:
+  - [x] S2, our own engine. [x] S4, the families of parts.
+  - [ ] S5, vendors' models. [ ] S9, digital. [ ] S3, the instrument. [ ] S1, from sheet to answer. [ ] S6, the oscilloscope. [ ] S8, the phone.
 - [ ] P1, the engine:
-  - [ ] The rest of S2: Polyglot, sparse matrix, time steps, coil, MOSFET.
+  - [ ] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, power MOSFETs, and a run in .NET.
   - [ ] What a new npm and NuGet package needs for its first publication from this repository.
   - [ ] The parts of D28, each with its reference circuit; ngspice's answers recorded as test data.
   - [ ] AC and DC sweep.
   - [ ] The value parser (D21) and the SPICE reader; S5.
   - [ ] The generic models (D19).
 - [ ] P2, the analogue parts:
-  - [ ] S4.
   - [ ] `SheetLabel` keeps the power port's style (D22).
   - [ ] `PcbSimulation` on the component, the library's `PcbComponent`, the packs, and the migration.
   - [ ] The model in the part's properties, the pin map, and adding a vendor's model.
