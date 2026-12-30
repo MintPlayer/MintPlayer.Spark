@@ -8,6 +8,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 
 ## 0. Resume here
 
+- **Every question is answered** (grill, 2026-12-30, §5).
 - **NEXT:** P1, our own simulation engine as packages (§7), starting with the rest of S2. It is a pull request of its own, from master.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -167,9 +168,15 @@ Three pieces with a narrow edge between them:
     the meter.
   - Resistance is measured with the circuit's supplies off, as with a real meter; the app says so when one is on.
   - Mostly nobody needs a meter in series: clicking a pin gives its current (D11), without cutting anything.
-- **D5: supplies and generators are instruments too.** They are not on the board. The board still needs a way in for its power: when a net is fed only by an instrument
-  and has no connector, the simulation window says so, with "Add a connector". The ERC keeps its error for a power input that nothing drives (F7): an instrument
-  does not silence it.
+- **D5 (owner, 2026-12-30, grill Q1: "C"): the power comes from an instrument, or in through a connector.**
+  - **A supply or a generator** is an instrument, and is not on the board.
+  - **A connector** can be told what comes in on its pins ("pin 1: 12 V, pin 2: ground"). That is a setting of the placed part, used by the simulation only. The sheet shows the
+    voltage beside the connector.
+  - Two supplies of different voltages on one net: the run does not start, and both are named.
+  - **The board connection symbol (MB D44) is not used for this.** The owner named the possibility and would not go for it. It is a wire between two boards of the design, and it
+    simulates as one. A supply comes from outside the design.
+  - The board still needs a way in for its power. When a net is fed only by an instrument and has no connector, the simulation window says so, with "Add a connector". The ERC
+    keeps its error for a power input that nothing drives (F7): an instrument does not silence it.
 - **D6: the wires to an instrument are ordinary wires.** The ERC gets the terminals as points where a wire may end. A pin that has only an instrument on its net is still
   reported as unconnected, because on the board it is.
 - **D7: the instruments, in order:**
@@ -185,6 +192,18 @@ Three pieces with a narrow edge between them:
 
 - **D8: an instrument's settings are in the design; its readings are not.** Settings (time base, volts per division, frequency) are edits with undo, saved with the
   sheet. Samples stay in the tab that ran.
+
+- **D36 (owner, 2026-12-30, grill Q6: "C - but the oscilloscope and other components that render something can render it in a bs-dock panel"): everything works on every device, and an
+  instrument opens as a panel of the dock.**
+  - **Double-clicking or double-tapping an instrument opens its panel,** as Multisim opens a front panel. A second time brings the open panel to the front. The panel's title is the
+    instrument's designator.
+  - Each instrument has a panel of its own, so two oscilloscopes can stand beside each other. The user moves, stacks, floats and sizes them as every other panel of Mercator, and on a phone the dock's
+    own phone layout applies.
+  - Which panels are open and where is remembered as the dock's layout is. Deleting an instrument closes its panel.
+  - **Its context menu has the same** (owner: "or a context menu item"): "Open panel", with a long press on a touch screen. So does a button in its properties.
+  - The keymap decides what a double click does, as for a sheet symbol, whose double click opens its sheet (PCB §5.9 A9).
+  - A closed panel stops drawing, but its instrument goes on measuring.
+  - Nothing is left out on a phone: placing, wiring, operating and reading all work there. S8 measures speed and legibility.
 
 ### 4.2 Running
 
@@ -230,6 +249,34 @@ Three pieces with a narrow edge between them:
 - **D21: values are parsed once, in one place, in Mercator's own meaning.** "4k7", "100n", "10µF 50V", "2R2". **"1M" is a million** (E12). The engine gets plain
   numbers, never the user's text. Inside a vendor's model text SPICE's own meaning holds, where M is a thousandth. A value that cannot be read is listed with its part (D18).
 
+- **D35 (owner, 2026-12-30, grill Q5: "Yes, I follow your suggestion. Clearly indicate that the component is parameterized and not driven by the spice model (yet)"): where a model
+  comes from, and that the user sees it.**
+  - **A maker's own model** is included only when the maker's terms allow it. Each has its terms read and noted, with the date, before it goes in. No terms found means no.
+  - **For the other parts, our own model** with the values of the datasheet, the datasheet named (as for footprints, PCB D7).
+  - **Every simulated part says which it is,** in its properties, in the parts picker and in the list before a run:
+
+    | Shown | Meaning |
+    |---|---|
+    | "Parameters from the datasheet, not the maker's SPICE model" | our model, this part's values |
+    | "Generic" | our model, typical values of the family |
+    | "The maker's SPICE model" | included with permission, with the maker and the terms |
+    | "Your model" | uploaded by the user |
+
+    The first two also say what they leave out, such as noise and temperature.
+  - A part links to its maker's page, and takes the user's upload (D20).
+  - **Later:** asking the makers for permission (owner: Claude writes the requests, sent from the owner's computer). A maker's answer is kept with its models. When a maker's model comes in,
+    designs keep the model they have until "Update from library" (PCB D5), so no old simulation changes by itself.
+- **D34 (owner, 2026-12-30, grill Q2: "C"): a chip without a model, such as a microcontroller, has pins that are set, and a flowchart.**
+  - **Each pin gets a behaviour:** input, high, low, open, or a pulse with a frequency and duty cycle. High and low can be flipped while it runs, as a switch.
+  - **A flowchart** adds sequences and reactions (owner's idea, grill Q3): start, set a pin, wait, wait for a pin, decision, counter, loop, PWM. A loop with a counter gives it the memory that
+    a list of rules lacks. While it runs, the active block is highlighted.
+  - **The editor is a component of `mintplayer-ng-bootstrap`** (owner, grill Q4: "C", a complete flowchart library at once): its issue #187. It knows nothing of circuits.
+  - **The meaning is ours:** the kinds of block, the check for mistakes and the interpreter are Polyglot, in `libs/circuits/`. The chart is data and never code, so opening somebody else's design
+    (#849) runs nothing of theirs.
+  - This is the last step of P3, so nothing else waits for the library's release.
+  - A pin drives with a voltage and a resistance of its own, taken from the net on the chip's supply pin. Without a supply the chip drives nothing.
+  - The panel says that the pins are set by the user, and that the firmware does not run.
+
 ### 4.4 Correct and safe
 
 - **D22: ground is explicit.** `SheetLabel` keeps the power port's style, and node 0 is the net with a Ground port. With several grounds (GND, AGND) the user picks the
@@ -253,7 +300,7 @@ Three pieces with a narrow edge between them:
   - **Time:** the trapezoidal rule and Gear's, a step that follows the error, and a small step after every jump (E15).
   - **Parts:** R, C, L and coupled coils; sources, also controlled and by formula; switches; diode, bipolar transistor (Gummel-Poon), MOSFET (levels 1 and 3, and power MOSFETs), JFET.
   - **Digital:** its own small event-driven part beside the analogue one, joined at the pins.
-- **D29 (owner, 2026-12-30: "publish as seperate packages, from this repository"): the engine is published from here, as separate packages.** The names are Claude's proposal:
+- **D29 (owner, 2026-12-30: "publish as seperate packages, from this repository"): the engine is published from here, as separate packages.** The names are the owner's choice (grill Q7: "A"); all six were free on 2026-12-30:
 
   | npm | NuGet (the same source) | What |
   |---|---|---|
@@ -261,18 +308,23 @@ Three pieces with a narrow edge between them:
   | `@mintplayer/circuit-spice` | `MintPlayer.Circuits.Spice` | Reads SPICE model texts and values |
   | `@mintplayer/circuit-models` | `MintPlayer.Circuits.Models` | Our generic models (D19) |
 
+  - The models package states the lowest engine version it needs.
   - None depends on Angular or on Mercator. The npm packages have their own version from `1.0.0`; the NuGet packages follow .NET's major, as the repository's rule says.
   - The versioning engine gives them their versions. The TypeScript twins are generated and not committed.
 - **D30: the app loads the engine at the first Run,** in a worker. One thread is enough, so no COOP/COEP (F9). The target is under 150 kB with gzip; S2 measures it.
-- **D31: the pieces live in:**
+- **D31 (owner, 2026-12-30: "if possible, write the bunch of the code in polyglot"): Polyglot for everything that computes; TypeScript only for what touches the browser.**
 
-  | What | Where |
-  |---|---|
-  | The three packages | `libs/circuits/` (new; Polyglot) |
-  | Circuit builder, checks before the run | `libs/mercator/pcb/Mercator.Pcb/pg/` (Polyglot) |
-  | `PcbInstrument`, `PcbSimulation` | `libs/mercator/cad/Mercator.Cad/pg/pcb/` |
-  | Worker, sample buffers, measuring | `libs/mercator/simulate` (new; TypeScript, no framework) |
-  | Windows, front panels, commands | `V simulate/` |
+  | What | Where | In |
+  |---|---|---|
+  | The three packages: engine, SPICE reader, models | `libs/circuits/` (new) | Polyglot |
+  | Circuit builder, checks before the run | `libs/mercator/pcb/Mercator.Pcb/pg/` | Polyglot |
+  | `PcbInstrument`, `PcbSimulation` | `libs/mercator/cad/Mercator.Cad/pg/pcb/` | Polyglot |
+  | What the instruments work out: RMS, the oscilloscope's trigger, minimum and maximum per pixel, the Bode plotter's gain and phase, the logic analyser's decoding | `libs/circuits/` | Polyglot |
+  | The worker, the canvas, windows, front panels, commands | `libs/mercator/simulate` (new) and `V simulate/` | TypeScript |
+
+  - The solver's numbers need a plain array of numbers (`Float64Array` in TypeScript, `double[]` in C#). Polyglot can wrap a native type like that: its conformance test
+    `extern_indexer.pg` does so with `Uint8Array`. S2 measures what it gives.
+  - What Polyglot lacks becomes an issue on `MintPlayer/MintPlayer.Polyglot`, one per feature, filed when it is found (owner, 2026-12-30).
 
 - **D32: samples go into ring buffers** in the worker, reduced to a minimum and maximum per pixel for the window, so a run of an hour does not fill the memory.
 - **D33: the oscilloscope draws on a canvas of our own** (F10): two or four channels, trigger, cursors, XY mode, and saving as PNG and CSV. The readings are also there as text,
@@ -288,15 +340,13 @@ Three pieces with a narrow edge between them:
 | A separate ammeter, or one multimeter? | **"As in multisim, a single component, user chooses voltage/current/resistance/... at design-time. When the simulation is running, it cannot change."** | D4 |
 | Analogue before digital? | **"Yes, that can be a first seperate pull-request(s) before the simulation."** | §7, P1 and P2 |
 | Our own build of ngspice, public on npm? | **"Can we write all of the code ourself? And yes, publish as seperate packages, from this repository."** Yes, we can (E14 to E16). | D28, D29 |
-
-**Still open.** None of them holds up P1:
-
-| # | Question | Claude's recommendation |
-|---|---|---|
-| Q1 | **Supplies:** always an instrument, or may a connector on the board also be told "in the simulation, 12 V comes in here"? | **Both.** The second is what the real board has, and it is one setting on the connector. |
-| Q2 | **Microcontrollers** cannot be simulated with SPICE. Is it enough that each pin can be set to high, low, open or a pulse? | **Yes.** Running firmware is out of scope. |
-| Q3 | **Vendors' models:** only what a user uploads (D20), or do you want to ask vendors for permission? | **Upload only.** Ask later, when it is clear which are missed. |
-| Q4 | **Phones:** Mercator's D5 asks full editing on a phone. Is running and reading there enough, with the front panels one at a time? | **Yes,** S8 measures. |
+| Where does the power come from? (grill Q1) | **"C"**: a supply instrument, and a connector that is told what comes in. Not the board connection symbol. | D5 |
+| What does a microcontroller do? (grill Q2) | **"C"**: each pin is set, and a small script adds sequences and reactions. | D34 |
+| What does the script look like? (grill Q3) | **A flowchart**, with our own library in `mintplayer-ng-bootstrap`. | D34 |
+| How large is the library's first version? (grill Q4) | **"C"**: complete at once, on that repository's issue #187. | D34 |
+| Where do the makers' models come from? (grill Q5) | Included where the maker's terms allow it; **our own from the datasheets for the rest, clearly marked as such.** Asking the makers comes later. | D35 |
+| What can a phone do? (grill Q6) | **"C"**: everything, with each instrument in a panel of the dock, opened by a double tap. | D36 |
+| What are the packages called? (grill Q7) | **"A"**: three packages, named as in D29. | D29 |
 
 ## 6. Spikes
 
@@ -311,7 +361,7 @@ Each answers one question with numbers, before the decision it serves is built o
 | **S5** | **Vendors' models.** 20 real ones (op-amps, MOSFETs, regulators, PSpice and LTspice dialect) downloaded by hand from the vendors' sites, kept out of the repository: which statements and kinds of part do they use, and how many load and converge in our engine? Is the proposed pin map right? | At least 15 of 20 run; each failure has a message a user understands. | Say which dialects work, and refuse the rest by name. | D20, D24, D26 |
 | **S6** | **The oscilloscope's drawing.** 4 channels of 1 million samples: zoom, trigger, and 60 frames a second while it runs; the editor beside it stays as fast as before. | 60 frames a second on desktop, 30 on a phone. | WebGL2, as for the drawing itself. | D32, D33 |
 | **S7** | **Is it right?** 15 circuits with an answer from theory: divider, RC, RLC resonance, rectifier, Zener, common emitter, op-amp gain and bandwidth, 555, astable, buck converter, and so on. | Within 1 % for passive circuits and 5 % for the others, and within 1 % of ngspice's recorded answers, or a written reason. They stay as tests. | Correct our models; correct the time step chosen. | D9, D19, D25 |
-| **S8** | **On a phone.** Run, turn a potentiometer and read the oscilloscope at 390 px, on the owner's phone. Speed and battery over 10 minutes. | The owner finds it usable. | Single answers and probes only on phones. | Q8 |
+| **S8** | **On a phone.** Run, turn a potentiometer and read the oscilloscope at 390 px, on the owner's phone. Speed and battery over 10 minutes, with the schematic and an oscilloscope's panel in the dock's phone layout. | The owner finds it usable. | A calmer pace and fewer points on phones; nothing is taken away (D36). | D36 |
 | **S9** | **Digital.** Our event-driven part beside the analogue one: a 74HC00, a flip-flop and a counter with an analogue RC on the clock. The size and speed it costs. | A 4-bit counter runs at 1 kHz, faster than half of real time. | Logic as analogue switches, for small circuits. | P3, step 5 |
 
 **When:** S2, S5 and S7 in P1; S4 in P2; S1 and S3 at the start of P3, S6 before its oscilloscope, S9 before its digital step, S8 before it is ready.
@@ -331,7 +381,8 @@ Each answers one question with numbers, before the decision it serves is built o
 3. Analyses: Bode plotter, wattmeter, AC and DC sweeps.
 4. Current and voltage shown on the wires.
 5. Digital: logic parts, logic analyser, clock and word generator.
-6. The guide's chapter, and "no simulation" corrected in the PCB PRDs.
+6. The flowchart of a chip's pins (D34), when the library is released.
+7. The guide's chapter, and "no simulation" corrected in the PCB PRDs.
 
 #964 is rebased onto master when P1 and P2 are in it. It is long-lived, so it is rebased often.
 
@@ -357,7 +408,9 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
   - [ ] `SheetLabel` keeps the power port's style (D22).
   - [ ] `PcbSimulation` on the component, the library's `PcbComponent`, the packs, and the migration.
   - [ ] The model in the part's properties, the pin map, and adding a vendor's model.
-- [ ] P3, the simulation: the six steps of §7, planned in detail when P2 is done.
+- [ ] Read and note the terms of Analog Devices, Texas Instruments, onsemi, Infineon, STMicroelectronics, Nexperia, Vishay, Microchip and Diodes Incorporated (D35).
+- [ ] Later, with the owner: the requests to the makers whose terms do not allow it.
+- [ ] P3, the simulation: the seven steps of §7, planned in detail when P2 is done.
 
 ## 9. Out of scope
 
@@ -365,7 +418,7 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - The board's own effects: track resistance, crosstalk, impedance, heat, EMC.
 - RF simulation (S-parameters).
 - Controlling real instruments.
-- Shipping vendors' models, or running encrypted ones.
+- Shipping a vendor's model without permission (D35), or running encrypted ones.
 - Simulating on the server.
 - Sharing a run between users (#849).
 
