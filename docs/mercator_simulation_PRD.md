@@ -9,7 +9,7 @@ scope (PCB §1 and §6, on the owner's word of 2026-12-16; MB §9). The owner's 
 ## 0. Resume here
 
 - **Every question is answered** (grill, 2026-12-30, §5).
-- **NEXT:** the rest of the spikes, before any engine is built for real (owner, 2026-12-30: "Don't you want to run a ton of spikes first?"). S2 and S4 are done (§6.1). Then S5, S9, S3, S1, S6.
+- **NEXT:** the rest of the spikes, before any engine is built for real (owner, 2026-12-30: "Don't you want to run a ton of spikes first?"). S2 and S4 are done (§6.1). Then S5, S10, S9, S3, S1, S6.
   P1 starts when their results are in §4.
 - **The order:** P1 the engine, P2 the analogue parts, then P3, the whole simulation in Mercator in **one** pull request (#964, which holds this file and stays a draft until then).
 - **The one result to know:** we can write the engine ourselves. A test solver of 160 lines gave ngspice's answers within 0.1 % on three circuits, took a changed part while
@@ -364,8 +364,9 @@ Each answers one question with numbers, before the decision it serves is built o
 | **S7** | **Is it right?** 15 circuits with an answer from theory: divider, RC, RLC resonance, rectifier, Zener, common emitter, op-amp gain and bandwidth, 555, astable, buck converter, and so on. | Within 1 % for passive circuits and 5 % for the others, and within 1 % of ngspice's recorded answers, or a written reason. They stay as tests. | Correct our models; correct the time step chosen. | D9, D19, D25 |
 | **S8** | **On a phone.** Run, turn a potentiometer and read the oscilloscope at 390 px, on the owner's phone. Speed and battery over 10 minutes, with the schematic and an oscilloscope's panel in the dock's phone layout. | The owner finds it usable. | A calmer pace and fewer points on phones; nothing is taken away (D36). | D36 |
 | **S9** | **Digital.** Our event-driven part beside the analogue one: a 74HC00, a flip-flop and a counter with an analogue RC on the clock. The size and speed it costs. | A 4-bit counter runs at 1 kHz, faster than half of real time. | Logic as analogue switches, for small circuits. | P3, step 5 |
+| **S10** | **Models from datasheets** (owner, 2026-12-30: "can't we just download the datasheet here, and read the numbers?"). Read 20 datasheets over the families, also a DC-DC module, a switching regulator, an isolator and a FET driver. Is every number the model needs in the document? Does the model then give the datasheet's own typical figures, in the circuit the datasheet names? | 18 of 20 have what is needed; the model is within 10 % of the typical figures, and a wrong reading is caught by that check. | The part keeps its family's generic values, marked "Generic". | D19, D35 |
 
-**When** (owner, 2026-12-30): **the spikes come first,** before P1: S2 and S4 (done), S5, S9, S3, S1, S6. S1 uses the engine of S2. S8 needs a page on the owner's phone and follows S6.
+**When** (owner, 2026-12-30): **the spikes come first,** before P1: S2 and S4 (done), S5, S10, S9, S3, S1, S6. S1 uses the engine of S2. S8 needs a page on the owner's phone and follows S6.
 S7 grows with P1, because it becomes its tests.
 
 ### 6.1 Results
@@ -418,6 +419,25 @@ S7 grows with P1, because it becomes its tests.
   the values start with the most used ones and grow.
 - The count is a first sorting by name. Nobody has checked the pin maps, and LibrePCB's library was not counted.
 
+**The datasheets behind the parts (2026-12-30).** The symbols name their datasheet, so the documents need not be searched for:
+
+| Group | Symbols | Different documents |
+|---|---|---|
+| Diodes | 982 | 378 |
+| Transistors, MOSFETs | 1,079 | 765 |
+| Op-amps, comparators | 497 | 232 |
+| Linear regulators, references | 1,985 | 276 |
+| Switching regulators | 1,074 | 313 |
+| DC-DC and AC-DC modules | 1,597 | 177 |
+| Isolators; FET drivers | 667 | 273 |
+| **Together** | **7,881** | **2,414** |
+
+- So the 43 % without a family is mostly a lack of **kinds of model**, not of numbers. Four more kinds cover its largest groups: a converter module, a switching regulator averaged over its cycles, an isolator
+  and a FET driver.
+- One document of each of the 16 largest sites was asked for: 8 gave a PDF. Nexperia and Toshiba refused a script, three did not answer in time, two links were dead, and one only led elsewhere.
+- **We take numbers from a datasheet, and never the document, its text or its graphs.** The part links to the maker's page. A site that refuses scripts is not worked around: the owner downloads those by hand.
+- **Every model is checked by simulating the datasheet's own test circuit,** so a number read wrongly shows.
+
 ## 7. Pull requests
 
 | | What | Spikes | Size | Pull request |
@@ -450,7 +470,7 @@ and at 390 px, and a chapter in `docs/guide-mercator-pcb.md`. No tests run on th
 - [x] The owner's answers of 2026-12-30, in §4 and §5. The test solver (E14 to E16).
 - [ ] The spikes, before P1:
   - [x] S2, our own engine. [x] S4, the families of parts.
-  - [ ] S5, vendors' models. [ ] S9, digital. [ ] S3, the instrument. [ ] S1, from sheet to answer. [ ] S6, the oscilloscope. [ ] S8, the phone.
+  - [ ] S5, vendors' models. [ ] S10, datasheets. [ ] S9, digital. [ ] S3, the instrument. [ ] S1, from sheet to answer. [ ] S6, the oscilloscope. [ ] S8, the phone.
 - [ ] P1, the engine:
   - [ ] What S2 left: Gear's method, a sparse way to choose the order, charge inside the parts, power MOSFETs, and a run in .NET.
   - [ ] What a new npm and NuGet package needs for its first publication from this repository.
